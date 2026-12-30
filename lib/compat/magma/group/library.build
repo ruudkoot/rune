@@ -1,0 +1,49 @@
+(* Typed Magma V2.30 Group Theory compatibility facade (`lib/compat/magma/group`)
+   covering all 23 group and semigroup chapters (`H64`-`H75`, `H77`-`H87`)
+   strictly isolated from `lib/compat/pari*` (docs/plans/math/magma/groups.md,
+   P1.M7). *)
+requires random rational math/algebra math/data math/linalg math/group end
+exports (signature MAGMA_GRP, structure MagmaGrp,
+         signature MAGMA_GRP_AB, structure MagmaGrpAb,
+         signature MAGMA_GRP_SLP, structure MagmaGrpSLP,
+         signature MAGMA_GRP_BB, structure MagmaGrpBB,
+         signature MAGMA_GRP_PERM, structure MagmaGrpPerm,
+         signature MAGMA_GRP_MAT, structure MagmaGrpMat,
+         signature MAGMA_GRP_MAT_FF, structure MagmaGrpMatFF,
+         signature MAGMA_GRP_MAT_INF, structure MagmaGrpMatInf,
+         signature MAGMA_GRP_MAT_QZ, structure MagmaGrpMatQZ,
+         signature MAGMA_GRP_PC, structure MagmaGrpPC,
+         signature MAGMA_GRP_GPC, structure MagmaGrpGPC,
+         signature MAGMA_GRP_ASIM, structure MagmaGrpASim,
+         signature MAGMA_GRP_AUTO, structure MagmaGrpAuto,
+         signature MAGMA_GRP_COH, structure MagmaGrpCoh,
+         signature MAGMA_GRP_DATA, structure MagmaGrpData,
+         signature MAGMA_GRP_FREE, structure MagmaGrpFree,
+         signature MAGMA_GRP_FP, structure MagmaGrpFP,
+         signature MAGMA_GRP_BRD, structure MagmaGrpBrd,
+         signature MAGMA_GRP_RWS, structure MagmaGrpRWS,
+         signature MAGMA_GRP_ATC, structure MagmaGrpAtc,
+         signature MAGMA_SGP_FP, structure MagmaSgpFP,
+         signature MAGMA_MON_RWS, structure MagmaMonRWS)
+annotate "demand" in
+  magma_grp_sig.sml
+  magma_grp.sml
+  magma_grp_perm_sig.sml
+  magma_grp_perm.sml
+  magma_grp_mat_sig.sml
+  magma_grp_mat.sml
+  magma_grp_pc_sig.sml
+  magma_grp_pc.sml
+  magma_grp_struct_sig.sml
+  magma_grp_struct.sml
+  magma_grp_data_sig.sml
+  magma_grp_data.sml
+  magma_grp_fp_sig.sml
+  magma_grp_fp.sml
+  magma_grp_brd_sig.sml
+  magma_grp_brd.sml
+  magma_grp_rws_sig.sml
+  magma_grp_rws.sml
+  magma_sgp_sig.sml
+  magma_sgp.sml
+end

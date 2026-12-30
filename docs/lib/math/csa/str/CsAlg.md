@@ -1,12 +1,12 @@
 # structure CsAlg
 
-[Associative &amp; Central Simple Algebras](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **CsAlg**
+[Central Simple Algebras](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **CsAlg**
 
 |  |  |
 | --- | --- |
 | Signature | [`CS_ALG`](../sig/CS_ALG.md) |
 | Status | required |
-| Members | 61 |
+| Members | 62 |
 | Tests | not listed |
 | Source | [lib/math/csa/cs\_alg.sml](../../../../../lib/math/csa/cs_alg.sml) |
 
@@ -75,6 +75,7 @@ What each means is on [`CS_ALG`](../sig/CS_ALG.md); the types are this structure
 | val | [`quatToBasis`](../sig/CS_ALG.md#val-quattobasis) | `t * Nf.elt vector -> Rational.t vector` |
 | val | [`ramifiedPlaces`](../sig/CS_ALG.md#val-ramifiedplaces) | `t -> place list` |
 | val | [`relMulTable`](../sig/CS_ALG.md#val-relmultable) | `t -> Nf.elt vector vector vector` |
+| val | [`relQuatHook`](../sig/CS_ALG.md#val-relquathook) | `{isDivision : AssocAlg.t -> bool option, isIsom : AssocAlg.t * AssocAlg.t -> RatMat.t option}` |
 | val | [`skolemNoether`](../sig/CS_ALG.md#val-skolemnoether) | `t * (elt -> elt) -> elt` |
 | val | [`split`](../sig/CS_ALG.md#val-split) | `t -> (elt -> Nf.elt vector vector) option` |
 | val | [`splittingData`](../sig/CS_ALG.md#val-splittingdata) | `t -> Rnf.t * Nf.elt vector * Nf.elt` |

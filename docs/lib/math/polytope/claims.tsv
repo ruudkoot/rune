@@ -1,0 +1,15 @@
+name	kind	signature	realisations	status	origin	source
+CONE	signature			required	declared	lib/math/polytope/cone_sig.sml
+FINITE_PLANE	signature			required	declared	lib/math/polytope/finite_plane_sig.sml
+INCIDENCE_GEOM	signature			required	declared	lib/math/polytope/incidence_geom_sig.sml
+LP_BRIDGE	signature			required	declared	lib/math/polytope/lp_bridge_sig.sml
+POLYHEDRON	signature			required	declared	lib/math/polytope/polyhedron_sig.sml
+POLYTOPE	signature			required	declared	lib/math/polytope/polytope_sig.sml
+POLYTOPE_BUDGET	signature			required	declared	lib/math/polytope/polytope_budget_sig.sml
+Cone	structure	CONE		required	claimed	lib/math/polytope/cone.sml
+FinitePlane	structure	FINITE_PLANE		required	claimed	lib/math/polytope/finite_plane.sml
+IncidenceGeom	structure	INCIDENCE_GEOM		required	claimed	lib/math/polytope/incidence_geom.sml
+LpBridge	structure	LP_BRIDGE		required	claimed	lib/math/polytope/lp_bridge.sml
+Polyhedron	structure	POLYHEDRON		required	claimed	lib/math/polytope/polyhedron.sml
+Polytope	structure	POLYTOPE		required	claimed	lib/math/polytope/polytope.sml
+PolytopeBudget	structure	POLYTOPE_BUDGET		required	claimed	lib/math/polytope/polytope_budget.sml

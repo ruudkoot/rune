@@ -524,9 +524,9 @@ struct
     let
       val g = Bnr.group r
       val gPrim = Bnr.group rPrim
-      val cycPrim = AbelianGroup.cyc gPrim
+      val cycPrim = AbelianGroup.invariants gPrim
       val rankPrim = List.length cycPrim
-      val rankR = List.length (AbelianGroup.cyc g)
+      val rankR = List.length (AbelianGroup.invariants g)
     in
       if rankPrim = 0 then []
       else

@@ -170,7 +170,7 @@ val folNoEq : {
 }
 ```
 
-First-order logic without built-in equality symbol (quantified [`HoTerm.ho_sig`](../sig/HO_TERM.md#type-ho_sig) \+ [`Fol`](../str/Fol.md) encoding).
+First-order logic without built-in equality symbol (quantified [`HoTerm.ho_sig`](../../logic-rewrite/sig/HO_TERM.md#type-ho_sig) \+ [`Fol`](../str/Fol.md) encoding).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -521,7 +521,7 @@ val zModN : int -> UniversalAlgebra.finite_algebra
 
 `zModN n` builds the finite commutative ring `Z / nZ` for `n >= 2` over [`ring`](#val-ring).
 
-**Raises** [`Signature.LogicError`](../sig/SIGNATURE.md#exn-logicerror) if `n < 2`.
+**Raises** [`Signature.LogicError`](../../logic-rewrite/sig/SIGNATURE.md#exn-logicerror) if `n < 2`.
 
 ---
 

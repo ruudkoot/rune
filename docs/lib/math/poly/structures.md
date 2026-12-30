@@ -14,14 +14,19 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
+| [`AlgSeries`](str/AlgSeries.md) | :> | [`ALG_SERIES_CTX`](sig/ALG_SERIES_CTX.md) |  |  | [lib/math/poly/alg\_series.sml](../../../../lib/math/poly/alg_series.sml) |
 | [`Gf2Groebner`](str/Gf2Groebner.md) | :> | [`GROEBNER`](sig/GROEBNER.md) | `where type coeff = bool` | an application of `GroebnerFn` | [lib/math/poly/groebner.sml](../../../../lib/math/poly/groebner.sml) |
+| [`GroebnerCtx`](str/GroebnerCtx.md) | :> | [`GROEBNER_CTX`](sig/GROEBNER_CTX.md) |  |  | [lib/math/poly/groebner\_ctx.sml](../../../../lib/math/poly/groebner_ctx.sml) |
 | [`IntPoly`](str/IntPoly.md) | :> | [`INT_POLY`](sig/INT_POLY.md) |  |  | [lib/math/poly/int\_poly.sml](../../../../lib/math/poly/int_poly.sml) |
+| [`LazySeries`](str/LazySeries.md) | :> | [`LAZY_SERIES_CTX`](sig/LAZY_SERIES_CTX.md) |  |  | [lib/math/poly/lazy\_series.sml](../../../../lib/math/poly/lazy_series.sml) |
 | [`MPoly`](str/MPoly.md) | :> | [`MPOLY_CTX`](sig/MPOLY_CTX.md) |  |  | [lib/math/poly/mpoly.sml](../../../../lib/math/poly/mpoly.sml) |
 | [`MathPolyRepl`](str/MathPolyRepl.md) | :> | [`MATH_POLY_REPL`](sig/MATH_POLY_REPL.md) |  |  | [lib/math/poly/math\_poly\_repl.sml](../../../../lib/math/poly/math_poly_repl.sml) |
+| [`NewtonPoly`](str/NewtonPoly.md) | :> | [`NEWTON_POLY`](sig/NEWTON_POLY.md) |  |  | [lib/math/poly/newton\_poly.sml](../../../../lib/math/poly/newton_poly.sml) |
 | [`Ntt`](str/Ntt.md) | :> | [`NTT`](sig/NTT.md) |  |  | [lib/math/poly/ntt.sml](../../../../lib/math/poly/ntt.sml) |
 | [`PolyCtx`](str/PolyCtx.md) | :> | [`POLY_CTX`](sig/POLY_CTX.md) |  |  | [lib/math/poly/poly.sml](../../../../lib/math/poly/poly.sml) |
 | [`PolyFactor`](str/PolyFactor.md) | :> | [`POLY_FACTOR`](sig/POLY_FACTOR.md) |  |  | [lib/math/poly/poly\_factor.sml](../../../../lib/math/poly/poly_factor.sml) |
 | [`PowerSeries`](str/PowerSeries.md) | :> | [`POWER_SERIES_CTX`](sig/POWER_SERIES_CTX.md) |  |  | [lib/math/poly/power\_series.sml](../../../../lib/math/poly/power_series.sml) |
+| [`PuiseuxSeries`](str/PuiseuxSeries.md) | :> | [`PUISEUX_SERIES_CTX`](sig/PUISEUX_SERIES_CTX.md) |  |  | [lib/math/poly/puiseux\_series.sml](../../../../lib/math/poly/puiseux_series.sml) |
 | [`RatFunc`](str/RatFunc.md) | :> | [`RAT_FUNC_CTX`](sig/RAT_FUNC_CTX.md) |  |  | [lib/math/poly/rat\_func.sml](../../../../lib/math/poly/rat_func.sml) |
 | [`RatGroebner`](str/RatGroebner.md) | :> | [`GROEBNER`](sig/GROEBNER.md) | `where type coeff = Rational.t` | an application of `GroebnerFn` | [lib/math/poly/groebner.sml](../../../../lib/math/poly/groebner.sml) |
 | [`RatPoly`](str/RatPoly.md) | :> | [`RAT_POLY`](sig/RAT_POLY.md) |  |  | [lib/math/poly/rat\_poly.sml](../../../../lib/math/poly/rat_poly.sml) |

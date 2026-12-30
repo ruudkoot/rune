@@ -1,5 +1,5 @@
-(* Finite permutations on `{1, ..., n}` with Lehmer coding, disjoint cycle
-   decomposition, order, and parity. *)
+(* Finite permutations on `{1, ..., n}` following Rune's global Magma/GAP
+   right-action convention (`i^(p * q) = (i^p)^q = q(p(i))`). *)
 
 structure Perm :> PERM =
 struct
@@ -76,6 +76,16 @@ struct
 
   fun degree (p : t) : int = Vector.length p
 
+  fun isIdentity (p : t) : bool =
+    let
+      val n = Vector.length p
+      fun go i =
+        if i >= n then true
+        else Vector.sub (p, i) = i + 1 andalso go (i + 1)
+    in
+      go 0
+    end
+
   fun apply (p : t, i : int) : int =
     if i < 1 orelse i > Vector.length p then
       MathError.raiseError
@@ -93,8 +103,60 @@ struct
           (MathError.DimensionMismatch, "Perm.compose",
            "permutation degree mismatch: " ^ Int.toString n ^ " vs " ^ Int.toString (Vector.length q))
       else
+        Vector.tabulate (n, fn i => Vector.sub (q, Vector.sub (p, i) - 1))
+    end
+
+  fun composeLeft (p : t, q : t) : t =
+    let
+      val n = Vector.length p
+    in
+      if n <> Vector.length q then
+        MathError.raiseError
+          (MathError.DimensionMismatch, "Perm.composeLeft",
+           "permutation degree mismatch: " ^ Int.toString n ^ " vs " ^ Int.toString (Vector.length q))
+      else
         Vector.tabulate (n, fn i => Vector.sub (p, Vector.sub (q, i) - 1))
     end
+
+  fun fromCycles (n : int, cycs : int list list) : t =
+    if n < 0 then
+      MathError.raiseError
+        (MathError.Domain, "Perm.fromCycles",
+         "degree must be >= 0, got " ^ Int.toString n)
+    else
+      let
+        fun cycleToPerm (cyc : int list) : t =
+          let
+            val arr = Array.tabulate (n, fn i => i + 1)
+            val seen = Array.array (n, false)
+            fun validate [] = ()
+              | validate (x :: xs) =
+                  if x < 1 orelse x > n then
+                    MathError.raiseError
+                      (MathError.Domain, "Perm.fromCycles",
+                       "cycle point " ^ Int.toString x ^ " out of range 1.." ^ Int.toString n)
+                  else if Array.sub (seen, x - 1) then
+                    MathError.raiseError
+                      (MathError.Domain, "Perm.fromCycles",
+                       "duplicate point " ^ Int.toString x ^ " in cycle")
+                  else
+                    (Array.update (seen, x - 1, true); validate xs)
+            val () = validate cyc
+            fun wire (first, prev, []) = Array.update (arr, prev - 1, first)
+              | wire (first, prev, nxt :: rest) =
+                  (Array.update (arr, prev - 1, nxt);
+                   wire (first, nxt, rest))
+            val () =
+              case cyc of
+                [] => ()
+              | [_] => ()
+              | first :: rest => wire (first, first, rest)
+          in
+            Array.vector arr
+          end
+      in
+        List.foldl (fn (c, acc) => compose (acc, cycleToPerm c)) (identity n) cycs
+      end
 
   fun inv (p : t) : t =
     let
@@ -134,6 +196,67 @@ struct
           end
     in
       collect (0, [])
+    end
+
+  fun pow (p : t, k : IntInf.int) : t =
+    let
+      val n = Vector.length p
+      val arr = Array.tabulate (n, fn i => i + 1)
+      fun applyCycle (c : int list) : unit =
+        let
+          val len = List.length c
+        in
+          if len <= 1 then ()
+          else
+            let
+              val cv = Vector.fromList c
+              val shift = IntInf.toInt (IntInf.mod (k, IntInf.fromInt len))
+              fun setPos j =
+                if j >= len then ()
+                else
+                  let
+                    val src = Vector.sub (cv, j)
+                    val dst = Vector.sub (cv, (j + shift) mod len)
+                  in
+                    Array.update (arr, src - 1, dst);
+                    setPos (j + 1)
+                  end
+            in
+              setPos 0
+            end
+        end
+      val () = List.app applyCycle (cycles p)
+    in
+      Array.vector arr
+    end
+
+  fun conjugate (p : t, g : t) : t =
+    if Vector.length p <> Vector.length g then
+      MathError.raiseError
+        (MathError.DimensionMismatch, "Perm.conjugate",
+         "permutation degree mismatch: " ^ Int.toString (Vector.length p)
+         ^ " vs " ^ Int.toString (Vector.length g))
+    else
+      compose (compose (inv g, p), g)
+
+  fun commutator (p : t, q : t) : t =
+    if Vector.length p <> Vector.length q then
+      MathError.raiseError
+        (MathError.DimensionMismatch, "Perm.commutator",
+         "permutation degree mismatch: " ^ Int.toString (Vector.length p)
+         ^ " vs " ^ Int.toString (Vector.length q))
+    else
+      compose (compose (inv p, inv q), compose (p, q))
+
+  fun support (p : t) : int list =
+    let
+      val n = Vector.length p
+      fun collect (i, acc) =
+        if i < 0 then acc
+        else if Vector.sub (p, i) <> i + 1 then collect (i - 1, (i + 1) :: acc)
+        else collect (i - 1, acc)
+    in
+      collect (n - 1, [])
     end
 
   fun order (p : t) : IntInf.int =
@@ -235,4 +358,82 @@ struct
     in
       step (0, zeroI)
     end
+
+  fun comparePerm (a : t, b : t) : order =
+    let
+      val na = Vector.length a
+      val nb = Vector.length b
+    in
+      case Int.compare (na, nb) of
+        EQUAL =>
+          let
+            fun go i =
+              if i >= na then EQUAL
+              else
+                case Int.compare (Vector.sub (a, i), Vector.sub (b, i)) of
+                  EQUAL => go (i + 1)
+                | ord => ord
+          in
+            go 0
+          end
+      | ord => ord
+    end
+
+  fun toStringPerm (p : t) : string =
+    let
+      val nonTriv = List.filter (fn c => List.length c > 1) (cycles p)
+    in
+      case nonTriv of
+        [] => "()"
+      | cs =>
+          String.concat
+            (List.map
+              (fn c => "(" ^ String.concatWith ", " (List.map Int.toString c) ^ ")")
+              cs)
+    end
+
+  fun groupCtx (n : int) : t RingCtx.group_ctx =
+    if n < 0 then
+      MathError.raiseError
+        (MathError.Domain, "Perm.groupCtx",
+         "degree must be >= 0, got " ^ Int.toString n)
+    else
+      let
+        val idP = identity n
+        fun randomPerm (rng : Random.gen) : t * Random.gen =
+          if n <= 1 then (idP, rng)
+          else
+            let
+              val arr = Array.tabulate (n, fn i => i + 1)
+              fun shuffle (i : int, g : Random.gen) : Random.gen =
+                if i >= n - 1 then g
+                else
+                  let
+                    val (j, g') = Random.int (i, n - 1) g
+                    val tmp = Array.sub (arr, i)
+                    val () = Array.update (arr, i, Array.sub (arr, j))
+                    val () = Array.update (arr, j, tmp)
+                  in
+                    shuffle (i + 1, g')
+                  end
+              val rng' = shuffle (0, rng)
+            in
+              (Array.vector arr, rng')
+            end
+      in
+        {
+          name = "Sym(" ^ Int.toString n ^ ")",
+          isAbelian = n <= 2,
+          identity = idP,
+          isIdentity = isIdentity,
+          equal = fn (a, b) => a = b,
+          compare = comparePerm,
+          toString = toStringPerm,
+          mul = compose,
+          inv = inv,
+          pow = pow,
+          orderOpt = SOME (factInf n),
+          randomOpt = SOME randomPerm
+        }
+      end
 end

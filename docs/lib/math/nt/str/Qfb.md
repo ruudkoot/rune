@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`QFB`](../sig/QFB.md) |
 | Status | required |
-| Members | 21 |
+| Members | 34 |
 | Tests | not listed |
 | Source | [lib/math/nt/qfb.sml](../../../../../lib/math/nt/qfb.sml) |
 
@@ -22,17 +22,27 @@ What each means is on [`QFB`](../sig/QFB.md); the types are this structure's own
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`class_group_result`](../sig/QFB.md#type-class_group_result) | `{generators : t list, group : {freeRank : int, invariants : IntInf.int list}}` |
 | type | [`sl2`](../sig/QFB.md#type-sl2) | `{u00 : IntInf.int, u01 : IntInf.int, u10 : IntInf.int, u11 : IntInf.int}` |
 | type | [`t`](../sig/QFB.md#type-t) | *a type of its own* |
+| val | [`ambiguousForms`](../sig/QFB.md#val-ambiguousforms) | `IntInf.int -> t list` |
+| val | [`classGroup`](../sig/QFB.md#val-classgroup) | `IntInf.int -> class_group_result` |
 | val | [`classNo`](../sig/QFB.md#val-classno) | `IntInf.int -> IntInf.int` |
 | val | [`coeffs`](../sig/QFB.md#val-coeffs) | `t -> IntInf.int * IntInf.int * IntInf.int` |
 | val | [`comp`](../sig/QFB.md#val-comp) | `t * t -> t` |
 | val | [`compRaw`](../sig/QFB.md#val-compraw) | `t * t -> t` |
+| val | [`conductor`](../sig/QFB.md#val-conductor) | `IntInf.int -> IntInf.int` |
 | val | [`cornacchia`](../sig/QFB.md#val-cornacchia) | `IntInf.int * IntInf.int -> (IntInf.int * IntInf.int) option` |
 | val | [`cornacchia4`](../sig/QFB.md#val-cornacchia4) | `IntInf.int * IntInf.int -> (IntInf.int * IntInf.int) option` |
 | val | [`disc`](../sig/QFB.md#val-disc) | `t -> IntInf.int` |
+| val | [`equivalentTransform`](../sig/QFB.md#val-equivalenttransform) | `t * t -> sl2 option` |
 | val | [`eval`](../sig/QFB.md#val-eval) | `t * IntInf.int * IntInf.int -> IntInf.int` |
+| val | [`fundamentalDiscriminant`](../sig/QFB.md#val-fundamentaldiscriminant) | `IntInf.int -> IntInf.int` |
+| val | [`genusCharacters`](../sig/QFB.md#val-genuscharacters) | `t -> int list` |
+| val | [`hilbertClassPoly`](../sig/QFB.md#val-hilbertclasspoly) | `IntInf.int -> IntInf.int vector` |
 | val | [`hurwitzClassNo`](../sig/QFB.md#val-hurwitzclassno) | `IntInf.int -> Rational.t` |
+| val | [`isEquivalent`](../sig/QFB.md#val-isequivalent) | `t * t -> bool` |
+| val | [`isFundamentalDiscriminant`](../sig/QFB.md#val-isfundamentaldiscriminant) | `IntInf.int -> bool` |
 | val | [`isPositiveDefinite`](../sig/QFB.md#val-ispositivedefinite) | `t -> bool` |
 | val | [`make`](../sig/QFB.md#val-make) | `IntInf.int * IntInf.int * IntInf.int -> t` |
 | val | [`nucomp`](../sig/QFB.md#val-nucomp) | `t * t * IntInf.int -> t` |
@@ -40,9 +50,12 @@ What each means is on [`QFB`](../sig/QFB.md); the types are this structure's own
 | val | [`pow`](../sig/QFB.md#val-pow) | `t * IntInf.int -> t` |
 | val | [`powRaw`](../sig/QFB.md#val-powraw) | `t * IntInf.int -> t` |
 | val | [`primeForm`](../sig/QFB.md#val-primeform) | `IntInf.int * IntInf.int -> t option` |
+| val | [`principalForm`](../sig/QFB.md#val-principalform) | `IntInf.int -> t` |
 | val | [`red`](../sig/QFB.md#val-red) | `t -> t` |
 | val | [`redSl2`](../sig/QFB.md#val-redsl2) | `t -> t * sl2` |
+| val | [`representPrime`](../sig/QFB.md#val-representprime) | `t * IntInf.int -> (IntInf.int * IntInf.int) option` |
 | val | [`solve`](../sig/QFB.md#val-solve) | `t * IntInf.int * bool -> (IntInf.int * IntInf.int) list` |
+| val | [`weberClassPoly`](../sig/QFB.md#val-weberclasspoly) | `IntInf.int -> IntInf.int vector` |
 
 ---
 

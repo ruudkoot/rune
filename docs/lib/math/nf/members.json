@@ -1,5 +1,347 @@
 {
  "signatures": {
+  "ARTIN_REP": {
+   "doc": "Tim Dokchitser's Artin representations (`H48`) over `Q` with exact\nDixon-Schneider character tables, `GaloisFk` Galois groups, `LocalField`\nhigher ramification filtrations, exact Artin and Swan conductors (satisfying\nthe Conductor-Discriminant formula), Dokchitser Frobenius identification,\nlocal Euler factors at all unramified and ramified primes, complex\nconjugation eigenvalues, global Artin root numbers, and `LSeries` bridges.\n\nZero mutable `ref` caches: all character tables, ramification filtrations,\nand Frobenius identification polynomials live inside immutable `field_ctx`\nhandles.\n\n**Equivalents** Magma V2.30 H48 `ArtinRepresentations`, `ArtinRepresentation`,\n`Degree`, `Character`, `Conductor`, `EulerFactor`, `FrobeniusElement`,\n`DirectSum`, `TensorProduct`, `Determinant`, `Induction`, `Restriction`,\n`Decompose`, `RootNumber`, `Indicator`, `LSeries`; PARI/GP `lfunartin`.\n\n",
+   "page": "sig/ARTIN_REP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxCosets : int,\n  maxBacktrackNodes : int,\n  maxRewriteRules : int,\n  maxFsaStates : int,\n  maxSubgroups : int,\n  maxCompTreeDepth : int\n}",
+     "doc": "Explicit resource budget matching `GroupBudget.t` and `GaloisFk.budget`.\n\n",
+     "page": "sig/ARTIN_REP.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "field_ctx",
+     "spec": "type field_ctx",
+     "doc": "Immutable Galois field context carrying `Gal(f / Q)`, character table, and local ramification data.\n\n",
+     "page": "sig/ARTIN_REP.md#type-field_ctx"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable Artin representation (genuine or virtual) attached to a `field_ctx`.\n\n",
+     "page": "sig/ARTIN_REP.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "ram_data",
+     "spec": "type ram_data = {\n  prime : IntInf.int,\n  decompOrder : int,\n  inertiaOrder : int,\n  wildInertiaOrder : int,\n  ramSteps : (int * Perm.t list) list,\n  frobLift : Perm.t\n}",
+     "doc": "Local ramification filtration and Frobenius lift at a prime `p` embedded in `Gal(f / Q)`.\n\n",
+     "page": "sig/ARTIN_REP.md#type-ram_data"
+    },
+    {
+     "kind": "type",
+     "name": "lseries_data",
+     "spec": "type lseries_data = {\n  conductor : IntInf.int,\n  gammaShifts : int list,\n  eulerFactorAtPrime : int -> IntInf.int -> ComplexBall.t PolyCtx.poly,\n  degree : int,\n  isSelfDual : bool\n}",
+     "doc": "Bridge record exporting all analytic `L`\\-series invariants directly to `LSeries` and `LFun`.\n\n",
+     "page": "sig/ARTIN_REP.md#type-lseries_data"
+    },
+    {
+     "kind": "val",
+     "name": "initField",
+     "spec": "val initField : budget -> int -> IntPoly.t -> field_ctx",
+     "doc": "`initField bdg prec poly` initializes an Artin representation context for irreducible `poly in Z[x]` at `prec` bits.\n\nComputes `Gal(poly / Q)` via `GaloisFk`, exact Dixon-Schneider irreducible characters,\ncomplex conjugation class, Dokchitser Frobenius identification polynomials, and\nlocal ramification filtrations at every prime dividing `disc(poly)`.\n\n**Raises** `MathError.Error` with `Domain`, `NotIrreducible`, `Precision`, or `Budget`.\n\n**Equivalents** Magma V2.30 H48 `ArtinRepresentations`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-initfield"
+    },
+    {
+     "kind": "val",
+     "name": "fieldPoly",
+     "spec": "val fieldPoly : field_ctx -> IntPoly.t",
+     "doc": "`fieldPoly ctx` returns the monic defining polynomial of `ctx`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-fieldpoly"
+    },
+    {
+     "kind": "val",
+     "name": "galoisFk",
+     "spec": "val galoisFk : field_ctx -> GaloisFk.t",
+     "doc": "`galoisFk ctx` returns the underlying `GaloisFk.t` handle of `ctx`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-galoisfk"
+    },
+    {
+     "kind": "val",
+     "name": "galoisGroup",
+     "spec": "val galoisGroup : field_ctx -> PermGroup.t",
+     "doc": "`galoisGroup ctx` returns the exact Galois permutation group `Gal(f / Q)`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-galoisgroup"
+    },
+    {
+     "kind": "val",
+     "name": "conjClasses",
+     "spec": "val conjClasses : field_ctx -> PermSubgroups.conj_class list",
+     "doc": "`conjClasses ctx` returns the conjugacy classes `[C_0, ..., C_{r-1}]` of `galoisGroup ctx` (`C_0 = {id}`).\n\n",
+     "page": "sig/ARTIN_REP.md#val-conjclasses"
+    },
+    {
+     "kind": "val",
+     "name": "classIndex",
+     "spec": "val classIndex : field_ctx * Perm.t -> int",
+     "doc": "`classIndex (ctx, g)` maps permutation `g in galoisGroup ctx` to its 0-based conjugacy class index.\n\n",
+     "page": "sig/ARTIN_REP.md#val-classindex"
+    },
+    {
+     "kind": "val",
+     "name": "irredReps",
+     "spec": "val irredReps : field_ctx -> t list",
+     "doc": "`irredReps ctx` returns all irreducible Artin representations of `ctx` in character-table order.\n\n**Equivalents** Magma V2.30 H48 `ArtinRepresentations`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-irredreps"
+    },
+    {
+     "kind": "val",
+     "name": "ramifiedPrimes",
+     "spec": "val ramifiedPrimes : field_ctx -> IntInf.int list",
+     "doc": "`ramifiedPrimes ctx` returns all primes `p` dividing `disc(fieldPoly ctx)` in ascending order.\n\n",
+     "page": "sig/ARTIN_REP.md#val-ramifiedprimes"
+    },
+    {
+     "kind": "val",
+     "name": "ramificationData",
+     "spec": "val ramificationData : field_ctx * IntInf.int -> ram_data",
+     "doc": "`ramificationData (ctx, p)` returns the exact local ramification filtration and Frobenius lift at prime `p`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime.\n\n",
+     "page": "sig/ARTIN_REP.md#val-ramificationdata"
+    },
+    {
+     "kind": "val",
+     "name": "frobeniusClass",
+     "spec": "val frobeniusClass : field_ctx * IntInf.int -> int",
+     "doc": "`frobeniusClass (ctx, p)` returns the 0-based conjugacy class index of `Frob_p` for unramified prime `p`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime or `Domain` if `p` is ramified.\n\n**Equivalents** Magma V2.30 H48 `FrobeniusElement`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-frobeniusclass"
+    },
+    {
+     "kind": "val",
+     "name": "fromGaloisChar",
+     "spec": "val fromGaloisChar : field_ctx * ComplexBall.t vector -> t",
+     "doc": "`fromGaloisChar (ctx, charVals)` builds an Artin representation from class-function values aligned with `conjClasses ctx`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `Vector.length charVals <> List.length (conjClasses ctx)`.\n\n**Equivalents** Magma V2.30 H48 `ArtinRepresentation`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-fromgaloischar"
+    },
+    {
+     "kind": "val",
+     "name": "trivial",
+     "spec": "val trivial : field_ctx -> t",
+     "doc": "`trivial ctx` returns the 1-dimensional trivial Artin representation on `ctx`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-trivial"
+    },
+    {
+     "kind": "val",
+     "name": "fromQuadraticField",
+     "spec": "val fromQuadraticField : budget -> int -> IntInf.int -> t",
+     "doc": "`fromQuadraticField bdg prec disc` constructs the 1-dimensional quadratic Artin representation for fundamental discriminant `disc`.\n\n**Raises** `MathError.Error` with `Domain` if `disc` is not a non-trivial fundamental quadratic discriminant.\n\n",
+     "page": "sig/ARTIN_REP.md#val-fromquadraticfield"
+    },
+    {
+     "kind": "val",
+     "name": "fromDirichletChar",
+     "spec": "val fromDirichletChar : budget -> int -> ZnStar.group * ZnStar.dchar -> t",
+     "doc": "`fromDirichletChar bdg prec (znGroup, chi)` constructs the 1-dimensional Artin representation corresponding to Dirichlet character `chi`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-fromdirichletchar"
+    },
+    {
+     "kind": "val",
+     "name": "regularRep",
+     "spec": "val regularRep : field_ctx -> t",
+     "doc": "`regularRep ctx` returns the regular Artin representation `C[G]` of dimension `|G|`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-regularrep"
+    },
+    {
+     "kind": "val",
+     "name": "permRep",
+     "spec": "val permRep : field_ctx -> t",
+     "doc": "`permRep ctx` returns the degree-`n` permutation representation `Ind_{Stab(1)}^G(1)` of `fieldPoly ctx`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-permrep"
+    },
+    {
+     "kind": "val",
+     "name": "cosetPermRep",
+     "spec": "val cosetPermRep : field_ctx * PermGroup.t -> t",
+     "doc": "`cosetPermRep (ctx, sub)` returns the permutation representation `Ind_sub^G(1)` on right cosets `sub \\ G`.\n\n**Raises** `MathError.Error` with `Domain` if `sub` is not a subgroup of `galoisGroup ctx`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-cosetpermrep"
+    },
+    {
+     "kind": "val",
+     "name": "directSum",
+     "spec": "val directSum : t * t -> t",
+     "doc": "`directSum (r1, r2)` returns the direct sum `r1 (+) r2`.\n\n**Raises** `MathError.Error` with `RingMismatch` if `r1` and `r2` belong to incompatible fields.\n\n**Equivalents** Magma V2.30 H48 `DirectSum`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-directsum"
+    },
+    {
+     "kind": "val",
+     "name": "tensorProduct",
+     "spec": "val tensorProduct : t * t -> t",
+     "doc": "`tensorProduct (r1, r2)` returns the tensor product `r1 (x) r2`.\n\n**Raises** `MathError.Error` with `RingMismatch` if `r1` and `r2` belong to incompatible fields.\n\n**Equivalents** Magma V2.30 H48 `TensorProduct`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-tensorproduct"
+    },
+    {
+     "kind": "val",
+     "name": "dual",
+     "spec": "val dual : t -> t",
+     "doc": "`dual r` returns the contragredient (complex-conjugate) representation `r^*`.\n\n**Equivalents** Magma V2.30 H48 `Dual`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-dual"
+    },
+    {
+     "kind": "val",
+     "name": "twist",
+     "spec": "val twist : t * t -> t",
+     "doc": "`twist (r, chi1d)` returns the twist `r (x) chi1d` by 1-dimensional representation `chi1d`.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain` if fields differ or `degree chi1d <> 1`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-twist"
+    },
+    {
+     "kind": "val",
+     "name": "determinant",
+     "spec": "val determinant : int -> t -> t",
+     "doc": "`determinant prec r` computes the 1-dimensional determinant representation `det(r)` at `prec` bits.\n\n**Equivalents** Magma V2.30 H48 `Determinant`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-determinant"
+    },
+    {
+     "kind": "val",
+     "name": "restriction",
+     "spec": "val restriction : budget -> t * PermGroup.t -> {subgroup : PermGroup.t, classes : PermSubgroups.conj_class list, values : ComplexBall.t vector}",
+     "doc": "`restriction bdg (r, sub)` restricts representation `r` to subgroup `sub <= G`, returning class values on `sub`.\n\n**Raises** `MathError.Error` with `Domain` if `sub` is not a subgroup of `galoisGroup (context r)`.\n\n**Equivalents** Magma V2.30 H48 `Restriction`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-restriction"
+    },
+    {
+     "kind": "val",
+     "name": "induction",
+     "spec": "val induction : budget -> field_ctx * PermGroup.t * (Perm.t -> ComplexBall.t) -> t",
+     "doc": "`induction bdg (ctx, sub, subChar)` induces a class function `subChar : Perm.t -> ComplexBall.t` on `sub <= G` up to `G`.\n\n**Raises** `MathError.Error` with `Domain` if `sub` is not a subgroup of `galoisGroup ctx`.\n\n**Equivalents** Magma V2.30 H48 `Induction`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-induction"
+    },
+    {
+     "kind": "val",
+     "name": "decompose",
+     "spec": "val decompose : t -> (t * int) list",
+     "doc": "`decompose r` decomposes `r` into irreducible constituents `[(irredRep, multiplicity)]` with nonzero multiplicities.\n\n**Equivalents** Magma V2.30 H48 `Decompose`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-decompose"
+    },
+    {
+     "kind": "val",
+     "name": "context",
+     "spec": "val context : t -> field_ctx",
+     "doc": "`context r` returns the underlying `field_ctx` of `r`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-context"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : t -> int",
+     "doc": "`degree r` returns the dimension `dim(r) = chi(1)`.\n\n**Equivalents** Magma V2.30 H48 `Degree`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "character",
+     "spec": "val character : t -> ComplexBall.t vector",
+     "doc": "`character r` returns the character values of `r` aligned with `conjClasses (context r)`.\n\n**Equivalents** Magma V2.30 H48 `Character`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-character"
+    },
+    {
+     "kind": "val",
+     "name": "evalAt",
+     "spec": "val evalAt : t * Perm.t -> ComplexBall.t",
+     "doc": "`evalAt (r, g)` evaluates the character of `r` at permutation `g in galoisGroup (context r)`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-evalat"
+    },
+    {
+     "kind": "val",
+     "name": "innerProduct",
+     "spec": "val innerProduct : int -> t * t -> ComplexBall.t",
+     "doc": "`innerProduct prec (r1, r2)` computes the character inner product `<chi_1, chi_2>_G` at `prec` bits.\n\n",
+     "page": "sig/ARTIN_REP.md#val-innerproduct"
+    },
+    {
+     "kind": "val",
+     "name": "isIrreducible",
+     "spec": "val isIrreducible : t -> bool",
+     "doc": "`isIrreducible r` returns `true` iff `r` is a genuine irreducible Artin representation (`<r, r> = 1`).\n\n",
+     "page": "sig/ARTIN_REP.md#val-isirreducible"
+    },
+    {
+     "kind": "val",
+     "name": "isSelfDual",
+     "spec": "val isSelfDual : t -> bool",
+     "doc": "`isSelfDual r` returns `true` iff all character values of `r` are real (`chi = chi^*`).\n\n",
+     "page": "sig/ARTIN_REP.md#val-isselfdual"
+    },
+    {
+     "kind": "val",
+     "name": "frobeniusSchurIndicator",
+     "spec": "val frobeniusSchurIndicator : t -> int",
+     "doc": "`frobeniusSchurIndicator r` returns the Frobenius-Schur indicator `nu_2(r)` in `{~1, 0, 1}` for irreducible `r` (or sum over constituents).\n\n**Equivalents** Magma V2.30 H48 `Indicator`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-frobeniusschurindicator"
+    },
+    {
+     "kind": "val",
+     "name": "conductorExponent",
+     "spec": "val conductorExponent : t * IntInf.int -> int",
+     "doc": "`conductorExponent (r, p)` returns the exact local Artin conductor exponent `f_p(r)` at prime `p`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime.\n\n**Equivalents** Magma V2.30 H48 `Conductor`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-conductorexponent"
+    },
+    {
+     "kind": "val",
+     "name": "swanConductor",
+     "spec": "val swanConductor : t * IntInf.int -> int",
+     "doc": "`swanConductor (r, p)` returns the exact local Swan (wild) conductor exponent `sw_p(r)` at prime `p`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime.\n\n",
+     "page": "sig/ARTIN_REP.md#val-swanconductor"
+    },
+    {
+     "kind": "val",
+     "name": "conductor",
+     "spec": "val conductor : t -> IntInf.int",
+     "doc": "`conductor r` returns the exact global Artin conductor `N(r) = prod_p p^{f_p(r)}`.\n\n**Equivalents** Magma V2.30 H48 `Conductor`; PARI/GP `lfunconductor`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-conductor"
+    },
+    {
+     "kind": "val",
+     "name": "complexConjEigenvalues",
+     "spec": "val complexConjEigenvalues : t -> {dimPlus : int, dimMinus : int}",
+     "doc": "`complexConjEigenvalues r` returns `(dimPlus, dimMinus)` counting `+1` and `-1` eigenvalues of complex conjugation.\n\n**Equivalents** Magma V2.30 H48 `GammaFactors`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-complexconjeigenvalues"
+    },
+    {
+     "kind": "val",
+     "name": "eulerFactor",
+     "spec": "val eulerFactor : int -> t * IntInf.int -> ComplexBall.t PolyCtx.poly",
+     "doc": "`eulerFactor prec (r, p)` computes the exact local Euler polynomial `P_p(T) = det(1 - T * rho(Frob_p) | V^{I_p})` at any prime `p` (unramified or ramified).\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime or `Precision` if `prec < 1`.\n\n**Equivalents** Magma V2.30 H48 `EulerFactor`; PARI/GP `lfunartin`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-eulerfactor"
+    },
+    {
+     "kind": "val",
+     "name": "eulerFactorRatOpt",
+     "spec": "val eulerFactorRatOpt : t * IntInf.int -> RatPoly.t option",
+     "doc": "`eulerFactorRatOpt (r, p)` returns `SOME P_p(T)` as an exact `RatPoly.t` when all coefficients of `P_p(T)` are rational, else `NONE`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime.\n\n",
+     "page": "sig/ARTIN_REP.md#val-eulerfactorratopt"
+    },
+    {
+     "kind": "val",
+     "name": "dirichletCoeffs",
+     "spec": "val dirichletCoeffs : int -> t * int -> ComplexBall.t vector",
+     "doc": "`dirichletCoeffs prec (r, maxN)` computes the first `maxN` Dirichlet series coefficients `[a_1, ..., a_maxN]` of `L(r, s)`.\n\n**Raises** `MathError.Error` with `Domain` if `maxN < 0` or `Precision` if `prec < 1`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-dirichletcoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "rootNumber",
+     "spec": "val rootNumber : int -> t -> ComplexBall.t",
+     "doc": "`rootNumber prec r` computes the global Artin root number `W(r)` (`|W(r)| = 1`) at `prec` bits.\n\nUses exact Frohlich-Queyrut sign `+1` for orthogonal representations, exact Dirichlet Gauss sums\nfor 1-dimensional characters, and Dokchitser functional-equation recovery (`LSeries.rootRes`)\nfor symplectic and general non-real higher-dimensional representations.\n\n**Raises** `MathError.Error` with `Precision` if `prec < 1`.\n\n**Equivalents** Magma V2.30 H48 `RootNumber`; PARI/GP `lfunrootres`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-rootnumber"
+    },
+    {
+     "kind": "val",
+     "name": "lSeriesData",
+     "spec": "val lSeriesData : t -> lseries_data",
+     "doc": "`lSeriesData r` exports `{conductor, gammaShifts, eulerFactorAtPrime, degree, isSelfDual}` for direct `LFun` / `LSeries` bridging.\n\n**Equivalents** Magma V2.30 H48 `LSeries`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-lseriesdata"
+    },
+    {
+     "kind": "val",
+     "name": "toLSeriesSpec",
+     "spec": "val toLSeriesSpec : int -> t -> LSeries.spec",
+     "doc": "`toLSeriesSpec prec r` constructs a ready-to-evaluate `LSeries.spec` for `L(r, s)`.\n\n**Equivalents** Magma V2.30 H48 `LSeries`; PARI/GP `lfunartin`.\n\n",
+     "page": "sig/ARTIN_REP.md#val-tolseriesspec"
+    }
+   ]
+  },
   "BNF": {
    "doc": "Buchmann's subexponential class group and fundamental unit group engine\n(`bnf`), unconditional GRH-free certification (`bnfcertify`), principal ideal\ntesting, S-units, norm equations, and Dedekind zeta Dirichlet coefficients.\n\n**Equivalents** PARI/GP `bnfinit`, `bnfcertify`, `bnfisprincipal`, `bnfunits`,\n`bnfisunit`, `bnfsunit`, `bnfissunit`, `bnfsignunit`, `bnfnarrow`,\n`bnfisnorm`, `bnfisintnorm`, `bnfdecodemodule`, `bnflog`, `bnflogdegree`,\n`bnflogef`, `dirzetak`; SageMath `NumberField.class_group`, `UnitGroup`.\n\n",
    "page": "sig/BNF.md",
@@ -50,7 +392,7 @@
      "kind": "val",
      "name": "classGroup",
      "spec": "val classGroup : t -> {group : AbelianGroup.t, gens : Ideal.t list}",
-     "doc": "`classGroup b` returns the finite abelian class group `Cl(K)` (`order`, `cyc`) and generator ideals.\n\n**Equivalents** PARI/GP `.clgp`, `.no`, `.cyc`, `.gen`.\n\n",
+     "doc": "`classGroup b` returns the finite abelian class group `Cl(K)` (`order`, `invariants`) and generator ideals.\n\n**Equivalents** PARI/GP `.clgp`, `.no`, `.cyc`, `.gen`.\n\n",
      "page": "sig/BNF.md#val-classgroup"
     },
     {
@@ -355,6 +697,921 @@
     }
    ]
   },
+  "CYC_FIELD": {
+   "doc": "Dedicated cyclotomic number fields `Q(zeta_m)` with dense and sparse\narithmetic, conductor minimization, complex conjugation, Galois automorphisms,\ncertified complex embeddings, real subfields, and `Nf` / `RingCtx` bridges.\n\nImplements exact arithmetic modulo the `m`\\-th cyclotomic polynomial\n`Phi_m(x)` (`SpecialPoly.cyclo m`), exact minimal conductor computation via\nGalois fixed-field subgroups of `(Z/mZ)^*`, canonical embeddings\n`Q(zeta_m) -> Q(zeta_{m*n})`, maximal totally real subfields\n`Q(zeta_m + zeta_m^-1)`, and certified `ComplexBall` evaluations via\n`RealElem.sinCosPi`.\n\n**Equivalents** Magma V2.30 H38 `CyclotomicField`, `Conductor`,\n`ComplexConjugate`, `Automorphisms`, `RealSubfield`, `IsReal`, `Norm`,\n`Trace`, `MinimalPolynomial`; GAP `CF`, `E`, `Conductor`, `GaloisCyc`,\n`ComplexConjugate`; PARI/GP `polcyclo`.\n\n",
+   "page": "sig/CYC_FIELD.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "field",
+     "spec": "type field",
+     "doc": "Handle for a cyclotomic field `Q(zeta_m)` with defining polynomial `Phi_m(x)`.\n\n",
+     "page": "sig/CYC_FIELD.md#type-field"
+    },
+    {
+     "kind": "eqtype",
+     "name": "elt",
+     "spec": "eqtype elt",
+     "doc": "Exact element of `Q(zeta_m)` stored reduced modulo `Phi_m(x)`.\n\n",
+     "page": "sig/CYC_FIELD.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "real_subfield",
+     "spec": "type real_subfield = {\n  poly : IntPoly.t,\n  nf : Nf.t,\n  generator : elt,\n  embed : (Nf.elt, elt) MathMap.hom\n}",
+     "doc": "Maximal totally real subfield `Q(zeta_m + zeta_m^-1)` with embedding into `Q(zeta_m)`.\n\n",
+     "page": "sig/CYC_FIELD.md#type-real_subfield"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : int -> field",
+     "doc": "`init m` constructs the cyclotomic field `Q(zeta_m)` for `m >= 1`.\n\n**Raises** `MathError.Error` with `Domain` if `m < 1`.\n\n**Equivalents** Magma V2.30 H38 `CyclotomicField`; GAP `CF`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "order",
+     "spec": "val order : field -> int",
+     "doc": "`order cf` returns the cyclotomic order `m` of `cf = Q(zeta_m)`.\n\n**Equivalents** Magma V2.30 H38 `CyclotomicOrder`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "fieldConductor",
+     "spec": "val fieldConductor : field -> int",
+     "doc": "`fieldConductor cf` returns the canonical conductor of `cf` (`m div 2` when `m mod 4 = 2`, else `m`).\n\n**Equivalents** Magma V2.30 H38 `Conductor`; GAP `Conductor`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-fieldconductor"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : field -> int",
+     "doc": "`degree cf` returns `[Q(zeta_m) : Q] = phi(m)`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "cycloPoly",
+     "spec": "val cycloPoly : field -> IntPoly.t",
+     "doc": "`cycloPoly cf` returns the defining cyclotomic polynomial `Phi_m(x)` in `Z[x]`.\n\n**Equivalents** PARI/GP `polcyclo`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-cyclopoly"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : field -> elt",
+     "doc": "`zero cf` returns `0` in `cf`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : field -> elt",
+     "doc": "`one cf` returns `1` in `cf`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "zeta",
+     "spec": "val zeta : field -> elt",
+     "doc": "`zeta cf` returns the canonical primitive `m`\\-th root of unity `zeta_m = exp(2*pi*i/m)`.\n\n**Equivalents** GAP `E`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-zeta"
+    },
+    {
+     "kind": "val",
+     "name": "zetaPow",
+     "spec": "val zetaPow : field * int -> elt",
+     "doc": "`zetaPow (cf, k)` returns `zeta_m^k` for any signed integer `k`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-zetapow"
+    },
+    {
+     "kind": "val",
+     "name": "fromInt",
+     "spec": "val fromInt : field * IntInf.int -> elt",
+     "doc": "`fromInt (cf, n)` embeds integer `n` into `cf`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-fromint"
+    },
+    {
+     "kind": "val",
+     "name": "fromRat",
+     "spec": "val fromRat : field * Rational.t -> elt",
+     "doc": "`fromRat (cf, q)` embeds rational `q` into `cf`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-fromrat"
+    },
+    {
+     "kind": "val",
+     "name": "fromPoly",
+     "spec": "val fromPoly : field * RatPoly.t -> elt",
+     "doc": "`fromPoly (cf, p)` constructs `p(zeta_m)` reduced modulo `Phi_m(x)`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-frompoly"
+    },
+    {
+     "kind": "val",
+     "name": "fromSparse",
+     "spec": "val fromSparse : field * (int * Rational.t) list -> elt",
+     "doc": "`fromSparse (cf, terms)` constructs `sum c_k * zeta_m^k` from sparse `(exponent, coeff)` pairs.\n\n",
+     "page": "sig/CYC_FIELD.md#val-fromsparse"
+    },
+    {
+     "kind": "val",
+     "name": "toPoly",
+     "spec": "val toPoly : elt -> RatPoly.t",
+     "doc": "`toPoly a` returns the canonical polynomial representative of `a` of degree `< phi(m)`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-topoly"
+    },
+    {
+     "kind": "val",
+     "name": "toSparse",
+     "spec": "val toSparse : elt -> (int * Rational.t) list",
+     "doc": "`toSparse a` returns the nonzero `(exponent, coeff)` terms of `a` in ascending exponent order.\n\n",
+     "page": "sig/CYC_FIELD.md#val-tosparse"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : elt -> bool",
+     "doc": "`isZero a` returns `true` iff `a = 0`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : elt * elt -> bool",
+     "doc": "`equal (a, b)` tests exact equality of two elements of the same cyclotomic field.\n\n",
+     "page": "sig/CYC_FIELD.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : elt * elt -> order",
+     "doc": "`compare (a, b)` compares two elements of the same cyclotomic field deterministically.\n\n",
+     "page": "sig/CYC_FIELD.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : field * elt -> string",
+     "doc": "`toString (cf, a)` formats `a` in canonical ASCII notation using `zeta_m`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : field * elt * elt -> elt",
+     "doc": "`add (cf, a, b)` computes `a + b` in `cf`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : field * elt * elt -> elt",
+     "doc": "`sub (cf, a, b)` computes `a - b` in `cf`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : field * elt -> elt",
+     "doc": "`neg (cf, a)` computes `-a` in `cf`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : field * Rational.t * elt -> elt",
+     "doc": "`scale (cf, q, a)` computes `q * a` for rational scalar `q`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : field * elt * elt -> elt",
+     "doc": "`mul (cf, a, b)` computes `a * b` in `cf`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "inv",
+     "spec": "val inv : field * elt -> elt",
+     "doc": "`inv (cf, a)` computes `a^-1` in `cf`.\n\n**Raises** `MathError.Error` with `DivByZero` if `isZero a`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "divF",
+     "spec": "val divF : field * elt * elt -> elt",
+     "doc": "`divF (cf, a, b)` computes `a / b` in `cf`.\n\n**Raises** `MathError.Error` with `DivByZero` if `isZero b`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-divf"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : field * elt * IntInf.int -> elt",
+     "doc": "`pow (cf, a, e)` computes `a^e` for any signed integer `e`.\n\n**Raises** `MathError.Error` with `DivByZero` if `e < 0` and `isZero a`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "complexConjugate",
+     "spec": "val complexConjugate : field * elt -> elt",
+     "doc": "`complexConjugate (cf, a)` applies complex conjugation `zeta_m |-> zeta_m^-1` to `a`.\n\n**Equivalents** Magma V2.30 H38 `ComplexConjugate`; GAP `ComplexConjugate`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-complexconjugate"
+    },
+    {
+     "kind": "val",
+     "name": "galoisAut",
+     "spec": "val galoisAut : field * int -> elt -> elt",
+     "doc": "`galoisAut (cf, k)` returns the Galois automorphism `sigma_k : zeta_m |-> zeta_m^k` for `gcd (k, m) = 1`.\n\n**Raises** `MathError.Error` with `Domain` if `gcd (k, m) <> 1`.\n\n**Equivalents** Magma V2.30 H38 `Automorphisms`; GAP `GaloisCyc`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-galoisaut"
+    },
+    {
+     "kind": "val",
+     "name": "galoisAutHom",
+     "spec": "val galoisAutHom : field * int -> (elt, elt) MathMap.hom",
+     "doc": "`galoisAutHom (cf, k)` exposes `sigma_k` as a first-class `FieldHom` `MathMap.hom`.\n\n**Raises** `MathError.Error` with `Domain` if `gcd (k, m) <> 1`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-galoisauthom"
+    },
+    {
+     "kind": "val",
+     "name": "galoisGroupExps",
+     "spec": "val galoisGroupExps : field -> int list",
+     "doc": "`galoisGroupExps cf` returns all residues `k in [1, m]` with `gcd (k, m) = 1` in ascending order.\n\n",
+     "page": "sig/CYC_FIELD.md#val-galoisgroupexps"
+    },
+    {
+     "kind": "val",
+     "name": "isReal",
+     "spec": "val isReal : field * elt -> bool",
+     "doc": "`isReal (cf, a)` returns `true` iff `a` equals its complex conjugate.\n\n**Equivalents** Magma V2.30 H38 `IsReal`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-isreal"
+    },
+    {
+     "kind": "val",
+     "name": "isRational",
+     "spec": "val isRational : field * elt -> bool",
+     "doc": "`isRational (cf, a)` returns `true` iff `a` belongs to `Q`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-isrational"
+    },
+    {
+     "kind": "val",
+     "name": "toRationalOpt",
+     "spec": "val toRationalOpt : field * elt -> Rational.t option",
+     "doc": "`toRationalOpt (cf, a)` returns `SOME q` if `a = q in Q`, else `NONE`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-torationalopt"
+    },
+    {
+     "kind": "val",
+     "name": "conductor",
+     "spec": "val conductor : field * elt -> int",
+     "doc": "`conductor (cf, a)` returns the minimal conductor `m'` (`m' mod 4 <> 2`) such that `a in Q(zeta_{m'})`.\n\n**Equivalents** Magma V2.30 H38 `Conductor`; GAP `Conductor`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-conductor"
+    },
+    {
+     "kind": "val",
+     "name": "minimizeConductor",
+     "spec": "val minimizeConductor : field * elt -> field * elt",
+     "doc": "`minimizeConductor (cf, a)` lowers `a` into its minimal cyclotomic field `(Q(zeta_{m'}), a')`.\n\n**Equivalents** GAP `Conductor`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-minimizeconductor"
+    },
+    {
+     "kind": "val",
+     "name": "trace",
+     "spec": "val trace : field * elt -> Rational.t",
+     "doc": "`trace (cf, a)` computes the absolute trace `Tr_{Q(zeta_m)/Q}(a)`.\n\n**Equivalents** Magma V2.30 H38 `Trace`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-trace"
+    },
+    {
+     "kind": "val",
+     "name": "norm",
+     "spec": "val norm : field * elt -> Rational.t",
+     "doc": "`norm (cf, a)` computes the absolute norm `N_{Q(zeta_m)/Q}(a)`.\n\n**Equivalents** Magma V2.30 H38 `Norm`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-norm"
+    },
+    {
+     "kind": "val",
+     "name": "charPoly",
+     "spec": "val charPoly : field * elt -> RatPoly.t",
+     "doc": "`charPoly (cf, a)` computes the characteristic polynomial of `a` over `Q`.\n\n**Equivalents** Magma V2.30 H38 `CharacteristicPolynomial`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-charpoly"
+    },
+    {
+     "kind": "val",
+     "name": "minPoly",
+     "spec": "val minPoly : field * elt -> RatPoly.t",
+     "doc": "`minPoly (cf, a)` computes the monic minimal polynomial of `a` over `Q`.\n\n**Equivalents** Magma V2.30 H38 `MinimalPolynomial`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-minpoly"
+    },
+    {
+     "kind": "val",
+     "name": "realSubfield",
+     "spec": "val realSubfield : field * int -> real_subfield",
+     "doc": "`realSubfield (cf, prec)` constructs the maximal totally real subfield `Q(zeta_m + zeta_m^-1)`.\n\n**Equivalents** Magma V2.30 H38 `RealSubfield`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-realsubfield"
+    },
+    {
+     "kind": "val",
+     "name": "embedInHigher",
+     "spec": "val embedInHigher : field * field -> (elt, elt) MathMap.hom",
+     "doc": "`embedInHigher (src, dst)` builds the canonical embedding `Q(zeta_{m1}) -> Q(zeta_{m2})` when `fieldConductor src | order dst`.\n\n**Raises** `MathError.Error` with `Domain` if `src` does not embed into `dst`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-embedinhigher"
+    },
+    {
+     "kind": "val",
+     "name": "embedElem",
+     "spec": "val embedElem : field * field * elt -> elt",
+     "doc": "`embedElem (src, dst, a)` embeds `a in src` into `dst` via `embedInHigher (src, dst)`.\n\n**Raises** `MathError.Error` with `Domain` if `src` does not embed into `dst`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-embedelem"
+    },
+    {
+     "kind": "val",
+     "name": "complexEmbedding",
+     "spec": "val complexEmbedding : int -> field * int * elt -> ComplexBall.t",
+     "doc": "`complexEmbedding prec (cf, k, a)` evaluates `a` at `exp(2*pi*i*k/m)` as a certified `ComplexBall.t`.\n\n**Raises** `MathError.Error` with `Domain` if `gcd (k, m) <> 1`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-complexembedding"
+    },
+    {
+     "kind": "val",
+     "name": "allComplexEmbeddings",
+     "spec": "val allComplexEmbeddings : int -> field * elt -> (int * ComplexBall.t) list",
+     "doc": "`allComplexEmbeddings prec (cf, a)` returns certified `ComplexBall.t` conjugates `(k, sigma_k(a))` for all `gcd (k, m) = 1`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-allcomplexembeddings"
+    },
+    {
+     "kind": "val",
+     "name": "toNf",
+     "spec": "val toNf : field * int -> {nf : Nf.t, iso : (elt, Nf.elt) MathMap.iso}",
+     "doc": "`toNf (cf, prec)` converts `cf = Q(zeta_m)` to an `Nf.t` with explicit isomorphism `MathMap.iso`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-tonf"
+    },
+    {
+     "kind": "val",
+     "name": "fieldCtx",
+     "spec": "val fieldCtx : field -> elt RingCtx.field_ctx",
+     "doc": "`fieldCtx cf` exposes `Q(zeta_m)` as a first-class `RingCtx.field_ctx`.\n\n",
+     "page": "sig/CYC_FIELD.md#val-fieldctx"
+    }
+   ]
+  },
+  "ETALE_ALG": {
+   "doc": "Finite etale Q-algebras `A = prod_{i=1}^r K_i`, orders, fractional ideals,\ncolon ideals, multiplicator rings, overorders, weak equivalence classes,\nPicard groups, ideal class monoids `ICM(O)`, and exact ideal isomorphism\ntesting (Magma V2.29 Chapter H42, Stefano Marseglia's algorithms).\n\nFollows Rune's global row-vector convention: orders `O <= O_A = prod O_{K_i}`\nare stored as canonical `n`\\-by-`n` row-HNF integer lattices in the product\nintegral basis, and fractional ideals as scaled row-HNF lattices in `Q^n`.\n\n**Equivalents** Magma V2.30 H42 `EtaleAlgebra`, `Components`,\n`OrthogonalIdempotents`, `MaximalOrder`, `EquationOrder`, `Order`,\n`Conductor`, `Ideal`, `ColonIdeal`, `MultiplicatorRing`, `IsInvertible`,\n`IsGorenstein`, `IsBass`, `OverOrders`, `IsWeakEquivalent`,\n`WKICM`, `PicardGroup`, `ICM`, `IsIsomorphic`.\n\n",
+   "page": "sig/ETALE_ALG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Finite etale Q-algebra `A = prod_{i=1}^r K_i` of total dimension `n = sum [K_i : Q]`.\n\n",
+     "page": "sig/ETALE_ALG.md#type-t"
+    },
+    {
+     "kind": "eqtype",
+     "name": "elt",
+     "spec": "eqtype elt",
+     "doc": "Element of `A = prod_{i=1}^r K_i`.\n\n",
+     "page": "sig/ETALE_ALG.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "order",
+     "spec": "type order",
+     "doc": "Full-rank Z-order `O <= O_A = prod O_{K_i}` in canonical row-HNF basis.\n\n",
+     "page": "sig/ETALE_ALG.md#type-order"
+    },
+    {
+     "kind": "eqtype",
+     "name": "ideal",
+     "spec": "eqtype ideal",
+     "doc": "Full-rank fractional `O`\\-ideal `(1/den) * rowHnf` in `O_A`\\-basis coordinates.\n\n",
+     "page": "sig/ETALE_ALG.md#type-ideal"
+    },
+    {
+     "kind": "type",
+     "name": "picard_data",
+     "spec": "type picard_data = {\n  order : order,\n  group : AbelianGroup.t,\n  gens : ideal list,\n  elements : ideal list,\n  isPrincipal : ideal -> elt option\n}",
+     "doc": "Picard group `Pic(O)` of an order `O <= O_A` with invertible ideal representatives.\n\n",
+     "page": "sig/ETALE_ALG.md#type-picard_data"
+    },
+    {
+     "kind": "type",
+     "name": "icm_entry",
+     "spec": "type icm_entry = {\n  ideal : ideal,\n  multiplicatorRing : order,\n  isInvertibleInOrder : bool\n}",
+     "doc": "Entry of the ideal class monoid `ICM(O)` paired with its multiplicator ring.\n\n",
+     "page": "sig/ETALE_ALG.md#type-icm_entry"
+    },
+    {
+     "kind": "type",
+     "name": "icm_data",
+     "spec": "type icm_data = {\n  order : order,\n  overorders : order list,\n  weakClasses : ideal list,\n  classes : icm_entry list,\n  size : int\n}",
+     "doc": "Complete ideal class monoid `ICM(O)` decomposition.\n\n",
+     "page": "sig/ETALE_ALG.md#type-icm_data"
+    },
+    {
+     "kind": "val",
+     "name": "fromPoly",
+     "spec": "val fromPoly : IntPoly.t * int -> t",
+     "doc": "`fromPoly (poly, prec)` constructs `A = Q[x]/(poly) = prod K_i` for squarefree `poly in Z[x]`.\n\n**Raises** `MathError.Error` with `Domain` if `deg poly < 1` or `poly` is not squarefree.\n\n**Equivalents** Magma V2.30 H42 `EtaleAlgebra`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-frompoly"
+    },
+    {
+     "kind": "val",
+     "name": "fromRatPoly",
+     "spec": "val fromRatPoly : RatPoly.t * int -> t",
+     "doc": "`fromRatPoly (poly, prec)` constructs `A = Q[x]/(poly)` for squarefree `poly in Q[x]`.\n\n**Raises** `MathError.Error` with `Domain` if `deg poly < 1` or `poly` is not squarefree.\n\n**Equivalents** Magma V2.30 H42 `EtaleAlgebra`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-fromratpoly"
+    },
+    {
+     "kind": "val",
+     "name": "fromFields",
+     "spec": "val fromFields : Nf.t list -> t",
+     "doc": "`fromFields fields` constructs `A = prod_{i=1}^r K_i` from a non-empty list of number fields.\n\n**Raises** `MathError.Error` with `Domain` if `fields` is empty.\n\n**Equivalents** Magma V2.30 H42 `EtaleAlgebra`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-fromfields"
+    },
+    {
+     "kind": "val",
+     "name": "dimension",
+     "spec": "val dimension : t -> int",
+     "doc": "`dimension a` returns `dim_Q(A) = sum [K_i : Q]`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "numComponents",
+     "spec": "val numComponents : t -> int",
+     "doc": "`numComponents a` returns the number of component number fields `r`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-numcomponents"
+    },
+    {
+     "kind": "val",
+     "name": "components",
+     "spec": "val components : t -> Nf.t list",
+     "doc": "`components a` returns the component number fields `[K_1, ..., K_r]`.\n\n**Equivalents** Magma V2.30 H42 `Components`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-components"
+    },
+    {
+     "kind": "val",
+     "name": "definingPolyOpt",
+     "spec": "val definingPolyOpt : t -> IntPoly.t option",
+     "doc": "`definingPolyOpt a` returns `SOME poly` when `a` was constructed from a defining polynomial, else `NONE`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-definingpolyopt"
+    },
+    {
+     "kind": "val",
+     "name": "idempotents",
+     "spec": "val idempotents : t -> elt list",
+     "doc": "`idempotents a` returns the primitive orthogonal idempotents `[e_1, ..., e_r]` summing to `1_A`.\n\n**Equivalents** Magma V2.30 H42 `OrthogonalIdempotents`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-idempotents"
+    },
+    {
+     "kind": "val",
+     "name": "discriminant",
+     "spec": "val discriminant : t -> IntInf.int",
+     "doc": "`discriminant a` returns the discriminant `prod disc(O_{K_i})` of the maximal order `O_A`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-discriminant"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : t -> elt",
+     "doc": "`zero a` returns `0_A`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : t -> elt",
+     "doc": "`one a` returns `1_A`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "fromInt",
+     "spec": "val fromInt : t * IntInf.int -> elt",
+     "doc": "`fromInt (a, n)` embeds integer `n` diagonally into `A`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-fromint"
+    },
+    {
+     "kind": "val",
+     "name": "fromRat",
+     "spec": "val fromRat : t * Rational.t -> elt",
+     "doc": "`fromRat (a, q)` embeds rational `q` diagonally into `A`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-fromrat"
+    },
+    {
+     "kind": "val",
+     "name": "fromComponents",
+     "spec": "val fromComponents : t * Nf.elt list -> elt",
+     "doc": "`fromComponents (a, cs)` constructs an element from component `Nf.elt` values.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if component count or degrees do not match `a`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-fromcomponents"
+    },
+    {
+     "kind": "val",
+     "name": "toComponents",
+     "spec": "val toComponents : elt -> Nf.elt list",
+     "doc": "`toComponents x` extracts the component `Nf.elt` values of `x`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-tocomponents"
+    },
+    {
+     "kind": "val",
+     "name": "fromCoords",
+     "spec": "val fromCoords : t * Rational.t vector -> elt",
+     "doc": "`fromCoords (a, coords)` constructs an element from flattened `O_A`\\-basis rational coordinates of length `dimension a`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if coordinate length differs from `dimension a`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-fromcoords"
+    },
+    {
+     "kind": "val",
+     "name": "toCoords",
+     "spec": "val toCoords : elt -> Rational.t vector",
+     "doc": "`toCoords x` returns the flattened `O_A`\\-basis rational coordinates of `x`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-tocoords"
+    },
+    {
+     "kind": "val",
+     "name": "primitiveEltOpt",
+     "spec": "val primitiveEltOpt : t -> elt option",
+     "doc": "`primitiveEltOpt a` returns `SOME alpha` when `a` was built from a defining polynomial `f` (`alpha = x mod f`), else `NONE`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-primitiveeltopt"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : elt -> bool",
+     "doc": "`isZero x` returns `true` iff every component of `x` is zero.\n\n",
+     "page": "sig/ETALE_ALG.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : elt * elt -> bool",
+     "doc": "`equal (x, y)` tests exact equality of two elements of `A`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : t * elt * elt -> elt",
+     "doc": "`add (a, x, y)` computes `x + y` componentwise in `A`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : t * elt * elt -> elt",
+     "doc": "`sub (a, x, y)` computes `x - y` componentwise in `A`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : t * elt -> elt",
+     "doc": "`neg (a, x)` computes `-x` componentwise in `A`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : t * Rational.t * elt -> elt",
+     "doc": "`scale (a, q, x)` computes `q * x` for rational scalar `q`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : t * elt * elt -> elt",
+     "doc": "`mul (a, x, y)` computes `x * y` componentwise in `A`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "isUnit",
+     "spec": "val isUnit : elt -> bool",
+     "doc": "`isUnit x` returns `true` iff `x in A^*` (every component is nonzero).\n\n",
+     "page": "sig/ETALE_ALG.md#val-isunit"
+    },
+    {
+     "kind": "val",
+     "name": "invOpt",
+     "spec": "val invOpt : t * elt -> elt option",
+     "doc": "`invOpt (a, x)` returns `SOME (x^-1)` if `isUnit x`, else `NONE`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-invopt"
+    },
+    {
+     "kind": "val",
+     "name": "inv",
+     "spec": "val inv : t * elt -> elt",
+     "doc": "`inv (a, x)` computes `x^-1` in `A^*`.\n\n**Raises** `MathError.Error` with `DivByZero` if `x` is a zero-divisor.\n\n",
+     "page": "sig/ETALE_ALG.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : t * elt * IntInf.int -> elt",
+     "doc": "`pow (a, x, e)` computes `x^e` for signed integer `e`.\n\n**Raises** `MathError.Error` with `DivByZero` if `e < 0` and `x` is not a unit.\n\n",
+     "page": "sig/ETALE_ALG.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "trace",
+     "spec": "val trace : t * elt -> Rational.t",
+     "doc": "`trace (a, x)` returns `Tr_{A/Q}(x) = sum_i Tr_{K_i/Q}(x_i)`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-trace"
+    },
+    {
+     "kind": "val",
+     "name": "norm",
+     "spec": "val norm : t * elt -> Rational.t",
+     "doc": "`norm (a, x)` returns `N_{A/Q}(x) = prod_i N_{K_i/Q}(x_i)`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-norm"
+    },
+    {
+     "kind": "val",
+     "name": "charPoly",
+     "spec": "val charPoly : t * elt -> RatPoly.t",
+     "doc": "`charPoly (a, x)` computes the characteristic polynomial of multiplication by `x` over `Q`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-charpoly"
+    },
+    {
+     "kind": "val",
+     "name": "minPoly",
+     "spec": "val minPoly : t * elt -> RatPoly.t",
+     "doc": "`minPoly (a, x)` computes the monic minimal polynomial of `x` over `Q`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-minpoly"
+    },
+    {
+     "kind": "val",
+     "name": "ringCtx",
+     "spec": "val ringCtx : t -> elt RingCtx.ring_ctx",
+     "doc": "`ringCtx a` exposes `A` as a first-class `RingCtx.ring_ctx`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-ringctx"
+    },
+    {
+     "kind": "val",
+     "name": "maximalOrder",
+     "spec": "val maximalOrder : t -> order",
+     "doc": "`maximalOrder a` returns the unique maximal order `O_A = prod O_{K_i}` of `A`.\n\n**Equivalents** Magma V2.30 H42 `MaximalOrder`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-maximalorder"
+    },
+    {
+     "kind": "val",
+     "name": "equationOrder",
+     "spec": "val equationOrder : t -> order",
+     "doc": "`equationOrder a` returns the equation order `Z[x]/(f) <= O_A` for polynomial-constructed `a`.\n\n**Raises** `MathError.Error` with `Domain` if `a` has no monic integral defining polynomial.\n\n**Equivalents** Magma V2.30 H42 `EquationOrder`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-equationorder"
+    },
+    {
+     "kind": "val",
+     "name": "orderFromGens",
+     "spec": "val orderFromGens : t * elt list -> order",
+     "doc": "`orderFromGens (a, gens)` builds the smallest Z-order in `A` containing `1_A` and integral `gens`.\n\n**Raises** `MathError.Error` with `Domain` if any element is non-integral or generated subring has rank `< dimension a`.\n\n**Equivalents** Magma V2.30 H42 `Order`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-orderfromgens"
+    },
+    {
+     "kind": "val",
+     "name": "orderFromBasis",
+     "spec": "val orderFromBasis : t * RatMat.t -> order",
+     "doc": "`orderFromBasis (a, mat)` builds an order from an `n`\\-by-`n` rational row basis in `O_A`\\-coordinates.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if `mat` is not a valid order basis.\n\n",
+     "page": "sig/ETALE_ALG.md#val-orderfrombasis"
+    },
+    {
+     "kind": "val",
+     "name": "isOrder",
+     "spec": "val isOrder : t * RatMat.t -> bool",
+     "doc": "`isOrder (a, mat)` returns `true` iff the Z-row span of `mat` is a full-rank unital subring of `A`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-isorder"
+    },
+    {
+     "kind": "val",
+     "name": "orderAlg",
+     "spec": "val orderAlg : order -> t",
+     "doc": "`orderAlg ord` returns the ambient etale algebra `A`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-orderalg"
+    },
+    {
+     "kind": "val",
+     "name": "orderBasisMat",
+     "spec": "val orderBasisMat : order -> IntMat.t",
+     "doc": "`orderBasisMat ord` returns the canonical `n`\\-by-`n` row-HNF matrix of `ord` inside `O_A = Z^n`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-orderbasismat"
+    },
+    {
+     "kind": "val",
+     "name": "orderBasis",
+     "spec": "val orderBasis : order -> elt vector",
+     "doc": "`orderBasis ord` returns the `Z`\\-basis elements of `ord` in `A`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-orderbasis"
+    },
+    {
+     "kind": "val",
+     "name": "orderIndex",
+     "spec": "val orderIndex : order -> IntInf.int",
+     "doc": "`orderIndex ord` returns the finite index `[O_A : ord]`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-orderindex"
+    },
+    {
+     "kind": "val",
+     "name": "orderDisc",
+     "spec": "val orderDisc : order -> IntInf.int",
+     "doc": "`orderDisc ord` returns `disc(ord) = [O_A : ord]^2 * disc(O_A)`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-orderdisc"
+    },
+    {
+     "kind": "val",
+     "name": "orderEqual",
+     "spec": "val orderEqual : order * order -> bool",
+     "doc": "`orderEqual (o1, o2)` tests exact equality of two orders in `A`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-orderequal"
+    },
+    {
+     "kind": "val",
+     "name": "orderSubset",
+     "spec": "val orderSubset : order * order -> bool",
+     "doc": "`orderSubset (o1, o2)` tests whether `o1 <= o2`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-ordersubset"
+    },
+    {
+     "kind": "val",
+     "name": "orderContains",
+     "spec": "val orderContains : order * elt -> bool",
+     "doc": "`orderContains (ord, x)` tests whether `x in ord`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-ordercontains"
+    },
+    {
+     "kind": "val",
+     "name": "conductor",
+     "spec": "val conductor : order -> ideal",
+     "doc": "`conductor ord` computes the conductor ideal `(ord : O_A)` as an `ideal`.\n\n**Equivalents** Magma V2.30 H42 `Conductor`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-conductor"
+    },
+    {
+     "kind": "val",
+     "name": "traceDual",
+     "spec": "val traceDual : order -> ideal",
+     "doc": "`traceDual ord` computes the trace-dual fractional ideal `ord^vee = {x in A : Tr(x * ord) <= Z}`.\n\n**Equivalents** Magma V2.30 H42 `TraceDualIdeal`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-tracedual"
+    },
+    {
+     "kind": "val",
+     "name": "isGorenstein",
+     "spec": "val isGorenstein : order -> bool",
+     "doc": "`isGorenstein ord` returns `true` iff `ord` is a Gorenstein order (`traceDual ord` is invertible over `ord`).\n\n**Equivalents** Magma V2.30 H42 `IsGorenstein`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-isgorenstein"
+    },
+    {
+     "kind": "val",
+     "name": "isBass",
+     "spec": "val isBass : order -> bool",
+     "doc": "`isBass ord` returns `true` iff every overorder of `ord` is Gorenstein.\n\n**Equivalents** Magma V2.30 H42 `IsBass`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-isbass"
+    },
+    {
+     "kind": "val",
+     "name": "overorders",
+     "spec": "val overorders : order -> order list",
+     "doc": "`overorders ord` computes all overorders `S` satisfying `ord <= S <= O_A` via Hofmann-Sircana minimal overorders.\n\n**Equivalents** Magma V2.30 H42 `OverOrders`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-overorders"
+    },
+    {
+     "kind": "val",
+     "name": "orderAsIdeal",
+     "spec": "val orderAsIdeal : order -> ideal",
+     "doc": "`orderAsIdeal ord` views `ord` as the unit fractional `ord`\\-ideal.\n\n",
+     "page": "sig/ETALE_ALG.md#val-orderasideal"
+    },
+    {
+     "kind": "val",
+     "name": "idealFromGens",
+     "spec": "val idealFromGens : order * elt list -> ideal",
+     "doc": "`idealFromGens (ord, gens)` builds the fractional `ord`\\-ideal `sum_i gens_i * ord`.\n\n**Raises** `MathError.Error` with `Domain` if the span has rank `< dimension a`.\n\n**Equivalents** Magma V2.30 H42 `Ideal`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-idealfromgens"
+    },
+    {
+     "kind": "val",
+     "name": "idealFromBasis",
+     "spec": "val idealFromBasis : order * RatMat.t -> ideal",
+     "doc": "`idealFromBasis (ord, mat)` builds a fractional `ord`\\-ideal from a full-rank rational row basis closed under `ord`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if invalid.\n\n",
+     "page": "sig/ETALE_ALG.md#val-idealfrombasis"
+    },
+    {
+     "kind": "val",
+     "name": "idealToMatrix",
+     "spec": "val idealToMatrix : ideal -> IntMat.t * IntInf.int",
+     "doc": "`idealToMatrix idl` returns `(rowHnf, den)` representing `(1/den) * rowHnf` in `O_A`\\-basis coordinates.\n\n",
+     "page": "sig/ETALE_ALG.md#val-idealtomatrix"
+    },
+    {
+     "kind": "val",
+     "name": "idealEqual",
+     "spec": "val idealEqual : ideal * ideal -> bool",
+     "doc": "`idealEqual (i1, i2)` tests exact lattice equality of two fractional ideals.\n\n",
+     "page": "sig/ETALE_ALG.md#val-idealequal"
+    },
+    {
+     "kind": "val",
+     "name": "idealSubset",
+     "spec": "val idealSubset : ideal * ideal -> bool",
+     "doc": "`idealSubset (i1, i2)` tests whether `i1 <= i2`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-idealsubset"
+    },
+    {
+     "kind": "val",
+     "name": "idealContains",
+     "spec": "val idealContains : ideal * elt -> bool",
+     "doc": "`idealContains (idl, x)` tests whether `x in idl`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-idealcontains"
+    },
+    {
+     "kind": "val",
+     "name": "idealAdd",
+     "spec": "val idealAdd : t * ideal * ideal -> ideal",
+     "doc": "`idealAdd (a, i1, i2)` computes `i1 + i2`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-idealadd"
+    },
+    {
+     "kind": "val",
+     "name": "idealMul",
+     "spec": "val idealMul : t * ideal * ideal -> ideal",
+     "doc": "`idealMul (a, i1, i2)` computes `i1 * i2`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-idealmul"
+    },
+    {
+     "kind": "val",
+     "name": "idealIntersect",
+     "spec": "val idealIntersect : t * ideal * ideal -> ideal",
+     "doc": "`idealIntersect (a, i1, i2)` computes `i1 cap i2`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-idealintersect"
+    },
+    {
+     "kind": "val",
+     "name": "idealScale",
+     "spec": "val idealScale : t * elt * ideal -> ideal",
+     "doc": "`idealScale (a, x, idl)` computes `x * idl` for unit `x in A^*`.\n\n**Raises** `MathError.Error` with `DivByZero` if `x` is not a unit in `A`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-idealscale"
+    },
+    {
+     "kind": "val",
+     "name": "idealIndex",
+     "spec": "val idealIndex : ideal * ideal -> Rational.t",
+     "doc": "`idealIndex (i1, i2)` returns the generalized rational index `[i1 : i2]`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-idealindex"
+    },
+    {
+     "kind": "val",
+     "name": "colonIdeal",
+     "spec": "val colonIdeal : t * ideal * ideal -> ideal",
+     "doc": "`colonIdeal (a, i1, i2)` computes `(i1 : i2) = {x in A : x * i2 <= i1}`.\n\n**Equivalents** Magma V2.30 H42 `ColonIdeal`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-colonideal"
+    },
+    {
+     "kind": "val",
+     "name": "multiplicatorRing",
+     "spec": "val multiplicatorRing : t * ideal -> order",
+     "doc": "`multiplicatorRing (a, idl)` computes the multiplicator ring `(idl : idl)` as an `order`.\n\n**Equivalents** Magma V2.30 H42 `MultiplicatorRing`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-multiplicatorring"
+    },
+    {
+     "kind": "val",
+     "name": "isInvertible",
+     "spec": "val isInvertible : order * ideal -> bool",
+     "doc": "`isInvertible (ord, idl)` returns `true` iff `idl` is an invertible fractional `ord`\\-ideal (`idl * (ord : idl) = ord`).\n\n**Equivalents** Magma V2.30 H42 `IsInvertible`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-isinvertible"
+    },
+    {
+     "kind": "val",
+     "name": "isWeaklyEquivalent",
+     "spec": "val isWeaklyEquivalent : t * ideal * ideal -> bool",
+     "doc": "`isWeaklyEquivalent (a, i1, i2)` returns `true` iff `1_A in (i1 : i2) * (i2 : i1)`.\n\n**Equivalents** Magma V2.30 H42 `IsWeakEquivalent`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-isweaklyequivalent"
+    },
+    {
+     "kind": "val",
+     "name": "weakEquivalenceClasses",
+     "spec": "val weakEquivalenceClasses : order -> ideal list",
+     "doc": "`weakEquivalenceClasses ord` computes all pairwise non-weakly-equivalent fractional `ord`\\-ideal classes `WKICM(ord)`.\n\n**Equivalents** Magma V2.30 H42 `WKICM`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-weakequivalenceclasses"
+    },
+    {
+     "kind": "val",
+     "name": "picardGroup",
+     "spec": "val picardGroup : order -> picard_data",
+     "doc": "`picardGroup ord` computes the Picard group `Pic(ord)` with exact invertible ideal representatives and principality test.\n\n**Equivalents** Magma V2.30 H42 `PicardGroup`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-picardgroup"
+    },
+    {
+     "kind": "val",
+     "name": "idealClassMonoid",
+     "spec": "val idealClassMonoid : order -> icm_data",
+     "doc": "`idealClassMonoid ord` computes the full ideal class monoid `ICM(ord)` via Marseglia's overorder and Picard decomposition.\n\n**Equivalents** Magma V2.30 H42 `ICM`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-idealclassmonoid"
+    },
+    {
+     "kind": "val",
+     "name": "isIsomorphicIdeal",
+     "spec": "val isIsomorphicIdeal : order * ideal * ideal -> elt option",
+     "doc": "`isIsomorphicIdeal (ord, i1, i2)` returns `SOME alpha` with `alpha in A^*` and `alpha * i1 = i2`, or `NONE` if not isomorphic.\n\n**Equivalents** Magma V2.30 H42 `IsIsomorphic`.\n\n",
+     "page": "sig/ETALE_ALG.md#val-isisomorphicideal"
+    }
+   ]
+  },
   "GALOIS": {
    "doc": "Galois group computation (Allombert weakly-super-solvable `galoisinit`,\nStauduhar `polgalois` \\+ `galdata`/`galpol` readers), group structure,\ncharacter tables, Artin resolvents, fixed fields, and subgroup/subfield\nlattices.\n\n**Equivalents** PARI/GP `galoisinit`, `polgalois`, `galoisidentify`,\n`galoisgetgroup`, `galoisgetname`, `galoisgetpol`, `galoisisabelian`,\n`galoisisnormal`, `galoisorder`, `galoisconjclasses`, `galoischartable`,\n`galoischarpoly`, `galoischardet`, `galoissubgroups`, `galoissubfields`,\n`galoisfixedfield`, `galoispermtopol`, `galoissplittinginit`,\n`galoissubcyclo`, `galoisexport`, `nfresolvent`.\n\n",
    "page": "sig/GALOIS.md",
@@ -547,6 +1804,243 @@
      "spec": "val nfResolvent : IntPoly.t * int -> IntPoly.t",
      "doc": "`nfResolvent (poly, invariantSpec)` computes a Galois resolvent polynomial of `poly` (Stauduhar/absolute resolvents).\n\n**Equivalents** PARI/GP `nfresolvent`.\n\n",
      "page": "sig/GALOIS.md#val-nfresolvent"
+    }
+   ]
+  },
+  "GALOIS_FK": {
+   "doc": "Fieker-Kluners arbitrary-degree Stauduhar Galois group computation (`H40`)\nover `Q`, algebraic number fields `K`, and rational function fields `Q(t)`\nand `F_q(t)`, returning exact 1-based right-action `PermGroup.t` handles.\n\nCombines Frobenius cycle-type lower-bound filtering, Jordan primitivity\ncertification, certified `p`\\-adic LLL subfield and block-system imprimitivity\nreduction into wreath products, Stauduhar descent through maximal subgroups\nusing relative `H`\\-invariants with Tschirnhaus separation, and `p`\\-adic\ninvariant interpolation for fixed subfields. Zero mutable `ref` caches.\n\n**Equivalents** Magma V2.30 H40 `GaloisGroup`, `GaloisSubgroup`,\n`GaloisSubfields`, `GaloisProof`, `TransitiveGroupIdentification`,\n`Automorphisms`; PARI/GP `polgalois`, `galoissubfields`; GAP\n`TransitiveIdentification`.\n\n",
+   "page": "sig/GALOIS_FK.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxCosets : int,\n  maxBacktrackNodes : int,\n  maxRewriteRules : int,\n  maxFsaStates : int,\n  maxSubgroups : int,\n  maxCompTreeDepth : int\n}",
+     "doc": "Explicit group-theory resource budget matching `GroupBudget.t`.\n\n",
+     "page": "sig/GALOIS_FK.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable Galois group handle over `Q` with certified `p`\\-adic root mapping.\n\n",
+     "page": "sig/GALOIS_FK.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "subfield_entry",
+     "spec": "type subfield_entry = {\n  degree : int,\n  poly : IntPoly.t,\n  embedding : RatPoly.t,\n  blockSystem : int list list,\n  fixingSubgroup : PermGroup.t\n}",
+     "doc": "Fixed subfield `K^H` of `Q[x]/(f)` determined by a block system or subgroup containing `Stab(1)`.\n\n",
+     "page": "sig/GALOIS_FK.md#type-subfield_entry"
+    },
+    {
+     "kind": "type",
+     "name": "nf_galois_result",
+     "spec": "type nf_galois_result = {\n  group : PermGroup.t,\n  degree : int,\n  order : IntInf.int,\n  transitiveId : (int * int) option,\n  name : string,\n  frobenius : Perm.t\n}",
+     "doc": "Galois group result for an irreducible polynomial over a number field `K`.\n\n",
+     "page": "sig/GALOIS_FK.md#type-nf_galois_result"
+    },
+    {
+     "kind": "type",
+     "name": "funfield_galois_result",
+     "spec": "type funfield_galois_result = {\n  group : PermGroup.t,\n  degree : int,\n  order : IntInf.int,\n  transitiveId : (int * int) option,\n  name : string,\n  basePoint : IntInf.int\n}",
+     "doc": "Galois group result for an irreducible polynomial over `Q(t)`.\n\n",
+     "page": "sig/GALOIS_FK.md#type-funfield_galois_result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBudget",
+     "spec": "val defaultBudget : budget",
+     "doc": "Default workstation budget for Fieker-Kluners Galois computations.\n\n",
+     "page": "sig/GALOIS_FK.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "strict16MiB",
+     "spec": "val strict16MiB : budget",
+     "doc": "Tight budget proven safe inside a 16 MiB fixed-heap VM.\n\n",
+     "page": "sig/GALOIS_FK.md#val-strict16mib"
+    },
+    {
+     "kind": "val",
+     "name": "galoisGroupQ",
+     "spec": "val galoisGroupQ : budget -> IntPoly.t -> t",
+     "doc": "`galoisGroupQ bdg poly` computes the exact Galois group of irreducible `poly in Z[x]` over `Q` via Fieker-Kluners descent.\n\nReturns an immutable `t` carrying the exact `PermGroup.t` on `{1, ..., deg poly}`\naligned with certified `p`\\-adic roots in an unramified `PadicExt.ext`.\n\n**Raises** `MathError.Error` with `Domain` if `deg poly < 1`, `NotIrreducible` if `poly` is reducible over `Q`, or `Budget` on budget overflow.\n\n**Equivalents** Magma V2.30 H40 `GaloisGroup`; PARI/GP `polgalois`.\n\n",
+     "page": "sig/GALOIS_FK.md#val-galoisgroupq"
+    },
+    {
+     "kind": "val",
+     "name": "galoisGroupRatPoly",
+     "spec": "val galoisGroupRatPoly : budget -> RatPoly.t -> t",
+     "doc": "`galoisGroupRatPoly bdg poly` computes the exact Galois group of irreducible `poly in Q[x]` over `Q`.\n\n**Raises** `MathError.Error` with `Domain`, `NotIrreducible`, or `Budget`.\n\n**Equivalents** Magma V2.30 H40 `GaloisGroup`.\n\n",
+     "page": "sig/GALOIS_FK.md#val-galoisgroupratpoly"
+    },
+    {
+     "kind": "val",
+     "name": "galoisGroupNf",
+     "spec": "val galoisGroupNf : budget -> Nf.t * Nf.elt PolyCtx.poly -> nf_galois_result",
+     "doc": "`galoisGroupNf bdg (k, relPoly)` computes the exact Galois group of irreducible `relPoly in K[y]` over number field `k`.\n\n**Raises** `MathError.Error` with `Domain`, `NotIrreducible`, or `Budget`.\n\n**Equivalents** Magma V2.30 H40 `GaloisGroup` over `FldNum`.\n\n",
+     "page": "sig/GALOIS_FK.md#val-galoisgroupnf"
+    },
+    {
+     "kind": "val",
+     "name": "galoisGroupFunField",
+     "spec": "val galoisGroupFunField : budget -> Rational.t RatFunc.rfrac PolyCtx.poly -> funfield_galois_result",
+     "doc": "`galoisGroupFunField bdg poly` computes the exact Galois group of irreducible `poly in Q(t)[y]` over `Q(t)`.\n\n**Raises** `MathError.Error` with `Domain`, `NotIrreducible`, or `Budget`.\n\n**Equivalents** Magma V2.30 H40 `GaloisGroup` over `FldFunRat`.\n\n",
+     "page": "sig/GALOIS_FK.md#val-galoisgroupfunfield"
+    },
+    {
+     "kind": "val",
+     "name": "galoisGroupFunFieldFF",
+     "spec": "val galoisGroupFunFieldFF :\n    budget -> 'a RingCtx.finite_field_ctx * 'a RatFunc.rfrac PolyCtx.poly\n    -> {group : PermGroup.t, degree : int, order : IntInf.int, transitiveId : (int * int) option, name : string}",
+     "doc": "`galoisGroupFunFieldFF bdg (ffCtx, poly)` computes the Galois group of separable irreducible `poly in F_q(t)[y]` over `F_q(t)`.\n\n**Raises** `MathError.Error` with `Domain`, `NotIrreducible`, or `Budget`.\n\n**Equivalents** Magma V2.30 H40 `GaloisGroup` over `F_q(t)`.\n\n",
+     "page": "sig/GALOIS_FK.md#val-galoisgroupfunfieldff"
+    },
+    {
+     "kind": "val",
+     "name": "group",
+     "spec": "val group : t -> PermGroup.t",
+     "doc": "`group g` returns the exact 1-based right-action transitive permutation group `Gal(f / Q)`.\n\n",
+     "page": "sig/GALOIS_FK.md#val-group"
+    },
+    {
+     "kind": "val",
+     "name": "poly",
+     "spec": "val poly : t -> IntPoly.t",
+     "doc": "`poly g` returns the monic integer defining polynomial of `g`.\n\n",
+     "page": "sig/GALOIS_FK.md#val-poly"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : t -> int",
+     "doc": "`degree g` returns the degree `n` of `poly g`.\n\n",
+     "page": "sig/GALOIS_FK.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "order",
+     "spec": "val order : t -> IntInf.int",
+     "doc": "`order g` returns the exact Galois group order `|Gal(f / Q)|`.\n\n",
+     "page": "sig/GALOIS_FK.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "prime",
+     "spec": "val prime : t -> IntInf.int",
+     "doc": "`prime g` returns the unramified prime `p` of the `p`\\-adic splitting extension.\n\n",
+     "page": "sig/GALOIS_FK.md#val-prime"
+    },
+    {
+     "kind": "val",
+     "name": "unramDeg",
+     "spec": "val unramDeg : t -> int",
+     "doc": "`unramDeg g` returns the inertia degree `L = [Q_{p^L} : Q_p]` of the local splitting field.\n\n",
+     "page": "sig/GALOIS_FK.md#val-unramdeg"
+    },
+    {
+     "kind": "val",
+     "name": "localExt",
+     "spec": "val localExt : t -> PadicExt.ext",
+     "doc": "`localExt g` returns the unramified `PadicExt.ext` containing all `n` roots of `poly g`.\n\n",
+     "page": "sig/GALOIS_FK.md#val-localext"
+    },
+    {
+     "kind": "val",
+     "name": "roots",
+     "spec": "val roots : t -> PadicExt.elt vector",
+     "doc": "`roots g` returns the `n` certified `p`\\-adic roots aligned with the point numbering `{1, ..., n}` of `group g`.\n\n",
+     "page": "sig/GALOIS_FK.md#val-roots"
+    },
+    {
+     "kind": "val",
+     "name": "rootsAtPrec",
+     "spec": "val rootsAtPrec : t * int -> PadicExt.elt vector",
+     "doc": "`rootsAtPrec (g, prec)` Hensel-lifts all `n` `p`\\-adic roots of `g` to `prec >= 1` uniformizer digits preserving root order.\n\n**Raises** `MathError.Error` with `Precision` if `prec < 1`.\n\n",
+     "page": "sig/GALOIS_FK.md#val-rootsatprec"
+    },
+    {
+     "kind": "val",
+     "name": "frobenius",
+     "spec": "val frobenius : t -> Perm.t",
+     "doc": "`frobenius g` returns the exact Frobenius permutation `sigma_p in group g` acting on `roots g`.\n\n",
+     "page": "sig/GALOIS_FK.md#val-frobenius"
+    },
+    {
+     "kind": "val",
+     "name": "transitiveId",
+     "spec": "val transitiveId : t -> (int * int) option",
+     "doc": "`transitiveId g` returns `SOME (n, id)` identifying `group g` in the GAP/Magma transitive group database when `n <= 12`.\n\n**Equivalents** Magma V2.30 H40 `TransitiveGroupIdentification`; GAP `TransitiveIdentification`.\n\n",
+     "page": "sig/GALOIS_FK.md#val-transitiveid"
+    },
+    {
+     "kind": "val",
+     "name": "name",
+     "spec": "val name : t -> string",
+     "doc": "`name g` returns a human-readable name for `group g`.\n\n",
+     "page": "sig/GALOIS_FK.md#val-name"
+    },
+    {
+     "kind": "val",
+     "name": "provenance",
+     "spec": "val provenance : t -> MathError.provenance",
+     "doc": "`provenance g` returns `MathError.Proven` for unconditionally certified Galois groups.\n\n",
+     "page": "sig/GALOIS_FK.md#val-provenance"
+    },
+    {
+     "kind": "val",
+     "name": "isEven",
+     "spec": "val isEven : t -> bool",
+     "doc": "`isEven g` returns `true` iff `group g <= A_n` (equivalently `disc(poly g)` is a square in `Z`).\n\n",
+     "page": "sig/GALOIS_FK.md#val-iseven"
+    },
+    {
+     "kind": "val",
+     "name": "isAbelian",
+     "spec": "val isAbelian : t -> bool",
+     "doc": "`isAbelian g` returns `true` iff `group g` is abelian.\n\n",
+     "page": "sig/GALOIS_FK.md#val-isabelian"
+    },
+    {
+     "kind": "val",
+     "name": "isSolvable",
+     "spec": "val isSolvable : budget -> t -> bool",
+     "doc": "`isSolvable bdg g` returns `true` iff `group g` is solvable.\n\n",
+     "page": "sig/GALOIS_FK.md#val-issolvable"
+    },
+    {
+     "kind": "val",
+     "name": "isPrimitive",
+     "spec": "val isPrimitive : t -> bool",
+     "doc": "`isPrimitive g` returns `true` iff `group g` acts primitively on `{1, ..., n}`.\n\n",
+     "page": "sig/GALOIS_FK.md#val-isprimitive"
+    },
+    {
+     "kind": "val",
+     "name": "blockSystems",
+     "spec": "val blockSystems : budget -> t -> PermGroup.block_system list",
+     "doc": "`blockSystems bdg g` returns all nontrivial block systems of `group g`.\n\n",
+     "page": "sig/GALOIS_FK.md#val-blocksystems"
+    },
+    {
+     "kind": "val",
+     "name": "galoisSubfields",
+     "spec": "val galoisSubfields : budget -> t -> subfield_entry list",
+     "doc": "`galoisSubfields bdg g` computes all intermediate subfields `Q <= M <= Q[x]/(f)` via `p`\\-adic block-sum interpolation.\n\n**Equivalents** Magma V2.30 H40 `GaloisSubfields`.\n\n",
+     "page": "sig/GALOIS_FK.md#val-galoissubfields"
+    },
+    {
+     "kind": "val",
+     "name": "fixedSubfield",
+     "spec": "val fixedSubfield : budget -> t * PermGroup.t -> subfield_entry",
+     "doc": "`fixedSubfield bdg (g, sub)` computes the fixed subfield `K^sub` for subgroup `sub` satisfying `Stab_G(1) <= sub <= group g`.\n\n**Raises** `MathError.Error` with `Domain` if `sub` is not a subgroup of `group g` containing `Stab_G(1)`.\n\n**Equivalents** Magma V2.30 H40 `GaloisSubgroup`, `GaloisSubfields`.\n\n",
+     "page": "sig/GALOIS_FK.md#val-fixedsubfield"
+    },
+    {
+     "kind": "val",
+     "name": "conjugacyClassPolys",
+     "spec": "val conjugacyClassPolys : budget -> t * IntPoly.t -> (PermSubgroups.conj_class * IntPoly.t) list",
+     "doc": "`conjugacyClassPolys bdg (g, hPoly)` computes Dokchitser's exact conjugacy-class polynomials `prod_{s in C} (T - sum_i h(r_i) r_{i^s})` for `group g`.\n\n",
+     "page": "sig/GALOIS_FK.md#val-conjugacyclasspolys"
     }
    ]
   },
@@ -930,6 +2424,592 @@
      "spec": "val listArch : Nf.t * t list vector * bool vector -> (t * bid) list vector",
      "doc": "`listArch (k, ideals, archMask)` pairs ideals with their `bid` structures for archimedean signature `archMask`.\n\n**Equivalents** PARI/GP `ideallistarch`.\n\n",
      "page": "sig/IDEAL.md#val-listarch"
+    }
+   ]
+  },
+  "MOD_DED": {
+   "doc": "Generic finitely generated modules over Dedekind domains via row-convention\npseudomatrices `(M, [I_1, ..., I_r])`: Cohen's pseudomatrix row HNF and\nascending SNF, Steinitz classes, elementary divisors, submodules, sums,\nintersections, quotients, `Hom` spaces, and `MathMap.hom` module maps.\n\nParameterized by `('a, 'i) RingCtx.dedekind_ctx` wrapped with fraction-field\nand fractional-ideal operations in `('a, 'i) domain`, with ready-made\nadapters for `Nf.t` and `Bnf.t` maximal orders and direct reuse by\n`lib/math/funfield`. Follows Rune's global Magma/GAP row-vector and\nascending-SNF conventions.\n\n**Equivalents** Magma V2.30 H61 `Module`, `PseudoMatrix`, `HermiteForm`,\n`SmithForm`, `SteinitzClass`, `SteinitzForm`, `ElementaryDivisors`, `Rank`,\n`IsFree`, `sub`, `quo`, `meet`, `Hom`; PARI/GP `nfhnf`, `nfsnf`.\n\n",
+   "page": "sig/MOD_DED.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "domain",
+     "spec": "type ('a, 'i) domain = {\n  dedekind : ('a, 'i) RingCtx.dedekind_ctx,\n  field : 'a RingCtx.field_ctx,\n  idealZero : 'i,\n  idealOne : 'i,\n  idealIsZero : 'i -> bool,\n  idealEqual : 'i * 'i -> bool,\n  idealInv : 'i -> 'i,\n  idealDiv : 'i * 'i -> 'i,\n  idealIntersect : 'i * 'i -> 'i,\n  idealAddToOne : 'i * 'i -> 'a * 'a,\n  idealCoprime : 'i * 'i -> 'a,\n  idealContains : 'i * 'a -> bool,\n  reduceModIdeal : 'a * 'i -> 'a * 'a,\n  idealCompareSize : 'i * 'i -> order,\n  idealToString : 'i -> string\n}",
+     "doc": "Complete Dedekind domain arithmetic context extending `RingCtx.dedekind_ctx` with fractional ideal operations.\n\n",
+     "page": "sig/MOD_DED.md#type-domain"
+    },
+    {
+     "kind": "type",
+     "name": "pseudo_mat",
+     "spec": "type ('a, 'i) pseudo_mat = {\n  rows : 'a vector vector,\n  ideals : 'i vector\n}",
+     "doc": "Row-convention pseudomatrix `(rows, ideals)` representing `sum_i ideals[i] * rows[i] <= K^n`.\n\n",
+     "page": "sig/MOD_DED.md#type-pseudo_mat"
+    },
+    {
+     "kind": "type",
+     "name": "snf_result",
+     "spec": "type ('a, 'i) snf_result = {\n  invariantFactors : 'i list,\n  allDivisors : 'i list,\n  freeIdeals : 'i list,\n  basisRows : 'a vector vector,\n  basisIdeals : 'i vector,\n  torsionMultipliers : 'i option vector\n}",
+     "doc": "Result of Cohen's ascending pseudomatrix Smith Normal Form for `N <= M`.\n\n",
+     "page": "sig/MOD_DED.md#type-snf_result"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type ('a, 'i) t",
+     "doc": "Finitely generated Dedekind module `S / Q` (`Q <= S <= K^n`) in canonical row-HNF pseudomatrices.\n\n",
+     "page": "sig/MOD_DED.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "mod_hom",
+     "spec": "type ('a, 'i) mod_hom",
+     "doc": "`R`\\-module homomorphism `M_1 -> M_2` between Dedekind modules.\n\n",
+     "page": "sig/MOD_DED.md#type-mod_hom"
+    },
+    {
+     "kind": "type",
+     "name": "hom_module",
+     "spec": "type ('a, 'i) hom_module = {\n  domain : ('a, 'i) t,\n  codomain : ('a, 'i) t,\n  module : ('a, 'i) t,\n  toHom : 'a vector -> ('a, 'i) mod_hom,\n  basisHoms : ('a, 'i) mod_hom list\n}",
+     "doc": "Homomorphism module `Hom_R(M_1, M_2)` with explicit constructors back to `mod_hom`.\n\n",
+     "page": "sig/MOD_DED.md#type-hom_module"
+    },
+    {
+     "kind": "val",
+     "name": "nfDedekindCtx",
+     "spec": "val nfDedekindCtx : Nf.t -> (Nf.elt, Ideal.t) RingCtx.dedekind_ctx",
+     "doc": "`nfDedekindCtx k` builds a `RingCtx.dedekind_ctx` for `O_K` (using basic principality detection).\n\n",
+     "page": "sig/MOD_DED.md#val-nfdedekindctx"
+    },
+    {
+     "kind": "val",
+     "name": "bnfDedekindCtx",
+     "spec": "val bnfDedekindCtx : Bnf.t -> (Nf.elt, Ideal.t) RingCtx.dedekind_ctx",
+     "doc": "`bnfDedekindCtx b` builds a `RingCtx.dedekind_ctx` for `O_K` with exact `Bnf.isPrincipal` testing.\n\n",
+     "page": "sig/MOD_DED.md#val-bnfdedekindctx"
+    },
+    {
+     "kind": "val",
+     "name": "nfDomain",
+     "spec": "val nfDomain : Nf.t -> (Nf.elt, Ideal.t) domain",
+     "doc": "`nfDomain k` builds a `ModDed.domain` for maximal order `O_K` of `k`.\n\n",
+     "page": "sig/MOD_DED.md#val-nfdomain"
+    },
+    {
+     "kind": "val",
+     "name": "bnfDomain",
+     "spec": "val bnfDomain : Bnf.t -> (Nf.elt, Ideal.t) domain",
+     "doc": "`bnfDomain b` builds a `ModDed.domain` for `O_K` equipped with exact class-group principality via `b`.\n\n",
+     "page": "sig/MOD_DED.md#val-bnfdomain"
+    },
+    {
+     "kind": "val",
+     "name": "pseudoHnf",
+     "spec": "val pseudoHnf : ('a, 'i) domain * ('a, 'i) pseudo_mat -> ('a, 'i) pseudo_mat",
+     "doc": "`pseudoHnf (dom, pm)` computes Cohen's canonical upper-echelon row HNF of pseudomatrix `pm`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` on ragged rows or mismatched ideal count.\n\n**Equivalents** Magma V2.30 H61 `HermiteForm`; PARI/GP `nfhnf` (transposed to rows).\n\n",
+     "page": "sig/MOD_DED.md#val-pseudohnf"
+    },
+    {
+     "kind": "val",
+     "name": "steinitzForm",
+     "spec": "val steinitzForm : ('a, 'i) domain * ('a, 'i) pseudo_mat -> ('a, 'i) pseudo_mat * 'i",
+     "doc": "`steinitzForm (dom, pm)` reduces full-rank pseudomatrix `pm` to Steinitz form `R*w_0 (+) ... (+) R*w_{k-2} (+) s*w_{k-1}`.\n\n**Equivalents** Magma V2.30 H61 `SteinitzForm`.\n\n",
+     "page": "sig/MOD_DED.md#val-steinitzform"
+    },
+    {
+     "kind": "val",
+     "name": "pseudoSnf",
+     "spec": "val pseudoSnf : ('a, 'i) domain * ('a, 'i) pseudo_mat * ('a, 'i) pseudo_mat -> ('a, 'i) snf_result",
+     "doc": "`pseudoSnf (dom, ambient, sub)` computes ascending pseudomatrix Smith Normal Form of `sub <= ambient`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if `sub` is not contained in `ambient`.\n\n**Equivalents** Magma V2.30 H61 `SmithForm`, `ElementaryDivisors`; PARI/GP `nfsnf` (ascending order).\n\n",
+     "page": "sig/MOD_DED.md#val-pseudosnf"
+    },
+    {
+     "kind": "val",
+     "name": "free",
+     "spec": "val free : ('a, 'i) domain * int -> ('a, 'i) t",
+     "doc": "`free (dom, n)` constructs the free Dedekind module `R^n` (`n >= 0`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** Magma V2.30 H61 `Module`.\n\n",
+     "page": "sig/MOD_DED.md#val-free"
+    },
+    {
+     "kind": "val",
+     "name": "fromPseudoMat",
+     "spec": "val fromPseudoMat : ('a, 'i) domain * ('a, 'i) pseudo_mat -> ('a, 'i) t",
+     "doc": "`fromPseudoMat (dom, pm)` constructs the torsion-free projective `R`\\-module represented by `pm`.\n\n**Equivalents** Magma V2.30 H61 `Module`.\n\n",
+     "page": "sig/MOD_DED.md#val-frompseudomat"
+    },
+    {
+     "kind": "val",
+     "name": "fromQuotient",
+     "spec": "val fromQuotient : ('a, 'i) domain * ('a, 'i) pseudo_mat * ('a, 'i) pseudo_mat -> ('a, 'i) t",
+     "doc": "`fromQuotient (dom, ambient, rels)` constructs the finitely generated quotient module `ambient / rels`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if `rels` is not contained in `ambient`.\n\n**Equivalents** Magma V2.30 H61 `quo`.\n\n",
+     "page": "sig/MOD_DED.md#val-fromquotient"
+    },
+    {
+     "kind": "val",
+     "name": "domainOf",
+     "spec": "val domainOf : ('a, 'i) t -> ('a, 'i) domain",
+     "doc": "`domainOf m` returns the underlying Dedekind domain descriptor of `m`.\n\n",
+     "page": "sig/MOD_DED.md#val-domainof"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : ('a, 'i) t -> int",
+     "doc": "`degree m` returns the ambient vector dimension `n` of `m = S / Q <= K^n / Q`.\n\n",
+     "page": "sig/MOD_DED.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "generatorPseudoMat",
+     "spec": "val generatorPseudoMat : ('a, 'i) t -> ('a, 'i) pseudo_mat",
+     "doc": "`generatorPseudoMat m` returns the canonical row-HNF pseudomatrix of `S`.\n\n",
+     "page": "sig/MOD_DED.md#val-generatorpseudomat"
+    },
+    {
+     "kind": "val",
+     "name": "relationPseudoMat",
+     "spec": "val relationPseudoMat : ('a, 'i) t -> ('a, 'i) pseudo_mat",
+     "doc": "`relationPseudoMat m` returns the canonical row-HNF pseudomatrix of `Q`.\n\n",
+     "page": "sig/MOD_DED.md#val-relationpseudomat"
+    },
+    {
+     "kind": "val",
+     "name": "snf",
+     "spec": "val snf : ('a, 'i) t -> ('a, 'i) snf_result",
+     "doc": "`snf m` computes the ascending Smith Normal Form decomposition of `m = S / Q`.\n\n**Equivalents** Magma V2.30 H61 `SmithForm`.\n\n",
+     "page": "sig/MOD_DED.md#val-snf"
+    },
+    {
+     "kind": "val",
+     "name": "invariantFactors",
+     "spec": "val invariantFactors : ('a, 'i) t -> 'i list",
+     "doc": "`invariantFactors m` returns the ascending non-unit invariant factor ideals `d_1 | ... | d_k` of `m`.\n\n**Equivalents** Magma V2.30 H61 `Invariants`, `ElementaryDivisors`.\n\n",
+     "page": "sig/MOD_DED.md#val-invariantfactors"
+    },
+    {
+     "kind": "val",
+     "name": "elementaryDivisors",
+     "spec": "val elementaryDivisors : ('a, 'i) t -> ('i * int) list",
+     "doc": "`elementaryDivisors m` returns primary prime-ideal power factors `(P, e)` of all invariant factors of `m`.\n\n**Equivalents** Magma V2.30 H61 `ElementaryDivisors`.\n\n",
+     "page": "sig/MOD_DED.md#val-elementarydivisors"
+    },
+    {
+     "kind": "val",
+     "name": "steinitzClass",
+     "spec": "val steinitzClass : ('a, 'i) t -> 'i",
+     "doc": "`steinitzClass m` returns the Steinitz ideal class representative of the torsion-free quotient `m / T(m)`.\n\n**Equivalents** Magma V2.30 H61 `SteinitzClass`.\n\n",
+     "page": "sig/MOD_DED.md#val-steinitzclass"
+    },
+    {
+     "kind": "val",
+     "name": "rank",
+     "spec": "val rank : ('a, 'i) t -> int",
+     "doc": "`rank m` returns the torsion-free rank `dim_K(m (x)_R K)` of `m`.\n\n**Equivalents** Magma V2.30 H61 `Rank`.\n\n",
+     "page": "sig/MOD_DED.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "isFree",
+     "spec": "val isFree : ('a, 'i) t -> bool",
+     "doc": "`isFree m` returns `true` iff `m` is torsion-free and its Steinitz class is principal (or `rank m = 0`).\n\n**Equivalents** Magma V2.30 H61 `IsFree`.\n\n",
+     "page": "sig/MOD_DED.md#val-isfree"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : ('a, 'i) t -> bool",
+     "doc": "`isZero m` returns `true` iff `rank m = 0` and `invariantFactors m = []`.\n\n",
+     "page": "sig/MOD_DED.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : ('a, 'i) t * ('a, 'i) t -> bool",
+     "doc": "`equal (m1, m2)` tests whether `m1` and `m2` represent the same ambient submodule and relation lattice.\n\n",
+     "page": "sig/MOD_DED.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "member",
+     "spec": "val member : ('a, 'i) t * 'a vector -> bool",
+     "doc": "`member (m, v)` returns `true` iff row vector `v in K^n` belongs to the ambient module `S` of `m = S / Q`.\n\n**Equivalents** Magma V2.30 H61 `in`.\n\n",
+     "page": "sig/MOD_DED.md#val-member"
+    },
+    {
+     "kind": "val",
+     "name": "equalElem",
+     "spec": "val equalElem : ('a, 'i) t * 'a vector * 'a vector -> bool",
+     "doc": "`equalElem (m, u, v)` tests whether `u` and `v` lie in `S` and represent the same coset modulo `Q`.\n\n",
+     "page": "sig/MOD_DED.md#val-equalelem"
+    },
+    {
+     "kind": "val",
+     "name": "submodule",
+     "spec": "val submodule : ('a, 'i) t * ('a, 'i) pseudo_mat -> ('a, 'i) t",
+     "doc": "`submodule (m, pm)` constructs the submodule of `m` spanned by pseudomatrix `pm`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if any generator lies outside `m`.\n\n**Equivalents** Magma V2.30 H61 `sub`.\n\n",
+     "page": "sig/MOD_DED.md#val-submodule"
+    },
+    {
+     "kind": "val",
+     "name": "isSubmodule",
+     "spec": "val isSubmodule : ('a, 'i) t * ('a, 'i) t -> bool",
+     "doc": "`isSubmodule (sub, m)` returns `true` iff `sub` is a submodule of `m` with the same relation lattice.\n\n",
+     "page": "sig/MOD_DED.md#val-issubmodule"
+    },
+    {
+     "kind": "val",
+     "name": "sum",
+     "spec": "val sum : ('a, 'i) t * ('a, 'i) t -> ('a, 'i) t",
+     "doc": "`sum (m1, m2)` computes the submodule sum `m1 + m2` inside a common ambient quotient.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if ambient quotients differ.\n\n**Equivalents** Magma V2.30 H61 `+`.\n\n",
+     "page": "sig/MOD_DED.md#val-sum"
+    },
+    {
+     "kind": "val",
+     "name": "intersect",
+     "spec": "val intersect : ('a, 'i) t * ('a, 'i) t -> ('a, 'i) t",
+     "doc": "`intersect (m1, m2)` computes the exact submodule intersection `m1 cap m2` via block pseudomatrix row HNF.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if ambient quotients differ.\n\n**Equivalents** Magma V2.30 H61 `meet`.\n\n",
+     "page": "sig/MOD_DED.md#val-intersect"
+    },
+    {
+     "kind": "val",
+     "name": "quotient",
+     "spec": "val quotient : ('a, 'i) t * ('a, 'i) t -> {quot : ('a, 'i) t, projection : ('a, 'i) mod_hom}",
+     "doc": "`quotient (m, sub)` constructs `m / sub` together with the canonical projection homomorphism.\n\n**Raises** `MathError.Error` with `Domain` if `sub` is not a submodule of `m`.\n\n**Equivalents** Magma V2.30 H61 `quo`.\n\n",
+     "page": "sig/MOD_DED.md#val-quotient"
+    },
+    {
+     "kind": "val",
+     "name": "homFromMatrix",
+     "spec": "val homFromMatrix : ('a, 'i) t * ('a, 'i) t * 'a vector vector -> ('a, 'i) mod_hom",
+     "doc": "`homFromMatrix (src, dst, mat)` builds an `R`\\-module homomorphism acting by right multiplication `v |-> v * mat`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if `mat` does not map `src` into `dst` preserving relations.\n\n**Equivalents** Magma V2.30 H61 `hom`.\n\n",
+     "page": "sig/MOD_DED.md#val-homfrommatrix"
+    },
+    {
+     "kind": "val",
+     "name": "applyHom",
+     "spec": "val applyHom : ('a, 'i) mod_hom * 'a vector -> 'a vector",
+     "doc": "`applyHom (h, v)` applies module homomorphism `h` to element `v` of its domain.\n\n**Raises** `MathError.Error` with `Domain` if `v` does not belong to the domain of `h`.\n\n",
+     "page": "sig/MOD_DED.md#val-applyhom"
+    },
+    {
+     "kind": "val",
+     "name": "composeHom",
+     "spec": "val composeHom : ('a, 'i) mod_hom * ('a, 'i) mod_hom -> ('a, 'i) mod_hom",
+     "doc": "`composeHom (h1, h2)` returns the diagrammatic composite `v |-> h2 (h1 v)`.\n\n**Raises** `MathError.Error` with `Domain` if codomain of `h1` differs from domain of `h2`.\n\n",
+     "page": "sig/MOD_DED.md#val-composehom"
+    },
+    {
+     "kind": "val",
+     "name": "toMathHom",
+     "spec": "val toMathHom : ('a, 'i) mod_hom -> ('a vector, 'a vector) MathMap.hom",
+     "doc": "`toMathHom h` lifts `mod_hom` `h` into a first-class `ModuleHom` `MathMap.hom`.\n\n",
+     "page": "sig/MOD_DED.md#val-tomathhom"
+    },
+    {
+     "kind": "val",
+     "name": "kernel",
+     "spec": "val kernel : ('a, 'i) mod_hom -> ('a, 'i) t",
+     "doc": "`kernel h` computes the exact kernel submodule `ker(h) <= domain(h)`.\n\n**Equivalents** Magma V2.30 H61 `Kernel`.\n\n",
+     "page": "sig/MOD_DED.md#val-kernel"
+    },
+    {
+     "kind": "val",
+     "name": "image",
+     "spec": "val image : ('a, 'i) mod_hom -> ('a, 'i) t",
+     "doc": "`image h` computes the exact image submodule `im(h) <= codomain(h)`.\n\n**Equivalents** Magma V2.30 H61 `Image`.\n\n",
+     "page": "sig/MOD_DED.md#val-image"
+    },
+    {
+     "kind": "val",
+     "name": "homSpace",
+     "spec": "val homSpace : ('a, 'i) t * ('a, 'i) t -> ('a, 'i) hom_module",
+     "doc": "`homSpace (m1, m2)` computes `Hom_R(m1, m2)` via ascending Smith decompositions of `m1` and `m2`.\n\n**Equivalents** Magma V2.30 H61 `Hom`.\n\n",
+     "page": "sig/MOD_DED.md#val-homspace"
+    }
+   ]
+  },
+  "MONTES": {
+   "doc": "Guardia-Montes-Nart OM / Montes algorithm for prime ideal decomposition and\n`p`\\-maximal orders of number fields `K = Q[x]/(f)` at arbitrary primes, plus\ngeneral non-maximal orders `O <= O_K`, conductors, colon ideals,\nmultiplicator rings, invertibility, and non-maximal Picard groups.\n\nConstructs complete higher-order Okutsu-Montes types `(phi_k; lambda_k, psi_k)`,\nlifts local `p`\\-adic factors via Montes refinement and Hensel iteration,\nassembles Okutsu local integral bases into certified global maximal orders\nsatisfying `disc(O_K) * [O_K : Z[alpha]]^2 = disc(f)`, and computes\n`Pic(O)` via the exact conductor sequence\n`1 -> O_K^*/O^* -> (O_K/f)^*/(O/f)^* -> Pic(O) -> Cl(O_K) -> 1`.\n\n**Equivalents** Magma V2.30 H39 `MaximalOrder`, `pMaximalOrder`,\n`Decomposition`, `Order`, `Conductor`, `ColonIdeal`, `MultiplicatorRing`,\n`IsInvertible`, `PicardGroup`, `RingClassGroup`.\n\n",
+   "page": "sig/MONTES.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "om_level",
+     "spec": "type om_level = {\n  orderLevel : int,\n  phi : IntPoly.t,\n  slopeNum : int,\n  slopeDen : int,\n  inertiaStep : int,\n  residualField : FiniteField.field,\n  residualPoly : FiniteField.elt vector\n}",
+     "doc": "Single level `(phi_k, slope = h_k/e_k, psi_k)` of a Guardia-Montes-Nart OM type.\n\n",
+     "page": "sig/MONTES.md#type-om_level"
+    },
+    {
+     "kind": "type",
+     "name": "om_type",
+     "spec": "type om_type = {\n  prime : IntInf.int,\n  omOrder : int,\n  ramIndex : int,\n  inertiaDeg : int,\n  localDeg : int,\n  levels : om_level list,\n  localFactorApprox : IntPoly.t,\n  liftPrec : int,\n  okutsuBasis : RatPoly.t vector\n}",
+     "doc": "Complete OM representation of a single prime ideal `P | p * O_K`.\n\n",
+     "page": "sig/MONTES.md#type-om_type"
+    },
+    {
+     "kind": "type",
+     "name": "prime_dec_entry",
+     "spec": "type prime_dec_entry = {\n  omType : om_type,\n  ramIndex : int,\n  inertiaDeg : int,\n  norm : IntInf.int,\n  twoEltGen : RatPoly.t,\n  ideal : Ideal.t option,\n  primeIdeal : Nf.prime_ideal option\n}",
+     "doc": "Prime ideal factor produced by Montes prime decomposition over `K = Q[x]/(f)`.\n\n",
+     "page": "sig/MONTES.md#type-prime_dec_entry"
+    },
+    {
+     "kind": "type",
+     "name": "max_order_result",
+     "spec": "type max_order_result = {\n  poly : IntPoly.t,\n  basis : RatPoly.t vector,\n  basisMat : IntMat.t,\n  basisDen : IntInf.int,\n  index : IntInf.int,\n  disc : IntInf.int,\n  polyDisc : IntInf.int,\n  certified : bool\n}",
+     "doc": "Result of `pMaximalOrder` or global `maximalOrder` in row-basis convention.\n\n",
+     "page": "sig/MONTES.md#type-max_order_result"
+    },
+    {
+     "kind": "type",
+     "name": "order",
+     "spec": "type order",
+     "doc": "General (possibly non-maximal) order `O <= O_K` in row-basis convention over `O_K`.\n\n",
+     "page": "sig/MONTES.md#type-order"
+    },
+    {
+     "kind": "eqtype",
+     "name": "ord_ideal",
+     "spec": "eqtype ord_ideal",
+     "doc": "Full-rank fractional `O`\\-ideal `(1/den) * rowHnf` in `O_K`\\-basis coordinates.\n\n",
+     "page": "sig/MONTES.md#type-ord_ideal"
+    },
+    {
+     "kind": "type",
+     "name": "picard_data",
+     "spec": "type picard_data = {\n  order : order,\n  group : AbelianGroup.t,\n  gens : ord_ideal list,\n  classMap : ord_ideal -> AbelianGroup.elt,\n  isPrincipal : ord_ideal -> Nf.elt option\n}",
+     "doc": "Picard group `Pic(O)` of an order `O <= O_K` with exact generators and principality test.\n\n",
+     "page": "sig/MONTES.md#type-picard_data"
+    },
+    {
+     "kind": "val",
+     "name": "omTypes",
+     "spec": "val omTypes : IntPoly.t * IntInf.int -> om_type list",
+     "doc": "`omTypes (poly, p)` runs the Guardia-Montes-Nart OM algorithm on monic irreducible `poly` at prime `p`.\n\n**Raises** `MathError.Error` with `NotPrime`, `NotIrreducible`, or `Domain` on invalid inputs.\n\n**Equivalents** Magma V2.30 H39 `Decomposition` (Montes OM types).\n\n",
+     "page": "sig/MONTES.md#val-omtypes"
+    },
+    {
+     "kind": "val",
+     "name": "primeDecomposition",
+     "spec": "val primeDecomposition : IntPoly.t * IntInf.int -> prime_dec_entry list",
+     "doc": "`primeDecomposition (poly, p)` computes all prime ideals above `p` in `Q[x]/(poly)` via Montes.\n\n**Raises** `MathError.Error` with `NotPrime`, `NotIrreducible`, or `Domain` on invalid inputs.\n\n**Equivalents** Magma V2.30 H39 `Decomposition`.\n\n",
+     "page": "sig/MONTES.md#val-primedecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "primeDecompositionNf",
+     "spec": "val primeDecompositionNf : Nf.t * IntInf.int -> prime_dec_entry list",
+     "doc": "`primeDecompositionNf (k, p)` computes Montes prime decomposition directly with `Ideal.t` and `Nf.prime_ideal` values in `k`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime.\n\n**Equivalents** Magma V2.30 H39 `Decomposition`.\n\n",
+     "page": "sig/MONTES.md#val-primedecompositionnf"
+    },
+    {
+     "kind": "val",
+     "name": "pMaximalOrder",
+     "spec": "val pMaximalOrder : IntPoly.t * IntInf.int -> max_order_result",
+     "doc": "`pMaximalOrder (poly, p)` computes the exact `p`\\-maximal overorder of `Z[x]/(poly)` at prime `p` via Montes.\n\n**Raises** `MathError.Error` with `NotPrime`, `NotIrreducible`, or `Domain` on invalid inputs.\n\n**Equivalents** Magma V2.30 H39 `pMaximalOrder`.\n\n",
+     "page": "sig/MONTES.md#val-pmaximalorder"
+    },
+    {
+     "kind": "val",
+     "name": "maximalOrder",
+     "spec": "val maximalOrder : IntPoly.t -> max_order_result",
+     "doc": "`maximalOrder poly` computes the certified global maximal order `O_K` of `Q[x]/(poly)` via Montes across all primes dividing `disc(poly)`.\n\n**Raises** `MathError.Error` with `NotIrreducible` or `Domain` on invalid `poly`.\n\n**Equivalents** Magma V2.30 H39 `MaximalOrder`.\n\n",
+     "page": "sig/MONTES.md#val-maximalorder"
+    },
+    {
+     "kind": "val",
+     "name": "maximalOrderOfNf",
+     "spec": "val maximalOrderOfNf : Nf.t -> order",
+     "doc": "`maximalOrderOfNf k` wraps the maximal order `O_K` of `k` as a `Montes.order`.\n\n",
+     "page": "sig/MONTES.md#val-maximalorderofnf"
+    },
+    {
+     "kind": "val",
+     "name": "equationOrder",
+     "spec": "val equationOrder : Nf.t -> order",
+     "doc": "`equationOrder k` returns the equation order `Z[theta] <= O_K` of `k`.\n\n**Equivalents** Magma V2.30 H39 `EquationOrder`.\n\n",
+     "page": "sig/MONTES.md#val-equationorder"
+    },
+    {
+     "kind": "val",
+     "name": "suborder",
+     "spec": "val suborder : Nf.t * Nf.elt list -> order",
+     "doc": "`suborder (k, gens)` constructs the smallest order `Z[gens] <= O_K` generated by `1` and integral `gens`.\n\n**Raises** `MathError.Error` with `Domain` if any element is non-integral or the subring has rank `< [K : Q]`.\n\n**Equivalents** Magma V2.30 H39 `Order`.\n\n",
+     "page": "sig/MONTES.md#val-suborder"
+    },
+    {
+     "kind": "val",
+     "name": "orderFromBasis",
+     "spec": "val orderFromBasis : Nf.t * IntMat.t -> order",
+     "doc": "`orderFromBasis (k, basisMat)` constructs an order from an `n`\\-by-`n` integer row matrix in `O_K`\\-basis coordinates.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if `basisMat` does not define a unital full-rank subring.\n\n",
+     "page": "sig/MONTES.md#val-orderfrombasis"
+    },
+    {
+     "kind": "val",
+     "name": "orderFromConductor",
+     "spec": "val orderFromConductor : Nf.t * IntInf.int -> order",
+     "doc": "`orderFromConductor (k, c)` constructs the order `Z + c * O_K` for integer `c >= 1`.\n\n**Raises** `MathError.Error` with `Domain` if `c < 1`.\n\n",
+     "page": "sig/MONTES.md#val-orderfromconductor"
+    },
+    {
+     "kind": "val",
+     "name": "orderNf",
+     "spec": "val orderNf : order -> Nf.t",
+     "doc": "`orderNf ord` returns the ambient number field `K`.\n\n",
+     "page": "sig/MONTES.md#val-ordernf"
+    },
+    {
+     "kind": "val",
+     "name": "orderBasisMat",
+     "spec": "val orderBasisMat : order -> IntMat.t",
+     "doc": "`orderBasisMat ord` returns the canonical `n`\\-by-`n` row-HNF matrix of `ord` in `O_K`\\-basis coordinates.\n\n",
+     "page": "sig/MONTES.md#val-orderbasismat"
+    },
+    {
+     "kind": "val",
+     "name": "orderBasis",
+     "spec": "val orderBasis : order -> Nf.elt vector",
+     "doc": "`orderBasis ord` returns the `Z`\\-basis elements of `ord` in `K`.\n\n",
+     "page": "sig/MONTES.md#val-orderbasis"
+    },
+    {
+     "kind": "val",
+     "name": "orderIndex",
+     "spec": "val orderIndex : order -> IntInf.int",
+     "doc": "`orderIndex ord` returns the finite index `[O_K : ord]`.\n\n**Equivalents** Magma V2.30 H39 `Index`.\n\n",
+     "page": "sig/MONTES.md#val-orderindex"
+    },
+    {
+     "kind": "val",
+     "name": "orderDisc",
+     "spec": "val orderDisc : order -> IntInf.int",
+     "doc": "`orderDisc ord` returns `disc(ord) = [O_K : ord]^2 * disc(O_K)`.\n\n**Equivalents** Magma V2.30 H39 `Discriminant`.\n\n",
+     "page": "sig/MONTES.md#val-orderdisc"
+    },
+    {
+     "kind": "val",
+     "name": "orderEqual",
+     "spec": "val orderEqual : order * order -> bool",
+     "doc": "`orderEqual (o1, o2)` tests exact equality of two orders in the same number field.\n\n",
+     "page": "sig/MONTES.md#val-orderequal"
+    },
+    {
+     "kind": "val",
+     "name": "orderContains",
+     "spec": "val orderContains : order * Nf.elt -> bool",
+     "doc": "`orderContains (ord, x)` returns `true` iff `x` belongs to `ord`.\n\n",
+     "page": "sig/MONTES.md#val-ordercontains"
+    },
+    {
+     "kind": "val",
+     "name": "isMaximalOrder",
+     "spec": "val isMaximalOrder : order -> bool",
+     "doc": "`isMaximalOrder ord` returns `true` iff `orderIndex ord = 1`.\n\n",
+     "page": "sig/MONTES.md#val-ismaximalorder"
+    },
+    {
+     "kind": "val",
+     "name": "conductor",
+     "spec": "val conductor : order -> {ordIdeal : ord_ideal, maxIdeal : Ideal.t}",
+     "doc": "`conductor ord` computes the conductor ideal `f = (O : O_K)` as both an `ord_ideal` and an `Ideal.t` of `O_K`.\n\n**Equivalents** Magma V2.30 H39 `Conductor`.\n\n",
+     "page": "sig/MONTES.md#val-conductor"
+    },
+    {
+     "kind": "val",
+     "name": "orderAsIdeal",
+     "spec": "val orderAsIdeal : order -> ord_ideal",
+     "doc": "`orderAsIdeal ord` views `ord` itself as the unit fractional `ord`\\-ideal.\n\n",
+     "page": "sig/MONTES.md#val-orderasideal"
+    },
+    {
+     "kind": "val",
+     "name": "ordIdealFromGens",
+     "spec": "val ordIdealFromGens : order * Nf.elt list -> ord_ideal",
+     "doc": "`ordIdealFromGens (ord, gens)` constructs the fractional `ord`\\-ideal generated by `gens`.\n\n**Raises** `MathError.Error` with `Domain` if `gens` do not span a full-rank `ord`\\-ideal.\n\n",
+     "page": "sig/MONTES.md#val-ordidealfromgens"
+    },
+    {
+     "kind": "val",
+     "name": "ordIdealFromMax",
+     "spec": "val ordIdealFromMax : order * Ideal.t -> ord_ideal",
+     "doc": "`ordIdealFromMax (ord, idl)` contracts or views an `O_K`\\-ideal as an `ord`\\-ideal (`idl` itself as a `Z`\\-lattice).\n\n",
+     "page": "sig/MONTES.md#val-ordidealfrommax"
+    },
+    {
+     "kind": "val",
+     "name": "ordIdealToMatrix",
+     "spec": "val ordIdealToMatrix : ord_ideal -> IntMat.t * IntInf.int",
+     "doc": "`ordIdealToMatrix idl` returns `(rowHnf, den)` representing `(1/den) * rowHnf` in `O_K`\\-basis coordinates.\n\n",
+     "page": "sig/MONTES.md#val-ordidealtomatrix"
+    },
+    {
+     "kind": "val",
+     "name": "ordIdealEqual",
+     "spec": "val ordIdealEqual : ord_ideal * ord_ideal -> bool",
+     "doc": "`ordIdealEqual (i1, i2)` tests exact equality of two fractional order ideals.\n\n",
+     "page": "sig/MONTES.md#val-ordidealequal"
+    },
+    {
+     "kind": "val",
+     "name": "ordIdealContains",
+     "spec": "val ordIdealContains : ord_ideal * Nf.elt -> bool",
+     "doc": "`ordIdealContains (idl, x)` tests whether `x in idl`.\n\n",
+     "page": "sig/MONTES.md#val-ordidealcontains"
+    },
+    {
+     "kind": "val",
+     "name": "ordIdealAdd",
+     "spec": "val ordIdealAdd : order * ord_ideal * ord_ideal -> ord_ideal",
+     "doc": "`ordIdealAdd (ord, i1, i2)` computes `i1 + i2`.\n\n",
+     "page": "sig/MONTES.md#val-ordidealadd"
+    },
+    {
+     "kind": "val",
+     "name": "ordIdealMul",
+     "spec": "val ordIdealMul : order * ord_ideal * ord_ideal -> ord_ideal",
+     "doc": "`ordIdealMul (ord, i1, i2)` computes `i1 * i2`.\n\n",
+     "page": "sig/MONTES.md#val-ordidealmul"
+    },
+    {
+     "kind": "val",
+     "name": "ordIdealIntersect",
+     "spec": "val ordIdealIntersect : order * ord_ideal * ord_ideal -> ord_ideal",
+     "doc": "`ordIdealIntersect (ord, i1, i2)` computes `i1 cap i2`.\n\n",
+     "page": "sig/MONTES.md#val-ordidealintersect"
+    },
+    {
+     "kind": "val",
+     "name": "ordIdealNorm",
+     "spec": "val ordIdealNorm : order * ord_ideal -> Rational.t",
+     "doc": "`ordIdealNorm (ord, idl)` returns the rational generalized index `[ord : idl]`.\n\n",
+     "page": "sig/MONTES.md#val-ordidealnorm"
+    },
+    {
+     "kind": "val",
+     "name": "colonIdeal",
+     "spec": "val colonIdeal : order * ord_ideal * ord_ideal -> ord_ideal",
+     "doc": "`colonIdeal (ord, i1, i2)` computes the exact colon ideal `(i1 : i2) = {x in K : x * i2 <= i1}`.\n\n**Equivalents** Magma V2.30 H39 `ColonIdeal`.\n\n",
+     "page": "sig/MONTES.md#val-colonideal"
+    },
+    {
+     "kind": "val",
+     "name": "multiplicatorRing",
+     "spec": "val multiplicatorRing : order * ord_ideal -> order",
+     "doc": "`multiplicatorRing (ord, idl)` computes the multiplicator ring `(idl : idl) = {x in K : x * idl <= idl}` as an overorder of `ord`.\n\n**Equivalents** Magma V2.30 H39 `MultiplicatorRing`.\n\n",
+     "page": "sig/MONTES.md#val-multiplicatorring"
+    },
+    {
+     "kind": "val",
+     "name": "isInvertibleIdeal",
+     "spec": "val isInvertibleIdeal : order * ord_ideal -> bool",
+     "doc": "`isInvertibleIdeal (ord, idl)` returns `true` iff `idl * (ord : idl) = ord`.\n\n**Equivalents** Magma V2.30 H39 `IsInvertible`.\n\n",
+     "page": "sig/MONTES.md#val-isinvertibleideal"
+    },
+    {
+     "kind": "val",
+     "name": "picardGroup",
+     "spec": "val picardGroup : Bnf.t * order -> picard_data",
+     "doc": "`picardGroup (bnf, ord)` computes the Picard group `Pic(ord)` via the conductor exact sequence using `bnf`.\n\n**Raises** `MathError.Error` with `RingMismatch` if `ord` does not belong to `Bnf.nf bnf`.\n\n**Equivalents** Magma V2.30 H39 `PicardGroup`, `RingClassGroup`.\n\n",
+     "page": "sig/MONTES.md#val-picardgroup"
     }
    ]
   },
@@ -1461,6 +3541,592 @@
      "spec": "val fieldCtx : t -> elt RingCtx.field_ctx",
      "doc": "`fieldCtx k` exposes `K` as a first-class `RingCtx.field_ctx`.\n\n",
      "page": "sig/NF.md#val-fieldctx"
+    }
+   ]
+  },
+  "NF_EXT": {
+   "doc": "Magma V2.30 parity extensions for number fields, quadratic fields, S-unit\ngroups, class field theory abelian extensions, and Dirichlet/Hecke character\ngroups (`H36`\\-`H37`, `H39`, `H41`, `H43`).\n\nProvides first-class `MathMap.hom` field embeddings, subfield/isomorphism\ntests, composita, relative towers, periodic quadratic continued fractions,\nquadratic norm equation solving, `AbelianGroup`\\-backed S-unit groups,\n`FldAb`\\-style abelian extensions with Artin reciprocity maps over `Bnr`, and\nunified Dirichlet and finite-order Hecke character wrappers.\n\n**Equivalents** Magma V2.30 H36 `Compositum`, `Embeddings`, `IsSubfield`,\n`RelativeField`; H37 `ContinuedFraction`, `FundamentalUnit`, `NormEquation`;\nH39 `SUnitGroup`; H41 `AbelianExtension`, `ArtinMap`, `NormGroup`,\n`DefiningEquations`; H43 `DirichletGroup`, `HeckeCharacterGroup`,\n`Conductor`.\n\n",
+   "page": "sig/NF_EXT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "compositum_entry",
+     "spec": "type compositum_entry = {\n  poly : IntPoly.t,\n  field : Nf.t,\n  emb1 : (Nf.elt, Nf.elt) MathMap.hom,\n  emb2 : (Nf.elt, Nf.elt) MathMap.hom\n}",
+     "doc": "Irreducible compositum `L = K_1 * K_2` with explicit field embeddings.\n\n",
+     "page": "sig/NF_EXT.md#type-compositum_entry"
+    },
+    {
+     "kind": "type",
+     "name": "relative_tower",
+     "spec": "type relative_tower = {\n  rnf : Rnf.t,\n  base : Nf.t,\n  absolute : Nf.t,\n  relDegree : int,\n  absDegree : int,\n  baseEmbed : (Nf.elt, Nf.elt) MathMap.hom,\n  absToRel : Nf.elt -> Rnf.rel_elt,\n  relToAbs : Rnf.rel_elt -> Nf.elt\n}",
+     "doc": "Relative number field tower `L / K` bridging `Nf` and `Rnf`.\n\n",
+     "page": "sig/NF_EXT.md#type-relative_tower"
+    },
+    {
+     "kind": "type",
+     "name": "quad_cf",
+     "spec": "type quad_cf = {\n  disc : IntInf.int,\n  preperiod : IntInf.int list,\n  period : IntInf.int list,\n  periodLength : int\n}",
+     "doc": "Periodic simple continued fraction of quadratic irrational `(b + sqrt(d)) / 2`.\n\n",
+     "page": "sig/NF_EXT.md#type-quad_cf"
+    },
+    {
+     "kind": "type",
+     "name": "quad_fund_unit",
+     "spec": "type quad_fund_unit = {\n  disc : IntInf.int,\n  a : IntInf.int,\n  b : IntInf.int,\n  norm : int,\n  nfElt : Nf.elt,\n  quadElt : QuadField.quad_elt\n}",
+     "doc": "Fundamental unit of a real quadratic field `Q(sqrt(d))` with exact coordinates.\n\n",
+     "page": "sig/NF_EXT.md#type-quad_fund_unit"
+    },
+    {
+     "kind": "type",
+     "name": "sunit_group",
+     "spec": "type sunit_group = {\n  bnf : Bnf.t,\n  primes : Nf.prime_ideal list,\n  group : AbelianGroup.t,\n  torsionOrder : int,\n  torsionGen : Nf.elt,\n  freeGens : Nf.elt list,\n  toCoords : Nf.elt -> IntInf.int vector option,\n  fromCoords : IntInf.int vector -> Nf.elt,\n  hom : (AbelianGroup.elt, Nf.elt) MathMap.hom\n}",
+     "doc": "Finitely generated S-unit group `U_{K,S} = mu(K) x Z^(r1 + r2 - 1 + |S|)`.\n\n",
+     "page": "sig/NF_EXT.md#type-sunit_group"
+    },
+    {
+     "kind": "type",
+     "name": "abelian_ext",
+     "spec": "type abelian_ext = {\n  bnr : Bnr.t,\n  subgroup : AbelianGroup.subgroup,\n  galoisGroup : AbelianGroup.t,\n  conductor : Ideal.modulus,\n  degree : IntInf.int,\n  disc : {degree : IntInf.int, r1 : int, absDisc : IntInf.int},\n  artinMap : Ideal.t -> AbelianGroup.elt\n}",
+     "doc": "Class-field-theoretic abelian extension `L / K` defined by a congruence subgroup of `Cl_m(K)`.\n\n",
+     "page": "sig/NF_EXT.md#type-abelian_ext"
+    },
+    {
+     "kind": "type",
+     "name": "dirichlet_group",
+     "spec": "type dirichlet_group = ZnStar.group",
+     "doc": "Dirichlet character group modulo `N` over `Q`.\n\n",
+     "page": "sig/NF_EXT.md#type-dirichlet_group"
+    },
+    {
+     "kind": "type",
+     "name": "dirichlet_char",
+     "spec": "type dirichlet_char = ZnStar.dchar",
+     "doc": "Dirichlet character modulo `N`.\n\n",
+     "page": "sig/NF_EXT.md#type-dirichlet_char"
+    },
+    {
+     "kind": "type",
+     "name": "hecke_group",
+     "spec": "type hecke_group = {\n  bnr : Bnr.t,\n  group : AbelianGroup.t\n}",
+     "doc": "Finite-order Hecke (ray class) character group over number field `K`.\n\n",
+     "page": "sig/NF_EXT.md#type-hecke_group"
+    },
+    {
+     "kind": "type",
+     "name": "hecke_char",
+     "spec": "type hecke_char = Bnr.ray_char",
+     "doc": "Finite-order Hecke (ray class) character on `Cl_m(K)`.\n\n",
+     "page": "sig/NF_EXT.md#type-hecke_char"
+    },
+    {
+     "kind": "val",
+     "name": "embeddings",
+     "spec": "val embeddings : Nf.t * Nf.t -> (Nf.elt, Nf.elt) MathMap.hom list",
+     "doc": "`embeddings (k1, k2)` returns all field embeddings `K_1 -> K_2` as first-class `FieldHom` `MathMap.hom` values.\n\n**Equivalents** Magma V2.30 H36 `Embeddings`.\n\n",
+     "page": "sig/NF_EXT.md#val-embeddings"
+    },
+    {
+     "kind": "val",
+     "name": "automorphisms",
+     "spec": "val automorphisms : Nf.t -> (Nf.elt, Nf.elt) MathMap.iso list",
+     "doc": "`automorphisms k` returns all Q-automorphisms of `k` as first-class `MathMap.iso` bijections.\n\n**Equivalents** Magma V2.30 H36 `Automorphisms`.\n\n",
+     "page": "sig/NF_EXT.md#val-automorphisms"
+    },
+    {
+     "kind": "val",
+     "name": "isSubfield",
+     "spec": "val isSubfield : Nf.t * Nf.t -> (Nf.elt, Nf.elt) MathMap.hom option",
+     "doc": "`isSubfield (k1, k2)` returns `SOME emb` if `K_1` embeds into `K_2`, else `NONE`.\n\n**Equivalents** Magma V2.30 H36 `IsSubfield`.\n\n",
+     "page": "sig/NF_EXT.md#val-issubfield"
+    },
+    {
+     "kind": "val",
+     "name": "isIsomorphic",
+     "spec": "val isIsomorphic : Nf.t * Nf.t -> (Nf.elt, Nf.elt) MathMap.iso option",
+     "doc": "`isIsomorphic (k1, k2)` returns `SOME iso` if `K_1` and `K_2` are Q-isomorphic, else `NONE`.\n\n**Equivalents** Magma V2.30 H36 `IsIsomorphic`.\n\n",
+     "page": "sig/NF_EXT.md#val-isisomorphic"
+    },
+    {
+     "kind": "val",
+     "name": "compositum",
+     "spec": "val compositum : Nf.t * Nf.t * int -> compositum_entry list",
+     "doc": "`compositum (k1, k2, prec)` computes all irreducible composita of `K_1` and `K_2` with verified embeddings.\n\n**Equivalents** Magma V2.30 H36 `Compositum`.\n\n",
+     "page": "sig/NF_EXT.md#val-compositum"
+    },
+    {
+     "kind": "val",
+     "name": "relativeTower",
+     "spec": "val relativeTower : Nf.t * Nf.elt PolyCtx.poly -> relative_tower",
+     "doc": "`relativeTower (base, relPoly)` constructs a relative number field tower `L = base[y]/(relPoly)` with inclusion and conversion maps.\n\n**Equivalents** Magma V2.30 H36 `RelativeField`.\n\n",
+     "page": "sig/NF_EXT.md#val-relativetower"
+    },
+    {
+     "kind": "val",
+     "name": "quadContinuedFraction",
+     "spec": "val quadContinuedFraction : IntInf.int -> quad_cf",
+     "doc": "`quadContinuedFraction d` computes the exact periodic simple continued fraction of `w_d = ((d mod 2) + sqrt(d)) / 2`.\n\n**Raises** `MathError.Error` with `Domain` if `d <= 0`, `d` is square, or `d mod 4` is not `0` or `1`.\n\n**Equivalents** Magma V2.30 H37 `ContinuedFraction`.\n\n",
+     "page": "sig/NF_EXT.md#val-quadcontinuedfraction"
+    },
+    {
+     "kind": "val",
+     "name": "quadFundamentalUnit",
+     "spec": "val quadFundamentalUnit : IntInf.int * int -> quad_fund_unit",
+     "doc": "`quadFundamentalUnit (d, prec)` computes the fundamental unit `epsilon > 1` of real quadratic discriminant `d > 0` via continued fractions.\n\n**Raises** `MathError.Error` with `Domain` if `d <= 0`, `d` is square, or `d mod 4` is not `0` or `1`.\n\n**Equivalents** Magma V2.30 H37 `FundamentalUnit`.\n\n",
+     "page": "sig/NF_EXT.md#val-quadfundamentalunit"
+    },
+    {
+     "kind": "val",
+     "name": "quadNormEquation",
+     "spec": "val quadNormEquation : IntInf.int * IntInf.int * int -> {field : Nf.t, solutions : Nf.elt list}",
+     "doc": "`quadNormEquation (d, m, prec)` finds all integral solutions `alpha in O_K` (up to units) with `N_{K/Q}(alpha) = m` for fundamental discriminant `d`.\n\n**Raises** `MathError.Error` with `Domain` if `d` is not a fundamental quadratic discriminant.\n\n**Equivalents** Magma V2.30 H37 `NormEquation`.\n\n",
+     "page": "sig/NF_EXT.md#val-quadnormequation"
+    },
+    {
+     "kind": "val",
+     "name": "sUnitGroup",
+     "spec": "val sUnitGroup : Bnf.t * Nf.prime_ideal list -> sunit_group",
+     "doc": "`sUnitGroup (bnf, primes)` computes the full S-unit group `U_{K,S}` with abelian group structure and `MathMap.hom`.\n\n**Equivalents** Magma V2.30 H39 `SUnitGroup`.\n\n",
+     "page": "sig/NF_EXT.md#val-sunitgroup"
+    },
+    {
+     "kind": "val",
+     "name": "abelianExtension",
+     "spec": "val abelianExtension : Bnr.t * AbelianGroup.subgroup option -> abelian_ext",
+     "doc": "`abelianExtension (bnr, subOpt)` constructs the abelian extension `L / K` corresponding to `subOpt` (trivial subgroup when `NONE`).\n\n**Equivalents** Magma V2.30 H41 `AbelianExtension`, `ArtinMap`, `NormGroup`.\n\n",
+     "page": "sig/NF_EXT.md#val-abelianextension"
+    },
+    {
+     "kind": "val",
+     "name": "abelianDefiningPolys",
+     "spec": "val abelianDefiningPolys : abelian_ext -> Nf.elt PolyCtx.poly list",
+     "doc": "`abelianDefiningPolys ext` computes defining relative polynomials for `ext` via `Bnr.classField`.\n\n**Equivalents** Magma V2.30 H41 `DefiningEquations`.\n\n",
+     "page": "sig/NF_EXT.md#val-abeliandefiningpolys"
+    },
+    {
+     "kind": "val",
+     "name": "dirichletGroup",
+     "spec": "val dirichletGroup : IntInf.int -> dirichlet_group",
+     "doc": "`dirichletGroup n` initializes the Dirichlet character group modulo `n >= 1`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 1`.\n\n**Equivalents** Magma V2.30 H43 `DirichletGroup`.\n\n",
+     "page": "sig/NF_EXT.md#val-dirichletgroup"
+    },
+    {
+     "kind": "val",
+     "name": "dirichletFromConrey",
+     "spec": "val dirichletFromConrey : dirichlet_group * IntInf.int -> dirichlet_char",
+     "doc": "`dirichletFromConrey (g, m)` returns the Conrey Dirichlet character `chi_m` modulo `N`.\n\n**Raises** `MathError.Error` with `Domain` if `gcd (m, N) <> 1`.\n\n",
+     "page": "sig/NF_EXT.md#val-dirichletfromconrey"
+    },
+    {
+     "kind": "val",
+     "name": "dirichletElements",
+     "spec": "val dirichletElements : dirichlet_group -> dirichlet_char list",
+     "doc": "`dirichletElements g` lists all `phi(N)` Dirichlet characters in `g`.\n\n",
+     "page": "sig/NF_EXT.md#val-dirichletelements"
+    },
+    {
+     "kind": "val",
+     "name": "dirichletConductor",
+     "spec": "val dirichletConductor : dirichlet_group * dirichlet_char -> IntInf.int",
+     "doc": "`dirichletConductor (g, chi)` returns the exact conductor `f | N` of `chi`.\n\n**Equivalents** Magma V2.30 H43 `Conductor`.\n\n",
+     "page": "sig/NF_EXT.md#val-dirichletconductor"
+    },
+    {
+     "kind": "val",
+     "name": "dirichletOrder",
+     "spec": "val dirichletOrder : dirichlet_group * dirichlet_char -> IntInf.int",
+     "doc": "`dirichletOrder (g, chi)` returns the exact multiplicative order of `chi`.\n\n",
+     "page": "sig/NF_EXT.md#val-dirichletorder"
+    },
+    {
+     "kind": "val",
+     "name": "dirichletIsPrimitive",
+     "spec": "val dirichletIsPrimitive : dirichlet_group * dirichlet_char -> bool",
+     "doc": "`dirichletIsPrimitive (g, chi)` returns `true` iff `dirichletConductor (g, chi) = ZnStar.modulus g`.\n\n",
+     "page": "sig/NF_EXT.md#val-dirichletisprimitive"
+    },
+    {
+     "kind": "val",
+     "name": "dirichletEval",
+     "spec": "val dirichletEval : int -> dirichlet_group * dirichlet_char * IntInf.int -> ComplexBall.t",
+     "doc": "`dirichletEval prec (g, chi, a)` evaluates `chi(a)` as a certified `ComplexBall.t`.\n\n",
+     "page": "sig/NF_EXT.md#val-dirichleteval"
+    },
+    {
+     "kind": "val",
+     "name": "dirichletEvalRat",
+     "spec": "val dirichletEvalRat : dirichlet_group * dirichlet_char * IntInf.int -> Rational.t option",
+     "doc": "`dirichletEvalRat (g, chi, a)` returns `SOME r` (`chi(a) = exp(2*pi*i*r)`) if `gcd (a, N) = 1`, else `NONE`.\n\n",
+     "page": "sig/NF_EXT.md#val-dirichletevalrat"
+    },
+    {
+     "kind": "val",
+     "name": "heckeGroup",
+     "spec": "val heckeGroup : Bnf.t * Ideal.modulus -> hecke_group",
+     "doc": "`heckeGroup (bnf, modl)` initializes the finite-order Hecke character group of modulus `modl`.\n\n**Equivalents** Magma V2.30 H43 `HeckeCharacterGroup`.\n\n",
+     "page": "sig/NF_EXT.md#val-heckegroup"
+    },
+    {
+     "kind": "val",
+     "name": "heckeElements",
+     "spec": "val heckeElements : hecke_group -> hecke_char list",
+     "doc": "`heckeElements hg` returns all finite-order Hecke characters in `hg`.\n\n",
+     "page": "sig/NF_EXT.md#val-heckeelements"
+    },
+    {
+     "kind": "val",
+     "name": "heckeConductor",
+     "spec": "val heckeConductor : hecke_group * hecke_char -> Ideal.modulus",
+     "doc": "`heckeConductor (hg, chi)` returns the exact conductor modulus of Hecke character `chi`.\n\n**Equivalents** Magma V2.30 H43 `Conductor`.\n\n",
+     "page": "sig/NF_EXT.md#val-heckeconductor"
+    },
+    {
+     "kind": "val",
+     "name": "heckeOrder",
+     "spec": "val heckeOrder : hecke_group * hecke_char -> IntInf.int",
+     "doc": "`heckeOrder (hg, chi)` returns the exact multiplicative order of `chi`.\n\n",
+     "page": "sig/NF_EXT.md#val-heckeorder"
+    },
+    {
+     "kind": "val",
+     "name": "heckeMul",
+     "spec": "val heckeMul : hecke_group * hecke_char * hecke_char -> hecke_char",
+     "doc": "`heckeMul (hg, c1, c2)` multiplies two Hecke characters in `hg`.\n\n",
+     "page": "sig/NF_EXT.md#val-heckemul"
+    },
+    {
+     "kind": "val",
+     "name": "heckeConj",
+     "spec": "val heckeConj : hecke_group * hecke_char -> hecke_char",
+     "doc": "`heckeConj (hg, c)` returns the complex-conjugate (inverse) Hecke character `c^-1`.\n\n",
+     "page": "sig/NF_EXT.md#val-heckeconj"
+    },
+    {
+     "kind": "val",
+     "name": "heckeEvalRat",
+     "spec": "val heckeEvalRat : hecke_group * hecke_char * Ideal.t -> Rational.t option",
+     "doc": "`heckeEvalRat (hg, chi, idl)` returns `SOME r` (`chi(idl) = exp(2*pi*i*r)`) when `idl` is coprime to the modulus, else `NONE`.\n\n",
+     "page": "sig/NF_EXT.md#val-heckeevalrat"
+    },
+    {
+     "kind": "val",
+     "name": "heckeEval",
+     "spec": "val heckeEval : int -> hecke_group * hecke_char * Ideal.t -> ComplexBall.t",
+     "doc": "`heckeEval prec (hg, chi, idl)` evaluates `chi(idl)` as a certified `ComplexBall.t` (`0` if not coprime to the modulus).\n\n",
+     "page": "sig/NF_EXT.md#val-heckeeval"
+    },
+    {
+     "kind": "val",
+     "name": "heckeRootNumber",
+     "spec": "val heckeRootNumber : int -> hecke_group * hecke_char -> ComplexBall.t",
+     "doc": "`heckeRootNumber prec (hg, chi)` returns the Artin root number `W(chi)` via `Bnr.rootNumber`.\n\n",
+     "page": "sig/NF_EXT.md#val-heckerootnumber"
+    }
+   ]
+  },
+  "NF_LATTICE": {
+   "doc": "Quadratic and Hermitian lattices over maximal orders `O_K` of algebraic\nnumber fields following Markus Kirschmer's algorithms and Magma V2.30\nChapter `H32`.\n\nUses Rune's global Magma/GAP row-vector convention: a full-rank `O_K`\\-lattice\n`L = sum_{i=0}^{n-1} a_i * v_i` inside a non-degenerate `n`\\-dimensional\nquadratic or Hermitian `K`\\-space `(V, Phi)` is represented by a Dedekind\npseudobasis `[(a_0, v_0), ..., (a_{n-1}, v_{n-1})]` together with the\nambient Gram matrix `Phi` (`Phi = sigma(Phi)^T`, pairing\n`Phi(u, v) = u * Phi * sigma(v)^T`). Provides exact ideal invariants\n(Steinitz, volume, scale, norm, dual), real-ball definiteness certification,\nexact `Z`\\-trace lattices, Fincke-Pohst short vectors, `O_K`\\-linear\nautomorphism groups and isometry testing via Plesken-Souvignier with\nauxiliary endomorphism forms, local `pr`\\-adic Jordan decompositions and\nglobal genera, exact Kirschmer-Shimura-Siegel masses, and mass-certified\nKneser `pr`\\-neighbor genus enumeration.\n\n**Equivalents** Magma V2.30 `H32` (`NumberFieldLattice`, `QuadraticSpace`,\n`HermitianSpace`, `PseudoBasis`, `GramMatrix`, `Volume`, `Scale`, `Norm`,\n`Dual`, `IsDefinite`, `TraceLattice`, `ShortVectors`, `AutomorphismGroup`,\n`IsIsometric`, `JordanDecomposition`, `Genus`, `IsSameGenus`, `Mass`,\n`Neighbours`, `GenusRepresentatives`).\n\n",
+   "page": "sig/NF_LATTICE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "form_kind",
+     "spec": "datatype form_kind =\n    Quadratic\n  | Hermitian",
+     "doc": "Ambient sesquilinear form kind: symmetric bilinear (`Quadratic`) or involution-Hermitian (`Hermitian`).\n\n",
+     "page": "sig/NF_LATTICE.md#type-form_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "prime_split",
+     "spec": "datatype prime_split =\n    QuadraticPrime\n  | Split\n  | Inert\n  | Ramified",
+     "doc": "Local splitting behavior of a finite prime ideal `pr` in a Hermitian extension `E / F` (or `QuadraticPrime` for quadratic lattices).\n\n",
+     "page": "sig/NF_LATTICE.md#type-prime_split"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Full-rank `O_K`\\-lattice inside a non-degenerate quadratic or Hermitian `K`\\-space.\n\n",
+     "page": "sig/NF_LATTICE.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "nf_lattice",
+     "spec": "type nf_lattice = t",
+     "doc": "Alias for `t` matching Magma's `LatNF` / `nf_lattice` terminology.\n\n",
+     "page": "sig/NF_LATTICE.md#type-nf_lattice"
+    },
+    {
+     "kind": "type",
+     "name": "local_jordan_block",
+     "spec": "type local_jordan_block = {\n  scale : int,\n  dim : int,\n  sign : int,\n  normVal : int,\n  weightVal : int option,\n  isEven : bool\n}",
+     "doc": "Single `pr^scale`\\-modular component of a local `pr`\\-adic Jordan decomposition.\n\n",
+     "page": "sig/NF_LATTICE.md#type-local_jordan_block"
+    },
+    {
+     "kind": "type",
+     "name": "local_jordan",
+     "spec": "type local_jordan = {\n  prime : Nf.prime_ideal,\n  split : prime_split,\n  blocks : local_jordan_block list\n}",
+     "doc": "Complete local Jordan invariant descriptor at a single prime ideal `pr`.\n\n",
+     "page": "sig/NF_LATTICE.md#type-local_jordan"
+    },
+    {
+     "kind": "type",
+     "name": "genus_symbol",
+     "spec": "type genus_symbol = {\n  kind : form_kind,\n  rank : int,\n  volumeIdeal : Ideal.t,\n  scaleIdeal : Ideal.t,\n  normIdeal : Ideal.t,\n  isDefinite : bool,\n  localSymbols : local_jordan list\n}",
+     "doc": "Global genus descriptor collecting form invariants and local Jordan symbols at all bad and dyadic primes.\n\n",
+     "page": "sig/NF_LATTICE.md#type-genus_symbol"
+    },
+    {
+     "kind": "type",
+     "name": "auto_group",
+     "spec": "type auto_group = {\n  order : IntInf.int,\n  generators : Nf.elt vector vector list\n}",
+     "doc": "Finite `O_K`\\-linear automorphism group `Aut_{O_K}(L)` acting on rows by right multiplication (`U * Phi * U^* = Phi`).\n\n",
+     "page": "sig/NF_LATTICE.md#type-auto_group"
+    },
+    {
+     "kind": "type",
+     "name": "neighbor_opts",
+     "spec": "type neighbor_opts = {\n  maxClasses : int,\n  maxNeighbors : int,\n  math : MathBudget.t\n}",
+     "doc": "Explicit resource budget capping Kneser `pr`\\-neighbor genus enumeration.\n\n",
+     "page": "sig/NF_LATTICE.md#type-neighbor_opts"
+    },
+    {
+     "kind": "val",
+     "name": "defaultNeighborOpts",
+     "spec": "val defaultNeighborOpts : neighbor_opts",
+     "doc": "Default Kneser genus-enumeration budget (`maxClasses = 64`, `maxNeighbors = 2048`, `math = MathBudget.default`).\n\n",
+     "page": "sig/NF_LATTICE.md#val-defaultneighboropts"
+    },
+    {
+     "kind": "val",
+     "name": "quadraticLattice",
+     "spec": "val quadraticLattice : {\n  nf : Nf.t,\n  gram : Nf.elt vector vector,\n  pseudoBasis : (Ideal.t * Nf.elt vector) list option\n} -> t",
+     "doc": "`quadraticLattice {nf, gram, pseudoBasis}` constructs a quadratic `O_K`\\-lattice over `nf`.\n\nDefaults to the free lattice `O_K^n` when `pseudoBasis = NONE`; validates that `gram` is symmetric and non-degenerate.\n\n**Raises** `MathError.Error` with `DimensionMismatch` on non-square `gram` or mismatched vector lengths, `Domain` if `gram` is asymmetric or a coefficient ideal is zero, or `Singular` if `gram` or `pseudoBasis` is degenerate.\n\n**Equivalents** Magma V2.30 `NumberFieldLattice`, `QuadraticSpace`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-quadraticlattice"
+    },
+    {
+     "kind": "val",
+     "name": "hermitianLattice",
+     "spec": "val hermitianLattice : {\n  nf : Nf.t,\n  involution : Nf.elt -> Nf.elt,\n  gram : Nf.elt vector vector,\n  pseudoBasis : (Ideal.t * Nf.elt vector) list option\n} -> t",
+     "doc": "`hermitianLattice {nf, involution, gram, pseudoBasis}` constructs a Hermitian `O_K`\\-lattice over `nf`.\n\nValidates that `involution` is a nontrivial order-2 automorphism of `O_K` and `gram = sigma(gram)^T` is non-degenerate; defaults to free `O_K^n` when `pseudoBasis = NONE`.\n\n**Raises** `MathError.Error` with `Domain` if `involution` is not a nontrivial field involution or `gram` is not Hermitian, `DimensionMismatch` on ragged dimensions, or `Singular` if `gram` or `pseudoBasis` is degenerate.\n\n**Equivalents** Magma V2.30 `NumberFieldLattice`, `HermitianSpace`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-hermitianlattice"
+    },
+    {
+     "kind": "val",
+     "name": "freeQuadraticLattice",
+     "spec": "val freeQuadraticLattice : Nf.t * Nf.elt vector vector -> t",
+     "doc": "`freeQuadraticLattice (nf, gram)` constructs the free quadratic lattice `O_K^n` with symmetric non-degenerate Gram matrix `gram`.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `Singular` on invalid `gram`.\n\n**Equivalents** Magma V2.30 `NumberFieldLattice`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-freequadraticlattice"
+    },
+    {
+     "kind": "val",
+     "name": "freeHermitianLattice",
+     "spec": "val freeHermitianLattice : Nf.t * (Nf.elt -> Nf.elt) * Nf.elt vector vector -> t",
+     "doc": "`freeHermitianLattice (nf, involution, gram)` constructs the free Hermitian lattice `O_K^n` with involution `involution` and Gram `gram`.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `Singular` on invalid `involution` or `gram`.\n\n**Equivalents** Magma V2.30 `NumberFieldLattice`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-freehermitianlattice"
+    },
+    {
+     "kind": "val",
+     "name": "rank",
+     "spec": "val rank : t -> int",
+     "doc": "`rank l` returns the `O_K`\\-rank `n` of lattice `l`.\n\n**Equivalents** Magma V2.30 `Rank`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "baseField",
+     "spec": "val baseField : t -> Nf.t",
+     "doc": "`baseField l` returns the underlying number field `K` of lattice `l`.\n\n**Equivalents** Magma V2.30 `BaseRing`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-basefield"
+    },
+    {
+     "kind": "val",
+     "name": "formKind",
+     "spec": "val formKind : t -> form_kind",
+     "doc": "`formKind l` returns `Quadratic` or `Hermitian`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-formkind"
+    },
+    {
+     "kind": "val",
+     "name": "gramMatrix",
+     "spec": "val gramMatrix : t -> Nf.elt vector vector",
+     "doc": "`gramMatrix l` returns the ambient `n`\\-by-`n` Gram matrix `Phi` of lattice `l`.\n\n**Equivalents** Magma V2.30 `InnerProductMatrix`, `GramMatrix`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-grammatrix"
+    },
+    {
+     "kind": "val",
+     "name": "pseudoBasis",
+     "spec": "val pseudoBasis : t -> (Ideal.t * Nf.elt vector) list",
+     "doc": "`pseudoBasis l` returns the Dedekind pseudobasis `[(a_0, v_0), ..., (a_{n-1}, v_{n-1})]` of lattice `l`.\n\n**Equivalents** Magma V2.30 `PseudoBasis`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-pseudobasis"
+    },
+    {
+     "kind": "val",
+     "name": "steinitzClass",
+     "spec": "val steinitzClass : t -> Ideal.t",
+     "doc": "`steinitzClass l` returns a fractional ideal representing the Steinitz class `prod a_i` of lattice `l`.\n\n**Equivalents** Magma V2.30 `SteinitzClass`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-steinitzclass"
+    },
+    {
+     "kind": "val",
+     "name": "isFree",
+     "spec": "val isFree : t -> bool",
+     "doc": "`isFree l` returns `true` iff `l` is a free `O_K`\\-module (equivalently `steinitzClass l` is principal or `rank l = 0`).\n\n**Equivalents** Magma V2.30 `IsFree`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-isfree"
+    },
+    {
+     "kind": "val",
+     "name": "volumeIdeal",
+     "spec": "val volumeIdeal : t -> Ideal.t",
+     "doc": "`volumeIdeal l` computes the exact volume (discriminant) fractional ideal `det(B * Phi * sigma(B)^T) * prod (a_i * sigma(a_i))` of `l`.\n\n**Equivalents** Magma V2.30 `Volume`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-volumeideal"
+    },
+    {
+     "kind": "val",
+     "name": "scaleIdeal",
+     "spec": "val scaleIdeal : t -> Ideal.t",
+     "doc": "`scaleIdeal l` computes the exact scale fractional ideal `s(l) = <Phi(x, y) : x, y in l>` of `l`.\n\n**Equivalents** Magma V2.30 `Scale`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-scaleideal"
+    },
+    {
+     "kind": "val",
+     "name": "normIdeal",
+     "spec": "val normIdeal : t -> Ideal.t",
+     "doc": "`normIdeal l` computes the exact norm fractional ideal `n(l) = <Phi(x, x) : x in l>` of `l`.\n\n**Equivalents** Magma V2.30 `Norm`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-normideal"
+    },
+    {
+     "kind": "val",
+     "name": "isIntegral",
+     "spec": "val isIntegral : t -> bool",
+     "doc": "`isIntegral l` returns `true` iff `scaleIdeal l` is contained in `O_K`.\n\n**Equivalents** Magma V2.30 `IsIntegral`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-isintegral"
+    },
+    {
+     "kind": "val",
+     "name": "isModular",
+     "spec": "val isModular : t -> bool",
+     "doc": "`isModular l` returns `true` iff `l` is `s(l)`\\-modular (`volumeIdeal l = scaleIdeal(l)^n` or `rank l = 0`).\n\n**Equivalents** Magma V2.30 `IsModular`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-ismodular"
+    },
+    {
+     "kind": "val",
+     "name": "isUnimodular",
+     "spec": "val isUnimodular : t -> bool",
+     "doc": "`isUnimodular l` returns `true` iff `l` is integral with `volumeIdeal l = O_K`.\n\n**Equivalents** Magma V2.30 `IsUnimodular`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-isunimodular"
+    },
+    {
+     "kind": "val",
+     "name": "dualLattice",
+     "spec": "val dualLattice : t -> t",
+     "doc": "`dualLattice l` computes the exact dual lattice `l^# = {x in V : Phi(x, l) <= O_K}`.\n\n**Equivalents** Magma V2.30 `Dual`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-duallattice"
+    },
+    {
+     "kind": "val",
+     "name": "directSum",
+     "spec": "val directSum : t * t -> t",
+     "doc": "`directSum (l1, l2)` forms the orthogonal direct sum `l1 (+) l2` over a common base field and form kind.\n\n**Raises** `MathError.Error` with `RingMismatch` if base fields, form kinds, or involutions differ.\n\n**Equivalents** Magma V2.30 `DirectSum`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-directsum"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : t * Nf.elt -> t",
+     "doc": "`scale (l, alpha)` rescales the ambient Gram matrix `Phi |-> alpha * Phi` by nonzero `alpha` (fixed by `sigma` for Hermitian lattices).\n\n**Raises** `MathError.Error` with `Domain` if `alpha = 0` or `sigma(alpha) <> alpha`.\n\n**Equivalents** Magma V2.30 `Rescale`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "rescaleIdeal",
+     "spec": "val rescaleIdeal : t * Ideal.t -> t",
+     "doc": "`rescaleIdeal (l, a)` replaces lattice `l` by `a * l` (multiplying every coefficient ideal by nonzero fractional ideal `a`).\n\n**Raises** `MathError.Error` with `Domain` if `a` is the zero ideal.\n\n**Equivalents** Magma V2.30 `a * L`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-rescaleideal"
+    },
+    {
+     "kind": "val",
+     "name": "isDefinite",
+     "spec": "val isDefinite : t -> bool",
+     "doc": "`isDefinite l` certifies via `RealBall` Sylvester minors whether `l` is totally positive definite.\n\nRequires totally real `K` for quadratic lattices or a CM field `E` with complex-conjugation involution for Hermitian lattices.\n\n**Equivalents** Magma V2.30 `IsDefinite`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-isdefinite"
+    },
+    {
+     "kind": "val",
+     "name": "traceLattice",
+     "spec": "val traceLattice : t -> LatticeExt.t",
+     "doc": "`traceLattice l` builds the exact rational `Z`\\-lattice of rank `n * [K : Q]` with Gram matrix `Tr_{K/Q}(Phi(u_i, u_j))` on a `Z`\\-basis of `l`.\n\n**Raises** `MathError.Error` with `Domain` if `l` is not totally positive definite.\n\n**Equivalents** Magma V2.30 `TraceLattice`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-tracelattice"
+    },
+    {
+     "kind": "val",
+     "name": "shortVectors",
+     "spec": "val shortVectors : {\n  lattice : t,\n  bound : Rational.t,\n  maxVecs : int option\n} -> (Nf.elt vector * Rational.t) list",
+     "doc": "`shortVectors {lattice, bound, maxVecs}` enumerates nonzero half-space vectors in `lattice` of trace norm `<= bound`.\n\nUses exact Fincke-Pohst enumeration on `traceLattice lattice`.\n\n**Raises** `MathError.Error` with `Domain` if `lattice` is not definite or `bound < 0`.\n\n**Equivalents** Magma V2.30 `ShortVectors`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-shortvectors"
+    },
+    {
+     "kind": "val",
+     "name": "automorphismGroup",
+     "spec": "val automorphismGroup : t -> auto_group",
+     "doc": "`automorphismGroup l` computes the exact finite `O_K`\\-linear automorphism group `Aut_{O_K}(l)`.\n\nUses `Lattice.qfAuto` on the trace lattice augmented with auxiliary `O_K`\\-basis multiplication forms.\n\n**Raises** `MathError.Error` with `Domain` if `l` is not totally positive definite.\n\n**Equivalents** Magma V2.30 `AutomorphismGroup`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-automorphismgroup"
+    },
+    {
+     "kind": "val",
+     "name": "automorphismOrder",
+     "spec": "val automorphismOrder : t -> IntInf.int",
+     "doc": "`automorphismOrder l` returns the exact finite order `|Aut_{O_K}(l)|` of definite lattice `l`.\n\n**Raises** `MathError.Error` with `Domain` if `l` is not totally positive definite.\n\n**Equivalents** Magma V2.30 `AutomorphismGroup` order.\n\n",
+     "page": "sig/NF_LATTICE.md#val-automorphismorder"
+    },
+    {
+     "kind": "val",
+     "name": "isIsometric",
+     "spec": "val isIsometric : t * t -> Nf.elt vector vector option",
+     "doc": "`isIsometric (l1, l2)` tests whether definite lattices `l1` and `l2` are `O_K`\\-isometric.\n\nReturns `SOME U` (`U in GL_n(K)` mapping `l1` onto `l2` on the right with `U * Phi_2 * sigma(U)^T = Phi_1`) or `NONE`.\n\n**Raises** `MathError.Error` with `Domain` if either lattice is not totally positive definite.\n\n**Equivalents** Magma V2.30 `IsIsometric`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-isisometric"
+    },
+    {
+     "kind": "val",
+     "name": "localJordan",
+     "spec": "val localJordan : t * Nf.prime_ideal -> local_jordan_block list",
+     "doc": "`localJordan (l, pr)` computes the local `pr`\\-adic Jordan decomposition of lattice `l` at prime ideal `pr`.\n\nIncludes dyadic scale, norm, and weight invariants for quadratic lattices and split/inert/ramified blocks for Hermitian lattices.\n\n**Raises** `MathError.Error` with `NotPrime` or `Domain` if `pr` is invalid for `baseField l`.\n\n**Equivalents** Magma V2.30 `JordanDecomposition`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-localjordan"
+    },
+    {
+     "kind": "val",
+     "name": "genus",
+     "spec": "val genus : t -> genus_symbol",
+     "doc": "`genus l` computes the global genus descriptor of `l` across all bad and dyadic primes.\n\n**Equivalents** Magma V2.30 `Genus`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-genus"
+    },
+    {
+     "kind": "val",
+     "name": "isSameGenus",
+     "spec": "val isSameGenus : t * t -> bool",
+     "doc": "`isSameGenus (l1, l2)` tests whether lattices `l1` and `l2` belong to the same global genus.\n\nChecks form kind, base field, archimedean signature, and exact local isometry at every finite prime including dyadic primes.\n\n**Equivalents** Magma V2.30 `IsSameGenus`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-issamegenus"
+    },
+    {
+     "kind": "val",
+     "name": "mass",
+     "spec": "val mass : t -> Rational.t",
+     "doc": "`mass l` computes the exact Kirschmer-Shimura-Siegel mass `sum_{[M] in gen(l)} 1 / |Aut_{O_K}(M)|`.\n\nSupports definite quadratic lattices over totally real fields and definite Hermitian lattices over imaginary quadratic fields.\n\n**Raises** `MathError.Error` with `Domain` if `l` is not definite or `rank l = 0`, `Unsupported` for unsupported base-field / L-value regimes, or `Budget` if an evaluation budget is exceeded.\n\n**Equivalents** Magma V2.30 `Mass`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-mass"
+    },
+    {
+     "kind": "val",
+     "name": "pNeighbours",
+     "spec": "val pNeighbours : t * Nf.prime_ideal -> t list",
+     "doc": "`pNeighbours (l, pr)` returns all distinct non-isometric Kneser `pr`\\-neighbors of `l` at good prime `pr`.\n\nRequires `pr` not dividing `2 * v(l)` for quadratic or inert Hermitian lattices, and `pr` not dividing `v(l)` for split Hermitian lattices.\n\n**Raises** `MathError.Error` with `Domain` if `l` is not integral, `rank l < 2`, or `pr` is not a good neighbor prime, or `Budget` if the projective isotropic space exceeds `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `Neighbours`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-pneighbours"
+    },
+    {
+     "kind": "val",
+     "name": "genusRepresentatives",
+     "spec": "val genusRepresentatives : neighbor_opts -> t -> (t list, t list) MathError.decision",
+     "doc": "`genusRepresentatives opts l` enumerates all isometry classes in `gen(l)` via Kneser `pr`\\-neighbors certified by `mass l`.\n\nReturns `MathError.Decided reps` once `sum 1 / |Aut(L_i)| = mass l`, or `MathError.Undetermined {reason, partial}` if `opts` budget is reached first.\n\n**Raises** `MathError.Error` with `Domain` if `l` is not definite integral or `rank l = 0`.\n\n**Equivalents** Magma V2.30 `GenusRepresentatives`.\n\n",
+     "page": "sig/NF_LATTICE.md#val-genusrepresentatives"
     }
    ]
   },
@@ -2008,12 +4674,20 @@
   }
  },
  "structures": {
+  "ArtinRep": "ARTIN_REP",
   "Bnf": "BNF",
   "Bnr": "BNR",
+  "CycField": "CYC_FIELD",
+  "EtaleAlg": "ETALE_ALG",
   "GChar": "GCHAR",
   "Galois": "GALOIS",
+  "GaloisFk": "GALOIS_FK",
   "Ideal": "IDEAL",
+  "ModDed": "MOD_DED",
+  "Montes": "MONTES",
   "Nf": "NF",
+  "NfExt": "NF_EXT",
+  "NfLattice": "NF_LATTICE",
   "NfTables": "NF_TABLES",
   "QuadField": "QUAD_FIELD",
   "Rnf": "RNF",

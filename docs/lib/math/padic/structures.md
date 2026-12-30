@@ -14,9 +14,13 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
+| [`LocalField`](str/LocalField.md) | :> | [`LOCAL_FIELD`](sig/LOCAL_FIELD.md) |  |  | [lib/math/padic/local\_field.sml](../../../../lib/math/padic/local_field.sml) |
+| [`LocalGalRep`](str/LocalGalRep.md) | :> | [`LOCAL_GAL_REP`](sig/LOCAL_GAL_REP.md) |  |  | [lib/math/padic/local\_gal\_rep.sml](../../../../lib/math/padic/local_gal_rep.sml) |
 | [`MathPadicRepl`](str/MathPadicRepl.md) | :> | [`MATH_PADIC_REPL`](sig/MATH_PADIC_REPL.md) |  |  | [lib/math/padic/math\_padic\_repl.sml](../../../../lib/math/padic/math_padic_repl.sml) |
 | [`Padic`](str/Padic.md) | :> | [`PADIC`](sig/PADIC.md) |  |  | [lib/math/padic/padic.sml](../../../../lib/math/padic/padic.sml) |
+| [`PadicExt`](str/PadicExt.md) | :> | [`PADIC_EXT`](sig/PADIC_EXT.md) |  |  | [lib/math/padic/padic\_ext.sml](../../../../lib/math/padic/padic_ext.sml) |
 | [`PadicPoly`](str/PadicPoly.md) | :> | [`PADIC_POLY`](sig/PADIC_POLY.md) |  |  | [lib/math/padic/padic\_poly.sml](../../../../lib/math/padic/padic_poly.sml) |
+| [`SlopeRing`](str/SlopeRing.md) | :> | [`SLOPE_RING`](sig/SLOPE_RING.md) |  |  | [lib/math/padic/slope\_ring.sml](../../../../lib/math/padic/slope_ring.sml) |
 
 ---
 

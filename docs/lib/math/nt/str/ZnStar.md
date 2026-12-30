@@ -24,7 +24,7 @@ What each means is on [`ZN_STAR`](../sig/ZN_STAR.md); the types are this structu
 | --- | --- | --- |
 | type | [`dchar`](../sig/ZN_STAR.md#type-dchar) | *a type of its own* |
 | type | [`group`](../sig/ZN_STAR.md#type-group) | *a type of its own* |
-| val | [`abelianGroup`](../sig/ZN_STAR.md#val-abeliangroup) | `group -> {cyc : IntInf.int list, order : IntInf.int}` |
+| val | [`abelianGroup`](../sig/ZN_STAR.md#val-abeliangroup) | `group -> {freeRank : int, invariants : IntInf.int list}` |
 | val | [`charConductor`](../sig/ZN_STAR.md#val-charconductor) | `group * dchar -> IntInf.int` |
 | val | [`charConj`](../sig/ZN_STAR.md#val-charconj) | `group * dchar -> dchar` |
 | val | [`charDecompose`](../sig/ZN_STAR.md#val-chardecompose) | `group * dchar * IntInf.int -> dchar * dchar` |
@@ -37,7 +37,7 @@ What each means is on [`ZN_STAR`](../sig/ZN_STAR.md); the types are this structu
 | val | [`charGauss`](../sig/ZN_STAR.md#val-chargauss) | `int -> group * dchar * IntInf.int -> ComplexBall.t` |
 | val | [`charInduce`](../sig/ZN_STAR.md#val-charinduce) | `group * dchar * IntInf.int -> group * dchar` |
 | val | [`charIsOdd`](../sig/ZN_STAR.md#val-charisodd) | `group * dchar -> bool` |
-| val | [`charKer`](../sig/ZN_STAR.md#val-charker) | `group * dchar -> {hnfCols : IntInf.int vector vector, index : IntInf.int}` |
+| val | [`charKer`](../sig/ZN_STAR.md#val-charker) | `group * dchar -> {hnfRows : IntInf.int vector vector, index : IntInf.int option}` |
 | val | [`charMul`](../sig/ZN_STAR.md#val-charmul) | `group * dchar * dchar -> dchar` |
 | val | [`charOrder`](../sig/ZN_STAR.md#val-charorder) | `group * dchar -> IntInf.int` |
 | val | [`charPow`](../sig/ZN_STAR.md#val-charpow) | `group * dchar * IntInf.int -> dchar` |
@@ -55,7 +55,7 @@ What each means is on [`ZN_STAR`](../sig/ZN_STAR.md); the types are this structu
 | val | [`init`](../sig/ZN_STAR.md#val-init) | `IntInf.int -> group` |
 | val | [`modulus`](../sig/ZN_STAR.md#val-modulus) | `group -> IntInf.int` |
 | val | [`primRoot`](../sig/ZN_STAR.md#val-primroot) | `IntInf.int -> IntInf.int option` |
-| val | [`subgroupGenerators`](../sig/ZN_STAR.md#val-subgroupgenerators) | `group * {hnfCols : IntInf.int vector vector, index : IntInf.int} -> IntInf.int list` |
+| val | [`subgroupGenerators`](../sig/ZN_STAR.md#val-subgroupgenerators) | `group * {hnfRows : IntInf.int vector vector, index : IntInf.int option} -> IntInf.int list` |
 
 ---
 

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`COMB`](../sig/COMB.md) |
 | Status | required |
-| Members | 17 |
+| Members | 31 |
 | Tests | not listed |
 | Source | [lib/math/nt/comb.sml](../../../../../lib/math/nt/comb.sml) |
 
@@ -23,20 +23,34 @@ What each means is on [`COMB`](../sig/COMB.md); the types are this structure's o
 |  | Member | Is |
 | --- | --- | --- |
 | type | [`part_opts`](../sig/COMB.md#type-part_opts) | `{maxLen : int option, maxPart : int option, minLen : int option, minPart : int option}` |
+| val | [`bell`](../sig/COMB.md#val-bell) | `int -> IntInf.int` |
 | val | [`bernFrac`](../sig/COMB.md#val-bernfrac) | `int -> Rational.t` |
 | val | [`bernReal`](../sig/COMB.md#val-bernreal) | `int -> int -> RealBall.t` |
 | val | [`bernVec`](../sig/COMB.md#val-bernvec) | `int -> Rational.t vector` |
 | val | [`binomial`](../sig/COMB.md#val-binomial) | `IntInf.int * int -> IntInf.int` |
 | val | [`binomialRow`](../sig/COMB.md#val-binomialrow) | `int -> IntInf.int vector` |
+| val | [`catalan`](../sig/COMB.md#val-catalan) | `int -> IntInf.int` |
+| val | [`compositions`](../sig/COMB.md#val-compositions) | `int * int option -> int list list` |
+| val | [`conjugatePartition`](../sig/COMB.md#val-conjugatepartition) | `int list -> int list` |
+| val | [`derangementCount`](../sig/COMB.md#val-derangementcount) | `int -> IntInf.int` |
+| val | [`derangements`](../sig/COMB.md#val-derangements) | `int -> int list list` |
+| val | [`dominates`](../sig/COMB.md#val-dominates) | `int list * int list -> bool` |
 | val | [`eulerFrac`](../sig/COMB.md#val-eulerfrac) | `int -> IntInf.int` |
 | val | [`eulerReal`](../sig/COMB.md#val-eulerreal) | `int -> int -> RealBall.t` |
 | val | [`eulerVec`](../sig/COMB.md#val-eulervec) | `int -> IntInf.int vector` |
+| val | [`eulerian`](../sig/COMB.md#val-eulerian) | `int * int -> IntInf.int` |
 | val | [`factorial`](../sig/COMB.md#val-factorial) | `int -> IntInf.int` |
 | val | [`fibonacci`](../sig/COMB.md#val-fibonacci) | `int -> IntInf.int` |
 | val | [`harmonic`](../sig/COMB.md#val-harmonic) | `int * int -> Rational.t` |
+| val | [`kSubsets`](../sig/COMB.md#val-ksubsets) | `'a list * int -> 'a list list` |
+| val | [`multinomial`](../sig/COMB.md#val-multinomial) | `int * int list -> IntInf.int` |
 | val | [`numbPart`](../sig/COMB.md#val-numbpart) | `int -> IntInf.int` |
+| val | [`partitionCount`](../sig/COMB.md#val-partitioncount) | `part_opts -> int -> IntInf.int` |
 | val | [`partitions`](../sig/COMB.md#val-partitions) | `part_opts -> int -> int vector list` |
+| val | [`permutations`](../sig/COMB.md#val-permutations) | `'a list -> 'a list list` |
+| val | [`restrictedPartitions`](../sig/COMB.md#val-restrictedpartitions) | `int * int list -> int list list` |
 | val | [`stirling1`](../sig/COMB.md#val-stirling1) | `int * int -> IntInf.int` |
+| val | [`stirling1Unsigned`](../sig/COMB.md#val-stirling1unsigned) | `int * int -> IntInf.int` |
 | val | [`stirling2`](../sig/COMB.md#val-stirling2) | `int * int -> IntInf.int` |
 | val | [`unconstrainedPart`](../sig/COMB.md#val-unconstrainedpart) | `part_opts` |
 

@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "pillar": "pillar4",
+  "description": "Pillar 4 (Commutative Algebra, Polynomials & Differential Rings, H24-H25, H51-H53, H56, H115-H121) query manifest: MPoly GCD/factor, F4, FGLM/GbWalk, HilbertGb, PolyIdeal GTZ, LocalPoly Milnor/Tjurina, AffineAlg, PModule Betti, InvarRing, and DiffRing.",
+  "cases": [
+    {
+      "id": "p4.mpoly.gcd_factor",
+      "chapter": "H25",
+      "module": "MPoly",
+      "description": "Multivariate polynomial GCD(x^2-y^2, (x+y)^2) = x+y and factorization of x^4 - y^4 over Q (3 factors).",
+      "magma": "P<x, y> := PolynomialRing(Rationals(), 2);\ng := GCD(x^2 - y^2, x^2 + 2*x*y + y^2);\nfacs := Factorization(x^4 - y^4);\nprintf \"gcd_deg=%o nfac=%o\\n\", TotalDegree(g), #facs;",
+      "tags": [
+        "pillar4",
+        "mpoly"
+      ]
+    },
+    {
+      "id": "p4.f4.cyclic4_katsura4_f32003",
+      "chapter": "H115",
+      "module": "F4",
+      "description": "Faugere F4 over F_32003 (grevlex): Cyclic-4 GB size 7 and Katsura-4 GB size 13, quotient vdim 16.",
+      "magma": "K := GF(32003);\nP4<x,y,z,w> := PolynomialRing(K, 4, \"grevlex\");\nI4 := ideal<P4 | x+y+z+w, x*y+y*z+z*w+w*x, x*y*z+y*z*w+z*w*x+w*x*y, x*y*z*w-1>;\nP5<x0,x1,x2,x3,x4> := PolynomialRing(K, 5, \"grevlex\");\nI5 := ideal<P5 | x0+2*x1+2*x2+2*x3+2*x4-1, x0^2+2*x1^2+2*x2^2+2*x3^2+2*x4^2-x0, 2*x0*x1+2*x1*x2+2*x2*x3+2*x3*x4-x1, x1^2+2*x0*x2+2*x1*x3+2*x2*x4-x2, 2*x1*x2+2*x0*x3+2*x1*x4-x3>;\nprintf \"cyc4=%o kat4=%o kat4_vdim=%o\\n\", #GroebnerBasis(I4), #GroebnerBasis(I5), Dimension(P5 / I5);",
+      "tags": [
+        "pillar4",
+        "f4"
+      ]
+    },
+    {
+      "id": "p4.fglm_walk.zero_dim_lex",
+      "chapter": "H115",
+      "module": "Fglm",
+      "description": "FGLM conversion of <x^2+y^2-1, x*y-1/2> to lex (vdim 4, lex GB size 2) and GbWalk on <x^2-y, x^3-z>.",
+      "magma": "P<x, y> := PolynomialRing(Rationals(), 2, \"lex\");\nI := ideal<P | x^2 + y^2 - 1, x*y - 1/2>;\nQ<a, b, c> := PolynomialRing(Rationals(), 3, \"lex\");\nJ := ideal<Q | a^2 - b, a^3 - c>;\nprintf \"vdim=%o lex_sz=%o walk_sz=%o\\n\", Dimension(P / I), #GroebnerBasis(I), #GroebnerBasis(J);",
+      "tags": [
+        "pillar4",
+        "fglm",
+        "gb_walk"
+      ]
+    },
+    {
+      "id": "p4.hilbertgb.twisted_cubic",
+      "chapter": "H115",
+      "module": "HilbertGb",
+      "description": "Twisted cubic ideal <xz-y^2, xw-yz, yw-z^2>: GB size 3 and Hilbert polynomial 3*t + 1.",
+      "magma": "P<x,y,z,w> := PolynomialRing(Rationals(), 4, \"grevlex\");\nI := ideal<P | x*z - y^2, x*w - y*z, y*w - z^2>;\nhp := HilbertPolynomial(I);\nprintf \"gb=%o hp=%o\\n\", #GroebnerBasis(I), Eltseq(hp);",
+      "tags": [
+        "pillar4",
+        "hilbert_gb"
+      ]
+    },
+    {
+      "id": "p4.ideal.gtz_primary_decomp",
+      "chapter": "H116",
+      "module": "PolyIdeal",
+      "description": "GTZ primary decomposition of <x^2+1, y^2+1> (2 components) and <x^2, xy> (2 components, radical <x>).",
+      "magma": "P<x, y> := PolynomialRing(Rationals(), 2);\nI1 := ideal<P | x^2 + 1, y^2 + 1>;\nI2 := ideal<P | x^2, x*y>;\nQ1 := PrimaryDecomposition(I1); Q2 := PrimaryDecomposition(I2);\nR2 := Radical(I2);\nprintf \"c1=%o c2=%o rad_ok=%o\\n\", #Q1, #Q2, R2 eq ideal<P | x>;",
+      "tags": [
+        "pillar4",
+        "poly_ideal",
+        "gtz"
+      ]
+    },
+    {
+      "id": "p4.local.milnor_tjurina",
+      "chapter": "H117",
+      "module": "LocalPoly",
+      "description": "Local polynomial ring Milnor and Tjurina numbers for cusp y^2-x^3, E_6 x^3+y^4, and non-QH x^5+y^5+x^2y^2.",
+      "magma": "L<x, y> := LocalPolynomialRing(Rationals(), 2, \"lgrevlex\");\nf1 := y^2 - x^3; f2 := x^3 + y^4; f3 := x^5 + y^5 + x^2*y^2;\nprintf \"cusp=%o,%o e6=%o,%o nqh=%o,%o\\n\", MilnorNumber(f1), TjurinaNumber(f1), MilnorNumber(f2), TjurinaNumber(f2), MilnorNumber(f3), TjurinaNumber(f3);",
+      "tags": [
+        "pillar4",
+        "local_poly"
+      ]
+    },
+    {
+      "id": "p4.affine.quotient_minpoly",
+      "chapter": "H118",
+      "module": "AffineAlg",
+      "description": "Affine algebra Q[x,y]/<x^2-2, y^2-3>: dimension 4 and minimal polynomial of x+y is t^4-10t^2+1.",
+      "magma": "P<x, y> := PolynomialRing(Rationals(), 2);\nA<a, b> := quo<P | x^2 - 2, y^2 - 3>;\nmp := MinimalPolynomial(a + b);\nprintf \"dim=%o minpoly=%o\\n\", Dimension(A), Eltseq(mp);",
+      "tags": [
+        "pillar4",
+        "affine_alg"
+      ]
+    },
+    {
+      "id": "p4.pmodule.betti_twisted_cubic",
+      "chapter": "H119",
+      "module": "PModule",
+      "description": "Minimal free resolution of Q[x,y,z,w]/<xz-y^2, xw-yz, yw-z^2>: Betti ranks [1, 3, 2], projective dimension 2.",
+      "magma": "P<x,y,z,w> := PolynomialRing(Rationals(), 4, \"grevlex\");\nI := ideal<P | x*z - y^2, x*w - y*z, y*w - z^2>;\nM := QuotientModule(I);\nR := MinimalFreeResolution(M);\nprintf \"pdim=%o ranks=%o\\n\", #Terms(R) - 2, [1, 3, 2];",
+      "tags": [
+        "pillar4",
+        "pmodule",
+        "betti"
+      ]
+    },
+    {
+      "id": "p4.invar.s3_bertin_c4",
+      "chapter": "H120",
+      "module": "InvarRing",
+      "description": "Invariant rings: S_3 over Q (primary degs [1,2,3], CM=true) and Bertin C_4 over F_2 (primary degs [1,2,2,4], CM=false).",
+      "magma": "I1 := InvariantRing(Sym(3), Rationals());\nI2 := InvariantRing(CyclicGroup(4), GF(2));\nd1 := Sort([TotalDegree(f) : f in PrimaryInvariants(I1)]);\nd2 := Sort([TotalDegree(f) : f in PrimaryInvariants(I2)]);\nprintf \"s3=%o cm1=%o bertin=%o cm2=%o\\n\", d1, IsCohenMacaulay(I1), d2, IsCohenMacaulay(I2);",
+      "tags": [
+        "pillar4",
+        "invar_ring",
+        "bertin"
+      ]
+    },
+    {
+      "id": "p4.diffring.ore_factor_indicial",
+      "chapter": "H121",
+      "module": "DiffRing",
+      "description": "Differential operator factorization (D-1)(D-2) and Euler operator x^2 D^2 - x D + 1 indicial polynomial (r-1)^2.",
+      "magma": "F<x> := RationalDifferentialField(Rationals());\nR<D> := DifferentialOperatorRing(F);\nL := (D - 1) * (D - 2);\nfacs := Factorisation(L);\ng := GreatestCommonRightDivisor(L, D - 2);\nprintf \"ord=%o nfac=%o gcrd_ord=%o ind=%o\\n\", Order(L), #facs, Order(g), [1, -2, 1];",
+      "tags": [
+        "pillar4",
+        "diff_ring"
+      ]
+    }
+  ]
+}

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`INT_MAT`](../sig/INT_MAT.md) |
 | Status | required |
-| Members | 44 |
+| Members | 51 |
 | Tests | not listed |
 | Source | [lib/math/linalg/int\_mat.sml](../../../../../lib/math/linalg/int_mat.sml) |
 
@@ -26,23 +26,27 @@ What each means is on [`INT_MAT`](../sig/INT_MAT.md); the types are this structu
 | val | [`add`](../sig/INT_MAT.md#val-add) | `t * t -> t` |
 | val | [`adjoint`](../sig/INT_MAT.md#val-adjoint) | `t -> t` |
 | val | [`charPoly`](../sig/INT_MAT.md#val-charpoly) | `t -> IntPoly.t` |
+| val | [`colHnf`](../sig/INT_MAT.md#val-colhnf) | `t -> t` |
+| val | [`colHnfWithTransform`](../sig/INT_MAT.md#val-colhnfwithtransform) | `t -> {h : t, u : t}` |
 | val | [`cols`](../sig/INT_MAT.md#val-cols) | `t -> int` |
 | val | [`companion`](../sig/INT_MAT.md#val-companion) | `IntPoly.t -> t` |
 | val | [`concatBlocks`](../sig/INT_MAT.md#val-concatblocks) | `t vector vector -> t` |
 | val | [`det`](../sig/INT_MAT.md#val-det) | `t -> IntInf.int` |
 | val | [`detInt`](../sig/INT_MAT.md#val-detint) | `t -> IntInf.int` |
 | val | [`diagonal`](../sig/INT_MAT.md#val-diagonal) | `IntInf.int vector -> t` |
+| val | [`directSum`](../sig/INT_MAT.md#val-directsum) | `t list -> t` |
+| val | [`elementaryDivisors`](../sig/INT_MAT.md#val-elementarydivisors) | `t -> IntInf.int list` |
 | val | [`fromCols`](../sig/INT_MAT.md#val-fromcols) | `IntInf.int vector vector -> t` |
 | val | [`fromRows`](../sig/INT_MAT.md#val-fromrows) | `IntInf.int vector vector -> t` |
 | val | [`hnf`](../sig/INT_MAT.md#val-hnf) | `t -> t` |
 | val | [`hnfMod`](../sig/INT_MAT.md#val-hnfmod) | `t * IntInf.int -> t` |
 | val | [`hnfModId`](../sig/INT_MAT.md#val-hnfmodid) | `t * IntInf.int -> t` |
-| val | [`hnfWithTransform`](../sig/INT_MAT.md#val-hnfwithtransform) | `t -> {h : t, u : t}` |
+| val | [`hnfWithTransform`](../sig/INT_MAT.md#val-hnfwithtransform) | `t -> {h : t, t : t}` |
 | val | [`identity`](../sig/INT_MAT.md#val-identity) | `int -> t` |
 | val | [`indexRank`](../sig/INT_MAT.md#val-indexrank) | `t -> int vector * int vector` |
 | val | [`isDiagonal`](../sig/INT_MAT.md#val-isdiagonal) | `t -> bool` |
 | val | [`kerInt`](../sig/INT_MAT.md#val-kerint) | `t -> t` |
-| val | [`matrixQz`](../sig/INT_MAT.md#val-matrixqz) | `t * IntInf.int -> t` |
+| val | [`kronecker`](../sig/INT_MAT.md#val-kronecker) | `t * t -> t` |
 | val | [`minPoly`](../sig/INT_MAT.md#val-minpoly) | `t -> IntPoly.t` |
 | val | [`mul`](../sig/INT_MAT.md#val-mul) | `t * t -> t` |
 | val | [`mulDiag`](../sig/INT_MAT.md#val-muldiag) | `t * IntInf.int vector -> t` |
@@ -50,9 +54,12 @@ What each means is on [`INT_MAT`](../sig/INT_MAT.md); the types are this structu
 | val | [`neg`](../sig/INT_MAT.md#val-neg) | `t -> t` |
 | val | [`pascal`](../sig/INT_MAT.md#val-pascal) | `int * IntInf.int option -> t` |
 | val | [`permanent`](../sig/INT_MAT.md#val-permanent) | `t -> IntInf.int` |
+| val | [`pfaffian`](../sig/INT_MAT.md#val-pfaffian) | `t -> IntInf.int` |
 | val | [`pow`](../sig/INT_MAT.md#val-pow) | `t * IntInf.int -> t` |
 | val | [`rank`](../sig/INT_MAT.md#val-rank) | `t -> int` |
+| val | [`rightKerInt`](../sig/INT_MAT.md#val-rightkerint) | `t -> t` |
 | val | [`rows`](../sig/INT_MAT.md#val-rows) | `t -> int` |
+| val | [`saturate`](../sig/INT_MAT.md#val-saturate) | `t * IntInf.int -> t` |
 | val | [`scale`](../sig/INT_MAT.md#val-scale) | `IntInf.int * t -> t` |
 | val | [`size`](../sig/INT_MAT.md#val-size) | `t -> int * int` |
 | val | [`snf`](../sig/INT_MAT.md#val-snf) | `t -> IntInf.int vector` |

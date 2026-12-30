@@ -1,9 +1,12 @@
-(* Exact dense integer linear algebra over `Z` (`IntInf.int`): Bareiss and
-   CRT modular determinants, `detInt`, adjugate, Ryser/Glynn permanent, rank,
-   `indexRank`, CRT-Hessenberg `charPoly`, Krylov `minPoly`, column Hermite
-   Normal Form (`hnf`, `hnfWithTransform`, `hnfMod`, `hnfModId`), Smith Normal
-   Form (`snf`, `snfWithTransforms`, `snfRank`), exact LLL-reduced `kerInt`,
-   and `matrixQz`.
+(* Exact dense integer linear algebra over `Z` (`IntInf.int`) following Rune's
+   global Magma/GAP row-vector convention: Bareiss and CRT modular
+   determinants, exact Bareiss Pfaffian, `detInt`, adjugate, Ryser/Glynn
+   permanent, rank, `indexRank`, CRT-Hessenberg `charPoly`, Krylov `minPoly`,
+   row Hermite Normal Form (`hnf`, `hnfWithTransform`, `hnfMod`, `hnfModId`),
+   explicit column HNF (`colHnf`, `colHnfWithTransform`), ascending Smith
+   Normal Form (`snf`, `elementaryDivisors`, `snfWithTransforms`, `snfRank`),
+   exact LLL-reduced left/right integer kernels (`kerInt`, `rightKerInt`),
+   block direct sum / Kronecker product, and row saturation (`saturate`).
 
    Implements: INT_MAT *)
 
@@ -392,6 +395,65 @@ struct
         end
     end
 
+  fun directSum (mats : t list) : t =
+    case mats of
+      [] => zero (0, 0)
+    | _ =>
+        let
+          val totalR = List.foldl (fn (m, acc) => acc + #r m) 0 mats
+          val totalC = List.foldl (fn (m, acc) => acc + #c m) 0 mats
+          val () = MathBudget.checkMatrixDim (MathBudget.default, "IntMat.directSum", totalR, totalC)
+          val out = Array.tabulate (totalR, fn _ => Array.array (totalC, zeroI))
+          fun copyBlocks ([], _, _) = ()
+            | copyBlocks (m :: rest, rOff, cOff) =
+                let
+                  val rm = #r m
+                  val cm = #c m
+                  fun copyR i =
+                    if i >= rm then ()
+                    else
+                      let
+                        val src = Vector.sub (#rows m, i)
+                        val dst = Array.sub (out, rOff + i)
+                        fun copyC j =
+                          if j >= cm then ()
+                          else (Array.update (dst, cOff + j, Vector.sub (src, j)); copyC (j + 1))
+                      in
+                        copyC 0;
+                        copyR (i + 1)
+                      end
+                in
+                  copyR 0;
+                  copyBlocks (rest, rOff + rm, cOff + cm)
+                end
+          val () = copyBlocks (mats, 0, 0)
+        in
+          fromArray2 (totalR, totalC, out)
+        end
+
+  fun kronecker (a : t, b : t) : t =
+    let
+      val ra = #r a
+      val ca = #c a
+      val rb = #r b
+      val cb = #c b
+      val totalR = ra * rb
+      val totalC = ca * cb
+      val () = MathBudget.checkMatrixDim (MathBudget.default, "IntMat.kronecker", totalR, totalC)
+    in
+      if totalR = 0 orelse totalC = 0 then zero (totalR, totalC)
+      else
+        {r = totalR, c = totalC,
+         rows = Vector.tabulate (totalR, fn r =>
+           let
+             val rowA = Vector.sub (#rows a, r div rb)
+             val rowB = Vector.sub (#rows b, r mod rb)
+           in
+             Vector.tabulate (totalC, fn c =>
+               IntInf.* (Vector.sub (rowA, c div cb), Vector.sub (rowB, c mod cb)))
+           end)}
+    end
+
   fun add (a : t, b : t) : t =
     if #r a <> #r b orelse #c a <> #c b then
       MathError.raiseError (MathError.DimensionMismatch, "IntMat.add", "matrix dimensions differ")
@@ -713,6 +775,114 @@ struct
                     IntInf.* (sub (a, 0, 1), sub (a, 1, 0)))
         else if n <= 20 then bareissDet a
         else crtDet a
+      end
+
+  fun bareissPfaffian (n : int, a : t) : IntInf.int =
+    let
+      val mat = toArray2 a
+      fun swapRC (r1, r2) =
+        if r1 = r2 then ()
+        else
+          let
+            val tmp = Array.sub (mat, r1)
+            val () = Array.update (mat, r1, Array.sub (mat, r2))
+            val () = Array.update (mat, r2, tmp)
+            fun swC i =
+              if i >= n then ()
+              else
+                let
+                  val ri = Array.sub (mat, i)
+                  val v = Array.sub (ri, r1)
+                in
+                  Array.update (ri, r1, Array.sub (ri, r2));
+                  Array.update (ri, r2, v);
+                  swC (i + 1)
+                end
+          in
+            swC 0
+          end
+      fun step (k, sgn, prevPiv) =
+        if k >= n - 2 then
+          IntInf.* (IntInf.fromInt sgn, Array.sub (Array.sub (mat, n - 2), n - 1))
+        else
+          let
+            val rk = Array.sub (mat, k)
+            fun findNz j =
+              if j >= n then ~1
+              else if Array.sub (rk, j) <> zeroI then j
+              else findNz (j + 1)
+            val pj = findNz (k + 1)
+          in
+            if pj < 0 then zeroI
+            else
+              let
+                val sgn' = if pj <> k + 1 then (swapRC (k + 1, pj); ~sgn) else sgn
+                val rk' = Array.sub (mat, k)
+                val rkp1 = Array.sub (mat, k + 1)
+                val piv = Array.sub (rk', k + 1)
+                fun updI i =
+                  if i >= n then ()
+                  else
+                    let
+                      val ri = Array.sub (mat, i)
+                      val aki = Array.sub (rk', i)
+                      val akp1i = Array.sub (rkp1, i)
+                      fun updJ j =
+                        if j >= n then ()
+                        else
+                          let
+                            val num =
+                              IntInf.- (
+                                IntInf.+ (IntInf.* (piv, Array.sub (ri, j)),
+                                          IntInf.* (akp1i, Array.sub (rk', j))),
+                                IntInf.* (aki, Array.sub (rkp1, j)))
+                            val q = IntInf.quot (num, prevPiv)
+                          in
+                            Array.update (ri, j, q);
+                            Array.update (Array.sub (mat, j), i, IntInf.~ q);
+                            updJ (j + 1)
+                          end
+                    in
+                      Array.update (ri, i, zeroI);
+                      updJ (i + 1);
+                      updI (i + 1)
+                    end
+              in
+                updI (k + 2);
+                step (k + 2, sgn', piv)
+              end
+          end
+    in
+      step (0, 1, oneI)
+    end
+
+  fun pfaffian (a : t) : IntInf.int =
+    if #r a <> #c a then
+      MathError.raiseError (MathError.Domain, "IntMat.pfaffian", "matrix must be square and skew-symmetric")
+    else
+      let
+        val n = #r a
+        fun checkSkew i =
+          if i >= n then ()
+          else if sub (a, i, i) <> zeroI then
+            MathError.raiseError (MathError.Domain, "IntMat.pfaffian", "matrix is not skew-symmetric")
+          else
+            let
+              fun checkJ j =
+                if j >= n then ()
+                else if sub (a, i, j) <> IntInf.~ (sub (a, j, i)) then
+                  MathError.raiseError (MathError.Domain, "IntMat.pfaffian", "matrix is not skew-symmetric")
+                else checkJ (j + 1)
+            in
+              checkJ (i + 1);
+              checkSkew (i + 1)
+            end
+        val () = checkSkew 0
+      in
+        if n = 0 then oneI
+        else if n mod 2 = 1 then zeroI
+        else if n = 2 then sub (a, 0, 1)
+        else bareissPfaffian (n, a)
       end
 
   fun detInt (a : t) : IntInf.int =
@@ -1449,9 +1619,9 @@ struct
           end
       end
 
-  (* ---- Hermite Normal Form ---- *)
+  (* ---- Hermite Normal Form (Row HNF default + explicit Column HNF helpers) ---- *)
 
-  fun hnfModCore (a : t, d : IntInf.int) : t =
+  fun colHnfModCore (a : t, d : IntInf.int) : t =
     let
       val m = #r a
       val n = #c a
@@ -1534,7 +1704,6 @@ struct
                 colLoop (j + 1)
               end
           val () = colLoop 0
-          (* Final canonical reduction of off-diagonals j > i into [0, H[i, i]) *)
           fun reduceRow i =
             if i < 0 then ()
             else
@@ -1567,22 +1736,7 @@ struct
         end
     end
 
-  fun hnfMod (a : t, detMultiple : IntInf.int) : t =
-    if IntInf.<= (detMultiple, zeroI) then
-      MathError.raiseError (MathError.Domain, "IntMat.hnfMod", "detMultiple must be > 0")
-    else if #r a = 0 then zero (0, 0)
-    else if #c a < #r a orelse rank a < #r a then
-      MathError.raiseError (MathError.Singular, "IntMat.hnfMod", "matrix does not have full row rank")
-    else
-      hnfModCore (a, detMultiple)
-
-  fun hnfModId (a : t, d : IntInf.int) : t =
-    if IntInf.<= (d, zeroI) then
-      MathError.raiseError (MathError.Domain, "IntMat.hnfModId", "modulus d must be > 0")
-    else
-      hnfModCore (a, d)
-
-  fun hnfInternal (a : t, withU : bool) : {h : t, u : t, nzCount : int} =
+  fun colHnfInternal (a : t, withU : bool) : {h : t, u : t, nzCount : int} =
     let
       val m = #r a
       val n = #c a
@@ -1626,7 +1780,6 @@ struct
             else ()
           end
       fun addMulCol (dst, src, factor) =
-        (* col[dst] += factor * col[src] *)
         if factor = zeroI then ()
         else
           let
@@ -1726,14 +1879,14 @@ struct
       {h = h, u = u, nzCount = nzCount}
     end
 
-  fun hnfWithTransform (a : t) : {h : t, u : t} =
+  fun colHnfWithTransform (a : t) : {h : t, u : t} =
     let
-      val {h, u, ...} = hnfInternal (a, true)
+      val {h, u, ...} = colHnfInternal (a, true)
     in
       {h = h, u = u}
     end
 
-  fun hnf (a : t) : t =
+  fun colHnf (a : t) : t =
     let
       val m = #r a
       val n = #c a
@@ -1743,14 +1896,315 @@ struct
         let
           val d = if n >= m then detInt a else zeroI
         in
-          if d <> zeroI then hnfModCore (a, d)
+          if d <> zeroI then colHnfModCore (a, d)
           else
             let
-              val {h, nzCount, ...} = hnfInternal (a, false)
+              val {h, nzCount, ...} = colHnfInternal (a, false)
               val off = n - nzCount
             in
               tabulate (m, nzCount, fn (i, j) => sub (h, i, off + j))
             end
+        end
+    end
+
+  (* Modular row HNF of [a; d * I_n] (upper-triangular n x n, positive pivots, entries above pivots in [0, pivot)) *)
+  fun rowHnfModCore (a : t, d : IntInf.int) : t =
+    let
+      val m = #r a
+      val n = #c a
+    in
+      if n = 0 then zero (0, 0)
+      else
+        let
+          val hRows = Array.tabulate (n, fn i =>
+            Array.tabulate (n, fn j => if i = j then d else zeroI))
+          fun foldRow (vArr : IntInf.int array) : unit =
+            let
+              fun colLoop j =
+                if j >= n then ()
+                else
+                  let
+                    val vj = IntInf.mod (Array.sub (vArr, j), d)
+                  in
+                    Array.update (vArr, j, vj);
+                    if vj = zeroI then colLoop (j + 1)
+                    else
+                      let
+                        val hRow = Array.sub (hRows, j)
+                        val hjj = Array.sub (hRow, j)
+                        val (q0, r0) = IntInf.divMod (vj, hjj)
+                      in
+                        if r0 = zeroI then
+                          let
+                            fun subCols k =
+                              if k >= n then ()
+                              else
+                                (Array.update (vArr, k,
+                                   IntInf.mod (IntInf.- (Array.sub (vArr, k),
+                                                         IntInf.* (q0, Array.sub (hRow, k))), d));
+                                 subCols (k + 1))
+                          in
+                            subCols j;
+                            colLoop (j + 1)
+                          end
+                        else
+                          let
+                            val {g, u, v} = extGcdInf (hjj, r0)
+                            val q1 = IntInf.quot (hjj, g)
+                            val q2 = IntInf.quot (r0, g)
+                            fun updCols k =
+                              if k >= n then ()
+                              else if k = j then
+                                (Array.update (hRow, j, g);
+                                 Array.update (vArr, j, zeroI);
+                                 updCols (k + 1))
+                              else
+                                let
+                                  val hk = Array.sub (hRow, k)
+                                  val vk = IntInf.mod (IntInf.- (Array.sub (vArr, k),
+                                                                 IntInf.* (q0, hk)), d)
+                                  val hk' = IntInf.mod (IntInf.+ (IntInf.* (u, hk), IntInf.* (v, vk)), d)
+                                  val vk' = IntInf.mod (IntInf.- (IntInf.* (q2, hk), IntInf.* (q1, vk)), d)
+                                in
+                                  Array.update (hRow, k, hk');
+                                  Array.update (vArr, k, vk');
+                                  updCols (k + 1)
+                                end
+                          in
+                            updCols j;
+                            colLoop (j + 1)
+                          end
+                      end
+                  end
+            in
+              colLoop 0
+            end
+          fun rowLoop i =
+            if i >= m then ()
+            else
+              let
+                val src = Vector.sub (#rows a, i)
+                val vArr = Array.tabulate (n, fn j => IntInf.mod (Vector.sub (src, j), d))
+              in
+                foldRow vArr;
+                rowLoop (i + 1)
+              end
+          val () = rowLoop 0
+          (* Final canonical reduction of entries strictly above pivot j into [0, H[j, j]) *)
+          fun reduceCol j =
+            if j >= n then ()
+            else
+              let
+                val rj = Array.sub (hRows, j)
+                val diag = Array.sub (rj, j)
+                fun reduceRow i =
+                  if i >= j then ()
+                  else
+                    let
+                      val ri = Array.sub (hRows, i)
+                      val q = IntInf.div (Array.sub (ri, j), diag)
+                      fun subCols k =
+                        if k >= n then ()
+                        else
+                          (Array.update (ri, k,
+                             IntInf.- (Array.sub (ri, k), IntInf.* (q, Array.sub (rj, k))));
+                           subCols (k + 1))
+                    in
+                      if q <> zeroI then subCols j else ();
+                      reduceRow (i + 1)
+                    end
+              in
+                reduceRow 0;
+                reduceCol (j + 1)
+              end
+          val () = reduceCol 1
+        in
+          fromArray2 (n, n, hRows)
+        end
+    end
+
+  fun hnfMod (a : t, detMultiple : IntInf.int) : t =
+    if IntInf.<= (detMultiple, zeroI) then
+      MathError.raiseError (MathError.Domain, "IntMat.hnfMod", "detMultiple must be > 0")
+    else if #c a = 0 then zero (0, 0)
+    else if #r a < #c a orelse rank a < #c a then
+      MathError.raiseError (MathError.Singular, "IntMat.hnfMod", "matrix does not have full column rank")
+    else
+      rowHnfModCore (a, detMultiple)
+
+  fun hnfModId (a : t, d : IntInf.int) : t =
+    if IntInf.<= (d, zeroI) then
+      MathError.raiseError (MathError.Domain, "IntMat.hnfModId", "modulus d must be > 0")
+    else
+      rowHnfModCore (a, d)
+
+  fun rowHnfInternal (a : t, withT : bool) : {h : t, t : t, nzCount : int} =
+    let
+      val m = #r a
+      val n = #c a
+      val wRows = toArray2 a
+      val tRows =
+        if withT then
+          Array.tabulate (m, fn i =>
+            Array.tabulate (m, fn j => if i = j then oneI else zeroI))
+        else Array.fromList []
+      fun negateRow i =
+        let
+          val wr = Array.sub (wRows, i)
+          fun negW j = if j >= n then () else (Array.update (wr, j, IntInf.~ (Array.sub (wr, j))); negW (j + 1))
+          val () = negW 0
+        in
+          if withT then
+            let
+              val tr = Array.sub (tRows, i)
+              fun negT j = if j >= m then () else (Array.update (tr, j, IntInf.~ (Array.sub (tr, j))); negT (j + 1))
+            in
+              negT 0
+            end
+          else ()
+        end
+      fun swapRows (i1, i2) =
+        if i1 = i2 then ()
+        else
+          let
+            val tmpW = Array.sub (wRows, i1)
+            val () = Array.update (wRows, i1, Array.sub (wRows, i2))
+            val () = Array.update (wRows, i2, tmpW)
+          in
+            if withT then
+              let
+                val tmpT = Array.sub (tRows, i1)
+              in
+                Array.update (tRows, i1, Array.sub (tRows, i2));
+                Array.update (tRows, i2, tmpT)
+              end
+            else ()
+          end
+      fun addMulRow (dst, src, factor) =
+        if factor = zeroI then ()
+        else
+          let
+            val wd = Array.sub (wRows, dst)
+            val ws = Array.sub (wRows, src)
+            fun updW j =
+              if j >= n then ()
+              else (Array.update (wd, j, IntInf.+ (Array.sub (wd, j), IntInf.* (factor, Array.sub (ws, j))));
+                    updW (j + 1))
+            val () = updW 0
+          in
+            if withT then
+              let
+                val td = Array.sub (tRows, dst)
+                val ts = Array.sub (tRows, src)
+                fun updT j =
+                  if j >= m then ()
+                  else (Array.update (td, j, IntInf.+ (Array.sub (td, j), IntInf.* (factor, Array.sub (ts, j))));
+                        updT (j + 1))
+              in
+                updT 0
+              end
+            else ()
+          end
+      fun reduceCol (j, rowIdx) =
+        if j >= n orelse rowIdx >= m then rowIdx
+        else
+          let
+            fun gcdPhase () =
+              let
+                fun scanMin (i, best) =
+                  if i >= m then best
+                  else
+                    let val v = IntInf.abs (Array.sub (Array.sub (wRows, i), j)) in
+                      if v = zeroI then scanMin (i + 1, best)
+                      else
+                        case best of
+                          NONE => scanMin (i + 1, SOME (i, v))
+                        | SOME (_, bv) =>
+                            if IntInf.< (v, bv) then scanMin (i + 1, SOME (i, v))
+                            else scanMin (i + 1, best)
+                    end
+              in
+                case scanMin (rowIdx, NONE) of
+                  NONE => ~1
+                | SOME (p, _) =>
+                    let
+                      val () =
+                        if IntInf.< (Array.sub (Array.sub (wRows, p), j), zeroI) then negateRow p else ()
+                      val piv = Array.sub (Array.sub (wRows, p), j)
+                      fun reduceOthers (i, changed) =
+                        if i >= m then changed
+                        else if i = p then reduceOthers (i + 1, changed)
+                        else
+                          let val v = Array.sub (Array.sub (wRows, i), j) in
+                            if v = zeroI then reduceOthers (i + 1, changed)
+                            else
+                              let val q = IntInf.div (v, piv) in
+                                addMulRow (i, p, IntInf.~ q);
+                                reduceOthers (i + 1, true)
+                              end
+                          end
+                    in
+                      if reduceOthers (rowIdx, false) then gcdPhase () else p
+                    end
+              end
+            val p = gcdPhase ()
+          in
+            if p < 0 then
+              reduceCol (j + 1, rowIdx)
+            else
+              let
+                val () = swapRows (p, rowIdx)
+                val piv = Array.sub (Array.sub (wRows, rowIdx), j)
+                fun reduceAbove i =
+                  if i >= rowIdx then ()
+                  else
+                    let
+                      val v = Array.sub (Array.sub (wRows, i), j)
+                      val q = IntInf.div (v, piv)
+                    in
+                      if q <> zeroI then addMulRow (i, rowIdx, IntInf.~ q) else ();
+                      reduceAbove (i + 1)
+                    end
+                val () = reduceAbove 0
+              in
+                reduceCol (j + 1, rowIdx + 1)
+              end
+          end
+      val nzCount = reduceCol (0, 0)
+      val h = fromArray2 (m, n, wRows)
+      val t = if withT then fromArray2 (m, m, tRows) else zero (0, 0)
+    in
+      {h = h, t = t, nzCount = nzCount}
+    end
+
+  fun hnfWithTransform (a : t) : {h : t, t : t} =
+    let
+      val {h, t, ...} = rowHnfInternal (a, true)
+    in
+      {h = h, t = t}
+    end
+
+  fun hnf (a : t) : t =
+    let
+      val m = #r a
+      val n = #c a
+    in
+      if m = 0 orelse n = 0 then zero (m, n)
+      else
+        let
+          val d = if m >= n then detInt (transpose a) else zeroI
+        in
+          if d <> zeroI then
+            let
+              val hTop = rowHnfModCore (a, d)
+            in
+              if m = n then hTop
+              else
+                tabulate (m, n, fn (i, j) =>
+                  if i < n then sub (hTop, i, j) else zeroI)
+            end
+          else
+            #h (rowHnfInternal (a, false))
         end
     end
 
@@ -2013,16 +2467,7 @@ struct
                    loopT (t + 1))
           val () = loopT 0
 
-          (* Reverse first k diagonal entries so 0s are first and d_{i+1} | d_i *)
-          fun reverseFirstK i =
-            if i >= k div 2 then ()
-            else
-              let val j = k - 1 - i in
-                doSwapRows (i, j);
-                doSwapCols (i, j);
-                reverseFirstK (i + 1)
-              end
-          val () = reverseFirstK 0
+          (* Ascending Smith order: d_0 | d_1 | ... | d_{r-1} > 0 followed by zeros *)
           val dVec = Vector.tabulate (k, fn i => Array.sub (Array.sub (w, i), i))
           val uMat = if withUV then fromArray2 (m, m, uArr) else zero (0, 0)
           val vMat = if withUV then fromArray2 (n, n, vArr) else zero (0, 0)
@@ -2040,15 +2485,37 @@ struct
       if k = 0 then Vector.fromList []
       else
         let
-          val aWork = if n > 2 * m andalso m > 0 then hnf a else a
+          val aWork =
+            if m > 2 * n andalso n > 0 then
+              let val h = hnf a in
+                tabulate (n, n, fn (i, j) => sub (h, i, j))
+              end
+            else if n > 2 * m andalso m > 0 then
+              colHnf a
+            else a
           val {d, ...} = snfInternal (aWork, false)
           val lenD = Vector.length d
         in
           if lenD = k then d
           else
             Vector.tabulate (k, fn i =>
-              if i < k - lenD then zeroI else Vector.sub (d, i - (k - lenD)))
+              if i < lenD then Vector.sub (d, i) else zeroI)
         end
+    end
+
+  fun elementaryDivisors (a : t) : IntInf.int list =
+    let
+      val d = snf a
+      val len = Vector.length d
+      fun collect (i, acc) =
+        if i >= len then List.rev acc
+        else
+          let val x = Vector.sub (d, i) in
+            if IntInf.> (x, zeroI) then collect (i + 1, x :: acc)
+            else collect (i + 1, acc)
+          end
+    in
+      collect (0, [])
     end
 
   fun snfWithTransforms (a : t) : {u : t, v : t, d : IntInf.int vector} =
@@ -2077,7 +2544,7 @@ struct
           else if r >= len then
             (r - len) + countNonOnes (0, len)
           else
-            countNonOnes (0, r)
+            countNonOnes (len - r, len)
     end
 
   (* ---- Exact integer LLL (Cohen Algorithm 2.6.7) and kerInt ---- *)
@@ -2233,7 +2700,7 @@ struct
         end
     end
 
-  fun kerInt (a : t) : t =
+  fun rightKerInt (a : t) : t =
     let
       val n = #c a
     in
@@ -2241,7 +2708,7 @@ struct
       else if #r a = 0 then identity n
       else
         let
-          val {u, nzCount, ...} = hnfInternal (a, true)
+          val {u, nzCount, ...} = colHnfInternal (a, true)
           val kDim = n - nzCount
         in
           if kDim = 0 then zero (n, 0)
@@ -2256,48 +2723,70 @@ struct
         end
     end
 
-  (* ---- matrixQz ---- *)
+  fun kerInt (a : t) : t =
+    let
+      val m = #r a
+    in
+      if m = 0 then zero (0, 0)
+      else if #c a = 0 then identity m
+      else transpose (rightKerInt (transpose a))
+    end
 
-  fun matrixQz (a : t, p : IntInf.int) : t =
+  (* ---- Row-lattice saturation (`saturate`) ---- *)
+
+  fun saturate (a : t, p : IntInf.int) : t =
     let
       val m = #r a
       val n = #c a
     in
-      if m < n then
-        MathError.raiseError (MathError.DimensionMismatch, "IntMat.matrixQz", "requires rows >= cols")
-      else if IntInf.< (p, IntInf.fromInt (~2)) then
-        MathError.raiseError (MathError.Domain, "IntMat.matrixQz", "p must be >= ~2")
+      if IntInf.< (p, IntInf.fromInt (~2)) then
+        MathError.raiseError (MathError.Domain, "IntMat.saturate", "p must be >= ~2")
       else if IntInf.> (p, zeroI) andalso not (Prime.isPrime p) then
-        MathError.raiseError (MathError.NotPrime, "IntMat.matrixQz", "p must be prime")
-      else if n = 0 then a
-      else if rank a < n then
-        MathError.raiseError (MathError.Singular, "IntMat.matrixQz", "columns are not linearly independent")
+        MathError.raiseError (MathError.NotPrime, "IntMat.saturate", "p must be prime")
+      else if m = 0 orelse n = 0 then zero (0, n)
       else if p = IntInf.fromInt (~1) then
-        hnf a
+        let
+          val {h, nzCount, ...} = rowHnfInternal (a, false)
+        in
+          if nzCount = 0 then zero (0, n)
+          else tabulate (nzCount, n, fn (i, j) => sub (h, i, j))
+        end
       else
         let
-          val {u, d, ...} = snfWithTransforms a
-          val uInv =
-            case invRatMat u of
-              SOME invM => invM
-            | NONE => MathError.raiseError (MathError.Singular, "IntMat.matrixQz", "internal unimodular inverse failed")
-          fun stripPrime (x, pr) =
-            let
-              val (q, r) = IntInf.quotRem (x, pr)
-            in
-              if r = zeroI then stripPrime (q, pr) else x
-            end
-          val colsNew = Vector.tabulate (n, fn j =>
-            let
-              val mult =
-                if p = zeroI orelse p = IntInf.fromInt (~2) then oneI
-                else stripPrime (Vector.sub (d, j), p)
-            in
-              Vector.tabulate (m, fn i =>
-                IntInf.* (mult, Rational.num (Array.sub (Array.sub (uInv, i), j))))
-            end)
+          val {v, d, ...} = snfWithTransforms a
+          val k = Vector.length d
+          fun countNz i =
+            if i >= k then k
+            else if Vector.sub (d, i) = zeroI then i
+            else countNz (i + 1)
+          val r = countNz 0
         in
-          hnf (fromCols colsNew)
+          if r = 0 then zero (0, n)
+          else
+            let
+              val vInv =
+                case invRatMat v of
+                  SOME invM => invM
+                | NONE => MathError.raiseError (MathError.Singular, "IntMat.saturate", "internal unimodular inverse failed")
+              fun stripPrime (x, pr) =
+                let
+                  val (q, rem) = IntInf.quotRem (x, pr)
+                in
+                  if rem = zeroI then stripPrime (q, pr) else x
+                end
+              val rowsNew = Vector.tabulate (r, fn i =>
+                let
+                  val mult =
+                    if p = zeroI orelse p = IntInf.fromInt (~2) then oneI
+                    else stripPrime (Vector.sub (d, i), p)
+                  val vRow = Array.sub (vInv, i)
+                in
+                  Vector.tabulate (n, fn j =>
+                    IntInf.* (mult, Rational.num (Array.sub (vRow, j))))
+                end)
+            in
+              hnf (fromRows rowsNew)
+            end
         end
     end
 end

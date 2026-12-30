@@ -6,19 +6,24 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
+| [`ALG_SERIES_CTX`](sig/ALG_SERIES_CTX.md) | 23 | 23 | 100% | 22 | 22 |
 | [`GROEBNER`](sig/GROEBNER.md) | 26 | 26 | 100% | 17 | 17 |
+| [`GROEBNER_CTX`](sig/GROEBNER_CTX.md) | 43 | 43 | 100% | 33 | 33 |
 | [`INT_POLY`](sig/INT_POLY.md) | 41 | 41 | 100% | 36 | 36 |
+| [`LAZY_SERIES_CTX`](sig/LAZY_SERIES_CTX.md) | 50 | 50 | 100% | 48 | 48 |
 | [`MATH_POLY_REPL`](sig/MATH_POLY_REPL.md) | 8 | 8 | 100% | 5 | 5 |
-| [`MPOLY_CTX`](sig/MPOLY_CTX.md) | 17 | 17 | 100% | 14 | 14 |
+| [`MPOLY_CTX`](sig/MPOLY_CTX.md) | 44 | 44 | 100% | 41 | 41 |
+| [`NEWTON_POLY`](sig/NEWTON_POLY.md) | 20 | 20 | 100% | 16 | 16 |
 | [`NTT`](sig/NTT.md) | 17 | 17 | 100% | 11 | 11 |
 | [`POLY`](sig/POLY.md) | 19 | 19 | 100% | 14 | 14 |
-| [`POLY_CTX`](sig/POLY_CTX.md) | 28 | 28 | 100% | 27 | 27 |
-| [`POLY_FACTOR`](sig/POLY_FACTOR.md) | 9 | 9 | 100% | 9 | 9 |
+| [`POLY_CTX`](sig/POLY_CTX.md) | 34 | 34 | 100% | 33 | 33 |
+| [`POLY_FACTOR`](sig/POLY_FACTOR.md) | 17 | 17 | 100% | 16 | 16 |
 | [`POWER_SERIES_CTX`](sig/POWER_SERIES_CTX.md) | 28 | 28 | 100% | 27 | 27 |
+| [`PUISEUX_SERIES_CTX`](sig/PUISEUX_SERIES_CTX.md) | 35 | 35 | 100% | 34 | 34 |
 | [`RAT_FUNC_CTX`](sig/RAT_FUNC_CTX.md) | 14 | 14 | 100% | 13 | 13 |
 | [`RAT_POLY`](sig/RAT_POLY.md) | 37 | 37 | 100% | 32 | 32 |
 | [`SPECIAL_POLY`](sig/SPECIAL_POLY.md) | 18 | 18 | 100% | 17 | 17 |
-| **all** | 262 | 262 | 100% | 222 | 222 |
+| **all** | 474 | 474 | 100% | 415 | 415 |
 
 ## Members a signature describes
 
@@ -27,7 +32,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-12 structures have a page, with 269 members, of which 269 (100%) are described by a signature.
+17 structures have a page, with 481 members, of which 481 (100%) are described by a signature.
 
 ## Examples that are run
 

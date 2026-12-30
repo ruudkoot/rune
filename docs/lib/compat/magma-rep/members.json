@@ -1,0 +1,846 @@
+{
+ "signatures": {
+  "MAGMA_CHTR": {
+   "doc": "Typed Magma V2.30 finite-group character facade (`H100`: `AlgChtr`),\nwrapping `CHAR_TABLE` Dixon-Schneider ordinary character tables, Brauer\ntables, decomposition/Cartan matrices, `p`\\-blocks, and Schur indices.\n\n**Equivalents** Magma V2.30 `H100` (`Characters of Finite Groups`),\n`CharacterTable`, `InnerProduct`, `IsIrreducible`, `Decomposition`,\n`Symmetrization`, `Indicator`, `Induction`, `Restriction`,\n`PermutationCharacter`, `Kernel`, `Centre`, `Determinant`,\n`GaloisConjugate`, `BrauerCharacterTable`, `DecompositionMatrix`,\n`CartanMatrix`, `Blocks`, `SchurIndex`, `RationalCharacterTable`.\n\n",
+   "page": "sig/MAGMA_CHTR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra and representation budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "cyc_val",
+     "spec": "type cyc_val = {\n  conductor : int,\n  coeffs : Rational.t vector\n}",
+     "doc": "Exact cyclotomic value matching `CHAR_TABLE.cyc_val`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#type-cyc_val"
+    },
+    {
+     "kind": "type",
+     "name": "table",
+     "spec": "type 'g table",
+     "doc": "Ordinary character table handle (`CHAR_TABLE.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_CHTR.md#type-table"
+    },
+    {
+     "kind": "type",
+     "name": "chtr",
+     "spec": "type chtr",
+     "doc": "Class function / character (`CHAR_TABLE.char_elt`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_CHTR.md#type-chtr"
+    },
+    {
+     "kind": "type",
+     "name": "brauer_table",
+     "spec": "type 'g brauer_table",
+     "doc": "Brauer character table handle (`CHAR_TABLE.brauer_table`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_CHTR.md#type-brauer_table"
+    },
+    {
+     "kind": "type",
+     "name": "p_block",
+     "spec": "type p_block = {\n  blockId : int,\n  defect : int,\n  ordinaryIndices : int list,\n  brauerIndices : int list\n}",
+     "doc": "Modular `p`\\-block descriptor matching `CHAR_TABLE.p_block`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#type-p_block"
+    },
+    {
+     "kind": "val",
+     "name": "CharacterTable",
+     "spec": "val CharacterTable : budget -> 'g RingCtx.group_ctx * 'g list -> 'g table",
+     "doc": "`CharacterTable bdg (gCtx, gens)` computes the Dixon-Schneider ordinary character table of `<gens>`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-charactertable"
+    },
+    {
+     "kind": "val",
+     "name": "CharacterTablePerm",
+     "spec": "val CharacterTablePerm : budget -> Perm.t list -> Perm.t table",
+     "doc": "`CharacterTablePerm bdg gens` computes the ordinary character table of permutation group `<gens>`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-charactertableperm"
+    },
+    {
+     "kind": "val",
+     "name": "Irreducibles",
+     "spec": "val Irreducibles : 'g table -> chtr vector",
+     "doc": "`Irreducibles tbl` returns all irreducible ordinary characters of `tbl`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-irreducibles"
+    },
+    {
+     "kind": "val",
+     "name": "CharacterDegrees",
+     "spec": "val CharacterDegrees : 'g table -> (int * int) list",
+     "doc": "`CharacterDegrees tbl` returns `(degree, count)` pairs for `tbl`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-characterdegrees"
+    },
+    {
+     "kind": "val",
+     "name": "InnerProduct",
+     "spec": "val InnerProduct : 'g table * chtr * chtr -> cyc_val",
+     "doc": "`InnerProduct (tbl, a, b)` returns `<a, b>_G`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-innerproduct"
+    },
+    {
+     "kind": "val",
+     "name": "IsIrreducible",
+     "spec": "val IsIrreducible : 'g table * chtr -> bool",
+     "doc": "`IsIrreducible (tbl, a)` tests whether `a` is an irreducible character of `tbl`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-isirreducible"
+    },
+    {
+     "kind": "val",
+     "name": "Decomposition",
+     "spec": "val Decomposition : 'g table * chtr -> (int * IntInf.int) list",
+     "doc": "`Decomposition (tbl, a)` decomposes virtual character `a` into `(irredIdx, multiplicity)` pairs.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-decomposition"
+    },
+    {
+     "kind": "val",
+     "name": "TensorProduct",
+     "spec": "val TensorProduct : chtr * chtr -> chtr",
+     "doc": "`TensorProduct (a, b)` returns the pointwise product character `a * b`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-tensorproduct"
+    },
+    {
+     "kind": "val",
+     "name": "Symmetrization",
+     "spec": "val Symmetrization : 'g table * chtr * int list -> chtr",
+     "doc": "`Symmetrization (tbl, a, partition)` computes the Schur symmetrization of `a` by `partition`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-symmetrization"
+    },
+    {
+     "kind": "val",
+     "name": "Indicator",
+     "spec": "val Indicator : 'g table * chtr -> int",
+     "doc": "`Indicator (tbl, a)` returns the Frobenius-Schur indicator `nu_2(a)` in `{~1, 0, 1}`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-indicator"
+    },
+    {
+     "kind": "val",
+     "name": "Kernel",
+     "spec": "val Kernel : 'g table * chtr -> int list",
+     "doc": "`Kernel (tbl, a)` returns the class indices lying in `ker(a)`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-kernel"
+    },
+    {
+     "kind": "val",
+     "name": "Centre",
+     "spec": "val Centre : 'g table * chtr -> int list",
+     "doc": "`Centre (tbl, a)` returns the class indices lying in `Z(a)`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-centre"
+    },
+    {
+     "kind": "val",
+     "name": "Determinant",
+     "spec": "val Determinant : 'g table * chtr -> chtr",
+     "doc": "`Determinant (tbl, a)` returns the linear determinant character `det(a)`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-determinant"
+    },
+    {
+     "kind": "val",
+     "name": "GaloisConjugate",
+     "spec": "val GaloisConjugate : 'g table * chtr * int -> chtr",
+     "doc": "`GaloisConjugate (tbl, a, k)` returns the `k`\\-th Galois conjugate of `a`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-galoisconjugate"
+    },
+    {
+     "kind": "val",
+     "name": "PermutationCharacter",
+     "spec": "val PermutationCharacter : 'g table * ('g -> int) -> chtr",
+     "doc": "`PermutationCharacter (tbl, fixedCount)` constructs the permutation character `g |-> fixedCount g`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-permutationcharacter"
+    },
+    {
+     "kind": "val",
+     "name": "Induction",
+     "spec": "val Induction : 'h table * 'g table * ('h -> 'g) * chtr -> chtr",
+     "doc": "`Induction (subTbl, grpTbl, embed, chi)` computes `Ind_H^G(chi)`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-induction"
+    },
+    {
+     "kind": "val",
+     "name": "Restriction",
+     "spec": "val Restriction : 'g table * 'h table * ('h -> 'g) * chtr -> chtr",
+     "doc": "`Restriction (grpTbl, subTbl, embed, chi)` computes `Res_H^G(chi)`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-restriction"
+    },
+    {
+     "kind": "val",
+     "name": "BrauerCharacterTable",
+     "spec": "val BrauerCharacterTable : budget -> 'g table * IntInf.int * Random.gen -> 'g brauer_table * Random.gen",
+     "doc": "`BrauerCharacterTable bdg (tbl, p, rng)` computes the `p`\\-modular Brauer table of `tbl`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-brauercharactertable"
+    },
+    {
+     "kind": "val",
+     "name": "DecompositionMatrix",
+     "spec": "val DecompositionMatrix : 'g brauer_table -> IntMat.t",
+     "doc": "`DecompositionMatrix bt` returns the integer decomposition matrix `D` of Brauer table `bt`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-decompositionmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "CartanMatrix",
+     "spec": "val CartanMatrix : 'g brauer_table -> IntMat.t",
+     "doc": "`CartanMatrix bt` returns the Cartan matrix `C = D^T * D` of Brauer table `bt`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-cartanmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "Blocks",
+     "spec": "val Blocks : 'g brauer_table -> p_block list",
+     "doc": "`Blocks bt` returns the `p`\\-blocks of Brauer table `bt`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-blocks"
+    },
+    {
+     "kind": "val",
+     "name": "SchurIndex",
+     "spec": "val SchurIndex : budget -> 'g table * int -> int * (IntInf.int * int) list * int",
+     "doc": "`SchurIndex bdg (tbl, idx)` returns `(rationalIndex, localIndices, realIndex)` for `idx`\\-th irreducible.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-schurindex"
+    },
+    {
+     "kind": "val",
+     "name": "RationalCharacterTable",
+     "spec": "val RationalCharacterTable : budget -> 'g table -> IntInf.int vector vector * int vector * int vector",
+     "doc": "`RationalCharacterTable bdg tbl` returns `(irreds, schurIndices, orbitSizes)` over `Q`.\n\n",
+     "page": "sig/MAGMA_CHTR.md#val-rationalcharactertable"
+    }
+   ]
+  },
+  "MAGMA_GRP_REP": {
+   "doc": "Typed Magma V2.30 abstract group representation facade (`H103`: `GrpRep`,\nnew in V2.29), wrapping `GRP_REP` over arbitrary `RingCtx.group_ctx` and\n`RingCtx.field_ctx`.\n\n**Equivalents** Magma V2.30 `H103` (`Group Representations`), `Representation`,\n`Degree`, `Character`, `DirectSum`, `TensorProduct`, `Dual`,\n`ExteriorPower`, `SymmetricPower`, `Restriction`, `Induction`, `Inflation`,\n`IsIrreducible`, `IsEquivalent`, `Decomposition`, `HomomorphismSpace`.\n\n",
+   "page": "sig/MAGMA_GRP_REP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra and representation budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP_REP.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "rep",
+     "spec": "type ('g, 'k) rep",
+     "doc": "Group representation handle (`GRP_REP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_REP.md#type-rep"
+    },
+    {
+     "kind": "val",
+     "name": "Representation",
+     "spec": "val Representation :\n    'g RingCtx.group_ctx * 'k RingCtx.field_ctx * int * 'g list * ('g, 'k MatCtx.mat) MathMap.hom\n    -> ('g, 'k) rep",
+     "doc": "`Representation (gCtx, fCtx, deg, gens, hom)` builds a degree-`deg` representation from `hom : G -> GL_deg(K)`.\n\n",
+     "page": "sig/MAGMA_GRP_REP.md#val-representation"
+    },
+    {
+     "kind": "val",
+     "name": "TrivialRepresentation",
+     "spec": "val TrivialRepresentation : 'g RingCtx.group_ctx * 'k RingCtx.field_ctx * 'g list -> ('g, 'k) rep",
+     "doc": "`TrivialRepresentation (gCtx, fCtx, gens)` constructs the 1-dimensional trivial representation.\n\n",
+     "page": "sig/MAGMA_GRP_REP.md#val-trivialrepresentation"
+    },
+    {
+     "kind": "val",
+     "name": "PermutationRepresentation",
+     "spec": "val PermutationRepresentation : 'k RingCtx.field_ctx * int * Perm.t list -> (Perm.t, 'k) rep",
+     "doc": "`PermutationRepresentation (fCtx, deg, gens)` constructs the permutation representation on `K^deg`.\n\n",
+     "page": "sig/MAGMA_GRP_REP.md#val-permutationrepresentation"
+    },
+    {
+     "kind": "val",
+     "name": "Degree",
+     "spec": "val Degree : ('g, 'k) rep -> int",
+     "doc": "`Degree r` returns the representation degree `n`.\n\n",
+     "page": "sig/MAGMA_GRP_REP.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "Evaluate",
+     "spec": "val Evaluate : ('g, 'k) rep * 'g -> 'k MatCtx.mat",
+     "doc": "`Evaluate (r, g)` evaluates `rho(g) in GL_n(K)`.\n\n",
+     "page": "sig/MAGMA_GRP_REP.md#val-evaluate"
+    },
+    {
+     "kind": "val",
+     "name": "Character",
+     "spec": "val Character : ('g, 'k) rep -> 'g -> 'k",
+     "doc": "`Character r` returns the trace function `g |-> tr(rho(g))`.\n\n",
+     "page": "sig/MAGMA_GRP_REP.md#val-character"
+    },
+    {
+     "kind": "val",
+     "name": "DirectSum",
+     "spec": "val DirectSum : ('g, 'k) rep list -> ('g, 'k) rep",
+     "doc": "`DirectSum reps` builds the block-diagonal direct sum `(+) reps`.\n\n",
+     "page": "sig/MAGMA_GRP_REP.md#val-directsum"
+    },
+    {
+     "kind": "val",
+     "name": "TensorProduct",
+     "spec": "val TensorProduct : ('g, 'k) rep * ('g, 'k) rep -> ('g, 'k) rep",
+     "doc": "`TensorProduct (r1, r2)` builds the Kronecker tensor product `r1 (x) r2`.\n\n",
+     "page": "sig/MAGMA_GRP_REP.md#val-tensorproduct"
+    },
+    {
+     "kind": "val",
+     "name": "Dual",
+     "spec": "val Dual : ('g, 'k) rep -> ('g, 'k) rep",
+     "doc": "`Dual r` builds the contragredient dual representation `(rho(g)^-1)^T`.\n\n",
+     "page": "sig/MAGMA_GRP_REP.md#val-dual"
+    },
+    {
+     "kind": "val",
+     "name": "ExteriorPower",
+     "spec": "val ExteriorPower : budget -> ('g, 'k) rep * int -> ('g, 'k) rep",
+     "doc": "`ExteriorPower bdg (r, k)` constructs `Lambda^k(r)`.\n\n",
+     "page": "sig/MAGMA_GRP_REP.md#val-exteriorpower"
+    },
+    {
+     "kind": "val",
+     "name": "SymmetricPower",
+     "spec": "val SymmetricPower : budget -> ('g, 'k) rep * int -> ('g, 'k) rep",
+     "doc": "`SymmetricPower bdg (r, k)` constructs `Sym^k(r)`.\n\n",
+     "page": "sig/MAGMA_GRP_REP.md#val-symmetricpower"
+    },
+    {
+     "kind": "val",
+     "name": "Restriction",
+     "spec": "val Restriction : ('g, 'k) rep * 'h RingCtx.group_ctx * 'h list * ('h -> 'g) -> ('h, 'k) rep",
+     "doc": "`Restriction (r, subCtx, subGens, embed)` restricts `r` along `embed : H -> G`.\n\n",
+     "page": "sig/MAGMA_GRP_REP.md#val-restriction"
+    },
+    {
+     "kind": "val",
+     "name": "Induction",
+     "spec": "val Induction :\n    budget\n    -> ('h, 'k) rep * 'g RingCtx.group_ctx\n       * {groupGens : 'g list, cosetReps : 'g vector, inSub : 'g -> bool, toSub : 'g -> 'h}\n    -> ('g, 'k) rep",
+     "doc": "`Induction bdg (subRep, grpCtx, args)` induces `subRep` from subgroup coset transversals.\n\n",
+     "page": "sig/MAGMA_GRP_REP.md#val-induction"
+    },
+    {
+     "kind": "val",
+     "name": "Inflation",
+     "spec": "val Inflation : ('q, 'k) rep * 'g RingCtx.group_ctx * 'g list * ('g -> 'q) -> ('g, 'k) rep",
+     "doc": "`Inflation (quotRep, grpCtx, grpGens, proj)` inflates `quotRep` along `proj : G -> Q`.\n\n",
+     "page": "sig/MAGMA_GRP_REP.md#val-inflation"
+    },
+    {
+     "kind": "val",
+     "name": "HomomorphismSpace",
+     "spec": "val HomomorphismSpace : budget -> ('g, 'k) rep * ('g, 'k) rep -> 'k MatCtx.mat list",
+     "doc": "`HomomorphismSpace bdg (r1, r2)` returns a matrix basis of `Hom_G(r1, r2)`.\n\n",
+     "page": "sig/MAGMA_GRP_REP.md#val-homomorphismspace"
+    },
+    {
+     "kind": "val",
+     "name": "IsIrreducibleFinite",
+     "spec": "val IsIrreducibleFinite :\n    budget -> 'k RingCtx.finite_field_ctx -> MathError.rand_mode\n    -> Random.gen * ('g, 'k) rep\n    -> bool MathError.verified * Random.gen",
+     "doc": "`IsIrreducibleFinite bdg ffCtx mode (rng, r)` decides irreducibility over finite field `ffCtx`.\n\n",
+     "page": "sig/MAGMA_GRP_REP.md#val-isirreduciblefinite"
+    },
+    {
+     "kind": "val",
+     "name": "IsEquivalentFinite",
+     "spec": "val IsEquivalentFinite :\n    budget -> 'k RingCtx.finite_field_ctx -> Random.gen * ('g, 'k) rep * ('g, 'k) rep\n    -> bool * 'k MatCtx.mat option * Random.gen",
+     "doc": "`IsEquivalentFinite bdg ffCtx (rng, r1, r2)` returns `(true, SOME P, rng')` iff `r1` and `r2` are equivalent.\n\n",
+     "page": "sig/MAGMA_GRP_REP.md#val-isequivalentfinite"
+    },
+    {
+     "kind": "val",
+     "name": "DecompositionFinite",
+     "spec": "val DecompositionFinite :\n    budget -> 'k RingCtx.finite_field_ctx -> Random.gen * ('g, 'k) rep\n    -> ('g, 'k) rep list * 'k MatCtx.mat * Random.gen",
+     "doc": "`DecompositionFinite bdg ffCtx (rng, r)` returns `(summands, basisMat, rng')` over finite field `ffCtx`.\n\n",
+     "page": "sig/MAGMA_GRP_REP.md#val-decompositionfinite"
+    },
+    {
+     "kind": "val",
+     "name": "DecompositionMaschke",
+     "spec": "val DecompositionMaschke :\n    budget -> ('k PolyCtx.poly -> ('k PolyCtx.poly * int) list)\n    -> ('g, 'k) rep -> ('g, 'k) rep list * 'k MatCtx.mat",
+     "doc": "`DecompositionMaschke bdg factorPoly r` returns `(summands, basisMat)` for semisimple `r`.\n\n",
+     "page": "sig/MAGMA_GRP_REP.md#val-decompositionmaschke"
+    }
+   ]
+  },
+  "MAGMA_MODP_GAL_REP": {
+   "doc": "Typed Magma V2.30 mod-`p` Galois representation facade (`H102`), wrapping\n`MODP_GAL_REP` Breuil-Kisin modules, etale `phi`\\-modules, Wach modules,\nFontaine-Laffaille modules, and crystalline/semistable reductions mod `p`.\n\n**Equivalents** Magma V2.30 `H102` (`Mod p Galois Representations`),\n`KisinModule`, `PhiModule`, `WachModule`, `FontaineLaffailleModule`,\n`ReductionModP`, `TameInertiaWeights`, `NewtonSlopes`.\n\n",
+   "page": "sig/MAGMA_MODP_GAL_REP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra and representation budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_MODP_GAL_REP.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "kisin_ring",
+     "spec": "type kisin_ring",
+     "doc": "Breuil-Kisin ring (`MODP_GAL_REP.kisin_ring`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_MODP_GAL_REP.md#type-kisin_ring"
+    },
+    {
+     "kind": "type",
+     "name": "kisin_series",
+     "spec": "type kisin_series",
+     "doc": "Breuil-Kisin series (`MODP_GAL_REP.kisin_series`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_MODP_GAL_REP.md#type-kisin_series"
+    },
+    {
+     "kind": "type",
+     "name": "bk_module",
+     "spec": "type bk_module",
+     "doc": "Breuil-Kisin module (`MODP_GAL_REP.bk_module`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_MODP_GAL_REP.md#type-bk_module"
+    },
+    {
+     "kind": "type",
+     "name": "phi_module",
+     "spec": "type phi_module",
+     "doc": "Etale `phi`\\-module (`MODP_GAL_REP.phi_module`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_MODP_GAL_REP.md#type-phi_module"
+    },
+    {
+     "kind": "type",
+     "name": "wach_module",
+     "spec": "type wach_module",
+     "doc": "Wach module (`MODP_GAL_REP.wach_module`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_MODP_GAL_REP.md#type-wach_module"
+    },
+    {
+     "kind": "type",
+     "name": "fl_module",
+     "spec": "type fl_module",
+     "doc": "Fontaine-Laffaille module (`MODP_GAL_REP.fl_module`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_MODP_GAL_REP.md#type-fl_module"
+    },
+    {
+     "kind": "type",
+     "name": "modp_rep",
+     "spec": "type modp_rep",
+     "doc": "Mod-`p` local Galois representation (`MODP_GAL_REP.modp_gal_rep`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_MODP_GAL_REP.md#type-modp_rep"
+    },
+    {
+     "kind": "type",
+     "name": "crystalline_spec",
+     "spec": "type crystalline_spec = {\n  prime : IntInf.int,\n  inertiaDeg : int,\n  hodgeTateWeights : int list,\n  frobCharPoly : Padic.t PolyCtx.poly,\n  lInvariantOpt : Padic.t option\n}",
+     "doc": "Crystalline/semistable input specification matching `MODP_GAL_REP.crystalline_spec`.\n\n",
+     "page": "sig/MAGMA_MODP_GAL_REP.md#type-crystalline_spec"
+    },
+    {
+     "kind": "val",
+     "name": "KisinRing",
+     "spec": "val KisinRing : {localField : LocalField.field, pPrec : int, uPrec : int} -> kisin_ring",
+     "doc": "`KisinRing {localField, pPrec, uPrec}` constructs truncated `W(k)[[u]]` for `localField`.\n\n",
+     "page": "sig/MAGMA_MODP_GAL_REP.md#val-kisinring"
+    },
+    {
+     "kind": "val",
+     "name": "KisinModule",
+     "spec": "val KisinModule : {ring : kisin_ring, rank : int, height : int, frobMat : kisin_series MatCtx.mat} -> bk_module",
+     "doc": "`KisinModule {ring, rank, height, frobMat}` validates finite `E(u)`\\-height and constructs a Breuil-Kisin module.\n\n",
+     "page": "sig/MAGMA_MODP_GAL_REP.md#val-kisinmodule"
+    },
+    {
+     "kind": "val",
+     "name": "PhiModuleFromKisin",
+     "spec": "val PhiModuleFromKisin : bk_module -> phi_module",
+     "doc": "`PhiModuleFromKisin m` reduces Breuil-Kisin module `m` mod `p` and inverts `u` to form its etale `phi`\\-module.\n\n",
+     "page": "sig/MAGMA_MODP_GAL_REP.md#val-phimodulefromkisin"
+    },
+    {
+     "kind": "val",
+     "name": "NewtonSlopes",
+     "spec": "val NewtonSlopes : phi_module -> (Rational.t * int) list",
+     "doc": "`NewtonSlopes m` computes the Frobenius-Newton `(slope, multiplicity)` polygon of etale `phi`\\-module `m`.\n\n",
+     "page": "sig/MAGMA_MODP_GAL_REP.md#val-newtonslopes"
+    },
+    {
+     "kind": "val",
+     "name": "WachModule",
+     "spec": "val WachModule : {\n  prime : IntInf.int,\n  inertiaDeg : int,\n  pPrec : int,\n  uPrec : int,\n  rank : int,\n  height : int,\n  frobMat : kisin_series MatCtx.mat,\n  gammaMat : kisin_series MatCtx.mat\n} -> wach_module",
+     "doc": "`WachModule args` constructs a validated Wach module over `W(k)[[pi]]`.\n\n",
+     "page": "sig/MAGMA_MODP_GAL_REP.md#val-wachmodule"
+    },
+    {
+     "kind": "val",
+     "name": "FontaineLaffailleModule",
+     "spec": "val FontaineLaffailleModule : {\n  prime : IntInf.int,\n  inertiaDeg : int,\n  pPrec : int,\n  dim : int,\n  weights : int list,\n  phiDivMats : GaloisRing.elt MatCtx.mat list\n} -> fl_module",
+     "doc": "`FontaineLaffailleModule args` builds a validated Fontaine-Laffaille module for weights of spread `< p - 1`.\n\n",
+     "page": "sig/MAGMA_MODP_GAL_REP.md#val-fontainelaffaillemodule"
+    },
+    {
+     "kind": "val",
+     "name": "TameInertiaWeights",
+     "spec": "val TameInertiaWeights : fl_module -> int list",
+     "doc": "`TameInertiaWeights m` extracts the tame inertial fundamental-character weights of `m`.\n\n",
+     "page": "sig/MAGMA_MODP_GAL_REP.md#val-tameinertiaweights"
+    },
+    {
+     "kind": "val",
+     "name": "ReductionModP",
+     "spec": "val ReductionModP : budget -> crystalline_spec -> modp_rep",
+     "doc": "`ReductionModP bdg spec` computes the semisimplified mod-`p` reduction of crystalline/semistable `spec`.\n\n",
+     "page": "sig/MAGMA_MODP_GAL_REP.md#val-reductionmodp"
+    },
+    {
+     "kind": "val",
+     "name": "IsIrreducible",
+     "spec": "val IsIrreducible : modp_rep -> bool",
+     "doc": "`IsIrreducible r` tests whether `r` is irreducible over `F_p-bar`.\n\n",
+     "page": "sig/MAGMA_MODP_GAL_REP.md#val-isirreducible"
+    },
+    {
+     "kind": "val",
+     "name": "RepTameWeights",
+     "spec": "val RepTameWeights : modp_rep -> int list",
+     "doc": "`RepTameWeights r` returns all tame inertial Serre weights of `r`.\n\n",
+     "page": "sig/MAGMA_MODP_GAL_REP.md#val-reptameweights"
+    }
+   ]
+  },
+  "MAGMA_MOD_ALG": {
+   "doc": "Typed Magma V2.30 algebra-module and MeatAxe compatibility facade (`H99`:\n`ModAlg` / `ModGrp`), wrapping `MOD_ALG` and `MEATAXE`.\n\n**Equivalents** Magma V2.30 `H99` (`Modules over an Algebra and Group Representations`), `RModule`, `GModule`, `Meataxe`, `IsIrreducible`,\n`IsAbsolutelyIrreducible`, `Constituents`, `CompositionFactors`,\n`CompositionSeries`, `SubmoduleLattice`, `IndecomposableSummands`,\n`IsIsomorphic`, `AHom`, `GHom`, `EndomorphismAlgebra`, `DirectSum`, `Dual`,\n`TensorProduct`, `ExteriorPower`, `SymmetricPower`, `Induction`,\n`Restriction`.\n\n",
+   "page": "sig/MAGMA_MOD_ALG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra and representation budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "mod_t",
+     "spec": "type 'k mod_t",
+     "doc": "Right module handle (`MOD_ALG.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#type-mod_t"
+    },
+    {
+     "kind": "type",
+     "name": "subspace",
+     "spec": "type 'k subspace = {\n  basis : 'k MatCtx.mat,\n  pivots : int vector,\n  dim : int,\n  ambientDim : int\n}",
+     "doc": "Invariant subspace matching `MOD_ALG.subspace`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#type-subspace"
+    },
+    {
+     "kind": "type",
+     "name": "lattice_node",
+     "spec": "type 'k lattice_node = {\n  id : int,\n  subspace : 'k subspace,\n  dim : int,\n  parents : int list,\n  children : int list,\n  isMinimal : bool,\n  isMaximal : bool\n}",
+     "doc": "Submodule lattice node matching `MEATAXE.lattice_node`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#type-lattice_node"
+    },
+    {
+     "kind": "val",
+     "name": "RModule",
+     "spec": "val RModule : 'k RingCtx.field_ctx * int * 'k MatCtx.mat list -> 'k mod_t",
+     "doc": "`RModule (ctx, dim, mats)` builds a right `A`\\-module of dimension `dim` with action matrices `mats`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-rmodule"
+    },
+    {
+     "kind": "val",
+     "name": "GModule",
+     "spec": "val GModule : 'k RingCtx.field_ctx * int * 'k MatCtx.mat list -> 'k mod_t",
+     "doc": "`GModule (ctx, dim, mats)` builds a right `K[G]`\\-module with invertible action matrices `mats`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-gmodule"
+    },
+    {
+     "kind": "val",
+     "name": "PermutationModule",
+     "spec": "val PermutationModule : 'k RingCtx.field_ctx * int * Perm.t list -> 'k mod_t",
+     "doc": "`PermutationModule (ctx, deg, perms)` builds the `deg`\\-dimensional permutation module for `perms`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-permutationmodule"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : 'k mod_t -> int",
+     "doc": "`Dimension m` returns `dim_K(m)`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "ActionGenerators",
+     "spec": "val ActionGenerators : 'k mod_t -> 'k MatCtx.mat list",
+     "doc": "`ActionGenerators m` returns the defining right-action matrices `[M_1, ..., M_r]`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-actiongenerators"
+    },
+    {
+     "kind": "val",
+     "name": "Submodule",
+     "spec": "val Submodule : 'k mod_t * 'k MatCtx.mat -> 'k mod_t * 'k MatCtx.mat",
+     "doc": "`Submodule (m, rows)` spins the invariant submodule generated by `rows` and returns `(subMod, basis)`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-submodule"
+    },
+    {
+     "kind": "val",
+     "name": "QuotientModule",
+     "spec": "val QuotientModule : 'k mod_t * 'k subspace -> 'k mod_t * 'k MatCtx.mat",
+     "doc": "`QuotientModule (m, sub)` returns `(quotMod, projMat)` for `m / sub`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-quotientmodule"
+    },
+    {
+     "kind": "val",
+     "name": "DirectSum",
+     "spec": "val DirectSum : 'k mod_t list -> 'k mod_t",
+     "doc": "`DirectSum ms` constructs the external direct sum of modules `ms`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-directsum"
+    },
+    {
+     "kind": "val",
+     "name": "Dual",
+     "spec": "val Dual : 'k mod_t -> 'k mod_t",
+     "doc": "`Dual m` constructs the contragredient dual module of `m`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-dual"
+    },
+    {
+     "kind": "val",
+     "name": "TensorProduct",
+     "spec": "val TensorProduct : 'k mod_t * 'k mod_t -> 'k mod_t",
+     "doc": "`TensorProduct (m1, m2)` constructs the diagonal Kronecker tensor product `m1 (x) m2`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-tensorproduct"
+    },
+    {
+     "kind": "val",
+     "name": "ExteriorPower",
+     "spec": "val ExteriorPower : budget -> 'k mod_t * int -> 'k mod_t",
+     "doc": "`ExteriorPower bdg (m, k)` constructs `Lambda^k(m)`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-exteriorpower"
+    },
+    {
+     "kind": "val",
+     "name": "SymmetricPower",
+     "spec": "val SymmetricPower : budget -> 'k mod_t * int -> 'k mod_t",
+     "doc": "`SymmetricPower bdg (m, k)` constructs `Sym^k(m)`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-symmetricpower"
+    },
+    {
+     "kind": "val",
+     "name": "AHom",
+     "spec": "val AHom : budget -> 'k mod_t * 'k mod_t -> 'k MatCtx.mat list",
+     "doc": "`AHom bdg (m1, m2)` returns a matrix basis of `Hom_A(m1, m2)`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-ahom"
+    },
+    {
+     "kind": "val",
+     "name": "GHom",
+     "spec": "val GHom : budget -> 'k mod_t * 'k mod_t -> 'k MatCtx.mat list",
+     "doc": "`GHom bdg (m1, m2)` returns a matrix basis of `Hom_{K[G]}(m1, m2)`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-ghom"
+    },
+    {
+     "kind": "val",
+     "name": "EndomorphismAlgebra",
+     "spec": "val EndomorphismAlgebra : budget -> 'k mod_t -> 'k MatCtx.mat list * 'k MatCtx.mat vector",
+     "doc": "`EndomorphismAlgebra bdg m` returns `(basis, mulTables)` for `End_A(m)`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-endomorphismalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "Meataxe",
+     "spec": "val Meataxe :\n    budget -> 'k RingCtx.finite_field_ctx -> MathError.rand_mode\n    -> Random.gen * 'k mod_t\n    -> 'k subspace option * MathError.provenance * Random.gen",
+     "doc": "`Meataxe bdg ffCtx mode (rng, m)` runs Norton's irreducibility split returning `(SOME sub, prov, rng')` or `(NONE, prov, rng')`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-meataxe"
+    },
+    {
+     "kind": "val",
+     "name": "IsIrreducible",
+     "spec": "val IsIrreducible :\n    budget -> 'k RingCtx.finite_field_ctx -> MathError.rand_mode\n    -> Random.gen * 'k mod_t\n    -> bool MathError.verified * Random.gen",
+     "doc": "`IsIrreducible bdg ffCtx mode (rng, m)` decides irreducibility of `m` over `ffCtx`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-isirreducible"
+    },
+    {
+     "kind": "val",
+     "name": "IsAbsolutelyIrreducible",
+     "spec": "val IsAbsolutelyIrreducible :\n    budget -> 'k RingCtx.finite_field_ctx -> Random.gen * 'k mod_t\n    -> bool * int * 'k MatCtx.mat option * Random.gen",
+     "doc": "`IsAbsolutelyIrreducible bdg ffCtx (rng, m)` returns `(isAbsIrred, splittingDeg, endoGenOpt, rng')`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-isabsolutelyirreducible"
+    },
+    {
+     "kind": "val",
+     "name": "Constituents",
+     "spec": "val Constituents :\n    budget -> 'k RingCtx.finite_field_ctx -> Random.gen * 'k mod_t\n    -> 'k mod_t list * Random.gen",
+     "doc": "`Constituents bdg ffCtx (rng, m)` returns distinct isomorphism classes of composition factors of `m`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-constituents"
+    },
+    {
+     "kind": "val",
+     "name": "CompositionFactors",
+     "spec": "val CompositionFactors :\n    budget -> 'k RingCtx.finite_field_ctx -> Random.gen * 'k mod_t\n    -> ('k mod_t * int) list * Random.gen",
+     "doc": "`CompositionFactors bdg ffCtx (rng, m)` returns `(factor, multiplicity)` pairs for `m`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-compositionfactors"
+    },
+    {
+     "kind": "val",
+     "name": "CompositionSeries",
+     "spec": "val CompositionSeries :\n    budget -> 'k RingCtx.finite_field_ctx -> Random.gen * 'k mod_t\n    -> 'k mod_t list * 'k MatCtx.mat * Random.gen",
+     "doc": "`CompositionSeries bdg ffCtx (rng, m)` returns `(factors, basisMat, rng')` for a Jordan-Holder series of `m`.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-compositionseries"
+    },
+    {
+     "kind": "val",
+     "name": "SubmoduleLattice",
+     "spec": "val SubmoduleLattice :\n    budget -> 'k RingCtx.finite_field_ctx -> Random.gen * 'k mod_t\n    -> ('k lattice_node vector, 'k lattice_node vector) MathError.decision * Random.gen",
+     "doc": "`SubmoduleLattice bdg ffCtx (rng, m)` builds the submodule lattice Hasse diagram via Lux-Muller-Ringe.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-submodulelattice"
+    },
+    {
+     "kind": "val",
+     "name": "IndecomposableSummands",
+     "spec": "val IndecomposableSummands :\n    budget -> 'k RingCtx.finite_field_ctx -> Random.gen * 'k mod_t\n    -> 'k mod_t list * 'k MatCtx.mat * Random.gen",
+     "doc": "`IndecomposableSummands bdg ffCtx (rng, m)` returns `(summands, basisMat, rng')` via Fitting and idempotent lifting.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-indecomposablesummands"
+    },
+    {
+     "kind": "val",
+     "name": "IsIsomorphic",
+     "spec": "val IsIsomorphic :\n    budget -> 'k RingCtx.finite_field_ctx -> Random.gen * 'k mod_t * 'k mod_t\n    -> bool * 'k MatCtx.mat option * Random.gen",
+     "doc": "`IsIsomorphic bdg ffCtx (rng, m1, m2)` returns `(true, SOME P, rng')` iff `m1` and `m2` are isomorphic.\n\n",
+     "page": "sig/MAGMA_MOD_ALG.md#val-isisomorphic"
+    }
+   ]
+  },
+  "MAGMA_REP_SYM": {
+   "doc": "Typed Magma V2.30 symmetric and alternating group representation facade\n(`H101`), wrapping `SYM_REP` Specht modules, Young's forms, Murnaghan-\nNakayama characters, branching, and `A_n` splitting.\n\n**Equivalents** Magma V2.30 `H101` (`Representations of Symmetric Groups`),\n`SymmetricCharacter`, `SymmetricCharacterDegree`, `SymmetricRepresentation`,\n`AlternatingCharacter`, `AlternatingRepresentation`, `StandardTableaux`,\n`HookLength`.\n\n",
+   "page": "sig/MAGMA_REP_SYM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra and representation budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_REP_SYM.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "partition",
+     "spec": "type partition = int list",
+     "doc": "Integer partition matching `SYM_REP.partition`.\n\n",
+     "page": "sig/MAGMA_REP_SYM.md#type-partition"
+    },
+    {
+     "kind": "type",
+     "name": "tableau",
+     "spec": "type tableau = int list list",
+     "doc": "Standard Young tableau matching `SYM_REP.tableau`.\n\n",
+     "page": "sig/MAGMA_REP_SYM.md#type-tableau"
+    },
+    {
+     "kind": "type",
+     "name": "specht_rep",
+     "spec": "type 'k specht_rep",
+     "doc": "Specht module realization (`SYM_REP.specht_rep`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_REP_SYM.md#type-specht_rep"
+    },
+    {
+     "kind": "type",
+     "name": "quad_val",
+     "spec": "type quad_val = {\n  radicand : IntInf.int,\n  ratPart : Rational.t,\n  sqrtPart : Rational.t\n}",
+     "doc": "Quadratic character value matching `SYM_REP.quad_val`.\n\n",
+     "page": "sig/MAGMA_REP_SYM.md#type-quad_val"
+    },
+    {
+     "kind": "val",
+     "name": "SymmetricCharacterDegree",
+     "spec": "val SymmetricCharacterDegree : partition -> IntInf.int",
+     "doc": "`SymmetricCharacterDegree lambda` computes the exact Specht degree `f^lambda` via the hook-length formula.\n\n",
+     "page": "sig/MAGMA_REP_SYM.md#val-symmetriccharacterdegree"
+    },
+    {
+     "kind": "val",
+     "name": "StandardTableaux",
+     "spec": "val StandardTableaux : budget -> partition -> tableau vector",
+     "doc": "`StandardTableaux bdg lambda` enumerates all standard Young tableaux of shape `lambda`.\n\n",
+     "page": "sig/MAGMA_REP_SYM.md#val-standardtableaux"
+    },
+    {
+     "kind": "val",
+     "name": "SymmetricCharacter",
+     "spec": "val SymmetricCharacter : partition * partition -> IntInf.int",
+     "doc": "`SymmetricCharacter (lambda, mu)` evaluates `chi^lambda(mu)` via Murnaghan-Nakayama.\n\n",
+     "page": "sig/MAGMA_REP_SYM.md#val-symmetriccharacter"
+    },
+    {
+     "kind": "val",
+     "name": "SymmetricCharacterPerm",
+     "spec": "val SymmetricCharacterPerm : partition * Perm.t -> IntInf.int",
+     "doc": "`SymmetricCharacterPerm (lambda, p)` evaluates `chi^lambda(p)` on permutation `p`.\n\n",
+     "page": "sig/MAGMA_REP_SYM.md#val-symmetriccharacterperm"
+    },
+    {
+     "kind": "val",
+     "name": "SymmetricCharacterTable",
+     "spec": "val SymmetricCharacterTable : budget -> int -> partition vector * IntMat.t",
+     "doc": "`SymmetricCharacterTable bdg n` returns `(partitions, table)` for `S_n`.\n\n",
+     "page": "sig/MAGMA_REP_SYM.md#val-symmetriccharactertable"
+    },
+    {
+     "kind": "val",
+     "name": "SymmetricRepresentationNatural",
+     "spec": "val SymmetricRepresentationNatural : budget -> partition -> IntInf.int specht_rep",
+     "doc": "`SymmetricRepresentationNatural bdg lambda` builds Young's integral natural form for `S^lambda`.\n\n",
+     "page": "sig/MAGMA_REP_SYM.md#val-symmetricrepresentationnatural"
+    },
+    {
+     "kind": "val",
+     "name": "SymmetricRepresentationSeminormal",
+     "spec": "val SymmetricRepresentationSeminormal : budget -> partition -> Rational.t specht_rep",
+     "doc": "`SymmetricRepresentationSeminormal bdg lambda` builds Young's rational seminormal form for `S^lambda`.\n\n",
+     "page": "sig/MAGMA_REP_SYM.md#val-symmetricrepresentationseminormal"
+    },
+    {
+     "kind": "val",
+     "name": "SymmetricRepresentationOrthogonal",
+     "spec": "val SymmetricRepresentationOrthogonal :\n    budget -> Rational.t AlgClosure.closure * partition\n    -> Rational.t AlgClosure.closure * Rational.t AlgClosure.elt specht_rep",
+     "doc": "`SymmetricRepresentationOrthogonal bdg (ac, lambda)` builds Young's orthogonal form over `AlgClosure`.\n\n",
+     "page": "sig/MAGMA_REP_SYM.md#val-symmetricrepresentationorthogonal"
+    },
+    {
+     "kind": "val",
+     "name": "SymmetricRepresentationField",
+     "spec": "val SymmetricRepresentationField : budget -> 'k RingCtx.field_ctx * partition -> 'k specht_rep",
+     "doc": "`SymmetricRepresentationField bdg (ctx, lambda)` reduces Young's natural form over arbitrary field `ctx`.\n\n",
+     "page": "sig/MAGMA_REP_SYM.md#val-symmetricrepresentationfield"
+    },
+    {
+     "kind": "val",
+     "name": "BranchingDown",
+     "spec": "val BranchingDown : partition -> partition list",
+     "doc": "`BranchingDown lambda` returns the partitions in `Res^{S_n}_{S_{n-1}} S^lambda`.\n\n",
+     "page": "sig/MAGMA_REP_SYM.md#val-branchingdown"
+    },
+    {
+     "kind": "val",
+     "name": "BranchingUp",
+     "spec": "val BranchingUp : partition -> partition list",
+     "doc": "`BranchingUp lambda` returns the partitions in `Ind^{S_n}_{S_{n+1}} S^lambda`.\n\n",
+     "page": "sig/MAGMA_REP_SYM.md#val-branchingup"
+    },
+    {
+     "kind": "val",
+     "name": "AlternatingCharacter",
+     "spec": "val AlternatingCharacter : partition * Perm.t -> bool * quad_val * quad_val",
+     "doc": "`AlternatingCharacter (lambda, p)` returns `(isSplit, plusVal, minusVal)` on even permutation `p in A_n`.\n\n",
+     "page": "sig/MAGMA_REP_SYM.md#val-alternatingcharacter"
+    },
+    {
+     "kind": "val",
+     "name": "AlternatingRepresentation",
+     "spec": "val AlternatingRepresentation :\n    budget -> Rational.t AlgClosure.closure * partition\n    -> bool * Rational.t AlgClosure.closure * (Perm.t -> Rational.t AlgClosure.elt MatCtx.mat) list",
+     "doc": "`AlternatingRepresentation bdg (ac, lambda)` splits self-conjugate `S^lambda` on `A_n` over `AlgClosure`.\n\n",
+     "page": "sig/MAGMA_REP_SYM.md#val-alternatingrepresentation"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "MagmaChtr": "MAGMA_CHTR",
+  "MagmaGrpRep": "MAGMA_GRP_REP",
+  "MagmaModAlg": "MAGMA_MOD_ALG",
+  "MagmaModPGalRep": "MAGMA_MODP_GAL_REP",
+  "MagmaRepSym": "MAGMA_REP_SYM"
+ }
+}

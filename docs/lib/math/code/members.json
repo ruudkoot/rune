@@ -1,0 +1,2246 @@
+{
+ "signatures": {
+  "ADD_CODE": {
+   "doc": "`K`\\-additive codes over finite extension fields `F_{q^r}` (`K = F_q`), with\ntrace-Euclidean, trace-Hermitian, and symplectic inner products, duals,\nself-orthogonality, exact weight enumerators, minimum Hamming weights, and\nnauty permutation automorphism groups (Magma V2.30 Chapter `H170`).\n\n**Equivalents** Magma V2.30 `H170`, `AdditiveCode`, `GeneratorMatrix`,\n`Dual`, `TraceDual`, `HermitianDual`, `SymplecticDual`,\n`IsSelfOrthogonal`, `IsSelfDual`, `WeightDistribution`,\n`WeightEnumerator`, `MinimumWeight`, `PermutationGroup`.\n\n",
+   "page": "sig/ADD_CODE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable `K`\\-additive code `C <= F^n` over extension `F / K` of `K`\\-dimension `k_K`.\n\n",
+     "page": "sig/ADD_CODE.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "codeword",
+     "spec": "type codeword = FiniteField.elt vector",
+     "doc": "Codeword row vector of length `n` with entries in the extension field `F`.\n\n",
+     "page": "sig/ADD_CODE.md#type-codeword"
+    },
+    {
+     "kind": "datatype",
+     "name": "inner_product",
+     "spec": "datatype inner_product =\n    TraceEuclidean\n  | TraceHermitian\n  | Symplectic",
+     "doc": "Non-degenerate `K`\\-bilinear inner product on `F^n` defining additive duality.\n\n",
+     "page": "sig/ADD_CODE.md#type-inner_product"
+    },
+    {
+     "kind": "type",
+     "name": "weight_dist",
+     "spec": "type weight_dist = (int * IntInf.int) list",
+     "doc": "Sorted ascending `(weight, count)` distribution over `F^n` with `count > 0`.\n\n",
+     "page": "sig/ADD_CODE.md#type-weight_dist"
+    },
+    {
+     "kind": "type",
+     "name": "min_weight_result",
+     "spec": "type min_weight_result = {\n  distance : int,\n  witness : codeword option\n}",
+     "doc": "Exact minimum Hamming weight in `F^n` and a witnessing nonzero codeword.\n\n",
+     "page": "sig/ADD_CODE.md#type-min_weight_result"
+    },
+    {
+     "kind": "type",
+     "name": "min_weight_partial",
+     "spec": "type min_weight_partial = {\n  upperBound : int,\n  bestWitness : codeword option,\n  nodesVisited : int\n}",
+     "doc": "Partial minimum-weight search summary returned when budget is exhausted.\n\n",
+     "page": "sig/ADD_CODE.md#type-min_weight_partial"
+    },
+    {
+     "kind": "type",
+     "name": "aut_group",
+     "spec": "type aut_group = {\n  generators : Perm.t list,\n  order : IntInf.int,\n  orbits : int list list\n}",
+     "doc": "Coordinate permutation automorphism group summary via `GraphIso.canonicalNauty`.\n\n",
+     "page": "sig/ADD_CODE.md#type-aut_group"
+    },
+    {
+     "kind": "val",
+     "name": "fromGenerators",
+     "spec": "val fromGenerators : {\n  extField : FiniteField.field,\n  baseField : FiniteField.field,\n  length : int,\n  gens : codeword list\n} -> t",
+     "doc": "`fromGenerators {extField, baseField, length, gens}` builds the `baseField`\\-additive code in `extField^length` spanned by `gens`.\n\nRequires `baseField` to embed into `extField` (`prime baseField = prime extField` and `degree baseField | degree extField`).\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `Budget` on invalid inputs.\n\n**Equivalents** Magma V2.30 `AdditiveCode`.\n\n",
+     "page": "sig/ADD_CODE.md#val-fromgenerators"
+    },
+    {
+     "kind": "val",
+     "name": "fromLinearCode",
+     "spec": "val fromLinearCode : FiniteField.field * LinCode.t -> t",
+     "doc": "`fromLinearCode (baseField, linCode)` views an `extField`\\-linear code as a `baseField`\\-additive code.\n\n**Raises** `MathError.Error` with `Domain` if `baseField` does not embed into `LinCode.field linCode`.\n\n",
+     "page": "sig/ADD_CODE.md#val-fromlinearcode"
+    },
+    {
+     "kind": "val",
+     "name": "extField",
+     "spec": "val extField : t -> FiniteField.field",
+     "doc": "`extField c` returns the extension field `F = F_{q^r}`.\n\n",
+     "page": "sig/ADD_CODE.md#val-extfield"
+    },
+    {
+     "kind": "val",
+     "name": "baseField",
+     "spec": "val baseField : t -> FiniteField.field",
+     "doc": "`baseField c` returns the subfield `K = F_q`.\n\n",
+     "page": "sig/ADD_CODE.md#val-basefield"
+    },
+    {
+     "kind": "val",
+     "name": "extDegree",
+     "spec": "val extDegree : t -> int",
+     "doc": "`extDegree c` returns the relative degree `r = [F : K]`.\n\n",
+     "page": "sig/ADD_CODE.md#val-extdegree"
+    },
+    {
+     "kind": "val",
+     "name": "length",
+     "spec": "val length : t -> int",
+     "doc": "`length c` returns the block length `n` of `c` over `F`.\n\n",
+     "page": "sig/ADD_CODE.md#val-length"
+    },
+    {
+     "kind": "val",
+     "name": "kDimension",
+     "spec": "val kDimension : t -> int",
+     "doc": "`kDimension c` returns the `K`\\-linear dimension `k_K` of `c` (`|C| = |K|^(k_K)`).\n\n",
+     "page": "sig/ADD_CODE.md#val-kdimension"
+    },
+    {
+     "kind": "val",
+     "name": "cardinality",
+     "spec": "val cardinality : t -> IntInf.int",
+     "doc": "`cardinality c` returns `|K|^(k_K)`.\n\n",
+     "page": "sig/ADD_CODE.md#val-cardinality"
+    },
+    {
+     "kind": "val",
+     "name": "generatorMatrix",
+     "spec": "val generatorMatrix : t -> FiniteField.elt MatCtx.mat",
+     "doc": "`generatorMatrix c` returns the canonical `k_K`\\-by-`n` generator matrix over `F`.\n\n",
+     "page": "sig/ADD_CODE.md#val-generatormatrix"
+    },
+    {
+     "kind": "val",
+     "name": "baseMatrix",
+     "spec": "val baseMatrix : t -> FiniteField.elt MatCtx.mat",
+     "doc": "`baseMatrix c` returns the canonical RREF `k_K`\\-by-`(n * r)` matrix of `c` over `K`.\n\n",
+     "page": "sig/ADD_CODE.md#val-basematrix"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : t * t -> bool",
+     "doc": "`equal (c1, c2)` tests whether `c1` and `c2` are identical additive codes over the same `F / K`.\n\n",
+     "page": "sig/ADD_CODE.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "isSubcode",
+     "spec": "val isSubcode : t * t -> bool",
+     "doc": "`isSubcode (sub, sup)` returns `true` iff `sub` is contained in `sup`.\n\n",
+     "page": "sig/ADD_CODE.md#val-issubcode"
+    },
+    {
+     "kind": "val",
+     "name": "member",
+     "spec": "val member : t * codeword -> bool",
+     "doc": "`member (c, v)` tests whether `v in F^n` belongs to `c`.\n\n",
+     "page": "sig/ADD_CODE.md#val-member"
+    },
+    {
+     "kind": "val",
+     "name": "hammingWeight",
+     "spec": "val hammingWeight : codeword -> int",
+     "doc": "`hammingWeight v` returns the number of nonzero `F`\\-coordinates of `v`.\n\n",
+     "page": "sig/ADD_CODE.md#val-hammingweight"
+    },
+    {
+     "kind": "val",
+     "name": "innerProduct",
+     "spec": "val innerProduct : t * inner_product * codeword * codeword -> FiniteField.elt",
+     "doc": "`innerProduct (c, ip, u, v)` evaluates the `K`\\-bilinear inner product `ip` of `u, v in F^n` returning an element of `K`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if `ip` is undefined for `(r, n)` or lengths mismatch.\n\n",
+     "page": "sig/ADD_CODE.md#val-innerproduct"
+    },
+    {
+     "kind": "val",
+     "name": "dual",
+     "spec": "val dual : inner_product * t -> t",
+     "doc": "`dual (ip, c)` computes the exact orthogonal dual `C^perp` with respect to `ip`.\n\nSatisfies `|C| * |C^perp| = |F|^n` and `dual (ip, dual (ip, c)) = c`.\n\n**Raises** `MathError.Error` with `Domain` if `ip` is not defined for `(extDegree c, length c)`.\n\n**Equivalents** Magma V2.30 `Dual`, `TraceDual`, `HermitianDual`, `SymplecticDual`.\n\n",
+     "page": "sig/ADD_CODE.md#val-dual"
+    },
+    {
+     "kind": "val",
+     "name": "isSelfOrthogonal",
+     "spec": "val isSelfOrthogonal : inner_product * t -> bool",
+     "doc": "`isSelfOrthogonal (ip, c)` returns `true` iff `C <= dual (ip, c)`.\n\n**Equivalents** Magma V2.30 `IsSelfOrthogonal`.\n\n",
+     "page": "sig/ADD_CODE.md#val-isselforthogonal"
+    },
+    {
+     "kind": "val",
+     "name": "isSelfDual",
+     "spec": "val isSelfDual : inner_product * t -> bool",
+     "doc": "`isSelfDual (ip, c)` returns `true` iff `C = dual (ip, c)`.\n\n**Equivalents** Magma V2.30 `IsSelfDual`.\n\n",
+     "page": "sig/ADD_CODE.md#val-isselfdual"
+    },
+    {
+     "kind": "val",
+     "name": "weightDistribution",
+     "spec": "val weightDistribution : CodeBudget.t -> t -> weight_dist",
+     "doc": "`weightDistribution bdg c` computes the exact Hamming weight distribution over `F^n` (using MacWilliams via trace dual when smaller).\n\n**Raises** `MathError.Error` with `Budget` if `min(|C|, |C^perp|)` exceeds `#maxCodewords bdg`.\n\n**Equivalents** Magma V2.30 `WeightDistribution`.\n\n",
+     "page": "sig/ADD_CODE.md#val-weightdistribution"
+    },
+    {
+     "kind": "val",
+     "name": "weightEnumerator",
+     "spec": "val weightEnumerator : CodeBudget.t -> t -> IntPoly.t",
+     "doc": "`weightEnumerator bdg c` returns the univariate weight enumerator `sum A_w x^w` in `Z[x]`.\n\n**Raises** `MathError.Error` with `Budget` if `min(|C|, |C^perp|)` exceeds `#maxCodewords bdg`.\n\n**Equivalents** Magma V2.30 `WeightEnumerator`.\n\n",
+     "page": "sig/ADD_CODE.md#val-weightenumerator"
+    },
+    {
+     "kind": "val",
+     "name": "minimumWeight",
+     "spec": "val minimumWeight : CodeBudget.t -> t -> (min_weight_result, min_weight_partial) MathError.decision",
+     "doc": "`minimumWeight bdg c` computes the exact minimum nonzero Hamming weight of `c` in `F^n`.\n\nReturns `MathError.Undetermined` cleanly if budget is exhausted before completion.\n\n**Equivalents** Magma V2.30 `MinimumWeight`.\n\n",
+     "page": "sig/ADD_CODE.md#val-minimumweight"
+    },
+    {
+     "kind": "val",
+     "name": "automorphismGroup",
+     "spec": "val automorphismGroup : CodeBudget.t -> t -> aut_group",
+     "doc": "`automorphismGroup bdg c` computes the coordinate permutation automorphism group `Aut_perm(C) <= S_n` via `GraphIso.canonicalNauty`.\n\n**Raises** `MathError.Error` with `Budget` if spanning codeword graph exceeds `bdg`.\n\n**Equivalents** Magma V2.30 `PermutationGroup`.\n\n",
+     "page": "sig/ADD_CODE.md#val-automorphismgroup"
+    }
+   ]
+  },
+  "AG_CODE": {
+   "doc": "Algebraic-geometric Goppa codes `C_L(D, G)` and differential residue codes\n`C_Omega(D, G)` over global algebraic function fields `F / F_q`, following\nMagma V2.30 Chapter `H166`.\n\nBuilds evaluation and differential codes directly over `AlgFunField`,\n`Places`, `Divisor`, `RiemannRoch`, and `LinCode`, certifies exact duality\n`C_L(D, G)^perp = C_Omega(D, G)` via the Residue Theorem, provides built-in\nHermitian, elliptic, and genus-0 rational (GRS) AG code families, and\nimplements Skorobogatov-Vladut algebraic error-locator decoding up to\n`floor((d* - 1 - g) / 2)` errors.\n\n**Equivalents** Magma V2.30 `H166`, `AlgebraicGeometricCode`, `AGCode`,\n`AlgebraicGeometricDualCode`, `AGDualCode`, `HermitianCode`,\n`DesignedMinimumDistance`, `GoppaDecode`, `Curve`, `Divisor`, `Places`.\n\n",
+   "page": "sig/AG_CODE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable algebraic-geometric code `C_L(D, G)` or `C_Omega(D, G)` over `FiniteField.field`.\n\n",
+     "page": "sig/AG_CODE.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "kind",
+     "spec": "datatype kind =\n    EvalCode\n  | DiffCode",
+     "doc": "Distinguishes Goppa evaluation codes `C_L(D, G)` from differential residue codes `C_Omega(D, G)`.\n\n",
+     "page": "sig/AG_CODE.md#type-kind"
+    },
+    {
+     "kind": "type",
+     "name": "codeword",
+     "spec": "type codeword = FiniteField.elt vector",
+     "doc": "Row-vector codeword of length `n` over `FiniteField.elt`.\n\n",
+     "page": "sig/AG_CODE.md#type-codeword"
+    },
+    {
+     "kind": "type",
+     "name": "decode_result",
+     "spec": "type decode_result = {\n  codeword : codeword,\n  error : codeword,\n  errorPositions : int list,\n  locator : FiniteField.elt AlgFunField.elt option,\n  auxDivisor : FiniteField.elt Divisor.divisor option\n}",
+     "doc": "Exact diagnostic witness returned by Skorobogatov-Vladut algebraic decoding.\n\n",
+     "page": "sig/AG_CODE.md#type-decode_result"
+    },
+    {
+     "kind": "val",
+     "name": "evalCode",
+     "spec": "val evalCode : {\n  field : FiniteField.field,\n  places : FiniteField.elt Places.place vector,\n  divisor : FiniteField.elt Divisor.divisor\n} -> t",
+     "doc": "`evalCode {field, places, divisor}` constructs the evaluation AG code `C_L(D, G)` over `field`.\n\nRequires `places` to be a non-empty vector of pairwise distinct rational\nplaces of degree `1` over `field` whose support `D` is disjoint from\n`divisor`, on a separable global function field over `field`.\n\n**Raises** `MathError.Error` with `Domain`, `RingMismatch`, `Unsupported`, or `Budget` on invalid inputs.\n\n**Equivalents** Magma V2.30 `H166`, `AlgebraicGeometricCode`, `AGCode`.\n\n",
+     "page": "sig/AG_CODE.md#val-evalcode"
+    },
+    {
+     "kind": "val",
+     "name": "diffCode",
+     "spec": "val diffCode : {\n  field : FiniteField.field,\n  places : FiniteField.elt Places.place vector,\n  divisor : FiniteField.elt Divisor.divisor\n} -> t",
+     "doc": "`diffCode {field, places, divisor}` constructs the differential AG code `C_Omega(D, G)` over `field`.\n\nComputes `Omega(G - D)` via `RiemannRoch.differentialSpace` and evaluates\nlocal residues at each place via `Divisor.residue`, yielding the exact\northogonal dual of `evalCode {field, places, divisor}`.\n\n**Raises** `MathError.Error` with `Domain`, `RingMismatch`, `Unsupported`, or `Budget` on invalid inputs.\n\n**Equivalents** Magma V2.30 `H166`, `AlgebraicGeometricDualCode`, `AGDualCode`.\n\n",
+     "page": "sig/AG_CODE.md#val-diffcode"
+    },
+    {
+     "kind": "val",
+     "name": "dualCode",
+     "spec": "val dualCode : t -> t",
+     "doc": "`dualCode c` returns the complementary geometric dual AG code (`DiffCode` for `EvalCode` and vice versa).\n\nBy the Residue Theorem, `toLinCode (dualCode c)` equals `LinCode.dual (toLinCode c)`.\n\n**Equivalents** Magma V2.30 `H166`, `Dual`, `AGDualCode`.\n\n",
+     "page": "sig/AG_CODE.md#val-dualcode"
+    },
+    {
+     "kind": "val",
+     "name": "hermitianCode",
+     "spec": "val hermitianCode : int * int -> t",
+     "doc": "`hermitianCode (q, m)` constructs the Hermitian code `C_L(D, m * P_oo)` on `y^q + y = x^(q+1)` over `F_(q^2)`.\n\nRequires `q >= 2` to be a prime power; uses all `n = q^3` affine rational\nplaces as `D` and the unique infinite place `P_oo` (genus `g = q*(q-1)/2`).\n\n**Raises** `MathError.Error` with `Domain` if `q` is not a prime power `>= 2` or `Budget` if `q^3` exceeds limits.\n\n**Equivalents** Magma V2.30 `H166`, `HermitianCode`.\n\n",
+     "page": "sig/AG_CODE.md#val-hermitiancode"
+    },
+    {
+     "kind": "val",
+     "name": "hermitianDualCode",
+     "spec": "val hermitianDualCode : int * int -> t",
+     "doc": "`hermitianDualCode (q, m)` constructs the Hermitian differential code `C_Omega(D, m * P_oo)` over `F_(q^2)`.\n\nUses all `n = q^3` affine rational places of `y^q + y = x^(q+1)` over\n`F_(q^2)` and satisfies `hermitianDualCode (q, m) = dualCode (hermitianCode (q, m))`.\n\n**Raises** `MathError.Error` with `Domain` if `q` is not a prime power `>= 2` or `Budget` if `q^3` exceeds limits.\n\n**Equivalents** Magma V2.30 `H166`, `HermitianCode`, `AGDualCode`.\n\n",
+     "page": "sig/AG_CODE.md#val-hermitiandualcode"
+    },
+    {
+     "kind": "val",
+     "name": "ellipticCode",
+     "spec": "val ellipticCode : {\n  field : FiniteField.field,\n  a1 : FiniteField.elt,\n  a2 : FiniteField.elt,\n  a3 : FiniteField.elt,\n  a4 : FiniteField.elt,\n  a6 : FiniteField.elt,\n  m : int\n} -> t",
+     "doc": "`ellipticCode spec` constructs the one-point elliptic AG code `C_L(D, m * P_oo)` on a smooth Weierstrass curve.\n\nModels `y^2 + a1*x*y + a3*y = x^3 + a2*x^2 + a4*x + a6` over `field` in any\ncharacteristic, evaluating at all affine rational places with `G = m * P_oo`.\n\n**Raises** `MathError.Error` with `Singular`, `Domain`, or `Budget` if singular or lacking affine rational places.\n\n**Equivalents** Magma V2.30 `H166`, `AlgebraicGeometricCode` (elliptic curve).\n\n",
+     "page": "sig/AG_CODE.md#val-ellipticcode"
+    },
+    {
+     "kind": "val",
+     "name": "ellipticShortCode",
+     "spec": "val ellipticShortCode : {\n  field : FiniteField.field,\n  a : FiniteField.elt,\n  b : FiniteField.elt,\n  m : int\n} -> t",
+     "doc": "`ellipticShortCode {field, a, b, m}` constructs the elliptic AG code `C_L(D, m * P_oo)` on `y^2 = x^3 + a*x + b`.\n\nDelegates to `ellipticCode` with `a1 = a2 = a3 = 0`, `a4 = a`, and `a6 = b`.\n\n**Raises** `MathError.Error` with `Singular`, `Domain`, or `Budget` if singular or lacking affine rational places.\n\n",
+     "page": "sig/AG_CODE.md#val-ellipticshortcode"
+    },
+    {
+     "kind": "val",
+     "name": "rationalAgCode",
+     "spec": "val rationalAgCode : {\n  field : FiniteField.field,\n  evalPoints : FiniteField.elt vector,\n  multipliers : FiniteField.elt vector option,\n  dimension : int\n} -> t",
+     "doc": "`rationalAgCode spec` constructs a genus-0 AG code over `F_q(x)` realizing Generalized Reed-Solomon codes.\n\nEvaluates at finite places `P_alpha` for distinct `evalPoints` with\n`G = (dimension - 1) * P_oo` (plus a principal interpolation divisor when\nnonzero `multipliers` are given).\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` on duplicate points, zero multipliers, or bad dimension.\n\n**Equivalents** Magma V2.30 `H166`, `AlgebraicGeometricCode`, `GRSCode`.\n\n",
+     "page": "sig/AG_CODE.md#val-rationalagcode"
+    },
+    {
+     "kind": "val",
+     "name": "kindOf",
+     "spec": "val kindOf : t -> kind",
+     "doc": "`kindOf c` returns whether `c` is an `EvalCode` (`C_L`) or a `DiffCode` (`C_Omega`).\n\n",
+     "page": "sig/AG_CODE.md#val-kindof"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : t -> FiniteField.field",
+     "doc": "`field c` returns the underlying finite field `FiniteField.field` of `c`.\n\n",
+     "page": "sig/AG_CODE.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "funField",
+     "spec": "val funField : t -> FiniteField.elt AlgFunField.field",
+     "doc": "`funField c` returns the underlying global algebraic function field `F / F_q`.\n\n**Equivalents** Magma V2.30 `H166`, `FunctionField`.\n\n",
+     "page": "sig/AG_CODE.md#val-funfield"
+    },
+    {
+     "kind": "val",
+     "name": "places",
+     "spec": "val places : t -> FiniteField.elt Places.place vector",
+     "doc": "`places c` returns the ordered vector of distinct rational evaluation places `P_1, ..., P_n`.\n\n**Equivalents** Magma V2.30 `H166`, `Places`.\n\n",
+     "page": "sig/AG_CODE.md#val-places"
+    },
+    {
+     "kind": "val",
+     "name": "supportDivisor",
+     "spec": "val supportDivisor : t -> FiniteField.elt Divisor.divisor",
+     "doc": "`supportDivisor c` returns the support divisor `D = P_1 + ... + P_n`.\n\n",
+     "page": "sig/AG_CODE.md#val-supportdivisor"
+    },
+    {
+     "kind": "val",
+     "name": "divisor",
+     "spec": "val divisor : t -> FiniteField.elt Divisor.divisor",
+     "doc": "`divisor c` returns the defining divisor `G` of `c`.\n\n**Equivalents** Magma V2.30 `H166`, `Divisor`.\n\n",
+     "page": "sig/AG_CODE.md#val-divisor"
+    },
+    {
+     "kind": "val",
+     "name": "genus",
+     "spec": "val genus : t -> int",
+     "doc": "`genus c` returns the geometric genus `g` of the underlying function field.\n\n**Equivalents** Magma V2.30 `H166`, `Genus`.\n\n",
+     "page": "sig/AG_CODE.md#val-genus"
+    },
+    {
+     "kind": "val",
+     "name": "length",
+     "spec": "val length : t -> int",
+     "doc": "`length c` returns the block length `n` of `c`.\n\n**Equivalents** Magma V2.30 `H166`, `Length`.\n\n",
+     "page": "sig/AG_CODE.md#val-length"
+    },
+    {
+     "kind": "val",
+     "name": "dimension",
+     "spec": "val dimension : t -> int",
+     "doc": "`dimension c` returns the `F_q`\\-dimension `k` of `c`.\n\n**Equivalents** Magma V2.30 `H166`, `Dimension`.\n\n",
+     "page": "sig/AG_CODE.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "designedMinimumDistance",
+     "spec": "val designedMinimumDistance : t -> int",
+     "doc": "`designedMinimumDistance c` returns the Goppa designed minimum distance `d*` of `c`.\n\nReturns `0` when `dimension c = 0`, `max(1, n - deg(G))` for `EvalCode`,\nand `max(1, deg(G) - 2*g + 2)` for `DiffCode`.\n\n**Equivalents** Magma V2.30 `H166`, `DesignedMinimumDistance`.\n\n",
+     "page": "sig/AG_CODE.md#val-designedminimumdistance"
+    },
+    {
+     "kind": "val",
+     "name": "decodingRadius",
+     "spec": "val decodingRadius : t -> int",
+     "doc": "`decodingRadius c` returns the Skorobogatov-Vladut error-correction radius `max(0, floor((d* - 1 - g) / 2))`.\n\n",
+     "page": "sig/AG_CODE.md#val-decodingradius"
+    },
+    {
+     "kind": "val",
+     "name": "toLinCode",
+     "spec": "val toLinCode : t -> LinCode.t",
+     "doc": "`toLinCode c` returns the underlying canonical `LinCode.t` of `c`.\n\n",
+     "page": "sig/AG_CODE.md#val-tolincode"
+    },
+    {
+     "kind": "val",
+     "name": "generatorMatrix",
+     "spec": "val generatorMatrix : t -> FiniteField.elt MatCtx.mat",
+     "doc": "`generatorMatrix c` returns the canonical RREF generator matrix of `c`.\n\n**Equivalents** Magma V2.30 `H166`, `GeneratorMatrix`.\n\n",
+     "page": "sig/AG_CODE.md#val-generatormatrix"
+    },
+    {
+     "kind": "val",
+     "name": "parityCheckMatrix",
+     "spec": "val parityCheckMatrix : t -> FiniteField.elt MatCtx.mat",
+     "doc": "`parityCheckMatrix c` returns the canonical RREF parity-check matrix of `c`.\n\n**Equivalents** Magma V2.30 `H166`, `ParityCheckMatrix`.\n\n",
+     "page": "sig/AG_CODE.md#val-paritycheckmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "member",
+     "spec": "val member : t * codeword -> bool",
+     "doc": "`member (c, v)` tests whether row vector `v` is a codeword of `c`.\n\n**Equivalents** Magma V2.30 `H166`, `in`.\n\n",
+     "page": "sig/AG_CODE.md#val-member"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : t * codeword -> codeword",
+     "doc": "`encode (c, msg)` maps an information vector `msg` of length `dimension c` to a codeword of `c`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `Vector.length msg <> dimension c`.\n\n",
+     "page": "sig/AG_CODE.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "evalFunction",
+     "spec": "val evalFunction : t * FiniteField.elt AlgFunField.elt -> codeword",
+     "doc": "`evalFunction (c, f)` evaluates function `f` at `places c` to produce a length-`n` vector over `field c`.\n\n**Raises** `MathError.Error` with `DivByZero` if `f` has a pole at any place in `places c`.\n\n",
+     "page": "sig/AG_CODE.md#val-evalfunction"
+    },
+    {
+     "kind": "val",
+     "name": "residueDifferential",
+     "spec": "val residueDifferential : t * FiniteField.elt Divisor.differential -> codeword",
+     "doc": "`residueDifferential (c, w)` computes `(res_{P_1}(w), ..., res_{P_n}(w))` via `Divisor.residue`.\n\n",
+     "page": "sig/AG_CODE.md#val-residuedifferential"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : t * codeword -> codeword option",
+     "doc": "`decode (c, received)` decodes `received` via the Skorobogatov-Vladut algorithm up to `decodingRadius c` errors.\n\nAutomatically selects an auxiliary divisor `F` disjoint from `D` of degree\n`>= decodingRadius c + genus c`, solves for an error-locator function in\n`L(F)`, and recovers exact error values from parity-check syndromes.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `Vector.length received <> length c`.\n\n**Equivalents** Magma V2.30 `H166`, `GoppaDecode`, `Decode`.\n\n",
+     "page": "sig/AG_CODE.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeWithInfo",
+     "spec": "val decodeWithInfo : t * codeword -> decode_result option",
+     "doc": "`decodeWithInfo (c, received)` decodes `received` and returns codeword, error vector, positions, locator, and auxiliary divisor.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `Vector.length received <> length c`.\n\n**Equivalents** Magma V2.30 `H166`, `GoppaDecode`.\n\n",
+     "page": "sig/AG_CODE.md#val-decodewithinfo"
+    },
+    {
+     "kind": "val",
+     "name": "decodeWithDivisor",
+     "spec": "val decodeWithDivisor : t * FiniteField.elt Divisor.divisor * codeword -> decode_result option",
+     "doc": "`decodeWithDivisor (c, auxDiv, received)` runs Skorobogatov-Vladut decoding using explicit auxiliary divisor `auxDiv`.\n\nRequires `auxDiv` to be a divisor of `funField c` whose support is disjoint\nfrom `places c`.\n\n**Raises** `MathError.Error` with `DimensionMismatch`, `RingMismatch`, or `Domain` on invalid inputs.\n\n**Equivalents** Magma V2.30 `H166`, `GoppaDecode`.\n\n",
+     "page": "sig/AG_CODE.md#val-decodewithdivisor"
+    }
+   ]
+  },
+  "CODE_BUDGET": {
+   "doc": "Resource budgets for coding-theory algorithms paired with `MathBudget.t`.\n\nCaps enumerated codewords, Brouwer-Zimmermann minimum-weight search nodes,\nand iterative belief-propagation iterations to guarantee bounded memory\ninside a 16 MiB fixed-heap VM.\n\n**Equivalents** Magma V2.30 `H165`, `H167`, `H171`, `MaximumTime`, `MaxIter`.\n\n",
+   "page": "sig/CODE_BUDGET.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  math : MathBudget.t,\n  maxCodewords : int,\n  maxMinWeightNodes : int,\n  maxBpIters : int\n}",
+     "doc": "Explicit ceilings enforced across linear, ring, Z\\_4, additive, LDPC, and quantum code algorithms.\n\n",
+     "page": "sig/CODE_BUDGET.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : t",
+     "doc": "Default workstation budget balanced for interactive and library coding theory.\n\n",
+     "page": "sig/CODE_BUDGET.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "strict16MiB",
+     "spec": "val strict16MiB : t",
+     "doc": "Tight budget proven safe inside a 16 MiB fixed-heap VM (`math/@bomb-bound`).\n\n",
+     "page": "sig/CODE_BUDGET.md#val-strict16mib"
+    },
+    {
+     "kind": "val",
+     "name": "withMath",
+     "spec": "val withMath : t * MathBudget.t -> t",
+     "doc": "`withMath (b, m)` replaces the underlying `MathBudget.t` field of `b` with `m`.\n\n",
+     "page": "sig/CODE_BUDGET.md#val-withmath"
+    },
+    {
+     "kind": "val",
+     "name": "checkCodewords",
+     "spec": "val checkCodewords : t * string * int -> unit",
+     "doc": "`checkCodewords (b, oper, n)` checks `0 <= n <= #maxCodewords b`.\n\n**Raises** `MathError.Error` with `Budget` if `n < 0` or `n > #maxCodewords b`.\n\n",
+     "page": "sig/CODE_BUDGET.md#val-checkcodewords"
+    },
+    {
+     "kind": "val",
+     "name": "checkCodeSize",
+     "spec": "val checkCodeSize : t * string * IntInf.int -> unit",
+     "doc": "`checkCodeSize (b, oper, n)` checks `0 <= n <= IntInf.fromInt (#maxCodewords b)`.\n\n**Raises** `MathError.Error` with `Budget` if `n < 0` or `n > #maxCodewords b`.\n\n",
+     "page": "sig/CODE_BUDGET.md#val-checkcodesize"
+    },
+    {
+     "kind": "val",
+     "name": "checkMinWeightNodes",
+     "spec": "val checkMinWeightNodes : t * string * int -> unit",
+     "doc": "`checkMinWeightNodes (b, oper, n)` checks `0 <= n <= #maxMinWeightNodes b`.\n\n**Raises** `MathError.Error` with `Budget` if `n < 0` or `n > #maxMinWeightNodes b`.\n\n",
+     "page": "sig/CODE_BUDGET.md#val-checkminweightnodes"
+    },
+    {
+     "kind": "val",
+     "name": "checkBpIters",
+     "spec": "val checkBpIters : t * string * int -> unit",
+     "doc": "`checkBpIters (b, oper, n)` checks `1 <= n <= #maxBpIters b`.\n\n**Raises** `MathError.Error` with `Budget` if `n < 1` or `n > #maxBpIters b`.\n\n",
+     "page": "sig/CODE_BUDGET.md#val-checkbpiters"
+    }
+   ]
+  },
+  "LDPC_CODE": {
+   "doc": "Low-Density Parity-Check (LDPC) binary codes stored directly in\n`SparseExactCore.csr`, with Gallager, Margulis, and quasi-cyclic\nconstructions, Tanner graphs via `lib/graph`, exact girth and degree\ndistributions, and iterative LLR sum-product and normalized min-sum\nbelief-propagation decoding (Magma V2.30 Chapter `H167`).\n\n**Equivalents** Magma V2.30 `H167`, `LDPCCode`, `GallagerCode`, `MargulisCode`,\n`RegularLDPCEnsemble`, `LDPCGirth`, `LDPCDensity`, `TannerGraph`,\n`LDPCDecode`.\n\n",
+   "page": "sig/LDPC_CODE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable sparse binary LDPC code defined by an `m`\\-by-`n` parity-check matrix in `SparseExactCore.csr`.\n\n",
+     "page": "sig/LDPC_CODE.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "bp_result",
+     "spec": "type bp_result = {\n  codeword : bool vector,\n  converged : bool,\n  iterations : int,\n  syndromeWeight : int\n}",
+     "doc": "Outcome of iterative belief-propagation decoding on a Tanner graph.\n\n",
+     "page": "sig/LDPC_CODE.md#type-bp_result"
+    },
+    {
+     "kind": "type",
+     "name": "degree_dist",
+     "spec": "type degree_dist = {\n  varDegrees : (int * int) list,\n  checkDegrees : (int * int) list\n}",
+     "doc": "Variable-node and check-node degree histograms `(degree, count)` sorted ascending.\n\n",
+     "page": "sig/LDPC_CODE.md#type-degree_dist"
+    },
+    {
+     "kind": "val",
+     "name": "fromParityCheck",
+     "spec": "val fromParityCheck : bool SparseExactCore.csr -> t",
+     "doc": "`fromParityCheck h` wraps sparse binary CSR parity-check matrix `h` as an LDPC code.\n\n**Equivalents** Magma V2.30 `LDPCCode`.\n\n",
+     "page": "sig/LDPC_CODE.md#val-fromparitycheck"
+    },
+    {
+     "kind": "val",
+     "name": "fromTriplets",
+     "spec": "val fromTriplets : {rows : int, cols : int, ones : (int * int) list} -> t",
+     "doc": "`fromTriplets {rows, cols, ones}` builds a binary LDPC code from 0-based `(check, var)` nonzero positions.\n\nDuplicate `(i, j)` entries are summed modulo `2`.\n\n**Raises** `MathError.Error` with `Domain` if dimensions or indices are out of range.\n\n",
+     "page": "sig/LDPC_CODE.md#val-fromtriplets"
+    },
+    {
+     "kind": "val",
+     "name": "gallager",
+     "spec": "val gallager : CodeBudget.t -> {n : int, colWeight : int, rowWeight : int, seed : Word64.word} -> t",
+     "doc": "`gallager bdg spec` builds a deterministic regular `(colWeight, rowWeight)` Gallager LDPC code of length `n`.\n\nRequires `colWeight >= 2`, `rowWeight >= 2`, `rowWeight | n`, and `n > 0`.\n\n**Raises** `MathError.Error` with `Domain` on invalid parameters or `Budget` if oversized.\n\n**Equivalents** Magma V2.30 `GallagerCode`, `RegularLDPCEnsemble`.\n\n",
+     "page": "sig/LDPC_CODE.md#val-gallager"
+    },
+    {
+     "kind": "val",
+     "name": "margulis",
+     "spec": "val margulis : CodeBudget.t -> int -> t",
+     "doc": "`margulis bdg p` constructs the algebraic `(3, 6)`\\-regular Margulis LDPC code over `PSL_2(F_p)` for prime `p >= 5`.\n\nProduces length `n = p * (p^2 - 1)` and `m = p * (p^2 - 1) / 2` parity checks.\n\n**Raises** `MathError.Error` with `NotPrime`, `Domain` if `p < 5`, or `Budget` if `n` exceeds budget.\n\n**Equivalents** Magma V2.30 `MargulisCode`.\n\n",
+     "page": "sig/LDPC_CODE.md#val-margulis"
+    },
+    {
+     "kind": "val",
+     "name": "quasiCyclic",
+     "spec": "val quasiCyclic : CodeBudget.t -> {circulantSize : int, shifts : int option vector vector} -> t",
+     "doc": "`quasiCyclic bdg {circulantSize, shifts}` builds a quasi-cyclic LDPC code lifted by circulant size `z`.\n\nEach base entry is `NONE` (zero `z`\\-by-`z` block) or `SOME s` (circulant shift right by `s mod z`).\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `Budget` if invalid or oversized.\n\n",
+     "page": "sig/LDPC_CODE.md#val-quasicyclic"
+    },
+    {
+     "kind": "val",
+     "name": "parityCheckMatrix",
+     "spec": "val parityCheckMatrix : t -> bool SparseExactCore.csr",
+     "doc": "`parityCheckMatrix c` returns the underlying sparse CSR parity-check matrix `H`.\n\n",
+     "page": "sig/LDPC_CODE.md#val-paritycheckmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "length",
+     "spec": "val length : t -> int",
+     "doc": "`length c` returns the block length `n` (number of variable nodes).\n\n",
+     "page": "sig/LDPC_CODE.md#val-length"
+    },
+    {
+     "kind": "val",
+     "name": "numChecks",
+     "spec": "val numChecks : t -> int",
+     "doc": "`numChecks c` returns the number of parity checks `m` (rows of `H`).\n\n",
+     "page": "sig/LDPC_CODE.md#val-numchecks"
+    },
+    {
+     "kind": "val",
+     "name": "nnz",
+     "spec": "val nnz : t -> int",
+     "doc": "`nnz c` returns the number of 1-entries in `H`.\n\n",
+     "page": "sig/LDPC_CODE.md#val-nnz"
+    },
+    {
+     "kind": "val",
+     "name": "density",
+     "spec": "val density : t -> Rational.t",
+     "doc": "`density c` returns the exact rational matrix density `nnz / (m * n)` (`0` if `m * n = 0`).\n\n**Equivalents** Magma V2.30 `LDPCDensity`.\n\n",
+     "page": "sig/LDPC_CODE.md#val-density"
+    },
+    {
+     "kind": "val",
+     "name": "designRate",
+     "spec": "val designRate : t -> Rational.t",
+     "doc": "`designRate c` returns the exact design rate `max(0, n - m) / n` (`0` if `n = 0`).\n\n",
+     "page": "sig/LDPC_CODE.md#val-designrate"
+    },
+    {
+     "kind": "val",
+     "name": "exactRank",
+     "spec": "val exactRank : CodeBudget.t -> t -> int",
+     "doc": "`exactRank bdg c` computes the exact GF(2) rank of `H` via `SparseExactCore.rank`.\n\n",
+     "page": "sig/LDPC_CODE.md#val-exactrank"
+    },
+    {
+     "kind": "val",
+     "name": "tannerGraph",
+     "spec": "val tannerGraph : t -> GraphCsr.t",
+     "doc": "`tannerGraph c` builds the undirected bipartite Tanner graph on `n + m` vertices (`0..n-1` variables, `n..n+m-1` checks).\n\n**Equivalents** Magma V2.30 `TannerGraph`.\n\n",
+     "page": "sig/LDPC_CODE.md#val-tannergraph"
+    },
+    {
+     "kind": "val",
+     "name": "girth",
+     "spec": "val girth : t -> int option",
+     "doc": "`girth c` computes the exact length of a shortest cycle in the Tanner graph of `c`, or `NONE` if acyclic.\n\n**Equivalents** Magma V2.30 `LDPCGirth`.\n\n",
+     "page": "sig/LDPC_CODE.md#val-girth"
+    },
+    {
+     "kind": "val",
+     "name": "degreeDistribution",
+     "spec": "val degreeDistribution : t -> degree_dist",
+     "doc": "`degreeDistribution c` computes the variable-node and check-node degree histograms of `c`.\n\n",
+     "page": "sig/LDPC_CODE.md#val-degreedistribution"
+    },
+    {
+     "kind": "val",
+     "name": "syndrome",
+     "spec": "val syndrome : t * bool vector -> bool vector",
+     "doc": "`syndrome (c, v)` computes the binary syndrome `H * v^T` over `F_2`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `Vector.length v <> length c`.\n\n",
+     "page": "sig/LDPC_CODE.md#val-syndrome"
+    },
+    {
+     "kind": "val",
+     "name": "isCodeword",
+     "spec": "val isCodeword : t * bool vector -> bool",
+     "doc": "`isCodeword (c, v)` returns `true` iff `H * v^T = 0` over `F_2`.\n\n",
+     "page": "sig/LDPC_CODE.md#val-iscodeword"
+    },
+    {
+     "kind": "val",
+     "name": "toLinCode",
+     "spec": "val toLinCode : CodeBudget.t -> t -> LinCode.t",
+     "doc": "`toLinCode bdg c` converts a small LDPC code into a dense `LinCode.t` over `F_2`.\n\n**Raises** `MathError.Error` with `Budget` if dimensions exceed `#math bdg`.\n\n",
+     "page": "sig/LDPC_CODE.md#val-tolincode"
+    },
+    {
+     "kind": "val",
+     "name": "bscLlrs",
+     "spec": "val bscLlrs : {crossover : real, received : bool vector} -> real vector",
+     "doc": "`bscLlrs {crossover, received}` maps BSC received bits and crossover probability `p in (0, 0.5)` to channel LLRs.\n\nPositive LLR favors bit `0` (`false`); negative LLR favors bit `1` (`true`).\n\n**Raises** `MathError.Error` with `Domain` if `crossover <= 0.0` or `crossover >= 0.5`.\n\n",
+     "page": "sig/LDPC_CODE.md#val-bscllrs"
+    },
+    {
+     "kind": "val",
+     "name": "decodeBP",
+     "spec": "val decodeBP : CodeBudget.t -> t * real vector -> bp_result",
+     "doc": "`decodeBP bdg (c, channelLlrs)` runs iterative LLR sum-product belief propagation bounded by `#maxBpIters bdg`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `Vector.length channelLlrs <> length c` or `Budget` if `#maxBpIters bdg < 1`.\n\n**Equivalents** Magma V2.30 `LDPCDecode`.\n\n",
+     "page": "sig/LDPC_CODE.md#val-decodebp"
+    },
+    {
+     "kind": "val",
+     "name": "decodeMinSum",
+     "spec": "val decodeMinSum : CodeBudget.t -> {scale : real} -> t * real vector -> bp_result",
+     "doc": "`decodeMinSum bdg {scale} (c, channelLlrs)` runs normalized min-sum belief propagation bounded by `#maxBpIters bdg`.\n\n**Raises** `MathError.Error` with `Domain` if `scale <= 0.0`, `DimensionMismatch` on wrong length, or `Budget` if `#maxBpIters bdg < 1`.\n\n**Equivalents** Magma V2.30 `LDPCDecode` (min-sum).\n\n",
+     "page": "sig/LDPC_CODE.md#val-decodeminsum"
+    }
+   ]
+  },
+  "LFSR": {
+   "doc": "Linear feedback shift registers (LFSRs), exact algebraic periods,\nBerlekamp-Massey linear complexity, shrinking and alternating-step\nstream generators, decimation, periodic correlations, and SHA-1 digests\nbridging directly to `Sha1` in `lib/digest` (Magma V2.30 Chapter `H172`).\n\n**Equivalents** Magma V2.30 `H172`, `LFSRStep`, `LFSRSequence`,\n`BerlekampMassey`, `ShrinkingGenerator`, `AlternatingStepGenerator`,\n`Decimation`, `AutoCorrelation`, `CrossCorrelation`, `SHA1`.\n\n",
+   "page": "sig/LFSR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable LFSR state over a `FiniteField.field` with connection polynomial `C(x) = 1 + c_1 x + ... + c_L x^L`.\n\n",
+     "page": "sig/LFSR.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "bm_result",
+     "spec": "type bm_result = {\n  linearComplexity : int,\n  connectionPoly : FiniteField.elt PolyCtx.poly\n}",
+     "doc": "Minimal linear-recurrence synthesis returned by `berlekampMassey`.\n\n",
+     "page": "sig/LFSR.md#type-bm_result"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : FiniteField.field * FiniteField.elt PolyCtx.poly * FiniteField.elt vector -> t",
+     "doc": "`init (f, connPoly, initState)` creates an LFSR over `f` with connection polynomial `connPoly` (`c_0 <> 0`) and initial state `initState`.\n\nNormalizes `connPoly` so `c_0 = 1`; requires `Vector.length initState = degree connPoly >= 1`.\n\n**Raises** `MathError.Error` with `Domain` if `connPoly` has zero constant term or degree `< 1`, or `DimensionMismatch` on state length.\n\n**Equivalents** Magma V2.30 `LFSRSequence`, `LFSRStep`.\n\n",
+     "page": "sig/LFSR.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "initBits",
+     "spec": "val initBits : bool vector * bool vector -> t",
+     "doc": "`initBits (connCoeffs, initState)` creates a binary `F_2` LFSR from ascending Boolean connection coefficients (`c_0 = true`) and state.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if invalid.\n\n",
+     "page": "sig/LFSR.md#val-initbits"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : t -> FiniteField.field",
+     "doc": "`field r` returns the underlying `FiniteField.field` of `r`.\n\n",
+     "page": "sig/LFSR.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "connectionPoly",
+     "spec": "val connectionPoly : t -> FiniteField.elt PolyCtx.poly",
+     "doc": "`connectionPoly r` returns the normalized connection polynomial `C(x)` (`c_0 = 1`).\n\n",
+     "page": "sig/LFSR.md#val-connectionpoly"
+    },
+    {
+     "kind": "val",
+     "name": "state",
+     "spec": "val state : t -> FiniteField.elt vector",
+     "doc": "`state r` returns the current shift-register state vector `[s_0, ..., s_{L-1}]`.\n\n",
+     "page": "sig/LFSR.md#val-state"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : t -> int",
+     "doc": "`degree r` returns the register length `L`.\n\n",
+     "page": "sig/LFSR.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "step",
+     "spec": "val step : t -> FiniteField.elt * t",
+     "doc": "`step r` advances `r` by one clock cycle, returning `(outputElem, nextLfsr)`.\n\n**Equivalents** Magma V2.30 `LFSRStep`.\n\n",
+     "page": "sig/LFSR.md#val-step"
+    },
+    {
+     "kind": "val",
+     "name": "stepN",
+     "spec": "val stepN : t * int -> FiniteField.elt vector * t",
+     "doc": "`stepN (r, k)` advances `r` by `k >= 0` cycles, returning `(outputs, nextLfsr)`.\n\n**Raises** `MathError.Error` with `Domain` if `k < 0` or `Budget` if `k` exceeds `MathBudget.default`.\n\n",
+     "page": "sig/LFSR.md#val-stepn"
+    },
+    {
+     "kind": "val",
+     "name": "sequence",
+     "spec": "val sequence : t * int -> FiniteField.elt vector",
+     "doc": "`sequence (r, k)` generates the first `k >= 0` sequence elements `[s_0, ..., s_{k-1}]` from `r`.\n\n**Raises** `MathError.Error` with `Domain` if `k < 0` or `Budget` if `k` exceeds `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `LFSRSequence`.\n\n",
+     "page": "sig/LFSR.md#val-sequence"
+    },
+    {
+     "kind": "val",
+     "name": "sequenceBits",
+     "spec": "val sequenceBits : t * int -> bool vector",
+     "doc": "`sequenceBits (r, k)` generates `k >= 0` Boolean output bits from a binary `F_2` LFSR.\n\n**Raises** `MathError.Error` with `Domain` if `r` is not over `F_2` or `k < 0`, or `Budget` if oversized.\n\n",
+     "page": "sig/LFSR.md#val-sequencebits"
+    },
+    {
+     "kind": "val",
+     "name": "period",
+     "spec": "val period : t -> IntInf.int",
+     "doc": "`period r` computes the exact eventual period of the infinite sequence generated by `r` via connection-polynomial factorization and order.\n\nReturns `1` for zero or eventually zero sequences.\n\n",
+     "page": "sig/LFSR.md#val-period"
+    },
+    {
+     "kind": "val",
+     "name": "berlekampMassey",
+     "spec": "val berlekampMassey : FiniteField.field * FiniteField.elt vector -> bm_result",
+     "doc": "`berlekampMassey (f, seq)` computes the exact linear complexity and minimal connection polynomial of `seq` over `f`.\n\n**Equivalents** Magma V2.30 `BerlekampMassey`.\n\n",
+     "page": "sig/LFSR.md#val-berlekampmassey"
+    },
+    {
+     "kind": "val",
+     "name": "berlekampMasseyBits",
+     "spec": "val berlekampMasseyBits : bool vector -> {linearComplexity : int, connectionCoeffs : bool vector}",
+     "doc": "`berlekampMasseyBits seq` runs Berlekamp-Massey over `F_2` on a Boolean bit sequence.\n\n**Equivalents** Magma V2.30 `BerlekampMassey`.\n\n",
+     "page": "sig/LFSR.md#val-berlekampmasseybits"
+    },
+    {
+     "kind": "val",
+     "name": "shrinkingGenerator",
+     "spec": "val shrinkingGenerator : {control : t, data : t, length : int, maxSteps : int} -> bool vector",
+     "doc": "`shrinkingGenerator spec` generates `length` bits from binary `control` and `data` LFSRs, emitting `data` when `control` outputs `1`.\n\n**Raises** `MathError.Error` with `Domain` if either LFSR is not binary or counts are invalid, or `Budget` if `maxSteps` is exhausted.\n\n**Equivalents** Magma V2.30 `ShrinkingGenerator`.\n\n",
+     "page": "sig/LFSR.md#val-shrinkinggenerator"
+    },
+    {
+     "kind": "val",
+     "name": "alternatingStepGenerator",
+     "spec": "val alternatingStepGenerator : {control : t, lfsr1 : t, lfsr2 : t, length : int} -> bool vector",
+     "doc": "`alternatingStepGenerator spec` generates `length` bits by stepping `lfsr1` when `control = 1` and `lfsr2` when `control = 0`, emitting their XOR.\n\n**Raises** `MathError.Error` with `Domain` if any LFSR is not binary or `length < 0`, or `Budget` if oversized.\n\n**Equivalents** Magma V2.30 `AlternatingStepGenerator`.\n\n",
+     "page": "sig/LFSR.md#val-alternatingstepgenerator"
+    },
+    {
+     "kind": "val",
+     "name": "decimation",
+     "spec": "val decimation : 'a vector * int * int -> 'a vector",
+     "doc": "`decimation (seq, start, step)` extracts elements `seq[start + i * step]` within bounds (`start >= 0`, `step >= 1`).\n\n**Raises** `MathError.Error` with `Domain` if `start < 0` or `step < 1`.\n\n**Equivalents** Magma V2.30 `Decimation`.\n\n",
+     "page": "sig/LFSR.md#val-decimation"
+    },
+    {
+     "kind": "val",
+     "name": "periodicDecimation",
+     "spec": "val periodicDecimation : 'a vector * int * int * int -> 'a vector",
+     "doc": "`periodicDecimation (seq, start, step, count)` extracts `count` elements cycling modulo `Vector.length seq`.\n\n**Raises** `MathError.Error` with `Domain` if `seq` is empty (with `count > 0`), `step < 1`, or `count < 0`.\n\n",
+     "page": "sig/LFSR.md#val-periodicdecimation"
+    },
+    {
+     "kind": "val",
+     "name": "autoCorrelation",
+     "spec": "val autoCorrelation : bool vector * int -> int",
+     "doc": "`autoCorrelation (seq, shift)` computes the exact periodic binary autocorrelation `sum_i (-1)^(s_i xor s_{(i+shift) mod n})`.\n\n**Raises** `MathError.Error` with `Domain` if `seq` is empty.\n\n**Equivalents** Magma V2.30 `AutoCorrelation`.\n\n",
+     "page": "sig/LFSR.md#val-autocorrelation"
+    },
+    {
+     "kind": "val",
+     "name": "crossCorrelation",
+     "spec": "val crossCorrelation : bool vector * bool vector * int -> int",
+     "doc": "`crossCorrelation (a, b, shift)` computes the exact periodic binary cross-correlation of same-length sequences `a` and `b`.\n\n**Raises** `MathError.Error` with `Domain` if empty or `DimensionMismatch` if lengths differ.\n\n**Equivalents** Magma V2.30 `CrossCorrelation`.\n\n",
+     "page": "sig/LFSR.md#val-crosscorrelation"
+    },
+    {
+     "kind": "val",
+     "name": "sha1Digest",
+     "spec": "val sha1Digest : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`sha1Digest bytes` computes the 20-byte FIPS 180-4 SHA-1 digest via `Sha1.digest`.\n\n**Equivalents** Magma V2.30 `SHA1`.\n\n",
+     "page": "sig/LFSR.md#val-sha1digest"
+    },
+    {
+     "kind": "val",
+     "name": "sha1Hex",
+     "spec": "val sha1Hex : string -> string",
+     "doc": "`sha1Hex text` computes the 40-character lowercase hexadecimal SHA-1 digest of ASCII/raw string `text` via `Sha1`.\n\n**Equivalents** Magma V2.30 `SHA1`.\n\n",
+     "page": "sig/LFSR.md#val-sha1hex"
+    }
+   ]
+  },
+  "LIN_CODE": {
+   "doc": "Linear `[n, k]` error-correcting codes over arbitrary finite fields\n`FiniteField.field` following Magma V2.30 Chapter `H165` row-vector\nconventions (`G * H^T = 0`).\n\nProvides canonical standard forms, duals, puncture/shorten/extend/Plotkin\nconstructions, classical algebraic families (Hamming, Simplex, Golay,\ncyclic, constacyclic, BCH, Reed-Solomon, GRS, Reed-Muller, Quadratic\nResidue, classical Goppa), Brouwer-Zimmermann minimum weight, exact weight\nenumerators with MacWilliams transform, coset leaders and covering radius,\nsyndrome and Berlekamp-Massey/Forney decoding, nauty automorphism groups\nand monomial equivalence, classical bounds, and pure BKLC table lookup.\n\n**Equivalents** Magma V2.30 `H165`, `LinearCode`, `StandardForm`, `Dual`,\n`PunctureCode`, `ShortenCode`, `ExtendCode`, `PlotkinSum`, `DirectSum`,\n`Hull`, `HammingCode`, `SimplexCode`, `GolayCode`, `CyclicCode`,\n`ConstaCyclicCode`, `BCHCode`, `ReedSolomonCode`, `ReedMullerCode`,\n`QRCode`, `GoppaCode`, `MinimumWeight`, `WeightDistribution`,\n`WeightEnumerator`, `MacWilliamsTransform`, `CosetLeaders`,\n`CoveringRadius`, `Decode`, `AutomorphismGroup`, `PermutationGroup`,\n`IsEquivalent`, `BKLC`.\n\n",
+   "page": "sig/LIN_CODE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable linear `[n, k]` code over a `FiniteField.field`, stored in canonical RREF.\n\n",
+     "page": "sig/LIN_CODE.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "codeword",
+     "spec": "type codeword = FiniteField.elt vector",
+     "doc": "Row-vector codeword of length `n` over `FiniteField.elt`.\n\n",
+     "page": "sig/LIN_CODE.md#type-codeword"
+    },
+    {
+     "kind": "type",
+     "name": "poly",
+     "spec": "type poly = FiniteField.elt PolyCtx.poly",
+     "doc": "Univariate polynomial over `FiniteField.elt` (ascending coefficients).\n\n",
+     "page": "sig/LIN_CODE.md#type-poly"
+    },
+    {
+     "kind": "type",
+     "name": "weight_dist",
+     "spec": "type weight_dist = (int * IntInf.int) list",
+     "doc": "Sorted ascending list of `(weight, count)` pairs with `count > 0`.\n\n",
+     "page": "sig/LIN_CODE.md#type-weight_dist"
+    },
+    {
+     "kind": "type",
+     "name": "min_weight_result",
+     "spec": "type min_weight_result = {\n  distance : int,\n  witness : codeword option\n}",
+     "doc": "Exact minimum Hamming distance and a witnessing nonzero codeword (`NONE` for zero code).\n\n",
+     "page": "sig/LIN_CODE.md#type-min_weight_result"
+    },
+    {
+     "kind": "type",
+     "name": "min_weight_partial",
+     "spec": "type min_weight_partial = {\n  lowerBound : int,\n  upperBound : int,\n  bestWitness : codeword option,\n  nodesVisited : int\n}",
+     "doc": "Partial Brouwer-Zimmermann bounds returned when node budget is exhausted.\n\n",
+     "page": "sig/LIN_CODE.md#type-min_weight_partial"
+    },
+    {
+     "kind": "type",
+     "name": "aut_group",
+     "spec": "type aut_group = {\n  generators : Perm.t list,\n  order : IntInf.int,\n  orbits : int list list\n}",
+     "doc": "Automorphism group summary via `GraphIso.canonicalNauty` using right-action `Perm.t` generators.\n\n",
+     "page": "sig/LIN_CODE.md#type-aut_group"
+    },
+    {
+     "kind": "type",
+     "name": "standard_form",
+     "spec": "type standard_form = {\n  code : t,\n  perm : Perm.t,\n  generator : FiniteField.elt MatCtx.mat,\n  parityCheck : FiniteField.elt MatCtx.mat\n}",
+     "doc": "Systematic standard-form presentation `[I_k | A]` under column permutation `perm`.\n\n",
+     "page": "sig/LIN_CODE.md#type-standard_form"
+    },
+    {
+     "kind": "type",
+     "name": "bklc_entry",
+     "spec": "type bklc_entry = {\n  q : IntInf.int,\n  n : int,\n  k : int,\n  dMin : int,\n  dMax : int\n}",
+     "doc": "Best-known linear code (BKLC) minimum-distance interval `[dMin, dMax]` for `[n, k]_q`.\n\n",
+     "page": "sig/LIN_CODE.md#type-bklc_entry"
+    },
+    {
+     "kind": "type",
+     "name": "bklc_hook",
+     "spec": "type bklc_hook = IntInf.int * int * int -> bklc_entry option",
+     "doc": "Pure lookup hook supplying external BKLC entries for `(q, n, k)` without I/O.\n\n",
+     "page": "sig/LIN_CODE.md#type-bklc_hook"
+    },
+    {
+     "kind": "val",
+     "name": "fromGeneratorMatrix",
+     "spec": "val fromGeneratorMatrix : FiniteField.field * FiniteField.elt MatCtx.mat -> t",
+     "doc": "`fromGeneratorMatrix (f, g)` builds the linear code over `f` spanned by rows of `g`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` on ragged rows or `Budget` if oversized.\n\n**Equivalents** Magma V2.30 `LinearCode`.\n\n",
+     "page": "sig/LIN_CODE.md#val-fromgeneratormatrix"
+    },
+    {
+     "kind": "val",
+     "name": "fromParityCheckMatrix",
+     "spec": "val fromParityCheckMatrix : FiniteField.field * FiniteField.elt MatCtx.mat -> t",
+     "doc": "`fromParityCheckMatrix (f, h)` builds `{c : c * h^T = 0}` over finite field `f`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` on ragged rows or `Budget` if oversized.\n\n**Equivalents** Magma V2.30 `LinearCode` (from parity check).\n\n",
+     "page": "sig/LIN_CODE.md#val-fromparitycheckmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "zeroCode",
+     "spec": "val zeroCode : FiniteField.field * int -> t",
+     "doc": "`zeroCode (f, n)` constructs the `[n, 0]` zero code over `f`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n",
+     "page": "sig/LIN_CODE.md#val-zerocode"
+    },
+    {
+     "kind": "val",
+     "name": "universeCode",
+     "spec": "val universeCode : FiniteField.field * int -> t",
+     "doc": "`universeCode (f, n)` constructs the `[n, n, 1]` ambient code `F_q^n`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n",
+     "page": "sig/LIN_CODE.md#val-universecode"
+    },
+    {
+     "kind": "val",
+     "name": "repetitionCode",
+     "spec": "val repetitionCode : FiniteField.field * int -> t",
+     "doc": "`repetitionCode (f, n)` constructs the `[n, 1, n]` repetition code over `f` (`n >= 1`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 1`.\n\n**Equivalents** Magma V2.30 `RepetitionCode`.\n\n",
+     "page": "sig/LIN_CODE.md#val-repetitioncode"
+    },
+    {
+     "kind": "val",
+     "name": "evenWeightCode",
+     "spec": "val evenWeightCode : FiniteField.field * int -> t",
+     "doc": "`evenWeightCode (f, n)` constructs the `[n, n - 1, 2]` zero-sum code over `f` (`n >= 1`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 1`.\n\n**Equivalents** Magma V2.30 `ZeroSumCode`.\n\n",
+     "page": "sig/LIN_CODE.md#val-evenweightcode"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : t -> FiniteField.field",
+     "doc": "`field c` returns the underlying `FiniteField.field` of `c`.\n\n",
+     "page": "sig/LIN_CODE.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "length",
+     "spec": "val length : t -> int",
+     "doc": "`length c` returns the block length `n` of `c`.\n\n**Equivalents** Magma V2.30 `Length`.\n\n",
+     "page": "sig/LIN_CODE.md#val-length"
+    },
+    {
+     "kind": "val",
+     "name": "dimension",
+     "spec": "val dimension : t -> int",
+     "doc": "`dimension c` returns the `F_q`\\-dimension `k` of `c`.\n\n**Equivalents** Magma V2.30 `Dimension`.\n\n",
+     "page": "sig/LIN_CODE.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "redundancy",
+     "spec": "val redundancy : t -> int",
+     "doc": "`redundancy c` returns `n - k`.\n\n",
+     "page": "sig/LIN_CODE.md#val-redundancy"
+    },
+    {
+     "kind": "val",
+     "name": "cardinality",
+     "spec": "val cardinality : t -> IntInf.int",
+     "doc": "`cardinality c` returns the exact codeword count `q^k`.\n\n**Equivalents** Magma V2.30 `#`.\n\n",
+     "page": "sig/LIN_CODE.md#val-cardinality"
+    },
+    {
+     "kind": "val",
+     "name": "rate",
+     "spec": "val rate : t -> Rational.t",
+     "doc": "`rate c` returns the exact information rate `k / n` (`0` if `n = 0`).\n\n**Equivalents** Magma V2.30 `InformationRate`.\n\n",
+     "page": "sig/LIN_CODE.md#val-rate"
+    },
+    {
+     "kind": "val",
+     "name": "generatorMatrix",
+     "spec": "val generatorMatrix : t -> FiniteField.elt MatCtx.mat",
+     "doc": "`generatorMatrix c` returns the canonical RREF `k`\\-by-`n` generator matrix `G`.\n\n**Equivalents** Magma V2.30 `GeneratorMatrix`.\n\n",
+     "page": "sig/LIN_CODE.md#val-generatormatrix"
+    },
+    {
+     "kind": "val",
+     "name": "parityCheckMatrix",
+     "spec": "val parityCheckMatrix : t -> FiniteField.elt MatCtx.mat",
+     "doc": "`parityCheckMatrix c` returns the canonical RREF `(n-k)`\\-by-`n` parity-check matrix `H` with `G * H^T = 0`.\n\n**Equivalents** Magma V2.30 `ParityCheckMatrix`.\n\n",
+     "page": "sig/LIN_CODE.md#val-paritycheckmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "pivots",
+     "spec": "val pivots : t -> int vector",
+     "doc": "`pivots c` returns the strictly increasing pivot column indices of `generatorMatrix c`.\n\n",
+     "page": "sig/LIN_CODE.md#val-pivots"
+    },
+    {
+     "kind": "val",
+     "name": "standardForm",
+     "spec": "val standardForm : t -> standard_form",
+     "doc": "`standardForm c` permutes columns of `c` into systematic `[I_k | A]` form.\n\n**Equivalents** Magma V2.30 `StandardForm`.\n\n",
+     "page": "sig/LIN_CODE.md#val-standardform"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : t * t -> bool",
+     "doc": "`equal (c1, c2)` tests whether `c1` and `c2` are identical codes over the same field.\n\n",
+     "page": "sig/LIN_CODE.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "isSubcode",
+     "spec": "val isSubcode : t * t -> bool",
+     "doc": "`isSubcode (sub, sup)` returns `true` iff every codeword of `sub` belongs to `sup`.\n\n**Equivalents** Magma V2.30 `subset`.\n\n",
+     "page": "sig/LIN_CODE.md#val-issubcode"
+    },
+    {
+     "kind": "val",
+     "name": "member",
+     "spec": "val member : t * codeword -> bool",
+     "doc": "`member (c, v)` tests whether row vector `v` is a codeword of `c` (`v * H^T = 0`).\n\n**Equivalents** Magma V2.30 `in`.\n\n",
+     "page": "sig/LIN_CODE.md#val-member"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : t * codeword -> codeword",
+     "doc": "`encode (c, msg)` maps an information vector `msg` of length `k` to `msg * G`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `Vector.length msg <> dimension c`.\n\n",
+     "page": "sig/LIN_CODE.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "syndrome",
+     "spec": "val syndrome : t * codeword -> codeword",
+     "doc": "`syndrome (c, v)` computes the syndrome vector `v * H^T` of length `n - k`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `Vector.length v <> length c`.\n\n**Equivalents** Magma V2.30 `Syndrome`.\n\n",
+     "page": "sig/LIN_CODE.md#val-syndrome"
+    },
+    {
+     "kind": "val",
+     "name": "hammingWeight",
+     "spec": "val hammingWeight : codeword -> int",
+     "doc": "`hammingWeight v` returns the number of nonzero coordinates of `v`.\n\n**Equivalents** Magma V2.30 `Weight`.\n\n",
+     "page": "sig/LIN_CODE.md#val-hammingweight"
+    },
+    {
+     "kind": "val",
+     "name": "hammingDistance",
+     "spec": "val hammingDistance : codeword * codeword -> int",
+     "doc": "`hammingDistance (u, v)` returns the Hamming distance between `u` and `v`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if lengths differ.\n\n**Equivalents** Magma V2.30 `Distance`.\n\n",
+     "page": "sig/LIN_CODE.md#val-hammingdistance"
+    },
+    {
+     "kind": "val",
+     "name": "applyPerm",
+     "spec": "val applyPerm : Perm.t * codeword -> codeword",
+     "doc": "`applyPerm (p, v)` applies 1-based right-action permutation `p` to coordinates of `v`.\n\nSatisfies `(applyPerm (p, v))[i^p - 1] = v[i - 1]` so `applyPerm (q, applyPerm (p, v)) = applyPerm (Perm.compose (p, q), v)`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `Perm.degree p <> Vector.length v`.\n\n",
+     "page": "sig/LIN_CODE.md#val-applyperm"
+    },
+    {
+     "kind": "val",
+     "name": "permuteCode",
+     "spec": "val permuteCode : Perm.t * t -> t",
+     "doc": "`permuteCode (p, c)` returns the coordinate-permuted code `{applyPerm (p, v) : v in c}`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `Perm.degree p <> length c`.\n\n",
+     "page": "sig/LIN_CODE.md#val-permutecode"
+    },
+    {
+     "kind": "val",
+     "name": "dual",
+     "spec": "val dual : t -> t",
+     "doc": "`dual c` returns the orthogonal dual code `C^perp = {v : v * G^T = 0}`.\n\n**Equivalents** Magma V2.30 `Dual`.\n\n",
+     "page": "sig/LIN_CODE.md#val-dual"
+    },
+    {
+     "kind": "val",
+     "name": "isSelfOrthogonal",
+     "spec": "val isSelfOrthogonal : t -> bool",
+     "doc": "`isSelfOrthogonal c` returns `true` iff `C <= C^perp` (`G * G^T = 0`).\n\n**Equivalents** Magma V2.30 `IsSelfOrthogonal`.\n\n",
+     "page": "sig/LIN_CODE.md#val-isselforthogonal"
+    },
+    {
+     "kind": "val",
+     "name": "isSelfDual",
+     "spec": "val isSelfDual : t -> bool",
+     "doc": "`isSelfDual c` returns `true` iff `C = C^perp`.\n\n**Equivalents** Magma V2.30 `IsSelfDual`.\n\n",
+     "page": "sig/LIN_CODE.md#val-isselfdual"
+    },
+    {
+     "kind": "val",
+     "name": "puncture",
+     "spec": "val puncture : t * int list -> t",
+     "doc": "`puncture (c, coords)` deletes 0-based coordinate positions `coords` from every codeword of `c`.\n\n**Raises** `MathError.Error` with `Domain` if any coordinate index is out of `0 .. n - 1`.\n\n**Equivalents** Magma V2.30 `PunctureCode`.\n\n",
+     "page": "sig/LIN_CODE.md#val-puncture"
+    },
+    {
+     "kind": "val",
+     "name": "shorten",
+     "spec": "val shorten : t * int list -> t",
+     "doc": "`shorten (c, coords)` restricts `c` to codewords zero on 0-based `coords` and deletes those positions.\n\n**Raises** `MathError.Error` with `Domain` if any coordinate index is out of `0 .. n - 1`.\n\n**Equivalents** Magma V2.30 `ShortenCode`.\n\n",
+     "page": "sig/LIN_CODE.md#val-shorten"
+    },
+    {
+     "kind": "val",
+     "name": "extend",
+     "spec": "val extend : t -> t",
+     "doc": "`extend c` appends an overall parity-check coordinate `-sum c_i` to every codeword of `c`.\n\n**Equivalents** Magma V2.30 `ExtendCode`.\n\n",
+     "page": "sig/LIN_CODE.md#val-extend"
+    },
+    {
+     "kind": "val",
+     "name": "plotkin",
+     "spec": "val plotkin : t * t -> t",
+     "doc": "`plotkin (c1, c2)` forms the Plotkin `(u | u + v)` construction of length `2n` from same-length codes over the same field.\n\n**Raises** `MathError.Error` with `RingMismatch` or `DimensionMismatch` if fields or lengths differ.\n\n**Equivalents** Magma V2.30 `PlotkinSum`.\n\n",
+     "page": "sig/LIN_CODE.md#val-plotkin"
+    },
+    {
+     "kind": "val",
+     "name": "directSum",
+     "spec": "val directSum : t * t -> t",
+     "doc": "`directSum (c1, c2)` forms the direct sum `[n1 + n2, k1 + k2]` over a common field.\n\n**Raises** `MathError.Error` with `RingMismatch` if fields differ.\n\n**Equivalents** Magma V2.30 `DirectSum`.\n\n",
+     "page": "sig/LIN_CODE.md#val-directsum"
+    },
+    {
+     "kind": "val",
+     "name": "sum",
+     "spec": "val sum : t * t -> t",
+     "doc": "`sum (c1, c2)` computes the linear sum `c1 + c2` of two same-length codes over a common field.\n\n**Raises** `MathError.Error` with `RingMismatch` or `DimensionMismatch` if incompatible.\n\n",
+     "page": "sig/LIN_CODE.md#val-sum"
+    },
+    {
+     "kind": "val",
+     "name": "intersect",
+     "spec": "val intersect : t * t -> t",
+     "doc": "`intersect (c1, c2)` computes the intersection `c1 cap c2` of two same-length codes over a common field.\n\n**Raises** `MathError.Error` with `RingMismatch` or `DimensionMismatch` if incompatible.\n\n**Equivalents** Magma V2.30 `meet`.\n\n",
+     "page": "sig/LIN_CODE.md#val-intersect"
+    },
+    {
+     "kind": "val",
+     "name": "hull",
+     "spec": "val hull : t -> t",
+     "doc": "`hull c` returns the hull `C cap C^perp` of `c`.\n\n**Equivalents** Magma V2.30 `Hull`.\n\n",
+     "page": "sig/LIN_CODE.md#val-hull"
+    },
+    {
+     "kind": "val",
+     "name": "subcode",
+     "spec": "val subcode : t * codeword list -> t",
+     "doc": "`subcode (c, gens)` builds the subcode of `c` spanned by codewords `gens`.\n\n**Raises** `MathError.Error` with `Domain` if any vector in `gens` does not belong to `c`.\n\n**Equivalents** Magma V2.30 `sub`.\n\n",
+     "page": "sig/LIN_CODE.md#val-subcode"
+    },
+    {
+     "kind": "val",
+     "name": "hammingCode",
+     "spec": "val hammingCode : FiniteField.field * int -> t",
+     "doc": "`hammingCode (f, r)` constructs the `[(q^r - 1)/(q - 1), n - r, 3]` Hamming code over `f` (`r >= 2`).\n\n**Raises** `MathError.Error` with `Domain` if `r < 2` or `Budget` if length exceeds budget.\n\n**Equivalents** Magma V2.30 `HammingCode`.\n\n",
+     "page": "sig/LIN_CODE.md#val-hammingcode"
+    },
+    {
+     "kind": "val",
+     "name": "simplexCode",
+     "spec": "val simplexCode : FiniteField.field * int -> t",
+     "doc": "`simplexCode (f, r)` constructs the `[(q^r - 1)/(q - 1), r, q^(r-1)]` simplex code (dual of Hamming).\n\n**Raises** `MathError.Error` with `Domain` if `r < 2` or `Budget` if length exceeds budget.\n\n**Equivalents** Magma V2.30 `SimplexCode`.\n\n",
+     "page": "sig/LIN_CODE.md#val-simplexcode"
+    },
+    {
+     "kind": "val",
+     "name": "binaryGolay23",
+     "spec": "val binaryGolay23 : unit -> t",
+     "doc": "`binaryGolay23 ()` constructs the perfect `[23, 12, 7]` binary cyclic Golay code `G_23`.\n\n**Equivalents** Magma V2.30 `GolayCode(GF(2), false)`.\n\n",
+     "page": "sig/LIN_CODE.md#val-binarygolay23"
+    },
+    {
+     "kind": "val",
+     "name": "binaryGolay24",
+     "spec": "val binaryGolay24 : unit -> t",
+     "doc": "`binaryGolay24 ()` constructs the self-dual doubly-even `[24, 12, 8]` extended binary Golay code `G_24`.\n\n**Equivalents** Magma V2.30 `GolayCode(GF(2), true)`.\n\n",
+     "page": "sig/LIN_CODE.md#val-binarygolay24"
+    },
+    {
+     "kind": "val",
+     "name": "ternaryGolay11",
+     "spec": "val ternaryGolay11 : unit -> t",
+     "doc": "`ternaryGolay11 ()` constructs the perfect `[11, 6, 5]` ternary cyclic Golay code `G_11`.\n\n**Equivalents** Magma V2.30 `GolayCode(GF(3), false)`.\n\n",
+     "page": "sig/LIN_CODE.md#val-ternarygolay11"
+    },
+    {
+     "kind": "val",
+     "name": "ternaryGolay12",
+     "spec": "val ternaryGolay12 : unit -> t",
+     "doc": "`ternaryGolay12 ()` constructs the self-dual `[12, 6, 6]` extended ternary Golay code `G_12`.\n\n**Equivalents** Magma V2.30 `GolayCode(GF(3), true)`.\n\n",
+     "page": "sig/LIN_CODE.md#val-ternarygolay12"
+    },
+    {
+     "kind": "val",
+     "name": "cyclicCode",
+     "spec": "val cyclicCode : FiniteField.field * int * poly -> t",
+     "doc": "`cyclicCode (f, n, genPoly)` constructs the cyclic code of length `n` over `f` generated by `gcd(genPoly, x^n - 1)`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 1`.\n\n**Equivalents** Magma V2.30 `CyclicCode`.\n\n",
+     "page": "sig/LIN_CODE.md#val-cycliccode"
+    },
+    {
+     "kind": "val",
+     "name": "constacyclicCode",
+     "spec": "val constacyclicCode : FiniteField.field * int * FiniteField.elt * poly -> t",
+     "doc": "`constacyclicCode (f, n, lambda, genPoly)` constructs the `lambda`\\-constacyclic code of length `n` over `f`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 1` or `lambda = 0`.\n\n**Equivalents** Magma V2.30 `ConstaCyclicCode`.\n\n",
+     "page": "sig/LIN_CODE.md#val-constacycliccode"
+    },
+    {
+     "kind": "val",
+     "name": "bchCode",
+     "spec": "val bchCode : {field : FiniteField.field, length : int, delta : int, b : int} -> t",
+     "doc": "`bchCode {field, length, delta, b}` builds the BCH code of length `n`, designed distance `delta`, and offset `b`.\n\nRequires `gcd(length, order field) = 1`, `1 <= delta <= length`, and `b >= 0`.\n\n**Raises** `MathError.Error` with `Domain` on invalid parameters or `Budget` if oversized.\n\n**Equivalents** Magma V2.30 `BCHCode`.\n\n",
+     "page": "sig/LIN_CODE.md#val-bchcode"
+    },
+    {
+     "kind": "val",
+     "name": "reedSolomonCode",
+     "spec": "val reedSolomonCode : FiniteField.field * int -> t",
+     "doc": "`reedSolomonCode (f, d)` constructs the narrow-sense `[q - 1, q - d, d]` Reed-Solomon code over `f`.\n\n**Raises** `MathError.Error` with `Domain` if `q < 3` or `d < 1` or `d > q - 1`.\n\n**Equivalents** Magma V2.30 `ReedSolomonCode`, `RSCode`.\n\n",
+     "page": "sig/LIN_CODE.md#val-reedsolomoncode"
+    },
+    {
+     "kind": "val",
+     "name": "generalizedReedSolomon",
+     "spec": "val generalizedReedSolomon :\n    FiniteField.field * {evalPoints : FiniteField.elt vector, multipliers : FiniteField.elt vector, dimension : int} -> t",
+     "doc": "`generalizedReedSolomon (f, spec)` builds the `[n, k, n - k + 1]` GRS code `GRS_k(evalPoints, multipliers)` over `f`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if evaluation points are not distinct or multipliers vanish.\n\n**Equivalents** Magma V2.30 `GRSCode`.\n\n",
+     "page": "sig/LIN_CODE.md#val-generalizedreedsolomon"
+    },
+    {
+     "kind": "val",
+     "name": "reedMullerCode",
+     "spec": "val reedMullerCode : int * int -> t",
+     "doc": "`reedMullerCode (r, m)` constructs the binary Reed-Muller code `RM(r, m)` of length `2^m` (`0 <= r <= m`).\n\n**Raises** `MathError.Error` with `Domain` if `m < 0` or `r < 0` or `r > m`, or `Budget` if oversized.\n\n**Equivalents** Magma V2.30 `ReedMullerCode`.\n\n",
+     "page": "sig/LIN_CODE.md#val-reedmullercode"
+    },
+    {
+     "kind": "val",
+     "name": "quadraticResidueCode",
+     "spec": "val quadraticResidueCode : FiniteField.field * int -> t",
+     "doc": "`quadraticResidueCode (f, p)` builds the `[p, (p + 1)/2]` cyclic quadratic residue code of odd prime length `p`.\n\nRequires `p` to be an odd prime such that `order f` is a quadratic residue modulo `p`.\n\n**Raises** `MathError.Error` with `NotPrime` or `Domain` on invalid parameters.\n\n**Equivalents** Magma V2.30 `QRCode`.\n\n",
+     "page": "sig/LIN_CODE.md#val-quadraticresiduecode"
+    },
+    {
+     "kind": "val",
+     "name": "classicalGoppaCode",
+     "spec": "val classicalGoppaCode : {\n  baseField : FiniteField.field,\n  extField : FiniteField.field,\n  goppaPoly : poly,\n  support : FiniteField.elt vector\n} -> t",
+     "doc": "`classicalGoppaCode spec` constructs the subfield-subcode Goppa code `Gamma(support, goppaPoly)` over `baseField`.\n\nRequires `support` points in `extField` to be distinct and non-roots of `goppaPoly`.\n\n**Raises** `MathError.Error` with `Domain` if `baseField` does not embed into `extField` or support/polynomial is invalid.\n\n**Equivalents** Magma V2.30 `GoppaCode`.\n\n",
+     "page": "sig/LIN_CODE.md#val-classicalgoppacode"
+    },
+    {
+     "kind": "val",
+     "name": "minimumWeight",
+     "spec": "val minimumWeight : CodeBudget.t -> t -> (min_weight_result, min_weight_partial) MathError.decision",
+     "doc": "`minimumWeight bdg c` computes the exact minimum Hamming weight via Brouwer-Zimmermann with lower-bound pruning.\n\nReturns `MathError.Undetermined` cleanly with proved `(lowerBound, upperBound)` if `#maxMinWeightNodes bdg` is reached.\n\n**Equivalents** Magma V2.30 `MinimumWeight`, `MinimumDistance`.\n\n",
+     "page": "sig/LIN_CODE.md#val-minimumweight"
+    },
+    {
+     "kind": "val",
+     "name": "weightDistribution",
+     "spec": "val weightDistribution : CodeBudget.t -> t -> weight_dist",
+     "doc": "`weightDistribution bdg c` computes the exact weight distribution `[(w, A_w)]` (using MacWilliams via dual when `k > n - k`).\n\n**Raises** `MathError.Error` with `Budget` if `min(q^k, q^(n-k))` exceeds `#maxCodewords bdg`.\n\n**Equivalents** Magma V2.30 `WeightDistribution`.\n\n",
+     "page": "sig/LIN_CODE.md#val-weightdistribution"
+    },
+    {
+     "kind": "val",
+     "name": "weightEnumerator",
+     "spec": "val weightEnumerator : CodeBudget.t -> t -> IntPoly.t",
+     "doc": "`weightEnumerator bdg c` returns the univariate weight enumerator polynomial `sum A_w x^w` in `Z[x]`.\n\n**Raises** `MathError.Error` with `Budget` if `min(q^k, q^(n-k))` exceeds `#maxCodewords bdg`.\n\n**Equivalents** Magma V2.30 `WeightEnumerator`.\n\n",
+     "page": "sig/LIN_CODE.md#val-weightenumerator"
+    },
+    {
+     "kind": "val",
+     "name": "macWilliams",
+     "spec": "val macWilliams : {q : IntInf.int, length : int, card : IntInf.int, weightDist : weight_dist} -> weight_dist",
+     "doc": "`macWilliams spec` computes the exact dual weight distribution via the Krawtchouk MacWilliams identity.\n\n**Raises** `MathError.Error` with `Domain` if parameters are invalid or transformed counts are not exact integers.\n\n**Equivalents** Magma V2.30 `MacWilliamsTransform`.\n\n",
+     "page": "sig/LIN_CODE.md#val-macwilliams"
+    },
+    {
+     "kind": "val",
+     "name": "cosetLeaders",
+     "spec": "val cosetLeaders : CodeBudget.t -> t -> (codeword * codeword) list",
+     "doc": "`cosetLeaders bdg c` enumerates one minimum-weight coset leader `(syndrome, leader)` per coset of `c`.\n\n**Raises** `MathError.Error` with `Budget` if `q^(n - k)` exceeds `#maxCodewords bdg`.\n\n**Equivalents** Magma V2.30 `CosetLeaders`.\n\n",
+     "page": "sig/LIN_CODE.md#val-cosetleaders"
+    },
+    {
+     "kind": "val",
+     "name": "coveringRadius",
+     "spec": "val coveringRadius : CodeBudget.t -> t -> int",
+     "doc": "`coveringRadius bdg c` computes the exact covering radius (maximum weight among all coset leaders of `c`).\n\n**Raises** `MathError.Error` with `Budget` if `q^(n - k)` exceeds `#maxCodewords bdg`.\n\n**Equivalents** Magma V2.30 `CoveringRadius`.\n\n",
+     "page": "sig/LIN_CODE.md#val-coveringradius"
+    },
+    {
+     "kind": "val",
+     "name": "syndromeDecode",
+     "spec": "val syndromeDecode : CodeBudget.t -> t * codeword -> codeword option",
+     "doc": "`syndromeDecode bdg (c, r)` decodes received word `r` to a nearest codeword via minimum-weight coset leader lookup.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `Vector.length r <> length c` or `Budget` if syndrome space exceeds `bdg`.\n\n**Equivalents** Magma V2.30 `Decode`, `SyndromeDecoding`.\n\n",
+     "page": "sig/LIN_CODE.md#val-syndromedecode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeBchRs",
+     "spec": "val decodeBchRs : {\n  code : t,\n  extField : FiniteField.field,\n  alpha : FiniteField.elt,\n  b : int,\n  t : int\n} -> codeword -> codeword option",
+     "doc": "`decodeBchRs spec r` decodes up to `t` errors in a BCH or Reed-Solomon code via Berlekamp-Massey, Chien search, and Forney's formula.\n\nRequires `alpha` to be a primitive `n`\\-th root of unity in `extField` and `alpha^b, ..., alpha^(b + 2t - 1)` to be code zeros.\n\n**Raises** `MathError.Error` with `DimensionMismatch` or `Domain` on mismatched field or vector length.\n\n**Equivalents** Magma V2.30 `Decode` (BCH/RS algebraic decoder).\n\n",
+     "page": "sig/LIN_CODE.md#val-decodebchrs"
+    },
+    {
+     "kind": "val",
+     "name": "automorphismGroup",
+     "spec": "val automorphismGroup : CodeBudget.t -> t -> aut_group",
+     "doc": "`automorphismGroup bdg c` computes the monomial automorphism group of `c` via `GraphIso.canonicalNauty`.\n\nFor binary codes (`q = 2`), generators act on `1..n`; for `q > 2`, generators act faithfully on `1..n*(q-1)` coordinate-scalar pairs.\n\n**Raises** `MathError.Error` with `Budget` if spanning codeword graph exceeds `bdg`.\n\n**Equivalents** Magma V2.30 `AutomorphismGroup`, `MonomialGroup`.\n\n",
+     "page": "sig/LIN_CODE.md#val-automorphismgroup"
+    },
+    {
+     "kind": "val",
+     "name": "permutationGroup",
+     "spec": "val permutationGroup : CodeBudget.t -> t -> aut_group",
+     "doc": "`permutationGroup bdg c` computes the pure coordinate permutation automorphism subgroup of `c` acting on `1..n`.\n\n**Raises** `MathError.Error` with `Budget` if spanning codeword graph exceeds `bdg`.\n\n**Equivalents** Magma V2.30 `PermutationGroup`.\n\n",
+     "page": "sig/LIN_CODE.md#val-permutationgroup"
+    },
+    {
+     "kind": "val",
+     "name": "isMonomiallyEquivalent",
+     "spec": "val isMonomiallyEquivalent : CodeBudget.t -> t * t -> bool",
+     "doc": "`isMonomiallyEquivalent bdg (c1, c2)` tests whether `c1` and `c2` are monomially equivalent over their common field.\n\n**Raises** `MathError.Error` with `Budget` if spanning codeword graphs exceed `bdg`.\n\n**Equivalents** Magma V2.30 `IsEquivalent`.\n\n",
+     "page": "sig/LIN_CODE.md#val-ismonomiallyequivalent"
+    },
+    {
+     "kind": "val",
+     "name": "singletonBound",
+     "spec": "val singletonBound : int * int -> int",
+     "doc": "`singletonBound (n, k)` returns the Singleton upper bound `n - k + 1` (`0` for `k = 0`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 0` or `k < 0` or `k > n`.\n\n**Equivalents** Magma V2.30 `SingletonBound`.\n\n",
+     "page": "sig/LIN_CODE.md#val-singletonbound"
+    },
+    {
+     "kind": "val",
+     "name": "hammingBound",
+     "spec": "val hammingBound : IntInf.int * int * int -> int",
+     "doc": "`hammingBound (q, n, k)` returns the sphere-packing (Hamming) upper bound on minimum distance for `[n, k]_q`.\n\n**Raises** `MathError.Error` with `Domain` on invalid parameters.\n\n",
+     "page": "sig/LIN_CODE.md#val-hammingbound"
+    },
+    {
+     "kind": "val",
+     "name": "plotkinBound",
+     "spec": "val plotkinBound : IntInf.int * int * int -> int",
+     "doc": "`plotkinBound (q, n, k)` returns the linear Plotkin upper bound on minimum distance for `[n, k]_q`.\n\n**Raises** `MathError.Error` with `Domain` on invalid parameters.\n\n",
+     "page": "sig/LIN_CODE.md#val-plotkinbound"
+    },
+    {
+     "kind": "val",
+     "name": "griesmerBound",
+     "spec": "val griesmerBound : IntInf.int * int * int -> int",
+     "doc": "`griesmerBound (q, k, d)` returns the Griesmer lower bound `sum_{i=0}^{k-1} ceil(d / q^i)` on length `n`.\n\n**Raises** `MathError.Error` with `Domain` if `q < 2` or `k < 0` or `d < 0`.\n\n**Equivalents** Magma V2.30 `GriesmerBound`.\n\n",
+     "page": "sig/LIN_CODE.md#val-griesmerbound"
+    },
+    {
+     "kind": "val",
+     "name": "gilbertVarshamovBound",
+     "spec": "val gilbertVarshamovBound : IntInf.int * int * int -> int",
+     "doc": "`gilbertVarshamovBound (q, n, k)` returns the Varshamov existence lower bound on optimal distance for linear `[n, k]_q`.\n\n**Raises** `MathError.Error` with `Domain` on invalid parameters.\n\n**Equivalents** Magma V2.30 `GilbertVarshamovLinearBound`.\n\n",
+     "page": "sig/LIN_CODE.md#val-gilbertvarshamovbound"
+    },
+    {
+     "kind": "val",
+     "name": "bklcBounds",
+     "spec": "val bklcBounds : bklc_hook option -> IntInf.int * int * int -> bklc_entry",
+     "doc": "`bklcBounds hookOpt (q, n, k)` queries optional pure `hookOpt`, then the compact built-in BKLC table, falling back to exact classical bounds.\n\n**Raises** `MathError.Error` with `Domain` if `q < 2` or `n < 0` or `k < 0` or `k > n`.\n\n**Equivalents** Magma V2.30 `BKLCLowerBound`, `BKLCUpperBound`, `BKLC`.\n\n",
+     "page": "sig/LIN_CODE.md#val-bklcbounds"
+    }
+   ]
+  },
+  "QUANTUM_CODE": {
+   "doc": "Quantum stabilizer error-correcting codes `[[n, k, d]]_q` via the\nCalderbank-Rains-Shor-Sloane (CRSS) symplectic framework `(H_x | H_z)` and\nadditive `F_{q^2}` Hermitian view, CSS constructions, famous built-in\nstabilizer codes, symplectic weight enumerators `(A(z), B(z))` with the\nquantum MacWilliams identity, exact quantum minimum distance, and BKQC\nbounds (Magma V2.30 Chapter `H171`).\n\n**Equivalents** Magma V2.30 `H171`, `QuantumCode`, `CSSCode`,\n`StabilizerMatrix`, `NormalizerCode`, `MinimumWeight`,\n`WeightDistribution`, `QuantumWeightEnumerator`, `IsPure`,\n`QuantumSingletonBound`, `BKQC`.\n\n",
+   "page": "sig/QUANTUM_CODE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable CRSS quantum stabilizer code `[[n, k, d]]_q` over `F_q`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "pauli_vec",
+     "spec": "type pauli_vec = FiniteField.elt vector * FiniteField.elt vector",
+     "doc": "Symplectic Pauli vector `(xPart, zPart)` in `F_q^n x F_q^n`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#type-pauli_vec"
+    },
+    {
+     "kind": "type",
+     "name": "poly",
+     "spec": "type poly = FiniteField.elt PolyCtx.poly",
+     "doc": "Univariate polynomial over `FiniteField.elt` (ascending coefficients).\n\n",
+     "page": "sig/QUANTUM_CODE.md#type-poly"
+    },
+    {
+     "kind": "type",
+     "name": "weight_dist",
+     "spec": "type weight_dist = (int * IntInf.int) list",
+     "doc": "Sorted ascending symplectic `(weight, count)` distribution with `count > 0`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#type-weight_dist"
+    },
+    {
+     "kind": "type",
+     "name": "quantum_weight_dist",
+     "spec": "type quantum_weight_dist = {\n  aDist : weight_dist,\n  bDist : weight_dist\n}",
+     "doc": "Pair `(aDist, bDist)` of stabilizer (`A`) and normalizer (`B`) symplectic weight distributions.\n\n",
+     "page": "sig/QUANTUM_CODE.md#type-quantum_weight_dist"
+    },
+    {
+     "kind": "type",
+     "name": "min_dist_result",
+     "spec": "type min_dist_result = {\n  distance : int,\n  isPure : bool,\n  witness : pauli_vec option\n}",
+     "doc": "Exact quantum minimum distance `d` and optional logical operator witness in `C^perp_s \\ C`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#type-min_dist_result"
+    },
+    {
+     "kind": "type",
+     "name": "min_dist_partial",
+     "spec": "type min_dist_partial = {\n  lowerBound : int,\n  upperBound : int,\n  bestWitness : pauli_vec option,\n  nodesVisited : int\n}",
+     "doc": "Partial minimum-distance bounds returned when budget is exhausted.\n\n",
+     "page": "sig/QUANTUM_CODE.md#type-min_dist_partial"
+    },
+    {
+     "kind": "type",
+     "name": "bkqc_entry",
+     "spec": "type bkqc_entry = {\n  q : IntInf.int,\n  n : int,\n  k : int,\n  dMin : int,\n  dMax : int\n}",
+     "doc": "Best-known quantum code (BKQC) minimum-distance interval `[dMin, dMax]` for `[[n, k]]_q`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#type-bkqc_entry"
+    },
+    {
+     "kind": "val",
+     "name": "isCommuting",
+     "spec": "val isCommuting : FiniteField.field * FiniteField.elt MatCtx.mat * FiniteField.elt MatCtx.mat -> bool",
+     "doc": "`isCommuting (f, hx, hz)` tests the exact symplectic Pauli commutation law `hx * hz^T - hz * hx^T = 0` over `f`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `hx` and `hz` have incompatible shapes.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-iscommuting"
+    },
+    {
+     "kind": "val",
+     "name": "fromStabilizer",
+     "spec": "val fromStabilizer : FiniteField.field * FiniteField.elt MatCtx.mat * FiniteField.elt MatCtx.mat -> t",
+     "doc": "`fromStabilizer (f, hx, hz)` constructs the stabilizer code defined by commuting `(hx | hz)` over `f`.\n\nComputes canonical RREF of `(hx | hz)` verifying `hx * hz^T - hz * hx^T = 0` and `rank <= n`.\n\n**Raises** `MathError.Error` with `Domain` if rows do not commute, or `DimensionMismatch` on shape mismatch.\n\n**Equivalents** Magma V2.30 `QuantumCode`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-fromstabilizer"
+    },
+    {
+     "kind": "val",
+     "name": "fromAdditiveCode",
+     "spec": "val fromAdditiveCode : AddCode.t -> t",
+     "doc": "`fromAdditiveCode addCode` converts a symplectic self-orthogonal `F_q`\\-additive code over `F_{q^2}` to a quantum stabilizer code.\n\n**Raises** `MathError.Error` with `Domain` if `AddCode.extDegree addCode <> 2` or `addCode` is not symplectic self-orthogonal.\n\n**Equivalents** Magma V2.30 `QuantumCode` (from additive `GF(q^2)` code).\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-fromadditivecode"
+    },
+    {
+     "kind": "val",
+     "name": "toAdditiveCode",
+     "spec": "val toAdditiveCode : t -> AddCode.t",
+     "doc": "`toAdditiveCode qc` exposes `qc` as its exact symplectic self-orthogonal `F_q`\\-additive code over `F_{q^2}`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-toadditivecode"
+    },
+    {
+     "kind": "val",
+     "name": "cssCode",
+     "spec": "val cssCode : LinCode.t * LinCode.t -> t",
+     "doc": "`cssCode (c1, c2)` constructs the CSS quantum code `[[n, k1 - k2, d]]_q` from classical codes with `c2 <= c1`.\n\n**Raises** `MathError.Error` with `RingMismatch`, `DimensionMismatch`, or `Domain` if `c2` is not a subcode of `c1`.\n\n**Equivalents** Magma V2.30 `CSSCode`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-csscode"
+    },
+    {
+     "kind": "val",
+     "name": "cssCodeFromDualOrthogonal",
+     "spec": "val cssCodeFromDualOrthogonal : LinCode.t -> t",
+     "doc": "`cssCodeFromDualOrthogonal c` constructs `cssCode (c, LinCode.dual c)` when `C^perp <= C`.\n\n**Raises** `MathError.Error` with `Domain` if `LinCode.dual c` is not a subcode of `c`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-csscodefromdualorthogonal"
+    },
+    {
+     "kind": "val",
+     "name": "fiveQubitCode",
+     "spec": "val fiveQubitCode : unit -> t",
+     "doc": "`fiveQubitCode ()` builds the perfect `[[5, 1, 3]]_2` Laflamme-Bennett stabilizer code.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-fivequbitcode"
+    },
+    {
+     "kind": "val",
+     "name": "steaneCode",
+     "spec": "val steaneCode : unit -> t",
+     "doc": "`steaneCode ()` builds the `[[7, 1, 3]]_2` CSS Steane code from binary `[7, 4, 3]` Hamming.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-steanecode"
+    },
+    {
+     "kind": "val",
+     "name": "shorCode",
+     "spec": "val shorCode : unit -> t",
+     "doc": "`shorCode ()` builds the degenerate `[[9, 1, 3]]_2` Shor CSS code.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-shorcode"
+    },
+    {
+     "kind": "val",
+     "name": "golayQuantumCode",
+     "spec": "val golayQuantumCode : unit -> t",
+     "doc": "`golayQuantumCode ()` builds the `[[23, 1, 7]]_2` CSS quantum Golay code from `G_23`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-golayquantumcode"
+    },
+    {
+     "kind": "val",
+     "name": "toricCode",
+     "spec": "val toricCode : int -> t",
+     "doc": "`toricCode l` builds Kitaev's `[[2 * l^2, 2, l]]_2` periodic toric surface code (`l >= 2`).\n\n**Raises** `MathError.Error` with `Domain` if `l < 2` or `Budget` if `2 * l^2` exceeds budget.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-toriccode"
+    },
+    {
+     "kind": "val",
+     "name": "surfaceCode",
+     "spec": "val surfaceCode : int -> t",
+     "doc": "`surfaceCode l` builds the planar `[[l^2 + (l - 1)^2, 1, l]]_2` surface code (`l >= 2`).\n\n**Raises** `MathError.Error` with `Domain` if `l < 2` or `Budget` if oversized.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-surfacecode"
+    },
+    {
+     "kind": "val",
+     "name": "quasiCyclicQuantum",
+     "spec": "val quasiCyclicQuantum : {\n  field : FiniteField.field,\n  circulantSize : int,\n  polyA : poly,\n  polyB : poly\n} -> t",
+     "doc": "`quasiCyclicQuantum spec` builds a generalized-bicycle CSS quantum code of length `2 * circulantSize` from `(polyA, polyB)`.\n\nSets `H_x = [A | B]` and `H_z = [B^T | -A^T]` for circulants `A, B`, which always commute.\n\n**Raises** `MathError.Error` with `Domain` if `circulantSize < 1` or `Budget` if oversized.\n\n**Equivalents** Magma V2.30 `QuantumQuasiCyclicCode`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-quasicyclicquantum"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : t -> FiniteField.field",
+     "doc": "`field qc` returns the base finite field `F_q`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "length",
+     "spec": "val length : t -> int",
+     "doc": "`length qc` returns the number of physical qudits `n`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-length"
+    },
+    {
+     "kind": "val",
+     "name": "dimension",
+     "spec": "val dimension : t -> int",
+     "doc": "`dimension qc` returns the number of logical encoded qudits `k = n - s`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "stabilizerRank",
+     "spec": "val stabilizerRank : t -> int",
+     "doc": "`stabilizerRank qc` returns the number of independent stabilizer generators `s = n - k`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-stabilizerrank"
+    },
+    {
+     "kind": "val",
+     "name": "stabilizerMatrix",
+     "spec": "val stabilizerMatrix : t -> FiniteField.elt MatCtx.mat * FiniteField.elt MatCtx.mat",
+     "doc": "`stabilizerMatrix qc` returns `(hx, hz)` of shape `s`\\-by-`n` each.\n\n**Equivalents** Magma V2.30 `StabilizerMatrix`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-stabilizermatrix"
+    },
+    {
+     "kind": "val",
+     "name": "normalizerMatrix",
+     "spec": "val normalizerMatrix : t -> FiniteField.elt MatCtx.mat * FiniteField.elt MatCtx.mat",
+     "doc": "`normalizerMatrix qc` returns `(nx, nz)` of shape `(n + k)`\\-by-`n` spanning the symplectic dual `C^perp_s`.\n\n**Equivalents** Magma V2.30 `NormalizerCode`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-normalizermatrix"
+    },
+    {
+     "kind": "val",
+     "name": "isCss",
+     "spec": "val isCss : t -> bool",
+     "doc": "`isCss qc` returns `true` iff every canonical stabilizer generator is purely X-type or purely Z-type.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-iscss"
+    },
+    {
+     "kind": "val",
+     "name": "symplecticWeight",
+     "spec": "val symplecticWeight : pauli_vec -> int",
+     "doc": "`symplecticWeight v` returns `|{j : x_j <> 0 orelse z_j <> 0}|`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-symplecticweight"
+    },
+    {
+     "kind": "val",
+     "name": "symplecticInner",
+     "spec": "val symplecticInner : FiniteField.field * pauli_vec * pauli_vec -> FiniteField.elt",
+     "doc": "`symplecticInner (f, u, v)` computes `u_x . v_z - u_z . v_x` in `f`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-symplecticinner"
+    },
+    {
+     "kind": "val",
+     "name": "inStabilizer",
+     "spec": "val inStabilizer : t * pauli_vec -> bool",
+     "doc": "`inStabilizer (qc, v)` tests whether Pauli vector `v` lies in the stabilizer `C`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-instabilizer"
+    },
+    {
+     "kind": "val",
+     "name": "inNormalizer",
+     "spec": "val inNormalizer : t * pauli_vec -> bool",
+     "doc": "`inNormalizer (qc, v)` tests whether Pauli vector `v` commutes with every stabilizer (`v in C^perp_s`).\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-innormalizer"
+    },
+    {
+     "kind": "val",
+     "name": "quantumMacWilliams",
+     "spec": "val quantumMacWilliams : {\n  q : IntInf.int,\n  length : int,\n  stabilizerCard : IntInf.int,\n  aDist : weight_dist\n} -> weight_dist",
+     "doc": "`quantumMacWilliams spec` transforms stabilizer symplectic weight distribution `A(z)` to normalizer `B(z)` with `Q = q^2`.\n\n**Raises** `MathError.Error` with `Domain` if parameters are invalid or results are non-integral.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-quantummacwilliams"
+    },
+    {
+     "kind": "val",
+     "name": "weightDistributions",
+     "spec": "val weightDistributions : CodeBudget.t -> t -> quantum_weight_dist",
+     "doc": "`weightDistributions bdg qc` computes exact `(A, B)` symplectic weight distributions of `qc`.\n\n**Raises** `MathError.Error` with `Budget` if `q^(n - k)` exceeds `#maxCodewords bdg`.\n\n**Equivalents** Magma V2.30 `WeightDistribution`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-weightdistributions"
+    },
+    {
+     "kind": "val",
+     "name": "weightEnumerators",
+     "spec": "val weightEnumerators : CodeBudget.t -> t -> IntPoly.t * IntPoly.t",
+     "doc": "`weightEnumerators bdg qc` returns `(A(z), B(z))` as exact `IntPoly.t` polynomials.\n\n**Raises** `MathError.Error` with `Budget` if `q^(n - k)` exceeds `#maxCodewords bdg`.\n\n**Equivalents** Magma V2.30 `QuantumWeightEnumerator`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-weightenumerators"
+    },
+    {
+     "kind": "val",
+     "name": "minimumDistance",
+     "spec": "val minimumDistance : CodeBudget.t -> t -> (min_dist_result, min_dist_partial) MathError.decision",
+     "doc": "`minimumDistance bdg qc` computes the exact quantum minimum distance `d = min {wt_s(v) : v in C^perp_s \\ C}` (or stabilizer min weight if `k = 0`).\n\nUses exact MacWilliams / CSS Zimmermann decomposition and returns `MathError.Undetermined` cleanly if budget is exhausted.\n\n**Equivalents** Magma V2.30 `MinimumWeight`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-minimumdistance"
+    },
+    {
+     "kind": "val",
+     "name": "quantumSingletonBound",
+     "spec": "val quantumSingletonBound : int * int -> int",
+     "doc": "`quantumSingletonBound (n, k)` returns the Knill-Laflamme quantum Singleton upper bound `((n - k) div 2) + 1`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0` or `k < 0` or `k > n`.\n\n**Equivalents** Magma V2.30 `QuantumSingletonBound`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-quantumsingletonbound"
+    },
+    {
+     "kind": "val",
+     "name": "quantumHammingBound",
+     "spec": "val quantumHammingBound : IntInf.int * int * int -> int",
+     "doc": "`quantumHammingBound (q, n, k)` returns the pure quantum Hamming (sphere-packing) upper bound on `d`.\n\n**Raises** `MathError.Error` with `Domain` on invalid parameters.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-quantumhammingbound"
+    },
+    {
+     "kind": "val",
+     "name": "bkqcBounds",
+     "spec": "val bkqcBounds : IntInf.int * int * int -> bkqc_entry",
+     "doc": "`bkqcBounds (q, n, k)` returns the built-in BKQC interval `[dMin, dMax]` for `[[n, k]]_q`.\n\n**Raises** `MathError.Error` with `Domain` if `q < 2` or `n < 0` or `k < 0` or `k > n`.\n\n**Equivalents** Magma V2.30 `BKQC`.\n\n",
+     "page": "sig/QUANTUM_CODE.md#val-bkqcbounds"
+    }
+   ]
+  },
+  "RING_CODE": {
+   "doc": "Linear codes over finite integer residue rings `Zn` (`Z/mZ`) and finite\nGalois rings `GaloisRing` (`GR(p^k, r)`), with canonical row-Howell normal\nforms, exact cardinalities, dual codes, Hamming/Lee/Euclidean weight\ndistributions, complete weight enumerators, and MacWilliams identities\n(Magma V2.30 Chapter `H168`).\n\n**Equivalents** Magma V2.30 `H168`, `LinearCode`, `StandardForm`,\n`GeneratorMatrix`, `ParityCheckMatrix`, `Dual`, `WeightDistribution`,\n`LeeWeightDistribution`, `EuclideanWeightDistribution`,\n`CompleteWeightEnumerator`, `MacWilliamsTransform`.\n\n",
+   "page": "sig/RING_CODE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "ring_kind",
+     "spec": "datatype ring_kind =\n    OverZn of Zn.ring\n  | OverGR of GaloisRing.ring",
+     "doc": "Underlying finite commutative ring descriptor: either `Z/mZ` or `GR(p^k, r)`.\n\n",
+     "page": "sig/RING_CODE.md#type-ring_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "elem",
+     "spec": "datatype elem =\n    ZnElem of Zn.elem\n  | GRElem of GaloisRing.elt",
+     "doc": "Unified ring element tagged by its carrier ring.\n\n",
+     "page": "sig/RING_CODE.md#type-elem"
+    },
+    {
+     "kind": "type",
+     "name": "codeword",
+     "spec": "type codeword = elem vector",
+     "doc": "Row-vector codeword of length `n` over `elem`.\n\n",
+     "page": "sig/RING_CODE.md#type-codeword"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable linear code over `Z/mZ` or `GR(p^k, r)`, stored in canonical row-Howell form.\n\n",
+     "page": "sig/RING_CODE.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "weight_dist",
+     "spec": "type weight_dist = (int * IntInf.int) list",
+     "doc": "Sorted ascending list of `(weight, count)` pairs with `count > 0`.\n\n",
+     "page": "sig/RING_CODE.md#type-weight_dist"
+    },
+    {
+     "kind": "type",
+     "name": "complete_weight_enum",
+     "spec": "type complete_weight_enum = {\n  elements : elem vector,\n  terms : (int vector * IntInf.int) list\n}",
+     "doc": "Complete weight enumerator mapping composition vectors (counts of each ordered ring element) to multiplicities.\n\n",
+     "page": "sig/RING_CODE.md#type-complete_weight_enum"
+    },
+    {
+     "kind": "val",
+     "name": "fromZnMatrix",
+     "spec": "val fromZnMatrix : Zn.ring * IntMat.t -> t",
+     "doc": "`fromZnMatrix (r, m)` builds the linear code over `Zn` ring `r` generated by rows of integer matrix `m`.\n\nComputes the unique canonical row-Howell normal form modulo `Zn.modulus r`.\n\n**Raises** `MathError.Error` with `Domain` if `Zn.modulus r < 2` or `Budget` if oversized.\n\n**Equivalents** Magma V2.30 `LinearCode` over `Z/mZ`.\n\n",
+     "page": "sig/RING_CODE.md#val-fromznmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "fromGRMatrix",
+     "spec": "val fromGRMatrix : GaloisRing.ring * GaloisRing.elt MatCtx.mat -> t",
+     "doc": "`fromGRMatrix (r, rows)` builds the linear code over `GaloisRing` `r` generated by `rows` in canonical row-Howell form.\n\n**Raises** `MathError.Error` with `DimensionMismatch` on ragged rows or `Budget` if oversized.\n\n**Equivalents** Magma V2.30 `LinearCode` over `GaloisRing`.\n\n",
+     "page": "sig/RING_CODE.md#val-fromgrmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "fromParityCheckZn",
+     "spec": "val fromParityCheckZn : Zn.ring * IntMat.t -> t",
+     "doc": "`fromParityCheckZn (r, h)` builds `{c in (Z/mZ)^n : c * h^T = 0 (mod m)}` over `Zn` ring `r`.\n\n**Raises** `MathError.Error` with `Domain` if `Zn.modulus r < 2`.\n\n",
+     "page": "sig/RING_CODE.md#val-fromparitycheckzn"
+    },
+    {
+     "kind": "val",
+     "name": "fromParityCheckGR",
+     "spec": "val fromParityCheckGR : GaloisRing.ring * GaloisRing.elt MatCtx.mat -> t",
+     "doc": "`fromParityCheckGR (r, h)` builds `{c in GR^n : c * h^T = 0}` over `GaloisRing` `r`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` on ragged rows.\n\n",
+     "page": "sig/RING_CODE.md#val-fromparitycheckgr"
+    },
+    {
+     "kind": "val",
+     "name": "ring",
+     "spec": "val ring : t -> ring_kind",
+     "doc": "`ring c` returns the underlying `ring_kind` of `c`.\n\n",
+     "page": "sig/RING_CODE.md#val-ring"
+    },
+    {
+     "kind": "val",
+     "name": "ringOrder",
+     "spec": "val ringOrder : t -> IntInf.int",
+     "doc": "`ringOrder c` returns the cardinality `|R|` of the alphabet ring.\n\n",
+     "page": "sig/RING_CODE.md#val-ringorder"
+    },
+    {
+     "kind": "val",
+     "name": "length",
+     "spec": "val length : t -> int",
+     "doc": "`length c` returns the block length `n` of `c`.\n\n",
+     "page": "sig/RING_CODE.md#val-length"
+    },
+    {
+     "kind": "val",
+     "name": "numGenerators",
+     "spec": "val numGenerators : t -> int",
+     "doc": "`numGenerators c` returns the number of rows in the canonical row-Howell generator matrix of `c`.\n\n",
+     "page": "sig/RING_CODE.md#val-numgenerators"
+    },
+    {
+     "kind": "val",
+     "name": "cardinality",
+     "spec": "val cardinality : t -> IntInf.int",
+     "doc": "`cardinality c` returns the exact codeword count `|C|` computed directly from row-Howell pivots.\n\n**Equivalents** Magma V2.30 `#`.\n\n",
+     "page": "sig/RING_CODE.md#val-cardinality"
+    },
+    {
+     "kind": "val",
+     "name": "howellMatrix",
+     "spec": "val howellMatrix : t -> elem MatCtx.mat",
+     "doc": "`howellMatrix c` returns the canonical row-Howell generator matrix of `c`.\n\n**Equivalents** Magma V2.30 `GeneratorMatrix`, `StandardForm`.\n\n",
+     "page": "sig/RING_CODE.md#val-howellmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "parityCheckMatrix",
+     "spec": "val parityCheckMatrix : t -> elem MatCtx.mat",
+     "doc": "`parityCheckMatrix c` returns the canonical row-Howell parity-check matrix `H` (`G * H^T = 0`).\n\n**Equivalents** Magma V2.30 `ParityCheckMatrix`.\n\n",
+     "page": "sig/RING_CODE.md#val-paritycheckmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : t * t -> bool",
+     "doc": "`equal (c1, c2)` tests whether `c1` and `c2` are identical codes over the same ring.\n\n",
+     "page": "sig/RING_CODE.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "isSubcode",
+     "spec": "val isSubcode : t * t -> bool",
+     "doc": "`isSubcode (sub, sup)` returns `true` iff every codeword of `sub` lies in `sup`.\n\n",
+     "page": "sig/RING_CODE.md#val-issubcode"
+    },
+    {
+     "kind": "val",
+     "name": "member",
+     "spec": "val member : t * codeword -> bool",
+     "doc": "`member (c, v)` tests whether row vector `v` belongs to `c`.\n\n",
+     "page": "sig/RING_CODE.md#val-member"
+    },
+    {
+     "kind": "val",
+     "name": "dual",
+     "spec": "val dual : t -> t",
+     "doc": "`dual c` computes the exact orthogonal dual code `C^perp = {v : v * G^T = 0}` over the same ring.\n\nSatisfies `|C| * |C^perp| = |R|^n` and `dual (dual c) = c`.\n\n**Equivalents** Magma V2.30 `Dual`.\n\n",
+     "page": "sig/RING_CODE.md#val-dual"
+    },
+    {
+     "kind": "val",
+     "name": "isSelfOrthogonal",
+     "spec": "val isSelfOrthogonal : t -> bool",
+     "doc": "`isSelfOrthogonal c` returns `true` iff `C <= C^perp`.\n\n",
+     "page": "sig/RING_CODE.md#val-isselforthogonal"
+    },
+    {
+     "kind": "val",
+     "name": "isSelfDual",
+     "spec": "val isSelfDual : t -> bool",
+     "doc": "`isSelfDual c` returns `true` iff `C = C^perp`.\n\n",
+     "page": "sig/RING_CODE.md#val-isselfdual"
+    },
+    {
+     "kind": "val",
+     "name": "codewords",
+     "spec": "val codewords : CodeBudget.t -> t -> codeword list",
+     "doc": "`codewords bdg c` enumerates all `|C|` codewords of `c` without duplicates.\n\n**Raises** `MathError.Error` with `Budget` if `cardinality c` exceeds `#maxCodewords bdg`.\n\n",
+     "page": "sig/RING_CODE.md#val-codewords"
+    },
+    {
+     "kind": "val",
+     "name": "hammingWeight",
+     "spec": "val hammingWeight : codeword -> int",
+     "doc": "`hammingWeight v` returns the Hamming weight (number of nonzero entries) of `v`.\n\n",
+     "page": "sig/RING_CODE.md#val-hammingweight"
+    },
+    {
+     "kind": "val",
+     "name": "leeWeight",
+     "spec": "val leeWeight : ring_kind * codeword -> int",
+     "doc": "`leeWeight (rk, v)` returns the Lee weight of `v` over `rk` (`sum min(a, m - a)` on `Z/mZ` or coefficient sum on `GR`).\n\n",
+     "page": "sig/RING_CODE.md#val-leeweight"
+    },
+    {
+     "kind": "val",
+     "name": "euclideanWeight",
+     "spec": "val euclideanWeight : ring_kind * codeword -> int",
+     "doc": "`euclideanWeight (rk, v)` returns the Euclidean weight of `v` over `rk` (`sum min(a, m - a)^2`).\n\n",
+     "page": "sig/RING_CODE.md#val-euclideanweight"
+    },
+    {
+     "kind": "val",
+     "name": "hammingWeightDistribution",
+     "spec": "val hammingWeightDistribution : CodeBudget.t -> t -> weight_dist",
+     "doc": "`hammingWeightDistribution bdg c` computes the exact Hamming weight distribution of `c` (using MacWilliams via dual when smaller).\n\n**Raises** `MathError.Error` with `Budget` if `min(|C|, |C^perp|)` exceeds `#maxCodewords bdg`.\n\n**Equivalents** Magma V2.30 `WeightDistribution`.\n\n",
+     "page": "sig/RING_CODE.md#val-hammingweightdistribution"
+    },
+    {
+     "kind": "val",
+     "name": "leeWeightDistribution",
+     "spec": "val leeWeightDistribution : CodeBudget.t -> t -> weight_dist",
+     "doc": "`leeWeightDistribution bdg c` computes the exact Lee weight distribution of `c`.\n\n**Raises** `MathError.Error` with `Budget` if `cardinality c` exceeds `#maxCodewords bdg`.\n\n**Equivalents** Magma V2.30 `LeeWeightDistribution`.\n\n",
+     "page": "sig/RING_CODE.md#val-leeweightdistribution"
+    },
+    {
+     "kind": "val",
+     "name": "euclideanWeightDistribution",
+     "spec": "val euclideanWeightDistribution : CodeBudget.t -> t -> weight_dist",
+     "doc": "`euclideanWeightDistribution bdg c` computes the exact Euclidean weight distribution of `c`.\n\n**Raises** `MathError.Error` with `Budget` if `cardinality c` exceeds `#maxCodewords bdg`.\n\n**Equivalents** Magma V2.30 `EuclideanWeightDistribution`.\n\n",
+     "page": "sig/RING_CODE.md#val-euclideanweightdistribution"
+    },
+    {
+     "kind": "val",
+     "name": "minimumHammingWeight",
+     "spec": "val minimumHammingWeight : CodeBudget.t -> t -> int",
+     "doc": "`minimumHammingWeight bdg c` computes the exact minimum nonzero Hamming weight of `c` (`0` if `|C| = 1`).\n\n**Raises** `MathError.Error` with `Budget` if `min(|C|, |C^perp|)` exceeds `#maxCodewords bdg`.\n\n",
+     "page": "sig/RING_CODE.md#val-minimumhammingweight"
+    },
+    {
+     "kind": "val",
+     "name": "minimumLeeWeight",
+     "spec": "val minimumLeeWeight : CodeBudget.t -> t -> int",
+     "doc": "`minimumLeeWeight bdg c` computes the exact minimum nonzero Lee weight of `c` (`0` if `|C| = 1`).\n\n**Raises** `MathError.Error` with `Budget` if `cardinality c` exceeds `#maxCodewords bdg`.\n\n",
+     "page": "sig/RING_CODE.md#val-minimumleeweight"
+    },
+    {
+     "kind": "val",
+     "name": "minimumEuclideanWeight",
+     "spec": "val minimumEuclideanWeight : CodeBudget.t -> t -> int",
+     "doc": "`minimumEuclideanWeight bdg c` computes the exact minimum nonzero Euclidean weight of `c` (`0` if `|C| = 1`).\n\n**Raises** `MathError.Error` with `Budget` if `cardinality c` exceeds `#maxCodewords bdg`.\n\n",
+     "page": "sig/RING_CODE.md#val-minimumeuclideanweight"
+    },
+    {
+     "kind": "val",
+     "name": "completeWeightEnumerator",
+     "spec": "val completeWeightEnumerator : CodeBudget.t -> t -> complete_weight_enum",
+     "doc": "`completeWeightEnumerator bdg c` computes the exact complete weight enumerator of `c`.\n\n**Raises** `MathError.Error` with `Budget` if `cardinality c` or `ringOrder c` exceeds budget.\n\n**Equivalents** Magma V2.30 `CompleteWeightEnumerator`.\n\n",
+     "page": "sig/RING_CODE.md#val-completeweightenumerator"
+    },
+    {
+     "kind": "val",
+     "name": "macWilliamsHamming",
+     "spec": "val macWilliamsHamming : {ringOrder : IntInf.int, length : int, card : IntInf.int, weightDist : weight_dist} -> weight_dist",
+     "doc": "`macWilliamsHamming spec` transforms a Hamming weight distribution over a finite Frobenius ring of order `ringOrder` to its dual.\n\n**Raises** `MathError.Error` with `Domain` if parameters are invalid or results are non-integral.\n\n**Equivalents** Magma V2.30 `MacWilliamsTransform`.\n\n",
+     "page": "sig/RING_CODE.md#val-macwilliamshamming"
+    },
+    {
+     "kind": "val",
+     "name": "verifyMacWilliamsComplete",
+     "spec": "val verifyMacWilliamsComplete : CodeBudget.t -> t * t -> bool",
+     "doc": "`verifyMacWilliamsComplete bdg (c, cDual)` verifies the exact character-sum MacWilliams identity between `c` and `cDual` over `Z/mZ`.\n\nUses exact arithmetic in `Z[t]/(Phi_m(t))` with zero floating-point rounding.\n\n**Raises** `MathError.Error` with `Domain` if `c` is not over `Z/mZ`, or `Budget` if sizes exceed `bdg`.\n\n",
+     "page": "sig/RING_CODE.md#val-verifymacwilliamscomplete"
+    }
+   ]
+  },
+  "Z4_CODE": {
+   "doc": "Linear codes over `Z_4 = Z/4Z`: type `(k1, k2)` standard form, dual codes,\nexact Gray map isometry `Z_4^n -> F_2^(2n)`, Lee/Euclidean/symmetrized\nweight enumerators, Octacode (Nordstrom-Robinson), Kerdock, Preparata,\n`Z_4`\\-Reed-Muller, and `Z_4`\\-Hadamard constructions, and nauty automorphism\ngroups (Magma V2.30 Chapter `H169`).\n\n**Equivalents** Magma V2.30 `H169`, `LinearCode`, `Z4Type`, `StandardForm`,\n`Dual`, `GrayMap`, `HasLinearGrayMapImage`, `LeeWeight`, `LeeDistance`,\n`LeeWeightDistribution`, `LeeWeightEnumerator`, `EuclideanWeight`,\n`SymmetrizedWeightEnumerator`, `Octacode`, `KerdockCode`, `PreparataCode`,\n`ReedMullerCodeZ4`, `HadamardCodeZ4`, `PermutationGroup`,\n`AutomorphismGroup`.\n\n",
+   "page": "sig/Z4_CODE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable linear code of length `n` over `Z_4`, stored in canonical row-Howell form.\n\n",
+     "page": "sig/Z4_CODE.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "codeword",
+     "spec": "type codeword = int vector",
+     "doc": "Codeword vector over `Z_4` with canonical entries in `{0, 1, 2, 3}`.\n\n",
+     "page": "sig/Z4_CODE.md#type-codeword"
+    },
+    {
+     "kind": "type",
+     "name": "weight_dist",
+     "spec": "type weight_dist = (int * IntInf.int) list",
+     "doc": "Sorted ascending `(weight, count)` distribution with `count > 0`.\n\n",
+     "page": "sig/Z4_CODE.md#type-weight_dist"
+    },
+    {
+     "kind": "type",
+     "name": "swe_term",
+     "spec": "type swe_term = {\n  n0 : int,\n  n13 : int,\n  n2 : int,\n  count : IntInf.int\n}",
+     "doc": "Symmetrized weight enumerator term `(n0, n13, n2, count)` counting `0`, `{1, 3}`, and `2` entries.\n\n",
+     "page": "sig/Z4_CODE.md#type-swe_term"
+    },
+    {
+     "kind": "type",
+     "name": "standard_form",
+     "spec": "type standard_form = {\n  code : t,\n  perm : Perm.t,\n  k1 : int,\n  k2 : int,\n  generator : IntMat.t\n}",
+     "doc": "Systematic `(k1, k2)` standard-form presentation under column permutation `perm`.\n\n",
+     "page": "sig/Z4_CODE.md#type-standard_form"
+    },
+    {
+     "kind": "type",
+     "name": "aut_group",
+     "spec": "type aut_group = {\n  generators : Perm.t list,\n  order : IntInf.int,\n  orbits : int list list\n}",
+     "doc": "Automorphism group summary computed via `GraphIso.canonicalNauty` using right-action `Perm.t` generators.\n\n",
+     "page": "sig/Z4_CODE.md#type-aut_group"
+    },
+    {
+     "kind": "val",
+     "name": "fromGeneratorMatrix",
+     "spec": "val fromGeneratorMatrix : IntMat.t -> t",
+     "doc": "`fromGeneratorMatrix g` builds the `Z_4`\\-linear code generated by rows of `g` reduced modulo `4`.\n\n**Raises** `MathError.Error` with `Budget` if dimensions exceed `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `LinearCode` over `Z_4`.\n\n",
+     "page": "sig/Z4_CODE.md#val-fromgeneratormatrix"
+    },
+    {
+     "kind": "val",
+     "name": "fromParityCheckMatrix",
+     "spec": "val fromParityCheckMatrix : IntMat.t -> t",
+     "doc": "`fromParityCheckMatrix h` builds `{c in Z_4^n : c * h^T = 0 (mod 4)}`.\n\n**Equivalents** Magma V2.30 `LinearCode` (from parity check over `Z_4`).\n\n",
+     "page": "sig/Z4_CODE.md#val-fromparitycheckmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "length",
+     "spec": "val length : t -> int",
+     "doc": "`length c` returns the block length `n` of `c`.\n\n",
+     "page": "sig/Z4_CODE.md#val-length"
+    },
+    {
+     "kind": "val",
+     "name": "z4Type",
+     "spec": "val z4Type : t -> int * int",
+     "doc": "`z4Type c` returns `(k1, k2)` where `|C| = 4^k1 * 2^k2`.\n\n**Equivalents** Magma V2.30 `Z4Type`.\n\n",
+     "page": "sig/Z4_CODE.md#val-z4type"
+    },
+    {
+     "kind": "val",
+     "name": "cardinality",
+     "spec": "val cardinality : t -> IntInf.int",
+     "doc": "`cardinality c` returns `4^k1 * 2^k2`.\n\n",
+     "page": "sig/Z4_CODE.md#val-cardinality"
+    },
+    {
+     "kind": "val",
+     "name": "generatorMatrix",
+     "spec": "val generatorMatrix : t -> IntMat.t",
+     "doc": "`generatorMatrix c` returns the canonical row-Howell generator matrix over `{0, 1, 2, 3}`.\n\n",
+     "page": "sig/Z4_CODE.md#val-generatormatrix"
+    },
+    {
+     "kind": "val",
+     "name": "parityCheckMatrix",
+     "spec": "val parityCheckMatrix : t -> IntMat.t",
+     "doc": "`parityCheckMatrix c` returns the canonical row-Howell parity-check matrix `H` (`G * H^T = 0 mod 4`).\n\n",
+     "page": "sig/Z4_CODE.md#val-paritycheckmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "standardForm",
+     "spec": "val standardForm : t -> standard_form",
+     "doc": "`standardForm c` permutes columns into Hammons-Kumar systematic `(k1, k2)` standard form.\n\n**Equivalents** Magma V2.30 `StandardForm`.\n\n",
+     "page": "sig/Z4_CODE.md#val-standardform"
+    },
+    {
+     "kind": "val",
+     "name": "dual",
+     "spec": "val dual : t -> t",
+     "doc": "`dual c` returns the `Z_4`\\-orthogonal dual code `C^perp = {v : v * G^T = 0 (mod 4)}`.\n\n**Equivalents** Magma V2.30 `Dual`.\n\n",
+     "page": "sig/Z4_CODE.md#val-dual"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : t * t -> bool",
+     "doc": "`equal (c1, c2)` tests whether `c1` and `c2` are the exact same `Z_4` code.\n\n",
+     "page": "sig/Z4_CODE.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "isSelfOrthogonal",
+     "spec": "val isSelfOrthogonal : t -> bool",
+     "doc": "`isSelfOrthogonal c` returns `true` iff `C <= C^perp`.\n\n",
+     "page": "sig/Z4_CODE.md#val-isselforthogonal"
+    },
+    {
+     "kind": "val",
+     "name": "isSelfDual",
+     "spec": "val isSelfDual : t -> bool",
+     "doc": "`isSelfDual c` returns `true` iff `C = C^perp`.\n\n",
+     "page": "sig/Z4_CODE.md#val-isselfdual"
+    },
+    {
+     "kind": "val",
+     "name": "member",
+     "spec": "val member : t * codeword -> bool",
+     "doc": "`member (c, v)` tests whether `v` (reduced modulo `4`) belongs to `c`.\n\n",
+     "page": "sig/Z4_CODE.md#val-member"
+    },
+    {
+     "kind": "val",
+     "name": "codewords",
+     "spec": "val codewords : CodeBudget.t -> t -> codeword list",
+     "doc": "`codewords bdg c` enumerates all `4^k1 * 2^k2` codewords of `c`.\n\n**Raises** `MathError.Error` with `Budget` if `cardinality c` exceeds `#maxCodewords bdg`.\n\n",
+     "page": "sig/Z4_CODE.md#val-codewords"
+    },
+    {
+     "kind": "val",
+     "name": "grayMap",
+     "spec": "val grayMap : codeword -> bool vector",
+     "doc": "`grayMap v` applies the exact Gray isometry `0->00, 1->01, 2->11, 3->10` from `Z_4^n` to `F_2^(2n)`.\n\n**Equivalents** Magma V2.30 `GrayMap`.\n\n",
+     "page": "sig/Z4_CODE.md#val-graymap"
+    },
+    {
+     "kind": "val",
+     "name": "grayInverse",
+     "spec": "val grayInverse : bool vector -> codeword",
+     "doc": "`grayInverse b` applies the inverse Gray map from `F_2^(2n)` back to `Z_4^n`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `Vector.length b` is odd.\n\n",
+     "page": "sig/Z4_CODE.md#val-grayinverse"
+    },
+    {
+     "kind": "val",
+     "name": "grayImage",
+     "spec": "val grayImage : CodeBudget.t -> t -> bool vector list",
+     "doc": "`grayImage bdg c` returns the binary Gray image `{grayMap v : v in c}` of length `2n` and size `|C|`.\n\n**Raises** `MathError.Error` with `Budget` if `cardinality c` exceeds `#maxCodewords bdg`.\n\n**Equivalents** Magma V2.30 `GrayMapImage`.\n\n",
+     "page": "sig/Z4_CODE.md#val-grayimage"
+    },
+    {
+     "kind": "val",
+     "name": "hasLinearGrayImage",
+     "spec": "val hasLinearGrayImage : t -> bool",
+     "doc": "`hasLinearGrayImage c` tests in polynomial time whether `grayImage c` is a binary linear code.\n\nHolds iff `2 * (g_i * g_j) in c` for all generator pairs `(g_i, g_j)` (Hammons et al. Theorem 5).\n\n**Equivalents** Magma V2.30 `HasLinearGrayMapImage`.\n\n",
+     "page": "sig/Z4_CODE.md#val-haslineargrayimage"
+    },
+    {
+     "kind": "val",
+     "name": "leeWeight",
+     "spec": "val leeWeight : codeword -> int",
+     "doc": "`leeWeight v` returns the Lee weight of `v` (`0->0, 1->1, 2->2, 3->1`).\n\n**Equivalents** Magma V2.30 `LeeWeight`.\n\n",
+     "page": "sig/Z4_CODE.md#val-leeweight"
+    },
+    {
+     "kind": "val",
+     "name": "leeDistance",
+     "spec": "val leeDistance : codeword * codeword -> int",
+     "doc": "`leeDistance (u, v)` returns `leeWeight (u - v mod 4)`, matching `hammingDistance (grayMap u, grayMap v)`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if lengths differ.\n\n**Equivalents** Magma V2.30 `LeeDistance`.\n\n",
+     "page": "sig/Z4_CODE.md#val-leedistance"
+    },
+    {
+     "kind": "val",
+     "name": "euclideanWeight",
+     "spec": "val euclideanWeight : codeword -> int",
+     "doc": "`euclideanWeight v` returns the Euclidean weight of `v` (`0->0, 1->1, 2->4, 3->1`).\n\n**Equivalents** Magma V2.30 `EuclideanWeight`.\n\n",
+     "page": "sig/Z4_CODE.md#val-euclideanweight"
+    },
+    {
+     "kind": "val",
+     "name": "leeWeightDistribution",
+     "spec": "val leeWeightDistribution : CodeBudget.t -> t -> weight_dist",
+     "doc": "`leeWeightDistribution bdg c` computes the exact Lee weight distribution (using Lee MacWilliams via dual when smaller).\n\n**Raises** `MathError.Error` with `Budget` if `min(|C|, |C^perp|)` exceeds `#maxCodewords bdg`.\n\n**Equivalents** Magma V2.30 `LeeWeightDistribution`.\n\n",
+     "page": "sig/Z4_CODE.md#val-leeweightdistribution"
+    },
+    {
+     "kind": "val",
+     "name": "leeWeightEnumerator",
+     "spec": "val leeWeightEnumerator : CodeBudget.t -> t -> IntPoly.t",
+     "doc": "`leeWeightEnumerator bdg c` returns the univariate Lee weight enumerator `sum A_w y^w` in `Z[y]`.\n\n**Raises** `MathError.Error` with `Budget` if `min(|C|, |C^perp|)` exceeds `#maxCodewords bdg`.\n\n**Equivalents** Magma V2.30 `LeeWeightEnumerator`.\n\n",
+     "page": "sig/Z4_CODE.md#val-leeweightenumerator"
+    },
+    {
+     "kind": "val",
+     "name": "euclideanWeightDistribution",
+     "spec": "val euclideanWeightDistribution : CodeBudget.t -> t -> weight_dist",
+     "doc": "`euclideanWeightDistribution bdg c` computes the exact Euclidean weight distribution of `c`.\n\n**Raises** `MathError.Error` with `Budget` if `cardinality c` exceeds `#maxCodewords bdg`.\n\n",
+     "page": "sig/Z4_CODE.md#val-euclideanweightdistribution"
+    },
+    {
+     "kind": "val",
+     "name": "symmetrizedWeightEnumerator",
+     "spec": "val symmetrizedWeightEnumerator : CodeBudget.t -> t -> swe_term list",
+     "doc": "`symmetrizedWeightEnumerator bdg c` computes the exact symmetrized weight enumerator `SWE(x, y, z)`.\n\n**Raises** `MathError.Error` with `Budget` if `cardinality c` exceeds `#maxCodewords bdg`.\n\n**Equivalents** Magma V2.30 `SymmetrizedWeightEnumerator`.\n\n",
+     "page": "sig/Z4_CODE.md#val-symmetrizedweightenumerator"
+    },
+    {
+     "kind": "val",
+     "name": "macWilliamsLee",
+     "spec": "val macWilliamsLee : {length : int, card : IntInf.int, leeDist : weight_dist} -> weight_dist",
+     "doc": "`macWilliamsLee spec` transforms a `Z_4` Lee weight distribution of length `n` (`deg <= 2n`) to its dual via `(1/|C|) W(x+y, x-y)`.\n\n**Raises** `MathError.Error` with `Domain` if parameters are invalid or transformed counts are non-integral.\n\n",
+     "page": "sig/Z4_CODE.md#val-macwilliamslee"
+    },
+    {
+     "kind": "val",
+     "name": "minimumLeeWeight",
+     "spec": "val minimumLeeWeight : CodeBudget.t -> t -> int",
+     "doc": "`minimumLeeWeight bdg c` returns the exact minimum nonzero Lee weight of `c` (`0` if `|C| = 1`).\n\n**Raises** `MathError.Error` with `Budget` if `min(|C|, |C^perp|)` exceeds `#maxCodewords bdg`.\n\n",
+     "page": "sig/Z4_CODE.md#val-minimumleeweight"
+    },
+    {
+     "kind": "val",
+     "name": "minimumEuclideanWeight",
+     "spec": "val minimumEuclideanWeight : CodeBudget.t -> t -> int",
+     "doc": "`minimumEuclideanWeight bdg c` returns the exact minimum nonzero Euclidean weight of `c` (`0` if `|C| = 1`).\n\n**Raises** `MathError.Error` with `Budget` if `cardinality c` exceeds `#maxCodewords bdg`.\n\n",
+     "page": "sig/Z4_CODE.md#val-minimumeuclideanweight"
+    },
+    {
+     "kind": "val",
+     "name": "octacode",
+     "spec": "val octacode : unit -> t",
+     "doc": "`octacode ()` constructs the self-dual length-8 type-`(4, 0)` Octacode whose Gray image is Nordstrom-Robinson `(16, 256, 6)`.\n\n**Equivalents** Magma V2.30 `Octacode`.\n\n",
+     "page": "sig/Z4_CODE.md#val-octacode"
+    },
+    {
+     "kind": "val",
+     "name": "kerdockCode",
+     "spec": "val kerdockCode : int -> t",
+     "doc": "`kerdockCode m` constructs the `Z_4`\\-linear Kerdock code `K(m)` of length `2^m` and type `(m + 1, 0)` via `GaloisRing` `GR(4, m)`.\n\nRequires odd `m >= 3`; its Gray image is the `(2^(m+1), 2^(2m+2), 2^m - 2^((m-1)/2))` binary Kerdock code.\n\n**Raises** `MathError.Error` with `Domain` if `m < 3` or `m` is even, or `Budget` if `2^m` exceeds budget.\n\n**Equivalents** Magma V2.30 `KerdockCode`.\n\n",
+     "page": "sig/Z4_CODE.md#val-kerdockcode"
+    },
+    {
+     "kind": "val",
+     "name": "preparataCode",
+     "spec": "val preparataCode : int -> t",
+     "doc": "`preparataCode m` constructs the `Z_4`\\-linear Preparata code `P(m) = dual (kerdockCode m)` of length `2^m` for odd `m >= 3`.\n\n**Raises** `MathError.Error` with `Domain` if `m < 3` or `m` is even, or `Budget` if `2^m` exceeds budget.\n\n**Equivalents** Magma V2.30 `PreparataCode`.\n\n",
+     "page": "sig/Z4_CODE.md#val-preparatacode"
+    },
+    {
+     "kind": "val",
+     "name": "reedMullerZ4",
+     "spec": "val reedMullerZ4 : int * int -> t",
+     "doc": "`reedMullerZ4 (r, m)` constructs the quaternary Reed-Muller code `ZRM(r, m)` of length `2^m` (`0 <= r <= m`, `m >= 1`).\n\n**Raises** `MathError.Error` with `Domain` if `m < 1` or `r < 0` or `r > m`, or `Budget` if `2^m` exceeds budget.\n\n**Equivalents** Magma V2.30 `ReedMullerCodeZ4`.\n\n",
+     "page": "sig/Z4_CODE.md#val-reedmullerz4"
+    },
+    {
+     "kind": "val",
+     "name": "hadamardZ4",
+     "spec": "val hadamardZ4 : int * int -> t",
+     "doc": "`hadamardZ4 (delta, m)` constructs the `Z_4`\\-linear Hadamard code of length `2^(m - 1)` and type `(delta, m + 1 - 2*delta)`.\n\nRequires `m >= 1` and `1 <= delta <= (m + 1) div 2`; Gray image has parameters `(2^m, 2^(m+1), 2^(m-1))`.\n\n**Raises** `MathError.Error` with `Domain` on invalid parameters or `Budget` if oversized.\n\n**Equivalents** Magma V2.30 `HadamardCodeZ4`.\n\n",
+     "page": "sig/Z4_CODE.md#val-hadamardz4"
+    },
+    {
+     "kind": "val",
+     "name": "permutationAutomorphismGroup",
+     "spec": "val permutationAutomorphismGroup : CodeBudget.t -> t -> aut_group",
+     "doc": "`permutationAutomorphismGroup bdg c` computes the pure coordinate permutation group `Aut_perm(C) <= S_n` via `GraphIso.canonicalNauty`.\n\n**Raises** `MathError.Error` with `Budget` if spanning codeword graph exceeds `bdg`.\n\n**Equivalents** Magma V2.30 `PermutationGroup`.\n\n",
+     "page": "sig/Z4_CODE.md#val-permutationautomorphismgroup"
+    },
+    {
+     "kind": "val",
+     "name": "monomialAutomorphismGroup",
+     "spec": "val monomialAutomorphismGroup : CodeBudget.t -> t -> aut_group",
+     "doc": "`monomialAutomorphismGroup bdg c` computes the signed monomial automorphism group (`+-1` coordinate flips + permutations) via nauty.\n\n**Raises** `MathError.Error` with `Budget` if spanning codeword graph exceeds `bdg`.\n\n**Equivalents** Magma V2.30 `AutomorphismGroup`.\n\n",
+     "page": "sig/Z4_CODE.md#val-monomialautomorphismgroup"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "AddCode": "ADD_CODE",
+  "AgCode": "AG_CODE",
+  "CodeBudget": "CODE_BUDGET",
+  "LdpcCode": "LDPC_CODE",
+  "Lfsr": "LFSR",
+  "LinCode": "LIN_CODE",
+  "QuantumCode": "QUANTUM_CODE",
+  "RingCode": "RING_CODE",
+  "Z4Code": "Z4_CODE"
+ }
+}

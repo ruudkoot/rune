@@ -77,6 +77,23 @@ Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`,
   subgroup and subfield lattices (`subgroups`, `fixedField`, `subfields`,
   `permToPol`, `subcyclo`), GAP/Magma export (`export`), and resolvent
   polynomials (`nfResolvent`).
+- [`GaloisFk`](str/GaloisFk.md) ([`GALOIS_FK`](sig/GALOIS_FK.md)): Fieker-Kluners arbitrary-degree Stauduhar Galois
+  group engine (`galoisGroupQ`, `galoisGroupRatPoly`, `galoisGroupNf`,
+  `galoisGroupFunField`, `galoisGroupFunFieldFF`) returning exact 1-based
+  right-action `PermGroup.t` handles with certified `p`\-adic root mappings,
+  Frobenius cycle-type filtering, Jordan primitivity certification, `p`\-adic
+  LLL subfield/block-system wreath reduction, relative `H`\-invariant descent
+  with Tschirnhaus separation, `galoisSubfields`/`fixedSubfield`, and
+  Dokchitser conjugacy-class resolvent polynomials (Magma H40).
+- [`ArtinRep`](str/ArtinRep.md) ([`ARTIN_REP`](sig/ARTIN_REP.md)): Tim Dokchitser's Artin representations over `Q`
+  (`initField`, `irredReps`, `fromGaloisChar`, `trivial`, `fromQuadraticField`,
+  `fromDirichletChar`, `regularRep`, `permRep`, `cosetPermRep`, `directSum`,
+  `tensorProduct`, `dual`, `twist`, `determinant`, `restriction`, `induction`,
+  `decompose`) with exact Dixon-Schneider character tables, `LocalField`
+  higher ramification filtrations, exact Artin and Swan conductors, Dokchitser
+  Frobenius identification, local Euler factors at unramified and ramified
+  primes, complex conjugation eigenvalues, global Artin root numbers, and
+  `LSeries` bridges (Magma H48).
 - [`GChar`](str/GChar.md) ([`GCHAR`](sig/GCHAR.md)): Hecke Grossencharacters over number fields (`init`,
   `newPrec`, `eval`, `conductor`, `algebraic`, `isAlgebraic`,
   `localComponent`, `log`, `dualLog`, `identify`).
@@ -84,6 +101,47 @@ Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`,
   discriminant range (`nfList` with `nflistdata`/`nftables` readers and CFT
   generation) and cyclotomic Iwasawa invariants (`subcycloHMinus`,
   `subcycloIwasawa`, `subcycloPClGp`).
+- [`CycField`](str/CycField.md) ([`CYC_FIELD`](sig/CYC_FIELD.md)): Dedicated cyclotomic fields `Q(zeta_m)` with dense
+  and sparse arithmetic, Galois automorphisms, complex conjugation, exact
+  conductor minimization, maximal totally real subfields, canonical embeddings,
+  certified `ComplexBall` evaluations, and [`Nf`](str/Nf.md)/`RingCtx` adapters (Magma H38).
+- [`Montes`](str/Montes.md) ([`MONTES`](sig/MONTES.md)): Guardia-Montes-Nart OM / Montes algorithm for prime
+  ideal decomposition, `p`\-maximal orders, and certified global maximal orders
+  at arbitrary index divisors and higher-order Newton polygons, plus general
+  non-maximal orders `O <= O_K`, conductors, colon ideals, multiplicator rings,
+  invertibility, and Picard groups via the conductor exact sequence (Magma H39).
+- [`ModDed`](str/ModDed.md) ([`MOD_DED`](sig/MOD_DED.md)): Generic finitely generated Dedekind domain modules via
+  row-convention pseudomatrices parameterized by `RingCtx.dedekind_ctx`:
+  Cohen's pseudomatrix row HNF and ascending SNF, Steinitz forms and classes,
+  elementary divisors, membership, submodules, sums, intersections, quotients,
+  `Hom` spaces, and `MathMap.hom` module homomorphisms (Magma H61).
+- [`EtaleAlg`](str/EtaleAlg.md) ([`ETALE_ALG`](sig/ETALE_ALG.md)): Finite etale Q-algebras `A = prod K_i` implementing
+  Stefano Marseglia's algorithms for orders, conductors, trace duals,
+  Gorenstein/Bass testing, Hofmann-Sircana overorders, fractional ideals, colon
+  ideals, multiplicator rings, weak equivalence classes (`WKICM`), Picard
+  groups, ideal class monoids (`ICM`), and exact ideal isomorphism testing
+  (Magma V2.29 H42).
+- [`NfExt`](str/NfExt.md) ([`NF_EXT`](sig/NF_EXT.md)): Magma parity extensions over [`Nf`](str/Nf.md), [`Bnf`](str/Bnf.md), [`Bnr`](str/Bnr.md), [`Rnf`](str/Rnf.md),
+  [`QuadField`](str/QuadField.md), and `ZnStar` providing `MathMap.hom` field embeddings,
+  automorphisms, subfields, composita, relative towers, periodic quadratic
+  continued fractions, quadratic norm equations, `AbelianGroup`\-backed S-unit
+  groups, `FldAb`\-style abelian extensions with Artin maps, and unified
+  Dirichlet and finite-order Hecke character wrappers (Magma H36-H37, H39,
+  H41, H43).
+- [`NfLattice`](str/NfLattice.md) ([`NF_LATTICE`](sig/NF_LATTICE.md)): Markus Kirschmer's quadratic and Hermitian
+  lattices over Dedekind maximal orders `O_K` in row-convention pseudobasis
+  form (`quadraticLattice`, `hermitianLattice`, `freeQuadraticLattice`,
+  `freeHermitianLattice`, `steinitzClass`, `isFree`, `volumeIdeal`,
+  `scaleIdeal`, `normIdeal`, `isIntegral`, `isModular`, `isUnimodular`,
+  `dualLattice`, `directSum`, `scale`, `rescaleIdeal`), certified `RealBall`
+  definiteness (`isDefinite`), exact `Z`\-trace lattices and Fincke-Pohst short
+  vectors (`traceLattice`, `shortVectors`), exact `O_K`\-linear automorphism
+  groups and Plesken-Souvignier isometry testing with auxiliary forms
+  (`automorphismGroup`, `automorphismOrder`, `isIsometric`), local `pr`\-adic
+  Jordan decompositions and global genera (`localJordan`, `genus`,
+  `isSameGenus`), exact Kirschmer-Shimura-Siegel masses (`mass`), and
+  mass-certified Kneser `pr`\-neighbor genus enumeration (`pNeighbours`,
+  `genusRepresentatives`) (Magma V2.30 H32).
 
 \#\# Quick start
 
@@ -109,12 +167,20 @@ val sols = Thue.solve (th, IntInf.fromInt 1, NONE)
 
 | Signature |  |
 | --- | --- |
+| [`ARTIN_REP`](sig/ARTIN_REP.md) | Tim Dokchitser's Artin representations (`H48`) over `Q` with exact Dixon-Schneider character tables, [`GaloisFk`](str/GaloisFk.md) Galois groups, `LocalField` higher ramification filtrations, exact Artin and Swan conductors (satisfying the Conductor-Discriminant formula), Dokchitser Frobenius identification, local Euler factors at all unramified and ramified primes, complex conjugation eigenvalues, global Artin root numbers, and `LSeries` bridges. |
 | [`BNF`](sig/BNF.md) | Buchmann's subexponential class group and fundamental unit group engine (`bnf`), unconditional GRH-free certification (`bnfcertify`), principal ideal testing, S-units, norm equations, and Dedekind zeta Dirichlet coefficients. |
 | [`BNR`](sig/BNR.md) | Ray class groups and computational Class Field Theory (`bnr`): conductors, class numbers, discriminant enumeration, Kummer &amp; Stark class-field construction, Hecke L-values `L(1, chi)`, root numbers, Stark units, and Grunwald-Wang extensions. |
+| [`CYC_FIELD`](sig/CYC_FIELD.md) | Dedicated cyclotomic number fields `Q(zeta_m)` with dense and sparse arithmetic, conductor minimization, complex conjugation, Galois automorphisms, certified complex embeddings, real subfields, and [`Nf`](str/Nf.md) / `RingCtx` bridges. |
+| [`ETALE_ALG`](sig/ETALE_ALG.md) | Finite etale Q-algebras `A = prod_{i=1}^r K_i`, orders, fractional ideals, colon ideals, multiplicator rings, overorders, weak equivalence classes, Picard groups, ideal class monoids `ICM(O)`, and exact ideal isomorphism testing (Magma V2.29 Chapter H42, Stefano Marseglia's algorithms). |
 | [`GALOIS`](sig/GALOIS.md) | Galois group computation (Allombert weakly-super-solvable `galoisinit`, Stauduhar `polgalois` \+ `galdata`/`galpol` readers), group structure, character tables, Artin resolvents, fixed fields, and subgroup/subfield lattices. |
+| [`GALOIS_FK`](sig/GALOIS_FK.md) | Fieker-Kluners arbitrary-degree Stauduhar Galois group computation (`H40`) over `Q`, algebraic number fields `K`, and rational function fields `Q(t)` and `F_q(t)`, returning exact 1-based right-action `PermGroup.t` handles. |
 | [`GCHAR`](sig/GCHAR.md) | Hecke Grossencharacters over number fields (`gchar*`): initialization, evaluation on ideals and elements, conductors, algebraic Grossencharacters, local components, and discrete logarithms. |
 | [`IDEAL`](sig/IDEAL.md) | Fractional and integral ideals of `O_K`: HNF and two-element forms, arithmetic, prime decomposition, CRT, `(O_K / I)^*`, Galois inertia, and enumeration. |
+| [`MOD_DED`](sig/MOD_DED.md) | Generic finitely generated modules over Dedekind domains via row-convention pseudomatrices `(M, [I_1, ..., I_r])`: Cohen's pseudomatrix row HNF and ascending SNF, Steinitz classes, elementary divisors, submodules, sums, intersections, quotients, `Hom` spaces, and `MathMap.hom` module maps. |
+| [`MONTES`](sig/MONTES.md) | Guardia-Montes-Nart OM / Montes algorithm for prime ideal decomposition and `p`\-maximal orders of number fields `K = Q[x]/(f)` at arbitrary primes, plus general non-maximal orders `O <= O_K`, conductors, colon ideals, multiplicator rings, invertibility, and non-maximal Picard groups. |
 | [`NF`](sig/NF.md) | Algebraic number fields `K = Q[x]/(T(x))`: maximal orders, discriminants, `polred*` reduction, element arithmetic, `modpr`, factoring, and subfields. |
+| [`NF_EXT`](sig/NF_EXT.md) | Magma V2.30 parity extensions for number fields, quadratic fields, S-unit groups, class field theory abelian extensions, and Dirichlet/Hecke character groups (`H36`\-`H37`, `H39`, `H41`, `H43`). |
+| [`NF_LATTICE`](sig/NF_LATTICE.md) | Quadratic and Hermitian lattices over maximal orders `O_K` of algebraic number fields following Markus Kirschmer's algorithms and Magma V2.30 Chapter `H32`. |
 | [`NF_TABLES`](sig/NF_TABLES.md) | Number field enumeration (`nflist` with `nflistdata`/`nftables` readers) and cyclotomic Iwasawa invariants (`subcyclohminus`, `subcycloiwasawa`, `subcyclopclgp`). |
 | [`QUAD_FIELD`](sig/QUAD_FIELD.md) | Specialized quadratic number field operations: discriminants, fundamental units, regulators, class groups via binary quadratic forms, Hilbert class fields, and ray class fields of quadratic fields. |
 | [`RNF`](sig/RNF.md) | Relative number field extensions `L / K` and Dedekind pseudo-matrices: HNF/SNF over `O_K`, pseudo-bases, Steinitz classes, relative discriminants, conductors, Kummer extensions, relative norm equations, and relative ideal arithmetic. |

@@ -1,0 +1,27 @@
+name	kind	signature	realisations	status	origin	source
+MAGMA_ALG_AFF	signature			required	declared	lib/compat/magma/commalg/magma_alg_aff_sig.sml
+MAGMA_GB	signature			required	declared	lib/compat/magma/commalg/magma_gb_sig.sml
+MAGMA_IDEAL	signature			required	declared	lib/compat/magma/commalg/magma_ideal_sig.sml
+MAGMA_NWTN_PGON	signature			required	declared	lib/compat/magma/commalg/magma_nwtn_pgon_sig.sml
+MAGMA_PMOD	signature			required	declared	lib/compat/magma/commalg/magma_pmod_sig.sml
+MAGMA_RNG_DIFF	signature			required	declared	lib/compat/magma/commalg/magma_rng_diff_sig.sml
+MAGMA_RNG_INVAR	signature			required	declared	lib/compat/magma/commalg/magma_rng_invar_sig.sml
+MAGMA_RNG_LAZ	signature			required	declared	lib/compat/magma/commalg/magma_rng_laz_sig.sml
+MAGMA_RNG_MPOL	signature			required	declared	lib/compat/magma/commalg/magma_rng_mpol_sig.sml
+MAGMA_RNG_MPOL_LOC	signature			required	declared	lib/compat/magma/commalg/magma_rng_mpol_loc_sig.sml
+MAGMA_RNG_POL	signature			required	declared	lib/compat/magma/commalg/magma_rng_pol_sig.sml
+MAGMA_RNG_POW_ALG	signature			required	declared	lib/compat/magma/commalg/magma_rng_pow_alg_sig.sml
+MAGMA_RNG_SER	signature			required	declared	lib/compat/magma/commalg/magma_rng_ser_sig.sml
+MagmaAlgAff	structure	MAGMA_ALG_AFF		required	claimed	lib/compat/magma/commalg/magma_alg_aff.sml
+MagmaGB	structure	MAGMA_GB		required	claimed	lib/compat/magma/commalg/magma_gb.sml
+MagmaIdeal	structure	MAGMA_IDEAL		required	claimed	lib/compat/magma/commalg/magma_ideal.sml
+MagmaNwtnPgon	structure	MAGMA_NWTN_PGON		required	claimed	lib/compat/magma/commalg/magma_nwtn_pgon.sml
+MagmaPMod	structure	MAGMA_PMOD		required	claimed	lib/compat/magma/commalg/magma_pmod.sml
+MagmaRngDiff	structure	MAGMA_RNG_DIFF		required	claimed	lib/compat/magma/commalg/magma_rng_diff.sml
+MagmaRngInvar	structure	MAGMA_RNG_INVAR		required	claimed	lib/compat/magma/commalg/magma_rng_invar.sml
+MagmaRngLaz	structure	MAGMA_RNG_LAZ		required	claimed	lib/compat/magma/commalg/magma_rng_laz.sml
+MagmaRngMPol	structure	MAGMA_RNG_MPOL		required	claimed	lib/compat/magma/commalg/magma_rng_mpol.sml
+MagmaRngMPolLoc	structure	MAGMA_RNG_MPOL_LOC		required	claimed	lib/compat/magma/commalg/magma_rng_mpol_loc.sml
+MagmaRngPol	structure	MAGMA_RNG_POL		required	claimed	lib/compat/magma/commalg/magma_rng_pol.sml
+MagmaRngPowAlg	structure	MAGMA_RNG_POW_ALG		required	claimed	lib/compat/magma/commalg/magma_rng_pow_alg.sml
+MagmaRngSer	structure	MAGMA_RNG_SER		required	claimed	lib/compat/magma/commalg/magma_rng_ser.sml

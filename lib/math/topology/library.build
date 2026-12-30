@@ -1,0 +1,10 @@
+(* Abstract simplicial complexes, topological operations, standard manifolds,
+   simplicial maps, sparse boundary matrices, exact integral and field
+   homology/cohomology, and Reisner Cohen-Macaulay criteria
+   (docs/plans/math/magma/geometry.md, P6.M1, Magma V2.30 Chapter H153). *)
+requires collections rational math/algebra math/linalg sparse/exact end
+exports (signature SIMPLICIAL_CPX, structure SimplicialCpx)
+annotate "demand" in
+  simplicial_cpx_sig.sml
+  simplicial_cpx.sml
+end

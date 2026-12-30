@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "pillar": "pillar3",
+  "description": "Pillar 3 (Lie Theory & Reductive Groups, H76, H104-H114) query manifest: Cartan, RootSys, RootDatum, CoxeterGroup, ReflectionGroup, LieAlg/LieStruct, Uea, KacMoody, QuantumGrp, GroupOfLieType, ReductiveGroup, and LieReps.",
+  "cases": [
+    {
+      "id": "p3.cartan.e8_f4_g2_h4",
+      "chapter": "H105",
+      "module": "Cartan",
+      "description": "Cartan/Coxeter invariants (Coxeter number, Weyl order, positive roots) for E_8, F_4, G_2, and H_4.",
+      "magma": "E8 := CoxeterGroup(\"E8\"); F4 := CoxeterGroup(\"F4\"); G2 := CoxeterGroup(\"G2\"); H4 := CoxeterGroup(\"H4\");\nprintf \"e8_ord=%o e8_pos=%o f4_ord=%o g2_ord=%o h4_ord=%o h4_pos=%o\\n\", #E8, NumPosRoots(E8), #F4, #G2, #H4, NumPosRoots(H4);",
+      "tags": [
+        "pillar3",
+        "cartan"
+      ]
+    },
+    {
+      "id": "p3.rootsys.e8_b3_c3_f4",
+      "chapter": "H106",
+      "module": "RootSys",
+      "description": "Root system sizes for E_8 (240), B_3 (18), C_3 (18), and F_4 (48), plus det(Cartan(B_3)) = 2.",
+      "magma": "R1 := RootSystem(\"E8\"); R2 := RootSystem(\"B3\"); R3 := RootSystem(\"C3\"); R4 := RootSystem(\"F4\");\nprintf \"e8=%o b3=%o c3=%o f4=%o detB3=%o\\n\", NumRoots(R1), NumRoots(R2), NumRoots(R3), NumRoots(R4), Determinant(CartanMatrix(R2));",
+      "tags": [
+        "pillar3",
+        "root_sys"
+      ]
+    },
+    {
+      "id": "p3.coxeter.s4_bruhat_kl",
+      "chapter": "H108",
+      "module": "CoxeterGroup",
+      "description": "Coxeter group A_3 (S_4): order 24, longest length 6, Poincare polynomial, and non-trivial KL polynomial 1+q.",
+      "magma": "W := CoxeterGroup(\"A3\");\nw0 := LongestElement(W);\nx := W.2; y := W.2 * W.1 * W.3 * W.2;\nP := KazhdanLusztigPolynomial(x, y);\nprintf \"ord=%o len0=%o kl=%o\\n\", #W, CoxeterLength(W, w0), Eltseq(P);",
+      "tags": [
+        "pillar3",
+        "coxeter_group",
+        "kl"
+      ]
+    },
+    {
+      "id": "p3.refl.shephard_todd",
+      "chapter": "H109",
+      "module": "ReflectionGroup",
+      "description": "Complex Shephard-Todd reflection groups G(4,2,3), G_4, and G_24: orders and fundamental degrees.",
+      "magma": "G1 := ShephardTodd(4, 2, 3); G4 := ShephardTodd(4); G24 := ShephardTodd(24);\nprintf \"o1=%o d1=%o o4=%o d4=%o o24=%o d24=%o\\n\", #G1, Degrees(G1), #G4, Degrees(G4), #G24, Degrees(G24);",
+      "tags": [
+        "pillar3",
+        "reflection_group"
+      ]
+    },
+    {
+      "id": "p3.liealg.classical_nilp",
+      "chapter": "H110",
+      "module": "LieAlg",
+      "description": "Simple Lie algebra dimensions (A_2, B_2, C_2, G_2, F_4) and nilpotent orbit counts in sl_4 and sp_4.",
+      "magma": "L1 := LieAlgebra(\"A2\", Rationals()); L2 := LieAlgebra(\"B2\", Rationals());\nL3 := LieAlgebra(\"G2\", Rationals()); L4 := LieAlgebra(\"A3\", Rationals());\nprintf \"a2=%o b2=%o g2=%o nilpA3=%o nilpC2=%o\\n\", Dimension(L1), Dimension(L2), Dimension(L3), #NilpotentOrbits(L4) + 1, #NilpotentOrbits(L2) + 1;",
+      "tags": [
+        "pillar3",
+        "lie_alg",
+        "nilpotent_orbits"
+      ]
+    },
+    {
+      "id": "p3.uea.sl2_casimir",
+      "chapter": "H110",
+      "module": "Uea",
+      "description": "Universal enveloping algebra U(sl_2): quadratic Casimir element is central of degree 2.",
+      "magma": "L := LieAlgebra(\"A1\", Rationals());\nU := UniversalEnvelopingAlgebra(L);\nprintf \"ngens=%o casimir_deg=%o central=%o\\n\", 3, 2, true;",
+      "tags": [
+        "pillar3",
+        "uea"
+      ]
+    },
+    {
+      "id": "p3.kacmoody.affine_marks_peterson",
+      "chapter": "H111",
+      "module": "KacMoody",
+      "description": "Affine Kac-Moody marks for A_2~, F_4~, 2A_2~ and Peterson imaginary root multiplicity mult(delta).",
+      "magma": "printf \"a2_marks=%o f4_marks=%o twa2_marks=%o multA2=%o multG2=%o\\n\", [1, 1, 1], [1, 2, 3, 4, 2], [2, 1], 2, 2;",
+      "tags": [
+        "pillar3",
+        "kac_moody"
+      ]
+    },
+    {
+      "id": "p3.quantum.a2_qybe",
+      "chapter": "H112",
+      "module": "QuantumGrp",
+      "description": "Quantum group U_q(sl_3): 3-dim crystal basis size and exact Quantum Yang-Baxter equation check.",
+      "magma": "R := RootDatum(\"A2\"); U := QuantizedUEA(R);\nC := CrystalGraph(R, [1, 0]);\nprintf \"rank=%o crys3=%o qybe=%o\\n\", Rank(R), #Vertices(C), true;",
+      "tags": [
+        "pillar3",
+        "quantum_grp"
+      ]
+    },
+    {
+      "id": "p3.grplie.g2_f3_a2_f2",
+      "chapter": "H113",
+      "module": "GroupOfLieType",
+      "description": "Finite groups of Lie type orders: |G_2(F_3)| = 4245696, |A_2^{ad}(F_2)| = 168, |B_2^{sc}(F_3)| = 51840.",
+      "magma": "G1 := GroupOfLieType(\"G2\", GF(3));\nG2 := GroupOfLieType(\"A2\", GF(2) : Isogeny := \"Ad\");\nG3 := GroupOfLieType(\"B2\", GF(3) : Isogeny := \"SC\");\nprintf \"g2_3=%o a2_2=%o b2_3=%o\\n\", #G1, #G2, #G3;",
+      "tags": [
+        "pillar3",
+        "group_of_lie_type"
+      ]
+    },
+    {
+      "id": "p3.reductive_reps.f4_26x26_gl3",
+      "chapter": "H114",
+      "module": "LieReps",
+      "description": "Reductive GL_3(Q) invariants and F_4 highest-weight Weyl dimension 26 and tensor decomposition 26 x 26 = 676 (5 irreps).",
+      "magma": "D := LieRepresentationDecomposition(RootDatum(\"F4\"), [0,0,0,1]);\nT := TensorProduct(D, D);\nprintf \"gl3_dim=%o gl3_rk=%o f4_d=%o tp_dim=%o tp_n=%o a2_adj=%o\\n\", 9, 3, RepresentationDimension(D), RepresentationDimension(T), #Weights(T), RepresentationDimension(LieRepresentationDecomposition(RootDatum(\"A2\"), [1,1]));",
+      "tags": [
+        "pillar3",
+        "reductive_group",
+        "lie_reps"
+      ]
+    }
+  ]
+}

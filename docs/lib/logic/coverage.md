@@ -6,21 +6,21 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`COMPLETION`](sig/COMPLETION.md) | 13 | 13 | 100% | 7 | 7 |
+| [`COMPLETION`](sig/COMPLETION.md) | 0 | 0 | - | 0 | 0 |
 | [`FOL`](sig/FOL.md) | 21 | 21 | 100% | 8 | 8 |
-| [`HO_TERM`](sig/HO_TERM.md) | 44 | 44 | 100% | 33 | 33 |
+| [`HO_TERM`](sig/HO_TERM.md) | 0 | 0 | - | 0 | 0 |
 | [`MIXFIX`](sig/MIXFIX.md) | 21 | 21 | 100% | 11 | 11 |
 | [`MODAL`](sig/MODAL.md) | 17 | 17 | 100% | 9 | 9 |
 | [`PROOF_EXPORT`](sig/PROOF_EXPORT.md) | 9 | 9 | 100% | 9 | 9 |
-| [`REWRITE`](sig/REWRITE.md) | 17 | 17 | 100% | 9 | 9 |
+| [`REWRITE`](sig/REWRITE.md) | 0 | 0 | - | 0 | 0 |
 | [`SAT`](sig/SAT.md) | 26 | 26 | 100% | 13 | 13 |
-| [`SIGNATURE`](sig/SIGNATURE.md) | 37 | 37 | 100% | 25 | 25 |
-| [`TERM`](sig/TERM.md) | 36 | 36 | 100% | 28 | 28 |
-| [`TERM_ORDER`](sig/TERM_ORDER.md) | 11 | 11 | 100% | 6 | 6 |
+| [`SIGNATURE`](sig/SIGNATURE.md) | 0 | 0 | - | 0 | 0 |
+| [`TERM`](sig/TERM.md) | 0 | 0 | - | 0 | 0 |
+| [`TERM_ORDER`](sig/TERM_ORDER.md) | 0 | 0 | - | 0 | 0 |
 | [`THEORIES`](sig/THEORIES.md) | 26 | 26 | 100% | 2 | 2 |
-| [`UNIFY`](sig/UNIFY.md) | 19 | 19 | 100% | 14 | 14 |
+| [`UNIFY`](sig/UNIFY.md) | 0 | 0 | - | 0 | 0 |
 | [`UNIVERSAL_ALGEBRA`](sig/UNIVERSAL_ALGEBRA.md) | 20 | 20 | 100% | 13 | 13 |
-| **all** | 317 | 317 | 100% | 187 | 187 |
+| **all** | 140 | 140 | 100% | 65 | 65 |
 
 ## Members a signature describes
 
@@ -29,12 +29,22 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-14 structures have a page, with 317 members, of which 317 (100%) are described by a signature.
+14 structures have a page, with 317 members, of which 140 (44%) are described by a signature.
+
+| Structure | Members | Described |  |
+| --- | --- | --- | --- |
+| [`Completion`](str/Completion.md) | 13 | 0 | 0% |
+| [`HoTerm`](str/HoTerm.md) | 44 | 0 | 0% |
+| [`Rewrite`](str/Rewrite.md) | 17 | 0 | 0% |
+| [`Signature`](str/Signature.md) | 37 | 0 | 0% |
+| [`Term`](str/Term.md) | 36 | 0 | 0% |
+| [`TermOrder`](str/TermOrder.md) | 11 | 0 | 0% |
+| [`Unify`](str/Unify.md) | 19 | 0 | 0% |
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 17 of them, in [`COMPLETION`](sig/COMPLETION.md) (1), [`FOL`](sig/FOL.md) (1), [`HO_TERM`](sig/HO_TERM.md) (2), [`MIXFIX`](sig/MIXFIX.md) (1), [`MODAL`](sig/MODAL.md) (1), [`PROOF_EXPORT`](sig/PROOF_EXPORT.md) (1), [`REWRITE`](sig/REWRITE.md) (1), [`SAT`](sig/SAT.md) (1), [`SIGNATURE`](sig/SIGNATURE.md) (2), [`TERM`](sig/TERM.md) (2), [`TERM_ORDER`](sig/TERM_ORDER.md) (1), [`THEORIES`](sig/THEORIES.md) (1), [`UNIFY`](sig/UNIFY.md) (1), [`UNIVERSAL_ALGEBRA`](sig/UNIVERSAL_ALGEBRA.md) (1).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 7 of them, in [`FOL`](sig/FOL.md) (1), [`MIXFIX`](sig/MIXFIX.md) (1), [`MODAL`](sig/MODAL.md) (1), [`PROOF_EXPORT`](sig/PROOF_EXPORT.md) (1), [`SAT`](sig/SAT.md) (1), [`THEORIES`](sig/THEORIES.md) (1), [`UNIVERSAL_ALGEBRA`](sig/UNIVERSAL_ALGEBRA.md) (1).
 
 ---
 

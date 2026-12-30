@@ -165,7 +165,7 @@ struct
       val expectedDeg =
         case subOpt of
           NONE => AbelianGroup.order grp
-        | SOME s => #index s
+        | SOME s => Option.valOf (#index s)
       val degProd = List.foldl (fn (p, acc) =>
         IntInf.* (acc, IntInf.fromInt (PolyCtx.degree p))) (z 1) polys
     in
@@ -201,14 +201,14 @@ struct
                        let
                          val ng = Rnf.normGroup (baseBnf, expectedCond, p)
                        in
-                         Expect.eq IntInf.toString (label ^ "-norm-idx", expectedDeg, fn () => #index ng)
+                         Expect.eq IntInf.toString (label ^ "-norm-idx", expectedDeg, fn () => Option.valOf (#index ng))
                        end
                    | SOME sub =>
                        let
                          val mR = Bnr.modulus r
                          val ng = Rnf.normGroup (baseBnf, mR, p)
                        in
-                         Expect.that (label ^ "-norm-group-eq", #hnfCols ng = #hnfCols sub)
+                         Expect.that (label ^ "-norm-group-eq", #hnfRows ng = #hnfRows sub)
                        end)
                 else ()
               end
@@ -220,7 +220,7 @@ struct
       val k = Bnf.nf (Bnr.bnf r)
       val dK = IntInf.abs (Nf.fieldDisc k)
       val chars = Bnr.charList (r, sub, NONE)
-      val degRel = #index sub
+      val degRel = Option.valOf (#index sub)
       val {degree, r1, absDisc} = Bnr.disc (r, SOME sub)
       val r2 = (IntInf.toInt degree - r1) div 2
       val charCondProd = List.foldl (fn (chi, acc) =>
@@ -251,11 +251,11 @@ struct
 
       val _ = Expect.that ("bnf-same-pol", Nf.pol (Bnf.nf (Bnr.bnf rQ5t)) = Nf.pol kQ)
       val _ = expectModulus ("modulus-Q5t", kQ, modInt (kQ, 5, [true]), Bnr.modulus rQ5t)
-      val _ = Expect.eq intListStr ("Q5t-cyc", zList [4], fn () => AbelianGroup.cyc (Bnr.group rQ5t))
-      val _ = Expect.eq intListStr ("Q5f-cyc", zList [2], fn () => AbelianGroup.cyc (Bnr.group rQ5f))
-      val _ = Expect.eq intListStr ("Q8t-cyc", zList [2, 2], fn () => AbelianGroup.cyc (Bnr.group rQ8t))
-      val _ = Expect.eq intListStr ("Q8f-cyc", zList [2], fn () => AbelianGroup.cyc (Bnr.group rQ8f))
-      val _ = Expect.eq intListStr ("Q10t-cyc", zList [4], fn () => AbelianGroup.cyc (Bnr.group rQ10t))
+      val _ = Expect.eq intListStr ("Q5t-cyc", zList [4], fn () => AbelianGroup.invariants (Bnr.group rQ5t))
+      val _ = Expect.eq intListStr ("Q5f-cyc", zList [2], fn () => AbelianGroup.invariants (Bnr.group rQ5f))
+      val _ = Expect.eq intListStr ("Q8t-cyc", zList [2, 2], fn () => AbelianGroup.invariants (Bnr.group rQ8t))
+      val _ = Expect.eq intListStr ("Q8f-cyc", zList [2], fn () => AbelianGroup.invariants (Bnr.group rQ8f))
+      val _ = Expect.eq intListStr ("Q10t-cyc", zList [4], fn () => AbelianGroup.invariants (Bnr.group rQ10t))
 
       (* classNo with NONE and SOME subgroup *)
       val subQ8idx2 = List.hd (AbelianGroup.subgroupList {bound = SOME (z 2), exactIndex = true} (Bnr.group rQ8t))
@@ -311,7 +311,7 @@ struct
       val _ = Expect.eq IntInf.toString ("disc-Q8t-abs", z 256, fn () => #absDisc dQ8t)
 
       (* charList + conductorOfChar + conductor-discriminant formula over Q(8, [true]) *)
-      val trivSubQ8 = {index = z 4, hnfCols = Vector.fromList [zVec [2, 0], zVec [0, 2]]}
+      val trivSubQ8 = {index = SOME (z 4), hnfRows = Vector.fromList [zVec [2, 0], zVec [0, 2]]}
       val _ = verifyConductorDiscFormula ("Q8t", rQ8t, trivSubQ8)
 
       (* discList over Q with bound 12 *)
@@ -340,27 +340,27 @@ struct
       val r23_2 = Bnr.init (bnf23, modInt (k23, 2, []), false)
       val r23_3 = Bnr.init (bnf23, modInt (k23, 3, []), true)
       val r23_5 = Bnr.init (bnf23, modInt (k23, 5, []), false)
-      val _ = Expect.eq intListStr ("Qsqrt-23-f1-cyc", zList [3], fn () => AbelianGroup.cyc (Bnr.group r23_1))
-      val _ = Expect.eq intListStr ("Qsqrt-23-f2-cyc", zList [3], fn () => AbelianGroup.cyc (Bnr.group r23_2))
+      val _ = Expect.eq intListStr ("Qsqrt-23-f1-cyc", zList [3], fn () => AbelianGroup.invariants (Bnr.group r23_1))
+      val _ = Expect.eq intListStr ("Qsqrt-23-f2-cyc", zList [3], fn () => AbelianGroup.invariants (Bnr.group r23_2))
       val _ = Expect.that ("Qsqrt-23-f2-notCond", not (Bnr.isConductor (r23_2, NONE)))
       val _ = expectModulus ("Qsqrt-23-f2-cond", k23, modInt (k23, 1, []), Bnr.conductor (r23_2, NONE))
-      val _ = Expect.eq intListStr ("Qsqrt-23-f3-cyc", zList [6], fn () => AbelianGroup.cyc (Bnr.group r23_3))
+      val _ = Expect.eq intListStr ("Qsqrt-23-f3-cyc", zList [6], fn () => AbelianGroup.invariants (Bnr.group r23_3))
       val _ = Expect.that ("Qsqrt-23-f3-isCond", Bnr.isConductor (r23_3, NONE))
       val _ = Expect.eq IntInf.toString ("Qsqrt-23-f5-ord", z 36,
         fn () => AbelianGroup.order (Bnr.group r23_5))
       val _ = Expect.eq IntInf.toString ("Qsqrt-23-f1-disc", z ~12167,
         fn () => #absDisc (Bnr.disc (r23_1, NONE)))
       val _ = verifyConductorDiscFormula ("Qsqrt-23-f3", r23_3,
-        {index = z 6, hnfCols = Vector.fromList [zVec [6]]})
+        {index = SOME (z 6), hnfRows = Vector.fromList [zVec [6]]})
 
       (* 1C. Imaginary quadratic Q(sqrt(-5)): y^2 + 5, h = 2 *)
       val bnf5m = Bnf.certify (Bnf.init {poly = intPoly [5, 0, 1], prec = 128, tech = NONE})
       val k5m = Bnf.nf bnf5m
       val r5m_3 = Bnr.init (bnf5m, modInt (k5m, 3, []), true)
       val r5m_4 = Bnr.init (bnf5m, modInt (k5m, 4, []), false)
-      val _ = Expect.eq intListStr ("Qsqrt-5-f3-cyc", zList [2, 2], fn () => AbelianGroup.cyc (Bnr.group r5m_3))
-      val _ = Expect.eq intListStr ("Qsqrt-5-f4-cyc", zList [4, 2], fn () => AbelianGroup.cyc (Bnr.group r5m_4))
-      val trivSub5m3 = {index = z 4, hnfCols = Vector.fromList [zVec [2, 0], zVec [0, 2]]}
+      val _ = Expect.eq intListStr ("Qsqrt-5-f3-cyc", zList [2, 2], fn () => AbelianGroup.invariants (Bnr.group r5m_3))
+      val _ = Expect.eq intListStr ("Qsqrt-5-f4-cyc", zList [2, 4], fn () => AbelianGroup.invariants (Bnr.group r5m_4))
+      val trivSub5m3 = {index = SOME (z 4), hnfRows = Vector.fromList [zVec [2, 0], zVec [0, 2]]}
       val _ = verifyConductorDiscFormula ("Qsqrt-5-f3", r5m_3, trivSub5m3)
 
       (* charList with valsOpt constraint: check chi(sqrt(-5)) = 1/2 (i.e., -1) *)
@@ -381,13 +381,13 @@ struct
       val r3_narrow = Bnr.init (bnf3, modInt (k3, 1, [true, true]), false)
       val r3_5f = Bnr.init (bnf3, modInt (k3, 5, [false, false]), false)
       val r3_5t = Bnr.init (bnf3, modInt (k3, 5, [true, true]), false)
-      val _ = Expect.eq intListStr ("Qsqrt3-narrow-cyc", zList [2], fn () => AbelianGroup.cyc (Bnr.group r3_narrow))
+      val _ = Expect.eq intListStr ("Qsqrt3-narrow-cyc", zList [2], fn () => AbelianGroup.invariants (Bnr.group r3_narrow))
       val _ = Expect.eq IntInf.toString ("Qsqrt3-narrow-disc", z 144,
         fn () => #absDisc (Bnr.disc (r3_narrow, NONE)))
-      val _ = Expect.eq intListStr ("Qsqrt3-5f-cyc", zList [4], fn () => AbelianGroup.cyc (Bnr.group r3_5f))
+      val _ = Expect.eq intListStr ("Qsqrt3-5f-cyc", zList [4], fn () => AbelianGroup.invariants (Bnr.group r3_5f))
       val _ = Expect.eq IntInf.toString ("Qsqrt3-5f-disc", z 324000000,
         fn () => #absDisc (Bnr.disc (r3_5f, NONE)))
-      val _ = Expect.eq intListStr ("Qsqrt3-5t-cyc", zList [8, 2], fn () => AbelianGroup.cyc (Bnr.group r3_5t))
+      val _ = Expect.eq intListStr ("Qsqrt3-5t-cyc", zList [2, 8], fn () => AbelianGroup.invariants (Bnr.group r3_5t))
 
       (* 1E. Real quadratic Q(sqrt(5)): y^2 - y - 1, N(eps) = -1 *)
       val bnf5 = Bnf.certify (Bnf.init {poly = intPoly [~1, ~1, 1], prec = 128, tech = NONE})
@@ -395,12 +395,12 @@ struct
       val r5_narrow = Bnr.init (bnf5, modInt (k5, 1, [true, true]), false)
       val r5_7f = Bnr.init (bnf5, modInt (k5, 7, [false, false]), true)
       val r5_8f = Bnr.init (bnf5, modInt (k5, 8, [false, false]), false)
-      val _ = Expect.eq intListStr ("Qsqrt5-narrow-cyc", [], fn () => AbelianGroup.cyc (Bnr.group r5_narrow))
-      val _ = Expect.eq intListStr ("Qsqrt5-7f-cyc", zList [3], fn () => AbelianGroup.cyc (Bnr.group r5_7f))
+      val _ = Expect.eq intListStr ("Qsqrt5-narrow-cyc", [], fn () => AbelianGroup.invariants (Bnr.group r5_narrow))
+      val _ = Expect.eq intListStr ("Qsqrt5-7f-cyc", zList [3], fn () => AbelianGroup.invariants (Bnr.group r5_7f))
       val _ = Expect.that ("Qsqrt5-7f-isCond", Bnr.isConductor (r5_7f, NONE))
       val _ = Expect.eq IntInf.toString ("Qsqrt5-7f-disc", z 300125,
         fn () => #absDisc (Bnr.disc (r5_7f, NONE)))
-      val _ = Expect.eq intListStr ("Qsqrt5-8f-cyc", zList [2], fn () => AbelianGroup.cyc (Bnr.group r5_8f))
+      val _ = Expect.eq intListStr ("Qsqrt5-8f-cyc", zList [2], fn () => AbelianGroup.invariants (Bnr.group r5_8f))
       val _ = Expect.eq IntInf.toString ("Qsqrt5-8f-disc", z 1600,
         fn () => #absDisc (Bnr.disc (r5_8f, NONE)))
 
@@ -410,18 +410,18 @@ struct
       val rC3_narrow = Bnr.init (bnfC3, modInt (kC3, 1, [true, true, true]), false)
       val rC3_5 = Bnr.init (bnfC3, modInt (kC3, 5, [false, false, false]), false)
       val rC3_13 = Bnr.init (bnfC3, modInt (kC3, 13, [false, false, false]), false)
-      val _ = Expect.eq intListStr ("cubic-real-narrow", [], fn () => AbelianGroup.cyc (Bnr.group rC3_narrow))
-      val _ = Expect.eq intListStr ("cubic-real-5-cyc", zList [2], fn () => AbelianGroup.cyc (Bnr.group rC3_5))
-      val _ = Expect.eq intListStr ("cubic-real-13-cyc", zList [6], fn () => AbelianGroup.cyc (Bnr.group rC3_13))
+      val _ = Expect.eq intListStr ("cubic-real-narrow", [], fn () => AbelianGroup.invariants (Bnr.group rC3_narrow))
+      val _ = Expect.eq intListStr ("cubic-real-5-cyc", zList [2], fn () => AbelianGroup.invariants (Bnr.group rC3_5))
+      val _ = Expect.eq intListStr ("cubic-real-13-cyc", zList [6], fn () => AbelianGroup.invariants (Bnr.group rC3_13))
 
       val bnfMix = Bnf.certify (Bnf.init {poly = intPoly [~1, ~1, 0, 1], prec = 128, tech = NONE})
       val kMix = Bnf.nf bnfMix
       val rMix_4 = Bnr.init (bnfMix, modInt (kMix, 4, [false]), false)
       val rMix_7 = Bnr.init (bnfMix, modInt (kMix, 7, [false]), false)
       val rMix_8 = Bnr.init (bnfMix, modInt (kMix, 8, [false]), false)
-      val _ = Expect.eq intListStr ("cubic-mix-4-cyc", zList [2], fn () => AbelianGroup.cyc (Bnr.group rMix_4))
-      val _ = Expect.eq intListStr ("cubic-mix-7-cyc", zList [3], fn () => AbelianGroup.cyc (Bnr.group rMix_7))
-      val _ = Expect.eq intListStr ("cubic-mix-8-cyc", zList [4, 2], fn () => AbelianGroup.cyc (Bnr.group rMix_8))
+      val _ = Expect.eq intListStr ("cubic-mix-4-cyc", zList [2], fn () => AbelianGroup.invariants (Bnr.group rMix_4))
+      val _ = Expect.eq intListStr ("cubic-mix-7-cyc", zList [3], fn () => AbelianGroup.invariants (Bnr.group rMix_7))
+      val _ = Expect.eq intListStr ("cubic-mix-8-cyc", zList [2, 4], fn () => AbelianGroup.invariants (Bnr.group rMix_8))
     in
       ()
     end
@@ -434,7 +434,7 @@ struct
       val k5m = Bnf.nf bnf5m
       val r3 = Bnr.init (bnf5m, modInt (k5m, 3, []), true)
       val grp3 = Bnr.group r3
-      val cyc3 = AbelianGroup.cyc grp3
+      val cyc3 = AbelianGroup.invariants grp3
       val autos = Nf.galoisConj k5m
       val conjAuto =
         case List.find (fn a => a <> RatPoly.x) autos of
@@ -476,17 +476,17 @@ struct
       val bnf3 = Bnf.certify (Bnf.init {poly = intPoly [~3, 0, 1], prec = 128, tech = NONE})
       val k3 = Bnf.nf bnf3
       val r3_asym = Bnr.init (bnf3, modInt (k3, 5, [true, false]), true)
-      val trivAsym = {index = AbelianGroup.order (Bnr.group r3_asym),
-        hnfCols = Vector.fromList (List.tabulate (List.length (AbelianGroup.cyc (Bnr.group r3_asym)), fn j =>
-          Vector.tabulate (List.length (AbelianGroup.cyc (Bnr.group r3_asym)), fn i =>
-            if i = j then List.nth (AbelianGroup.cyc (Bnr.group r3_asym), i) else z 0)))}
+      val trivAsym = {index = SOME (AbelianGroup.order (Bnr.group r3_asym)),
+        hnfRows = Vector.fromList (List.tabulate (List.length (AbelianGroup.invariants (Bnr.group r3_asym)), fn i =>
+          Vector.tabulate (List.length (AbelianGroup.invariants (Bnr.group r3_asym)), fn j =>
+            if i = j then List.nth (AbelianGroup.invariants (Bnr.group r3_asym), i) else z 0)))}
       val _ = Expect.that ("isGalois-asym-arch-false", not (Bnr.isGalois (r3_asym, trivAsym)))
 
       (* Non-Galois cubic y^3 - y - 1: whole subgroup (K itself) is not Galois over Q *)
       val bnfMix = Bnf.certify (Bnf.init {poly = intPoly [~1, ~1, 0, 1], prec = 128, tech = NONE})
       val kMix = Bnf.nf bnfMix
       val rMix4 = Bnr.init (bnfMix, modInt (kMix, 4, [false]), true)
-      val wholeMix4 : AbelianGroup.subgroup = {index = z 1, hnfCols = Vector.fromList [zVec [1]]}
+      val wholeMix4 : AbelianGroup.subgroup = {index = SOME (z 1), hnfRows = Vector.fromList [zVec [1]]}
       val _ = Expect.that ("isGalois-nonGalois-base-false", not (Bnr.isGalois (rMix4, wholeMix4)))
 
       (* 2B. map: Cl_{(15, [true])}(Q) -> Cl_{(5, [false])}(Q) *)
@@ -502,7 +502,7 @@ struct
           val idl = idealInt (kQ, pInt)
           val c1 = #coords (Bnr.isPrincipal (rQ15t, idl))
           val c2 = #coords (Bnr.isPrincipal (rQ5f, idl))
-          val mapped = vecMatMulModCyc (mProj, c1, AbelianGroup.cyc (Bnr.group rQ5f))
+          val mapped = vecMatMulModCyc (mProj, c1, AbelianGroup.invariants (Bnr.group rQ5f))
         in
           Expect.eq intListStr ("map-commutes-" ^ Int.toString pInt, c2, fn () => mapped)
         end) [2, 7, 11, 13]
@@ -510,11 +510,11 @@ struct
 
       (* 2C. compositum: Q(sqrt(5)) from (5, [false]) and Q(sqrt(2)) from (8, [false]) *)
       val rQ8f = Bnr.init (bnfQ, modInt (kQ, 8, [false]), true)
-      val triv5 : AbelianGroup.subgroup = {index = z 2, hnfCols = Vector.fromList [zVec [2]]}
-      val triv8 : AbelianGroup.subgroup = {index = z 2, hnfCols = Vector.fromList [zVec [2]]}
+      val triv5 : AbelianGroup.subgroup = {index = SOME (z 2), hnfRows = Vector.fromList [zVec [2]]}
+      val triv8 : AbelianGroup.subgroup = {index = SOME (z 2), hnfRows = Vector.fromList [zVec [2]]}
       val (rComp, subComp) = Bnr.compositum (rQ5f, triv5, rQ8f, triv8)
       val _ = expectModulus ("compositum-lcm-mod", kQ, modInt (kQ, 40, [false]), Bnr.modulus rComp)
-      val _ = Expect.eq IntInf.toString ("compositum-deg", z 4, fn () => #index subComp)
+      val _ = Expect.eq IntInf.toString ("compositum-deg", z 4, fn () => Option.valOf (#index subComp))
       val dComp = Bnr.disc (rComp, SOME subComp)
       val _ = Expect.eq IntInf.toString ("compositum-disc", z 1600, fn () => #absDisc dComp)
     in
@@ -622,7 +622,7 @@ struct
 
       (* 3F. rootNumber: |W(chi)| = 1, W(chi_bar) = conj(W(chi)), real quad chars = 1 *)
       val grpQ5t = Bnr.group rQ5t
-      val allCharsQ5t = Bnr.charList (rQ5t, {index = z 4, hnfCols = Vector.fromList [zVec [4]]}, NONE)
+      val allCharsQ5t = Bnr.charList (rQ5t, {index = SOME (z 4), hnfRows = Vector.fromList [zVec [4]]}, NONE)
       val _ = List.app (fn chi =>
         let
           val w = Bnr.rootNumber 96 (rQ5t, chi)
@@ -766,12 +766,12 @@ struct
       val r5m_3 = Bnr.init (bnf5m, modInt (k5m, 3, []), true)
 
       val badSubgRank : AbelianGroup.subgroup = {
-        index = z 1,
-        hnfCols = Vector.fromList [zVec [1, 0], zVec [0, 1]]
+        index = SOME (z 1),
+        hnfRows = Vector.fromList [zVec [1, 0], zVec [0, 1]]
       }
       val badSubgRagged : AbelianGroup.subgroup = {
-        index = z 1,
-        hnfCols = Vector.fromList [zVec [1, 2]]
+        index = SOME (z 1),
+        hnfRows = Vector.fromList [zVec [1, 2]]
       }
       val badChar : Bnr.ray_char = zList [0, 0]
       val fracIdl = Ideal.inv (kQ, idealInt (kQ, 2))
@@ -826,8 +826,8 @@ struct
       expectMathError ("err-map-nondividing", MathError.Domain,
         fn () => Bnr.map (Bnr.init (bnfQ, modInt (kQ, 5, [false]), false), rQ5t));
       expectMathError ("err-compositum-field-mismatch", MathError.Domain,
-        fn () => Bnr.compositum (rQ5t, {index = z 4, hnfCols = Vector.fromList [zVec [4]]},
-          r5m_3, {index = z 4, hnfCols = Vector.fromList [zVec [2, 0], zVec [0, 2]]}));
+        fn () => Bnr.compositum (rQ5t, {index = SOME (z 4), hnfRows = Vector.fromList [zVec [4]]},
+          r5m_3, {index = SOME (z 4), hnfRows = Vector.fromList [zVec [2, 0], zVec [0, 2]]}));
 
       expectMathError ("err-discList-neg-bound", MathError.Domain,
         fn () => Bnr.discList (bnfQ, ~1, NONE));
@@ -865,7 +865,7 @@ struct
       val pr7 = List.hd (Ideal.primeDec (k5m, z 7, NONE))
       val r5m_pr7 = Bnr.init (bnf5m, (Ideal.fromPrime (k5m, pr7), boolVec []), true)
       val _ = Expect.eq intListStr ("audit-Q-5-pr7-cyc", zList [6],
-        fn () => AbelianGroup.cyc (Bnr.group r5m_pr7))
+        fn () => AbelianGroup.invariants (Bnr.group r5m_pr7))
       val w7 = Bnr.rootNumber 96 (r5m_pr7, zList [1])
       val w7Bar = Bnr.rootNumber 96 (r5m_pr7, zList [5])
       val expRe7 = rbFromDec (96, "0.06333278610434467656")
@@ -879,12 +879,12 @@ struct
       val mod5m_3 = modInt (k5m, 3, [])
       val r5m_3 = Bnr.init (bnf5m, mod5m_3, true)
       val unredSub : AbelianGroup.subgroup = {
-        index = z 999,
-        hnfCols = Vector.fromList [zVec [1, 1], zVec [3, 1]]
+        index = SOME (z 999),
+        hnfRows = Vector.fromList [zVec [1, 1], zVec [3, 1]]
       }
       val normSub : AbelianGroup.subgroup = {
-        index = z 2,
-        hnfCols = Vector.fromList [zVec [1, 1], zVec [0, 2]]
+        index = SOME (z 2),
+        hnfRows = Vector.fromList [zVec [1, 1], zVec [0, 2]]
       }
       val _ = Expect.eq IntInf.toString ("audit-unred-classNo", z 2,
         fn () => Bnr.classNo (bnf5m, mod5m_3, SOME unredSub))
@@ -905,7 +905,7 @@ struct
           val ng = Rnf.normGroup (bnf5m, mod5m_3, List.hd cfs)
         in
           Expect.that ("audit-cf-C2xC2-normGroup-matches-sub",
-            #index ng = #index sub andalso #hnfCols ng = #hnfCols sub)
+            #index ng = #index sub andalso #hnfRows ng = #hnfRows sub)
         end) subs5m_2
 
       (* 6D. Grunwald-Wang with two split primes above 2 over Q(sqrt(17)) *)
@@ -926,8 +926,8 @@ struct
 
       (* 6E. Hardened validation errors *)
       val wholeSub5m : AbelianGroup.subgroup = {
-        index = z 1,
-        hnfCols = Vector.fromList [zVec [1, 0], zVec [0, 1]]
+        index = SOME (z 1),
+        hnfRows = Vector.fromList [zVec [1, 0], zVec [0, 1]]
       }
       val _ = expectMathError ("audit-err-galoisMatrix-not-auto", MathError.Domain,
         fn () => Bnr.galoisMatrix (r5m_3, ratPolyInt [1, 2]))

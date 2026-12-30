@@ -46,7 +46,7 @@ What each means is on [`GALOIS`](../sig/GALOIS.md); the types are this structure
 | val | [`permToPol`](../sig/GALOIS.md#val-permtopol) | `t * Perm.t -> RatPoly.t` |
 | val | [`polGalois`](../sig/GALOIS.md#val-polgalois) | `gal_hook option * IntPoly.t -> group_id` |
 | val | [`splittingInit`](../sig/GALOIS.md#val-splittinginit) | `IntPoly.t * int option -> t` |
-| val | [`subcyclo`](../sig/GALOIS.md#val-subcyclo) | `ZnStar.group * {hnfCols : IntInf.int vector vector, index : IntInf.int} -> IntPoly.t` |
+| val | [`subcyclo`](../sig/GALOIS.md#val-subcyclo) | `ZnStar.group * {hnfRows : IntInf.int vector vector, index : IntInf.int option} -> IntPoly.t` |
 | val | [`subfields`](../sig/GALOIS.md#val-subfields) | `t -> (IntPoly.t * RatPoly.t) list` |
 | val | [`subgroups`](../sig/GALOIS.md#val-subgroups) | `t -> subgroup list` |
 

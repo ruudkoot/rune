@@ -1,0 +1,2 @@
+libraries rational random math/algebra math/poly math/funfield math/code json color geom2d svg end
+files ag_goppa_code.sml end

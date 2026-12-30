@@ -6,9 +6,18 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
+| [`ADMISSIBLE_GL2`](sig/ADMISSIBLE_GL2.md) | 29 | 29 | 100% | 25 | 25 |
+| [`ALG_MF`](sig/ALG_MF.md) | 16 | 16 | 100% | 14 | 14 |
+| [`BIANCHI_MF`](sig/BIANCHI_MF.md) | 15 | 15 | 100% | 13 | 13 |
+| [`BRANDT_MOD`](sig/BRANDT_MOD.md) | 29 | 29 | 100% | 26 | 26 |
+| [`CONG_SUBGRP`](sig/CONG_SUBGRP.md) | 33 | 33 | 100% | 26 | 26 |
+| [`HILBERT_MF`](sig/HILBERT_MF.md) | 19 | 19 | 100% | 17 | 17 |
+| [`MODFORM_EXT`](sig/MODFORM_EXT.md) | 29 | 29 | 100% | 25 | 25 |
+| [`MOD_AB_VAR`](sig/MOD_AB_VAR.md) | 20 | 20 | 100% | 17 | 17 |
 | [`MOD_FORM`](sig/MOD_FORM.md) | 74 | 74 | 100% | 68 | 68 |
+| [`MOD_SS`](sig/MOD_SS.md) | 25 | 25 | 100% | 21 | 21 |
 | [`MOD_SYM`](sig/MOD_SYM.md) | 42 | 42 | 100% | 35 | 35 |
-| **all** | 116 | 116 | 100% | 103 | 103 |
+| **all** | 331 | 331 | 100% | 287 | 287 |
 
 ## Members a signature describes
 
@@ -17,7 +26,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-2 structures have a page, with 116 members, of which 116 (100%) are described by a signature.
+11 structures have a page, with 331 members, of which 331 (100%) are described by a signature.
 
 ---
 

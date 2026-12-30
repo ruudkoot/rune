@@ -1,0 +1,251 @@
+{
+ "signatures": {
+  "SPARSE_EXACT_CORE": {
+   "doc": "Pure, lightweight exact sparse linear algebra over `RingCtx` extracted from\n`lib/sparse` with zero `lib/io`, `lib/pretty`, or `lib/tensor` dependencies.\n\nProvides compressed sparse row/column storage (`csr`), Gustavson SpGEMM,\nMarkowitz-pivoted exact sparse LU/RREF, structured Gaussian elimination,\nscalar and block Wiedemann (including 64-bit bit-packed GF(2) nullspace),\nDixon p-adic lifting, and sparse exact row HNF / ascending SNF / modular\nsolvers following Rune's global Magma/GAP row-vector convention.\n\n**Equivalents** Magma `SparseMatrix`, `EchelonForm`, `HermiteForm`,\n`SmithForm`, `ElementaryDivisors`, `ModularSolution`, `NullspaceMatrix`;\nLinBox `SparseMatrix`; SymPy `SparseMatrix`.\n\n",
+   "page": "sig/SPARSE_EXACT_CORE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "csr",
+     "spec": "type 'a csr",
+     "doc": "Immutable 0-based Compressed Sparse Row matrix over `'a`.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#type-csr"
+    },
+    {
+     "kind": "type",
+     "name": "lu_result",
+     "spec": "type 'a lu_result = {\n  rowPerm : int vector,\n  colPerm : int vector,\n  l : 'a csr,\n  u : 'a csr,\n  pivSign : int,\n  rank : int\n}",
+     "doc": "Markowitz-pivoted sparse LU result `P * A * Q = L * U`.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#type-lu_result"
+    },
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  maxNnz : int,\n  maxFillFactor : int,\n  maxIters : int\n}",
+     "doc": "Explicit sparse fill and iteration limits paired with `MathBudget.t`.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#type-budget"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBudget",
+     "spec": "val defaultBudget : budget",
+     "doc": "Default sparse exact budget.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "fromTriplets",
+     "spec": "val fromTriplets : 'a RingCtx.ring_ctx -> {rows : int, cols : int, entries : (int * int * 'a) list} -> 'a csr",
+     "doc": "`fromTriplets ctx {rows, cols, entries}` builds a canonical sorted CSR matrix summing duplicate `(i, j)` entries and dropping zeros.\n\n**Raises** `MathError.Error` with `Domain` or `Budget` on invalid indices or oversized dimensions.\n\n**Equivalents** Magma `SparseMatrix`.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-fromtriplets"
+    },
+    {
+     "kind": "val",
+     "name": "toTriplets",
+     "spec": "val toTriplets : 'a csr -> (int * int * 'a) list",
+     "doc": "`toTriplets m` returns all nonzero `(row, col, value)` triplets in row-major sorted order.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-totriplets"
+    },
+    {
+     "kind": "val",
+     "name": "rows",
+     "spec": "val rows : 'a csr -> int",
+     "doc": "`rows m` returns the row count.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-rows"
+    },
+    {
+     "kind": "val",
+     "name": "cols",
+     "spec": "val cols : 'a csr -> int",
+     "doc": "`cols m` returns the column count.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-cols"
+    },
+    {
+     "kind": "val",
+     "name": "nnz",
+     "spec": "val nnz : 'a csr -> int",
+     "doc": "`nnz m` returns the number of stored nonzero entries.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-nnz"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'a RingCtx.ring_ctx -> 'a csr * int * int -> 'a",
+     "doc": "`sub ctx (m, i, j)` returns entry `(i, j)` (0-based).\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "transpose",
+     "spec": "val transpose : 'a csr -> 'a csr",
+     "doc": "`transpose m` returns the transpose `m^T` in CSR format.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-transpose"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a RingCtx.ring_ctx -> 'a csr * 'a csr -> 'a csr",
+     "doc": "`add ctx (a, b)` computes `a + b`.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "subMat",
+     "spec": "val subMat : 'a RingCtx.ring_ctx -> 'a csr * 'a csr -> 'a csr",
+     "doc": "`subMat ctx (a, b)` computes `a - b`.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-submat"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : 'a RingCtx.ring_ctx -> 'a * 'a csr -> 'a csr",
+     "doc": "`scale ctx (c, a)` computes `c * a`.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'a RingCtx.ring_ctx -> 'a csr * 'a csr -> 'a csr",
+     "doc": "`mul ctx (a, b)` computes `a * b` via Gustavson SpGEMM.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "spmvLeft",
+     "spec": "val spmvLeft : 'a RingCtx.ring_ctx -> 'a vector * 'a csr -> 'a vector",
+     "doc": "`spmvLeft ctx (v, a)` computes row-vector product `v * a`.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-spmvleft"
+    },
+    {
+     "kind": "val",
+     "name": "spmvRight",
+     "spec": "val spmvRight : 'a RingCtx.ring_ctx -> 'a csr * 'a vector -> 'a vector",
+     "doc": "`spmvRight ctx (a, x)` computes column-vector product `a * x`.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-spmvright"
+    },
+    {
+     "kind": "val",
+     "name": "markowitzLu",
+     "spec": "val markowitzLu : budget -> 'a RingCtx.field_ctx -> 'a csr -> 'a lu_result",
+     "doc": "`markowitzLu bdg ctx a` computes exact Markowitz-pivoted sparse LU over field `ctx`.\n\n**Raises** `MathError.Error` with `Budget` if fill exceeds `bdg`.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-markowitzlu"
+    },
+    {
+     "kind": "val",
+     "name": "echelonForm",
+     "spec": "val echelonForm : budget -> 'a RingCtx.field_ctx -> 'a csr -> {echelon : 'a csr, pivots : int vector, rank : int}",
+     "doc": "`echelonForm bdg ctx a` returns reduced row echelon form `{echelon, pivots, rank}` over field `ctx`.\n\n**Equivalents** Magma `EchelonForm` on `SMat`.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-echelonform"
+    },
+    {
+     "kind": "val",
+     "name": "rank",
+     "spec": "val rank : budget -> 'a RingCtx.field_ctx -> 'a csr -> int",
+     "doc": "`rank bdg ctx a` computes exact rank of `a` over field `ctx`.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "det",
+     "spec": "val det : budget -> 'a RingCtx.field_ctx -> 'a csr -> 'a",
+     "doc": "`det bdg ctx a` computes exact determinant of square `a` over field `ctx`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `a` is non-square.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-det"
+    },
+    {
+     "kind": "val",
+     "name": "leftNullspace",
+     "spec": "val leftNullspace : budget -> 'a RingCtx.field_ctx -> 'a csr -> 'a vector list",
+     "doc": "`leftNullspace bdg ctx a` computes a basis of `{v : v * a = 0}` as row vectors over field `ctx`.\n\n**Equivalents** Magma `NullspaceMatrix` on `SMat`.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-leftnullspace"
+    },
+    {
+     "kind": "val",
+     "name": "rightNullspace",
+     "spec": "val rightNullspace : budget -> 'a RingCtx.field_ctx -> 'a csr -> 'a vector list",
+     "doc": "`rightNullspace bdg ctx a` computes a basis of `{x : a * x = 0}` as column vectors over field `ctx`.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-rightnullspace"
+    },
+    {
+     "kind": "val",
+     "name": "solveLeft",
+     "spec": "val solveLeft : budget -> 'a RingCtx.field_ctx -> 'a csr * 'a vector -> 'a vector option",
+     "doc": "`solveLeft bdg ctx (a, b)` solves square invertible `x * a = b`, returning `SOME x` or `NONE` if singular.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-solveleft"
+    },
+    {
+     "kind": "val",
+     "name": "solveAllLeft",
+     "spec": "val solveAllLeft : budget -> 'a RingCtx.field_ctx -> 'a csr * 'a vector -> {particular : 'a vector, nullBasis : 'a vector list} option",
+     "doc": "`solveAllLeft bdg ctx (a, b)` returns `SOME {particular, nullBasis}` for general `x * a = b`, or `NONE` if inconsistent.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-solveallleft"
+    },
+    {
+     "kind": "val",
+     "name": "structuredGe",
+     "spec": "val structuredGe : budget -> 'a RingCtx.field_ctx -> 'a csr -> {reduced : 'a csr, elimOrder : int vector}",
+     "doc": "`structuredGe bdg ctx a` performs fill-bounded structured Gaussian elimination returning reduced active core and eliminated row order.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-structuredge"
+    },
+    {
+     "kind": "val",
+     "name": "wiedemannSolveLeft",
+     "spec": "val wiedemannSolveLeft : budget -> 'a RingCtx.field_ctx -> Random.gen * 'a csr * 'a vector -> 'a vector option * Random.gen",
+     "doc": "`wiedemannSolveLeft bdg ctx (rng, a, b)` solves square invertible `x * a = b` via Las Vegas scalar Wiedemann with exact check.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-wiedemannsolveleft"
+    },
+    {
+     "kind": "val",
+     "name": "blockWiedemannNullspaceLeft",
+     "spec": "val blockWiedemannNullspaceLeft :\n    budget -> 'a RingCtx.field_ctx -> {blockSize : int, maxBasis : int}\n    -> Random.gen * 'a csr -> 'a vector list * Random.gen",
+     "doc": "`blockWiedemannNullspaceLeft bdg ctx {blockSize, maxBasis} (rng, a)` computes verified left nullspace vectors via Block Wiedemann.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-blockwiedemannnullspaceleft"
+    },
+    {
+     "kind": "val",
+     "name": "blockWiedemannGf2Nullspace",
+     "spec": "val blockWiedemannGf2Nullspace :\n    budget -> {maxBasis : int} -> Random.gen * bool csr -> bool vector list * Random.gen",
+     "doc": "`blockWiedemannGf2Nullspace bdg {maxBasis} (rng, a)` computes GF(2) left nullspace vectors via 64-bit bit-packed Block Wiedemann.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-blockwiedemanngf2nullspace"
+    },
+    {
+     "kind": "val",
+     "name": "dixonSolveInt",
+     "spec": "val dixonSolveInt : budget -> IntInf.int csr * IntInf.int vector -> Rational.t vector option",
+     "doc": "`dixonSolveInt bdg (a, b)` solves square invertible integer system `x * a = b` over `Q` via Dixon p-adic lifting.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-dixonsolveint"
+    },
+    {
+     "kind": "val",
+     "name": "dixonSolveRat",
+     "spec": "val dixonSolveRat : budget -> Rational.t csr * Rational.t vector -> Rational.t vector option",
+     "doc": "`dixonSolveRat bdg (a, b)` solves square invertible rational system `x * a = b` over `Q` via Dixon p-adic lifting.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-dixonsolverat"
+    },
+    {
+     "kind": "val",
+     "name": "sparseHnfInt",
+     "spec": "val sparseHnfInt : budget -> IntInf.int csr -> IntInf.int csr",
+     "doc": "`sparseHnfInt bdg a` computes exact row Hermite Normal Form of sparse integer matrix `a`.\n\n**Equivalents** Magma `HermiteForm` on `SMat`.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-sparsehnfint"
+    },
+    {
+     "kind": "val",
+     "name": "sparseSnfInt",
+     "spec": "val sparseSnfInt : budget -> IntInf.int csr -> IntInf.int list",
+     "doc": "`sparseSnfInt bdg a` computes exact ascending elementary divisors `[d_1, ..., d_k]` (`d_1 | ... | d_k`) of sparse integer matrix `a`.\n\n**Equivalents** Magma `ElementaryDivisors`, `SmithForm` on `SMat`.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-sparsesnfint"
+    },
+    {
+     "kind": "val",
+     "name": "modularSolution",
+     "spec": "val modularSolution : budget -> IntInf.int csr * IntInf.int vector * IntInf.int -> IntInf.int vector option",
+     "doc": "`modularSolution bdg (a, b, m)` solves `x * a = b (mod m)` for sparse integer matrix `a`.\n\n**Equivalents** Magma `ModularSolution`.\n\n",
+     "page": "sig/SPARSE_EXACT_CORE.md#val-modularsolution"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "SparseExactCore": "SPARSE_EXACT_CORE"
+ }
+}

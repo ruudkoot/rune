@@ -1,6 +1,6 @@
 # signature ELL_DB
 
-[Elliptic &amp; Hyperelliptic Curves](../README.md) &rsaquo; Mathematics &rsaquo; **ELL_DB**
+[Algebraic, Modular, and Shimura Curves](../README.md) &rsaquo; Mathematics &rsaquo; **ELL_DB**
 
 |  |  |
 | --- | --- |

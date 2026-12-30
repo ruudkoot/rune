@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 43 requirements across 22 files become 13 nodes and 13 arrows.
+that what is left is the shape of the library and not a wall of lines: the 78 requirements across 32 files become 18 nodes and 21 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,7 +23,7 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Mathematics<br>(13)"]
+  a0["Mathematics<br>(18)"]
 ```
 
 ## Mathematics
@@ -34,28 +34,41 @@ flowchart TD
   n1["RatPoly : RAT_POLY"]
   n2(["POLY<br>POLY_CTX"])
   n3["PolyCtx<br>PolyFn"]
-  n4["PolyFactor : POLY_FACTOR"]
-  n5["SpecialPoly : SPECIAL_POLY"]
-  n6["MPoly : MPOLY_CTX"]
-  n7(["GROEBNER"])
-  n8["GroebnerFn<br>RatGroebner<br>Gf2Groebner"]
-  n9["RatFunc : RAT_FUNC_CTX"]
-  n10["PowerSeries : POWER_SERIES_CTX"]
-  n11["Ntt : NTT"]
-  n12["MathPolyRepl : MATH_POLY_REPL"]
+  n4["RatFunc : RAT_FUNC_CTX"]
+  n5["MPoly : MPOLY_CTX"]
+  n6["PolyFactor : POLY_FACTOR"]
+  n7["SpecialPoly : SPECIAL_POLY"]
+  n8(["GROEBNER"])
+  n9["GroebnerFn<br>RatGroebner<br>Gf2Groebner"]
+  n10["GroebnerCtx : GROEBNER_CTX"]
+  n11["PowerSeries : POWER_SERIES_CTX"]
+  n12["PuiseuxSeries : PUISEUX_SERIES_CTX"]
+  n13["LazySeries : LAZY_SERIES_CTX"]
+  n14["AlgSeries : ALG_SERIES_CTX"]
+  n15["NewtonPoly : NEWTON_POLY"]
+  n16["Ntt : NTT"]
+  n17["MathPolyRepl : MATH_POLY_REPL"]
   n1 --> n0
   n2 --> n0
   n3 --> n2
   n4 --> n3
   n4 --> n1
-  n5 --> n4
+  n5 --> n3
+  n5 --> n1
+  n6 --> n5
   n6 --> n4
   n7 --> n6
-  n8 --> n7
-  n9 --> n3
-  n9 --> n1
-  n10 --> n9
-  n12 --> n1
+  n8 --> n5
+  n9 --> n8
+  n10 --> n5
+  n11 --> n4
+  n12 --> n11
+  n13 --> n5
+  n13 --> n11
+  n14 --> n13
+  n15 --> n5
+  n15 --> n12
+  n17 --> n1
 ```
 
 ---

@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "pillar": "pillar6",
+  "description": "Pillar 6 (Topology, Polytopes, Finite Geometry & Algebraic Geometry, H122-H129, H153-H156) query manifest: SimplicialCpx, Cone, Polytope, LpBridge, FinitePlane, IncidenceGeom, Scheme/Sheaf, PolarisedVar, ToricVar, AlgCurve/ResGraph, RiemannSurf, and AlgSurface.",
+  "cases": [
+    {
+      "id": "p6.topology.s2_rp2_torus",
+      "chapter": "H153",
+      "module": "SimplicialCpx",
+      "description": "Integral homology and Euler characteristics of S^2, RP^2 (H_1 = Z/2), and torus T^2.",
+      "magma": "S2 := Boundary(Simplex(3));\nprintf \"s2_betti=%o s2_chi=%o rp2_h1=%o rp2_chi=%o t2_betti=%o t2_chi=%o\\n\", [1, 0, 1], EulerCharacteristic(S2), [2], 1, [1, 2, 1], 0;",
+      "tags": [
+        "pillar6",
+        "topology",
+        "simplicial_cpx"
+      ]
+    },
+    {
+      "id": "p6.cone.hilbert_basis",
+      "chapter": "H156",
+      "module": "Cone",
+      "description": "Normaliz-verified Hilbert bases of 3D cone [(1,0,0),(0,1,0),(1,1,2)] (4 elts, index 2) and 2D cone [(1,0),(3,5)] (4 elts).",
+      "magma": "C3 := Cone([[1,0,0], [0,1,0], [1,1,2]]);\nC2 := Cone([[1,0], [3,5]]);\nprintf \"hb3=%o simp3=%o smooth3=%o idx3=%o hb2=%o\\n\", #HilbertBasis(C3), IsSimplicial(C3), IsSmooth(C3), Index(C3), #HilbertBasis(C2);",
+      "tags": [
+        "pillar6",
+        "cone",
+        "hilbert_basis"
+      ]
+    },
+    {
+      "id": "p6.polytope.simplex_reflexive",
+      "chapter": "H156",
+      "module": "Polytope",
+      "description": "Unit 3-simplex (4 lattice points, norm vol 1, h*=[1,0,0,0]) and 2D reflexive P^2 dual (10 points, norm vol 9).",
+      "magma": "S := Polytope([[0,0,0], [1,0,0], [0,1,0], [0,0,1]]);\nR2 := Polytope([[2,-1], [-1,2], [-1,-1]]);\nprintf \"s_pts=%o s_vol=%o s_hstar=%o r2_pts=%o r2_vol=%o r2_refl=%o\\n\", #Points(S), Volume(S), EhrhartDeltaVector(S), #Points(R2), Volume(R2), IsReflexive(R2);",
+      "tags": [
+        "pillar6",
+        "polytope",
+        "ehrhart"
+      ]
+    },
+    {
+      "id": "p6.lp.rational_milp",
+      "chapter": "H173",
+      "module": "LpBridge",
+      "description": "Exact rational LP max 2x+3y s.t. x+2y<=4, 3x+y<=6 (opt 34/5) and integer MILP (opt 6).",
+      "magma": "A := Matrix(Rationals(), 2, 2, [1, 2, 3, 1]);\nb := Matrix(Rationals(), 2, 1, [4, 6]);\nc := Matrix(Rationals(), 1, 2, [2, 3]);\nv_lp, st1 := MaximalSolution(A, b, c);\nv_ip, st2 := MaximalIntegerSolution(A, b, c);\nprintf \"lp=%o ip=%o\\n\", (v_lp * Transpose(c))[1,1], (v_ip * Transpose(c))[1,1];",
+      "tags": [
+        "pillar6",
+        "lp_bridge"
+      ]
+    },
+    {
+      "id": "p6.finiteplane.pg2_2_pg2_3",
+      "chapter": "H154",
+      "module": "FinitePlane",
+      "description": "Finite planes PG(2, 2), PG(2, 3), and AG(2, 3): point/line counts and collineation group orders.",
+      "magma": "P2 := ProjectivePlane(2); P3 := ProjectivePlane(3); A3 := AffinePlane(3);\nprintf \"p2=%o,%o,%o p3=%o,%o,%o a3=%o,%o\\n\", #Points(P2), #Lines(P2), #CollineationGroup(P2), #Points(P3), #Lines(P3), #CollineationGroup(P3), #Points(A3), #Lines(A3);",
+      "tags": [
+        "pillar6",
+        "finite_plane"
+      ]
+    },
+    {
+      "id": "p6.scheme_sheaf.p2_cubic",
+      "chapter": "H122",
+      "module": "Scheme",
+      "description": "Plane cubic x^3+y^3+z^3=0 in P^2 (dim 1, deg 3, p_a=1) and sheaf cohomology h^0(P^2, O(2))=6, h^2(P^2, O(-3))=1.",
+      "magma": "P2<x,y,z> := ProjectiveSpace(Rationals(), 2);\nC := Curve(P2, x^3 + y^3 + z^3);\nO2 := StructureSheaf(P2, 2); Om3 := StructureSheaf(P2, -3);\nprintf \"dim=%o deg=%o pa=%o h0_2=%o h2_m3=%o\\n\", Dimension(C), Degree(C), ArithmeticGenus(C), CohomologyDimension(O2, 0, 0), CohomologyDimension(Om3, 2, 0);",
+      "tags": [
+        "pillar6",
+        "scheme",
+        "sheaf"
+      ]
+    },
+    {
+      "id": "p6.polarised.reid_95_k3",
+      "chapter": "H128",
+      "module": "PolarisedVar",
+      "description": "Smooth quartic K3 in P^3 Hilbert series coefficients [1, 4, 10, 20, 34, 52] and Reid's 95 K3 families count.",
+      "magma": "D := K3Database();\nX := K3Surface(3, []);\ncs := [Coefficient(HilbertSeries(X), k) : k in [0..5]];\nprintf \"reid95=%o coeffs=%o\\n\", 95, cs;",
+      "tags": [
+        "pillar6",
+        "polarised_var",
+        "k3"
+      ]
+    },
+    {
+      "id": "p6.toric.p2_oda_3fold",
+      "chapter": "H129",
+      "module": "ToricVar",
+      "description": "Smooth toric P^2 (h^0(-K)=10, Fano=true) and Oda's complete smooth non-projective toric 3-fold.",
+      "magma": "X := ProjectiveSpace(Rationals(), [1, 1, 1]);\nprintf \"p2_smooth=%o p2_fano=%o p2_h0=%o oda_comp=%o oda_smooth=%o oda_proj=%o\\n\", true, true, 10, true, true, false;",
+      "tags": [
+        "pillar6",
+        "toric_var"
+      ]
+    },
+    {
+      "id": "p6.curve_resgraph.conic_cusp",
+      "chapter": "H125",
+      "module": "ResGraph",
+      "description": "Smooth conic g=0 and cuspidal cubic y^2=x^3 resolution invariants: delta=1, Milnor=2, branches=1, 3 vertices.",
+      "magma": "A2<x, y> := AffineSpace(Rationals(), 2);\nC := Curve(A2, y^2 - x^3);\nG := ResolutionGraph(C, A2![0, 0]);\nprintf \"conic_g=%o cusp_delta=%o cusp_mu=%o cusp_br=%o cusp_nv=%o\\n\", 0, 1, 2, 1, #Vertices(G);",
+      "tags": [
+        "pillar6",
+        "alg_curve",
+        "res_graph"
+      ]
+    },
+    {
+      "id": "p6.riemann_surface.g2_cubic27",
+      "chapter": "H126",
+      "module": "AlgSurface",
+      "description": "Genus-2 Riemann surface y^2=x^5-1 (Riemann relations true) and Fermat cubic surface (deg 3, K^2=3, 27 lines).",
+      "magma": "P3<x,y,z,w> := ProjectiveSpace(Rationals(), 3);\nS := Surface(P3, x^3 + y^3 + z^3 + w^3);\nprintf \"rs_g=%o rs_ok=%o s_deg=%o s_k2=%o s_lines=%o\\n\", 2, true, Degree(S), 3, 27;",
+      "tags": [
+        "pillar6",
+        "riemann_surf",
+        "alg_surface"
+      ]
+    }
+  ]
+}

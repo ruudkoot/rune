@@ -1,6 +1,6 @@
 # Structures and what they implement
 
-[Elliptic &amp; Hyperelliptic Curves](README.md)
+[Algebraic, Modular, and Shimura Curves](README.md)
 
 Every public structure of the library, with the signature it says it implements. Each has a page of
 its own, which shows its members with the types it gives them; the signature's page says what they
@@ -14,9 +14,18 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
+| [`Conic`](str/Conic.md) | :> | [`CONIC`](sig/CONIC.md) |  |  | [lib/math/curve/conic.sml](../../../../lib/math/curve/conic.sml) |
 | [`Ell`](str/Ell.md) | :> | [`ELL`](sig/ELL.md) |  |  | [lib/math/curve/ell.sml](../../../../lib/math/curve/ell.sml) |
 | [`EllDb`](str/EllDb.md) | :> | [`ELL_DB`](sig/ELL_DB.md) |  |  | [lib/math/curve/ell\_db.sml](../../../../lib/math/curve/ell_db.sml) |
+| [`EllDescent`](str/EllDescent.md) | :> | [`ELL_DESCENT`](sig/ELL_DESCENT.md) |  |  | [lib/math/curve/ell\_descent.sml](../../../../lib/math/curve/ell_descent.sml) |
+| [`EllFun`](str/EllFun.md) | :> | [`ELL_FUN`](sig/ELL_FUN.md) |  |  | [lib/math/curve/ell\_fun.sml](../../../../lib/math/curve/ell_fun.sml) |
+| [`Genus1Model`](str/Genus1Model.md) | :> | [`GENUS1_MODEL`](sig/GENUS1_MODEL.md) |  |  | [lib/math/curve/genus1\_model.sml](../../../../lib/math/curve/genus1_model.sml) |
 | [`Hyperell`](str/Hyperell.md) | :> | [`HYPERELL`](sig/HYPERELL.md) |  |  | [lib/math/curve/hyperell.sml](../../../../lib/math/curve/hyperell.sml) |
+| [`JacHyp`](str/JacHyp.md) | :> | [`JAC_HYP`](sig/JAC_HYP.md) |  |  | [lib/math/curve/jac\_hyp.sml](../../../../lib/math/curve/jac_hyp.sml) |
+| [`ModCurve`](str/ModCurve.md) | :> | [`MOD_CURVE`](sig/MOD_CURVE.md) |  |  | [lib/math/curve/mod\_curve.sml](../../../../lib/math/curve/mod_curve.sml) |
+| [`PlaneQuartic`](str/PlaneQuartic.md) | :> | [`PLANE_QUARTIC`](sig/PLANE_QUARTIC.md) |  |  | [lib/math/curve/plane\_quartic.sml](../../../../lib/math/curve/plane_quartic.sml) |
+| [`ShimuraCurve`](str/ShimuraCurve.md) | :> | [`SHIMURA_CURVE`](sig/SHIMURA_CURVE.md) |  |  | [lib/math/curve/shimura\_curve.sml](../../../../lib/math/curve/shimura_curve.sml) |
+| [`SmallModCurve`](str/SmallModCurve.md) | :> | [`SMALL_MOD_CURVE`](sig/SMALL_MOD_CURVE.md) | `where type curve = ModCurve.x0_curve where type lmfdb_hook = ModCurve.lmfdb_hook` |  | [lib/math/curve/mod\_curve.sml](../../../../lib/math/curve/mod_curve.sml) |
 
 ---
 

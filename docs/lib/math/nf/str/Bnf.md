@@ -25,7 +25,7 @@ What each means is on [`BNF`](../sig/BNF.md); the types are this structure's own
 | type | [`sunit_data`](../sig/BNF.md#type-sunit_data) | *a type of its own* |
 | type | [`t`](../sig/BNF.md#type-t) | *a type of its own* |
 | val | [`certify`](../sig/BNF.md#val-certify) | `t -> t` |
-| val | [`classGroup`](../sig/BNF.md#val-classgroup) | `t -> {gens : Ideal.t list, group : {cyc : IntInf.int list, order : IntInf.int}}` |
+| val | [`classGroup`](../sig/BNF.md#val-classgroup) | `t -> {gens : Ideal.t list, group : {freeRank : int, invariants : IntInf.int list}}` |
 | val | [`decodeModule`](../sig/BNF.md#val-decodemodule) | `Nf.t * IntInf.int -> Ideal.t * bool vector` |
 | val | [`dirZetaK`](../sig/BNF.md#val-dirzetak) | `Nf.t * int -> IntInf.int vector` |
 | val | [`fundUnits`](../sig/BNF.md#val-fundunits) | `t -> Nf.elt list` |
@@ -35,10 +35,10 @@ What each means is on [`BNF`](../sig/BNF.md); the types are this structure's own
 | val | [`isPrincipal`](../sig/BNF.md#val-isprincipal) | `t * Ideal.t -> {classCoords : IntInf.int list, generator : Nf.elt option}` |
 | val | [`isSUnit`](../sig/BNF.md#val-issunit) | `t * sunit_data * Nf.elt -> IntInf.int list option` |
 | val | [`isUnit`](../sig/BNF.md#val-isunit) | `t * Nf.elt -> IntInf.int list option` |
-| val | [`logClassGroup`](../sig/BNF.md#val-logclassgroup) | `t * IntInf.int -> {cyc : IntInf.int list, order : IntInf.int}` |
+| val | [`logClassGroup`](../sig/BNF.md#val-logclassgroup) | `t * IntInf.int -> {freeRank : int, invariants : IntInf.int list}` |
 | val | [`logDegree`](../sig/BNF.md#val-logdegree) | `Nf.t * {antiUniformizer : Nf.elt, e : int, f : int, gen : Nf.elt, p : IntInf.int} * IntInf.int -> int` |
 | val | [`logEf`](../sig/BNF.md#val-logef) | `Nf.t * {antiUniformizer : Nf.elt, e : int, f : int, gen : Nf.elt, p : IntInf.int} * IntInf.int -> int * int` |
-| val | [`narrow`](../sig/BNF.md#val-narrow) | `t -> {gens : Ideal.t list, group : {cyc : IntInf.int list, order : IntInf.int}}` |
+| val | [`narrow`](../sig/BNF.md#val-narrow) | `t -> {gens : Ideal.t list, group : {freeRank : int, invariants : IntInf.int list}}` |
 | val | [`nf`](../sig/BNF.md#val-nf) | `t -> Nf.t` |
 | val | [`regulator`](../sig/BNF.md#val-regulator) | `t -> RealBall.t` |
 | val | [`sUnits`](../sig/BNF.md#val-sunits) | `t * {antiUniformizer : Nf.elt, e : int, f : int, gen : Nf.elt, p : IntInf.int} list -> sunit_data` |

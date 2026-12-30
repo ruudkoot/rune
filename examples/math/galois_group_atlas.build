@@ -1,0 +1,2 @@
+libraries rational math/algebra math/poly math/realinf math/group math/ncalg math/rep math/nf json color geom2d svg end
+files galois_group_atlas.sml end

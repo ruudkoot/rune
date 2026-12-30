@@ -1,6 +1,6 @@
 # structure Ell
 
-[Elliptic &amp; Hyperelliptic Curves](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **Ell**
+[Algebraic, Modular, and Shimura Curves](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **Ell**
 
 |  |  |
 | --- | --- |
@@ -66,7 +66,7 @@ What each means is on [`ELL`](../sig/ELL.md); the types are this structure's own
 | val | [`generators`](../sig/ELL.md#val-generators) | `ell_hook option * curve_q -> Rational.t point list * RealBall.t` |
 | val | [`globalRed`](../sig/ELL.md#val-globalred) | `curve_q -> global_red` |
 | val | [`globalRedNf`](../sig/ELL.md#val-globalrednf) | `Bnf.t * curve_nf -> {conductor : Ideal.t, tamagawaProd : IntInf.int}` |
-| val | [`groupFf`](../sig/ELL.md#val-groupff) | `sea_hook option * curve_ff -> {gens : FiniteField.elt point list, group : {cyc : IntInf.int list, order : IntInf.int}}` |
+| val | [`groupFf`](../sig/ELL.md#val-groupff) | `sea_hook option * curve_ff -> {gens : FiniteField.elt point list, group : {freeRank : int, invariants : IntInf.int list}}` |
 | val | [`heegner`](../sig/ELL.md#val-heegner) | `int -> curve_q -> Rational.t point` |
 | val | [`heegnerTwist`](../sig/ELL.md#val-heegnertwist) | `curve_q * IntInf.int option -> IntInf.int` |
 | val | [`height`](../sig/ELL.md#val-height) | `int -> curve_q * Rational.t point -> RealBall.t` |
@@ -123,8 +123,8 @@ What each means is on [`ELL`](../sig/ELL.md); the types are this structure's own
 | val | [`tamagawa`](../sig/ELL.md#val-tamagawa) | `curve_q * IntInf.int option -> IntInf.int` |
 | val | [`taniyama`](../sig/ELL.md#val-taniyama) | `curve_q * int -> Rational.t PowerSeries.ser * Rational.t PowerSeries.ser` |
 | val | [`tatePairingFf`](../sig/ELL.md#val-tatepairingff) | `curve_ff * FiniteField.elt point * FiniteField.elt point * IntInf.int -> FiniteField.elt` |
-| val | [`torsNf`](../sig/ELL.md#val-torsnf) | `curve_nf -> {gens : Nf.elt point list, group : {cyc : IntInf.int list, order : IntInf.int}}` |
-| val | [`torsQ`](../sig/ELL.md#val-torsq) | `curve_q -> {gens : Rational.t point list, group : {cyc : IntInf.int list, order : IntInf.int}}` |
+| val | [`torsNf`](../sig/ELL.md#val-torsnf) | `curve_nf -> {gens : Nf.elt point list, group : {freeRank : int, invariants : IntInf.int list}}` |
+| val | [`torsQ`](../sig/ELL.md#val-torsq) | `curve_q -> {gens : Rational.t point list, group : {freeRank : int, invariants : IntInf.int list}}` |
 | val | [`traceFf`](../sig/ELL.md#val-traceff) | `sea_hook option * curve_ff -> IntInf.int` |
 | val | [`twist`](../sig/ELL.md#val-twist) | `curve_q * IntInf.int -> curve_q` |
 | val | [`twoCover`](../sig/ELL.md#val-twocover) | `curve_q * IntPoly.t -> Rational.t point option` |

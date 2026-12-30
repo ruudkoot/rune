@@ -60,11 +60,11 @@ val h23 = Qfb.classNo (IntInf.fromInt ~23)
 | Signature |  |
 | --- | --- |
 | [`ARITH_FN`](sig/ARITH_FN.md) | Classical multiplicative arithmetic functions, quadratic/Hilbert symbols, Dedekind sums, Ramanujan tau, finite Dirichlet series arithmetic, rational continued fractions, and shared exact integer LLL lattice reduction. |
-| [`COMB`](sig/COMB.md) | Exact combinatorics: factorials, binomials, Fibonacci, Stirling numbers, harmonic numbers, Bernoulli and Euler numbers, and integer partitions. |
+| [`COMB`](sig/COMB.md) | Exact combinatorics: factorials, binomials, multinomials, Fibonacci, Stirling, Bell, Catalan, Eulerian, harmonic, Bernoulli, and Euler numbers, integer partitions, and combinatorial enumerations. |
 | [`FACTOR_INT`](sig/FACTOR_INT.md) | Multi-stage arbitrary-precision integer factorization (trial division, Pollard rho/Brent, Shanks SQUFOF, Lenstra ECM, and MPQS), fast Lehmer/ half-GCD arithmetic, and divisor enumeration with explicit proof provenance. |
 | [`MATH_ITER`](sig/MATH_ITER.md) | Lazy mathematical streams and fold iterators covering all 12 pure-math number-theoretic and combinatorial `for*` generators from PARI/GP 2.19.1. |
 | [`PRIME`](sig/PRIME.md) | Prime generation, sieves, primality testing (BPSW, APR-CL, ECPP), independently verifiable primality certificates, and prime counting. |
-| [`QFB`](sig/QFB.md) | Binary quadratic forms `a*x^2 + b*x*y + c*y^2` of positive or negative discriminant: Gauss composition, Shanks NUCOMP/NUDUPL, reduction with `SL_2(Z)` transforms, class numbers, Hurwitz class numbers, Cornacchia's algorithm, and representation solving. |
+| [`QFB`](sig/QFB.md) | Binary quadratic forms `a*x^2 + b*x*y + c*y^2` of positive or negative discriminant: Gauss composition, Shanks NUCOMP/NUDUPL, reduction with `SL_2(Z)` transforms, class numbers, class groups, ambiguous forms, genus characters, Hurwitz class numbers, Cornacchia's algorithm, prime representation, Hilbert/Weber class polynomials, and representation solving. |
 | [`ZN_STAR`](sig/ZN_STAR.md) | Multiplicative groups `(Z/NZ)^*`, primitive roots, discrete logarithms, Coppersmith small-root attack, and Conrey Dirichlet characters with Gauss sums and conductor decomposition. |
 
 ---

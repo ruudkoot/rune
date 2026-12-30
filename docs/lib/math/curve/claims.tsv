@@ -1,7 +1,25 @@
 name	kind	signature	realisations	status	origin	source
+CONIC	signature			required	declared	lib/math/curve/conic_sig.sml
 ELL	signature			required	declared	lib/math/curve/ell_sig.sml
 ELL_DB	signature			required	declared	lib/math/curve/ell_db_sig.sml
+ELL_DESCENT	signature			required	declared	lib/math/curve/ell_descent_sig.sml
+ELL_FUN	signature			required	declared	lib/math/curve/ell_fun_sig.sml
+GENUS1_MODEL	signature			required	declared	lib/math/curve/genus1_model_sig.sml
 HYPERELL	signature			required	declared	lib/math/curve/hyperell_sig.sml
+JAC_HYP	signature			required	declared	lib/math/curve/jac_hyp_sig.sml
+MOD_CURVE	signature			required	declared	lib/math/curve/mod_curve_sig.sml
+PLANE_QUARTIC	signature			required	declared	lib/math/curve/plane_quartic_sig.sml
+SHIMURA_CURVE	signature			required	declared	lib/math/curve/shimura_curve_sig.sml
+SMALL_MOD_CURVE	signature			required	declared	lib/math/curve/mod_curve_sig.sml
+Conic	structure	CONIC		required	ascribed	lib/math/curve/conic.sml
 Ell	structure	ELL		required	ascribed	lib/math/curve/ell.sml
 EllDb	structure	ELL_DB		required	ascribed	lib/math/curve/ell_db.sml
+EllDescent	structure	ELL_DESCENT		required	ascribed	lib/math/curve/ell_descent.sml
+EllFun	structure	ELL_FUN		required	ascribed	lib/math/curve/ell_fun.sml
+Genus1Model	structure	GENUS1_MODEL		required	ascribed	lib/math/curve/genus1_model.sml
 Hyperell	structure	HYPERELL		required	ascribed	lib/math/curve/hyperell.sml
+JacHyp	structure	JAC_HYP		required	ascribed	lib/math/curve/jac_hyp.sml
+ModCurve	structure	MOD_CURVE		required	ascribed	lib/math/curve/mod_curve.sml
+PlaneQuartic	structure	PLANE_QUARTIC		required	ascribed	lib/math/curve/plane_quartic.sml
+ShimuraCurve	structure	SHIMURA_CURVE		required	ascribed	lib/math/curve/shimura_curve.sml
+SmallModCurve	structure	SMALL_MOD_CURVE	where type curve = ModCurve.x0_curve where type lmfdb_hook = ModCurve.lmfdb_hook	required	ascribed	lib/math/curve/mod_curve.sml

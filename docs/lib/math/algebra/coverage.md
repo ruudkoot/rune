@@ -6,29 +6,39 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`ABELIAN_GROUP`](sig/ABELIAN_GROUP.md) | 15 | 15 | 100% | 12 | 12 |
+| [`ABELIAN_GROUP`](sig/ABELIAN_GROUP.md) | 36 | 36 | 100% | 32 | 32 |
+| [`ALG_CLOSURE`](sig/ALG_CLOSURE.md) | 24 | 24 | 100% | 21 | 21 |
 | [`COMM_RING`](sig/COMM_RING.md) | 0 | 0 | - | 0 | 0 |
+| [`DEDEKIND_DOMAIN`](sig/DEDEKIND_DOMAIN.md) | 6 | 6 | 100% | 5 | 5 |
 | [`EQ_TYPE`](sig/EQ_TYPE.md) | 4 | 4 | 100% | 3 | 3 |
 | [`EUCLIDEAN_DOMAIN`](sig/EUCLIDEAN_DOMAIN.md) | 4 | 4 | 100% | 4 | 4 |
 | [`FIELD`](sig/FIELD.md) | 3 | 3 | 100% | 3 | 3 |
 | [`FINITE_FIELD`](sig/FINITE_FIELD.md) | 5 | 5 | 100% | 1 | 1 |
-| [`FINITE_FIELD_MOD`](sig/FINITE_FIELD_MOD.md) | 42 | 42 | 100% | 39 | 39 |
+| [`FINITE_FIELD_MOD`](sig/FINITE_FIELD_MOD.md) | 47 | 47 | 100% | 43 | 43 |
+| [`GALOIS_RING`](sig/GALOIS_RING.md) | 32 | 32 | 100% | 30 | 30 |
 | [`GROUP`](sig/GROUP.md) | 2 | 2 | 100% | 2 | 2 |
 | [`INTEGRAL_DOMAIN`](sig/INTEGRAL_DOMAIN.md) | 2 | 2 | 100% | 2 | 2 |
+| [`LOCAL_RING`](sig/LOCAL_RING.md) | 2 | 2 | 100% | 2 | 2 |
 | [`MATH_ALG`](sig/MATH_ALG.md) | 3 | 3 | 100% | 0 | 0 |
 | [`MATH_ALGEBRA_REPL`](sig/MATH_ALGEBRA_REPL.md) | 10 | 10 | 100% | 7 | 7 |
 | [`MATH_BITS`](sig/MATH_BITS.md) | 21 | 21 | 100% | 21 | 21 |
 | [`MATH_BUDGET`](sig/MATH_BUDGET.md) | 8 | 8 | 100% | 5 | 5 |
-| [`MATH_ERROR`](sig/MATH_ERROR.md) | 8 | 8 | 100% | 3 | 3 |
+| [`MATH_ERROR`](sig/MATH_ERROR.md) | 11 | 11 | 100% | 3 | 3 |
+| [`MATH_MAP`](sig/MATH_MAP.md) | 19 | 19 | 100% | 15 | 15 |
 | [`MONOID`](sig/MONOID.md) | 3 | 3 | 100% | 2 | 2 |
+| [`NEAR_FIELD`](sig/NEAR_FIELD.md) | 8 | 8 | 100% | 6 | 6 |
+| [`NEAR_FIELD_MOD`](sig/NEAR_FIELD_MOD.md) | 19 | 19 | 100% | 17 | 17 |
 | [`ORDERED_FIELD`](sig/ORDERED_FIELD.md) | 2 | 2 | 100% | 2 | 2 |
-| [`PERM`](sig/PERM.md) | 13 | 13 | 100% | 12 | 12 |
+| [`PERM`](sig/PERM.md) | 21 | 21 | 100% | 20 | 20 |
+| [`PID`](sig/PID.md) | 1 | 1 | 100% | 1 | 1 |
 | [`RING`](sig/RING.md) | 5 | 5 | 100% | 4 | 4 |
-| [`RING_CTX`](sig/RING_CTX.md) | 15 | 15 | 100% | 6 | 6 |
+| [`RING_CTX`](sig/RING_CTX.md) | 30 | 30 | 100% | 11 | 11 |
 | [`SEMI_RING`](sig/SEMI_RING.md) | 7 | 7 | 100% | 5 | 5 |
+| [`UFD`](sig/UFD.md) | 3 | 3 | 100% | 3 | 3 |
 | [`VALUED_FIELD`](sig/VALUED_FIELD.md) | 2 | 2 | 100% | 2 | 2 |
+| [`VAL_RING`](sig/VAL_RING.md) | 17 | 17 | 100% | 13 | 13 |
 | [`ZN`](sig/ZN.md) | 22 | 22 | 100% | 20 | 20 |
-| **all** | 196 | 196 | 100% | 155 | 155 |
+| **all** | 379 | 379 | 100% | 305 | 305 |
 
 ## Members a signature describes
 
@@ -37,7 +47,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-13 structures have a page, with 236 members, of which 168 (71%) are described by a signature.
+18 structures have a page, with 399 members, of which 331 (82%) are described by a signature.
 
 | Structure | Members | Described |  |
 | --- | --- | --- | --- |

@@ -3,9 +3,12 @@
    multiplication, subresultant PRS, half-GCD, Hensel lifting, van Hoeij LLL
    factorization, VCA/Aberth-Ehrlich/Krawczyk root certification, special
    cyclotomic/orthogonal/class/modular polynomials, multivariate polynomial
-   factorization, canonical rational function fields K(x), and truncated
-   formal Laurent/power series K((x)) (docs/plans/math/pari.md, M9-M11). *)
-requires rational math/algebra math/nt math/realinf end
+   GCD/resultants/factorization, canonical rational function fields K(x),
+   runtime GroebnerCtx (field and Euclidean D-polynomial bases with global,
+   local, and matrix orders), truncated/Puiseux/lazy/algebraic series, and
+   Newton polygons with plane-curve Puiseux expansions
+   (docs/plans/math/pari.md, M9-M11; docs/plans/math/magma/commalg.md, P4.M1). *)
+requires collections rational math/algebra math/nt math/realinf end
 exports (signature INT_POLY, structure IntPoly,
          signature RAT_POLY, structure RatPoly,
          signature POLY_CTX, signature POLY,
@@ -15,8 +18,13 @@ exports (signature INT_POLY, structure IntPoly,
          signature MPOLY_CTX, structure MPoly,
          signature GROEBNER, functor GroebnerFn,
          structure RatGroebner, structure Gf2Groebner,
+         signature GROEBNER_CTX, structure GroebnerCtx,
          signature RAT_FUNC_CTX, structure RatFunc,
          signature POWER_SERIES_CTX, structure PowerSeries,
+         signature PUISEUX_SERIES_CTX, structure PuiseuxSeries,
+         signature LAZY_SERIES_CTX, structure LazySeries,
+         signature ALG_SERIES_CTX, structure AlgSeries,
+         signature NEWTON_POLY, structure NewtonPoly,
          signature NTT, structure Ntt,
          signature MATH_POLY_REPL, structure MathPolyRepl)
 annotate "demand" in
@@ -26,18 +34,29 @@ annotate "demand" in
   rat_poly.sml
   poly_sig.sml
   poly.sml
+  rat_func_sig.sml
+  rat_func.sml
+  poly_uni_factor_internal.sml
+  mpoly_sig.sml
+  mpoly.sml
   poly_factor_sig.sml
   poly_factor.sml
   special_poly_sig.sml
   special_poly.sml
-  mpoly_sig.sml
-  mpoly.sml
   groebner_sig.sml
   groebner.sml
-  rat_func_sig.sml
-  rat_func.sml
+  groebner_ctx_sig.sml
+  groebner_ctx.sml
   power_series_sig.sml
   power_series.sml
+  puiseux_series_sig.sml
+  puiseux_series.sml
+  lazy_series_sig.sml
+  lazy_series.sml
+  alg_series_sig.sml
+  alg_series.sml
+  newton_poly_sig.sml
+  newton_poly.sml
   ntt_sig.sml
   ntt.sml
   math_poly_repl_sig.sml

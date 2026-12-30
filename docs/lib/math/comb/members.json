@@ -1,0 +1,1525 @@
+{
+ "signatures": {
+  "ALG_GRAPH": {
+   "doc": "Algebraic graph and multigraph layer wrapping `GraphCsr`, `Graph`,\n`GraphExact`, and `GraphIso.canonicalNauty` with 1-based Magma vertex\nconventions, permutation automorphism groups, Cayley/Schreier graphs,\nregularity invariants, and exact chromatic/Tutte polynomials.\n\n**Equivalents** Magma V2.30 `Graph`, `Digraph`, `MultiGraph`, `MultiDigraph`,\n`AdjacencyMatrix`, `AutomorphismGroup`, `IsIsomorphic`, `CanonicalGraph`,\n`ChromaticNumber`, `ChromaticPolynomial`, `TuttePolynomial`, `CliqueNumber`,\n`IsStronglyRegular`, `IsDistanceRegular`, `CayleyGraph`, `SchreierGraph`.\n\n",
+   "page": "sig/ALG_GRAPH.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "direction",
+     "spec": "datatype direction = datatype GraphCsr.direction",
+     "doc": "Edge directionality mode shared with `GraphCsr`.\n\n",
+     "page": "sig/ALG_GRAPH.md#type-direction"
+    },
+    {
+     "kind": "type",
+     "name": "vertex",
+     "spec": "type vertex = int",
+     "doc": "1-based vertex identifier in `1..n` matching Magma conventions.\n\n",
+     "page": "sig/ALG_GRAPH.md#type-vertex"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable simple algebraic graph or digraph backed by `GraphCsr.t`.\n\n",
+     "page": "sig/ALG_GRAPH.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "multi",
+     "spec": "type multi",
+     "doc": "Immutable algebraic multigraph or multidigraph backed by `Graph.t`.\n\n",
+     "page": "sig/ALG_GRAPH.md#type-multi"
+    },
+    {
+     "kind": "type",
+     "name": "aut_group",
+     "spec": "type aut_group = {\n  generators : Perm.t list,\n  order : IntInf.int,\n  orbits : int list list\n}",
+     "doc": "Automorphism group summary produced from `GraphIso.canonicalNauty` with 1-based right-action `Perm.t` generators.\n\n",
+     "page": "sig/ALG_GRAPH.md#type-aut_group"
+    },
+    {
+     "kind": "type",
+     "name": "srg_params",
+     "spec": "type srg_params = {\n  n : int,\n  k : int,\n  lambda : int,\n  mu : int\n}",
+     "doc": "Parameters `(n, k, lambda, mu)` of a strongly regular graph.\n\n",
+     "page": "sig/ALG_GRAPH.md#type-srg_params"
+    },
+    {
+     "kind": "val",
+     "name": "fromEdges",
+     "spec": "val fromEdges : direction -> int * (vertex * vertex) list -> t",
+     "doc": "`fromEdges dir (n, edges)` builds a simple graph on `1..n` from 1-based `(u, v)` edges (deduplicating parallel edges).\n\n**Raises** `MathError.Error` with `Domain` if `n < 0` or any endpoint lies outside `1..n`, or `self-loop` where disallowed.\n\n**Equivalents** Magma V2.30 `Graph`, `Digraph`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-fromedges"
+    },
+    {
+     "kind": "val",
+     "name": "fromCsr",
+     "spec": "val fromCsr : GraphCsr.t -> t",
+     "doc": "`fromCsr csr` wraps a `GraphCsr.t` as an algebraic graph shifting `0..n-1` vertices to `1..n`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-fromcsr"
+    },
+    {
+     "kind": "val",
+     "name": "toCsr",
+     "spec": "val toCsr : t -> GraphCsr.t",
+     "doc": "`toCsr g` exposes the underlying 0-based `GraphCsr.t` of `g`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-tocsr"
+    },
+    {
+     "kind": "val",
+     "name": "fromAdjacencyMatrix",
+     "spec": "val fromAdjacencyMatrix : IntMat.t -> t",
+     "doc": "`fromAdjacencyMatrix m` builds an algebraic graph from a square 0-1 adjacency matrix `m`.\n\nProduces an `Undirected` graph if `m` is symmetric, and `Directed` otherwise.\n\n**Raises** `MathError.Error` with `Domain` if `m` is not square or has entries outside `{0, 1}`.\n\n**Equivalents** Magma V2.30 `Graph`, `Digraph`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-fromadjacencymatrix"
+    },
+    {
+     "kind": "val",
+     "name": "adjacencyMatrix",
+     "spec": "val adjacencyMatrix : t -> IntMat.t",
+     "doc": "`adjacencyMatrix g` returns the `n`\\-by-`n` integer adjacency matrix of `g`.\n\n**Equivalents** Magma V2.30 `AdjacencyMatrix`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-adjacencymatrix"
+    },
+    {
+     "kind": "val",
+     "name": "laplacianMatrix",
+     "spec": "val laplacianMatrix : t -> IntMat.t",
+     "doc": "`laplacianMatrix g` returns the combinatorial Laplacian matrix `D - A` of undirected `g`.\n\n**Raises** `MathError.Error` with `Domain` if `g` is directed.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-laplacianmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "incidenceMatrix",
+     "spec": "val incidenceMatrix : t -> IntMat.t",
+     "doc": "`incidenceMatrix g` returns the vertex-edge incidence matrix of `g`.\n\n**Equivalents** Magma V2.30 `IncidenceMatrix`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-incidencematrix"
+    },
+    {
+     "kind": "val",
+     "name": "complete",
+     "spec": "val complete : int -> t",
+     "doc": "`complete n` returns the complete undirected graph `K_n` on `1..n`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** Magma V2.30 `CompleteGraph`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-complete"
+    },
+    {
+     "kind": "val",
+     "name": "cycle",
+     "spec": "val cycle : int -> t",
+     "doc": "`cycle n` returns the undirected cycle graph `C_n` (`n >= 3`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 3`.\n\n**Equivalents** Magma V2.30 `PolygonGraph`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-cycle"
+    },
+    {
+     "kind": "val",
+     "name": "path",
+     "spec": "val path : int -> t",
+     "doc": "`path n` returns the undirected path graph `P_n` on `n >= 1` vertices.\n\n**Raises** `MathError.Error` with `Domain` if `n < 1`.\n\n**Equivalents** Magma V2.30 `PathGraph`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-path"
+    },
+    {
+     "kind": "val",
+     "name": "completeBipartite",
+     "spec": "val completeBipartite : int * int -> t",
+     "doc": "`completeBipartite (m, n)` returns the complete bipartite graph `K_{m, n}`.\n\n**Raises** `MathError.Error` with `Domain` if `m < 0` or `n < 0`.\n\n**Equivalents** Magma V2.30 `CompleteBipartiteGraph`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-completebipartite"
+    },
+    {
+     "kind": "val",
+     "name": "petersen",
+     "spec": "val petersen : unit -> t",
+     "doc": "`petersen ()` returns the 10-vertex Petersen graph `srg(10, 3, 0, 1)`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-petersen"
+    },
+    {
+     "kind": "val",
+     "name": "cayleyGraph",
+     "spec": "val cayleyGraph : {generators : Perm.t list, directed : bool} -> t",
+     "doc": "`cayleyGraph {generators, directed}` builds the Cayley graph of the finite permutation group generated by `generators`.\n\n**Raises** `MathError.Error` with `Domain` on mismatched permutation degrees, or `Budget` if group order exceeds budget.\n\n**Equivalents** Magma V2.30 `CayleyGraph`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-cayleygraph"
+    },
+    {
+     "kind": "val",
+     "name": "schreierGraph",
+     "spec": "val schreierGraph : {degree : int, generators : Perm.t list, directed : bool} -> t",
+     "doc": "`schreierGraph {degree, generators, directed}` builds the Schreier orbital graph on `{1..degree}` under `generators`.\n\n**Raises** `MathError.Error` with `Domain` if `degree < 0` or generator degrees mismatch `degree`.\n\n**Equivalents** Magma V2.30 `SchreierGraph`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-schreiergraph"
+    },
+    {
+     "kind": "val",
+     "name": "order",
+     "spec": "val order : t -> int",
+     "doc": "`order g` returns the vertex count `n`.\n\n**Equivalents** Magma V2.30 `Order`, `NumberOfVertices`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : t -> int",
+     "doc": "`size g` returns the edge count `m`.\n\n**Equivalents** Magma V2.30 `NumberOfEdges`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-size"
+    },
+    {
+     "kind": "val",
+     "name": "direction",
+     "spec": "val direction : t -> direction",
+     "doc": "`direction g` returns the directionality mode of `g`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-direction"
+    },
+    {
+     "kind": "val",
+     "name": "neighbors",
+     "spec": "val neighbors : t * vertex -> vertex list",
+     "doc": "`neighbors (g, u)` returns the sorted list of 1-based out-neighbors (or neighbors if undirected) of `u`.\n\n**Raises** `MathError.Error` with `Domain` if `u` is outside `1..order g`.\n\n**Equivalents** Magma V2.30 `Neighbours`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-neighbors"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : t * vertex -> int",
+     "doc": "`degree (g, u)` returns the degree (out-degree if directed) of vertex `u`.\n\n**Raises** `MathError.Error` with `Domain` if `u` is outside `1..order g`.\n\n**Equivalents** Magma V2.30 `Degree`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "degreeSequence",
+     "spec": "val degreeSequence : t -> int list",
+     "doc": "`degreeSequence g` returns the sorted non-increasing vertex degree sequence of `g`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-degreesequence"
+    },
+    {
+     "kind": "val",
+     "name": "isRegular",
+     "spec": "val isRegular : t -> int option",
+     "doc": "`isRegular g` returns `SOME k` iff every vertex of `g` has degree `k`, or `NONE`.\n\n**Equivalents** Magma V2.30 `IsRegular`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-isregular"
+    },
+    {
+     "kind": "val",
+     "name": "isStronglyRegular",
+     "spec": "val isStronglyRegular : t -> srg_params option",
+     "doc": "`isStronglyRegular g` returns `SOME params` iff undirected `g` is strongly regular, or `NONE`.\n\n**Equivalents** Magma V2.30 `IsStronglyRegular`, `StronglyRegularParameters`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-isstronglyregular"
+    },
+    {
+     "kind": "val",
+     "name": "isDistanceRegular",
+     "spec": "val isDistanceRegular : t -> int list option",
+     "doc": "`isDistanceRegular g` returns `SOME intersectionArray` iff undirected connected `g` is distance-regular, or `NONE`.\n\n**Equivalents** Magma V2.30 `IsDistanceRegular`, `IntersectionArray`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-isdistanceregular"
+    },
+    {
+     "kind": "val",
+     "name": "isBipartite",
+     "spec": "val isBipartite : t -> (vertex list * vertex list) option",
+     "doc": "`isBipartite g` returns `SOME (partA, partB)` of 1-based vertex partitions iff `g` is bipartite, or `NONE`.\n\n**Equivalents** Magma V2.30 `IsBipartite`, `Bipartition`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-isbipartite"
+    },
+    {
+     "kind": "val",
+     "name": "isConnected",
+     "spec": "val isConnected : t -> bool",
+     "doc": "`isConnected g` returns `true` iff `g` is connected (weakly connected if directed).\n\n**Equivalents** Magma V2.30 `IsConnected`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-isconnected"
+    },
+    {
+     "kind": "val",
+     "name": "girth",
+     "spec": "val girth : t -> int option",
+     "doc": "`girth g` returns `SOME len` for the shortest cycle length in undirected `g`, or `NONE` if acyclic.\n\n**Equivalents** Magma V2.30 `Girth`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-girth"
+    },
+    {
+     "kind": "val",
+     "name": "diameter",
+     "spec": "val diameter : t -> int option",
+     "doc": "`diameter g` returns `SOME d` for the maximum shortest-path distance in connected `g`, or `NONE` if disconnected.\n\n**Equivalents** Magma V2.30 `Diameter`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-diameter"
+    },
+    {
+     "kind": "val",
+     "name": "spectrum",
+     "spec": "val spectrum : t -> IntPoly.t",
+     "doc": "`spectrum g` computes the characteristic polynomial `det(x * I - A)` of `adjacencyMatrix g` in `Z[x]`.\n\n**Equivalents** Magma V2.30 `CharacteristicPolynomial` on graphs.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-spectrum"
+    },
+    {
+     "kind": "val",
+     "name": "complement",
+     "spec": "val complement : t -> t",
+     "doc": "`complement g` returns the complement graph of simple `g`.\n\n**Equivalents** Magma V2.30 `Complement`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-complement"
+    },
+    {
+     "kind": "val",
+     "name": "lineGraph",
+     "spec": "val lineGraph : t -> t",
+     "doc": "`lineGraph g` returns the line graph `L(g)` whose vertices represent edges of `g`.\n\n**Equivalents** Magma V2.30 `LineGraph`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-linegraph"
+    },
+    {
+     "kind": "val",
+     "name": "cartesianProduct",
+     "spec": "val cartesianProduct : t * t -> t",
+     "doc": "`cartesianProduct (g1, g2)` returns the Cartesian product graph `g1 [] g2`.\n\n**Equivalents** Magma V2.30 `CartesianProduct`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-cartesianproduct"
+    },
+    {
+     "kind": "val",
+     "name": "automorphismGroup",
+     "spec": "val automorphismGroup : t -> aut_group",
+     "doc": "`automorphismGroup g` computes `Aut(g)` via `GraphIso.canonicalNauty` with 1-based right-action `Perm.t` generators.\n\n**Equivalents** Magma V2.30 `AutomorphismGroup`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-automorphismgroup"
+    },
+    {
+     "kind": "val",
+     "name": "isIsomorphic",
+     "spec": "val isIsomorphic : t * t -> Perm.t option",
+     "doc": "`isIsomorphic (g1, g2)` returns `SOME perm` mapping `g1` onto `g2` (`1..n`), or `NONE` if non-isomorphic.\n\n**Equivalents** Magma V2.30 `IsIsomorphic`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-isisomorphic"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalForm",
+     "spec": "val canonicalForm : t -> t * Perm.t",
+     "doc": "`canonicalForm g` returns `(gCanon, perm)` where `gCanon` is the McKay canonical relabeling of `g`.\n\n**Equivalents** Magma V2.30 `CanonicalGraph`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-canonicalform"
+    },
+    {
+     "kind": "val",
+     "name": "chromaticNumber",
+     "spec": "val chromaticNumber : GraphLimits.limits -> t -> int",
+     "doc": "`chromaticNumber lim g` computes exact chromatic number `chi(g)` delegating to `GraphExact.exactColoring`.\n\n**Raises** `GraphError.GraphError` if `#exactBudget lim` is exceeded.\n\n**Equivalents** Magma V2.30 `ChromaticNumber`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-chromaticnumber"
+    },
+    {
+     "kind": "val",
+     "name": "chromaticPolynomial",
+     "spec": "val chromaticPolynomial : t -> IntPoly.t",
+     "doc": "`chromaticPolynomial g` computes the exact chromatic polynomial `P(g, x)` in `Z[x]` via deletion-contraction.\n\n**Raises** `MathError.Error` with `Budget` if recursion exceeds `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `ChromaticPolynomial`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-chromaticpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "tuttePolynomial",
+     "spec": "val tuttePolynomial : t -> IntInf.int MPoly.mpoly",
+     "doc": "`tuttePolynomial g` computes the bivariate Tutte polynomial `T(g; x, y)` in `Z[x, y]` via deletion-contraction.\n\n**Raises** `MathError.Error` with `Budget` if recursion exceeds `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `TuttePolynomial`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-tuttepolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "cliqueNumber",
+     "spec": "val cliqueNumber : GraphLimits.limits -> t -> int",
+     "doc": "`cliqueNumber lim g` computes exact clique number `omega(g)` delegating to `GraphExact.maxClique`.\n\n**Raises** `GraphError.GraphError` if `#exactBudget lim` is exceeded.\n\n**Equivalents** Magma V2.30 `CliqueNumber`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-cliquenumber"
+    },
+    {
+     "kind": "val",
+     "name": "maxClique",
+     "spec": "val maxClique : GraphLimits.limits -> t -> vertex list",
+     "doc": "`maxClique lim g` returns a maximum-size clique of 1-based vertices delegating to `GraphExact.maxClique`.\n\n**Raises** `GraphError.GraphError` if `#exactBudget lim` is exceeded.\n\n**Equivalents** Magma V2.30 `MaximumClique`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-maxclique"
+    },
+    {
+     "kind": "val",
+     "name": "independenceNumber",
+     "spec": "val independenceNumber : GraphLimits.limits -> t -> int",
+     "doc": "`independenceNumber lim g` computes exact independence number `alpha(g) = omega(complement g)`.\n\n**Raises** `GraphError.GraphError` if `#exactBudget lim` is exceeded.\n\n**Equivalents** Magma V2.30 `IndependenceNumber`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-independencenumber"
+    },
+    {
+     "kind": "val",
+     "name": "multiFromEdges",
+     "spec": "val multiFromEdges : direction -> int * (vertex * vertex) list -> multi",
+     "doc": "`multiFromEdges dir (n, edges)` builds a multigraph on `1..n` preserving parallel edges and self-loops.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0` or any endpoint lies outside `1..n`.\n\n**Equivalents** Magma V2.30 `MultiGraph`, `MultiDigraph`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-multifromedges"
+    },
+    {
+     "kind": "val",
+     "name": "multiToGraph",
+     "spec": "val multiToGraph : multi -> (int, int) Graph.t",
+     "doc": "`multiToGraph mg` exposes the underlying polymorphic `Graph.t` with 1-based vertex labels and edge ids.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-multitograph"
+    },
+    {
+     "kind": "val",
+     "name": "multiFromGraph",
+     "spec": "val multiFromGraph : ('n, 'e) Graph.t -> multi",
+     "doc": "`multiFromGraph g` wraps any `Graph.t` as an algebraic multigraph preserving parallel edges and loops.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-multifromgraph"
+    },
+    {
+     "kind": "val",
+     "name": "multiOrder",
+     "spec": "val multiOrder : multi -> int",
+     "doc": "`multiOrder mg` returns the vertex count of multigraph `mg`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-multiorder"
+    },
+    {
+     "kind": "val",
+     "name": "multiSize",
+     "spec": "val multiSize : multi -> int",
+     "doc": "`multiSize mg` returns the total edge count (counting multiplicities and loops) of `mg`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-multisize"
+    },
+    {
+     "kind": "val",
+     "name": "multiEdgeMultiplicity",
+     "spec": "val multiEdgeMultiplicity : multi * vertex * vertex -> int",
+     "doc": "`multiEdgeMultiplicity (mg, u, v)` returns the number of parallel edges between `u` and `v`.\n\n**Raises** `MathError.Error` with `Domain` if `u` or `v` is outside `1..multiOrder mg`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-multiedgemultiplicity"
+    },
+    {
+     "kind": "val",
+     "name": "multiUnderlyingSimple",
+     "spec": "val multiUnderlyingSimple : multi -> t",
+     "doc": "`multiUnderlyingSimple mg` strips self-loops and parallel edges to yield the underlying simple graph.\n\n**Equivalents** Magma V2.30 `UnderlyingGraph`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-multiunderlyingsimple"
+    },
+    {
+     "kind": "val",
+     "name": "multiIsPlanar",
+     "spec": "val multiIsPlanar : multi -> bool",
+     "doc": "`multiIsPlanar mg` tests whether the underlying undirected multigraph of `mg` is planar.\n\n**Equivalents** Magma V2.30 `IsPlanar`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-multiisplanar"
+    },
+    {
+     "kind": "val",
+     "name": "multiIsTriconnected",
+     "spec": "val multiIsTriconnected : multi -> bool",
+     "doc": "`multiIsTriconnected mg` tests whether the underlying simple graph of `mg` is 3-vertex-connected.\n\n**Equivalents** Magma V2.30 `IsTriconnected`.\n\n",
+     "page": "sig/ALG_GRAPH.md#val-multiistriconnected"
+    }
+   ]
+  },
+  "ALG_NETWORK": {
+   "doc": "Exact arbitrary-precision integer-capacity directed flow networks: Dinic\nmaximum flow, minimum s-t cut, edge-disjoint and vertex-disjoint paths, and\nexact edge/vertex connectivity without binary64 rounding loss.\n\n**Equivalents** Magma V2.30 `Network`, `MaximumFlow`, `MinimumCut`,\n`EdgeDisjointPaths`, `VertexDisjointPaths`, `EdgeConnectivity`,\n`VertexConnectivity`, `Capacity`.\n\n",
+   "page": "sig/ALG_NETWORK.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "vertex",
+     "spec": "type vertex = int",
+     "doc": "1-based vertex identifier in `1..n` matching Magma conventions.\n\n",
+     "page": "sig/ALG_NETWORK.md#type-vertex"
+    },
+    {
+     "kind": "type",
+     "name": "edge_id",
+     "spec": "type edge_id = int",
+     "doc": "0-based edge identifier in `0..edgeCount - 1`.\n\n",
+     "page": "sig/ALG_NETWORK.md#type-edge_id"
+    },
+    {
+     "kind": "type",
+     "name": "edge_spec",
+     "spec": "type edge_spec = {\n  src : vertex,\n  dst : vertex,\n  capacity : IntInf.int\n}",
+     "doc": "Directed network arc with exact non-negative `IntInf.int` capacity.\n\n",
+     "page": "sig/ALG_NETWORK.md#type-edge_spec"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable directed network with exact `IntInf.int` edge capacities.\n\n",
+     "page": "sig/ALG_NETWORK.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "flow_result",
+     "spec": "type flow_result = {\n  source : vertex,\n  sink : vertex,\n  maxFlow : IntInf.int,\n  edgeFlows : IntInf.int vector\n}",
+     "doc": "Result of exact integer maximum s-t flow computation.\n\n",
+     "page": "sig/ALG_NETWORK.md#type-flow_result"
+    },
+    {
+     "kind": "type",
+     "name": "cut_result",
+     "spec": "type cut_result = {\n  source : vertex,\n  sink : vertex,\n  cutCapacity : IntInf.int,\n  sourceSide : vertex list,\n  sinkSide : vertex list,\n  cutEdges : edge_id list\n}",
+     "doc": "Result of exact integer minimum s-t cut computation.\n\n",
+     "page": "sig/ALG_NETWORK.md#type-cut_result"
+    },
+    {
+     "kind": "val",
+     "name": "fromEdges",
+     "spec": "val fromEdges : int * edge_spec list -> t",
+     "doc": "`fromEdges (n, edges)` builds a directed exact-capacity flow network on vertices `1..n`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`, any endpoint is outside `1..n`, or any capacity is negative.\n\n**Equivalents** Magma V2.30 `Network`.\n\n",
+     "page": "sig/ALG_NETWORK.md#val-fromedges"
+    },
+    {
+     "kind": "val",
+     "name": "order",
+     "spec": "val order : t -> int",
+     "doc": "`order net` returns the number of vertices `n`.\n\n**Equivalents** Magma V2.30 `NumberOfVertices`.\n\n",
+     "page": "sig/ALG_NETWORK.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "edgeCount",
+     "spec": "val edgeCount : t -> int",
+     "doc": "`edgeCount net` returns the number of directed arcs in `net`.\n\n**Equivalents** Magma V2.30 `NumberOfEdges`.\n\n",
+     "page": "sig/ALG_NETWORK.md#val-edgecount"
+    },
+    {
+     "kind": "val",
+     "name": "edgeInfo",
+     "spec": "val edgeInfo : t * edge_id -> edge_spec",
+     "doc": "`edgeInfo (net, e)` returns the endpoints and exact capacity of arc `e`.\n\n**Raises** `MathError.Error` with `Domain` if `e` is out of range.\n\n",
+     "page": "sig/ALG_NETWORK.md#val-edgeinfo"
+    },
+    {
+     "kind": "val",
+     "name": "capacity",
+     "spec": "val capacity : t * edge_id -> IntInf.int",
+     "doc": "`capacity (net, e)` returns the exact `IntInf.int` capacity of arc `e`.\n\n**Raises** `MathError.Error` with `Domain` if `e` is out of range.\n\n**Equivalents** Magma V2.30 `Capacity`.\n\n",
+     "page": "sig/ALG_NETWORK.md#val-capacity"
+    },
+    {
+     "kind": "val",
+     "name": "toCsr",
+     "spec": "val toCsr : t -> GraphCsr.t",
+     "doc": "`toCsr net` projects the topology of `net` to a 0-based unweighted `GraphCsr.t` for structural queries.\n\n",
+     "page": "sig/ALG_NETWORK.md#val-tocsr"
+    },
+    {
+     "kind": "val",
+     "name": "maxFlow",
+     "spec": "val maxFlow : t * vertex * vertex -> flow_result",
+     "doc": "`maxFlow (net, s, dst)` computes exact `IntInf.int` maximum flow from `s` to `dst` via Dinic's algorithm.\n\n**Raises** `MathError.Error` with `Domain` if `s` or `dst` is out of range or `s = dst`.\n\n**Equivalents** Magma V2.30 `MaximumFlow`.\n\n",
+     "page": "sig/ALG_NETWORK.md#val-maxflow"
+    },
+    {
+     "kind": "val",
+     "name": "minCut",
+     "spec": "val minCut : t * vertex * vertex -> cut_result",
+     "doc": "`minCut (net, s, dst)` computes an exact minimum-capacity s-t cut separating `s` from `dst`.\n\nSatisfies strong duality `cutCapacity = maxFlow`.\n\n**Raises** `MathError.Error` with `Domain` if `s` or `dst` is out of range or `s = dst`.\n\n**Equivalents** Magma V2.30 `MinimumCut`.\n\n",
+     "page": "sig/ALG_NETWORK.md#val-mincut"
+    },
+    {
+     "kind": "val",
+     "name": "edgeDisjointPaths",
+     "spec": "val edgeDisjointPaths : t * vertex * vertex -> vertex list list",
+     "doc": "`edgeDisjointPaths (net, s, dst)` finds a maximum collection of edge-disjoint directed paths from `s` to `dst`.\n\n**Raises** `MathError.Error` with `Domain` if `s` or `dst` is out of range or `s = dst`.\n\n**Equivalents** Magma V2.30 `EdgeDisjointPaths`.\n\n",
+     "page": "sig/ALG_NETWORK.md#val-edgedisjointpaths"
+    },
+    {
+     "kind": "val",
+     "name": "vertexDisjointPaths",
+     "spec": "val vertexDisjointPaths : t * vertex * vertex -> vertex list list",
+     "doc": "`vertexDisjointPaths (net, s, dst)` finds a maximum collection of internally vertex-disjoint directed paths from `s` to `dst`.\n\n**Raises** `MathError.Error` with `Domain` if `s` or `dst` is out of range or `s = dst`.\n\n**Equivalents** Magma V2.30 `VertexDisjointPaths`.\n\n",
+     "page": "sig/ALG_NETWORK.md#val-vertexdisjointpaths"
+    },
+    {
+     "kind": "val",
+     "name": "edgeConnectivity",
+     "spec": "val edgeConnectivity : t -> IntInf.int",
+     "doc": "`edgeConnectivity net` computes the exact global directed edge connectivity (minimum s-t capacity cut over all pairs).\n\nReturns `0` when `order net < 2`.\n\n**Equivalents** Magma V2.30 `EdgeConnectivity`.\n\n",
+     "page": "sig/ALG_NETWORK.md#val-edgeconnectivity"
+    },
+    {
+     "kind": "val",
+     "name": "vertexConnectivity",
+     "spec": "val vertexConnectivity : t -> int",
+     "doc": "`vertexConnectivity net` computes the exact vertex connectivity of `net` via vertex-splitting max-flow.\n\n**Equivalents** Magma V2.30 `VertexConnectivity`.\n\n",
+     "page": "sig/ALG_NETWORK.md#val-vertexconnectivity"
+    },
+    {
+     "kind": "val",
+     "name": "isFeasibleFlow",
+     "spec": "val isFeasibleFlow : t * vertex * vertex * IntInf.int vector -> bool",
+     "doc": "`isFeasibleFlow (net, s, dst, flows)` verifies capacity bounds `0 <= f_e <= c_e` and flow conservation at all vertices except `s` and `dst`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` on invalid endpoints or vector length.\n\n",
+     "page": "sig/ALG_NETWORK.md#val-isfeasibleflow"
+    }
+   ]
+  },
+  "DESIGN": {
+   "doc": "Finite incidence structures, t-(v, k, lambda) block designs, Steiner and\nWitt designs, difference sets, derived/residual/dual constructions,\nresolutions, incidence/block graphs, and nauty automorphism groups.\n\n**Equivalents** Magma V2.30 `IncidenceStructure`, `Design`, `IsDesign`,\n`Parameters`, `IncidenceMatrix`, `Dual`, `Complement`, `Contraction`,\n`Residual`, `DifferenceSet`, `WittDesign`, `BlockGraph`, `IncidenceGraph`,\n`Resolutions`, `AutomorphismGroup`, `IsIsomorphic`.\n\n",
+   "page": "sig/DESIGN.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "t",
+     "spec": "eqtype t",
+     "doc": "Immutable finite incidence structure on 1-based points `1..v` and blocks `1..b`.\n\n",
+     "page": "sig/DESIGN.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "design_params",
+     "spec": "type design_params = {\n  t : int,\n  v : int,\n  k : int,\n  lambda : int\n}",
+     "doc": "Parameters of a `t-(v, k, lambda)` combinatorial block design.\n\n",
+     "page": "sig/DESIGN.md#type-design_params"
+    },
+    {
+     "kind": "type",
+     "name": "aut_group",
+     "spec": "type aut_group = {\n  generators : Perm.t list,\n  order : IntInf.int,\n  orbits : int list list\n}",
+     "doc": "Automorphism group summary computed via `GraphIso.canonicalNauty` using right-action `Perm.t` generators.\n\n",
+     "page": "sig/DESIGN.md#type-aut_group"
+    },
+    {
+     "kind": "val",
+     "name": "fromBlocks",
+     "spec": "val fromBlocks : int * int list list -> t",
+     "doc": "`fromBlocks (v, blocks)` builds an incidence structure on points `1..v` from block point-lists.\n\n**Raises** `MathError.Error` with `Domain` if `v < 0` or any block entry lies outside `1..v`.\n\n**Equivalents** Magma V2.30 `IncidenceStructure`, `Design`.\n\n",
+     "page": "sig/DESIGN.md#val-fromblocks"
+    },
+    {
+     "kind": "val",
+     "name": "fromIncidenceMatrix",
+     "spec": "val fromIncidenceMatrix : IntMat.t -> t",
+     "doc": "`fromIncidenceMatrix m` builds an incidence structure from a `v`\\-by-`b` 0-1 point-block incidence matrix.\n\n**Raises** `MathError.Error` with `Domain` if any entry is not `0` or `1`.\n\n**Equivalents** Magma V2.30 `IncidenceStructure`.\n\n",
+     "page": "sig/DESIGN.md#val-fromincidencematrix"
+    },
+    {
+     "kind": "val",
+     "name": "differenceSet",
+     "spec": "val differenceSet : {modulus : int, blocks : int list list} -> t",
+     "doc": "`differenceSet {modulus, blocks}` develops cyclic base blocks modulo `modulus` into an incidence structure.\n\n**Raises** `MathError.Error` with `Domain` if `modulus <= 0`.\n\n**Equivalents** Magma V2.30 `DifferenceSet`, `Design`.\n\n",
+     "page": "sig/DESIGN.md#val-differenceset"
+    },
+    {
+     "kind": "val",
+     "name": "steinerTriple",
+     "spec": "val steinerTriple : int -> t",
+     "doc": "`steinerTriple v` constructs a Steiner triple system `STS(v)` (`2-(v, 3, 1)` design) for admissible `v = 1, 3 (mod 6)`.\n\n**Raises** `MathError.Error` with `Domain` if `v < 1` or `v mod 6` is not `1` or `3`, or `Budget` if `v` exceeds budget.\n\n**Equivalents** Magma V2.30 `SteinerTripleSystem`.\n\n",
+     "page": "sig/DESIGN.md#val-steinertriple"
+    },
+    {
+     "kind": "val",
+     "name": "wittDesign",
+     "spec": "val wittDesign : int -> t",
+     "doc": "`wittDesign n` constructs the classical Witt design on `n` points (`n in {9, 10, 11, 12, 21, 22, 23, 24}`).\n\nProduces `S(5, 6, 12)`, `S(5, 8, 24)`, and their derived/punctured Mathieu designs.\n\n**Raises** `MathError.Error` with `Domain` if `n` is not a supported Witt order.\n\n**Equivalents** Magma V2.30 `WittDesign`.\n\n",
+     "page": "sig/DESIGN.md#val-wittdesign"
+    },
+    {
+     "kind": "val",
+     "name": "projectivePlane",
+     "spec": "val projectivePlane : int -> t",
+     "doc": "`projectivePlane q` constructs the Desarguesian projective plane `PG(2, q)` as a `2-(q^2+q+1, q+1, 1)` design.\n\n**Raises** `MathError.Error` with `Domain` if `q` is not a prime power, or `Budget` if `q` exceeds budget.\n\n**Equivalents** Magma V2.30 `ProjectivePlane`.\n\n",
+     "page": "sig/DESIGN.md#val-projectiveplane"
+    },
+    {
+     "kind": "val",
+     "name": "affinePlane",
+     "spec": "val affinePlane : int -> t",
+     "doc": "`affinePlane q` constructs the Desarguesian affine plane `AG(2, q)` as a `2-(q^2, q, 1)` design.\n\n**Raises** `MathError.Error` with `Domain` if `q` is not a prime power, or `Budget` if `q` exceeds budget.\n\n**Equivalents** Magma V2.30 `AffinePlane`.\n\n",
+     "page": "sig/DESIGN.md#val-affineplane"
+    },
+    {
+     "kind": "val",
+     "name": "numPoints",
+     "spec": "val numPoints : t -> int",
+     "doc": "`numPoints d` returns the number of points `v`.\n\n**Equivalents** Magma V2.30 `NumberOfPoints`.\n\n",
+     "page": "sig/DESIGN.md#val-numpoints"
+    },
+    {
+     "kind": "val",
+     "name": "numBlocks",
+     "spec": "val numBlocks : t -> int",
+     "doc": "`numBlocks d` returns the number of blocks `b`.\n\n**Equivalents** Magma V2.30 `NumberOfBlocks`.\n\n",
+     "page": "sig/DESIGN.md#val-numblocks"
+    },
+    {
+     "kind": "val",
+     "name": "blocks",
+     "spec": "val blocks : t -> int list list",
+     "doc": "`blocks d` returns the list of blocks as sorted 1-based point lists.\n\n**Equivalents** Magma V2.30 `Blocks`.\n\n",
+     "page": "sig/DESIGN.md#val-blocks"
+    },
+    {
+     "kind": "val",
+     "name": "blockSizes",
+     "spec": "val blockSizes : t -> int list",
+     "doc": "`blockSizes d` returns the list of cardinalities of all blocks of `d`.\n\n**Equivalents** Magma V2.30 `BlockSizes`.\n\n",
+     "page": "sig/DESIGN.md#val-blocksizes"
+    },
+    {
+     "kind": "val",
+     "name": "pointDegrees",
+     "spec": "val pointDegrees : t -> int list",
+     "doc": "`pointDegrees d` returns the replication numbers `r_p` for points `1..v`.\n\n**Equivalents** Magma V2.30 `PointDegrees`.\n\n",
+     "page": "sig/DESIGN.md#val-pointdegrees"
+    },
+    {
+     "kind": "val",
+     "name": "incidenceMatrix",
+     "spec": "val incidenceMatrix : t -> IntMat.t",
+     "doc": "`incidenceMatrix d` returns the `v`\\-by-`b` 0-1 point-block incidence matrix of `d`.\n\n**Equivalents** Magma V2.30 `IncidenceMatrix`.\n\n",
+     "page": "sig/DESIGN.md#val-incidencematrix"
+    },
+    {
+     "kind": "val",
+     "name": "isSimple",
+     "spec": "val isSimple : t -> bool",
+     "doc": "`isSimple d` returns `true` iff `d` has no repeated blocks.\n\n**Equivalents** Magma V2.30 `IsSimple`.\n\n",
+     "page": "sig/DESIGN.md#val-issimple"
+    },
+    {
+     "kind": "val",
+     "name": "isUniform",
+     "spec": "val isUniform : t -> int option",
+     "doc": "`isUniform d` returns `SOME k` iff every block has size `k`, or `NONE`.\n\n",
+     "page": "sig/DESIGN.md#val-isuniform"
+    },
+    {
+     "kind": "val",
+     "name": "isDesign",
+     "spec": "val isDesign : t * int -> design_params option",
+     "doc": "`isDesign (d, strength)` checks whether `d` is a `t-(v, k, lambda)` design with `t = strength`.\n\n**Raises** `MathError.Error` with `Domain` if `strength < 0`.\n\n**Equivalents** Magma V2.30 `IsDesign`.\n\n",
+     "page": "sig/DESIGN.md#val-isdesign"
+    },
+    {
+     "kind": "val",
+     "name": "isBalanced",
+     "spec": "val isBalanced : t -> design_params option",
+     "doc": "`isBalanced d` checks whether `d` is a balanced incomplete block design (2-design).\n\n**Equivalents** Magma V2.30 `IsBalanced`.\n\n",
+     "page": "sig/DESIGN.md#val-isbalanced"
+    },
+    {
+     "kind": "val",
+     "name": "isSymmetric",
+     "spec": "val isSymmetric : t -> bool",
+     "doc": "`isSymmetric d` returns `true` iff `d` is a balanced 2-design with `v = b`.\n\n**Equivalents** Magma V2.30 `IsSymmetric`.\n\n",
+     "page": "sig/DESIGN.md#val-issymmetric"
+    },
+    {
+     "kind": "val",
+     "name": "isSteiner",
+     "spec": "val isSteiner : t * int -> bool",
+     "doc": "`isSteiner (d, strength)` returns `true` iff `d` is a `strength-(v, k, 1)` Steiner system.\n\n**Raises** `MathError.Error` with `Domain` if `strength < 1`.\n\n**Equivalents** Magma V2.30 `IsSteiner`.\n\n",
+     "page": "sig/DESIGN.md#val-issteiner"
+    },
+    {
+     "kind": "val",
+     "name": "designParameters",
+     "spec": "val designParameters : t -> design_params option",
+     "doc": "`designParameters d` returns `SOME params` for the maximum strength `t` at which `d` is a `t`\\-design, or `NONE`.\n\n**Equivalents** Magma V2.30 `Parameters`.\n\n",
+     "page": "sig/DESIGN.md#val-designparameters"
+    },
+    {
+     "kind": "val",
+     "name": "dual",
+     "spec": "val dual : t -> t",
+     "doc": "`dual d` returns the dual incidence structure whose incidence matrix is the transpose of `incidenceMatrix d`.\n\n**Equivalents** Magma V2.30 `Dual`.\n\n",
+     "page": "sig/DESIGN.md#val-dual"
+    },
+    {
+     "kind": "val",
+     "name": "complement",
+     "spec": "val complement : t -> t",
+     "doc": "`complement d` replaces each block `B` with `{1..v} \\ B`.\n\n**Equivalents** Magma V2.30 `Complement`.\n\n",
+     "page": "sig/DESIGN.md#val-complement"
+    },
+    {
+     "kind": "val",
+     "name": "derived",
+     "spec": "val derived : t * int -> t",
+     "doc": "`derived (d, p)` constructs the derived design at point `p`: blocks containing `p`, with `p` deleted.\n\n**Raises** `MathError.Error` with `Domain` if `p` is outside `1..v`.\n\n**Equivalents** Magma V2.30 `Contraction`, `DerivedDesign`.\n\n",
+     "page": "sig/DESIGN.md#val-derived"
+    },
+    {
+     "kind": "val",
+     "name": "residual",
+     "spec": "val residual : t * int -> t",
+     "doc": "`residual (d, p)` constructs the residual design at point `p`: blocks not containing `p`, on `{1..v} \\ {p}`.\n\n**Raises** `MathError.Error` with `Domain` if `p` is outside `1..v`.\n\n**Equivalents** Magma V2.30 `Residual`.\n\n",
+     "page": "sig/DESIGN.md#val-residual"
+    },
+    {
+     "kind": "val",
+     "name": "restriction",
+     "spec": "val restriction : t * int list -> t",
+     "doc": "`restriction (d, pts)` restricts `d` to the induced substructure on subset `pts` of `1..v`.\n\n**Raises** `MathError.Error` with `Domain` if any point in `pts` is outside `1..v`.\n\n**Equivalents** Magma V2.30 `Restriction`.\n\n",
+     "page": "sig/DESIGN.md#val-restriction"
+    },
+    {
+     "kind": "val",
+     "name": "blockGraph",
+     "spec": "val blockGraph : t -> GraphCsr.t",
+     "doc": "`blockGraph d` returns the graph whose vertices are blocks of `d` joined iff they intersect non-trivially.\n\n**Equivalents** Magma V2.30 `BlockGraph`.\n\n",
+     "page": "sig/DESIGN.md#val-blockgraph"
+    },
+    {
+     "kind": "val",
+     "name": "incidenceGraph",
+     "spec": "val incidenceGraph : t -> GraphCsr.t",
+     "doc": "`incidenceGraph d` returns the bipartite Levi incidence graph on `v + b` vertices (`0..v-1` points, `v..v+b-1` blocks).\n\n**Equivalents** Magma V2.30 `IncidenceGraph`.\n\n",
+     "page": "sig/DESIGN.md#val-incidencegraph"
+    },
+    {
+     "kind": "val",
+     "name": "pointGraph",
+     "spec": "val pointGraph : t -> GraphCsr.t",
+     "doc": "`pointGraph d` returns the collinearity graph on `v` points joined iff some block contains both.\n\n**Equivalents** Magma V2.30 `PointGraph`.\n\n",
+     "page": "sig/DESIGN.md#val-pointgraph"
+    },
+    {
+     "kind": "val",
+     "name": "parallelClasses",
+     "spec": "val parallelClasses : t -> int list list list",
+     "doc": "`parallelClasses d` enumerates all parallel classes (partitions of `1..v` into disjoint blocks of `d`).\n\n**Raises** `MathError.Error` with `Budget` if search exceeds `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `ParallelClasses`.\n\n",
+     "page": "sig/DESIGN.md#val-parallelclasses"
+    },
+    {
+     "kind": "val",
+     "name": "resolution",
+     "spec": "val resolution : t -> int list list list option",
+     "doc": "`resolution d` finds one resolution partitioning all blocks of `d` into parallel classes, or `NONE`.\n\n**Raises** `MathError.Error` with `Budget` if search exceeds `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `HasResolution`, `Resolution`.\n\n",
+     "page": "sig/DESIGN.md#val-resolution"
+    },
+    {
+     "kind": "val",
+     "name": "isResolvable",
+     "spec": "val isResolvable : t -> bool",
+     "doc": "`isResolvable d` returns `true` iff `d` admits a resolution into parallel classes.\n\n**Equivalents** Magma V2.30 `IsResolvable`.\n\n",
+     "page": "sig/DESIGN.md#val-isresolvable"
+    },
+    {
+     "kind": "val",
+     "name": "automorphismGroup",
+     "spec": "val automorphismGroup : t -> aut_group",
+     "doc": "`automorphismGroup d` computes the point automorphism group of `d` via colored Levi graph `GraphIso.canonicalNauty`.\n\n**Equivalents** Magma V2.30 `AutomorphismGroup`, `PointGroup`.\n\n",
+     "page": "sig/DESIGN.md#val-automorphismgroup"
+    },
+    {
+     "kind": "val",
+     "name": "isIsomorphic",
+     "spec": "val isIsomorphic : t * t -> Perm.t option",
+     "doc": "`isIsomorphic (d1, d2)` finds a 1-based point bijection mapping `d1` onto `d2`, or `NONE` if non-isomorphic.\n\n**Equivalents** Magma V2.30 `IsIsomorphic`.\n\n",
+     "page": "sig/DESIGN.md#val-isisomorphic"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalForm",
+     "spec": "val canonicalForm : t -> t * Perm.t",
+     "doc": "`canonicalForm d` returns `(dCanon, perm)` where `dCanon` is the canonical relabeling of `d` under `perm`.\n\n",
+     "page": "sig/DESIGN.md#val-canonicalform"
+    }
+   ]
+  },
+  "HADAMARD": {
+   "doc": "Hadamard matrices over `{-1, +1}`: validation, Sylvester, Paley I/II, and\nWilliamson constructions, normalization, 4-profiles, McKay graph-reduction\ncanonical form, signed-permutation equivalence, and automorphism groups.\n\n**Equivalents** Magma V2.30 `IsHadamard`, `HadamardNormalize`,\n`HadamardCanonicalForm`, `IsHadamardEquivalent`, `HadamardAutomorphismGroup`,\n`HadamardInvariant`, `HadamardColumnDesign`, `HadamardRowDesign`.\n\n",
+   "page": "sig/HADAMARD.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "t",
+     "spec": "eqtype t",
+     "doc": "Immutable validated `n`\\-by-`n` Hadamard matrix with entries in `{-1, +1}` and `H * H^T = n * I`.\n\n",
+     "page": "sig/HADAMARD.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "aut_group",
+     "spec": "type aut_group = {\n  generators : Perm.t list,\n  order : IntInf.int,\n  orbits : int list list\n}",
+     "doc": "Signed-permutation automorphism group summary from McKay graph reduction and `GraphIso.canonicalNauty`.\n\n",
+     "page": "sig/HADAMARD.md#type-aut_group"
+    },
+    {
+     "kind": "type",
+     "name": "profile4",
+     "spec": "type profile4 = (int * int) list",
+     "doc": "Sorted histogram `(val, count)` of 4-tuple column inner products (`4-profile`).\n\n",
+     "page": "sig/HADAMARD.md#type-profile4"
+    },
+    {
+     "kind": "type",
+     "name": "equiv_transform",
+     "spec": "type equiv_transform = {\n  rowPerm : Perm.t,\n  rowSigns : int vector,\n  colPerm : Perm.t,\n  colSigns : int vector\n}",
+     "doc": "Signed row and column monomial equivalence witness `(P_r, S_r, P_c, S_c)`.\n\n",
+     "page": "sig/HADAMARD.md#type-equiv_transform"
+    },
+    {
+     "kind": "val",
+     "name": "isHadamard",
+     "spec": "val isHadamard : IntMat.t -> bool",
+     "doc": "`isHadamard m` tests whether `m` is square with entries in `{-1, +1}` satisfying `m * m^T = n * I`.\n\n**Equivalents** Magma V2.30 `IsHadamard`.\n\n",
+     "page": "sig/HADAMARD.md#val-ishadamard"
+    },
+    {
+     "kind": "val",
+     "name": "fromIntMat",
+     "spec": "val fromIntMat : IntMat.t -> t",
+     "doc": "`fromIntMat m` validates and wraps an `IntMat.t` as a Hadamard matrix.\n\n**Raises** `MathError.Error` with `Domain` if `m` is not a Hadamard matrix.\n\n",
+     "page": "sig/HADAMARD.md#val-fromintmat"
+    },
+    {
+     "kind": "val",
+     "name": "toIntMat",
+     "spec": "val toIntMat : t -> IntMat.t",
+     "doc": "`toIntMat h` extracts the underlying `n`\\-by-`n` integer matrix over `{-1, +1}`.\n\n",
+     "page": "sig/HADAMARD.md#val-tointmat"
+    },
+    {
+     "kind": "val",
+     "name": "order",
+     "spec": "val order : t -> int",
+     "doc": "`order h` returns the dimension `n` of `h`.\n\n",
+     "page": "sig/HADAMARD.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "sylvester",
+     "spec": "val sylvester : int -> t",
+     "doc": "`sylvester k` builds the `2^k`\\-by-`2^k` Sylvester-Walsh Hadamard matrix (`k >= 0`).\n\n**Raises** `MathError.Error` with `Domain` if `k < 0`, or `Budget` if `2^k` exceeds `MathBudget.default`.\n\n",
+     "page": "sig/HADAMARD.md#val-sylvester"
+    },
+    {
+     "kind": "val",
+     "name": "paley1",
+     "spec": "val paley1 : IntInf.int -> t",
+     "doc": "`paley1 q` builds the `(q + 1)`\\-by-`(q + 1)` Paley Type I Hadamard matrix for odd prime power `q = 3 (mod 4)`.\n\n**Raises** `MathError.Error` with `Domain` if `q` is not a prime power with `q mod 4 = 3`, or `Budget` if `q + 1` exceeds budget.\n\n",
+     "page": "sig/HADAMARD.md#val-paley1"
+    },
+    {
+     "kind": "val",
+     "name": "paley2",
+     "spec": "val paley2 : IntInf.int -> t",
+     "doc": "`paley2 q` builds the `2(q + 1)`\\-by-`2(q + 1)` Paley Type II Hadamard matrix for odd prime power `q = 1 (mod 4)`.\n\n**Raises** `MathError.Error` with `Domain` if `q` is not a prime power with `q mod 4 = 1`, or `Budget` if `2(q + 1)` exceeds budget.\n\n",
+     "page": "sig/HADAMARD.md#val-paley2"
+    },
+    {
+     "kind": "val",
+     "name": "williamson",
+     "spec": "val williamson : IntMat.t * IntMat.t * IntMat.t * IntMat.t -> t",
+     "doc": "`williamson (a, b, c, d)` builds a `4m`\\-by-`4m` Hadamard matrix from four symmetric commuting `{-1, +1}` Williamson matrices.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if inputs do not satisfy the Williamson identities.\n\n",
+     "page": "sig/HADAMARD.md#val-williamson"
+    },
+    {
+     "kind": "val",
+     "name": "kronecker",
+     "spec": "val kronecker : t * t -> t",
+     "doc": "`kronecker (h1, h2)` returns the Kronecker tensor product Hadamard matrix `h1 (x) h2`.\n\n",
+     "page": "sig/HADAMARD.md#val-kronecker"
+    },
+    {
+     "kind": "val",
+     "name": "transpose",
+     "spec": "val transpose : t -> t",
+     "doc": "`transpose h` returns the transposed Hadamard matrix `h^T`.\n\n",
+     "page": "sig/HADAMARD.md#val-transpose"
+    },
+    {
+     "kind": "val",
+     "name": "normalize",
+     "spec": "val normalize : t -> t",
+     "doc": "`normalize h` multiplies rows and columns by `+-1` so the first row and first column are all `+1`.\n\n**Equivalents** Magma V2.30 `HadamardNormalize`.\n\n",
+     "page": "sig/HADAMARD.md#val-normalize"
+    },
+    {
+     "kind": "val",
+     "name": "isNormalized",
+     "spec": "val isNormalized : t -> bool",
+     "doc": "`isNormalized h` returns `true` iff every entry in the first row and first column of `h` equals `+1`.\n\n",
+     "page": "sig/HADAMARD.md#val-isnormalized"
+    },
+    {
+     "kind": "val",
+     "name": "profile4",
+     "spec": "val profile4 : t -> profile4",
+     "doc": "`profile4 h` computes the 4-profile invariant of `h` (multiplicity table of `|sum_j h_{i1,j} h_{i2,j} h_{i3,j} h_{i4,j}|`).\n\n**Equivalents** Magma V2.30 `HadamardInvariant`.\n\n",
+     "page": "sig/HADAMARD.md#val-profile4"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalForm",
+     "spec": "val canonicalForm : t -> t",
+     "doc": "`canonicalForm h` computes the McKay graph-reduction canonical representative of `h`'s Hadamard equivalence class.\n\n**Equivalents** Magma V2.30 `HadamardCanonicalForm`.\n\n",
+     "page": "sig/HADAMARD.md#val-canonicalform"
+    },
+    {
+     "kind": "val",
+     "name": "isEquivalent",
+     "spec": "val isEquivalent : t * t -> bool",
+     "doc": "`isEquivalent (h1, h2)` tests whether `h1` and `h2` are equivalent under row/column permutations and sign flips.\n\n**Equivalents** Magma V2.30 `IsHadamardEquivalent`.\n\n",
+     "page": "sig/HADAMARD.md#val-isequivalent"
+    },
+    {
+     "kind": "val",
+     "name": "equivalenceTransform",
+     "spec": "val equivalenceTransform : t * t -> equiv_transform option",
+     "doc": "`equivalenceTransform (h1, h2)` finds signed row/column permutations transforming `h1` into `h2`, or `NONE`.\n\n**Equivalents** Magma V2.30 `IsHadamardEquivalent`.\n\n",
+     "page": "sig/HADAMARD.md#val-equivalencetransform"
+    },
+    {
+     "kind": "val",
+     "name": "automorphismGroup",
+     "spec": "val automorphismGroup : t -> aut_group",
+     "doc": "`automorphismGroup h` computes the Hadamard automorphism group via McKay's `4n`\\-vertex graph and `GraphIso.canonicalNauty`.\n\n**Equivalents** Magma V2.30 `HadamardAutomorphismGroup`.\n\n",
+     "page": "sig/HADAMARD.md#val-automorphismgroup"
+    },
+    {
+     "kind": "val",
+     "name": "toDesignIncidence",
+     "spec": "val toDesignIncidence : t -> IntMat.t",
+     "doc": "`toDesignIncidence h` extracts the `(n - 1)`\\-by-`(n - 1)` 0-1 incidence matrix of the normalized Hadamard `2`\\-design (`n >= 4`).\n\n**Raises** `MathError.Error` with `Domain` if `order h < 4`.\n\n**Equivalents** Magma V2.30 `HadamardRowDesign`.\n\n",
+     "page": "sig/HADAMARD.md#val-todesignincidence"
+    }
+   ]
+  },
+  "SYM_FN": {
+   "doc": "Ring of symmetric functions over any commutative `RingCtx.ring_ctx` in all\nfive classical bases (`Schur`, `Elem`, `Homog`, `Power`, `Mono`), with exact\nbasis transitions (Kostka, Jacobi-Trudi, Murnaghan-Nakayama), Hall inner\nproduct, Littlewood-Richardson rule, skew Schur functions, plethysm,\nFrobenius characteristic map, and polynomial evaluation.\n\n**Equivalents** Magma V2.30 `SymmetricFunctionAlgebra`, `Schur`, `Elementary`,\n`Homogeneous`, `PowerSum`, `Monomial`, `InnerProduct`, `Plethysm`, `Omega`,\n`SkewSchur`, `FrobeniusImage`, `LittlewoodRichardsonTensor`.\n\n",
+   "page": "sig/SYM_FN.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "partition",
+     "spec": "type partition = int list",
+     "doc": "Integer partition represented as a weakly decreasing list of positive parts (`[]` for degree 0).\n\n",
+     "page": "sig/SYM_FN.md#type-partition"
+    },
+    {
+     "kind": "datatype",
+     "name": "basis",
+     "spec": "datatype basis =\n    Schur\n  | Elem\n  | Homog\n  | Power\n  | Mono",
+     "doc": "Classical basis of the ring of symmetric functions.\n\n",
+     "page": "sig/SYM_FN.md#type-basis"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'a t",
+     "doc": "Immutable sparse symmetric function over coefficient type `'a`, tagged with its current basis.\n\n",
+     "page": "sig/SYM_FN.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : basis -> 'a t",
+     "doc": "`zero b` returns the zero symmetric function in basis `b`.\n\n",
+     "page": "sig/SYM_FN.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : 'a RingCtx.ring_ctx -> basis -> 'a t",
+     "doc": "`one ctx b` returns the multiplicative identity `1` (partition `[]` with coefficient `#one ctx`) in basis `b`.\n\n",
+     "page": "sig/SYM_FN.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "const",
+     "spec": "val const : 'a RingCtx.ring_ctx -> basis * 'a -> 'a t",
+     "doc": "`const ctx (b, c)` returns the degree-0 symmetric function `c * 1` in basis `b`.\n\n",
+     "page": "sig/SYM_FN.md#val-const"
+    },
+    {
+     "kind": "val",
+     "name": "basisElem",
+     "spec": "val basisElem : 'a RingCtx.ring_ctx -> basis * partition -> 'a t",
+     "doc": "`basisElem ctx (b, lambda)` returns the single basis element indexed by valid partition `lambda` in basis `b`.\n\n**Raises** `MathError.Error` with `Domain` if `lambda` is not a valid weakly decreasing positive partition.\n\n",
+     "page": "sig/SYM_FN.md#val-basiselem"
+    },
+    {
+     "kind": "val",
+     "name": "fromTerms",
+     "spec": "val fromTerms : 'a RingCtx.ring_ctx -> basis * (partition * 'a) list -> 'a t",
+     "doc": "`fromTerms ctx (b, terms)` builds a canonical symmetric function in basis `b` by combining duplicate partitions and dropping zeros.\n\n**Raises** `MathError.Error` with `Domain` if any partition key is invalid.\n\n",
+     "page": "sig/SYM_FN.md#val-fromterms"
+    },
+    {
+     "kind": "val",
+     "name": "toTerms",
+     "spec": "val toTerms : 'a t -> (partition * 'a) list",
+     "doc": "`toTerms f` returns all non-zero `(partition, coeff)` terms of `f` in canonical degree-then-reverse-lexicographic order.\n\n",
+     "page": "sig/SYM_FN.md#val-toterms"
+    },
+    {
+     "kind": "val",
+     "name": "basisOf",
+     "spec": "val basisOf : 'a t -> basis",
+     "doc": "`basisOf f` returns the basis in which `f` is currently represented.\n\n",
+     "page": "sig/SYM_FN.md#val-basisof"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : 'a t -> bool",
+     "doc": "`isZero f` returns `true` iff `f` has no non-zero terms.\n\n",
+     "page": "sig/SYM_FN.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : 'a t -> int",
+     "doc": "`degree f` returns the maximum partition weight among non-zero terms of `f`, or `~1` if `f` is zero.\n\n",
+     "page": "sig/SYM_FN.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "isHomogeneous",
+     "spec": "val isHomogeneous : 'a t -> bool",
+     "doc": "`isHomogeneous f` returns `true` iff all non-zero terms of `f` have the same degree (always `true` for zero).\n\n",
+     "page": "sig/SYM_FN.md#val-ishomogeneous"
+    },
+    {
+     "kind": "val",
+     "name": "coeff",
+     "spec": "val coeff : 'a RingCtx.ring_ctx -> 'a t * partition -> 'a",
+     "doc": "`coeff ctx (f, lambda)` returns the coefficient of `lambda` in `f`'s current basis (`#zero ctx` if absent).\n\n**Raises** `MathError.Error` with `Domain` if `lambda` is not a valid partition.\n\n",
+     "page": "sig/SYM_FN.md#val-coeff"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : 'a RingCtx.ring_ctx -> 'a t * 'a t -> bool",
+     "doc": "`equal ctx (f, g)` tests mathematical equality of `f` and `g` (converting bases if needed).\n\n**Raises** `MathError.Error` with `Domain` if `ctx` is non-commutative.\n\n",
+     "page": "sig/SYM_FN.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : 'a RingCtx.ring_ctx -> 'a t -> string",
+     "doc": "`toString ctx f` formats `f` in readable ASCII notation using basis prefix `s`, `e`, `h`, `p`, or `m`.\n\n",
+     "page": "sig/SYM_FN.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a RingCtx.ring_ctx -> 'a t * 'a t -> 'a t",
+     "doc": "`add ctx (f, g)` computes `f + g` in `basisOf f` (coercing `g` to `basisOf f` when bases differ).\n\n**Raises** `MathError.Error` with `Domain` if `ctx` is non-commutative, or `DivByZero` if coercion to `Power` requires non-invertible denominators.\n\n",
+     "page": "sig/SYM_FN.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'a RingCtx.ring_ctx -> 'a t * 'a t -> 'a t",
+     "doc": "`sub ctx (f, g)` computes `f - g` in `basisOf f` (coercing `g` to `basisOf f` when bases differ).\n\n**Raises** `MathError.Error` with `Domain` if `ctx` is non-commutative, or `DivByZero` if coercion to `Power` requires non-invertible denominators.\n\n",
+     "page": "sig/SYM_FN.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'a RingCtx.ring_ctx -> 'a t -> 'a t",
+     "doc": "`neg ctx f` computes `-f` in `basisOf f`.\n\n",
+     "page": "sig/SYM_FN.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : 'a RingCtx.ring_ctx -> 'a * 'a t -> 'a t",
+     "doc": "`scale ctx (c, f)` computes `c * f` in `basisOf f`.\n\n",
+     "page": "sig/SYM_FN.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'a RingCtx.ring_ctx -> 'a t * 'a t -> 'a t",
+     "doc": "`mul ctx (f, g)` computes the product `f * g` in `basisOf f` (using multiplicative concatenation in `Elem`/`Homog`/`Power` and Littlewood-Richardson in `Schur`).\n\n**Raises** `MathError.Error` with `Domain` if `ctx` is non-commutative, or `DivByZero`/`Budget` on impossible conversions or oversized degree.\n\n",
+     "page": "sig/SYM_FN.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : 'a RingCtx.ring_ctx -> 'a t * int -> 'a t",
+     "doc": "`pow ctx (f, n)` computes `f^n` (`n >= 0`) in `basisOf f` by binary exponentiation.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0` or `ctx` is non-commutative.\n\n",
+     "page": "sig/SYM_FN.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "omega",
+     "spec": "val omega : 'a RingCtx.ring_ctx -> 'a t -> 'a t",
+     "doc": "`omega ctx f` applies the involution `omega` (`e_k <-> h_k`, `s_lambda <-> s_{lambda'}`) preserving `basisOf f`.\n\nMaps `p_lambda` to `(-1)^{|lambda| - length lambda} p_lambda` and is a ring automorphism with `omega (omega f) = f`.\n\n**Raises** `MathError.Error` with `Domain` if `ctx` is non-commutative.\n\n**Equivalents** Magma V2.30 `Omega`.\n\n",
+     "page": "sig/SYM_FN.md#val-omega"
+    },
+    {
+     "kind": "val",
+     "name": "toBasis",
+     "spec": "val toBasis : 'a RingCtx.ring_ctx -> basis -> 'a t -> 'a t",
+     "doc": "`toBasis ctx b f` converts `f` exactly into basis `b`.\n\nConversions among `Schur`, `Elem`, `Homog`, `Mono`, and from `Power` work over any commutative ring; conversion into `Power` requires invertible centralizer orders `z_mu`.\n\n**Raises** `MathError.Error` with `Domain` if `ctx` is non-commutative, `DivByZero` if converting to `Power` needs non-invertible `z_mu`, or `Budget` if degree exceeds budget.\n\n",
+     "page": "sig/SYM_FN.md#val-tobasis"
+    },
+    {
+     "kind": "val",
+     "name": "toSchur",
+     "spec": "val toSchur : 'a RingCtx.ring_ctx -> 'a t -> 'a t",
+     "doc": "`toSchur ctx f` converts `f` exactly into the Schur basis `s_lambda`.\n\n**Raises** `MathError.Error` with `Domain` if `ctx` is non-commutative, or `Budget` if degree exceeds budget.\n\n**Equivalents** Magma V2.30 `Schur` coercion.\n\n",
+     "page": "sig/SYM_FN.md#val-toschur"
+    },
+    {
+     "kind": "val",
+     "name": "toElem",
+     "spec": "val toElem : 'a RingCtx.ring_ctx -> 'a t -> 'a t",
+     "doc": "`toElem ctx f` converts `f` exactly into the elementary symmetric basis `e_lambda`.\n\n**Raises** `MathError.Error` with `Domain` if `ctx` is non-commutative, or `Budget` if degree exceeds budget.\n\n**Equivalents** Magma V2.30 `Elementary` coercion.\n\n",
+     "page": "sig/SYM_FN.md#val-toelem"
+    },
+    {
+     "kind": "val",
+     "name": "toHomog",
+     "spec": "val toHomog : 'a RingCtx.ring_ctx -> 'a t -> 'a t",
+     "doc": "`toHomog ctx f` converts `f` exactly into the complete homogeneous basis `h_lambda`.\n\n**Raises** `MathError.Error` with `Domain` if `ctx` is non-commutative, or `Budget` if degree exceeds budget.\n\n**Equivalents** Magma V2.30 `Homogeneous` coercion.\n\n",
+     "page": "sig/SYM_FN.md#val-tohomog"
+    },
+    {
+     "kind": "val",
+     "name": "toPower",
+     "spec": "val toPower : 'a RingCtx.ring_ctx -> 'a t -> 'a t",
+     "doc": "`toPower ctx f` converts `f` exactly into the power-sum basis `p_lambda` via Murnaghan-Nakayama characters.\n\n**Raises** `MathError.Error` with `Domain` if `ctx` is non-commutative, `DivByZero` if a required `z_mu` is not invertible in `ctx`, or `Budget` if degree exceeds budget.\n\n**Equivalents** Magma V2.30 `PowerSum` coercion.\n\n",
+     "page": "sig/SYM_FN.md#val-topower"
+    },
+    {
+     "kind": "val",
+     "name": "toMono",
+     "spec": "val toMono : 'a RingCtx.ring_ctx -> 'a t -> 'a t",
+     "doc": "`toMono ctx f` converts `f` exactly into the monomial symmetric basis `m_lambda`.\n\n**Raises** `MathError.Error` with `Domain` if `ctx` is non-commutative, or `Budget` if degree exceeds budget.\n\n**Equivalents** Magma V2.30 `Monomial` coercion.\n\n",
+     "page": "sig/SYM_FN.md#val-tomono"
+    },
+    {
+     "kind": "val",
+     "name": "kostka",
+     "spec": "val kostka : partition * partition -> IntInf.int",
+     "doc": "`kostka (lambda, mu)` computes the exact Kostka number `K_{lambda, mu}`, the number of SSYTs of shape `lambda` and content `mu`.\n\n**Raises** `MathError.Error` with `Domain` if `lambda` or `mu` is not a valid partition.\n\n**Equivalents** Magma V2.30 `KostkaNumber`.\n\n",
+     "page": "sig/SYM_FN.md#val-kostka"
+    },
+    {
+     "kind": "val",
+     "name": "characterValue",
+     "spec": "val characterValue : partition * partition -> IntInf.int",
+     "doc": "`characterValue (lambda, mu)` computes the irreducible `S_n`\\-character value `chi^lambda(mu)` via the Murnaghan-Nakayama rule.\n\nReturns `0` when `sum lambda <> sum mu`.\n\n**Raises** `MathError.Error` with `Domain` if `lambda` or `mu` is not a valid partition.\n\n**Equivalents** Magma V2.30 `SymmetricCharacterValue`.\n\n",
+     "page": "sig/SYM_FN.md#val-charactervalue"
+    },
+    {
+     "kind": "val",
+     "name": "zCentralizer",
+     "spec": "val zCentralizer : partition -> IntInf.int",
+     "doc": "`zCentralizer mu` computes the centralizer order `z_mu = prod_k k^{m_k} * m_k!` of a permutation of cycle type `mu`.\n\n**Raises** `MathError.Error` with `Domain` if `mu` is not a valid partition.\n\n",
+     "page": "sig/SYM_FN.md#val-zcentralizer"
+    },
+    {
+     "kind": "val",
+     "name": "lrCoeff",
+     "spec": "val lrCoeff : partition * partition * partition -> IntInf.int",
+     "doc": "`lrCoeff (lambda, mu, nu)` computes the Littlewood-Richardson coefficient `c^lambda_{mu, nu}` (`s_mu * s_nu = sum c^lambda_{mu, nu} s_lambda`).\n\n**Raises** `MathError.Error` with `Domain` if any argument is not a valid partition.\n\n**Equivalents** Magma V2.30 `LittlewoodRichardsonTensor`.\n\n",
+     "page": "sig/SYM_FN.md#val-lrcoeff"
+    },
+    {
+     "kind": "val",
+     "name": "skewSchur",
+     "spec": "val skewSchur : 'a RingCtx.ring_ctx -> partition * partition -> 'a t",
+     "doc": "`skewSchur ctx (lambda, mu)` computes the skew Schur function `s_{lambda / mu} = sum_nu c^lambda_{mu, nu} s_nu` in the Schur basis.\n\nReturns zero if `mu` is not contained in `lambda`.\n\n**Raises** `MathError.Error` with `Domain` if `lambda` or `mu` is not a valid partition, or `ctx` is non-commutative.\n\n**Equivalents** Magma V2.30 `SkewSchur`.\n\n",
+     "page": "sig/SYM_FN.md#val-skewschur"
+    },
+    {
+     "kind": "val",
+     "name": "innerProduct",
+     "spec": "val innerProduct : 'a RingCtx.ring_ctx -> 'a t * 'a t -> 'a",
+     "doc": "`innerProduct ctx (f, g)` computes the Hall inner product `<f, g>` where `<s_lambda, s_mu> = delta_{lambda, mu}` and `<h_lambda, m_mu> = delta_{lambda, mu}`.\n\nWorks over any commutative ring without divisions.\n\n**Raises** `MathError.Error` with `Domain` if `ctx` is non-commutative, or `Budget` if degree exceeds budget.\n\n**Equivalents** Magma V2.30 `InnerProduct`.\n\n",
+     "page": "sig/SYM_FN.md#val-innerproduct"
+    },
+    {
+     "kind": "val",
+     "name": "plethysm",
+     "spec": "val plethysm : 'a RingCtx.ring_ctx -> 'a t * 'a t -> 'a t",
+     "doc": "`plethysm ctx (f, g)` computes the plethysm `f[g]` in `basisOf f` via power-sum Adams operations `p_k[p_m] = p_{km}`.\n\nWorks directly over fields of characteristic 0 (or large prime) and over characteristic-0 integral rings via exact lifting through `Q`.\n\n**Raises** `MathError.Error` with `Domain` if `ctx` is non-commutative, `DivByZero` if required denominators are not invertible, or `Budget` if output degree exceeds budget.\n\n**Equivalents** Magma V2.30 `Plethysm`.\n\n",
+     "page": "sig/SYM_FN.md#val-plethysm"
+    },
+    {
+     "kind": "val",
+     "name": "frobeniusChar",
+     "spec": "val frobeniusChar : 'a RingCtx.ring_ctx -> int * (partition -> 'a) -> 'a t",
+     "doc": "`frobeniusChar ctx (n, classFn)` computes the Frobenius characteristic `ch(classFn) = sum_{mu |- n} (classFn mu / z_mu) p_mu` in the Schur basis.\n\nWorks over characteristic-0 fields and over characteristic-0 integral rings when `classFn` is a virtual character.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0` or `ctx` is non-commutative, `DivByZero` if non-invertible denominators remain, or `Budget` if `n` exceeds budget.\n\n**Equivalents** Magma V2.30 `FrobeniusImage`.\n\n",
+     "page": "sig/SYM_FN.md#val-frobeniuschar"
+    },
+    {
+     "kind": "val",
+     "name": "evalPolynomial",
+     "spec": "val evalPolynomial : 'a RingCtx.ring_ctx -> 'a t * MPoly.ring_spec -> 'a MPoly.mpoly",
+     "doc": "`evalPolynomial ctx (f, spec)` evaluates `f` as a concrete multivariate polynomial in the variables named by `spec`.\n\n**Raises** `MathError.Error` with `Domain` if `ctx` is non-commutative, or `Budget` if expansion exceeds budget.\n\n**Equivalents** Magma V2.30 `Polynomial`.\n\n",
+     "page": "sig/SYM_FN.md#val-evalpolynomial"
+    }
+   ]
+  },
+  "TABLEAU": {
+   "doc": "Standard, semistandard, and skew Young tableaux in English notation,\nhook-length dimensions, Robinson-Schensted-Knuth bijection, Jeu de Taquin,\nSchutzenberger evacuation, and the plactic monoid.\n\n**Equivalents** Magma V2.30 `Tableau`, `StandardTableaux`, `TableauxOfShape`,\n`IsStandard`, `IsSkew`, `Shape`, `InnerShape`, `Weight`, `RowWord`,\n`ColumnWord`, `HookLength`, `NumberOfStandardTableaux`, `RowInsert`,\n`RSKCorrespondence`, `InverseRSKCorrespondence`, `JeuDeTaquin`, `Rectify`,\n`Evacuation`, `IsKnuthEquivalent`, `PlacticMonoid`.\n\n",
+   "page": "sig/TABLEAU.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "partition",
+     "spec": "type partition = int list",
+     "doc": "Integer partition represented as a weakly decreasing list of positive parts (`[]` for zero).\n\n",
+     "page": "sig/TABLEAU.md#type-partition"
+    },
+    {
+     "kind": "type",
+     "name": "word",
+     "spec": "type word = int list",
+     "doc": "Finite word over positive integer letters `1, 2, ...`.\n\n",
+     "page": "sig/TABLEAU.md#type-word"
+    },
+    {
+     "kind": "eqtype",
+     "name": "t",
+     "spec": "eqtype t",
+     "doc": "Immutable straight or skew Young tableau with positive integer entries, admitting structural equality.\n\n",
+     "page": "sig/TABLEAU.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : t",
+     "doc": "The empty straight Young tableau of shape `[]`.\n\n",
+     "page": "sig/TABLEAU.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "fromRows",
+     "spec": "val fromRows : int list list -> t",
+     "doc": "`fromRows rows` builds a straight Young tableau from weakly decreasing non-empty rows of positive integers.\n\nDoes not require entries to be semistandard; use `isSemistandard` or `isStandard` to test validity.\n\n**Raises** `MathError.Error` with `Domain` if any row is empty, row lengths are not weakly decreasing, or any entry is `<= 0`.\n\n**Equivalents** Magma V2.30 `Tableau`.\n\n",
+     "page": "sig/TABLEAU.md#val-fromrows"
+    },
+    {
+     "kind": "val",
+     "name": "fromSkew",
+     "spec": "val fromSkew : {inner : partition, rows : int list list} -> t",
+     "doc": "`fromSkew {inner, rows}` builds a skew Young tableau of shape `lambda / inner` from inner offset partition and row entries.\n\nRow `i` has offset `inner_i` (or `0` beyond `inner`) and outer length `inner_i + length (row_i)`.\n\n**Raises** `MathError.Error` with `Domain` if `inner` or outer shape is invalid, `length rows < length inner`, or any entry is `<= 0`.\n\n**Equivalents** Magma V2.30 `Tableau`.\n\n",
+     "page": "sig/TABLEAU.md#val-fromskew"
+    },
+    {
+     "kind": "val",
+     "name": "rows",
+     "spec": "val rows : t -> int list list",
+     "doc": "`rows t` returns the entries of each row of `t` from top to bottom, left to right.\n\n**Equivalents** Magma V2.30 `Rows`.\n\n",
+     "page": "sig/TABLEAU.md#val-rows"
+    },
+    {
+     "kind": "val",
+     "name": "shape",
+     "spec": "val shape : t -> partition",
+     "doc": "`shape t` returns the outer partition `lambda` of `t`.\n\n**Equivalents** Magma V2.30 `Shape`, `OuterShape`.\n\n",
+     "page": "sig/TABLEAU.md#val-shape"
+    },
+    {
+     "kind": "val",
+     "name": "innerShape",
+     "spec": "val innerShape : t -> partition",
+     "doc": "`innerShape t` returns the inner partition `mu` of `t` (`[]` for straight tableaux).\n\n**Equivalents** Magma V2.30 `InnerShape`.\n\n",
+     "page": "sig/TABLEAU.md#val-innershape"
+    },
+    {
+     "kind": "val",
+     "name": "isSkew",
+     "spec": "val isSkew : t -> bool",
+     "doc": "`isSkew t` returns `true` iff `innerShape t` is non-empty.\n\n**Equivalents** Magma V2.30 `IsSkew`.\n\n",
+     "page": "sig/TABLEAU.md#val-isskew"
+    },
+    {
+     "kind": "val",
+     "name": "isStraight",
+     "spec": "val isStraight : t -> bool",
+     "doc": "`isStraight t` returns `true` iff `innerShape t` is empty.\n\n",
+     "page": "sig/TABLEAU.md#val-isstraight"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : t -> int",
+     "doc": "`size t` returns the number of boxes `|shape t| - |innerShape t|` in `t`.\n\n**Equivalents** Magma V2.30 `Weight` (total size).\n\n",
+     "page": "sig/TABLEAU.md#val-size"
+    },
+    {
+     "kind": "val",
+     "name": "entry",
+     "spec": "val entry : t * int * int -> int option",
+     "doc": "`entry (t, r, c)` returns `SOME v` at 0-based cell `(r, c)` inside `t`, or `NONE` if outside the skew diagram.\n\n",
+     "page": "sig/TABLEAU.md#val-entry"
+    },
+    {
+     "kind": "val",
+     "name": "isSemistandard",
+     "spec": "val isSemistandard : t -> bool",
+     "doc": "`isSemistandard t` returns `true` iff rows are weakly increasing left-to-right and columns strictly increasing top-to-bottom.\n\n**Equivalents** Magma V2.30 `IsSemistandard`.\n\n",
+     "page": "sig/TABLEAU.md#val-issemistandard"
+    },
+    {
+     "kind": "val",
+     "name": "isStandard",
+     "spec": "val isStandard : t -> bool",
+     "doc": "`isStandard t` returns `true` iff `t` is semistandard and its entries are each of `1 .. size t` exactly once.\n\n**Equivalents** Magma V2.30 `IsStandard`.\n\n",
+     "page": "sig/TABLEAU.md#val-isstandard"
+    },
+    {
+     "kind": "val",
+     "name": "content",
+     "spec": "val content : t -> int list",
+     "doc": "`content t` returns the content vector `[c_1, ..., c_m]` where `c_k` is the multiplicity of `k` in `t`.\n\n**Equivalents** Magma V2.30 `Content`, `Weight`.\n\n",
+     "page": "sig/TABLEAU.md#val-content"
+    },
+    {
+     "kind": "val",
+     "name": "weight",
+     "spec": "val weight : t -> int list",
+     "doc": "`weight t` is an alias for `content t`, returning entry multiplicities `[c_1, ..., c_m]`.\n\n**Equivalents** Magma V2.30 `Weight`.\n\n",
+     "page": "sig/TABLEAU.md#val-weight"
+    },
+    {
+     "kind": "val",
+     "name": "readingWord",
+     "spec": "val readingWord : t -> word",
+     "doc": "`readingWord t` returns the row reading word of `t`, read bottom row to top row and left to right within each row.\n\nFor any straight semistandard `t`, `#1 (rsk (readingWord t)) = t`.\n\n**Equivalents** Magma V2.30 `RowWord`, `Word`.\n\n",
+     "page": "sig/TABLEAU.md#val-readingword"
+    },
+    {
+     "kind": "val",
+     "name": "columnWord",
+     "spec": "val columnWord : t -> word",
+     "doc": "`columnWord t` returns the column reading word of `t`, read left to right and bottom to top within each column.\n\n**Equivalents** Magma V2.30 `ColumnWord`.\n\n",
+     "page": "sig/TABLEAU.md#val-columnword"
+    },
+    {
+     "kind": "val",
+     "name": "conjugate",
+     "spec": "val conjugate : t -> t",
+     "doc": "`conjugate t` returns the transposed tableau of shape `lambda' / mu'` obtained by reflecting across the main diagonal.\n\n**Equivalents** Magma V2.30 `Conjugate`.\n\n",
+     "page": "sig/TABLEAU.md#val-conjugate"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : t -> string",
+     "doc": "`toString t` formats `t` as a multi-line ASCII diagram with `.` for inner skew cells.\n\n",
+     "page": "sig/TABLEAU.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "hookLength",
+     "spec": "val hookLength : partition * int * int -> int",
+     "doc": "`hookLength (lambda, r, c)` computes the hook length `h_lambda(r, c)` at 0-based cell `(r, c)` in `lambda`.\n\n**Raises** `MathError.Error` with `Domain` if `lambda` is invalid or `(r, c)` lies outside `lambda`.\n\n**Equivalents** Magma V2.30 `HookLength`.\n\n",
+     "page": "sig/TABLEAU.md#val-hooklength"
+    },
+    {
+     "kind": "val",
+     "name": "hookLengths",
+     "spec": "val hookLengths : partition -> int list list",
+     "doc": "`hookLengths lambda` returns the diagram of hook lengths of partition `lambda`.\n\n**Raises** `MathError.Error` with `Domain` if `lambda` is not a valid partition.\n\n",
+     "page": "sig/TABLEAU.md#val-hooklengths"
+    },
+    {
+     "kind": "val",
+     "name": "dimension",
+     "spec": "val dimension : partition -> IntInf.int",
+     "doc": "`dimension lambda` computes the number `f^lambda` of standard Young tableaux of shape `lambda` via the hook-length formula.\n\n**Raises** `MathError.Error` with `Domain` if `lambda` is not a valid partition.\n\n**Equivalents** Magma V2.30 `NumberOfStandardTableaux`; SymPy `Dimension`.\n\n",
+     "page": "sig/TABLEAU.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "semistandardCount",
+     "spec": "val semistandardCount : partition * int -> IntInf.int",
+     "doc": "`semistandardCount (lambda, k)` computes the exact number of semistandard tableaux of shape `lambda` with entries in `1..k`.\n\nUses the Stanley hook-content formula. Returns `0` when `k < length lambda`.\n\n**Raises** `MathError.Error` with `Domain` if `lambda` is invalid or `k < 0`.\n\n**Equivalents** Magma V2.30 `NumberOfTableauxOnAlphabet`.\n\n",
+     "page": "sig/TABLEAU.md#val-semistandardcount"
+    },
+    {
+     "kind": "val",
+     "name": "standardTableaux",
+     "spec": "val standardTableaux : partition -> t list",
+     "doc": "`standardTableaux lambda` enumerates all standard Young tableaux of shape `lambda`.\n\n**Raises** `MathError.Error` with `Domain` if `lambda` is invalid, or `Budget` if `dimension lambda` exceeds `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `StandardTableaux`.\n\n",
+     "page": "sig/TABLEAU.md#val-standardtableaux"
+    },
+    {
+     "kind": "val",
+     "name": "semistandardTableaux",
+     "spec": "val semistandardTableaux : partition * int -> t list",
+     "doc": "`semistandardTableaux (lambda, k)` enumerates all semistandard Young tableaux of shape `lambda` with entries in `1..k`.\n\n**Raises** `MathError.Error` with `Domain` if `lambda` is invalid or `k < 0`, or `Budget` if count exceeds `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `TableauxOfShape`, `TableauxOnAlphabet`.\n\n",
+     "page": "sig/TABLEAU.md#val-semistandardtableaux"
+    },
+    {
+     "kind": "val",
+     "name": "rowInsert",
+     "spec": "val rowInsert : t * int -> t * (int * int)",
+     "doc": "`rowInsert (t, x)` performs Schensted row insertion of positive integer `x` into straight semistandard `t`.\n\nReturns `(t', (r, c))` where `(r, c)` is the 0-based position of the newly created outer corner box.\n\n**Raises** `MathError.Error` with `Domain` if `t` is skew or not semistandard, or `x <= 0`.\n\n**Equivalents** Magma V2.30 `RowInsert`.\n\n",
+     "page": "sig/TABLEAU.md#val-rowinsert"
+    },
+    {
+     "kind": "val",
+     "name": "rowExtract",
+     "spec": "val rowExtract : t * (int * int) -> t * int",
+     "doc": "`rowExtract (t, (r, c))` performs reverse Schensted row bumping from outer corner `(r, c)` of straight semistandard `t`.\n\nReturns `(t', x)` inverting `rowInsert`.\n\n**Raises** `MathError.Error` with `Domain` if `t` is skew or not semistandard, or `(r, c)` is not a removable outer corner.\n\n",
+     "page": "sig/TABLEAU.md#val-rowextract"
+    },
+    {
+     "kind": "val",
+     "name": "rsk",
+     "spec": "val rsk : word -> t * t",
+     "doc": "`rsk w` computes the Robinson-Schensted-Knuth pair `(P, Q)` for word `w` over positive integers.\n\n`P` is a straight semistandard insertion tableau and `Q` is a straight standard recording tableau of the same shape.\n\n**Raises** `MathError.Error` with `Domain` if any letter in `w` is `<= 0`.\n\n**Equivalents** Magma V2.30 `RSKCorrespondence`.\n\n",
+     "page": "sig/TABLEAU.md#val-rsk"
+    },
+    {
+     "kind": "val",
+     "name": "rskInverse",
+     "spec": "val rskInverse : t * t -> word",
+     "doc": "`rskInverse (p, q)` recovers the unique word `w` whose RSK pair is `(p, q)`.\n\n**Raises** `MathError.Error` with `Domain` if `p` is not straight semistandard, `q` is not straight standard, or shapes differ.\n\n**Equivalents** Magma V2.30 `InverseRSKCorrespondence`.\n\n",
+     "page": "sig/TABLEAU.md#val-rskinverse"
+    },
+    {
+     "kind": "val",
+     "name": "rskBiword",
+     "spec": "val rskBiword : (int * int) list -> t * t",
+     "doc": "`rskBiword pairs` computes the generalized RSK pair `(P, Q)` of same-shape straight semistandard tableaux for biword `pairs`.\n\nPairs `(u, v)` are sorted lexicographically by `u` then `v` before inserting `v` into `P` and recording `u` in `Q`.\n\n**Raises** `MathError.Error` with `Domain` if any entry is `<= 0`.\n\n**Equivalents** Magma V2.30 `RSKCorrespondence`.\n\n",
+     "page": "sig/TABLEAU.md#val-rskbiword"
+    },
+    {
+     "kind": "val",
+     "name": "rskBiwordInverse",
+     "spec": "val rskBiwordInverse : t * t -> (int * int) list",
+     "doc": "`rskBiwordInverse (p, q)` recovers the sorted biword whose generalized RSK pair is `(p, q)`.\n\n**Raises** `MathError.Error` with `Domain` if `p` or `q` is not straight semistandard or their shapes differ.\n\n**Equivalents** Magma V2.30 `InverseRSKCorrespondence`.\n\n",
+     "page": "sig/TABLEAU.md#val-rskbiwordinverse"
+    },
+    {
+     "kind": "val",
+     "name": "jeuDeTaquin",
+     "spec": "val jeuDeTaquin : t * (int * int) -> t",
+     "doc": "`jeuDeTaquin (t, (r, c))` performs one inward Jeu de Taquin slide of skew semistandard `t` into 0-based inner corner `(r, c)`.\n\n**Raises** `MathError.Error` with `Domain` if `t` is not semistandard or `(r, c)` is not an inner corner of `innerShape t`.\n\n**Equivalents** Magma V2.30 `JeuDeTaquin`.\n\n",
+     "page": "sig/TABLEAU.md#val-jeudetaquin"
+    },
+    {
+     "kind": "val",
+     "name": "rectify",
+     "spec": "val rectify : t -> t",
+     "doc": "`rectify t` repeatedly applies inward Jeu de Taquin slides to convert skew semistandard `t` into its unique straight rectification.\n\n**Raises** `MathError.Error` with `Domain` if `t` is not semistandard.\n\n**Equivalents** Magma V2.30 `Rectify`.\n\n",
+     "page": "sig/TABLEAU.md#val-rectify"
+    },
+    {
+     "kind": "val",
+     "name": "promotion",
+     "spec": "val promotion : t -> t",
+     "doc": "`promotion t` applies one Bender-Knuth promotion step `t_{hi-1} ... t_lo` to semistandard tableau `t`.\n\nOperates on the intrinsic alphabet `[lo..hi]` spanned by the entries of `t` (`1..n` for any SYT).\n\n**Raises** `MathError.Error` with `Domain` if `t` is not semistandard.\n\n**Equivalents** Magma V2.30 `Promotion`.\n\n",
+     "page": "sig/TABLEAU.md#val-promotion"
+    },
+    {
+     "kind": "val",
+     "name": "evacuation",
+     "spec": "val evacuation : t -> t",
+     "doc": "`evacuation t` computes the Schutzenberger evacuation involution of semistandard tableau `t`.\n\nPreserves shape, reverses content over `[min..max]`, and satisfies `evacuation (evacuation t) = t`.\n\n**Raises** `MathError.Error` with `Domain` if `t` is not semistandard.\n\n**Equivalents** Magma V2.30 `Evacuation`.\n\n",
+     "page": "sig/TABLEAU.md#val-evacuation"
+    },
+    {
+     "kind": "val",
+     "name": "dualEvacuation",
+     "spec": "val dualEvacuation : t -> t",
+     "doc": "`dualEvacuation t` computes the Schutzenberger dual evacuation (coevacuation) involution of semistandard tableau `t`.\n\nPreserves shape, satisfies `dualEvacuation (dualEvacuation t) = t`, and on straight SYTs obeys `dualEvacuation (evacuation t) = promotion^n t`.\n\n**Raises** `MathError.Error` with `Domain` if `t` is not semistandard.\n\n**Equivalents** Magma V2.30 `DualEvacuation`.\n\n",
+     "page": "sig/TABLEAU.md#val-dualevacuation"
+    },
+    {
+     "kind": "val",
+     "name": "knuthEquivalent",
+     "spec": "val knuthEquivalent : word * word -> bool",
+     "doc": "`knuthEquivalent (u, v)` tests whether words `u` and `v` are Knuth (plactic) equivalent (`#1 (rsk u) = #1 (rsk v)`).\n\n**Raises** `MathError.Error` with `Domain` if any letter in `u` or `v` is `<= 0`.\n\n**Equivalents** Magma V2.30 `IsKnuthEquivalent`.\n\n",
+     "page": "sig/TABLEAU.md#val-knuthequivalent"
+    },
+    {
+     "kind": "val",
+     "name": "placticProduct",
+     "spec": "val placticProduct : t * t -> t",
+     "doc": "`placticProduct (t1, t2)` multiplies straight semistandard tableaux `t1` and `t2` in the plactic monoid.\n\nEquals `#1 (rsk (readingWord t1 @ readingWord t2))`, forming an associative monoid with identity `empty`.\n\n**Raises** `MathError.Error` with `Domain` if either tableau is skew or not semistandard.\n\n**Equivalents** Magma V2.30 `PlacticMonoid` product.\n\n",
+     "page": "sig/TABLEAU.md#val-placticproduct"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "AlgGraph": "ALG_GRAPH",
+  "AlgNetwork": "ALG_NETWORK",
+  "Design": "DESIGN",
+  "Hadamard": "HADAMARD",
+  "SymFn": "SYM_FN",
+  "Tableau": "TABLEAU"
+ }
+}

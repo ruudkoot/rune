@@ -1,8 +1,8 @@
 # Motivic L-Functions and Hypergeometric Motives
 
-High-level motivic L-functions ([`LFun`](str/LFun.md)) over `LSeries` and
-Roberts-Rodriguez-Villegas-Watkins hypergeometric motives ([`Hgm`](str/Hgm.md)) in pure
-Standard ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`,
+High-level motivic L-functions ([`LFun`](str/LFun.md), [`LFunExt`](str/LFunExt.md)) over `LSeries` and
+Roberts-Rodriguez-Villegas-Watkins hypergeometric motives ([`Hgm`](str/Hgm.md), [`HgmExt`](str/HgmExt.md)) in
+pure Standard ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`,
 `lib/math/algebra`, `lib/math/nt`, `lib/math/poly`, `lib/math/linalg`,
 `lib/math/realinf`, `lib/math/nf`, `lib/math/curve`, and `lib/math/modform`.
 
@@ -18,14 +18,26 @@ Standard ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`,
   `cyclo`, `params`, `isSymmetrical`, `twist`, `byDegree`), finite-field trace
   formulas and local Euler factors (`coef`, `coefs`, `eulerFactor`), and
   global motivic L-functions with wild-prime conductor determination (`toLFun`).
+- [`LFunExt`](str/LFunExt.md) ([`LFUN_EXT`](sig/LFUN_EXT.md)): Magma V2.30 H139 extensions bridging `ArtinRep`,
+  `EllFun`, `HilbertMF`, `BianchiMF`, `AlgMF`, and `ModAbVar` into [`LFun.t`](sig/LFUN.md#type-t),
+  plus general motivic operations (`tensorProduct`, `symmetricPower`,
+  `exteriorPower`, `twistByQuadratic`, `twistByDirichlet`, `product`,
+  `quotient`), certified Taylor expansions (`taylorExpansion`,
+  `analyticOrderOfVanishing`, `leadingCoefficient`), functional-equation
+  verification (`verifyFunctionalEquation`), and critical-line zero finding
+  (`zerosUpTo`).
+- [`HgmExt`](str/HgmExt.md) ([`HGM_EXT`](sig/HGM_EXT.md)): Magma V2.30 H138 extensions for hypergeometric motives
+  (`wildPrimes`, `tamePrimes`, `badPrimes`, `wildLocalData`,
+  `identifyEllipticCurveOpt`, `identifyArtinRepOpt`, `lFunctionWithWildPrimes`,
+  `eulerFactorTable`).
 
 \#\# Quick start
 
 ```sml
 (* Load via `rune --library rational --library math/algebra --library math/nt --library math/poly --library math/linalg --library math/realinf --library math/nf --library math/curve --library math/modform --library math/lfun` *)
 val h1 = Hgm.init ([1, 1], [2, 2])
-val l1 = Hgm.toLFun (h1, Rational.fromInt 4)
-val c = #conductor (LFun.params l1)  (* 24 *)
+val l1 = HgmExt.lFunctionWithWildPrimes (h1, Rational.fromInt 4)
+val feq = LFunExt.verifyFunctionalEquation (l1, 64)
 ```
 
 [How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
@@ -35,7 +47,9 @@ val c = #conductor (LFun.params l1)  (* 24 *)
 | Signature |  |
 | --- | --- |
 | [`HGM`](sig/HGM.md) | Hypergeometric motives (`hgm*`): cyclotomic/gamma/alpha parameter representations, trace formulas, Euler factors, enumeration by degree, twists, and L-function construction (`lfunhgm`). |
+| [`HGM_EXT`](sig/HGM_EXT.md) | Magma V2.30 extensions (`H138`) to Roberts-Rodriguez-Villegas-Watkins hypergeometric motives ([`Hgm`](str/Hgm.md)): wild/tame/bad prime classification, explicit wild-prime local conductor and Euler factor determination, elliptic curve and Artin representation identifications, repaired global L-functions, and Euler factor tables. |
 | [`LFUN`](sig/LFUN.md) | General motivic L-functions built on `LSeries`: constructors for Riemann zeta, Dirichlet L-functions, Dedekind zeta, Hecke L-functions, Artin L-functions, elliptic curves, genus-2 curves, modular forms, eta quotients, quadratic forms, twists, symmetric powers, large-height evaluation, and reconstruction of modular forms from L-functions (`mffromlfun`). |
+| [`LFUN_EXT`](sig/LFUN_EXT.md) | Extended motivic L-functions (`H139`) built over `LSeries` and [`LFun`](str/LFun.md): bridges from Dokchitser `ArtinRep`, function-field elliptic curves `EllFun`, Hilbert newforms `HilbertMF`, Bianchi newforms `BianchiMF`, algebraic modular eigenforms `AlgMF`, and modular abelian varieties `ModAbVar`, plus general motivic tensor products, symmetric and exterior powers, quadratic and Dirichlet twists, products/quotients, certified Taylor expansions, functional-equation verification, and critical-line zero finding. |
 
 ---
 

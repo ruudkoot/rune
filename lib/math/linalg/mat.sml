@@ -1,7 +1,9 @@
 (* Generic exact matrices over compile-time `RING` (`MatFn`) and runtime
-   `RingCtx`/`FieldCtx` (`MatCtx`), plus arbitrary-modulus `Z/dZ` linear
-   algebra (`detMod`, `kerMod`, `imageMod`, `invMod`, `solveMod`, `modHnf`,
-   `matReduce`).
+   `RingCtx`/`EuclideanCtx`/`FieldCtx` (`MatCtx`) following Rune's global
+   Magma/GAP row-vector convention: directSum, kronecker, division-free
+   Pfaffian, Euclidean row HNF and ascending SNF, RREF with transform, left
+   and right solves/kernels/spaces, Frobenius/PrimaryRational/Jordan canonical
+   forms, and arbitrary-modulus `Z/dZ` row-Howell modular linear algebra.
 
    Implements: MAT_CTX *)
 
@@ -149,6 +151,622 @@ struct
           Vector.tabulate (r, fn i => Vector.sub (Vector.sub (m, i), j)))
     end
 
+  fun directSum (ctx : 'a RingCtx.ring_ctx) (mats : 'a mat list) : 'a mat =
+    case mats of
+      [] => Vector.fromList []
+    | _ =>
+        let
+          val dimList = List.map (fn m => dims ("MatCtx.directSum", m)) mats
+          val totalR = List.foldl (fn ((r, _), acc) => acc + r) 0 dimList
+          val totalC = List.foldl (fn ((_, c), acc) => acc + c) 0 dimList
+          val () = MathBudget.checkMatrixDim (MathBudget.default, "MatCtx.directSum", totalR, totalC)
+        in
+          if totalR = 0 then Vector.fromList []
+          else
+            let
+              val out = Array.tabulate (totalR, fn _ => Array.array (totalC, #zero ctx))
+              fun copyBlocks ([], [], _, _) = ()
+                | copyBlocks (m :: ms, (rm, cm) :: ds, rOff, cOff) =
+                    let
+                      fun copyR i =
+                        if i >= rm then ()
+                        else
+                          let
+                            val src = Vector.sub (m, i)
+                            val dst = Array.sub (out, rOff + i)
+                            fun copyC j =
+                              if j >= cm then ()
+                              else (Array.update (dst, cOff + j, Vector.sub (src, j)); copyC (j + 1))
+                          in
+                            copyC 0;
+                            copyR (i + 1)
+                          end
+                    in
+                      copyR 0;
+                      copyBlocks (ms, ds, rOff + rm, cOff + cm)
+                    end
+                | copyBlocks _ = ()
+              val () = copyBlocks (mats, dimList, 0, 0)
+            in
+              Vector.tabulate (totalR, fn i => Array.vector (Array.sub (out, i)))
+            end
+        end
+
+  fun kronecker (ctx : 'a RingCtx.ring_ctx) (a : 'a mat, b : 'a mat) : 'a mat =
+    let
+      val (ra, ca) = dims ("MatCtx.kronecker", a)
+      val (rb, cb) = dims ("MatCtx.kronecker", b)
+      val totalR = ra * rb
+      val totalC = ca * cb
+      val () = MathBudget.checkMatrixDim (MathBudget.default, "MatCtx.kronecker", totalR, totalC)
+    in
+      if totalR = 0 then Vector.fromList []
+      else if totalC = 0 then zeroMat ctx (totalR, 0)
+      else
+        Vector.tabulate (totalR, fn r =>
+          let
+            val rowA = Vector.sub (a, r div rb)
+            val rowB = Vector.sub (b, r mod rb)
+          in
+            Vector.tabulate (totalC, fn c =>
+              #mul ctx (Vector.sub (rowA, c div cb), Vector.sub (rowB, c mod cb)))
+          end)
+    end
+
+  (* Division-free Mahajan-Subramanya-Vinay / Rote O(n^4) alternating closed-walk
+     Pfaffian over any commutative ring (including char 2 and zero-divisors). *)
+  fun pfaffian (ctx : 'a RingCtx.ring_ctx) (a : 'a mat) : 'a =
+    let
+      val (r, c) = dims ("MatCtx.pfaffian", a)
+    in
+      if r <> c then
+        MathError.raiseError (MathError.Domain, "MatCtx.pfaffian", "matrix must be square and skew-symmetric")
+      else
+        let
+          val n = r
+          fun checkSkew i =
+            if i >= n then ()
+            else if not (#isZero ctx (Vector.sub (Vector.sub (a, i), i))) then
+              MathError.raiseError (MathError.Domain, "MatCtx.pfaffian", "matrix is not skew-symmetric")
+            else
+              let
+                fun checkJ j =
+                  if j >= n then ()
+                  else
+                    let
+                      val aij = Vector.sub (Vector.sub (a, i), j)
+                      val aji = Vector.sub (Vector.sub (a, j), i)
+                    in
+                      if not (#equal ctx (aij, #neg ctx aji)) then
+                        MathError.raiseError (MathError.Domain, "MatCtx.pfaffian", "matrix is not skew-symmetric")
+                      else checkJ (j + 1)
+                    end
+              in
+                checkJ (i + 1);
+                checkSkew (i + 1)
+              end
+          val () = checkSkew 0
+        in
+          if n = 0 then #one ctx
+          else if n mod 2 = 1 then #zero ctx
+          else if n = 2 then Vector.sub (Vector.sub (a, 0), 1)
+          else
+            let
+              val m = n div 2
+              (* B = A * J where J has 2x2 blocks [[0, 1], [-1, 0]] *)
+              val bMat = Array.tabulate (n, fn i =>
+                let val rowA = Vector.sub (a, i) in
+                  Array.tabulate (n, fn j =>
+                    if j mod 2 = 1 then Vector.sub (rowA, j - 1)
+                    else #neg ctx (Vector.sub (rowA, j + 1)))
+                end)
+              fun makeDP () = Array.tabulate (m, fn _ => Array.array (n, #zero ctx))
+              val cur0 = makeDP ()
+              val () = Array.update (Array.sub (cur0, 0), 1, #one ctx)
+              fun runSteps (step, cur) =
+                if step >= m - 1 then cur
+                else
+                  let
+                    val nxt = makeDP ()
+                    fun loopH h =
+                      if h >= m then ()
+                      else
+                        let
+                          val curH = Array.sub (cur, h)
+                          val nxtH = Array.sub (nxt, h)
+                          val closeCol = 2 * h + 1
+                          val minNextV = 2 * h + 2
+                          fun loopV (v, closedSum) =
+                            if v >= n then closedSum
+                            else
+                              let val cv = Array.sub (curH, v) in
+                                if #isZero ctx cv then loopV (v + 1, closedSum)
+                                else
+                                  let
+                                    val bRow = Array.sub (bMat, v)
+                                    fun contV vp =
+                                      if vp >= n then ()
+                                      else
+                                        let val bvvp = Array.sub (bRow, vp) in
+                                          if #isZero ctx bvvp then contV (vp + 1)
+                                          else
+                                            (Array.update (nxtH, vp,
+                                               #add ctx (Array.sub (nxtH, vp), #mul ctx (cv, bvvp)));
+                                             contV (vp + 1))
+                                        end
+                                    val () = contV minNextV
+                                    val bClose = Array.sub (bRow, closeCol)
+                                    val closedSum' =
+                                      if #isZero ctx bClose then closedSum
+                                      else #sub ctx (closedSum, #mul ctx (cv, bClose))
+                                  in
+                                    loopV (v + 1, closedSum')
+                                  end
+                              end
+                          val cSum = loopV (2 * h, #zero ctx)
+                          fun openNext hp =
+                            if hp >= m then ()
+                            else
+                              let val nxtHp = Array.sub (nxt, hp) in
+                                Array.update (nxtHp, 2 * hp + 1,
+                                  #add ctx (Array.sub (nxtHp, 2 * hp + 1), cSum));
+                                openNext (hp + 1)
+                              end
+                        in
+                          if not (#isZero ctx cSum) then openNext (h + 1) else ();
+                          loopH (h + 1)
+                        end
+                    val () = loopH 0
+                  in
+                    runSteps (step + 1, nxt)
+                  end
+              val finalDP = runSteps (0, cur0)
+              fun sumFinal (h, acc) =
+                if h >= m then acc
+                else
+                  let
+                    val curH = Array.sub (finalDP, h)
+                    val closeCol = 2 * h + 1
+                    fun loopV (v, s) =
+                      if v >= n then s
+                      else
+                        let val cv = Array.sub (curH, v) in
+                          if #isZero ctx cv then loopV (v + 1, s)
+                          else
+                            let val bClose = Array.sub (Array.sub (bMat, v), closeCol) in
+                              if #isZero ctx bClose then loopV (v + 1, s)
+                              else loopV (v + 1, #sub ctx (s, #mul ctx (cv, bClose)))
+                            end
+                        end
+                  in
+                    sumFinal (h + 1, loopV (2 * h, acc))
+                  end
+            in
+              sumFinal (0, #zero ctx)
+            end
+        end
+    end
+
+  (* ---- Generic Euclidean-domain row HNF and ascending SNF ---- *)
+
+  fun hnfEuclidean (ctx : 'a RingCtx.euclidean_ctx) (a : 'a mat) : {h : 'a mat, t : 'a mat} =
+    let
+      val rCtx = #ring ctx
+      val (m, n) = dims ("MatCtx.hnfEuclidean", a)
+    in
+      if m = 0 then {h = Vector.fromList [], t = Vector.fromList []}
+      else if n = 0 then {h = a, t = idMat rCtx m}
+      else
+        let
+          val w = Array.tabulate (m, fn i =>
+            let val row = Vector.sub (a, i) in
+              Array.tabulate (n, fn j => Vector.sub (row, j))
+            end)
+          val tArr = Array.tabulate (m, fn i =>
+            Array.tabulate (m, fn j => if i = j then #one rCtx else #zero rCtx))
+          fun swapRows (arr, i1, i2) =
+            if i1 = i2 then ()
+            else
+              let val tmp = Array.sub (arr, i1)
+              in Array.update (arr, i1, Array.sub (arr, i2)); Array.update (arr, i2, tmp) end
+          fun doSwap (i1, i2) = (swapRows (w, i1, i2); swapRows (tArr, i1, i2))
+          fun scaleRowArr (arr, numC, r, c) =
+            let
+              val rr = Array.sub (arr, r)
+              fun go j = if j >= numC then () else (Array.update (rr, j, #mul rCtx (c, Array.sub (rr, j))); go (j + 1))
+            in
+              go 0
+            end
+          fun doScale (r, c) = (scaleRowArr (w, n, r, c); scaleRowArr (tArr, m, r, c))
+          fun subMulRowArr (arr, numC, dst, src, q) =
+            if #isZero rCtx q then ()
+            else
+              let
+                val rd = Array.sub (arr, dst)
+                val rs = Array.sub (arr, src)
+                fun go j =
+                  if j >= numC then ()
+                  else
+                    (Array.update (rd, j, #sub rCtx (Array.sub (rd, j), #mul rCtx (q, Array.sub (rs, j))));
+                     go (j + 1))
+              in
+                go 0
+              end
+          fun doSubMul (dst, src, q) = (subMulRowArr (w, n, dst, src, q); subMulRowArr (tArr, m, dst, src, q))
+          fun combineRowArr (arr, numC, r1, r2, u, v, negB, aC) =
+            let
+              val row1 = Array.sub (arr, r1)
+              val row2 = Array.sub (arr, r2)
+              fun go j =
+                if j >= numC then ()
+                else
+                  let
+                    val x = Array.sub (row1, j)
+                    val y = Array.sub (row2, j)
+                  in
+                    Array.update (row1, j, #add rCtx (#mul rCtx (u, x), #mul rCtx (v, y)));
+                    Array.update (row2, j, #add rCtx (#mul rCtx (negB, x), #mul rCtx (aC, y)));
+                    go (j + 1)
+                  end
+            in
+              go 0
+            end
+          fun doCombine (r1, r2, u, v, negB, aC) =
+            (combineRowArr (w, n, r1, r2, u, v, negB, aC);
+             combineRowArr (tArr, m, r1, r2, u, v, negB, aC))
+          fun exactQ (x, g) =
+            case #exactDiv ctx (x, g) of
+              SOME q => q
+            | NONE => MathError.raiseError (MathError.Domain, "MatCtx.hnfEuclidean", "exactDiv by gcd failed")
+          fun unitInv u =
+            case #invOpt rCtx u of
+              SOME invU => invU
+            | NONE => MathError.raiseError (MathError.Domain, "MatCtx.hnfEuclidean", "unitNormal unitPart not invertible")
+
+          fun step (j, rowIdx) =
+            if j >= n orelse rowIdx >= m then ()
+            else
+              let
+                fun findNz i =
+                  if i >= m then ~1
+                  else if not (#isZero rCtx (Array.sub (Array.sub (w, i), j))) then i
+                  else findNz (i + 1)
+                val firstNz = findNz rowIdx
+              in
+                if firstNz < 0 then step (j + 1, rowIdx)
+                else
+                  let
+                    val () = doSwap (rowIdx, firstNz)
+                    fun elimBelow k =
+                      if k >= m then ()
+                      else
+                        let
+                          val x = Array.sub (Array.sub (w, k), j)
+                        in
+                          if #isZero rCtx x then elimBelow (k + 1)
+                          else
+                            let
+                              val p = Array.sub (Array.sub (w, rowIdx), j)
+                              val (q, rem) = #divRem ctx (x, p)
+                            in
+                              if #isZero rCtx rem then
+                                (doSubMul (k, rowIdx, q); elimBelow (k + 1))
+                              else
+                                let
+                                  val {g, u, v} = #gcdExt ctx (p, x)
+                                  val aC = exactQ (p, g)
+                                  val bC = exactQ (x, g)
+                                in
+                                  doCombine (rowIdx, k, u, v, #neg rCtx bC, aC);
+                                  elimBelow (k + 1)
+                                end
+                            end
+                        end
+                    val () = elimBelow (rowIdx + 1)
+                    val piv0 = Array.sub (Array.sub (w, rowIdx), j)
+                    val {unitPart, ...} = #unitNormal ctx piv0
+                    val () =
+                      if #equal rCtx (unitPart, #one rCtx) then ()
+                      else doScale (rowIdx, unitInv unitPart)
+                    val piv = Array.sub (Array.sub (w, rowIdx), j)
+                    fun reduceAbove i =
+                      if i >= rowIdx then ()
+                      else
+                        let
+                          val vij = Array.sub (Array.sub (w, i), j)
+                        in
+                          if #isZero rCtx vij then reduceAbove (i + 1)
+                          else
+                            let val (q, _) = #divRem ctx (vij, piv) in
+                              if not (#isZero rCtx q) then doSubMul (i, rowIdx, q) else ();
+                              reduceAbove (i + 1)
+                            end
+                        end
+                    val () = reduceAbove 0
+                  in
+                    step (j + 1, rowIdx + 1)
+                  end
+              end
+          val () = step (0, 0)
+        in
+          {h = Vector.tabulate (m, fn i => Array.vector (Array.sub (w, i))),
+           t = Vector.tabulate (m, fn i => Array.vector (Array.sub (tArr, i)))}
+        end
+    end
+
+  fun snfEuclidean (ctx : 'a RingCtx.euclidean_ctx) (a : 'a mat) : {u : 'a mat, v : 'a mat, d : 'a vector} =
+    let
+      val rCtx = #ring ctx
+      val (m, n) = dims ("MatCtx.snfEuclidean", a)
+      val k = Int.min (m, n)
+    in
+      if k = 0 then
+        {u = if m = 0 then Vector.fromList [] else idMat rCtx m,
+         v = if n = 0 then Vector.fromList [] else idMat rCtx n,
+         d = Vector.fromList []}
+      else
+        let
+          val w = Array.tabulate (m, fn i =>
+            let val row = Vector.sub (a, i) in
+              Array.tabulate (n, fn j => Vector.sub (row, j))
+            end)
+          val uArr = Array.tabulate (m, fn i =>
+            Array.tabulate (m, fn j => if i = j then #one rCtx else #zero rCtx))
+          val vArr = Array.tabulate (n, fn i =>
+            Array.tabulate (n, fn j => if i = j then #one rCtx else #zero rCtx))
+          fun swapRows (arr, r1, r2) =
+            if r1 = r2 then ()
+            else
+              let val tmp = Array.sub (arr, r1)
+              in Array.update (arr, r1, Array.sub (arr, r2)); Array.update (arr, r2, tmp) end
+          fun swapCols (arr, numR, c1, c2) =
+            if c1 = c2 then ()
+            else
+              let
+                fun go i =
+                  if i >= numR then ()
+                  else
+                    let
+                      val ri = Array.sub (arr, i)
+                      val tmp = Array.sub (ri, c1)
+                    in
+                      Array.update (ri, c1, Array.sub (ri, c2));
+                      Array.update (ri, c2, tmp);
+                      go (i + 1)
+                    end
+              in
+                go 0
+              end
+          fun scaleRowArr (arr, numC, r, c) =
+            let
+              val rr = Array.sub (arr, r)
+              fun go j = if j >= numC then () else (Array.update (rr, j, #mul rCtx (c, Array.sub (rr, j))); go (j + 1))
+            in
+              go 0
+            end
+          fun addMulRowArr (arr, numC, dst, src, f) =
+            if #isZero rCtx f then ()
+            else
+              let
+                val rd = Array.sub (arr, dst)
+                val rs = Array.sub (arr, src)
+                fun go j =
+                  if j >= numC then ()
+                  else
+                    (Array.update (rd, j, #add rCtx (Array.sub (rd, j), #mul rCtx (f, Array.sub (rs, j))));
+                     go (j + 1))
+              in
+                go 0
+              end
+          fun addMulColArr (arr, numR, dst, src, f) =
+            if #isZero rCtx f then ()
+            else
+              let
+                fun go i =
+                  if i >= numR then ()
+                  else
+                    let val ri = Array.sub (arr, i) in
+                      Array.update (ri, dst, #add rCtx (Array.sub (ri, dst), #mul rCtx (f, Array.sub (ri, src))));
+                      go (i + 1)
+                    end
+              in
+                go 0
+              end
+          fun combineRowArr (arr, numC, r1, r2, bu, bv, negB, aC) =
+            let
+              val row1 = Array.sub (arr, r1)
+              val row2 = Array.sub (arr, r2)
+              fun go j =
+                if j >= numC then ()
+                else
+                  let
+                    val x = Array.sub (row1, j)
+                    val y = Array.sub (row2, j)
+                  in
+                    Array.update (row1, j, #add rCtx (#mul rCtx (bu, x), #mul rCtx (bv, y)));
+                    Array.update (row2, j, #add rCtx (#mul rCtx (negB, x), #mul rCtx (aC, y)));
+                    go (j + 1)
+                  end
+            in
+              go 0
+            end
+          fun combineColArr (arr, numR, c1, c2, bu, bv, negB, aC) =
+            let
+              fun go i =
+                if i >= numR then ()
+                else
+                  let
+                    val ri = Array.sub (arr, i)
+                    val x = Array.sub (ri, c1)
+                    val y = Array.sub (ri, c2)
+                  in
+                    Array.update (ri, c1, #add rCtx (#mul rCtx (bu, x), #mul rCtx (bv, y)));
+                    Array.update (ri, c2, #add rCtx (#mul rCtx (negB, x), #mul rCtx (aC, y)));
+                    go (i + 1)
+                  end
+            in
+              go 0
+            end
+          fun doSwapRows (r1, r2) = (swapRows (w, r1, r2); swapRows (uArr, r1, r2))
+          fun doSwapCols (c1, c2) = (swapCols (w, m, c1, c2); swapCols (vArr, n, c1, c2))
+          fun doScaleRow (r, c) = (scaleRowArr (w, n, r, c); scaleRowArr (uArr, m, r, c))
+          fun doAddMulRow (dst, src, f) = (addMulRowArr (w, n, dst, src, f); addMulRowArr (uArr, m, dst, src, f))
+          fun doAddMulCol (dst, src, f) = (addMulColArr (w, m, dst, src, f); addMulColArr (vArr, n, dst, src, f))
+          fun doCombineRows (r1, r2, bu, bv, negB, aC) =
+            (combineRowArr (w, n, r1, r2, bu, bv, negB, aC);
+             combineRowArr (uArr, m, r1, r2, bu, bv, negB, aC))
+          fun doCombineCols (c1, c2, bu, bv, negB, aC) =
+            (combineColArr (w, m, c1, c2, bu, bv, negB, aC);
+             combineColArr (vArr, n, c1, c2, bu, bv, negB, aC))
+          fun exactQ (x, g) =
+            case #exactDiv ctx (x, g) of
+              SOME q => q
+            | NONE => MathError.raiseError (MathError.Domain, "MatCtx.snfEuclidean", "exactDiv by gcd failed")
+          fun unitInv u =
+            case #invOpt rCtx u of
+              SOME invU => invU
+            | NONE => MathError.raiseError (MathError.Domain, "MatCtx.snfEuclidean", "unitNormal unitPart not invertible")
+
+          fun findPivot t =
+            let
+              fun scanR (i, fallback) =
+                if i >= m then fallback
+                else
+                  let
+                    val ri = Array.sub (w, i)
+                    fun scanC (j, fb) =
+                      if j >= n then scanR (i + 1, fb)
+                      else
+                        let val x = Array.sub (ri, j) in
+                          if #isZero rCtx x then scanC (j + 1, fb)
+                          else if Option.isSome (#invOpt rCtx x) then SOME (i, j)
+                          else
+                            case fb of
+                              NONE => scanC (j + 1, SOME (i, j))
+                            | SOME _ => scanC (j + 1, fb)
+                        end
+                  in
+                    scanC (t, fallback)
+                  end
+            in
+              scanR (t, NONE)
+            end
+
+          fun eliminateStep t =
+            let
+              fun clearCol i =
+                if i >= m then false
+                else
+                  let
+                    val p = Array.sub (Array.sub (w, t), t)
+                    val x = Array.sub (Array.sub (w, i), t)
+                  in
+                    if #isZero rCtx x then clearCol (i + 1)
+                    else
+                      let val (q, rem) = #divRem ctx (x, p) in
+                        if #isZero rCtx rem then
+                          (doAddMulRow (i, t, #neg rCtx q); clearCol (i + 1))
+                        else
+                          let
+                            val {g, u = bu, v = bv} = #gcdExt ctx (p, x)
+                            val aC = exactQ (p, g)
+                            val bC = exactQ (x, g)
+                          in
+                            doCombineRows (t, i, bu, bv, #neg rCtx bC, aC);
+                            ignore (clearCol (i + 1));
+                            true
+                          end
+                      end
+                  end
+              fun clearRow j =
+                if j >= n then false
+                else
+                  let
+                    val p = Array.sub (Array.sub (w, t), t)
+                    val x = Array.sub (Array.sub (w, t), j)
+                  in
+                    if #isZero rCtx x then clearRow (j + 1)
+                    else
+                      let val (q, rem) = #divRem ctx (x, p) in
+                        if #isZero rCtx rem then
+                          (doAddMulCol (j, t, #neg rCtx q); clearRow (j + 1))
+                        else
+                          let
+                            val {g, u = bu, v = bv} = #gcdExt ctx (p, x)
+                            val aC = exactQ (p, g)
+                            val bC = exactQ (x, g)
+                          in
+                            doCombineCols (t, j, bu, bv, #neg rCtx bC, aC);
+                            ignore (clearRow (j + 1));
+                            true
+                          end
+                      end
+                  end
+              fun loopClear () =
+                let
+                  val cChanged = clearCol (t + 1)
+                  val rChanged = clearRow (t + 1)
+                  fun hasNzCol i =
+                    if i >= m then false
+                    else if not (#isZero rCtx (Array.sub (Array.sub (w, i), t))) then true
+                    else hasNzCol (i + 1)
+                in
+                  if cChanged orelse rChanged orelse hasNzCol (t + 1) then loopClear ()
+                  else ()
+                end
+              val () = loopClear ()
+              val piv0 = Array.sub (Array.sub (w, t), t)
+              val {unitPart, ...} = #unitNormal ctx piv0
+              val () =
+                if #equal rCtx (unitPart, #one rCtx) then ()
+                else doScaleRow (t, unitInv unitPart)
+              val p = Array.sub (Array.sub (w, t), t)
+              fun findNonDiv i =
+                if i >= m then NONE
+                else
+                  let
+                    val ri = Array.sub (w, i)
+                    fun scan j =
+                      if j >= n then NONE
+                      else
+                        let val v = Array.sub (ri, j) in
+                          if #isZero rCtx v then scan (j + 1)
+                          else
+                            case #exactDiv ctx (v, p) of
+                              SOME _ => scan (j + 1)
+                            | NONE => SOME i
+                        end
+                  in
+                    case scan (t + 1) of
+                      NONE => findNonDiv (i + 1)
+                    | someI => someI
+                  end
+            in
+              case findNonDiv (t + 1) of
+                NONE => ()
+              | SOME i =>
+                  (doAddMulRow (t, i, #one rCtx);
+                   eliminateStep t)
+            end
+
+          fun loopT t =
+            if t >= k then ()
+            else
+              case findPivot t of
+                NONE => ()
+              | SOME (pi, pj) =>
+                  (doSwapRows (t, pi);
+                   doSwapCols (t, pj);
+                   eliminateStep t;
+                   loopT (t + 1))
+          val () = loopT 0
+        in
+          {u = Vector.tabulate (m, fn i => Array.vector (Array.sub (uArr, i))),
+           v = Vector.tabulate (n, fn i => Array.vector (Array.sub (vArr, i))),
+           d = Vector.tabulate (k, fn i => Array.sub (Array.sub (w, i), i))}
+        end
+    end
+
   fun det (ctx : 'a RingCtx.field_ctx) (a : 'a mat) : 'a =
     let
       val rCtx = #ring ctx
@@ -290,16 +908,102 @@ struct
       List.length pivCols
     end
 
-  fun solveOpt (ctx : 'a RingCtx.field_ctx) (a : 'a mat, b : 'a mat) : 'a mat option =
+  fun echelonForm (ctx : 'a RingCtx.field_ctx) (a : 'a mat)
+      : {echelon : 'a mat, transform : 'a mat, pivots : int vector, rank : int} =
     let
       val rCtx = #ring ctx
-      val (ra, ca) = dims ("MatCtx.solveOpt", a)
-      val (rb, cb) = dims ("MatCtx.solveOpt", b)
+      val (m, n) = dims ("MatCtx.echelonForm", a)
+    in
+      if m = 0 then
+        {echelon = Vector.fromList [], transform = Vector.fromList [], pivots = Vector.fromList [], rank = 0}
+      else if n = 0 then
+        {echelon = a, transform = idMat rCtx m, pivots = Vector.fromList [], rank = 0}
+      else
+        let
+          val totC = n + m
+          val arr = Array.tabulate (m, fn i =>
+            let val ra = Vector.sub (a, i) in
+              Array.tabulate (totC, fn j =>
+                if j < n then Vector.sub (ra, j)
+                else if j - n = i then #one rCtx
+                else #zero rCtx)
+            end)
+          fun swapRows (i, j) =
+            if i = j then ()
+            else
+              let val tmp = Array.sub (arr, i)
+              in Array.update (arr, i, Array.sub (arr, j)); Array.update (arr, j, tmp) end
+          fun step (j, rowPiv, pivColsRev) =
+            if j >= n orelse rowPiv >= m then List.rev pivColsRev
+            else
+              let
+                fun findPiv i =
+                  if i >= m then ~1
+                  else if not (#isZero rCtx (Array.sub (Array.sub (arr, i), j))) then i
+                  else findPiv (i + 1)
+                val pi = findPiv rowPiv
+              in
+                if pi < 0 then step (j + 1, rowPiv, pivColsRev)
+                else
+                  let
+                    val () = swapRows (rowPiv, pi)
+                    val rp = Array.sub (arr, rowPiv)
+                    val invP = #inv ctx (Array.sub (rp, j))
+                    fun scaleRow l =
+                      if l >= totC then ()
+                      else (Array.update (rp, l, #mul rCtx (Array.sub (rp, l), invP)); scaleRow (l + 1))
+                    val () = scaleRow j
+                    fun elim i =
+                      if i >= m then ()
+                      else if i = rowPiv then elim (i + 1)
+                      else
+                        let
+                          val ri = Array.sub (arr, i)
+                          val f = Array.sub (ri, j)
+                        in
+                          if #isZero rCtx f then elim (i + 1)
+                          else
+                            let
+                              fun upd l =
+                                if l >= totC then ()
+                                else
+                                  (Array.update (ri, l,
+                                     #sub rCtx (Array.sub (ri, l), #mul rCtx (f, Array.sub (rp, l))));
+                                   upd (l + 1))
+                            in
+                              upd j;
+                              elim (i + 1)
+                            end
+                        end
+                  in
+                    elim 0;
+                    step (j + 1, rowPiv + 1, j :: pivColsRev)
+                  end
+              end
+          val pivVec = Vector.fromList (step (0, 0, []))
+          val echMat = Vector.tabulate (m, fn i =>
+            let val ri = Array.sub (arr, i) in
+              Vector.tabulate (n, fn j => Array.sub (ri, j))
+            end)
+          val trMat = Vector.tabulate (m, fn i =>
+            let val ri = Array.sub (arr, i) in
+              Vector.tabulate (m, fn j => Array.sub (ri, n + j))
+            end)
+        in
+          {echelon = echMat, transform = trMat, pivots = pivVec, rank = Vector.length pivVec}
+        end
+    end
+
+  fun solveRightOpt (ctx : 'a RingCtx.field_ctx) (a : 'a mat, b : 'a mat) : 'a mat option =
+    let
+      val rCtx = #ring ctx
+      val (ra, ca) = dims ("MatCtx.solveRightOpt", a)
+      val (rb, cb) = dims ("MatCtx.solveRightOpt", b)
     in
       if ra <> ca then
-        MathError.raiseError (MathError.DimensionMismatch, "MatCtx.solveOpt", "matrix a must be square")
+        MathError.raiseError (MathError.DimensionMismatch, "MatCtx.solveRightOpt", "matrix a must be square")
       else if ra <> rb then
-        MathError.raiseError (MathError.DimensionMismatch, "MatCtx.solveOpt", "row counts differ")
+        MathError.raiseError (MathError.DimensionMismatch, "MatCtx.solveRightOpt", "row counts differ")
       else if ra = 0 then
         SOME (Vector.fromList [])
       else
@@ -375,6 +1079,25 @@ struct
         end
     end
 
+  fun solveOpt (ctx : 'a RingCtx.field_ctx) (a : 'a mat, b : 'a mat) : 'a mat option =
+    let
+      val (ra, ca) = dims ("MatCtx.solveOpt", a)
+      val (rb, cb) = dims ("MatCtx.solveOpt", b)
+    in
+      if ra <> ca then
+        MathError.raiseError (MathError.DimensionMismatch, "MatCtx.solveOpt", "matrix a must be square")
+      else if ra = 0 then
+        if cb <> 0 then
+          MathError.raiseError (MathError.DimensionMismatch, "MatCtx.solveOpt", "column count of b differs from size of a")
+        else SOME (zeroMat (#ring ctx) (rb, 0))
+      else if rb = 0 then
+        if #isZero (#ring ctx) (det ctx a) then NONE else SOME (Vector.fromList [])
+      else if cb <> ra then
+        MathError.raiseError (MathError.DimensionMismatch, "MatCtx.solveOpt", "column count of b differs from size of a")
+      else
+        Option.map transpose (solveRightOpt ctx (transpose a, transpose b))
+    end
+
   fun invOpt (ctx : 'a RingCtx.field_ctx) (a : 'a mat) : 'a mat option =
     let
       val (r, c) = dims ("MatCtx.invOpt", a)
@@ -382,10 +1105,10 @@ struct
       if r <> c then
         MathError.raiseError (MathError.DimensionMismatch, "MatCtx.invOpt", "matrix must be square")
       else
-        solveOpt ctx (a, idMat (#ring ctx) r)
+        solveRightOpt ctx (a, idMat (#ring ctx) r)
     end
 
-  fun inverseImage (ctx : 'a RingCtx.field_ctx) (a : 'a mat, b : 'a mat) : 'a mat option =
+  fun inverseImageRight (ctx : 'a RingCtx.field_ctx) (a : 'a mat, b : 'a mat) : 'a mat option =
     let
       val rCtx = #ring ctx
       val (m, na) = dims ("MatCtx.inverseImage", a)
@@ -431,14 +1154,30 @@ struct
         end
     end
 
+  fun inverseImage (ctx : 'a RingCtx.field_ctx) (a : 'a mat, b : 'a mat) : 'a mat option =
+    let
+      val rCtx = #ring ctx
+      val (m, na) = dims ("MatCtx.inverseImage", a)
+      val (kb, nb) = dims ("MatCtx.inverseImage", b)
+    in
+      if kb = 0 then
+        SOME (Vector.fromList [])
+      else if na <> nb then
+        MathError.raiseError (MathError.DimensionMismatch, "MatCtx.inverseImage", "column counts differ")
+      else if na = 0 then
+        SOME (zeroMat rCtx (kb, m))
+      else
+        Option.map transpose (inverseImageRight ctx (transpose a, transpose b))
+    end
+
   fun fromCols (r : int, cols : 'a vector vector) : 'a mat =
     Vector.tabulate (r, fn i =>
       Vector.tabulate (Vector.length cols, fn j => Vector.sub (Vector.sub (cols, j), i)))
 
-  fun ker (ctx : 'a RingCtx.field_ctx) (a : 'a mat) : 'a mat =
+  fun rightKer (ctx : 'a RingCtx.field_ctx) (a : 'a mat) : 'a mat =
     let
       val rCtx = #ring ctx
-      val (r, n) = dims ("MatCtx.ker", a)
+      val (r, n) = dims ("MatCtx.rightKer", a)
     in
       if n = 0 then Vector.fromList []
       else if r = 0 then idMat rCtx n
@@ -478,9 +1217,19 @@ struct
         end
     end
 
-  fun image (ctx : 'a RingCtx.field_ctx) (a : 'a mat) : 'a mat =
+  fun ker (ctx : 'a RingCtx.field_ctx) (a : 'a mat) : 'a mat =
     let
-      val (m, n) = dims ("MatCtx.image", a)
+      val rCtx = #ring ctx
+      val (m, n) = dims ("MatCtx.ker", a)
+    in
+      if m = 0 then Vector.fromList []
+      else if n = 0 then idMat rCtx m
+      else transpose (rightKer ctx (transpose a))
+    end
+
+  fun colSpace (ctx : 'a RingCtx.field_ctx) (a : 'a mat) : 'a mat =
+    let
+      val (m, n) = dims ("MatCtx.colSpace", a)
     in
       if m = 0 then Vector.fromList []
       else
@@ -493,68 +1242,76 @@ struct
         end
     end
 
+  fun image (ctx : 'a RingCtx.field_ctx) (a : 'a mat) : 'a mat =
+    let
+      val (m, n) = dims ("MatCtx.image", a)
+    in
+      if m = 0 orelse n = 0 then Vector.fromList []
+      else
+        let
+          val (refArr, pivCols) = rrefCtx ctx (m, n, a)
+          val rk = List.length pivCols
+        in
+          if rk = 0 then Vector.fromList []
+          else Vector.tabulate (rk, fn i => Array.vector (Array.sub (refArr, i)))
+        end
+    end
+
   fun intersect (ctx : 'a RingCtx.field_ctx) (a : 'a mat, b : 'a mat) : 'a mat =
     let
       val (ma, na) = dims ("MatCtx.intersect", a)
       val (mb, nb) = dims ("MatCtx.intersect", b)
     in
-      if ma <> mb then
-        MathError.raiseError (MathError.DimensionMismatch, "MatCtx.intersect", "row counts differ")
-      else if ma = 0 then
+      if ma = 0 orelse mb = 0 then Vector.fromList []
+      else if na <> nb then
+        MathError.raiseError (MathError.DimensionMismatch, "MatCtx.intersect", "column counts differ")
+      else if na = 0 then
         Vector.fromList []
-      else if na = 0 orelse nb = 0 then
-        zeroMat (#ring ctx) (ma, 0)
       else
         let
-          val combined = Vector.tabulate (ma, fn i =>
-            let
-              val ra = Vector.sub (a, i)
-              val rb = Vector.sub (b, i)
-            in
-              Vector.tabulate (na + nb, fn j =>
-                if j < na then Vector.sub (ra, j) else Vector.sub (rb, j - na))
-            end)
+          val combined = Vector.concat [a, b]
           val kMat = ker ctx combined
-          val kTop = Vector.tabulate (na, fn i => Vector.sub (kMat, i))
+          val kr = Vector.length kMat
         in
-          image ctx (mul (#ring ctx) (a, kTop))
+          if kr = 0 then Vector.fromList []
+          else
+            let
+              val kLeft = Vector.tabulate (kr, fn i =>
+                let val rk = Vector.sub (kMat, i) in
+                  Vector.tabulate (ma, fn j => Vector.sub (rk, j))
+                end)
+            in
+              image ctx (mul (#ring ctx) (kLeft, a))
+            end
         end
     end
-
-  fun imageComplIdx (ctx : 'a RingCtx.field_ctx) (m : int, n : int, a : 'a mat) : int list =
-    if m = 0 then []
-    else if n = 0 then List.tabulate (m, fn i => i)
-    else
-      let
-        val aT = transpose a
-        val (_, pivRows) = rrefCtx ctx (n, m, aT)
-        val inPiv = Array.array (m, false)
-        val () = List.app (fn r => Array.update (inPiv, r, true)) pivRows
-        fun collect (i, acc) =
-          if i >= m then List.rev acc
-          else if Array.sub (inPiv, i) then collect (i + 1, acc)
-          else collect (i + 1, i :: acc)
-      in
-        collect (0, [])
-      end
 
   fun supplement (ctx : 'a RingCtx.field_ctx) (a : 'a mat) : 'a mat =
     let
       val rCtx = #ring ctx
       val (m, n) = dims ("MatCtx.supplement", a)
     in
-      if rank ctx a < n then
-        MathError.raiseError (MathError.Singular, "MatCtx.supplement", "columns are not linearly independent")
-      else if m = 0 then Vector.fromList []
+      if m = 0 then Vector.fromList []
       else
         let
-          val compIdx = imageComplIdx ctx (m, n, a)
-          val compCols = Vector.fromList (List.map (fn rIdx =>
-            Vector.tabulate (m, fn i => if i = rIdx then #one rCtx else #zero rCtx)) compIdx)
-          val origCols = Vector.tabulate (n, fn j =>
-            Vector.tabulate (m, fn i => Vector.sub (Vector.sub (a, i), j)))
+          val (_, pivCols) = rrefCtx ctx (m, n, a)
         in
-          fromCols (m, Vector.concat [origCols, compCols])
+          if List.length pivCols < m then
+            MathError.raiseError (MathError.Singular, "MatCtx.supplement", "rows are not linearly independent")
+          else
+            let
+              val inPiv = Array.array (n, false)
+              val () = List.app (fn c => Array.update (inPiv, c, true)) pivCols
+              fun collect (j, acc) =
+                if j >= n then List.rev acc
+                else if Array.sub (inPiv, j) then collect (j + 1, acc)
+                else collect (j + 1, j :: acc)
+              val compIdx = collect (0, [])
+              val compRows = Vector.fromList (List.map (fn cIdx =>
+                Vector.tabulate (n, fn j => if j = cIdx then #one rCtx else #zero rCtx)) compIdx)
+            in
+              Vector.concat [a, compRows]
+            end
         end
     end
 
@@ -847,7 +1604,88 @@ struct
       (f1, f2)
     end
 
-  fun companionCtx (rCtx : 'a RingCtx.ring_ctx) (p : 'a PolyCtx.poly) : 'a mat =
+  fun rowVecMatCtx (rCtx : 'a RingCtx.ring_ctx) (n : int, v : 'a vector, a : 'a mat) : 'a vector =
+    Vector.tabulate (n, fn j =>
+      let
+        fun dot (i, acc) =
+          if i >= n then acc
+          else dot (i + 1, #add rCtx (acc, #mul rCtx (Vector.sub (v, i), Vector.sub (Vector.sub (a, i), j))))
+      in
+        dot (0, #zero rCtx)
+      end)
+
+  fun evalPolyRowVecCtx (rCtx : 'a RingCtx.ring_ctx) (n : int, p : 'a PolyCtx.poly, a : 'a mat, v : 'a vector) : 'a vector =
+    let
+      val d = PolyCtx.degree p
+    in
+      if d < 0 then Vector.tabulate (n, fn _ => #zero rCtx)
+      else
+        let
+          val init = Vector.map (fn x => #mul rCtx (Vector.sub (p, d), x)) v
+          fun horner (k, acc) =
+            if k < 0 then acc
+            else
+              let
+                val accA = rowVecMatCtx rCtx (n, acc, a)
+                val ck = Vector.sub (p, k)
+              in
+                horner (k - 1, Vector.tabulate (n, fn i =>
+                  #add rCtx (Vector.sub (accA, i), #mul rCtx (ck, Vector.sub (v, i)))))
+              end
+        in
+          horner (d - 1, init)
+        end
+    end
+
+  fun minPolyOfRowVecCtx (ctx : 'a RingCtx.field_ctx) (n : int, a : 'a mat, w0 : 'a vector) : 'a PolyCtx.poly =
+    let
+      val rCtx = #ring ctx
+      fun loop (k, curV, basis : (int * 'a vector * 'a vector) list) =
+        let
+          val vArr = Array.tabulate (n, fn i => Vector.sub (curV, i))
+          val cArr = Array.tabulate (k + 1, fn i => if i = k then #one rCtx else #zero rCtx)
+          fun reduce [] = ()
+            | reduce ((pivCol, bVec, bComb) :: rest) =
+                let val f = Array.sub (vArr, pivCol) in
+                  if #isZero rCtx f then reduce rest
+                  else
+                    let
+                      fun updV i =
+                        if i >= n then ()
+                        else (Array.update (vArr, i, #sub rCtx (Array.sub (vArr, i), #mul rCtx (f, Vector.sub (bVec, i))));
+                              updV (i + 1))
+                      fun updC i =
+                        if i >= Vector.length bComb then ()
+                        else (Array.update (cArr, i, #sub rCtx (Array.sub (cArr, i), #mul rCtx (f, Vector.sub (bComb, i))));
+                              updC (i + 1))
+                    in
+                      updV 0;
+                      updC 0;
+                      reduce rest
+                    end
+                end
+          val () = reduce basis
+          fun findPiv i =
+            if i >= n then ~1
+            else if not (#isZero rCtx (Array.sub (vArr, i))) then i
+            else findPiv (i + 1)
+          val piv = findPiv 0
+        in
+          if piv < 0 then PolyCtx.normalize rCtx (Array.vector cArr)
+          else
+            let
+              val invP = #inv ctx (Array.sub (vArr, piv))
+              val normV = Vector.tabulate (n, fn i => #mul rCtx (Array.sub (vArr, i), invP))
+              val normC = Vector.tabulate (k + 1, fn i => #mul rCtx (Array.sub (cArr, i), invP))
+            in
+              loop (k + 1, rowVecMatCtx rCtx (n, curV, a), basis @ [(piv, normV, normC)])
+            end
+        end
+    in
+      loop (0, w0, [])
+    end
+
+  fun rowCompanionCtx (rCtx : 'a RingCtx.ring_ctx) (p : 'a PolyCtx.poly) : 'a mat =
     let
       val d = PolyCtx.degree p
     in
@@ -855,8 +1693,8 @@ struct
       else
         Vector.tabulate (d, fn i =>
           Vector.tabulate (d, fn j =>
-            if j = d - 1 then #neg rCtx (Vector.sub (p, i))
-            else if i = j + 1 then #one rCtx
+            if i = d - 1 then #neg rCtx (Vector.sub (p, j))
+            else if j = i + 1 then #one rCtx
             else #zero rCtx))
     end
 
@@ -893,23 +1731,23 @@ struct
             else
               let
                 val e0 = Vector.tabulate (n, fn j => if j = 0 then #one rCtx else #zero rCtx)
-                val m0 = minPolyOfVecCtx ctx (n, mat, e0)
+                val m0 = minPolyOfRowVecCtx ctx (n, mat, e0)
                 fun findMaxVec (i, vCur, mCur) =
                   if i >= n orelse PolyCtx.degree mCur >= n then (vCur, mCur)
                   else
                     let
                       val ei = Vector.tabulate (n, fn j => if j = i then #one rCtx else #zero rCtx)
-                      val w = evalPolyMatVecCtx rCtx (n, mCur, mat, ei)
+                      val w = evalPolyRowVecCtx rCtx (n, mCur, mat, ei)
                     in
                       if Vector.all (#isZero rCtx) w then findMaxVec (i + 1, vCur, mCur)
                       else
                         let
-                          val mi = minPolyOfVecCtx ctx (n, mat, ei)
+                          val mi = minPolyOfRowVecCtx ctx (n, mat, ei)
                           val (f1, f2) = coprimeLcmSplitCtx ctx (mCur, mi)
                           val q1 = #1 (PolyCtx.divRem ctx (mCur, f1))
                           val q2 = #1 (PolyCtx.divRem ctx (mi, f2))
-                          val u1 = evalPolyMatVecCtx rCtx (n, q1, mat, vCur)
-                          val u2 = evalPolyMatVecCtx rCtx (n, q2, mat, ei)
+                          val u1 = evalPolyRowVecCtx rCtx (n, q1, mat, vCur)
+                          val u2 = evalPolyRowVecCtx rCtx (n, q2, mat, ei)
                           val vNext = Vector.tabulate (n, fn k =>
                             #add rCtx (Vector.sub (u1, k), Vector.sub (u2, k)))
                         in
@@ -920,45 +1758,31 @@ struct
                 val d = PolyCtx.degree mPoly
                 fun buildKrylov (k, cur, acc) =
                   if k >= d then Vector.fromList (List.rev acc)
-                  else buildKrylov (k + 1, matVecCtx rCtx (n, mat, cur), cur :: acc)
-                val kCols = buildKrylov (0, vMax, [])
-                val kMat = fromCols (n, kCols)
-                val compM = companionCtx rCtx mPoly
+                  else buildKrylov (k + 1, rowVecMatCtx rCtx (n, cur, mat), cur :: acc)
+                val kRows = buildKrylov (0, vMax, [])
+                val compM = rowCompanionCtx rCtx mPoly
               in
                 if d = n then
-                  {form = compM, basis = kMat, invariantFactors = [mPoly]}
+                  {form = compM, basis = kRows, invariantFactors = [mPoly]}
                 else
                   let
-                    val extMat = supplement ctx kMat
+                    val extMat = supplement ctx kRows
                     val invExt =
                       case invOpt ctx extMat of
                         SOME im => im
                       | NONE => MathError.raiseError (MathError.Singular, "MatCtx.frobenius", "supplement inversion failed")
-                    val pi0 = Vector.sub (invExt, d - 1)
-                    fun rowMulMat (rowV : 'a vector) : 'a vector =
-                      Vector.tabulate (n, fn j =>
-                        let
-                          fun dot (i, acc) =
-                            if i >= n then acc
-                            else dot (i + 1, #add rCtx (acc, #mul rCtx (Vector.sub (rowV, i),
-                                                                        Vector.sub (Vector.sub (mat, i), j))))
-                        in
-                          dot (0, #zero rCtx)
-                        end)
-                    fun buildS (k, curRow, acc) =
-                      if k >= d then Vector.fromList (List.rev acc)
-                      else buildS (k + 1, rowMulMat curRow, curRow :: acc)
+                    val pi0 = Vector.tabulate (n, fn i => Vector.sub (Vector.sub (invExt, i), d - 1))
+                    fun buildS (k, curCol, acc) =
+                      if k >= d then fromCols (n, Vector.fromList (List.rev acc))
+                      else buildS (k + 1, matVecCtx rCtx (n, mat, curCol), curCol :: acc)
                     val sMat = buildS (0, pi0, [])
                     val bW = ker ctx sMat
                     val aW =
-                      case inverseImage ctx (bW, mul rCtx (mat, bW)) of
+                      case inverseImage ctx (bW, mul rCtx (bW, mat)) of
                         SOME res => res
                       | NONE => MathError.raiseError (MathError.Singular, "MatCtx.frobenius", "invariant subspace restriction failed")
                     val {form = fW, basis = pW, invariantFactors = invW} = solveRec (n - d, aW)
-                    val prod = mul rCtx (bW, pW)
-                    val bWCols = Vector.tabulate (n - d, fn j =>
-                      Vector.tabulate (n, fn i => Vector.sub (Vector.sub (prod, i), j)))
-                    val fullBasis = fromCols (n, Vector.concat [kCols, bWCols])
+                    val fullBasis = Vector.concat [kRows, mul rCtx (pW, bW)]
                   in
                     {form = diagBlockCatCtx rCtx (compM, fW),
                      basis = fullBasis,
@@ -967,6 +1791,159 @@ struct
               end
         in
           solveRec (r, a)
+        end
+    end
+
+  fun polyPowCtx (rCtx : 'a RingCtx.ring_ctx) (p : 'a PolyCtx.poly, e : int) : 'a PolyCtx.poly =
+    let
+      fun go (base, k, acc) =
+        if k <= 0 then acc
+        else if k mod 2 = 1 then go (PolyCtx.mul rCtx (base, base), k div 2, PolyCtx.mul rCtx (acc, base))
+        else go (PolyCtx.mul rCtx (base, base), k div 2, acc)
+    in
+      go (p, e, Vector.fromList [#one rCtx])
+    end
+
+  fun polyEqualCtx (rCtx : 'a RingCtx.ring_ctx) (p : 'a PolyCtx.poly, q : 'a PolyCtx.poly) : bool =
+    let
+      val p0 = PolyCtx.normalize rCtx p
+      val q0 = PolyCtx.normalize rCtx q
+      val np = Vector.length p0
+    in
+      if np <> Vector.length q0 then false
+      else
+        let
+          fun go i =
+            if i >= np then true
+            else if #equal rCtx (Vector.sub (p0, i), Vector.sub (q0, i)) then go (i + 1)
+            else false
+        in
+          go 0
+        end
+    end
+
+  fun normalizeFactorsCtx (ctx : 'a RingCtx.field_ctx) (facs : ('a PolyCtx.poly * int) list)
+      : ('a PolyCtx.poly * int) list =
+    let
+      val rCtx = #ring ctx
+      fun mergeOne ((p, e), acc) =
+        let val pm = makeMonicCtx ctx p in
+          if PolyCtx.degree pm <= 0 orelse e <= 0 then acc
+          else
+            let
+              fun ins [] = [(pm, e)]
+                | ins ((q, eq) :: rest) =
+                    if polyEqualCtx rCtx (pm, q) then (q, eq + e) :: rest
+                    else (q, eq) :: ins rest
+            in
+              ins acc
+            end
+        end
+    in
+      List.foldl mergeOne [] facs
+    end
+
+  fun primaryRationalForm
+      (ctx : 'a RingCtx.field_ctx)
+      (factorPoly : 'a PolyCtx.poly -> ('a PolyCtx.poly * int) list)
+      (a : 'a mat)
+      : {form : 'a mat, basis : 'a mat, elementaryDivisors : ('a PolyCtx.poly * int) list} =
+    let
+      val rCtx = #ring ctx
+      val (r, c) = dims ("MatCtx.primaryRationalForm", a)
+    in
+      if r <> c then
+        MathError.raiseError (MathError.DimensionMismatch, "MatCtx.primaryRationalForm", "matrix must be square")
+      else if r = 0 then
+        {form = Vector.fromList [], basis = Vector.fromList [], elementaryDivisors = []}
+      else
+        let
+          val {basis = fBasis, invariantFactors, ...} = frobenius ctx a
+          fun splitInvariantFactor (f : 'a PolyCtx.poly) : 'a mat * 'a mat list * ('a PolyCtx.poly * int) list =
+            let
+              val d = PolyCtx.degree f
+              val cf = rowCompanionCtx rCtx f
+              val facs = normalizeFactorsCtx ctx (factorPoly f)
+              fun buildForFactor (pMonic, e) =
+                let
+                  val q = polyPowCtx rCtx (pMonic, e)
+                  val dq = PolyCtx.degree q
+                  val g = #1 (PolyCtx.divRem ctx (f, q))
+                  val gl = Vector.length g
+                  val w0 = Vector.tabulate (d, fn j => if j < gl then Vector.sub (g, j) else #zero rCtx)
+                  fun buildRows (k, cur, acc) =
+                    if k >= dq then List.rev acc
+                    else buildRows (k + 1, rowVecMatCtx rCtx (d, cur, cf), cur :: acc)
+                in
+                  (buildRows (0, w0, []), rowCompanionCtx rCtx q, (pMonic, e))
+                end
+              val pieces = List.map buildForFactor facs
+              val pMat = Vector.fromList (List.concat (List.map #1 pieces))
+              val cBlocks = List.map #2 pieces
+              val eds = List.map #3 pieces
+            in
+              (pMat, cBlocks, eds)
+            end
+          val splitAll = List.map splitInvariantFactor invariantFactors
+          val pAll = directSum rCtx (List.map #1 splitAll)
+          val formAll = directSum rCtx (List.concat (List.map #2 splitAll))
+          val edsAll = List.concat (List.map #3 splitAll)
+        in
+          {form = formAll, basis = mul rCtx (pAll, fBasis), elementaryDivisors = edsAll}
+        end
+    end
+
+  fun jordanBlockCtx (rCtx : 'a RingCtx.ring_ctx) (lambda : 'a, e : int) : 'a mat =
+    Vector.tabulate (e, fn i =>
+      Vector.tabulate (e, fn j =>
+        if i = j then lambda
+        else if j = i + 1 then #one rCtx
+        else #zero rCtx))
+
+  fun jordanFormOpt
+      (ctx : 'a RingCtx.field_ctx)
+      (factorPoly : 'a PolyCtx.poly -> ('a PolyCtx.poly * int) list)
+      (a : 'a mat)
+      : {form : 'a mat, basis : 'a mat, blocks : ('a * int) list} option =
+    let
+      val rCtx = #ring ctx
+      val (r, c) = dims ("MatCtx.jordanFormOpt", a)
+    in
+      if r <> c then
+        MathError.raiseError (MathError.DimensionMismatch, "MatCtx.jordanFormOpt", "matrix must be square")
+      else if r = 0 then
+        SOME {form = Vector.fromList [], basis = Vector.fromList [], blocks = []}
+      else
+        let
+          val {basis = pBasis, elementaryDivisors, ...} = primaryRationalForm ctx factorPoly a
+          val allLinear = List.all (fn (p, _) => PolyCtx.degree p = 1) elementaryDivisors
+        in
+          if not allLinear then NONE
+          else
+            let
+              fun convertBlock (p, e) =
+                let
+                  val lambda = #neg rCtx (Vector.sub (p, 0))
+                  val cBlk = rowCompanionCtx rCtx (polyPowCtx rCtx (p, e))
+                  val lamI = Vector.tabulate (e, fn i =>
+                    Vector.tabulate (e, fn j => if i = j then lambda else #zero rCtx))
+                  val nMat = subMat rCtx (cBlk, lamI)
+                  val e0 = Vector.tabulate (e, fn j => if j = 0 then #one rCtx else #zero rCtx)
+                  fun buildQ (k, cur, acc) =
+                    if k >= e then Vector.fromList (List.rev acc)
+                    else buildQ (k + 1, rowVecMatCtx rCtx (e, cur, nMat), cur :: acc)
+                  val qBlk = buildQ (0, e0, [])
+                  val jBlk = jordanBlockCtx rCtx (lambda, e)
+                in
+                  (qBlk, jBlk, (lambda, e))
+                end
+              val converted = List.map convertBlock elementaryDivisors
+              val qAll = directSum rCtx (List.map #1 converted)
+              val jForm = directSum rCtx (List.map #2 converted)
+              val blocks = List.map #3 converted
+            in
+              SOME {form = jForm, basis = mul rCtx (qAll, pBasis), blocks = blocks}
+            end
         end
     end
 
@@ -1053,23 +2030,23 @@ struct
       MathError.raiseError (MathError.Domain, "MatCtx.modHnf", "modulus d must be >= 1")
     else
       let
-        val m = IntMat.rows a
+        val n = IntMat.cols a
       in
-        if m = 0 then IntMat.zero (0, 0)
-        else if d = oneI then IntMat.zero (m, 0)
+        if n = 0 then IntMat.zero (0, 0)
+        else if d = oneI then IntMat.zero (0, n)
         else
           let
             val h = IntMat.hnfModId (a, d)
-            fun keepCols (j, acc) =
-              if j >= m then List.rev acc
-              else if IntInf.< (IntMat.sub (h, j, j), d) then
-                keepCols (j + 1, Vector.tabulate (m, fn i => IntMat.sub (h, i, j)) :: acc)
+            fun keepRows (i, acc) =
+              if i >= n then List.rev acc
+              else if IntInf.< (IntMat.sub (h, i, i), d) then
+                keepRows (i + 1, Vector.tabulate (n, fn j => IntMat.sub (h, i, j)) :: acc)
               else
-                keepCols (j + 1, acc)
-            val colsKept = keepCols (0, [])
+                keepRows (i + 1, acc)
+            val rowsKept = keepRows (0, [])
           in
-            if null colsKept then IntMat.zero (m, 0)
-            else IntMat.fromCols (Vector.fromList colsKept)
+            if null rowsKept then IntMat.zero (0, n)
+            else IntMat.fromRows (Vector.fromList rowsKept)
           end
       end
 
@@ -1083,20 +2060,25 @@ struct
         val m = IntMat.rows a
         val n = IntMat.cols a
       in
-        if n = 0 then IntMat.zero (0, 0)
-        else if d = oneI then IntMat.zero (n, 0)
-        else if m = 0 then IntMat.identity n
+        if m = 0 then IntMat.zero (0, 0)
+        else if d = oneI then IntMat.zero (0, m)
+        else if n = 0 then IntMat.identity m
         else
           let
-            val {v, d = s, ...} = IntMat.snfWithTransforms a
+            val {u, d = s, ...} = IntMat.snfWithTransforms a
             val k = Vector.length s
-            val mults = Vector.tabulate (n, fn i =>
-              if i < k andalso Vector.sub (s, i) <> zeroI then
-                IntInf.quot (d, gcdInf (Vector.sub (s, i), d))
-              else
-                oneI)
+            val uScaled = IntMat.tabulate (m, m, fn (i, j) =>
+              let
+                val mult =
+                  if i < k andalso Vector.sub (s, i) <> zeroI then
+                    IntInf.quot (d, gcdInf (Vector.sub (s, i), d))
+                  else
+                    oneI
+              in
+                IntInf.* (mult, IntMat.sub (u, i, j))
+              end)
           in
-            modHnf (IntMat.mulDiag (v, mults), d)
+            modHnf (uScaled, d)
           end
       end
 
@@ -1219,36 +2201,36 @@ struct
       val n = IntMat.cols a
       val dl = Vector.length dVec
     in
-      if Vector.length b <> m then
-        MathError.raiseError (MathError.DimensionMismatch, "MatCtx.solveMod", "rhs length <> rows")
-      else if dl <> m andalso dl <> 1 then
-        MathError.raiseError (MathError.DimensionMismatch, "MatCtx.solveMod", "modulus vector length <> rows")
+      if Vector.length b <> n then
+        MathError.raiseError (MathError.DimensionMismatch, "MatCtx.solveMod", "rhs length <> cols")
+      else if dl <> n andalso dl <> 1 then
+        MathError.raiseError (MathError.DimensionMismatch, "MatCtx.solveMod", "modulus vector length <> cols")
       else
         let
           val () =
             if dl = 1 andalso IntInf.<= (Vector.sub (dVec, 0), zeroI) then
               MathError.raiseError (MathError.Domain, "MatCtx.solveMod", "moduli must be >= 1")
             else ()
-          val dExpanded = Vector.tabulate (m, fn i =>
-            let val di = Vector.sub (dVec, if dl = 1 then 0 else i) in
-              if IntInf.<= (di, zeroI) then
+          val dExpanded = Vector.tabulate (n, fn j =>
+            let val dj = Vector.sub (dVec, if dl = 1 then 0 else j) in
+              if IntInf.<= (dj, zeroI) then
                 MathError.raiseError (MathError.Domain, "MatCtx.solveMod", "moduli must be >= 1")
-              else di
+              else dj
             end)
         in
-          if m = 0 then
+          if n = 0 then
             let
-              val x0 = Vector.tabulate (n, fn _ => zeroI)
-              val kerB = if allFlag then IntMat.identity n else IntMat.zero (n, 0)
+              val x0 = Vector.tabulate (m, fn _ => zeroI)
+              val kerB = if allFlag then IntMat.identity m else IntMat.zero (0, m)
             in
               SOME (x0, kerB)
             end
-          else if n = 0 then
+          else if m = 0 then
             let
-              fun checkZero i =
-                if i >= m then true
-                else if IntInf.mod (Vector.sub (b, i), Vector.sub (dExpanded, i)) <> zeroI then false
-                else checkZero (i + 1)
+              fun checkZero j =
+                if j >= n then true
+                else if IntInf.mod (Vector.sub (b, j), Vector.sub (dExpanded, j)) <> zeroI then false
+                else checkZero (j + 1)
             in
               if checkZero 0 then SOME (Vector.fromList [], IntMat.zero (0, 0))
               else NONE
@@ -1256,67 +2238,68 @@ struct
           else
             let
               val aug = IntMat.concatBlocks (Vector.fromList [
-                Vector.fromList [a, IntMat.diagonal dExpanded]
+                Vector.fromList [a],
+                Vector.fromList [IntMat.diagonal dExpanded]
               ])
-              val {h, u} = IntMat.hnfWithTransform aug
-              val zArr = Array.array (m, zeroI)
-              fun backSolve i =
-                if i < 0 then true
+              val {h, t} = IntMat.hnfWithTransform aug
+              val zArr = Array.array (n, zeroI)
+              fun fwdSolve j =
+                if j >= n then true
                 else
                   let
-                    fun sumRight (j, acc) =
-                      if j >= m then acc
-                      else sumRight (j + 1, IntInf.+ (acc, IntInf.* (IntMat.sub (h, i, n + j), Array.sub (zArr, j))))
-                    val rhs = IntInf.- (Vector.sub (b, i), sumRight (i + 1, zeroI))
-                    val diag = IntMat.sub (h, i, n + i)
+                    fun sumAbove (i, acc) =
+                      if i >= j then acc
+                      else sumAbove (i + 1, IntInf.+ (acc, IntInf.* (Array.sub (zArr, i), IntMat.sub (h, i, j))))
+                    val rhs = IntInf.- (Vector.sub (b, j), sumAbove (0, zeroI))
+                    val diag = IntMat.sub (h, j, j)
                     val (q, r) = IntInf.quotRem (rhs, diag)
                   in
                     if r <> zeroI then false
-                    else (Array.update (zArr, i, q); backSolve (i - 1))
+                    else (Array.update (zArr, j, q); fwdSolve (j + 1))
                   end
             in
-              if not (backSolve (m - 1)) then NONE
+              if not (fwdSolve 0) then NONE
               else
                 let
-                  val xArr = Array.tabulate (n, fn i =>
+                  val xArr = Array.tabulate (m, fn k =>
                     let
-                      fun dot (j, acc) =
-                        if j >= m then acc
-                        else dot (j + 1, IntInf.+ (acc, IntInf.* (IntMat.sub (u, i, n + j), Array.sub (zArr, j))))
+                      fun dot (i, acc) =
+                        if i >= n then acc
+                        else dot (i + 1, IntInf.+ (acc, IntInf.* (Array.sub (zArr, i), IntMat.sub (t, i, k))))
                     in
                       dot (0, zeroI)
                     end)
                 in
                   if allFlag then
                     let
-                      val uKerTop = IntMat.tabulate (n, n, fn (i, j) => IntMat.sub (u, i, j))
-                      val hSol = IntMat.hnf uKerTop
+                      val tKerLeft = IntMat.tabulate (m, m, fn (i, j) => IntMat.sub (t, n + i, j))
+                      val hSol = IntMat.hnf tKerLeft
                       fun reduceX i =
-                        if i < 0 then ()
+                        if i >= m then ()
                         else
                           let
                             val diag = IntMat.sub (hSol, i, i)
                             val q = IntInf.div (Array.sub (xArr, i), diag)
-                            fun subCol k =
-                              if k > i then ()
+                            fun subRow k =
+                              if k >= m then ()
                               else
                                 (Array.update (xArr, k,
-                                   IntInf.- (Array.sub (xArr, k), IntInf.* (q, IntMat.sub (hSol, k, i))));
-                                 subCol (k + 1))
+                                   IntInf.- (Array.sub (xArr, k), IntInf.* (q, IntMat.sub (hSol, i, k))));
+                                 subRow (k + 1))
                           in
-                            if q <> zeroI then subCol 0 else ();
-                            reduceX (i - 1)
+                            if q <> zeroI then subRow i else ();
+                            reduceX (i + 1)
                           end
-                      val () = reduceX (n - 1)
+                      val () = reduceX 0
                     in
                       SOME (Array.vector xArr, hSol)
                     end
                   else
                     let
                       val lcmMod = Vector.foldl lcmInf oneI dExpanded
-                      val xRed = Vector.tabulate (n, fn i => IntInf.mod (Array.sub (xArr, i), lcmMod))
+                      val xRed = Vector.tabulate (m, fn i => IntInf.mod (Array.sub (xArr, i), lcmMod))
                     in
-                      SOME (xRed, IntMat.zero (n, 0))
+                      SOME (xRed, IntMat.zero (0, m))
                     end
                 end
             end

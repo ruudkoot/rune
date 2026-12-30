@@ -1,0 +1,2 @@
+libraries rational math/algebra math/poly math/linalg math/commalg math/scheme json color geom2d svg end
+files invariant_scheme.sml end

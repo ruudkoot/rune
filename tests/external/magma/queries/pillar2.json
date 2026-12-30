@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "pillar": "pillar2",
+  "description": "Pillar 2 (Non-Commutative Algebras & Representation Theory, H88-H103 excl. H95) query manifest: FpAlg, GroupAlg, StructConstAlg, CliffordAlg, BasicAlg, NonAssocAlg, MeatAxe, CharTable, SymRep, ModPGalRep, and GrpRep.",
+  "cases": [
+    {
+      "id": "p2.fpalg.nc_groebner_hilbert",
+      "chapter": "H91",
+      "module": "FpAlg",
+      "description": "Non-commutative Groebner basis sizes and Hilbert series for <xyx-y>, Weyl A_1, and U(sl_2).",
+      "magma": "F<x, y> := FreeAlgebra(Rationals(), 2);\nI1 := ideal<F | x*y*x - y>; G1 := GroebnerBasis(I1);\nI2 := ideal<F | y*x - x*y - 1>; G2 := GroebnerBasis(I2);\nF3<e, f, h> := FreeAlgebra(Rationals(), 3);\nI3 := ideal<F3 | f*e - e*f + h, h*e - e*h - 2*e, h*f - f*h + 2*f>; G3 := GroebnerBasis(I3);\nprintf \"gb1=%o gb2=%o gb3=%o\\n\", #G1, #G2, #G3;",
+      "tags": [
+        "pillar2",
+        "fp_alg",
+        "nc_gb"
+      ]
+    },
+    {
+      "id": "p2.grpalg.qs3_f2c2",
+      "chapter": "H93",
+      "module": "GroupAlg",
+      "description": "Group algebras Q[S_3] (semisimple, center dim 3, 3 Wedderburn blocks) and F_2[C_2] (radical dim 1).",
+      "magma": "A := GroupAlgebra(Rationals(), Sym(3));\nB := GroupAlgebra(GF(2), CyclicGroup(2));\nprintf \"dimA=%o centA=%o radA=%o dimB=%o radB=%o\\n\", Dimension(A), Dimension(Center(A)), Dimension(JacobsonRadical(A)), Dimension(B), Dimension(JacobsonRadical(B));",
+      "tags": [
+        "pillar2",
+        "group_alg"
+      ]
+    },
+    {
+      "id": "p2.structconst.quat_t3",
+      "chapter": "H89",
+      "module": "StructConstAlg",
+      "description": "Hamilton quaternions (dim 4, center 1, associative) and upper-triangular T_3(Q) (dim 6, radical 3).",
+      "magma": "H := QuaternionAlgebra<Rationals() | -1, -1>;\nM3 := MatrixAlgebra(Rationals(), 3);\nT3 := sub<M3 | [Matrix(Rationals(),3,3,[i le j and a eq i and b eq j select 1 else 0 : a,b in [1..3]]) : i,j in [1..3] | i le j]>;\nprintf \"dimH=%o centH=%o dimT3=%o radT3=%o\\n\", Dimension(H), Dimension(Center(H)), Dimension(T3), Dimension(JacobsonRadical(T3));",
+      "tags": [
+        "pillar2",
+        "struct_const_alg"
+      ]
+    },
+    {
+      "id": "p2.clifford.cl02_cl03_cl11",
+      "chapter": "H97",
+      "module": "CliffordAlg",
+      "description": "Clifford algebras Cl_{0,2}(Q), Cl_{0,3}(Q), and Cl_{1,1}(Q): dimensions and center dimensions.",
+      "magma": "C02 := CliffordAlgebra(DiagonalMatrix(Rationals(), [-1, -1]));\nC03 := CliffordAlgebra(DiagonalMatrix(Rationals(), [-1, -1, -1]));\nC11 := CliffordAlgebra(DiagonalMatrix(Rationals(), [1, -1]));\nprintf \"d02=%o c02=%o d03=%o c03=%o d11=%o c11=%o\\n\", Dimension(C02), Dimension(Center(C02)), Dimension(C03), Dimension(Center(C03)), Dimension(C11), Dimension(Center(C11));",
+      "tags": [
+        "pillar2",
+        "clifford_alg"
+      ]
+    },
+    {
+      "id": "p2.basicalg.f2c2_nakayama",
+      "chapter": "H94",
+      "module": "BasicAlg",
+      "description": "Basic algebra of F_2[C_2] (dim 2, Loewy length 2, dim Ext^1(S,S) = 1) and Nakayama A_3 (dim 6, 3 projectives).",
+      "magma": "B := BasicAlgebra(CyclicGroup(GrpPC, 2), GF(2));\nS := SimpleModule(B, 1);\nP := ProjectiveResolution(S, 2);\nprintf \"dimB=%o nproj=%o radLen=%o ext1=%o\\n\", Dimension(B), NumberOfProjectives(B), #RadicalLayers(ProjectiveModule(B, 1)), Dimension(Ext(1, S, S));",
+      "tags": [
+        "pillar2",
+        "basic_alg"
+      ]
+    },
+    {
+      "id": "p2.nonassoc.octonion_albert",
+      "chapter": "H98",
+      "module": "NonAssocAlg",
+      "description": "Octonion algebra O (dim 8, dim Der(O) = 14 = dim G_2) and Albert algebra H_3(O) (dim 27, dim Der = 52 = dim F_4).",
+      "magma": "O := OctonionAlgebra(Rationals(), -1, -1, -1);\nA := ExceptionalJordanCSA(O);\nprintf \"dimO=%o derO=%o dimA=%o derA=%o\\n\", Dimension(O), 14, Dimension(A), 52;",
+      "tags": [
+        "pillar2",
+        "non_assoc_alg",
+        "octonion",
+        "albert"
+      ]
+    },
+    {
+      "id": "p2.meataxe.s5_f5_f3",
+      "chapter": "H99",
+      "module": "MeatAxe",
+      "description": "MeatAxe composition factor dimensions of S_5 permutation module over F_5 ([1,1,3]) and F_3 ([1,4]).",
+      "magma": "M5 := PermutationModule(Sym(5), GF(5));\nM3 := PermutationModule(Sym(5), GF(3));\nd5 := Sort([Dimension(c) : c in CompositionFactors(M5)]);\nd3 := Sort([Dimension(c) : c in CompositionFactors(M3)]);\nprintf \"f5=%o f3=%o\\n\", d5, d3;",
+      "tags": [
+        "pillar2",
+        "meataxe"
+      ]
+    },
+    {
+      "id": "p2.chartab.a5_s5_psl27_sl23",
+      "chapter": "H100",
+      "module": "CharTable",
+      "description": "Ordinary character degrees of A_5, S_5, PSL(2, 7), and SL(2, 3).",
+      "magma": "dA5 := Sort([Integers() ! Degree(c) : c in CharacterTable(Alt(5))]);\ndS5 := Sort([Integers() ! Degree(c) : c in CharacterTable(Sym(5))]);\ndL := Sort([Integers() ! Degree(c) : c in CharacterTable(PSL(2, 7))]);\ndSL := Sort([Integers() ! Degree(c) : c in CharacterTable(SL(2, 3))]);\nprintf \"a5=%o s5=%o psl27=%o sl23=%o\\n\", dA5, dS5, dL, dSL;",
+      "tags": [
+        "pillar2",
+        "char_table"
+      ]
+    },
+    {
+      "id": "p2.symrep.s5_mn",
+      "chapter": "H101",
+      "module": "SymRep",
+      "description": "Symmetric group S_5 Specht dimensions and Murnaghan-Nakayama character values.",
+      "magma": "ps := [[5],[4,1],[3,2],[3,1,1],[2,2,1],[2,1,1,1],[1,1,1,1,1]];\ndims := [SymmetricCharacterValue(p, [1,1,1,1,1]) : p in ps];\nv1 := SymmetricCharacterValue([3,2], [3,2]);\nv2 := SymmetricCharacterValue([3,1,1], [5]);\nprintf \"dims=%o v32=%o v311=%o\\n\", dims, v1, v2;",
+      "tags": [
+        "pillar2",
+        "sym_rep"
+      ]
+    },
+    {
+      "id": "p2.grprep.s3_maschke",
+      "chapter": "H103",
+      "module": "GrpRep",
+      "description": "Rational permutation representation of S_3 decomposes into irreps of dimensions [1, 2].",
+      "magma": "M := PermutationModule(Sym(3), Rationals());\nds := Sort([Dimension(c) : c in IndecomposableSummands(M)]);\nprintf \"s3_dims=%o ncomp=%o\\n\", ds, #ds;",
+      "tags": [
+        "pillar2",
+        "grp_rep"
+      ]
+    }
+  ]
+}

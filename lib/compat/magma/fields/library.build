@@ -1,0 +1,41 @@
+(* Typed Magma V2.30 Fields, Local Rings, and Function Fields compatibility
+   facade (`lib/compat/magma/fields`) covering all 20 chapters (`H36`-`H50`,
+   `H54`-`H55`, `H57`-`H58`, `H61`), strictly isolated from `lib/compat/pari*`
+   (docs/plans/math/magma/fields-local.md, P5.M7). *)
+requires rational math/algebra math/nt math/poly math/padic math/linalg math/realinf math/group math/nf math/funfield end
+exports (signature MAGMA_FLD_NUM, structure MagmaFldNum,
+         signature MAGMA_FLD_QUAD, structure MagmaFldQuad,
+         signature MAGMA_FLD_CYC, structure MagmaFldCyc,
+         signature MAGMA_RNG_ORD, structure MagmaRngOrd,
+         signature MAGMA_RNG_ORD_GAL, structure MagmaRngOrdGal,
+         signature MAGMA_FLD_AB, structure MagmaFldAb,
+         signature MAGMA_ALG_ET_Q, structure MagmaAlgEtQ,
+         signature MAGMA_GRP_DRCH, structure MagmaGrpDrch,
+         signature MAGMA_ART_REP, structure MagmaArtRep,
+         signature MAGMA_MOD_DED, structure MagmaModDed,
+         signature MAGMA_FLD_FUN_RAT, structure MagmaFldFunRat,
+         signature MAGMA_FLD_FUN_G, structure MagmaFldFunG,
+         signature MAGMA_FLD_FUN_AB, structure MagmaFldFunAb,
+         signature MAGMA_RNG_LOC, structure MagmaRngLoc,
+         signature MAGMA_RNG_LOC_A, structure MagmaRngLocA,
+         signature MAGMA_RNG_SLOPE, structure MagmaRngSlope,
+         signature MAGMA_GAL_REP, structure MagmaGalRep,
+         signature MAGMA_FLD_AC, structure MagmaFldAC,
+         signature MAGMA_RNG_VAL, structure MagmaRngVal,
+         signature MAGMA_RNG_GAL, structure MagmaRngGal)
+annotate "demand" in
+  magma_fld_num_sig.sml
+  magma_fld_num.sml
+  magma_rng_ord_sig.sml
+  magma_rng_ord.sml
+  magma_fld_ab_sig.sml
+  magma_fld_ab.sml
+  magma_art_rep_sig.sml
+  magma_art_rep.sml
+  magma_fld_fun_sig.sml
+  magma_fld_fun.sml
+  magma_rng_loc_sig.sml
+  magma_rng_loc.sml
+  magma_alg_ext_sig.sml
+  magma_alg_ext.sml
+end

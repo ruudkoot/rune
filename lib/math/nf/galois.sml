@@ -1096,9 +1096,8 @@ struct
                       else if j = j0 then IntInf.mod (IntInf.* (IntInf.~ (Vector.sub (wVals, i)), wj0Inv), q)
                       else if j = i then oneI
                       else zeroI)))
-                  val latCols = IntMat.transpose latRows
-                  val uLll = Lattice.lll {delta = Rational.make (threeI, fourI), removeDeps = false} latCols
-                  val lllRows = IntMat.transpose (IntMat.mul (latCols, uLll))
+                  val uLll = Lattice.lll {delta = Rational.make (threeI, fourI), removeDeps = false} latRows
+                  val lllRows = IntMat.mul (uLll, latRows)
                   val babaiCtx = babaiPrepare lllRows
                   val dR1 = if usePowerBasis then evalIntPolyMod (dPolyDeriv, r1, q) else oneI
                   fun solveForRoot (ri : IntInf.int) : RatPoly.t option =
@@ -3384,14 +3383,14 @@ struct
                     end))
               end) gensH)
           val sysMat = RatMat.fromRows (Vector.fromList fullRows)
-          val nsCols = RatMat.ker sysMat
+          val nsCols = RatMat.rightKer sysMat
           val kCols = RatMat.cols nsCols
           val () =
             if kCols <> subDeg then
               MathError.raiseError (MathError.Domain, "Galois.fixedField", "fixed subspace dimension mismatch")
             else ()
           val (intMat, _) = RatMat.clearDenom nsCols
-          val hnfBasis = IntMat.hnf intMat
+          val hnfBasis = IntMat.colHnf intMat
           val basisElts = Vector.tabulate (subDeg, fn j =>
             Nf.fromCoords (Vector.tabulate (deg, fn i =>
               Rational.fromIntInf (IntMat.sub (hnfBasis, i, j)))))
@@ -3474,7 +3473,7 @@ struct
       else
         let
           val abG = ZnStar.abelianGroup znGroup
-          val cyc = AbelianGroup.cyc abG
+          val cyc = AbelianGroup.invariants abG
           val r = List.length cyc
           (* Use AbelianGroup character duality on znGroup to find exact conductor *)
           val cycVec = Vector.fromList cyc
@@ -3482,32 +3481,32 @@ struct
             if r = 0 then []
             else
               let
-                (* Characters chi = [e_0, ..., e_{r-1}] with sum e_i * (cyc_0/cyc_i) * h_{i,j} == 0 mod cyc_0 *)
-                val d0 = List.hd cyc
-                val hCols = #hnfCols sub
-                val nH = Vector.length hCols
-                val () = Vector.app (fn col =>
-                  if Vector.length col <> r then
+                (* Characters chi = [e_0, ..., e_{r-1}] with sum e_i * (d0/cyc_i) * h_{j,i} == 0 mod d0 *)
+                val d0 = List.last cyc
+                val hRows = #hnfRows sub
+                val nH = Vector.length hRows
+                val () = Vector.app (fn row =>
+                  if Vector.length row <> r then
                     MathError.raiseError (MathError.DimensionMismatch, "Galois.subcyclo",
-                      "subgroup column length does not match (Z/nZ)* rank")
-                  else ()) hCols
+                      "subgroup row length does not match (Z/nZ)* rank")
+                  else ()) hRows
                 (* Enumerate all chars on abG if order <= 4096, or exact Z-kernel of [eqMat | d0*I] *)
                 fun isZeroMod (chi : IntInf.int list) : bool =
                   let
-                    fun chkCol j =
+                    fun chkRow j =
                       if j >= nH then true
                       else
                         let
-                          val col = Vector.sub (hCols, j)
+                          val row = Vector.sub (hRows, j)
                           val rat = AbelianGroup.charEvalRational (abG, chi,
-                            List.tabulate (r, fn i => Vector.sub (col, i)))
+                            List.tabulate (r, fn i => Vector.sub (row, i)))
                         in
-                          Rational.num rat = zeroI andalso chkCol (j + 1)
+                          Rational.num rat = zeroI andalso chkRow (j + 1)
                         end
                   in
-                    chkCol 0
+                    chkRow 0
                   end
-                (* If |G| <= 4096, enumerate dual; else generate dual basis via exact IntMat.kerInt *)
+                (* If |G| <= 4096, enumerate dual; else generate dual basis via exact IntMat.rightKerInt *)
                 val dualGens =
                   if IntInf.<= (AbelianGroup.order abG, IntInf.fromInt 4096) then
                     let
@@ -3535,14 +3534,14 @@ struct
                   else
                     let
                       val mSys = IntMat.fromRows (Vector.tabulate (nH, fn row =>
-                        let val col = Vector.sub (hCols, row) in
+                        let val hRow = Vector.sub (hRows, row) in
                           Vector.tabulate (r + nH, fn colIdx =>
                             if colIdx < r then
-                              IntInf.* (Vector.sub (col, colIdx), IntInf.quot (d0, Vector.sub (cycVec, colIdx)))
+                              IntInf.* (Vector.sub (hRow, colIdx), IntInf.quot (d0, Vector.sub (cycVec, colIdx)))
                             else if colIdx - r = row then d0
                             else zeroI)
                         end))
-                      val nsInt = IntMat.kerInt mSys
+                      val nsInt = IntMat.rightKerInt mSys
                       val kCols = IntMat.cols nsInt
                     in
                       List.tabulate (kCols, fn j =>

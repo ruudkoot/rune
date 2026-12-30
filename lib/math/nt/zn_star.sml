@@ -781,7 +781,7 @@ struct
                 snfStep (s + 1)
               end
           val () = snfStep 0
-          (* Collect indices where diagonal d_i > 1, sorted descending (reverse of ascending SNF) *)
+          (* Collect indices where diagonal d_i > 1 in ascending SNF divisibility order *)
           fun collectIdx (i, acc) =
             if i < 0 then acc
             else
@@ -791,9 +791,9 @@ struct
                 if IntInf.> (d, oneI) then collectIdx (i - 1, i :: acc)
                 else collectIdx (i - 1, acc)
               end
-          (* Descending order: largest diagonal first *)
-          val idxs = List.rev (collectIdx (r - 1, []))
-          val cyc = List.map (fn i => get (m, i, i)) idxs
+          (* Ascending divisibility order: d_1 | d_2 | ... | d_k (matching AbelianGroup.invariants) *)
+          val idxs = collectIdx (r - 1, [])
+          val invs = List.map (fn i => get (m, i, i)) idxs
           val uRows =
             Vector.fromList
               (List.map
@@ -816,7 +816,7 @@ struct
                      end))
                  idxs)
         in
-          (cyc, uRows, uInvCols)
+          (invs, uRows, uInvCols)
         end
     end
 
@@ -827,7 +827,7 @@ struct
       MathError.raiseError (MathError.Domain, "ZnStar.init", "modulus must be >= 1")
     else if n <= twoI then
       {modulus = n,
-       abGrp = AbelianGroup.fromCyc [],
+       abGrp = AbelianGroup.fromInvariants (0, []),
        gens = [],
        primary = [],
        primGens = Vector.fromList [],
@@ -877,7 +877,7 @@ struct
           end
         val primGensList = List.map liftPrimaryGen comps
         val primOrdersList = List.map #order comps
-        val (cycList, uMat, uInvMat) = diagSNF primOrdersList
+        val (invList, uMat, uInvMat) = diagSNF primOrdersList
         val primGens = Vector.fromList primGensList
         val primOrders = Vector.fromList primOrdersList
         val r = Vector.length primGens
@@ -898,7 +898,7 @@ struct
         val gensList = List.tabulate (Vector.length uInvMat, fn i => buildGen (Vector.sub (uInvMat, i)))
       in
         {modulus = n,
-         abGrp = AbelianGroup.fromCyc cycList,
+         abGrp = AbelianGroup.fromInvariants (0, invList),
          gens = gensList,
          primary = comps,
          primGens = primGens,
@@ -950,13 +950,13 @@ struct
   fun snfCoords (g : group, x : IntInf.int) : IntInf.int list =
     let
       val xLogs = Vector.fromList (conreyLog (g, x))
-      val cycVec = Vector.fromList (AbelianGroup.cyc (#abGrp g))
+      val invVec = Vector.fromList (AbelianGroup.invariants (#abGrp g))
       val r = Vector.length xLogs
-      val k = Vector.length cycVec
+      val k = Vector.length invVec
       fun row i =
         let
           val uRow = Vector.sub (#uMat g, i)
-          val di = Vector.sub (cycVec, i)
+          val di = Vector.sub (invVec, i)
           fun sum (j, acc) =
             if j >= r then IntInf.mod (acc, di)
             else sum (j + 1, IntInf.+ (acc, IntInf.* (Vector.sub (uRow, j), Vector.sub (xLogs, j))))
@@ -972,9 +972,9 @@ struct
       val n = #modulus g
       val genVec = Vector.fromList (#gens g)
       val rank = Vector.length genVec
-      val cols = #hnfCols sub
-      fun prodCol (col : IntInf.int vector) : IntInf.int =
-        if Vector.length col <> rank then
+      val rows = #hnfRows sub
+      fun prodRow (row : IntInf.int vector) : IntInf.int =
+        if Vector.length row <> rank then
           MathError.raiseError (MathError.DimensionMismatch, "ZnStar.subgroupGenerators", "subgroup rank mismatch")
         else
           let
@@ -982,7 +982,7 @@ struct
               if i >= rank then acc
               else
                 let
-                  val e = Vector.sub (col, i)
+                  val e = Vector.sub (row, i)
                   val gi = Vector.sub (genVec, i)
                 in
                   go (i + 1, IntInf.mod (IntInf.* (acc, powMod (gi, e, n)), n))
@@ -990,7 +990,7 @@ struct
           in
             go (0, oneI)
           end
-      val raw = Vector.foldr (fn (col, acc) => prodCol col :: acc) [] cols
+      val raw = Vector.foldr (fn (row, acc) => prodRow row :: acc) [] rows
       fun dedup ([], seen) = List.rev seen
         | dedup (x :: xs, seen) =
             if x = oneI orelse List.exists (fn y => y = x) seen then dedup (xs, seen)
@@ -1308,22 +1308,22 @@ struct
 
   fun charFromVec (g : group, exps : IntInf.int list) : dchar =
     let
-      val cycs = AbelianGroup.cyc (#abGrp g)
+      val invs = AbelianGroup.invariants (#abGrp g)
     in
-      if List.length exps <> List.length cycs then
+      if List.length exps <> List.length invs then
         MathError.raiseError (MathError.DimensionMismatch, "ZnStar.charFromVec", "exponent vector length mismatch")
       else
-        ListPair.map (fn (e, d) => IntInf.mod (e, d)) (exps, cycs)
+        ListPair.map (fn (e, d) => IntInf.mod (e, d)) (exps, invs)
     end
 
   fun charExps (g : group, chi : dchar) : IntInf.int list =
     let
-      val cycs = AbelianGroup.cyc (#abGrp g)
+      val invs = AbelianGroup.invariants (#abGrp g)
     in
-      if List.length chi <> List.length cycs then
+      if List.length chi <> List.length invs then
         MathError.raiseError (MathError.DimensionMismatch, "ZnStar.charExps", "character rank mismatch")
       else
-        ListPair.map (fn (e, d) => IntInf.mod (e, d)) (chi, cycs)
+        ListPair.map (fn (e, d) => IntInf.mod (e, d)) (chi, invs)
     end
 
   fun conreyFromLog (g : group, logs : IntInf.int list) : IntInf.int =
@@ -1354,7 +1354,7 @@ struct
     let
       val logs = Vector.fromList (conreyLog (g, m))
       val r = Vector.length logs
-      val cycs = AbelianGroup.cyc (#abGrp g)
+      val invs = AbelianGroup.invariants (#abGrp g)
       fun computeCoord (i, di) =
         let
           val col = Vector.sub (#uInvMat g, i)
@@ -1375,22 +1375,22 @@ struct
       fun mapIdx (_, []) = []
         | mapIdx (i, d :: ds) = computeCoord (i, d) :: mapIdx (i + 1, ds)
     in
-      mapIdx (0, cycs)
+      mapIdx (0, invs)
     end
 
   fun conreyExp (g : group, chi : dchar) : IntInf.int =
     let
       val n = #modulus g
-      val cycs = AbelianGroup.cyc (#abGrp g)
+      val invs = AbelianGroup.invariants (#abGrp g)
     in
-      if List.length chi <> List.length cycs then
+      if List.length chi <> List.length invs then
         MathError.raiseError (MathError.DimensionMismatch, "ZnStar.conreyExp", "character rank mismatch")
       else if n = oneI then oneI
       else
         let
           val chiVec = Vector.fromList chi
-          val cycVec = Vector.fromList cycs
-          val k = Vector.length cycVec
+          val invVec = Vector.fromList invs
+          val k = Vector.length invVec
           val r = Vector.length (#primGens g)
           fun computeLog j =
             let
@@ -1401,7 +1401,7 @@ struct
                   let
                     val uij = Vector.sub (Vector.sub (#uMat g, i), j)
                     val ci = Vector.sub (chiVec, i)
-                    val di = Vector.sub (cycVec, i)
+                    val di = Vector.sub (invVec, i)
                   in
                     sumQ (i + 1, Rational.+ (acc, Rational.make (IntInf.* (uij, ci), di)))
                   end
@@ -1518,7 +1518,7 @@ struct
                 | NONE => h
               end
           end
-      val cycs0 = AbelianGroup.cyc (#abGrp g0)
+      val invs0 = AbelianGroup.invariants (#abGrp g0)
       val gens0 = #gens g0
       val chi0 =
         ListPair.map
@@ -1529,7 +1529,7 @@ struct
             in
               IntInf.mod (Rational.num q, d0)
             end)
-          (gens0, cycs0)
+          (gens0, invs0)
     in
       (g0, chi0)
     end
@@ -1543,7 +1543,7 @@ struct
       else
         let
           val gNew = init newMod
-          val cycsNew = AbelianGroup.cyc (#abGrp gNew)
+          val invsNew = AbelianGroup.invariants (#abGrp gNew)
           val gensNew = #gens gNew
           val chiNew =
             ListPair.map
@@ -1554,7 +1554,7 @@ struct
                 in
                   IntInf.mod (Rational.num q, dNew)
                 end)
-              (gensNew, cycsNew)
+              (gensNew, invsNew)
         in
           (gNew, chiNew)
         end

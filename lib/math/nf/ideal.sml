@@ -69,6 +69,29 @@ struct
   val oneI : IntInf.int = IntInf.fromInt 1
   val twoI : IntInf.int = IntInf.fromInt 2
 
+  (* ---- Column-convention adapters over row-convention Layer 1 linalg ---- *)
+
+  fun colHnfModId (a : IntMat.t, d : IntInf.int) : IntMat.t =
+    let
+      val n = IntMat.rows a
+      val m = IntMat.cols a
+    in
+      if n = 0 then IntMat.zero (0, 0)
+      else
+        let
+          val aRevT = IntMat.tabulate (m, n, fn (j, i) => IntMat.sub (a, n - 1 - i, j))
+          val hRow = IntMat.hnfModId (aRevT, d)
+        in
+          IntMat.tabulate (n, n, fn (i, j) => IntMat.sub (hRow, n - 1 - j, n - 1 - i))
+        end
+    end
+
+  fun rightKerMod (a : IntMat.t, d : IntInf.int) : IntMat.t =
+    IntMat.transpose (MatCtx.kerMod (IntMat.transpose a, d))
+
+  fun lllBallCols (prec : int) (opts : {delta : Rational.t}) (basisCols : BallLinAlg.real_mat) : IntMat.t =
+    IntMat.transpose (Lattice.lllBall prec opts (BallLinAlg.realTranspose basisCols))
+
   (* ---- Small integer and F_p helpers ---- *)
 
   fun powInf (b : IntInf.int, e : int) : IntInf.int =
@@ -449,7 +472,7 @@ struct
 
   fun canonicalizeMat (n : int, mat : IntMat.t, denIn : IntInf.int) : t =
     let
-      val h = IntMat.hnf mat
+      val h = IntMat.colHnf mat
     in
       canonicalizeHnf (n, h, denIn)
     end
@@ -541,7 +564,7 @@ struct
               end
           val mGen = mulMatrixInt (k, genInt)
         in
-          IntMat.hnfModId (mGen, p)
+          colHnfModId (mGen, p)
         end
     end
 
@@ -588,7 +611,7 @@ struct
       else
         let
           val (mInt, _) = RatMat.clearDenom mat
-          val h = IntMat.hnf mInt
+          val h = IntMat.colHnf mInt
           val r = IntMat.cols h
         in
           if r = 0 then true
@@ -654,7 +677,7 @@ struct
           val g = gcdInf (IntInf.* (s1, IntMat.sub (h1, 0, 0)),
                           IntInf.* (s2, IntMat.sub (h2, 0, 0)))
           val combined = IntMat.concatBlocks (Vector.fromList [Vector.fromList [m1, m2]])
-          val hSum = IntMat.hnfModId (combined, g)
+          val hSum = colHnfModId (combined, g)
         in
           canonicalizeHnf (n, hSum, d)
         end
@@ -698,7 +721,7 @@ struct
                   (Nf.toCoords (Nf.eltMul (k, Vector.sub (h1Elts, i), Vector.sub (h2Elts, j))))
             end)
           val m = IntMat.fromCols prodCols
-          val hProd = IntMat.hnfModId (m, modZ)
+          val hProd = colHnfModId (m, modZ)
         in
           canonicalizeHnf (n, hProd, den)
         end
@@ -722,8 +745,8 @@ struct
               val blocks = Vector.tabulate (n - 1, fn idx =>
                 Vector.fromList [mulMatrixInt (k, colAsIntVec (h, idx + 1))])
               val bigM = IntMat.concatBlocks blocks
-              val ker = MatCtx.kerMod (bigM, a)
-              val invHnf = IntMat.hnfModId (ker, a)
+              val ker = rightKerMod (bigM, a)
+              val invHnf = colHnfModId (ker, a)
             in
               canonicalizeHnf (n, if d = oneI then invHnf else IntMat.scale (d, invHnf), a)
             end
@@ -783,12 +806,12 @@ struct
           val a = if s1 = oneI then h1 else IntMat.scale (s1, h1)
           val b = if s2 = oneI then h2 else IntMat.scale (s2, h2)
           val aug = IntMat.concatBlocks (Vector.fromList [Vector.fromList [a, IntMat.neg b]])
-          val ker = IntMat.kerInt aug
+          val ker = IntMat.rightKerInt aug
           val kCols = IntMat.cols ker
           val xTop = IntMat.tabulate (n, kCols, fn (i, j) => IntMat.sub (ker, i, j))
           val prod = IntMat.mul (a, xTop)
           val lMod = lcmInf (IntMat.sub (a, 0, 0), IntMat.sub (b, 0, 0))
-          val hInter = IntMat.hnfModId (prod, lMod)
+          val hInter = colHnfModId (prod, lMod)
         in
           canonicalizeHnf (n, hInter, d)
         end
@@ -845,7 +868,7 @@ struct
                     if s = oneI then h else IntMat.scale (s, h)
                   end) nz
                 val mMat = IntMat.concatBlocks (Vector.fromList [Vector.fromList scaledMats])
-                val {h = hAll, u} = IntMat.hnfWithTransform mMat
+                val {h = hAll, u} = IntMat.colHnfWithTransform mMat
                 val totalCols = IntMat.cols hAll
                 val colOff = totalCols - n
                 val h00 = IntMat.sub (hAll, 0, colOff)
@@ -909,7 +932,7 @@ struct
       val blocks = Vector.tabulate (n, fn r =>
         Vector.fromList [mulMatrixInt (k, colAsIntVec (hPr, r))])
       val bigM = IntMat.concatBlocks blocks
-      val invHnf = IntMat.hnfModId (MatCtx.kerMod (bigM, p), p)
+      val invHnf = colHnfModId (rightKerMod (bigM, p), p)
       fun findCol j =
         if j >= n then Nf.one k
         else
@@ -1087,7 +1110,7 @@ struct
             val ipBasis = fpNullspaceFromRows (n, Array.foldr (op ::) [] phiJ, p)
             val ipMat = IntMat.tabulate (n, List.length ipBasis, fn (i, j) =>
               Vector.sub (List.nth (ipBasis, j), i))
-            val hIp = IntMat.hnfModId (ipMat, p)
+            val hIp = colHnfModId (ipMat, p)
             val freeList =
               let
                 fun collect (j, acc) =
@@ -1270,7 +1293,7 @@ struct
                 val prModPKer = fpNullspaceFromRows (n, Array.foldr (op ::) [] multRows, p)
                 val prMat = IntMat.tabulate (n, List.length prModPKer, fn (i, j) =>
                   Vector.sub (List.nth (prModPKer, j), i))
-                val hPr = IntMat.hnfModId (prMat, p)
+                val hPr = colHnfModId (prMat, p)
                 val fDeg =
                   let
                     fun cnt (j, acc) =
@@ -1307,7 +1330,7 @@ struct
                           val c = intVecToElt v
                         in
                           testUniformizer c andalso
-                          IntMat.hnfModId (mulMatrixInt (k, v), p) = hPr
+                          colHnfModId (mulMatrixInt (k, v), p) = hPr
                         end
                       fun tryCol j =
                         if j >= n then NONE
@@ -1732,7 +1755,7 @@ struct
               let
                 val n = Nf.degree k
                 val mNum = mulMatrixInt (k, an)
-                val ker = MatCtx.kerMod (mNum, den)
+                val ker = rightKerMod (mNum, den)
                 val numCols = IntMat.cols ker
                 fun tryCol j =
                   if j >= numCols then
@@ -2144,7 +2167,7 @@ struct
                             else
                               let
                                 val delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)
-                                val uLll = Lattice.lllBall prec {delta = delta} minkRaw
+                                val uLll = lllBallCols prec {delta = delta} minkRaw
                                 val hRed = IntMat.mul (mHnf, uLll)
                                 val minkRed = buildMinkMFromH (prec, curK, hRed)
                               in
@@ -2337,7 +2360,7 @@ struct
                 else
                   let
                     val m = mulMatrixInt (k, v)
-                    val hCand = IntMat.hnfModId (m, aInt)
+                    val hCand = colHnfModId (m, aInt)
                   in
                     hCand = h
                   end
@@ -2473,7 +2496,7 @@ struct
               val hReal = BallLinAlg.realFromRows (Vector.tabulate (n, fn i =>
                 Vector.tabulate (n, fn j => RealBall.fromIntInf (IntMat.sub (h, i, j)))))
               val minkH = BallLinAlg.realMul prec (minkZk, hReal)
-              val u = Lattice.lllBall prec {delta = delta} minkH
+              val u = lllBallCols prec {delta = delta} minkH
               val hu = IntMat.mul (h, u)
               val uReal = BallLinAlg.realFromRows (Vector.tabulate (n, fn i =>
                 Vector.tabulate (n, fn j => RealBall.fromIntInf (IntMat.sub (u, i, j)))))
@@ -2663,21 +2686,26 @@ struct
           val relMat = IntMat.fromCols relCols
           val {u, d, ...} = IntMat.snfWithTransforms relMat
           val uInv = invUnimodular u
-          val cycList =
+          val keptPairs =
             let
               fun collect (idx, acc) =
                 if idx >= Vector.length d then List.rev acc
                 else
                   let val di = Vector.sub (d, idx) in
-                    if IntInf.> (di, oneI) then collect (idx + 1, di :: acc)
-                    else List.rev acc
+                    if IntInf.> (di, oneI) then collect (idx + 1, (idx, di) :: acc)
+                    else collect (idx + 1, acc)
                   end
             in
               collect (0, [])
             end
+          val keptIdx = Vector.fromList (List.map #1 keptPairs)
+          val cycList = List.map #2 keptPairs
           val tRank = List.length cycList
-          val snfGens = List.tabulate (tRank, fn colIdx =>
+          val snfUSliced = IntMat.tabulate (tRank, mCount, fn (rIdx, j) =>
+            IntMat.sub (u, Vector.sub (keptIdx, rIdx), j))
+          val snfGens = List.tabulate (tRank, fn cIdx =>
             let
+              val colIdx = Vector.sub (keptIdx, cIdx)
               fun mulGen (r, acc) =
                 if r >= mCount then acc
                 else
@@ -2707,7 +2735,7 @@ struct
             mCount = mCount,
             basisGens = basisGens,
             basisInvs = basisInvs,
-            snfU = u,
+            snfU = snfUSliced,
             cyc = cycList,
             snfGens = snfGens
           }
@@ -2782,7 +2810,7 @@ struct
       val rf = resFieldInit (k, pr)
       val ctx = buildU1Ctx (k, pr, e, rf, peHnf)
     in
-      (AbelianGroup.fromCyc (#cyc ctx), #snfGens ctx)
+      (AbelianGroup.fromInvariants (0, #cyc ctx), #snfGens ctx)
     end
 
   fun star (k : Nf.t, (idealMod, archMask) : modulus) : bid =
@@ -2888,7 +2916,7 @@ struct
         {
           deg = n, r1 = r1, idealMod = idealMod, archMask = archMask,
           primeComps = primeComps, archIndices = archIndices,
-          snfU = IntMat.zero (0, 0), cyc = [], abGrp = AbelianGroup.fromCyc [],
+          snfU = IntMat.zero (0, 0), cyc = [], abGrp = AbelianGroup.fromInvariants (0, []),
           gens = []
         }
       else
@@ -2898,25 +2926,30 @@ struct
           val diagMat = IntMat.diagonal ordersVec
           val {u, d, ...} = IntMat.snfWithTransforms diagMat
           val uInv = invUnimodular u
-          val cycList =
+          val keptPairs =
             let
               fun collect (idx, acc) =
                 if idx >= Vector.length d then List.rev acc
                 else
                   let val di = Vector.sub (d, idx) in
-                    if IntInf.> (di, oneI) then collect (idx + 1, di :: acc)
-                    else List.rev acc
+                    if IntInf.> (di, oneI) then collect (idx + 1, (idx, di) :: acc)
+                    else collect (idx + 1, acc)
                   end
             in
               collect (0, [])
             end
+          val keptIdx = Vector.fromList (List.map #1 keptPairs)
+          val cycList = List.map #2 keptPairs
           val tRank = List.length cycList
+          val snfUSliced = IntMat.tabulate (tRank, lLen, fn (rIdx, j) =>
+            IntMat.sub (u, Vector.sub (keptIdx, rIdx), j))
           val nPrimeComps = List.foldl (fn (pc, acc) =>
             acc + (if IntInf.> (#tameOrd pc, oneI) then 1 else 0) + List.length (#cyc (#u1 pc)))
             0 primeComps
           val Idl {hnf = modHnf, ...} = idealMod
-          val globalGens = List.tabulate (tRank, fn colIdx =>
+          val globalGens = List.tabulate (tRank, fn cIdx =>
             let
+              val colIdx = Vector.sub (keptIdx, cIdx)
               fun mulGen (lIdx, acc) =
                 if lIdx >= lLen then acc
                 else
@@ -2960,7 +2993,7 @@ struct
           {
             deg = n, r1 = r1, idealMod = idealMod, archMask = archMask,
             primeComps = primeComps, archIndices = archIndices,
-            snfU = u, cyc = cycList, abGrp = AbelianGroup.fromCyc cycList,
+            snfU = snfUSliced, cyc = cycList, abGrp = AbelianGroup.fromInvariants (0, cycList),
             gens = globalGens
           }
         end

@@ -1,0 +1,1672 @@
+{
+ "signatures": {
+  "AFFINE_ALG": {
+   "doc": "Affine commutative algebras `A = K[x_1, ..., x_n] / I` over any\n`RingCtx.field_ctx`, providing canonical normal-form arithmetic, `RingCtx`\nand `AlgebraCtx` adapters, Logar / Greuel-Pfister Noether normalization,\nfinite-dimensional vector-space bases and multiplication representations,\nand `MathMap.hom` algebra homomorphisms.\n\n**Equivalents** Magma `AffineAlgebra`, `NoetherNormalisation`,\n`IsFiniteDimensional`, `VectorSpace`, `RepresentationMatrix`,\n`MinimalPolynomial`, `hom`; Singular `noetherNormal`, `kbase`.\n\n",
+   "page": "sig/AFFINE_ALG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxSPolys : int,\n  maxMatrixRows : int,\n  maxMatrixCols : int,\n  maxNnz : int,\n  maxBasisSize : int,\n  maxDegree : int,\n  maxTerms : int\n}",
+     "doc": "Commutative algebra resource budget matching `COMM_ALG_BUDGET.t`.\n\n",
+     "page": "sig/AFFINE_ALG.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "alg",
+     "spec": "type 'a alg",
+     "doc": "Affine commutative algebra handle `K[x_1, ..., x_n] / I` with reduced Groebner basis of `I`.\n\n",
+     "page": "sig/AFFINE_ALG.md#type-alg"
+    },
+    {
+     "kind": "type",
+     "name": "elt",
+     "spec": "type 'a elt",
+     "doc": "Element of an affine algebra stored in canonical normal form modulo `I`.\n\n",
+     "page": "sig/AFFINE_ALG.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "noether_norm",
+     "spec": "type 'a noether_norm = {\n  freeVars : int list,\n  transform : 'a MPoly.mpoly vector,\n  inverseTransform : 'a MPoly.mpoly vector,\n  integralGenerators : 'a MPoly.mpoly list\n}",
+     "doc": "Linear change of coordinates witnessing Noether normalization `K[y_1, ..., y_d] -> A`.\n\n",
+     "page": "sig/AFFINE_ALG.md#type-noether_norm"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init :\n    budget -> 'a RingCtx.field_ctx -> GroebnerCtx.ring * 'a MPoly.mpoly list\n    -> ('a alg, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`init bdg fctx (r, gens)` constructs the affine algebra `K[x]/<gens>` by computing the reduced Groebner basis of `<gens>`.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain` on invalid inputs.\n\n**Equivalents** Magma `quo<P | I>`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "fromGroebnerBasis",
+     "spec": "val fromGroebnerBasis : 'a RingCtx.field_ctx -> GroebnerCtx.ring * 'a GroebnerCtx.poly list -> 'a alg",
+     "doc": "`fromGroebnerBasis fctx (r, gb)` builds an affine algebra directly from a reduced Groebner basis `gb` in `r`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-fromgroebnerbasis"
+    },
+    {
+     "kind": "val",
+     "name": "spec",
+     "spec": "val spec : 'a alg -> MPoly.ring_spec",
+     "doc": "`spec a` returns the variable descriptor of `a`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-spec"
+    },
+    {
+     "kind": "val",
+     "name": "definingBasis",
+     "spec": "val definingBasis : 'a alg -> 'a GroebnerCtx.poly list",
+     "doc": "`definingBasis a` returns the reduced Groebner basis of the defining ideal of `a`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-definingbasis"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : 'a alg -> 'a elt",
+     "doc": "`zero a` returns `0` in `a`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : 'a alg -> 'a elt",
+     "doc": "`one a` returns `1` in `a`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "fromMPoly",
+     "spec": "val fromMPoly : 'a alg * 'a MPoly.mpoly -> 'a elt",
+     "doc": "`fromMPoly (a, p)` reduces `p` modulo the defining ideal of `a`.\n\n**Raises** `MathError.Error` with `RingMismatch` if spec differs from `a`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-frommpoly"
+    },
+    {
+     "kind": "val",
+     "name": "lift",
+     "spec": "val lift : 'a elt -> 'a MPoly.mpoly",
+     "doc": "`lift x` returns the canonical normal-form representative polynomial of `x`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-lift"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a alg * 'a elt * 'a elt -> 'a elt",
+     "doc": "`add (a, x, y)` computes `x + y` in `a`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'a alg * 'a elt * 'a elt -> 'a elt",
+     "doc": "`sub (a, x, y)` computes `x - y` in `a`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'a alg * 'a elt -> 'a elt",
+     "doc": "`neg (a, x)` computes `-x` in `a`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : 'a alg * 'a * 'a elt -> 'a elt",
+     "doc": "`scale (a, c, x)` computes `c * x` in `a`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'a alg * 'a elt * 'a elt -> 'a elt",
+     "doc": "`mul (a, x, y)` computes `x * y` reduced modulo `I`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "invOpt",
+     "spec": "val invOpt : budget -> 'a alg * 'a elt -> 'a elt option",
+     "doc": "`invOpt bdg (a, x)` computes `x^(-1)` in `a` via Groebner cofactor search, returning `NONE` if `x` is not a unit.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-invopt"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : 'a alg * 'a elt * 'a elt -> bool",
+     "doc": "`equal (a, x, y)` tests exact equality `x = y` in `a`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : 'a alg * 'a elt -> bool",
+     "doc": "`isZero (a, x)` tests whether `x = 0` in `a`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : 'a alg * 'a elt -> string",
+     "doc": "`toString (a, x)` formats `x` in canonical ASCII notation.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "dimension",
+     "spec": "val dimension : 'a alg -> int",
+     "doc": "`dimension a` returns the Krull dimension of `a` (`~1` for the zero ring).\n\n",
+     "page": "sig/AFFINE_ALG.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "isFiniteDimensional",
+     "spec": "val isFiniteDimensional : 'a alg -> bool",
+     "doc": "`isFiniteDimensional a` tests whether `dim_K a < oo` (equivalently `dimension a <= 0`).\n\n**Equivalents** Magma `IsFiniteDimensional`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-isfinitedimensional"
+    },
+    {
+     "kind": "val",
+     "name": "vectorSpaceBasis",
+     "spec": "val vectorSpaceBasis : 'a alg -> 'a elt vector option",
+     "doc": "`vectorSpaceBasis a` returns the standard monomial `K`\\-basis of finite-dimensional `a`, or `NONE` if infinite-dimensional.\n\n**Equivalents** Singular `kbase`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-vectorspacebasis"
+    },
+    {
+     "kind": "val",
+     "name": "coordinates",
+     "spec": "val coordinates : 'a alg * 'a elt -> 'a vector option",
+     "doc": "`coordinates (a, x)` returns the coordinate row vector of `x` in `vectorSpaceBasis a`, or `NONE` if infinite-dimensional.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-coordinates"
+    },
+    {
+     "kind": "val",
+     "name": "representationMatrix",
+     "spec": "val representationMatrix : 'a alg * 'a elt -> 'a MatCtx.mat option",
+     "doc": "`representationMatrix (a, x)` returns the row-convention multiplication matrix of `x` on finite-dimensional `a`, or `NONE`.\n\n**Equivalents** Magma `RepresentationMatrix`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-representationmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "minimalPolynomial",
+     "spec": "val minimalPolynomial : 'a alg * 'a elt -> 'a PolyCtx.poly option",
+     "doc": "`minimalPolynomial (a, x)` computes the monic minimal polynomial of `x` over `K` in finite-dimensional `a`, or `NONE`.\n\n**Equivalents** Magma `MinimalPolynomial`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-minimalpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "noetherNormalization",
+     "spec": "val noetherNormalization :\n    budget -> Random.gen * 'a alg\n    -> ('a noether_norm * Random.gen, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`noetherNormalization bdg (rng, a)` computes a Noether normalization of `a` (Logar / Greuel-Pfister).\n\n**Equivalents** Magma `NoetherNormalisation`; Singular `noetherNormal`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-noethernormalization"
+    },
+    {
+     "kind": "val",
+     "name": "ringCtx",
+     "spec": "val ringCtx : 'a alg -> 'a elt RingCtx.ring_ctx",
+     "doc": "`ringCtx a` exposes `a` as a first-class commutative `RingCtx.ring_ctx`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-ringctx"
+    },
+    {
+     "kind": "val",
+     "name": "algebraCtx",
+     "spec": "val algebraCtx : 'a alg -> ('a, 'a elt) RingCtx.algebra_ctx",
+     "doc": "`algebraCtx a` exposes `a` as a first-class `RingCtx.algebra_ctx` over its base field.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-algebractx"
+    },
+    {
+     "kind": "val",
+     "name": "hom",
+     "spec": "val hom : 'a alg * 'a alg * 'a elt vector -> ('a elt, 'a elt) MathMap.hom",
+     "doc": "`hom (src, dst, images)` constructs an algebra homomorphism `src -> dst` mapping variable `x_i` to `images[i]`, validating that defining relations vanish.\n\n**Raises** `MathError.Error` with `DimensionMismatch` or `Domain` if `images` do not satisfy the defining ideal of `src`.\n\n**Equivalents** Magma `hom<src -> dst | images>`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-hom"
+    },
+    {
+     "kind": "val",
+     "name": "kernel",
+     "spec": "val kernel :\n    budget -> 'a alg * 'a alg * 'a elt vector\n    -> ('a MPoly.mpoly list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`kernel bdg (src, dst, images)` computes the kernel ideal of the homomorphism `x_i |-> images[i]` in `src`.\n\n**Equivalents** Magma `Kernel`.\n\n",
+     "page": "sig/AFFINE_ALG.md#val-kernel"
+    }
+   ]
+  },
+  "COMM_ALG_BUDGET": {
+   "doc": "Resource budgets for commutative algebra algorithms (F4, FGLM, Groebner\nwalk, primary decomposition, Mora standard bases, minimal free resolutions,\ninvariant theory, and differential operator factorization), pairing\n`MathBudget.t` with sparse Macaulay matrix and Groebner ceilings.\n\n**Equivalents** Magma `SetVerbose`, memory limits; Singular `option(prot)`.\n\n",
+   "page": "sig/COMM_ALG_BUDGET.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  math : MathBudget.t,\n  maxSPolys : int,\n  maxMatrixRows : int,\n  maxMatrixCols : int,\n  maxNnz : int,\n  maxBasisSize : int,\n  maxDegree : int,\n  maxTerms : int\n}",
+     "doc": "Explicit resource ceilings enforced across all `lib/math/commalg` engines.\n\n",
+     "page": "sig/COMM_ALG_BUDGET.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : t",
+     "doc": "Default workstation commutative algebra budget.\n\n",
+     "page": "sig/COMM_ALG_BUDGET.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "strict16MiB",
+     "spec": "val strict16MiB : t",
+     "doc": "Tight budget proven safe inside a 16 MiB fixed-heap VM (`math/@bomb-bound`).\n\n",
+     "page": "sig/COMM_ALG_BUDGET.md#val-strict16mib"
+    },
+    {
+     "kind": "val",
+     "name": "fromMathBudget",
+     "spec": "val fromMathBudget : MathBudget.t -> t",
+     "doc": "`fromMathBudget mb` derives a commutative algebra budget bounded by `mb`.\n\n",
+     "page": "sig/COMM_ALG_BUDGET.md#val-frommathbudget"
+    },
+    {
+     "kind": "val",
+     "name": "toGroebnerBudget",
+     "spec": "val toGroebnerBudget : t -> GroebnerCtx.budget",
+     "doc": "`toGroebnerBudget b` projects `b` to a `GroebnerCtx.budget`.\n\n",
+     "page": "sig/COMM_ALG_BUDGET.md#val-togroebnerbudget"
+    },
+    {
+     "kind": "val",
+     "name": "toSparseBudget",
+     "spec": "val toSparseBudget : t -> SparseExactCore.budget",
+     "doc": "`toSparseBudget b` projects `b` to a `SparseExactCore.budget`.\n\n",
+     "page": "sig/COMM_ALG_BUDGET.md#val-tosparsebudget"
+    },
+    {
+     "kind": "val",
+     "name": "checkMatrixDim",
+     "spec": "val checkMatrixDim : t * string * int * int -> unit",
+     "doc": "`checkMatrixDim (b, oper, rows, cols)` raises `MathError.Error` with `Budget` if matrix dimensions exceed `b`.\n\n**Raises** `MathError.Error` on negative or oversized dimensions.\n\n",
+     "page": "sig/COMM_ALG_BUDGET.md#val-checkmatrixdim"
+    },
+    {
+     "kind": "val",
+     "name": "checkBasisSize",
+     "spec": "val checkBasisSize : t * string * int -> unit",
+     "doc": "`checkBasisSize (b, oper, sz)` raises `MathError.Error` with `Budget` if `sz` exceeds `#maxBasisSize b`.\n\n**Raises** `MathError.Error` on oversized basis size.\n\n",
+     "page": "sig/COMM_ALG_BUDGET.md#val-checkbasissize"
+    },
+    {
+     "kind": "val",
+     "name": "checkDegree",
+     "spec": "val checkDegree : t * string * int -> unit",
+     "doc": "`checkDegree (b, oper, deg)` raises `MathError.Error` with `Budget` if `deg` exceeds `#maxDegree b`.\n\n**Raises** `MathError.Error` on negative or oversized degree.\n\n",
+     "page": "sig/COMM_ALG_BUDGET.md#val-checkdegree"
+    }
+   ]
+  },
+  "DIFF_RING": {
+   "doc": "Differential fields `(K(t), delta)` and non-commutative Ore / differential\noperator rings `K[D]`, providing Euclidean left/right division, GCRD/GCLD,\nLCLM/LCRM, formal adjoints, symmetric and exterior powers, Riccati/rational/\nexponential solutions, van Hoeij and Beke operator factorization, and formal\nFrobenius/local solutions at regular and irregular singular points.\n\n**Equivalents** Magma `DifferentialField`, `DifferentialOperatorRing`,\n`LeastCommonLeftMultiple`, `GreatestCommonRightDivisor`, `Adjoint`,\n`SymmetricPower`, `ExteriorPower`, `Factorisation`, `FormalSolutionData`,\n`IndicialPolynomial`, `RationalSolutions`, `ExponentialSolutions`.\n\n",
+   "page": "sig/DIFF_RING.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxSPolys : int,\n  maxMatrixRows : int,\n  maxMatrixCols : int,\n  maxNnz : int,\n  maxBasisSize : int,\n  maxDegree : int,\n  maxTerms : int\n}",
+     "doc": "Commutative algebra resource budget matching `COMM_ALG_BUDGET.t`.\n\n",
+     "page": "sig/DIFF_RING.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "diff_field",
+     "spec": "type 'a diff_field",
+     "doc": "Differential field `(F, delta)` carrying base `RingCtx.field_ctx` and derivation `delta : F -> F`.\n\n",
+     "page": "sig/DIFF_RING.md#type-diff_field"
+    },
+    {
+     "kind": "type",
+     "name": "diff_op",
+     "spec": "type 'a diff_op",
+     "doc": "Linear differential operator `L = sum_{k=0}^n a_k D^k` in the Ore ring `F[D]` (`D * f = f * D + delta(f)`).\n\n",
+     "page": "sig/DIFF_RING.md#type-diff_op"
+    },
+    {
+     "kind": "type",
+     "name": "formal_sol",
+     "spec": "type 'a formal_sol = {\n  expPart : 'a PuiseuxSeries.pser,\n  ramification : int,\n  logTerms : 'a PuiseuxSeries.pser list\n}",
+     "doc": "Formal local solution `exp(integral(expPart / x)) * sum_{j>=0} logTerms[j](x) * log(x)^j / j!` at a singular point.\n\n",
+     "page": "sig/DIFF_RING.md#type-formal_sol"
+    },
+    {
+     "kind": "type",
+     "name": "local_data",
+     "spec": "type local_data = {\n  isSingular : bool,\n  isRegularSingular : bool,\n  slopes : Rational.t list\n}",
+     "doc": "Local singularity classification and Newton slopes of a differential operator over `K(t)`.\n\n",
+     "page": "sig/DIFF_RING.md#type-local_data"
+    },
+    {
+     "kind": "val",
+     "name": "ratFuncDiffField",
+     "spec": "val ratFuncDiffField : 'a RingCtx.field_ctx -> 'a RatFunc.rfrac diff_field",
+     "doc": "`ratFuncDiffField fctx` builds the standard differential field `(K(t), d/dt)`.\n\n**Equivalents** Magma `RationalDifferentialField`.\n\n",
+     "page": "sig/DIFF_RING.md#val-ratfuncdifffield"
+    },
+    {
+     "kind": "val",
+     "name": "fromDerivation",
+     "spec": "val fromDerivation : 'a RingCtx.field_ctx * ('a -> 'a) -> 'a diff_field",
+     "doc": "`fromDerivation (fctx, delta)` builds a general differential field `(F, delta)`.\n\n",
+     "page": "sig/DIFF_RING.md#val-fromderivation"
+    },
+    {
+     "kind": "val",
+     "name": "baseField",
+     "spec": "val baseField : 'a diff_field -> 'a RingCtx.field_ctx",
+     "doc": "`baseField df` returns the underlying `RingCtx.field_ctx` of `df`.\n\n",
+     "page": "sig/DIFF_RING.md#val-basefield"
+    },
+    {
+     "kind": "val",
+     "name": "derivation",
+     "spec": "val derivation : 'a diff_field * 'a -> 'a",
+     "doc": "`derivation (df, x)` evaluates `delta(x)` in `df`.\n\n",
+     "page": "sig/DIFF_RING.md#val-derivation"
+    },
+    {
+     "kind": "val",
+     "name": "opFromCoeffs",
+     "spec": "val opFromCoeffs : 'a diff_field * 'a vector -> 'a diff_op",
+     "doc": "`opFromCoeffs (df, cs)` builds operator `sum c_k D^k` from ascending coefficients `cs` in `df`.\n\n",
+     "page": "sig/DIFF_RING.md#val-opfromcoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "opToCoeffs",
+     "spec": "val opToCoeffs : 'a diff_op -> 'a vector",
+     "doc": "`opToCoeffs lop` returns ascending coefficients `[a_0, ..., a_n]` (empty for zero).\n\n",
+     "page": "sig/DIFF_RING.md#val-optocoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "opOrder",
+     "spec": "val opOrder : 'a diff_op -> int",
+     "doc": "`opOrder lop` returns the order `n` of `lop` (`~1` for zero).\n\n",
+     "page": "sig/DIFF_RING.md#val-oporder"
+    },
+    {
+     "kind": "val",
+     "name": "opZero",
+     "spec": "val opZero : 'a diff_field -> 'a diff_op",
+     "doc": "`opZero df` returns the zero operator.\n\n",
+     "page": "sig/DIFF_RING.md#val-opzero"
+    },
+    {
+     "kind": "val",
+     "name": "opOne",
+     "spec": "val opOne : 'a diff_field -> 'a diff_op",
+     "doc": "`opOne df` returns the identity operator `1`.\n\n",
+     "page": "sig/DIFF_RING.md#val-opone"
+    },
+    {
+     "kind": "val",
+     "name": "opDeriv",
+     "spec": "val opDeriv : 'a diff_field -> 'a diff_op",
+     "doc": "`opDeriv df` returns the derivation operator `D`.\n\n",
+     "page": "sig/DIFF_RING.md#val-opderiv"
+    },
+    {
+     "kind": "val",
+     "name": "opIsZero",
+     "spec": "val opIsZero : 'a diff_op -> bool",
+     "doc": "`opIsZero lop` tests whether `lop = 0`.\n\n",
+     "page": "sig/DIFF_RING.md#val-opiszero"
+    },
+    {
+     "kind": "val",
+     "name": "opEqual",
+     "spec": "val opEqual : 'a diff_field * 'a diff_op * 'a diff_op -> bool",
+     "doc": "`opEqual (df, a, b)` tests equality of differential operators `a` and `b`.\n\n",
+     "page": "sig/DIFF_RING.md#val-opequal"
+    },
+    {
+     "kind": "val",
+     "name": "opMakeMonic",
+     "spec": "val opMakeMonic : 'a diff_field * 'a diff_op -> 'a diff_op",
+     "doc": "`opMakeMonic (df, lop)` scales nonzero `lop` to have leading coefficient `1`.\n\n",
+     "page": "sig/DIFF_RING.md#val-opmakemonic"
+    },
+    {
+     "kind": "val",
+     "name": "opAdd",
+     "spec": "val opAdd : 'a diff_field * 'a diff_op * 'a diff_op -> 'a diff_op",
+     "doc": "`opAdd (df, a, b)` computes `a + b` in `F[D]`.\n\n",
+     "page": "sig/DIFF_RING.md#val-opadd"
+    },
+    {
+     "kind": "val",
+     "name": "opSub",
+     "spec": "val opSub : 'a diff_field * 'a diff_op * 'a diff_op -> 'a diff_op",
+     "doc": "`opSub (df, a, b)` computes `a - b` in `F[D]`.\n\n",
+     "page": "sig/DIFF_RING.md#val-opsub"
+    },
+    {
+     "kind": "val",
+     "name": "opNeg",
+     "spec": "val opNeg : 'a diff_field * 'a diff_op -> 'a diff_op",
+     "doc": "`opNeg (df, a)` computes `-a` in `F[D]`.\n\n",
+     "page": "sig/DIFF_RING.md#val-opneg"
+    },
+    {
+     "kind": "val",
+     "name": "opMul",
+     "spec": "val opMul : 'a diff_field * 'a diff_op * 'a diff_op -> 'a diff_op",
+     "doc": "`opMul (df, a, b)` computes operator composition `a * b` using Leibniz rule `D * f = f * D + delta(f)`.\n\n",
+     "page": "sig/DIFF_RING.md#val-opmul"
+    },
+    {
+     "kind": "val",
+     "name": "opApply",
+     "spec": "val opApply : 'a diff_field * 'a diff_op * 'a -> 'a",
+     "doc": "`opApply (df, lop, y)` evaluates `lop(y)` in `df`.\n\n",
+     "page": "sig/DIFF_RING.md#val-opapply"
+    },
+    {
+     "kind": "val",
+     "name": "rightDivRem",
+     "spec": "val rightDivRem : 'a diff_field * 'a diff_op * 'a diff_op -> 'a diff_op * 'a diff_op",
+     "doc": "`rightDivRem (df, a, b)` computes `(q, r)` with `a = q * b + r` and `order r < order b`.\n\n**Raises** `MathError.Error` with `DivByZero` if `opIsZero b`.\n\n",
+     "page": "sig/DIFF_RING.md#val-rightdivrem"
+    },
+    {
+     "kind": "val",
+     "name": "leftDivRem",
+     "spec": "val leftDivRem : 'a diff_field * 'a diff_op * 'a diff_op -> 'a diff_op * 'a diff_op",
+     "doc": "`leftDivRem (df, a, b)` computes `(q, r)` with `a = b * q + r` and `order r < order b`.\n\n**Raises** `MathError.Error` with `DivByZero` if `opIsZero b`.\n\n",
+     "page": "sig/DIFF_RING.md#val-leftdivrem"
+    },
+    {
+     "kind": "val",
+     "name": "gcrd",
+     "spec": "val gcrd : 'a diff_field * 'a diff_op * 'a diff_op -> 'a diff_op",
+     "doc": "`gcrd (df, a, b)` computes the monic Greatest Common Right Divisor of `a` and `b`.\n\n**Equivalents** Magma `GreatestCommonRightDivisor`.\n\n",
+     "page": "sig/DIFF_RING.md#val-gcrd"
+    },
+    {
+     "kind": "val",
+     "name": "gcld",
+     "spec": "val gcld : 'a diff_field * 'a diff_op * 'a diff_op -> 'a diff_op",
+     "doc": "`gcld (df, a, b)` computes the monic Greatest Common Left Divisor of `a` and `b`.\n\n**Equivalents** Magma `GreatestCommonLeftDivisor`.\n\n",
+     "page": "sig/DIFF_RING.md#val-gcld"
+    },
+    {
+     "kind": "val",
+     "name": "lclm",
+     "spec": "val lclm : 'a diff_field * 'a diff_op * 'a diff_op -> 'a diff_op",
+     "doc": "`lclm (df, a, b)` computes the monic Least Common Left Multiple of `a` and `b`.\n\n**Equivalents** Magma `LeastCommonLeftMultiple`.\n\n",
+     "page": "sig/DIFF_RING.md#val-lclm"
+    },
+    {
+     "kind": "val",
+     "name": "lcrm",
+     "spec": "val lcrm : 'a diff_field * 'a diff_op * 'a diff_op -> 'a diff_op",
+     "doc": "`lcrm (df, a, b)` computes the monic Least Common Right Multiple of `a` and `b`.\n\n",
+     "page": "sig/DIFF_RING.md#val-lcrm"
+    },
+    {
+     "kind": "val",
+     "name": "adjoint",
+     "spec": "val adjoint : 'a diff_field * 'a diff_op -> 'a diff_op",
+     "doc": "`adjoint (df, lop)` computes the formal Lagrange adjoint `sum (-1)^k D^k * a_k` of `lop`.\n\n**Equivalents** Magma `Adjoint`.\n\n",
+     "page": "sig/DIFF_RING.md#val-adjoint"
+    },
+    {
+     "kind": "val",
+     "name": "symmetricPower",
+     "spec": "val symmetricPower :\n    budget -> 'a diff_field * 'a diff_op * int\n    -> ('a diff_op, unit) MathError.decision",
+     "doc": "`symmetricPower bdg (df, lop, m)` computes the `m`\\-th symmetric power operator `Sym^m(lop)` (`m >= 1`).\n\n**Raises** `MathError.Error` with `Domain` if `m < 1`.\n\n**Equivalents** Magma `SymmetricPower`.\n\n",
+     "page": "sig/DIFF_RING.md#val-symmetricpower"
+    },
+    {
+     "kind": "val",
+     "name": "exteriorPower",
+     "spec": "val exteriorPower :\n    budget -> 'a diff_field * 'a diff_op * int\n    -> ('a diff_op, unit) MathError.decision",
+     "doc": "`exteriorPower bdg (df, lop, m)` computes the `m`\\-th exterior power operator `Lambda^m(lop)` (`1 <= m <= opOrder lop`).\n\n**Raises** `MathError.Error` with `Domain` if `m` is out of range.\n\n**Equivalents** Magma `ExteriorPower`.\n\n",
+     "page": "sig/DIFF_RING.md#val-exteriorpower"
+    },
+    {
+     "kind": "val",
+     "name": "localDataAt",
+     "spec": "val localDataAt : 'a RingCtx.field_ctx * 'a RatFunc.rfrac diff_op * 'a option -> local_data",
+     "doc": "`localDataAt (fctx, lop, ptOpt)` classifies singularity type and Newton slopes of `lop` at finite point `SOME a` or infinity `NONE`.\n\n**Equivalents** Magma `IsRegularSingularOperator`, `NewtonPolygon`.\n\n",
+     "page": "sig/DIFF_RING.md#val-localdataat"
+    },
+    {
+     "kind": "val",
+     "name": "indicialPolynomial",
+     "spec": "val indicialPolynomial : 'a RingCtx.field_ctx * 'a RatFunc.rfrac diff_op * 'a option -> 'a PolyCtx.poly",
+     "doc": "`indicialPolynomial (fctx, lop, ptOpt)` computes the indicial polynomial of `lop` at regular singular point `SOME a` or infinity `NONE`.\n\n**Equivalents** Magma `IndicialPolynomial`.\n\n",
+     "page": "sig/DIFF_RING.md#val-indicialpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "rationalSolutions",
+     "spec": "val rationalSolutions :\n    budget -> 'a RingCtx.field_ctx * 'a RatFunc.rfrac diff_op\n    -> ('a RatFunc.rfrac list, unit) MathError.decision",
+     "doc": "`rationalSolutions bdg (fctx, lop)` computes a `K`\\-basis of all rational solutions `y in K(t)` of `lop(y) = 0`.\n\n**Equivalents** Magma `RationalSolutions`.\n\n",
+     "page": "sig/DIFF_RING.md#val-rationalsolutions"
+    },
+    {
+     "kind": "val",
+     "name": "exponentialSolutions",
+     "spec": "val exponentialSolutions :\n    budget -> 'a RingCtx.field_ctx * 'a RatFunc.rfrac diff_op\n    -> ('a RatFunc.rfrac list, unit) MathError.decision",
+     "doc": "`exponentialSolutions bdg (fctx, lop)` computes all hyperexponential solutions `y'/y = r in K(t)` (first-order right factors `D - r`).\n\n**Equivalents** Magma `ExponentialSolutions`.\n\n",
+     "page": "sig/DIFF_RING.md#val-exponentialsolutions"
+    },
+    {
+     "kind": "val",
+     "name": "factorOperator",
+     "spec": "val factorOperator :\n    budget -> 'a RingCtx.field_ctx * 'a RatFunc.rfrac diff_op\n    -> ('a RatFunc.rfrac * 'a RatFunc.rfrac diff_op list, 'a RatFunc.rfrac diff_op list) MathError.decision",
+     "doc": "`factorOperator bdg (fctx, lop)` factors `lop in K(t)[D]` into irreducible operators `[L_1, ..., L_r]` with `lop = lc * L_1 * ... * L_r` via van Hoeij / Beke methods.\n\n**Equivalents** Magma `Factorisation` on `RngDiffOp`.\n\n",
+     "page": "sig/DIFF_RING.md#val-factoroperator"
+    },
+    {
+     "kind": "val",
+     "name": "verifyFactorization",
+     "spec": "val verifyFactorization : 'a diff_field * 'a diff_op * 'a * 'a diff_op list -> bool",
+     "doc": "`verifyFactorization (df, lop, lc, factors)` certifies the exact non-commutative operator product `lop = lc * prod factors`.\n\n",
+     "page": "sig/DIFF_RING.md#val-verifyfactorization"
+    },
+    {
+     "kind": "val",
+     "name": "formalSolutions",
+     "spec": "val formalSolutions :\n    budget -> 'k AlgClosure.closure * 'k RatFunc.rfrac diff_op * 'k option * int\n    -> ('k AlgClosure.closure * 'k AlgClosure.elt formal_sol list, unit) MathError.decision",
+     "doc": "`formalSolutions bdg (ac, lop, ptOpt, precTerms)` computes a basis of formal Frobenius/Puiseux local solutions around `ptOpt` over `AlgClosure`.\n\n**Equivalents** Magma `FormalSolutionData`.\n\n",
+     "page": "sig/DIFF_RING.md#val-formalsolutions"
+    }
+   ]
+  },
+  "F4": {
+   "doc": "Faugere's F4 Groebner basis algorithm over `SparseExactCore` CSR Macaulay\nmatrices, supporting arbitrary `RingCtx.field_ctx`, finite fields `F_q`,\nand modular CRT-reconstructed `Q` with exact verification.\n\n**Equivalents** Magma `GroebnerBasis` (F4 engine); Singular `groebner`;\nSageMath `Ideal.groebner_basis`.\n\n",
+   "page": "sig/F4.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxSPolys : int,\n  maxMatrixRows : int,\n  maxMatrixCols : int,\n  maxNnz : int,\n  maxBasisSize : int,\n  maxDegree : int,\n  maxTerms : int\n}",
+     "doc": "Commutative algebra resource budget matching `COMM_ALG_BUDGET.t`.\n\n",
+     "page": "sig/F4.md#type-budget"
+    },
+    {
+     "kind": "datatype",
+     "name": "selection_strategy",
+     "spec": "datatype selection_strategy =\n    Normal\n  | Sugar\n  | Homogeneous",
+     "doc": "Critical-pair batch selection strategy for each F4 round.\n\n",
+     "page": "sig/F4.md#type-selection_strategy"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  strategy : selection_strategy,\n  useModularQ : bool,\n  verifyModular : bool,\n  interReduce : bool\n}",
+     "doc": "Configuration flags controlling F4 preprocessing and modular lifting.\n\n",
+     "page": "sig/F4.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "stats",
+     "spec": "type 'a stats = {\n  basis : 'a GroebnerCtx.poly list,\n  rounds : int,\n  pairsProcessed : int,\n  pairsSkipped : int,\n  maxMatrixRows : int,\n  maxMatrixCols : int\n}",
+     "doc": "Completed F4 Groebner basis and reduction statistics.\n\n",
+     "page": "sig/F4.md#type-stats"
+    },
+    {
+     "kind": "type",
+     "name": "partial",
+     "spec": "type 'a partial = {\n  partialBasis : 'a GroebnerCtx.poly list,\n  rounds : int,\n  pairsProcessed : int\n}",
+     "doc": "Partial F4 state returned cleanly when a budget ceiling is reached.\n\n",
+     "page": "sig/F4.md#type-partial"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default F4 options (`Normal`, verified modular `Q`, full inter-reduction).\n\n",
+     "page": "sig/F4.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "groebner",
+     "spec": "val groebner :\n    budget -> options -> 'a RingCtx.field_ctx -> GroebnerCtx.ring * 'a GroebnerCtx.poly list\n    -> ('a stats, 'a partial) MathError.decision",
+     "doc": "`groebner bdg opts fctx (r, gens)` computes the reduced Groebner basis of `<gens>` in `r` via Faugere F4.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain` if inputs are invalid or order is non-global.\n\n**Equivalents** Magma `GroebnerBasis`.\n\n",
+     "page": "sig/F4.md#val-groebner"
+    },
+    {
+     "kind": "val",
+     "name": "groebnerQ",
+     "spec": "val groebnerQ :\n    budget -> options -> GroebnerCtx.ring * Rational.t GroebnerCtx.poly list\n    -> (Rational.t stats, Rational.t partial) MathError.decision",
+     "doc": "`groebnerQ bdg opts (r, gens)` computes the reduced Groebner basis over `Q` using verified multi-prime CRT F4.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain` on invalid inputs.\n\n",
+     "page": "sig/F4.md#val-groebnerq"
+    },
+    {
+     "kind": "val",
+     "name": "groebnerFiniteField",
+     "spec": "val groebnerFiniteField :\n    budget -> options -> 'a RingCtx.finite_field_ctx -> GroebnerCtx.ring * 'a GroebnerCtx.poly list\n    -> ('a stats, 'a partial) MathError.decision",
+     "doc": "`groebnerFiniteField bdg opts ffctx (r, gens)` computes the reduced Groebner basis over finite field `ffctx` via F4.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain` on invalid inputs.\n\n",
+     "page": "sig/F4.md#val-groebnerfinitefield"
+    },
+    {
+     "kind": "val",
+     "name": "symbolicPreprocess",
+     "spec": "val symbolicPreprocess :\n    budget -> 'a RingCtx.field_ctx\n    -> {ring : GroebnerCtx.ring, basis : 'a GroebnerCtx.poly list, pairs : (int * int) list}\n    -> {matrix : 'a SparseExactCore.csr, colMonos : MPoly.mono vector}",
+     "doc": "`symbolicPreprocess bdg fctx {ring, basis, pairs}` builds the F4 Macaulay CSR matrix and descending column monomial vector for one round.\n\n**Raises** `MathError.Error` with `Budget` if matrix size exceeds `bdg`.\n\n",
+     "page": "sig/F4.md#val-symbolicpreprocess"
+    },
+    {
+     "kind": "val",
+     "name": "reduceMacaulayMatrix",
+     "spec": "val reduceMacaulayMatrix :\n    budget -> 'a RingCtx.field_ctx\n    -> {ring : GroebnerCtx.ring, matrix : 'a SparseExactCore.csr, colMonos : MPoly.mono vector}\n    -> 'a GroebnerCtx.poly list",
+     "doc": "`reduceMacaulayMatrix bdg fctx {ring, matrix, colMonos}` computes exact sparse RREF via `SparseExactCore.echelonForm` and extracts reduced polynomials.\n\n",
+     "page": "sig/F4.md#val-reducemacaulaymatrix"
+    }
+   ]
+  },
+  "FGLM": {
+   "doc": "Faugere-Gianni-Lazard-Mora (FGLM) exact linear-algebra Groebner basis order\nconversion for zero-dimensional polynomial ideals, converting a `GrevLex`\nGroebner basis to `Lex` or any target global monomial order in `O(n D^3)`.\n\n**Equivalents** Magma `GroebnerBasis` (FGLM conversion); Singular `fglm`;\nSageMath `Ideal.transformed_basis`.\n\n",
+   "page": "sig/FGLM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxSPolys : int,\n  maxMatrixRows : int,\n  maxMatrixCols : int,\n  maxNnz : int,\n  maxBasisSize : int,\n  maxDegree : int,\n  maxTerms : int\n}",
+     "doc": "Commutative algebra resource budget matching `COMM_ALG_BUDGET.t`.\n\n",
+     "page": "sig/FGLM.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "fglm_result",
+     "spec": "type 'a fglm_result = {\n  basis : 'a GroebnerCtx.poly list,\n  normalMonos : MPoly.mono list,\n  quotientDim : int,\n  multMatrices : 'a MatCtx.mat vector\n}",
+     "doc": "Outcome of FGLM basis conversion including quotient basis and multiplication matrices.\n\n",
+     "page": "sig/FGLM.md#type-fglm_result"
+    },
+    {
+     "kind": "val",
+     "name": "isZeroDimensional",
+     "spec": "val isZeroDimensional : 'a GroebnerCtx.poly list -> bool",
+     "doc": "`isZeroDimensional gb` tests whether the ideal `<gb>` has finite vector-space dimension `dim_K K[x]/<gb> < oo`.\n\n",
+     "page": "sig/FGLM.md#val-iszerodimensional"
+    },
+    {
+     "kind": "val",
+     "name": "quotientBasis",
+     "spec": "val quotientBasis : 'a GroebnerCtx.poly list -> MPoly.mono list option",
+     "doc": "`quotientBasis gb` enumerates the standard monomial basis of `K[x]/<gb>`, returning `NONE` if positive-dimensional.\n\n",
+     "page": "sig/FGLM.md#val-quotientbasis"
+    },
+    {
+     "kind": "val",
+     "name": "convert",
+     "spec": "val convert :\n    budget -> 'a RingCtx.field_ctx\n    -> {sourceGb : 'a GroebnerCtx.poly list, targetOrder : GroebnerCtx.mono_order}\n    -> ('a fglm_result, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`convert bdg fctx {sourceGb, targetOrder}` converts zero-dimensional Groebner basis `sourceGb` to `targetOrder` via FGLM.\n\n**Raises** `MathError.Error` with `Domain` if `sourceGb` is not zero-dimensional or `targetOrder` is not global.\n\n**Equivalents** Singular `fglm`.\n\n",
+     "page": "sig/FGLM.md#val-convert"
+    },
+    {
+     "kind": "val",
+     "name": "convertToLex",
+     "spec": "val convertToLex :\n    budget -> 'a RingCtx.field_ctx -> 'a GroebnerCtx.poly list\n    -> ('a fglm_result, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`convertToLex bdg fctx sourceGb` converts zero-dimensional Groebner basis `sourceGb` directly to pure `Lex` order.\n\n**Raises** `MathError.Error` with `Domain` if `sourceGb` is not zero-dimensional.\n\n",
+     "page": "sig/FGLM.md#val-converttolex"
+    }
+   ]
+  },
+  "GB_WALK": {
+   "doc": "Collart-Kalkbrener-Mall Groebner Walk for converting Groebner bases of\narbitrary (including positive-dimensional) polynomial ideals between global\nmonomial orders via straight-line, perturbed, or fractal walks across the\nGroebner fan.\n\n**Equivalents** Magma `GroebnerBasis` (Walk); Singular `gwalk`, `pwalk`,\n`fwalk`.\n\n",
+   "page": "sig/GB_WALK.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxSPolys : int,\n  maxMatrixRows : int,\n  maxMatrixCols : int,\n  maxNnz : int,\n  maxBasisSize : int,\n  maxDegree : int,\n  maxTerms : int\n}",
+     "doc": "Commutative algebra resource budget matching `COMM_ALG_BUDGET.t`.\n\n",
+     "page": "sig/GB_WALK.md#type-budget"
+    },
+    {
+     "kind": "datatype",
+     "name": "walk_mode",
+     "spec": "datatype walk_mode =\n    StandardWalk\n  | PerturbedWalk\n  | FractalWalk",
+     "doc": "Groebner fan traversal strategy.\n\n",
+     "page": "sig/GB_WALK.md#type-walk_mode"
+    },
+    {
+     "kind": "type",
+     "name": "walk_result",
+     "spec": "type 'a walk_result = {\n  basis : 'a GroebnerCtx.poly list,\n  steps : int,\n  facetsCrossed : int\n}",
+     "doc": "Completed Groebner walk basis and cone-crossing statistics.\n\n",
+     "page": "sig/GB_WALK.md#type-walk_result"
+    },
+    {
+     "kind": "val",
+     "name": "initialForm",
+     "spec": "val initialForm : 'a RingCtx.ring_ctx -> IntInf.int vector * 'a GroebnerCtx.poly -> 'a GroebnerCtx.poly",
+     "doc": "`initialForm ctx (w, p)` extracts the `w`\\-weighted initial form `in_w(p)` of maximal `w`\\-degree.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if weight length mismatches `p`.\n\n",
+     "page": "sig/GB_WALK.md#val-initialform"
+    },
+    {
+     "kind": "val",
+     "name": "nextWeight",
+     "spec": "val nextWeight :\n    IntInf.int vector * IntInf.int vector * 'a GroebnerCtx.poly list\n    -> (Rational.t * IntInf.int vector) option",
+     "doc": "`nextWeight (wCur, wTarget, gb)` computes the next facet crossing parameter `t in (0, 1]` and weight vector along `wCur -> wTarget`.\n\n",
+     "page": "sig/GB_WALK.md#val-nextweight"
+    },
+    {
+     "kind": "val",
+     "name": "walk",
+     "spec": "val walk :\n    budget -> 'a RingCtx.field_ctx\n    -> {sourceGb : 'a GroebnerCtx.poly list, targetOrder : GroebnerCtx.mono_order, mode : walk_mode}\n    -> ('a walk_result, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`walk bdg fctx {sourceGb, targetOrder, mode}` converts `sourceGb` to a reduced Groebner basis under `targetOrder`.\n\n**Raises** `MathError.Error` with `Domain` if `targetOrder` is not global.\n\n**Equivalents** Singular `gwalk`, `pwalk`, `fwalk`.\n\n",
+     "page": "sig/GB_WALK.md#val-walk"
+    }
+   ]
+  },
+  "HILBERT_GB": {
+   "doc": "Traverso's Hilbert-driven Groebner basis algorithm using Bayer-Stillman\nmonomial-ideal Hilbert series computation to prune redundant critical pairs\nwhenever the target Hilbert series is known in advance.\n\n**Equivalents** Magma `GroebnerBasis` (Hilbert-driven); Singular `stdhilb`,\n`hilb`.\n\n",
+   "page": "sig/HILBERT_GB.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxSPolys : int,\n  maxMatrixRows : int,\n  maxMatrixCols : int,\n  maxNnz : int,\n  maxBasisSize : int,\n  maxDegree : int,\n  maxTerms : int\n}",
+     "doc": "Commutative algebra resource budget matching `COMM_ALG_BUDGET.t`.\n\n",
+     "page": "sig/HILBERT_GB.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "hilbert_series",
+     "spec": "type hilbert_series = {\n  numerator : IntPoly.t,\n  denominatorExp : int\n}",
+     "doc": "Rational Hilbert series `numerator(t) / (1 - t)^denominatorExp` of a graded quotient.\n\n",
+     "page": "sig/HILBERT_GB.md#type-hilbert_series"
+    },
+    {
+     "kind": "type",
+     "name": "hilbert_result",
+     "spec": "type 'a hilbert_result = {\n  basis : 'a GroebnerCtx.poly list,\n  pairsSkippedByHilbert : int,\n  rounds : int\n}",
+     "doc": "Completed Hilbert-driven Groebner basis and pruning statistics.\n\n",
+     "page": "sig/HILBERT_GB.md#type-hilbert_result"
+    },
+    {
+     "kind": "val",
+     "name": "monomialHilbertSeries",
+     "spec": "val monomialHilbertSeries : int * MPoly.mono list -> hilbert_series",
+     "doc": "`monomialHilbertSeries (numVars, leadMonos)` computes the Hilbert series of `K[x_1, ..., x_n] / <leadMonos>` via Bayer-Stillman divide-and-conquer.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` on invalid monomials.\n\n**Equivalents** Magma `HilbertSeries`; Singular `hilb`.\n\n",
+     "page": "sig/HILBERT_GB.md#val-monomialhilbertseries"
+    },
+    {
+     "kind": "val",
+     "name": "groebnerDriven",
+     "spec": "val groebnerDriven :\n    budget -> 'a RingCtx.field_ctx\n    -> {ring : GroebnerCtx.ring, gens : 'a GroebnerCtx.poly list, knownHilbert : hilbert_series}\n    -> ('a hilbert_result, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`groebnerDriven bdg fctx {ring, gens, knownHilbert}` computes the reduced Groebner basis of homogeneous `<gens>` pruned against `knownHilbert`.\n\n**Raises** `MathError.Error` with `Domain` or `RingMismatch` on invalid or inhomogeneous inputs.\n\n**Equivalents** Singular `stdhilb`.\n\n",
+     "page": "sig/HILBERT_GB.md#val-groebnerdriven"
+    },
+    {
+     "kind": "val",
+     "name": "changeOrderDriven",
+     "spec": "val changeOrderDriven :\n    budget -> 'a RingCtx.field_ctx\n    -> {sourceGb : 'a GroebnerCtx.poly list, targetOrder : GroebnerCtx.mono_order}\n    -> ('a hilbert_result, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`changeOrderDriven bdg fctx {sourceGb, targetOrder}` computes the Hilbert series from `sourceGb` and runs Hilbert-driven conversion to `targetOrder`.\n\n**Raises** `MathError.Error` with `Domain` if `targetOrder` is not global.\n\n",
+     "page": "sig/HILBERT_GB.md#val-changeorderdriven"
+    }
+   ]
+  },
+  "INVAR_RING": {
+   "doc": "Invariant theory of finite matrix groups, finite permutation groups,\nabstract `RingCtx.group_ctx` representations, and linearly reductive\nalgebraic groups (tori and `SL_n`), decoupled from `lib/math/group`.\n\nCovers non-modular (`p` not dividing `|G|`) Molien series, Reynolds\noperator, Kemper's optimal primary invariants (HSOP), Hironaka secondary\ninvariants, fundamental invariants, modular (`p | |G|`) homogeneous linear\nalgebra and Kemper modular primary/secondary invariants, and Derksen's\nalgorithm for reductive algebraic groups.\n\n**Equivalents** Magma `InvariantRing`, `MolienSeries`, `ReynoldsOperator`,\n`InvariantsOfDegree`, `PrimaryInvariants`, `SecondaryInvariants`,\n`FundamentalInvariants`, `Algebra`, `DerksenIdeal`, `IsCohenMacaulay`;\nSingular `finvar.lib`, `ainvar.lib`.\n\n",
+   "page": "sig/INVAR_RING.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxSPolys : int,\n  maxMatrixRows : int,\n  maxMatrixCols : int,\n  maxNnz : int,\n  maxBasisSize : int,\n  maxDegree : int,\n  maxTerms : int\n}",
+     "doc": "Commutative algebra resource budget matching `COMM_ALG_BUDGET.t`.\n\n",
+     "page": "sig/INVAR_RING.md#type-budget"
+    },
+    {
+     "kind": "datatype",
+     "name": "group_action",
+     "spec": "datatype 'a group_action =\n    MatrixGroup of 'a MatCtx.mat list\n  | PermGroup of Perm.t list\n  | TorusAction of IntInf.int vector vector\n  | SLAction of {dim : int, reps : 'a MatCtx.mat list}",
+     "doc": "Decoupled group-action descriptor requiring zero dependency on `lib/math/group`.\n\n",
+     "page": "sig/INVAR_RING.md#type-group_action"
+    },
+    {
+     "kind": "type",
+     "name": "invar_ring",
+     "spec": "type 'a invar_ring",
+     "doc": "Immutable invariant ring handle `K[x_1, ..., x_n]^G`.\n\n",
+     "page": "sig/INVAR_RING.md#type-invar_ring"
+    },
+    {
+     "kind": "type",
+     "name": "hironaka",
+     "spec": "type 'a hironaka = {\n  primary : 'a MPoly.mpoly list,\n  secondary : 'a MPoly.mpoly list,\n  irreducibleSecondary : 'a MPoly.mpoly list,\n  isCohenMacaulay : bool\n}",
+     "doc": "Hironaka decomposition `K[x]^G = bigoplus_j s_j * K[p_1, ..., p_n]`.\n\n",
+     "page": "sig/INVAR_RING.md#type-hironaka"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : 'a RingCtx.field_ctx * MPoly.ring_spec * 'a group_action -> 'a invar_ring",
+     "doc": "`init (fctx, spec, action)` constructs the invariant ring `K[x]^G` for group action `action`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` or `Domain` if action dimensions disagree with `spec`.\n\n**Equivalents** Magma `InvariantRing`.\n\n",
+     "page": "sig/INVAR_RING.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "fromGroupCtx",
+     "spec": "val fromGroupCtx :\n    'a RingCtx.field_ctx * MPoly.ring_spec * 'g RingCtx.group_ctx * 'g list * ('g -> 'a MatCtx.mat)\n    -> 'a invar_ring",
+     "doc": "`fromGroupCtx (fctx, spec, gCtx, gens, toMatrix)` constructs `K[x]^G` from any `RingCtx.group_ctx` representation without depending on `lib/math/group`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` or `Domain` on invalid matrices.\n\n",
+     "page": "sig/INVAR_RING.md#val-fromgroupctx"
+    },
+    {
+     "kind": "val",
+     "name": "spec",
+     "spec": "val spec : 'a invar_ring -> MPoly.ring_spec",
+     "doc": "`spec r` returns the ambient polynomial variable descriptor of `r`.\n\n",
+     "page": "sig/INVAR_RING.md#val-spec"
+    },
+    {
+     "kind": "val",
+     "name": "isFiniteGroup",
+     "spec": "val isFiniteGroup : 'a invar_ring -> bool",
+     "doc": "`isFiniteGroup r` returns `true` for finite matrix/permutation actions and `false` for reductive algebraic groups.\n\n",
+     "page": "sig/INVAR_RING.md#val-isfinitegroup"
+    },
+    {
+     "kind": "val",
+     "name": "isModular",
+     "spec": "val isModular : budget -> 'a invar_ring -> bool",
+     "doc": "`isModular bdg r` returns `true` iff `char(K) > 0` divides `|G|` for finite group `r`.\n\n",
+     "page": "sig/INVAR_RING.md#val-ismodular"
+    },
+    {
+     "kind": "val",
+     "name": "groupOrderOpt",
+     "spec": "val groupOrderOpt : budget -> 'a invar_ring -> IntInf.int option",
+     "doc": "`groupOrderOpt bdg r` returns `SOME |G|` for finite groups (enumerated within `bdg`), or `NONE` for infinite reductive groups.\n\n",
+     "page": "sig/INVAR_RING.md#val-grouporderopt"
+    },
+    {
+     "kind": "val",
+     "name": "applyMatrix",
+     "spec": "val applyMatrix : 'a RingCtx.ring_ctx -> 'a MatCtx.mat * 'a MPoly.mpoly -> 'a MPoly.mpoly",
+     "doc": "`applyMatrix ctx (g, f)` evaluates the right action `f^g(x) = f(x * g)` of matrix `g` on `f`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `g` size mismatches `f`.\n\n",
+     "page": "sig/INVAR_RING.md#val-applymatrix"
+    },
+    {
+     "kind": "val",
+     "name": "applyPerm",
+     "spec": "val applyPerm : 'a RingCtx.ring_ctx -> Perm.t * 'a MPoly.mpoly -> 'a MPoly.mpoly",
+     "doc": "`applyPerm ctx (p, f)` evaluates the right permutation action `f^p(x_1, ..., x_n) = f(x_{1^p}, ..., x_{n^p})`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `Perm.degree p` mismatches `f`.\n\n",
+     "page": "sig/INVAR_RING.md#val-applyperm"
+    },
+    {
+     "kind": "val",
+     "name": "isInvariant",
+     "spec": "val isInvariant : 'a invar_ring * 'a MPoly.mpoly -> bool",
+     "doc": "`isInvariant (r, f)` certifies `f^g = f` for every generator `g` of `r`.\n\n**Equivalents** Magma `IsInvariant`.\n\n",
+     "page": "sig/INVAR_RING.md#val-isinvariant"
+    },
+    {
+     "kind": "val",
+     "name": "reynoldsOperator",
+     "spec": "val reynoldsOperator :\n    budget -> 'a invar_ring * 'a MPoly.mpoly\n    -> ('a MPoly.mpoly, unit) MathError.decision",
+     "doc": "`reynoldsOperator bdg (r, f)` applies `(1/|G|) * sum_{g in G} f^g` for non-modular finite `r`.\n\n**Raises** `MathError.Error` with `Domain` or `Unsupported` if `r` is modular or infinite.\n\n**Equivalents** Magma `ReynoldsOperator`.\n\n",
+     "page": "sig/INVAR_RING.md#val-reynoldsoperator"
+    },
+    {
+     "kind": "val",
+     "name": "molienSeries",
+     "spec": "val molienSeries :\n    budget -> 'a invar_ring\n    -> (Rational.t RatFunc.rfrac, unit) MathError.decision",
+     "doc": "`molienSeries bdg r` computes the exact rational Molien series `sum dim(K[x]^G_d) t^d` for non-modular finite `r` (char 0).\n\n**Raises** `MathError.Error` with `Unsupported` in modular characteristic or for infinite groups.\n\n**Equivalents** Magma `MolienSeries`.\n\n",
+     "page": "sig/INVAR_RING.md#val-molienseries"
+    },
+    {
+     "kind": "val",
+     "name": "invariantsOfDegree",
+     "spec": "val invariantsOfDegree :\n    budget -> 'a invar_ring * int\n    -> ('a MPoly.mpoly list, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`invariantsOfDegree bdg (r, deg)` computes a `K`\\-vector-space basis of homogeneous degree-`deg` invariants (both non-modular and modular!).\n\n**Raises** `MathError.Error` with `Domain` if `deg < 0`.\n\n**Equivalents** Magma `InvariantsOfDegree`.\n\n",
+     "page": "sig/INVAR_RING.md#val-invariantsofdegree"
+    },
+    {
+     "kind": "val",
+     "name": "primaryInvariants",
+     "spec": "val primaryInvariants :\n    budget -> 'a invar_ring\n    -> ('a MPoly.mpoly list, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`primaryInvariants bdg r` computes optimal primary invariants (homogeneous system of parameters) via Kemper's algorithm.\n\n**Equivalents** Magma `PrimaryInvariants`; Singular `primary_invariants`.\n\n",
+     "page": "sig/INVAR_RING.md#val-primaryinvariants"
+    },
+    {
+     "kind": "val",
+     "name": "secondaryInvariants",
+     "spec": "val secondaryInvariants :\n    budget -> 'a invar_ring * 'a MPoly.mpoly list\n    -> ('a hironaka, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`secondaryInvariants bdg (r, primaries)` computes Hironaka secondary invariants (and irreducible secondaries) relative to `primaries`.\n\n**Equivalents** Magma `SecondaryInvariants`; Singular `secondary_and_irreducible_invariants`.\n\n",
+     "page": "sig/INVAR_RING.md#val-secondaryinvariants"
+    },
+    {
+     "kind": "val",
+     "name": "fundamentalInvariants",
+     "spec": "val fundamentalInvariants :\n    budget -> 'a invar_ring\n    -> ('a MPoly.mpoly list, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`fundamentalInvariants bdg r` computes a minimal generating set of `K[x]^G` as a `K`\\-algebra.\n\n**Equivalents** Magma `FundamentalInvariants`.\n\n",
+     "page": "sig/INVAR_RING.md#val-fundamentalinvariants"
+    },
+    {
+     "kind": "val",
+     "name": "algebraRelations",
+     "spec": "val algebraRelations :\n    budget -> 'a invar_ring * 'a MPoly.mpoly list\n    -> ({spec : MPoly.ring_spec, relations : 'a MPoly.mpoly list}, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`algebraRelations bdg (r, fundInvars)` computes the syzygy ideal of polynomial relations among `fundInvars`.\n\n**Equivalents** Magma `Algebra`, `Relations`.\n\n",
+     "page": "sig/INVAR_RING.md#val-algebrarelations"
+    },
+    {
+     "kind": "val",
+     "name": "derksenIdeal",
+     "spec": "val derksenIdeal :\n    budget -> 'a invar_ring\n    -> ('a MPoly.mpoly list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`derksenIdeal bdg r` computes the Derksen ideal of a reductive group action (`TorusAction` or `SLAction`).\n\n**Equivalents** Magma `DerksenIdeal`.\n\n",
+     "page": "sig/INVAR_RING.md#val-derksenideal"
+    },
+    {
+     "kind": "val",
+     "name": "reductiveInvariants",
+     "spec": "val reductiveInvariants :\n    budget -> 'a invar_ring\n    -> ('a MPoly.mpoly list, 'a MPoly.mpoly list) MathError.decision",
+     "doc": "`reductiveInvariants bdg r` computes algebra generators of `K[x]^G` for linearly reductive groups via Derksen's algorithm.\n\n**Equivalents** Magma `FundamentalInvariants` for reductive groups.\n\n",
+     "page": "sig/INVAR_RING.md#val-reductiveinvariants"
+    }
+   ]
+  },
+  "LOCAL_POLY": {
+   "doc": "Local polynomial rings `K[x_1, ..., x_n]_{<x_1, ..., x_n>}` with local\nmonomial orders (`NegGrevLex` / `NegLex`), Mora tangent-cone standard bases,\nlocal ideal operations, local Krull dimension and multiplicity, tangent\ncones, and isolated singularity Milnor and Tjurina numbers.\n\n**Equivalents** Magma `Localization`, `LocalPolynomialRing`, `StandardBasis`,\n`MilnorNumber`, `TjurinaNumber`; Singular `std` (`ds`/`ls`), `milnor`,\n`tjurina`, `vdim`, `mult`, `tangentcone`.\n\n",
+   "page": "sig/LOCAL_POLY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxSPolys : int,\n  maxMatrixRows : int,\n  maxMatrixCols : int,\n  maxNnz : int,\n  maxBasisSize : int,\n  maxDegree : int,\n  maxTerms : int\n}",
+     "doc": "Commutative algebra resource budget matching `COMM_ALG_BUDGET.t`.\n\n",
+     "page": "sig/LOCAL_POLY.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "local_ring",
+     "spec": "type 'a local_ring",
+     "doc": "Local polynomial ring handle `K[x_1, ..., x_n]_{<x_1, ..., x_n>}` with a local monomial order.\n\n",
+     "page": "sig/LOCAL_POLY.md#type-local_ring"
+    },
+    {
+     "kind": "type",
+     "name": "local_ideal",
+     "spec": "type 'a local_ideal",
+     "doc": "Ideal of a local polynomial ring carrying generators and optional Mora standard basis witness.\n\n",
+     "page": "sig/LOCAL_POLY.md#type-local_ideal"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : 'a RingCtx.field_ctx * MPoly.ring_spec * GroebnerCtx.mono_order -> 'a local_ring",
+     "doc": "`init (fctx, spec, order)` constructs the local polynomial ring over `fctx` under local order `order`.\n\n**Raises** `MathError.Error` with `Domain` if `order` is not a local monomial order.\n\n**Equivalents** Magma `LocalPolynomialRing`.\n\n",
+     "page": "sig/LOCAL_POLY.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "spec",
+     "spec": "val spec : 'a local_ring -> MPoly.ring_spec",
+     "doc": "`spec lr` returns the variable descriptor of `lr`.\n\n",
+     "page": "sig/LOCAL_POLY.md#val-spec"
+    },
+    {
+     "kind": "val",
+     "name": "order",
+     "spec": "val order : 'a local_ring -> GroebnerCtx.mono_order",
+     "doc": "`order lr` returns the local monomial order of `lr`.\n\n",
+     "page": "sig/LOCAL_POLY.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "ideal",
+     "spec": "val ideal : 'a local_ring * 'a MPoly.mpoly list -> 'a local_ideal",
+     "doc": "`ideal (lr, gens)` constructs the local ideal generated by `gens` in `lr`.\n\n**Raises** `MathError.Error` with `RingMismatch` if any generator spec disagrees with `lr`.\n\n",
+     "page": "sig/LOCAL_POLY.md#val-ideal"
+    },
+    {
+     "kind": "val",
+     "name": "gens",
+     "spec": "val gens : 'a local_ideal -> 'a MPoly.mpoly list",
+     "doc": "`gens id` returns the generating polynomials of `id`.\n\n",
+     "page": "sig/LOCAL_POLY.md#val-gens"
+    },
+    {
+     "kind": "val",
+     "name": "standardBasis",
+     "spec": "val standardBasis :\n    budget -> 'a local_ideal\n    -> ('a local_ideal * 'a GroebnerCtx.poly list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`standardBasis bdg id` computes the Mora tangent-cone standard basis of `id`.\n\n**Equivalents** Magma `StandardBasis`; Singular `std`.\n\n",
+     "page": "sig/LOCAL_POLY.md#val-standardbasis"
+    },
+    {
+     "kind": "val",
+     "name": "moraNormalForm",
+     "spec": "val moraNormalForm :\n    budget -> 'a local_ideal * 'a MPoly.mpoly\n    -> ('a MPoly.mpoly, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`moraNormalForm bdg (id, f)` computes Mora's ecart-ordered normal form of `f` modulo `id`.\n\n**Raises** `MathError.Error` with `RingMismatch` if `f` has a different spec.\n\n",
+     "page": "sig/LOCAL_POLY.md#val-moranormalform"
+    },
+    {
+     "kind": "val",
+     "name": "isMember",
+     "spec": "val isMember : budget -> 'a local_ideal * 'a MPoly.mpoly -> bool",
+     "doc": "`isMember bdg (id, f)` tests local ideal membership `f in id` via Mora normal form.\n\n",
+     "page": "sig/LOCAL_POLY.md#val-ismember"
+    },
+    {
+     "kind": "val",
+     "name": "isUnit",
+     "spec": "val isUnit : budget -> 'a local_ideal -> bool",
+     "doc": "`isUnit bdg id` tests whether `id` is the unit ideal (contains an invertible element with nonzero constant term).\n\n",
+     "page": "sig/LOCAL_POLY.md#val-isunit"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : budget -> 'a local_ideal * 'a local_ideal -> bool",
+     "doc": "`equal bdg (i1, i2)` tests equality of local ideals `i1` and `i2`.\n\n",
+     "page": "sig/LOCAL_POLY.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a local_ideal * 'a local_ideal -> 'a local_ideal",
+     "doc": "`add (i1, i2)` returns the local ideal sum `i1 + i2`.\n\n",
+     "page": "sig/LOCAL_POLY.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'a local_ideal * 'a local_ideal -> 'a local_ideal",
+     "doc": "`mul (i1, i2)` returns the local ideal product `i1 * i2`.\n\n",
+     "page": "sig/LOCAL_POLY.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "intersect",
+     "spec": "val intersect :\n    budget -> 'a local_ideal * 'a local_ideal\n    -> ('a local_ideal, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`intersect bdg (i1, i2)` computes local ideal intersection `i1 cap i2`.\n\n",
+     "page": "sig/LOCAL_POLY.md#val-intersect"
+    },
+    {
+     "kind": "val",
+     "name": "colon",
+     "spec": "val colon :\n    budget -> 'a local_ideal * 'a local_ideal\n    -> ('a local_ideal, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`colon bdg (i1, i2)` computes the local ideal quotient `(i1 : i2)`.\n\n",
+     "page": "sig/LOCAL_POLY.md#val-colon"
+    },
+    {
+     "kind": "val",
+     "name": "localDimension",
+     "spec": "val localDimension : budget -> 'a local_ideal -> (int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`localDimension bdg id` computes the local Krull dimension `dim (K[x]_m / id)` (`~1` for unit ideal).\n\n",
+     "page": "sig/LOCAL_POLY.md#val-localdimension"
+    },
+    {
+     "kind": "val",
+     "name": "localMultiplicity",
+     "spec": "val localMultiplicity : budget -> 'a local_ideal -> (IntInf.int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`localMultiplicity bdg id` computes the Samuel multiplicity of `K[x]_m / id` at the origin.\n\n**Equivalents** Singular `mult`.\n\n",
+     "page": "sig/LOCAL_POLY.md#val-localmultiplicity"
+    },
+    {
+     "kind": "val",
+     "name": "tangentCone",
+     "spec": "val tangentCone :\n    budget -> 'a local_ideal\n    -> ('a MPoly.mpoly list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`tangentCone bdg id` computes the ideal of lowest-degree homogeneous initial forms of `id`.\n\n**Equivalents** Singular `tangentcone`.\n\n",
+     "page": "sig/LOCAL_POLY.md#val-tangentcone"
+    },
+    {
+     "kind": "val",
+     "name": "jacobianIdeal",
+     "spec": "val jacobianIdeal : 'a local_ring * 'a MPoly.mpoly -> 'a local_ideal",
+     "doc": "`jacobianIdeal (lr, f)` constructs the local Jacobian ideal `<df/dx_0, ..., df/dx_{n-1}>` in `lr`.\n\n",
+     "page": "sig/LOCAL_POLY.md#val-jacobianideal"
+    },
+    {
+     "kind": "val",
+     "name": "milnorNumber",
+     "spec": "val milnorNumber : budget -> 'a local_ring * 'a MPoly.mpoly -> (int option, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`milnorNumber bdg (lr, f)` computes the Milnor number `dim_K K[x]_m / J(f)` (`SOME mu`, or `NONE` if non-isolated).\n\n**Equivalents** Magma `MilnorNumber`; Singular `milnor`.\n\n",
+     "page": "sig/LOCAL_POLY.md#val-milnornumber"
+    },
+    {
+     "kind": "val",
+     "name": "tjurinaNumber",
+     "spec": "val tjurinaNumber : budget -> 'a local_ring * 'a MPoly.mpoly -> (int option, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`tjurinaNumber bdg (lr, f)` computes the Tjurina number `dim_K K[x]_m / (<f> + J(f))` (`SOME tau`, or `NONE` if non-isolated).\n\n**Equivalents** Magma `TjurinaNumber`; Singular `tjurina`.\n\n",
+     "page": "sig/LOCAL_POLY.md#val-tjurinanumber"
+    },
+    {
+     "kind": "val",
+     "name": "isIsolatedSingularity",
+     "spec": "val isIsolatedSingularity : budget -> 'a local_ring * 'a MPoly.mpoly -> bool",
+     "doc": "`isIsolatedSingularity bdg (lr, f)` tests whether `f` defines an isolated hypersurface singularity at the origin.\n\n",
+     "page": "sig/LOCAL_POLY.md#val-isisolatedsingularity"
+    }
+   ]
+  },
+  "POLY_IDEAL": {
+   "doc": "Polynomial ideal theory over arbitrary `RingCtx.field_ctx` domains:\nelimination, intersection, colon/quotient, saturation, Bayer-Stillman\nHilbert series and Hilbert polynomials, exact Krull dimension and degree,\nradical, Gianni-Trager-Zacharias (GTZ) and Shimoyama-Yokoyama (SY) primary\ndecomposition, triangular decomposition, zero-dimensional varieties, and\nde Jong normalization.\n\n**Equivalents** Magma `Ideal`, `EliminationIdeal`, `ColonIdeal`, `Saturation`,\n`Radical`, `PrimaryDecomposition`, `TriangularDecomposition`, `Dimension`,\n`HilbertSeries`, `HilbertPolynomial`, `Variety`, `Normalization`; Singular\n`intersect`, `quotient`, `sat`, `radical`, `primdecGTZ`, `primdecSY`,\n`dim`, `hilb`, `normal`.\n\n",
+   "page": "sig/POLY_IDEAL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxSPolys : int,\n  maxMatrixRows : int,\n  maxMatrixCols : int,\n  maxNnz : int,\n  maxBasisSize : int,\n  maxDegree : int,\n  maxTerms : int\n}",
+     "doc": "Commutative algebra resource budget matching `COMM_ALG_BUDGET.t`.\n\n",
+     "page": "sig/POLY_IDEAL.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "ideal",
+     "spec": "type 'a ideal",
+     "doc": "Immutable polynomial ideal handle carrying ring, generators, and optional reduced Groebner basis witness.\n\n",
+     "page": "sig/POLY_IDEAL.md#type-ideal"
+    },
+    {
+     "kind": "type",
+     "name": "hilbert_data",
+     "spec": "type hilbert_data = {\n  numerator : IntPoly.t,\n  denominatorExp : int,\n  hilbertPoly : RatPoly.t,\n  dimension : int,\n  degree : IntInf.int\n}",
+     "doc": "Graded Hilbert invariants of `K[x_1, ..., x_n] / I`.\n\n",
+     "page": "sig/POLY_IDEAL.md#type-hilbert_data"
+    },
+    {
+     "kind": "type",
+     "name": "primary_component",
+     "spec": "type 'a primary_component = {\n  primary : 'a ideal,\n  associatedPrime : 'a ideal\n}",
+     "doc": "Primary component `Q` paired with its associated prime ideal `P = sqrt(Q)`.\n\n",
+     "page": "sig/POLY_IDEAL.md#type-primary_component"
+    },
+    {
+     "kind": "type",
+     "name": "triangular_set",
+     "spec": "type 'a triangular_set = {\n  polys : 'a MPoly.mpoly list,\n  initials : 'a MPoly.mpoly list\n}",
+     "doc": "Regular triangular set with explicit non-vanishing initials.\n\n",
+     "page": "sig/POLY_IDEAL.md#type-triangular_set"
+    },
+    {
+     "kind": "type",
+     "name": "normalization_result",
+     "spec": "type 'a normalization_result = {\n  algebraSpec : MPoly.ring_spec,\n  relations : 'a MPoly.mpoly list,\n  embedding : 'a MPoly.mpoly vector,\n  conductor : 'a ideal\n}",
+     "doc": "Integral closure presentation of an affine domain `K[x]/I` computed by de Jong's algorithm.\n\n",
+     "page": "sig/POLY_IDEAL.md#type-normalization_result"
+    },
+    {
+     "kind": "val",
+     "name": "fromGens",
+     "spec": "val fromGens : 'a RingCtx.field_ctx -> GroebnerCtx.ring * 'a MPoly.mpoly list -> 'a ideal",
+     "doc": "`fromGens fctx (r, gens)` constructs the polynomial ideal `<gens>` in `r`.\n\n**Raises** `MathError.Error` with `RingMismatch` if generator specs disagree with `r`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-fromgens"
+    },
+    {
+     "kind": "val",
+     "name": "fromGroebnerBasis",
+     "spec": "val fromGroebnerBasis : GroebnerCtx.ring * 'a GroebnerCtx.poly list -> 'a ideal",
+     "doc": "`fromGroebnerBasis (r, gb)` constructs an ideal certified by already-reduced Groebner basis `gb`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-fromgroebnerbasis"
+    },
+    {
+     "kind": "val",
+     "name": "ringOf",
+     "spec": "val ringOf : 'a ideal -> GroebnerCtx.ring",
+     "doc": "`ringOf id` returns the underlying `GroebnerCtx.ring` of `id`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-ringof"
+    },
+    {
+     "kind": "val",
+     "name": "gens",
+     "spec": "val gens : 'a ideal -> 'a MPoly.mpoly list",
+     "doc": "`gens id` returns the generating polynomials of `id`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-gens"
+    },
+    {
+     "kind": "val",
+     "name": "groebnerBasis",
+     "spec": "val groebnerBasis :\n    budget -> 'a RingCtx.field_ctx -> 'a ideal\n    -> ('a ideal * 'a GroebnerCtx.poly list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`groebnerBasis bdg fctx id` computes and attaches the reduced Groebner basis witness of `id`.\n\n**Equivalents** Magma `GroebnerBasis`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-groebnerbasis"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : budget -> 'a RingCtx.field_ctx -> 'a ideal -> bool",
+     "doc": "`isZero bdg fctx id` tests whether `id` is the zero ideal.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "isUnit",
+     "spec": "val isUnit : budget -> 'a RingCtx.field_ctx -> 'a ideal -> bool",
+     "doc": "`isUnit bdg fctx id` tests whether `1 in id`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-isunit"
+    },
+    {
+     "kind": "val",
+     "name": "isMember",
+     "spec": "val isMember : budget -> 'a RingCtx.field_ctx -> 'a ideal * 'a MPoly.mpoly -> bool",
+     "doc": "`isMember bdg fctx (id, f)` tests whether `f` lies in `id`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-ismember"
+    },
+    {
+     "kind": "val",
+     "name": "isSubset",
+     "spec": "val isSubset : budget -> 'a RingCtx.field_ctx -> 'a ideal * 'a ideal -> bool",
+     "doc": "`isSubset bdg fctx (i1, i2)` tests ideal inclusion `i1 subseteq i2`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-issubset"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : budget -> 'a RingCtx.field_ctx -> 'a ideal * 'a ideal -> bool",
+     "doc": "`equal bdg fctx (i1, i2)` tests ideal equality `i1 = i2`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "isHomogeneous",
+     "spec": "val isHomogeneous : 'a ideal -> bool",
+     "doc": "`isHomogeneous id` tests whether all generators of `id` are homogeneous.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-ishomogeneous"
+    },
+    {
+     "kind": "val",
+     "name": "isZeroDimensional",
+     "spec": "val isZeroDimensional : budget -> 'a RingCtx.field_ctx -> 'a ideal -> bool",
+     "doc": "`isZeroDimensional bdg fctx id` tests whether `dim(K[x]/id) <= 0`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-iszerodimensional"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a RingCtx.field_ctx -> 'a ideal * 'a ideal -> 'a ideal",
+     "doc": "`add fctx (i1, i2)` returns the ideal sum `i1 + i2`.\n\n**Raises** `MathError.Error` with `RingMismatch` if rings differ.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'a RingCtx.field_ctx -> 'a ideal * 'a ideal -> 'a ideal",
+     "doc": "`mul fctx (i1, i2)` returns the ideal product `i1 * i2`.\n\n**Raises** `MathError.Error` with `RingMismatch` if rings differ.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : 'a RingCtx.field_ctx -> 'a ideal * int -> 'a ideal",
+     "doc": "`pow fctx (id, k)` returns `id^k` for `k >= 0`.\n\n**Raises** `MathError.Error` with `Domain` if `k < 0`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "intersect",
+     "spec": "val intersect :\n    budget -> 'a RingCtx.field_ctx -> 'a ideal * 'a ideal\n    -> ('a ideal, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`intersect bdg fctx (i1, i2)` computes the ideal intersection `i1 cap i2` via tag-variable elimination.\n\n**Equivalents** Magma `meet`; Singular `intersect`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-intersect"
+    },
+    {
+     "kind": "val",
+     "name": "colon",
+     "spec": "val colon :\n    budget -> 'a RingCtx.field_ctx -> 'a ideal * 'a ideal\n    -> ('a ideal, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`colon bdg fctx (i1, i2)` computes the ideal quotient `(i1 : i2) = {f : f * i2 subseteq i1}`.\n\n**Equivalents** Magma `ColonIdeal`; Singular `quotient`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-colon"
+    },
+    {
+     "kind": "val",
+     "name": "saturation",
+     "spec": "val saturation :\n    budget -> 'a RingCtx.field_ctx -> 'a ideal * 'a ideal\n    -> ('a ideal * int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`saturation bdg fctx (i1, i2)` computes `(i1 : i2^oo)` together with the minimal saturation exponent `k`.\n\n**Equivalents** Magma `Saturation`; Singular `sat`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-saturation"
+    },
+    {
+     "kind": "val",
+     "name": "eliminate",
+     "spec": "val eliminate :\n    budget -> 'a RingCtx.field_ctx -> 'a ideal * int list\n    -> ('a ideal, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`eliminate bdg fctx (id, elimVars)` computes the elimination ideal eliminating variable indices `elimVars`.\n\n**Equivalents** Magma `EliminationIdeal`; Singular `eliminate`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-eliminate"
+    },
+    {
+     "kind": "val",
+     "name": "leadingIdeal",
+     "spec": "val leadingIdeal :\n    budget -> 'a RingCtx.field_ctx -> 'a ideal\n    -> ('a ideal, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`leadingIdeal bdg fctx id` computes the monomial ideal generated by leading monomials of `id`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-leadingideal"
+    },
+    {
+     "kind": "val",
+     "name": "hilbertData",
+     "spec": "val hilbertData :\n    budget -> 'a RingCtx.field_ctx -> 'a ideal\n    -> (hilbert_data, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`hilbertData bdg fctx id` computes the Hilbert series, Hilbert polynomial, Krull dimension, and degree of `K[x]/id`.\n\n**Equivalents** Magma `HilbertSeries`, `HilbertPolynomial`, `Dimension`, `Degree`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-hilbertdata"
+    },
+    {
+     "kind": "val",
+     "name": "dimension",
+     "spec": "val dimension : budget -> 'a RingCtx.field_ctx -> 'a ideal -> (int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`dimension bdg fctx id` computes the exact Krull dimension of `K[x]/id` (`~1` for unit ideal).\n\n**Equivalents** Magma `Dimension`; Singular `dim`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "independentSets",
+     "spec": "val independentSets :\n    budget -> 'a RingCtx.field_ctx -> 'a ideal\n    -> (int list list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`independentSets bdg fctx id` returns all maximal strongly independent sets of variables modulo `id`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-independentsets"
+    },
+    {
+     "kind": "val",
+     "name": "radical",
+     "spec": "val radical :\n    budget -> 'a RingCtx.field_ctx\n    -> ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list)\n    -> 'a ideal\n    -> ('a ideal, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`radical bdg fctx factorUni id` computes the radical ideal `sqrt(id)` (char 0 and char `p`).\n\n**Equivalents** Magma `Radical`; Singular `radical`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-radical"
+    },
+    {
+     "kind": "val",
+     "name": "primaryDecomposition",
+     "spec": "val primaryDecomposition :\n    budget -> 'a RingCtx.field_ctx\n    -> ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list)\n    -> 'a ideal\n    -> ('a primary_component list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`primaryDecomposition bdg fctx factorUni id` computes an irredundant primary decomposition via GTZ (dim 0) and Shimoyama-Yokoyama (dim \\> 0).\n\n**Equivalents** Magma `PrimaryDecomposition`; Singular `primdecGTZ`, `primdecSY`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-primarydecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "associatedPrimes",
+     "spec": "val associatedPrimes :\n    budget -> 'a RingCtx.field_ctx\n    -> ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list)\n    -> 'a ideal\n    -> ('a ideal list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`associatedPrimes bdg fctx factorUni id` returns all associated prime ideals of `id`.\n\n**Equivalents** Magma `AssociatedPrimes`; Singular `assPrimes`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-associatedprimes"
+    },
+    {
+     "kind": "val",
+     "name": "isRadical",
+     "spec": "val isRadical :\n    budget -> 'a RingCtx.field_ctx\n    -> ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list)\n    -> 'a ideal -> bool",
+     "doc": "`isRadical bdg fctx factorUni id` tests whether `id = sqrt(id)`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-isradical"
+    },
+    {
+     "kind": "val",
+     "name": "isPrime",
+     "spec": "val isPrime :\n    budget -> 'a RingCtx.field_ctx\n    -> ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list)\n    -> 'a ideal -> bool",
+     "doc": "`isPrime bdg fctx factorUni id` tests whether `id` is a prime ideal.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-isprime"
+    },
+    {
+     "kind": "val",
+     "name": "isPrimary",
+     "spec": "val isPrimary :\n    budget -> 'a RingCtx.field_ctx\n    -> ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list)\n    -> 'a ideal -> bool",
+     "doc": "`isPrimary bdg fctx factorUni id` tests whether `id` is a primary ideal.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-isprimary"
+    },
+    {
+     "kind": "val",
+     "name": "triangularDecomposition",
+     "spec": "val triangularDecomposition :\n    budget -> 'a RingCtx.field_ctx\n    -> ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list)\n    -> 'a ideal\n    -> ('a triangular_set list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`triangularDecomposition bdg fctx factorUni id` decomposes zero-dimensional `id` into Lazard/Kalkbrener triangular sets.\n\n**Equivalents** Magma `TriangularDecomposition`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-triangulardecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "variety",
+     "spec": "val variety :\n    budget -> 'a RingCtx.field_ctx\n    -> ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list)\n    -> 'a ideal\n    -> ('a vector list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`variety bdg fctx factorUni id` returns all `K`\\-rational zeros of zero-dimensional `id`.\n\n**Equivalents** Magma `Variety`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-variety"
+    },
+    {
+     "kind": "val",
+     "name": "varietyAlgClosure",
+     "spec": "val varietyAlgClosure :\n    budget -> 'k AlgClosure.closure * 'k ideal\n    -> ('k AlgClosure.closure * 'k AlgClosure.elt vector list, 'k GroebnerCtx.poly list) MathError.decision",
+     "doc": "`varietyAlgClosure bdg (ac, id)` returns all geometric zeros of zero-dimensional `id` over `AlgClosure`.\n\n**Equivalents** Magma `Variety` over `FldAC`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-varietyalgclosure"
+    },
+    {
+     "kind": "val",
+     "name": "normalization",
+     "spec": "val normalization :\n    budget -> 'a RingCtx.field_ctx\n    -> ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list)\n    -> 'a ideal\n    -> ('a normalization_result, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`normalization bdg fctx factorUni id` computes the integral closure of affine domain `K[x]/id` via de Jong's algorithm.\n\n**Equivalents** Magma `Normalization`; Singular `normal`.\n\n",
+     "page": "sig/POLY_IDEAL.md#val-normalization"
+    }
+   ]
+  },
+  "P_MODULE": {
+   "doc": "Graded and free modules over multivariate polynomial rings `P = K[x_1, ..., x_n]`\nwith TOP/POT monomial orders, module Groebner bases, Schreyer syzygies,\nLa Scala-Stillman minimal free resolutions, graded Betti tables, regularity,\nprojective dimension, Auslander-Buchsbaum depth, Hilbert series, `Hom`,\n`Ext`, `Tor`, annihilators, and Fitting ideals.\n\n**Equivalents** Magma `FreeModule`, `Submodule`, `QuotientModule`,\n`SyzygyModule`, `MinimalFreeResolution`, `BettiTable`, `Regularity`,\n`HomologicalDimension`, `Depth`, `Hom`, `Ext`, `Tor`, `Annihilator`,\n`FittingIdeal`; Singular `syz`, `mres`, `betti`, `Ext`, `Tor`.\n\n",
+   "page": "sig/P_MODULE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxSPolys : int,\n  maxMatrixRows : int,\n  maxMatrixCols : int,\n  maxNnz : int,\n  maxBasisSize : int,\n  maxDegree : int,\n  maxTerms : int\n}",
+     "doc": "Commutative algebra resource budget matching `COMM_ALG_BUDGET.t`.\n\n",
+     "page": "sig/P_MODULE.md#type-budget"
+    },
+    {
+     "kind": "datatype",
+     "name": "module_order",
+     "spec": "datatype module_order =\n    TOP of GroebnerCtx.mono_order\n  | POT of GroebnerCtx.mono_order",
+     "doc": "Module monomial ordering lifting a polynomial monomial order onto free-module components.\n\n",
+     "page": "sig/P_MODULE.md#type-module_order"
+    },
+    {
+     "kind": "type",
+     "name": "mod_elt",
+     "spec": "type 'a mod_elt = 'a MPoly.mpoly vector",
+     "doc": "Element of a rank-`r` free `P`\\-module represented as a length-`r` polynomial vector.\n\n",
+     "page": "sig/P_MODULE.md#type-mod_elt"
+    },
+    {
+     "kind": "type",
+     "name": "pmodule",
+     "spec": "type 'a pmodule",
+     "doc": "Immutable graded `P`\\-module handle (free, embedded submodule, or quotient presentation `F / M`).\n\n",
+     "page": "sig/P_MODULE.md#type-pmodule"
+    },
+    {
+     "kind": "type",
+     "name": "betti_table",
+     "spec": "type betti_table = {\n  minShift : int,\n  maxShift : int,\n  maxHomDeg : int,\n  entries : int vector vector\n}",
+     "doc": "Graded Betti table `entries[row][col] = beta_{col, col + row + minShift}` (Macaulay2 / Magma display).\n\n",
+     "page": "sig/P_MODULE.md#type-betti_table"
+    },
+    {
+     "kind": "type",
+     "name": "free_resolution",
+     "spec": "type 'a free_resolution = {\n  ranks : int vector,\n  shifts : int vector vector,\n  differentials : 'a MPoly.mpoly vector vector vector,\n  betti : betti_table,\n  isMinimal : bool\n}",
+     "doc": "Free resolution `0 <- M <- F_0 <- F_1 <- ... <- F_p <- 0` with differential matrices over `P`.\n\n",
+     "page": "sig/P_MODULE.md#type-free_resolution"
+    },
+    {
+     "kind": "val",
+     "name": "free",
+     "spec": "val free : 'a RingCtx.field_ctx * MPoly.ring_spec * module_order * int vector -> 'a pmodule",
+     "doc": "`free (fctx, spec, order, shifts)` constructs the graded free `P`\\-module of rank `length shifts` with component degree shifts `shifts`.\n\n**Equivalents** Magma `FreeModule(P, shifts)`.\n\n",
+     "page": "sig/P_MODULE.md#val-free"
+    },
+    {
+     "kind": "val",
+     "name": "submodule",
+     "spec": "val submodule : 'a pmodule * 'a mod_elt list -> 'a pmodule",
+     "doc": "`submodule (ambient, gens)` constructs the `P`\\-submodule generated by `gens` inside `ambient`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` or `RingMismatch` on invalid generators.\n\n",
+     "page": "sig/P_MODULE.md#val-submodule"
+    },
+    {
+     "kind": "val",
+     "name": "quotient",
+     "spec": "val quotient : 'a pmodule * 'a mod_elt list -> 'a pmodule",
+     "doc": "`quotient (ambient, rels)` constructs the quotient `P`\\-module `ambient / <rels>`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` or `RingMismatch` on invalid relations.\n\n",
+     "page": "sig/P_MODULE.md#val-quotient"
+    },
+    {
+     "kind": "val",
+     "name": "rank",
+     "spec": "val rank : 'a pmodule -> int",
+     "doc": "`rank m` returns the ambient free rank of `m`.\n\n",
+     "page": "sig/P_MODULE.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "shifts",
+     "spec": "val shifts : 'a pmodule -> int vector",
+     "doc": "`shifts m` returns the component grading shifts of `m`.\n\n",
+     "page": "sig/P_MODULE.md#val-shifts"
+    },
+    {
+     "kind": "val",
+     "name": "gens",
+     "spec": "val gens : 'a pmodule -> 'a mod_elt list",
+     "doc": "`gens m` returns the generating vectors of `m`.\n\n",
+     "page": "sig/P_MODULE.md#val-gens"
+    },
+    {
+     "kind": "val",
+     "name": "relations",
+     "spec": "val relations : 'a pmodule -> 'a mod_elt list",
+     "doc": "`relations m` returns the defining relation vectors of `m` (empty for free/embedded modules).\n\n",
+     "page": "sig/P_MODULE.md#val-relations"
+    },
+    {
+     "kind": "val",
+     "name": "groebnerBasis",
+     "spec": "val groebnerBasis :\n    budget -> 'a pmodule\n    -> ('a pmodule * 'a mod_elt list, 'a mod_elt list) MathError.decision",
+     "doc": "`groebnerBasis bdg m` computes the reduced module Groebner basis of `m`.\n\n",
+     "page": "sig/P_MODULE.md#val-groebnerbasis"
+    },
+    {
+     "kind": "val",
+     "name": "normalForm",
+     "spec": "val normalForm :\n    budget -> 'a pmodule * 'a mod_elt\n    -> ('a mod_elt, 'a mod_elt list) MathError.decision",
+     "doc": "`normalForm bdg (m, v)` reduces vector `v` modulo the Groebner basis of `m`.\n\n",
+     "page": "sig/P_MODULE.md#val-normalform"
+    },
+    {
+     "kind": "val",
+     "name": "isMember",
+     "spec": "val isMember : budget -> 'a pmodule * 'a mod_elt -> bool",
+     "doc": "`isMember bdg (m, v)` tests whether `v` lies in submodule `m`.\n\n",
+     "page": "sig/P_MODULE.md#val-ismember"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : budget -> 'a pmodule -> bool",
+     "doc": "`isZero bdg m` tests whether `m` is the zero module.\n\n",
+     "page": "sig/P_MODULE.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : budget -> 'a pmodule * 'a pmodule -> bool",
+     "doc": "`equal bdg (m1, m2)` tests equality of submodules `m1` and `m2` in the same ambient free module.\n\n",
+     "page": "sig/P_MODULE.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "sum",
+     "spec": "val sum : 'a pmodule * 'a pmodule -> 'a pmodule",
+     "doc": "`sum (m1, m2)` returns the submodule sum `m1 + m2`.\n\n",
+     "page": "sig/P_MODULE.md#val-sum"
+    },
+    {
+     "kind": "val",
+     "name": "intersect",
+     "spec": "val intersect :\n    budget -> 'a pmodule * 'a pmodule\n    -> ('a pmodule, 'a mod_elt list) MathError.decision",
+     "doc": "`intersect bdg (m1, m2)` computes submodule intersection `m1 cap m2`.\n\n",
+     "page": "sig/P_MODULE.md#val-intersect"
+    },
+    {
+     "kind": "val",
+     "name": "annihilator",
+     "spec": "val annihilator :\n    budget -> 'a pmodule\n    -> ('a MPoly.mpoly list, 'a mod_elt list) MathError.decision",
+     "doc": "`annihilator bdg m` computes the annihilator ideal `Ann_P(m) = {f in P : f * m = 0}`.\n\n**Equivalents** Magma `Annihilator`.\n\n",
+     "page": "sig/P_MODULE.md#val-annihilator"
+    },
+    {
+     "kind": "val",
+     "name": "fittingIdeal",
+     "spec": "val fittingIdeal :\n    budget -> 'a pmodule * int\n    -> ('a MPoly.mpoly list, 'a mod_elt list) MathError.decision",
+     "doc": "`fittingIdeal bdg (m, k)` computes the `k`\\-th Fitting ideal `Fitt_k(m)` generated by `(r - k)`\\-minors of a presentation matrix of `m`.\n\n**Raises** `MathError.Error` with `Domain` if `k < 0`.\n\n**Equivalents** Magma `FittingIdeal`.\n\n",
+     "page": "sig/P_MODULE.md#val-fittingideal"
+    },
+    {
+     "kind": "val",
+     "name": "syzygyModule",
+     "spec": "val syzygyModule :\n    budget -> 'a pmodule\n    -> ('a pmodule, 'a mod_elt list) MathError.decision",
+     "doc": "`syzygyModule bdg m` computes a generating set of the first syzygy module `Syz(m)` via Schreyer's theorem.\n\n**Equivalents** Magma `SyzygyModule`; Singular `syz`.\n\n",
+     "page": "sig/P_MODULE.md#val-syzygymodule"
+    },
+    {
+     "kind": "val",
+     "name": "minimalFreeResolution",
+     "spec": "val minimalFreeResolution :\n    budget -> 'a pmodule\n    -> ('a free_resolution, 'a mod_elt list) MathError.decision",
+     "doc": "`minimalFreeResolution bdg m` computes the minimal graded free resolution of `m` (La Scala-Stillman / Schreyer minimization).\n\n**Equivalents** Magma `MinimalFreeResolution`; Singular `mres`.\n\n",
+     "page": "sig/P_MODULE.md#val-minimalfreeresolution"
+    },
+    {
+     "kind": "val",
+     "name": "verifyResolutionExact",
+     "spec": "val verifyResolutionExact : budget -> 'a RingCtx.field_ctx * 'a free_resolution -> bool",
+     "doc": "`verifyResolutionExact bdg (fctx, res)` independently checks `d_{i} * d_{i+1} = 0` and exactness of `res`.\n\n",
+     "page": "sig/P_MODULE.md#val-verifyresolutionexact"
+    },
+    {
+     "kind": "val",
+     "name": "bettiTable",
+     "spec": "val bettiTable : budget -> 'a pmodule -> (betti_table, 'a mod_elt list) MathError.decision",
+     "doc": "`bettiTable bdg m` computes the graded Betti table of `m`.\n\n**Equivalents** Magma `BettiTable`; Singular `betti`.\n\n",
+     "page": "sig/P_MODULE.md#val-bettitable"
+    },
+    {
+     "kind": "val",
+     "name": "regularity",
+     "spec": "val regularity : budget -> 'a pmodule -> (int, 'a mod_elt list) MathError.decision",
+     "doc": "`regularity bdg m` computes the Castelnuovo-Mumford regularity of graded module `m`.\n\n**Equivalents** Magma `Regularity`.\n\n",
+     "page": "sig/P_MODULE.md#val-regularity"
+    },
+    {
+     "kind": "val",
+     "name": "projectiveDimension",
+     "spec": "val projectiveDimension : budget -> 'a pmodule -> (int, 'a mod_elt list) MathError.decision",
+     "doc": "`projectiveDimension bdg m` returns the length of the minimal free resolution of `m`.\n\n**Equivalents** Magma `HomologicalDimension`.\n\n",
+     "page": "sig/P_MODULE.md#val-projectivedimension"
+    },
+    {
+     "kind": "val",
+     "name": "depth",
+     "spec": "val depth : budget -> 'a pmodule -> (int, 'a mod_elt list) MathError.decision",
+     "doc": "`depth bdg m` computes the depth of graded module `m` via the Auslander-Buchsbaum formula.\n\n**Equivalents** Magma `Depth`.\n\n",
+     "page": "sig/P_MODULE.md#val-depth"
+    },
+    {
+     "kind": "val",
+     "name": "hilbertSeries",
+     "spec": "val hilbertSeries :\n    budget -> 'a pmodule\n    -> ({numerator : IntPoly.t, denominatorExp : int}, 'a mod_elt list) MathError.decision",
+     "doc": "`hilbertSeries bdg m` computes the graded Hilbert numerator and denominator exponent of `m`.\n\n**Equivalents** Magma `HilbertSeries`.\n\n",
+     "page": "sig/P_MODULE.md#val-hilbertseries"
+    },
+    {
+     "kind": "val",
+     "name": "homModule",
+     "spec": "val homModule :\n    budget -> 'a pmodule * 'a pmodule\n    -> ('a pmodule, 'a mod_elt list) MathError.decision",
+     "doc": "`homModule bdg (m, n)` computes a presentation of `Hom_P(m, n)`.\n\n**Equivalents** Magma `Hom`.\n\n",
+     "page": "sig/P_MODULE.md#val-hommodule"
+    },
+    {
+     "kind": "val",
+     "name": "extModule",
+     "spec": "val extModule :\n    budget -> int * 'a pmodule * 'a pmodule\n    -> ('a pmodule, 'a mod_elt list) MathError.decision",
+     "doc": "`extModule bdg (k, m, n)` computes a presentation of `Ext^k_P(m, n)` (`k >= 0`).\n\n**Equivalents** Magma `Ext`; Singular `Ext`.\n\n",
+     "page": "sig/P_MODULE.md#val-extmodule"
+    },
+    {
+     "kind": "val",
+     "name": "torModule",
+     "spec": "val torModule :\n    budget -> int * 'a pmodule * 'a pmodule\n    -> ('a pmodule, 'a mod_elt list) MathError.decision",
+     "doc": "`torModule bdg (k, m, n)` computes a presentation of `Tor_k^P(m, n)` (`k >= 0`).\n\n**Equivalents** Magma `Tor`; Singular `Tor`.\n\n",
+     "page": "sig/P_MODULE.md#val-tormodule"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "AffineAlg": "AFFINE_ALG",
+  "CommAlgBudget": "COMM_ALG_BUDGET",
+  "DiffRing": "DIFF_RING",
+  "F4": "F4",
+  "Fglm": "FGLM",
+  "GbWalk": "GB_WALK",
+  "HilbertGb": "HILBERT_GB",
+  "InvarRing": "INVAR_RING",
+  "LocalPoly": "LOCAL_POLY",
+  "PModule": "P_MODULE",
+  "PolyIdeal": "POLY_IDEAL"
+ }
+}

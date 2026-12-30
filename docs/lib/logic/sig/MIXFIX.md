@@ -247,7 +247,7 @@ val parseTerm : parse_options -> Signature.t * string -> Term.t parse_result
 val parseTermExn : parse_options -> Signature.t * string -> Term.t
 ```
 
-`parseTermExn opts (sig0, input)` parses a first-order term or raises [`Signature.LogicError`](../sig/SIGNATURE.md#exn-logicerror).
+`parseTermExn opts (sig0, input)` parses a first-order term or raises [`Signature.LogicError`](../../logic-rewrite/sig/SIGNATURE.md#exn-logicerror).
 
 ### <a name="val-parseequation"></a>`parseEquation`
 
@@ -255,7 +255,7 @@ val parseTermExn : parse_options -> Signature.t * string -> Term.t
 val parseEquation : parse_options -> Signature.t * string -> Term.equation parse_result
 ```
 
-`parseEquation opts (sig0, input)` parses `lhs = rhs` into a sorted [`Term.equation`](../sig/TERM.md#type-equation).
+`parseEquation opts (sig0, input)` parses `lhs = rhs` into a sorted [`Term.equation`](../../logic-rewrite/sig/TERM.md#type-equation).
 
 ### <a name="val-parsehoterm"></a>`parseHoTerm`
 
@@ -271,7 +271,7 @@ val parseHoTerm : ho_parse_options -> HoTerm.ho_sig * string -> HoTerm.t parse_r
 val parseHoTermExn : ho_parse_options -> HoTerm.ho_sig * string -> HoTerm.t
 ```
 
-`parseHoTermExn opts (hs, input)` parses a higher-order term or raises [`Signature.LogicError`](../sig/SIGNATURE.md#exn-logicerror).
+`parseHoTermExn opts (hs, input)` parses a higher-order term or raises [`Signature.LogicError`](../../logic-rewrite/sig/SIGNATURE.md#exn-logicerror).
 
 ### <a name="val-docterm"></a>`docTerm`
 

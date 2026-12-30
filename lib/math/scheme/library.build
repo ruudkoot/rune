@@ -1,0 +1,45 @@
+(* Algebraic geometry over arbitrary exact fields and certified complex balls:
+   affine, projective, weighted projective, and product-projective schemes,
+   scheme maps, linear systems, coherent sheaves and Serre-Grothendieck sheaf
+   cohomology, algebraic curves, resolution graphs and Eisenbud-Neumann splice
+   diagrams, algebraic surfaces (Beck-Schicho desingularization, Kodaira-
+   Enriques classification, Del Pezzo 1-9, K3), Neurohr certified numerical
+   Riemann surfaces, Brown-Kasprzyk polarised varieties and orbifold Hilbert
+   series, and toric varieties (docs/plans/math/magma/geometry.md, P6.M0,
+   Magma V2.30 Chapters H122-H129). *)
+requires collections rational math/algebra math/nt math/poly math/realinf math/linalg math/commalg math/funfield math/polytope end
+exports (signature SCHEME_BUDGET, structure SchemeBudget,
+         signature SCHEME, structure Scheme,
+         signature SCHEME_MAP, structure SchemeMap,
+         signature LINEAR_SYSTEM, structure LinearSystem,
+         signature SHEAF, structure Sheaf,
+         signature POLARISED_VAR, structure PolarisedVar,
+         signature TORIC_VAR, structure ToricVar,
+         signature ALG_CURVE, structure AlgCurve,
+         signature RES_GRAPH, structure ResGraph,
+         signature RIEMANN_SURF, structure RiemannSurf,
+         signature ALG_SURFACE, structure AlgSurface)
+annotate "demand" in
+  scheme_budget_sig.sml
+  scheme_budget.sml
+  scheme_sig.sml
+  scheme.sml
+  scheme_map_sig.sml
+  scheme_map.sml
+  linear_system_sig.sml
+  linear_system.sml
+  sheaf_sig.sml
+  sheaf.sml
+  polarised_var_sig.sml
+  polarised_var.sml
+  toric_var_sig.sml
+  toric_var.sml
+  alg_curve_sig.sml
+  alg_curve.sml
+  res_graph_sig.sml
+  res_graph.sml
+  riemann_surf_sig.sml
+  riemann_surf.sml
+  alg_surface_sig.sml
+  alg_surface.sml
+end

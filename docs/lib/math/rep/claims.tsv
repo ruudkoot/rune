@@ -1,0 +1,15 @@
+name	kind	signature	realisations	status	origin	source
+CHAR_TABLE	signature			required	declared	lib/math/rep/char_table_sig.sml
+GRP_REP	signature			required	declared	lib/math/rep/grp_rep_sig.sml
+G_LATTICE	signature			required	declared	lib/math/rep/g_lattice_sig.sml
+MEATAXE	signature			required	declared	lib/math/rep/meataxe_sig.sml
+MODP_GAL_REP	signature			required	declared	lib/math/rep/modp_gal_rep_sig.sml
+MOD_ALG	signature			required	declared	lib/math/rep/mod_alg_sig.sml
+SYM_REP	signature			required	declared	lib/math/rep/sym_rep_sig.sml
+CharTable	structure	CHAR_TABLE		required	ascribed	lib/math/rep/char_table.sml
+GLattice	structure	G_LATTICE		required	ascribed	lib/math/rep/g_lattice.sml
+GrpRep	structure	GRP_REP	where type 'k mod_t = 'k ModAlg.t	required	ascribed	lib/math/rep/grp_rep.sml
+MeatAxe	structure	MEATAXE	where type 'k mod_t = 'k ModAlg.t	required	ascribed	lib/math/rep/meataxe.sml
+ModAlg	structure	MOD_ALG		required	ascribed	lib/math/rep/mod_alg.sml
+ModPGalRep	structure	MODP_GAL_REP		required	ascribed	lib/math/rep/modp_gal_rep.sml
+SymRep	structure	SYM_REP		required	ascribed	lib/math/rep/sym_rep.sml

@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+SPARSE_EXACT_CORE	signature			required	declared	lib/sparse/exact/sparse_exact_core_sig.sml
+SparseExactCore	structure	SPARSE_EXACT_CORE		required	claimed	lib/sparse/exact/sparse_exact_core.sml

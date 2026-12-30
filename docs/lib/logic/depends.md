@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 109 requirements across 28 files become 14 nodes and 21 arrows.
+that what is left is the shape of the library and not a wall of lines: the 69 requirements across 21 files become 14 nodes and 22 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -44,16 +44,16 @@ flowchart TD
   n11["Modal : MODAL"]
   n12["Theories : THEORIES"]
   n13["ProofExport : PROOF_EXPORT"]
-  n1 --> n0
-  n2 --> n1
   n3 --> n2
+  n3 --> n0
+  n3 --> n1
+  n4 --> n0
   n4 --> n1
-  n5 --> n1
-  n6 --> n2
-  n7 --> n5
-  n7 --> n6
-  n8 --> n7
+  n9 --> n0
   n9 --> n1
+  n10 --> n2
+  n10 --> n0
+  n10 --> n1
   n10 --> n5
   n10 --> n6
   n11 --> n10
@@ -63,6 +63,7 @@ flowchart TD
   n13 --> n8
   n13 --> n3
   n13 --> n11
+  n13 --> n7
   n13 --> n9
   n13 --> n4
 ```

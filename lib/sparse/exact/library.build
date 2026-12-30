@@ -1,0 +1,10 @@
+(* Pure lightweight exact sparse linear algebra over `RingCtx` (CSR storage,
+   Gustavson SpGEMM, Markowitz LU/RREF, structured GE, scalar/block Wiedemann,
+   64-bit GF(2) Block Wiedemann, Dixon p-adic lifting, sparse row HNF/SNF, and
+   modular solving; docs/plans/math/magma.md P0.M2). *)
+requires collections random rational math/algebra end
+exports (signature SPARSE_EXACT_CORE, structure SparseExactCore)
+annotate "demand" in
+  sparse_exact_core_sig.sml
+  sparse_exact_core.sml
+end

@@ -1,0 +1,45 @@
+name	kind	signature	realisations	status	origin	source
+MAGMA_GRP	signature			required	declared	lib/compat/magma/group/magma_grp_sig.sml
+MAGMA_GRP_AB	signature			required	declared	lib/compat/magma/group/magma_grp_sig.sml
+MAGMA_GRP_ASIM	signature			required	declared	lib/compat/magma/group/magma_grp_struct_sig.sml
+MAGMA_GRP_ATC	signature			required	declared	lib/compat/magma/group/magma_grp_rws_sig.sml
+MAGMA_GRP_AUTO	signature			required	declared	lib/compat/magma/group/magma_grp_struct_sig.sml
+MAGMA_GRP_BB	signature			required	declared	lib/compat/magma/group/magma_grp_sig.sml
+MAGMA_GRP_BRD	signature			required	declared	lib/compat/magma/group/magma_grp_brd_sig.sml
+MAGMA_GRP_COH	signature			required	declared	lib/compat/magma/group/magma_grp_struct_sig.sml
+MAGMA_GRP_DATA	signature			required	declared	lib/compat/magma/group/magma_grp_data_sig.sml
+MAGMA_GRP_FP	signature			required	declared	lib/compat/magma/group/magma_grp_fp_sig.sml
+MAGMA_GRP_FREE	signature			required	declared	lib/compat/magma/group/magma_grp_fp_sig.sml
+MAGMA_GRP_GPC	signature			required	declared	lib/compat/magma/group/magma_grp_pc_sig.sml
+MAGMA_GRP_MAT	signature			required	declared	lib/compat/magma/group/magma_grp_mat_sig.sml
+MAGMA_GRP_MAT_FF	signature			required	declared	lib/compat/magma/group/magma_grp_mat_sig.sml
+MAGMA_GRP_MAT_INF	signature			required	declared	lib/compat/magma/group/magma_grp_mat_sig.sml
+MAGMA_GRP_MAT_QZ	signature			required	declared	lib/compat/magma/group/magma_grp_mat_sig.sml
+MAGMA_GRP_PC	signature			required	declared	lib/compat/magma/group/magma_grp_pc_sig.sml
+MAGMA_GRP_PERM	signature			required	declared	lib/compat/magma/group/magma_grp_perm_sig.sml
+MAGMA_GRP_RWS	signature			required	declared	lib/compat/magma/group/magma_grp_rws_sig.sml
+MAGMA_GRP_SLP	signature			required	declared	lib/compat/magma/group/magma_grp_sig.sml
+MAGMA_MON_RWS	signature			required	declared	lib/compat/magma/group/magma_sgp_sig.sml
+MAGMA_SGP_FP	signature			required	declared	lib/compat/magma/group/magma_sgp_sig.sml
+MagmaGrp	structure	MAGMA_GRP		required	claimed	lib/compat/magma/group/magma_grp.sml
+MagmaGrpASim	structure	MAGMA_GRP_ASIM	where type perm_grp = PermGroup.t and type simple_name = AlmostSimple.simple_name	required	claimed	lib/compat/magma/group/magma_grp_struct.sml
+MagmaGrpAb	structure	MAGMA_GRP_AB		required	claimed	lib/compat/magma/group/magma_grp.sml
+MagmaGrpAtc	structure	MAGMA_GRP_ATC	where type fp_grp = FpGroup.t and type grp = AutoHypGroup.t and type dfa = AutoHypGroup.dfa	required	claimed	lib/compat/magma/group/magma_grp_rws.sml
+MagmaGrpAuto	structure	MAGMA_GRP_AUTO	where type perm_grp = PermGroup.t and type pc_grp = PcGroup.t and type pc_elt = PcGroup.elt and type 'g aut_grp = 'g AutoGroup.t and type 'g aut_elt = 'g AutoGroup.auto	required	claimed	lib/compat/magma/group/magma_grp_struct.sml
+MagmaGrpBB	structure	MAGMA_GRP_BB	where type 'g grp = 'g BlackBoxGroup.t and type 'g proc = 'g BlackBoxGroup.random_process and type slp = SlpGroup.slp	required	claimed	lib/compat/magma/group/magma_grp.sml
+MagmaGrpBrd	structure	MAGMA_GRP_BRD	where type grp = BraidGroup.t and type elt = BraidGroup.braid	required	claimed	lib/compat/magma/group/magma_grp_brd.sml
+MagmaGrpCoh	structure	MAGMA_GRP_COH	where type perm_grp = PermGroup.t and type pc_grp = PcGroup.t and type fp_grp = FpGroup.t and type 'r cohom_mod = 'r GroupCohom.cohom_mod	required	claimed	lib/compat/magma/group/magma_grp_struct.sml
+MagmaGrpData	structure	MAGMA_GRP_DATA	where type perm_grp = PermGroup.t and type pc_grp = PcGroup.t and type db_group = GroupDb.db_group	required	claimed	lib/compat/magma/group/magma_grp_data.sml
+MagmaGrpFP	structure	MAGMA_GRP_FP	where type free_grp = FreeGroup.t and type word = FreeGroup.word and type grp = FpGroup.t and type perm_grp = PermGroup.t and type pc_grp = PcGroup.t and type pc_elt = PcGroup.elt and type gpc_grp = GpcGroup.t and type gpc_elt = GpcGroup.elt and type tc_strategy = ToddCoxeter.strategy	required	claimed	lib/compat/magma/group/magma_grp_fp.sml
+MagmaGrpFree	structure	MAGMA_GRP_FREE	where type grp = FreeGroup.t and type word = FreeGroup.word and type subgrp = FreeGroup.subgroup	required	claimed	lib/compat/magma/group/magma_grp_fp.sml
+MagmaGrpGPC	structure	MAGMA_GRP_GPC	where type grp = GpcGroup.t and type elt = GpcGroup.elt	required	claimed	lib/compat/magma/group/magma_grp_pc.sml
+MagmaGrpMat	structure	MAGMA_GRP_MAT	where type 'a grp = 'a MatGroup.t and type perm_grp = PermGroup.t	required	claimed	lib/compat/magma/group/magma_grp_mat.sml
+MagmaGrpMatFF	structure	MAGMA_GRP_MAT_FF	where type 'a grp = 'a MatGroupFF.t and type 'a tree = 'a CompTree.node and type slp = SlpGroup.slp and type perm_grp = PermGroup.t	required	claimed	lib/compat/magma/group/magma_grp_mat.sml
+MagmaGrpMatInf	structure	MAGMA_GRP_MAT_INF	where type 'a grp = 'a MatGroupInf.t and type gpc_grp = GpcGroup.t	required	claimed	lib/compat/magma/group/magma_grp_mat.sml
+MagmaGrpMatQZ	structure	MAGMA_GRP_MAT_QZ	where type int_grp = MatGroupQZ.int_mat_group and type rat_grp = MatGroupQZ.rat_mat_group	required	claimed	lib/compat/magma/group/magma_grp_mat.sml
+MagmaGrpPC	structure	MAGMA_GRP_PC	where type grp = PcGroup.t and type elt = PcGroup.elt and type perm_grp = PermGroup.t	required	claimed	lib/compat/magma/group/magma_grp_pc.sml
+MagmaGrpPerm	structure	MAGMA_GRP_PERM	where type grp = PermGroup.t and type bsgs = Bsgs.t	required	claimed	lib/compat/magma/group/magma_grp_perm.sml
+MagmaGrpRWS	structure	MAGMA_GRP_RWS	where type fp_grp = FpGroup.t and type grp = RwsGroup.t and type ordering = RwsGroup.ordering	required	claimed	lib/compat/magma/group/magma_grp_rws.sml
+MagmaGrpSLP	structure	MAGMA_GRP_SLP	where type grp = SlpGroup.group and type elt = SlpGroup.slp	required	claimed	lib/compat/magma/group/magma_grp.sml
+MagmaMonRWS	structure	MAGMA_MON_RWS	where type mon = RwsMonoid.t and type ordering = RwsMonoid.ordering	required	claimed	lib/compat/magma/group/magma_sgp.sml
+MagmaSgpFP	structure	MAGMA_SGP_FP	where type perm_grp = PermGroup.t and type sgp = FpSemigroup.t and type trans_sgp = FpSemigroup.trans_semigroup	required	claimed	lib/compat/magma/group/magma_sgp.sml

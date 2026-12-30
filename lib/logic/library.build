@@ -1,6 +1,6 @@
 (* Computational logic, universal algebra, term rewriting, unification theory,
    and automated theorem proving (docs/plans/lib/logic.md). *)
-requires collections binary unicode pretty digest bdd source dot end
+requires collections binary unicode pretty bdd source dot logic/rewrite end
 exports (structure Signature, signature SIGNATURE,
          structure Term, signature TERM,
          structure HoTerm, signature HO_TERM,
@@ -16,25 +16,18 @@ exports (structure Signature, signature SIGNATURE,
          structure Theories, signature THEORIES,
          structure ProofExport, signature PROOF_EXPORT)
 annotate "demand" in
-  signature_sig.sml
-  signature.sml
-  term_sig.sml
-  term.sml
-  logic_util.sml
-  ho_term_sig.sml
-  ho_term.sml
+  reexport_signature.sml
+  reexport_term.sml
+  reexport_ho_term.sml
+  logic_local_util.sml
   mixfix_sig.sml
   mixfix.sml
   universal_algebra_sig.sml
   universal_algebra.sml
-  term_order_sig.sml
-  term_order.sml
-  unify_sig.sml
-  unify.sml
-  rewrite_sig.sml
-  rewrite.sml
-  completion_sig.sml
-  completion.sml
+  reexport_term_order.sml
+  reexport_unify.sml
+  reexport_rewrite.sml
+  reexport_completion.sml
   sat_sig.sml
   sat.sml
   fol_sig.sml

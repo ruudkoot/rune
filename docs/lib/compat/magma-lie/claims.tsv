@@ -1,0 +1,25 @@
+name	kind	signature	realisations	status	origin	source
+MAGMA_ALG_LIE	signature			required	declared	lib/compat/magma/lie/magma_alg_lie_sig.sml
+MAGMA_ALG_LIE_KM	signature			required	declared	lib/compat/magma/lie/magma_alg_lie_km_sig.sml
+MAGMA_ALG_QEA	signature			required	declared	lib/compat/magma/lie/magma_alg_qea_sig.sml
+MAGMA_CARTAN	signature			required	declared	lib/compat/magma/lie/magma_cartan_sig.sml
+MAGMA_GRP_COX	signature			required	declared	lib/compat/magma/lie/magma_grp_cox_sig.sml
+MAGMA_GRP_LIE	signature			required	declared	lib/compat/magma/lie/magma_grp_lie_sig.sml
+MAGMA_GRP_RED	signature			required	declared	lib/compat/magma/lie/magma_grp_red_sig.sml
+MAGMA_GRP_RFL	signature			required	declared	lib/compat/magma/lie/magma_grp_rfl_sig.sml
+MAGMA_LIE	signature			required	declared	lib/compat/magma/lie/magma_lie_sig.sml
+MAGMA_LIE_REPS	signature			required	declared	lib/compat/magma/lie/magma_lie_reps_sig.sml
+MAGMA_ROOT_DTM	signature			required	declared	lib/compat/magma/lie/magma_root_dtm_sig.sml
+MAGMA_ROOT_SYS	signature			required	declared	lib/compat/magma/lie/magma_root_sys_sig.sml
+MagmaAlgLie	structure	MAGMA_ALG_LIE	where type root_dtm = RootDatum.t and type 'k alg = 'k LieAlg.t and type 'k ideal = 'k LieAlg.ideal and type cartan_type_kind = LieAlg.cartan_type_kind and type 'k fp_lie = 'k LieAlg.fp_lie and type 'k fp_truncation = 'k LieAlg.fp_truncation and type 'k chevalley_basis = 'k LieStruct.chevalley_basis and type 'k nilpotent_orbit = 'k LieStruct.nilpotent_orbit and type 'k uea = 'k Uea.t and type 'k uea_elt = 'k Uea.elt	required	claimed	lib/compat/magma/lie/magma_alg_lie.sml
+MagmaAlgLieKM	structure	MAGMA_ALG_LIE_KM	where type km_alg = KacMoody.t	required	claimed	lib/compat/magma/lie/magma_alg_lie_km.sml
+MagmaAlgQEA	structure	MAGMA_ALG_QEA	where type root_dtm = RootDatum.t and type qea = QuantumGrp.t and type elt = QuantumGrp.elt and type canonical_elt = QuantumGrp.canonical_elt and type q_rep = QuantumGrp.q_rep and type crystal_graph = QuantumGrp.crystal_graph	required	claimed	lib/compat/magma/lie/magma_alg_qea.sml
+MagmaCartan	structure	MAGMA_CARTAN	where type cartan = Cartan.t and type cartan_name = Cartan.cartan_name	required	claimed	lib/compat/magma/lie/magma_cartan.sml
+MagmaGrpCox	structure	MAGMA_GRP_COX	where type grp = CoxeterGroup.t and type elt = CoxeterGroup.elt and type braid_grp = BraidGroup.t	required	claimed	lib/compat/magma/lie/magma_grp_cox.sml
+MagmaGrpLie	structure	MAGMA_GRP_LIE	where type root_dtm = RootDatum.t and type weyl_grp = CoxeterGroup.t and type 'k grp = 'k GroupOfLieType.t and type 'k elt = 'k GroupOfLieType.elt and type ('g, 'k) grp_rep = ('g, 'k) GrpRep.t	required	claimed	lib/compat/magma/lie/magma_grp_lie.sml
+MagmaGrpRed	structure	MAGMA_GRP_RED	where type root_dtm = RootDatum.t and type 'k grp = 'k ReductiveGroup.t and type 'k lie_alg = 'k LieAlg.t and type 'k grp_lie = 'k GroupOfLieType.t and type 'k inner_form_class = 'k ReductiveGroup.inner_form_class	required	claimed	lib/compat/magma/lie/magma_grp_red.sml
+MagmaGrpRfl	structure	MAGMA_GRP_RFL	where type grp = ReflectionGroup.t	required	claimed	lib/compat/magma/lie/magma_grp_rfl.sml
+MagmaLie	structure	MAGMA_LIE	where type cartan = Cartan.t and type root_sys = RootSys.t and type root_dtm = RootDatum.t and type isogeny_type = RootDatum.isogeny_type and type coxeter_grp = CoxeterGroup.t and type reflection_grp = ReflectionGroup.t and type 'k lie_alg = 'k LieAlg.t and type 'k grp_lie = 'k GroupOfLieType.t and type 'k reductive_grp = 'k ReductiveGroup.t and type 'k lie_bundle = 'k Lie.lie_bundle	required	claimed	lib/compat/magma/lie/magma_lie.sml
+MagmaLieReps	structure	MAGMA_LIE_REPS	where type root_dtm = RootDatum.t and type 'k lie_alg = 'k LieAlg.t and type rep_decomp = LieReps.rep_decomp and type 'k hw_module = 'k LieReps.hw_module and type subalgebra_embedding = LieReps.subalgebra_embedding and type crystal_graph = LieReps.crystal_graph	required	claimed	lib/compat/magma/lie/magma_lie_reps.sml
+MagmaRootDtm	structure	MAGMA_ROOT_DTM	where type root_dtm = RootDatum.t and type isogeny_type = RootDatum.isogeny_type and type datum_hom = RootDatum.datum_hom	required	claimed	lib/compat/magma/lie/magma_root_dtm.sml
+MagmaRootSys	structure	MAGMA_ROOT_SYS	where type root_sys = RootSys.t	required	claimed	lib/compat/magma/lie/magma_root_sys.sml

@@ -1,5 +1,228 @@
 {
  "signatures": {
+  "CONIC": {
+   "doc": "Smooth projective plane conics `a*X^2 + b*Y^2 + c*Z^2 + d*X*Y + e*X*Z + f*Y*Z = 0`\nover `Q`, finite fields `F_q` (including char `2`), number fields `K`, and\nrational function fields `K(t)`.\n\nProvides exact discriminants, Legendre diagonalization, Hasse-Minkowski\nlocal-global solubility, rational points, stereographic parametrizations\n`P^1 -> C` with verified inverses, and quaternion algebra correspondence.\n\n**Equivalents** Magma V2.30 H130 `Conic`, `LegendrePolynomial`, `Discriminant`,\n`IsNonsingular`, `HasRationalPoint`, `RationalPoint`, `Parametrization`,\n`BadPrimes`, `QuaternionAlgebra`.\n\n",
+   "page": "sig/CONIC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "conic",
+     "spec": "type 'a conic = {\n  a : 'a,\n  b : 'a,\n  c : 'a,\n  d : 'a,\n  e : 'a,\n  f : 'a\n}",
+     "doc": "Homogeneous plane conic `a*X^2 + b*Y^2 + c*Z^2 + d*X*Y + e*X*Z + f*Y*Z = 0`.\n\n",
+     "page": "sig/CONIC.md#type-conic"
+    },
+    {
+     "kind": "type",
+     "name": "point",
+     "spec": "type 'a point = 'a * 'a * 'a",
+     "doc": "Projective point `(X : Y : Z)` in `P^2` with at least one nonzero coordinate.\n\n",
+     "page": "sig/CONIC.md#type-point"
+    },
+    {
+     "kind": "type",
+     "name": "legendre_model",
+     "spec": "type 'a legendre_model = {\n  a : 'a,\n  b : 'a,\n  c : 'a,\n  toConic : 'a MatCtx.mat,\n  fromConic : 'a MatCtx.mat\n}",
+     "doc": "Diagonal Legendre model `a*u^2 + b*v^2 + c*w^2 = 0` with coordinate matrices.\n\n",
+     "page": "sig/CONIC.md#type-legendre_model"
+    },
+    {
+     "kind": "type",
+     "name": "parametrization",
+     "spec": "type 'a parametrization = {\n  basePoint : 'a point,\n  xPoly : 'a * 'a * 'a,\n  yPoly : 'a * 'a * 'a,\n  zPoly : 'a * 'a * 'a,\n  invS : 'a * 'a * 'a,\n  invT : 'a * 'a * 'a,\n  baseParam : 'a * 'a\n}",
+     "doc": "Stereographic isomorphism `P^1 -> C` given by binary quadratic forms `(X, Y, Z)` in `(s, t)`.\n\n",
+     "page": "sig/CONIC.md#type-parametrization"
+    },
+    {
+     "kind": "type",
+     "name": "quat_algebra",
+     "spec": "type 'a quat_algebra = {\n  a : 'a,\n  b : 'a\n}",
+     "doc": "Quaternion algebra `(a, b)_K` corresponding to a smooth conic in characteristic not `2`.\n\n",
+     "page": "sig/CONIC.md#type-quat_algebra"
+    },
+    {
+     "kind": "type",
+     "name": "bad_primes_q",
+     "spec": "type bad_primes_q = {\n  finitePrimes : IntInf.int list,\n  atInfinity : bool\n}",
+     "doc": "Ramified places of a conic over `Q`: finite primes and infinite real place flag.\n\n",
+     "page": "sig/CONIC.md#type-bad_primes_q"
+    },
+    {
+     "kind": "type",
+     "name": "bad_primes_nf",
+     "spec": "type bad_primes_nf = {\n  finitePrimes : Nf.prime_ideal list,\n  realPlaces : int list\n}",
+     "doc": "Ramified places of a conic over a number field `K`: finite prime ideals and real place indices.\n\n",
+     "page": "sig/CONIC.md#type-bad_primes_nf"
+    },
+    {
+     "kind": "val",
+     "name": "make",
+     "spec": "val make : 'a * 'a * 'a * 'a * 'a * 'a -> 'a conic",
+     "doc": "`make (a, b, c, d, e, f)` builds the conic `a*X^2 + b*Y^2 + c*Z^2 + d*X*Y + e*X*Z + f*Y*Z = 0`.\n\n**Equivalents** Magma V2.30 H130 `Conic`.\n\n",
+     "page": "sig/CONIC.md#val-make"
+    },
+    {
+     "kind": "val",
+     "name": "fromDiagonal",
+     "spec": "val fromDiagonal : 'a * 'a * 'a * 'a -> 'a conic",
+     "doc": "`fromDiagonal (zero, a, b, c)` builds the diagonal conic `a*X^2 + b*Y^2 + c*Z^2 = 0`.\n\n",
+     "page": "sig/CONIC.md#val-fromdiagonal"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : 'a RingCtx.field_ctx -> 'a conic * 'a point -> 'a",
+     "doc": "`eval ctx (c, pt)` evaluates the quadratic form of `c` at projective coordinates `pt`.\n\n",
+     "page": "sig/CONIC.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "isOnConic",
+     "spec": "val isOnConic : 'a RingCtx.field_ctx -> 'a conic * 'a point -> bool",
+     "doc": "`isOnConic ctx (c, pt)` returns `true` iff `pt` is nonzero and satisfies `c`.\n\n",
+     "page": "sig/CONIC.md#val-isonconic"
+    },
+    {
+     "kind": "val",
+     "name": "pointsEqual",
+     "spec": "val pointsEqual : 'a RingCtx.field_ctx -> 'a point * 'a point -> bool",
+     "doc": "`pointsEqual ctx (p, q)` tests projective equality of points `p` and `q` in `P^2`.\n\n",
+     "page": "sig/CONIC.md#val-pointsequal"
+    },
+    {
+     "kind": "val",
+     "name": "discriminant",
+     "spec": "val discriminant : 'a RingCtx.field_ctx -> 'a conic -> 'a",
+     "doc": "`discriminant ctx c` computes `4*a*b*c + d*e*f - a*f^2 - b*e^2 - c*d^2`, valid in every characteristic including `2`.\n\n**Equivalents** Magma V2.30 H130 `Discriminant`.\n\n",
+     "page": "sig/CONIC.md#val-discriminant"
+    },
+    {
+     "kind": "val",
+     "name": "isNonsingular",
+     "spec": "val isNonsingular : 'a RingCtx.field_ctx -> 'a conic -> bool",
+     "doc": "`isNonsingular ctx c` returns `true` iff `c` is smooth (`discriminant ctx c <> 0`).\n\n**Equivalents** Magma V2.30 H130 `IsNonsingular`.\n\n",
+     "page": "sig/CONIC.md#val-isnonsingular"
+    },
+    {
+     "kind": "val",
+     "name": "transform",
+     "spec": "val transform : 'a RingCtx.field_ctx -> 'a conic * 'a MatCtx.mat -> 'a conic",
+     "doc": "`transform ctx (c, m)` returns the pullback conic `Q'(u) = Q(m * u)` for `3x3` matrix `m`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `m` is not `3x3`.\n\n",
+     "page": "sig/CONIC.md#val-transform"
+    },
+    {
+     "kind": "val",
+     "name": "legendreModel",
+     "spec": "val legendreModel : 'a RingCtx.field_ctx -> 'a conic -> 'a legendre_model",
+     "doc": "`legendreModel ctx c` diagonalizes smooth conic `c` into `a*u^2 + b*v^2 + c*w^2 = 0` in characteristic not `2`.\n\n**Raises** `MathError.Error` with `Unsupported` in char `2`, or `Singular` if `c` is singular.\n\n**Equivalents** Magma V2.30 H130 `LegendrePolynomial`.\n\n",
+     "page": "sig/CONIC.md#val-legendremodel"
+    },
+    {
+     "kind": "val",
+     "name": "quaternionAlgebra",
+     "spec": "val quaternionAlgebra : 'a RingCtx.field_ctx -> 'a conic -> 'a quat_algebra",
+     "doc": "`quaternionAlgebra ctx c` returns the Hilbert quaternion algebra `(a, b)_K` split iff `c` has a `K`\\-point.\n\n**Raises** `MathError.Error` with `Unsupported` in char `2`, or `Singular` if `c` is singular.\n\n**Equivalents** Magma V2.30 H130 `QuaternionAlgebra`.\n\n",
+     "page": "sig/CONIC.md#val-quaternionalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "parametrization",
+     "spec": "val parametrization : 'a RingCtx.field_ctx -> 'a conic * 'a point -> 'a parametrization",
+     "doc": "`parametrization ctx (c, pt)` constructs a birational isomorphism `P^1 -> C` from base point `pt` in any characteristic.\n\n**Raises** `MathError.Error` with `Singular` if `c` is singular or `Domain` if `pt` does not lie on `c`.\n\n**Equivalents** Magma V2.30 H130 `Parametrization`.\n\n",
+     "page": "sig/CONIC.md#val-parametrization"
+    },
+    {
+     "kind": "val",
+     "name": "applyParam",
+     "spec": "val applyParam : 'a RingCtx.field_ctx -> 'a parametrization * ('a * 'a) -> 'a point",
+     "doc": "`applyParam ctx (par, (s, t))` evaluates parametrization `par` at `(s : t)` in `P^1`.\n\n",
+     "page": "sig/CONIC.md#val-applyparam"
+    },
+    {
+     "kind": "val",
+     "name": "invertParam",
+     "spec": "val invertParam : 'a RingCtx.field_ctx -> 'a parametrization * 'a point -> 'a * 'a",
+     "doc": "`invertParam ctx (par, pt)` computes the exact preimage `(s : t)` in `P^1` of point `pt` on `C`.\n\n",
+     "page": "sig/CONIC.md#val-invertparam"
+    },
+    {
+     "kind": "val",
+     "name": "badPrimesQ",
+     "spec": "val badPrimesQ : Rational.t conic -> bad_primes_q",
+     "doc": "`badPrimesQ c` returns all finite primes and real place where smooth conic `c / Q` is locally anisotropic.\n\n**Raises** `MathError.Error` with `Singular` if `c` is singular.\n\n**Equivalents** Magma V2.30 H130 `BadPrimes`.\n\n",
+     "page": "sig/CONIC.md#val-badprimesq"
+    },
+    {
+     "kind": "val",
+     "name": "hasRationalPointQ",
+     "spec": "val hasRationalPointQ : Rational.t conic -> bool",
+     "doc": "`hasRationalPointQ c` decides whether smooth conic `c / Q` has a rational point via exact Hasse-Minkowski.\n\n**Raises** `MathError.Error` with `Singular` if `c` is singular.\n\n**Equivalents** Magma V2.30 H130 `HasRationalPoint`.\n\n",
+     "page": "sig/CONIC.md#val-hasrationalpointq"
+    },
+    {
+     "kind": "val",
+     "name": "rationalPointQ",
+     "spec": "val rationalPointQ : Rational.t conic -> Rational.t point option",
+     "doc": "`rationalPointQ c` finds a rational point on `c / Q` via Simon's solver, or `NONE` if locally obstructed.\n\n**Raises** `MathError.Error` with `Singular` if `c` is singular.\n\n**Equivalents** Magma V2.30 H130 `RationalPoint`.\n\n",
+     "page": "sig/CONIC.md#val-rationalpointq"
+    },
+    {
+     "kind": "val",
+     "name": "hasRationalPointFf",
+     "spec": "val hasRationalPointFf : FiniteField.field * FiniteField.elt conic -> bool",
+     "doc": "`hasRationalPointFf (ff, c)` tests whether smooth conic `c / F_q` has a rational point (always `true` by Chevalley-Warning).\n\n**Raises** `MathError.Error` with `Singular` if `c` is singular.\n\n**Equivalents** Magma V2.30 H130 `HasRationalPoint`.\n\n",
+     "page": "sig/CONIC.md#val-hasrationalpointff"
+    },
+    {
+     "kind": "val",
+     "name": "rationalPointFf",
+     "spec": "val rationalPointFf : FiniteField.field * FiniteField.elt conic -> FiniteField.elt point",
+     "doc": "`rationalPointFf (ff, c)` finds an `F_q`\\-rational point on smooth conic `c` in any characteristic including `2`.\n\n**Raises** `MathError.Error` with `Singular` if `c` is singular.\n\n**Equivalents** Magma V2.30 H130 `RationalPoint`.\n\n",
+     "page": "sig/CONIC.md#val-rationalpointff"
+    },
+    {
+     "kind": "val",
+     "name": "badPrimesNf",
+     "spec": "val badPrimesNf : Nf.t * Nf.elt conic -> bad_primes_nf",
+     "doc": "`badPrimesNf (k, c)` returns all finite prime ideals and real places where smooth conic `c / K` is locally anisotropic.\n\n**Raises** `MathError.Error` with `Singular` if `c` is singular.\n\n**Equivalents** Magma V2.30 H130 `BadPrimes`.\n\n",
+     "page": "sig/CONIC.md#val-badprimesnf"
+    },
+    {
+     "kind": "val",
+     "name": "hasRationalPointNf",
+     "spec": "val hasRationalPointNf : Nf.t * Nf.elt conic -> bool",
+     "doc": "`hasRationalPointNf (k, c)` decides whether smooth conic `c / K` has a `K`\\-point via Hasse-Minkowski local Hilbert symbols.\n\n**Raises** `MathError.Error` with `Singular` if `c` is singular.\n\n**Equivalents** Magma V2.30 H130 `HasRationalPoint`.\n\n",
+     "page": "sig/CONIC.md#val-hasrationalpointnf"
+    },
+    {
+     "kind": "val",
+     "name": "rationalPointNf",
+     "spec": "val rationalPointNf : Nf.t * Nf.elt conic -> Nf.elt point option",
+     "doc": "`rationalPointNf (k, c)` finds a `K`\\-rational point on smooth conic `c / K` via Cremona-Rusin lattice descent, or `NONE`.\n\n**Raises** `MathError.Error` with `Singular` if `c` is singular.\n\n**Equivalents** Magma V2.30 H130 `RationalPoint`.\n\n",
+     "page": "sig/CONIC.md#val-rationalpointnf"
+    },
+    {
+     "kind": "val",
+     "name": "hasRationalPointFunFf",
+     "spec": "val hasRationalPointFunFf :\n    FiniteField.field * FiniteField.elt RatFunField.uni_field * FiniteField.elt RatFunField.uni_elt conic -> bool",
+     "doc": "`hasRationalPointFunFf (ff, kt, c)` decides solubility of smooth conic `c` over `F_q(t)` via exact local Hilbert symbols.\n\n**Raises** `MathError.Error` with `Singular` if `c` is singular.\n\n**Equivalents** Magma V2.30 H130 `HasRationalPoint`.\n\n",
+     "page": "sig/CONIC.md#val-hasrationalpointfunff"
+    },
+    {
+     "kind": "val",
+     "name": "rationalPointFunFf",
+     "spec": "val rationalPointFunFf :\n    FiniteField.field * FiniteField.elt RatFunField.uni_field * FiniteField.elt RatFunField.uni_elt conic\n    -> FiniteField.elt RatFunField.uni_elt point option",
+     "doc": "`rationalPointFunFf (ff, kt, c)` finds a rational point on smooth conic `c` over `F_q(t)` via Cremona-van Hoeij `F_q[t]` lattice reduction.\n\n**Raises** `MathError.Error` with `Singular` if `c` is singular.\n\n**Equivalents** Magma V2.30 H130 `RationalPoint`.\n\n",
+     "page": "sig/CONIC.md#val-rationalpointfunff"
+    },
+    {
+     "kind": "val",
+     "name": "rationalPointFunQ",
+     "spec": "val rationalPointFunQ :\n    Rational.t RatFunField.uni_field * Rational.t RatFunField.uni_elt conic\n    -> Rational.t RatFunField.uni_elt point option",
+     "doc": "`rationalPointFunQ (qt, c)` finds a rational point on smooth conic `c` over `Q(t)` via Cremona-van Hoeij `Q[t]` lattice reduction, or `NONE`.\n\n**Raises** `MathError.Error` with `Singular` if `c` is singular.\n\n**Equivalents** Magma V2.30 H130 `RationalPoint`.\n\n",
+     "page": "sig/CONIC.md#val-rationalpointfunq"
+    }
+   ]
+  },
   "ELL": {
    "doc": "Elliptic curves over `Q`, number fields `K`, finite fields `F_q`, and generic\n`FieldCtx` domains: Weierstrass models, group law, torsion, pairings, Velu\nisogenies, Tate local/global reduction, and SEA point counting.\n\n**Equivalents** PARI/GP `ellinit`, `ellfromj`, `ellfromeqn`, `ellchangecurve`,\n`ellchangepoint`, `ellchangepointinv`, `ellchangecompose`,\n`ellchangeinvert`, `ellisoncurve`, `ellordinate`, `elladd`, `ellsub`,\n`ellneg`, `ellmul`, `ellpow`, `elldivpol`, `ellxn`, `ellisdivisible`,\n`ellnonsingularmultiple`, `elltors`, `ellorder`, `elllog`, `ellweilpairing`,\n`elltatepairing`, `ellisogeny`, `ellisogenyapply`, `ellisomat`, `ellisotree`,\n`ellisisom`, `elliscm`, `ellissupersingular`, `ellsupersingularj`,\n`elllocalred`, `ellglobalred`, `ellminimalmodel`, `ellminimaldisc`,\n`ellintegralmodel`, `ellminimaltwist`, `elltamagawa`, `ellrootno`,\n`elltwist`, `ellap`, `ellak`, `ellan`, `ellcard`, `ellsea`, `ellgroup`,\n`ellcharpoly`, `elltrace`, `ellmodulareqn`; SageMath `EllipticCurve`.\n\n",
    "page": "sig/ELL.md",
@@ -845,6 +1068,787 @@
     }
    ]
   },
+  "ELL_DESCENT": {
+   "doc": "Higher descents, small-characteristic Satoh/AGM point counting, abelian\ngroup structure, isogeny graphs, Cassels-Tate pairing, Mordell-Weil\nsaturation, and S-integral points on elliptic curves (Magma V2.30\nH131-H133).\n\n**Equivalents** Magma V2.30 H131-H133 `SEA`, `Satoh`, `AbelianGroup`,\n`IsogenyGraph`, `TwoIsogenyDescent`, `TwoDescent`, `ThreeDescent`,\n`FourDescent`, `EightDescent`, `CasselsTatePairing`, `Saturation`,\n`IntegralPoints`, `SIntegralPoints`, `HeegnerPoint`.\n\n",
+   "page": "sig/ELL_DESCENT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "small_char_result",
+     "spec": "type small_char_result = {\n  order : IntInf.int,\n  trace : IntInf.int,\n  isOrdinary : bool,\n  method : string\n}",
+     "doc": "Result of small-characteristic point counting via Satoh/AGM canonical lift.\n\n",
+     "page": "sig/ELL_DESCENT.md#type-small_char_result"
+    },
+    {
+     "kind": "type",
+     "name": "group_ff_result",
+     "spec": "type group_ff_result = {\n  group : AbelianGroup.t,\n  gens : FiniteField.elt Ell.point list,\n  order : IntInf.int\n}",
+     "doc": "Abelian group decomposition `E(F_q) ~= Z/n_1 x Z/n_2` (`n_1 | n_2`) with explicit generators.\n\n",
+     "page": "sig/ELL_DESCENT.md#type-group_ff_result"
+    },
+    {
+     "kind": "type",
+     "name": "isogeny_graph_result",
+     "spec": "type isogeny_graph_result = {\n  jInvariants : FiniteField.elt vector,\n  curves : FiniteField.elt Ell.weierstrass vector,\n  edges : (int * int * int) list,\n  ell : int,\n  isOrdinary : bool,\n  craterSize : int,\n  volcanoDepth : int\n}",
+     "doc": "Finite `ell`\\-isogeny graph / volcano component around an elliptic curve over `F_q`.\n\n",
+     "page": "sig/ELL_DESCENT.md#type-isogeny_graph_result"
+    },
+    {
+     "kind": "type",
+     "name": "binary_quartic",
+     "spec": "type binary_quartic = {\n  a : Rational.t,\n  b : Rational.t,\n  c : Rational.t,\n  d : Rational.t,\n  e : Rational.t\n}",
+     "doc": "Binary quartic genus-1 model `y^2 = a*x^4 + b*x^3*z + c*x^2*z^2 + d*x*z^3 + e*z^4`.\n\n",
+     "page": "sig/ELL_DESCENT.md#type-binary_quartic"
+    },
+    {
+     "kind": "type",
+     "name": "ternary_cubic",
+     "spec": "type ternary_cubic = {\n  a : Rational.t,\n  b : Rational.t,\n  c : Rational.t,\n  a2 : Rational.t,\n  a3 : Rational.t,\n  b1 : Rational.t,\n  b3 : Rational.t,\n  c1 : Rational.t,\n  c2 : Rational.t,\n  m : Rational.t\n}",
+     "doc": "Plane ternary cubic 3-covering `a*x^3 + b*y^3 + c*z^3 + a2*x^2*y + a3*x^2*z + b1*y^2*x + b3*y^2*z + c1*z^2*x + c2*z^2*y + m*x*y*z = 0`.\n\n",
+     "page": "sig/ELL_DESCENT.md#type-ternary_cubic"
+    },
+    {
+     "kind": "type",
+     "name": "quadric_intersection",
+     "spec": "type quadric_intersection = {\n  q1 : RatMat.t,\n  q2 : RatMat.t\n}",
+     "doc": "Quadric intersection 4-covering `x^T * q1 * x = x^T * q2 * x = 0` in `P^3`.\n\n",
+     "page": "sig/ELL_DESCENT.md#type-quadric_intersection"
+    },
+    {
+     "kind": "type",
+     "name": "two_isogeny_result",
+     "spec": "type two_isogeny_result = {\n  selmerPhi : IntInf.int list,\n  selmerPhiHat : IntInf.int list,\n  coveringsPhi : binary_quartic list,\n  coveringsPhiHat : binary_quartic list,\n  rankUpper : int,\n  pointsFound : Rational.t Ell.point list,\n  dualCurve : Ell.curve_q\n}",
+     "doc": "Outcome of 2-isogeny descent on `E / Q` with a rational 2-torsion point.\n\n",
+     "page": "sig/ELL_DESCENT.md#type-two_isogeny_result"
+    },
+    {
+     "kind": "type",
+     "name": "two_descent_result",
+     "spec": "type two_descent_result = {\n  selmer2Dim : int,\n  twoTorsionDim : int,\n  rankUpper : int,\n  coverings : binary_quartic list,\n  selmerElements : IntInf.int list,\n  pointsFound : Rational.t Ell.point list,\n  hasTwoTorsion : bool\n}",
+     "doc": "Outcome of general 2-descent on `E / Q`.\n\n",
+     "page": "sig/ELL_DESCENT.md#type-two_descent_result"
+    },
+    {
+     "kind": "type",
+     "name": "three_descent_result",
+     "spec": "type three_descent_result = {\n  selmer3Dim : int,\n  threeTorsionDim : int,\n  rankUpper : int,\n  coverings : ternary_cubic list,\n  hasThreeIsogeny : bool,\n  pointsFound : Rational.t Ell.point list\n}",
+     "doc": "Outcome of 3-descent / 3-isogeny descent on `E / Q`.\n\n",
+     "page": "sig/ELL_DESCENT.md#type-three_descent_result"
+    },
+    {
+     "kind": "type",
+     "name": "four_descent_result",
+     "spec": "type four_descent_result = {\n  selmer4Dim : int,\n  rankUpper : int,\n  coverings : quadric_intersection list,\n  pointsFound : Rational.t Ell.point list,\n  obstructedCount : int\n}",
+     "doc": "Outcome of 4-descent lifting locally soluble 2-coverings to quadric intersections in `P^3`.\n\n",
+     "page": "sig/ELL_DESCENT.md#type-four_descent_result"
+    },
+    {
+     "kind": "type",
+     "name": "cassels_tate_result",
+     "spec": "type cassels_tate_result = {\n  generators : IntInf.int list,\n  matrix : IntMat.t,\n  pairingRank : int,\n  sha2LowerDim : int,\n  adjustedRankUpper : int\n}",
+     "doc": "Cassels-Tate skew-symmetric bilinear pairing matrix on 2-Selmer generators.\n\n",
+     "page": "sig/ELL_DESCENT.md#type-cassels_tate_result"
+    },
+    {
+     "kind": "type",
+     "name": "eight_descent_result",
+     "spec": "type eight_descent_result = {\n  selmer8Bound : int,\n  rankUpper : int,\n  sha4LowerDim : int,\n  proven : bool\n}",
+     "doc": "Outcome of 8-descent rank and `Sha[4]` refinement.\n\n",
+     "page": "sig/ELL_DESCENT.md#type-eight_descent_result"
+    },
+    {
+     "kind": "type",
+     "name": "saturation_result",
+     "spec": "type saturation_result = {\n  generators : Rational.t Ell.point list,\n  index : IntInf.int,\n  boundUsed : int,\n  regulator : RealBall.t\n}",
+     "doc": "Outcome of Mordell-Weil saturation.\n\n",
+     "page": "sig/ELL_DESCENT.md#type-saturation_result"
+    },
+    {
+     "kind": "type",
+     "name": "integral_points_result",
+     "spec": "type integral_points_result = {\n  points : Rational.t Ell.point list,\n  generators : Rational.t Ell.point list,\n  coeffBound : IntInf.int,\n  proven : bool\n}",
+     "doc": "Outcome of integral or `S`\\-integral point enumeration via elliptic logarithms and LLL.\n\n",
+     "page": "sig/ELL_DESCENT.md#type-integral_points_result"
+    },
+    {
+     "kind": "type",
+     "name": "lmfdb_entry",
+     "spec": "type lmfdb_entry = {\n  label : string,\n  conductor : IntInf.int,\n  model : Rational.t Ell.weierstrass,\n  rank : int,\n  generators : Rational.t Ell.point list,\n  shaOrder : int\n}",
+     "doc": "Built-in or external LMFDB / Cremona curve descriptor.\n\n",
+     "page": "sig/ELL_DESCENT.md#type-lmfdb_entry"
+    },
+    {
+     "kind": "type",
+     "name": "lmfdb_hook",
+     "spec": "type lmfdb_hook = string -> lmfdb_entry option",
+     "doc": "Pure external LMFDB lookup hook mapping a curve label to an optional `lmfdb_entry`.\n\n",
+     "page": "sig/ELL_DESCENT.md#type-lmfdb_hook"
+    },
+    {
+     "kind": "val",
+     "name": "satohAgmOrder",
+     "spec": "val satohAgmOrder : FiniteField.field * FiniteField.elt Ell.weierstrass -> small_char_result",
+     "doc": "`satohAgmOrder (f, w)` counts `#E(F_q)` via Mestre/Satoh canonical lift in char 2 and 3 (or SEA for `p >= 5`).\n\n**Raises** `MathError.Error` with `Singular` if `w` defines a singular curve over `f`.\n\n**Equivalents** Magma V2.30 H132 `Order`, `TraceOfFrobenius`, `Satoh`.\n\n",
+     "page": "sig/ELL_DESCENT.md#val-satohagmorder"
+    },
+    {
+     "kind": "val",
+     "name": "abelianGroupFF",
+     "spec": "val abelianGroupFF : FiniteField.field * FiniteField.elt Ell.weierstrass -> group_ff_result",
+     "doc": "`abelianGroupFF (f, w)` computes the exact group structure `E(F_q) ~= Z/n_1 x Z/n_2` and generators using the Weil pairing.\n\n**Raises** `MathError.Error` with `Singular` if `w` is singular over `f`.\n\n**Equivalents** Magma V2.30 H132 `AbelianGroup`.\n\n",
+     "page": "sig/ELL_DESCENT.md#val-abeliangroupff"
+    },
+    {
+     "kind": "val",
+     "name": "isogenyGraph",
+     "spec": "val isogenyGraph : FiniteField.field * FiniteField.elt Ell.weierstrass * int * int -> isogeny_graph_result",
+     "doc": "`isogenyGraph (f, w, ell, maxNodes)` builds the `ell`\\-isogeny volcano / graph component of `w / f` up to `maxNodes` vertices.\n\n**Raises** `MathError.Error` with `NotPrime`, `Domain`, or `Singular` on invalid prime `ell`, `maxNodes < 1`, or singular `w`.\n\n**Equivalents** Magma V2.30 H132 `IsogenyGraph`.\n\n",
+     "page": "sig/ELL_DESCENT.md#val-isogenygraph"
+    },
+    {
+     "kind": "val",
+     "name": "evalBinaryQuartic",
+     "spec": "val evalBinaryQuartic : binary_quartic * Rational.t * Rational.t -> Rational.t",
+     "doc": "`evalBinaryQuartic (q, x, z)` evaluates homogeneous binary quartic `q` at `(x, z)`.\n\n",
+     "page": "sig/ELL_DESCENT.md#val-evalbinaryquartic"
+    },
+    {
+     "kind": "val",
+     "name": "evalTernaryCubic",
+     "spec": "val evalTernaryCubic : ternary_cubic * Rational.t * Rational.t * Rational.t -> Rational.t",
+     "doc": "`evalTernaryCubic (c, x, y, z)` evaluates homogeneous plane ternary cubic `c` at `(x, y, z)`.\n\n",
+     "page": "sig/ELL_DESCENT.md#val-evalternarycubic"
+    },
+    {
+     "kind": "val",
+     "name": "isLocallySolubleQuartic",
+     "spec": "val isLocallySolubleQuartic : binary_quartic -> bool",
+     "doc": "`isLocallySolubleQuartic q` decides whether `y^2 = q(x, z)` has points in `R` and `Q_p` for every prime `p`.\n\n**Equivalents** Magma V2.30 H133 `IsLocallySolvable`.\n\n",
+     "page": "sig/ELL_DESCENT.md#val-islocallysolublequartic"
+    },
+    {
+     "kind": "val",
+     "name": "twoIsogenyDescent",
+     "spec": "val twoIsogenyDescent : Ell.curve_q -> two_isogeny_result option",
+     "doc": "`twoIsogenyDescent e` runs exact 2-isogeny descent on `e / Q` when `E(Q)[2] <> 0`, returning `NONE` if `E(Q)[2] = 0`.\n\n**Equivalents** Magma V2.30 H133 `TwoIsogenySelmerGroups`, `DescentInformation`.\n\n",
+     "page": "sig/ELL_DESCENT.md#val-twoisogenydescent"
+    },
+    {
+     "kind": "val",
+     "name": "twoDescent",
+     "spec": "val twoDescent : Ell.curve_q -> two_descent_result",
+     "doc": "`twoDescent e` performs general 2-descent on `e / Q`, returning 2-Selmer rank, binary quartic 2-coverings, and points.\n\n**Equivalents** Magma V2.30 H133 `TwoDescent`, `TwoSelmerGroup`.\n\n",
+     "page": "sig/ELL_DESCENT.md#val-twodescent"
+    },
+    {
+     "kind": "val",
+     "name": "threeDescent",
+     "spec": "val threeDescent : Ell.curve_q -> three_descent_result",
+     "doc": "`threeDescent e` performs 3-isogeny / 3-descent on `e / Q`, returning 3-Selmer upper bound and ternary cubic 3-coverings.\n\n**Equivalents** Magma V2.30 H133 `ThreeDescent`, `ThreeIsogenyDescent`, `ThreeSelmerGroup`.\n\n",
+     "page": "sig/ELL_DESCENT.md#val-threedescent"
+    },
+    {
+     "kind": "val",
+     "name": "fourDescent",
+     "spec": "val fourDescent : Ell.curve_q -> four_descent_result",
+     "doc": "`fourDescent e` lifts locally soluble 2-coverings of `e / Q` to quadric intersections in `P^3` and tests local solubility.\n\n**Equivalents** Magma V2.30 H133 `FourDescent`.\n\n",
+     "page": "sig/ELL_DESCENT.md#val-fourdescent"
+    },
+    {
+     "kind": "val",
+     "name": "casselsTatePairing",
+     "spec": "val casselsTatePairing : Ell.curve_q * IntInf.int * IntInf.int -> int",
+     "doc": "`casselsTatePairing (e, d1, d2)` evaluates the local Hilbert-symbol Cassels-Tate pairing `<d1, d2>_CT` in `{~1, 1}` on two 2-Selmer classes.\n\n**Raises** `MathError.Error` with `Domain` if `d1` or `d2` is zero or not locally soluble on `e`.\n\n**Equivalents** Magma V2.30 H133 `CasselsTatePairing`.\n\n",
+     "page": "sig/ELL_DESCENT.md#val-casselstatepairing"
+    },
+    {
+     "kind": "val",
+     "name": "casselsTateMatrix",
+     "spec": "val casselsTateMatrix : Ell.curve_q -> cassels_tate_result",
+     "doc": "`casselsTateMatrix e` computes the full Cassels-Tate pairing matrix on 2-Selmer generators of `e / Q`, detecting nontrivial `Sha[2]`.\n\n**Equivalents** Magma V2.30 H133 `CasselsTatePairing`.\n\n",
+     "page": "sig/ELL_DESCENT.md#val-casselstatematrix"
+    },
+    {
+     "kind": "val",
+     "name": "eightDescent",
+     "spec": "val eightDescent : MathBudget.t * Ell.curve_q -> (eight_descent_result, int) MathError.decision",
+     "doc": "`eightDescent (bdg, e)` bounds the 8-Selmer rank and `Sha[4]` of `e / Q` within resource budget `bdg`.\n\n**Equivalents** Magma V2.30 H133 `EightDescent`.\n\n",
+     "page": "sig/ELL_DESCENT.md#val-eightdescent"
+    },
+    {
+     "kind": "val",
+     "name": "saturate",
+     "spec": "val saturate : Ell.curve_q * Rational.t Ell.point list * int -> saturation_result",
+     "doc": "`saturate (e, pts, maxPrime)` saturates independent points `pts` in `E(Q)` at all primes up to `maxPrime`.\n\n**Raises** `MathError.Error` with `Domain` if `maxPrime < 2`.\n\n**Equivalents** Magma V2.30 H133 `Saturation`.\n\n",
+     "page": "sig/ELL_DESCENT.md#val-saturate"
+    },
+    {
+     "kind": "val",
+     "name": "integralPoints",
+     "spec": "val integralPoints :\n    MathBudget.t * Ell.curve_q * Rational.t Ell.point list option\n    -> (integral_points_result, Rational.t Ell.point list) MathError.decision",
+     "doc": "`integralPoints (bdg, e, gensOpt)` enumerates all integral points on `e / Q` using elliptic logarithms and LLL reduction.\n\n**Equivalents** Magma V2.30 H133 `IntegralPoints`.\n\n",
+     "page": "sig/ELL_DESCENT.md#val-integralpoints"
+    },
+    {
+     "kind": "val",
+     "name": "sIntegralPoints",
+     "spec": "val sIntegralPoints :\n    MathBudget.t * Ell.curve_q * IntInf.int list * Rational.t Ell.point list option\n    -> (integral_points_result, Rational.t Ell.point list) MathError.decision",
+     "doc": "`sIntegralPoints (bdg, e, primesS, gensOpt)` enumerates all `S`\\-integral points on `e / Q` with denominators supported on `primesS`.\n\n**Raises** `MathError.Error` with `NotPrime` if any entry of `primesS` is not prime.\n\n**Equivalents** Magma V2.30 H133 `SIntegralPoints`.\n\n",
+     "page": "sig/ELL_DESCENT.md#val-sintegralpoints"
+    },
+    {
+     "kind": "val",
+     "name": "heegnerPoint",
+     "spec": "val heegnerPoint : int * Ell.curve_q -> Rational.t Ell.point option",
+     "doc": "`heegnerPoint (prec, e)` computes a non-torsion Heegner point on analytic-rank-1 curve `e / Q` at `prec` bits, or `NONE`.\n\n**Equivalents** Magma V2.30 H133 `HeegnerPoint`.\n\n",
+     "page": "sig/ELL_DESCENT.md#val-heegnerpoint"
+    },
+    {
+     "kind": "val",
+     "name": "lookupCurve",
+     "spec": "val lookupCurve : lmfdb_hook option * string -> lmfdb_entry option",
+     "doc": "`lookupCurve (hookOpt, label)` looks up curve `label` via `hookOpt` or the built-in Cremona/LMFDB table.\n\n**Equivalents** Magma V2.30 H133 `EllipticCurve(\"label\")`.\n\n",
+     "page": "sig/ELL_DESCENT.md#val-lookupcurve"
+    }
+   ]
+  },
+  "ELL_FUN": {
+   "doc": "Elliptic curves over rational function fields `K(t)` and algebraic function\nfields `F / K(t)` across all characteristics (including `2` and `3`).\n\nImplements Weierstrass arithmetic, Tate's local reduction algorithm at all\nfinite and infinite places, conductor divisors, minimal models, exact\ntorsion subgroups, exact rational Shioda Neron-Tate height pairings,\n2-Selmer rank bounds, and exact `L`\\-function polynomials over `F_q(t)`.\n\n**Equivalents** Magma V2.30 H134 `EllipticCurve`, `LocalInformation`,\n`BadPlaces`, `Conductor`, `KodairaSymbol`, `TamagawaNumber`, `MinimalModel`,\n`GeometricEulerCharacteristic`, `TorsionSubgroup`, `Height`,\n`HeightPairing`, `TwoSelmerGroup`, `LFunction`, `AnalyticRank`.\n\n",
+   "page": "sig/ELL_FUN.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "kodaira",
+     "spec": "datatype kodaira =\n    I0\n  | In of int\n  | II\n  | III\n  | IV\n  | Istar of int\n  | IVstar\n  | IIIstar\n  | IIstar",
+     "doc": "Kodaira fiber type classification at a place of a function field.\n\n",
+     "page": "sig/ELL_FUN.md#type-kodaira"
+    },
+    {
+     "kind": "datatype",
+     "name": "reduction_type",
+     "spec": "datatype reduction_type =\n    Good\n  | SplitMultiplicative\n  | NonSplitMultiplicative\n  | Additive",
+     "doc": "Reduction type summary at a place.\n\n",
+     "page": "sig/ELL_FUN.md#type-reduction_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "place",
+     "spec": "datatype 'a place =\n    FinitePlace of 'a PolyCtx.poly\n  | InfPlace",
+     "doc": "Finite or infinite place of univariate rational function field `K(t)`.\n\n",
+     "page": "sig/ELL_FUN.md#type-place"
+    },
+    {
+     "kind": "type",
+     "name": "curve",
+     "spec": "type 'a curve",
+     "doc": "Elliptic curve over univariate rational function field `K(t)`.\n\n",
+     "page": "sig/ELL_FUN.md#type-curve"
+    },
+    {
+     "kind": "type",
+     "name": "local_info",
+     "spec": "type 'a local_info = {\n  place : 'a place,\n  kodairaSymbol : kodaira,\n  reduction : reduction_type,\n  condExp : int,\n  discVal : int,\n  c4Val : int option,\n  c6Val : int option,\n  tamagawa : int,\n  minimalModel : 'a RatFunField.uni_elt Ell.weierstrass,\n  change : 'a RatFunField.uni_elt Ell.change\n}",
+     "doc": "Tate local reduction data at a place `v` of `K(t)`.\n\n",
+     "page": "sig/ELL_FUN.md#type-local_info"
+    },
+    {
+     "kind": "type",
+     "name": "conductor_divisor",
+     "spec": "type 'a conductor_divisor = {\n  terms : ('a place * int) list,\n  degree : int\n}",
+     "doc": "Conductor divisor `sum f_v * v` over `K(t)`.\n\n",
+     "page": "sig/ELL_FUN.md#type-conductor_divisor"
+    },
+    {
+     "kind": "type",
+     "name": "torsion_info",
+     "spec": "type 'a torsion_info = {\n  group : AbelianGroup.t,\n  gens : 'a RatFunField.uni_elt Ell.point list,\n  points : 'a RatFunField.uni_elt Ell.point list\n}",
+     "doc": "Torsion subgroup structure and points of `E(K(t))`.\n\n",
+     "page": "sig/ELL_FUN.md#type-torsion_info"
+    },
+    {
+     "kind": "type",
+     "name": "selmer_bound",
+     "spec": "type selmer_bound = {\n  twoSelmerRank : int,\n  rankUpperBound : int,\n  shiodaTateBound : int,\n  usedTwoIsogeny : bool\n}",
+     "doc": "Result of 2-Selmer / 2-isogeny rank bounding over `K(t)`.\n\n",
+     "page": "sig/ELL_FUN.md#type-selmer_bound"
+    },
+    {
+     "kind": "type",
+     "name": "l_function",
+     "spec": "type l_function = {\n  poly : IntPoly.t,\n  degree : int,\n  rootNumber : int,\n  analyticRank : int,\n  functionalEqOk : bool\n}",
+     "doc": "Exact `L`\\-function polynomial `L(E / F_q(t), T)` in `Z[T]`.\n\n",
+     "page": "sig/ELL_FUN.md#type-l_function"
+    },
+    {
+     "kind": "type",
+     "name": "alg_curve",
+     "spec": "type 'a alg_curve",
+     "doc": "Elliptic curve over an algebraic function field `F = K(x)[y]/(f)`.\n\n",
+     "page": "sig/ELL_FUN.md#type-alg_curve"
+    },
+    {
+     "kind": "type",
+     "name": "alg_local_info",
+     "spec": "type 'a alg_local_info = {\n  place : 'a Places.place,\n  kodairaSymbol : kodaira,\n  reduction : reduction_type,\n  condExp : int,\n  discVal : int,\n  tamagawa : int\n}",
+     "doc": "Tate local reduction data at a place `P` of algebraic function field `F`.\n\n",
+     "page": "sig/ELL_FUN.md#type-alg_local_info"
+    },
+    {
+     "kind": "val",
+     "name": "initQ",
+     "spec": "val initQ : Rational.t RatFunField.uni_field * Rational.t RatFunField.uni_elt Ell.weierstrass -> Rational.t curve",
+     "doc": "`initQ (qt, w)` creates an elliptic curve over `Q(t)` with Weierstrass model `w`.\n\n**Raises** `MathError.Error` with `Singular` if discriminant is zero.\n\n**Equivalents** Magma V2.30 H134 `EllipticCurve`.\n\n",
+     "page": "sig/ELL_FUN.md#val-initq"
+    },
+    {
+     "kind": "val",
+     "name": "initFf",
+     "spec": "val initFf :\n    FiniteField.field * FiniteField.elt RatFunField.uni_field\n    * FiniteField.elt RatFunField.uni_elt Ell.weierstrass\n    -> FiniteField.elt curve",
+     "doc": "`initFf (ff, kt, w)` creates an elliptic curve over `F_q(t)` (any characteristic including `2` and `3`).\n\n**Raises** `MathError.Error` with `Singular` if discriminant is zero.\n\n**Equivalents** Magma V2.30 H134 `EllipticCurve`.\n\n",
+     "page": "sig/ELL_FUN.md#val-initff"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : 'a curve -> 'a RatFunField.uni_field",
+     "doc": "`field e` returns the underlying rational function field `K(t)`.\n\n",
+     "page": "sig/ELL_FUN.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "model",
+     "spec": "val model : 'a curve -> 'a RatFunField.uni_elt Ell.weierstrass",
+     "doc": "`model e` returns the Weierstrass coefficients `[a1, a2, a3, a4, a6]` of `e`.\n\n",
+     "page": "sig/ELL_FUN.md#val-model"
+    },
+    {
+     "kind": "val",
+     "name": "discriminant",
+     "spec": "val discriminant : 'a curve -> 'a RatFunField.uni_elt",
+     "doc": "`discriminant e` returns the Weierstrass discriminant `Delta` in `K(t)`.\n\n**Equivalents** Magma V2.30 H134 `Discriminant`.\n\n",
+     "page": "sig/ELL_FUN.md#val-discriminant"
+    },
+    {
+     "kind": "val",
+     "name": "jInvariant",
+     "spec": "val jInvariant : 'a curve -> 'a RatFunField.uni_elt",
+     "doc": "`jInvariant e` returns the `j`\\-invariant of `e` in `K(t)`.\n\n**Equivalents** Magma V2.30 H134 `jInvariant`.\n\n",
+     "page": "sig/ELL_FUN.md#val-jinvariant"
+    },
+    {
+     "kind": "val",
+     "name": "isIsotrivial",
+     "spec": "val isIsotrivial : 'a curve -> bool",
+     "doc": "`isIsotrivial e` returns `true` iff `jInvariant e` lies in the constant field `K`.\n\n**Equivalents** Magma V2.30 H134 `IsIsotrivial`.\n\n",
+     "page": "sig/ELL_FUN.md#val-isisotrivial"
+    },
+    {
+     "kind": "val",
+     "name": "isConstant",
+     "spec": "val isConstant : 'a curve -> bool",
+     "doc": "`isConstant e` returns `true` iff `e` is isomorphic over `K(t)` to a curve defined over `K`.\n\n**Equivalents** Magma V2.30 H134 `IsConstantCurve`.\n\n",
+     "page": "sig/ELL_FUN.md#val-isconstant"
+    },
+    {
+     "kind": "val",
+     "name": "isOnCurve",
+     "spec": "val isOnCurve : 'a curve * 'a RatFunField.uni_elt Ell.point -> bool",
+     "doc": "`isOnCurve (e, pt)` returns `true` iff `pt` lies on `e`.\n\n",
+     "page": "sig/ELL_FUN.md#val-isoncurve"
+    },
+    {
+     "kind": "val",
+     "name": "pointEqual",
+     "spec": "val pointEqual : 'a curve * 'a RatFunField.uni_elt Ell.point * 'a RatFunField.uni_elt Ell.point -> bool",
+     "doc": "`pointEqual (e, p, q)` tests exact equality of points `p` and `q` on `e`.\n\n",
+     "page": "sig/ELL_FUN.md#val-pointequal"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a curve * 'a RatFunField.uni_elt Ell.point * 'a RatFunField.uni_elt Ell.point -> 'a RatFunField.uni_elt Ell.point",
+     "doc": "`add (e, p, q)` computes `p + q` in `E(K(t))`.\n\n",
+     "page": "sig/ELL_FUN.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'a curve * 'a RatFunField.uni_elt Ell.point -> 'a RatFunField.uni_elt Ell.point",
+     "doc": "`neg (e, p)` computes `-p` in `E(K(t))`.\n\n",
+     "page": "sig/ELL_FUN.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'a curve * 'a RatFunField.uni_elt Ell.point * 'a RatFunField.uni_elt Ell.point -> 'a RatFunField.uni_elt Ell.point",
+     "doc": "`sub (e, p, q)` computes `p - q` in `E(K(t))`.\n\n",
+     "page": "sig/ELL_FUN.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'a curve * 'a RatFunField.uni_elt Ell.point * IntInf.int -> 'a RatFunField.uni_elt Ell.point",
+     "doc": "`mul (e, p, n)` computes `[n]p` in `E(K(t))` for signed integer `n`.\n\n",
+     "page": "sig/ELL_FUN.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "changeCurve",
+     "spec": "val changeCurve : 'a curve * 'a RatFunField.uni_elt Ell.change -> 'a curve",
+     "doc": "`changeCurve (e, ch)` applies admissible Weierstrass change `ch = [u, r, s, t]` to `e`.\n\n",
+     "page": "sig/ELL_FUN.md#val-changecurve"
+    },
+    {
+     "kind": "val",
+     "name": "changePoint",
+     "spec": "val changePoint : 'a curve * 'a RatFunField.uni_elt Ell.point * 'a RatFunField.uni_elt Ell.change -> 'a RatFunField.uni_elt Ell.point",
+     "doc": "`changePoint (e, pt, ch)` transforms point `pt` under coordinate change `ch`.\n\n",
+     "page": "sig/ELL_FUN.md#val-changepoint"
+    },
+    {
+     "kind": "val",
+     "name": "kodairaToString",
+     "spec": "val kodairaToString : kodaira -> string",
+     "doc": "`kodairaToString k` formats Kodaira symbol `k` in canonical ASCII (`\"I0\"`, `\"I2\"`, `\"I2*\"`, `\"IV*\"`, etc.).\n\n",
+     "page": "sig/ELL_FUN.md#val-kodairatostring"
+    },
+    {
+     "kind": "val",
+     "name": "placeDegree",
+     "spec": "val placeDegree : 'a place -> int",
+     "doc": "`placeDegree v` returns the degree of place `v` over `K` (`1` for infinity, `deg p` for `FinitePlace p`).\n\n",
+     "page": "sig/ELL_FUN.md#val-placedegree"
+    },
+    {
+     "kind": "val",
+     "name": "localInformation",
+     "spec": "val localInformation : 'a curve * 'a place -> 'a local_info",
+     "doc": "`localInformation (e, v)` runs Tate's algorithm at finite or infinite place `v` of `K(t)`.\n\n**Equivalents** Magma V2.30 H134 `LocalInformation`.\n\n",
+     "page": "sig/ELL_FUN.md#val-localinformation"
+    },
+    {
+     "kind": "val",
+     "name": "badPlaces",
+     "spec": "val badPlaces : 'a curve -> 'a place list",
+     "doc": "`badPlaces e` returns all places of `K(t)` where `e` has bad minimal reduction.\n\n**Equivalents** Magma V2.30 H134 `BadPlaces`.\n\n",
+     "page": "sig/ELL_FUN.md#val-badplaces"
+    },
+    {
+     "kind": "val",
+     "name": "conductor",
+     "spec": "val conductor : 'a curve -> 'a conductor_divisor",
+     "doc": "`conductor e` computes the exact conductor divisor and total conductor degree of `e / K(t)`.\n\n**Equivalents** Magma V2.30 H134 `Conductor`.\n\n",
+     "page": "sig/ELL_FUN.md#val-conductor"
+    },
+    {
+     "kind": "val",
+     "name": "kodairaSymbol",
+     "spec": "val kodairaSymbol : 'a curve * 'a place -> kodaira",
+     "doc": "`kodairaSymbol (e, v)` returns the Kodaira fiber symbol at place `v`.\n\n**Equivalents** Magma V2.30 H134 `KodairaSymbol`.\n\n",
+     "page": "sig/ELL_FUN.md#val-kodairasymbol"
+    },
+    {
+     "kind": "val",
+     "name": "tamagawaNumber",
+     "spec": "val tamagawaNumber : 'a curve * 'a place -> int",
+     "doc": "`tamagawaNumber (e, v)` returns the local Tamagawa number `c_v` at place `v`.\n\n**Equivalents** Magma V2.30 H134 `TamagawaNumber`.\n\n",
+     "page": "sig/ELL_FUN.md#val-tamagawanumber"
+    },
+    {
+     "kind": "val",
+     "name": "minimalModel",
+     "spec": "val minimalModel : 'a curve -> 'a curve * 'a RatFunField.uni_elt Ell.change",
+     "doc": "`minimalModel e` returns `(minCurve, change)` minimal at all finite places of `K[t]` with minimal degree at infinity.\n\n**Equivalents** Magma V2.30 H134 `MinimalModel`.\n\n",
+     "page": "sig/ELL_FUN.md#val-minimalmodel"
+    },
+    {
+     "kind": "val",
+     "name": "geometricEulerChar",
+     "spec": "val geometricEulerChar : 'a curve -> int",
+     "doc": "`geometricEulerChar e` computes the exact geometric Euler characteristic `chi(S) = (1/12) * sum deg(v) * v(Delta_min)`.\n\n**Equivalents** Magma V2.30 H134 `GeometricEulerCharacteristic`.\n\n",
+     "page": "sig/ELL_FUN.md#val-geometriceulerchar"
+    },
+    {
+     "kind": "val",
+     "name": "torsionSubgroup",
+     "spec": "val torsionSubgroup : 'a curve -> 'a torsion_info",
+     "doc": "`torsionSubgroup e` computes the exact rational torsion subgroup `E(K(t))_tors` as an `AbelianGroup.t` with generators and points.\n\n**Equivalents** Magma V2.30 H134 `TorsionSubgroup`.\n\n",
+     "page": "sig/ELL_FUN.md#val-torsionsubgroup"
+    },
+    {
+     "kind": "val",
+     "name": "height",
+     "spec": "val height : 'a curve * 'a RatFunField.uni_elt Ell.point -> Rational.t",
+     "doc": "`height (e, pt)` computes the exact rational canonical Neron-Tate height `<pt, pt>` via Shioda's Mordell-Weil intersection formula.\n\n**Raises** `MathError.Error` with `Domain` if `pt` does not lie on `e`.\n\n**Equivalents** Magma V2.30 H134 `Height`.\n\n",
+     "page": "sig/ELL_FUN.md#val-height"
+    },
+    {
+     "kind": "val",
+     "name": "heightPairing",
+     "spec": "val heightPairing : 'a curve * 'a RatFunField.uni_elt Ell.point * 'a RatFunField.uni_elt Ell.point -> Rational.t",
+     "doc": "`heightPairing (e, p, q)` computes the exact rational Neron-Tate bilinear pairing `<p, q>` via polarization of Shioda's height.\n\n**Raises** `MathError.Error` with `Domain` if `p` or `q` does not lie on `e`.\n\n**Equivalents** Magma V2.30 H134 `HeightPairing`.\n\n",
+     "page": "sig/ELL_FUN.md#val-heightpairing"
+    },
+    {
+     "kind": "val",
+     "name": "twoSelmerRank",
+     "spec": "val twoSelmerRank : 'a curve -> selmer_bound",
+     "doc": "`twoSelmerRank e` computes 2-isogeny/2-Selmer and Shioda-Tate rank bounds for `e / K(t)`.\n\n**Equivalents** Magma V2.30 H134 `TwoSelmerGroup`, `RankBound`.\n\n",
+     "page": "sig/ELL_FUN.md#val-twoselmerrank"
+    },
+    {
+     "kind": "val",
+     "name": "lFunction",
+     "spec": "val lFunction : FiniteField.elt curve -> l_function",
+     "doc": "`lFunction e` computes the exact polynomial `L(E / F_q(t), T)` in `Z[T]`, root number, analytic rank, and functional equation check.\n\n**Raises** `MathError.Error` with `Unsupported` if `e` is constant or not defined over a finite constant field.\n\n**Equivalents** Magma V2.30 H134 `LFunction`, `AnalyticRank`.\n\n",
+     "page": "sig/ELL_FUN.md#val-lfunction"
+    },
+    {
+     "kind": "val",
+     "name": "initAlgFun",
+     "spec": "val initAlgFun : 'a AlgFunField.field * 'a AlgFunField.elt Ell.weierstrass -> 'a alg_curve",
+     "doc": "`initAlgFun (f, w)` creates an elliptic curve over algebraic function field `f`.\n\n**Raises** `MathError.Error` with `Singular` if discriminant is zero.\n\n",
+     "page": "sig/ELL_FUN.md#val-initalgfun"
+    },
+    {
+     "kind": "val",
+     "name": "algModel",
+     "spec": "val algModel : 'a alg_curve -> 'a AlgFunField.elt Ell.weierstrass",
+     "doc": "`algModel e` returns the Weierstrass model of `e` over `F`.\n\n",
+     "page": "sig/ELL_FUN.md#val-algmodel"
+    },
+    {
+     "kind": "val",
+     "name": "algAdd",
+     "spec": "val algAdd : 'a alg_curve * 'a AlgFunField.elt Ell.point * 'a AlgFunField.elt Ell.point -> 'a AlgFunField.elt Ell.point",
+     "doc": "`algAdd (e, p, q)` computes `p + q` on `e / F`.\n\n",
+     "page": "sig/ELL_FUN.md#val-algadd"
+    },
+    {
+     "kind": "val",
+     "name": "algLocalInformation",
+     "spec": "val algLocalInformation : 'a alg_curve * 'a Places.place -> 'a alg_local_info",
+     "doc": "`algLocalInformation (e, pl)` runs Tate's algorithm at place `pl` of algebraic function field `F`.\n\n",
+     "page": "sig/ELL_FUN.md#val-alglocalinformation"
+    },
+    {
+     "kind": "val",
+     "name": "algConductor",
+     "spec": "val algConductor : 'a alg_curve -> 'a Divisor.divisor",
+     "doc": "`algConductor e` computes the conductor `Divisor.divisor` supported on all bad places of `e / F`.\n\n",
+     "page": "sig/ELL_FUN.md#val-algconductor"
+    }
+   ]
+  },
+  "GENUS1_MODEL": {
+   "doc": "Tom Fisher's models of genus one curves of degrees `n = 2, 3, 4, 5`:\nbinary quartics, ternary cubics, intersections of two quadrics in `P^3`,\nand `5x5` skew-symmetric linear matrices (Pfaffians in `P^4`).\n\nProvides exact classical/Aronhold/Fisher invariants `(c4, c6, Delta)`,\ncovariant Hessians, Jacobian elliptic curves, equivalence testing,\nCremona-Fisher-Stoll prime-by-prime minimization and `SL_n(Z)` LLL\nreduction, `n`\\-covering maps `C -> E`, and constructors from `Ell`.\n\n**Equivalents** Magma V2.30 H135 `GenusOneModel`, `cInvariants`, `Discriminant`,\n`Hessian`, `Jacobian`, `IsEquivalent`, `Minimise`, `Reduce`, `nCovering`,\n`Double`, `Equations`.\n\n",
+   "page": "sig/GENUS1_MODEL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "deg2",
+     "spec": "type 'a deg2 = {\n  a : 'a,\n  b : 'a,\n  c : 'a,\n  d : 'a,\n  e : 'a\n}",
+     "doc": "Binary quartic `a*x^4 + b*x^3*z + c*x^2*z^2 + d*x*z^3 + e*z^4` (degree-2 model `y^2 = g(x, z)`).\n\n",
+     "page": "sig/GENUS1_MODEL.md#type-deg2"
+    },
+    {
+     "kind": "type",
+     "name": "deg3",
+     "spec": "type 'a deg3 = {\n  a : 'a,\n  b : 'a,\n  c : 'a,\n  a2 : 'a,\n  a3 : 'a,\n  b1 : 'a,\n  b3 : 'a,\n  c1 : 'a,\n  c2 : 'a,\n  m : 'a\n}",
+     "doc": "Ternary cubic `a*x^3 + b*y^3 + c*z^3 + a2*x^2*y + a3*x^2*z + b1*x*y^2 + b3*y^2*z + c1*x*z^2 + c2*y*z^2 + m*x*y*z = 0`.\n\n",
+     "page": "sig/GENUS1_MODEL.md#type-deg3"
+    },
+    {
+     "kind": "type",
+     "name": "deg4",
+     "spec": "type 'a deg4 = {\n  m1 : 'a MatCtx.mat,\n  m2 : 'a MatCtx.mat\n}",
+     "doc": "Intersection of two quadrics `x^T * m1 * x = x^T * m2 * x = 0` in `P^3` (`4x4` symmetric matrices).\n\n",
+     "page": "sig/GENUS1_MODEL.md#type-deg4"
+    },
+    {
+     "kind": "type",
+     "name": "deg5",
+     "spec": "type 'a deg5 = {\n  mats : 'a MatCtx.mat vector\n}",
+     "doc": "Degree-5 genus-1 model `M(x_0, ..., x_4) = sum x_k * mats[k]` of five `5x5` skew-symmetric matrices.\n\n",
+     "page": "sig/GENUS1_MODEL.md#type-deg5"
+    },
+    {
+     "kind": "datatype",
+     "name": "model",
+     "spec": "datatype 'a model =\n    Deg2 of 'a deg2\n  | Deg3 of 'a deg3\n  | Deg4 of 'a deg4\n  | Deg5 of 'a deg5",
+     "doc": "Unified genus-one model of degree `2, 3, 4,` or `5`.\n\n",
+     "page": "sig/GENUS1_MODEL.md#type-model"
+    },
+    {
+     "kind": "type",
+     "name": "invariants",
+     "spec": "type 'a invariants = {\n  c4 : 'a,\n  c6 : 'a,\n  disc : 'a,\n  j : 'a\n}",
+     "doc": "Classical invariants `(c4, c6, disc, j)` of a genus-one model.\n\n",
+     "page": "sig/GENUS1_MODEL.md#type-invariants"
+    },
+    {
+     "kind": "type",
+     "name": "transform",
+     "spec": "type 'a transform = {\n  u : 'a MatCtx.mat,\n  g : 'a MatCtx.mat option,\n  scale : 'a\n}",
+     "doc": "Transformation acting on a genus-one model (variable matrix `u`, optional equation/row matrix `g`, and scalar `scale`).\n\n",
+     "page": "sig/GENUS1_MODEL.md#type-transform"
+    },
+    {
+     "kind": "type",
+     "name": "red_result",
+     "spec": "type red_result = {\n  model : Rational.t model,\n  transform : Rational.t transform,\n  invariants : Rational.t invariants\n}",
+     "doc": "Minimization or reduction outcome pairing transformed model, transformation, and invariants.\n\n",
+     "page": "sig/GENUS1_MODEL.md#type-red_result"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : 'a model -> int",
+     "doc": "`degree m` returns the model degree `n` in `{2, 3, 4, 5}`.\n\n",
+     "page": "sig/GENUS1_MODEL.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "makeDeg2",
+     "spec": "val makeDeg2 : 'a * 'a * 'a * 'a * 'a -> 'a model",
+     "doc": "`makeDeg2 (a, b, c, d, e)` constructs a degree-2 binary quartic model.\n\n**Equivalents** Magma V2.30 H135 `GenusOneModel(2, [a, b, c, d, e])`.\n\n",
+     "page": "sig/GENUS1_MODEL.md#val-makedeg2"
+    },
+    {
+     "kind": "val",
+     "name": "makeDeg3",
+     "spec": "val makeDeg3 : 'a deg3 -> 'a model",
+     "doc": "`makeDeg3 coeffs` constructs a degree-3 ternary cubic model from `deg3` coefficients.\n\n**Equivalents** Magma V2.30 H135 `GenusOneModel(3, coeffs)`.\n\n",
+     "page": "sig/GENUS1_MODEL.md#val-makedeg3"
+    },
+    {
+     "kind": "val",
+     "name": "makeDeg4",
+     "spec": "val makeDeg4 : 'a RingCtx.field_ctx -> 'a MatCtx.mat * 'a MatCtx.mat -> 'a model",
+     "doc": "`makeDeg4 ctx (m1, m2)` constructs a validated degree-4 model from symmetric `4x4` matrices `m1, m2`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` or `Domain` if matrices are not symmetric `4x4`.\n\n**Equivalents** Magma V2.30 H135 `GenusOneModel(4, [Q1, Q2])`.\n\n",
+     "page": "sig/GENUS1_MODEL.md#val-makedeg4"
+    },
+    {
+     "kind": "val",
+     "name": "makeDeg5",
+     "spec": "val makeDeg5 : 'a RingCtx.field_ctx -> 'a MatCtx.mat vector -> 'a model",
+     "doc": "`makeDeg5 ctx mats` constructs a validated degree-5 model from five `5x5` skew-symmetric matrices.\n\n**Raises** `MathError.Error` with `DimensionMismatch` or `Domain` if matrices are not five `5x5` skew-symmetric matrices.\n\n**Equivalents** Magma V2.30 H135 `GenusOneModel(5, M)`.\n\n",
+     "page": "sig/GENUS1_MODEL.md#val-makedeg5"
+    },
+    {
+     "kind": "val",
+     "name": "fromEllipticCurve",
+     "spec": "val fromEllipticCurve : 'a RingCtx.field_ctx -> int * 'a Ell.weierstrass -> 'a model",
+     "doc": "`fromEllipticCurve ctx (n, w)` constructs the canonical trivial degree-`n` (`n in {2, 3, 4, 5}`) model of short/general Weierstrass curve `w`.\n\n**Raises** `MathError.Error` with `Domain` if `n` is not in `{2, 3, 4, 5}` or `Unsupported` in char `2` or `3`.\n\n**Equivalents** Magma V2.30 H135 `GenusOneModel(n, E)`.\n\n",
+     "page": "sig/GENUS1_MODEL.md#val-fromellipticcurve"
+    },
+    {
+     "kind": "val",
+     "name": "pencilQuartic",
+     "spec": "val pencilQuartic : 'a RingCtx.field_ctx -> 'a deg4 -> 'a deg2",
+     "doc": "`pencilQuartic ctx d4` returns the degree-2 pencil quartic `4 * det(u * m1 + v * m2)` of a degree-4 model.\n\n",
+     "page": "sig/GENUS1_MODEL.md#val-pencilquartic"
+    },
+    {
+     "kind": "val",
+     "name": "pfaffians",
+     "spec": "val pfaffians : 'a RingCtx.field_ctx -> 'a deg5 -> 'a MatCtx.mat vector",
+     "doc": "`pfaffians ctx d5` returns the five `5x5` symmetric matrices of the `4x4` Pfaffian quadrics defining `d5` in `P^4`.\n\n**Equivalents** Magma V2.30 H135 `Equations`.\n\n",
+     "page": "sig/GENUS1_MODEL.md#val-pfaffians"
+    },
+    {
+     "kind": "val",
+     "name": "invariantsDeg2IJ",
+     "spec": "val invariantsDeg2IJ : 'a RingCtx.field_ctx -> 'a deg2 -> {i : 'a, j : 'a, disc : 'a}",
+     "doc": "`invariantsDeg2IJ ctx d2` returns classical binary quartic invariants `{i, j, disc}` with `disc = (4*i^3 - j^2)/27`.\n\n",
+     "page": "sig/GENUS1_MODEL.md#val-invariantsdeg2ij"
+    },
+    {
+     "kind": "val",
+     "name": "cInvariants",
+     "spec": "val cInvariants : 'a RingCtx.field_ctx -> 'a model -> 'a invariants",
+     "doc": "`cInvariants ctx m` returns Fisher's exact invariants `{c4, c6, disc, j}` for models of degrees `2, 3, 4,` or `5`.\n\n**Raises** `MathError.Error` with `Singular` if `disc = 0` or `Unsupported` in char `2` or `3`.\n\n**Equivalents** Magma V2.30 H135 `cInvariants`, `Discriminant`.\n\n",
+     "page": "sig/GENUS1_MODEL.md#val-cinvariants"
+    },
+    {
+     "kind": "val",
+     "name": "cInvariantsQ",
+     "spec": "val cInvariantsQ : Rational.t model -> Rational.t invariants",
+     "doc": "`cInvariantsQ m` computes Fisher's exact invariants over `Q` (supporting degree-5 models even without rational points).\n\n**Raises** `MathError.Error` with `Singular` if `disc = 0`.\n\n",
+     "page": "sig/GENUS1_MODEL.md#val-cinvariantsq"
+    },
+    {
+     "kind": "val",
+     "name": "cInvariantsFf",
+     "spec": "val cInvariantsFf : FiniteField.field * FiniteField.elt model -> FiniteField.elt invariants",
+     "doc": "`cInvariantsFf (ff, m)` computes Fisher's exact invariants over finite field `ff` of characteristic `>= 5`.\n\n**Raises** `MathError.Error` with `Singular` or `Unsupported`.\n\n",
+     "page": "sig/GENUS1_MODEL.md#val-cinvariantsff"
+    },
+    {
+     "kind": "val",
+     "name": "hessian",
+     "spec": "val hessian : 'a RingCtx.field_ctx -> 'a model -> 'a model",
+     "doc": "`hessian ctx m` computes the covariant Hessian model of degree `2, 3,` or `4` (preserving the same model degree).\n\n**Raises** `MathError.Error` with `Unsupported` for degree `5` or char `2, 3`.\n\n**Equivalents** Magma V2.30 H135 `Hessian`.\n\n",
+     "page": "sig/GENUS1_MODEL.md#val-hessian"
+    },
+    {
+     "kind": "val",
+     "name": "jacobian",
+     "spec": "val jacobian : 'a RingCtx.field_ctx -> 'a model -> 'a Ell.weierstrass",
+     "doc": "`jacobian ctx m` returns the Jacobian elliptic curve `y^2 = x^3 - 27*c4*x - 54*c6` of smooth model `m`.\n\n**Raises** `MathError.Error` with `Singular` if `m` is singular.\n\n**Equivalents** Magma V2.30 H135 `Jacobian`.\n\n",
+     "page": "sig/GENUS1_MODEL.md#val-jacobian"
+    },
+    {
+     "kind": "val",
+     "name": "jacobianQ",
+     "spec": "val jacobianQ : Rational.t model -> Ell.curve_q",
+     "doc": "`jacobianQ m` returns the initialized `Ell.curve_q` Jacobian of rational model `m`.\n\n**Raises** `MathError.Error` with `Singular` if `m` is singular.\n\n",
+     "page": "sig/GENUS1_MODEL.md#val-jacobianq"
+    },
+    {
+     "kind": "val",
+     "name": "applyTransform",
+     "spec": "val applyTransform : 'a RingCtx.field_ctx -> 'a transform * 'a model -> 'a model",
+     "doc": "`applyTransform ctx (tr, m)` applies transformation `tr` to genus-one model `m`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` on invalid matrix dimensions.\n\n",
+     "page": "sig/GENUS1_MODEL.md#val-applytransform"
+    },
+    {
+     "kind": "val",
+     "name": "isEquivalent",
+     "spec": "val isEquivalent : 'a RingCtx.field_ctx -> 'a model * 'a model -> bool",
+     "doc": "`isEquivalent ctx (m1, m2)` tests whether models `m1` and `m2` of the same degree have equivalent `(c4, c6)` up to `u^4, u^6` in `K`.\n\n**Equivalents** Magma V2.30 H135 `IsEquivalent`.\n\n",
+     "page": "sig/GENUS1_MODEL.md#val-isequivalent"
+    },
+    {
+     "kind": "val",
+     "name": "nCovering",
+     "spec": "val nCovering : 'a RingCtx.field_ctx -> 'a model * 'a vector -> 'a Ell.point",
+     "doc": "`nCovering ctx (m, pt)` evaluates the degree-`n^2` covering map `C -> E` (`n in {2, 3, 4}`) at projective point `pt` on `m`.\n\nFor `n = 2`, `pt` has length `3` as `(x, y, z)` with `y^2 = g(x, z)`; for `n = 3`, `(x, y, z)` on `F = 0`; for `n = 4`, `(x0, x1, x2, x3)` on `Q1 = Q2 = 0`.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `Unsupported`.\n\n**Equivalents** Magma V2.30 H135 `nCovering`.\n\n",
+     "page": "sig/GENUS1_MODEL.md#val-ncovering"
+    },
+    {
+     "kind": "val",
+     "name": "minimise",
+     "spec": "val minimise : Rational.t model -> red_result",
+     "doc": "`minimise m` performs Cremona-Fisher-Stoll prime-by-prime minimization reducing `|Delta|` for `m / Q`.\n\n**Raises** `MathError.Error` with `Singular` if `m` is singular.\n\n**Equivalents** Magma V2.30 H135 `Minimise`.\n\n",
+     "page": "sig/GENUS1_MODEL.md#val-minimise"
+    },
+    {
+     "kind": "val",
+     "name": "reduce",
+     "spec": "val reduce : Rational.t model -> red_result",
+     "doc": "`reduce m` performs Cremona-Stoll `SL_n(Z)` covariant LLL reduction shrinking coefficients while preserving `(c4, c6, Delta)` exactly.\n\n**Raises** `MathError.Error` with `Singular` if `m` is singular.\n\n**Equivalents** Magma V2.30 H135 `Reduce`.\n\n",
+     "page": "sig/GENUS1_MODEL.md#val-reduce"
+    },
+    {
+     "kind": "val",
+     "name": "minimiseAndReduce",
+     "spec": "val minimiseAndReduce : Rational.t model -> red_result",
+     "doc": "`minimiseAndReduce m` runs `minimise` followed by `reduce` and returns the composite transformation.\n\n",
+     "page": "sig/GENUS1_MODEL.md#val-minimiseandreduce"
+    }
+   ]
+  },
   "HYPERELL": {
    "doc": "Hyperelliptic and genus-2 curves `y^2 + Q(x)*y = P(x)` over `Q`, `C`, and\ngeneric `FieldCtx` domains.\n\nSupports Liu's genus-2 local/global reduction, Igusa invariants, minimal and\nextremal integral models, Stoll-Cremona reduction, Kedlaya-Harvey p-adic\nFrobenius and zeta characteristic polynomials, Molin-Neurohr complex period\nmatrices, Stoll's rational-point sieve, automorphisms, and isomorphisms.\n\n**Equivalents** PARI/GP `genus2red`, `genus2igusa`, `genus2charpoly`,\n`hyperellred`, `hyperellminimalmodel`, `hyperellminimaldisc`,\n`hyperellextremalmodels`, `hyperellcharpoly`, `hyperelldisc`,\n`hyperellisoncurve`, `hyperellordinate`, `hyperellchangecurve`,\n`hyperellchangepoint`, `hyperellchangepointinv`, `hyperellchangecompose`,\n`hyperellchangeinvert`, `hyperellpadicfrobenius`, `hyperellperiods`,\n`hyperellratpoints`, `hyperellauto`, `hyperellisisom`; SageMath\n`HyperellipticCurve`.\n\n",
    "page": "sig/HYPERELL.md",
@@ -1039,11 +2043,869 @@
      "page": "sig/HYPERELL.md#val-isisom"
     }
    ]
+  },
+  "JAC_HYP": {
+   "doc": "Hyperelliptic Jacobians, Cantor arithmetic, Igusa-Clebsch and Shioda\ninvariants, Stoll's 2-Selmer group, Chabauty0 and Chabauty-Coleman p-adic\nrational-point certification, Kummer surfaces, and Richelot (2,2)-isogenies\n(Magma V2.30 H137).\n\n**Equivalents** Magma V2.30 H137 `Jacobian`, `elt<J | u, v>`, `Order`,\n`AbelianGroup`, `IgusaClebschInvariants`, `IgusaInvariants`,\n`ShiodaInvariants`, `TwoSelmerGroup`, `TorsionSubgroup`, `Chabauty0`,\n`Chabauty`, `KummerSurface`, `HeightConstant`, `CanonicalHeight`,\n`RichelotIsogenousSurfaces`.\n\n",
+   "page": "sig/JAC_HYP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "divisor",
+     "spec": "type 'a divisor",
+     "doc": "Mumford divisor class `(u(x), v(x))` in `Jac(C)(K)` over coefficient type `'a`.\n\n",
+     "page": "sig/JAC_HYP.md#type-divisor"
+    },
+    {
+     "kind": "type",
+     "name": "igusa_clebsch",
+     "spec": "type igusa_clebsch = {\n  i2 : Rational.t,\n  i4 : Rational.t,\n  i6 : Rational.t,\n  i10 : Rational.t\n}",
+     "doc": "Igusa-Clebsch invariants `[I2, I4, I6, I10]` of a genus-2 hyperelliptic curve.\n\n",
+     "page": "sig/JAC_HYP.md#type-igusa_clebsch"
+    },
+    {
+     "kind": "type",
+     "name": "shioda_invs",
+     "spec": "type shioda_invs = {\n  j2 : Rational.t,\n  j3 : Rational.t,\n  j4 : Rational.t,\n  j5 : Rational.t,\n  j6 : Rational.t,\n  j7 : Rational.t,\n  j8 : Rational.t,\n  j9 : Rational.t,\n  j10 : Rational.t\n}",
+     "doc": "Shioda invariants `[J2, J3, J4, J5, J6, J7, J8, J9, J10]` of a genus-3 hyperelliptic curve.\n\n",
+     "page": "sig/JAC_HYP.md#type-shioda_invs"
+    },
+    {
+     "kind": "type",
+     "name": "group_ff_result",
+     "spec": "type group_ff_result = {\n  order : IntInf.int,\n  lPoly : IntPoly.t,\n  group : AbelianGroup.t,\n  gens : FiniteField.elt divisor list\n}",
+     "doc": "Exact finite-field Jacobian order, Weil L-polynomial, abelian group, and generators.\n\n",
+     "page": "sig/JAC_HYP.md#type-group_ff_result"
+    },
+    {
+     "kind": "type",
+     "name": "two_selmer_result",
+     "spec": "type two_selmer_result = {\n  selmer2Dim : int,\n  twoTorsionDim : int,\n  rankUpper : int,\n  componentDegrees : int list,\n  badPrimes : IntInf.int list,\n  localDims : (IntInf.int option * int) list,\n  selmerBasis : Rational.t PolyCtx.poly list\n}",
+     "doc": "Output of Stoll's 2-Selmer group computation on `Jac(C) / Q`.\n\n",
+     "page": "sig/JAC_HYP.md#type-two_selmer_result"
+    },
+    {
+     "kind": "type",
+     "name": "torsion_result",
+     "spec": "type torsion_result = {\n  order : int,\n  group : AbelianGroup.t,\n  divisors : Rational.t divisor list\n}",
+     "doc": "Rational torsion subgroup `Jac(C)(Q)_tors` of a genus-2 Jacobian.\n\n",
+     "page": "sig/JAC_HYP.md#type-torsion_result"
+    },
+    {
+     "kind": "type",
+     "name": "chabauty_result",
+     "spec": "type chabauty_result = {\n  points : Rational.t Hyperell.point list,\n  bound : int,\n  primeUsed : IntInf.int option,\n  annihilatingDiff : (Padic.t * Padic.t) option,\n  discZeroCounts : (int * int) list,\n  proven : bool\n}",
+     "doc": "Output of Chabauty0 or rank-1 Chabauty-Coleman rational-point certification.\n\n",
+     "page": "sig/JAC_HYP.md#type-chabauty_result"
+    },
+    {
+     "kind": "type",
+     "name": "kummer_point",
+     "spec": "type kummer_point = {\n  k1 : Rational.t,\n  k2 : Rational.t,\n  k3 : Rational.t,\n  k4 : Rational.t\n}",
+     "doc": "Projective point `(k1 : k2 : k3 : k4)` on the Kummer surface in `P^3`.\n\n",
+     "page": "sig/JAC_HYP.md#type-kummer_point"
+    },
+    {
+     "kind": "type",
+     "name": "kummer_surface",
+     "spec": "type kummer_surface = {\n  curve : Rational.t Hyperell.curve,\n  quartic : Rational.t MPoly.mpoly,\n  heightDiffBound : RealBall.t\n}",
+     "doc": "Cassels-Flynn Kummer quartic surface model in `P^3` with height-difference bound.\n\n",
+     "page": "sig/JAC_HYP.md#type-kummer_surface"
+    },
+    {
+     "kind": "type",
+     "name": "richelot_result",
+     "spec": "type richelot_result = {\n  domain : Rational.t Hyperell.curve,\n  codomain : Rational.t Hyperell.curve,\n  dualQuads : RatPoly.t * RatPoly.t * RatPoly.t,\n  delta : Rational.t,\n  mapDivisor : Rational.t divisor -> Rational.t divisor,\n  dualMapDivisor : Rational.t divisor -> Rational.t divisor\n}",
+     "doc": "Explicit Richelot `(2, 2)`\\-isogeny between genus-2 Jacobians with dual map.\n\n",
+     "page": "sig/JAC_HYP.md#type-richelot_result"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : 'a RingCtx.field_ctx -> 'a divisor",
+     "doc": "`zero ctx` returns the identity divisor `(1, 0)` in `Jac(C)`.\n\n",
+     "page": "sig/JAC_HYP.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : 'a RingCtx.field_ctx -> 'a divisor -> bool",
+     "doc": "`isZero ctx d` returns `true` iff `d` is the identity divisor.\n\n",
+     "page": "sig/JAC_HYP.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "mumfordU",
+     "spec": "val mumfordU : 'a divisor -> 'a PolyCtx.poly",
+     "doc": "`mumfordU d` returns the monic Mumford polynomial `u(x)` of `d`.\n\n",
+     "page": "sig/JAC_HYP.md#val-mumfordu"
+    },
+    {
+     "kind": "val",
+     "name": "mumfordV",
+     "spec": "val mumfordV : 'a divisor -> 'a PolyCtx.poly",
+     "doc": "`mumfordV d` returns the Mumford polynomial `v(x)` of `d` (`deg v < deg u`).\n\n",
+     "page": "sig/JAC_HYP.md#val-mumfordv"
+    },
+    {
+     "kind": "val",
+     "name": "fromMumford",
+     "spec": "val fromMumford : 'a RingCtx.field_ctx -> 'a Hyperell.curve * 'a PolyCtx.poly * 'a PolyCtx.poly -> 'a divisor",
+     "doc": "`fromMumford ctx (c, u, v)` validates `u | (v^2 + h*v - f)` and reduces `(u, v)` to a canonical divisor on `c`.\n\n**Raises** `MathError.Error` with `Domain` if `u` is zero or fails the Mumford divisibility condition.\n\n**Equivalents** Magma V2.30 H137 `elt<J | u, v>`.\n\n",
+     "page": "sig/JAC_HYP.md#val-frommumford"
+    },
+    {
+     "kind": "val",
+     "name": "fromPoint",
+     "spec": "val fromPoint : 'a RingCtx.field_ctx -> 'a Hyperell.curve * 'a Hyperell.point -> 'a divisor",
+     "doc": "`fromPoint ctx (c, pt)` embeds point `pt` as `[pt - oo]` (or `zero` for `InfPlus`) in `Jac(C)`.\n\n",
+     "page": "sig/JAC_HYP.md#val-frompoint"
+    },
+    {
+     "kind": "val",
+     "name": "fromPointPair",
+     "spec": "val fromPointPair : 'a RingCtx.field_ctx -> 'a Hyperell.curve * 'a Hyperell.point * 'a Hyperell.point -> 'a divisor",
+     "doc": "`fromPointPair ctx (c, p1, p2)` constructs the divisor class `[p1 - p2]` in `Jac(C)`.\n\n",
+     "page": "sig/JAC_HYP.md#val-frompointpair"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : 'a RingCtx.field_ctx -> 'a divisor * 'a divisor -> bool",
+     "doc": "`equal ctx (d1, d2)` tests exact equality of two canonical Mumford divisors.\n\n",
+     "page": "sig/JAC_HYP.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'a RingCtx.field_ctx -> 'a Hyperell.curve * 'a divisor -> 'a divisor",
+     "doc": "`neg ctx (c, d)` computes the additive inverse `-d = (u, (-h - v) mod u)` in `Jac(C)`.\n\n",
+     "page": "sig/JAC_HYP.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a RingCtx.field_ctx -> 'a Hyperell.curve * 'a divisor * 'a divisor -> 'a divisor",
+     "doc": "`add ctx (c, d1, d2)` computes `d1 + d2` via Cantor's composition and reduction algorithm (all characteristics).\n\n**Equivalents** Magma V2.30 H137 `+` on `JacHypElt`.\n\n",
+     "page": "sig/JAC_HYP.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'a RingCtx.field_ctx -> 'a Hyperell.curve * 'a divisor * 'a divisor -> 'a divisor",
+     "doc": "`sub ctx (c, d1, d2)` computes `d1 - d2` in `Jac(C)`.\n\n",
+     "page": "sig/JAC_HYP.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'a RingCtx.field_ctx -> 'a Hyperell.curve * 'a divisor * IntInf.int -> 'a divisor",
+     "doc": "`mul ctx (c, d, n)` computes `[n]d` for signed integer `n` by binary double-and-add.\n\n",
+     "page": "sig/JAC_HYP.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "orderFF",
+     "spec": "val orderFF : FiniteField.field * FiniteField.elt Hyperell.curve -> IntInf.int",
+     "doc": "`orderFF (f, c)` computes the exact cardinality `#Jac(C)(F_q)` via Weil point-count / Frobenius L-polynomial.\n\n**Equivalents** Magma V2.30 H137 `Order` on `JacHyp`.\n\n",
+     "page": "sig/JAC_HYP.md#val-orderff"
+    },
+    {
+     "kind": "val",
+     "name": "lPolyFF",
+     "spec": "val lPolyFF : FiniteField.field * FiniteField.elt Hyperell.curve -> IntPoly.t",
+     "doc": "`lPolyFF (f, c)` computes the numerator `L(T)` of the zeta function `Z(C / F_q, T)`.\n\n**Equivalents** Magma V2.30 H137 `LPolynomial`.\n\n",
+     "page": "sig/JAC_HYP.md#val-lpolyff"
+    },
+    {
+     "kind": "val",
+     "name": "groupStructureFF",
+     "spec": "val groupStructureFF : FiniteField.field * FiniteField.elt Hyperell.curve -> group_ff_result",
+     "doc": "`groupStructureFF (f, c)` computes the exact finite abelian group structure and generators of `Jac(C)(F_q)`.\n\n**Equivalents** Magma V2.30 H137 `AbelianGroup` on `JacHyp`.\n\n",
+     "page": "sig/JAC_HYP.md#val-groupstructureff"
+    },
+    {
+     "kind": "val",
+     "name": "igusaClebschInvariants",
+     "spec": "val igusaClebschInvariants : Rational.t Hyperell.curve -> igusa_clebsch",
+     "doc": "`igusaClebschInvariants c` computes the exact Igusa-Clebsch invariants `[I2, I4, I6, I10]` of genus-2 curve `c`.\n\n**Raises** `MathError.Error` with `Domain` if `c` does not have genus 2.\n\n**Equivalents** Magma V2.30 H137 `IgusaClebschInvariants`.\n\n",
+     "page": "sig/JAC_HYP.md#val-igusaclebschinvariants"
+    },
+    {
+     "kind": "val",
+     "name": "igusaInvariants",
+     "spec": "val igusaInvariants : Rational.t Hyperell.curve -> Hyperell.igusa_invs",
+     "doc": "`igusaInvariants c` computes the exact Igusa invariants `[J2, J4, J6, J8, J10]` of genus-2 curve `c`.\n\n**Raises** `MathError.Error` with `Domain` if `c` does not have genus 2.\n\n**Equivalents** Magma V2.30 H137 `IgusaInvariants`.\n\n",
+     "page": "sig/JAC_HYP.md#val-igusainvariants"
+    },
+    {
+     "kind": "val",
+     "name": "absoluteIgusaInvariants",
+     "spec": "val absoluteIgusaInvariants : Rational.t Hyperell.curve -> Rational.t * Rational.t * Rational.t",
+     "doc": "`absoluteIgusaInvariants c` returns `GL_2`\\-invariant absolute ratios `(I2^5/I10, I2^3*I4/I10, I2^2*I6/I10)` for genus-2 `c`.\n\n**Raises** `MathError.Error` with `Domain` or `Singular` if `c` is not smooth genus 2.\n\n**Equivalents** Magma V2.30 H137 `AbsoluteInvariants`.\n\n",
+     "page": "sig/JAC_HYP.md#val-absoluteigusainvariants"
+    },
+    {
+     "kind": "val",
+     "name": "shiodaInvariants",
+     "spec": "val shiodaInvariants : Rational.t Hyperell.curve -> shioda_invs",
+     "doc": "`shiodaInvariants c` computes the nine exact Shioda transvectant invariants `J2..J10` of a genus-3 hyperelliptic curve `c`.\n\n**Raises** `MathError.Error` with `Domain` if `c` does not have genus 3.\n\n**Equivalents** Magma V2.30 H137 `ShiodaInvariants`.\n\n",
+     "page": "sig/JAC_HYP.md#val-shiodainvariants"
+    },
+    {
+     "kind": "val",
+     "name": "twoSelmerGroup",
+     "spec": "val twoSelmerGroup : Rational.t Hyperell.curve -> two_selmer_result",
+     "doc": "`twoSelmerGroup c` computes Stoll's exact 2-Selmer group `Sel^(2)(Jac(C) / Q)` and rank upper bound for genus-2 curve `c`.\n\n**Raises** `MathError.Error` with `Domain` or `Singular` if `c` is not a smooth genus-2 curve over `Q`.\n\n**Equivalents** Magma V2.30 H137 `TwoSelmerGroup`.\n\n",
+     "page": "sig/JAC_HYP.md#val-twoselmergroup"
+    },
+    {
+     "kind": "val",
+     "name": "torsionSubgroup",
+     "spec": "val torsionSubgroup : Rational.t Hyperell.curve -> torsion_result",
+     "doc": "`torsionSubgroup c` computes the exact rational torsion subgroup `Jac(C)(Q)_tors` via good-prime injectivity bounds.\n\n**Raises** `MathError.Error` with `Domain` or `Singular` if `c` is not smooth genus 2.\n\n**Equivalents** Magma V2.30 H137 `TorsionSubgroup`.\n\n",
+     "page": "sig/JAC_HYP.md#val-torsionsubgroup"
+    },
+    {
+     "kind": "val",
+     "name": "chabauty0",
+     "spec": "val chabauty0 : Rational.t Hyperell.curve -> chabauty_result",
+     "doc": "`chabauty0 c` certifies all rational points `C(Q)` when `rank Jac(C)(Q) = 0` via torsion Mumford pullbacks.\n\n**Raises** `MathError.Error` with `Domain` if `c` is not smooth genus 2.\n\n**Equivalents** Magma V2.30 H137 `Chabauty0`.\n\n",
+     "page": "sig/JAC_HYP.md#val-chabauty0"
+    },
+    {
+     "kind": "val",
+     "name": "chabautyColeman",
+     "spec": "val chabautyColeman : Rational.t Hyperell.curve * Rational.t divisor * IntInf.int option * int option -> chabauty_result",
+     "doc": "`chabautyColeman (c, genDiv, primeOpt, precOpt)` runs rank-1 Chabauty-Coleman p-adic integration to certify `C(Q)`.\n\nComputes the annihilating holomorphic differential on `Jac(C)_1(Q_p)` and counts zeros in every residue disc via `SlopeRing`.\n\n**Raises** `MathError.Error` with `Domain`, `NotPrime`, or `Precision` on invalid curve, bad prime, or torsion generator.\n\n**Equivalents** Magma V2.30 H137 `Chabauty`.\n\n",
+     "page": "sig/JAC_HYP.md#val-chabautycoleman"
+    },
+    {
+     "kind": "val",
+     "name": "kummerSurface",
+     "spec": "val kummerSurface : int * Rational.t Hyperell.curve -> kummer_surface",
+     "doc": "`kummerSurface (prec, c)` builds the Cassels-Flynn Kummer quartic in `P^3` and height-difference bound at `prec` bits.\n\n**Raises** `MathError.Error` with `Domain` if `c` is not genus 2.\n\n**Equivalents** Magma V2.30 H137 `KummerSurface`, `HeightConstant`.\n\n",
+     "page": "sig/JAC_HYP.md#val-kummersurface"
+    },
+    {
+     "kind": "val",
+     "name": "toKummer",
+     "spec": "val toKummer : Rational.t Hyperell.curve * Rational.t divisor -> kummer_point",
+     "doc": "`toKummer (c, d)` maps Mumford divisor `d in Jac(C)(Q)` to its projective Kummer point `(k1 : k2 : k3 : k4)`.\n\n",
+     "page": "sig/JAC_HYP.md#val-tokummer"
+    },
+    {
+     "kind": "val",
+     "name": "isOnKummer",
+     "spec": "val isOnKummer : kummer_surface * kummer_point -> bool",
+     "doc": "`isOnKummer (ks, pt)` verifies exact vanishing of the Kummer quartic at `pt`.\n\n",
+     "page": "sig/JAC_HYP.md#val-isonkummer"
+    },
+    {
+     "kind": "val",
+     "name": "kummerDouble",
+     "spec": "val kummerDouble : kummer_surface * kummer_point -> kummer_point",
+     "doc": "`kummerDouble (ks, pt)` computes the duplication `[2]pt` on the Kummer surface `ks`.\n\n",
+     "page": "sig/JAC_HYP.md#val-kummerdouble"
+    },
+    {
+     "kind": "val",
+     "name": "naiveHeight",
+     "spec": "val naiveHeight : kummer_point -> RealBall.t",
+     "doc": "`naiveHeight pt` returns the naive logarithmic Kummer height `log max(|k1|, |k2|, |k3|, |k4|)` for primitive integer coordinates.\n\n",
+     "page": "sig/JAC_HYP.md#val-naiveheight"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalHeight",
+     "spec": "val canonicalHeight : int * Rational.t Hyperell.curve * Rational.t divisor -> RealBall.t",
+     "doc": "`canonicalHeight (prec, c, d)` computes the canonical height `h_hat(d) = lim 4^(-n) h_K([2^n]d)` at `prec` bits.\n\n**Equivalents** Magma V2.30 H137 `CanonicalHeight`.\n\n",
+     "page": "sig/JAC_HYP.md#val-canonicalheight"
+    },
+    {
+     "kind": "val",
+     "name": "richelotIsogeny",
+     "spec": "val richelotIsogeny : Rational.t Hyperell.curve * (RatPoly.t * RatPoly.t * RatPoly.t) -> richelot_result",
+     "doc": "`richelotIsogeny (c, quads)` constructs the explicit Richelot `(2, 2)`\\-isogeny and dual isogeny from splitting `f = c0 * G1 * G2 * G3`.\n\n**Raises** `MathError.Error` with `Domain` if `quads` do not divide `f` or the splitting determinant `delta` vanishes.\n\n**Equivalents** Magma V2.30 H137 `RichelotIsogenousSurfaces`.\n\n",
+     "page": "sig/JAC_HYP.md#val-richelotisogeny"
+    }
+   ]
+  },
+  "MOD_CURVE": {
+   "doc": "Modular curves `X_0(N)` and modular polynomials (classical, Atkin, and\ncanonical) computed from exact `q`\\-expansions of `j(tau)` and Dedekind\neta-quotients, Atkin-Lehner involutions, `j`\\-maps, and moduli-point\ninterpretation (Magma V2.30 H140-H141).\n\n**Equivalents** Magma V2.30 H140-H141 `ClassicalModularPolynomial`,\n`AtkinModularPolynomial`, `CanonicalModularPolynomial`, `ModularCurve`,\n`SmallModularCurve`, `AtkinLehnerInvolution`, `jInvariant`,\n`ModuliPoints`, `IsogenyFromKernel`; PARI/GP `polmodular`.\n\n",
+   "page": "sig/MOD_CURVE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "poly_kind",
+     "spec": "datatype poly_kind =\n    Classical\n  | Atkin\n  | Canonical",
+     "doc": "Family of modular polynomial `Phi_N(X, Y)`.\n\n",
+     "page": "sig/MOD_CURVE.md#type-poly_kind"
+    },
+    {
+     "kind": "type",
+     "name": "modular_poly",
+     "spec": "type modular_poly = {\n  level : int,\n  kind : poly_kind,\n  poly : IntInf.int MPoly.mpoly,\n  degX : int,\n  degY : int\n}",
+     "doc": "Exact bivariate integer modular polynomial `Phi_N(X, Y)` in variables `[\"X\", \"Y\"]`.\n\n",
+     "page": "sig/MOD_CURVE.md#type-modular_poly"
+    },
+    {
+     "kind": "datatype",
+     "name": "curve_model",
+     "spec": "datatype curve_model =\n    GenusZero of {\n      jNum : IntPoly.t,\n      jDen : IntPoly.t,\n      frickeConst : IntInf.int\n    }\n  | EllipticModel of {\n      weierstrass : Rational.t Ell.weierstrass,\n      label : string\n    }\n  | HyperellipticModel of {\n      curve : Rational.t Hyperell.curve,\n      label : string\n    }\n  | GeneralModel of {\n      genus : int,\n      level : int\n    }",
+     "doc": "Explicit geometric model of the modular curve `X_0(N)`.\n\n",
+     "page": "sig/MOD_CURVE.md#type-curve_model"
+    },
+    {
+     "kind": "type",
+     "name": "x0_curve",
+     "spec": "type x0_curve = {\n  level : int,\n  genus : int,\n  index : IntInf.int,\n  cusps : int,\n  nu2 : int,\n  nu3 : int,\n  model : curve_model\n}",
+     "doc": "Modular curve `X_0(N)` with topological invariants and explicit model.\n\n",
+     "page": "sig/MOD_CURVE.md#type-x0_curve"
+    },
+    {
+     "kind": "type",
+     "name": "lmfdb_hook",
+     "spec": "type lmfdb_hook = int -> x0_curve option",
+     "doc": "Pure external LMFDB lookup hook supplying explicit `x0_curve` models by level `N`.\n\n",
+     "page": "sig/MOD_CURVE.md#type-lmfdb_hook"
+    },
+    {
+     "kind": "val",
+     "name": "jSeries",
+     "spec": "val jSeries : int -> IntInf.int PowerSeries.ser",
+     "doc": "`jSeries numTerms` computes the exact `q`\\-expansion `j(q) = q^(-1) + 744 + 196884*q + ...` to `numTerms` significant terms.\n\n**Raises** `MathError.Error` with `Domain` if `numTerms < 1`.\n\n",
+     "page": "sig/MOD_CURVE.md#val-jseries"
+    },
+    {
+     "kind": "val",
+     "name": "etaQuotient",
+     "spec": "val etaQuotient : (int * int) list * int -> IntInf.int PowerSeries.ser",
+     "doc": "`etaQuotient (exponents, numTerms)` computes `prod_k (prod_{n>=1} (1 - q^{k*n}))^{e_k}` to `numTerms` terms (omitting fractional `q`\\-shift).\n\n**Raises** `MathError.Error` with `Domain` if any `k < 1` or `numTerms < 1`.\n\n",
+     "page": "sig/MOD_CURVE.md#val-etaquotient"
+    },
+    {
+     "kind": "val",
+     "name": "modularPoly",
+     "spec": "val modularPoly : poly_kind * int -> modular_poly",
+     "doc": "`modularPoly (kind, level)` computes the exact modular polynomial `Phi_level(X, Y)` of family `kind` from `q`\\-expansions.\n\n**Raises** `MathError.Error` with `Domain` or `Unsupported` if `level < 2` or unsupported for `kind`.\n\n**Equivalents** Magma V2.30 H140 `ClassicalModularPolynomial`, `AtkinModularPolynomial`, `CanonicalModularPolynomial`; PARI/GP `polmodular`.\n\n",
+     "page": "sig/MOD_CURVE.md#val-modularpoly"
+    },
+    {
+     "kind": "val",
+     "name": "evalModularPolyCtx",
+     "spec": "val evalModularPolyCtx : 'a RingCtx.ring_ctx -> modular_poly * 'a * 'a -> 'a",
+     "doc": "`evalModularPolyCtx ctx (mp, xVal, yVal)` evaluates `mp` at `(xVal, yVal)` over any `RingCtx.ring_ctx`.\n\n",
+     "page": "sig/MOD_CURVE.md#val-evalmodularpolyctx"
+    },
+    {
+     "kind": "val",
+     "name": "evalModularPolyQ",
+     "spec": "val evalModularPolyQ : modular_poly * Rational.t * Rational.t -> Rational.t",
+     "doc": "`evalModularPolyQ (mp, xVal, yVal)` evaluates `mp` at rational point `(xVal, yVal)`.\n\n",
+     "page": "sig/MOD_CURVE.md#val-evalmodularpolyq"
+    },
+    {
+     "kind": "val",
+     "name": "specializeX",
+     "spec": "val specializeX : modular_poly * Rational.t -> RatPoly.t",
+     "doc": "`specializeX (mp, xVal)` returns the univariate polynomial `Phi_N(xVal, Y) in Q[Y]`.\n\n",
+     "page": "sig/MOD_CURVE.md#val-specializex"
+    },
+    {
+     "kind": "val",
+     "name": "x0Genus",
+     "spec": "val x0Genus : int -> int",
+     "doc": "`x0Genus level` computes the exact genus `g(X_0(level))` for any `level >= 1`.\n\n**Raises** `MathError.Error` with `Domain` if `level < 1`.\n\n",
+     "page": "sig/MOD_CURVE.md#val-x0genus"
+    },
+    {
+     "kind": "val",
+     "name": "x0Invariants",
+     "spec": "val x0Invariants : int -> {index : IntInf.int, cusps : int, nu2 : int, nu3 : int, genus : int}",
+     "doc": "`x0Invariants level` computes `{index, cusps, nu2, nu3, genus}` for `X_0(level)`.\n\n**Raises** `MathError.Error` with `Domain` if `level < 1`.\n\n",
+     "page": "sig/MOD_CURVE.md#val-x0invariants"
+    },
+    {
+     "kind": "val",
+     "name": "jMapGenus0",
+     "spec": "val jMapGenus0 : x0_curve * Rational.t -> Rational.t option",
+     "doc": "`jMapGenus0 (crv, t)` evaluates the rational `j`\\-map `j(t)` on a genus-0 modular curve (`NONE` at a cusp pole).\n\n**Raises** `MathError.Error` with `Domain` if `crv` is not a genus-0 model.\n\n**Equivalents** Magma V2.30 H141 `jInvariant`.\n\n",
+     "page": "sig/MOD_CURVE.md#val-jmapgenus0"
+    },
+    {
+     "kind": "val",
+     "name": "atkinLehnerGenus0",
+     "spec": "val atkinLehnerGenus0 : x0_curve * int * Rational.t -> Rational.t option",
+     "doc": "`atkinLehnerGenus0 (crv, d, t)` applies the Atkin-Lehner involution `w_d` (`d || level`) at parameter `t` on genus-0 `crv`.\n\n**Raises** `MathError.Error` with `Domain` if `d` is not a Hall divisor of `#level crv` or `crv` is not genus 0.\n\n**Equivalents** Magma V2.30 H140 `AtkinLehnerInvolution`.\n\n",
+     "page": "sig/MOD_CURVE.md#val-atkinlehnergenus0"
+    },
+    {
+     "kind": "val",
+     "name": "atkinLehnerEll",
+     "spec": "val atkinLehnerEll : x0_curve * int * Rational.t Ell.point -> Rational.t Ell.point",
+     "doc": "`atkinLehnerEll (crv, d, pt)` applies the Atkin-Lehner involution `w_d` on genus-1 elliptic curve `crv`.\n\n**Raises** `MathError.Error` with `Domain` if `d` is not a Hall divisor of `#level crv` or `crv` is not genus 1.\n\n**Equivalents** Magma V2.30 H140 `AtkinLehnerInvolution`.\n\n",
+     "page": "sig/MOD_CURVE.md#val-atkinlehnerell"
+    },
+    {
+     "kind": "val",
+     "name": "moduliCurves",
+     "spec": "val moduliCurves : x0_curve * Rational.t -> (Rational.t Ell.weierstrass * Rational.t Ell.weierstrass) option",
+     "doc": "`moduliCurves (crv, t)` constructs the `N`\\-isogenous elliptic curve pair `(E, E')` corresponding to non-cuspidal `t` on genus-0 `X_0(N)`.\n\n**Raises** `MathError.Error` with `Domain` if `crv` is not genus 0.\n\n**Equivalents** Magma V2.30 H141 `IsogenousCurves`, `ModuliPoints`.\n\n",
+     "page": "sig/MOD_CURVE.md#val-modulicurves"
+    }
+   ]
+  },
+  "PLANE_QUARTIC": {
+   "doc": "Smooth non-hyperelliptic genus-3 plane quartic curves `F(x, y, z) = 0` in `P^2`\nwith full Dixmier-Ohno invariants, reconstruction, 28 bitangents, projective\nautomorphism groups, and twists.\n\nComputes exact Macaulay discriminants, all 13 Dixmier-Ohno invariants of\ndegrees `3` through `27` via Clebsch-Gordan differential pairings, weighted\nprojective equivalence, Lercier-Ritzenthaler reconstruction, bitangent\nlines, `PGL_3` automorphisms as matrix and `PermGroup.t` representations,\nand twists.\n\n**Equivalents** Magma V2.30 H136 `DixmierOhnoInvariants`,\n`DixmierOhnoInvariantsEqual`, `PlaneQuarticFromDixmierOhnoInvariants`,\n`Bitangents`, `AutomorphismGroup`, `Twists`, `Discriminant`, `IsNonsingular`.\n\n",
+   "page": "sig/PLANE_QUARTIC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "quartic",
+     "spec": "type 'a quartic = 'a vector",
+     "doc": "Ternary quartic `sum_{a+b+c=4} c_{a,b,c} * x^a * y^b * z^c` stored in canonical 15-monomial order.\n\nOrder of monomials `(a, b, c)`: `(4,0,0), (3,1,0), (3,0,1), (2,2,0), (2,1,1), (2,0,2), (1,3,0), (1,2,1), (1,1,2), (1,0,3), (0,4,0), (0,3,1), (0,2,2), (0,1,3), (0,0,4)`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#type-quartic"
+    },
+    {
+     "kind": "type",
+     "name": "line",
+     "spec": "type 'a line = 'a * 'a * 'a",
+     "doc": "Projective line `u*x + v*y + w*z = 0` in the dual plane `(P^2)^*`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#type-line"
+    },
+    {
+     "kind": "type",
+     "name": "dixmier_ohno",
+     "spec": "type 'a dixmier_ohno = {\n  i3 : 'a,\n  i6 : 'a,\n  i9 : 'a,\n  j9 : 'a,\n  i12 : 'a,\n  j12 : 'a,\n  i15 : 'a,\n  j15 : 'a,\n  i18 : 'a,\n  j18 : 'a,\n  i21 : 'a,\n  j21 : 'a,\n  i27 : 'a\n}",
+     "doc": "Full 13-tuple of Dixmier-Ohno invariants of weights `3, 6, 9, 9, 12, 12, 15, 15, 18, 18, 21, 21, 27`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#type-dixmier_ohno"
+    },
+    {
+     "kind": "type",
+     "name": "auto_group",
+     "spec": "type 'a auto_group = {\n  order : int,\n  matrices : 'a MatCtx.mat list,\n  generators : 'a MatCtx.mat list,\n  permGroup : PermGroup.t\n}",
+     "doc": "Projective automorphism group `Aut_K(C) <= PGL_3(K)` with matrix and permutation representations.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#type-auto_group"
+    },
+    {
+     "kind": "val",
+     "name": "fromCoeffs",
+     "spec": "val fromCoeffs : 'a vector -> 'a quartic",
+     "doc": "`fromCoeffs cs` validates a length-15 coefficient vector in canonical monomial order.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `Vector.length cs <> 15`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-fromcoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "fromTerms",
+     "spec": "val fromTerms : 'a RingCtx.field_ctx -> ((int * int * int) * 'a) list -> 'a quartic",
+     "doc": "`fromTerms ctx terms` builds a ternary quartic from `((a, b, c), coeff)` pairs with `a + b + c = 4`.\n\n**Raises** `MathError.Error` with `Domain` if any exponent tuple is negative or does not sum to `4`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-fromterms"
+    },
+    {
+     "kind": "val",
+     "name": "toMPoly",
+     "spec": "val toMPoly : 'a RingCtx.field_ctx -> 'a quartic -> 'a MPoly.mpoly",
+     "doc": "`toMPoly ctx q` converts ternary quartic `q` to a sparse 3-variable `MPoly.mpoly` in `x, y, z`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-tompoly"
+    },
+    {
+     "kind": "val",
+     "name": "fromMPoly",
+     "spec": "val fromMPoly : 'a RingCtx.field_ctx -> 'a MPoly.mpoly -> 'a quartic",
+     "doc": "`fromMPoly ctx p` extracts a ternary quartic from homogeneous degree-4 `MPoly.mpoly` `p`.\n\n**Raises** `MathError.Error` with `Domain` if `p` is not homogeneous of degree `4` in `3` variables.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-frommpoly"
+    },
+    {
+     "kind": "val",
+     "name": "klein",
+     "spec": "val klein : 'a RingCtx.field_ctx -> 'a quartic",
+     "doc": "`klein ctx` returns the Klein quartic `x^3*y + y^3*z + z^3*x` over `ctx`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-klein"
+    },
+    {
+     "kind": "val",
+     "name": "fermat",
+     "spec": "val fermat : 'a RingCtx.field_ctx -> 'a quartic",
+     "doc": "`fermat ctx` returns the Fermat quartic `x^4 + y^4 + z^4` over `ctx`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-fermat"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : 'a RingCtx.field_ctx -> 'a quartic * ('a * 'a * 'a) -> 'a",
+     "doc": "`eval ctx (q, (x, y, z))` evaluates `q(x, y, z)` over `ctx`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "transform",
+     "spec": "val transform : 'a RingCtx.field_ctx -> 'a quartic * 'a MatCtx.mat -> 'a quartic",
+     "doc": "`transform ctx (q, g)` computes the pulled-back quartic `q^g(v) = q(g * v)` for `3x3` matrix `g`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `g` is not `3x3`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-transform"
+    },
+    {
+     "kind": "val",
+     "name": "discriminant",
+     "spec": "val discriminant : 'a RingCtx.field_ctx -> 'a quartic -> 'a",
+     "doc": "`discriminant ctx q` computes the exact degree-27 Macaulay discriminant `Res(q_x, q_y, q_z) / 4^7` of `q`.\n\n**Equivalents** Magma V2.30 H136 `Discriminant`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-discriminant"
+    },
+    {
+     "kind": "val",
+     "name": "discriminantQ",
+     "spec": "val discriminantQ : Rational.t quartic -> Rational.t",
+     "doc": "`discriminantQ q` computes the exact rational discriminant of `q` via fraction-free `IntMat.det`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-discriminantq"
+    },
+    {
+     "kind": "val",
+     "name": "isNonsingular",
+     "spec": "val isNonsingular : 'a RingCtx.field_ctx -> 'a quartic -> bool",
+     "doc": "`isNonsingular ctx q` returns `true` iff `q = 0` defines a smooth plane quartic curve.\n\n**Equivalents** Magma V2.30 H136 `IsNonsingular`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-isnonsingular"
+    },
+    {
+     "kind": "val",
+     "name": "dixmierOhnoInvariants",
+     "spec": "val dixmierOhnoInvariants : 'a RingCtx.field_ctx -> 'a quartic -> 'a dixmier_ohno",
+     "doc": "`dixmierOhnoInvariants ctx q` computes all 13 Dixmier-Ohno invariants `(I3, ..., I27)` in characteristic not `2, 3, 5, 7`.\n\n**Raises** `MathError.Error` with `Unsupported` if `char(K)` is `2` or `3`.\n\n**Equivalents** Magma V2.30 H136 `DixmierOhnoInvariants`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-dixmierohnoinvariants"
+    },
+    {
+     "kind": "val",
+     "name": "dixmierOhnoInvariantsQ",
+     "spec": "val dixmierOhnoInvariantsQ : Rational.t quartic -> Rational.t dixmier_ohno",
+     "doc": "`dixmierOhnoInvariantsQ q` computes all 13 Dixmier-Ohno invariants over `Q` using fast `discriminantQ`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-dixmierohnoinvariantsq"
+    },
+    {
+     "kind": "val",
+     "name": "dixmierOhnoToList",
+     "spec": "val dixmierOhnoToList : 'a dixmier_ohno -> 'a list",
+     "doc": "`dixmierOhnoToList inv` converts `inv` to its canonical 13-element list `[I3, I6, I9, J9, I12, J12, I15, J15, I18, J18, I21, J21, I27]`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-dixmierohnotolist"
+    },
+    {
+     "kind": "val",
+     "name": "isIsomorphicGeometric",
+     "spec": "val isIsomorphicGeometric : 'a RingCtx.field_ctx -> 'a dixmier_ohno * 'a dixmier_ohno -> bool",
+     "doc": "`isIsomorphicGeometric ctx (inv1, inv2)` tests weighted projective equality of Dixmier-Ohno invariant tuples in `P(3, 6, ..., 27)`.\n\n**Equivalents** Magma V2.30 H136 `DixmierOhnoInvariantsEqual`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-isisomorphicgeometric"
+    },
+    {
+     "kind": "val",
+     "name": "reconstructFromDixmierOhnoQ",
+     "spec": "val reconstructFromDixmierOhnoQ : Rational.t dixmier_ohno -> Rational.t quartic option",
+     "doc": "`reconstructFromDixmierOhnoQ inv` reconstructs a smooth plane quartic over `Q` realizing weighted invariants `inv`, or `NONE` if not realized over `Q`.\n\n**Equivalents** Magma V2.30 H136 `PlaneQuarticFromDixmierOhnoInvariants`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-reconstructfromdixmierohnoq"
+    },
+    {
+     "kind": "val",
+     "name": "reconstructFromDixmierOhnoFf",
+     "spec": "val reconstructFromDixmierOhnoFf : FiniteField.field * FiniteField.elt dixmier_ohno -> FiniteField.elt quartic option",
+     "doc": "`reconstructFromDixmierOhnoFf (ff, inv)` reconstructs a smooth plane quartic over `F_q` realizing weighted invariants `inv`, or `NONE`.\n\n**Equivalents** Magma V2.30 H136 `PlaneQuarticFromDixmierOhnoInvariants`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-reconstructfromdixmierohnoff"
+    },
+    {
+     "kind": "val",
+     "name": "isBitangent",
+     "spec": "val isBitangent : 'a RingCtx.field_ctx -> 'a quartic * 'a line -> bool",
+     "doc": "`isBitangent ctx (q, ln)` returns `true` iff line `ln` is a bitangent (or hyperflex tangent) of `q`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-isbitangent"
+    },
+    {
+     "kind": "val",
+     "name": "bitangentsFf",
+     "spec": "val bitangentsFf : FiniteField.field * FiniteField.elt quartic -> FiniteField.elt line list",
+     "doc": "`bitangentsFf (ff, q)` computes all `F_q`\\-rational bitangent lines of smooth quartic `q` (`28` when split in odd char, up to `7` in char `2`).\n\n**Raises** `MathError.Error` with `Singular` if `q` is singular.\n\n**Equivalents** Magma V2.30 H136 `Bitangents`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-bitangentsff"
+    },
+    {
+     "kind": "val",
+     "name": "bitangentsQ",
+     "spec": "val bitangentsQ : Rational.t quartic -> Rational.t line list",
+     "doc": "`bitangentsQ q` computes all `Q`\\-rational bitangent lines of smooth quartic `q`.\n\n**Raises** `MathError.Error` with `Singular` if `q` is singular.\n\n**Equivalents** Magma V2.30 H136 `Bitangents`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-bitangentsq"
+    },
+    {
+     "kind": "val",
+     "name": "automorphismGroupFf",
+     "spec": "val automorphismGroupFf : FiniteField.field * FiniteField.elt quartic -> FiniteField.elt auto_group",
+     "doc": "`automorphismGroupFf (ff, q)` computes `Aut_{F_q}(C) <= PGL_3(F_q)` as matrices and a verified `PermGroup.t`.\n\n**Raises** `MathError.Error` with `Singular` if `q` is singular.\n\n**Equivalents** Magma V2.30 H136 `AutomorphismGroup`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-automorphismgroupff"
+    },
+    {
+     "kind": "val",
+     "name": "automorphismGroupQ",
+     "spec": "val automorphismGroupQ : Rational.t quartic -> Rational.t auto_group",
+     "doc": "`automorphismGroupQ q` computes `Aut_Q(C) <= PGL_3(Q)` as matrices and a verified `PermGroup.t`.\n\n**Raises** `MathError.Error` with `Singular` if `q` is singular.\n\n**Equivalents** Magma V2.30 H136 `AutomorphismGroup`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-automorphismgroupq"
+    },
+    {
+     "kind": "val",
+     "name": "quadraticTwist",
+     "spec": "val quadraticTwist : 'a RingCtx.field_ctx -> 'a quartic * 'a MatCtx.mat * 'a -> 'a quartic",
+     "doc": "`quadraticTwist ctx (q, invol, d)` returns the quadratic twist of `q` by scalar `d` along order-2 automorphism `invol`.\n\n**Raises** `MathError.Error` with `Domain` if `invol` is not an order-2 symmetry of `q` or `d = 0`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-quadratictwist"
+    },
+    {
+     "kind": "val",
+     "name": "twistsFf",
+     "spec": "val twistsFf : FiniteField.field * FiniteField.elt quartic -> FiniteField.elt quartic list",
+     "doc": "`twistsFf (ff, q)` enumerates `F_q`\\-twists of smooth quartic `q` constructed from conjugacy classes of `Aut_{F_q}(C)`.\n\n**Raises** `MathError.Error` with `Singular` if `q` is singular.\n\n**Equivalents** Magma V2.30 H136 `Twists`.\n\n",
+     "page": "sig/PLANE_QUARTIC.md#val-twistsff"
+    }
+   ]
+  },
+  "SHIMURA_CURVE": {
+   "doc": "Arithmetic Fuchsian groups and Shimura curves `X_0^D(N)` from indefinite\nrational quaternion orders via John Voight's algorithm: Eichler hyperbolic\narea, elliptic cycle counts, genus, certified `RealBall` embeddings into\n`SL_2(R)` and `SU(1, 1)`, Dirichlet fundamental domains, side-pairing\ngenerators, and finite presentations in `FpGroup.t` (Magma V2.30 H143).\n\n**Equivalents** Magma V2.30 H143 `FuchsianGroup`, `ShimuraCurve`,\n`ArithmeticVolume`, `Genus`, `Signature`, `FundamentalDomain`,\n`SidePairing`, `Group`, `ReduceToFundamentalDomain`, `QuaternionOrder`.\n\n",
+   "page": "sig/SHIMURA_CURVE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Handle for Shimura curve `X_0^D(N) = Gamma_0^D(N) \\ H` attached to indefinite Eichler order `O_{D,N}`.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "sl2_ball",
+     "spec": "type sl2_ball = {\n  a : RealBall.t,\n  b : RealBall.t,\n  c : RealBall.t,\n  d : RealBall.t\n}",
+     "doc": "Certified `2`\\-by-`2` matrix `[[a, b], [c, d]]` in `SL_2(R)` over `RealBall.t`.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#type-sl2_ball"
+    },
+    {
+     "kind": "type",
+     "name": "su11_ball",
+     "spec": "type su11_ball = {\n  alpha : ComplexBall.t,\n  beta : ComplexBall.t\n}",
+     "doc": "Certified matrix `[[alpha, beta], [conj beta, conj alpha]]` in `SU(1, 1)` over `ComplexBall.t`.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#type-su11_ball"
+    },
+    {
+     "kind": "type",
+     "name": "side_pairing",
+     "spec": "type side_pairing = {\n  index : int,\n  quat : QuatAlg.elt_q,\n  matrix : sl2_ball,\n  su11 : su11_ball,\n  startDisc : ComplexBall.t,\n  endDisc : ComplexBall.t,\n  startH : ComplexBall.t,\n  endH : ComplexBall.t,\n  pairedIndex : int,\n  isOrderTwo : bool\n}",
+     "doc": "One geodesic boundary side of a normalized Dirichlet fundamental domain with side-pairing element.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#type-side_pairing"
+    },
+    {
+     "kind": "type",
+     "name": "vertex_cycle",
+     "spec": "type vertex_cycle = {\n  vertices : int list,\n  angleSum : RealBall.t,\n  ellipticOrder : int,\n  relator : int vector\n}",
+     "doc": "One Poincare polygon vertex cycle yielding a defining relator `W^m = 1`.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#type-vertex_cycle"
+    },
+    {
+     "kind": "type",
+     "name": "signature_data",
+     "spec": "type signature_data = {\n  genus : int,\n  e2 : int,\n  e3 : int,\n  ellipticOrders : int list,\n  areaOverPi : Rational.t,\n  areaBall : RealBall.t\n}",
+     "doc": "Topological and hyperbolic signature `(g; e_1, ..., e_r)` of `Gamma_0^D(N)`.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#type-signature_data"
+    },
+    {
+     "kind": "type",
+     "name": "fundamental_domain",
+     "spec": "type fundamental_domain = {\n  curve : t,\n  prec : int,\n  basepoint : ComplexBall.t,\n  verticesDisc : ComplexBall.t vector,\n  verticesH : ComplexBall.t vector,\n  sides : side_pairing vector,\n  angles : RealBall.t vector,\n  vertexCycles : vertex_cycle list,\n  gaussBonnetArea : RealBall.t,\n  expectedArea : RealBall.t,\n  areaCertified : bool,\n  presentation : FpGroup.t\n}",
+     "doc": "Normalized Dirichlet fundamental domain in `D` and `H` with Poincare finite presentation.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#type-fundamental_domain"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : QuatAlg.quat_q * QuatAlg.order_q -> t",
+     "doc": "`init (alg, ord)` constructs the Shimura curve handle for indefinite rational quaternion algebra `alg` and Eichler order `ord`.\n\n**Raises** `MathError.Error` with `Domain` or `RingMismatch` if `alg` is definite, split (`D = 1`), or `ord` is not an Eichler order in `alg`.\n\n**Equivalents** Magma V2.30 H143 `FuchsianGroup(O)`.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "fromDiscLevel",
+     "spec": "val fromDiscLevel : IntInf.int * IntInf.int -> t",
+     "doc": "`fromDiscLevel (disc, level)` builds `X_0^D(N)` for indefinite squarefree discriminant `disc > 1` (even prime count) and coprime `level >= 1`.\n\n**Raises** `MathError.Error` with `Domain` if `disc <= 1`, not squarefree with an even number of primes, `level < 1`, or `gcd (disc, level) <> 1`.\n\n**Equivalents** Magma V2.30 H143 `FuchsianGroup(QuaternionOrder(D, N))`.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#val-fromdisclevel"
+    },
+    {
+     "kind": "val",
+     "name": "algebra",
+     "spec": "val algebra : t -> QuatAlg.quat_q",
+     "doc": "`algebra sc` returns the ambient indefinite quaternion algebra `B_D`.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#val-algebra"
+    },
+    {
+     "kind": "val",
+     "name": "order",
+     "spec": "val order : t -> QuatAlg.order_q",
+     "doc": "`order sc` returns the Eichler order `O_{D,N}`.\n\n**Equivalents** Magma V2.30 H143 `QuaternionOrder`.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "discriminant",
+     "spec": "val discriminant : t -> IntInf.int",
+     "doc": "`discriminant sc` returns the quaternion algebra reduced discriminant `D`.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#val-discriminant"
+    },
+    {
+     "kind": "val",
+     "name": "level",
+     "spec": "val level : t -> IntInf.int",
+     "doc": "`level sc` returns the Eichler order level `N`.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#val-level"
+    },
+    {
+     "kind": "val",
+     "name": "eichlerAreaOverPi",
+     "spec": "val eichlerAreaOverPi : t -> Rational.t",
+     "doc": "`eichlerAreaOverPi sc` returns the exact rational multiple `Area(Gamma \\ H) / pi = (1/3) * Phi(D) * Psi(N)`.\n\n**Equivalents** Magma V2.30 H143 `ArithmeticVolume`.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#val-eichlerareaoverpi"
+    },
+    {
+     "kind": "val",
+     "name": "eichlerArea",
+     "spec": "val eichlerArea : int * t -> RealBall.t",
+     "doc": "`eichlerArea (prec, sc)` returns a certified `RealBall.t` enclosure of `Area(Gamma \\ H)` at `prec` bits.\n\n**Equivalents** Magma V2.30 H143 `ArithmeticVolume`.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#val-eichlerarea"
+    },
+    {
+     "kind": "val",
+     "name": "ellipticCounts",
+     "spec": "val ellipticCounts : t -> {e2 : int, e3 : int}",
+     "doc": "`ellipticCounts sc` computes the exact numbers `(e2, e3)` of elliptic cycles of orders 2 and 3 via optimal embeddings.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#val-ellipticcounts"
+    },
+    {
+     "kind": "val",
+     "name": "genus",
+     "spec": "val genus : t -> int",
+     "doc": "`genus sc` computes the exact genus `g(X_0^D(N)) = 1 + Area/(4*pi) - e2/4 - e3/3`.\n\n**Equivalents** Magma V2.30 H143 `Genus`.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#val-genus"
+    },
+    {
+     "kind": "val",
+     "name": "curveSignature",
+     "spec": "val curveSignature : int * t -> signature_data",
+     "doc": "`curveSignature (prec, sc)` returns the complete Fuchsian signature `(g; e_1, ..., e_r)` and hyperbolic area at `prec` bits.\n\n**Equivalents** Magma V2.30 H143 `Signature`.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#val-curvesignature"
+    },
+    {
+     "kind": "val",
+     "name": "embedSL2",
+     "spec": "val embedSL2 : int * t * QuatAlg.elt_q -> sl2_ball",
+     "doc": "`embedSL2 (prec, sc, q)` embeds quaternion `q in B_D` into `M_2(R)` (in `SL_2(R)` when `nrd(q) = 1`) at `prec` bits.\n\n**Raises** `MathError.Error` with `Precision` if `prec < 16`.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#val-embedsl2"
+    },
+    {
+     "kind": "val",
+     "name": "actH",
+     "spec": "val actH : int * sl2_ball * ComplexBall.t -> ComplexBall.t",
+     "doc": "`actH (prec, m, z)` evaluates the Mobius action `(a*z + b) / (c*z + d)` in the upper half-plane `H`.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#val-acth"
+    },
+    {
+     "kind": "val",
+     "name": "toUnitDisc",
+     "spec": "val toUnitDisc : int * ComplexBall.t * ComplexBall.t -> ComplexBall.t",
+     "doc": "`toUnitDisc (prec, p0, z)` applies the Cayley transform `(z - p0) / (z - conj p0)` sending `p0 in H` to `0 in D`.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#val-tounitdisc"
+    },
+    {
+     "kind": "val",
+     "name": "fromUnitDisc",
+     "spec": "val fromUnitDisc : int * ComplexBall.t * ComplexBall.t -> ComplexBall.t",
+     "doc": "`fromUnitDisc (prec, p0, w)` applies the inverse Cayley transform sending `w in D` back to `H`.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#val-fromunitdisc"
+    },
+    {
+     "kind": "val",
+     "name": "fundamentalDomain",
+     "spec": "val fundamentalDomain : int * t -> fundamental_domain",
+     "doc": "`fundamentalDomain (prec, sc)` computes Voight's normalized Dirichlet fundamental domain, side-pairings, and `FpGroup.t` presentation at `prec` bits.\n\n**Raises** `MathError.Error` with `Precision` if `prec < 32` or `Budget` if domain closure fails within bounds.\n\n**Equivalents** Magma V2.30 H143 `FundamentalDomain`, `SidePairing`, `Group`.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#val-fundamentaldomain"
+    },
+    {
+     "kind": "val",
+     "name": "reducePoint",
+     "spec": "val reducePoint : fundamental_domain * ComplexBall.t -> {\n  reduced : ComplexBall.t,\n  element : QuatAlg.elt_q,\n  word : int vector\n}",
+     "doc": "`reducePoint (fd, z)` reduces `z in H` into fundamental domain `fd` via Ford reduction, returning the reduced point, quaternion, and side-pairing word.\n\n**Equivalents** Magma V2.30 H143 `ReduceToFundamentalDomain`.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#val-reducepoint"
+    },
+    {
+     "kind": "val",
+     "name": "presentation",
+     "spec": "val presentation : fundamental_domain -> FpGroup.t",
+     "doc": "`presentation fd` extracts the certified finite presentation `FpGroup.t` of `Gamma_0^D(N) / {+/- 1}` from `fd`.\n\n**Equivalents** Magma V2.30 H143 `Group`.\n\n",
+     "page": "sig/SHIMURA_CURVE.md#val-presentation"
+    }
+   ]
+  },
+  "SMALL_MOD_CURVE": {
+   "doc": "Built-in database of small modular curves `X_0(N)` (`1 <= N <= 40`) with\nexplicit genus-0 `j`\\-maps, genus-1 Cremona models, genus-2 minimal\nhyperelliptic models, Atkin-Lehner involutions, and pure `lmfdb_hook`\n(Magma V2.30 H141).\n\n**Equivalents** Magma V2.30 H141 `SmallModularCurve`, `jInvariant`,\n`AtkinLehnerInvolution`, `IsogenousCurves`.\n\n",
+   "page": "sig/SMALL_MOD_CURVE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "curve",
+     "spec": "type curve",
+     "doc": "Modular curve handle (`ModCurve.x0_curve`, refined via `where type`).\n\n",
+     "page": "sig/SMALL_MOD_CURVE.md#type-curve"
+    },
+    {
+     "kind": "type",
+     "name": "lmfdb_hook",
+     "spec": "type lmfdb_hook",
+     "doc": "Pure external LMFDB lookup hook (`ModCurve.lmfdb_hook`, refined via `where type`).\n\n",
+     "page": "sig/SMALL_MOD_CURVE.md#type-lmfdb_hook"
+    },
+    {
+     "kind": "val",
+     "name": "supportedLevels",
+     "spec": "val supportedLevels : int list",
+     "doc": "Sorted list of built-in levels `N` with explicit geometric models (`1 <= N <= 40`).\n\n",
+     "page": "sig/SMALL_MOD_CURVE.md#val-supportedlevels"
+    },
+    {
+     "kind": "val",
+     "name": "smallModularCurve",
+     "spec": "val smallModularCurve : lmfdb_hook option * int -> curve",
+     "doc": "`smallModularCurve (hookOpt, level)` returns the explicit model of `X_0(level)`, consulting `hookOpt` before built-in tables.\n\n**Raises** `MathError.Error` with `Domain` if `level < 1`.\n\n**Equivalents** Magma V2.30 H141 `SmallModularCurve`.\n\n",
+     "page": "sig/SMALL_MOD_CURVE.md#val-smallmodularcurve"
+    },
+    {
+     "kind": "val",
+     "name": "jInvariant",
+     "spec": "val jInvariant : curve * Rational.t -> Rational.t option",
+     "doc": "`jInvariant (crv, t)` evaluates the modular `j`\\-invariant at rational parameter `t` on genus-0 `crv`.\n\n**Raises** `MathError.Error` with `Domain` if `crv` is not genus 0.\n\n**Equivalents** Magma V2.30 H141 `jInvariant`.\n\n",
+     "page": "sig/SMALL_MOD_CURVE.md#val-jinvariant"
+    },
+    {
+     "kind": "val",
+     "name": "atkinLehner",
+     "spec": "val atkinLehner : curve * int * Rational.t -> Rational.t option",
+     "doc": "`atkinLehner (crv, d, t)` evaluates the Atkin-Lehner involution `w_d` at parameter `t` on genus-0 `crv`.\n\n**Raises** `MathError.Error` with `Domain` if `d` is not a Hall divisor or `crv` is not genus 0.\n\n**Equivalents** Magma V2.30 H141 `AtkinLehnerInvolution`.\n\n",
+     "page": "sig/SMALL_MOD_CURVE.md#val-atkinlehner"
+    },
+    {
+     "kind": "val",
+     "name": "isogenyPair",
+     "spec": "val isogenyPair : curve * Rational.t -> (Rational.t Ell.weierstrass * Rational.t Ell.weierstrass) option",
+     "doc": "`isogenyPair (crv, t)` returns the `N`\\-isogenous elliptic curve pair `(E, E')` attached to non-cuspidal parameter `t`.\n\n**Raises** `MathError.Error` with `Domain` if `crv` is not genus 0.\n\n**Equivalents** Magma V2.30 H141 `IsogenousCurves`.\n\n",
+     "page": "sig/SMALL_MOD_CURVE.md#val-isogenypair"
+    }
+   ]
   }
  },
  "structures": {
+  "Conic": "CONIC",
   "Ell": "ELL",
   "EllDb": "ELL_DB",
-  "Hyperell": "HYPERELL"
+  "EllDescent": "ELL_DESCENT",
+  "EllFun": "ELL_FUN",
+  "Genus1Model": "GENUS1_MODEL",
+  "Hyperell": "HYPERELL",
+  "JacHyp": "JAC_HYP",
+  "ModCurve": "MOD_CURVE",
+  "PlaneQuartic": "PLANE_QUARTIC",
+  "ShimuraCurve": "SHIMURA_CURVE",
+  "SmallModCurve": "SMALL_MOD_CURVE"
  }
 }

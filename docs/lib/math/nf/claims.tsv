@@ -1,20 +1,36 @@
 name	kind	signature	realisations	status	origin	source
+ARTIN_REP	signature			required	declared	lib/math/nf/artin_rep_sig.sml
 BNF	signature			required	declared	lib/math/nf/bnf_sig.sml
 BNR	signature			required	declared	lib/math/nf/bnr_sig.sml
+CYC_FIELD	signature			required	declared	lib/math/nf/cyc_field_sig.sml
+ETALE_ALG	signature			required	declared	lib/math/nf/etale_alg_sig.sml
 GALOIS	signature			required	declared	lib/math/nf/galois_sig.sml
+GALOIS_FK	signature			required	declared	lib/math/nf/galois_fk_sig.sml
 GCHAR	signature			required	declared	lib/math/nf/gchar_sig.sml
 IDEAL	signature			required	declared	lib/math/nf/ideal_sig.sml
+MOD_DED	signature			required	declared	lib/math/nf/mod_ded_sig.sml
+MONTES	signature			required	declared	lib/math/nf/montes_sig.sml
 NF	signature			required	declared	lib/math/nf/nf_sig.sml
+NF_EXT	signature			required	declared	lib/math/nf/nf_ext_sig.sml
+NF_LATTICE	signature			required	declared	lib/math/nf/nf_lattice_sig.sml
 NF_TABLES	signature			required	declared	lib/math/nf/nf_tables_sig.sml
 QUAD_FIELD	signature			required	declared	lib/math/nf/quad_field_sig.sml
 RNF	signature			required	declared	lib/math/nf/rnf_sig.sml
 THUE	signature			required	declared	lib/math/nf/thue_sig.sml
+ArtinRep	structure	ARTIN_REP		required	claimed	lib/math/nf/artin_rep.sml
 Bnf	structure	BNF		required	ascribed	lib/math/nf/bnf.sml
 Bnr	structure	BNR		required	ascribed	lib/math/nf/bnr.sml
+CycField	structure	CYC_FIELD		required	ascribed	lib/math/nf/cyc_field.sml
+EtaleAlg	structure	ETALE_ALG		required	ascribed	lib/math/nf/etale_alg.sml
 GChar	structure	GCHAR		required	ascribed	lib/math/nf/gchar.sml
 Galois	structure	GALOIS		required	ascribed	lib/math/nf/galois.sml
+GaloisFk	structure	GALOIS_FK		required	claimed	lib/math/nf/galois_fk.sml
 Ideal	structure	IDEAL		required	ascribed	lib/math/nf/ideal.sml
+ModDed	structure	MOD_DED		required	ascribed	lib/math/nf/mod_ded.sml
+Montes	structure	MONTES		required	ascribed	lib/math/nf/montes.sml
 Nf	structure	NF		required	ascribed	lib/math/nf/nf.sml
+NfExt	structure	NF_EXT		required	ascribed	lib/math/nf/nf_ext.sml
+NfLattice	structure	NF_LATTICE		required	ascribed	lib/math/nf/nf_lattice.sml
 NfTables	structure	NF_TABLES		required	ascribed	lib/math/nf/nf_tables.sml
 QuadField	structure	QUAD_FIELD		required	ascribed	lib/math/nf/quad_field.sml
 Rnf	structure	RNF		required	ascribed	lib/math/nf/rnf.sml

@@ -1,4 +1,4 @@
-(* libraries: test/unit rational random math/algebra math/realinf math/nt math/poly math/padic math/linalg compat/pari *)
+(* libraries: test/unit rational random math/algebra math/realinf math/nt math/poly math/padic math/linalg math/ncalg compat/pari *)
 (* Unit tests for PariRepl: print_options, setPrintOptions/getPrintOptions,
    depth truncation, and PariGen.t REPL formatting. *)
 structure PariReplTest =

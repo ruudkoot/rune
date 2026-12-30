@@ -217,7 +217,7 @@ struct
           Expect.eq IntInf.toString (tag ^ "-disc", z expDisc, fn () => Nf.fieldDisc k);
           Expect.that (tag ^ "-sign", Nf.sign k = (expR1, expR2));
           Expect.eq IntInf.toString (tag ^ "-clgp-order", expOrd, fn () => AbelianGroup.order clGrp);
-          Expect.that (tag ^ "-clgp-cyc", AbelianGroup.cyc clGrp = expCyc);
+          Expect.that (tag ^ "-clgp-cyc", AbelianGroup.invariants clGrp = expCyc);
           Expect.eq Int.toString (tag ^ "-clgp-gens-len", List.length expCyc, fn () => List.length clGens);
           Expect.eq Int.toString (tag ^ "-tu-order", expW, fn () => w);
           Expect.that (tag ^ "-tu-integral", isIntegralElt zeta);
@@ -242,7 +242,7 @@ struct
     in
       List.app checkOne cases;
       Expect.that ("tech-opt-unconditional", Bnf.status bTech = MathError.Unconditional);
-      Expect.that ("tech-opt-cyc", AbelianGroup.cyc (#group (Bnf.classGroup bTech)) = [z 2])
+      Expect.that ("tech-opt-cyc", AbelianGroup.invariants (#group (Bnf.classGroup bTech)) = [z 2])
     end
 
   (* ---- 2. isUnit, sUnits, isSUnit, isPrincipal ---- *)
@@ -261,7 +261,7 @@ struct
           val b = getCertifiedBnf pol
           val k = Bnf.nf b
           val {group = clGrp, gens = clGens} = Bnf.classGroup b
-          val cyc = AbelianGroup.cyc clGrp
+          val cyc = AbelianGroup.invariants clGrp
           val (w, zeta) = Bnf.torsionUnit b
           val fus = Bnf.fundUnits b
           val r = List.length fus
@@ -403,7 +403,7 @@ struct
           val sMat = Bnf.signUnit b
           val {group = clGrp, ...} = Bnf.classGroup b
           val {group = nrGrp, gens = nrGens} = Bnf.narrow b
-          val nrCyc = AbelianGroup.cyc nrGrp
+          val nrCyc = AbelianGroup.invariants nrGrp
         in
           Expect.eq Int.toString (tag ^ "-signUnit-rows", r1, fn () => Vector.length sMat);
           Expect.that (tag ^ "-signUnit-entries",
@@ -415,7 +415,7 @@ struct
                     Vector.sub (row, j) = Vector.sub (Nf.eltSign (k, u), i)
                   end) (List.tabulate (r, fn j => j))
               end) (List.tabulate (r1, fn i => i)));
-          Expect.that (tag ^ "-cl-cyc", AbelianGroup.cyc clGrp = List.map z expClCyc);
+          Expect.that (tag ^ "-cl-cyc", AbelianGroup.invariants clGrp = List.map z expClCyc);
           Expect.that (tag ^ "-narrow-cyc", nrCyc = List.map z expNarrowCyc);
           Expect.eq Int.toString (tag ^ "-narrow-gens-len", List.length nrCyc,
             fn () => List.length nrGens);
@@ -606,14 +606,14 @@ struct
       Expect.that ("logEf-Z8-p2-l3-tame", (e2_3_Z8, f2_3_Z8) = (#e p2Z8, #f p2Z8));
       Expect.eq Int.toString ("logDegree-Z8-p2-l3-tame", 2, fn () => Bnf.logDegree (kZ8, p2Z8, z 3));
 
-      Expect.that ("logClassGroup-M23-l2", AbelianGroup.cyc (Bnf.logClassGroup (bM23, z 2)) = []);
-      Expect.that ("logClassGroup-M23-l3", AbelianGroup.cyc (Bnf.logClassGroup (bM23, z 3)) = []);
-      Expect.that ("logClassGroup-40-l2", AbelianGroup.cyc (Bnf.logClassGroup (b40, z 2)) = []);
-      Expect.that ("logClassGroup-M47-l2", AbelianGroup.cyc (Bnf.logClassGroup (bM47, z 2)) = [z 2]);
-      Expect.that ("logClassGroup-M47-l3", AbelianGroup.cyc (Bnf.logClassGroup (bM47, z 3)) = [z 9]);
-      Expect.that ("logClassGroup-M47-l5", AbelianGroup.cyc (Bnf.logClassGroup (bM47, z 5)) = [z 5]);
-      Expect.that ("logClassGroup-C2-l2", AbelianGroup.cyc (Bnf.logClassGroup (bC2, z 2)) = []);
-      Expect.that ("logClassGroup-Z8-l2", AbelianGroup.cyc (Bnf.logClassGroup (bZ8, z 2)) = []);
+      Expect.that ("logClassGroup-M23-l2", AbelianGroup.invariants (Bnf.logClassGroup (bM23, z 2)) = []);
+      Expect.that ("logClassGroup-M23-l3", AbelianGroup.invariants (Bnf.logClassGroup (bM23, z 3)) = []);
+      Expect.that ("logClassGroup-40-l2", AbelianGroup.invariants (Bnf.logClassGroup (b40, z 2)) = []);
+      Expect.that ("logClassGroup-M47-l2", AbelianGroup.invariants (Bnf.logClassGroup (bM47, z 2)) = [z 2]);
+      Expect.that ("logClassGroup-M47-l3", AbelianGroup.invariants (Bnf.logClassGroup (bM47, z 3)) = [z 9]);
+      Expect.that ("logClassGroup-M47-l5", AbelianGroup.invariants (Bnf.logClassGroup (bM47, z 5)) = [z 5]);
+      Expect.that ("logClassGroup-C2-l2", AbelianGroup.invariants (Bnf.logClassGroup (bC2, z 2)) = []);
+      Expect.that ("logClassGroup-Z8-l2", AbelianGroup.invariants (Bnf.logClassGroup (bZ8, z 2)) = []);
       let
         val b229 = getCertifiedBnf p229
         val b145 = getCertifiedBnf p145
@@ -624,14 +624,14 @@ struct
         val b205 = getCertifiedBnf (intPoly [~205, 0, 1])
         val b257 = getCertifiedBnf (intPoly [~257, 0, 1])
       in
-        Expect.that ("logClassGroup-229-l3", AbelianGroup.cyc (Bnf.logClassGroup (b229, z 3)) = []);
-        Expect.that ("logClassGroup-145-l2", AbelianGroup.cyc (Bnf.logClassGroup (b145, z 2)) = []);
-        Expect.that ("logClassGroup-79-l3", AbelianGroup.cyc (Bnf.logClassGroup (b79, z 3)) = []);
-        Expect.that ("logClassGroup-x3p11-l2", AbelianGroup.cyc (Bnf.logClassGroup (bCub11, z 2)) = []);
-        Expect.that ("logClassGroup-x3m19-l3", AbelianGroup.cyc (Bnf.logClassGroup (bCub19, z 3)) = []);
-        Expect.that ("logClassGroup-x4p23-l3", AbelianGroup.cyc (Bnf.logClassGroup (bQ4p23, z 3)) = []);
-        Expect.that ("logClassGroup-205-l2", AbelianGroup.cyc (Bnf.logClassGroup (b205, z 2)) = [z 2]);
-        Expect.that ("logClassGroup-257-l2", AbelianGroup.cyc (Bnf.logClassGroup (b257, z 2)) = [z 2])
+        Expect.that ("logClassGroup-229-l3", AbelianGroup.invariants (Bnf.logClassGroup (b229, z 3)) = []);
+        Expect.that ("logClassGroup-145-l2", AbelianGroup.invariants (Bnf.logClassGroup (b145, z 2)) = []);
+        Expect.that ("logClassGroup-79-l3", AbelianGroup.invariants (Bnf.logClassGroup (b79, z 3)) = []);
+        Expect.that ("logClassGroup-x3p11-l2", AbelianGroup.invariants (Bnf.logClassGroup (bCub11, z 2)) = []);
+        Expect.that ("logClassGroup-x3m19-l3", AbelianGroup.invariants (Bnf.logClassGroup (bCub19, z 3)) = []);
+        Expect.that ("logClassGroup-x4p23-l3", AbelianGroup.invariants (Bnf.logClassGroup (bQ4p23, z 3)) = []);
+        Expect.that ("logClassGroup-205-l2", AbelianGroup.invariants (Bnf.logClassGroup (b205, z 2)) = [z 2]);
+        Expect.that ("logClassGroup-257-l2", AbelianGroup.invariants (Bnf.logClassGroup (b257, z 2)) = [z 2])
       end;
 
       Expect.that ("dirZetaK-Q-all1", vecToList zQ = List.tabulate (12, fn _ => z 1));
@@ -693,7 +693,7 @@ struct
             #status cu = MathError.Unconditional);
           Expect.eq IntInf.toString ("quad-im-cu-disc-" ^ Int.toString d, z d, fn () => #disc cu);
           Expect.that ("quad-im-cu-cyc-" ^ Int.toString d,
-            AbelianGroup.cyc (#group cu) = expCyc);
+            AbelianGroup.invariants (#group cu) = expCyc);
           Expect.eq Int.toString ("quad-im-cu-gens-" ^ Int.toString d, List.length expCyc,
             fn () => List.length (#gens cu));
           Expect.that ("quad-im-cu-gens-disc-" ^ Int.toString d,
@@ -725,7 +725,7 @@ struct
           Expect.that ("quad-re-cu-status-" ^ Int.toString d,
             #status cu = MathError.Unconditional);
           Expect.that ("quad-re-cu-cyc-" ^ Int.toString d,
-            AbelianGroup.cyc (#group cu) = expCyc);
+            AbelianGroup.invariants (#group cu) = expCyc);
           Expect.eq Int.toString ("quad-re-cu-gens-" ^ Int.toString d, List.length expCyc,
             fn () => List.length (#gens cu));
           Expect.that ("quad-re-cu-gens-disc-" ^ Int.toString d,
@@ -891,7 +891,7 @@ struct
   (* ---- 7. Audit regression tests (Bnf, QuadField, Thue, NfTables) ---- *)
   fun testAuditRegressions () =
     let
-      (* 1. Bnf C_4 x C_2 class group generator coordinates & orders (d = -260, x^2 + 65) *)
+      (* 1. Bnf C_2 x C_4 class group generator coordinates & orders (d = -260, x^2 + 65) *)
       val bnf260 = Bnf.certify (Bnf.init {poly = intPoly [65, 0, 1], prec = 128, tech = NONE})
       val k260 = Bnf.nf bnf260
       val {group = cl260, gens = gens260} = Bnf.classGroup bnf260
@@ -900,18 +900,18 @@ struct
       val r0 = Bnf.isPrincipal (bnf260, g260_0)
       val r1 = Bnf.isPrincipal (bnf260, g260_1)
       val r0_2 = Bnf.isPrincipal (bnf260, Ideal.pow (k260, g260_0, z 2))
-      val r0_4 = Bnf.isPrincipal (bnf260, Ideal.pow (k260, g260_0, z 4))
       val r1_2 = Bnf.isPrincipal (bnf260, Ideal.pow (k260, g260_1, z 2))
+      val r1_4 = Bnf.isPrincipal (bnf260, Ideal.pow (k260, g260_1, z 4))
       val () =
-        (Expect.that ("reg-bnf260-cyc-4-2", AbelianGroup.cyc cl260 = [z 4, z 2]);
+        (Expect.that ("reg-bnf260-cyc-2-4", AbelianGroup.invariants cl260 = [z 2, z 4]);
          Expect.eq Int.toString ("reg-bnf260-ngens", 2, fn () => List.length gens260);
          Expect.that ("reg-bnf260-g0-coords", #classCoords r0 = [z 1, z 0]);
          Expect.that ("reg-bnf260-g1-coords", #classCoords r1 = [z 0, z 1]);
-         Expect.that ("reg-bnf260-g0-sq-nonprinc", not (Option.isSome (#generator r0_2)));
-         Expect.that ("reg-bnf260-g0-4th-princ", Option.isSome (#generator r0_4));
-         Expect.that ("reg-bnf260-g1-sq-princ", Option.isSome (#generator r1_2)))
+         Expect.that ("reg-bnf260-g0-sq-princ", Option.isSome (#generator r0_2));
+         Expect.that ("reg-bnf260-g1-sq-nonprinc", not (Option.isSome (#generator r1_2)));
+         Expect.that ("reg-bnf260-g1-4th-princ", Option.isSome (#generator r1_4)))
 
-      (* 2. Bnf.narrow C_4 x C_2 generator orders (d = 777 = 3*7*37, x^2 - x - 194, N(eps) = +1) *)
+      (* 2. Bnf.narrow C_2 x C_4 generator orders (d = 777 = 3*7*37, x^2 - x - 194, N(eps) = +1) *)
       val bnf777 = Bnf.init {poly = QuadField.poly (z 777), prec = 128, tech = NONE}
       val k777 = Bnf.nf bnf777
       val {group = nar777, gens = narGens777} = Bnf.narrow bnf777
@@ -922,18 +922,18 @@ struct
       val ng0 = List.nth (narGens777, 0)
       val ng1 = List.nth (narGens777, 1)
       val () =
-        (Expect.that ("reg-narrow777-cyc-4-2", AbelianGroup.cyc nar777 = [z 4, z 2]);
+        (Expect.that ("reg-narrow777-cyc-2-4", AbelianGroup.invariants nar777 = [z 2, z 4]);
          Expect.eq Int.toString ("reg-narrow777-ngens", 2, fn () => List.length narGens777);
          Expect.that ("reg-narrow777-g0-not-strict", not (isStrictPrinc777 ng0));
-         Expect.that ("reg-narrow777-g0-sq-not-strict",
-           not (isStrictPrinc777 (Ideal.pow (k777, ng0, z 2))));
-         Expect.that ("reg-narrow777-g0-4th-strict",
-           isStrictPrinc777 (Ideal.pow (k777, ng0, z 4)));
+         Expect.that ("reg-narrow777-g0-sq-strict",
+           isStrictPrinc777 (Ideal.pow (k777, ng0, z 2)));
          Expect.that ("reg-narrow777-g1-not-strict", not (isStrictPrinc777 ng1));
-         Expect.that ("reg-narrow777-g1-sq-strict",
-           isStrictPrinc777 (Ideal.pow (k777, ng1, z 2)));
+         Expect.that ("reg-narrow777-g1-sq-not-strict",
+           not (isStrictPrinc777 (Ideal.pow (k777, ng1, z 2))));
+         Expect.that ("reg-narrow777-g1-4th-strict",
+           isStrictPrinc777 (Ideal.pow (k777, ng1, z 4)));
          Expect.that ("reg-narrow777-g0-g1-indep",
-           not (isStrictPrinc777 (Ideal.mul (k777, Ideal.pow (k777, ng0, z 2), ng1)))))
+           not (isStrictPrinc777 (Ideal.mul (k777, ng0, Ideal.pow (k777, ng1, z 2))))))
 
       (* 3. Bnf.isUnit large unit power precision retry + Bnf validation errors *)
       val bnfS5 = Bnf.init {poly = intPoly [~1, ~1, 1], prec = 64, tech = NONE}
@@ -962,20 +962,20 @@ struct
          expectMathError ("reg-dirZetaK-budget", MathError.Budget,
            fn () => Bnf.dirZetaK (kS5, 10000000)))
 
-      (* 4. QuadField.classUnit C_4 x C_2 generator orders (d = -260) *)
+      (* 4. QuadField.classUnit C_2 x C_4 generator orders (d = -260) *)
       val cu260 = QuadField.classUnit 128 (z ~260)
       val qId260 = Qfb.red (Qfb.make (z 1, z 0, z 65))
       fun qMul260 (a, b) = Qfb.red (Qfb.comp (a, b))
       val qg0 = List.nth (#gens cu260, 0)
       val qg1 = List.nth (#gens cu260, 1)
       val qg0_2 = qMul260 (qg0, qg0)
-      val qg0_4 = qMul260 (qg0_2, qg0_2)
       val qg1_2 = qMul260 (qg1, qg1)
+      val qg1_4 = qMul260 (qg1_2, qg1_2)
       val () =
-        (Expect.that ("reg-quad-cu260-cyc-4-2", AbelianGroup.cyc (#group cu260) = [z 4, z 2]);
-         Expect.that ("reg-quad-cu260-g0-ord4", qg0_2 <> qId260 andalso qg0_4 = qId260);
-         Expect.that ("reg-quad-cu260-g1-ord2", qg1 <> qId260 andalso qg1_2 = qId260);
-         Expect.that ("reg-quad-cu260-g1-indep", qg1 <> qg0_2))
+        (Expect.that ("reg-quad-cu260-cyc-2-4", AbelianGroup.invariants (#group cu260) = [z 2, z 4]);
+         Expect.that ("reg-quad-cu260-g0-ord2", qg0 <> qId260 andalso qg0_2 = qId260);
+         Expect.that ("reg-quad-cu260-g1-ord4", qg1_2 <> qId260 andalso qg1_4 = qId260);
+         Expect.that ("reg-quad-cu260-g0-indep", qg0 <> qg1_2))
 
       (* 5. QuadField.hilbert real quadratic C_2 x C_2 (d = 780 and d = 1105) *)
       fun checkGenusHcf (tag : string, d : int) =

@@ -1,0 +1,11 @@
+name	kind	signature	realisations	status	origin	source
+MAGMA_CHTR	signature			required	declared	lib/compat/magma/rep/magma_chtr_sig.sml
+MAGMA_GRP_REP	signature			required	declared	lib/compat/magma/rep/magma_grp_rep_sig.sml
+MAGMA_MODP_GAL_REP	signature			required	declared	lib/compat/magma/rep/magma_modp_gal_rep_sig.sml
+MAGMA_MOD_ALG	signature			required	declared	lib/compat/magma/rep/magma_mod_alg_sig.sml
+MAGMA_REP_SYM	signature			required	declared	lib/compat/magma/rep/magma_rep_sym_sig.sml
+MagmaChtr	structure	MAGMA_CHTR	where type 'g table = 'g CharTable.t and type chtr = CharTable.char_elt and type 'g brauer_table = 'g CharTable.brauer_table	required	claimed	lib/compat/magma/rep/magma_chtr.sml
+MagmaGrpRep	structure	MAGMA_GRP_REP	where type ('g, 'k) rep = ('g, 'k) GrpRep.t	required	claimed	lib/compat/magma/rep/magma_grp_rep.sml
+MagmaModAlg	structure	MAGMA_MOD_ALG	where type 'k mod_t = 'k ModAlg.t	required	claimed	lib/compat/magma/rep/magma_mod_alg.sml
+MagmaModPGalRep	structure	MAGMA_MODP_GAL_REP	where type kisin_ring = ModPGalRep.kisin_ring and type kisin_series = ModPGalRep.kisin_series and type bk_module = ModPGalRep.bk_module and type phi_module = ModPGalRep.phi_module and type wach_module = ModPGalRep.wach_module and type fl_module = ModPGalRep.fl_module and type modp_rep = ModPGalRep.modp_gal_rep	required	claimed	lib/compat/magma/rep/magma_modp_gal_rep.sml
+MagmaRepSym	structure	MAGMA_REP_SYM	where type 'k specht_rep = 'k SymRep.specht_rep	required	claimed	lib/compat/magma/rep/magma_rep_sym.sml

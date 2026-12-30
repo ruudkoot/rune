@@ -6,17 +6,25 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
+| [`ARTIN_REP`](sig/ARTIN_REP.md) | 48 | 48 | 100% | 43 | 43 |
 | [`BNF`](sig/BNF.md) | 23 | 23 | 100% | 21 | 21 |
 | [`BNR`](sig/BNR.md) | 26 | 26 | 100% | 24 | 24 |
+| [`CYC_FIELD`](sig/CYC_FIELD.md) | 50 | 50 | 100% | 47 | 47 |
+| [`ETALE_ALG`](sig/ETALE_ALG.md) | 79 | 79 | 100% | 72 | 72 |
 | [`GALOIS`](sig/GALOIS.md) | 27 | 27 | 100% | 22 | 22 |
+| [`GALOIS_FK`](sig/GALOIS_FK.md) | 33 | 33 | 100% | 26 | 26 |
 | [`GCHAR`](sig/GCHAR.md) | 12 | 12 | 100% | 10 | 10 |
 | [`IDEAL`](sig/IDEAL.md) | 41 | 41 | 100% | 38 | 38 |
+| [`MOD_DED`](sig/MOD_DED.md) | 42 | 42 | 100% | 36 | 36 |
+| [`MONTES`](sig/MONTES.md) | 40 | 40 | 100% | 33 | 33 |
 | [`NF`](sig/NF.md) | 75 | 75 | 100% | 71 | 71 |
+| [`NF_EXT`](sig/NF_EXT.md) | 39 | 39 | 100% | 29 | 29 |
+| [`NF_LATTICE`](sig/NF_LATTICE.md) | 43 | 43 | 100% | 33 | 33 |
 | [`NF_TABLES`](sig/NF_TABLES.md) | 6 | 6 | 100% | 4 | 4 |
 | [`QUAD_FIELD`](sig/QUAD_FIELD.md) | 12 | 12 | 100% | 10 | 10 |
 | [`RNF`](sig/RNF.md) | 52 | 52 | 100% | 47 | 47 |
 | [`THUE`](sig/THUE.md) | 4 | 4 | 100% | 3 | 3 |
-| **all** | 278 | 278 | 100% | 250 | 250 |
+| **all** | 652 | 652 | 100% | 569 | 569 |
 
 ## Members a signature describes
 
@@ -25,7 +33,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-10 structures have a page, with 278 members, of which 278 (100%) are described by a signature.
+18 structures have a page, with 652 members, of which 652 (100%) are described by a signature.
 
 ---
 

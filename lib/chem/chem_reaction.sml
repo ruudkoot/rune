@@ -2297,9 +2297,9 @@ struct
                 end
             end))
 
-      (* Exact RREF and nullspace basis delegated to RatMat.ker *)
+      (* Exact RREF and right nullspace basis delegated to RatMat.rightKer *)
       val mat = RatMat.fromRows matRows
-      val kerMat = RatMat.ker mat
+      val kerMat = RatMat.rightKer mat
       val nullity = RatMat.cols kerMat
       val () =
         if nullity = 0 then

@@ -1,0 +1,2 @@
+libraries rational math/algebra math/poly math/realinf math/padic math/linalg math/curve math/scheme json color geom2d svg end
+files genus2_chabauty.sml end

@@ -41,6 +41,9 @@ struct
   val twoI : IntInf.int = IntInf.fromInt 2
   val fourI : IntInf.int = IntInf.fromInt 4
 
+  fun lllCols (opts : {delta : Rational.t, removeDeps : bool}) (basisCols : IntMat.t) : IntMat.t =
+    IntMat.transpose (Lattice.lll opts (IntMat.transpose basisCols))
+
   (* ---- General binary form and polynomial helpers ---- *)
 
   fun powInf (b : IntInf.int, e : int) : IntInf.int =
@@ -1019,8 +1022,8 @@ struct
                                     Vector.fromList [oneI, zeroI],
                                     Vector.fromList [q1, cScale]
                                   ])
-                                  val uRed = Lattice.lll {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100),
-                                                          removeDeps = false} latMat
+                                  val uRed = lllCols {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100),
+                                                      removeDeps = false} latMat
                                   val redBasis = IntMat.mul (latMat, uRed)
                                   val gram = IntMat.mul (IntMat.transpose redBasis, redBasis)
                                   val targetRaw = Vector.fromList [RealBall.zero, RealBall.fromIntInf (IntInf.~ q0)]
@@ -1162,8 +1165,8 @@ struct
                                       in
                                         RealBall.fromIntInf qShift
                                       end)
-                                  val uRed = Lattice.lll {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100),
-                                                          removeDeps = false} latMat
+                                  val uRed = lllCols {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100),
+                                                      removeDeps = false} latMat
                                   val redBasis = IntMat.mul (latMat, uRed)
                                   val gram = IntMat.mul (IntMat.transpose redBasis, redBasis)
                                   (* Find closest lattice vector to target in redBasis *)

@@ -1,0 +1,61 @@
+name	kind	signature	realisations	status	origin	source
+MAGMA_ALG_SYM	signature			required	declared	lib/compat/magma/discrete/magma_comb_graph_sig.sml
+MAGMA_CODE_ADD	signature			required	declared	lib/compat/magma/discrete/magma_code_lp_sig.sml
+MAGMA_CODE_ALG	signature			required	declared	lib/compat/magma/discrete/magma_code_lp_sig.sml
+MAGMA_CODE_FLD	signature			required	declared	lib/compat/magma/discrete/magma_code_lp_sig.sml
+MAGMA_CODE_LDPC	signature			required	declared	lib/compat/magma/discrete/magma_code_lp_sig.sml
+MAGMA_CODE_RNG	signature			required	declared	lib/compat/magma/discrete/magma_code_lp_sig.sml
+MAGMA_CODE_Z4	signature			required	declared	lib/compat/magma/discrete/magma_code_lp_sig.sml
+MAGMA_DESIGN	signature			required	declared	lib/compat/magma/discrete/magma_comb_graph_sig.sml
+MAGMA_ENUM_COMB	signature			required	declared	lib/compat/magma/discrete/magma_comb_graph_sig.sml
+MAGMA_FLD_FORMS	signature			required	declared	lib/compat/magma/discrete/magma_space_mod_sig.sml
+MAGMA_GLAT	signature			required	declared	lib/compat/magma/discrete/magma_lat_quad_sig.sml
+MAGMA_GRAPH	signature			required	declared	lib/compat/magma/discrete/magma_comb_graph_sig.sml
+MAGMA_HADAMARD	signature			required	declared	lib/compat/magma/discrete/magma_comb_graph_sig.sml
+MAGMA_LAT	signature			required	declared	lib/compat/magma/discrete/magma_lat_quad_sig.sml
+MAGMA_LAT_NF	signature			required	declared	lib/compat/magma/discrete/magma_lat_quad_sig.sml
+MAGMA_LP	signature			required	declared	lib/compat/magma/discrete/magma_code_lp_sig.sml
+MAGMA_MAT	signature			required	declared	lib/compat/magma/discrete/magma_ring_mat_sig.sml
+MAGMA_MOD_CPX	signature			required	declared	lib/compat/magma/discrete/magma_space_mod_sig.sml
+MAGMA_MOD_RNG	signature			required	declared	lib/compat/magma/discrete/magma_space_mod_sig.sml
+MAGMA_MOD_TUP_FLD	signature			required	declared	lib/compat/magma/discrete/magma_space_mod_sig.sml
+MAGMA_MULTI_GRAPH	signature			required	declared	lib/compat/magma/discrete/magma_comb_graph_sig.sml
+MAGMA_NETWORK	signature			required	declared	lib/compat/magma/discrete/magma_comb_graph_sig.sml
+MAGMA_PSEUDO_RANDOM	signature			required	declared	lib/compat/magma/discrete/magma_code_lp_sig.sml
+MAGMA_QECC	signature			required	declared	lib/compat/magma/discrete/magma_code_lp_sig.sml
+MAGMA_QUAD_BIN	signature			required	declared	lib/compat/magma/discrete/magma_lat_quad_sig.sml
+MAGMA_QUAD_FORM	signature			required	declared	lib/compat/magma/discrete/magma_lat_quad_sig.sml
+MAGMA_RING	signature			required	declared	lib/compat/magma/discrete/magma_ring_mat_sig.sml
+MAGMA_SMAT	signature			required	declared	lib/compat/magma/discrete/magma_ring_mat_sig.sml
+MAGMA_TABLEAU	signature			required	declared	lib/compat/magma/discrete/magma_comb_graph_sig.sml
+MAGMA_TEN_SPC	signature			required	declared	lib/compat/magma/discrete/magma_space_mod_sig.sml
+MagmaAlgSym	structure	MAGMA_ALG_SYM	where type 'a symfn = 'a SymFn.t	required	claimed	lib/compat/magma/discrete/magma_comb_graph.sml
+MagmaCodeAdd	structure	MAGMA_CODE_ADD	where type code = AddCode.t	required	claimed	lib/compat/magma/discrete/magma_code_lp.sml
+MagmaCodeAlG	structure	MAGMA_CODE_ALG	where type code = AgCode.t	required	claimed	lib/compat/magma/discrete/magma_code_lp.sml
+MagmaCodeFld	structure	MAGMA_CODE_FLD	where type code = LinCode.t	required	claimed	lib/compat/magma/discrete/magma_code_lp.sml
+MagmaCodeLDPC	structure	MAGMA_CODE_LDPC	where type code = LdpcCode.t	required	claimed	lib/compat/magma/discrete/magma_code_lp.sml
+MagmaCodeRng	structure	MAGMA_CODE_RNG	where type code = RingCode.t	required	claimed	lib/compat/magma/discrete/magma_code_lp.sml
+MagmaCodeZ4	structure	MAGMA_CODE_Z4	where type code = Z4Code.t	required	claimed	lib/compat/magma/discrete/magma_code_lp.sml
+MagmaDesign	structure	MAGMA_DESIGN	where type design = Design.t	required	claimed	lib/compat/magma/discrete/magma_comb_graph.sml
+MagmaEnumComb	structure	MAGMA_ENUM_COMB		required	claimed	lib/compat/magma/discrete/magma_comb_graph.sml
+MagmaFldForms	structure	MAGMA_FLD_FORMS	where type 'a space = 'a PolarSpace.t	required	claimed	lib/compat/magma/discrete/magma_space_mod.sml
+MagmaGLat	structure	MAGMA_GLAT	where type glat = GLattice.t	required	claimed	lib/compat/magma/discrete/magma_lat_quad.sml
+MagmaGraph	structure	MAGMA_GRAPH	where type graph = AlgGraph.t	required	claimed	lib/compat/magma/discrete/magma_comb_graph.sml
+MagmaHadamard	structure	MAGMA_HADAMARD	where type hadamard = Hadamard.t	required	claimed	lib/compat/magma/discrete/magma_comb_graph.sml
+MagmaLP	structure	MAGMA_LP	where type lp = LpBridge.lp	required	claimed	lib/compat/magma/discrete/magma_code_lp.sml
+MagmaLat	structure	MAGMA_LAT	where type lat = LatticeExt.t and type isom_data = Lattice.isom_data	required	claimed	lib/compat/magma/discrete/magma_lat_quad.sml
+MagmaLatNF	structure	MAGMA_LAT_NF	where type lat = NfLattice.t	required	claimed	lib/compat/magma/discrete/magma_lat_quad.sml
+MagmaMat	structure	MAGMA_MAT	where type int_mat = IntMat.t and type rat_mat = RatMat.t and type real_mat = BallLinAlg.real_mat and type complex_mat = BallLinAlg.complex_mat	required	claimed	lib/compat/magma/discrete/magma_ring_mat.sml
+MagmaModCpx	structure	MAGMA_MOD_CPX	where type z_complex = ChainComplex.z_complex and type 'a field_complex = 'a ChainComplex.field_complex and type z_chain_map = ChainComplex.z_chain_map and type 'a field_chain_map = 'a ChainComplex.field_chain_map	required	claimed	lib/compat/magma/discrete/magma_space_mod.sml
+MagmaModRng	structure	MAGMA_MOD_RNG	where type 'a module = 'a ModRng.t and type 'a mod_hom = 'a ModRng.mod_hom and type 'a ring_mod = 'a ModRng.ring_mod	required	claimed	lib/compat/magma/discrete/magma_space_mod.sml
+MagmaModTupFld	structure	MAGMA_MOD_TUP_FLD	where type 'a space = 'a VecSpace.t	required	claimed	lib/compat/magma/discrete/magma_space_mod.sml
+MagmaMultiGraph	structure	MAGMA_MULTI_GRAPH	where type multi = AlgGraph.multi	required	claimed	lib/compat/magma/discrete/magma_comb_graph.sml
+MagmaNetwork	structure	MAGMA_NETWORK	where type network = AlgNetwork.t	required	claimed	lib/compat/magma/discrete/magma_comb_graph.sml
+MagmaPseudoRandom	structure	MAGMA_PSEUDO_RANDOM	where type lfsr = Lfsr.t	required	claimed	lib/compat/magma/discrete/magma_code_lp.sml
+MagmaQECC	structure	MAGMA_QECC	where type code = QuantumCode.t	required	claimed	lib/compat/magma/discrete/magma_code_lp.sml
+MagmaQuadBin	structure	MAGMA_QUAD_BIN	where type form = Qfb.t	required	claimed	lib/compat/magma/discrete/magma_lat_quad.sml
+MagmaQuadForm	structure	MAGMA_QUAD_FORM		required	claimed	lib/compat/magma/discrete/magma_lat_quad.sml
+MagmaRing	structure	MAGMA_RING	where type ff = FiniteField.field and type ff_elt = FiniteField.elt and type ff_morphism = FiniteField.morphism and type zn_ring = Zn.ring and type zn_elt = Zn.elem	required	claimed	lib/compat/magma/discrete/magma_ring_mat.sml
+MagmaSMat	structure	MAGMA_SMAT	where type 'a smat = 'a SparseExactCore.csr	required	claimed	lib/compat/magma/discrete/magma_ring_mat.sml
+MagmaTableau	structure	MAGMA_TABLEAU	where type tableau = Tableau.t	required	claimed	lib/compat/magma/discrete/magma_comb_graph.sml
+MagmaTenSpc	structure	MAGMA_TEN_SPC	where type 'a tensor = 'a Multilinear.tensor	required	claimed	lib/compat/magma/discrete/magma_space_mod.sml

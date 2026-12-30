@@ -1,12 +1,42 @@
 (* Classical modular forms of integer and half-integral weight on Gamma_0(N)
-   and Gamma_1(N) with Nebentypus, plus Manin/Farey modular symbols and
-   Pollack-Stevens overconvergent p-adic modular symbols (docs/plans/math/pari.md,
-   M26-M28). *)
-requires rational math/algebra math/nt math/poly math/padic math/linalg math/realinf math/nf math/curve end
-exports (signature MOD_FORM, structure ModForm, signature MOD_SYM, structure ModSym)
+   and Gamma_1(N) with Nebentypus, Manin/Farey modular symbols, congruence
+   subgroups, Brandt and supersingular modules, modular abelian varieties,
+   Hilbert and Bianchi modular forms, algebraic modular forms, and smooth
+   admissible representations of GL_2(Q_p) (docs/plans/math/pari.md M26-M28;
+   Magma V2.30 H142-H152, Pillar 7 M4-M5). *)
+requires rational math/algebra math/nt math/poly math/padic math/linalg math/realinf math/nf math/csa math/curve end
+exports (signature MOD_FORM, structure ModForm,
+         signature MOD_SYM, structure ModSym,
+         signature CONG_SUBGRP, structure CongSubgrp,
+         signature BRANDT_MOD, structure BrandtMod,
+         signature MOD_SS, structure ModSS,
+         signature MODFORM_EXT, structure ModFormExt,
+         signature MOD_AB_VAR, structure ModAbVar,
+         signature HILBERT_MF, structure HilbertMF,
+         signature BIANCHI_MF, structure BianchiMF,
+         signature ALG_MF, structure AlgMF,
+         signature ADMISSIBLE_GL2, structure AdmissibleGL2)
 annotate "demand" in
   mod_form_sig.sml
   mod_form.sml
   mod_sym_sig.sml
   mod_sym.sml
+  cong_subgrp_sig.sml
+  cong_subgrp.sml
+  brandt_mod_sig.sml
+  brandt_mod.sml
+  mod_ss_sig.sml
+  mod_ss.sml
+  modform_ext_sig.sml
+  modform_ext.sml
+  mod_ab_var_sig.sml
+  mod_ab_var.sml
+  hilbert_mf_sig.sml
+  hilbert_mf.sml
+  bianchi_mf_sig.sml
+  bianchi_mf.sml
+  alg_mf_sig.sml
+  alg_mf.sml
+  admissible_gl2_sig.sml
+  admissible_gl2.sml
 end

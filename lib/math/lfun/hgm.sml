@@ -3346,7 +3346,7 @@ struct
             let
               val g = ZnStar.init modD
               val gens = ZnStar.gens g
-              val cyc = AbelianGroup.cyc (ZnStar.abelianGroup g)
+              val cyc = AbelianGroup.invariants (ZnStar.abelianGroup g)
               val exps = ListPair.map (fn (gen, ord) =>
                 if ArithFn.kronecker (d0, gen) < 0 then IntInf.quot (ord, z2) else z0) (gens, cyc)
               val chi = ZnStar.charFromVec (g, exps)

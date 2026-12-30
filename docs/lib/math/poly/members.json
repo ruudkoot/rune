@@ -1,5 +1,172 @@
 {
  "signatures": {
+  "ALG_SERIES_CTX": {
+   "doc": "Exact algebraic formal power series in `K[[x_1, ..., x_n]]_alg` using the\nAlonso-Castro-Jimenez / Duval representation: a square-free implicit\ndefining polynomial `F(x_1, ..., x_n, y) = 0` paired with a root-separating\nHensel-liftable truncation.\n\nSupports exact arithmetic (`add`, `sub`, `neg`, `mul`, `inv`, `divF`) via\nmultivariate resultants and square-free reduction, arbitrary-degree\nquadratic and singular Hensel expansion, exact equality testing, `n`\\-th\nroots, substitution, and conversion to `LazySeries.mser`.\n\n**Equivalents** Magma `AlgebraicPowerSeries`, `DefiningPolynomial`, `Expand`,\n`IsEqual`, `SimplifyRep`, `Evaluate`.\n\n",
+   "page": "sig/ALG_SERIES_CTX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "aser",
+     "spec": "type 'a aser",
+     "doc": "Exact algebraic power series over coefficient type `'a`.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#type-aser"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : 'a RingCtx.field_ctx -> MPoly.ring_spec -> 'a aser",
+     "doc": "`zero ctx spec` returns the exact algebraic zero series in `spec`.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "const",
+     "spec": "val const : 'a RingCtx.field_ctx -> MPoly.ring_spec * 'a -> 'a aser",
+     "doc": "`const ctx (spec, c)` returns the exact constant algebraic series `c`.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#val-const"
+    },
+    {
+     "kind": "val",
+     "name": "fromPoly",
+     "spec": "val fromPoly : 'a RingCtx.field_ctx -> 'a MPoly.mpoly -> 'a aser",
+     "doc": "`fromPoly ctx p` embeds multivariate polynomial `p` as exact algebraic series `y - p(x) = 0`.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#val-frompoly"
+    },
+    {
+     "kind": "val",
+     "name": "fromImplicitRegular",
+     "spec": "val fromImplicitRegular :\n    'a RingCtx.field_ctx\n    -> {spec : MPoly.ring_spec, poly : 'a MPoly.mpoly, constTerm : 'a}\n    -> 'a aser",
+     "doc": "`fromImplicitRegular ctx {spec, poly, constTerm}` builds an algebraic series for regular root `constTerm` of `poly(x, y) = 0`.\n\nRequires `poly(0, constTerm) = 0` and `(d poly / dy)(0, constTerm) <> 0`.\n\n**Raises** `MathError.Error` with `Domain` or `Singular` if `constTerm` is not a simple root at the origin.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#val-fromimplicitregular"
+    },
+    {
+     "kind": "val",
+     "name": "fromImplicit",
+     "spec": "val fromImplicit :\n    'a RingCtx.field_ctx\n    -> {spec : MPoly.ring_spec, poly : 'a MPoly.mpoly, initApprox : 'a MPoly.mpoly, initPrec : int}\n    -> 'a aser",
+     "doc": "`fromImplicit ctx {spec, poly, initApprox, initPrec}` builds an algebraic series from `poly(x, y) = 0` and separating truncation `initApprox`.\n\nRequires `initApprox` to satisfy `poly(x, initApprox) = 0` modulo `m^{initPrec + 1}`.\n\n**Raises** `MathError.Error` with `Domain` or `Precision` if `initApprox` does not satisfy `poly = 0` or fails to separate the branch.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#val-fromimplicit"
+    },
+    {
+     "kind": "val",
+     "name": "spec",
+     "spec": "val spec : 'a aser -> MPoly.ring_spec",
+     "doc": "`spec s` returns the base variable descriptor of `s`.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#val-spec"
+    },
+    {
+     "kind": "val",
+     "name": "definingPoly",
+     "spec": "val definingPoly : 'a aser -> 'a MPoly.mpoly",
+     "doc": "`definingPoly s` returns the square-free implicit defining polynomial `F(x_0, ..., x_{n-1}, y)` (with `y` as the last variable).\n\n**Equivalents** Magma `DefiningPolynomial`.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#val-definingpoly"
+    },
+    {
+     "kind": "val",
+     "name": "currentApprox",
+     "spec": "val currentApprox : 'a aser -> 'a MPoly.mpoly * int",
+     "doc": "`currentApprox s` returns the currently lifted truncation and its validated precision.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#val-currentapprox"
+    },
+    {
+     "kind": "val",
+     "name": "isRegular",
+     "spec": "val isRegular : 'a aser -> bool",
+     "doc": "`isRegular s` returns `true` iff `(dF/dy)(0, s(0)) <> 0`.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#val-isregular"
+    },
+    {
+     "kind": "val",
+     "name": "expand",
+     "spec": "val expand : 'a RingCtx.field_ctx -> 'a aser * int -> 'a MPoly.mpoly",
+     "doc": "`expand ctx (s, deg)` Hensel-lifts `s` and returns its exact truncation up to total degree `deg`.\n\n**Raises** `MathError.Error` with `Domain` if `deg < 0`.\n\n**Equivalents** Magma `Expand`.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#val-expand"
+    },
+    {
+     "kind": "val",
+     "name": "expandWithState",
+     "spec": "val expandWithState : 'a RingCtx.field_ctx -> 'a aser * int -> 'a aser * 'a MPoly.mpoly",
+     "doc": "`expandWithState ctx (s, deg)` returns `(s', trunc)` where `s'` carries the lifted immutable approximation at precision `>= deg`.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#val-expandwithstate"
+    },
+    {
+     "kind": "val",
+     "name": "toLazySeries",
+     "spec": "val toLazySeries : 'a RingCtx.field_ctx -> 'a aser -> 'a LazySeries.mser",
+     "doc": "`toLazySeries ctx s` views exact algebraic series `s` as an on-demand `LazySeries.mser`.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#val-tolazyseries"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : 'a RingCtx.field_ctx -> 'a aser -> bool",
+     "doc": "`isZero ctx s` decides exact zero-equivalence of `s`.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : 'a RingCtx.field_ctx -> 'a aser * 'a aser -> bool",
+     "doc": "`equal ctx (a, b)` decides exact equality `a = b` in `K[[x_1, ..., x_n]]_alg`.\n\n**Raises** `MathError.Error` with `RingMismatch` if variable specs differ.\n\n**Equivalents** Magma `IsEqual`.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'a RingCtx.field_ctx -> 'a aser -> 'a aser",
+     "doc": "`neg ctx a` returns `-a`.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a RingCtx.field_ctx -> 'a aser * 'a aser -> 'a aser",
+     "doc": "`add ctx (a, b)` computes exact algebraic sum `a + b` via multivariate resultant and square-free reduction.\n\n**Raises** `MathError.Error` with `RingMismatch` if variable specs differ.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'a RingCtx.field_ctx -> 'a aser * 'a aser -> 'a aser",
+     "doc": "`sub ctx (a, b)` computes exact algebraic difference `a - b`.\n\n**Raises** `MathError.Error` with `RingMismatch` if variable specs differ.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'a RingCtx.field_ctx -> 'a aser * 'a aser -> 'a aser",
+     "doc": "`mul ctx (a, b)` computes exact algebraic product `a * b` via homogenized multivariate resultant.\n\n**Raises** `MathError.Error` with `RingMismatch` if variable specs differ.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "inv",
+     "spec": "val inv : 'a RingCtx.field_ctx -> 'a aser -> 'a aser",
+     "doc": "`inv ctx a` computes exact algebraic inverse `1 / a` (requiring nonzero constant term).\n\n**Raises** `MathError.Error` with `DivByZero` if constant term of `a` is zero.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "divF",
+     "spec": "val divF : 'a RingCtx.field_ctx -> 'a aser * 'a aser -> 'a aser",
+     "doc": "`divF ctx (a, b)` computes exact algebraic quotient `a / b`.\n\n**Raises** `MathError.Error` with `RingMismatch` or `DivByZero`.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#val-divf"
+    },
+    {
+     "kind": "val",
+     "name": "nthRoot",
+     "spec": "val nthRoot : 'a RingCtx.field_ctx -> 'a aser * int * 'a -> 'a aser",
+     "doc": "`nthRoot ctx (a, n, rootConst)` computes the exact algebraic `n`\\-th root of `a` with constant term `rootConst` (`rootConst^n = a(0)`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 1`, `rootConst^n <> a(0)`, or `n * rootConst^(n-1) = 0`.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#val-nthroot"
+    },
+    {
+     "kind": "val",
+     "name": "subst",
+     "spec": "val subst : 'a RingCtx.field_ctx -> 'a aser * 'a MPoly.mpoly vector -> 'a aser",
+     "doc": "`subst ctx (s, replacements)` substitutes polynomials `replacements` (each with zero constant term) for base variables in `s`.\n\n**Raises** `MathError.Error` with `DimensionMismatch`, `RingMismatch`, or `Domain` on invalid inputs.\n\n",
+     "page": "sig/ALG_SERIES_CTX.md#val-subst"
+    }
+   ]
+  },
   "GROEBNER": {
    "doc": "Multivariate polynomial Groebner bases (Buchberger with Gebauer-Moller\ncriteria, Sugar selection, reduced bases, cofactor certificates, and ideal\noperations) over `FIELD`, `RingCtx.field_ctx`, `MPoly.mono`,\n`MathError.Error`, and `MathBudget.t`.\n\n**Equivalents** Singular `std`/`groebner`; SageMath `Ideal.groebner_basis`;\nSymPy `sympy.polys.polytools.groebner`; Magma `GroebnerBasis`.\n\n",
    "page": "sig/GROEBNER.md",
@@ -185,6 +352,313 @@
      "spec": "val toString : poly -> string",
      "doc": "`toString p` formats `p` in canonical ASCII notation.\n\n",
      "page": "sig/GROEBNER.md#val-tostring"
+    }
+   ]
+  },
+  "GROEBNER_CTX": {
+   "doc": "Runtime-context multivariate Groebner and standard bases over arbitrary\n`RingCtx.field_ctx` and `RingCtx.euclidean_ctx` (including Kandri-Rody-Kapur\nstrong Groebner bases over `Z` via D-polynomials and S-polynomials).\n\nSupports global (`Lex`, `GrLex`, `GrevLex`, `Block`, `ProductOrder`,\n`Weighted`), local (`NegLex`, `NegGrevLex`), and general `MatrixOrder`\nmonomial orderings, using Gebauer-Moeller + Sugar Buchberger on global\norders and Mora ecart-ordered standard bases on local/mixed orders, with\nexplicit `MathBudget.t` ceilings returning `MathError.decision`.\n\n**Equivalents** Magma `GroebnerBasis`, `NormalForm`, `EliminationIdeal`;\nSingular `std`, `groebner`, `NF`; SymPy `groebner`.\n\n",
+   "page": "sig/GROEBNER_CTX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "mono",
+     "spec": "type mono = MPoly.mono",
+     "doc": "Monomial exponent tuple shared directly with `MPoly.mono`.\n\n",
+     "page": "sig/GROEBNER_CTX.md#type-mono"
+    },
+    {
+     "kind": "datatype",
+     "name": "mono_order",
+     "spec": "datatype mono_order =\n    Lex\n  | GrLex\n  | GrevLex\n  | NegLex\n  | NegGrevLex\n  | Block of int * mono_order * mono_order\n  | ProductOrder of (int * mono_order) list\n  | Weighted of int vector * mono_order\n  | MatrixOrder of IntInf.int vector vector",
+     "doc": "Global, local, product, weighted, and matrix monomial orderings over `n` variables.\n\n",
+     "page": "sig/GROEBNER_CTX.md#type-mono_order"
+    },
+    {
+     "kind": "type",
+     "name": "ring",
+     "spec": "type ring = {spec : MPoly.ring_spec, order : mono_order}",
+     "doc": "Polynomial ring descriptor pairing `MPoly.ring_spec` variables with a monomial order.\n\n",
+     "page": "sig/GROEBNER_CTX.md#type-ring"
+    },
+    {
+     "kind": "type",
+     "name": "poly",
+     "spec": "type 'a poly",
+     "doc": "Sparse canonical multivariate polynomial sorted descending by `mono_order`.\n\n",
+     "page": "sig/GROEBNER_CTX.md#type-poly"
+    },
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxSPolys : int,\n  maxBasisSize : int,\n  maxDegree : int,\n  maxTerms : int\n}",
+     "doc": "Explicit resource ceilings paired with `MathBudget.t`.\n\n",
+     "page": "sig/GROEBNER_CTX.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "cofactor_cert",
+     "spec": "type 'a cofactor_cert = {\n  dividend : 'a poly,\n  divisors : 'a poly list,\n  quotients : 'a poly list,\n  remainder : 'a poly\n}",
+     "doc": "Checkable division certificate `dividend = sum_i q_i * g_i + remainder`.\n\n",
+     "page": "sig/GROEBNER_CTX.md#type-cofactor_cert"
+    },
+    {
+     "kind": "type",
+     "name": "basis_info",
+     "spec": "type 'a basis_info = {\n  basis : 'a poly list,\n  sPolysReduced : int,\n  dPolysReduced : int,\n  pairsSkipped : int\n}",
+     "doc": "Completed reduced Groebner or standard basis statistics.\n\n",
+     "page": "sig/GROEBNER_CTX.md#type-basis_info"
+    },
+    {
+     "kind": "type",
+     "name": "partial_info",
+     "spec": "type 'a partial_info = {\n  partialBasis : 'a poly list,\n  sPolysReduced : int,\n  dPolysReduced : int\n}",
+     "doc": "Partial witness returned cleanly when a budget ceiling is reached.\n\n",
+     "page": "sig/GROEBNER_CTX.md#type-partial_info"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBudget",
+     "spec": "val defaultBudget : budget",
+     "doc": "Default workstation budget.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "strict16MiBBudget",
+     "spec": "val strict16MiBBudget : budget",
+     "doc": "Tight budget proven safe inside a 16 MiB fixed-heap VM.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-strict16mibbudget"
+    },
+    {
+     "kind": "val",
+     "name": "fromMathBudget",
+     "spec": "val fromMathBudget : MathBudget.t -> budget",
+     "doc": "`fromMathBudget mb` derives a `GroebnerCtx.budget` bounded by `mb`.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-frommathbudget"
+    },
+    {
+     "kind": "val",
+     "name": "isGlobalOrder",
+     "spec": "val isGlobalOrder : int * mono_order -> bool",
+     "doc": "`isGlobalOrder (n, ord)` returns `true` iff `x_i > 1` for all `0 <= i < n` under `ord`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if `ord` is invalid for `n`.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-isglobalorder"
+    },
+    {
+     "kind": "val",
+     "name": "isLocalOrder",
+     "spec": "val isLocalOrder : int * mono_order -> bool",
+     "doc": "`isLocalOrder (n, ord)` returns `true` iff `x_i < 1` for all `0 <= i < n` under `ord`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if `ord` is invalid for `n`.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-islocalorder"
+    },
+    {
+     "kind": "val",
+     "name": "compareMono",
+     "spec": "val compareMono : int * mono_order -> mono * mono -> order",
+     "doc": "`compareMono (n, ord) (a, b)` compares exponent vectors `a` and `b` under `ord`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` on invalid inputs.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-comparemono"
+    },
+    {
+     "kind": "val",
+     "name": "ringOf",
+     "spec": "val ringOf : 'a poly -> ring",
+     "doc": "`ringOf p` returns the ring descriptor of `p`.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-ringof"
+    },
+    {
+     "kind": "val",
+     "name": "fromMPoly",
+     "spec": "val fromMPoly : 'a RingCtx.ring_ctx -> ring * 'a MPoly.mpoly -> 'a poly",
+     "doc": "`fromMPoly ctx (r, p)` converts an `MPoly.mpoly` into `poly` ordered under `r`.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain` if specs disagree or `r` is invalid.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-frommpoly"
+    },
+    {
+     "kind": "val",
+     "name": "toMPoly",
+     "spec": "val toMPoly : 'a RingCtx.ring_ctx -> 'a poly -> 'a MPoly.mpoly",
+     "doc": "`toMPoly ctx p` converts `p` back to an `MPoly.mpoly` over `ctx`.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-tompoly"
+    },
+    {
+     "kind": "val",
+     "name": "fromTerms",
+     "spec": "val fromTerms : 'a RingCtx.ring_ctx -> ring * ('a * mono) list -> 'a poly",
+     "doc": "`fromTerms ctx (r, terms)` builds a canonical sorted polynomial in `r`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` or `Domain` on invalid monomials or order.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-fromterms"
+    },
+    {
+     "kind": "val",
+     "name": "toTerms",
+     "spec": "val toTerms : 'a poly -> ('a * mono) list",
+     "doc": "`toTerms p` extracts descending `(coeff, mono)` pairs.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-toterms"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : ring -> 'a poly",
+     "doc": "`zero r` returns the zero polynomial in `r`.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : 'a RingCtx.ring_ctx -> ring -> 'a poly",
+     "doc": "`one ctx r` returns the multiplicative identity polynomial in `r`.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : 'a poly -> bool",
+     "doc": "`isZero p` returns `true` iff `p` has no nonzero terms.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "leadTerm",
+     "spec": "val leadTerm : 'a poly -> ('a * mono) option",
+     "doc": "`leadTerm p` returns `SOME (lc, lm)` for nonzero `p`, or `NONE` for zero.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-leadterm"
+    },
+    {
+     "kind": "val",
+     "name": "leadCoeff",
+     "spec": "val leadCoeff : 'a RingCtx.ring_ctx -> 'a poly -> 'a",
+     "doc": "`leadCoeff ctx p` returns the leading coefficient (`#zero ctx` for zero).\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-leadcoeff"
+    },
+    {
+     "kind": "val",
+     "name": "leadMono",
+     "spec": "val leadMono : 'a poly -> mono option",
+     "doc": "`leadMono p` returns `SOME lm` for nonzero `p`, or `NONE` for zero.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-leadmono"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : 'a RingCtx.ring_ctx -> 'a poly * 'a poly -> bool",
+     "doc": "`equal ctx (a, b)` tests equality of `a` and `b` in the same ring.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a RingCtx.ring_ctx -> 'a poly * 'a poly -> 'a poly",
+     "doc": "`add ctx (a, b)` returns `a + b`.\n\n**Raises** `MathError.Error` with `RingMismatch` if rings differ.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'a RingCtx.ring_ctx -> 'a poly * 'a poly -> 'a poly",
+     "doc": "`sub ctx (a, b)` returns `a - b`.\n\n**Raises** `MathError.Error` with `RingMismatch` if rings differ.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'a RingCtx.ring_ctx -> 'a poly -> 'a poly",
+     "doc": "`neg ctx a` returns `-a`.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : 'a RingCtx.ring_ctx -> 'a * 'a poly -> 'a poly",
+     "doc": "`scale ctx (c, a)` returns `c * a`.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'a RingCtx.ring_ctx -> 'a poly * 'a poly -> 'a poly",
+     "doc": "`mul ctx (a, b)` returns `a * b`.\n\n**Raises** `MathError.Error` with `RingMismatch` if rings differ.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : 'a RingCtx.ring_ctx -> 'a poly -> string",
+     "doc": "`toString ctx p` formats `p` in canonical ASCII notation.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "divModField",
+     "spec": "val divModField : 'a RingCtx.field_ctx -> 'a poly * 'a poly list -> 'a cofactor_cert",
+     "doc": "`divModField fctx (f, gs)` performs certified global multivariate division over `fctx`.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain` if rings differ or order is non-global.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-divmodfield"
+    },
+    {
+     "kind": "val",
+     "name": "normalFormField",
+     "spec": "val normalFormField : 'a RingCtx.field_ctx -> 'a poly * 'a poly list -> 'a poly",
+     "doc": "`normalFormField fctx (f, gs)` computes normal form over `fctx` (exact division for global orders, Mora ecart normal form for local/mixed orders).\n\n**Raises** `MathError.Error` with `RingMismatch` if rings differ.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-normalformfield"
+    },
+    {
+     "kind": "val",
+     "name": "verifyCofactor",
+     "spec": "val verifyCofactor : 'a RingCtx.ring_ctx -> 'a cofactor_cert -> bool",
+     "doc": "`verifyCofactor ctx cert` independently checks `dividend = sum_i q_i * g_i + remainder`.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-verifycofactor"
+    },
+    {
+     "kind": "val",
+     "name": "groebnerField",
+     "spec": "val groebnerField :\n    budget -> 'a RingCtx.field_ctx -> ring * 'a poly list\n    -> ('a basis_info, 'a partial_info) MathError.decision",
+     "doc": "`groebnerField bdg fctx (r, gens)` computes a reduced Groebner basis (global orders) or Mora standard basis (local/mixed orders) over `fctx`.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain` on invalid inputs.\n\n**Equivalents** Magma `GroebnerBasis`; Singular `std`, `groebner`.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-groebnerfield"
+    },
+    {
+     "kind": "val",
+     "name": "isMemberField",
+     "spec": "val isMemberField : 'a RingCtx.field_ctx -> 'a poly list * 'a poly -> bool",
+     "doc": "`isMemberField fctx (gb, f)` tests ideal membership `f in <gb>` over `fctx`.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-ismemberfield"
+    },
+    {
+     "kind": "val",
+     "name": "eliminateField",
+     "spec": "val eliminateField :\n    budget -> 'a RingCtx.field_ctx -> ring * 'a poly list * int\n    -> ('a basis_info, 'a partial_info) MathError.decision",
+     "doc": "`eliminateField bdg fctx (r, gens, elimCount)` computes the elimination ideal `<gens> intersect K[x_elimCount, ..., x_{n-1}]`.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain` on invalid inputs.\n\n**Equivalents** Magma `EliminationIdeal`; Singular `eliminate`.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-eliminatefield"
+    },
+    {
+     "kind": "val",
+     "name": "divModEuclidean",
+     "spec": "val divModEuclidean : 'a RingCtx.euclidean_ctx -> 'a poly * 'a poly list -> 'a cofactor_cert",
+     "doc": "`divModEuclidean ectx (f, gs)` performs strong Euclidean multivariate division over `ectx`.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain` if rings differ or order is non-global.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-divmodeuclidean"
+    },
+    {
+     "kind": "val",
+     "name": "normalFormEuclidean",
+     "spec": "val normalFormEuclidean : 'a RingCtx.euclidean_ctx -> 'a poly * 'a poly list -> 'a poly",
+     "doc": "`normalFormEuclidean ectx (f, gs)` computes strong Euclidean normal form over `ectx`.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain` if rings differ or order is non-global.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-normalformeuclidean"
+    },
+    {
+     "kind": "val",
+     "name": "groebnerEuclidean",
+     "spec": "val groebnerEuclidean :\n    budget -> 'a RingCtx.euclidean_ctx -> ring * 'a poly list\n    -> ('a basis_info, 'a partial_info) MathError.decision",
+     "doc": "`groebnerEuclidean bdg ectx (r, gens)` computes a minimal strong Groebner basis over Euclidean domain `ectx` (such as `Z`) via Kandri-Rody-Kapur D- and S-polynomials.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain` if inputs are invalid or order is non-global.\n\n**Equivalents** Magma `GroebnerBasis` over `Z`; Singular `std` over `integer`.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-groebnereuclidean"
+    },
+    {
+     "kind": "val",
+     "name": "isMemberEuclidean",
+     "spec": "val isMemberEuclidean : 'a RingCtx.euclidean_ctx -> 'a poly list * 'a poly -> bool",
+     "doc": "`isMemberEuclidean ectx (gb, f)` tests ideal membership `f in <gb>` given strong Groebner basis `gb` over `ectx`.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-ismembereuclidean"
+    },
+    {
+     "kind": "val",
+     "name": "verifyStrongBasisEuclidean",
+     "spec": "val verifyStrongBasisEuclidean : 'a RingCtx.euclidean_ctx -> 'a poly list -> bool",
+     "doc": "`verifyStrongBasisEuclidean ectx gb` certifies Kandri-Rody-Kapur's criterion: every S-polynomial and D-polynomial of `gb` strongly reduces to zero.\n\n",
+     "page": "sig/GROEBNER_CTX.md#val-verifystrongbasiseuclidean"
     }
    ]
   },
@@ -481,6 +955,362 @@
     }
    ]
   },
+  "LAZY_SERIES_CTX": {
+   "doc": "Pure immutable thunk-backed univariate and multivariate lazy formal power\nseries streams over any `RingCtx` or `FieldCtx` with zero hidden mutable\ncaches.\n\nSupports on-demand exact coefficient and total-degree truncation extraction,\nring and field arithmetic, formal differentiation and integration,\ncomposition, univariate and multivariate compositional reversion,\ntranscendental operations (`exp`, `log`, `sqrt`), and causal recursive\nfixed-point definitions (`uFix`, `mFix`).\n\n**Equivalents** Magma `LazyPowerSeriesRing`, `Evaluate`, `Coefficients`,\n`Derivative`, `Integral`, `Reversion`; SymPy formal power series.\n\n",
+   "page": "sig/LAZY_SERIES_CTX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "user",
+     "spec": "type 'a user",
+     "doc": "Pure immutable univariate lazy power series `sum_{k>=0} c_k x^k`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#type-user"
+    },
+    {
+     "kind": "type",
+     "name": "mser",
+     "spec": "type 'a mser",
+     "doc": "Pure immutable multivariate lazy power series in `R[[x_0, ..., x_{n-1}]]`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#type-mser"
+    },
+    {
+     "kind": "val",
+     "name": "uZero",
+     "spec": "val uZero : 'a RingCtx.ring_ctx -> 'a user",
+     "doc": "`uZero ctx` returns the zero univariate lazy series.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-uzero"
+    },
+    {
+     "kind": "val",
+     "name": "uOne",
+     "spec": "val uOne : 'a RingCtx.ring_ctx -> 'a user",
+     "doc": "`uOne ctx` returns the unit univariate lazy series `1`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-uone"
+    },
+    {
+     "kind": "val",
+     "name": "uConst",
+     "spec": "val uConst : 'a RingCtx.ring_ctx -> 'a -> 'a user",
+     "doc": "`uConst ctx c` returns the constant lazy series `c`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-uconst"
+    },
+    {
+     "kind": "val",
+     "name": "uVar",
+     "spec": "val uVar : 'a RingCtx.ring_ctx -> 'a user",
+     "doc": "`uVar ctx` returns the indeterminate lazy series `x`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-uvar"
+    },
+    {
+     "kind": "val",
+     "name": "uFromPoly",
+     "spec": "val uFromPoly : 'a RingCtx.ring_ctx -> 'a PolyCtx.poly -> 'a user",
+     "doc": "`uFromPoly ctx p` lifts polynomial `p` into a lazy series.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-ufrompoly"
+    },
+    {
+     "kind": "val",
+     "name": "uFromFn",
+     "spec": "val uFromFn : (int -> 'a) -> 'a user",
+     "doc": "`uFromFn f` constructs a lazy series whose `k`\\-th coefficient is `f k` (`k >= 0`).\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-ufromfn"
+    },
+    {
+     "kind": "val",
+     "name": "uCoeff",
+     "spec": "val uCoeff : 'a user * int -> 'a",
+     "doc": "`uCoeff (s, k)` computes the exact coefficient of `x^k` (`k >= 0`).\n\n**Raises** `MathError.Error` with `Domain` if `k < 0`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-ucoeff"
+    },
+    {
+     "kind": "val",
+     "name": "uTruncate",
+     "spec": "val uTruncate : 'a RingCtx.ring_ctx -> 'a user * int -> 'a PolyCtx.poly",
+     "doc": "`uTruncate ctx (s, deg)` returns the exact polynomial truncation up to degree `deg` (`deg >= 0`).\n\n**Raises** `MathError.Error` with `Domain` if `deg < 0`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-utruncate"
+    },
+    {
+     "kind": "val",
+     "name": "uToPowerSeries",
+     "spec": "val uToPowerSeries : 'a RingCtx.ring_ctx -> 'a user * int -> 'a PowerSeries.ser",
+     "doc": "`uToPowerSeries ctx (s, prec)` extracts `s + O(x^prec)` as a `PowerSeries.ser`.\n\n**Raises** `MathError.Error` with `Domain` if `prec < 0`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-utopowerseries"
+    },
+    {
+     "kind": "val",
+     "name": "uAdd",
+     "spec": "val uAdd : 'a RingCtx.ring_ctx -> 'a user * 'a user -> 'a user",
+     "doc": "`uAdd ctx (a, b)` returns the lazy sum `a + b`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-uadd"
+    },
+    {
+     "kind": "val",
+     "name": "uSub",
+     "spec": "val uSub : 'a RingCtx.ring_ctx -> 'a user * 'a user -> 'a user",
+     "doc": "`uSub ctx (a, b)` returns the lazy difference `a - b`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-usub"
+    },
+    {
+     "kind": "val",
+     "name": "uNeg",
+     "spec": "val uNeg : 'a RingCtx.ring_ctx -> 'a user -> 'a user",
+     "doc": "`uNeg ctx a` returns `-a`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-uneg"
+    },
+    {
+     "kind": "val",
+     "name": "uScale",
+     "spec": "val uScale : 'a RingCtx.ring_ctx -> 'a * 'a user -> 'a user",
+     "doc": "`uScale ctx (c, a)` returns `c * a`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-uscale"
+    },
+    {
+     "kind": "val",
+     "name": "uMul",
+     "spec": "val uMul : 'a RingCtx.ring_ctx -> 'a user * 'a user -> 'a user",
+     "doc": "`uMul ctx (a, b)` returns the lazy Cauchy product `a * b`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-umul"
+    },
+    {
+     "kind": "val",
+     "name": "uPow",
+     "spec": "val uPow : 'a RingCtx.ring_ctx -> 'a user * int -> 'a user",
+     "doc": "`uPow ctx (a, n)` returns `a^n` for `n >= 0`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-upow"
+    },
+    {
+     "kind": "val",
+     "name": "uInv",
+     "spec": "val uInv : 'a RingCtx.field_ctx -> 'a user -> 'a user",
+     "doc": "`uInv fctx a` returns `1 / a` (requiring nonzero constant term).\n\n**Raises** `MathError.Error` with `DivByZero` on evaluation if constant term is zero.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-uinv"
+    },
+    {
+     "kind": "val",
+     "name": "uDiv",
+     "spec": "val uDiv : 'a RingCtx.field_ctx -> 'a user * 'a user -> 'a user",
+     "doc": "`uDiv fctx (a, b)` returns `a / b` (requiring nonzero constant term of `b`).\n\n**Raises** `MathError.Error` with `DivByZero` on evaluation if constant term of `b` is zero.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-udiv"
+    },
+    {
+     "kind": "val",
+     "name": "uDeriv",
+     "spec": "val uDeriv : 'a RingCtx.ring_ctx -> 'a user -> 'a user",
+     "doc": "`uDeriv ctx a` returns the formal derivative `da/dx`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-uderiv"
+    },
+    {
+     "kind": "val",
+     "name": "uIntegral",
+     "spec": "val uIntegral : 'a RingCtx.field_ctx -> 'a user -> 'a user",
+     "doc": "`uIntegral fctx a` returns the formal antiderivative `integral_0^x a(t) dt`.\n\n**Raises** `MathError.Error` with `DivByZero` on evaluation if characteristic divides a denominator.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-uintegral"
+    },
+    {
+     "kind": "val",
+     "name": "uCompose",
+     "spec": "val uCompose : 'a RingCtx.field_ctx -> 'a user * 'a user -> 'a user",
+     "doc": "`uCompose fctx (f, g)` returns `f(g(x))` (requiring zero constant term of `g`).\n\n**Raises** `MathError.Error` with `Domain` on evaluation if `g(0) <> 0`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-ucompose"
+    },
+    {
+     "kind": "val",
+     "name": "uReversion",
+     "spec": "val uReversion : 'a RingCtx.field_ctx -> 'a user -> 'a user",
+     "doc": "`uReversion fctx s` returns the compositional inverse `s^(-1)(x)` (requiring `s(0) = 0` and `s'(0) <> 0`).\n\n**Raises** `MathError.Error` with `Domain` on evaluation if `s(0) <> 0` or `s'(0) = 0`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-ureversion"
+    },
+    {
+     "kind": "val",
+     "name": "uExp",
+     "spec": "val uExp : 'a RingCtx.field_ctx -> 'a user -> 'a user",
+     "doc": "`uExp fctx s` returns `exp(s)` (requiring `s(0) = 0` in characteristic 0).\n\n**Raises** `MathError.Error` with `Domain` or `DivByZero` on evaluation if invalid.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-uexp"
+    },
+    {
+     "kind": "val",
+     "name": "uLog",
+     "spec": "val uLog : 'a RingCtx.field_ctx -> 'a user -> 'a user",
+     "doc": "`uLog fctx s` returns `log(s)` (requiring `s(0) = 1` in characteristic 0).\n\n**Raises** `MathError.Error` with `Domain` or `DivByZero` on evaluation if invalid.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-ulog"
+    },
+    {
+     "kind": "val",
+     "name": "uSqrt",
+     "spec": "val uSqrt : 'a RingCtx.field_ctx -> 'a user -> 'a user",
+     "doc": "`uSqrt fctx s` returns `sqrt(s)` (requiring `s(0) = 1` and characteristic `<> 2`).\n\n**Raises** `MathError.Error` with `Domain` on evaluation if invalid.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-usqrt"
+    },
+    {
+     "kind": "val",
+     "name": "uFix",
+     "spec": "val uFix : 'a RingCtx.ring_ctx -> ('a user -> 'a user) -> 'a user",
+     "doc": "`uFix ctx phi` defines the unique causal fixed-point lazy series `s = phi s` with zero mutable caches.\n\n**Raises** `MathError.Error` with `Domain` on evaluation if `phi` is not causal.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-ufix"
+    },
+    {
+     "kind": "val",
+     "name": "mZero",
+     "spec": "val mZero : MPoly.ring_spec -> 'a mser",
+     "doc": "`mZero spec` returns the zero multivariate lazy series in `spec`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-mzero"
+    },
+    {
+     "kind": "val",
+     "name": "mOne",
+     "spec": "val mOne : 'a RingCtx.ring_ctx -> MPoly.ring_spec -> 'a mser",
+     "doc": "`mOne ctx spec` returns the unit multivariate lazy series `1` in `spec`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-mone"
+    },
+    {
+     "kind": "val",
+     "name": "mConst",
+     "spec": "val mConst : 'a RingCtx.ring_ctx -> MPoly.ring_spec * 'a -> 'a mser",
+     "doc": "`mConst ctx (spec, c)` returns constant lazy series `c` in `spec`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-mconst"
+    },
+    {
+     "kind": "val",
+     "name": "mVar",
+     "spec": "val mVar : 'a RingCtx.ring_ctx -> MPoly.ring_spec * int -> 'a mser",
+     "doc": "`mVar ctx (spec, idx)` returns the `idx`\\-th indeterminate lazy series `x_idx`.\n\n**Raises** `MathError.Error` with `Domain` if `idx` is out of bounds.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-mvar"
+    },
+    {
+     "kind": "val",
+     "name": "mFromMPoly",
+     "spec": "val mFromMPoly : 'a RingCtx.ring_ctx -> 'a MPoly.mpoly -> 'a mser",
+     "doc": "`mFromMPoly ctx p` lifts multivariate polynomial `p` into a lazy series.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-mfrommpoly"
+    },
+    {
+     "kind": "val",
+     "name": "mFromFn",
+     "spec": "val mFromFn : 'a RingCtx.ring_ctx -> MPoly.ring_spec * (MPoly.mono -> 'a) -> 'a mser",
+     "doc": "`mFromFn ctx (spec, f)` constructs a multivariate lazy series from monomial coefficient function `f`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-mfromfn"
+    },
+    {
+     "kind": "val",
+     "name": "mSpec",
+     "spec": "val mSpec : 'a mser -> MPoly.ring_spec",
+     "doc": "`mSpec s` returns the variable descriptor of `s`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-mspec"
+    },
+    {
+     "kind": "val",
+     "name": "mCoeff",
+     "spec": "val mCoeff : 'a RingCtx.ring_ctx -> 'a mser * MPoly.mono -> 'a",
+     "doc": "`mCoeff ctx (s, m)` extracts the exact coefficient of monomial `m` in `s`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` or `Domain` if `m` is invalid.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-mcoeff"
+    },
+    {
+     "kind": "val",
+     "name": "mTruncate",
+     "spec": "val mTruncate : 'a mser * int -> 'a MPoly.mpoly",
+     "doc": "`mTruncate (s, totalDeg)` extracts the exact polynomial sum of all terms of total degree `<= totalDeg`.\n\n**Raises** `MathError.Error` with `Domain` if `totalDeg < 0`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-mtruncate"
+    },
+    {
+     "kind": "val",
+     "name": "mHomogeneousPart",
+     "spec": "val mHomogeneousPart : 'a RingCtx.ring_ctx -> 'a mser * int -> 'a MPoly.mpoly",
+     "doc": "`mHomogeneousPart ctx (s, deg)` extracts the exact homogeneous component of total degree `deg`.\n\n**Raises** `MathError.Error` with `Domain` if `deg < 0`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-mhomogeneouspart"
+    },
+    {
+     "kind": "val",
+     "name": "mAdd",
+     "spec": "val mAdd : 'a RingCtx.ring_ctx -> 'a mser * 'a mser -> 'a mser",
+     "doc": "`mAdd ctx (a, b)` returns `a + b`.\n\n**Raises** `MathError.Error` with `RingMismatch` if specs differ.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-madd"
+    },
+    {
+     "kind": "val",
+     "name": "mSub",
+     "spec": "val mSub : 'a RingCtx.ring_ctx -> 'a mser * 'a mser -> 'a mser",
+     "doc": "`mSub ctx (a, b)` returns `a - b`.\n\n**Raises** `MathError.Error` with `RingMismatch` if specs differ.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-msub"
+    },
+    {
+     "kind": "val",
+     "name": "mNeg",
+     "spec": "val mNeg : 'a RingCtx.ring_ctx -> 'a mser -> 'a mser",
+     "doc": "`mNeg ctx a` returns `-a`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-mneg"
+    },
+    {
+     "kind": "val",
+     "name": "mScale",
+     "spec": "val mScale : 'a RingCtx.ring_ctx -> 'a * 'a mser -> 'a mser",
+     "doc": "`mScale ctx (c, a)` returns `c * a`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-mscale"
+    },
+    {
+     "kind": "val",
+     "name": "mMul",
+     "spec": "val mMul : 'a RingCtx.ring_ctx -> 'a mser * 'a mser -> 'a mser",
+     "doc": "`mMul ctx (a, b)` returns the lazy multivariate product `a * b`.\n\n**Raises** `MathError.Error` with `RingMismatch` if specs differ.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-mmul"
+    },
+    {
+     "kind": "val",
+     "name": "mPow",
+     "spec": "val mPow : 'a RingCtx.ring_ctx -> 'a mser * int -> 'a mser",
+     "doc": "`mPow ctx (a, n)` returns `a^n` for `n >= 0`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-mpow"
+    },
+    {
+     "kind": "val",
+     "name": "mInv",
+     "spec": "val mInv : 'a RingCtx.field_ctx -> 'a mser -> 'a mser",
+     "doc": "`mInv fctx a` returns `1 / a` via quadratic Newton inversion (requiring nonzero constant term).\n\n**Raises** `MathError.Error` with `DivByZero` on evaluation if constant term is zero.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-minv"
+    },
+    {
+     "kind": "val",
+     "name": "mDiv",
+     "spec": "val mDiv : 'a RingCtx.field_ctx -> 'a mser * 'a mser -> 'a mser",
+     "doc": "`mDiv fctx (a, b)` returns `a / b`.\n\n**Raises** `MathError.Error` with `RingMismatch` or `DivByZero` on evaluation.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-mdiv"
+    },
+    {
+     "kind": "val",
+     "name": "mDeriv",
+     "spec": "val mDeriv : 'a RingCtx.ring_ctx -> 'a mser * int -> 'a mser",
+     "doc": "`mDeriv ctx (s, varIdx)` returns the formal partial derivative `ds / dx_{varIdx}`.\n\n**Raises** `MathError.Error` with `Domain` if `varIdx` is out of bounds.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-mderiv"
+    },
+    {
+     "kind": "val",
+     "name": "mIntegral",
+     "spec": "val mIntegral : 'a RingCtx.field_ctx -> 'a mser * int -> 'a mser",
+     "doc": "`mIntegral fctx (s, varIdx)` returns the formal partial integral with respect to `x_{varIdx}`.\n\n**Raises** `MathError.Error` with `Domain` or `DivByZero` on invalid index or characteristic.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-mintegral"
+    },
+    {
+     "kind": "val",
+     "name": "mCompose",
+     "spec": "val mCompose : 'a RingCtx.ring_ctx -> 'a mser * 'a mser vector -> 'a mser",
+     "doc": "`mCompose ctx (f, gs)` substitutes multivariate series `gs` (each having zero constant term) into `f`.\n\n**Raises** `MathError.Error` with `DimensionMismatch`, `RingMismatch`, or `Domain` on invalid inputs.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-mcompose"
+    },
+    {
+     "kind": "val",
+     "name": "mReversion",
+     "spec": "val mReversion : 'a RingCtx.field_ctx -> 'a mser vector -> 'a mser vector",
+     "doc": "`mReversion fctx gs` computes the multivariate formal compositional inverse of `gs` (requiring zero constant terms and invertible Jacobian at `0`).\n\n**Raises** `MathError.Error` with `DimensionMismatch`, `RingMismatch`, `Domain`, or `Singular` on invalid inputs.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-mreversion"
+    },
+    {
+     "kind": "val",
+     "name": "mFix",
+     "spec": "val mFix : 'a RingCtx.ring_ctx -> MPoly.ring_spec * ('a mser -> 'a mser) -> 'a mser",
+     "doc": "`mFix ctx (spec, phi)` defines the unique causal multivariate fixed-point lazy series `s = phi s` with zero mutable caches.\n\n**Raises** `MathError.Error` with `Domain` on evaluation if `phi` is not causal.\n\n",
+     "page": "sig/LAZY_SERIES_CTX.md#val-mfix"
+    }
+   ]
+  },
   "MATH_POLY_REPL": {
    "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\n`IntPoly.t` and `RatPoly.t`.\n\nWhen `lib/math/poly` is loaded in `rune-repl` via `--library math/poly` or\n`:load math/poly`, `MathPolyRepl` automatically installs custom\npretty-printers for univariate integer and rational polynomials. In batch\nprograms compiled by `rune`, printer registration is a zero-cost no-op.\n\n**Equivalents** PARI/GP `t_POL` output; SymPy `Poly.__repr__`; SageMath\nunivariate polynomial display.\n\n",
    "page": "sig/MATH_POLY_REPL.md",
@@ -544,7 +1374,7 @@
    ]
   },
   "MPOLY_CTX": {
-   "doc": "Sparse multivariate polynomials over any `RingCtx`, multivariate\nsubstitution, differential operators (`diffop`), and multivariate integer\nfactorization.\n\n**Equivalents** PARI/GP `substvec`, `diffop`, `variables`, `factor`\n(multivariate); FLINT `fmpz_mpoly.h`, `fmpq_mpoly.h`; SageMath\n`MPolynomialRing`.\n\n",
+   "doc": "Sparse multivariate polynomials over any `RingCtx`, multivariate\nsubstitution, differential operators (`diffop`), exact division, Zippel/EEZ\nand subresultant multivariate GCD, multivariate resultants and\ndiscriminants, and multivariate factorization over `Z`, `Q`, finite fields,\nand arbitrary `FieldCtx` domains.\n\n**Equivalents** Magma `PolynomialRing`, `GCD`, `ExactQuotient`, `Resultant`,\n`Discriminant`, `Factorization`; PARI/GP `substvec`, `diffop`, `variables`,\n`factor`; FLINT `fmpz_mpoly.h`, `fmpq_mpoly.h`; SageMath `MPolynomialRing`.\n\n",
    "page": "sig/MPOLY_CTX.md",
    "members": [
     {
@@ -605,10 +1435,59 @@
     },
     {
      "kind": "val",
+     "name": "spec",
+     "spec": "val spec : 'a mpoly -> ring_spec",
+     "doc": "`spec p` returns the variable descriptor of `p`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-spec"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : 'a mpoly -> bool",
+     "doc": "`isZero p` returns `true` iff `p` has no nonzero terms.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "totalDegree",
+     "spec": "val totalDegree : 'a mpoly -> int",
+     "doc": "`totalDegree p` returns the total degree of `p` (`~1` for zero).\n\n",
+     "page": "sig/MPOLY_CTX.md#val-totaldegree"
+    },
+    {
+     "kind": "val",
+     "name": "degreeIn",
+     "spec": "val degreeIn : 'a mpoly * int -> int",
+     "doc": "`degreeIn (p, varIdx)` returns the degree of `p` in variable `varIdx` (`~1` for zero).\n\n**Raises** `MathError.Error` with `Domain` if `varIdx` is out of bounds.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-degreein"
+    },
+    {
+     "kind": "val",
      "name": "variables",
      "spec": "val variables : 'a mpoly -> string list",
      "doc": "`variables p` returns the list of variable names appearing with positive degree in `p`.\n\n**Equivalents** PARI/GP `variables`.\n\n",
      "page": "sig/MPOLY_CTX.md#val-variables"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : 'a RingCtx.ring_ctx -> 'a mpoly * 'a mpoly -> bool",
+     "doc": "`equal ctx (a, b)` tests equality of `a` and `b` over `ctx`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : 'a RingCtx.ring_ctx -> 'a mpoly * 'a mpoly -> order",
+     "doc": "`compare ctx (a, b)` orders `a` and `b` canonically by GrevLex terms and coefficients.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : 'a RingCtx.ring_ctx -> 'a mpoly -> string",
+     "doc": "`toString ctx p` formats `p` in canonical ASCII polynomial notation.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-tostring"
     },
     {
      "kind": "val",
@@ -626,10 +1505,31 @@
     },
     {
      "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'a RingCtx.ring_ctx -> 'a mpoly -> 'a mpoly",
+     "doc": "`neg ctx a` returns `-a`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : 'a RingCtx.ring_ctx -> 'a * 'a mpoly -> 'a mpoly",
+     "doc": "`scale ctx (c, a)` returns `c * a`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-scale"
+    },
+    {
+     "kind": "val",
      "name": "mul",
      "spec": "val mul : 'a RingCtx.ring_ctx -> 'a mpoly * 'a mpoly -> 'a mpoly",
      "doc": "`mul ctx (a, b)` returns `a * b`.\n\n**Raises** `MathError.Error` with `RingMismatch` if variable specs differ.\n\n",
      "page": "sig/MPOLY_CTX.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : 'a RingCtx.ring_ctx -> 'a mpoly * int -> 'a mpoly",
+     "doc": "`pow ctx (a, e)` returns `a^e` for `e >= 0`.\n\n**Raises** `MathError.Error` with `Domain` if `e < 0`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-pow"
     },
     {
      "kind": "val",
@@ -661,10 +1561,275 @@
     },
     {
      "kind": "val",
+     "name": "exactDivInt",
+     "spec": "val exactDivInt : IntInf.int mpoly * IntInf.int mpoly -> IntInf.int mpoly option",
+     "doc": "`exactDivInt (a, b)` returns `SOME q` with `a = q * b` in `Z[x_1, ..., x_n]`, or `NONE`.\n\n**Raises** `MathError.Error` with `RingMismatch` if variable specs differ.\n\n**Equivalents** Magma `IsDivisibleBy`, `ExactQuotient`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-exactdivint"
+    },
+    {
+     "kind": "val",
+     "name": "exactDivField",
+     "spec": "val exactDivField : 'a RingCtx.field_ctx -> 'a mpoly * 'a mpoly -> 'a mpoly option",
+     "doc": "`exactDivField ctx (a, b)` returns `SOME q` with `a = q * b` in `K[x_1, ..., x_n]`, or `NONE`.\n\n**Raises** `MathError.Error` with `RingMismatch` if variable specs differ.\n\n**Equivalents** Magma `IsDivisibleBy`, `ExactQuotient`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-exactdivfield"
+    },
+    {
+     "kind": "val",
+     "name": "exactDivDomain",
+     "spec": "val exactDivDomain : 'a RingCtx.integral_domain_ctx -> 'a mpoly * 'a mpoly -> 'a mpoly option",
+     "doc": "`exactDivDomain ctx (a, b)` returns `SOME q` with `a = q * b` over integral domain `ctx`, or `NONE`.\n\n**Raises** `MathError.Error` with `RingMismatch` if variable specs differ.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-exactdivdomain"
+    },
+    {
+     "kind": "val",
+     "name": "gcdInt",
+     "spec": "val gcdInt : IntInf.int mpoly * IntInf.int mpoly -> IntInf.int mpoly",
+     "doc": "`gcdInt (a, b)` computes the exact canonical GCD in `Z[x_1, ..., x_n]` via Zippel sparse modular GCD with PRS fallback.\n\n**Raises** `MathError.Error` with `RingMismatch` if variable specs differ.\n\n**Equivalents** Magma `GCD`; FLINT `fmpz_mpoly_gcd`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-gcdint"
+    },
+    {
+     "kind": "val",
+     "name": "gcdRat",
+     "spec": "val gcdRat : Rational.t mpoly * Rational.t mpoly -> Rational.t mpoly",
+     "doc": "`gcdRat (a, b)` computes the canonical GrevLex-monic GCD in `Q[x_1, ..., x_n]`.\n\n**Raises** `MathError.Error` with `RingMismatch` if variable specs differ.\n\n**Equivalents** Magma `GCD`; FLINT `fmpq_mpoly_gcd`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-gcdrat"
+    },
+    {
+     "kind": "val",
+     "name": "gcdFiniteField",
+     "spec": "val gcdFiniteField : 'a RingCtx.finite_field_ctx -> 'a mpoly * 'a mpoly -> 'a mpoly",
+     "doc": "`gcdFiniteField ctx (a, b)` computes the GrevLex-monic GCD in `F_q[x_1, ..., x_n]` via EEZ-GCD and subresultant PRS.\n\n**Raises** `MathError.Error` with `RingMismatch` if variable specs differ.\n\n**Equivalents** Magma `GCD`; FLINT `fq_nmod_mpoly_gcd`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-gcdfinitefield"
+    },
+    {
+     "kind": "val",
+     "name": "gcdField",
+     "spec": "val gcdField : 'a RingCtx.field_ctx -> 'a mpoly * 'a mpoly -> 'a mpoly",
+     "doc": "`gcdField ctx (a, b)` computes the GrevLex-monic GCD in `K[x_1, ..., x_n]` over any exact field `ctx` via subresultant PRS.\n\n**Raises** `MathError.Error` with `RingMismatch` if variable specs differ.\n\n**Equivalents** Magma `GCD`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-gcdfield"
+    },
+    {
+     "kind": "val",
+     "name": "resultantInt",
+     "spec": "val resultantInt : IntInf.int mpoly * IntInf.int mpoly * int -> IntInf.int mpoly",
+     "doc": "`resultantInt (a, b, varIdx)` computes the exact multivariate resultant `Res_{x_{varIdx}}(a, b)` in `Z[x_1, ..., x_n]`.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain` on mismatched specs or invalid `varIdx`.\n\n**Equivalents** Magma `Resultant`; FLINT `fmpz_mpoly_resultant`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-resultantint"
+    },
+    {
+     "kind": "val",
+     "name": "resultantField",
+     "spec": "val resultantField : 'a RingCtx.field_ctx -> 'a mpoly * 'a mpoly * int -> 'a mpoly",
+     "doc": "`resultantField ctx (a, b, varIdx)` computes `Res_{x_{varIdx}}(a, b)` in `K[x_1, ..., x_n]` via Collins subresultant PRS.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain` on mismatched specs or invalid `varIdx`.\n\n**Equivalents** Magma `Resultant`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-resultantfield"
+    },
+    {
+     "kind": "val",
+     "name": "discriminantInt",
+     "spec": "val discriminantInt : IntInf.int mpoly * int -> IntInf.int mpoly",
+     "doc": "`discriminantInt (p, varIdx)` computes `Disc_{x_{varIdx}}(p)` in `Z[x_1, ..., x_n]`.\n\n**Raises** `MathError.Error` with `Domain` if `varIdx` is out of bounds.\n\n**Equivalents** Magma `Discriminant`; FLINT `fmpz_mpoly_discriminant`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-discriminantint"
+    },
+    {
+     "kind": "val",
+     "name": "discriminantField",
+     "spec": "val discriminantField : 'a RingCtx.field_ctx -> 'a mpoly * int -> 'a mpoly",
+     "doc": "`discriminantField ctx (p, varIdx)` computes `Disc_{x_{varIdx}}(p)` in `K[x_1, ..., x_n]`.\n\n**Raises** `MathError.Error` with `Domain` if `varIdx` is out of bounds.\n\n**Equivalents** Magma `Discriminant`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-discriminantfield"
+    },
+    {
+     "kind": "val",
      "name": "factorIntMPoly",
      "spec": "val factorIntMPoly : IntInf.int mpoly -> IntInf.int * (IntInf.int mpoly * int) list",
      "doc": "`factorIntMPoly p` completely factors a multivariate integer polynomial over `Z[x_1, ..., x_n]`.\n\n**Raises** `MathError.Error` with `Domain` if `p` is zero.\n\n**Equivalents** PARI/GP `factor` on multivariate polynomials; FLINT `fmpz_mpoly_factor`.\n\n",
      "page": "sig/MPOLY_CTX.md#val-factorintmpoly"
+    },
+    {
+     "kind": "val",
+     "name": "factorRat",
+     "spec": "val factorRat : Rational.t mpoly -> Rational.t * (Rational.t mpoly * int) list",
+     "doc": "`factorRat p` completely factors `p` over `Q[x_1, ..., x_n]` into `(leadCoeff, [(irredMonic, mult)])`.\n\n**Raises** `MathError.Error` with `Domain` if `p` is zero.\n\n**Equivalents** Magma `Factorization`; FLINT `fmpq_mpoly_factor`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-factorrat"
+    },
+    {
+     "kind": "val",
+     "name": "factorFiniteField",
+     "spec": "val factorFiniteField : 'a RingCtx.finite_field_ctx -> 'a mpoly -> 'a * ('a mpoly * int) list",
+     "doc": "`factorFiniteField ctx p` completely factors `p` over `F_q[x_1, ..., x_n]` via multivariate Hensel lifting and recombination.\n\n**Raises** `MathError.Error` with `Domain` if `p` is zero.\n\n**Equivalents** Magma `Factorization`; FLINT `fq_nmod_mpoly_factor`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-factorfinitefield"
+    },
+    {
+     "kind": "val",
+     "name": "factorField",
+     "spec": "val factorField :\n    'a RingCtx.field_ctx\n    -> ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list)\n    -> 'a mpoly\n    -> 'a * ('a mpoly * int) list",
+     "doc": "`factorField ctx factorUni p` factors `p` over `K[x_1, ..., x_n]` given univariate factorizer `factorUni` for `K[x]`.\n\n**Raises** `MathError.Error` with `Domain` if `p` is zero.\n\n**Equivalents** Magma `Factorization`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-factorfield"
+    },
+    {
+     "kind": "val",
+     "name": "factorAlgExtQ",
+     "spec": "val factorAlgExtQ :\n    RatPoly.t\n    -> Rational.t PolyCtx.poly mpoly\n    -> Rational.t PolyCtx.poly * (Rational.t PolyCtx.poly mpoly * int) list",
+     "doc": "`factorAlgExtQ minPoly p` factors `p` over `Q(alpha)[x_1, ..., x_n]` where `alpha` has irreducible minimal polynomial `minPoly` over `Q`.\n\n**Raises** `MathError.Error` with `Domain` or `NotIrreducible` on invalid inputs.\n\n**Equivalents** Magma `Factorization` over number fields.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-factoralgextq"
+    },
+    {
+     "kind": "val",
+     "name": "ringCtx",
+     "spec": "val ringCtx : 'a RingCtx.ring_ctx * ring_spec -> 'a mpoly RingCtx.ring_ctx",
+     "doc": "`ringCtx (ctx, spec)` exposes `R[x_1, ..., x_n]` as a first-class `RingCtx.ring_ctx`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-ringctx"
+    },
+    {
+     "kind": "val",
+     "name": "integralDomainCtx",
+     "spec": "val integralDomainCtx : 'a RingCtx.field_ctx * ring_spec -> 'a mpoly RingCtx.integral_domain_ctx",
+     "doc": "`integralDomainCtx (ctx, spec)` exposes `K[x_1, ..., x_n]` over field `ctx` as a `RingCtx.integral_domain_ctx`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-integraldomainctx"
+    }
+   ]
+  },
+  "NEWTON_POLY": {
+   "doc": "Lower convex hull Newton polygons of valuation and degree points, vertices,\nfaces, edge slopes, primitive inner normals, face polynomials, `p`\\-adic\nNewton polygons, and full Newton-Puiseux branch and place expansions for\nplane algebraic curves `f(x, y) = 0`.\n\n**Equivalents** Magma `NewtonPolygon`, `Vertices`, `Faces`, `Slopes`,\n`FaceFunction`, `PuiseuxExpansion`; PARI/GP `newtonpoly`; Singular\n`hnexpansion`, `puiseux`.\n\n",
+   "page": "sig/NEWTON_POLY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "point",
+     "spec": "type point = Rational.t * Rational.t",
+     "doc": "Exact 2D rational point `(x, y)` in the Newton diagram.\n\n",
+     "page": "sig/NEWTON_POLY.md#type-point"
+    },
+    {
+     "kind": "type",
+     "name": "face",
+     "spec": "type face = {\n  left : point,\n  right : point,\n  slope : Rational.t,\n  normal : IntInf.int * IntInf.int,\n  offset : Rational.t,\n  points : point list\n}",
+     "doc": "Lower-hull edge from `left` to `right` with exact slope, primitive inner normal `(a, b)`, offset `a*x + b*y`, and collinear edge points.\n\n",
+     "page": "sig/NEWTON_POLY.md#type-face"
+    },
+    {
+     "kind": "type",
+     "name": "polygon",
+     "spec": "type polygon",
+     "doc": "Immutable Newton polygon storing all input points, lower-hull vertices, and faces.\n\n",
+     "page": "sig/NEWTON_POLY.md#type-polygon"
+    },
+    {
+     "kind": "type",
+     "name": "puiseux_branch",
+     "spec": "type 'k puiseux_branch = {\n  series : 'k AlgClosure.elt PuiseuxSeries.pser,\n  ramification : int,\n  multiplicity : int,\n  characteristicExps : Rational.t list\n}",
+     "doc": "Plane-curve Puiseux branch `y(x) = sum c_k x^(k/e)` over `AlgClosure`.\n\n",
+     "page": "sig/NEWTON_POLY.md#type-puiseux_branch"
+    },
+    {
+     "kind": "val",
+     "name": "fromPoints",
+     "spec": "val fromPoints : point list -> polygon",
+     "doc": "`fromPoints pts` constructs the lower convex hull Newton polygon of `pts`.\n\n",
+     "page": "sig/NEWTON_POLY.md#val-frompoints"
+    },
+    {
+     "kind": "val",
+     "name": "fromIntPoints",
+     "spec": "val fromIntPoints : (int * int) list -> polygon",
+     "doc": "`fromIntPoints pts` constructs the Newton polygon of integer lattice points `(i, j)`.\n\n",
+     "page": "sig/NEWTON_POLY.md#val-fromintpoints"
+    },
+    {
+     "kind": "val",
+     "name": "fromUnivarValuations",
+     "spec": "val fromUnivarValuations : (int * Rational.t) list -> polygon",
+     "doc": "`fromUnivarValuations pairs` constructs the Newton polygon of `(degree, valuation)` pairs.\n\n",
+     "page": "sig/NEWTON_POLY.md#val-fromunivarvaluations"
+    },
+    {
+     "kind": "val",
+     "name": "fromIntPolyAtPrime",
+     "spec": "val fromIntPolyAtPrime : IntPoly.t * IntInf.int -> polygon",
+     "doc": "`fromIntPolyAtPrime (poly, p)` constructs the `p`\\-adic Newton polygon `{(i, v_p(a_i))}` of `poly`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime.\n\n**Equivalents** Magma `NewtonPolygon(f, p)`; PARI/GP `newtonpoly`.\n\n",
+     "page": "sig/NEWTON_POLY.md#val-fromintpolyatprime"
+    },
+    {
+     "kind": "val",
+     "name": "fromBivariate",
+     "spec": "val fromBivariate :\n    'a RingCtx.ring_ctx -> {poly : 'a MPoly.mpoly, xVar : int, yVar : int} -> polygon",
+     "doc": "`fromBivariate ctx {poly, xVar, yVar}` constructs the Newton polygon plotting `(deg_y, deg_x)` of nonzero terms of `poly`.\n\n**Raises** `MathError.Error` with `Domain` if `xVar` or `yVar` is out of bounds or equal.\n\n",
+     "page": "sig/NEWTON_POLY.md#val-frombivariate"
+    },
+    {
+     "kind": "val",
+     "name": "fromPuiseuxPoly",
+     "spec": "val fromPuiseuxPoly :\n    'a RingCtx.ring_ctx -> 'a PuiseuxSeries.pser PolyCtx.poly -> polygon",
+     "doc": "`fromPuiseuxPoly ctx poly` constructs the Newton polygon plotting `(i, valuation(a_i))` of Puiseux-coefficient polynomial `poly`.\n\n",
+     "page": "sig/NEWTON_POLY.md#val-frompuiseuxpoly"
+    },
+    {
+     "kind": "val",
+     "name": "allPoints",
+     "spec": "val allPoints : polygon -> point list",
+     "doc": "`allPoints poly` returns all distinct input points sorted lexicographically.\n\n",
+     "page": "sig/NEWTON_POLY.md#val-allpoints"
+    },
+    {
+     "kind": "val",
+     "name": "vertices",
+     "spec": "val vertices : polygon -> point list",
+     "doc": "`vertices poly` returns the strict lower-hull vertices ordered left-to-right.\n\n**Equivalents** Magma `Vertices`.\n\n",
+     "page": "sig/NEWTON_POLY.md#val-vertices"
+    },
+    {
+     "kind": "val",
+     "name": "faces",
+     "spec": "val faces : polygon -> face list",
+     "doc": "`faces poly` returns the lower-hull edges ordered left-to-right by strictly increasing slope.\n\n**Equivalents** Magma `Faces`.\n\n",
+     "page": "sig/NEWTON_POLY.md#val-faces"
+    },
+    {
+     "kind": "val",
+     "name": "lowerFaces",
+     "spec": "val lowerFaces : polygon -> face list",
+     "doc": "`lowerFaces poly` returns all faces of `poly` having strictly negative slope.\n\n",
+     "page": "sig/NEWTON_POLY.md#val-lowerfaces"
+    },
+    {
+     "kind": "val",
+     "name": "slopes",
+     "spec": "val slopes : polygon -> Rational.t list",
+     "doc": "`slopes poly` returns the ascending list of face slopes of `poly`.\n\n**Equivalents** Magma `Slopes`.\n\n",
+     "page": "sig/NEWTON_POLY.md#val-slopes"
+    },
+    {
+     "kind": "val",
+     "name": "facePoly",
+     "spec": "val facePoly :\n    'a RingCtx.ring_ctx\n    -> {poly : 'a MPoly.mpoly, xVar : int, yVar : int, face : face}\n    -> 'a PolyCtx.poly",
+     "doc": "`facePoly ctx {poly, xVar, yVar, face}` extracts the univariate face polynomial `Phi_E(t)` along `face`.\n\n**Raises** `MathError.Error` with `Domain` on invalid variable indices or non-integral lattice spacing.\n\n**Equivalents** Magma `FaceFunction`.\n\n",
+     "page": "sig/NEWTON_POLY.md#val-facepoly"
+    },
+    {
+     "kind": "val",
+     "name": "facePolyPuiseux",
+     "spec": "val facePolyPuiseux :\n    'a RingCtx.ring_ctx\n    -> 'a PuiseuxSeries.pser PolyCtx.poly * face\n    -> 'a PolyCtx.poly",
+     "doc": "`facePolyPuiseux ctx (poly, face)` extracts the leading-coefficient face polynomial `Phi_E(t)` of a Puiseux-series polynomial along `face`.\n\n",
+     "page": "sig/NEWTON_POLY.md#val-facepolypuiseux"
+    },
+    {
+     "kind": "val",
+     "name": "characteristicExponents",
+     "spec": "val characteristicExponents : 'a RingCtx.ring_ctx -> 'a PuiseuxSeries.pser -> Rational.t list",
+     "doc": "`characteristicExponents ctx s` computes the Puiseux characteristic exponents `[b_1/e, ..., b_g/e]` of `s`.\n\n",
+     "page": "sig/NEWTON_POLY.md#val-characteristicexponents"
+    },
+    {
+     "kind": "val",
+     "name": "puiseuxExpansions",
+     "spec": "val puiseuxExpansions :\n    'k AlgClosure.closure\n    * {poly : 'k MPoly.mpoly, xVar : int, yVar : int, precTerms : int, onlyOrigin : bool}\n    -> 'k AlgClosure.closure * 'k puiseux_branch list",
+     "doc": "`puiseuxExpansions (ac, {poly, xVar, yVar, precTerms, onlyOrigin})` computes all Puiseux series expansions `y(x)` of `poly(x, y) = 0` over `AlgClosure`.\n\n**Raises** `MathError.Error` with `Domain` or `Unsupported` on invalid inputs or positive characteristic.\n\n**Equivalents** Magma `PuiseuxExpansion`.\n\n",
+     "page": "sig/NEWTON_POLY.md#val-puiseuxexpansions"
+    },
+    {
+     "kind": "val",
+     "name": "puiseuxPlaces",
+     "spec": "val puiseuxPlaces :\n    'k AlgClosure.closure\n    * {poly : 'k MPoly.mpoly, xVar : int, yVar : int, precTerms : int, onlyOrigin : bool}\n    -> 'k AlgClosure.closure * 'k puiseux_branch list",
+     "doc": "`puiseuxPlaces (ac, {poly, xVar, yVar, precTerms, onlyOrigin})` returns one representative Puiseux branch per geometric place of `poly(x, y) = 0`.\n\nGroups Galois-conjugate Puiseux branches into distinct curve places.\n\n**Raises** `MathError.Error` with `Domain` or `Unsupported` on invalid inputs or positive characteristic.\n\n",
+     "page": "sig/NEWTON_POLY.md#val-puiseuxplaces"
     }
    ]
   },
@@ -994,10 +2159,31 @@
     },
     {
      "kind": "val",
+     "name": "makeMonic",
+     "spec": "val makeMonic : 'a RingCtx.field_ctx -> 'a poly -> 'a poly",
+     "doc": "`makeMonic ctx p` scales nonzero `p` to be monic over field `ctx`.\n\n",
+     "page": "sig/POLY_CTX.md#val-makemonic"
+    },
+    {
+     "kind": "val",
+     "name": "exactDiv",
+     "spec": "val exactDiv : 'a RingCtx.field_ctx -> 'a poly * 'a poly -> 'a poly option",
+     "doc": "`exactDiv ctx (a, b)` returns `SOME q` with `a = q * b` in `K[x]`, or `NONE`.\n\n",
+     "page": "sig/POLY_CTX.md#val-exactdiv"
+    },
+    {
+     "kind": "val",
      "name": "gcd",
      "spec": "val gcd : 'a RingCtx.field_ctx -> 'a poly * 'a poly -> 'a poly",
      "doc": "`gcd ctx (a, b)` computes the monic GCD in `K[x]`.\n\n",
      "page": "sig/POLY_CTX.md#val-gcd"
+    },
+    {
+     "kind": "val",
+     "name": "lcm",
+     "spec": "val lcm : 'a RingCtx.field_ctx -> 'a poly * 'a poly -> 'a poly",
+     "doc": "`lcm ctx (a, b)` computes the monic LCM in `K[x]`.\n\n",
+     "page": "sig/POLY_CTX.md#val-lcm"
     },
     {
      "kind": "val",
@@ -1043,6 +2229,13 @@
     },
     {
      "kind": "val",
+     "name": "compose",
+     "spec": "val compose : 'a RingCtx.ring_ctx -> 'a poly * 'a poly -> 'a poly",
+     "doc": "`compose ctx (p, q)` computes polynomial composition `p(q(x))` in `R[x]`.\n\n",
+     "page": "sig/POLY_CTX.md#val-compose"
+    },
+    {
+     "kind": "val",
      "name": "interpolate",
      "spec": "val interpolate : 'a RingCtx.field_ctx -> 'a vector * 'a vector -> 'a poly",
      "doc": "`interpolate ctx (xs, ys)` computes Lagrange interpolation over field `ctx`.\n\n",
@@ -1057,6 +2250,13 @@
     },
     {
      "kind": "val",
+     "name": "factorSqfField",
+     "spec": "val factorSqfField : 'a RingCtx.field_ctx -> 'a poly -> ('a poly * int) list",
+     "doc": "`factorSqfField ctx p` computes monic square-free decomposition `[(g_i, e_i)]` in `K[x]` over exact field `ctx`.\n\n**Raises** `MathError.Error` with `Domain` if `p` is zero.\n\n",
+     "page": "sig/POLY_CTX.md#val-factorsqffield"
+    },
+    {
+     "kind": "val",
      "name": "polyRingCtx",
      "spec": "val polyRingCtx : 'a RingCtx.ring_ctx -> 'a poly RingCtx.ring_ctx",
      "doc": "`polyRingCtx ctx` lifts `R` to a `RingCtx.ring_ctx` for `R[x]`.\n\n",
@@ -1068,6 +2268,13 @@
      "spec": "val polyEuclideanCtx : 'a RingCtx.field_ctx -> 'a poly RingCtx.euclidean_ctx",
      "doc": "`polyEuclideanCtx ctx` lifts field `K` to a `RingCtx.euclidean_ctx` for `K[x]`.\n\n",
      "page": "sig/POLY_CTX.md#val-polyeuclideanctx"
+    },
+    {
+     "kind": "val",
+     "name": "algExtFieldCtx",
+     "spec": "val algExtFieldCtx : 'a RingCtx.field_ctx -> 'a poly * string -> 'a poly RingCtx.field_ctx",
+     "doc": "`algExtFieldCtx ctx (modulus, varName)` constructs the algebraic extension field `K[t]/(modulus)` as a `RingCtx.field_ctx`.\n\n**Raises** `MathError.Error` with `Domain` if `degree modulus < 1`.\n\n",
+     "page": "sig/POLY_CTX.md#val-algextfieldctx"
     },
     {
      "kind": "val",
@@ -1135,9 +2342,16 @@
    ]
   },
   "POLY_FACTOR": {
-   "doc": "Exact univariate factorization over `Z[x]` and `Q[x]`, root bounds, Sturm\ncounting, VCA real root isolation, and complex root certification.\n\nUses Hensel lifting and van Hoeij LLL recombination for factorization,\nVincent-Collins-Akritas (VCA) for real root isolation, and Schonhage /\nAberth-Ehrlich / Krawczyk certification for complex roots.\n\n**Equivalents** PARI/GP `factor`, `polisirreducible`, `polrootsbound`,\n`polsturm`, `polrootsreal`, `polroots`; FLINT `fmpz_poly_factor`,\n`arb_fmpz_poly`; SageMath `Polynomial.factor`, `Polynomial.roots`.\n\n",
+   "doc": "Exact univariate factorization over `Z[x]`, `Q[x]`, rational function fields\n`K(t)[x]`, local rings `(Z/p^k Z)[x]`, algebraic extensions `Q(alpha)[x]`,\nand `AlgClosure`, plus root bounds, Sturm counting, VCA real root isolation,\nand certified complex roots.\n\nUses Hensel lifting and van Hoeij LLL recombination over `Z[x]`/`Q[x]`,\nGauss content and bivariate factorization over `K(t)[x]`, Weierstrass\npreparation and Hensel lifting over `(Z/p^k Z)[x]`, Trager norm\nfactorization over `Q(alpha)[x]`, Vincent-Collins-Akritas (VCA) for real\nroot isolation, and Aberth-Ehrlich / Krawczyk certification for complex\nroots.\n\n**Equivalents** Magma `Factorization`, `Roots`; PARI/GP `factor`,\n`polisirreducible`, `polrootsbound`, `polsturm`, `polrootsreal`, `polroots`;\nFLINT `fmpz_poly_factor`, `arb_fmpz_poly`; SageMath `Polynomial.factor`,\n`Polynomial.roots`.\n\n",
    "page": "sig/POLY_FACTOR.md",
    "members": [
+    {
+     "kind": "type",
+     "name": "prime_power_factorization",
+     "spec": "type prime_power_factorization = {\n  pVal : int,\n  unitPoly : IntPoly.t,\n  factors : (IntPoly.t * int) list\n}",
+     "doc": "Result of Hensel factorization over local ring `(Z/p^k Z)[x]`.\n\n",
+     "page": "sig/POLY_FACTOR.md#type-prime_power_factorization"
+    },
     {
      "kind": "val",
      "name": "factorIntPoly",
@@ -1165,6 +2379,55 @@
      "spec": "val isIrreducibleRat : RatPoly.t -> bool",
      "doc": "`isIrreducibleRat p` tests irreducibility of `p in Q[x]`.\n\n",
      "page": "sig/POLY_FACTOR.md#val-isirreduciblerat"
+    },
+    {
+     "kind": "val",
+     "name": "factorRatFuncQ",
+     "spec": "val factorRatFuncQ :\n    Rational.t RatFunc.rfrac PolyCtx.poly\n    -> Rational.t RatFunc.rfrac * (Rational.t RatFunc.rfrac PolyCtx.poly * int) list",
+     "doc": "`factorRatFuncQ p` factors `p in Q(t)[x]` into `(leadCoeff, [(irredMonic, mult)])` via Gauss content and bivariate factoring.\n\n**Raises** `MathError.Error` with `Domain` if `p` is zero.\n\n**Equivalents** Magma `Factorization` over `FldFunRat`.\n\n",
+     "page": "sig/POLY_FACTOR.md#val-factorratfuncq"
+    },
+    {
+     "kind": "val",
+     "name": "factorRatFuncFiniteField",
+     "spec": "val factorRatFuncFiniteField :\n    'a RingCtx.finite_field_ctx\n    -> 'a RatFunc.rfrac PolyCtx.poly\n    -> 'a RatFunc.rfrac * ('a RatFunc.rfrac PolyCtx.poly * int) list",
+     "doc": "`factorRatFuncFiniteField ffctx p` factors `p in F_q(t)[x]` via Gauss content and bivariate finite-field factoring.\n\n**Raises** `MathError.Error` with `Domain` if `p` is zero.\n\n**Equivalents** Magma `Factorization` over `FldFunRat`.\n\n",
+     "page": "sig/POLY_FACTOR.md#val-factorratfuncfinitefield"
+    },
+    {
+     "kind": "val",
+     "name": "factorRatFuncField",
+     "spec": "val factorRatFuncField :\n    'a RingCtx.field_ctx\n    -> ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list)\n    -> 'a RatFunc.rfrac PolyCtx.poly\n    -> 'a RatFunc.rfrac * ('a RatFunc.rfrac PolyCtx.poly * int) list",
+     "doc": "`factorRatFuncField fctx factorUni p` factors `p in K(t)[x]` using base-field univariate factorizer `factorUni`.\n\n**Raises** `MathError.Error` with `Domain` if `p` is zero.\n\n**Equivalents** Magma `Factorization` over `FldFunRat`.\n\n",
+     "page": "sig/POLY_FACTOR.md#val-factorratfuncfield"
+    },
+    {
+     "kind": "val",
+     "name": "factorModPrimePower",
+     "spec": "val factorModPrimePower :\n    {prime : IntInf.int, exp : int, poly : IntPoly.t} -> prime_power_factorization",
+     "doc": "`factorModPrimePower {prime, exp, poly}` factors `poly` over local ring `(Z/prime^exp Z)[x]` via Weierstrass preparation and Hensel lifting.\n\n**Raises** `MathError.Error` with `NotPrime` or `Domain` if `prime` is not prime, `exp < 1`, or `poly` vanishes mod `prime^exp`.\n\n**Equivalents** Magma `Factorization` over `RngIntRes`; PARI/GP `polhensellift`.\n\n",
+     "page": "sig/POLY_FACTOR.md#val-factormodprimepower"
+    },
+    {
+     "kind": "val",
+     "name": "factorAlgExtQ",
+     "spec": "val factorAlgExtQ :\n    RatPoly.t * Rational.t PolyCtx.poly PolyCtx.poly\n    -> Rational.t PolyCtx.poly * (Rational.t PolyCtx.poly PolyCtx.poly * int) list",
+     "doc": "`factorAlgExtQ (minPoly, p)` factors `p in Q(alpha)[x]` where `minPoly` is irreducible over `Q` via Trager's norm algorithm.\n\n**Raises** `MathError.Error` with `NotIrreducible` or `Domain` on invalid inputs.\n\n**Equivalents** Magma `Factorization` over `FldNum`.\n\n",
+     "page": "sig/POLY_FACTOR.md#val-factoralgextq"
+    },
+    {
+     "kind": "val",
+     "name": "factorAlgClosure",
+     "spec": "val factorAlgClosure :\n    'k AlgClosure.closure * 'k AlgClosure.elt PolyCtx.poly\n    -> 'k AlgClosure.closure * ('k AlgClosure.elt * ('k AlgClosure.elt PolyCtx.poly * int) list)",
+     "doc": "`factorAlgClosure (ac, p)` splits `p` over algebraic closure `ac` into `(ac', (leadCoeff, [(x - r_i, mult)]))`.\n\n**Raises** `MathError.Error` with `Domain` if `p` is zero.\n\n**Equivalents** Magma `Factorization` over `FldAC`.\n\n",
+     "page": "sig/POLY_FACTOR.md#val-factoralgclosure"
+    },
+    {
+     "kind": "val",
+     "name": "splitAlgClosure",
+     "spec": "val splitAlgClosure :\n    'k AlgClosure.closure * 'k PolyCtx.poly\n    -> 'k AlgClosure.closure * ('k AlgClosure.elt * ('k AlgClosure.elt * int) list)",
+     "doc": "`splitAlgClosure (ac, p)` lifts base-field polynomial `p in K[x]` into `ac` and returns `(ac', (leadCoeff, [(root, mult)]))`.\n\n**Raises** `MathError.Error` with `Domain` if `p` is zero.\n\n**Equivalents** Magma `Roots` over `FldAC`.\n\n",
+     "page": "sig/POLY_FACTOR.md#val-splitalgclosure"
     },
     {
      "kind": "val",
@@ -1402,6 +2665,257 @@
      "spec": "val valuedFieldCtx : 'a RingCtx.field_ctx -> 'a ser RingCtx.valued_field_ctx",
      "doc": "`valuedFieldCtx ctx` exposes `K((x))` as a `RingCtx.valued_field_ctx`.\n\n",
      "page": "sig/POWER_SERIES_CTX.md#val-valuedfieldctx"
+    }
+   ]
+  },
+  "PUISEUX_SERIES_CTX": {
+   "doc": "Truncated formal Puiseux series `sum c_k x^{(v+k)/e} + O(x^{(v+n)/e})` with\nnormalized fractional exponents over any `RingCtx` or `FieldCtx`, supporting\nexact rational valuation, arithmetic, inversion, `n`\\-th roots, rational\npowers, formal calculus, composition, reversion, and Newton-Puiseux root\nextraction and factorization over `AlgClosure`.\n\n**Equivalents** Magma `PuiseuxSeriesRing`, `Valuation`, `ExponentDenominator`,\n`Reversion`, `Roots`, `Factorization`; SageMath `PuiseuxSeriesRing`.\n\n",
+   "page": "sig/PUISEUX_SERIES_CTX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "pser",
+     "spec": "type 'a pser",
+     "doc": "Normalized truncated Puiseux series `sum c_k x^{(v+k)/e} + O(x^{(v+n)/e})`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#type-pser"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : Rational.t -> 'a pser",
+     "doc": "`zero prec` returns the zero Puiseux series `O(x^prec)` with exact rational precision `prec`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "const",
+     "spec": "val const : 'a RingCtx.ring_ctx -> 'a * Rational.t -> 'a pser",
+     "doc": "`const ctx (c, prec)` returns constant `c + O(x^prec)` (requiring `prec >= 0` when `c <> 0`).\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-const"
+    },
+    {
+     "kind": "val",
+     "name": "fromPowerSeries",
+     "spec": "val fromPowerSeries : 'a RingCtx.ring_ctx -> 'a PowerSeries.ser -> 'a pser",
+     "doc": "`fromPowerSeries ctx s` embeds a Laurent/power series `s in K((x))` with ramification `1`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-frompowerseries"
+    },
+    {
+     "kind": "val",
+     "name": "toPowerSeriesOpt",
+     "spec": "val toPowerSeriesOpt : 'a RingCtx.ring_ctx -> 'a pser -> 'a PowerSeries.ser option",
+     "doc": "`toPowerSeriesOpt ctx s` converts `s` back to `PowerSeries.ser` if `ramification s = 1`, else `NONE`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-topowerseriesopt"
+    },
+    {
+     "kind": "val",
+     "name": "fromPoly",
+     "spec": "val fromPoly : 'a RingCtx.ring_ctx -> 'a PolyCtx.poly * int -> 'a pser",
+     "doc": "`fromPoly ctx (p, prec)` converts polynomial `p` to a Puiseux series truncated to `prec` significant integer-exponent terms.\n\n**Raises** `MathError.Error` with `Domain` if `prec < 0`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-frompoly"
+    },
+    {
+     "kind": "val",
+     "name": "fromTerms",
+     "spec": "val fromTerms : 'a RingCtx.ring_ctx -> {terms : ('a * Rational.t) list, prec : Rational.t} -> 'a pser",
+     "doc": "`fromTerms ctx {terms, prec}` constructs a normalized Puiseux series from `(coeff, exponent)` pairs truncated at `O(x^prec)`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-fromterms"
+    },
+    {
+     "kind": "val",
+     "name": "ramification",
+     "spec": "val ramification : 'a pser -> int",
+     "doc": "`ramification s` returns the normalized positive exponent denominator `e >= 1`.\n\n**Equivalents** Magma `ExponentDenominator`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-ramification"
+    },
+    {
+     "kind": "val",
+     "name": "valuation",
+     "spec": "val valuation : 'a pser -> Rational.t",
+     "doc": "`valuation s` returns the exact rational valuation `v / e` of `s`.\n\n**Equivalents** Magma `Valuation`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-valuation"
+    },
+    {
+     "kind": "val",
+     "name": "absPrec",
+     "spec": "val absPrec : 'a pser -> Rational.t",
+     "doc": "`absPrec s` returns the exact rational truncation precision `(v + n) / e` of `s`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-absprec"
+    },
+    {
+     "kind": "val",
+     "name": "relPrec",
+     "spec": "val relPrec : 'a pser -> Rational.t",
+     "doc": "`relPrec s` returns the exact rational relative precision `n / e` of `s`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-relprec"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : 'a pser -> bool",
+     "doc": "`isZero s` returns `true` iff `s` has no nonzero terms below `absPrec s`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "coeff",
+     "spec": "val coeff : 'a RingCtx.ring_ctx -> 'a pser * Rational.t -> 'a",
+     "doc": "`coeff ctx (s, exp)` returns the coefficient of `x^exp` (`#zero ctx` if `exp < valuation s`).\n\n**Raises** `MathError.Error` with `Precision` if `exp >= absPrec s`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-coeff"
+    },
+    {
+     "kind": "val",
+     "name": "toTerms",
+     "spec": "val toTerms : 'a RingCtx.ring_ctx -> 'a pser -> ('a * Rational.t) list",
+     "doc": "`toTerms ctx s` returns all nonzero `(coeff, exponent)` pairs of `s` in ascending exponent order.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-toterms"
+    },
+    {
+     "kind": "val",
+     "name": "changePrec",
+     "spec": "val changePrec : 'a RingCtx.ring_ctx -> 'a pser * Rational.t -> 'a pser",
+     "doc": "`changePrec ctx (s, newPrec)` truncates `s` to `O(x^newPrec)` (requiring `newPrec <= absPrec s`).\n\n**Raises** `MathError.Error` with `Precision` if `newPrec > absPrec s`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-changeprec"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : 'a RingCtx.ring_ctx -> 'a pser * 'a pser -> bool",
+     "doc": "`equal ctx (a, b)` tests equality of `a` and `b` up to `min (absPrec a, absPrec b)`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : 'a RingCtx.ring_ctx -> string * 'a pser -> string",
+     "doc": "`toString ctx (varName, s)` formats `s` in canonical ASCII Puiseux notation.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a RingCtx.ring_ctx -> 'a pser * 'a pser -> 'a pser",
+     "doc": "`add ctx (a, b)` returns `a + b`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'a RingCtx.ring_ctx -> 'a pser * 'a pser -> 'a pser",
+     "doc": "`sub ctx (a, b)` returns `a - b`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'a RingCtx.ring_ctx -> 'a pser -> 'a pser",
+     "doc": "`neg ctx a` returns `-a`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : 'a RingCtx.ring_ctx -> 'a * 'a pser -> 'a pser",
+     "doc": "`scale ctx (c, a)` returns `c * a`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'a RingCtx.ring_ctx -> 'a pser * 'a pser -> 'a pser",
+     "doc": "`mul ctx (a, b)` returns `a * b`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "inv",
+     "spec": "val inv : 'a RingCtx.field_ctx -> 'a pser -> 'a pser",
+     "doc": "`inv ctx a` returns `1 / a` in `K{{x}}`.\n\n**Raises** `MathError.Error` with `DivByZero` if `isZero a`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "divF",
+     "spec": "val divF : 'a RingCtx.field_ctx -> 'a pser * 'a pser -> 'a pser",
+     "doc": "`divF ctx (a, b)` returns `a / b` in `K{{x}}`.\n\n**Raises** `MathError.Error` with `DivByZero` if `isZero b`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-divf"
+    },
+    {
+     "kind": "val",
+     "name": "powInt",
+     "spec": "val powInt : 'a RingCtx.field_ctx -> 'a pser * int -> 'a pser",
+     "doc": "`powInt ctx (a, k)` computes integer power `a^k` in `K{{x}}`.\n\n**Raises** `MathError.Error` with `DivByZero` if `k < 0` and `isZero a`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-powint"
+    },
+    {
+     "kind": "val",
+     "name": "nthRoot",
+     "spec": "val nthRoot : 'a RingCtx.field_ctx -> ('a * int -> 'a option) -> 'a pser * int -> 'a pser",
+     "doc": "`nthRoot ctx rootFn (a, n)` computes `a^(1/n)` using `rootFn (lc, n)` for the leading coefficient root.\n\n**Raises** `MathError.Error` with `Domain` or `DivByZero` if `n < 1`, `isZero a`, char divides `n`, or `rootFn` returns `NONE`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-nthroot"
+    },
+    {
+     "kind": "val",
+     "name": "powRat",
+     "spec": "val powRat : 'a RingCtx.field_ctx -> ('a * int -> 'a option) -> 'a pser * Rational.t -> 'a pser",
+     "doc": "`powRat ctx rootFn (a, q)` computes exact rational power `a^q` using `rootFn` for denominator roots.\n\n**Raises** `MathError.Error` with `Domain` or `DivByZero` on invalid root or zero base with negative exponent.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-powrat"
+    },
+    {
+     "kind": "val",
+     "name": "deriv",
+     "spec": "val deriv : 'a RingCtx.field_ctx -> 'a pser -> 'a pser",
+     "doc": "`deriv ctx s` computes the formal derivative `ds/dx` in `K{{x}}`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-deriv"
+    },
+    {
+     "kind": "val",
+     "name": "intFormal",
+     "spec": "val intFormal : 'a RingCtx.field_ctx -> 'a pser -> 'a pser",
+     "doc": "`intFormal ctx s` computes the formal antiderivative (requiring no `x^(-1)` term).\n\n**Raises** `MathError.Error` with `Domain` or `DivByZero` if `s` has an `x^(-1)` term or characteristic divides an exponent.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-intformal"
+    },
+    {
+     "kind": "val",
+     "name": "compose",
+     "spec": "val compose : 'a RingCtx.field_ctx -> 'a pser * 'a pser -> 'a pser",
+     "doc": "`compose ctx (f, g)` computes `f(g(x))` for `valuation g > 0` when `ramification f = 1` or leading coefficient of `g` is `1`.\n\n**Raises** `MathError.Error` with `Domain` if `valuation g <= 0` or fractional root of leading coefficient is needed.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-compose"
+    },
+    {
+     "kind": "val",
+     "name": "composeWithRoot",
+     "spec": "val composeWithRoot : 'a RingCtx.field_ctx -> ('a * int -> 'a option) -> 'a pser * 'a pser -> 'a pser",
+     "doc": "`composeWithRoot ctx rootFn (f, g)` computes `f(g(x))` for any `valuation g > 0` using `rootFn` for fractional leading-coefficient roots.\n\n**Raises** `MathError.Error` with `Domain` if `valuation g <= 0` or root extraction fails.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-composewithroot"
+    },
+    {
+     "kind": "val",
+     "name": "reversion",
+     "spec": "val reversion : 'a RingCtx.field_ctx -> ('a * int -> 'a option) -> 'a pser -> 'a pser",
+     "doc": "`reversion ctx rootFn s` computes the compositional inverse `s^(-1)(x)` for `valuation s > 0`.\n\n**Raises** `MathError.Error` with `Domain` or `Precision` if `valuation s <= 0`, `isZero s`, or leading root fails.\n\n**Equivalents** Magma `Reversion`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-reversion"
+    },
+    {
+     "kind": "val",
+     "name": "puiseuxRoots",
+     "spec": "val puiseuxRoots :\n    'k AlgClosure.closure * 'k AlgClosure.elt pser PolyCtx.poly * int\n    -> 'k AlgClosure.closure * ('k AlgClosure.elt pser * int) list",
+     "doc": "`puiseuxRoots (ac, poly, precTerms)` extracts all Puiseux series roots of `poly(y)` over `AlgClosure` up to `precTerms` significant terms.\n\n**Raises** `MathError.Error` with `Domain` or `Unsupported` if `poly` is zero, `precTerms < 1`, or wild positive-characteristic ramification occurs.\n\n**Equivalents** Magma `Roots` over `RngSerPuis`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-puiseuxroots"
+    },
+    {
+     "kind": "val",
+     "name": "factor",
+     "spec": "val factor :\n    'k AlgClosure.closure * 'k AlgClosure.elt pser PolyCtx.poly * int\n    -> 'k AlgClosure.closure * ('k AlgClosure.elt pser * ('k AlgClosure.elt pser PolyCtx.poly * int) list)",
+     "doc": "`factor (ac, poly, precTerms)` factors `poly(y)` over `AlgClosure` Puiseux series into `(ac', (leadCoeff, [(y - r_i, mult)]))`.\n\n**Raises** `MathError.Error` with `Domain` or `Unsupported` on invalid inputs.\n\n**Equivalents** Magma `Factorization` over `RngSerPuis`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-factor"
+    },
+    {
+     "kind": "val",
+     "name": "fieldCtx",
+     "spec": "val fieldCtx : 'a RingCtx.field_ctx -> 'a pser RingCtx.field_ctx",
+     "doc": "`fieldCtx ctx` exposes `K{{x}}` as a first-class `RingCtx.field_ctx`.\n\n",
+     "page": "sig/PUISEUX_SERIES_CTX.md#val-fieldctx"
     }
    ]
   },
@@ -1908,16 +3422,21 @@
   }
  },
  "structures": {
+  "AlgSeries": "ALG_SERIES_CTX",
   "Gf2Groebner": "GROEBNER",
+  "GroebnerCtx": "GROEBNER_CTX",
   "GroebnerFn": "GROEBNER",
   "IntPoly": "INT_POLY",
+  "LazySeries": "LAZY_SERIES_CTX",
   "MPoly": "MPOLY_CTX",
   "MathPolyRepl": "MATH_POLY_REPL",
+  "NewtonPoly": "NEWTON_POLY",
   "Ntt": "NTT",
   "PolyCtx": "POLY_CTX",
   "PolyFactor": "POLY_FACTOR",
   "PolyFn": "POLY",
   "PowerSeries": "POWER_SERIES_CTX",
+  "PuiseuxSeries": "PUISEUX_SERIES_CTX",
   "RatFunc": "RAT_FUNC_CTX",
   "RatGroebner": "GROEBNER",
   "RatPoly": "RAT_POLY",

@@ -1,312 +1,5 @@
 {
  "signatures": {
-  "ASSOC_ALG": {
-   "doc": "Finite-dimensional associative algebras over `Q`, `F_p`, or a number field\ngiven by multiplication tables: Wedderburn-Malcev radical and simple\ndecomposition, center, subalgebras, quotients, tensor products, group\nalgebras, and isomorphism testing.\n\n**Equivalents** PARI/GP `algtableinit`, `algadd`, `algsub`, `algneg`, `algmul`,\n`algsqr`, `algpow`, `alginv`, `algdivl`, `algdivr`, `algpoleval`, `algdim`,\n`algchar`, `algcharpoly`, `algnorm`, `algtrace`, `algtomatrix`, `algcenter`,\n`algradical`, `algisassociative`, `algiscommutative`, `algissimple`,\n`algissemisimple`, `algisdivision`, `algisinv`, `algisdivl`, `algisisom`,\n`algsimpledec`, `algcentralproj`, `algsubalg`, `algquotient`, `algtensor`,\n`algprimesubalg`, `alggroup`, `alggroupcenter`, `algrandom`, `alginvol`,\n`algtype`, `algmultable`.\n\n",
-   "page": "sig/ASSOC_ALG.md",
-   "members": [
-    {
-     "kind": "type",
-     "name": "t",
-     "spec": "type t",
-     "doc": "Finite-dimensional associative algebra over `Q` or `F_p` specified by left-multiplication matrices `[M_1, ..., M_d]`.\n\n",
-     "page": "sig/ASSOC_ALG.md#type-t"
-    },
-    {
-     "kind": "eqtype",
-     "name": "elt",
-     "spec": "eqtype elt",
-     "doc": "Element represented as a coordinate vector in the algebra's basis.\n\n",
-     "page": "sig/ASSOC_ALG.md#type-elt"
-    },
-    {
-     "kind": "datatype",
-     "name": "alg_kind",
-     "spec": "datatype alg_kind =\n    TableAlg\n  | CyclicAlg\n  | QuatAlg",
-     "doc": "Algebra representation kind matching PARI `algtype`.\n\n",
-     "page": "sig/ASSOC_ALG.md#type-alg_kind"
-    },
-    {
-     "kind": "val",
-     "name": "tableInit",
-     "spec": "val tableInit : RatMat.t vector * IntInf.int option -> t",
-     "doc": "`tableInit (mulTables, primeOpt)` builds an associative algebra from left-multiplication matrices over `Q` (`NONE`) or `F_p` (`SOME p`).\n\n**Equivalents** PARI/GP `algtableinit`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-tableinit"
-    },
-    {
-     "kind": "val",
-     "name": "groupAlg",
-     "spec": "val groupAlg : Perm.t list * IntInf.int option -> t",
-     "doc": "`groupAlg (group, primeOpt)` builds the group algebra `K[G]` of finite permutation group `group`.\n\n**Equivalents** PARI/GP `alggroup`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-groupalg"
-    },
-    {
-     "kind": "val",
-     "name": "groupCenter",
-     "spec": "val groupCenter : Perm.t list * IntInf.int option -> t",
-     "doc": "`groupCenter (group, primeOpt)` builds the center `Z(K[G])` of the group algebra `K[G]`.\n\n**Equivalents** PARI/GP `alggroupcenter`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-groupcenter"
-    },
-    {
-     "kind": "val",
-     "name": "dim",
-     "spec": "val dim : t -> int",
-     "doc": "`dim al` returns the dimension `d` of `al` over its base field.\n\n**Equivalents** PARI/GP `algdim`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-dim"
-    },
-    {
-     "kind": "val",
-     "name": "char",
-     "spec": "val char : t -> IntInf.int",
-     "doc": "`char al` returns the characteristic `p` (`0` for `Q`).\n\n**Equivalents** PARI/GP `algchar`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-char"
-    },
-    {
-     "kind": "val",
-     "name": "algType",
-     "spec": "val algType : t -> alg_kind",
-     "doc": "`algType al` returns the representation kind of `al`.\n\n**Equivalents** PARI/GP `algtype`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-algtype"
-    },
-    {
-     "kind": "val",
-     "name": "mulTable",
-     "spec": "val mulTable : t -> RatMat.t vector",
-     "doc": "`mulTable al` returns the left-multiplication matrices `[M_1, ..., M_d]`.\n\n**Equivalents** PARI/GP `algmultable`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-multable"
-    },
-    {
-     "kind": "val",
-     "name": "fromCoords",
-     "spec": "val fromCoords : Rational.t vector -> elt",
-     "doc": "`fromCoords cs` builds an algebra element from basis coordinates.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-fromcoords"
-    },
-    {
-     "kind": "val",
-     "name": "toCoords",
-     "spec": "val toCoords : elt -> Rational.t vector",
-     "doc": "`toCoords x` returns basis coordinates of `x`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-tocoords"
-    },
-    {
-     "kind": "val",
-     "name": "add",
-     "spec": "val add : t * elt * elt -> elt",
-     "doc": "`add (al, x, y)` computes `x + y`.\n\n**Equivalents** PARI/GP `algadd`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-add"
-    },
-    {
-     "kind": "val",
-     "name": "sub",
-     "spec": "val sub : t * elt * elt -> elt",
-     "doc": "`sub (al, x, y)` computes `x - y`.\n\n**Equivalents** PARI/GP `algsub`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-sub"
-    },
-    {
-     "kind": "val",
-     "name": "neg",
-     "spec": "val neg : t * elt -> elt",
-     "doc": "`neg (al, x)` computes `-x`.\n\n**Equivalents** PARI/GP `algneg`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-neg"
-    },
-    {
-     "kind": "val",
-     "name": "mul",
-     "spec": "val mul : t * elt * elt -> elt",
-     "doc": "`mul (al, x, y)` computes `x * y`.\n\n**Equivalents** PARI/GP `algmul`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-mul"
-    },
-    {
-     "kind": "val",
-     "name": "sqr",
-     "spec": "val sqr : t * elt -> elt",
-     "doc": "`sqr (al, x)` computes `x^2`.\n\n**Equivalents** PARI/GP `algsqr`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-sqr"
-    },
-    {
-     "kind": "val",
-     "name": "pow",
-     "spec": "val pow : t * elt * IntInf.int -> elt",
-     "doc": "`pow (al, x, n)` computes `x^n` for signed integer `n`.\n\n**Equivalents** PARI/GP `algpow`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-pow"
-    },
-    {
-     "kind": "val",
-     "name": "isInv",
-     "spec": "val isInv : t * elt -> elt option",
-     "doc": "`isInv (al, x)` returns `SOME (x^-1)` if `x` is invertible, else `NONE`.\n\n**Equivalents** PARI/GP `algisinv`, `alginv`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-isinv"
-    },
-    {
-     "kind": "val",
-     "name": "isDivL",
-     "spec": "val isDivL : t * elt * elt -> elt option",
-     "doc": "`isDivL (al, x, y)` returns `SOME z` with `x * z = y`, or `NONE` if no left quotient exists.\n\n**Equivalents** PARI/GP `algisdivl`, `algdivl`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-isdivl"
-    },
-    {
-     "kind": "val",
-     "name": "divR",
-     "spec": "val divR : t * elt * elt -> elt option",
-     "doc": "`divR (al, x, y)` returns `SOME z` with `z * y = x`, or `NONE`.\n\n**Equivalents** PARI/GP `algdivr`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-divr"
-    },
-    {
-     "kind": "val",
-     "name": "polEval",
-     "spec": "val polEval : t * RatPoly.t * elt -> elt",
-     "doc": "`polEval (al, poly, x)` evaluates scalar polynomial `poly(x)` in `al`.\n\n**Equivalents** PARI/GP `algpoleval`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-poleval"
-    },
-    {
-     "kind": "val",
-     "name": "toMatrix",
-     "spec": "val toMatrix : t * elt * bool -> RatMat.t",
-     "doc": "`toMatrix (al, x, rightMul)` returns the matrix of left (or right when `rightMul = true`) multiplication by `x`.\n\n**Equivalents** PARI/GP `algtomatrix`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-tomatrix"
-    },
-    {
-     "kind": "val",
-     "name": "charPoly",
-     "spec": "val charPoly : t * elt -> RatPoly.t",
-     "doc": "`charPoly (al, x)` returns the reduced/regular characteristic polynomial of `x`.\n\n**Equivalents** PARI/GP `algcharpoly`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-charpoly"
-    },
-    {
-     "kind": "val",
-     "name": "norm",
-     "spec": "val norm : t * elt -> Rational.t",
-     "doc": "`norm (al, x)` returns the norm `det(L_x)` of `x`.\n\n**Equivalents** PARI/GP `algnorm`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-norm"
-    },
-    {
-     "kind": "val",
-     "name": "trace",
-     "spec": "val trace : t * elt -> Rational.t",
-     "doc": "`trace (al, x)` returns the trace `Tr(L_x)` of `x`.\n\n**Equivalents** PARI/GP `algtrace`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-trace"
-    },
-    {
-     "kind": "val",
-     "name": "invol",
-     "spec": "val invol : t * elt -> elt",
-     "doc": "`invol (al, x)` applies the canonical involution to `x`.\n\n**Equivalents** PARI/GP `alginvol`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-invol"
-    },
-    {
-     "kind": "val",
-     "name": "random",
-     "spec": "val random : Random.gen * t * IntInf.int -> elt * Random.gen",
-     "doc": "`random (rng, al, bound)` draws a random element of `al` with bounded coefficients.\n\n**Equivalents** PARI/GP `algrandom`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-random"
-    },
-    {
-     "kind": "val",
-     "name": "isAssociative",
-     "spec": "val isAssociative : RatMat.t vector * IntInf.int option -> bool",
-     "doc": "`isAssociative (mulTables, primeOpt)` checks whether multiplication tables define an associative algebra.\n\n**Equivalents** PARI/GP `algisassociative`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-isassociative"
-    },
-    {
-     "kind": "val",
-     "name": "isCommutative",
-     "spec": "val isCommutative : t -> bool",
-     "doc": "`isCommutative al` checks whether `al` is commutative.\n\n**Equivalents** PARI/GP `algiscommutative`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-iscommutative"
-    },
-    {
-     "kind": "val",
-     "name": "isSimple",
-     "spec": "val isSimple : t -> bool",
-     "doc": "`isSimple al` checks whether `al` is a simple algebra.\n\n**Equivalents** PARI/GP `algissimple`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-issimple"
-    },
-    {
-     "kind": "val",
-     "name": "isSemisimple",
-     "spec": "val isSemisimple : t -> bool",
-     "doc": "`isSemisimple al` checks whether the Jacobson radical of `al` is zero.\n\n**Equivalents** PARI/GP `algissemisimple`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-issemisimple"
-    },
-    {
-     "kind": "val",
-     "name": "isDivision",
-     "spec": "val isDivision : t -> bool",
-     "doc": "`isDivision al` checks whether `al` is a division algebra.\n\n**Equivalents** PARI/GP `algisdivision`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-isdivision"
-    },
-    {
-     "kind": "val",
-     "name": "radical",
-     "spec": "val radical : t -> RatMat.t",
-     "doc": "`radical al` returns a basis matrix of the Jacobson radical `rad(al)`.\n\n**Equivalents** PARI/GP `algradical`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-radical"
-    },
-    {
-     "kind": "val",
-     "name": "center",
-     "spec": "val center : t -> t * RatMat.t",
-     "doc": "`center al` returns `(centerAlg, inclusionMat)` for the center `Z(al)`.\n\n**Equivalents** PARI/GP `algcenter`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-center"
-    },
-    {
-     "kind": "val",
-     "name": "simpleDec",
-     "spec": "val simpleDec : t -> RatMat.t * (t * RatMat.t) list",
-     "doc": "`simpleDec al` computes `(radicalBasis, [(simpleFactor, projMat)])` via Wedderburn-Malcev decomposition.\n\n**Equivalents** PARI/GP `algsimpledec`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-simpledec"
-    },
-    {
-     "kind": "val",
-     "name": "centralProj",
-     "spec": "val centralProj : t * elt list -> (t * RatMat.t) list",
-     "doc": "`centralProj (al, idempotents)` decomposes `al` along central orthogonal idempotents.\n\n**Equivalents** PARI/GP `algcentralproj`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-centralproj"
-    },
-    {
-     "kind": "val",
-     "name": "subAlg",
-     "spec": "val subAlg : t * RatMat.t -> t * RatMat.t",
-     "doc": "`subAlg (al, basisMat)` constructs the subalgebra generated by the columns of `basisMat`.\n\n**Equivalents** PARI/GP `algsubalg`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-subalg"
-    },
-    {
-     "kind": "val",
-     "name": "quotient",
-     "spec": "val quotient : t * RatMat.t -> t * RatMat.t",
-     "doc": "`quotient (al, idealBasis)` constructs the quotient algebra `al / I`.\n\n**Equivalents** PARI/GP `algquotient`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-quotient"
-    },
-    {
-     "kind": "val",
-     "name": "tensor",
-     "spec": "val tensor : t * t -> t",
-     "doc": "`tensor (al1, al2)` constructs the tensor product algebra `al1 (x) al2`.\n\n**Equivalents** PARI/GP `algtensor`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-tensor"
-    },
-    {
-     "kind": "val",
-     "name": "primeSubAlg",
-     "spec": "val primeSubAlg : t -> t * RatMat.t",
-     "doc": "`primeSubAlg al` computes the prime subalgebra (over `F_p` or `Q`) of `al`.\n\n**Equivalents** PARI/GP `algprimesubalg`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-primesubalg"
-    },
-    {
-     "kind": "val",
-     "name": "isIsom",
-     "spec": "val isIsom : t * t -> RatMat.t option",
-     "doc": "`isIsom (al1, al2)` returns `SOME isoMat` if `al1` and `al2` are isomorphic algebras, else `NONE`.\n\n**Equivalents** PARI/GP `algisisom`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-isisom"
-    },
-    {
-     "kind": "val",
-     "name": "ringCtx",
-     "spec": "val ringCtx : t -> elt RingCtx.ring_ctx",
-     "doc": "`ringCtx al` exposes `al` as a first-class (possibly non-commutative) `RingCtx.ring_ctx`.\n\n",
-     "page": "sig/ASSOC_ALG.md#val-ringctx"
-    }
-   ]
-  },
   "CS_ALG": {
    "doc": "Central simple, cyclic, and quaternion algebras over number fields:\nHasse invariants, Schur index, ramified places, splitting and Skolem-Noether\nisomorphisms, Eichler orders, residue reductions (`algmodpr`), and full\norder/lattice arithmetic (`alglat*`).\n\n**Equivalents** PARI/GP `alginit`, `algdegree`, `algdisc`, `algaut`, `algb`,\n`algbasis`, `alginvbasis`, `algrelmultable`, `algalgtobasis`,\n`algbasistoalg`, `algeltfromnf`, `algisquatalg`, `algquattobasis`,\n`algbasistoquat`, `alghasse`, `alghassef`, `alghassei`, `algindex`,\n`algisramified`, `algramifiedplaces`, `algissplit`, `algsplit`,\n`algsplittingdata`, `algsplittingfield`, `algskolemnoether`,\n`algeichlerbasis`, `algmakeintegral`, `algnewprec`, `algmodprinit`,\n`algmodpr`, `algmodprlift`, `alglatadd`, `alglatcontains`, `alglatelement`,\n`alglathnf`, `alglatindex`, `alglatinter`, `alglatlefttransporter`,\n`alglatrighttransporter`, `alglatmul`, `alglatsubset`; Magma `AlgAss`,\n`AlgQuat`.\n\n",
    "page": "sig/CS_ALG.md",
@@ -737,12 +430,1579 @@
      "spec": "val latRightTransporter : t * lattice * lattice -> lattice",
      "doc": "`latRightTransporter (a, l1, l2)` computes `{x in A : l2 * x <= l1}` (right order when `l1 = l2`).\n\n**Equivalents** PARI/GP `alglatrighttransporter`.\n\n",
      "page": "sig/CS_ALG.md#val-latrighttransporter"
+    },
+    {
+     "kind": "val",
+     "name": "relQuatHook",
+     "spec": "val relQuatHook : AssocAlg.rel_quat_hook",
+     "doc": "Pure number-field hook for `AssocAlg.isDivisionWithHook` and `AssocAlg.isIsomWithHook` on relative quaternion algebras.\n\nHandles algebras with number-field center (`dim Z > 1`, `d = 4 * dim Z`).\n\n",
+     "page": "sig/CS_ALG.md#val-relquathook"
+    }
+   ]
+  },
+  "QUAT_ALG": {
+   "doc": "Quaternion algebras `(a, b)_K` (char \\<\\> 2) and Artin-Schreier `[a, b)_K`\n(char = 2) over `Q`, number fields `K`, and rational function fields `K(t)`:\nHilbert symbols, ramified places, explicit matrix-ring splitting, maximal\nand Eichler orders (`ModDed` pseudomatrices over `O_K` and `K[t]` HNF),\nKirschmer-Voight `p`\\-neighbor left ideal classes, Eichler mass formula,\ndefinite unit groups, theta series, and norm conics (Magma V2.30 H95).\n\n**Equivalents** Magma V2.30 H95 `QuaternionAlgebra`, `QuaternionOrder`,\n`MaximalOrder`, `Order`, `Discriminant`, `Level`, `RamifiedPlaces`,\n`HilbertSymbol`, `IsMatrixRing`, `IsDefinite`, `IsMaximal`, `IsEichler`,\n`pMaximalOrder`, `LeftIdealClasses`, `ClassNumber`, `Mass`, `Units`,\n`LeftOrder`, `RightOrder`, `Norm`, `Conjugate`, `ConnectingIdeal`,\n`IsIsomorphic`, `NormSpace`, `Conic`, `ThetaSeries`.\n\n",
+   "page": "sig/QUAT_ALG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "quat_q",
+     "spec": "type quat_q",
+     "doc": "Quaternion algebra `(a, b)_Q` over `Q` with `i^2 = a`, `j^2 = b`, `ij = -ji = k`.\n\n",
+     "page": "sig/QUAT_ALG.md#type-quat_q"
+    },
+    {
+     "kind": "eqtype",
+     "name": "elt_q",
+     "spec": "eqtype elt_q",
+     "doc": "Element `x0 + x1*i + x2*j + x3*k` of a quaternion algebra over `Q`.\n\n",
+     "page": "sig/QUAT_ALG.md#type-elt_q"
+    },
+    {
+     "kind": "type",
+     "name": "order_q",
+     "spec": "type order_q",
+     "doc": "Full `Z`\\-order inside a quaternion algebra over `Q`.\n\n",
+     "page": "sig/QUAT_ALG.md#type-order_q"
+    },
+    {
+     "kind": "type",
+     "name": "ideal_q",
+     "spec": "type ideal_q",
+     "doc": "Full fractional `Z`\\-lattice or ideal inside a quaternion algebra over `Q`.\n\n",
+     "page": "sig/QUAT_ALG.md#type-ideal_q"
+    },
+    {
+     "kind": "datatype",
+     "name": "q_place",
+     "spec": "datatype q_place =\n    FiniteQ of IntInf.int\n  | InfQ",
+     "doc": "Place of `Q`: finite rational prime `p` or the real archimedean place `oo`.\n\n",
+     "page": "sig/QUAT_ALG.md#type-q_place"
+    },
+    {
+     "kind": "type",
+     "name": "matrix_iso_q",
+     "spec": "type matrix_iso_q = {\n  toMatrix : elt_q -> RatMat.t,\n  fromMatrix : RatMat.t -> elt_q\n}",
+     "doc": "Explicit isomorphism between a split quaternion algebra over `Q` and `M_2(Q)`.\n\n",
+     "page": "sig/QUAT_ALG.md#type-matrix_iso_q"
+    },
+    {
+     "kind": "type",
+     "name": "quat_nf",
+     "spec": "type quat_nf",
+     "doc": "Quaternion algebra `(a, b)_K` over a number field `K`.\n\n",
+     "page": "sig/QUAT_ALG.md#type-quat_nf"
+    },
+    {
+     "kind": "eqtype",
+     "name": "elt_nf",
+     "spec": "eqtype elt_nf",
+     "doc": "Element `x0 + x1*i + x2*j + x3*k` of a quaternion algebra over `K`.\n\n",
+     "page": "sig/QUAT_ALG.md#type-elt_nf"
+    },
+    {
+     "kind": "type",
+     "name": "order_nf",
+     "spec": "type order_nf",
+     "doc": "Full `O_K`\\-order inside a quaternion algebra over `K`, backed by `ModDed.pseudo_mat`.\n\n",
+     "page": "sig/QUAT_ALG.md#type-order_nf"
+    },
+    {
+     "kind": "type",
+     "name": "ideal_nf",
+     "spec": "type ideal_nf",
+     "doc": "Full fractional `O_K`\\-ideal inside a quaternion algebra over `K`, backed by `ModDed.pseudo_mat`.\n\n",
+     "page": "sig/QUAT_ALG.md#type-ideal_nf"
+    },
+    {
+     "kind": "datatype",
+     "name": "nf_place",
+     "spec": "datatype nf_place =\n    FiniteNf of Nf.prime_ideal\n  | RealNf of int",
+     "doc": "Place of a number field `K`: finite prime ideal or 0-based real embedding index.\n\n",
+     "page": "sig/QUAT_ALG.md#type-nf_place"
+    },
+    {
+     "kind": "type",
+     "name": "matrix_iso_nf",
+     "spec": "type matrix_iso_nf = {\n  toMatrix : elt_nf -> Nf.elt MatCtx.mat,\n  fromMatrix : Nf.elt MatCtx.mat -> elt_nf\n}",
+     "doc": "Explicit isomorphism between a split quaternion algebra over `K` and `M_2(K)`.\n\n",
+     "page": "sig/QUAT_ALG.md#type-matrix_iso_nf"
+    },
+    {
+     "kind": "type",
+     "name": "quat_fun",
+     "spec": "type 'a quat_fun",
+     "doc": "Quaternion algebra `(a, b)_F` (char \\<\\> 2) or `[a, b)_F` (char = 2) over `F = K(t)`.\n\n",
+     "page": "sig/QUAT_ALG.md#type-quat_fun"
+    },
+    {
+     "kind": "type",
+     "name": "elt_fun",
+     "spec": "type 'a elt_fun",
+     "doc": "Element `x0 + x1*i + x2*j + x3*k` of a quaternion algebra over `K(t)`.\n\n",
+     "page": "sig/QUAT_ALG.md#type-elt_fun"
+    },
+    {
+     "kind": "type",
+     "name": "order_fun",
+     "spec": "type 'a order_fun",
+     "doc": "Full `K[t]`\\-order inside a quaternion algebra over `K(t)`.\n\n",
+     "page": "sig/QUAT_ALG.md#type-order_fun"
+    },
+    {
+     "kind": "type",
+     "name": "ideal_fun",
+     "spec": "type 'a ideal_fun",
+     "doc": "Full fractional `K[t]`\\-ideal inside a quaternion algebra over `K(t)`.\n\n",
+     "page": "sig/QUAT_ALG.md#type-ideal_fun"
+    },
+    {
+     "kind": "datatype",
+     "name": "fun_place",
+     "spec": "datatype 'a fun_place =\n    FiniteFunPlace of 'a PolyCtx.poly\n  | InfFunPlace",
+     "doc": "Place of `K(t)`: finite monic irreducible polynomial `p(t)` or the infinite place `oo`.\n\n",
+     "page": "sig/QUAT_ALG.md#type-fun_place"
+    },
+    {
+     "kind": "type",
+     "name": "matrix_iso_fun",
+     "spec": "type 'a matrix_iso_fun = {\n  toMatrix : 'a elt_fun -> 'a RatFunField.uni_elt MatCtx.mat,\n  fromMatrix : 'a RatFunField.uni_elt MatCtx.mat -> 'a elt_fun\n}",
+     "doc": "Explicit isomorphism between a split quaternion algebra over `K(t)` and `M_2(K(t))`.\n\n",
+     "page": "sig/QUAT_ALG.md#type-matrix_iso_fun"
+    },
+    {
+     "kind": "val",
+     "name": "fromHilbertQ",
+     "spec": "val fromHilbertQ : Rational.t * Rational.t -> quat_q",
+     "doc": "`fromHilbertQ (a, b)` constructs the quaternion algebra `(a, b)_Q` over `Q`.\n\n**Raises** `MathError.Error` with `Domain` if `a = 0` or `b = 0`.\n\n**Equivalents** Magma V2.30 H95 `QuaternionAlgebra<Rationals() | a, b>`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-fromhilbertq"
+    },
+    {
+     "kind": "val",
+     "name": "fromDiscQ",
+     "spec": "val fromDiscQ : IntInf.int list * bool -> quat_q",
+     "doc": "`fromDiscQ (ramPrimes, ramInf)` constructs a quaternion algebra over `Q` ramified at `ramPrimes` and `oo` (iff `ramInf`).\n\n**Raises** `MathError.Error` with `Domain` or `NotPrime` if total ramified count is odd or any entry is not a distinct prime.\n\n**Equivalents** Magma V2.30 H95 `QuaternionAlgebra(D)`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-fromdiscq"
+    },
+    {
+     "kind": "val",
+     "name": "paramsQ",
+     "spec": "val paramsQ : quat_q -> Rational.t * Rational.t",
+     "doc": "`paramsQ alg` returns the Hilbert symbol parameters `(a, b)` of `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-paramsq"
+    },
+    {
+     "kind": "val",
+     "name": "zeroQ",
+     "spec": "val zeroQ : quat_q -> elt_q",
+     "doc": "`zeroQ alg` returns `0` in `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-zeroq"
+    },
+    {
+     "kind": "val",
+     "name": "oneQ",
+     "spec": "val oneQ : quat_q -> elt_q",
+     "doc": "`oneQ alg` returns `1` in `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-oneq"
+    },
+    {
+     "kind": "val",
+     "name": "iGenQ",
+     "spec": "val iGenQ : quat_q -> elt_q",
+     "doc": "`iGenQ alg` returns the standard generator `i` of `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-igenq"
+    },
+    {
+     "kind": "val",
+     "name": "jGenQ",
+     "spec": "val jGenQ : quat_q -> elt_q",
+     "doc": "`jGenQ alg` returns the standard generator `j` of `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-jgenq"
+    },
+    {
+     "kind": "val",
+     "name": "kGenQ",
+     "spec": "val kGenQ : quat_q -> elt_q",
+     "doc": "`kGenQ alg` returns the standard generator `k = i*j` of `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-kgenq"
+    },
+    {
+     "kind": "val",
+     "name": "fromBaseQ",
+     "spec": "val fromBaseQ : quat_q * Rational.t -> elt_q",
+     "doc": "`fromBaseQ (alg, c)` embeds scalar `c in Q` into `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-frombaseq"
+    },
+    {
+     "kind": "val",
+     "name": "fromCoordsQ",
+     "spec": "val fromCoordsQ : Rational.t * Rational.t * Rational.t * Rational.t -> elt_q",
+     "doc": "`fromCoordsQ (x0, x1, x2, x3)` builds `x0 + x1*i + x2*j + x3*k`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-fromcoordsq"
+    },
+    {
+     "kind": "val",
+     "name": "toCoordsQ",
+     "spec": "val toCoordsQ : elt_q -> Rational.t * Rational.t * Rational.t * Rational.t",
+     "doc": "`toCoordsQ x` returns `(x0, x1, x2, x3)` for `x = x0 + x1*i + x2*j + x3*k`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-tocoordsq"
+    },
+    {
+     "kind": "val",
+     "name": "addQ",
+     "spec": "val addQ : quat_q * elt_q * elt_q -> elt_q",
+     "doc": "`addQ (alg, x, y)` computes `x + y` in `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-addq"
+    },
+    {
+     "kind": "val",
+     "name": "subQ",
+     "spec": "val subQ : quat_q * elt_q * elt_q -> elt_q",
+     "doc": "`subQ (alg, x, y)` computes `x - y` in `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-subq"
+    },
+    {
+     "kind": "val",
+     "name": "negQ",
+     "spec": "val negQ : quat_q * elt_q -> elt_q",
+     "doc": "`negQ (alg, x)` computes `-x` in `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-negq"
+    },
+    {
+     "kind": "val",
+     "name": "scaleQ",
+     "spec": "val scaleQ : quat_q * Rational.t * elt_q -> elt_q",
+     "doc": "`scaleQ (alg, c, x)` computes `c * x` for `c in Q`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-scaleq"
+    },
+    {
+     "kind": "val",
+     "name": "mulQ",
+     "spec": "val mulQ : quat_q * elt_q * elt_q -> elt_q",
+     "doc": "`mulQ (alg, x, y)` computes `x * y` in `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-mulq"
+    },
+    {
+     "kind": "val",
+     "name": "sqrQ",
+     "spec": "val sqrQ : quat_q * elt_q -> elt_q",
+     "doc": "`sqrQ (alg, x)` computes `x^2` in `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-sqrq"
+    },
+    {
+     "kind": "val",
+     "name": "powQ",
+     "spec": "val powQ : quat_q * elt_q * IntInf.int -> elt_q",
+     "doc": "`powQ (alg, x, n)` computes `x^n` for signed integer `n`.\n\n**Raises** `MathError.Error` with `DivByZero` if `n < 0` and `x` is not invertible.\n\n",
+     "page": "sig/QUAT_ALG.md#val-powq"
+    },
+    {
+     "kind": "val",
+     "name": "invOptQ",
+     "spec": "val invOptQ : quat_q * elt_q -> elt_q option",
+     "doc": "`invOptQ (alg, x)` returns `SOME (x^-1)` if `normQ (alg, x) <> 0`, else `NONE`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-invoptq"
+    },
+    {
+     "kind": "val",
+     "name": "traceQ",
+     "spec": "val traceQ : quat_q * elt_q -> Rational.t",
+     "doc": "`traceQ (alg, x)` returns the reduced trace `trd(x) = 2*x0` in `Q`.\n\n**Equivalents** Magma V2.30 H95 `Trace`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-traceq"
+    },
+    {
+     "kind": "val",
+     "name": "normQ",
+     "spec": "val normQ : quat_q * elt_q -> Rational.t",
+     "doc": "`normQ (alg, x)` returns the reduced norm `nrd(x) = x0^2 - a*x1^2 - b*x2^2 + a*b*x3^2` in `Q`.\n\n**Equivalents** Magma V2.30 H95 `Norm`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-normq"
+    },
+    {
+     "kind": "val",
+     "name": "conjugateQ",
+     "spec": "val conjugateQ : quat_q * elt_q -> elt_q",
+     "doc": "`conjugateQ (alg, x)` applies the main involution `x |-> trd(x) - x`.\n\n**Equivalents** Magma V2.30 H95 `Conjugate`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-conjugateq"
+    },
+    {
+     "kind": "val",
+     "name": "charPolyQ",
+     "spec": "val charPolyQ : quat_q * elt_q -> RatPoly.t",
+     "doc": "`charPolyQ (alg, x)` returns the reduced characteristic polynomial `T^2 - trd(x)*T + nrd(x)` in `Q[T]`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-charpolyq"
+    },
+    {
+     "kind": "val",
+     "name": "hilbertSymbolQ",
+     "spec": "val hilbertSymbolQ : Rational.t * Rational.t * q_place -> int",
+     "doc": "`hilbertSymbolQ (a, b, pl)` computes the local Hilbert norm residue symbol `(a, b)_pl` in `{~1, 1}`.\n\n**Raises** `MathError.Error` with `Domain` if `a = 0`, `b = 0`, or `pl` is not a prime.\n\n**Equivalents** Magma V2.30 H95 `HilbertSymbol`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-hilbertsymbolq"
+    },
+    {
+     "kind": "val",
+     "name": "ramifiedPlacesQ",
+     "spec": "val ramifiedPlacesQ : quat_q -> q_place list",
+     "doc": "`ramifiedPlacesQ alg` returns all finite primes and `InfQ` where `alg` ramifies (even total count).\n\n**Equivalents** Magma V2.30 H95 `RamifiedPlaces`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-ramifiedplacesq"
+    },
+    {
+     "kind": "val",
+     "name": "discriminantQ",
+     "spec": "val discriminantQ : quat_q -> IntInf.int",
+     "doc": "`discriminantQ alg` returns the reduced discriminant `D = prod_{p ramified} p >= 1`.\n\n**Equivalents** Magma V2.30 H95 `Discriminant`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-discriminantq"
+    },
+    {
+     "kind": "val",
+     "name": "isDefiniteQ",
+     "spec": "val isDefiniteQ : quat_q -> bool",
+     "doc": "`isDefiniteQ alg` returns `true` iff `alg` is ramified at `oo` (`a < 0` and `b < 0`).\n\n**Equivalents** Magma V2.30 H95 `IsDefinite`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-isdefiniteq"
+    },
+    {
+     "kind": "val",
+     "name": "isSplitQ",
+     "spec": "val isSplitQ : quat_q -> bool",
+     "doc": "`isSplitQ alg` returns `true` iff `alg ~= M_2(Q)` (`ramifiedPlacesQ alg = []`).\n\n**Equivalents** Magma V2.30 H95 `IsMatrixRing`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-issplitq"
+    },
+    {
+     "kind": "val",
+     "name": "isMatrixRingQ",
+     "spec": "val isMatrixRingQ : quat_q -> matrix_iso_q option",
+     "doc": "`isMatrixRingQ alg` returns an explicit isomorphism `alg -> M_2(Q)` and its inverse when `alg` splits, else `NONE`.\n\n**Equivalents** Magma V2.30 H95 `IsMatrixRing`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-ismatrixringq"
+    },
+    {
+     "kind": "val",
+     "name": "normSpaceQ",
+     "spec": "val normSpaceQ : quat_q -> RatMat.t",
+     "doc": "`normSpaceQ alg` returns the `4`\\-by-`4` reduced-norm quadratic space matrix `diag(1, -a, -b, a*b)`.\n\n**Equivalents** Magma V2.30 H95 `NormSpace`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-normspaceq"
+    },
+    {
+     "kind": "val",
+     "name": "normConicQ",
+     "spec": "val normConicQ : quat_q -> RatMat.t",
+     "doc": "`normConicQ alg` returns the `3`\\-by-`3` pure-quaternion conic matrix `diag(a, b, -a*b)`.\n\n**Equivalents** Magma V2.30 H95 `Conic`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-normconicq"
+    },
+    {
+     "kind": "val",
+     "name": "toCsAlgQ",
+     "spec": "val toCsAlgQ : quat_q -> CsAlg.t",
+     "doc": "`toCsAlgQ alg` converts `alg` into a `CsAlg.t` quaternion algebra over `Q`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-tocsalgq"
+    },
+    {
+     "kind": "val",
+     "name": "orderFromBasisQ",
+     "spec": "val orderFromBasisQ : quat_q * elt_q vector -> order_q",
+     "doc": "`orderFromBasisQ (alg, basis)` validates and constructs a `Z`\\-order in `alg` from four `Z`\\-basis elements.\n\n**Raises** `MathError.Error` with `DimensionMismatch` or `Domain` if `basis` is not a full-rank unital subring.\n\n**Equivalents** Magma V2.30 H95 `Order`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-orderfrombasisq"
+    },
+    {
+     "kind": "val",
+     "name": "maximalOrderQ",
+     "spec": "val maximalOrderQ : quat_q -> order_q",
+     "doc": "`maximalOrderQ alg` computes a maximal `Z`\\-order in `alg` of reduced discriminant `discriminantQ alg`.\n\n**Equivalents** Magma V2.30 H95 `MaximalOrder`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-maximalorderq"
+    },
+    {
+     "kind": "val",
+     "name": "eichlerOrderQ",
+     "spec": "val eichlerOrderQ : order_q * IntInf.int -> order_q",
+     "doc": "`eichlerOrderQ (omax, level)` computes an Eichler suborder of `omax` of level `level >= 1` coprime to `D`.\n\n**Raises** `MathError.Error` with `Domain` if `omax` is not maximal, `level < 1`, or `gcd (level, D) <> 1`.\n\n**Equivalents** Magma V2.30 H95 `Order(O, N)`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-eichlerorderq"
+    },
+    {
+     "kind": "val",
+     "name": "pMaximalOrderQ",
+     "spec": "val pMaximalOrderQ : order_q * IntInf.int -> order_q",
+     "doc": "`pMaximalOrderQ (ord, p)` enlarges `ord` to a `p`\\-maximal order at rational prime `p`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime.\n\n**Equivalents** Magma V2.30 H95 `pMaximalOrder`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-pmaximalorderq"
+    },
+    {
+     "kind": "val",
+     "name": "orderIntersectionQ",
+     "spec": "val orderIntersectionQ : order_q * order_q -> order_q",
+     "doc": "`orderIntersectionQ (o1, o2)` returns the exact intersection order `o1 cap o2`.\n\n**Raises** `MathError.Error` with `RingMismatch` if `o1` and `o2` belong to different algebras.\n\n",
+     "page": "sig/QUAT_ALG.md#val-orderintersectionq"
+    },
+    {
+     "kind": "val",
+     "name": "orderEqualQ",
+     "spec": "val orderEqualQ : order_q * order_q -> bool",
+     "doc": "`orderEqualQ (o1, o2)` tests exact equality of two orders in the same algebra over `Q`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-orderequalq"
+    },
+    {
+     "kind": "val",
+     "name": "orderAlgQ",
+     "spec": "val orderAlgQ : order_q -> quat_q",
+     "doc": "`orderAlgQ ord` returns the ambient quaternion algebra of `ord`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-orderalgq"
+    },
+    {
+     "kind": "val",
+     "name": "orderBasisQ",
+     "spec": "val orderBasisQ : order_q -> elt_q vector",
+     "doc": "`orderBasisQ ord` returns the canonical `Z`\\-basis `[e0, e1, e2, e3]` of `ord`.\n\n**Equivalents** Magma V2.30 H95 `Basis`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-orderbasisq"
+    },
+    {
+     "kind": "val",
+     "name": "orderContainsQ",
+     "spec": "val orderContainsQ : order_q * elt_q -> bool",
+     "doc": "`orderContainsQ (ord, x)` tests whether `x` belongs to `ord`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-ordercontainsq"
+    },
+    {
+     "kind": "val",
+     "name": "orderDiscriminantQ",
+     "spec": "val orderDiscriminantQ : order_q -> IntInf.int",
+     "doc": "`orderDiscriminantQ ord` returns the reduced discriminant `discrd(ord) = D * N` of `ord`.\n\n**Equivalents** Magma V2.30 H95 `Discriminant`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-orderdiscriminantq"
+    },
+    {
+     "kind": "val",
+     "name": "orderLevelQ",
+     "spec": "val orderLevelQ : order_q -> IntInf.int",
+     "doc": "`orderLevelQ ord` returns the Eichler level `discrd(ord) / D` of `ord`.\n\n**Equivalents** Magma V2.30 H95 `Level`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-orderlevelq"
+    },
+    {
+     "kind": "val",
+     "name": "isMaximalOrderQ",
+     "spec": "val isMaximalOrderQ : order_q -> bool",
+     "doc": "`isMaximalOrderQ ord` returns `true` iff `orderDiscriminantQ ord = discriminantQ (orderAlgQ ord)`.\n\n**Equivalents** Magma V2.30 H95 `IsMaximal`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-ismaximalorderq"
+    },
+    {
+     "kind": "val",
+     "name": "isEichlerOrderQ",
+     "spec": "val isEichlerOrderQ : order_q -> bool",
+     "doc": "`isEichlerOrderQ ord` tests whether `ord` is locally an intersection of two maximal orders at every prime.\n\n**Equivalents** Magma V2.30 H95 `IsEichler`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-iseichlerorderq"
+    },
+    {
+     "kind": "val",
+     "name": "idealFromOrderQ",
+     "spec": "val idealFromOrderQ : order_q -> ideal_q",
+     "doc": "`idealFromOrderQ ord` views `ord` as the principal unit ideal `1 * ord`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealfromorderq"
+    },
+    {
+     "kind": "val",
+     "name": "idealFromBasisQ",
+     "spec": "val idealFromBasisQ : quat_q * elt_q vector -> ideal_q",
+     "doc": "`idealFromBasisQ (alg, basis)` builds a full-rank fractional `Z`\\-lattice in `alg` from four basis elements.\n\n**Raises** `MathError.Error` with `DimensionMismatch` or `Domain` if `basis` does not have rank 4.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealfrombasisq"
+    },
+    {
+     "kind": "val",
+     "name": "idealFromGensQ",
+     "spec": "val idealFromGensQ : order_q * elt_q list -> ideal_q",
+     "doc": "`idealFromGensQ (ord, gens)` constructs the left `ord`\\-ideal `sum ord * g_i` generated by `gens`.\n\n**Raises** `MathError.Error` with `Domain` if `gens` spans less than rank 4.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealfromgensq"
+    },
+    {
+     "kind": "val",
+     "name": "idealEqualQ",
+     "spec": "val idealEqualQ : ideal_q * ideal_q -> bool",
+     "doc": "`idealEqualQ (i1, i2)` tests exact equality of two ideals in the same algebra over `Q`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealequalq"
+    },
+    {
+     "kind": "val",
+     "name": "idealAlgQ",
+     "spec": "val idealAlgQ : ideal_q -> quat_q",
+     "doc": "`idealAlgQ idl` returns the ambient quaternion algebra of `idl`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealalgq"
+    },
+    {
+     "kind": "val",
+     "name": "idealBasisQ",
+     "spec": "val idealBasisQ : ideal_q -> elt_q vector",
+     "doc": "`idealBasisQ idl` returns the canonical `Z`\\-basis of `idl`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealbasisq"
+    },
+    {
+     "kind": "val",
+     "name": "idealContainsQ",
+     "spec": "val idealContainsQ : ideal_q * elt_q -> bool",
+     "doc": "`idealContainsQ (idl, x)` tests whether `x` belongs to `idl`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealcontainsq"
+    },
+    {
+     "kind": "val",
+     "name": "idealSubsetQ",
+     "spec": "val idealSubsetQ : ideal_q * ideal_q -> bool",
+     "doc": "`idealSubsetQ (i1, i2)` tests whether `i1 <= i2`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealsubsetq"
+    },
+    {
+     "kind": "val",
+     "name": "idealNormQ",
+     "spec": "val idealNormQ : ideal_q -> Rational.t",
+     "doc": "`idealNormQ idl` returns the exact reduced norm `nrd(idl) in Q_{>0}`.\n\n**Equivalents** Magma V2.30 H95 `Norm`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealnormq"
+    },
+    {
+     "kind": "val",
+     "name": "leftOrderQ",
+     "spec": "val leftOrderQ : ideal_q -> order_q",
+     "doc": "`leftOrderQ idl` returns the left order `O_L(idl) = {x : x * idl <= idl}`.\n\n**Equivalents** Magma V2.30 H95 `LeftOrder`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-leftorderq"
+    },
+    {
+     "kind": "val",
+     "name": "rightOrderQ",
+     "spec": "val rightOrderQ : ideal_q -> order_q",
+     "doc": "`rightOrderQ idl` returns the right order `O_R(idl) = {x : idl * x <= idl}`.\n\n**Equivalents** Magma V2.30 H95 `RightOrder`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-rightorderq"
+    },
+    {
+     "kind": "val",
+     "name": "conjugateIdealQ",
+     "spec": "val conjugateIdealQ : ideal_q -> ideal_q",
+     "doc": "`conjugateIdealQ idl` returns the conjugate ideal `{bar(x) : x in idl}`.\n\n**Equivalents** Magma V2.30 H95 `Conjugate`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-conjugateidealq"
+    },
+    {
+     "kind": "val",
+     "name": "idealAddQ",
+     "spec": "val idealAddQ : ideal_q * ideal_q -> ideal_q",
+     "doc": "`idealAddQ (i1, i2)` returns the sum lattice `i1 + i2`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealaddq"
+    },
+    {
+     "kind": "val",
+     "name": "idealIntersectQ",
+     "spec": "val idealIntersectQ : ideal_q * ideal_q -> ideal_q",
+     "doc": "`idealIntersectQ (i1, i2)` returns the intersection lattice `i1 cap i2`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealintersectq"
+    },
+    {
+     "kind": "val",
+     "name": "idealMulQ",
+     "spec": "val idealMulQ : ideal_q * ideal_q -> ideal_q",
+     "doc": "`idealMulQ (i1, i2)` returns the product ideal `i1 * i2`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealmulq"
+    },
+    {
+     "kind": "val",
+     "name": "idealColonLeftQ",
+     "spec": "val idealColonLeftQ : ideal_q * ideal_q -> ideal_q",
+     "doc": "`idealColonLeftQ (i1, i2)` returns the left colon `{x : x * i2 <= i1}`.\n\n**Equivalents** Magma V2.30 H95 `ColonIdeal`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealcolonleftq"
+    },
+    {
+     "kind": "val",
+     "name": "idealColonRightQ",
+     "spec": "val idealColonRightQ : ideal_q * ideal_q -> ideal_q",
+     "doc": "`idealColonRightQ (i1, i2)` returns the right colon `{x : i2 * x <= i1}`.\n\n**Equivalents** Magma V2.30 H95 `ColonIdeal`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealcolonrightq"
+    },
+    {
+     "kind": "val",
+     "name": "connectingIdealQ",
+     "spec": "val connectingIdealQ : order_q * order_q -> ideal_q",
+     "doc": "`connectingIdealQ (o1, o2)` returns an integral ideal `I` with `leftOrderQ I = o1` and `rightOrderQ I = o2`.\n\n**Raises** `MathError.Error` with `Domain` or `RingMismatch` if orders do not lie in the same Eichler genus.\n\n**Equivalents** Magma V2.30 H95 `ConnectingIdeal`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-connectingidealq"
+    },
+    {
+     "kind": "val",
+     "name": "unitGroupQ",
+     "spec": "val unitGroupQ : order_q -> elt_q list",
+     "doc": "`unitGroupQ ord` returns all finite units `ord^*` of a definite order `ord`.\n\n**Raises** `MathError.Error` with `Domain` if `ord` is not in a definite algebra.\n\n**Equivalents** Magma V2.30 H95 `Units`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-unitgroupq"
+    },
+    {
+     "kind": "val",
+     "name": "unitGroupOrderQ",
+     "spec": "val unitGroupOrderQ : order_q -> int",
+     "doc": "`unitGroupOrderQ ord` returns the exact cardinality `|ord^*|` of a definite order `ord`.\n\n**Raises** `MathError.Error` with `Domain` if `ord` is not in a definite algebra.\n\n",
+     "page": "sig/QUAT_ALG.md#val-unitgrouporderq"
+    },
+    {
+     "kind": "val",
+     "name": "eichlerMassQ",
+     "spec": "val eichlerMassQ : order_q -> Rational.t",
+     "doc": "`eichlerMassQ ord` returns the Eichler mass `sum_{[I]} 2 / |O_R(I)^*| = (1/12) * Phi(D) * Psi(N)` for Eichler `ord`.\n\nNote that dividing by `2` yields `sum_{[I]} 1 / |O_R(I)^*| = (1/24) * Phi(D) * Psi(N)`.\n\n**Raises** `MathError.Error` with `Domain` if `ord` is not a definite Eichler order.\n\n**Equivalents** Magma V2.30 H95 `Mass`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-eichlermassq"
+    },
+    {
+     "kind": "val",
+     "name": "pNeighborsQ",
+     "spec": "val pNeighborsQ : ideal_q * IntInf.int -> ideal_q list",
+     "doc": "`pNeighborsQ (idl, p)` computes all `p + 1` left `p`\\-neighbor ideals of `idl` at prime `p` coprime to `discrd`.\n\n**Raises** `MathError.Error` with `NotPrime` or `Domain` if `p` is not prime or divides `discrd(rightOrderQ idl)`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-pneighborsq"
+    },
+    {
+     "kind": "val",
+     "name": "leftIdealClassesQ",
+     "spec": "val leftIdealClassesQ : order_q -> ideal_q list",
+     "doc": "`leftIdealClassesQ ord` enumerates complete left `ord`\\-ideal class representatives via `p`\\-neighbors and Eichler mass.\n\n**Raises** `MathError.Error` with `Domain` if `ord` is not a definite Eichler order.\n\n**Equivalents** Magma V2.30 H95 `LeftIdealClasses`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-leftidealclassesq"
+    },
+    {
+     "kind": "val",
+     "name": "classNumberQ",
+     "spec": "val classNumberQ : order_q -> int",
+     "doc": "`classNumberQ ord` returns the exact left ideal class number `h(ord)` of definite Eichler order `ord`.\n\n**Raises** `MathError.Error` with `Domain` if `ord` is not a definite Eichler order.\n\n**Equivalents** Magma V2.30 H95 `ClassNumber`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-classnumberq"
+    },
+    {
+     "kind": "val",
+     "name": "isIsomorphicIdealQ",
+     "spec": "val isIsomorphicIdealQ : ideal_q * ideal_q -> elt_q option",
+     "doc": "`isIsomorphicIdealQ (i1, i2)` returns `SOME alpha` with `i1 * alpha = i2` for definite left ideals, else `NONE`.\n\n**Raises** `MathError.Error` with `Domain` or `RingMismatch` if ideals are not in the same definite algebra.\n\n**Equivalents** Magma V2.30 H95 `IsIsomorphic`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-isisomorphicidealq"
+    },
+    {
+     "kind": "val",
+     "name": "gramMatrixQ",
+     "spec": "val gramMatrixQ : ideal_q -> IntMat.t",
+     "doc": "`gramMatrixQ idl` returns the rescaled even integer Gram matrix `G_{r,s} = trd(e_r * bar(e_s)) / nrd(idl)`.\n\nSatisfies `v * G * v^T = 2 * nrd(x) / nrd(idl)` for basis coordinates `v`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-grammatrixq"
+    },
+    {
+     "kind": "val",
+     "name": "representationNumbersQ",
+     "spec": "val representationNumbersQ : ideal_q * int -> IntInf.int vector",
+     "doc": "`representationNumbersQ (idl, bound)` returns `[r_0, ..., r_bound]` counting `x in idl` with `nrd(x) / nrd(idl) = k`.\n\n**Raises** `MathError.Error` with `Domain` if `idl` is not definite or `bound < 0`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-representationnumbersq"
+    },
+    {
+     "kind": "val",
+     "name": "thetaSeriesQ",
+     "spec": "val thetaSeriesQ : ideal_q * int -> IntInf.int vector",
+     "doc": "`thetaSeriesQ (idl, prec)` returns the reduced-norm theta series coefficients `[a_0, ..., a_prec]` of definite `idl`.\n\n**Raises** `MathError.Error` with `Domain` if `idl` is not definite or `prec < 0`.\n\n**Equivalents** Magma V2.30 H95 `ThetaSeries`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-thetaseriesq"
+    },
+    {
+     "kind": "val",
+     "name": "fromHilbertNf",
+     "spec": "val fromHilbertNf : Nf.t * Nf.elt * Nf.elt -> quat_nf",
+     "doc": "`fromHilbertNf (k, a, b)` constructs the quaternion algebra `(a, b)_K` over number field `k`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if `a = 0`, `b = 0`, or degrees mismatch.\n\n**Equivalents** Magma V2.30 H95 `QuaternionAlgebra<K | a, b>`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-fromhilbertnf"
+    },
+    {
+     "kind": "val",
+     "name": "fromDiscNf",
+     "spec": "val fromDiscNf : Nf.t * Nf.prime_ideal list * int list -> quat_nf",
+     "doc": "`fromDiscNf (k, ramPrimes, ramReals)` builds a quaternion algebra over `k` ramified at `ramPrimes` and `ramReals`.\n\n**Raises** `MathError.Error` with `Domain` if total ramified count is odd or places are invalid.\n\n**Equivalents** Magma V2.30 H95 `QuaternionAlgebra(I, S)`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-fromdiscnf"
+    },
+    {
+     "kind": "val",
+     "name": "centerNf",
+     "spec": "val centerNf : quat_nf -> Nf.t",
+     "doc": "`centerNf alg` returns the center number field `K` of `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-centernf"
+    },
+    {
+     "kind": "val",
+     "name": "paramsNf",
+     "spec": "val paramsNf : quat_nf -> Nf.elt * Nf.elt",
+     "doc": "`paramsNf alg` returns the Hilbert symbol parameters `(a, b)` of `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-paramsnf"
+    },
+    {
+     "kind": "val",
+     "name": "zeroNf",
+     "spec": "val zeroNf : quat_nf -> elt_nf",
+     "doc": "`zeroNf alg` returns `0` in `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-zeronf"
+    },
+    {
+     "kind": "val",
+     "name": "oneNf",
+     "spec": "val oneNf : quat_nf -> elt_nf",
+     "doc": "`oneNf alg` returns `1` in `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-onenf"
+    },
+    {
+     "kind": "val",
+     "name": "iGenNf",
+     "spec": "val iGenNf : quat_nf -> elt_nf",
+     "doc": "`iGenNf alg` returns the generator `i` of `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-igennf"
+    },
+    {
+     "kind": "val",
+     "name": "jGenNf",
+     "spec": "val jGenNf : quat_nf -> elt_nf",
+     "doc": "`jGenNf alg` returns the generator `j` of `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-jgennf"
+    },
+    {
+     "kind": "val",
+     "name": "kGenNf",
+     "spec": "val kGenNf : quat_nf -> elt_nf",
+     "doc": "`kGenNf alg` returns the generator `k = i*j` of `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-kgennf"
+    },
+    {
+     "kind": "val",
+     "name": "fromBaseNf",
+     "spec": "val fromBaseNf : quat_nf * Nf.elt -> elt_nf",
+     "doc": "`fromBaseNf (alg, c)` embeds scalar `c in K` into `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-frombasenf"
+    },
+    {
+     "kind": "val",
+     "name": "fromCoordsNf",
+     "spec": "val fromCoordsNf : Nf.elt * Nf.elt * Nf.elt * Nf.elt -> elt_nf",
+     "doc": "`fromCoordsNf (x0, x1, x2, x3)` builds `x0 + x1*i + x2*j + x3*k`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-fromcoordsnf"
+    },
+    {
+     "kind": "val",
+     "name": "toCoordsNf",
+     "spec": "val toCoordsNf : elt_nf -> Nf.elt * Nf.elt * Nf.elt * Nf.elt",
+     "doc": "`toCoordsNf x` returns `(x0, x1, x2, x3)` for `x = x0 + x1*i + x2*j + x3*k`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-tocoordsnf"
+    },
+    {
+     "kind": "val",
+     "name": "addNf",
+     "spec": "val addNf : quat_nf * elt_nf * elt_nf -> elt_nf",
+     "doc": "`addNf (alg, x, y)` computes `x + y` in `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-addnf"
+    },
+    {
+     "kind": "val",
+     "name": "subNf",
+     "spec": "val subNf : quat_nf * elt_nf * elt_nf -> elt_nf",
+     "doc": "`subNf (alg, x, y)` computes `x - y` in `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-subnf"
+    },
+    {
+     "kind": "val",
+     "name": "negNf",
+     "spec": "val negNf : quat_nf * elt_nf -> elt_nf",
+     "doc": "`negNf (alg, x)` computes `-x` in `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-negnf"
+    },
+    {
+     "kind": "val",
+     "name": "scaleNf",
+     "spec": "val scaleNf : quat_nf * Nf.elt * elt_nf -> elt_nf",
+     "doc": "`scaleNf (alg, c, x)` computes `c * x` for `c in K`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-scalenf"
+    },
+    {
+     "kind": "val",
+     "name": "mulNf",
+     "spec": "val mulNf : quat_nf * elt_nf * elt_nf -> elt_nf",
+     "doc": "`mulNf (alg, x, y)` computes `x * y` in `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-mulnf"
+    },
+    {
+     "kind": "val",
+     "name": "sqrNf",
+     "spec": "val sqrNf : quat_nf * elt_nf -> elt_nf",
+     "doc": "`sqrNf (alg, x)` computes `x^2` in `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-sqrnf"
+    },
+    {
+     "kind": "val",
+     "name": "powNf",
+     "spec": "val powNf : quat_nf * elt_nf * IntInf.int -> elt_nf",
+     "doc": "`powNf (alg, x, n)` computes `x^n` for signed integer `n`.\n\n**Raises** `MathError.Error` with `DivByZero` if `n < 0` and `x` is not invertible.\n\n",
+     "page": "sig/QUAT_ALG.md#val-pownf"
+    },
+    {
+     "kind": "val",
+     "name": "invOptNf",
+     "spec": "val invOptNf : quat_nf * elt_nf -> elt_nf option",
+     "doc": "`invOptNf (alg, x)` returns `SOME (x^-1)` if `normNf (alg, x) <> 0`, else `NONE`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-invoptnf"
+    },
+    {
+     "kind": "val",
+     "name": "traceNf",
+     "spec": "val traceNf : quat_nf * elt_nf -> Nf.elt",
+     "doc": "`traceNf (alg, x)` returns the reduced trace `trd(x) = 2*x0` in `K`.\n\n**Equivalents** Magma V2.30 H95 `Trace`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-tracenf"
+    },
+    {
+     "kind": "val",
+     "name": "normNf",
+     "spec": "val normNf : quat_nf * elt_nf -> Nf.elt",
+     "doc": "`normNf (alg, x)` returns the reduced norm `nrd(x)` in `K`.\n\n**Equivalents** Magma V2.30 H95 `Norm`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-normnf"
+    },
+    {
+     "kind": "val",
+     "name": "conjugateNf",
+     "spec": "val conjugateNf : quat_nf * elt_nf -> elt_nf",
+     "doc": "`conjugateNf (alg, x)` applies the main involution `x |-> trd(x) - x`.\n\n**Equivalents** Magma V2.30 H95 `Conjugate`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-conjugatenf"
+    },
+    {
+     "kind": "val",
+     "name": "charPolyNf",
+     "spec": "val charPolyNf : quat_nf * elt_nf -> Nf.elt PolyCtx.poly",
+     "doc": "`charPolyNf (alg, x)` returns the reduced characteristic polynomial `T^2 - trd(x)*T + nrd(x)` in `K[T]`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-charpolynf"
+    },
+    {
+     "kind": "val",
+     "name": "hilbertSymbolNf",
+     "spec": "val hilbertSymbolNf : Nf.t * Nf.elt * Nf.elt * nf_place -> int",
+     "doc": "`hilbertSymbolNf (k, a, b, pl)` computes the local Hilbert symbol `(a, b)_pl` in `{~1, 1}` over `k`.\n\n**Raises** `MathError.Error` with `Domain` if `a = 0`, `b = 0`, or real place index is out of range.\n\n**Equivalents** Magma V2.30 H95 `HilbertSymbol`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-hilbertsymbolnf"
+    },
+    {
+     "kind": "val",
+     "name": "ramifiedPlacesNf",
+     "spec": "val ramifiedPlacesNf : quat_nf -> nf_place list",
+     "doc": "`ramifiedPlacesNf alg` returns all finite prime ideals and real places where `alg` ramifies (even total count).\n\n**Equivalents** Magma V2.30 H95 `RamifiedPlaces`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-ramifiedplacesnf"
+    },
+    {
+     "kind": "val",
+     "name": "discriminantNf",
+     "spec": "val discriminantNf : quat_nf -> Ideal.t",
+     "doc": "`discriminantNf alg` returns the finite discriminant ideal `D = prod_{pr ramified} pr` of `alg`.\n\n**Equivalents** Magma V2.30 H95 `Discriminant`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-discriminantnf"
+    },
+    {
+     "kind": "val",
+     "name": "isDefiniteNf",
+     "spec": "val isDefiniteNf : quat_nf -> bool",
+     "doc": "`isDefiniteNf alg` returns `true` iff `centerNf alg` is totally real and `alg` ramifies at all real places.\n\n**Equivalents** Magma V2.30 H95 `IsDefinite`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-isdefinitenf"
+    },
+    {
+     "kind": "val",
+     "name": "isSplitNf",
+     "spec": "val isSplitNf : quat_nf -> bool",
+     "doc": "`isSplitNf alg` returns `true` iff `alg ~= M_2(K)` (`ramifiedPlacesNf alg = []`).\n\n**Equivalents** Magma V2.30 H95 `IsMatrixRing`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-issplitnf"
+    },
+    {
+     "kind": "val",
+     "name": "isMatrixRingNf",
+     "spec": "val isMatrixRingNf : quat_nf -> matrix_iso_nf option",
+     "doc": "`isMatrixRingNf alg` returns an explicit isomorphism `alg -> M_2(K)` and its inverse when `alg` splits, else `NONE`.\n\n**Equivalents** Magma V2.30 H95 `IsMatrixRing`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-ismatrixringnf"
+    },
+    {
+     "kind": "val",
+     "name": "normSpaceNf",
+     "spec": "val normSpaceNf : quat_nf -> Nf.elt MatCtx.mat",
+     "doc": "`normSpaceNf alg` returns the `4`\\-by-`4` reduced-norm quadratic space matrix `diag(1, -a, -b, a*b)` over `K`.\n\n**Equivalents** Magma V2.30 H95 `NormSpace`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-normspacenf"
+    },
+    {
+     "kind": "val",
+     "name": "normConicNf",
+     "spec": "val normConicNf : quat_nf -> Nf.elt MatCtx.mat",
+     "doc": "`normConicNf alg` returns the `3`\\-by-`3` pure-quaternion conic matrix `diag(a, b, -a*b)` over `K`.\n\n**Equivalents** Magma V2.30 H95 `Conic`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-normconicnf"
+    },
+    {
+     "kind": "val",
+     "name": "toCsAlgNf",
+     "spec": "val toCsAlgNf : quat_nf -> CsAlg.t",
+     "doc": "`toCsAlgNf alg` converts `alg` into a `CsAlg.t` quaternion algebra over `centerNf alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-tocsalgnf"
+    },
+    {
+     "kind": "val",
+     "name": "orderFromPseudoMatNf",
+     "spec": "val orderFromPseudoMatNf : quat_nf * (Nf.elt, Ideal.t) ModDed.pseudo_mat -> order_nf",
+     "doc": "`orderFromPseudoMatNf (alg, pm)` validates and constructs an `O_K`\\-order from a rank-4 `ModDed.pseudo_mat`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` or `Domain` if `pm` is not a full-rank unital subring.\n\n**Equivalents** Magma V2.30 H95 `Order`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-orderfrompseudomatnf"
+    },
+    {
+     "kind": "val",
+     "name": "orderPseudoMatNf",
+     "spec": "val orderPseudoMatNf : order_nf -> (Nf.elt, Ideal.t) ModDed.pseudo_mat",
+     "doc": "`orderPseudoMatNf ord` returns the canonical row-HNF `ModDed.pseudo_mat` of `ord`.\n\n**Equivalents** Magma V2.30 H95 `PseudoBasis`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-orderpseudomatnf"
+    },
+    {
+     "kind": "val",
+     "name": "maximalOrderNf",
+     "spec": "val maximalOrderNf : quat_nf -> order_nf",
+     "doc": "`maximalOrderNf alg` computes a maximal `O_K`\\-order in `alg` of reduced discriminant `discriminantNf alg`.\n\n**Equivalents** Magma V2.30 H95 `MaximalOrder`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-maximalordernf"
+    },
+    {
+     "kind": "val",
+     "name": "eichlerOrderNf",
+     "spec": "val eichlerOrderNf : order_nf * Ideal.t -> order_nf",
+     "doc": "`eichlerOrderNf (omax, levelIdeal)` computes an Eichler suborder of `omax` of integral level `levelIdeal`.\n\n**Raises** `MathError.Error` with `Domain` if `omax` is not maximal or `levelIdeal` is not integral and coprime to `D`.\n\n**Equivalents** Magma V2.30 H95 `Order(O, N)`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-eichlerordernf"
+    },
+    {
+     "kind": "val",
+     "name": "pMaximalOrderNf",
+     "spec": "val pMaximalOrderNf : order_nf * Nf.prime_ideal -> order_nf",
+     "doc": "`pMaximalOrderNf (ord, pr)` enlarges `ord` to a `pr`\\-maximal `O_K`\\-order at prime ideal `pr`.\n\n**Equivalents** Magma V2.30 H95 `pMaximalOrder`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-pmaximalordernf"
+    },
+    {
+     "kind": "val",
+     "name": "orderIntersectionNf",
+     "spec": "val orderIntersectionNf : order_nf * order_nf -> order_nf",
+     "doc": "`orderIntersectionNf (o1, o2)` returns the exact intersection order `o1 cap o2`.\n\n**Raises** `MathError.Error` with `RingMismatch` if `o1` and `o2` belong to different algebras.\n\n",
+     "page": "sig/QUAT_ALG.md#val-orderintersectionnf"
+    },
+    {
+     "kind": "val",
+     "name": "orderEqualNf",
+     "spec": "val orderEqualNf : order_nf * order_nf -> bool",
+     "doc": "`orderEqualNf (o1, o2)` tests exact equality of two `O_K`\\-orders in the same algebra.\n\n",
+     "page": "sig/QUAT_ALG.md#val-orderequalnf"
+    },
+    {
+     "kind": "val",
+     "name": "orderAlgNf",
+     "spec": "val orderAlgNf : order_nf -> quat_nf",
+     "doc": "`orderAlgNf ord` returns the ambient quaternion algebra of `ord`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-orderalgnf"
+    },
+    {
+     "kind": "val",
+     "name": "orderContainsNf",
+     "spec": "val orderContainsNf : order_nf * elt_nf -> bool",
+     "doc": "`orderContainsNf (ord, x)` tests whether `x` belongs to `ord`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-ordercontainsnf"
+    },
+    {
+     "kind": "val",
+     "name": "orderDiscriminantNf",
+     "spec": "val orderDiscriminantNf : order_nf -> Ideal.t",
+     "doc": "`orderDiscriminantNf ord` returns the reduced discriminant ideal `discrd(ord)` of `ord`.\n\n**Equivalents** Magma V2.30 H95 `Discriminant`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-orderdiscriminantnf"
+    },
+    {
+     "kind": "val",
+     "name": "orderLevelNf",
+     "spec": "val orderLevelNf : order_nf -> Ideal.t",
+     "doc": "`orderLevelNf ord` returns the Eichler level ideal `discrd(ord) * D^-1` of `ord`.\n\n**Equivalents** Magma V2.30 H95 `Level`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-orderlevelnf"
+    },
+    {
+     "kind": "val",
+     "name": "isMaximalOrderNf",
+     "spec": "val isMaximalOrderNf : order_nf -> bool",
+     "doc": "`isMaximalOrderNf ord` returns `true` iff `orderDiscriminantNf ord = discriminantNf (orderAlgNf ord)`.\n\n**Equivalents** Magma V2.30 H95 `IsMaximal`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-ismaximalordernf"
+    },
+    {
+     "kind": "val",
+     "name": "isEichlerOrderNf",
+     "spec": "val isEichlerOrderNf : order_nf -> bool",
+     "doc": "`isEichlerOrderNf ord` tests whether `ord` is locally an intersection of two maximal orders at every prime ideal.\n\n**Equivalents** Magma V2.30 H95 `IsEichler`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-iseichlerordernf"
+    },
+    {
+     "kind": "val",
+     "name": "idealFromOrderNf",
+     "spec": "val idealFromOrderNf : order_nf -> ideal_nf",
+     "doc": "`idealFromOrderNf ord` views `ord` as the principal unit ideal `1 * ord`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealfromordernf"
+    },
+    {
+     "kind": "val",
+     "name": "idealFromPseudoMatNf",
+     "spec": "val idealFromPseudoMatNf : quat_nf * (Nf.elt, Ideal.t) ModDed.pseudo_mat -> ideal_nf",
+     "doc": "`idealFromPseudoMatNf (alg, pm)` builds a full-rank fractional `O_K`\\-ideal from `ModDed.pseudo_mat`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` or `Domain` if `pm` does not have rank 4.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealfrompseudomatnf"
+    },
+    {
+     "kind": "val",
+     "name": "idealPseudoMatNf",
+     "spec": "val idealPseudoMatNf : ideal_nf -> (Nf.elt, Ideal.t) ModDed.pseudo_mat",
+     "doc": "`idealPseudoMatNf idl` returns the canonical row-HNF `ModDed.pseudo_mat` of `idl`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealpseudomatnf"
+    },
+    {
+     "kind": "val",
+     "name": "idealFromGensNf",
+     "spec": "val idealFromGensNf : order_nf * elt_nf list -> ideal_nf",
+     "doc": "`idealFromGensNf (ord, gens)` builds the left `ord`\\-ideal `sum ord * g_i` generated by `gens`.\n\n**Raises** `MathError.Error` with `Domain` if `gens` spans less than rank 4.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealfromgensnf"
+    },
+    {
+     "kind": "val",
+     "name": "idealEqualNf",
+     "spec": "val idealEqualNf : ideal_nf * ideal_nf -> bool",
+     "doc": "`idealEqualNf (i1, i2)` tests exact equality of two `O_K`\\-ideals in the same algebra.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealequalnf"
+    },
+    {
+     "kind": "val",
+     "name": "idealAlgNf",
+     "spec": "val idealAlgNf : ideal_nf -> quat_nf",
+     "doc": "`idealAlgNf idl` returns the ambient quaternion algebra of `idl`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealalgnf"
+    },
+    {
+     "kind": "val",
+     "name": "idealContainsNf",
+     "spec": "val idealContainsNf : ideal_nf * elt_nf -> bool",
+     "doc": "`idealContainsNf (idl, x)` tests whether `x` belongs to `idl`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealcontainsnf"
+    },
+    {
+     "kind": "val",
+     "name": "idealSubsetNf",
+     "spec": "val idealSubsetNf : ideal_nf * ideal_nf -> bool",
+     "doc": "`idealSubsetNf (i1, i2)` tests whether `i1 <= i2`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealsubsetnf"
+    },
+    {
+     "kind": "val",
+     "name": "idealNormNf",
+     "spec": "val idealNormNf : ideal_nf -> Ideal.t",
+     "doc": "`idealNormNf idl` returns the reduced norm fractional ideal `nrd(idl)` of `O_K`.\n\n**Equivalents** Magma V2.30 H95 `Norm`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealnormnf"
+    },
+    {
+     "kind": "val",
+     "name": "leftOrderNf",
+     "spec": "val leftOrderNf : ideal_nf -> order_nf",
+     "doc": "`leftOrderNf idl` returns the left order `O_L(idl) = {x : x * idl <= idl}`.\n\n**Equivalents** Magma V2.30 H95 `LeftOrder`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-leftordernf"
+    },
+    {
+     "kind": "val",
+     "name": "rightOrderNf",
+     "spec": "val rightOrderNf : ideal_nf -> order_nf",
+     "doc": "`rightOrderNf idl` returns the right order `O_R(idl) = {x : idl * x <= idl}`.\n\n**Equivalents** Magma V2.30 H95 `RightOrder`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-rightordernf"
+    },
+    {
+     "kind": "val",
+     "name": "conjugateIdealNf",
+     "spec": "val conjugateIdealNf : ideal_nf -> ideal_nf",
+     "doc": "`conjugateIdealNf idl` returns the conjugate ideal `{bar(x) : x in idl}`.\n\n**Equivalents** Magma V2.30 H95 `Conjugate`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-conjugateidealnf"
+    },
+    {
+     "kind": "val",
+     "name": "idealAddNf",
+     "spec": "val idealAddNf : ideal_nf * ideal_nf -> ideal_nf",
+     "doc": "`idealAddNf (i1, i2)` returns the sum lattice `i1 + i2`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealaddnf"
+    },
+    {
+     "kind": "val",
+     "name": "idealIntersectNf",
+     "spec": "val idealIntersectNf : ideal_nf * ideal_nf -> ideal_nf",
+     "doc": "`idealIntersectNf (i1, i2)` returns the intersection lattice `i1 cap i2`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealintersectnf"
+    },
+    {
+     "kind": "val",
+     "name": "idealMulNf",
+     "spec": "val idealMulNf : ideal_nf * ideal_nf -> ideal_nf",
+     "doc": "`idealMulNf (i1, i2)` returns the product ideal `i1 * i2`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealmulnf"
+    },
+    {
+     "kind": "val",
+     "name": "idealColonLeftNf",
+     "spec": "val idealColonLeftNf : ideal_nf * ideal_nf -> ideal_nf",
+     "doc": "`idealColonLeftNf (i1, i2)` returns the left colon `{x : x * i2 <= i1}`.\n\n**Equivalents** Magma V2.30 H95 `ColonIdeal`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealcolonleftnf"
+    },
+    {
+     "kind": "val",
+     "name": "idealColonRightNf",
+     "spec": "val idealColonRightNf : ideal_nf * ideal_nf -> ideal_nf",
+     "doc": "`idealColonRightNf (i1, i2)` returns the right colon `{x : i2 * x <= i1}`.\n\n**Equivalents** Magma V2.30 H95 `ColonIdeal`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealcolonrightnf"
+    },
+    {
+     "kind": "val",
+     "name": "connectingIdealNf",
+     "spec": "val connectingIdealNf : order_nf * order_nf -> ideal_nf",
+     "doc": "`connectingIdealNf (o1, o2)` returns an integral ideal `I` with `leftOrderNf I = o1` and `rightOrderNf I = o2`.\n\n**Raises** `MathError.Error` with `Domain` or `RingMismatch` if orders do not lie in the same Eichler genus.\n\n**Equivalents** Magma V2.30 H95 `ConnectingIdeal`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-connectingidealnf"
+    },
+    {
+     "kind": "val",
+     "name": "unitGroupNormOneNf",
+     "spec": "val unitGroupNormOneNf : order_nf -> elt_nf list",
+     "doc": "`unitGroupNormOneNf ord` returns all norm-1 units `ord^1 = {u in ord : nrd(u) = 1}` of definite `ord`.\n\n**Raises** `MathError.Error` with `Domain` if `ord` is not in a totally definite algebra.\n\n**Equivalents** Magma V2.30 H95 `Units`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-unitgroupnormonenf"
+    },
+    {
+     "kind": "val",
+     "name": "unitIndexNf",
+     "spec": "val unitIndexNf : Bnf.t * order_nf -> int",
+     "doc": "`unitIndexNf (bnf, ord)` returns the exact finite unit index `[ord^* : O_K^*]` of definite `ord`.\n\n**Raises** `MathError.Error` with `Domain` if `ord` is not in a totally definite algebra.\n\n",
+     "page": "sig/QUAT_ALG.md#val-unitindexnf"
+    },
+    {
+     "kind": "val",
+     "name": "eichlerMassNf",
+     "spec": "val eichlerMassNf : Bnf.t * order_nf -> Rational.t",
+     "doc": "`eichlerMassNf (bnf, ord)` returns the exact Eichler mass `sum_{[I]} 1 / [O_R(I)^* : O_K^*]` for definite `ord`.\n\nComputes `2^(1-n) * |zeta_K(-1)| * h_K * Phi(D) * Psi(N)` over totally real `K`.\n\n**Raises** `MathError.Error` with `Domain` or `Unsupported` if `ord` is not definite Eichler or `zeta_K(-1)` is unsupported.\n\n**Equivalents** Magma V2.30 H95 `Mass`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-eichlermassnf"
+    },
+    {
+     "kind": "val",
+     "name": "pNeighborsNf",
+     "spec": "val pNeighborsNf : ideal_nf * Nf.prime_ideal -> ideal_nf list",
+     "doc": "`pNeighborsNf (idl, pr)` computes all `N(pr) + 1` left `pr`\\-neighbor ideals of `idl` at unramified `pr`.\n\n**Raises** `MathError.Error` with `Domain` if `pr` divides `discrd(rightOrderNf idl)`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-pneighborsnf"
+    },
+    {
+     "kind": "val",
+     "name": "leftIdealClassesNf",
+     "spec": "val leftIdealClassesNf : Bnf.t * order_nf -> ideal_nf list",
+     "doc": "`leftIdealClassesNf (bnf, ord)` enumerates complete left `ord`\\-ideal classes certified by the Eichler mass formula.\n\n**Raises** `MathError.Error` with `Domain` if `ord` is not a definite Eichler order.\n\n**Equivalents** Magma V2.30 H95 `LeftIdealClasses`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-leftidealclassesnf"
+    },
+    {
+     "kind": "val",
+     "name": "classNumberNf",
+     "spec": "val classNumberNf : Bnf.t * order_nf -> int",
+     "doc": "`classNumberNf (bnf, ord)` returns the exact left ideal class number `h(ord)` of definite Eichler `ord`.\n\n**Raises** `MathError.Error` with `Domain` if `ord` is not a definite Eichler order.\n\n**Equivalents** Magma V2.30 H95 `ClassNumber`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-classnumbernf"
+    },
+    {
+     "kind": "val",
+     "name": "isIsomorphicIdealNf",
+     "spec": "val isIsomorphicIdealNf : Bnf.t * ideal_nf * ideal_nf -> elt_nf option",
+     "doc": "`isIsomorphicIdealNf (bnf, i1, i2)` returns `SOME alpha` with `i1 * alpha = i2` for definite left ideals, else `NONE`.\n\n**Raises** `MathError.Error` with `Domain` or `RingMismatch` if ideals are not in the same definite algebra.\n\n**Equivalents** Magma V2.30 H95 `IsIsomorphic`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-isisomorphicidealnf"
+    },
+    {
+     "kind": "val",
+     "name": "fromHilbertFun",
+     "spec": "val fromHilbertFun : 'a RatFunField.uni_field * 'a RatFunField.uni_elt * 'a RatFunField.uni_elt -> 'a quat_fun",
+     "doc": "`fromHilbertFun (f, a, b)` builds `(a, b)_F` over `F = K(t)` when `char K <> 2`.\n\n**Raises** `MathError.Error` with `Domain` if `char K = 2`, `a = 0`, or `b = 0`.\n\n**Equivalents** Magma V2.30 H95 `QuaternionAlgebra<F | a, b>`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-fromhilbertfun"
+    },
+    {
+     "kind": "val",
+     "name": "fromHilbertFunFF",
+     "spec": "val fromHilbertFunFF :\n    'a RatFunField.uni_field * 'a RingCtx.finite_field_ctx * 'a RatFunField.uni_elt * 'a RatFunField.uni_elt\n    -> 'a quat_fun",
+     "doc": "`fromHilbertFunFF (f, ffCtx, a, b)` builds `(a, b)_F` over global `F = F_q(t)` (`q` odd) with local arithmetic.\n\n**Raises** `MathError.Error` with `Domain` if `char F_q = 2`, `a = 0`, or `b = 0`.\n\n**Equivalents** Magma V2.30 H95 `QuaternionAlgebra<FunctionField(GF(q)) | a, b>`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-fromhilbertfunff"
+    },
+    {
+     "kind": "val",
+     "name": "fromArtinSchreierFun",
+     "spec": "val fromArtinSchreierFun : 'a RatFunField.uni_field * 'a RatFunField.uni_elt * 'a RatFunField.uni_elt -> 'a quat_fun",
+     "doc": "`fromArtinSchreierFun (f, a, b)` builds char-2 quaternion algebra `[a, b)_F` (`i^2 + i = a`, `j^2 = b`, `ji = (i+1)j`).\n\n**Raises** `MathError.Error` with `Domain` if `char K <> 2` or `b = 0`.\n\n**Equivalents** Magma V2.30 H95 `QuaternionAlgebra<F | a, b>` (char 2).\n\n",
+     "page": "sig/QUAT_ALG.md#val-fromartinschreierfun"
+    },
+    {
+     "kind": "val",
+     "name": "fromArtinSchreierFunFF",
+     "spec": "val fromArtinSchreierFunFF :\n    'a RatFunField.uni_field * 'a RingCtx.finite_field_ctx * 'a RatFunField.uni_elt * 'a RatFunField.uni_elt\n    -> 'a quat_fun",
+     "doc": "`fromArtinSchreierFunFF (f, ffCtx, a, b)` builds char-2 `[a, b)_F` over global `F_{2^r}(t)` with local arithmetic.\n\n**Raises** `MathError.Error` with `Domain` if `char F_q <> 2` or `b = 0`.\n\n**Equivalents** Magma V2.30 H95 `QuaternionAlgebra<FunctionField(GF(2^r)) | a, b>`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-fromartinschreierfunff"
+    },
+    {
+     "kind": "val",
+     "name": "baseFieldFun",
+     "spec": "val baseFieldFun : 'a quat_fun -> 'a RatFunField.uni_field",
+     "doc": "`baseFieldFun alg` returns the underlying rational function field `K(t)` of `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-basefieldfun"
+    },
+    {
+     "kind": "val",
+     "name": "paramsFun",
+     "spec": "val paramsFun : 'a quat_fun -> 'a RatFunField.uni_elt * 'a RatFunField.uni_elt",
+     "doc": "`paramsFun alg` returns the defining parameters `(a, b)` of `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-paramsfun"
+    },
+    {
+     "kind": "val",
+     "name": "isArtinSchreierFun",
+     "spec": "val isArtinSchreierFun : 'a quat_fun -> bool",
+     "doc": "`isArtinSchreierFun alg` returns `true` iff `alg` is a characteristic-2 Artin-Schreier algebra `[a, b)_F`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-isartinschreierfun"
+    },
+    {
+     "kind": "val",
+     "name": "zeroFun",
+     "spec": "val zeroFun : 'a quat_fun -> 'a elt_fun",
+     "doc": "`zeroFun alg` returns `0` in `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-zerofun"
+    },
+    {
+     "kind": "val",
+     "name": "oneFun",
+     "spec": "val oneFun : 'a quat_fun -> 'a elt_fun",
+     "doc": "`oneFun alg` returns `1` in `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-onefun"
+    },
+    {
+     "kind": "val",
+     "name": "iGenFun",
+     "spec": "val iGenFun : 'a quat_fun -> 'a elt_fun",
+     "doc": "`iGenFun alg` returns the generator `i` of `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-igenfun"
+    },
+    {
+     "kind": "val",
+     "name": "jGenFun",
+     "spec": "val jGenFun : 'a quat_fun -> 'a elt_fun",
+     "doc": "`jGenFun alg` returns the generator `j` of `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-jgenfun"
+    },
+    {
+     "kind": "val",
+     "name": "kGenFun",
+     "spec": "val kGenFun : 'a quat_fun -> 'a elt_fun",
+     "doc": "`kGenFun alg` returns the generator `k = i*j` of `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-kgenfun"
+    },
+    {
+     "kind": "val",
+     "name": "fromBaseFun",
+     "spec": "val fromBaseFun : 'a quat_fun * 'a RatFunField.uni_elt -> 'a elt_fun",
+     "doc": "`fromBaseFun (alg, c)` embeds scalar `c in K(t)` into `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-frombasefun"
+    },
+    {
+     "kind": "val",
+     "name": "fromCoordsFun",
+     "spec": "val fromCoordsFun :\n    'a RatFunField.uni_elt * 'a RatFunField.uni_elt * 'a RatFunField.uni_elt * 'a RatFunField.uni_elt\n    -> 'a elt_fun",
+     "doc": "`fromCoordsFun (x0, x1, x2, x3)` builds `x0 + x1*i + x2*j + x3*k`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-fromcoordsfun"
+    },
+    {
+     "kind": "val",
+     "name": "toCoordsFun",
+     "spec": "val toCoordsFun :\n    'a elt_fun -> 'a RatFunField.uni_elt * 'a RatFunField.uni_elt * 'a RatFunField.uni_elt * 'a RatFunField.uni_elt",
+     "doc": "`toCoordsFun x` returns `(x0, x1, x2, x3)` for `x = x0 + x1*i + x2*j + x3*k`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-tocoordsfun"
+    },
+    {
+     "kind": "val",
+     "name": "equalEltFun",
+     "spec": "val equalEltFun : 'a quat_fun * 'a elt_fun * 'a elt_fun -> bool",
+     "doc": "`equalEltFun (alg, x, y)` tests exact equality `x = y` in `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-equaleltfun"
+    },
+    {
+     "kind": "val",
+     "name": "addFun",
+     "spec": "val addFun : 'a quat_fun * 'a elt_fun * 'a elt_fun -> 'a elt_fun",
+     "doc": "`addFun (alg, x, y)` computes `x + y` in `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-addfun"
+    },
+    {
+     "kind": "val",
+     "name": "subFun",
+     "spec": "val subFun : 'a quat_fun * 'a elt_fun * 'a elt_fun -> 'a elt_fun",
+     "doc": "`subFun (alg, x, y)` computes `x - y` in `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-subfun"
+    },
+    {
+     "kind": "val",
+     "name": "negFun",
+     "spec": "val negFun : 'a quat_fun * 'a elt_fun -> 'a elt_fun",
+     "doc": "`negFun (alg, x)` computes `-x` in `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-negfun"
+    },
+    {
+     "kind": "val",
+     "name": "scaleFun",
+     "spec": "val scaleFun : 'a quat_fun * 'a RatFunField.uni_elt * 'a elt_fun -> 'a elt_fun",
+     "doc": "`scaleFun (alg, c, x)` computes `c * x` for `c in K(t)`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-scalefun"
+    },
+    {
+     "kind": "val",
+     "name": "mulFun",
+     "spec": "val mulFun : 'a quat_fun * 'a elt_fun * 'a elt_fun -> 'a elt_fun",
+     "doc": "`mulFun (alg, x, y)` computes `x * y` in `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-mulfun"
+    },
+    {
+     "kind": "val",
+     "name": "sqrFun",
+     "spec": "val sqrFun : 'a quat_fun * 'a elt_fun -> 'a elt_fun",
+     "doc": "`sqrFun (alg, x)` computes `x^2` in `alg`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-sqrfun"
+    },
+    {
+     "kind": "val",
+     "name": "powFun",
+     "spec": "val powFun : 'a quat_fun * 'a elt_fun * IntInf.int -> 'a elt_fun",
+     "doc": "`powFun (alg, x, n)` computes `x^n` for signed integer `n`.\n\n**Raises** `MathError.Error` with `DivByZero` if `n < 0` and `x` is not invertible.\n\n",
+     "page": "sig/QUAT_ALG.md#val-powfun"
+    },
+    {
+     "kind": "val",
+     "name": "invOptFun",
+     "spec": "val invOptFun : 'a quat_fun * 'a elt_fun -> 'a elt_fun option",
+     "doc": "`invOptFun (alg, x)` returns `SOME (x^-1)` if `normFun (alg, x) <> 0`, else `NONE`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-invoptfun"
+    },
+    {
+     "kind": "val",
+     "name": "traceFun",
+     "spec": "val traceFun : 'a quat_fun * 'a elt_fun -> 'a RatFunField.uni_elt",
+     "doc": "`traceFun (alg, x)` returns the reduced trace `trd(x)` in `K(t)` (`2*x0` in char \\<\\> 2, `x1` in char 2).\n\n**Equivalents** Magma V2.30 H95 `Trace`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-tracefun"
+    },
+    {
+     "kind": "val",
+     "name": "normFun",
+     "spec": "val normFun : 'a quat_fun * 'a elt_fun -> 'a RatFunField.uni_elt",
+     "doc": "`normFun (alg, x)` returns the reduced norm `nrd(x)` in `K(t)`.\n\n**Equivalents** Magma V2.30 H95 `Norm`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-normfun"
+    },
+    {
+     "kind": "val",
+     "name": "conjugateFun",
+     "spec": "val conjugateFun : 'a quat_fun * 'a elt_fun -> 'a elt_fun",
+     "doc": "`conjugateFun (alg, x)` applies the main involution `x |-> trd(x) - x`.\n\n**Equivalents** Magma V2.30 H95 `Conjugate`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-conjugatefun"
+    },
+    {
+     "kind": "val",
+     "name": "charPolyFun",
+     "spec": "val charPolyFun : 'a quat_fun * 'a elt_fun -> 'a RatFunField.uni_elt PolyCtx.poly",
+     "doc": "`charPolyFun (alg, x)` returns the reduced characteristic polynomial `T^2 - trd(x)*T + nrd(x)` over `K(t)`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-charpolyfun"
+    },
+    {
+     "kind": "val",
+     "name": "hilbertSymbolFun",
+     "spec": "val hilbertSymbolFun : 'a quat_fun * 'a fun_place -> int",
+     "doc": "`hilbertSymbolFun (alg, pl)` computes the local norm residue symbol in `{~1, 1}` over `F_q(t)` (odd or char 2).\n\n**Raises** `MathError.Error` with `Unsupported` if `alg` is not over a finite field, or `Domain` on invalid `pl`.\n\n**Equivalents** Magma V2.30 H95 `HilbertSymbol`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-hilbertsymbolfun"
+    },
+    {
+     "kind": "val",
+     "name": "ramifiedPlacesFun",
+     "spec": "val ramifiedPlacesFun : 'a quat_fun -> 'a fun_place list",
+     "doc": "`ramifiedPlacesFun alg` returns all finite and infinite places of `F_q(t)` where `alg` ramifies (even count).\n\n**Raises** `MathError.Error` with `Unsupported` if `alg` is not over a finite field.\n\n**Equivalents** Magma V2.30 H95 `RamifiedPlaces`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-ramifiedplacesfun"
+    },
+    {
+     "kind": "val",
+     "name": "discriminantFun",
+     "spec": "val discriminantFun : 'a quat_fun -> 'a PolyCtx.poly",
+     "doc": "`discriminantFun alg` returns the monic finite discriminant polynomial `prod_{p finite ramified} p(t)` in `F_q[t]`.\n\n**Raises** `MathError.Error` with `Unsupported` if `alg` is not over a finite field.\n\n**Equivalents** Magma V2.30 H95 `Discriminant`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-discriminantfun"
+    },
+    {
+     "kind": "val",
+     "name": "isSplitFun",
+     "spec": "val isSplitFun : 'a quat_fun -> bool",
+     "doc": "`isSplitFun alg` returns `true` iff `alg ~= M_2(F_q(t))` (`ramifiedPlacesFun alg = []`).\n\n**Raises** `MathError.Error` with `Unsupported` if `alg` is not over a finite field.\n\n**Equivalents** Magma V2.30 H95 `IsMatrixRing`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-issplitfun"
+    },
+    {
+     "kind": "val",
+     "name": "isMatrixRingFun",
+     "spec": "val isMatrixRingFun : 'a quat_fun -> 'a matrix_iso_fun option",
+     "doc": "`isMatrixRingFun alg` returns an explicit isomorphism `alg -> M_2(F_q(t))` and inverse when split, else `NONE`.\n\n**Raises** `MathError.Error` with `Unsupported` if `alg` is not over a finite field and parameters are not squares.\n\n**Equivalents** Magma V2.30 H95 `IsMatrixRing`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-ismatrixringfun"
+    },
+    {
+     "kind": "val",
+     "name": "normSpaceFun",
+     "spec": "val normSpaceFun : 'a quat_fun -> 'a RatFunField.uni_elt MatCtx.mat",
+     "doc": "`normSpaceFun alg` returns the `4`\\-by-`4` upper-triangular reduced-norm matrix `Q` (`x^T * Q * x = nrd(x)`).\n\n**Equivalents** Magma V2.30 H95 `NormSpace`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-normspacefun"
+    },
+    {
+     "kind": "val",
+     "name": "normConicFun",
+     "spec": "val normConicFun : 'a quat_fun -> 'a RatFunField.uni_elt MatCtx.mat",
+     "doc": "`normConicFun alg` returns the `3`\\-by-`3` trace-zero reduced-norm conic matrix over `K(t)`.\n\n**Equivalents** Magma V2.30 H95 `Conic`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-normconicfun"
+    },
+    {
+     "kind": "val",
+     "name": "maximalOrderFun",
+     "spec": "val maximalOrderFun : 'a quat_fun -> 'a order_fun",
+     "doc": "`maximalOrderFun alg` computes a maximal `F_q[t]`\\-order in `alg` (odd char or char 2).\n\n**Raises** `MathError.Error` with `Unsupported` if `alg` is not over a finite field.\n\n**Equivalents** Magma V2.30 H95 `MaximalOrder`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-maximalorderfun"
+    },
+    {
+     "kind": "val",
+     "name": "eichlerOrderFun",
+     "spec": "val eichlerOrderFun : 'a order_fun * 'a PolyCtx.poly -> 'a order_fun",
+     "doc": "`eichlerOrderFun (omax, levelPoly)` computes an Eichler suborder of `omax` of monic level `levelPoly` coprime to `D`.\n\n**Raises** `MathError.Error` with `Domain` or `Unsupported` on non-maximal `omax` or invalid `levelPoly`.\n\n**Equivalents** Magma V2.30 H95 `Order(O, N)`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-eichlerorderfun"
+    },
+    {
+     "kind": "val",
+     "name": "pMaximalOrderFun",
+     "spec": "val pMaximalOrderFun : 'a order_fun * 'a PolyCtx.poly -> 'a order_fun",
+     "doc": "`pMaximalOrderFun (ord, p)` enlarges `ord` to a `p`\\-maximal `F_q[t]`\\-order at monic irreducible `p(t)`.\n\n**Raises** `MathError.Error` with `Domain` or `NotIrreducible` if `p` is constant or reducible.\n\n**Equivalents** Magma V2.30 H95 `pMaximalOrder`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-pmaximalorderfun"
+    },
+    {
+     "kind": "val",
+     "name": "orderIntersectionFun",
+     "spec": "val orderIntersectionFun : 'a order_fun * 'a order_fun -> 'a order_fun",
+     "doc": "`orderIntersectionFun (o1, o2)` returns the intersection order `o1 cap o2` over `K[t]`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-orderintersectionfun"
+    },
+    {
+     "kind": "val",
+     "name": "orderEqualFun",
+     "spec": "val orderEqualFun : 'a order_fun * 'a order_fun -> bool",
+     "doc": "`orderEqualFun (o1, o2)` tests exact equality of two `K[t]`\\-orders in the same algebra.\n\n",
+     "page": "sig/QUAT_ALG.md#val-orderequalfun"
+    },
+    {
+     "kind": "val",
+     "name": "orderAlgFun",
+     "spec": "val orderAlgFun : 'a order_fun -> 'a quat_fun",
+     "doc": "`orderAlgFun ord` returns the ambient function-field quaternion algebra of `ord`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-orderalgfun"
+    },
+    {
+     "kind": "val",
+     "name": "orderBasisFun",
+     "spec": "val orderBasisFun : 'a order_fun -> 'a elt_fun vector",
+     "doc": "`orderBasisFun ord` returns the canonical `K[t]`\\-basis of `ord`.\n\n**Equivalents** Magma V2.30 H95 `Basis`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-orderbasisfun"
+    },
+    {
+     "kind": "val",
+     "name": "orderContainsFun",
+     "spec": "val orderContainsFun : 'a order_fun * 'a elt_fun -> bool",
+     "doc": "`orderContainsFun (ord, x)` tests whether `x` belongs to `ord`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-ordercontainsfun"
+    },
+    {
+     "kind": "val",
+     "name": "orderDiscriminantFun",
+     "spec": "val orderDiscriminantFun : 'a order_fun -> 'a PolyCtx.poly",
+     "doc": "`orderDiscriminantFun ord` returns the monic reduced discriminant polynomial `discrd(ord)` in `K[t]`.\n\n**Equivalents** Magma V2.30 H95 `Discriminant`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-orderdiscriminantfun"
+    },
+    {
+     "kind": "val",
+     "name": "orderLevelFun",
+     "spec": "val orderLevelFun : 'a order_fun -> 'a PolyCtx.poly",
+     "doc": "`orderLevelFun ord` returns the Eichler level polynomial `discrd(ord) / D` in `F_q[t]`.\n\n**Equivalents** Magma V2.30 H95 `Level`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-orderlevelfun"
+    },
+    {
+     "kind": "val",
+     "name": "isMaximalOrderFun",
+     "spec": "val isMaximalOrderFun : 'a order_fun -> bool",
+     "doc": "`isMaximalOrderFun ord` returns `true` iff `orderDiscriminantFun ord` equals `discriminantFun (orderAlgFun ord)`.\n\n**Equivalents** Magma V2.30 H95 `IsMaximal`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-ismaximalorderfun"
+    },
+    {
+     "kind": "val",
+     "name": "isEichlerOrderFun",
+     "spec": "val isEichlerOrderFun : 'a order_fun -> bool",
+     "doc": "`isEichlerOrderFun ord` tests whether `ord` is locally Eichler at every finite prime dividing `discrd(ord)`.\n\n**Equivalents** Magma V2.30 H95 `IsEichler`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-iseichlerorderfun"
+    },
+    {
+     "kind": "val",
+     "name": "idealFromOrderFun",
+     "spec": "val idealFromOrderFun : 'a order_fun -> 'a ideal_fun",
+     "doc": "`idealFromOrderFun ord` views `ord` as the principal unit ideal `1 * ord`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealfromorderfun"
+    },
+    {
+     "kind": "val",
+     "name": "idealFromGensFun",
+     "spec": "val idealFromGensFun : 'a order_fun * 'a elt_fun list -> 'a ideal_fun",
+     "doc": "`idealFromGensFun (ord, gens)` builds the left `ord`\\-ideal `sum ord * g_i` generated by `gens`.\n\n**Raises** `MathError.Error` with `Domain` if `gens` spans less than rank 4.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealfromgensfun"
+    },
+    {
+     "kind": "val",
+     "name": "idealEqualFun",
+     "spec": "val idealEqualFun : 'a ideal_fun * 'a ideal_fun -> bool",
+     "doc": "`idealEqualFun (i1, i2)` tests exact equality of two `K[t]`\\-ideals in the same algebra.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealequalfun"
+    },
+    {
+     "kind": "val",
+     "name": "idealAlgFun",
+     "spec": "val idealAlgFun : 'a ideal_fun -> 'a quat_fun",
+     "doc": "`idealAlgFun idl` returns the ambient function-field quaternion algebra of `idl`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealalgfun"
+    },
+    {
+     "kind": "val",
+     "name": "idealBasisFun",
+     "spec": "val idealBasisFun : 'a ideal_fun -> 'a elt_fun vector",
+     "doc": "`idealBasisFun idl` returns the canonical `K[t]`\\-basis of `idl`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealbasisfun"
+    },
+    {
+     "kind": "val",
+     "name": "idealContainsFun",
+     "spec": "val idealContainsFun : 'a ideal_fun * 'a elt_fun -> bool",
+     "doc": "`idealContainsFun (idl, x)` tests whether `x` belongs to `idl`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealcontainsfun"
+    },
+    {
+     "kind": "val",
+     "name": "idealNormFun",
+     "spec": "val idealNormFun : 'a ideal_fun -> 'a RatFunField.uni_elt",
+     "doc": "`idealNormFun idl` returns the canonical monic reduced norm `nrd(idl)` in `K(t)`.\n\n**Equivalents** Magma V2.30 H95 `Norm`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealnormfun"
+    },
+    {
+     "kind": "val",
+     "name": "leftOrderFun",
+     "spec": "val leftOrderFun : 'a ideal_fun -> 'a order_fun",
+     "doc": "`leftOrderFun idl` returns the left order `O_L(idl) = {x : x * idl <= idl}`.\n\n**Equivalents** Magma V2.30 H95 `LeftOrder`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-leftorderfun"
+    },
+    {
+     "kind": "val",
+     "name": "rightOrderFun",
+     "spec": "val rightOrderFun : 'a ideal_fun -> 'a order_fun",
+     "doc": "`rightOrderFun idl` returns the right order `O_R(idl) = {x : idl * x <= idl}`.\n\n**Equivalents** Magma V2.30 H95 `RightOrder`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-rightorderfun"
+    },
+    {
+     "kind": "val",
+     "name": "conjugateIdealFun",
+     "spec": "val conjugateIdealFun : 'a ideal_fun -> 'a ideal_fun",
+     "doc": "`conjugateIdealFun idl` returns the conjugate ideal `{bar(x) : x in idl}`.\n\n**Equivalents** Magma V2.30 H95 `Conjugate`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-conjugateidealfun"
+    },
+    {
+     "kind": "val",
+     "name": "idealMulFun",
+     "spec": "val idealMulFun : 'a ideal_fun * 'a ideal_fun -> 'a ideal_fun",
+     "doc": "`idealMulFun (i1, i2)` returns the product ideal `i1 * i2`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealmulfun"
+    },
+    {
+     "kind": "val",
+     "name": "idealColonLeftFun",
+     "spec": "val idealColonLeftFun : 'a ideal_fun * 'a ideal_fun -> 'a ideal_fun",
+     "doc": "`idealColonLeftFun (i1, i2)` returns the left colon `{x : x * i2 <= i1}`.\n\n**Equivalents** Magma V2.30 H95 `ColonIdeal`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealcolonleftfun"
+    },
+    {
+     "kind": "val",
+     "name": "idealColonRightFun",
+     "spec": "val idealColonRightFun : 'a ideal_fun * 'a ideal_fun -> 'a ideal_fun",
+     "doc": "`idealColonRightFun (i1, i2)` returns the right colon `{x : i2 * x <= i1}`.\n\n**Equivalents** Magma V2.30 H95 `ColonIdeal`.\n\n",
+     "page": "sig/QUAT_ALG.md#val-idealcolonrightfun"
     }
    ]
   }
  },
  "structures": {
-  "AssocAlg": "ASSOC_ALG",
-  "CsAlg": "CS_ALG"
+  "CsAlg": "CS_ALG",
+  "QuatAlg": "QUAT_ALG"
  }
 }

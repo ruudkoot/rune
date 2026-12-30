@@ -1,0 +1,43 @@
+(* Typed Magma V2.30 geometry, algebraic geometry, polytope, finite plane,
+   incidence geometry, and simplicial topology compatibility facades covering
+   all 12 Pillar 6 chapters (H122-H129, H153-H156), strictly isolated from
+   lib/compat/pari* (docs/plans/math/magma/geometry.md, P6.M0). *)
+requires rational math/algebra math/data math/poly math/realinf math/linalg sparse/exact math/commalg math/funfield math/topology math/polytope math/scheme end
+exports (signature MAGMA_SCHEME, structure MagmaScheme,
+         signature MAGMA_SHEAF, structure MagmaSheaf,
+         signature MAGMA_CRV, structure MagmaCrv,
+         signature MAGMA_GRPH_RES, structure MagmaGrphRes,
+         signature MAGMA_ALG_SRF, structure MagmaAlgSrf,
+         signature MAGMA_RIE_SRF, structure MagmaRieSrf,
+         signature MAGMA_GRD_RNG, structure MagmaGrdRng,
+         signature MAGMA_TORIC, structure MagmaToric,
+         signature MAGMA_SMP_CPX, structure MagmaSmpCpx,
+         signature MAGMA_PLANE, structure MagmaPlane,
+         signature MAGMA_INC_GEOM, structure MagmaIncGeom,
+         signature MAGMA_POLYHEDRA, structure MagmaPolyhedra)
+annotate "demand" in
+  magma_scheme_sig.sml
+  magma_scheme.sml
+  magma_sheaf_sig.sml
+  magma_sheaf.sml
+  magma_crv_sig.sml
+  magma_crv.sml
+  magma_grph_res_sig.sml
+  magma_grph_res.sml
+  magma_alg_srf_sig.sml
+  magma_alg_srf.sml
+  magma_rie_srf_sig.sml
+  magma_rie_srf.sml
+  magma_grd_rng_sig.sml
+  magma_grd_rng.sml
+  magma_toric_sig.sml
+  magma_toric.sml
+  magma_smp_cpx_sig.sml
+  magma_smp_cpx.sml
+  magma_plane_sig.sml
+  magma_plane.sml
+  magma_inc_geom_sig.sml
+  magma_inc_geom.sml
+  magma_polyhedra_sig.sml
+  magma_polyhedra.sml
+end

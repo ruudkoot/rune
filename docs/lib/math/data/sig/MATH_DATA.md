@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 11 of 11 entries documented |
+| Documentation | 13 of 13 entries documented |
 | Tests | not listed |
 | Source | [lib/math/data/math\_data\_sig.sml](../../../../../lib/math/data/math_data_sig.sml) |
 
@@ -21,20 +21,22 @@ structure MathData :> MATH_DATA
 | --- | --- | --- |
 | [`MathData`](../str/MathData.md) |  | [lib/math/data/math\_data.sml](../../../../../lib/math/data/math_data.sml) |
 
-Bounded pure-SML loader for optional external PARI/GP math data packages.
+Bounded pure-SML loader for optional external mathematical data packages
+covering both PARI/GP packages (`elldata`, `seadata`, `galdata`, `galpol`,
+`nflistdata`, `nftables`) and open public datasets for Magma-ported domains
+(Conway polynomials, GAP `smallgrp`/`transgrp`/`primgrp`/`perfgrp`, BKLC
+linear-code bounds, PALP/Kreuzer-Skarke reflexive polytopes, and LMFDB
+JSON/TSV tables) in plain-text, binary, and pre-allocation bounded `.gz`
+formats with zero hardcoded host paths.
 
-Supports `elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`, and
-`nftables` in plain-text and pre-allocation bounded `.gz` formats with zero
-hardcoded host paths. Moved out of `lib/math/algebra` into `lib/math/data` so
-all core `lib/math/*` libraries remain free of `lib/io` and `lib/compress`
-dependencies.
-
-**Equivalents** PARI/GP `datadir`, `read`, `readvec`, `elldata`, `seadata`,
-`galdata`, `galpol`, `nflistdata`, `nftables`.
+**Equivalents** Magma `SmallGroupDatabase`, `TransitiveGroupDatabase`,
+`PrimitiveGroupDatabase`, `BKLC`, [`ReflexivePolytopes`](#con-reflexivepolytopes), `ModularCurveDatabase`;
+PARI/GP `datadir`, `elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`,
+`nftables`.
 
 ## Contents
 
-[Parsed GP data literals](#parsed-gp-data-literals)
+[Parsed literal AST](#parsed-literal-ast)
 
 ## Interface
 
@@ -60,6 +62,15 @@ sig
     | <a href="#con-galpol">GalPol</a>
     | <a href="#con-nflistdata">NfListData</a>
     | <a href="#con-nftables">NfTables</a>
+    | <a href="#con-conwaypolys">ConwayPolys</a>
+    | <a href="#con-smallgroups">SmallGroups</a>
+    | <a href="#con-transgroups">TransGroups</a>
+    | <a href="#con-primgroups">PrimGroups</a>
+    | <a href="#con-perfectgroups">PerfectGroups</a>
+    | <a href="#con-bklccodes">BklcCodes</a>
+    | <a href="#con-reflexivepolytopes">ReflexivePolytopes</a>
+    | <a href="#con-lmfdbtables">LmfdbTables</a>
+    | <a href="#con-custompkg">CustomPkg</a> of string
   type <a href="#type-config">config</a> = {
     <a href="#fld-config.datadir">dataDir</a> : string option,
     <a href="#fld-config.budget">budget</a> : MathBudget.t
@@ -69,13 +80,15 @@ sig
   val <a href="#val-packagename">packageName</a> : package -&gt; string
   val <a href="#val-haspackage">hasPackage</a> : config * package -&gt; bool
   val <a href="#val-parsedatum">parseDatum</a> : MathBudget.t * string -&gt; datum
+  val <a href="#val-parsetsvlines">parseTsvLines</a> : MathBudget.t * string -&gt; string vector list
   val <a href="#val-readpackagetext">readPackageText</a> : config * package * string -&gt; string
+  val <a href="#val-readpackagebytes">readPackageBytes</a> : config * package * string -&gt; Word8Vector.vector
   val <a href="#val-loadpackagefile">loadPackageFile</a> : config * package * string -&gt; datum
   val <a href="#val-loadpackagelines">loadPackageLines</a> : config * package * string -&gt; datum list
 end
 </pre>
 
-## Parsed GP data literals
+## Parsed literal AST
 
 ### <a name="type-datum"></a>`datum`
 
@@ -94,7 +107,7 @@ datatype datum =
   | DNeg of datum
 ```
 
-Minimal AST for plain-text GP literal expressions used across external math tables.
+Minimal AST for plain-text GP/GAP-style nested literal expressions used across external math tables.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -120,9 +133,18 @@ datatype package =
   | GalPol
   | NfListData
   | NfTables
+  | ConwayPolys
+  | SmallGroups
+  | TransGroups
+  | PrimGroups
+  | PerfectGroups
+  | BklcCodes
+  | ReflexivePolytopes
+  | LmfdbTables
+  | CustomPkg of string
 ```
 
-Named optional external mathematical dataset packages.
+Named optional external mathematical dataset packages (PARI + Magma open formats).
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -132,6 +154,15 @@ Named optional external mathematical dataset packages.
 | <a name="con-galpol"></a>`GalPol` |  |  |
 | <a name="con-nflistdata"></a>`NfListData` |  |  |
 | <a name="con-nftables"></a>`NfTables` |  |  |
+| <a name="con-conwaypolys"></a>`ConwayPolys` |  |  |
+| <a name="con-smallgroups"></a>`SmallGroups` |  |  |
+| <a name="con-transgroups"></a>`TransGroups` |  |  |
+| <a name="con-primgroups"></a>`PrimGroups` |  |  |
+| <a name="con-perfectgroups"></a>`PerfectGroups` |  |  |
+| <a name="con-bklccodes"></a>`BklcCodes` |  |  |
+| <a name="con-reflexivepolytopes"></a>`ReflexivePolytopes` |  |  |
+| <a name="con-lmfdbtables"></a>`LmfdbTables` |  |  |
+| <a name="con-custompkg"></a>`CustomPkg` | `string` |  |
 
 ### <a name="type-config"></a>`config`
 
@@ -146,7 +177,7 @@ Data-directory configuration passed explicitly to database-backed queries.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-config.datadir"></a>`dataDir` | `string option` | Explicit root containing `elldata/`, `seadata/`, etc. |
+| <a name="fld-config.datadir"></a>`dataDir` | `string option` | Explicit root containing package subdirectories. |
 | <a name="fld-config.budget"></a>`budget` | `MathBudget.t` | Pre-allocation byte and parse-depth bounds. |
 
 ### <a name="val-defaultconfig"></a>`defaultConfig`
@@ -171,7 +202,7 @@ val resolveDataDir : config -> string option
 val packageName : package -> string
 ```
 
-`packageName pkg` returns the package subdirectory name (`"elldata"`, `"seadata"`, etc.).
+`packageName pkg` returns the package subdirectory name (`"elldata"`, `"conway"`, `"smallgrp"`, etc.).
 
 ### <a name="val-haspackage"></a>`hasPackage`
 
@@ -187,9 +218,19 @@ val hasPackage : config * package -> bool
 val parseDatum : MathBudget.t * string -> datum
 ```
 
-`parseDatum (bdg, text)` parses a single GP literal expression under `bdg`.
+`parseDatum (bdg, text)` parses a single GP/GAP literal expression under `bdg`.
 
 **Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) or `Budget` on syntax or size violation.
+
+### <a name="val-parsetsvlines"></a>`parseTsvLines`
+
+```sml
+val parseTsvLines : MathBudget.t * string -> string vector list
+```
+
+`parseTsvLines (bdg, text)` parses tab-separated non-comment lines under `bdg`.
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `Budget` if total size exceeds `#maxDataBytes bdg`.
 
 ### <a name="val-readpackagetext"></a>`readPackageText`
 
@@ -202,6 +243,16 @@ val readPackageText : config * package * string -> string
 Transparently decompresses `.gz` files bounded by `#maxDataBytes (#budget cfg)` before allocation.
 
 **Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `DataMissing` if absent or `Budget` if compressed or uncompressed size exceeds budget.
+
+### <a name="val-readpackagebytes"></a>`readPackageBytes`
+
+```sml
+val readPackageBytes : config * package * string -> Word8Vector.vector
+```
+
+`readPackageBytes (cfg, pkg, relPath)` reads raw bytes from `<dataDir>/<pkg>/<relPath>` (plain or `.gz`) bounded by `#maxDataBytes`.
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `DataMissing` or `Budget`.
 
 ### <a name="val-loadpackagefile"></a>`loadPackageFile`
 

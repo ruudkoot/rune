@@ -7,8 +7,10 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`HGM`](sig/HGM.md) | 13 | 13 | 100% | 12 | 12 |
+| [`HGM_EXT`](sig/HGM_EXT.md) | 9 | 9 | 100% | 8 | 8 |
 | [`LFUN`](sig/LFUN.md) | 26 | 26 | 100% | 25 | 25 |
-| **all** | 39 | 39 | 100% | 37 | 37 |
+| [`LFUN_EXT`](sig/LFUN_EXT.md) | 20 | 20 | 100% | 18 | 18 |
+| **all** | 68 | 68 | 100% | 63 | 63 |
 
 ## Members a signature describes
 
@@ -17,7 +19,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-2 structures have a page, with 39 members, of which 39 (100%) are described by a signature.
+4 structures have a page, with 68 members, of which 68 (100%) are described by a signature.
 
 ---
 

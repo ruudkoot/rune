@@ -189,7 +189,7 @@ val makeFiniteAlgebra : {
 
 `makeFiniteAlgebra spec` builds a validated finite many-sorted Sigma-algebra.
 
-**Raises** [`Signature.LogicError`](../sig/SIGNATURE.md#exn-logicerror) if any sort carrier is empty or any operation table has wrong shape.
+**Raises** [`Signature.LogicError`](../../logic-rewrite/sig/SIGNATURE.md#exn-logicerror) if any sort carrier is empty or any operation table has wrong shape.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -230,7 +230,7 @@ val evalTerm : finite_algebra * env * Term.t -> int
 
 `evalTerm (alg, env, tm)` evaluates `tm` homomorphically in `alg` under `env`.
 
-**Raises** [`Signature.LogicError`](../sig/SIGNATURE.md#exn-logicerror) on unbound variable, out-of-range element, or ill-sorted term.
+**Raises** [`Signature.LogicError`](../../logic-rewrite/sig/SIGNATURE.md#exn-logicerror) on unbound variable, out-of-range element, or ill-sorted term.
 
 ### <a name="val-checkequationfinite"></a>`checkEquationFinite`
 
@@ -282,7 +282,7 @@ val ccAssert : cc_state * Term.t * Term.t -> cc_state
 
 `ccAssert (st, a, b)` asserts ground equation `a = b` and propagates congruences.
 
-**Raises** [`Signature.LogicError`](../sig/SIGNATURE.md#exn-logicerror) if `a` and `b` are non-ground or have mismatched sorts.
+**Raises** [`Signature.LogicError`](../../logic-rewrite/sig/SIGNATURE.md#exn-logicerror) if `a` and `b` are non-ground or have mismatched sorts.
 
 ### <a name="val-ccareequal"></a>`ccAreEqual`
 
@@ -310,7 +310,7 @@ val verifyCcProof : Signature.t * Term.equation vector * cc_proof -> Term.equati
 
 `verifyCcProof (sig0, inputs, pf)` independently checks `pf` and returns its proved `(lhs, rhs)`.
 
-**Raises** [`Signature.LogicError`](../sig/SIGNATURE.md#exn-logicerror) if any inference step in `pf` is invalid.
+**Raises** [`Signature.LogicError`](../../logic-rewrite/sig/SIGNATURE.md#exn-logicerror) if any inference step in `pf` is invalid.
 
 ### <a name="val-verifybirkhoffproof"></a>`verifyBirkhoffProof`
 
@@ -320,7 +320,7 @@ val verifyBirkhoffProof : Signature.t * (string * Term.equation) list * birkhoff
 
 `verifyBirkhoffProof (sig0, axioms, pf)` checks `pf` against named `axioms` and returns `(lhs, rhs)`.
 
-**Raises** [`Signature.LogicError`](../sig/SIGNATURE.md#exn-logicerror) if any Birkhoff rule application is ill-sorted or invalid.
+**Raises** [`Signature.LogicError`](../../logic-rewrite/sig/SIGNATURE.md#exn-logicerror) if any Birkhoff rule application is ill-sorted or invalid.
 
 ---
 

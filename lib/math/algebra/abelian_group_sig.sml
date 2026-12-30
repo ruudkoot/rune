@@ -1,49 +1,148 @@
-(* Finite abelian groups (elementary divisors, subgroup lattice enumeration,
-   and character duality).
+(* Finitely generated abelian groups `Z^r (+) Z/d_1 Z (+) ... (+) Z/d_k Z`
+   following Rune's global Magma/GAP convention: torsion invariants in
+   ascending divisibility order `d_1 | d_2 | ... | d_k` (`d_i > 1`), row-HNF
+   subgroups, element arithmetic, presentations, homomorphisms, subgroup
+   lattices, and character duality.
 
    Area: Mathematics
 
-   Equivalents: PARI/GP `subgrouplist`, `charconj`, `chardiv`, `chareval`,
-   `chargalois`, `charker`, `charmul`, `charorder`, `charpow`; SageMath
-   `AdditiveAbelianGroup`. *)
+   Equivalents: Magma `AbelianGroup`, `FreeAbelianGroup`, `Invariants`,
+   `TorsionSubgroup`, `Subgroups`, `Hom`; PARI/GP `subgrouplist`, `charconj`,
+   `chardiv`, `chareval`, `chargalois`, `charker`, `charmul`, `charorder`,
+   `charpow`; SageMath `AdditiveAbelianGroup`. *)
 signature ABELIAN_GROUP =
 sig
   (* ---- Types ---- *)
 
-  (* Finite abelian group given by elementary divisors `d_1 | ... | d_r` (`cyc` in descending divisibility order matching PARI: `d_k | d_{k-1}`). *)
+  (* Finitely generated abelian group `Z^freeRank (+) (+) Z/d_i Z` with `1 < d_1 | ... | d_k`. *)
   type t = {
-    order : IntInf.int,
-    cyc : IntInf.int list
+    freeRank : int,
+    invariants : IntInf.int list
   }
 
-  (* Finite abelian group character represented by exponents modulo `cyc`. *)
+  (* Element of `t` stored in canonical coordinates `(freeCoords, torsionCoords)`. *)
+  eqtype elt
+
+  (* Finite abelian group character represented by exponents modulo ascending `invariants`. *)
   type char_elem = IntInf.int list
 
-  (* HNF subgroup descriptor (columns generating a subgroup of `Z^r / diag(cyc)`). *)
+  (* Row-HNF subgroup descriptor (rows generating a subgroup of `Z^m` containing the relation lattice). *)
   type subgroup = {
-    index : IntInf.int,
-    hnfCols : IntInf.int vector vector
+    index : IntInf.int option,
+    hnfRows : IntInf.int vector vector
   }
 
-  (* ---- Group structure and subgroup enumeration ---- *)
+  (* ---- Construction and structure ---- *)
 
-  (* `fromCyc cyc` normalizes positive cyclic invariants into descending divisibility chain `d_r | ... | d_1`.
+  (* `freeAbelian r` constructs the free abelian group `Z^r` (`r >= 0`).
 
-     Raises: `MathError.Error` with `Domain` if any entry is `<= 0`. *)
-  val fromCyc : IntInf.int list -> t
+     Raises: `MathError.Error` with `Domain` if `r < 0`.
 
-  (* `order g` returns the cardinality `|g|`. *)
+     Equivalents: Magma `FreeAbelianGroup`. *)
+  val freeAbelian : int -> t
+
+  (* `fromInvariants (freeRank, invs)` normalizes positive cyclic moduli `invs` into ascending divisibility chain `d_1 | ... | d_k` (`d_i > 1`).
+
+     Raises: `MathError.Error` with `Domain` if `freeRank < 0` or any entry is `<= 0`.
+
+     Equivalents: Magma `AbelianGroup`. *)
+  val fromInvariants : int * IntInf.int list -> t
+
+  (* `fromRelations (numGens, relRows)` computes the canonical Smith decomposition of `Z^numGens / <relRows>` together with projection and lift maps.
+
+     Raises: `MathError.Error` with `Domain` or `DimensionMismatch` on invalid dimensions.
+
+     Equivalents: Magma `AbelianGroup` from relations. *)
+  val fromRelations : int * IntInf.int vector vector -> {
+    group : t,
+    project : IntInf.int vector -> elt,
+    lift : elt -> IntInf.int vector
+  }
+
+  (* `isFinite g` returns `true` iff `#freeRank g = 0`. *)
+  val isFinite : t -> bool
+
+  (* `freeRank g` returns the torsion-free rank `r`. *)
+  val freeRank : t -> int
+
+  (* `invariants g` returns ascending torsion invariant factors `[d_1, ..., d_k]` with `d_1 | ... | d_k`.
+
+     Equivalents: Magma `Invariants`, `ElementaryDivisors`. *)
+  val invariants : t -> IntInf.int list
+
+  (* `primaryInvariants g` returns sorted prime-power elementary divisors `[p_1^{e_1}, ...]`.
+
+     Equivalents: Magma `PrimaryAbelianInvariants`. *)
+  val primaryInvariants : t -> IntInf.int list
+
+  (* `orderOpt g` returns `SOME |g|` if finite, or `NONE` if infinite. *)
+  val orderOpt : t -> IntInf.int option
+
+  (* `order g` returns `|g|` for finite `g`.
+
+     Raises: `MathError.Error` with `Domain` if `g` is infinite. *)
   val order : t -> IntInf.int
 
-  (* `cyc g` returns the elementary divisors `[d_1, ..., d_r]` with `d_{i+1} | d_i`. *)
-  val cyc : t -> IntInf.int list
+  (* `torsionSubgroup g` returns the finite torsion subgroup of `g`.
 
-  (* `subgroupList {bound, exactIndex} g` enumerates all subgroups of `g` of index `<= bound` (or exact index when `exactIndex = true`).
+     Equivalents: Magma `TorsionSubgroup`. *)
+  val torsionSubgroup : t -> t
 
-     Equivalents: PARI/GP `subgrouplist`. *)
+  (* `directSum (g1, g2)` returns the canonical direct sum `g1 (+) g2`. *)
+  val directSum : t * t -> t
+
+  (* ---- Element arithmetic ---- *)
+
+  (* `zero g` returns the identity element of `g`. *)
+  val zero : t -> elt
+
+  (* `fromCoords (g, coords)` reduces generator coordinate vector `coords` into canonical form in `g`.
+
+     Raises: `MathError.Error` with `DimensionMismatch` if length differs from `freeRank + length invariants`. *)
+  val fromCoords : t * IntInf.int vector -> elt
+
+  (* `toCoords x` returns canonical coordinate vector of `x`. *)
+  val toCoords : elt -> IntInf.int vector
+
+  (* `add (g, a, b)` computes `a + b` in `g`. *)
+  val add : t * elt * elt -> elt
+
+  (* `sub (g, a, b)` computes `a - b` in `g`. *)
+  val sub : t * elt * elt -> elt
+
+  (* `neg (g, a)` computes `-a` in `g`. *)
+  val neg : t * elt -> elt
+
+  (* `scale (g, k, a)` computes `k * a` in `g`. *)
+  val scale : t * IntInf.int * elt -> elt
+
+  (* `elemOrderOpt (g, a)` returns `SOME ord` if `a` has finite order, or `NONE` if infinite order. *)
+  val elemOrderOpt : t * elt -> IntInf.int option
+
+  (* `groupCtx g` exposes `g` as a first-class additive `RingCtx.group_ctx`. *)
+  val groupCtx : t -> elt RingCtx.group_ctx
+
+  (* ---- Subgroups, quotients, and homomorphisms ---- *)
+
+  (* `subgroup (g, gens)` computes the subgroup generated by `gens` with canonical inclusion homomorphism. *)
+  val subgroup : t * elt list -> {sub : t, inclusion : (elt, elt) MathMap.hom}
+
+  (* `quotient (g, gens)` computes `g / <gens>` with canonical quotient homomorphism. *)
+  val quotient : t * elt list -> {quot : t, projection : (elt, elt) MathMap.hom}
+
+  (* `homFromImages (src, dst, genImages)` validates and constructs a group homomorphism from images of canonical generators.
+
+     Raises: `MathError.Error` with `Domain` if the torsion relations are not preserved. *)
+  val homFromImages : t * t * elt list -> (elt, elt) MathMap.hom
+
+  (* `subgroupList {bound, exactIndex} g` enumerates all finite-index subgroups of finite `g` of index `<= bound` (or exact index when `exactIndex = true`).
+
+     Raises: `MathError.Error` with `Domain` if `g` is infinite.
+
+     Equivalents: Magma `Subgroups`; PARI/GP `subgrouplist`. *)
   val subgroupList : {bound : IntInf.int option, exactIndex : bool} -> t -> subgroup list
 
-  (* ---- Character group operations ---- *)
+  (* ---- Character group operations (finite groups) ---- *)
 
   (* `charMul (g, c1, c2)` multiplies characters `c1` and `c2` in the dual group `g^`.
 
@@ -70,7 +169,7 @@ sig
      Equivalents: PARI/GP `charorder`. *)
   val charOrder : t * char_elem -> IntInf.int
 
-  (* `charKer (g, c)` returns the HNF subgroup `ker(c) <= g`.
+  (* `charKer (g, c)` returns the row-HNF subgroup `ker(c) <= g`.
 
      Equivalents: PARI/GP `charker`. *)
   val charKer : t * char_elem -> subgroup

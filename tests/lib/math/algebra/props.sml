@@ -1,11 +1,14 @@
-(* libraries: test/unit test/property rational math/algebra math/nt *)
-(* QuickCheck property laws for lib/math/algebra:
+(* libraries: test/unit test/property rational random math/algebra math/nt *)
+(* QuickCheck property laws for lib/math/algebra v2:
    1. RingCtx / FieldCtx ring and field axioms across Z_p, Z/nZ, F_q, and Q.
-   2. Perm composition associativity, inverse, and sign homomorphism.
-   3. Group Lagrange invariants for Perm and AbelianGroup.
+   2. Perm right-action composition, composeLeft, inverse, conjugation, pow, and sign homomorphism.
+   3. Group Lagrange invariants for Perm and AbelianGroup (ascending invariants + row-HNF).
    4. FiniteField Frobenius / Fermat identity x^q = x.
    5. Comb.stirling1 / stirling2 orthogonality identities.
-   6. IntRing / FactorInt gcd and gcdExt Bezout identity a*u + b*v = g. *)
+   6. IntRing / FactorInt gcd and gcdExt Bezout identity a*u + b*v = g.
+   7. GaloisRing ring axioms, Frobenius hom, residue reduction, and Teichmuller lifts.
+   8. ValRing Z_(p) ultrametric valuation and Euclidean divRem / gcdExt laws.
+   9. NearField right-distributivity and multiplicative group axioms across Dickson and Zassenhaus. *)
 structure AlgebraPropsTests =
 struct
   structure R = Rational
@@ -160,8 +163,16 @@ struct
             val invOk = Perm.compose (a, Perm.inv a) = id andalso Perm.compose (Perm.inv a, a) = id
             val signOk = Perm.sign ab = Perm.sign a * Perm.sign b
             val rankOk = Perm.numToPerm (n, Perm.permToNum a) = a
+            val rightActionOk =
+              List.all
+                (fn i => Perm.apply (ab, i) = Perm.apply (b, Perm.apply (a, i)))
+                (List.tabulate (n, fn i => i + 1))
+            val leftSwapOk = Perm.composeLeft (a, b) = Perm.compose (b, a)
+            val conjOrderOk = Perm.order (Perm.conjugate (a, b)) = Perm.order a
+            val powNegOk = Perm.pow (a, z ~1) = Perm.inv a
           in
-            Prop.holds (assoc andalso invOk andalso signOk andalso rankOk)
+            Prop.holds (assoc andalso invOk andalso signOk andalso rankOk
+                        andalso rightActionOk andalso leftSwapOk andalso conjOrderOk andalso powNegOk)
           end))
     end
 
@@ -203,16 +214,22 @@ struct
             val ordP = Perm.order p
             val permDivides = IntInf.rem (nf, ordP) = z 0
             val permPowId = permPow (p, ordP) = Perm.identity n
-            val g = AbelianGroup.fromCyc (List.map z cs)
+            val g = AbelianGroup.fromInvariants (0, List.map z cs)
             val ordG = AbelianGroup.order g
             val sgs = AbelianGroup.subgroupList {bound = NONE, exactIndex = false} g
-            val subsOk = List.all (fn sg => IntInf.rem (ordG, #index sg) = z 0) sgs
+            val subsOk =
+              List.all
+                (fn sg =>
+                  case #index sg of
+                    SOME idx => IntInf.rem (ordG, idx) = z 0
+                  | NONE => false)
+                sgs
             val rawEs = [e0, e1, e2]
-            val cExps = List.tabulate (List.length (AbelianGroup.cyc g), fn i =>
+            val cExps = List.tabulate (List.length (AbelianGroup.invariants g), fn i =>
               z (List.nth (rawEs, i mod 3)))
             val cOrd = AbelianGroup.charOrder (g, cExps)
             val charOk = IntInf.rem (ordG, cOrd) = z 0 andalso
-                         #index (AbelianGroup.charKer (g, cExps)) = cOrd
+                         #index (AbelianGroup.charKer (g, cExps)) = SOME cOrd
           in
             Prop.holds (permDivides andalso permPowId andalso subsOk andalso charOk)
           end))
@@ -296,6 +313,167 @@ struct
           end))
     end
 
+  (* Law 7: GaloisRing ring axioms, Frobenius hom, residue reduction, and Teichmuller lifts *)
+  fun lawGaloisRingAxioms () =
+    let
+      val rings = Vector.fromList [
+        GaloisRing.init (z 2, 2, 2),
+        GaloisRing.init (z 2, 2, 3),
+        GaloisRing.init (z 3, 2, 2),
+        GaloisRing.init (z 2, 3, 2)
+      ]
+      val genCs = Gen.listOf (Gen.return 3) (Gen.intRange (~10, 10))
+      val gen = Gen.pair (Gen.elements rings, Gen.triple (genCs, genCs, genCs))
+      fun show (gr, _) =
+        "GR(" ^ IntInf.toString (GaloisRing.prime gr) ^ "^"
+        ^ Int.toString (GaloisRing.precision gr) ^ "," ^ Int.toString (GaloisRing.degree gr) ^ ")"
+    in
+      runProp ("algebra-galois-ring-axioms", 60,
+        Prop.forAllGen (gen, show) (fn (gr, (cs1, cs2, cs3)) =>
+          let
+            val rctx = GaloisRing.ringCtx gr
+            val resF = GaloisRing.residueField gr
+            fun mk cs = GaloisRing.fromCoeffs (gr, Vector.fromList (List.map z cs))
+            val a = mk cs1
+            val b = mk cs2
+            val c = mk cs3
+            val ringOk = checkRingAxioms (rctx, a, b, c)
+            val frobAddOk =
+              GaloisRing.frobenius (gr, GaloisRing.add (gr, a, b), 1)
+              = GaloisRing.add (gr, GaloisRing.frobenius (gr, a, 1), GaloisRing.frobenius (gr, b, 1))
+            val frobMulOk =
+              GaloisRing.frobenius (gr, GaloisRing.mul (gr, a, b), 1)
+              = GaloisRing.mul (gr, GaloisRing.frobenius (gr, a, 1), GaloisRing.frobenius (gr, b, 1))
+            val frobOrderOk = GaloisRing.frobenius (gr, a, GaloisRing.degree gr) = a
+            val redA = GaloisRing.reduceToResidue (gr, a)
+            val redB = GaloisRing.reduceToResidue (gr, b)
+            val redHomOk =
+              GaloisRing.reduceToResidue (gr, GaloisRing.add (gr, a, b)) = FiniteField.add (resF, redA, redB)
+              andalso GaloisRing.reduceToResidue (gr, GaloisRing.mul (gr, a, b)) = FiniteField.mul (resF, redA, redB)
+            val teich = GaloisRing.teichmullerLift (gr, redA)
+            val qm1 = IntInf.- (FiniteField.order resF, z 1)
+            val teichOk =
+              GaloisRing.reduceToResidue (gr, teich) = redA
+              andalso (if FiniteField.isZero redA then GaloisRing.isZero teich
+                       else GaloisRing.pow (gr, teich, qm1) = GaloisRing.one gr)
+          in
+            Prop.holds (ringOk andalso frobAddOk andalso frobMulOk andalso frobOrderOk
+                        andalso redHomOk andalso teichOk)
+          end))
+    end
+
+  (* Law 8: ValRing Z_(p) Euclidean and ultrametric laws *)
+  fun lawValRingEuclidean () =
+    let
+      val primes = Vector.fromList [2, 3, 5, 7]
+      val gen = Gen.pair (
+        Gen.elements primes,
+        Gen.pair (
+          Gen.pair (Gen.intRange (~200, 200), Gen.intRange (1, 40)),
+          Gen.pair (Gen.intRange (~200, 200), Gen.intRange (1, 40))
+        )
+      )
+      fun show (p, ((n1, d1), (n2, d2))) =
+        "p=" ^ Int.toString p ^ " " ^ Int.toString n1 ^ "/" ^ Int.toString d1
+        ^ " , " ^ Int.toString n2 ^ "/" ^ Int.toString d2
+      fun stripP (d, p) =
+        if d mod p = 0 then stripP (d div p, p) else d
+    in
+      runProp ("algebra-valring-euclidean", 80,
+        Prop.forAllGen (gen, show) (fn (pInt, ((n1, d1), (n2, d2))) =>
+          let
+            val vr = ValRing.ratInit (z pInt)
+            val ectx = ValRing.ratEuclideanCtx vr
+            val rctx = #ring ectx
+            val a = ValRing.ratEmbed (vr, R.make (z n1, z (stripP (d1, pInt))))
+            val b = ValRing.ratEmbed (vr, R.make (z n2, z (stripP (d2, pInt))))
+            val va = ValRing.ratValuation (vr, a)
+            val vb = ValRing.ratValuation (vr, b)
+            val vSum = ValRing.ratValuation (vr, #add rctx (a, b))
+            val vProd = ValRing.ratValuation (vr, #mul rctx (a, b))
+            val ultraOk =
+              case (va, vb, vSum) of
+                (SOME x, SOME y, SOME s) => s >= Int.min (x, y)
+              | _ => true
+            val prodValOk =
+              case (va, vb, vProd) of
+                (SOME x, SOME y, SOME pr) => pr = x + y
+              | (NONE, _, NONE) => true
+              | (_, NONE, NONE) => true
+              | _ => false
+            val divRemOk =
+              if #isZero rctx b then true
+              else
+                let
+                  val (qv, rv) = ValRing.ratDivRem (vr, a, b)
+                  val idOk = #equal rctx (#add rctx (#mul rctx (qv, b), rv), a)
+                  val normOk =
+                    case (ValRing.ratValuation (vr, rv), vb) of
+                      (NONE, _) => true
+                    | (SOME vrR, SOME vrB) => vrR < vrB
+                    | _ => false
+                in
+                  idOk andalso normOk
+                end
+            val {g, u, v} = #gcdExt ectx (a, b)
+            val bezOk =
+              #equal rctx (#add rctx (#mul rctx (u, a), #mul rctx (v, b)), g)
+              andalso #equal rctx (g, #gcd ectx (a, b))
+          in
+            Prop.holds (ultraOk andalso prodValOk andalso divRemOk andalso bezOk)
+          end))
+    end
+
+  (* Law 9: NearField right-distributivity and multiplicative group laws *)
+  fun lawNearFieldAxioms () =
+    let
+      val nfs = Vector.fromList [
+        NearField.dickson (z 3, 2),
+        NearField.dickson (z 5, 2),
+        NearField.zassenhaus 1,
+        NearField.zassenhaus 2,
+        NearField.zassenhaus 3,
+        NearField.zassenhaus 4
+      ]
+      val elemsVec = Vector.map (fn nf => (nf, Vector.fromList (NearField.elements nf))) nfs
+      val gen = Gen.pair (
+        Gen.intRange (0, Vector.length elemsVec - 1),
+        Gen.triple (Gen.intRange (0, 1000), Gen.intRange (0, 1000), Gen.intRange (0, 1000))
+      )
+      fun show (idx, (i, j, k)) =
+        "nf#" ^ Int.toString idx ^ " (" ^ Int.toString i ^ "," ^ Int.toString j ^ "," ^ Int.toString k ^ ")"
+    in
+      runProp ("algebra-nearfield-axioms", 80,
+        Prop.forAllGen (gen, show) (fn (idx, (i, j, k)) =>
+          let
+            val (nf, ev) = Vector.sub (elemsVec, idx)
+            val n = Vector.length ev
+            val a = Vector.sub (ev, i mod n)
+            val b = Vector.sub (ev, j mod n)
+            val c = Vector.sub (ev, k mod n)
+            val z0 = NearField.zero nf
+            val o1 = NearField.one nf
+            val addComm = NearField.add (nf, a, b) = NearField.add (nf, b, a)
+            val addAssoc =
+              NearField.add (nf, NearField.add (nf, a, b), c)
+              = NearField.add (nf, a, NearField.add (nf, b, c))
+            val rightDistrib =
+              NearField.mul (nf, NearField.add (nf, a, b), c)
+              = NearField.add (nf, NearField.mul (nf, a, c), NearField.mul (nf, b, c))
+            val mulAssoc =
+              NearField.mul (nf, NearField.mul (nf, a, b), c)
+              = NearField.mul (nf, a, NearField.mul (nf, b, c))
+            val mulId =
+              NearField.mul (nf, a, o1) = a andalso NearField.mul (nf, o1, a) = a
+            val invOk =
+              a = z0 orelse
+              (NearField.mul (nf, a, NearField.inv (nf, a)) = o1
+               andalso NearField.mul (nf, NearField.inv (nf, a), a) = o1)
+          in
+            Prop.holds (addComm andalso addAssoc andalso rightDistrib andalso mulAssoc andalso mulId andalso invOk)
+          end))
+    end
+
   val tests =
     Test.describe "math/algebra/props"
       [Test.it "law-zn-zp-axioms" lawZnAndPrimeFieldAxioms,
@@ -304,7 +482,10 @@ struct
        Test.it "law-group-lagrange" lawGroupLagrange,
        Test.it "law-ff-fermat" lawFiniteFieldFermat,
        Test.it "law-stirling-orthogonality" lawStirlingOrthogonality,
-       Test.it "law-int-bezout" lawIntBezout]
+       Test.it "law-int-bezout" lawIntBezout,
+       Test.it "law-galois-ring-axioms" lawGaloisRingAxioms,
+       Test.it "law-valring-euclidean" lawValRingEuclidean,
+       Test.it "law-nearfield-axioms" lawNearFieldAxioms]
 end
 
 structure AlgebraPropsTestsMain =

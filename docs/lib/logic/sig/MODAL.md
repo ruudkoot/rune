@@ -276,7 +276,7 @@ Default modal tableau budget (`256` worlds, `50000` nodes, depth `256`).
 val fromTerm : modal_encoding * Term.t -> formula
 ```
 
-`fromTerm (enc, tm)` converts a modal [`Term.t`](../sig/TERM.md#type-t) into a [`Modal.formula`](#type-formula).
+`fromTerm (enc, tm)` converts a modal [`Term.t`](../../logic-rewrite/sig/TERM.md#type-t) into a [`Modal.formula`](#type-formula).
 
 ### <a name="val-toterm"></a>`toTerm`
 
@@ -284,7 +284,7 @@ val fromTerm : modal_encoding * Term.t -> formula
 val toTerm : modal_encoding * formula -> Term.t
 ```
 
-`toTerm (enc, phi)` converts a [`Modal.formula`](#type-formula) back into a [`Term.t`](../sig/TERM.md#type-t).
+`toTerm (enc, phi)` converts a [`Modal.formula`](#type-formula) back into a [`Term.t`](../../logic-rewrite/sig/TERM.md#type-t).
 
 ### <a name="val-evalkripke"></a>`evalKripke`
 

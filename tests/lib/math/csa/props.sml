@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property rational math/algebra math/nt math/poly math/linalg math/nf math/csa *)
+(* libraries: test/unit test/property rational math/algebra math/nt math/poly math/linalg math/ncalg math/nf math/csa *)
 (* QuickCheck property laws for lib/math/csa:
    1. AssocAlg associativity (x*y)*z = x*(y*z) and dim(center) <= dim(A).
    2. CsAlg trace linearity, reduced norm multiplicativity nrd(a*b) = nrd(a)*nrd(b), and a*inv(a) = 1.

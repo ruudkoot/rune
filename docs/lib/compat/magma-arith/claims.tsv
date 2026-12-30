@@ -1,0 +1,49 @@
+name	kind	signature	realisations	status	origin	source
+MAGMA_ALG_QUAT	signature			required	declared	lib/compat/magma/arith/magma_quat_conic_sig.sml
+MAGMA_CRV_CON	signature			required	declared	lib/compat/magma/arith/magma_quat_conic_sig.sml
+MAGMA_CRV_ELL	signature			required	declared	lib/compat/magma/arith/magma_crv_ell_sig.sml
+MAGMA_CRV_ELL_FF	signature			required	declared	lib/compat/magma/arith/magma_crv_ell_sig.sml
+MAGMA_CRV_ELL_FUN	signature			required	declared	lib/compat/magma/arith/magma_crv_ell_sig.sml
+MAGMA_CRV_ELL_QNF	signature			required	declared	lib/compat/magma/arith/magma_crv_ell_sig.sml
+MAGMA_CRV_G1	signature			required	declared	lib/compat/magma/arith/magma_crv_ell_sig.sml
+MAGMA_CRV_G3	signature			required	declared	lib/compat/magma/arith/magma_crv_ell_sig.sml
+MAGMA_CRV_HYP	signature			required	declared	lib/compat/magma/arith/magma_crv_hyp_mod_sig.sml
+MAGMA_CRV_MOD	signature			required	declared	lib/compat/magma/arith/magma_crv_hyp_mod_sig.sml
+MAGMA_GRP_PSL2	signature			required	declared	lib/compat/magma/arith/magma_crv_hyp_mod_sig.sml
+MAGMA_GRP_PSL2_SHIM	signature			required	declared	lib/compat/magma/arith/magma_crv_hyp_mod_sig.sml
+MAGMA_HGM	signature			required	declared	lib/compat/magma/arith/magma_higher_lfun_sig.sml
+MAGMA_LSERIES	signature			required	declared	lib/compat/magma/arith/magma_higher_lfun_sig.sml
+MAGMA_MOD_AB_VAR	signature			required	declared	lib/compat/magma/arith/magma_modform_sig.sml
+MAGMA_MOD_BRDT	signature			required	declared	lib/compat/magma/arith/magma_modform_sig.sml
+MAGMA_MOD_FRM	signature			required	declared	lib/compat/magma/arith/magma_modform_sig.sml
+MAGMA_MOD_FRM_ALG	signature			required	declared	lib/compat/magma/arith/magma_higher_lfun_sig.sml
+MAGMA_MOD_FRM_BIANCHI	signature			required	declared	lib/compat/magma/arith/magma_higher_lfun_sig.sml
+MAGMA_MOD_FRM_HIL	signature			required	declared	lib/compat/magma/arith/magma_higher_lfun_sig.sml
+MAGMA_MOD_SS	signature			required	declared	lib/compat/magma/arith/magma_modform_sig.sml
+MAGMA_MOD_SYM	signature			required	declared	lib/compat/magma/arith/magma_modform_sig.sml
+MAGMA_REP_LOC	signature			required	declared	lib/compat/magma/arith/magma_higher_lfun_sig.sml
+MAGMA_SMALL_MOD_CRV	signature			required	declared	lib/compat/magma/arith/magma_crv_hyp_mod_sig.sml
+MagmaAlgQuat	structure	MAGMA_ALG_QUAT	where type quat_q = QuatAlg.quat_q and type elt_q = QuatAlg.elt_q and type order_q = QuatAlg.order_q and type ideal_q = QuatAlg.ideal_q and type quat_nf = QuatAlg.quat_nf and type elt_nf = QuatAlg.elt_nf and type order_nf = QuatAlg.order_nf and type ideal_nf = QuatAlg.ideal_nf and type 'a quat_fun = 'a QuatAlg.quat_fun and type 'a elt_fun = 'a QuatAlg.elt_fun and type 'a order_fun = 'a QuatAlg.order_fun and type 'a ideal_fun = 'a QuatAlg.ideal_fun and type csa = CsAlg.t and type csa_elt = CsAlg.elt and type csa_lat = CsAlg.lattice	required	claimed	lib/compat/magma/arith/magma_quat_conic.sml
+MagmaCrvCon	structure	MAGMA_CRV_CON		required	claimed	lib/compat/magma/arith/magma_quat_conic.sml
+MagmaCrvEll	structure	MAGMA_CRV_ELL	where type curve_c = Ell.curve_c and type curve_padic = Ell.curve_padic	required	claimed	lib/compat/magma/arith/magma_crv_ell.sml
+MagmaCrvEllFF	structure	MAGMA_CRV_ELL_FF	where type curve = Ell.curve_ff	required	claimed	lib/compat/magma/arith/magma_crv_ell.sml
+MagmaCrvEllFun	structure	MAGMA_CRV_ELL_FUN	where type 'a curve = 'a EllFun.curve and type 'a alg_curve = 'a EllFun.alg_curve	required	claimed	lib/compat/magma/arith/magma_crv_ell.sml
+MagmaCrvEllQNF	structure	MAGMA_CRV_ELL_QNF	where type curve_q = Ell.curve_q and type curve_nf = Ell.curve_nf and type rank_ctx = Ell.rank_ctx	required	claimed	lib/compat/magma/arith/magma_crv_ell.sml
+MagmaCrvG1	structure	MAGMA_CRV_G1		required	claimed	lib/compat/magma/arith/magma_crv_ell.sml
+MagmaCrvG3	structure	MAGMA_CRV_G3		required	claimed	lib/compat/magma/arith/magma_crv_ell.sml
+MagmaCrvHyp	structure	MAGMA_CRV_HYP	where type 'a divisor = 'a JacHyp.divisor	required	claimed	lib/compat/magma/arith/magma_crv_hyp_mod.sml
+MagmaCrvMod	structure	MAGMA_CRV_MOD		required	claimed	lib/compat/magma/arith/magma_crv_hyp_mod.sml
+MagmaGrpPSL2	structure	MAGMA_GRP_PSL2	where type grp = CongSubgrp.t	required	claimed	lib/compat/magma/arith/magma_crv_hyp_mod.sml
+MagmaGrpPSL2Shim	structure	MAGMA_GRP_PSL2_SHIM	where type shimura = ShimuraCurve.t	required	claimed	lib/compat/magma/arith/magma_crv_hyp_mod.sml
+MagmaHgm	structure	MAGMA_HGM	where type hgm = Hgm.t	required	claimed	lib/compat/magma/arith/magma_higher_lfun.sml
+MagmaLseries	structure	MAGMA_LSERIES	where type lfun = LFun.t	required	claimed	lib/compat/magma/arith/magma_higher_lfun.sml
+MagmaModAbVar	structure	MAGMA_MOD_AB_VAR	where type abvar = ModAbVar.t	required	claimed	lib/compat/magma/arith/magma_modform.sml
+MagmaModBrdt	structure	MAGMA_MOD_BRDT	where type brandt = BrandtMod.t and type subspace = BrandtMod.subspace	required	claimed	lib/compat/magma/arith/magma_modform.sml
+MagmaModFrm	structure	MAGMA_MOD_FRM	where type space = ModForm.space and type form = ModForm.form and type atkin_data = ModForm.atkin_data and type mf_symbol = ModForm.mf_symbol and type half_space = ModFormExt.half_space	required	claimed	lib/compat/magma/arith/magma_modform.sml
+MagmaModFrmAlg	structure	MAGMA_MOD_FRM_ALG	where type space = AlgMF.t	required	claimed	lib/compat/magma/arith/magma_higher_lfun.sml
+MagmaModFrmBianchi	structure	MAGMA_MOD_FRM_BIANCHI	where type space = BianchiMF.t	required	claimed	lib/compat/magma/arith/magma_higher_lfun.sml
+MagmaModFrmHil	structure	MAGMA_MOD_FRM_HIL	where type space = HilbertMF.t	required	claimed	lib/compat/magma/arith/magma_higher_lfun.sml
+MagmaModSS	structure	MAGMA_MOD_SS	where type mod_ss = ModSS.t and type subspace = ModSS.subspace	required	claimed	lib/compat/magma/arith/magma_modform.sml
+MagmaModSym	structure	MAGMA_MOD_SYM	where type space = ModSym.space and type subspace = ModSym.subspace and type sym = ModSym.sym and type oms_classic = ModSym.oms and type padic_ctx = ModSym.padic_ctx and type padic_moments = ModSym.padic_moments and type dist = ModFormExt.dist and type oms_space = ModFormExt.oms_space and type oms = ModFormExt.oms	required	claimed	lib/compat/magma/arith/magma_modform.sml
+MagmaRepLoc	structure	MAGMA_REP_LOC	where type rep = AdmissibleGL2.t	required	claimed	lib/compat/magma/arith/magma_higher_lfun.sml
+MagmaSmallModCrv	structure	MAGMA_SMALL_MOD_CRV	where type curve = SmallModCurve.curve and type lmfdb_hook = SmallModCurve.lmfdb_hook	required	claimed	lib/compat/magma/arith/magma_crv_hyp_mod.sml
