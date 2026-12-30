@@ -207,7 +207,7 @@ FFI_FLAGS := -DRUNE_FFI=$(FFI_ENABLED) $(if $(filter 1,$(FFI_ENABLED)),$(if $(FF
 FFI_LIBS := $(if $(filter 1,$(FFI_ENABLED)),$(if $(FFI_PREFIX),$(FFI_PREFIX)/lib/libffi.a,$(shell pkg-config --libs libffi)) $(if $(filter posix,$(SYS)),-ldl))
 FFI_INPUTS := $(if $(and $(filter 1,$(FFI_ENABLED)),$(FFI_PREFIX)),$(wildcard $(FFI_PREFIX)/include/ffi.h $(FFI_PREFIX)/include/ffitarget.h $(FFI_PREFIX)/lib/libffi.a $(FFI_PREFIX)/rune-ffi-dependency.json))
 build/librune/foreign.o bin/runevm bin/runevm-stack bin/runevm-asan bin/runevm-stack-asan: $(FFI_INPUTS)
-RT_SRCS := runtime/callback.c runtime/foreign.c runtime/intinf.c runtime/files.c runtime/runtime.c runtime/heap.c runtime/gc/chunk.c runtime/gc/nursery.c runtime/gc/copy.c runtime/gc/minor.c runtime/gc/minor_many.c runtime/gc/mark_many.c runtime/gc/collectors.c runtime/gc/los.c runtime/gc/mark.c runtime/gc/immix.c runtime/gc/segfit.c runtime/gc/compact.c runtime/gc/cycle.c runtime/gc/check.c runtime/gc/log.c runtime/gc/share.c runtime/gc/caf.c runtime/loader.c runtime/debug.c runtime/stack/isa_stack.c runtime/prims.c runtime/image.c runtime/topology.c runtime/sys/sysfs.c runtime/gc/fibers.c runtime/fiber.c runtime/world.c runtime/scheduler.c runtime/events.c runtime/monitor.c
+RT_SRCS := runtime/callback.c runtime/foreign.c runtime/intinf.c runtime/files.c runtime/runtime.c runtime/heap.c runtime/gc/chunk.c runtime/gc/nursery.c runtime/gc/copy.c runtime/gc/minor.c runtime/gc/minor_many.c runtime/gc/mark_many.c runtime/gc/beside.c runtime/gc/collectors.c runtime/gc/los.c runtime/gc/mark.c runtime/gc/immix.c runtime/gc/segfit.c runtime/gc/compact.c runtime/gc/cycle.c runtime/gc/check.c runtime/gc/log.c runtime/gc/share.c runtime/gc/caf.c runtime/loader.c runtime/debug.c runtime/stack/isa_stack.c runtime/prims.c runtime/image.c runtime/topology.c runtime/sys/sysfs.c runtime/gc/fibers.c runtime/fiber.c runtime/world.c runtime/scheduler.c runtime/events.c runtime/monitor.c
 # (runevm --copies is of the command-line VMs alone; operations that wait,
 # and the threads that help with them, are of a native executable's runtime
 # too, which starts none while its programs have one fiber alone)
@@ -1351,9 +1351,9 @@ build/tsan/heap_test.o build/tsan/cells_test.o: build/tsan/%.o: tests/runtime/%.
 	$(TSAN_CC) $(TSAN_CFLAGS) $(RT_INC) -c -o $@ $<
 build/heap_test-tsan build/cells_test-tsan: build/%-tsan: build/tsan/%.o $(patsubst runtime/%.c,build/tsan/%.o,$(RT_SRCS) $(IO_SRCS) runtime/sys/threads_$(SYS).c runtime/sys/sys_$(SYS).c)
 	$(TSAN_CC) $(TSAN_CFLAGS) -o $@ $^ $(GMP_LDLIBS) $(VM_LIBS)
-# those of the stop and of the collections by several, whose world.c and
-# collectors have their places
-TSAN_PLACES := runtime/world.c runtime/gc/collectors.c runtime/gc/minor_many.c runtime/gc/mark_many.c
+# those of the stop and of the collections by several, whose world.c, fiber.c
+# and collectors have their places
+TSAN_PLACES := runtime/world.c runtime/fiber.c runtime/gc/collectors.c runtime/gc/minor_many.c runtime/gc/mark_many.c runtime/gc/beside.c
 build/tsan/stop_test.o build/tsan/collectors_test.o: build/tsan/%.o: tests/runtime/%.c $(RT_HDRS) Makefile | build/.doctor-tsan
 	@mkdir -p $(dir $@)
 	$(TSAN_CC) $(TSAN_CFLAGS) -DRUNE_PLACES $(RT_INC) -c -o $@ $<
@@ -1401,6 +1401,8 @@ $(MUTANT)/io_test.exe:
 	$(WINCC) $(WINCFLAGS) -I$(MUTANT)/runtime -o $@ tests/runtime/io_test.c $(patsubst runtime/%,$(MUTANT)/runtime/%,$(filter runtime/%,$(IO_TEST_WIN))) -static $(WIN_LIBS)
 $(MUTANT)/scheduler_test:
 	$(CC) $(CFLAGS) -I$(MUTANT)/runtime -o $@ $(patsubst runtime/%,$(MUTANT)/runtime/%,$(SCHEDULER_TEST)) $(VM_LIBS)
+$(MUTANT)/runevm-asan:
+	$(CC) $(ASAN_CFLAGS) $(MUTANT_FLAGS) -o $@ $(addprefix $(MUTANT)/,$(NEW_SRCS)) $(GMP_LDLIBS) $(VM_LIBS)
 $(MUTANT)/runevm-tsan:
 	$(TSAN_CC) $(TSAN_CFLAGS) $(MUTANT_FLAGS) -o $@ $(addprefix $(MUTANT)/,$(NEW_SRCS)) $(GMP_LDLIBS) $(VM_LIBS)
 endif

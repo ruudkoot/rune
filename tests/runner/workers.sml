@@ -15,10 +15,10 @@ struct
   fun fail (k, what) = say ("FAIL workers." ^ k ^ ": " ^ what ^ "\n")
 
   val programs =
-    ["cells", "cycle", "dead", "deep", "parked", "results", "stacks", "slips", "waits", "errnos", "handed",
+    ["cells", "cycle", "dead", "deep", "parked", "results", "stacks", "slips", "lent", "waits", "errnos", "handed",
      "alone", "asks", "lookups", "behind", "child", "cutfiles", "early", "endcut", "endings", "exitcut", "inside", "interrupts", "lines", "looks",
      "naps", "pipes", "shared", "shows", "sleeps", "sockets", "receives", "longer", "sendfiles", "wholereads", "diskreads", "syncs",
-     "namedpipes", "filelocks", "cutcalls", "leftlocks", "terminals", "helpers", "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "polled", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "childalarm", "leftover", "globals", "paths", "newlocks", "comers", "forkers", "swaps", "together", "arities"]
+     "namedpipes", "filelocks", "cutcalls", "leftlocks", "terminals", "helpers", "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "polled", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "childalarm", "leftover", "globals", "paths", "newlocks", "comers", "forkers", "heirs", "swaps", "together", "arities", "replaced", "dropped"]
   (* The order of one worker is what these are about, or count on: which of two
      fibers that are both ready prints first (basic, rounding, behind_end),
      reads first what comes to both (ready, polls, streams) or has a stream's
@@ -34,7 +34,7 @@ struct
      and files that are cut; and looks, in which a listener's queue is full, so
      that a connection waits: Windows keeps no such promise, it takes one more
      in now and then *)
-  val notOnWindows = ["alone", "childalarm", "children", "closes", "comers", "cutcalls", "leftlocks", "cutfiles", "diskreads", "endcut", "endings", "exitcut", "fifo", "filelocks", "forks", "forkers", "helpers", "interrupts", "lazystops", "leavings", "longer", "looks", "namedpipes", "outside", "pins", "sendfiles", "syncs", "terminals", "unbegun", "wholereads"]
+  val notOnWindows = ["alone", "childalarm", "children", "closes", "comers", "cutcalls", "leftlocks", "cutfiles", "diskreads", "endcut", "endings", "exitcut", "fifo", "filelocks", "forks", "forkers", "heirs", "helpers", "interrupts", "lazystops", "leavings", "longer", "looks", "namedpipes", "outside", "pins", "sendfiles", "syncs", "terminals", "unbegun", "wholereads"]
   (* one that the thread sanitizer is not asked about: a fork takes it a second
      and more, and this one forks three hundred times *)
   val notUnderTsan = ["comers"]
@@ -69,12 +69,13 @@ struct
      has the JIT as it is where nobody says, and the interpreter with a small
      heap *)
   fun engine "jitheap" = ["--jit=all", "--jit-tier=2"]
-    | engine tier = if String.isPrefix "native" tier then ["--native"] else if tier = "jit" orelse tier = "windows" then [] else ["--jit=off"]
+    | engine tier = if String.isPrefix "native" tier then ["--native"] else if tier = "jit" orelse tier = "windows" orelse tier = "asan" then [] else ["--jit=off"]
   fun compiling tier = if String.isPrefix "native" tier then ["--native"] else []
   (* the ways of the heap's tier, once each, are those of the heap's checks on another engine *)
   fun onEngine f tier = if tier = "jitheap" orelse tier = "nativeheap" then List.map (fn (w, opts, _) => (w, opts, 1)) (f "heap") else f tier
   val small = ["--heap-size", "65536", "--nursery", "65536"]
   val several = "--gc-share=0" :: small
+  val cycles = ["--gc", "low-pause", "--gc-verify", "--gc-stress", "23", "--gc-stress-cycles"]
   (* the collections of a tier: a name, the options, how many runs. A
      collection of a small nursery is over before another worker is awake: hence
      those that the others are asked to and awaited at (--gc-share=0), as they
@@ -83,7 +84,8 @@ struct
     | ways "heap" = [("minor", ["--gc-verify", "--gc-stress", "5"], 2),
                      ("full", ["--gc-verify", "--gc-stress", "7", "--gc-stress-full"] @ small, 2),
                      ("low", ["--gc", "low-pause", "--gc-verify", "--gc-stress", "7", "--gc-stress-full"] @ small, 1),
-                     ("cycles", ["--gc", "low-pause", "--gc-verify", "--gc-stress", "5", "--gc-stress-cycles"], 1)]
+                     ("cycles", ["--gc", "low-pause", "--gc-verify", "--gc-stress", "5", "--gc-stress-cycles"], 1),
+                     ("paced", ["--gc", "low-pause", "--gc-verify"] @ small, 1)]
     | ways "windows" = [("plain", [], 1), ("small", "--jit=off" :: several, 1)]
     (* compiled when the counters say so, all of it from the start, both tiers;
        code taken away all the while, and a region whose pages are never
@@ -92,6 +94,8 @@ struct
                     ("stress", ["--jit-calls=1", "--jit-work=1", "--jit-stress=7"], 1), ("once", ["--jit-region=once", "--jit-calls=2", "--jit-work=2"], 1),
                     ("leaves", "--jit=all" :: "--jit-tier=2" :: "--deopt-stress=5" :: small, 1)]
     | ways "native" = [("plain", [], 1), ("small", small, 1), ("several", several, 1)]
+    (* what is read after it is freed: a fiber, its stack, what is on that. Interpreted, and compiled by tier 2 *)
+    | ways "asan" = [("cycles", "--jit=off" :: cycles, 1), ("tier2", "--jit=all" :: "--jit-tier=2" :: cycles, 1)]
     | ways "knob" = [("plain", [], 2), ("small", several, 2)]
     | ways _ = [("small", several, 1)]
   (* a program of the suite goes through its rounds under the stress of a
@@ -111,6 +115,7 @@ struct
   (* what fifo.sml makes while another waits is 200 MB, and born.sml makes
      240,000 fibers, whoever checks the heap: there with fewer collections *)
   fun waysOf' (_, "windows") = ways "windows"
+    | waysOf' (_, "asan") = ways "asan"
     | waysOf' ("born", "heap") = waysOf' ("fifo", "heap")
     | waysOf' ("fifo", "heap") = [("minor", ["--gc-verify", "--gc-stress", "9973"], 1), ("full", ["--gc-verify", "--gc-stress", "99991", "--gc-stress-full"], 1)]
     (* and together.sml has 50,000 objects live to be checked *)
@@ -118,6 +123,9 @@ struct
     | waysOf' ("written", tier) = keptWays tier
     | waysOf' ("locked", tier) = keptWays tier
     | waysOf' ("aside", tier) = keptWays tier
+    (* a large collection before the first spawn begins the workers' threads: here some of it lives when one comes *)
+    | waysOf' ("lent", tier) =
+        (if tier = "heap" then waysOf' ("together", tier) else ways tier) @ [("early", ["--gc-share=0", "--nursery", "16384", "--nursery-max", "0"], 1)]
     (* with epoll a socket that a fiber connected is one that does not wait,
        and a call in place waits for it before it is made again *)
     | waysOf' ("called", tier) =
@@ -136,14 +144,32 @@ struct
     (* and half as many, each check of the heap longer *)
     | waysOf' ("swaps", "heap") = [("minor", ["--gc-verify", "--gc-stress", "499"], 2), ("full", ["--gc-verify", "--gc-stress", "97", "--gc-stress-full"] @ small, 2)]
     | waysOf' ("forkers", "heap") = waysOf' ("swaps", "heap")
+    | waysOf' ("dropped", "heap") = waysOf' ("replaced", "heap")
+    (* here the one who is waited for gets as far as it can between two
+       collections, and those who wait ask for them all the time: with one at
+       every fifth the first is at its walk for minutes *)
+    | waysOf' ("lazychain", "heap") = [("minor", ["--gc-verify", "--gc-stress", "199"], 2), ("full", ["--gc-verify", "--gc-stress", "97", "--gc-stress-full"] @ small, 2),
+                                       ("cycles", ["--gc", "low-pause", "--gc-verify", "--gc-stress", "199", "--gc-stress-cycles"] @ small, 1),
+                                       ("paced", ["--gc", "low-pause", "--gc-verify"] @ small, 1)]
+    (* most of what replaced.sml makes lives, to be checked each time *)
+    | waysOf' ("replaced", "heap") = [("minor", ["--gc-verify", "--gc-stress", "997"], 2), ("full", ["--gc-verify", "--gc-stress", "97", "--gc-stress-full"] @ small, 2),
+                                      ("cycles", ["--gc", "low-pause", "--gc-verify", "--gc-stress", "499", "--gc-stress-cycles"] @ small, 1),
+                                      ("paced", ["--gc", "low-pause", "--gc-verify"] @ small, 1)]
     (* what is lost between a call's arguments and the call shows by itself, and seldom at any one of them: many collections *)
     | waysOf' ("arities", "heap") = [("minor", ["--gc-stress", "7"], 2), ("checked", ["--gc-verify", "--gc-stress", "499"], 1),
                                      ("full", ["--gc-verify", "--gc-stress", "997", "--gc-stress-full"] @ small, 1)]
     (* the CAF tables, which a program with suspensions has, of this one too *)
     | waysOf' ("globals", tier) = List.map (fn (w, opts, n) => (w, "--caf-tables" :: "on" :: opts, n)) (ways tier)
     | waysOf' (_, tier) = ways tier
-  fun waysOf (k, tier) = onEngine (fn tier => waysOf' (k, tier)) tier
+  (* the programs whose fibers are made, wait and end, or evaluate what others
+     do, in a cycle of the low-pause collector that several workers mark: under
+     both sanitizers, but for a fork under the thread one *)
+  val freed = ["forks", "forkers", "heirs", "stacks", "slips", "parked", "claimed", "lent"]
+  val raced = ["forkers", "stacks", "slips", "parked", "claimed", "lent", "parks", "polled", "graph", "lazygraph", "held", "worlds"]
+  fun waysOf (k, tier) =
+    onEngine (fn tier => waysOf' (k, tier)) tier @ (if tier = "tsan" andalso List.exists (fn r => r = k) raced then [("cycles", cycles, 1)] else [])
   fun vmOf "tsan" = "bin/runevm-tsan"
+    | vmOf "asan" = "bin/runevm-asan"
     | vmOf "windows" = "bin/runevm.exe"
     | vmOf "knob" = "bin/runevm-knob"
     | vmOf _ = "bin/runevm"
@@ -162,7 +188,8 @@ struct
       val there = if tier = "windows" then WindowsDir.directory () else ""
       val vm = if tier = "windows" then WindowsDir.program there (fromRoot (vmOf tier)) else fromRoot (vmOf tier)
       fun start (d, cmd, out, err) =
-        exec {cmd = cmd, dir = SOME d, stdin = input, stdout = out, stderr = err,
+        execEnv (if tier = "asan" then setEnv LangChecks.asanOptions else fn e => e)
+             {cmd = cmd, dir = SOME d, stdin = input, stdout = out, stderr = err,
               timeout = if tier = "workers" orelse tier = "jit" orelse tier = "native" then 60 else if tier = "windows" then 240 else 600}
       fun onWindows (d, cmd, out, err) =
         let
@@ -195,8 +222,10 @@ struct
                          timeout = 600}
     in if status = 0 then SOME rbc else (fail (k, "does not compile: " ^ firstLine err); NONE) end
 
+  (* (a report of the address sanitizer may be a fork's child's, whose parent ends well) *)
   fun judged (k, expected) (what, status, out, err) =
     if status = 124 then fail (k, what ^ ": it does not end")
+    else if isSome (LangChecks.asanReport err) then fail (k, what ^ ": " ^ valOf (LangChecks.asanReport err))
     else if status <> 0 then fail (k, what ^ ": exit " ^ Int.toString status ^ ": " ^ firstNonEmpty err)
     else if not (same (out, expected)) then fail (k, what ^ ": prints otherwise: " ^ difference (expected, out))
     else ()
@@ -448,7 +477,7 @@ struct
       fun judge (what, status, out, err) =
         (judged (k, fromRoot ("tests/fibers/" ^ k ^ ".expected")) (what, status, out, err);
          case List.map number (List.filter (String.isSubstring (if String.isSubstring "full" what then " full collections by the workers: " else " minor collections by the workers: ")) (lines (read err))) of
-           [[collections, asked, to, joined, _, asleep, _, _, theirs, bytes, _, _]] =>
+           [[collections, asked, to, joined, _, asleep, woken, _, _, theirs, bytes, _, _]] =>
              let
                fun need (c, s) = if c then () else fail (k, what ^ ": " ^ s ^ ": " ^ Int.toString collections ^ " collections, others asked to " ^ Int.toString asked
                                                                   ^ " and came to " ^ Int.toString to ^ ", " ^ Int.toString joined ^ " in all, who copied or marked "
@@ -457,7 +486,7 @@ struct
              in
                need (collections > 4, "few collections");
                need (theirs <= bytes andalso to <= joined andalso to <= asked andalso joined <= to * (n - 1), "it counts wrong");
-               need (asleep <= asked * (n - 1), Int.toString asleep ^ " asleep");
+               need (asleep <= asked * (n - 1) andalso woken <= asked * (n - 1), Int.toString asleep ^ " asleep, " ^ Int.toString woken ^ " woken");
                case way of
                  "asked" => need (asked > 0, "nobody is asked")
                | "awaited" => need (asked = collections andalso to > 0 andalso theirs > 0, "nobody helps")
@@ -471,9 +500,48 @@ struct
         SOME rbc => runsOf (tier, n, dir, rbc, ["5000"], "",
                             [("asked", small, 2), ("awaited", "--gc-share=0" :: small, 2), ("two", "--gc-share=0" :: "--gc-workers=2" :: small, 1),
                              ("alone", "--gc-workers=1" :: small, 1),
-                             ("awaited-full", "--gc-stress" :: "9973" :: "--gc-stress-full" :: small, 2),
+                             ("awaited-full", "--gc-share=0" :: "--gc-stress" :: "9973" :: "--gc-stress-full" :: small, 2),
                              ("two-full", "--gc-workers=2" :: "--gc-stress" :: "9973" :: "--gc-stress-full" :: small, 1)], judge)
       | NONE => ()
+    end
+
+  (* replaced.sml, of whose data most lives and the rest dies old, under
+     --gc low-pause: cycles come where nothing but the heap asks for them, they
+     end, some of each is marked beside the fibers, and no full collection is
+     made but the program's first. And dropped.sml, whose heap hardly fills:
+     there it is the memory of the fibers that asks for a cycle, and nothing for
+     a full collection *)
+  fun paced (tier, n) =
+    let
+      val dir = run ^ "/workers/" ^ tier ^ "-" ^ Int.toString n ^ "-paced"
+      val () = scratch dir
+      fun judge (k, most) (what, status, out, err) =
+        let
+          val () = judged (k, fromRoot ("tests/fibers/" ^ k ^ ".expected")) (what, status, out, err)
+          val kinds = List.mapPartial (fn l => case String.tokens Char.isSpace l of
+                                                 "#" :: _ => NONE | _ :: kind :: _ => SOME kind | _ => NONE)
+                                      (lines (read (OS.Path.dir err ^ "/collections")))
+          fun times l = length (List.filter (fn k => List.exists (fn x => x = k) l) kinds)
+          val begun = times ["mark-begin"] and ended = times ["mark-end", "mark-all"] and full = times ["full"]
+          val beside = List.mapPartial (fn l => if String.isSubstring " bytes marked beside the fibers" l then LargeInt.fromString (String.extract (l, size "runevm: ", NONE)) else NONE)
+                                       (lines (read err))
+          fun need (c, s) = if c then () else fail (k, what ^ ": " ^ s ^ ": " ^ Int.toString begun ^ " cycles began, " ^ Int.toString ended ^ " ended, "
+                                                             ^ String.concatWith " and " (List.map LargeInt.toString beside) ^ " bytes were marked beside the fibers, and "
+                                                             ^ Int.toString full ^ " full collections were made")
+        in
+          need (begun > 0, "no cycle");
+          need (ended = begun orelse ended = begun - 1, "one does not end");
+          need (most = 0 orelse length beside = 1 andalso List.all (fn b => b > 0) beside, "nobody marks beside the fibers");
+          need (full <= most, "full collections")
+        end
+      val low = ["--gc", "low-pause", "--stats", "--gc-log", "collections"]
+      fun runs (k, most, args, ways) =
+        case compiled (tier, k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
+          SOME rbc => runsOf (tier, n, dir, rbc, args, "", ways, judge (k, most))
+        | NONE => ()
+    in
+      runs ("replaced", 1, ["8", "64", "10", "300", "2000"], [("paced", low @ small, 2), ("checked", "--gc-verify" :: low @ small, 1)]);
+      runs ("dropped", 0, ["40"], [("dropped", low, 2)])
     end
 
   (* Half of its fibers allocate four times more slowly than the others, and
@@ -571,7 +639,8 @@ struct
       fun same (what, status, out, err) =
         if words (what, status, out, err) = !alone then () else fail (k, what ^ ": is told otherwise than on one worker: " ^ firstNonEmpty err)
       fun waits (when', n, name, times, judge) =
-        runsOf (tier, n, dir ^ "/" ^ name, dir ^ "/" ^ k ^ ".rbc", [when'], "", [(when', [], times)], judge)
+        runsOf (tier, n, dir ^ "/" ^ name, dir ^ "/" ^ k ^ ".rbc", [when'], "",
+                (when', [], times) :: (if n = 1 then [] else [(when' ^ "-checked", ["--gc-verify", "--gc-stress", "1"], 1)]), judge)
       fun told (when', times) =
         (waits (when', 1, "one", 1, fn r => alone := words r);
          if String.isSubstring "deadlock: no fiber can run" (!alone) then () else fail (k, when' ^ ": one worker is not told of a deadlock");
@@ -619,7 +688,7 @@ struct
   (* ---- the tests *)
   fun job tsan (name, args, vm, cpus) =
     Test.needs ["bin/rune", vm]
-      (Test.it name
+      (Test.it name   (* (among args the tier, for the supervisor, which gives a sanitizer's job the address space it reserves) *)
          (if tsan then
             {program = "/bin/sh", args = ["sh", "-c", LangChecks.tsanOptions ^ "exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ String.concatWith " " args],
              env = NONE, dir = NONE, stdin = NONE, timeout = Time.fromSeconds 3600, cap = 0, cpus = cpus, memory = 2000, pools = [], exclusive = false,
@@ -642,12 +711,15 @@ struct
     in
       [Test.describe "fibers" (List.map (each "one") programs @ (if windows then [] else [each "events" "events"])
                                @ (if windows orelse String.isPrefix "native" tier then [] else [each "grows" "grows"])
+                               @ (if windows then [] else [each "paced" "paced"])
                                @ [each "skewed" "skew", each "together" "together-counts", each "limited" "room", each "stuck" "alone_waits", each "uncaught" "ends"]
                                @ (if tier = "jit" then [each "compiles" "compiles"] else [])),
        Test.describe "lib" (List.map (each "library") suites),
        Test.describe "examples" (List.map (each "example") Concurrent.examples),
        Test.describe "suite" (List.map (each "suite") Fibers.suitePrograms)]
     end
+  (* (what a child leaves is not looked for: Fibers.asan) *)
+  val asan = List.map (fn k => job false (k, ["workers-one", "asan", "4", k], vmOf "asan", 4)) freed
   fun at tier n = Test.describe (Int.toString n) (tests (tier, n))
   fun thin tier n = Test.tag "check" (job false (tier, ["workers-slice", tier, Int.toString n, "slice"], vmOf tier, n))
   val lists = Test.tag "check" (job false ("listed", ["workers-listed"], "bin/runevm", 1))
@@ -674,7 +746,7 @@ struct
     in
       [one ("stop", "stop_test", []),
        Test.describe "collectors"
-         [one ("copies", "collectors_test", []), one ("segregated", "collectors_test", ["segfit"]), one ("cycle", "collectors_test", ["cycle"]), one ("no-memory-helper", "collectors_test", ["helper"]),
+         [one ("copies", "collectors_test", []), one ("segregated", "collectors_test", ["segfit"]), one ("cycle", "collectors_test", ["cycle"]), one ("beside", "collectors_test", ["beside"]), one ("asked", "collectors_test", ["asked"]), one ("early", "collectors_test", ["early"]), one ("no-memory-helper", "collectors_test", ["helper"]),
           one ("no-memory-stopper", "collectors_test", ["stopper"]), one ("no-memory-full-helper", "collectors_test", ["full-helper"]),
           one ("no-memory-full-stopper", "collectors_test", ["full-stopper"]), one ("no-memory-segregated", "collectors_test", ["segfit", "full-helper"])]]
     end
@@ -688,6 +760,7 @@ struct
          | ("workers-events", SOME n) => SOME (fn () => events (tier, n))
          | ("workers-skewed", SOME n) => SOME (fn () => skewed (tier, n))
          | ("workers-together", SOME n) => SOME (fn () => together (tier, n))
+         | ("workers-paced", SOME n) => SOME (fn () => paced (tier, n))
          | ("workers-compiles", SOME n) => SOME (fn () => compiles (tier, n))
          | ("workers-limited", SOME n) => SOME (fn () => limited (tier, n))
          | ("workers-stuck", SOME n) => SOME (fn () => stuck (tier, n))

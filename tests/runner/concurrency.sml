@@ -105,6 +105,8 @@ struct
      tagged ["vm", "nightly"] (Test.describe "native" (List.map (Workers.at "native") [2, 4])),
      tagged ["vm", "nightly"] (Test.describe "nativeheap" [Workers.at "nativeheap" 4]),
      tsan,
+     (* what is read after it is freed, in a cycle of the low-pause collector that several mark *)
+     tagged ["vm", "nightly", "test-register-asan"] (Test.requires ["cc"] (Test.describe "asan" Workers.asan)),
      tagged ["vm", "nightly"] (Test.describe "queues"
        SchedulerTests.queues),
      tagged ["vm", "nightly"] (Test.describe "directed"

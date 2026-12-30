@@ -108,6 +108,11 @@ static void ring(Io *io, Io *from) {
 void io_wake(Io *io, Io *from) {
     if (!__atomic_exchange_n(&io->called, 1, __ATOMIC_SEQ_CST)) ring(io, from);
 }
+void io_ask(Io *io, Io *from) {
+    __atomic_store_n(&io->asked, 1, __ATOMIC_SEQ_CST);
+    ring(io, from);
+}
+void io_unasked(Io *io) { __atomic_store_n(&io->asked, 0, __ATOMIC_SEQ_CST); }
 /* something the owner waits for, or is made to hear of under the hub's lock,
    so that io is there until it has heard; and io_free waits for `ringing`,
    so that it is there until it has been rung */
@@ -898,6 +903,7 @@ static int look(Io *io, int64_t ns) {
         __atomic_store_n(&io->rung, 0, __ATOMIC_SEQ_CST);
         __atomic_store_n(&io->asleep, 1, __ATOMIC_SEQ_CST);
         if (__atomic_load_n(&io->called, __ATOMIC_SEQ_CST) || __atomic_load_n(&io->inbox, __ATOMIC_SEQ_CST)) ns = 0;
+        if (__atomic_load_n(&io->asked, __ATOMIC_SEQ_CST)) ns = 0;
     }
     signal = io->backend->wait(io, ns);
     __atomic_store_n(&io->asleep, 0, __ATOMIC_SEQ_CST);
@@ -935,7 +941,9 @@ int io_wait(Io *io, int64_t until) {
         if (io->over) got |= IO_OVER;
         if (io->due) got |= IO_DUE;
         if (__atomic_load_n(&io->called, __ATOMIC_SEQ_CST)) got |= IO_WOKEN;
+        if (__atomic_load_n(&io->asked, __ATOMIC_SEQ_CST)) got |= IO_ASKED;
         if (looked && got) {
+            if (got & IO_ASKED) io_unasked(io);
             /* an exchange, so that what the last to call wrote before it is seen */
             if (got & IO_WOKEN) __atomic_exchange_n(&io->called, 0, __ATOMIC_SEQ_CST);
             return got;
@@ -1336,7 +1344,7 @@ int io_fork_child(IoHub *hub, Io *mine) {
         io->loose = NULL;
         io->ndescs = 0;
         io->in_flight = 0;
-        io->called = io->rung = io->asleep = io->ringing = 0;
+        io->called = io->asked = io->rung = io->asleep = io->ringing = 0;
         io->backend->forked(io);
         if (io != mine) { forget_context(io); free_context(io); }
     }

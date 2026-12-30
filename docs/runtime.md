@@ -282,8 +282,9 @@ heap.
 * After a full collection the heap grows until the live data and the
   request are at most half of it. `runevm --heap-fill P` makes that *P*
   percent instead (1 to 100): a quarter makes about half the collections
-  for twice the memory. The throughput collector's heap also holds, beside
-  them, twice the nursery's least: room for the nursery, which its size
+  for twice the memory. The throughput collector's heap, and the low-pause
+  collector's of a program of several workers, also holds, beside them,
+  twice the nursery's least: room for the nursery, which its size
   counts, and as much again for what the nursery promotes before the next
   full collection. Without it, a heap twice the live data had no room for
   the 4 MiB nursery while that was small, and every nursery filled was a
@@ -448,13 +449,14 @@ where that leaves too little room; `Runtime.collect ()` ends a cycle and
 then makes a full collection. Slices fall where the bytes allocated put
 them, so the same run makes the same slices.
 
-A program of several workers has that cycle only where a test asks for it,
-with `--gc-stress-cycles` ([A cycle among several](#a-cycle-among-several)).
-Otherwise its full collections under `--gc low-pause`, like its minor ones,
-are made by the workers together while the program stands still
-([Workers](#workers)), and its nursery is as large as under the other
-collector. What is left of the choice there is an old space whose objects
-never move, and no shorter pause.
+A program of several workers has that cycle too, begun and ended in stops as
+one worker's is in minor collections, and marked between them by the workers
+themselves, beside the fibers that run ([A cycle among
+several](#a-cycle-among-several)). There are no slices then. A cycle begins
+there where the old space has filled half of the room beside the nursery, which
+is as large as under the other collector. A full collection, where one has to be
+made, the workers make together while the program stands still
+([Workers](#workers)), as they make the minor ones.
 
 Each chunk of the old space has a bit for every 8 bytes
 (`mark.c`), set
@@ -1224,7 +1226,8 @@ read and write at once is kept in a cell of `Atomic`, or in a `ref` behind a loc
   table of files and one body of compiled code. Each has queues of the fibers that
   are ready, and one with nothing to do takes from another's. A collection *stops*
   them all, each at its next poll or allocation, and those that stand still make it
-  together.
+  together. What `--gc low-pause` does between its stops the workers do beside
+  the fibers that run.
 
 **Where to read on**
 
@@ -1388,27 +1391,33 @@ gives way walks its frames and marks the ones they run (`THUNK_HELD`), and
 only a force that meets the mark asks whose it is, of every stack. Several
 workers do this as [What the workers share](#what-the-workers-share) says.
 
-**The collector** (D13, D40). No table keeps a fiber alive. The roots of a
-full collection and of a cycle are the running fiber, those that are ready,
-those that wait for something outside the program and the first; the stack
-of one that is parked is taken where its object is reached, and a parked fiber that nothing reaches is one that nothing can
-wake: it is freed, its stack with it, no handler run. So a program that
-drops a thousand fibers waiting on a channel that is gone has their memory
-back. A suspension that is reached reaches the fiber that evaluates it and
-those that wait for it, and one of those the one before it, so that what
-names a fiber never outlives it; and where nothing reaches the suspension,
-all of them go with it. Since stacks are not the heap's, a spawn asks for a full collection
-where the fibers hold twice what the last one left them, and at least
-16 MiB. Structs and short stacks of fibers that ended are kept for the next
-spawns, as many as were made since the last full collection. A minor
-collection takes the stacks of the fibers that ran, were made or were given
-a value since the last one, a list the switch keeps (`Fibers.touched`; of
-several workers each has its own, and the collection goes through all),
-each from its watermark up, and does not look at the others: they hold
-nothing young. A cycle of the low-pause collector takes the ready fibers'
-stacks as it begins and a parked one's as it marks its object, or before
-`fiber_wait_unpark` writes there; and the summary of a stack
-(*The roots*, above) is made for one of 512 values and more.
+**The collector.** No table keeps a fiber alive. The roots of a full
+collection and of a cycle are the running fiber, those that are ready, those
+that wait for something outside the program and the first; the stack of one
+that is parked is taken where its object is reached, and a parked fiber that
+nothing reaches is one that nothing can wake: it is freed, its stack with it,
+no handler run. So a program that drops a thousand fibers waiting on a channel
+that is gone has their memory back. A suspension that is reached reaches the
+fiber that evaluates it and those that wait for it, and one of those the one
+before it, so that what names a fiber never outlives it; and where nothing
+reaches the suspension, all of them go with it. Since stacks are not the
+heap's, a spawn that no kept struct is left for asks for a full collection
+where the fibers hold twice what those did that the last one left, and at least
+16 MiB. Of several workers under `--gc low-pause` it asks for a cycle ([A cycle
+among several](#a-cycle-among-several)), whose end frees them as well; where
+they come to hold half as much again before that, the workers end the cycle in
+one stop, all of them. Structs and short stacks of fibers that ended are kept
+for the next spawns, as many as were made since the last full collection, and
+do not count as what that one left. A minor collection takes the stacks of the
+fibers that ran, were made or were given a value since the last one, a list the
+switch keeps (`Fibers.touched`; of several workers each has its own, and the
+collection goes through all), each from its watermark up, and does not look at
+the others: they hold nothing young. A cycle of the low-pause collector takes
+the ready fibers' stacks as it begins and a parked one's as it marks its
+object, or before `fiber_wait_unpark` writes there; that of several workers
+takes both beside the fibers that run ([A cycle among
+several](#a-cycle-among-several)); and the summary of a stack (*The roots*,
+above) is made for one of 512 values and more.
 
 **What a program may count on in C.** A C function that changes the
 machine's rounding mode is not seen by the switch, which compares what
@@ -1741,14 +1750,16 @@ as `_prim "rt_io_backend"` does a test.
 
 `runevm --workers=N` runs the fibers of a program on N *workers*, threads of
 the system that each have a `VM` of their own over the one `VMShared`
-(`runtime/world.h`, `runtime/world.c`; docs/plans/concurrent-runtime, M16).
+(`runtime/world.h`, `runtime/world.c`).
 They have one heap and one table of files, and each has queues of its own for
 the fibers that are ready ([The scheduler's queues](#the-schedulers-queues)). `--workers=processors` is
 as many as `Runtime.processors` says ([The machine](#the-machine)), and at
 most 256; with `--processors=cores` beside it, one for each core. Without the option,
 or with 1, there is one worker and none of what follows: no thread is started,
 no lock is taken, and the loops are others (below). The threads begin at the
-program's first spawn.
+program's first spawn, or before it at the first collection that is large
+enough for them to help with ([A minor collection by
+several](#a-minor-collection-by-several)).
 
 The system puts a worker's thread where it likes and moves it. `--bind=KIND`
 holds each to one group of the machine's instead, of a kind that
@@ -1835,11 +1846,31 @@ wait for the stop's end, `--gc-workers` at most with the one that began; the
 thread sleeps there, but for the first 50 microseconds, since a thread that
 has to be woken comes some 50 to 150 microseconds later, in which one alone
 copies 100 KB or so. Who comes when nothing is left goes back to sleep, and is
-not waited for. Nobody is let in who is in C or asleep in its context for want
-of work, since waking it would cost more than it brings, so that one fiber
-that works while all the others wait is collected by its own worker, as in a
-program of one; nor the thread that a fiber has for its own ([A fiber of one
-thread](#a-fiber-of-one-thread)); nor anybody once the program has ended.
+not waited for. Nobody is let in who is in C; nor the thread that a fiber has
+for its own ([A fiber of one thread](#a-fiber-of-one-thread)); nor anybody once
+the program has ended.
+
+A worker that sleeps in its context for want of work does not come to the
+gate, and to wake it costs the one that does it a call of the system for each.
+It is let in as well where there is eight times as much to do (`WAKES_FROM`),
+1 MiB unless `--gc-share` says otherwise: its context is asked for its thread
+(`io_ask`), which copies as the others do and sleeps on, until the time it
+slept to before (`world_rests`). The scheduler has it among those who sleep
+all the while and hears nothing of it, and what is sent to it meanwhile, or
+becomes ready for it, it finds as it comes back from the collection. Where
+nobody else could come at all the one that began stays alone until then. So
+the small collections of one fiber that works while all the others wait are
+its own worker's, as in a program of one, and its large ones are everybody's.
+
+A program that has spawned nothing has large collections too, a compiler's for
+one. The first of them begins the threads of the workers that it may let in,
+which wait for the next such collection, or for the first spawn, after which
+they are workers as they would have been. Until then they hold every signal
+back, so that the program's own thread hears what is sent to the process; and
+what the program sets of a thread before its first spawn, the rounding of
+reals, they take over then. Where the system gives no thread the collection
+does without, and none is asked for again before the first spawn, which needs
+them.
 
 The rest of the roots are cut into pieces that each collector takes one of
 after another: the stacks of the fibers that ran since the last minor
@@ -1885,7 +1916,8 @@ of what marking an object takes in all, so one that is alone sets the bits by
 plain stores. It is alone until it asks for the others, which it does before it
 marks anything where the last full collection left `--gc-share` bytes or more,
 or where they are asked for in any case, and otherwise as soon as it has marked
-and copied so many itself. From then on every mark is an atomic one, whether
+and copied so many itself; and of those who sleep for want of work from eight
+times as many on, as in a minor collection. From then on every mark is an atomic one, whether
 anybody came or not. A program of one worker has a marking loop of its own
 (`runtime/gc/mark.c`), with nothing of this in it.
 
@@ -1907,23 +1939,22 @@ lets go of the fibers that nothing names.
 
 A cycle of `--gc low-pause` has to know what stores take out of old objects
 while it marks. Every worker writes just that into a log of its own (`VM.log`,
-256 words), whether a cycle marks or not, so that compiled code has one form
-of the store. The marking itself is done inside stops, after a minor
-collection, by the worker that stopped the world, with the loop that a program
-of one worker has (`runtime/gc/cycle.c`). Outside a stop nobody marks
-anything, and what a worker does there for the cycle is to write down:
+256 words), whether a cycle marks or not, so that compiled code has one form of
+the store. What a worker writes down for the cycle between two stops is:
 
 * **What it stores over.** Before a minor collection copies, all logs are read,
   and what they name of the old space is marked as if it had been reached; what
   they name of the nursery is newer than the snapshot. A log that is full before
   the next stop is put by in the worker's own memory (`Worker.handed`); without
   a cycle it begins again.
-* **The stack of a fiber that it is to run** and that the cycle has not taken:
-  every slot goes into the log, as if the worker had stored over all of them, and
-  where the globals are kept by the CAF tables the number of each frame's
-  function, whose table is then taken whole. A fiber that is made ready is named
-  to the next stop besides (`Worker.named`), which takes the stack if the fiber
-  has not run by then. A cycle that ended before would find it neither parked
+* **The stack of a fiber that it is to run**, or that it is to write to, and
+  that nobody has walked for the cycle yet: every slot goes into the log, as if
+  the worker had stored over all of them, and where the globals are kept by the
+  CAF tables the number of each frame's function, whose table is then taken
+  whole.
+* **The name of a fiber that it makes ready** (`Worker.named`), or whose name it
+  writes over in a suspension. The next stop puts these with what is to be
+  marked. A cycle that ended before the fiber runs would find it neither parked
   nor marked.
 * **The code of a suspension that goes**, where the globals are kept by the CAF
   tables: the number of its function, which no pointer can be taken for. Such a
@@ -1935,9 +1966,114 @@ all that the marked objects reach as the cycle begins is written down, and each
 of these must have its mark as it ends; not in a program with suspensions, where
 a collection need not follow a pointer that it takes a shortcut past.
 
-One worker that marks in a stop keeps the others waiting longer than a full
-collection that all of them make. So a cycle begins only under
-`--gc-stress-cycles`, until there is a marker beside the program.
+The marking is done between the stops (`runtime/gc/beside.c`). A cycle begins in
+the stop of a minor collection, which marks what the roots reach at once, and
+what is still to be scanned lies in one pool, under the heap's lock, and so do
+the fibers whose stacks are to be walked. A worker that marks takes 256 objects
+of it, or 16 fibers, scans them and what they lead to, gives the older half of
+what it has back once that is more than 1,024, and gives back all that is left
+when it leaves off, which it does as soon as a stop is asked for: it looks
+between two objects, and between two parts of a long one, of 512 fields. So in
+every stop all that is left is in the pool, and that is how the end is found: no
+worker has to find out, while others run, whether all of them are done. The next
+stop reads the logs, marks what they name and, where 256 objects or fewer are
+left, what those lead to, up to 64 KiB, and ends the cycle where that was all.
+
+Two kinds of worker mark:
+
+* **One that has nothing to do**, before it goes to sleep, 64 KiB at a time, and
+  between two times it looks whether something has come for it. One that sleeps
+  already is woken where a stop leaves something in the pool (`cycle_wakes`),
+  one for every 256 objects.
+* **One that runs fibers**, each time its piece of the nursery is full: as many
+  bytes as the cycle's pace asks for those that it has allocated, the pace that
+  a slice has in a program of one worker, and those that it has not got to
+  before. So where no worker is ever idle the marking still stays ahead of what
+  promotion fills. It is the fiber's own time, a few milliseconds at most
+  (`CYCLE_PAYS`), and no other worker waits for it.
+
+What is marked meanwhile does not move and is not freed, but fibers write to it:
+a cell, an element of an array, a suspension that is evaluated. A marker reads a
+field once. It finds what was there as the cycle began, or something newer, and
+then what was there is in the log of the worker that wrote over it. Of a
+suspension the first field is a function's index, a fiber's name or the value,
+as its header says: a marker takes it for one of them only where the header,
+read again after it, is the same. While the evaluator asks whether anybody waits
+the header says that the value is about to come; where somebody does wait, the
+field is his name all the same, and the marker takes it, since the evaluator may
+come by the scheduler's lock, with which it wakes him, only after the cycle's
+end. What is newer than the snapshot is young, and passed by, or was marked
+where it was placed. A mark is set as in a full collection by several, by an
+atomic or and by who is first.
+
+The stack of a fiber that does not run is as it was when the cycle began, and it
+is walked between the stops too, by whoever marks and comes to the fiber's name:
+a stop is not the longer for a hundred thousand fibers that wait. The begin's
+stop walks the stacks of the fibers that run, one for each worker, and only
+names those that are ready or wait for a time. A walk has to be over before the
+fiber runs or is given anything on its stack, so it is claimed, by a
+compare-and-swap of the number that says which cycle has the stack
+(`Fiber.epoch`): one more than the cycle's own while somebody walks it, and the
+cycle's own after. Who marks leaves a stack that another has claimed; the worker
+that is to run the fiber claims it as well, and puts it into its log, or waits
+for the one who walks it, which is as long as that stack takes. A walk is made
+in a VM of its own (`Worker.looks`), for the worker's may be in the middle of an
+instruction of its own fiber's, and it does not end where a stop is asked for,
+so that in a stop nobody is at one.
+
+Where a cycle has to end at once, since the heap has reached its size or the
+program asks for a full collection, those who wait for the stop's end mark what
+it has left with the one that began it, until the pool is empty and nobody has
+anything in hand. No full collection follows because the heap was full: what was
+promoted since the cycle began is counted as live, however much of it is garbage
+by then, and the heap is made as large as that asks for. Where the marking is
+late every time the heap comes to four times what is live, and not to twice as
+much; in so large a heap it is not late. A full collection follows where
+`--heap-limit` leaves no room for that, or a limit is armed that the program is
+to be told of (*Limits a program catches*).
+
+Under `--gc-stress-cycles` a stop marks a few objects as well, and a worker as
+few at a time, so that a cycle lies across many stops. `--stats` says how many
+bytes were marked beside the fibers, and in how many parts; the collector's log
+has only what a stop did.
+
+### What a cycle among several costs
+
+A cycle takes marking out of the stops and has it done beside the fibers, on
+the time of the workers. Seven programs with `--workers=4 --gc low-pause`, each
+48 times in turn with the VMs compared, on a machine of 16 hardware threads that
+did nothing else (2026-12-30, medians, in milliseconds). *Stop* is the VM that
+makes a full collection in a stop of all workers instead (fc08819893), *cycle*
+the one that marks beside them, and *one* the cycle of `--workers=1`:
+
+| Program | Longest pause: stop | cycle | one | Stood in all: stop | cycle | Wall: stop | cycle | Cycle over stop |
+|---|---|---|---|---|---|---|---|---|
+| 17 MB live, replaced by 8 fibers | 4.6 | 4.6 | 1.6 | 141 | 57 | 345 | 295 | 0.86 |
+| 67 MB live, the same | 13.9 | 8.7 | 2.0 | 337 | 245 | 745 | 822 | 1.10 |
+| 8 windows of 64,000 cells | 2.8 | 2.9 | 1.6 | 75 | 65 | 154 | 155 | 1.01 |
+| `task-mapreduce` | 15.2 | 10.6 | 1.9 | 37 | 30 | 106 | 132 | 1.25 |
+| `msort-list` | 12.5 | 12.3 | 1.8 | 113 | 84 | 204 | 209 | 1.02 |
+| a pipeline of 16 stages | 5.4 | 4.7 | 1.3 | 77 | 63 | 137 | 148 | 1.08 |
+| the first, beside 100,000 fibers that wait | 48.5 | 28.4 | 9.1 | 145 | 98 | 1331 | 1265 | 0.95 |
+
+So the programs stand still for less time, by 13 to 60 percent, and no longest
+pause is longer by more than its noise. (The first two programs are
+`tests/fibers/replaced.sml`, but for what the nodes hold.) What is left of the
+longest pause is a minor collection's, whose nursery is 16 MiB where one
+worker's is 1 MiB, or that of the program's first collection, which is a full
+one: of the longest one of each run the cycle had less than 0.1 ms in the
+median, but with the 100,000 fibers, each of which its end has to look at, 8 of
+the 28 ms.
+
+The price is wall time. What the workers mark they mark on the time of the
+fibers that they would run, and where the stops do not get shorter by as much
+the program takes longer: up to a tenth here, but `task-mapreduce` a quarter. It
+makes its data before its first spawn, when no other worker has begun, so the
+one that runs marks 33 MB nearly alone, and at once, for its heap has little
+room left. Against the low-pause collector from before its full collections were
+made faster too (0c63e0bc8d) the wall time is, in the table's order, 0.86, 1.10,
+1.00, 0.88, 0.97, 1.11 and 0.97. `--gc throughput`, the default, has no cycles
+and pays none of this.
 
 ### In C
 
@@ -2090,7 +2226,9 @@ go, or does not come back:
   then look at the high byte: one of the two sees what the other wrote. So an
   evaluation that nobody waits for costs one locked instruction, its claim's, and takes no lock; and
   who waits, seldom, pays a system call. `UPDATE` then writes the value, and
-  only then the kind that says it is there. The chain of those that wait, the
+  only then the kind that says it is there; one that has to take the lock writes
+  that other state first as well, since who marks beside it would take the value for the
+  evaluator's name ([A cycle among several](#a-cycle-among-several)). The chain of those that wait, the
   search for a ring and an interrupt that ends such a wait are the lock's.
   Compiled code does in line all that needs no lock and no wait, for a suspension of the
   nursery and for an old one, whose captures its `BLACKHOLE` puts in the worker's log
@@ -2288,8 +2426,9 @@ queues](#the-schedulers-queues) did. A worker that was outside when it was
 asked is not one that was waited for. Of [the minor
 collections](#a-minor-collection-by-several), and in a line of its own of the full ones, it says to how many of them
 others were asked, to how many any came and how many in all, how many came too
-late, how many workers slept for want of work as others were asked; after what
-time the first came, in the mean and at most; how much of what was copied in
+late, how many workers slept for want of work as others were asked, and how
+many of them were woken for it, the threads among them that wait for the first
+spawn; after what time the first came, in the mean and at most; how much of what was copied in
 those, or marked, the others did; and how often one gave another work, and copied or
 came to mark an object that another had copied or marked before.
 

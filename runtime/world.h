@@ -108,7 +108,8 @@ typedef struct Worker {
     int hears;               /* its fiber waits in place for what another's context may bring (fiber_hears) */
     volatile int rests;      /* its fiber waits in place for what any signal ends (fiber_rests): 2, and 3 once the user's interrupt has come
                                 for that fiber. Atomic */
-    int in_context;          /* outside, and at work in its context or asleep there: atomic (world_quiet) */
+    int in_context;          /* outside, and at work in its context (1), or asleep there for want of work (IN_CONTEXT_RESTS): atomic
+                                (world_quiet, world_asks) */
     Fiber *calls;            /* its fiber, which waits for foreign code that another is in; NULL: it does not. Atomic (world_calls) */
     struct IoOp **cut;       /* operations in its context that others want ended (world_cut_op) */
     size_t ncut, cut_cap;    /* (their number atomic, as the next, for the worker's look at whether there is anything: hear) */
@@ -141,15 +142,18 @@ typedef struct Worker {
     Value *logged;
     size_t nlogged;
     /* the low-pause collector's, while a cycle marks (gc/cycle.c): its log as often as it was full since the last stop
-       that read them; the fibers that it made ready, or whose names it wrote over; and what it walks a stack with that the cycle has not taken
-       (gc/fibers.c, gc_fiber_logged) */
+       that read them; the fibers that it made ready, whose names it wrote over or which it came to as it marked; and the VM in
+       which it walks the stack of one that does not run, with what a walk counts (gc/fibers.c, walked) */
     Value *handed;
     size_t nhanded, handed_cap;
     FiberList named;
+    VM *looks;
     Walker *walks;
+    struct Marker *marks;    /* what it marks for a cycle with (gc/beside.c) */
     int collects;            /* it takes part in a collection (gc/collectors.h): as the one that began it, or let in */
 } Worker;
 enum { COLLECTS_NOT, COLLECTS_FIRST, COLLECTS_TOO };
+#define IN_CONTEXT_RESTS 2
 
 typedef struct World {
     /* the stop's */
@@ -176,7 +180,14 @@ typedef struct World {
     int awake;               /* ... and how many of them run a fiber: atomic */
     int hears;               /* how many of them wait in place for what may come to another's context (Worker.hears) */
     int (*loop)(VM *vm);     /* what runs the program in each (vm_loop) */
-    int started;             /* the threads of all but the first run: from the first spawn on (world_start) */
+    int started;             /* the threads of all but the first run the program: from the first spawn on (world_start) */
+    /* before that: the threads that a large collection has begun, which wait at `lend` until another wants them or the
+       first spawn comes (world_asks); with the door */
+    SysCond *lend;
+    int begun;               /* the first spawn has come */
+    int early;               /* how many of them there are, */
+    int early_asked;         /* and whether they were asked for: once */
+    int readied;             /* what goes before a second thread is done */
     int64_t stopped_at;      /* since when it is, by the clock */
     uint64_t *sets;          /* where each worker's thread stays, `words` words for each (world_bind); NULL: anywhere */
     size_t words;
@@ -189,6 +200,7 @@ typedef struct World {
     void (*helps)(VM *vm, int number);   /* what they are let in for */
     int helping;             /* of whom so many are not done yet: atomic */
     struct Collectors *collectors;   /* what those of a collection have between them (gc/collectors.h) */
+    int marks;               /* a cycle marks, and who sleeps for want of work may be asked to (world_marks): atomic, written in a stop */
 } World;
 
 /* n workers for the program of vm, which has not begun, each of which runs it
@@ -226,11 +238,22 @@ void world_go(VM *vm);
    matter of time. One is let in as it comes to the gate or wakes there, if the
    invitation still stands. Never let in are a worker that has retired, since the program has
    ended, or any other once it has; a lone one, whose thread is one fiber's; and
-   whoever is in C or asleep in its context, which does not come to the gate.
+   whoever is in C, or asleep in its context, which does not come to the gate.
+   world_asks wakes so many of the last, where they sleep for want of work: they
+   come, and sleep again. Before the program's first spawn it is the threads of
+   the workers to be that it wakes, begun for that the first time. How many
+   were asked, and in *sure how many of them wait for no lock on the way.
+   world_may_come: whether there is anybody who could come without it.
    world_dismisses takes the invitation back and returns once all those have
    left: how many they were */
 int world_invites(VM *vm, int most, void (*helps)(VM *vm, int number));
+int world_asks(VM *vm, int most, int *sure);
+int world_may_come(const VM *vm);
 int world_dismisses(VM *vm);
+/* Within a stop, or at its end: whether there is anything to mark beside the
+   fibers (gc/beside.c) once it is over, for so many of the workers that sleep
+   for want of work, each of which is woken */
+void world_marks(VM *vm, int most);
 /* the program ends: nobody but the caller runs a fiber any more, and it has
    the scheduler's lock. What the files wait for still comes (fiber_hears) */
 void world_ends(VM *vm);
@@ -242,9 +265,13 @@ void world_safepoint(VM *vm);
 void world_outside(VM *vm);
 void world_inside(VM *vm);
 /* the same around what it does in its context, asleep there or at work, of
-   which world_quiet asks */
+   which world_quiet asks. And around a sleep for want of work, until its
+   context has something, or the time has come: whoever asks for its thread
+   meanwhile has it, and it sleeps on. 1: but it is woken to mark, and is to ask
+   for the sleep again (world_marks) */
 void world_to_context(VM *vm);
 void world_from_context(VM *vm);
+int world_rests(VM *vm, int64_t until);
 /* The worker is in C for a while (D14 of the concurrent-runtime roadmap): a
    call of the system's that may wait for the disk, or arithmetic on numbers
    that were copied out of the heap. No stop waits for it, and it keeps the
@@ -348,12 +375,17 @@ enum {
     AT_WENT,     /* the stop is over, for all */
     AT_RETIRES,  /* a worker came inside, and found that the program has ended */
     AT_LOCKS,    /* it is to take the scheduler's lock */
+    AT_RESTS,    /* it has nothing to do, and is to sleep in its context: outside already, and able to be asked */
+    AT_ASKS,     /* who stopped the world has asked those who sleep so */
     /* and those of a collection by several (gc/collectors.h), whose vm is the one that the collector walks
        stacks in, with its worker's `own` */
     AT_JOINED,   /* one that was let in begins its part */
     AT_COPIED,   /* a collector has copied an object, and has not said where */
     AT_MARKS,    /* it has found an old one without a mark, and has not set it */
     AT_STEPS,    /* it is between two steps of gc/together.h */
+    AT_PARTS,    /* one that marks for a cycle (gc/beside.c) goes on to an object, or to a part of one */
+    AT_READS,    /* ... and has read the header of one, whose first word it is to read for a function or a fiber */
+    AT_GIVES,    /* one that evaluated a suspension has written the value, and not yet that it is one (fiber.c) */
     AT__PLACES
 };
 #ifdef RUNE_PLACES

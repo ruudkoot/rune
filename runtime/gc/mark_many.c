@@ -294,7 +294,7 @@ int mark_many(VM *vm) {
     together_first(t);
     together_begin(t, 0, most, &c->gift);
     walks_begin(c, vm);
-    if (!c->invite_at) collectors_invite(vm, c, helps);
+    if (!c->invite_at) collectors_invite(vm, c, helps, 0);
 
     StackSeen *unseen = &vm->shared->sched.unseen;
     vm->collector = c;

@@ -165,7 +165,9 @@ static Value unscanned_field(VM *vm, const Obj *o) {
     return mk_unit();
 }
 /* and what stands beside a suspension's state says of the others: that one of
-   them runs it, or waits for it */
+   them runs it, or waits for it. A fiber's object is written by its state too,
+   which is that of a suspension in the middle of its update: an image has none
+   of those (get_heap) */
 static uint16_t kept_contag(const Obj *o) {
     return (uint16_t)(obj_kind(o) == K_THUNK ? thunk_state(obj_contag(o)) : obj_contag(o));
 }
@@ -607,6 +609,7 @@ static int get_heap(Stream *s, VM *vm, size_t used) {
         /* the byte is a kind and nothing else */
         if (!s->ok || kind < K_TUPLE || kind > K_LAST || kind == K_FORWARD) return 0;
         if (len >= LEN_ESCAPE) return 0;   /* the escape's, which no image holds (has_escaped) */
+        if (kind == K_THUNK && contag == THUNK_UPDATED) contag = THUNK_FIBER;   /* (kept_contag) */
         size_t size = obj_size_of(kind, len);
         if (size < OBJ_HEADER_SIZE || size > used - scan) return 0;
         Obj *o = heap_read_take(vm, size, kind_has_fields(kind));

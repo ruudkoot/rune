@@ -65,6 +65,15 @@ static void helps(VM *vm) {
     sys_lock_take(w->door);
     if (w->invitation == invitation) TELL(w->invited, 0);   /* (there is nothing left to do for one who comes now) */
 }
+/* The same of a worker that sleeps in its context for want of work, which was
+   asked (world_asks), or has been: it stays outside and in its context, and
+   the scheduler, which has it among those who sleep, hears nothing of it. */
+static void lends(VM *vm) {
+    World *w = vm->own->world;
+    sys_lock_take(w->door);
+    if (w->invited && LOOK(w->request)) helps(vm);
+    sys_lock_give(w->door);
+}
 /* A lone worker's thread is its fiber's and does nothing for the others; and
    once the program has ended nobody does, retired or about to be: who ends it
    waits for none of them. */
@@ -261,6 +270,46 @@ int world_invites(VM *vm, int most, void (*helps)(VM *vm, int number)) {
     sys_lock_give(w->door);
     return there;
 }
+int world_may_come(const VM *vm) {
+    const World *w = vm->shared->world;
+    if (LOOK(w->ended) || !w->started) return 0;
+    FOR_WORKERS(vm, k) if (k != vm && !k->own->lone && LOOK(k->own->in_context) != IN_CONTEXT_RESTS) return 1;
+    return 0;
+}
+static void starts_early(VM *vm, int most);
+int world_asks(VM *vm, int most, int *sure) {
+    World *w = vm->shared->world;
+    int asked = 0;
+    *sure = 0;
+    if (LOOK(w->ended)) return 0;
+    if (!w->started) {
+        starts_early(vm, most);
+        sys_lock_take(w->door);
+        sys_cond_signal(w->lend, 1);
+        sys_lock_give(w->door);
+        return *sure = w->early < most ? w->early : most;
+    }
+    FOR_WORKERS(vm, k) {
+        if (asked >= most) break;
+        if (k == vm || k->own->lone || LOOK(k->own->in_context) != IN_CONTEXT_RESTS) continue;
+        io_ask(k->io, vm->io);
+        asked++;
+        *sure += !k->own->held;   /* (one that a message wakes just now takes the scheduler's lock back first, which this one may have) */
+    }
+    AT(vm, AT_ASKS);
+    return asked;
+}
+void world_marks(VM *vm, int most) {
+    World *w = vm->shared->world;
+    TELL(w->marks, most > 0);
+    if (!w->started || LOOK(w->ended)) return;
+    FOR_WORKERS(vm, k) {
+        if (most <= 0) break;
+        if (k == vm || k->own->lone || LOOK(k->own->in_context) != IN_CONTEXT_RESTS) continue;
+        io_ask(k->io, vm->io);
+        most--;
+    }
+}
 int world_dismisses(VM *vm) {
     World *w = vm->shared->world;
     sys_lock_take(w->door);
@@ -343,6 +392,22 @@ void world_from_context(VM *vm) {
     TELL(vm->own->in_context, 0);
     leave(vm);                      /* (who waits for that told, before the lock is asked for, which it may have) */
     world_inside(vm);
+}
+/* Only where being asked is all that there was does the worker sleep again,
+   by the same time. What else came ends the sleep, and it helps at the gate it
+   comes to then. Nobody asks but who has stopped the world, and one that is
+   seen asleep: once it is inside again, its word is nobody's but its own. */
+int world_rests(VM *vm, int64_t until) {
+    int marks = 0;
+    TELL(vm->own->in_context, IN_CONTEXT_RESTS);
+    world_outside(vm);
+    while (!marks && (AT(vm, AT_RESTS), io_wait(vm->io, until)) == IO_ASKED) {
+        lends(vm);
+        marks = LOOK(vm->own->world->marks);
+    }
+    world_from_context(vm);
+    io_unasked(vm->io);
+    return marks;
 }
 void world_aside(VM *vm) {
     stressed(vm);
@@ -477,6 +542,17 @@ static void stays(const VM *vm) {
     const World *w = vm->own->world;
     if (w->sets && !vm->own->lone) (void)sys_thread_stays(w->sets + (size_t)vm->own->number * w->words, w->words);
 }
+/* Until the program's first spawn: a thread that a large collection has begun
+   helps with those, and has no fiber, no context and no signal to hear. */
+static void waits_to_begin(VM *vm) {
+    World *w = vm->own->world;
+    sys_lock_take(w->door);
+    while (!w->begun) {
+        if (w->invited && LOOK(w->request) && may_help(vm)) helps(vm);
+        else sys_cond_wait(w->lend, w->door);
+    }
+    sys_lock_give(w->door);
+}
 /* the thread of every worker but the first. It holds no signal back that the
    first does not, or the programs that it starts would (posix_spawn) */
 static void worker(SysThread *self, void *arg) {
@@ -484,6 +560,8 @@ static void worker(SysThread *self, void *arg) {
     here = vm;
     stays(vm);
     vm->own->me = sys_thread_me();
+    waits_to_begin(vm);
+    vm_rounding(vm, vm->rounding);   /* (what the program has set since the thread began) */
     sys_thread_hears(self);
     world_take(vm);
     fiber_worker(vm);
@@ -529,10 +607,11 @@ const char *world_make(VM *vm, int n, int (*loop)(VM *vm)) {
     w->stopped = sys_cond_new();
     w->go = sys_cond_new();
     w->filed = sys_cond_new();
+    w->lend = sys_cond_new();
     w->collectors = collectors_new(n);
     vm->own = calloc(1, sizeof *vm->own);
     if (!w->collectors) return "out of memory";
-    if (!vm->own || !w->door || !w->sched || !w->foreign || !w->heap || !w->tables || !w->lists || !w->stopped || !w->go || !w->filed) return "the system gives no threads";
+    if (!vm->own || !w->door || !w->sched || !w->foreign || !w->heap || !w->tables || !w->lists || !w->stopped || !w->go || !w->filed || !w->lend) return "the system gives no threads";
     vm->own->nobody = (Fiber){.object = mk_unit(), .local = mk_unit(), .value = mk_unit(), .wait = mk_unit()};
     VM *last = vm;
     for (int i = 1; i < n; i++) {
@@ -560,21 +639,46 @@ const char *world_bind(VM *vm, int kind) {
     topo_free(&t);
     return why;
 }
+/* what is done in the program's one thread before there is another */
+static void readied(VM *vm) {
+    World *w = vm->shared->world;
+    if (w->readied) return;
+    w->readied = 1;
+    here = vm->shared->workers;
+    stays(here);
+    sys_fence_others_asked();
+    here->own->me = sys_thread_me();
+}
+/* A program that has spawned nothing has large collections too: the first of
+   them begins the others' threads, as many as it may let in. Where the system
+   gives none, the collection does without, and the first spawn asks again. */
+static void starts_early(VM *vm, int most) {
+    World *w = vm->shared->world;
+    if (w->early_asked) return;
+    w->early_asked = 1;
+    readied(vm);
+    for (VM *k = vm->shared->workers->next_worker; k && w->early < most; k = k->next_worker) {
+        if (k->own->lone) continue;
+        if (!(k->own->thread = sys_thread_start(worker, k, WORKER_STACK))) return;
+        w->early++;
+    }
+}
 void world_start(VM *vm) {
     World *w = vm->shared->world;
     if (w->started) return;
     w->started = 1;
-    here = vm->shared->workers;   /* (whose thread this is, before there is another) */
-    stays(here);
-    sys_fence_others_asked();
-    here->own->me = sys_thread_me();
+    readied(vm);
     if (!program_code_stays(&vm->prog)) vm_limit(vm, "the system has no range of addresses for the program's code (--workers)");
     vm_view(vm);
     vm_isa_workers(vm);
     sched_lives(w->queues, w->n);   /* (before there is another that reads it) */
+    FOR_WORKERS(vm, k) if (k != vm->shared->workers && !k->own->lone) k->rounding = vm->rounding;
+    sys_lock_take(w->door);
+    w->begun = 1;
+    sys_cond_signal(w->lend, 1);
+    sys_lock_give(w->door);
     FOR_WORKERS(vm, k) {
-        if (k == vm->shared->workers || k->own->lone) continue;
-        k->rounding = vm->rounding;   /* (a thread begins with its maker's: vm_rounding) */
+        if (k == vm->shared->workers || k->own->lone || k->own->thread) continue;
         k->own->thread = sys_thread_start(worker, k, WORKER_STACK);
         if (!k->own->thread) vm_limit(vm, "the system gives no thread for a worker (--workers)");
     }
@@ -664,9 +768,11 @@ void world_forked(VM *vm) {
     w->stopped = sys_cond_new();
     w->go = sys_cond_new();
     w->filed = sys_cond_new();
+    w->lend = sys_cond_new();
+    w->begun = w->early = w->early_asked = w->readied = 0;
     w->filing = w->hears = w->watch = w->awake = w->at_gate = 0;
     files_alone(vm);
-    if (!w->door || !w->sched || !w->foreign || !w->heap || !w->tables || !w->lists || !w->stopped || !w->go || !w->filed) vm_fatal(vm, "workers: not to be had in the child of a fork");
+    if (!w->door || !w->sched || !w->foreign || !w->heap || !w->tables || !w->lists || !w->stopped || !w->go || !w->filed || !w->lend) vm_fatal(vm, "workers: not to be had in the child of a fork");
     VM *was = vm->shared->workers, **last = &vm->shared->workers;
     int n = 1, catches = vm != was && vm->shared->sched.catches;
     /* the user's interrupt is the first worker's to hear of
@@ -805,7 +911,11 @@ void world_go(VM *vm) { (void)vm; }
 void world_fence(VM *vm) { (void)vm; }
 void world_ends(VM *vm) { (void)vm; }
 int world_invites(VM *vm, int most, void (*helps)(VM *vm, int number)) { (void)vm; (void)most; (void)helps; return 0; }
+int world_asks(VM *vm, int most, int *sure) { (void)vm; (void)most; *sure = 0; return 0; }
+int world_may_come(const VM *vm) { (void)vm; return 0; }
 int world_dismisses(VM *vm) { (void)vm; return 0; }
+void world_marks(VM *vm, int most) { (void)vm; (void)most; }
+int world_rests(VM *vm, int64_t until) { (void)vm; (void)until; return 0; }
 void world_retires(VM *vm) { for (;;) vm_exit(vm, 2); }
 VM *world_lone(VM *vm) { (void)vm; return NULL; }
 void world_over(VM *vm) { for (;;) vm_exit(vm, 2); }

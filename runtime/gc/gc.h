@@ -292,7 +292,8 @@ static inline int gc_select(Obj *o, Value *to) {
    suspension that names one (value.h, thunk_owned), its evaluator or the
    last that waits: the fiber's stack is to be taken (fibers.c; with the
    rest of its functions, below) */
-void gc_fiber_named(VM *vm, Fiber *f);
+void gc_fiber_later(VM *vm, Fiber *f);
+size_t gc_fiber_walked(VM *vm, Fiber *f, void (*visit)(VM *, Value *), void (*code)(VM *, Value));
 void gc_fiber_reached(VM *vm, const Obj *o);
 void gc_fiber_by(VM *vm, uint16_t contag, Value name);   /* the same by its contag and its field 0 */
 static inline int gc_names_fiber(const Obj *o) {
@@ -400,7 +401,10 @@ void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *));
    nothing_young: their watermarks set at their tops; cafs: what the CAF
    tables take of a stack, where the collection keeps the globals by them),
    as often as what they reach reaches more. gc_fiber_shade is a cycle's of one stack about
-   to be written, gc_fibers_each every fiber's where the objects moved,
+   to be written or to run, gc_fiber_later of one that is only to be taken before the cycle's end,
+   which of several workers is any time before that, by whoever marks: gc_fiber_walked, how many
+   slots, 0 where another has it (visit: each pointer; code: the function of each frame);
+   gc_fibers_each every fiber's where the objects moved,
    gc_fibers_sweep the end: those not reached freed. gc_fiber_values is one
    fiber's values that are not on its stack. */
 void gc_fibers_begin(VM *vm);
@@ -528,7 +532,10 @@ char *segfit_cells(char *block, uint32_t size, uint32_t *cells);
 Obj *segfit_bump(VM *vm, size_t size);        /* an object read from an image, in blocks of no class */
 void segfit_adopted(VM *vm);
 void segfit_full_begin(VM *vm);
-void segfit_sweep(VM *vm, int counted);   /* counted: each block's objects are its count of a cycle's marks, not its bits counted */
+/* after a full collection, or a cycle, whose marks are the bits by now: each block's objects are the count of
+   those that it has, or, of several workers, its bits counted again */
+enum { SWEEP_FULL, SWEEP_COUNTED, SWEEP_CYCLE };
+void segfit_sweep(VM *vm, int counted);
 /* compact.c: the mark-compact old space (--old-space compact), placed by
    mark_place and slid down by every full collection after its marking */
 void compact_old(VM *vm);
@@ -546,14 +553,32 @@ static inline void cycle_black(VM *vm, Obj *o, size_t size) {
     c->marked += size;
     if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) vm->gc.cycle_boxes += size;
 }
-/* the same of a copy that one of several collectors placed in a block of its own, which counts it with the others there (collectors.h) */
-static inline void cycle_blackens(Chunk *c, size_t off) {
-    chunk_cmarks(c)[off >> 9] |= (uint64_t)1 << (off >> 3 & 63);
-    chunk_sfblocks(c)[off >> SF_BLOCK_SHIFT].marked++;
-}
+/* the same of a copy that one of several collectors placed in a block of its own, whose bytes it counts with the others there
+   (collectors.h). The marks of a block are counted at the cycle's end (SWEEP_CYCLE) and not as they are made: the numbers of ten
+   blocks share a line of the processor's cache, and blocks side by side are of several collectors. The or
+   is a plain one, here and above: both are a minor collection's, in its stop, and a worker that marks beside the others with an
+   atomic one (beside.c) is inside the world until it has set its last mark, so that no stop has begun before */
+static inline void cycle_blackens(Chunk *c, size_t off) { chunk_cmarks(c)[off >> 9] |= (uint64_t)1 << (off >> 3 & 63); }
 void cycle_hears(VM *vm);        /* before a minor collection copies: what the workers' logs hold, marked where a cycle marks */
 void cycle_step(VM *vm);         /* after a minor collection: a cycle begun or ended, its pace made again */
 void cycle_slice(VM *vm);        /* at a slice point, alloc's room ending before the nursery's (heap.c) */
+/* beside.c, of several workers: whether a cycle has anything left to scan; and in the stop, all of that marked by whoever
+   waits for its end, with the one that stopped the world */
+int cycle_gray(const VM *vm);
+void cycle_fibers(VM *vm);       /* the fibers that the workers have named put with what is left */
+void cycle_rest(VM *vm);
+/* ... and some of it by a worker beside the others, until so many bytes are marked, the work comes to `most`, nothing is
+   left in the pool or a stop is asked for: the work it did; what one is to mark so for the bytes that it has allocated
+   (cycle.c); and in a stop, whoever sleeps woken for it */
+size_t cycle_beside(VM *vm, size_t want, size_t most);
+void cycle_pays(VM *vm, size_t bytes);
+void cycle_for_fibers(VM *vm);   /* the fibers hold so much that those which nothing names are to be let go: by a cycle's end or a full collection */
+#define CYCLE_OWED ((size_t)16 << 20)   /* the most that a worker may owe */
+void cycle_owes(VM *vm, size_t bytes, size_t most);
+void cycle_wakes(VM *vm);
+#ifdef RUNE_PLACES
+const Obj *cycle_at(const VM *vm);   /* what one that marks is at, at AT_MARKS, for a test */
+#endif
 int cycle_complete(VM *vm);      /* the cycle marked to its end and finished, the nursery promoted first; 1 where one was marking */
 /* minor_many.c: the part of a minor collection that several workers may do,
    in a program that has them; 0: nothing is done, and it is minor.c's. And
@@ -650,7 +675,7 @@ void caf_note_written(VM *vm);
 void caf_stats(VM *vm, FILE *out);
 /* what may run: a closure, or a suspension not yet evaluated */
 static inline int caf_runs(const Obj *o) {
-    return obj_kind(o) == K_CLOSURE || (obj_kind(o) == K_THUNK && thunk_unevaluated(o->contag));
+    return obj_kind(o) == K_CLOSURE || (obj_kind(o) == K_THUNK && thunk_unevaluated(SHARED_READ(&o->contag)));   /* (another worker may say meanwhile that it waits) */
 }
 /* a closure the frames alone hold so far in a collection: a mark of the
    collector's (value.h, PAD_CAF_ONLY), set and taken within the collection

@@ -2349,13 +2349,13 @@ static void timers(void) {
     CHECK("neither", io_due(io) == NULL);
     CHECK("the one that was set again", (io_wait(io, TIME_NEVER) & IO_DUE) && io_due(io) == &t[1] && !io_due(io));
 }
-typedef struct { Io *io; int n, done, said, heard; } Caller;   /* said, heard: atomic */
+typedef struct { Io *io; int n, done, said, heard, asks; } Caller;   /* said, heard: atomic; asks: by io_ask */
 static void caller(SysThread *self, void *arg) {
     Caller *c = arg;
     (void)self;
     for (int i = 1; i <= c->n; i++) {
         __atomic_store_n(&c->said, i, __ATOMIC_SEQ_CST);
-        io_wake(c->io, NULL);
+        (c->asks ? io_ask : io_wake)(c->io, NULL);
         /* now and then once the owner is asleep, else as it goes to sleep */
         if (i % 64 == 0) sys_time_sleep(300);
         while (__atomic_load_n(&c->heard, __ATOMIC_SEQ_CST) < i) { }
@@ -2368,7 +2368,7 @@ static void wakes(void) {
     io_wake(io, NULL);
     SAME("before the wait", io_wait(io, TIME_NEVER), IO_WOKEN);
     SAME("and heard once", io_wait(io, 0), IO_ELAPSED);
-    Caller c = { io, 20000, 0, 0, 0 };
+    Caller c = { io, 20000, 0, 0, 0, 0 };
     SysThread *t = sys_thread_start(caller, &c, 1 << 16);
     if (!t) return;
     while (c.done < c.n) {
@@ -2382,7 +2382,7 @@ static void wakes(void) {
 }
 /* many threads at once, each with a word of its own */
 enum { CALLERS = 6 };
-static void many_wakes(void) {
+static void many(int asks) {   /* so many of them ask for the thread, and the others wake it: what is said is said by the one word */
     static Caller c[CALLERS];
     SysThread *t[CALLERS];
     int left = CALLERS;
@@ -2390,20 +2390,38 @@ static void many_wakes(void) {
     for (int i = 0; i < CALLERS; i++) {
         c[i].io = io;
         c[i].n = 2000;
+        c[i].asks = i < asks;
         t[i] = sys_thread_start(caller, &c[i], 1 << 16);
         if (!t[i]) return;
     }
     while (left) {
-        if (io_wait(io, io_now(io) + 20000 * MS) & IO_ELAPSED) { FAIL("many wakes: lost"); exit(1); }
+        int got = io_wait(io, io_now(io) + 20000 * MS);
+        if (got & IO_ELAPSED) { FAIL("many wakes: lost"); exit(1); }
         left = 0;
         for (int i = 0; i < CALLERS; i++) {
             int said = __atomic_load_n(&c[i].said, __ATOMIC_SEQ_CST);
-            if (said > c[i].done) { c[i].done = said; __atomic_store_n(&c[i].heard, said, __ATOMIC_SEQ_CST); }
+            if (said > c[i].done && got & (c[i].asks ? IO_ASKED : IO_WOKEN)) { c[i].done = said; __atomic_store_n(&c[i].heard, said, __ATOMIC_SEQ_CST); }
             left += c[i].done < c[i].n;
         }
     }
     for (int i = 0; i < CALLERS; i++) sys_thread_join(t[i]);
     io_wait(io, 0);
+}
+static void many_wakes(void) { many(0); }
+static void many_asks(void) {
+    io_ask(io, NULL);
+    SAME("asked before the wait", io_wait(io, TIME_NEVER), IO_ASKED);
+    SAME("and heard once", io_wait(io, 0), IO_ELAPSED);
+    io_ask(io, NULL);
+    io_wake(io, NULL);
+    SAME("asked and woken", io_wait(io, TIME_NEVER), IO_ASKED | IO_WOKEN);
+    io_ask(io, NULL);
+    io_unasked(io);
+    SAME("asked, and taken back", io_wait(io, 0), IO_ELAPSED);
+    for (int i = 0; i < 3; i++) {
+        many(CALLERS);
+        many(CALLERS / 2);
+    }
 }
 /* two contexts wake each other, each by its own */
 typedef struct { Io *mine, *other; int rounds, lost; } Player;
@@ -3575,7 +3593,7 @@ static const Test tests[] = {
     { "calls", calls }, { "full-pool", full_pool }, { "left-calls", left_calls },
     { "opens", opens }, { "cuts", cuts }, { "closed-calls", closed_calls }, { "long-calls", long_calls }, { "no-threads", no_threads }, { "commands", commands }, { "cancels", cancels },
     { "deadlines", deadlines }, { "races", races }, { "abandoned", abandoned }, { "closes", closes }, { "copies", copies },
-    { "close-waits", close_waits }, { "timers", timers }, { "wakes", wakes }, { "many-wakes", many_wakes },
+    { "close-waits", close_waits }, { "timers", timers }, { "wakes", wakes }, { "many-wakes", many_wakes }, { "many-asks", many_asks },
     { "wakes-each-other", wakes_each_other }, { "looked-for", looked_for }, { "signals", signals_wake }, { "hundred", hundred },
     { "closed-elsewhere", closed_elsewhere }, { "closing", closing }, { "listeners", listeners }, { "two-senders", two_senders },
     { "numbers", numbers }, { "moves", moves }, { "shared", shared }, { "one-end", one_end }, { "ends", ends },

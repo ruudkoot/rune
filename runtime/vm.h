@@ -308,6 +308,7 @@ typedef struct GcCounts {
    a list of chunks of 2 MiB, the one alloc fills last; its size is what a
    semispace was, the bytes of objects it may hold before it is collected,
    and collected into a list of its own (runtime/gc/copy.c). */
+typedef struct GrayPart { Obj *of; uint64_t at, end; } GrayPart;   /* the fields [at, end) of an object, which are to be scanned */
 typedef struct GcState {
     Chunk *first, *last; /* the heap's chunks, in the order they were filled; last is alloc's */
     size_t closed;       /* the bytes of objects in every chunk but last */
@@ -372,7 +373,17 @@ typedef struct GcState {
     int cycle_cafs;        /* the cycle keeps its globals by the CAF tables (runtime/gc/caf.c, caf_cycle_begin) */
     Obj **gray;
     size_t ngray, gray_cap;
+    /* the same of long objects of which a part is scanned, where several workers mark (runtime/gc/beside.c): both the pool
+       from which they take, under the heap's lock; and how many mark */
+    GrayPart *gray_parts;
+    size_t ngray_parts, gray_parts_cap;
+    struct Fiber **gray_fibers;    /* and fibers that were reached, whose stacks are still to be walked, or have been since by who needed them (runtime/gc/fibers.c) */
+    size_t ngray_fibers, gray_fibers_cap;
+    int nbeside;
+    uint64_t beside, parts;    /* the bytes marked beside the fibers, and in how many parts */
     size_t cycle_marked, cycle_work, cycle_boxes;
+    size_t cycle_due;      /* what was left to mark as cycle_rate was made */
+    size_t cycle_walked;   /* of several workers: the bytes of the stacks that were walked beside the marking, which cycle_work has too */
     double cycle_rate;     /* the bytes a slice marks for every byte allocated since the last (cycle.c) */
     size_t slice_every;    /* the bytes allocated between two slices, less where they fall behind */
     uint64_t cycle_alloc;  /* the bytes the program had allocated at the last minor collection */
@@ -382,6 +393,7 @@ typedef struct GcState {
     int stress_cycles;     /* --gc-stress-cycles: --gc-stress's collection a minor one, which begins a cycle where none marks, each slice marking little */
     int stress_full;       /* --gc-stress-full: --gc-stress's collection a full one */
     int full_wanted;       /* vm_collect's: a full collection, not a cycle's end alone */
+    int cycle_wanted;      /* cycle_for_fibers': a cycle, however little the heap holds */
     size_t nursery_min, nursery_max;   /* the nursery's bounds (D2): after a full collection it is half the heap's room, within these; nursery_max 0: fixed */
     /* The large-object space (runtime/gc/los.c): objects of los_min bytes
        or more, in its chunks; its bytes count with the old space's; those
@@ -692,7 +704,8 @@ typedef struct Fibers {
        one that runs (fiber_touch); and those a full collection or a cycle
        reached whose stacks it has yet to take */
     FiberList touched, reached;
-    uint32_t epoch;          /* the number of the full collection or cycle: Fiber.epoch says whom it reached */
+    uint32_t epoch;          /* the number of the full collection or cycle, an even one: Fiber.epoch says whom it reached, and by one more
+                                whose stack somebody walks at this moment while a cycle marks (gc/together.h, stack_claims) */
     int used;                /* a primitive of theirs made a fiber's object: the collector asks after them */
     int bounded;             /* a fiber was spawned: the stacks are bounded (FIBER_RUNNING) */
     FiberCounts n;
@@ -701,7 +714,7 @@ typedef struct Fibers {
     uint64_t collected;      /* never woken, and found so by a full collection */
     uint64_t created_then;   /* created at the last full collection (gc_fibers_sweep) */
     uint32_t start;          /* <fiber start>'s number, 0 while it is not known (isa_fiber_start) */
-    size_t bytes, bytes_due; /* what the spawned ones hold of the C heap, and where that asks for a full collection */
+    size_t bytes, bytes_due; /* what the spawned ones hold of the C heap, the idle ones too, and where that asks for a full collection, or a cycle */
     size_t root_slots, all_slots;   /* the slots of the stacks that wait, the last full collection's roots among them and all (--heap-stack) */
     struct FiberTime *times; /* records of times that are free */
     struct FiberTime *alarm; /* the program's alarm (posix_alarm), NULL for none, and who set it, NULL once that one has ended */
@@ -1380,7 +1393,6 @@ void gc_write(Obj *o, Value *f);
 void gc_shade_old(VM *vm, Obj *o, Value old);
 void gc_shade_code(VM *vm, Obj *o);
 void gc_log(VM *vm, Value v);
-void gc_fiber_logged(VM *vm, Fiber *f);
 static inline void gc_barrier(VM *vm, Obj *o, Value *f, Value v) {
 #ifdef RUNE_BARRIER_CARDS
     rune_cards[((uintptr_t)f >> CARD_SHIFT) & (CARD_COUNT - 1)] = 1;

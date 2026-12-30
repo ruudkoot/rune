@@ -20488,6 +20488,60 @@ of 50 runs of `tests/fibers/worlds.sml` before the change of D18, in 49 and 50 o
 mended `[run]`. On x86-64 nothing came of it; on AArch64 a worker might have read the monitor before it was whole
 `[inferred]`. **Mended** in a commit of its own: it is told once it is whole, and read once; mutant `monitor-told`.
 
+**`deadlock-names`: a deadlock is not told where the heap is checked as it is told** (found 2026-12-30 by M18; ours, on
+this branch since `aad6eee675`, and not master's). Of several workers the one that tells of a deadlock takes the
+program's first fiber, whose trace it prints. It took it without what that one's suspensions are named by, and a
+collection between the two, which `--gc-stress` makes, found by `--gc-verify` "a worker that names its suspensions by
+another fiber than it runs", and said that in place of the deadlock: `tests/fibers/alone_waits.sml` with the argument
+`last`, on 4 workers with `--gc-verify --gc-stress 1`, 3 of 3 `[run]`. Without both options nobody was told anything
+else `[read]`. **Mended** in a commit of its own; test `concurrency/*/alone_waits`, whose cases are run checked too.
+
+**`child-timer`: the child of a fork takes a time back from a context that it has not** (found 2026-12-30 by M18 with
+UndefinedBehaviorSanitizer; ours, since `17f215c35a`, and not master's). The child of a program of several workers has
+no context for what is outside until it needs one, and lets go of a time that a fiber of the parent's had set. That made
+the address of a field of a null pointer, and went no further, since the time was not in any list there any more
+`[read]`: no run went wrong. To show it: `bin/runevm-asan` on `tests/fibers/forks.sml` with 4 workers, `--gc low-pause
+--gc-stress 23 --gc-stress-cycles`, now and then `[run]`. **Mended** in a commit of its own; test
+`concurrency/asan/forks`.
+
+**`logs-none-sorted`: `--gc-verify` has `qsort` sort nothing at a null pointer** (found 2026-12-30 by M18 with
+UndefinedBehaviorSanitizer; ours, since `b1153954a8`, and not master's). What the workers have logged is sorted before
+a collection is held to it, and where nobody had logged anything there was no array. C gives such a call no meaning; no
+`qsort` that we know of reads anything then `[inferred]`. To show it: any program of several workers on
+`bin/runevm-asan` with `--gc low-pause --gc-verify --gc-stress-cycles` `[run]`. **Mended** in a commit of its own; tests
+`concurrency/asan/*`.
+
+**`fork-named`: the child of a fork has a cycle's next stop look at fibers that it has freed** (found 2026-12-30 by
+M18; ours, since `0f12b8479b`, and not master's). The child frees the fibers of the other workers. What those had
+named to a cycle of the low-pause collector, for the next stop to take their stacks, it kept, and that stop read them.
+Several workers have a cycle under `--gc-stress-cycles` alone. To show it: `bin/runevm-asan` on
+`tests/fibers/forks.sml` with 4 workers, `--jit=off --gc low-pause --gc-verify --gc-stress 23 --gc-stress-cycles`, 3 of
+3 runs a use after free in `gc_fiber_named`; without the sanitizer 18 of 18 printed what they should `[run]`.
+**Mended** in a commit of its own; tests `concurrency/asan/*`, mutant `cycle-forked`.
+
+**`dropped-fibers`: a program that goes on dropping fibers that wait holds twice as much after each collection** (found
+2026-12-30 by M18; ours, since `d4b8c1c76a`, M7, and not master's). A spawn asks for a full collection where the memory
+of the fibers comes to twice what it was after the last one. That counted the structs that the collection had just taken
+back and kept for the next spawns, of which it keeps as many as were spawned since the one before: so the collections
+came at 16, 32, 64, 128 MiB and on. To show it: `tests/fibers/dropped.sml`, which spawns 6,000 fibers at a time that
+wait for what nobody gives them. The most that it held `[counted]`, on 4 workers: 134 MB with 40 rounds, 537 MB with
+160, and out of memory with 640 where it may have 6 GB; on one, 125, 250 and 250 MB, since the heap asks for a
+collection of its own there. **Mended** in a commit of its own: what is kept is not counted, and it holds 18 MB after
+40, 160 and 640 rounds, on one worker and on 4, and up to 28 MB with the cycles of several workers. Ten other programs
+that spawn much take as many instructions as before on one worker, to four decimals, and within the noise on 4, and as
+many collections `[counted]`. Tests `fibers/dropped`, which holds the fibers to 32 MiB, and
+`concurrency/*/fibers/paced`.
+
+**`limit-taken`: `--gc-verify` ends a program of several workers whose interrupt another worker took** (found 2026-12-30
+by M18; ours, since `17f215c35a`, M16, and not master's). The user's interrupt makes the first worker's limit of
+allocation 0, so that compiled code asks what there is. Whichever worker finds it takes it for the fiber that it is for,
+and with it the bit that says so; the limit is made again where the first worker allocates next. A collection in
+between, with the heap checked, found the limit where nothing said why, and ended the program. Nothing else was wrong: a
+limit of 0 only asks. Under `--gc-stress` it is 0 always, so that no test saw it before `paced` was a way of the heap's
+tier. To show it: `tests/fibers/onceonly.sml` with `--workers=4 --gc-verify --heap-size 65536 --nursery 65536`, in 70 of
+150 runs `[counted]`. **Mended** in a commit of its own, 600 of 600 runs right; test
+`concurrency/heap/*/fibers/onceonly`.
+
 ## Appendix: prototypes
 
 None of this is in the tree, and none of it is code to land: each prototype holds several forms behind switches and

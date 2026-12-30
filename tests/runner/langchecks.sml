@@ -191,6 +191,10 @@ struct
       val summaries = List.filter (String.isPrefix "SUMMARY: ThreadSanitizer: ") said
       val other = List.filter (String.isSubstring "ThreadSanitizer: ") said
     in List.foldl add [] (if null summaries then other else summaries) end
+  (* what AddressSanitizer (bin/runevm-asan) said there, if anything: its report's first line *)
+  fun asanReport stderr =
+    List.find (fn l => String.isSubstring "ERROR: AddressSanitizer: " l orelse String.isSubstring ": runtime error: " l) (Sh.lines (read stderr))
+  val asanOptions = ("ASAN_OPTIONS", "detect_leaks=0")   (* (a fork's child leaves its parent's) *)
   (* a run under it: any report fails it, before `judge` looks at the rest *)
   fun tsanJudge judge (r : Supervisor.result, files as {stdout = _, stderr}) =
     case tsanReports stderr of

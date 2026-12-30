@@ -609,8 +609,10 @@ static size_t grown_to(const VM *vm, size_t size, size_t used, size_t needed) {
            full collection: MLton's model-elimination made 9,316 of them
            and 513 minor ones, in 1.45 times the instructions of a 1 MiB
            nursery (the ir-and-optimization roadmap's M10). The low-pause
-           collector's heap is as it was. */
-        if (vm->gc.old_kind != OLD_SEGFIT && vm->gc.nursery_min <= HEAP_MOST / 4) {
+           collector's heap is as it was with one worker, whose nursery is
+           1 MiB; of several, whose nursery is the other's, it has that room
+           too, or a cycle had none to mark in. */
+        if ((vm->gc.old_kind != OLD_SEGFIT || worlds(vm)) && vm->gc.nursery_min <= HEAP_MOST / 4) {
             size_t nurseries = 2 * vm->gc.nursery_min;
             if (total < HEAP_MOST - nurseries && need < total + nurseries) need = total + nurseries;
         }
@@ -669,6 +671,19 @@ void vm_collect(VM *vm) {
     world_go(vm);
 }
 
+static int leaves_room(const VM *vm, size_t size, size_t needed) { return USED_STOCK(vm) <= size && needed <= size - USED_STOCK(vm); }
+/* Of several workers, whose cycle is marked beside them and which allocate all
+   at once: where the heap reached its size before the cycle's end, the heap
+   is made larger, as after any cycle, and not collected as a whole in the same
+   pause. What has been promoted since the cycle began is taken for live there,
+   at most what was free then. So with L bytes that live the heap stays under
+   4 L where the marking is always late, instead of 2 L (that much is promoted
+   from the last cycle's end to this one's begin, and once more to the heap's
+   size), and in a larger heap it is not. Not where the program asked to be
+   told of how much lives */
+static int grows_instead(const VM *vm, size_t needed) {
+    return worlds(vm) && !(vm->limit_armed & (1 << LIMIT_HEAP)) && leaves_room(vm, grown(vm, vm->gc.size, with_stack(vm, USED_STOCK(vm)), needed), needed);
+}
 /* (where may_fail, a heap limit that leaves no room for needed after the
    collection is 0, not the end of the run: vm_gc_try, for a request that
    is refused with Size) */
@@ -695,8 +710,7 @@ static int collect_for(VM *vm, size_t needed, int may_fail) {
         size_t count = vm->shared->gc_count;
         uint64_t minors = vm->gc.minors;
         int marking = cycle_complete(vm);
-        int ended = marking && !vm->gc.full_wanted
-                    && USED_STOCK(vm) <= vm->gc.size && needed <= vm->gc.size - USED_STOCK(vm);
+        int ended = marking && !vm->gc.full_wanted && (leaves_room(vm, vm->gc.size, needed) || grows_instead(vm, needed));
         /* one call one collection, as Runtime.stats counts them: the
            cycle's end, or the full collection after it -- of the whole heap,
            and no minor one */

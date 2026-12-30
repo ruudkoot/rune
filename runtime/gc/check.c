@@ -310,13 +310,15 @@ const char *heap_check(VM *vm, const void **at) {
     check_stack(&c, 0);
     if (vm->shared->sched.used && !c.failed) check_fibers(&c);
     /* compiled code's limit of allocation where alloc's room ends (vm.h, vm_alloc_limit; native-frames.md, M8),
-       or 0 where an interrupt made it so (D30 B), whose handler may run on another thread */
+       or 0 where an interrupt made it so (D30 B), whose handler may run on another thread. Of several workers it is
+       the first one's, and any of them takes it (fiber_interrupt_given): the 0 is there then until its own allocation
+       makes it again, which is right all the while, for it only asks */
 #if defined(__GNUC__)
     uintptr_t limit = __atomic_load_n(&vm->alloc_limit, __ATOMIC_ACQUIRE);
 #else
     uintptr_t limit = vm->alloc_limit;
 #endif
-    if (!c.failed && limit != (vm->gc_stress || !vm->alloc.from ? 0 : (uintptr_t)(vm->alloc.from + vm->alloc.size)) && !(limit == 0 && vm_asked(vm)))
+    if (!c.failed && limit != (vm->gc_stress || !vm->alloc.from ? 0 : (uintptr_t)(vm->alloc.from + vm->alloc.size)) && !(limit == 0 && (vm_asked(vm) || (worlds(vm) && vm == vm->shared->workers))))
         check_fail(&c, "the limit of compiled code's allocation not where the allocation's room ends", NULL);
 #define CHECK_VALUE(v) check_value(&c, (v), "a root that is no object's")
 #define CHECK_OBJ(o) check_ptr(&c, *(o), "a root that is no object")
@@ -429,7 +431,7 @@ static const char *logs_hold(VM *vm, const void **at) {
         for (size_t i = 0; i < w->own->nlogged; i++) seen_value(vm, s, w->own->logged[i]);
         for (size_t i = 0; i < w->log_used; i++) seen_value(vm, s, w->log[i]);
     }
-    qsort(s->values + from, s->nvalues - from, sizeof *s->values, by_word);
+    if (s->nvalues > from) qsort(s->values + from, s->nvalues - from, sizeof *s->values, by_word);
     for (size_t k = 0; k < s->nobjs; k++) {
         SeenObj *e = &s->objs[k];
         uint64_t still = obj_scanned_fields_huge(e->o);

@@ -75,7 +75,7 @@ The collector:
 (the default), which takes the least memory and time and stops the program for a
 full collection, or
 .BR low\-pause ,
-which marks in short slices.
+which marks in short slices, or with several workers beside the fibers that run.
 .TP
 .BI \-\-nursery " N"
 Make the nursery
@@ -218,7 +218,8 @@ Let
 of the workers at most do a collection together (default all).
 The others are asked to one that copies or marks
 .B \-\-gc\-share
-bytes or more (default 131072; 0: to each, which is for tests).
+bytes or more (default 131072; 0: to each, which is for tests), and those that
+sleep for want of work to one of eight times as many.
 .TP
 .BI \-\-watch= N
 Have one of the workers that sleep look after

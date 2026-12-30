@@ -34,7 +34,7 @@ struct
   val file = "tests/concurrency/mutants.tsv"
   (* the tiers of tests for workers, in their order (docs/testing.md), and
      the suite as it is run on one worker *)
-  val tiers = ["workers", "heap", "jit", "native", "tsan", "queues", "directed", "knob", "suite", "io", "windows", "library", "repl"]
+  val tiers = ["workers", "heap", "jit", "native", "tsan", "asan", "queues", "directed", "knob", "suite", "io", "windows", "library", "repl"]
 
   (* a text of the table, where a line break is \n, a tab \t and a backslash \\ *)
   fun unescape s =
@@ -100,6 +100,7 @@ struct
       ("tsan", true) => "build/io_test-tsan"
     | ("windows", _) => "build/io_test.exe"
     | ("tsan", false) => "bin/runevm-tsan"
+    | ("asan", false) => "bin/runevm-asan"
     | ("knob", false) => "bin/runevm-knob"
     | (_, true) => "build/io_test-asan"
     | (_, false) => "bin/runevm"
@@ -373,7 +374,7 @@ struct
           (* what the REPL says goes to both its streams, in one order, and
              what it is typed names files of the tree *)
           (* (the VM with the knob is given another seed each time) *)
-          val status = execEnv (setEnv ("TSAN_OPTIONS", "log_path='" ^ here ^ "/tsan'") o (if inRepl m then setEnv ("RUNE_CACHE", "") else fn e => e)
+          val status = execEnv (setEnv ("TSAN_OPTIONS", "log_path='" ^ here ^ "/tsan'") o (if #tier m = "asan" then setEnv LangChecks.asanOptions else fn e => e) o (if inRepl m then setEnv ("RUNE_CACHE", "") else fn e => e)
                                 o (if #tier m = "knob" then setEnv ("RUNE_KNOB", Int.toString k) else fn e => e))
                          {cmd = [vm] @ List.map (later k) options @ args, dir = SOME (if inRepl m then root else here),
                           stdin = if inRepl m then fromRoot (base ^ ".in") else "", stdout = here ^ "/out",
@@ -384,6 +385,7 @@ struct
             (report, _) :: _ => SOME report
           | [] =>
               if status = 124 then SOME "it does not end"
+              else if #tier m = "asan" andalso isSome (LangChecks.asanReport (here ^ "/err")) then LangChecks.asanReport (here ^ "/err")
               else if inLibrary m andalso isSome (failed ()) then failed ()
               else if status <> 0 then
                 SOME ("exit " ^ Int.toString status ^ " " ^ firstNonEmpty (if inC andalso firstNonEmpty (here ^ "/err") = "" then here ^ "/out" else here ^ "/err"))
