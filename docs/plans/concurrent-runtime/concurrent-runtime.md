@@ -137,8 +137,8 @@ and where it differs from what is planned here, stands at the end of a milestone
 | R, the runtime re-entrant | M4 to M6 | the standing gate, from here on after every milestone | done 2026-12-26; prototypes: N VMs in one process (E1), the JIT's code region (E12) |
 | F, fibers on one worker | M7, M8, M10, M9, M23 | | done 2026-12-27; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2) |
 | I, asynchronous I/O on one worker | M11 to M14 | G1, passed 2026-12-27 | done 2026-12-27, and M14's calls on files 2026-12-29; prototypes in C outside Rune (E4) |
-| P, workers | M16, M15, M17 | G2 | G2 passed 2026-12-29; the wakes are being tuned since (D18); prototypes: workers over one heap behind a stop, interpreter only (E9); a scheduler outside Rune (E3) |
-| G, the scalable collector | M18 | | designed 2026-12-29, being built; a model outside Rune (E5c). M20 waits for a machine (D67) |
+| P, workers | M16, M15, M17 | G2 | done 2026-12-29, the wakes tuned since (D18); G2 passed the same day; prototypes: workers over one heap behind a stop, interpreter only (E9); a scheduler outside Rune (E3) |
+| G, the scalable collector | M18 | | full collections by several workers since 2026-12-29, the marking beside them being built; a model outside Rune (E5c). M20 waits for a machine (D67) |
 | N, topology | M2 | | done 2026-12-25; prototype: a topology reader over 103 recorded machines (E3). M19 waits for a machine (D67) |
 | L, libraries and examples | M21, M22 | | M21 done 2026-12-27, M22's programs 2026-12-28; prototypes: seven libraries on one worker, and thirteen programs that E9 also ran on up to eight workers (E6, E9) |
 
@@ -16700,6 +16700,27 @@ workers as `--workers` names. The default stays one until gate G2.
   closed its listener while the last accept could still wait: seen once, the cause inferred from the trace
   (e717379ebb's text).
 
+**The third part is done** (2026-12-29, `0ccdfeca28` to `300f86d04f`): programs whose fibers wait for each other, tuned
+on this machine at the owner's word (G2). What was built, and what it gave, is with the decision (D18, *As built for
+that*).
+- *It cost one worker nothing:* `ring` takes 3,508 million instructions on one worker before and after `[counted]`; a
+  program's start about 75 more.
+- *The goal was 0.9 of one worker's speed.* `ring` has it at 4 and 8 workers (0.95, 0.93) and not at 16 (0.85);
+  `prodcons` stays at 0.70 `[timed, QUIET]`. A leaner way through C would bring that one to 0.75 or 0.80 `[estimate]`:
+  the context saved and loaded is 259 of the 565 instructions that a switch has more among several workers than on one,
+  the queue about 213 `[counted]`. It is for after M18, which changes the same context.
+- *Not helped by it,* for their cost is not a wake: `counter`, whose workers all add to one line of memory, which is in
+  another core's cache in 1.41 of 2 million additions at 8 workers; `bank`, whose transactions begin again, 10,094
+  switches on one worker and 122,983 on 8 `[counted]`; and a server with one connection, whose two fibers come to lie on
+  two workers, so that each message wakes the other's ring.
+- *Mended on the way,* its own: compiled code that a fiber with a thread of its own had called did not come back to say
+  that it was over, and the next such fiber of that worker went on at another's instruction, in 20 of 20 runs under
+  `--deopt-stress` (`ecc189f155`, mutant `lone-landing`); `--events` said that a fiber had left after another worker had
+  said that it ran it (`92dddda678`). And one of the second part's (*Appendix: defects*, `restore-monitor`).
+- *The suites* `[run]`, on `ecc189f155` where nothing else is said: fibers 432 of 432 (341 of them on `300f86d04f`),
+  several workers, the JIT and native code at 2, 4 and 8, the settings, ThreadSanitizer's and Windows' programs at 2 and
+  4; and on `6cedd985fc` the 50 mutants of the scheduler and of parking. What failed were the faults above.
+
 ### M16. The stop, and today's collector behind it (P; L, about 1,500 lines [estimate], the prototype is +476 -70 in 18 files over a whole VM per worker; first of track P, after G1)
 
 * **What:**
@@ -17088,6 +17109,44 @@ the default until M18 is done (G2, D20).
   - the tree's rules; `docs/runtime.md:328-329`, whose first half is false from here.
 * **Touches:** `runtime/gc/cycle.c`, `runtime/gc/mark.c`, `runtime/gc/segfit.c`, `runtime/gc/caf.c`, `runtime/gc/gc.h`,
   `runtime/gc/minor.c`, `runtime/gc/check.c`, `runtime/fiber.c` (M7's), `runtime/vm.h`, `docs/runtime.md`.
+
+**The first part is done** (2026-12-29, `d27ce5f001` to `0f12b8479b`): the workers that a full collection stops do it
+together, in both old spaces, and `--gc low-pause` runs on several workers. The marking is in the stop still.
+- *A model first,* `tests/concurrency/models/Mark.tla`: two workers, two markers, parked stacks, logs, young objects and
+  suspensions; 14 configurations hold, one of them with 1.6 million states, and 14 seeded faults and 6 targets end as
+  recorded `[counted: by a model checker, within its bounds]`.
+- *The mark-region space, the default's,* `gc/mark_many.c`. Who finds an object unmarked sets its bit by an atomic or,
+  and by a plain store as long as it is alone: the others are asked for from 128 KiB on, as in a minor collection. An
+  object of one of the sparsest blocks is copied, the copy's being who swaps its address into the header. A stack is one
+  collector's, and so is a part of a long array. With the tables of reachable globals the frames' closures are taken
+  last, in a round of their own.
+- *What it gives,* the mean pause of a full collection on 2, 4 and 8 workers before and after, in ms `[timed, QUIET]`:
+  67 MB live 42.4 and 23.1, 46.7 and 13.3, 53.8 and 13.0; 268 MB live 111 and 62, 138 and 47, 179 and 42; a window of
+  64,000 cells 3.5 and 2.0, 3.5 and 1.9, 5.7 and 3.2; the fork-join program `fjt` 10.0 and 5.5, 13.3 and 4.6, 26.7 and
+  9.6. The speedup over one worker at 2, 4 and 8: `pipeline` 1.54, 2.73, 3.87 and 2.13, 4.13, 5.51; `msort-list` 1.17,
+  1.71, 2.21 and 1.58, 2.14, 2.59; `mapreduce` 1.20, 1.51, 2.10 and 1.29, 1.72, 2.16. They still stand for about half of
+  the run (48 to 52% at 8 workers). No output was wrong.
+- *A full collection in place of a minor one* is chosen among several workers only where it is the cheaper by more than
+  128 KB. The figure was tried and not derived: time stopped over ten programs at 2, 4 and 8 workers 0.935, 0.962 and
+  0.884 of what it was without it, by the geometric mean `[timed, QUIET]`; two other rules came within some 3% of it.
+- *The segregated space, low-pause's,* in the same way, each collector with a block of each size to itself. `--gc
+  low-pause` is refused on several workers no more. It makes full collections there, by all, and no cycle.
+- *What a cycle beside several workers will stand on* is there and is held to its rules, but runs under
+  `--gc-stress-cycles` alone: each worker's log is read in the next stop, a stack that waits is logged by the worker
+  that is to run its fiber, what is promoted has its mark. `--gc-verify` holds a cycle to the snapshot that it began
+  with. A hole is known and is mended with the next part: the child of a fork that is made while a cycle marks keeps the
+  names of the other workers' fibers, which it has freed. AddressSanitizer reports it with several workers and that
+  option in 3 of 3 runs, which its suite does not combine; without it 18 runs of such programs were right `[run]`.
+- *The gate:* one worker's code is what it was. Cumulative, against the base, on the merged tree `[counted]`: strict
+  medians 0.992 interpreted, 0.9995 at tier 1, 1.0002 at tier 2 and 0.9998 native; the compiler 0.995, 0.991, 0.990 and
+  0.982; a start 0.961, 0.962, 0.962 and 1.011, native code's some 16,000 instructions more, once. The most is
+  `logic-10` at tier 2, 1.0097.
+- *Left:* workers that sleep, and those not yet started, come to a large collection; the marking beside the running
+  workers; parked stacks taken lazily; the figures over M17's.
+- *The merged tree,* `0c63e0bc8d`, M15's third part with it `[run]`: 14,548 tests of the milestone, of which 14,532
+  passed and 16 were skipped; ThreadSanitizer 1,547, AddressSanitizer 3,030 (13 skipped), the JIT 2,850, native code
+  3,391 (26), the heap's checker 7,257, collections at nearly every allocation 4,537 (13), 32-bit and big-endian 6,169,
+  Windows 4,051 (4), AArch64 12 (1), the REPL 71, the models 16 (1). None failed.
 
 ### M19. Workers grouped by the machine's levels (N; L, about 1,200 lines [estimate], no prototype of the grouped idle state; after M15 and M2)
 
