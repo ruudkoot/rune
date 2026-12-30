@@ -429,7 +429,7 @@ static const char *logs_hold(VM *vm, const void **at) {
         for (size_t i = 0; i < w->own->nlogged; i++) seen_value(vm, s, w->own->logged[i]);
         for (size_t i = 0; i < w->log_used; i++) seen_value(vm, s, w->log[i]);
     }
-    qsort(s->values + from, s->nvalues - from, sizeof *s->values, by_word);
+    if (s->nvalues > from) qsort(s->values + from, s->nvalues - from, sizeof *s->values, by_word);
     for (size_t k = 0; k < s->nobjs; k++) {
         SeenObj *e = &s->objs[k];
         uint64_t still = obj_scanned_fields_huge(e->o);

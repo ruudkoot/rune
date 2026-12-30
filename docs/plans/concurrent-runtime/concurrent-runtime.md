@@ -20401,6 +20401,13 @@ the address of a field of a null pointer, and went no further, since the time wa
 --gc-stress 23 --gc-stress-cycles`, now and then `[run]`. **Mended** in a commit of its own; test
 `concurrency/asan/forks`.
 
+**`logs-none-sorted`: `--gc-verify` has `qsort` sort nothing at a null pointer** (found 2026-12-30 by M18 with
+UndefinedBehaviorSanitizer; ours, since `b1153954a8`, and not master's). What the workers have logged is sorted before
+a collection is held to it, and where nobody had logged anything there was no array. C gives such a call no meaning; no
+`qsort` that we know of reads anything then `[inferred]`. To show it: any program of several workers on
+`bin/runevm-asan` with `--gc low-pause --gc-verify --gc-stress-cycles` `[run]`. **Mended** in a commit of its own; tests
+`concurrency/asan/*`.
+
 ## Appendix: prototypes
 
 None of this is in the tree, and none of it is code to land: each prototype holds several forms behind switches and
