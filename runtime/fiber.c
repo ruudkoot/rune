@@ -256,19 +256,23 @@ static inline void left(VM *vm, const Fiber *f) {
     if (vm->events && f->state != FIBER_RUNS && f->state != FIBER_ENDED) EVENT(vm, EV_LEAVES, f->serial, f->state);
 }
 /* the running fiber, whose context is saved, in the state it is given, behind
-   those that are ready: it gave up its turn */
-static inline void behind(VM *vm, Fiber *me, int state) {
-    if (!worlds(vm)) {
-        ready(vm, me);
-        me->state = (uint8_t)state;
-        left(vm, me);
-        return;
-    }
+   those that are ready: it gave up its turn. (In line for the program's one
+   worker, as `ready` is) */
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static void behind_of_several(VM *vm, Fiber *me, int state) {
     goes(me, state);
     EVENT(vm, EV_READY, me->serial, 0);
     left(vm, me);
     world_runs(vm, &vm->own->nobody);   /* (another worker may have it from the next line on) */
     if (me->bound) ready_bound(vm, me); else sched_yields(vm->own->world->queues, vm->own->number, &me->task);
+}
+static ALWAYS void behind(VM *vm, Fiber *me, int state) {
+    if (worlds(vm)) { behind_of_several(vm, me, state); return; }
+    ready_alone(vm, me);
+    me->state = (uint8_t)state;
+    left(vm, me);
 }
 static inline Fiber *next_ready(Fibers *s) {
     Fiber *f = s->head;
@@ -370,7 +374,7 @@ static ALWAYS void fiber_on_as(VM *vm, Fiber *f, int quick) {
 }
 static void fiber_on(VM *vm, Fiber *f) { fiber_on_as(vm, f, 0); }
 static ALWAYS int fiber_run_as(VM *vm, Fiber *f, int quick) {
-    if (quick) fiber_on_as(vm, f, 1); else fiber_on(vm, f);
+    fiber_on_as(vm, f, quick);
     if (f->again == WAIT_PARKS && (quick || worlds(vm)) && parking_has(f)) {   /* (as `waited`) */
         comes_to(f, 0);
         vm_push(vm, taken(f));
