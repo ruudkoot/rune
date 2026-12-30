@@ -1,0 +1,49 @@
+(* Typed Magma V2.30 Discrete Mathematics, Linear Algebra, Lattices,
+   Combinatorics, Coding Theory, and Optimization compatibility facade
+   (`lib/compat/magma/discrete`) covering all 34 Pillar 8 chapters
+   (`H18`-`H22`, `H26`-`H35`, `H59`-`H60`, `H62`-`H63`, `H157`-`H173`),
+   strictly isolated from `lib/compat/pari*`
+   (docs/plans/math/magma/lattices-comb-code.md, P8.M8). *)
+requires rational graph math/algebra math/nt math/poly math/realinf math/linalg sparse/exact math/group math/rep math/nf math/funfield math/polytope math/comb math/code end
+exports (signature MAGMA_RING, structure MagmaRing,
+         signature MAGMA_MAT, structure MagmaMat,
+         signature MAGMA_SMAT, structure MagmaSMat,
+         signature MAGMA_MOD_TUP_FLD, structure MagmaModTupFld,
+         signature MAGMA_FLD_FORMS, structure MagmaFldForms,
+         signature MAGMA_MOD_RNG, structure MagmaModRng,
+         signature MAGMA_MOD_CPX, structure MagmaModCpx,
+         signature MAGMA_TEN_SPC, structure MagmaTenSpc,
+         signature MAGMA_LAT, structure MagmaLat,
+         signature MAGMA_LAT_NF, structure MagmaLatNF,
+         signature MAGMA_GLAT, structure MagmaGLat,
+         signature MAGMA_QUAD_FORM, structure MagmaQuadForm,
+         signature MAGMA_QUAD_BIN, structure MagmaQuadBin,
+         signature MAGMA_ENUM_COMB, structure MagmaEnumComb,
+         signature MAGMA_TABLEAU, structure MagmaTableau,
+         signature MAGMA_ALG_SYM, structure MagmaAlgSym,
+         signature MAGMA_DESIGN, structure MagmaDesign,
+         signature MAGMA_HADAMARD, structure MagmaHadamard,
+         signature MAGMA_GRAPH, structure MagmaGraph,
+         signature MAGMA_MULTI_GRAPH, structure MagmaMultiGraph,
+         signature MAGMA_NETWORK, structure MagmaNetwork,
+         signature MAGMA_CODE_FLD, structure MagmaCodeFld,
+         signature MAGMA_CODE_ALG, structure MagmaCodeAlG,
+         signature MAGMA_CODE_LDPC, structure MagmaCodeLDPC,
+         signature MAGMA_CODE_RNG, structure MagmaCodeRng,
+         signature MAGMA_CODE_Z4, structure MagmaCodeZ4,
+         signature MAGMA_CODE_ADD, structure MagmaCodeAdd,
+         signature MAGMA_QECC, structure MagmaQECC,
+         signature MAGMA_PSEUDO_RANDOM, structure MagmaPseudoRandom,
+         signature MAGMA_LP, structure MagmaLP)
+annotate "demand" in
+  magma_ring_mat_sig.sml
+  magma_ring_mat.sml
+  magma_space_mod_sig.sml
+  magma_space_mod.sml
+  magma_lat_quad_sig.sml
+  magma_lat_quad.sml
+  magma_comb_graph_sig.sml
+  magma_comb_graph.sml
+  magma_code_lp_sig.sml
+  magma_code_lp.sml
+end
