@@ -126,9 +126,10 @@ balance again. The owner answered G1's questions as well: the build with fibers 
 that wait for each other's suspensions in a ring have `Loop` raised as soon as the ring closes (D41, M10). So G1 asked
 nothing more, and was passed on 27 December when M23 landed with its figures within the standing gate. On 28 December
 the owner left the spare worker of D14 out of M15, and on 29 December had the calls on a path made in place (D30) and
-both old spaces carried to several workers (D36); at gate G2, the same day, one worker stayed the default until M18 is
-done (D20), and what waits for each other is tuned on this machine (D18). What landed, and where it differs from what is
-planned here, stands at the end of a milestone's section, under **Done**.
+both old spaces carried to several workers (D36); at gate G2, the same day, one worker stayed the default until M18 was
+done (D20), and what waits for each other was tuned on this machine (D18). M18 done, the owner kept one worker as the
+default on 30 December (D20). What landed, and where it differs from what is planned here, stands at the end of a
+milestone's section, under **Done**.
 
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
@@ -9099,8 +9100,8 @@ the tree run on is that one too. The builds that have none, for 32 bits, for the
 VM, stay as they are. G2 asks again for what workers add.
 
 **Decided for G2 (owner, 2026-12-29).** What workers add passes the standing gate on one worker, on all four engines,
-so `bin/runevm` stays the one build. How many workers a program has unless it says so was asked with it, and is asked
-again after M18: until then one (D20).
+so `bin/runevm` stays the one build. How many workers a program has unless it says so was asked with it, and again
+after M18: one (D20).
 
 #### D3. Which engines
 
@@ -10859,6 +10860,19 @@ than eight to what computes and to `pipeline` alone; `mapreduce`, `msort-list` a
 65% of these runs, most of it full collections by one thread (M18); and what waits for each other loses (D18). Lazy
 programs pay for the claim on several workers (M17), and `--gc low-pause`, `--trace`, `--slice` and the REPL's
 debugger are refused there.
+
+**Decided again after M18 (owner, 2026-12-30).** One worker is the default; `--workers=N` and `--workers=processors`
+give more. What was put to the owner, on `d968b4a303`, unbound, wall time `[timed, QUIET; medians of three]`:
+- *The suite, whose programs have fibers,* at 8 and at 16 workers as a speedup over one: `pipeline` 5.72 and 9.18,
+  `nqueens` 6.90 and 8.83, `sieve` 5.51 and 7.00, `fib` 5.68 and 6.87, `hashtable` 2.58 and 3.59, `mapreduce` 3.42 and
+  3.32, `msort-array` 2.63 and 2.96, `server` 2.71 and 2.96, `msort-list` 2.97 and 2.84, `election` 1.53 and 1.36,
+  `bank` 1.00 and 0.77, `ring` 0.86 and 0.82, `prodcons` 0.66 and 0.60, `counter` 0.24 and 0.18; none of 252 runs wrong.
+- *Programs without fibers* gain only by their collections, which the workers do together, and pay with a larger
+  nursery and, where they are lazy, with the claim. Of those that take a tenth of a second or more, as time over one
+  worker's, the median and the range: 14 strict ones 1.02 (0.56 to 1.11) at 8 and 1.07 (0.50 to 1.40) at 16, of which
+  the compiler compiling itself 0.91 and 0.85; 11 lazy ones of nofib 1.25 (0.50 to 1.57) and 1.28 (0.55 to 1.71).
+  All 25 hold 28 MB more at 8 and 57 MB more at 16 at the median, 61 and 85 at most.
+- *Refused there still* are `--trace`, `--slice` and the REPL's debugger; `--gc low-pause` no more.
 
 #### D21. The topology model and its reader
 
@@ -14851,8 +14865,8 @@ turns out to be a guest. Lands after M19 and before M20; no milestone builds it.
 and no milestone waits for one. What it changes, here and wherever this roadmap says GH, "the hardware gate" or "until
 the gate":
 - *The defaults ship as they stand,* from this machine, the simulator and reading: D4, D17 with its bias at zero, D18
-  without a timed spin (tuned here after all since 2026-12-29: D18, *Changed*), D20 (one worker until M18 is done, the
-  same day), D22 unbound, D32, D33, D34's global stop and D44. Each stays a setting where it was to be
+  without a timed spin (tuned here after all since 2026-12-29: D18, *Changed*), D20 (one worker, the same day and again
+  after M18, 2026-12-30), D22 unbound, D32, D33, D34's global stop and D44. Each stays a setting where it was to be
   one.
 - *M20 is not started.* Its outcome was to be taken on the gate's figures. The global stop stays, by D34, and the
   roadmap closes without M20.
@@ -15033,8 +15047,8 @@ G1   fibers and asynchronous I/O on one worker, deterministic; D2 asked
 
   P    M16 the stop, today's collector behind it -> M15 the scheduler -> M17 collection in parallel in the stop;
                                                                          thunks, atomics and the JIT under workers
-G2   workers behind a global stop, the suite green on this machine; D2 asked again (2026-12-29: one worker the default
-     until M18 is done, then asked again)
+G2   workers behind a global stop, the suite green on this machine; D2 asked again (2026-12-29: one worker the default;
+     kept so after M18, 2026-12-30)
 
   G    M18 the old space marked concurrently
 
@@ -17033,7 +17047,7 @@ one heap, interpreted, on x86-64 Linux and Windows. One worker stays the default
 
 **Done** (2026-12-29, `a12ae6b6e4` to `ccfc00c754`). Compiled code, the JIT's and that made ahead of time, and lazy
 programs run on several workers, and the workers that wait in a stop do its minor collection together. One worker stays
-the default until M18 is done (G2, D20).
+the default (G2, D20).
 - *One worker pays nothing.* The claim and the log are in the loop of several workers alone; the JIT compiles for one or
   for several, decided once for a program (`JitProgram.shares`), and its code does not ask as it runs. Native code is
   one for both: a store into an old object has the one test that it had, whether the collector marks, and the log behind
@@ -19889,7 +19903,9 @@ cores with sixteen hardware threads. What M18 leaves is in its own text.
 - **M19, workers grouped by the machine's levels, and M20, beyond the global stop** (D67): with more than sixteen
   hardware threads, or more than one socket. The topology is read already (M2), and `--bind`
   alone uses its groups.
-- **How many workers a program has if it does not say** (D20): one. The owner asked to see it again after M18.
+- **Several workers for a program that does not ask for them** (D20, which says what they give and cost). One is the
+  default. What would make several one is that a program without fibers pays nothing for them, as with one worker until
+  its first spawn; nothing of that is built or was measured.
 - **A spare worker for one that is away in foreign code** (D14; the owner, 2026-12-28, without one meanwhile). The
   watchdog serves what waited for that worker, but its processor stands idle until the call returns
   ([The watchdog](../../runtime.md#the-watchdog)). It is written so that a spare can be added there: who finds a worker

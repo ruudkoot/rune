@@ -1758,7 +1758,11 @@ the fibers that are ready ([The scheduler's queues](#the-schedulers-queues)). `-
 as many as `Runtime.processors` says ([The machine](#the-machine)), and at
 most 256; with `--processors=cores` beside it, one for each core. Without the option,
 or with 1, there is one worker and none of what follows: no thread is started,
-no lock is taken, and the loops are others (below). The threads begin at the
+no lock is taken, and the loops are others (below). One is the default, since a
+program without fibers mostly loses by more: with sixteen, on a machine of eight
+cores, it takes 7% more time at the median where it is strict and 28% where it is
+lazy, and some tens of MB more, while fibers that compute beside each other end
+three to nine times as soon. The threads begin at the
 program's first spawn, or before it at the first collection that is large
 enough for them to help with ([A minor collection by
 several](#a-minor-collection-by-several)).
