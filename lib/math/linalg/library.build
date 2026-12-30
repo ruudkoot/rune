@@ -1,14 +1,24 @@
-(* Exact linear algebra over Z, Q, static RING functors, runtime
-   RingCtx/FieldCtx dictionaries, lattices (LLL, Fincke-Pohst, Plesken-Souvignier),
-   and quadratic forms (Gauss reduction, Simon's qfsolve/qfparam, Jacobi,
-   and arbitrary-precision QR/eigen/norms) (docs/plans/math/pari.md, M13-M14). *)
-requires rational math/algebra math/nt math/poly math/realinf end
+(* Exact linear and multilinear algebra over Z, Q, static RING functors,
+   runtime RingCtx/EuclideanCtx/FieldCtx dictionaries, sparse matrix bridge,
+   vector spaces, polar spaces (including char 2), free/finitely generated
+   R-modules, chain complexes, Brooksbank-Wilson multilinear maps, lattices,
+   and quadratic forms (docs/plans/math/pari.md M13-M14;
+   docs/plans/math/magma/lattices-comb-code.md P8.M0-P8.M1). *)
+requires rational math/algebra math/nt math/poly math/realinf sparse/exact end
 exports (signature INT_MAT, structure IntMat,
          signature RAT_MAT, structure RatMat,
          signature MATRIX, signature MAT_CTX,
          structure MatCtx, functor MatFn,
          signature LATTICE, structure Lattice,
          signature QUAD_FORM, structure QuadForm,
+         signature SPARSE_MAT_BRIDGE, structure SparseMatBridge,
+         signature VEC_SPACE, structure VecSpace,
+         signature POLAR_SPACE, structure PolarSpace,
+         signature MOD_RNG, structure ModRng,
+         signature CHAIN_COMPLEX, structure ChainComplex,
+         signature MULTILINEAR, structure Multilinear,
+         signature QUAD_FORM_EXT, structure QuadFormExt,
+         signature LATTICE_EXT, structure LatticeExt,
          signature MATH_LINALG_REPL, structure MathLinalgRepl)
 annotate "demand" in
   int_mat_sig.sml
@@ -21,6 +31,22 @@ annotate "demand" in
   lattice.sml
   quad_form_sig.sml
   quad_form.sml
+  sparse_mat_bridge_sig.sml
+  sparse_mat_bridge.sml
+  vec_space_sig.sml
+  vec_space.sml
+  polar_space_sig.sml
+  polar_space.sml
+  mod_rng_sig.sml
+  mod_rng.sml
+  chain_complex_sig.sml
+  chain_complex.sml
+  multilinear_sig.sml
+  multilinear.sml
+  quad_form_ext_sig.sml
+  quad_form_ext.sml
+  lattice_ext_sig.sml
+  lattice_ext.sml
   math_linalg_repl_sig.sml
   math_linalg_repl.sml
 end

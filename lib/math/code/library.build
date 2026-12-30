@@ -1,0 +1,40 @@
+(* Coding theory, algebraic-geometric codes, quantum stabilizer codes, and
+   pseudo-random bit sequences: resource budgets (`CodeBudget`), linear codes
+   over finite fields (`LinCode`, H165), algebraic-geometric Goppa codes
+   (`AgCode`, H166), sparse LDPC codes (`LdpcCode`, H167), linear codes over
+   Z/mZ and Galois rings (`RingCode`, H168), Z/4Z codes and Gray maps
+   (`Z4Code`, H169), K-additive codes (`AddCode`, H170), quantum stabilizer
+   and CSS codes (`QuantumCode`, H171), and LFSR / Berlekamp-Massey / SHA-1
+   pseudo-random generators (`Lfsr`, H172)
+   (docs/plans/math/magma/lattices-comb-code.md, P8.M0, P8.M5, P8.M6a &
+   P8.M6b). *)
+requires collections random rational digest graph math/algebra math/nt math/poly math/linalg sparse/exact math/funfield end
+exports (signature CODE_BUDGET, structure CodeBudget,
+         signature LIN_CODE, structure LinCode,
+         signature AG_CODE, structure AgCode,
+         signature LDPC_CODE, structure LdpcCode,
+         signature RING_CODE, structure RingCode,
+         signature Z4_CODE, structure Z4Code,
+         signature ADD_CODE, structure AddCode,
+         signature QUANTUM_CODE, structure QuantumCode,
+         signature LFSR, structure Lfsr)
+annotate "demand" in
+  code_budget_sig.sml
+  code_budget.sml
+  lin_code_sig.sml
+  lin_code.sml
+  ag_code_sig.sml
+  ag_code.sml
+  ldpc_code_sig.sml
+  ldpc_code.sml
+  ring_code_sig.sml
+  ring_code.sml
+  z4_code_sig.sml
+  z4_code.sml
+  add_code_sig.sml
+  add_code.sml
+  quantum_code_sig.sml
+  quantum_code.sml
+  lfsr_sig.sml
+  lfsr.sml
+end

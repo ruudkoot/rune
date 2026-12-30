@@ -1,0 +1,27 @@
+(* Algebraic combinatorics: Young tableaux and plactic monoid (`Tableau`, H158),
+   symmetric functions in five classical bases (`SymFn`, H159), incidence
+   structures and block designs (`Design`, H160), Hadamard matrices
+   (`Hadamard`, H161), algebraic graphs and multigraphs (`AlgGraph`,
+   H162-H163), and exact integer flow networks (`AlgNetwork`, H164)
+   (docs/plans/math/magma/lattices-comb-code.md, P8.M0, P8.M3 & P8.M4). *)
+requires collections random rational graph graph/exact math/algebra math/nt math/poly math/linalg sparse/exact end
+exports (signature TABLEAU, structure Tableau,
+         signature SYM_FN, structure SymFn,
+         signature DESIGN, structure Design,
+         signature HADAMARD, structure Hadamard,
+         signature ALG_GRAPH, structure AlgGraph,
+         signature ALG_NETWORK, structure AlgNetwork)
+annotate "demand" in
+  tableau_sig.sml
+  tableau.sml
+  sym_fn_sig.sml
+  sym_fn.sml
+  design_sig.sml
+  design.sml
+  hadamard_sig.sml
+  hadamard.sml
+  alg_graph_sig.sml
+  alg_graph.sml
+  alg_network_sig.sml
+  alg_network.sml
+end
