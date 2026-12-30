@@ -1718,9 +1718,8 @@ static inline void vm_room_set(VM *vm, uintptr_t room) {
 /* VM.stack_room for a clean part that ends at slot clean: a number, which
    lies before the stack where that part is shorter than the slack (a new
    fiber's), so that a check that has the need added is exact there too */
-static inline uintptr_t vm_room(const VM *vm, size_t clean) {
-    return vm->stack ? (uintptr_t)(vm->stack + clean) - vm_slack(vm) * sizeof(Value) : 1;
-}
+static inline uintptr_t vm_room_of(const VM *vm, size_t clean, size_t slack) { return (uintptr_t)(vm->stack + clean) - slack * sizeof(Value); }
+static inline uintptr_t vm_room(const VM *vm, size_t clean) { return vm->stack ? vm_room_of(vm, clean, vm_slack(vm)) : 1; }
 void vm_claim_stack(VM *vm, size_t need);
 void vm_stack_ahead(VM *vm, size_t need);   /* the same, where the stack it makes is far from the limit */
 /* Fiber.pending: what is there; more of it; and less. Another worker may put

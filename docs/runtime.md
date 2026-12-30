@@ -1712,7 +1712,9 @@ until something is over, a time has come or somebody wakes it. While fibers
 are ready it looks there once in 61 turns (`FIBER_LOOK`), which compiled code
 counts as it switches by itself, each turn once, so that every engine looks at
 the same ones, and at the end of each quantum, whether another fiber is ready
-or not; and never where nothing is waited for. Where no turn ends by itself
+or not; and never where nothing is waited for, unless there are several workers,
+each of which looks for the user's interrupt then too ([Interrupts and
+fibers](#interrupts-and-fibers)). Where no turn ends by itself
 (`--quantum=0`, `--slice=0`) a fiber that runs on looks at nothing: the
 operations go on, but nobody hears of their ends before it yields, parks, waits
 or ends.
@@ -2583,6 +2585,15 @@ short, or a worker with nobody to run -- clears it and gives it to the
 fiber it is for (`fiber_interrupt_given`), and the one that found it goes on.
 It is a root of the collector, since the user may wake it. Once it has ended the interrupt is the system's
 again and ends the program, one that it left waiting too.
+
+The flag is the first worker's, which finds it at its next poll and is woken where it
+sleeps. While that one is in C for long another of the workers finds it: at its first poll after
+the monitor has asked it for a turn, which is a quantum later at the most; and
+sooner where it goes to sleep, wakes, or takes a fiber from anywhere but its own slot,
+before each of which it looks. Fibers that hand to and fro in
+that slot are looked past for 61 turns at the most (`next_at_once`, `runtime/fiber.c`),
+which is the bound where no turn ends by itself (`--quantum=0`): what they take for
+those turns, then (`tests/fibers/handing.sml`).
 
 From when a fiber ends the program, by `OS.Process.exit` or as the first at its
 last declaration, the user's interrupt is that one's, whoever asked for it
@@ -3939,7 +3950,11 @@ of from outside. One *injection queue* for all, under a lock, takes what no
 worker made ready. All of them can be taken from by every worker, the slot
 too: whatever lies behind a task that computes for ever is somebody else's to
 run. After three tasks from the slot the other queues have a turn, and every
-61 tasks the queue behind and the injection queue come first once each. The
+61 tasks the queue behind and the injection queue come first once each. (A worker
+that is awake asks for what is in its slot alone first, `sched_slot`, which is an
+exchange and few steps more; it gives none where another queue has its turn and
+anything in it, or where the worker has others to tell of what it heard, and
+`sched_next` says then what runs. Both count the same turns.) The
 oldest task of the deque comes first only when a task's time is over, which
 the caller says (`sched_other`), in turn with the oldest of the other two, and
 not by the count of tasks: a program that forks and joins has few tasks ready
@@ -4044,7 +4059,7 @@ for a deadlock and no proof of one.
 
 A thread that watches the workers has nothing to do while they all sleep. It
 says that it rests and then asks `sched_asleep`; a worker looks at what was said
-each time it comes out of `sched_next`, and wakes it. It has to look there and not
+each time it comes out of `sched_next`, in which alone it sleeps, and wakes it. It has to look there and not
 as its sleep ends, since it is counted as asleep a little longer than it
 sleeps, and one whose last look finds a task was counted and never slept.
 

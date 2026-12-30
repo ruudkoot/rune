@@ -560,18 +560,10 @@ int jit_h_primpush_goes(VM *vm, int prim, uint32_t at, const void *landing) {
     return r;
 }
 int jit_h_parks(VM *vm, int prim, uint32_t at, const void *landing) {
-    const void *native = handler_native(vm);
-    vm->landing = landing;
-    vm->landing_pc = vm->pc;
-    int r = fiber_parks(vm, vm->stack[vm->fp + (size_t)read_i32(vm->prog.code + at)]);
-    vm->landing = NULL;
-    if (r == PRIM_SWITCHED) {
-        if (!vm->fiber->at) return RUN_INTERP;
-        vm->jit_own.at = vm->fiber->at;
-        return RUN_NATIVE;
-    }
-    if (r == 1) return after_raise(vm, native);
-    return r ? jit_h_primpush_goes(vm, prim, at, landing) : 0;
+    if (!fiber_may_park(vm, vm->stack[vm->fp + (size_t)read_i32(vm->prog.code + at)])) return jit_h_primpush_goes(vm, prim, at, landing);
+    int r = fiber_parks(vm, landing);
+    if (!r) return 0;
+    return after_raise(vm, r == PRIM_SWITCHED ? vm->fiber->at : vm->handlers[vm->hp].native);   /* (a handler's, which the raise has popped, is still there) */
 }
 
 /* Whether tier 2's code takes its arguments in registers (native-frames.md,

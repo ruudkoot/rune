@@ -1272,8 +1272,9 @@ asked as it runs. What it says where there are several:
   (`jit_h_prim_many`, `jit_h_primpush_many`, `jit_h_prim_call`); of the others the C is called as ever
   (`reg_prim_alone`). What is done in line touches the heap or the worker's own; the switch between fibers,
   which for one worker is in line, is C's. It is called with the landing at which the fiber goes on
-  (`jit_h_primpush_goes`; `jit_h_parks` for `fiber_wait_park`, whose wait it reads in its register and which begins
-  with the general way only where the fiber does not park), and where the next fiber left compiled code too
+  (`jit_h_primpush_goes`; `jit_h_parks` for `fiber_wait_park`, whose wait it reads in its register, and which takes
+  the general way where the fiber may not park at once, `fiber_may_park`; else `fiber_parks` leaves out what the
+  JIT's code of several workers does without: slices, native code's raw slots and room for its frames, and the events), and where the next fiber left compiled code too
   (`Fiber.at`) the code jumps there from the call, and neither to the driver nor by a search for the pc. In a run
   with native code it is `jit_h_primpush_many` and the driver.
 * **A poll** that finds `INTERRUPT_STOP` stops there (`jit_stops`) and goes on behind the

@@ -439,13 +439,14 @@ static inline FiberCounts *fibers_own(VM *vm) { return vm->own ? &vm->own->n : &
 static inline FiberList *fibers_touched(VM *vm) { return vm->own ? &vm->own->touched : &vm->shared->sched.touched; }
 /* k more of what it counts (FiberCounts): its own word, which others read for a sum at any time */
 #if defined(__GNUC__)
-#define FIBER_COUNT(vm, what, k) do { \
-        FiberCounts *own_ = fibers_own(vm); \
+#define FIBER_COUNT_IN(counts, what, k) do { \
+        FiberCounts *own_ = (counts); \
         __atomic_store_n(&own_->what, own_->what + (k), __ATOMIC_RELAXED); \
     } while (0)
 #else
-#define FIBER_COUNT(vm, what, k) ((void)(fibers_own(vm)->what += (k)))
+#define FIBER_COUNT_IN(counts, what, k) ((void)((counts)->what += (k)))
 #endif
+#define FIBER_COUNT(vm, what, k) FIBER_COUNT_IN(fibers_own(vm), what, k)
 
 /* the leaf's, for the collector's files */
 static inline void heap_take(VM *vm) { if (worlds(vm)) world_heap_take(vm); }

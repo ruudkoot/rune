@@ -18,7 +18,7 @@ struct
     ["cells", "cycle", "dead", "deep", "parked", "results", "stacks", "slips", "lent", "waits", "errnos", "handed",
      "alone", "asks", "lookups", "behind", "child", "cutfiles", "early", "endcut", "endings", "exitcut", "inside", "interrupts", "lines", "looks",
      "naps", "pipes", "shared", "shows", "sleeps", "sockets", "receives", "longer", "sendfiles", "wholereads", "diskreads", "syncs",
-     "namedpipes", "filelocks", "cutcalls", "leftlocks", "terminals", "helpers", "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "polled", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "childalarm", "leftover", "globals", "paths", "newlocks", "comers", "forkers", "heirs", "swaps", "together", "arities", "replaced", "dropped"]
+     "namedpipes", "filelocks", "cutcalls", "leftlocks", "terminals", "helpers", "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "polled", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "handing", "childalarm", "leftover", "globals", "paths", "newlocks", "comers", "forkers", "heirs", "swaps", "together", "arities", "replaced", "dropped"]
   (* The order of one worker is what these are about, or count on: which of two
      fibers that are both ready prints first (basic, rounding, behind_end),
      reads first what comes to both (ready, polls, streams) or has a stream's
@@ -34,10 +34,12 @@ struct
      and files that are cut; and looks, in which a listener's queue is full, so
      that a connection waits: Windows keeps no such promise, it takes one more
      in now and then *)
-  val notOnWindows = ["alone", "childalarm", "children", "closes", "comers", "cutcalls", "leftlocks", "cutfiles", "diskreads", "endcut", "endings", "exitcut", "fifo", "filelocks", "forks", "forkers", "heirs", "helpers", "interrupts", "lazystops", "leavings", "longer", "looks", "namedpipes", "outside", "pins", "sendfiles", "syncs", "terminals", "unbegun", "wholereads"]
-  (* one that the thread sanitizer is not asked about: a fork takes it a second
-     and more, and this one forks three hundred times *)
-  val notUnderTsan = ["comers"]
+  val notOnWindows = ["alone", "childalarm", "children", "closes", "comers", "cutcalls", "leftlocks", "cutfiles", "diskreads", "endcut", "endings", "exitcut", "fifo", "filelocks", "forks", "forkers", "handing", "heirs", "helpers", "interrupts", "lazystops", "leavings", "longer", "looks", "namedpipes", "outside", "pins", "sendfiles", "syncs", "terminals", "unbegun", "wholereads"]
+  (* those that the thread sanitizer is not asked about: a fork takes it a second
+     and more, and comers.sml forks three hundred times; and it keeps a signal
+     back while the thread is in code that it does not know, as handing.sml's
+     first worker is *)
+  val notUnderTsan = ["comers", "handing"]
   (* Programs with suspensions, which several workers force at once
      (runtime/fiber.c, Suspensions among several workers) *)
   val lazily = ["claimed", "abandoned", "cafs", "cutwaits", "forks", "graph", "held", "images", "lazyagain", "lazycalls", "lazychain", "lazygraph", "lazyrings", "lazystops", "outside", "rings", "selectors",
@@ -134,6 +136,11 @@ struct
        thread sanitizer keeps a signal back while the thread is in code that
        it does not know, and io_uring's way is by one) *)
     | waysOf' ("watched", tier) = let val l = ways tier in (if tier = "tsan" then [] else l) @ [("epoll", "--io=epoll" :: #2 (hd l), 2)] end
+    (* what no turn that the clock ends brings *)
+    | waysOf' ("handing", tier) =
+        List.map (fn (w, opts, n) => (w, "--quantum=0" :: opts, n))
+          (if tier = "heap" then [("minor", ["--gc-verify", "--gc-stress", "97"], 2), ("full", ["--gc-verify", "--gc-stress", "97", "--gc-stress-full"] @ small, 1),
+                                  ("cycles", ["--gc", "low-pause", "--gc-verify", "--gc-stress", "97", "--gc-stress-cycles"], 1)] else ways tier)
     (* a lock has to be young still as it is given back *)
     | waysOf' ("newlocks", "heap") = [("minor", ["--gc-stress", "23"], 2), ("fewer", ["--gc-stress", "47"], 1), ("checked", ["--gc-verify", "--gc-stress", "97"], 1),
                                      ("full", ["--gc-verify", "--gc-stress", "97", "--gc-stress-full", "--heap-size", "65536", "--nursery", "65536"], 1)]

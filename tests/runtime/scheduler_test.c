@@ -176,6 +176,8 @@ static void completes(int to, Task *t, int n) {
 }
 
 /* ---- threads */
+/* as the runtime asks: the worker's own slot first (runtime/fiber.c, next_at_once) */
+static SchedTask *given(int me, int64_t until) { SchedTask *t = sched_slot(s, me); return t ? t : sched_next(s, me, until); }
 static void (*scripts[MOST])(int me);
 #define ONE_FIRST 18             /* the schedule that begins with one worker */
 static void worker(SysThread *self, void *arg) {
@@ -183,7 +185,7 @@ static void worker(SysThread *self, void *arg) {
     (void)self;
     if (scripts[me]) scripts[me](me);
     while (!SEE(&now.gone)) {
-        SchedTask *t = sched_next(s, me, seat[me].known);
+        SchedTask *t = given(me, seat[me].known);
         if (SEE(&now.rests)) NOTE(seat[me].rung++);
         if (t) ((Task *)t)->does(me, (Task *)t);
         else if (SEE(&now.ended)) break;
@@ -364,7 +366,7 @@ static void last_thief(int me) {
 static int let_go;
 static void leaves(int me) {
     sched_ready(s, me, &t[0].task);
-    if (sched_next(s, me, INT64_MAX) != &t[0].task) fail("another task than the one that is ready");
+    if (given(me, INT64_MAX) != &t[0].task) fail("another task than the one that is ready");
     NOTE(now.ready = 1);
     UNTIL(at_rest(B));                                  /* B has made it ready, has looked for a task, and sleeps */
     NOTE(let_go = 1);
@@ -608,7 +610,7 @@ static void park(int only) {       /* one of the schedules, or 0: all of them */
 #define MANY 1000
 static Task many[MANY];
 static void mark_task(void *of, SchedTask *task) { ++*(int *)of; ((Task *)task)->ran++; }
-static SchedTask *next(int me) { return sched_next(s, me, INT64_MAX); }
+static SchedTask *next(int me) { return given(me, INT64_MAX); }
 static SchedCounts counted(void) { SchedCounts c; sched_counts(s, &c); return c; }
 static void begin_order(int n) { begin_part(-1, n); memset(many, 0, sizeof many); }
 /* B looks for a task, and there is none: how many times `watch` it sleeps at most, or 0: without a time of its own */
@@ -653,6 +655,28 @@ static void order(void) {
         sched_leaves(s, A, got);
     }
     EXPECT("the slot keeps the deque waiting", turns == SLOT_ROW);
+    sched_free(s);
+
+    /* the same two, asked for in the slot alone: one after another for ever, and three where another is ready anywhere */
+    for (int where = 0; where < 4; where++) {
+        begin_order(1);
+        if (where == 1) { sched_ready(s, A, &many[2].task); sched_ready(s, A, &many[3].task); EXPECT("the slot", next(A) == &many[3].task); }
+        if (where == 2) sched_behind(s, A, &many[2].task);
+        if (where == 3) sched_inject(s, -1, &many[2].task);
+        sched_ready(s, A, &many[0].task);
+        for (turns = 0; turns < 3 * JUSTICE && (got = sched_slot(s, A)); turns++) {
+            sched_ready(s, A, got == &many[0].task ? &many[1].task : &many[0].task);
+            sched_leaves(s, A, got);
+        }
+        EXPECT("the slot is not all there is", where == 0 ? turns == 3 * JUSTICE : where == 1 ? turns == SLOT_ROW - 1 : turns == SLOT_ROW);
+        EXPECT("nor what comes next", where == 0 || next(A) == &many[2].task);
+        sched_free(s);
+    }
+    /* what became ready while the worker heard is told of as it has a task: not the slot's alone */
+    begin_order(2);
+    EXPECT("a task where there is none", !next(A));
+    sched_ready(s, A, &many[0].task);
+    EXPECT("the slot, before the others are told", !sched_slot(s, A) && next(A) == &many[0].task);
     sched_free(s);
 
     /* one that is the oldest everywhere, while each that runs makes two */

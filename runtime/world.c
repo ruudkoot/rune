@@ -672,7 +672,10 @@ void world_start(VM *vm) {
     vm_view(vm);
     vm_isa_workers(vm);
     sched_lives(w->queues, w->n);   /* (before there is another that reads it) */
-    FOR_WORKERS(vm, k) if (k != vm->shared->workers && !k->own->lone) k->rounding = vm->rounding;
+    FOR_WORKERS(vm, k) {
+        if (k != vm->shared->workers && !k->own->lone) k->rounding = vm->rounding;
+        k->turns = FIBER_LOOK;   /* whatever its fibers wait for: at that turn a worker looks for the user's interrupt too (next_at_once) */
+    }
     sys_lock_take(w->door);
     w->begun = 1;
     sys_cond_signal(w->lend, 1);

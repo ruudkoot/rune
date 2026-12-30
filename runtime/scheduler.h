@@ -111,7 +111,13 @@ void sched_yields(Sched *s, int me, SchedTask *t);
 void sched_leaves(Sched *s, int me, SchedTask *t);
 /* The same before anybody can have been told to wake it: who does so sees it
    let go of. sched_holds takes that back, where it was not told after all */
-void sched_lets(SchedTask *t);
+static inline void sched_lets(SchedTask *t) {
+#if defined(__GNUC__)
+    __atomic_store_n(&t->state, 0, __ATOMIC_RELEASE);
+#else
+    t->state = 0;
+#endif
+}
 
 /* ---- what to run */
 /* The next task of a worker that has none. NULL: it has slept, or was about
@@ -120,6 +126,10 @@ void sched_lets(SchedTask *t);
    (sched_behind), and asks again before it runs anything. `until`: the first
    time that its context has, INT64_MAX where there is none */
 SchedTask *sched_next(Sched *s, int me, int64_t until);
+/* What that mostly gives, in few steps: the task in the worker's own slot,
+   where it is that one's turn and there is nothing to be told or taken back.
+   NULL: sched_next says. A worker does not sleep in here */
+SchedTask *sched_slot(Sched *s, int me);
 /* The task to run in place of one that would give up its turn: one of this
    worker's own, or of the injection queue. NULL: there is none, and it goes
    on. Otherwise the caller puts it away and then calls sched_yields.

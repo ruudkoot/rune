@@ -72,7 +72,7 @@ static int exchanged(int *p, int v) { int was = *p; *p = v; return was; }
 
 /* ---- the state */
 enum { READY, LATER, QUEUES };   /* the two queues of a worker's own: the deque, and first in first out */
-enum { FREE, HELD, READY_NOW };  /* SchedTask.state */
+enum { FREE, HELD, READY_NOW };  /* SchedTask.state (FREE is 0, as sched_lets writes it) */
 
 /* Where a queue of SCHED_ROOM places begins and ends. Both only grow, but for
    `bottom` within `take`; they go on from 0 where a size_t ends, so that a
@@ -94,11 +94,12 @@ typedef struct {
     int called;                  /* a wake took it from its sleep, and it has found nothing yet */
     int between;                 /* sched_next gave NULL: it runs no task, and asks again before it does */
     int owed;                    /* what became ready meanwhile was put in a queue of its own, and nobody was told */
-    unsigned turn, row, overs;   /* the tasks it has had, how many of the last were the slot's, and the times that were over */
+    unsigned turn, row, overs;   /* the tasks it has had, from 0 again at JUSTICE, how many of the last were the slot's, and the times that were over */
     uint32_t random;
     uint32_t done;               /* what the others had done by its last search (`search`), and how many searches in a row found that unchanged */
     int quiet;
     SchedCounts counts;          /* written by the owner */
+    size_t mine;                 /* ... and how many tasks sched_slot gave it, which are neither among its runs nor its slots */
     /* under the idle lock */
     int64_t until;               /* asleep: what it sleeps until, or an earlier time that a message was sent for */
     int told;                    /* awake: something was left where it hears it (sched_tell) */
@@ -369,14 +370,16 @@ static SchedTask *uninject(Sched *s, int me, size_t most) {
    is begun before that adds a whole branch to them. With one in JUSTICE a
    tree of four million small tasks on one worker had 14,383 ready at once,
    and 20 without. */
+static ALWAYS void has_turn(Own *o) { if (++o->turn == JUSTICE) o->turn = 0; }
+static ALWAYS int others_first(const Own *o) { return o->row >= SLOT_ROW || o->turn == JUSTICE / 3 || o->turn == JUSTICE / 2; }
 static SchedTask *own_next(Sched *s, int me, int over) {
     Own *o = own(s, me);
     SchedTask *t = NULL;
     enum { NONE, OLDEST, BEHIND, INJECTED } first = NONE;
     if (over) first = OLDEST + o->overs++ % 3;
-    else if (o->turn % JUSTICE == JUSTICE / 3) first = INJECTED;
-    else if (o->turn % JUSTICE == JUSTICE / 2) first = BEHIND;
-    o->turn++;
+    else if (o->turn == JUSTICE / 3) first = INJECTED;
+    else if (o->turn == JUSTICE / 2) first = BEHIND;
+    has_turn(o);
     if (first == OLDEST) t = oldest(s, o, me, READY);
     else if (first == BEHIND) t = oldest(s, o, me, LATER);
     else if (first == INJECTED) t = uninject(s, me, 1);
@@ -597,26 +600,26 @@ static SchedTask *run(Sched *s, int me, SchedTask *t) {
 
 /* ---- the calls */
 void sched_holds(SchedTask *t) { STORE(&t->state, HELD, RELAXED); }
-void sched_lets(SchedTask *t) { STORE(&t->state, FREE, RELEASE); }
 
 /* The state of a task. READY is said by who wakes it, FREE by the worker that
    had it, each by one exchange of the word, and the second of the two puts it
    in a queue: so no task is in one while a worker still has it. A task that
    is made ready while it is READY has two that believe that it is theirs to
    wake: nothing that follows could be right */
+static NEVER void twice(void) { fprintf(stderr, "rune: a task was made ready twice\n"); abort(); }
 static ALWAYS int may_queue(SchedTask *t) {
     if (LOAD(&t->state, ACQUIRE) == FREE) { STORE(&t->state, READY_NOW, RELAXED); return 1; }   /* its worker has let go: nobody but the caller says anything of it from there on */
     int was = EXCHANGED(&t->state, READY_NOW);
-    if (was == READY_NOW) { fprintf(stderr, "rune: a task was made ready twice\n"); abort(); }
+    if (was == READY_NOW) twice();
     return was == FREE;
 }
 /* a task is in a queue of the worker's own */
-static ALWAYS void tell(Sched *s, int me, int what) { if (own(s, me)->between) own(s, me)->owed = 1; else notify(s, me, what); }
+static ALWAYS void tell(Sched *s, int me, int what) { Own *o = own(s, me); if (o->between) o->owed = 1; else notify(s, me, what); }
+static NEVER void moves(Sched *s, int me, SchedTask *was) { put(s, me, READY, was); tell(s, me, MORE); }
 static ALWAYS void slot(Sched *s, int me, SchedTask *t) {
     AT(s, me, AT_PUT);
     SchedTask *was = fill(own(s, me), t);
-    if (was) put(s, me, READY, was);
-    tell(s, me, was ? MORE : SLOT);
+    if (was) moves(s, me, was); else tell(s, me, SLOT);
 }
 
 void sched_ready(Sched *s, int me, SchedTask *t) { if (may_queue(t)) slot(s, me, t); }
@@ -652,23 +655,20 @@ SchedTask *sched_other(Sched *s, int me, int over) {
     return t ? run(s, me, t) : NULL;
 }
 
-static NEVER SchedTask *any_next(Sched *s, int me, int64_t until);
-SchedTask *sched_next(Sched *s, int me, int64_t until) {
+/* (as own_next would, where it finds the queues empty that come first, and as `run`, which has nothing to do) */
+SchedTask *sched_slot(Sched *s, int me) {
     Own *o = own(s, me);
-    /* what it mostly is, in few steps: the slot's, where nothing else has its turn (own_next) and nothing is to be told (sched_aside) */
-    SchedTask *mine;
-    if (o->row < SLOT_ROW && !(o->searching | o->between | o->owed | o->called) && o->turn % JUSTICE != JUSTICE / 3 && o->turn % JUSTICE != JUSTICE / 2
-        && !LOAD(&s->over, RELAXED) && (mine = unfill(o))) {
-        o->turn++;
-        o->row++;
-        STORE(&mine->state, HELD, RELAXED);
-        COUNT(&o->counts, slots, 1);
-        COUNT(&o->counts, runs, 1);
-        return mine;
-    }
-    return any_next(s, me, until);
+    SchedTask *t;
+    if (o->searching | o->between | o->owed | o->called || LOAD(&s->over, RELAXED)) return NULL;
+    if (others_first(o) && (length(o, READY) || length(o, LATER) || LOAD(&s->ninjected, RELAXED))) return NULL;
+    if (!(t = unfill(o))) return NULL;
+    has_turn(o);
+    o->row = o->row < SLOT_ROW ? o->row + 1 : 0;
+    STORE(&t->state, HELD, RELAXED);
+    STORE(&o->mine, o->mine + 1, RELAXED);
+    return t;
 }
-static SchedTask *any_next(Sched *s, int me, int64_t until) {
+SchedTask *sched_next(Sched *s, int me, int64_t until) {
     Own *o = own(s, me);
     while (!LOAD(&s->over, RELAXED)) {
         SchedTask *t = own_next(s, me, 0);
@@ -749,6 +749,9 @@ void sched_counts(const Sched *s, SchedCounts *sum) {
         SUM(runs); SUM(slots); SUM(steals); SUM(stolen); SUM(behind); SUM(unslotted);
         SUM(probes); SUM(looks); SUM(parks); SUM(wakes); SUM(futile); SUM(injected); SUM(spilled);
 #undef SUM
+        size_t mine = k < 0 ? 0 : LOAD(&s->places[k].own.mine, RELAXED);
+        sum->runs += mine;
+        sum->slots += mine;
     }
 }
 

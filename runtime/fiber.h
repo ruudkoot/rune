@@ -401,8 +401,19 @@ int fiber_stat(VM *vm);
 int fiber_wait(VM *vm);
 int fiber_wait_park(VM *vm);
 int fiber_wait_unpark(VM *vm);
-/* fiber_wait_park of one of several workers, for compiled code: its wait not on the stack, and -1 where nothing is done, which the primitive then does */
-int fiber_parks(VM *vm, Value w);
+/* fiber_wait_park of one of several workers, for compiled code: whether the running fiber may park at the wait w at once, or
+   the primitive has to say what is wrong, that the value is there or what happens (--events); and then that done, its wait not
+   on the stack: the fiber goes on at `landing` (Fiber.at) */
+static inline int fiber_may_park(const VM *vm, Value w) {
+    const Fiber *me = vm->fiber;
+#if defined(__GNUC__)
+    int permit = __atomic_load_n(&me->permit, __ATOMIC_RELAXED);
+#else
+    int permit = me->permit;
+#endif
+    return w == me->wait && val_is_ptr(w) && !permit && !vm->callback_depth && !me->bound && !vm->events;
+}
+int fiber_parks(VM *vm, const void *landing);
 int fiber_wait_until(VM *vm);
 int fiber_interrupt(VM *vm);
 int fiber_lock_try(VM *vm);
