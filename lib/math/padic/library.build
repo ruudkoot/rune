@@ -1,17 +1,33 @@
 (* Arbitrary-precision p-adic numbers Q_p, Teichmuller lifts, p-adic
    exp/log/sqrt/sqrtn, Morita p-adic Gamma and Diamond log-gamma, Newton
    polygons, Hensel root lifting, Montes/Round-4 factorization over Q_p[x],
-   Teichmuller polynomials, and Pauli-Roblot local field enumeration
-   (docs/plans/math/pari.md, M12). *)
-requires rational math/algebra math/nt math/poly end
+   Teichmuller polynomials, Pauli-Roblot local field enumeration, unramified
+   and totally ramified local extensions (H49), general local fields with
+   ramification filtrations and automorphisms (H50), Caruso-Roe-Vaccon p-adic
+   slope rings S^nu (H57), and Dokchitser-Dokchitser local Weil-Deligne
+   representations (H58) (docs/plans/math/pari.md, M12;
+   docs/plans/math/magma/fields-local.md, P5.M1). *)
+requires collections random rational math/algebra math/nt math/poly math/linalg math/realinf end
 exports (signature PADIC, structure Padic,
          signature PADIC_POLY, structure PadicPoly,
+         signature PADIC_EXT, structure PadicExt,
+         signature LOCAL_FIELD, structure LocalField,
+         signature SLOPE_RING, structure SlopeRing,
+         signature LOCAL_GAL_REP, structure LocalGalRep,
          signature MATH_PADIC_REPL, structure MathPadicRepl)
 annotate "demand" in
   padic_sig.sml
   padic.sml
   padic_poly_sig.sml
   padic_poly.sml
+  padic_ext_sig.sml
+  padic_ext.sml
+  local_field_sig.sml
+  local_field.sml
+  slope_ring_sig.sml
+  slope_ring.sml
+  local_gal_rep_sig.sml
+  local_gal_rep.sml
   math_padic_repl_sig.sml
   math_padic_repl.sml
 end
