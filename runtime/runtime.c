@@ -1034,8 +1034,8 @@ Totals vm_totals(const VM *vm) {
     return t;
 }
 
-/* A VM about to load a program: the three standard files, and a heap whose
-   semispace is `heap` bytes. */
+/* A VM about to load a program: the three standard files, and a heap that
+   holds `heap` bytes of objects before its first full collection. */
 void vm_init(VM *vm, size_t heap) {
     if (!files_make(vm)) vm_no_memory(vm, NULL);
     if (!vm->shared->stack_limit) vm->shared->stack_limit = STACK_LIMIT_DEFAULT;

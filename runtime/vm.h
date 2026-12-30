@@ -1224,7 +1224,7 @@ typedef struct VMShared {
 
     /* ---- the options */
     size_t stack_limit;      /* the most bytes the value stack, the frames or the handlers may take (--stack-size): a runaway recursion stops here, not at the machine's memory */
-    size_t heap_limit;       /* maximum semispace size; 0 = unlimited */
+    size_t heap_limit;       /* the most bytes of objects the heap may hold (--heap-limit); 0 = unlimited */
     unsigned heap_fill;      /* --heap-fill P: the heap grows until at most P% of it is in use
                                 after a collection; 50 unless the option says otherwise */
     size_t equality_work;    /* comparison steps; 0 = no limit (the default) */

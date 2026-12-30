@@ -975,7 +975,7 @@ the result is the compiler you get:
    identical to `bin/rune.rbc`: the compiler reproduces itself byte for byte. It does the
    same with `--target=stack` against `bin/rune.stack.rbc`.
 
-`RUNE_HEAP` (64 MiB) is only the semispace mapped up front; the heap grows on
+`RUNE_HEAP` (64 MiB) is only the size of the heap at first; it grows on
 demand. Between 32 MiB and 256 MiB the bootstrap varies by under 3%, so the
 default is chosen to keep the resident set down when `-j16` compilers run at
 once.
