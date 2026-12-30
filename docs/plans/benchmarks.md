@@ -150,6 +150,31 @@ reconsideration. Do not add prerequisite compiler or runtime features
 through this roadmap, or silently replace those workloads with sequential
 or CPS adaptations.
 
+*Since December 2026 the runtime runs a program's fibers on several processors*
+([runtime.md](../runtime.md), *Fibers, workers and waiting*), so parallelism is
+no longer the missing capability. The deferred ports were not taken up with it:
+the concurrent runtime is measured by [fourteen programs of its
+own](../../examples/benchmarks/README.md#concurrent-programs), each with
+fibers and without. Of the inventory's deferred entries (`coverage.tsv`):
+
+* nofib's `parallel` and `smp`, 43, and the multicore programs of Sandmark (its
+  `multicore-*`, `mpl`, `graph500par` and `simple-tests`): these may be
+  reconsidered now. A task or a domain is a fiber, `par` and a parallel loop
+  are `Task`'s, channels, `MVar` and transactions are in `lib/concurrent`. Two
+  things are to be settled for each: its grain, since a fork is some 80 calls
+  of a function ([lib/concurrent/task](../../lib/concurrent/task/README.md)),
+  and an output that no schedule changes, or a check that says so.
+* SML/NJ's two that want Concurrent ML: `Channel` and `Event` have a part of it, and
+  [the page of `Event`](../lib/concurrent/channel/sig/EVENT.md) says what they
+  leave out (`guard` and `withNack` among it).
+* Sandmark's effect handlers (`multicore-effects`) stay deferred: Rune has
+  none, and the concurrent runtime leaves them ([its
+  list](concurrent-runtime/concurrent-runtime.md#what-this-roadmap-leaves)).
+
+A speedup taken on the machine of this suite is one of at most sixteen hardware
+threads on eight cores, and is a ratio to the program's ceiling
+([performance.md](../performance.md), *The ceiling*), not to N.
+
 ## Suite contract and documentation
 
 ### Runnable benchmark contract
@@ -390,7 +415,9 @@ Consider these sources after mapping overlap with the main families:
   Different implementations may use materially different algorithms.
 * **PBBS:** consider [the Problem Based Benchmark Suite](https://www.cs.cmu.edu/~pbbs/)
   for additional graph, sorting, and geometry coverage. Keep parallel
-  candidates deferred under the agreed feature policy.
+  candidates deferred under the agreed feature policy. *Since December 2026*
+  what they waited for is there (above), and which of them are worth a port is
+  open.
 
 M8 records ranked candidates, overlap, likely contribution, and blockers.
 Adding a further collection is a subsequent scope decision, not an implicit

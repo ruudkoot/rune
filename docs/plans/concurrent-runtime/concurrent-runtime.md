@@ -19709,6 +19709,105 @@ scope; what an uncaught exception in a fiber does; the default class of a foreig
 claim's price for workers is asked with M17's figures (G2). Tickets for compare-and-swap were built by nobody here
 (D48).
 
+## What this roadmap leaves
+
+What was not built, as of M22: what is known of each, and where that is written. *Known* is what has been read,
+counted or measured here, so that who takes one up need not find it again. The figures are this roadmap's machine's, 8
+cores with sixteen hardware threads. What M18 leaves is in its own text.
+
+### For a roadmap of its own (D61)
+
+- **Isolated processes** (D11, D33): fibers that share nothing, each with a heap, killed from outside at any
+  instruction, as Erlang has them. `Fiber.interrupt` and `Scope`'s cancellation are the most that can be had on one
+  heap: the fiber must come to a wait, a poll or an allocation, and its handlers run. A computation that is to be ended
+  whatever it does runs in a process of the system's today. *The model of the collectors* (D33) has what a heap for
+  each costs a program that sends much.
+- **Typed effect handlers and delimited continuations** (D7). The switch in the runtime is general, but what the
+  extension gives is a wait that is resumed once, by a value or an exception. A continuation that is taken twice needs a
+  stack that is copied; a handler that is typed needs the elaborator. D8 and D9 have what a scheduler written in SML
+  costs.
+- **Fork and join at next to no cost** (D59). `Task.fork` with `Task.join` is some 2,000 instructions at tier 2, a call
+  of a small function 26 `[counted]`
+  ([lib/concurrent/task](../../../lib/concurrent/task/README.md), which says how large a task has to be). What takes
+  the cost away is a `par` that makes no fiber until another worker asks for one, which is the compiler's work and the
+  scheduler's: a frame that can be stolen.
+- **The full CML.** `Event` has choice, time limits and events of channels, mailboxes and promises, and leaves out
+  `guard`, `withNack` and the event of a fiber's end ([EVENT](../../lib/concurrent/channel/sig/EVENT.md)). Nothing of
+  the runtime is missing for them: the table under D61 has what CML's protocol for several processors cost.
+- **A choice of scheduler, priorities, and a receive that looks for one message among many** (D9): one policy is built,
+  and a mailbox gives what came first.
+
+### Waiting for a machine, or for figures
+
+- **M19, workers grouped by the machine's levels, and M20, beyond the global stop** (D67): with more than sixteen
+  hardware threads, or more than one socket. The topology is read already (M2) and nothing uses its groups.
+- **How many workers a program has if it does not say** (D20): one. The owner asked to see it again after M18.
+- **A spare worker for one that is away in foreign code** (D14; the owner, 2026-12-28, without one meanwhile). The
+  watchdog serves what waited for that worker, but its processor stands idle until the call returns
+  ([The watchdog](../../runtime.md#the-watchdog)). It is written so that a spare can be added there: who finds a worker
+  away is one place, and its queues are everybody's by then.
+- **Calls that name a file, by the ring** (D30's option; the owner, 2026-12-29: in place). A cached `stat` is 3.3 us in
+  place, 41 by the ring and 93 by a helper `[timed]`; a slow disk or a file system over a network would turn that round
+  ([What fibers wait for outside](../../runtime.md#what-fibers-wait-for-outside), *Calls on a path*, says how to have it
+  otherwise).
+- **A leaner switch among several workers** (D18, M15's third part). A switch there takes 565 instructions more than on
+  one worker, of which the context saved and loaded is 259 and the queue some 213 `[counted]`. A
+  leaner way through C would bring `prodcons` from 0.70 to 0.75 or 0.80 of one worker's speed `[estimate]`; `counter`,
+  `bank` and a server with one connection would gain nothing, for their cost is not a wake.
+- **A suspension entered without a claim where nobody else can have seen it** (M17). For those made and forced within one
+  evaluation, now 1.29 to 1.52 in cycles; not for lists. The first step is a count, given there.
+- **Several workers on AArch64** (D4). What its code would need is listed:
+  [runtime/register/README.md](../../../runtime/register/README.md#several-workers).
+- **Buffers registered with the ring, sends without a copy, the kernel's polling thread** (D27, M12).
+
+### What a program runs into
+
+- **With several workers there is no `--slice`,** `--trace`, `--resume`, `--copies`, `--nursery 0` nor debugger, and
+  `runevm` says so. So a fault that shows on several alone cannot be run again as it was: what there is instead is
+  ThreadSanitizer's build and `--gc-verify` ([testing.md](../../testing.md)). The debugger would need a loop of its own
+  that stops all.
+- **No fibers on the stack VM, on 32-bit nor on big-endian machines** (G0). They have the extension's structures, and
+  a spawn there raises.
+- **An image holds one fiber** (D52): `Runtime.save` refuses, with `busy`, where another could still be
+  woken.
+- **Foreign code says by hand that it waits.** `RuneForeign.blocking` is a program's to write
+  ([ffi/contracts.md](../../ffi/contracts.md)); Runeffi's generator has no annotation for it, so a binding that it made
+  has to be wrapped.
+- **One foreign call at a time, and one lock for the system's primitives** (M16). The lock is not fair: a fiber waited 43
+  ms for one that read files `[timed]`.
+- **What still waits in its worker's place** is listed in *What is left* under
+  [What fibers wait for outside](../../runtime.md#what-fibers-wait-for-outside): a disk's writes, foreign code that does
+  not say that it waits, C's own standard output, and more.
+- **In a function that C has called back** a send of more than the socket takes, or a receive with `WAITALL`, holds up a
+  stop (M16), and a mutex given back there may stay held (M15).
+- **Signals.** The user's interrupt and the alarm are a program's to catch, and no other; an `alarm` in a program that
+  catches no interrupt ends it by `SIGALRM` (M11). A signal of the program's own that comes together with the watchdog's
+  is taken for that `[inferred]` (M15).
+- **A time limit over a computation that never waits** ends when the computation does (D11), so HOL4's time limits for
+  its tactics are not what they are on Poly/ML. HOL4's futures ran on the shim for a trial (M22); a port of its threads
+  was not made.
+- **An idle worker runs no expired timer of a busy one** (M15). The busy one looks at the end of its quantum, 10 ms, and
+  the watchdog where it is away.
+
+### Memory
+
+- **A parked stack is not made smaller** (M7): it keeps the size that it once needed.
+- **An invalidation of compiled code walks every parked stack** (M7): 17.2 million in 35 invalidations over 10^6 fibers
+  `[counted]`. A list of the stacks that hold a function's code would end it.
+- **A fiber that waits in native code keeps every global that its function reads** (M23).
+
+### Libraries and tools
+
+- The Basis has no `sendAll`, and no library a helper that gives a thing back however its use ends; `Scope.runUntil`
+  around an operation that takes something loses it where value and time come together; `HttpServer` is written for
+  `NetLoop` and has no form with a fiber for each connection (M22).
+- **A server that listens with one socket for each worker** (`SO_REUSEPORT`, the networking library's request 7). The
+  option can be set (`SockOpt.reusePort`), but a program cannot say on which worker a fiber runs.
+- **What a fiber costs is not counted.** `Runtime.profile` counts what all of them did meanwhile.
+- **The tools run on one fiber as before:** the REPL but for what the user spawns, the language server, `rune -j`, and
+  the test runner, for which fibers were measured and gave nothing (M22). A child that is forked while another fiber
+  compiles in the REPL has that compile half done (M14).
+
 ## References
 
 Three lists, one for each part of *What the literature and the implementations say*, each kept by the writer of
