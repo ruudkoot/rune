@@ -69,12 +69,13 @@ struct
      has the JIT as it is where nobody says, and the interpreter with a small
      heap *)
   fun engine "jitheap" = ["--jit=all", "--jit-tier=2"]
-    | engine tier = if String.isPrefix "native" tier then ["--native"] else if tier = "jit" orelse tier = "windows" then [] else ["--jit=off"]
+    | engine tier = if String.isPrefix "native" tier then ["--native"] else if tier = "jit" orelse tier = "windows" orelse tier = "asan" then [] else ["--jit=off"]
   fun compiling tier = if String.isPrefix "native" tier then ["--native"] else []
   (* the ways of the heap's tier, once each, are those of the heap's checks on another engine *)
   fun onEngine f tier = if tier = "jitheap" orelse tier = "nativeheap" then List.map (fn (w, opts, _) => (w, opts, 1)) (f "heap") else f tier
   val small = ["--heap-size", "65536", "--nursery", "65536"]
   val several = "--gc-share=0" :: small
+  val cycles = ["--gc", "low-pause", "--gc-verify", "--gc-stress", "23", "--gc-stress-cycles"]
   (* the collections of a tier: a name, the options, how many runs. A
      collection of a small nursery is over before another worker is awake: hence
      those that the others are asked to and awaited at (--gc-share=0), as they
@@ -92,6 +93,8 @@ struct
                     ("stress", ["--jit-calls=1", "--jit-work=1", "--jit-stress=7"], 1), ("once", ["--jit-region=once", "--jit-calls=2", "--jit-work=2"], 1),
                     ("leaves", "--jit=all" :: "--jit-tier=2" :: "--deopt-stress=5" :: small, 1)]
     | ways "native" = [("plain", [], 1), ("small", small, 1), ("several", several, 1)]
+    (* what is read after it is freed: a fiber, its stack, what is on that. Interpreted, and compiled by tier 2 *)
+    | ways "asan" = [("cycles", "--jit=off" :: cycles, 1), ("tier2", "--jit=all" :: "--jit-tier=2" :: cycles, 1)]
     | ways "knob" = [("plain", [], 2), ("small", several, 2)]
     | ways _ = [("small", several, 1)]
   (* a program of the suite goes through its rounds under the stress of a
@@ -111,6 +114,7 @@ struct
   (* what fifo.sml makes while another waits is 200 MB, and born.sml makes
      240,000 fibers, whoever checks the heap: there with fewer collections *)
   fun waysOf' (_, "windows") = ways "windows"
+    | waysOf' (_, "asan") = ways "asan"
     | waysOf' ("born", "heap") = waysOf' ("fifo", "heap")
     | waysOf' ("fifo", "heap") = [("minor", ["--gc-verify", "--gc-stress", "9973"], 1), ("full", ["--gc-verify", "--gc-stress", "99991", "--gc-stress-full"], 1)]
     (* and together.sml has 50,000 objects live to be checked *)
@@ -145,8 +149,13 @@ struct
     (* the CAF tables, which a program with suspensions has, of this one too *)
     | waysOf' ("globals", tier) = List.map (fn (w, opts, n) => (w, "--caf-tables" :: "on" :: opts, n)) (ways tier)
     | waysOf' (_, tier) = ways tier
+  (* the programs whose fibers are made, wait and end, or evaluate what others
+     do, in a cycle of the low-pause collector that several workers mark: what
+     a fiber leaves is freed in the middle of one *)
+  val freed = ["forks", "forkers", "stacks", "slips", "parked", "claimed", "lent"]
   fun waysOf (k, tier) = onEngine (fn tier => waysOf' (k, tier)) tier
   fun vmOf "tsan" = "bin/runevm-tsan"
+    | vmOf "asan" = "bin/runevm-asan"
     | vmOf "windows" = "bin/runevm.exe"
     | vmOf "knob" = "bin/runevm-knob"
     | vmOf _ = "bin/runevm"
@@ -165,7 +174,8 @@ struct
       val there = if tier = "windows" then WindowsDir.directory () else ""
       val vm = if tier = "windows" then WindowsDir.program there (fromRoot (vmOf tier)) else fromRoot (vmOf tier)
       fun start (d, cmd, out, err) =
-        exec {cmd = cmd, dir = SOME d, stdin = input, stdout = out, stderr = err,
+        execEnv (if tier = "asan" then setEnv LangChecks.asanOptions else fn e => e)
+             {cmd = cmd, dir = SOME d, stdin = input, stdout = out, stderr = err,
               timeout = if tier = "workers" orelse tier = "jit" orelse tier = "native" then 60 else if tier = "windows" then 240 else 600}
       fun onWindows (d, cmd, out, err) =
         let
@@ -198,8 +208,10 @@ struct
                          timeout = 600}
     in if status = 0 then SOME rbc else (fail (k, "does not compile: " ^ firstLine err); NONE) end
 
+  (* (a report of the address sanitizer may be a fork's child's, whose parent ends well) *)
   fun judged (k, expected) (what, status, out, err) =
     if status = 124 then fail (k, what ^ ": it does not end")
+    else if isSome (LangChecks.asanReport err) then fail (k, what ^ ": " ^ valOf (LangChecks.asanReport err))
     else if status <> 0 then fail (k, what ^ ": exit " ^ Int.toString status ^ ": " ^ firstNonEmpty err)
     else if not (same (out, expected)) then fail (k, what ^ ": prints otherwise: " ^ difference (expected, out))
     else ()
@@ -623,7 +635,7 @@ struct
   (* ---- the tests *)
   fun job tsan (name, args, vm, cpus) =
     Test.needs ["bin/rune", vm]
-      (Test.it name
+      (Test.it name   (* (among args the tier, for the supervisor, which gives a sanitizer's job the address space it reserves) *)
          (if tsan then
             {program = "/bin/sh", args = ["sh", "-c", LangChecks.tsanOptions ^ "exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ String.concatWith " " args],
              env = NONE, dir = NONE, stdin = NONE, timeout = Time.fromSeconds 3600, cap = 0, cpus = cpus, memory = 2000, pools = [], exclusive = false,
@@ -652,6 +664,8 @@ struct
        Test.describe "examples" (List.map (each "example") Concurrent.examples),
        Test.describe "suite" (List.map (each "suite") Fibers.suitePrograms)]
     end
+  (* (what a child leaves is not looked for: Fibers.asan) *)
+  val asan = List.map (fn k => job false (k, ["workers-one", "asan", "4", k], vmOf "asan", 4)) freed
   fun at tier n = Test.describe (Int.toString n) (tests (tier, n))
   fun thin tier n = Test.tag "check" (job false (tier, ["workers-slice", tier, Int.toString n, "slice"], vmOf tier, n))
   val lists = Test.tag "check" (job false ("listed", ["workers-listed"], "bin/runevm", 1))

@@ -4076,7 +4076,8 @@ every edit and has the C compiler read the result, about four seconds of CPU
 a mutant, and leaves the back end's, for each of which the compiler is
 compiled, to its run. `concurrency/mutants/ID` (the nightly) builds the VM with the edit
 (`make MUTANT=DIR DIR/runevm`, in the test's own directory; under
-ThreadSanitizer where the row's tier is `tsan`; where the program is
+ThreadSanitizer where the row's tier is `tsan`, and under AddressSanitizer where it
+is `asan`; where the program is
 `tests/runtime/io_test`, that C test on the edited runtime, under
 AddressSanitizer or the other, or for Windows where the tier is `windows`,
 whose sources `mutants-compile` leaves to this run; where it is
@@ -4108,7 +4109,7 @@ until `captured.sml`.
 ### The tiers of tests for workers
 
 A change to the scheduler, to the stop, to a protocol between workers or to
-a shared access in C is held to nine tiers, in this order, since the first
+a shared access in C is held to ten tiers, in this order, since the first
 are cheap and see most:
 
 | | Tier | What runs | When |
@@ -4121,7 +4122,8 @@ are cheap and see most:
 | 6 | `concurrency/knob/*` | the queues' own test with the seeded knob (`scheduler/*`), and the programs of the first tier on 4 workers of `bin/runevm-knob` (`workers/*`) | nightly |
 | 7 | `concurrency/jit/N/*`, `concurrency/jitheap/4/*` | the first tier's programs compiled by the JIT, on 2, 4 and 8 workers: as it is where nobody says, all from the start by both tiers, by tier 1, with code taken away all the while (`--jit-stress`), with a region of code mapped once, and leaving for the interpreter at every fifth place; and with the heap checked | profile `vm`, nightly, and a change to `runtime/register/jit*` |
 | 8 | `concurrency/native/N/*`, `concurrency/nativeheap/4/*` | the same in native code made ahead of time, on 2 and 4 workers | profile `vm`, nightly, and a change to `runtime/register/jit/aot.c` or `lib/native` |
-| 9 | `concurrency/windows/N/*` | the first tier's on 2 and 4 workers of `runevm.exe`, but for the programs that are about POSIX | profile `vm`, nightly, and a change to `runtime/sys/io_win.c` or `sys_win.c` |
+| 9 | `concurrency/asan/*` | seven programs that make, park and end fibers, on 4 workers of `bin/runevm-asan`, interpreted and compiled by tier 2, under cycles of the low-pause collector: whether a fiber or its stack is read after it is freed | profile `vm`, nightly |
+| 10 | `concurrency/windows/N/*` | the first tier's on 2 and 4 workers of `runevm.exe`, but for the programs that are about POSIX | profile `vm`, nightly, and a change to `runtime/sys/io_win.c` or `sys_win.c` |
 
 `concurrency/slice/ENGINE` (`check`) is five of these programs once on 4 workers
 of the interpreter, the JIT and native code, for the level milestone.

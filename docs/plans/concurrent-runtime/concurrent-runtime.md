@@ -20408,6 +20408,14 @@ a collection is held to it, and where nobody had logged anything there was no ar
 `bin/runevm-asan` with `--gc low-pause --gc-verify --gc-stress-cycles` `[run]`. **Mended** in a commit of its own; tests
 `concurrency/asan/*`.
 
+**`fork-named`: the child of a fork has a cycle's next stop look at fibers that it has freed** (found 2026-12-30 by
+M18; ours, since `0f12b8479b`, and not master's). The child frees the fibers of the other workers. What those had
+named to a cycle of the low-pause collector, for the next stop to take their stacks, it kept, and that stop read them.
+Several workers have a cycle under `--gc-stress-cycles` alone. To show it: `bin/runevm-asan` on
+`tests/fibers/forks.sml` with 4 workers, `--jit=off --gc low-pause --gc-verify --gc-stress 23 --gc-stress-cycles`, 3 of
+3 runs a use after free in `gc_fiber_named`; without the sanitizer 18 of 18 printed what they should `[run]`.
+**Mended** in a commit of its own; tests `concurrency/asan/*`, mutant `cycle-forked`.
+
 ## Appendix: prototypes
 
 None of this is in the tree, and none of it is code to land: each prototype holds several forms behind switches and

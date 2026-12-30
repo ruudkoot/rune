@@ -1514,7 +1514,7 @@ static void gathered(VM *vm) {
         Worker *own = k->own;
         own->n = (FiberCounts){0};
         own->idle = NULL;
-        own->nidle = own->touched.n = 0;
+        own->nidle = own->touched.n = own->named.n = 0;
         own->serial = own->serials_end = 0;
     }
 }
