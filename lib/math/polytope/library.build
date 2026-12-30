@@ -1,0 +1,31 @@
+(* Exact convex cones, rational and lattice polytopes, general polyhedra,
+   Ehrhart theory, Hilbert bases, exact/MILP linear programming over
+   `lib/simplex`, finite projective and affine planes (`H154`), and
+   Buekenhout-Tits incidence and coset geometries (`H155`)
+   (docs/plans/math/magma/geometry.md P6.M0, P6.M2, P6.M3;
+   docs/plans/math/magma/lattices-comb-code.md P8.M7). *)
+requires collections random rational simplex graph math/algebra math/nt math/linalg sparse/exact end
+exports (signature POLYTOPE_BUDGET, structure PolytopeBudget,
+         signature CONE, structure Cone,
+         signature POLYTOPE, structure Polytope,
+         signature POLYHEDRON, structure Polyhedron,
+         signature LP_BRIDGE, structure LpBridge,
+         signature FINITE_PLANE, structure FinitePlane,
+         signature INCIDENCE_GEOM, structure IncidenceGeom)
+annotate "demand" in
+  polytope_budget_sig.sml
+  polytope_budget.sml
+  polytope_internal.sml
+  cone_sig.sml
+  cone.sml
+  polytope_sig.sml
+  polytope.sml
+  polyhedron_sig.sml
+  polyhedron.sml
+  lp_bridge_sig.sml
+  lp_bridge.sml
+  finite_plane_sig.sml
+  finite_plane.sml
+  incidence_geom_sig.sml
+  incidence_geom.sml
+end
