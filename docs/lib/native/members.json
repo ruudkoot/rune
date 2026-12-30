@@ -616,7 +616,7 @@
      "kind": "type",
      "name": "image",
      "spec": "type image = {layoutKey : int, programHash : int, programSize : int, nprog : int, funcs : func list,\n              code : Word8Vector.vector, helpers : (int * string) list, reals : (int * int) list, flags : int}",
-     "doc": "An image: the native code of a program's functions.\n\nThe layout it is made for (`NativeLayout.layoutKey`), the program's\nfile it goes with (its hash, `hash`, and its size), the program's\nfunctions, the functions it has, the code, the slots of the helpers to\nfill (offset and name) and those of the real constants (offset and the\nconstant's index in the program's table), and flags: 1 where some\nfunction gives results past its first in registers to its callers'\nnative code, which the loader refuses where the program has begun in\nthe interpreter; 2 where C is called by Windows's convention; 4 for\nAArch64; and 8 where some frame has raw slots, whose area beside the\nstack the loader then makes.\n\n",
+     "doc": "An image: the native code of a program's functions.\n\nThe layout it is made for (`NativeLayout.layoutKey`), the program's\nfile it goes with (its hash, `hash`, and its size), the program's\nfunctions, the functions it has, the code, the slots of the helpers to\nfill (offset and name) and those of the real constants (offset and the\nconstant's index in the program's table), and flags: 1 where some\nfunction gives results past its first in registers to its callers'\nnative code, which the loader refuses where the program has begun in\nthe interpreter; 2 where C is called by Windows's convention; 4 for\nAArch64; 8 where some frame has raw slots, whose area beside the\nstack the loader then makes; and 16 where the code is made for fibers,\nas that of a program that spawns some is: without it the loader runs\none fiber alone.\n\n",
      "page": "sig/NATIVE_IMAGE.md#type-image"
     },
     {
@@ -802,6 +802,20 @@
     },
     {
      "kind": "val",
+     "name": "VM_LOG_USED",
+     "spec": "val VM_LOG_USED : int",
+     "doc": "`VM_LOG_USED` is `offsetof(VM, log_used)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_log_used"
+    },
+    {
+     "kind": "val",
+     "name": "VM_LOG",
+     "spec": "val VM_LOG : int",
+     "doc": "`VM_LOG` is `offsetof(VM, log)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_log"
+    },
+    {
+     "kind": "val",
      "name": "VM_BYTES_ALLOCATED",
      "spec": "val VM_BYTES_ALLOCATED : int",
      "doc": "`VM_BYTES_ALLOCATED` is `offsetof(VM, bytes_allocated)`.\n\n",
@@ -834,6 +848,13 @@
      "spec": "val VM_STACK_ROOM : int",
      "doc": "`VM_STACK_ROOM` is `offsetof(VM, stack_room)`.\n\n",
      "page": "sig/NATIVE_LAYOUT.md#val-vm_stack_room"
+    },
+    {
+     "kind": "val",
+     "name": "VM_RAW",
+     "spec": "val VM_RAW : int",
+     "doc": "`VM_RAW` is `offsetof(VM, raw)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_raw"
     },
     {
      "kind": "val",
@@ -953,6 +974,13 @@
      "spec": "val VM_RAISE_MARK : int",
      "doc": "`VM_RAISE_MARK` is `offsetof(VM, raise_mark)`.\n\n",
      "page": "sig/NATIVE_LAYOUT.md#val-vm_raise_mark"
+    },
+    {
+     "kind": "val",
+     "name": "VM_THUNKS",
+     "spec": "val VM_THUNKS : int",
+     "doc": "`VM_THUNKS` is `offsetof(VM, view.thunks)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_thunks"
     },
     {
      "kind": "val",
@@ -1341,6 +1369,20 @@
     },
     {
      "kind": "val",
+     "name": "NATIVE_FIBER_SLACK",
+     "spec": "val NATIVE_FIBER_SLACK : int",
+     "doc": "`NATIVE_FIBER_SLACK` is `NATIVE_FIBER_SLACK`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-native_fiber_slack"
+    },
+    {
+     "kind": "val",
+     "name": "THUNKS_OWNED",
+     "spec": "val THUNKS_OWNED : int",
+     "doc": "`THUNKS_OWNED` is `THUNKS_OWNED`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-thunks_owned"
+    },
+    {
+     "kind": "val",
      "name": "CHUNK_SIZE",
      "spec": "val CHUNK_SIZE : int",
      "doc": "`CHUNK_SIZE` is `CHUNK_SIZE`.\n\n",
@@ -1558,8 +1600,15 @@
      "kind": "val",
      "name": "needUnmarked",
      "spec": "val needUnmarked : t * NativeAsm.label -> unit",
-     "doc": "`needUnmarked (a, slow)` goes to `slow` while the low-pause collector marks.\n\nA store is then the primitive's, in C.\n\n",
+     "doc": "`needUnmarked (a, slow)` goes to `slow` where a store leaves what it overwrites for a collector: while a cycle marks, and always of several workers.\n\nThere `log` comes before the store, or the store is the primitive's, in C.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-needunmarked"
+    },
+    {
+     "kind": "val",
+     "name": "log",
+     "spec": "val log : t * NativeAsm.reg * NativeAsm.reg * int * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`log (a, b, at, i, s, t, slow)` keeps what field `i` at `at` of the object in `b` holds in the worker's log, before a store into it.\n\nWhere `needUnmarked` has gone to its slow path. To `slow`, nothing kept, while a cycle marks and where the log is full: the store is then the primitive's, in C. `at` is `b`, or an element's address (`elementAddress`); `s` and `t` are clobbered, and `t` may be `at`.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-log"
     },
     {
      "kind": "val",

@@ -1471,7 +1471,7 @@
    ]
   },
   "FIBER": {
-   "doc": "Fibers, the threads of control of one program, and what one of them waits\nwith for another.\n\nA program begins as one fiber, its top level, and `spawn` makes others.\nThe runtime chooses which of those that are ready runs, and for how long:\na program that needs an order between two of them makes it, by a wait. A\nfiber that has to wait for something parks, which leaves the machine to\nthe others, until another gives it what it waits for. The program ends\nwhen its top level does, whatever the others are at, or when one of them\ncalls `OS.Process.exit`. A child that `Posix.Process.fork` makes begins\nwith the fiber that called it alone, and so does the world of an image\n(`Runtime.save`).\n\nFibers share the values of the program. What two of them use at once is\nkept in the cells of `ATOMIC`, or in `ref` cells that a lock made of one\nof those guards.\n\nThe structure is small by intent. Mutexes, conditions, channels, promises\nand scopes are Standard ML written over it and `ATOMIC`, and what all of\nthem do where a fiber has to wait is this: begin a wait, put it where\nwhoever serves it will look, and park. A cell that is filled once and\nread by whoever wants it, before that or after, is\n\n```sml\ndatatype 'a state = Empty of 'a wait list | Full of 'a\nfun read c =\n  let val k = Atomic.ticket c\n  in case Atomic.value k of\n       Full x => x\n     | Empty ws =>\n         let val w = wait ()\n         in if Atomic.compareAndSet (c, k, Empty (w :: ws)) then park w\n            else read c\n         end\n  end\nfun fill (c, x) =\n  case Atomic.exchange (c, Full x) of\n    Empty ws => List.app (fn w => ignore (unpark (w, x))) ws\n  | Full _ => ()\n```\n\n> **Deviation** `FIBER/not-in-the-specification`. The specification has one\nthread of control. This signature is Rune's alone, and a program that uses\nit is not a portable one.\n\n> **Deviation** `FIBER/one-fiber-alone`. The program that `rune` makes by\ndefault runs fibers, interpreted or compiled as it runs. One made with\n`--native` or `--target=stack` has its first fiber alone, as has any on a\nmachine of 32 bits or of the other byte order: `spawn` raises `Fail`\nthere, and the rest does what it does for a fiber that is alone.\n\n**See also** `ATOMIC`, `RUNTIME`\n\n",
+   "doc": "Fibers, the threads of control of one program, and what one of them waits\nwith for another.\n\nA program begins as one fiber, its top level, and `spawn` makes others.\nThe runtime chooses which of those that are ready runs, and for how long:\na program that needs an order between two of them makes it, by a wait. A\nfiber that has to wait for something parks, which leaves the machine to\nthe others, until another gives it what it waits for. The program ends\nwhen its top level does, whatever the others are at, or when one of them\ncalls `OS.Process.exit`. A child that `Posix.Process.fork` makes begins\nwith the fiber that called it alone, and so does the world of an image\n(`Runtime.save`).\n\nFibers share the values of the program. What two of them use at once is\nkept in the cells of `ATOMIC`, or in `ref` cells that a lock made of one\nof those guards.\n\nThe structure is small by intent. Mutexes, conditions, channels, promises\nand scopes are Standard ML written over it and `ATOMIC`, and what all of\nthem do where a fiber has to wait is this: begin a wait, put it where\nwhoever serves it will look, and park. A cell that is filled once and\nread by whoever wants it, before that or after, is\n\n```sml\ndatatype 'a state = Empty of 'a wait list | Full of 'a\nfun read c =\n  let val k = Atomic.ticket c\n  in case Atomic.value k of\n       Full x => x\n     | Empty ws =>\n         let val w = wait ()\n         in if Atomic.compareAndSet (c, k, Empty (w :: ws)) then park w\n            else read c\n         end\n  end\nfun fill (c, x) =\n  case Atomic.exchange (c, Full x) of\n    Empty ws => List.app (fn w => ignore (unpark (w, x))) ws\n  | Full _ => ()\n```\n\n> **Deviation** `FIBER/not-in-the-specification`. The specification has one\nthread of control. This signature is Rune's alone, and a program that uses\nit is not a portable one.\n\n> **Deviation** `FIBER/one-fiber-alone`. The program that `rune` makes by\ndefault runs fibers, interpreted or compiled as it runs, and so does one\nmade with `--native`. One made with `--target=stack` has its first fiber\nalone, as has any on a machine of 32 bits or of the other byte order:\n`spawn` raises `Fail` there, and the rest does what it does for a fiber\nthat is alone.\n\n**See also** `ATOMIC`, `RUNTIME`\n\n",
    "page": "sig/FIBER.md",
    "members": [
     {
@@ -1506,7 +1506,7 @@
      "kind": "val",
      "name": "interrupt",
      "spec": "val interrupt : fiber -> unit",
-     "doc": "`interrupt f` makes `SML90.Interrupt` wait for the fiber `f`.\n\nIt is raised once, from the wait that `f` is in or next comes to: `park`,\n`parkUntil`, `yield`, a sleep, an operation of the system's that waits,\nor the force of a suspension that another fiber evaluates. A wait so\nended is over, and an `unpark` of it is `false`. A fiber that waits for\nnothing is let be until it does, and one that has ended for good.\n\nIn the fiber that catches the user's interrupt (`Runtime.catchInterrupt`)\nit is raised where that is: where the fiber next calls a function or\njumps back, too. Several that wait are one.\n\nIt is a request: `f` may handle it and go on, as it may any exception,\nand may put it off, `Runtime.maskInterrupt` being each fiber's own.\nWhere `f` does not handle it, it ends the program as any other does.\n\n**Example** `let val w : int wait = wait () in interrupt (self ()); (park w) handle SML90.Interrupt => 0 end = 0`\n\n",
+     "doc": "`interrupt f` makes `SML90.Interrupt` wait for the fiber `f`.\n\nIt is raised once, from the wait that `f` is in or next comes to: `park`,\n`parkUntil`, `yield`, a sleep, an operation of the system's that waits,\nor the force of a suspension that another fiber evaluates. A wait so\nended is over, and an `unpark` of it is `false`. A fiber that waits for\nnothing is let be until it does, and one that has ended for good, or\nthat has only to end the program (`OS.Process.exit`).\n\nIn the fiber that catches the user's interrupt (`Runtime.catchInterrupt`)\nit is raised where that is: where the fiber next calls a function or\njumps back, too. Several that wait are one.\n\nIt is a request: `f` may handle it and go on, as it may any exception,\nand may put it off, `Runtime.maskInterrupt` being each fiber's own.\nWhere `f` does not handle it, it ends the program as any other does.\n\n**Example** `let val w : int wait = wait () in interrupt (self ()); (park w) handle SML90.Interrupt => 0 end = 0`\n\n",
      "page": "sig/FIBER.md#val-interrupt"
     },
     {
@@ -1515,6 +1515,20 @@
      "spec": "val workers : unit -> int",
      "doc": "`workers ()` is how many of the program's fibers may run at the same\nmoment, at least 1.\n\nEach worker of the runtime runs one. It is not `Runtime.processors`,\nwhich is what the machine has.\n\n**Example** `workers () >= 1`\n\n",
      "page": "sig/FIBER.md#val-workers"
+    },
+    {
+     "kind": "datatype",
+     "name": "place",
+     "spec": "datatype place = Main | Own",
+     "doc": "A thread of the process: the one that it began with, or one that is there\nfor a fiber alone.\n\n",
+     "page": "sig/FIBER.md#type-place"
+    },
+    {
+     "kind": "val",
+     "name": "bound",
+     "spec": "val bound : place * (unit -> 'a) -> 'a",
+     "doc": "`bound (p, f)` is `f ()`, for which the calling fiber runs on one thread\nof the process and on no other.\n\nAny of the runtime's workers runs a fiber, and after each wait it may be\nanother, which is another thread. Standard ML does not show it, but a\nforeign library may keep something for the thread that calls it, as a\ncontext that is current, or be one that has to be called on the thread\nthat the program began with, as those of windows and their events are on some systems.\nFor the second there is `Main`, where other fibers run too while this one\nwaits; for the first `Own`, a thread that no other fiber runs on until\n`f` is done, and that is gone then.\n\nWhere the program has one worker (`workers`) it has one thread, on which\nall its fibers run, the calling one's `Own` too: what a library keeps\nthere is for them all. So it is in the child that a fork makes in `f`.\n\nA fiber that `f` spawns is bound to nothing. Inside `f`, `bound` with the\nsame place is the call alone. Each time that the fiber waits and goes on\nanother thread is woken, which takes longer than to go on with the next\nfiber: this is for the calls that need it, and not to make anything\nfaster. A foreign call that is declared to wait is made on this thread\ntoo, and holds up no other worker.\n\n**Raises** `Fail` where the fiber is bound to the other place, in a\nfunction that foreign code has called back, and where the system gives no\nmore threads; and what `f` raises.\n\n**Example** `bound (Own, fn () => bound (Own, fn () => 6 * 7)) = 42`\n\n**Example** `bound (Main, fn () => bound (Own, fn () => 0) handle Fail _ => 1) = 1`\n\n",
+     "page": "sig/FIBER.md#val-bound"
     },
     {
      "kind": "type",
@@ -4894,7 +4908,7 @@
      "kind": "val",
      "name": "Poller.wait",
      "spec": "val wait : int * Word8Array.array * Time.time option -> int",
-     "doc": "`wait (p, out, limit)` waits until a socket of `p` is ready or `limit`\npasses: how many are.\n\nIt writes into `out` a record of 8 bytes for each one ready: its\ntoken, then its events, big-endian.\n\n**Raises** `SML90.Interrupt` as `NetSys.wait` raises it.\n\n",
+     "doc": "`wait (p, out, limit)` waits until a socket of `p` is ready or `limit`\npasses: how many are.\n\nIt writes into `out` a record of 8 bytes for each one ready: its\ntoken, then its events, big-endian. A socket that another fiber has\n`p` watch meanwhile is waited for as well, and where one closes `p`\nthe wait is over and fails with `EBADF`.\n\n**Raises** `SML90.Interrupt` as `NetSys.wait` raises it.\n\n",
      "page": "sig/NET_SYS.md#val-poller.wait"
     },
     {
@@ -5770,7 +5784,7 @@
      "kind": "val",
      "name": "system",
      "spec": "val system : string -> status",
-     "doc": "`system cmd` runs `cmd` and is the status it ended with.\n\nA command that the shell cannot find ends with the shell's status 127,\nwhich is no success.\n\n**Raises** `OS.SysErr` if the command could not be run at all.\n\n> **Reading** `OS.Process.system/a-real-shell`. A shell runs the command, so\nredirection, sequencing and variables work; it runs in the current\ndirectory, and `system` returns only once the command is done. What the\nprocess has buffered is neither lost nor written twice by running one.\n\n**Example** `isSuccess (system \"true\") = true`\n\n**Example** `isSuccess (system \"exit 3\") = false`\n\n",
+     "doc": "`system cmd` runs `cmd` and is the status it ended with.\n\nA command that the shell cannot find ends with the shell's status 127,\nwhich is no success.\n\n**Raises** `OS.SysErr` if the command could not be run at all.\n\n> **Reading** `OS.Process.system/a-real-shell`. A shell runs the command, so\nredirection, sequencing and variables work; it runs in the current\ndirectory, and `system` returns only once the command is done. What the\nprocess has buffered is neither lost nor written twice by running one.\n\n> **Limitation** `OS.Process.system/a-wait-for-any-child`. Of a program with\nseveral fibers (`Fiber`) the others run while the command does, and it\nis a child of the process like any other: a fiber that waits for any\nchild meanwhile (`Posix.Process.wait`) waits for this one too, and may\nbe given its end, of which `system` then hears nothing and raises\n`OS.SysErr` (`ECHILD`). One that waits for a child of its own by its\nnumber does not.\n\n**Example** `isSuccess (system \"true\") = true`\n\n**Example** `isSuccess (system \"exit 3\") = false`\n\n",
      "page": "sig/OS_PROCESS.md#val-system"
     },
     {
@@ -5784,7 +5798,7 @@
      "kind": "val",
      "name": "exit",
      "spec": "val exit : status -> 'a",
-     "doc": "`exit st` ends the program with the status `st`, after running the `atExit` actions and flushing the streams.\n\n> **Reading** `OS.Process.exit/what-is-flushed`. \"Flushes and closes all I/O\nstreams\" reaches the streams the library still holds output for, over\nwriters a program supplied; what a stream on a file holds the VM writes\nitself, whatever ends the program.\n\n> **Implementation** `OS.Process.exit/status-of-a-command`. The status of a\ncommand that `system` ran keeps its exit code, and one of a command that\na signal ended, which no exit code can express, ends the program as\n`failure` does, as the specification's implementation note asks.\n\n",
+     "doc": "`exit st` ends the program with the status `st`, after running the `atExit` actions and flushing the streams.\n\n> **Reading** `OS.Process.exit/what-is-flushed`. \"Flushes and closes all I/O\nstreams\" reaches the streams the library still holds output for, over\nwriters a program supplied; what a stream on a file holds the VM writes\nitself, whatever ends the program.\n\n> **Implementation** `OS.Process.exit/other-fibers`. In a program with\nseveral fibers (`Fiber`) the others go on until what was written by the\ntime that the actions were over has been taken, as by a fiber that reads\na pipe of the program's own. What they write later is dropped where it\nwould have to wait. The same holds where the first fiber comes to its\nend. An uncaught exception waits for the standard output and error\nalone, and the others run no more.\n\nNo interrupt keeps `exit` from ending the program: it raises nothing. A\n`Fiber.interrupt` may cut short an `atExit` action that waits, and\nnothing else of the end. The user's interrupt, where the program\ncatches it, is from then on for the fiber that calls `exit`, and also\nends the wait for what was written.\n\n> **Implementation** `OS.Process.exit/status-of-a-command`. The status of a\ncommand that `system` ran keeps its exit code, and one of a command that\na signal ended, which no exit code can express, ends the program as\n`failure` does, as the specification's implementation note asks.\n\n",
      "page": "sig/OS_PROCESS.md#val-exit"
     },
     {
@@ -7045,7 +7059,7 @@
      "kind": "val",
      "name": "readVec",
      "spec": "val readVec : file_desc * int -> Word8Vector.vector",
-     "doc": "`readVec (fd, n)` reads at most `n` bytes from `fd` and is what it read.\n\nA shorter vector than `n` means only that less was there; the empty\nvector means the end of the file.\n\n**Raises** `Size` if `n < 0`; `OS.SysErr` if the read fails.\n\n**Example** `((readVec (Posix.FileSys.stdin, ~1); \"read\") handle Size => \"Size\") = \"Size\"`\n\n",
+     "doc": "`readVec (fd, n)` reads at most `n` bytes from `fd` and is what it read.\n\nA shorter vector than `n` means only that less was there; the empty\nvector means the end of the file.\n\nThis is the system's call and nothing more: of descriptor 0 it does not\nfirst write what `print` has kept, as a read of `TextIO.stdIn` does. A\nprogram that asks its question by `print` and reads the answer here\ncalls `TextIO.flushOut TextIO.stdOut` in between.\n\n**Raises** `Size` if `n < 0`; `OS.SysErr` if the read fails.\n\n**Example** `((readVec (Posix.FileSys.stdin, ~1); \"read\") handle Size => \"Size\") = \"Size\"`\n\n",
      "page": "sig/POSIX_IO.md#val-readvec"
     },
     {
@@ -7185,7 +7199,7 @@
      "kind": "val",
      "name": "fsync",
      "spec": "val fsync : file_desc -> unit",
-     "doc": "`fsync fd` waits until what was written to `fd` has reached the device.\n\n**Raises** `OS.SysErr` if `fd` is not open, or the write fails.\n\n",
+     "doc": "`fsync fd` waits until what was written to `fd` has reached the device.\n\n**Raises** `OS.SysErr` if `fd` is not open, or the write fails, and for\nwhat has no device to reach, as a pipe.\n\n",
      "page": "sig/POSIX_IO.md#val-fsync"
     },
     {
@@ -7262,7 +7276,7 @@
      "kind": "val",
      "name": "setlk",
      "spec": "val setlk : file_desc * FLock.flock -> FLock.flock",
-     "doc": "`setlk (fd, fl)` takes or releases the lock `fl` without waiting.\n\n**Raises** `OS.SysErr` if another process holds a lock in the way.\n\n",
+     "doc": "`setlk (fd, fl)` takes or releases the lock `fl` without waiting.\n\n**Raises** `OS.SysErr` if another process holds a lock in the way, or\nthe system locks no file of the kind `fd` is (a pipe on Windows).\n\n",
      "page": "sig/POSIX_IO.md#val-setlk"
     },
     {
@@ -7276,7 +7290,7 @@
      "kind": "val",
      "name": "mkBinReader",
      "spec": "val mkBinReader : {\n                    fd : file_desc,\n                    name : string,\n                    initBlkMode : bool\n                  } -> BinPrimIO.reader",
-     "doc": "`mkBinReader {fd, name, initBlkMode}` is a `PRIM_IO` reader of bytes over `fd`.\n\n`name` is what an `IO.Io` from it will carry; `initBlkMode` says whether\nthe descriptor starts in blocking mode.\n\n> **Implementation** `Posix.IO.mkBinReader/positions`. Only a regular file\nhas positions, so `getPos`, `setPos`, `endPos` and `verifyPos` are\n`NONE` for a pipe, a socket or a terminal.\n\n",
+     "doc": "`mkBinReader {fd, name, initBlkMode}` is a `PRIM_IO` reader of bytes over `fd`.\n\n`name` is what an `IO.Io` from it will carry; `initBlkMode` says whether\nthe descriptor starts in blocking mode.\n\n> **Implementation** `Posix.IO.mkBinReader/mode`. The descriptor's mode, which\nother processes may share, is left as it is. The entries that do not wait\nask the system so whatever the mode is, and with `initBlkMode` false\n`readVec` and `readArr` wait until the descriptor is ready. The other\nthree do the same; a writer has no such entries where the system cannot\ntell that there is room (a pipe on Windows).\n\n> **Implementation** `Posix.IO.mkBinReader/positions`. Only a regular file\nhas positions, so `getPos`, `setPos`, `endPos` and `verifyPos` are\n`NONE` for a pipe, a socket or a terminal.\n\n",
      "page": "sig/POSIX_IO.md#val-mkbinreader"
     },
     {
@@ -7408,7 +7422,7 @@
      "kind": "val",
      "name": "wait",
      "spec": "val wait : unit -> pid * exit_status",
-     "doc": "`wait ()` waits for any child to end and is its number and how it ended.\n\n**Raises** `OS.SysErr` if the process has no child.\n\n",
+     "doc": "`wait ()` waits for any child to end and is its number and how it ended.\n\nA command that another fiber runs meanwhile is a child as well\n(`OS.Process.system`).\n\n**Raises** `OS.SysErr` if the process has no child.\n\n",
      "page": "sig/POSIX_PROCESS.md#val-wait"
     },
     {
@@ -9548,7 +9562,7 @@
      "kind": "val",
      "name": "restore",
      "spec": "val restore : string -> 'a",
-     "doc": "`restore file` becomes the world that `save` wrote to `file`. It does\nnot come back.\n\nWhere `save` gives two worlds one call, this gives one world another\ncall: the program carries on from inside the `save` that wrote the\nimage, where it is `Restored`. `runevm --restore file` does the same to\na VM that has just started; this does it to one that is running.\n\nThe image carries its own bytecode, so the program that runs afterwards\nmay be another program entirely -- it is a whole world, not a heap\ndropped into this one. Nothing of the world that called `restore`\nsurvives it: not its code, not its stack, not the files it had open.\nNothing written after the call is reached.\n\n> **Implementation** `RUNTIME.restore/reads-before-it-replaces`. The image is\nread into a world of its own and moved over only once it is whole, so a\nfile that is not an image, or is cut short, leaves the calling world\nrunning and able to handle the exception. That is what makes the type\nhonest: `restore` either does not return or raises. The world it leaves\nbehind is let go at that moment -- its files closed, its heap and its\nprogram freed -- so a program may restore as often as it likes without\ngrowing.\n\n**Raises** `OS.SysErr` if the image cannot be read, and with the error\n`busy`, before it is, where the program has other fibers.\n\n",
+     "doc": "`restore file` becomes the world that `save` wrote to `file`. It does\nnot come back.\n\nWhere `save` gives two worlds one call, this gives one world another\ncall: the program carries on from inside the `save` that wrote the\nimage, where it is `Restored`. `runevm --restore file` does the same to\na VM that has just started; this does it to one that is running.\n\nThe image carries its own bytecode, so the program that runs afterwards\nmay be another program entirely -- it is a whole world, not a heap\ndropped into this one. Nothing of the world that called `restore`\nsurvives it: not its code, not its stack, not the files it had open.\nNothing written after the call is reached.\n\n> **Implementation** `RUNTIME.restore/reads-before-it-replaces`. The image is\nread into a world of its own and moved over only once it is whole, so a\nfile that is not an image, or is cut short, leaves the calling world\nrunning and able to handle the exception. That is what makes the type\nhonest: `restore` either does not return or raises. The world it leaves\nbehind is let go at that moment -- its files closed, its heap and its\nprogram freed -- so a program may restore as often as it likes without\ngrowing.\n\n**Raises** `OS.SysErr` if the image cannot be read, and with the error\n`busy`, before it is, where the program has other fibers, or the calling\none is bound to a thread (`Fiber.bound`).\n\n",
      "page": "sig/RUNTIME.md#val-restore"
     },
     {
@@ -9576,7 +9590,7 @@
      "kind": "val",
      "name": "catchInterrupt",
      "spec": "val catchInterrupt : unit -> bool",
-     "doc": "`catchInterrupt ()` makes Ctrl-C, the user's interrupt, raise\n`SML90.Interrupt` in the fiber that calls it from now on rather than\nend the program.\n\nIt is true; it is false where the system has no interrupt to catch,\nand the program goes on as before. The exception is raised where the\nfiber next jumps back, as a loop does, or calls a function, or in a\nread from a terminal that the interrupt cuts short, as a `raise` there\nwould raise it: the handlers, the frames and `trace` are what they\nwould be. A primitive that is running finishes first, but `=`, which\nlooks at the interrupt as it walks two values and raises it there. The\ninterrupt is caught even where the program was started with it\nignored, as a shell starts one in the background, and a world started\nfrom an image that `save` wrote catches it as the program that saved it\ndid.\n\nIn a program of several fibers it is for the one that called this last,\nwhichever runs when it comes, and ends a wait that this fiber is in, as\n`Fiber.interrupt` does. Once that fiber has ended the interrupt ends the\nprogram again.\n\n> **Implementation** `RUNTIME.catchInterrupt/polled`. The interrupt is\nlooked at at a jump back and at a call, in the interpreters, in the\ncode the JIT makes and in native code (`rune --native`), whose loops\nthat allocate look at it where they allocate.\n\n",
+     "doc": "`catchInterrupt ()` makes Ctrl-C, the user's interrupt, raise\n`SML90.Interrupt` in the fiber that calls it from now on rather than\nend the program.\n\nIt is true; it is false where the system has no interrupt to catch,\nand the program goes on as before. The exception is raised where the\nfiber next jumps back, as a loop does, or calls a function, or in a\nread from a terminal that the interrupt cuts short, as a `raise` there\nwould raise it: the handlers, the frames and `trace` are what they\nwould be. A primitive that is running finishes first, but `=`, which\nlooks at the interrupt as it walks two values and raises it there. The\ninterrupt is caught even where the program was started with it\nignored, as a shell starts one in the background, and a world started\nfrom an image that `save` wrote catches it as the program that saved it\ndid.\n\nIn a program of several fibers it is for the one that called this last,\nwhichever runs when it comes, and ends a wait that this fiber is in, as\n`Fiber.interrupt` does. Once that fiber has ended the interrupt ends the\nprogram again; once a fiber ends the program (`OS.Process.exit`) it is\nfor that one.\n\n> **Implementation** `RUNTIME.catchInterrupt/polled`. The interrupt is\nlooked at at a jump back and at a call, in the interpreters, in the\ncode the JIT makes and in native code (`rune --native`), whose loops\nthat allocate look at it where they allocate.\n\n",
      "page": "sig/RUNTIME.md#val-catchinterrupt"
     },
     {
@@ -11854,7 +11868,7 @@
      "kind": "val",
      "name": "openOut",
      "spec": "val openOut : string -> outstream",
-     "doc": "`openOut name` is a stream writing the file `name`, which it empties or creates.\n\n> **Implementation** `TextIO.openOut/buffer-mode`. The mode is `LINE_BUF`\nwhen the file is a terminal and `BLOCK_BUF` otherwise, as the\nspecification asks. The stream keeps the block, 4,096 characters, and\nwhatever ends the program writes it: its last declaration,\n`OS.Process.exit` or an uncaught exception, but not\n`Posix.Process.exit`. The block of `stdOut` is one that `print` shares,\nso what a program writes with `print` and what it writes to `stdOut`\ncome out in the order it wrote them.\n\n**Raises** `IO.Io` if the file cannot be opened.\n\n",
+     "doc": "`openOut name` is a stream writing the file `name`, which it empties or creates.\n\n> **Implementation** `TextIO.openOut/buffer-mode`. The mode is `LINE_BUF`\nwhen the file is a terminal and `BLOCK_BUF` otherwise, as the\nspecification asks. The stream keeps the block, 4,096 characters, and\nwhatever ends the program writes it: its last declaration,\n`OS.Process.exit` or an uncaught exception, but not\n`Posix.Process.exit`. An uncaught exception in a program that has other\nfibers left (`Fiber`) waits for no reader: a pipe or a terminal then\ngets what it has room for, a regular file all. The block of `stdOut` is\none that `print` shares, so what a program writes with `print` and what\nit writes to `stdOut` come out in the order it wrote them.\n\n**Raises** `IO.Io` if the file cannot be opened.\n\n",
      "page": "sig/TEXT_IO.md#val-openout"
     },
     {
@@ -11896,7 +11910,7 @@
      "kind": "val",
      "name": "print",
      "spec": "val print : vector -> unit",
-     "doc": "`print s` writes `s` to `stdOut` and flushes it.\n\n`TextIO.print` is the `print` of the top-level environment.\n\n",
+     "doc": "`print s` writes `s` to `stdOut` and flushes it.\n\nThe `print` of the top-level environment writes to the same block of\n`stdOut`, but does not flush it at once (its note `print/kept`).\n\n",
      "page": "sig/TEXT_IO.md#val-print"
     },
     {

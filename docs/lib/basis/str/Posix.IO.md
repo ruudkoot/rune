@@ -7,7 +7,7 @@
 | Signature | [`POSIX_IO`](../sig/POSIX_IO.md) |
 | Status | optional |
 | Members | 30 |
-| Tests | 84 checks |
+| Tests | 85 checks |
 | Source | [lib/basis/posix.sml](../../../../lib/basis/posix.sml) |
 
 ## Synopsis
@@ -79,6 +79,13 @@ What each means is on [`POSIX_IO`](../sig/POSIX_IO.md); the types are this struc
 > that way too.
 
 ### mkBinReader
+
+> **Implementation** `Posix.IO.mkBinReader/mode`. The descriptor's mode, which
+> other processes may share, is left as it is. The entries that do not wait
+> ask the system so whatever the mode is, and with `initBlkMode` false
+> [`readVec`](../sig/POSIX_IO.md#val-readvec) and [`readArr`](../sig/POSIX_IO.md#val-readarr) wait until the descriptor is ready. The other
+> three do the same; a writer has no such entries where the system cannot
+> tell that there is room (a pipe on Windows).
 
 > **Implementation** `Posix.IO.mkBinReader/positions`. Only a regular file
 > has positions, so `getPos`, `setPos`, `endPos` and `verifyPos` are

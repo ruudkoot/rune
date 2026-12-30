@@ -770,9 +770,11 @@ val openOut : string -> outstream
 > specification asks. The stream keeps the block, 4,096 characters, and
 > whatever ends the program writes it: its last declaration,
 > [`OS.Process.exit`](../sig/OS_PROCESS.md#val-exit) or an uncaught exception, but not
-> [`Posix.Process.exit`](../sig/POSIX_PROCESS.md#val-exit). The block of [`stdOut`](#val-stdout) is one that [`print`](#val-print) shares,
-> so what a program writes with [`print`](#val-print) and what it writes to [`stdOut`](#val-stdout)
-> come out in the order it wrote them.
+> [`Posix.Process.exit`](../sig/POSIX_PROCESS.md#val-exit). An uncaught exception in a program that has other
+> fibers left ([`Fiber`](../str/Fiber.md)) waits for no reader: a pipe or a terminal then
+> gets what it has room for, a regular file all. The block of [`stdOut`](#val-stdout) is
+> one that [`print`](#val-print) shares, so what a program writes with [`print`](#val-print) and what
+> it writes to [`stdOut`](#val-stdout) come out in the order it wrote them.
 
 **Raises** [`IO.Io`](../sig/IO.md#exn-io) if the file cannot be opened.
 
@@ -895,7 +897,8 @@ val print : vector -> unit
 
 `print s` writes `s` to [`stdOut`](#val-stdout) and flushes it.
 
-[`TextIO.print`](#val-print) is the [`print`](#val-print) of the top-level environment.
+The [`print`](#val-print) of the top-level environment writes to the same block of
+[`stdOut`](#val-stdout), but does not flush it at once (its note `print/kept`).
 
 <details><summary>Tests (3)</summary>
 

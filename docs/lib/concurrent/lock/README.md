@@ -24,7 +24,9 @@ The rules that they keep, and that a structure built on them has to:
   the program, and no array whose size the program chooses, for which the heap
   may have no room.
 - In a function that foreign code has called back nothing that waits can: it
-  raises `Fail`, and taking a lock may be such a wait. Whatever is held is let go
+  raises `Fail`, and taking a lock may be such a wait; with several workers for
+  up to 200 milliseconds, since whoever has the lock may go on at another, and so
+  in every operation of these libraries that takes one. Whatever is held is let go
   then, the fiber leaves the lines that it is in, and the mask is as it was.
 - A cell that one fiber writes and another reads without the lock is an
   `Atomic.t`.

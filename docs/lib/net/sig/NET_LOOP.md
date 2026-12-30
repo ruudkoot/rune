@@ -258,6 +258,9 @@ val write : loop * NetConn.conn * Word8VectorSlice.slice list * (unit NetError.o
 `write (l, c, slices, k)` writes all of the slices, in order, by the
 connection's write deadline, then calls `k`.
 
+One that fails, or is cancelled, may have written a part: `transferred`
+is how many bytes.
+
 ### <a name="val-recvfrom"></a>`recvFrom`
 
 ```sml

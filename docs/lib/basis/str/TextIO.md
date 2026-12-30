@@ -88,9 +88,11 @@ What each means is on [`TEXT_IO`](../sig/TEXT_IO.md) and [`IMPERATIVE_IO`](../si
 > specification asks. The stream keeps the block, 4,096 characters, and
 > whatever ends the program writes it: its last declaration,
 > [`OS.Process.exit`](../sig/OS_PROCESS.md#val-exit) or an uncaught exception, but not
-> [`Posix.Process.exit`](../sig/POSIX_PROCESS.md#val-exit). The block of [`stdOut`](../sig/TEXT_IO.md#val-stdout) is one that [`print`](../sig/TEXT_IO.md#val-print) shares,
-> so what a program writes with [`print`](../sig/TEXT_IO.md#val-print) and what it writes to [`stdOut`](../sig/TEXT_IO.md#val-stdout)
-> come out in the order it wrote them.
+> [`Posix.Process.exit`](../sig/POSIX_PROCESS.md#val-exit). An uncaught exception in a program that has other
+> fibers left ([`Fiber`](../str/Fiber.md)) waits for no reader: a pipe or a terminal then
+> gets what it has room for, a regular file all. The block of [`stdOut`](../sig/TEXT_IO.md#val-stdout) is
+> one that [`print`](../sig/TEXT_IO.md#val-print) shares, so what a program writes with [`print`](../sig/TEXT_IO.md#val-print) and what
+> it writes to [`stdOut`](../sig/TEXT_IO.md#val-stdout) come out in the order it wrote them.
 
 ### output
 

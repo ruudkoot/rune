@@ -47,9 +47,11 @@ Nothing under the mask may raise an exception of its own, and so nothing
 there calls a function of the program or makes an array as large as the
 program asks: [`Size`](../../../basis/sig/GENERAL.md#exn-size) would leave the lock held.
 
-In a function that foreign code has called back, no other fiber runs until
-it returns, so one that lost its turn with the lock cannot let it go.
-[`acquire`](#val-acquire) raises [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) there, and has given the mask back.
+In a function that foreign code has called back, no other fiber of its worker
+runs until it returns, so one that lost its turn with the lock cannot let it
+go. [`acquire`](#val-acquire) raises [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) there, and has given the mask back: at once with one
+worker, and with several ([`Fiber.workers`](../../../basis/sig/FIBER.md#val-workers)), where whoever has the lock may go on
+at another, after it has looked for up to 200 milliseconds.
 
 ## Interface
 
@@ -121,12 +123,14 @@ val acquire : lock * bool -> unit
 `acquire (l, was)` takes `l`, once nobody else holds it.
 
 Where another fiber does, it has lost its turn within its few
-instructions: the caller gives its own turn away until the lock is free.
+instructions, or is at them on another worker: the caller gives its own turn
+away until the lock is free.
 The caller has masked the interrupt, and `was` is what `mask ()` gave. A
 fiber that holds `l` and takes it again waits for itself for good.
 
 **Raises** [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) where another fiber has `l` and the caller is in a function
-that foreign code has called back. The mask is then `was` again. A caller
+that foreign code has called back; with several workers, where it has it for
+200 milliseconds more. The mask is then `was` again. A caller
 that holds other locks lets them go.
 
 ### <a name="val-tryacquire"></a>`tryAcquire`

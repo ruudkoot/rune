@@ -874,6 +874,7 @@
 - `owlThing` (val): [RDF_VOCAB](../rdf/sig/RDF_VOCAB.md#val-owlthing) (`rdf`)
 - `owlTransitiveProperty` (val): [RDF_VOCAB](../rdf/sig/RDF_VOCAB.md#val-owltransitiveproperty) (`rdf`)
 - `owlUnionOf` (val): [RDF_VOCAB](../rdf/sig/RDF_VOCAB.md#val-owlunionof) (`rdf`)
+- `Own` (con): [FIBER](../basis/sig/FIBER.md#con-own) (`basis`)
 - `Owned` (con): [FOREIGN_POLICY](../ffi/model/sig/FOREIGN_POLICY.md#con-owned) (`ffi/model`)
 - `owner` (type): [FOREIGN_OWNER](../ffi/runtime/sig/FOREIGN_OWNER.md#type-owner) (`ffi/runtime`)
 - `owner_kind` (type): [SGML_CATALOG](../sgml/sig/SGML_CATALOG.md#type-owner_kind) (`sgml`)

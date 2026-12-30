@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md) |
 | Status | required |
-| Members | 108 |
+| Members | 114 |
 | Tests | not listed |
 | Source | [lib/native/native\_layout.sml](../../../../lib/native/native_layout.sml) |
 
@@ -61,6 +61,7 @@ What each means is on [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md); the types are 
 | val | [`K_STRING`](../sig/NATIVE_LAYOUT.md#val-k_string) | `int` |
 | val | [`K_THUNK`](../sig/NATIVE_LAYOUT.md#val-k_thunk) | `int` |
 | val | [`K_TUPLE`](../sig/NATIVE_LAYOUT.md#val-k_tuple) | `int` |
+| val | [`NATIVE_FIBER_SLACK`](../sig/NATIVE_LAYOUT.md#val-native_fiber_slack) | `int` |
 | val | [`NATIVE_SLACK`](../sig/NATIVE_LAYOUT.md#val-native_slack) | `int` |
 | val | [`OBJ_CONTAG`](../sig/NATIVE_LAYOUT.md#val-obj_contag) | `int` |
 | val | [`OBJ_FIELDS`](../sig/NATIVE_LAYOUT.md#val-obj_fields) | `int` |
@@ -77,6 +78,7 @@ What each means is on [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md); the types are 
 | val | [`SHARED_BUILTIN_EXNS`](../sig/NATIVE_LAYOUT.md#val-shared_builtin_exns) | `int` |
 | val | [`SHARED_LINKED`](../sig/NATIVE_LAYOUT.md#val-shared_linked) | `int` |
 | val | [`SHARED_REAL_BOXES`](../sig/NATIVE_LAYOUT.md#val-shared_real_boxes) | `int` |
+| val | [`THUNKS_OWNED`](../sig/NATIVE_LAYOUT.md#val-thunks_owned) | `int` |
 | val | [`THUNK_SELECTOR`](../sig/NATIVE_LAYOUT.md#val-thunk_selector) | `int` |
 | val | [`T_CHAR`](../sig/NATIVE_LAYOUT.md#val-t_char) | `int` |
 | val | [`T_CON0`](../sig/NATIVE_LAYOUT.md#val-t_con0) | `int` |
@@ -113,9 +115,12 @@ What each means is on [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md); the types are 
 | val | [`VM_INSTRUCTIONS`](../sig/NATIVE_LAYOUT.md#val-vm_instructions) | `int` |
 | val | [`VM_INTERRUPT`](../sig/NATIVE_LAYOUT.md#val-vm_interrupt) | `int` |
 | val | [`VM_JIT_CALLS`](../sig/NATIVE_LAYOUT.md#val-vm_jit_calls) | `int` |
+| val | [`VM_LOG`](../sig/NATIVE_LAYOUT.md#val-vm_log) | `int` |
+| val | [`VM_LOG_USED`](../sig/NATIVE_LAYOUT.md#val-vm_log_used) | `int` |
 | val | [`VM_OBJECTS_ALLOCATED`](../sig/NATIVE_LAYOUT.md#val-vm_objects_allocated) | `int` |
 | val | [`VM_PC`](../sig/NATIVE_LAYOUT.md#val-vm_pc) | `int` |
 | val | [`VM_RAISE_MARK`](../sig/NATIVE_LAYOUT.md#val-vm_raise_mark) | `int` |
+| val | [`VM_RAW`](../sig/NATIVE_LAYOUT.md#val-vm_raw) | `int` |
 | val | [`VM_RAW_DELTA`](../sig/NATIVE_LAYOUT.md#val-vm_raw_delta) | `int` |
 | val | [`VM_RETS`](../sig/NATIVE_LAYOUT.md#val-vm_rets) | `int` |
 | val | [`VM_RETS_N`](../sig/NATIVE_LAYOUT.md#val-vm_rets_n) | `int` |
@@ -125,6 +130,7 @@ What each means is on [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md); the types are 
 | val | [`VM_STACK`](../sig/NATIVE_LAYOUT.md#val-vm_stack) | `int` |
 | val | [`VM_STACK_CAP`](../sig/NATIVE_LAYOUT.md#val-vm_stack_cap) | `int` |
 | val | [`VM_STACK_ROOM`](../sig/NATIVE_LAYOUT.md#val-vm_stack_room) | `int` |
+| val | [`VM_THUNKS`](../sig/NATIVE_LAYOUT.md#val-vm_thunks) | `int` |
 | val | [`VM_TOP_FRAME`](../sig/NATIVE_LAYOUT.md#val-vm_top_frame) | `int` |
 | val | [`VM_TOP_LIVE`](../sig/NATIVE_LAYOUT.md#val-vm_top_live) | `int` |
 | val | [`VM_YOUNG_FROM`](../sig/NATIVE_LAYOUT.md#val-vm_young_from) | `int` |

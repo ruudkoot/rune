@@ -9,7 +9,9 @@ done once one of several has a value.
 
 A cancelled fiber has `SML90.Interrupt` raised where it waits, at whatever that is:
 the libraries for concurrency leave the line that the fiber was in, and give
-back what it held. One that computes asks with [`Scope.check`](sig/SCOPE.md#val-check).
+back what it held. One that computes asks with [`Scope.check`](sig/SCOPE.md#val-check). What is handed to
+[`Scope.fork`](sig/SCOPE.md#val-fork) runs up to its first wait in a cancelled scope too, so a function that
+gives back what it was given does so whenever the scope was cancelled.
 
 `Task.par` and a scope differ in what an exception does: `par` lets the other half
 go on to its end, so that what it raises is the same however the two ran, and a

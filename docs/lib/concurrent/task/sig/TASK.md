@@ -51,10 +51,11 @@ without [`par`](#val-par) below some size, which [`parFor`](#val-parfor) and [`p
 grain. Where the program has one worker ([`Fiber.workers`](../../../basis/sig/FIBER.md#val-workers)) nothing is won by a
 task, and it is that share that is lost.
 
-In a function that foreign code has called back, no other fiber runs until
-it returns. So [`join`](#val-join) raises [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) there where the task is not over, and so
-does [`par`](#val-par) once it has done its first half, whose second is done later:
-`limit 0` before the call has it do both itself.
+In a function that foreign code has called back, no other fiber of its worker
+runs until it returns. So [`join`](#val-join) raises [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) there where the task is not
+over, and so does [`par`](#val-par) once it has done its first half, unless another worker
+has done the second meanwhile: it is done later then. `limit 0` before the call
+has [`par`](#val-par) do both itself.
 
 ## Interface
 
@@ -133,6 +134,10 @@ exception while `g` may still run.
 It raises what `f` or `g` raises.
 
 **Raises** [`SML90.Interrupt`](../../../basis/sig/SML90.md#exn-interrupt) where an interrupt comes while it waits.
+
+**Raises** [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) in a function that foreign code has called back, where `g` is
+not over once `f` is. With several workers ([`Fiber.workers`](../../../basis/sig/FIBER.md#val-workers)) another may have
+done it by then, and [`par`](#val-par) gives both values there as it does elsewhere.
 
 **Example** `par (fn () => 1, fn () => "two") = (1, "two")`
 

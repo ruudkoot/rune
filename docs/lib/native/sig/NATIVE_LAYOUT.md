@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 108 of 108 entries documented |
+| Documentation | 114 of 114 entries documented |
 | Tests | not listed |
 | Source | [lib/native/native\_layout.sml](../../../../lib/native/native_layout.sml) |
 
@@ -57,11 +57,14 @@ sig
   val <a href="#val-vm_young_from">VM_YOUNG_FROM</a> : int
   val <a href="#val-vm_young_size">VM_YOUNG_SIZE</a> : int
   val <a href="#val-vm_gc_marking">VM_GC_MARKING</a> : int
+  val <a href="#val-vm_log_used">VM_LOG_USED</a> : int
+  val <a href="#val-vm_log">VM_LOG</a> : int
   val <a href="#val-vm_bytes_allocated">VM_BYTES_ALLOCATED</a> : int
   val <a href="#val-vm_objects_allocated">VM_OBJECTS_ALLOCATED</a> : int
   val <a href="#val-vm_gc_stress">VM_GC_STRESS</a> : int
   val <a href="#val-vm_alloc_limit">VM_ALLOC_LIMIT</a> : int
   val <a href="#val-vm_stack_room">VM_STACK_ROOM</a> : int
+  val <a href="#val-vm_raw">VM_RAW</a> : int
   val <a href="#val-vm_raw_delta">VM_RAW_DELTA</a> : int
   val <a href="#val-vm_interrupt">VM_INTERRUPT</a> : int
   val <a href="#val-vm_fiber">VM_FIBER</a> : int
@@ -79,6 +82,7 @@ sig
   val <a href="#val-vm_shared">VM_SHARED</a> : int
   val <a href="#val-vm_dbg">VM_DBG</a> : int
   val <a href="#val-vm_raise_mark">VM_RAISE_MARK</a> : int
+  val <a href="#val-vm_thunks">VM_THUNKS</a> : int
   val <a href="#val-shared_builtin_exns">SHARED_BUILTIN_EXNS</a> : int
   val <a href="#val-shared_real_boxes">SHARED_REAL_BOXES</a> : int
   val <a href="#val-shared_linked">SHARED_LINKED</a> : int
@@ -134,6 +138,8 @@ sig
   val <a href="#val-reg_header">REG_HEADER</a> : int
   val <a href="#val-reg_pap">REG_PAP</a> : int
   val <a href="#val-native_slack">NATIVE_SLACK</a> : int
+  val <a href="#val-native_fiber_slack">NATIVE_FIBER_SLACK</a> : int
+  val <a href="#val-thunks_owned">THUNKS_OWNED</a> : int
   val <a href="#val-chunk_size">CHUNK_SIZE</a> : int
   val <a href="#val-gc_card_shift">GC_CARD_SHIFT</a> : int
   val <a href="#val-gc_block_shift">GC_BLOCK_SHIFT</a> : int
@@ -317,6 +323,22 @@ val VM_GC_MARKING : int
 
 [`VM_GC_MARKING`](#val-vm_gc_marking) is `offsetof(VM, view.marking)`.
 
+### <a name="val-vm_log_used"></a>`VM_LOG_USED`
+
+```sml
+val VM_LOG_USED : int
+```
+
+[`VM_LOG_USED`](#val-vm_log_used) is `offsetof(VM, log_used)`.
+
+### <a name="val-vm_log"></a>`VM_LOG`
+
+```sml
+val VM_LOG : int
+```
+
+[`VM_LOG`](#val-vm_log) is `offsetof(VM, log)`.
+
 ### <a name="val-vm_bytes_allocated"></a>`VM_BYTES_ALLOCATED`
 
 ```sml
@@ -356,6 +378,14 @@ val VM_STACK_ROOM : int
 ```
 
 [`VM_STACK_ROOM`](#val-vm_stack_room) is `offsetof(VM, stack_room)`.
+
+### <a name="val-vm_raw"></a>`VM_RAW`
+
+```sml
+val VM_RAW : int
+```
+
+[`VM_RAW`](#val-vm_raw) is `offsetof(VM, raw)`.
 
 ### <a name="val-vm_raw_delta"></a>`VM_RAW_DELTA`
 
@@ -492,6 +522,14 @@ val VM_RAISE_MARK : int
 ```
 
 [`VM_RAISE_MARK`](#val-vm_raise_mark) is `offsetof(VM, raise_mark)`.
+
+### <a name="val-vm_thunks"></a>`VM_THUNKS`
+
+```sml
+val VM_THUNKS : int
+```
+
+[`VM_THUNKS`](#val-vm_thunks) is `offsetof(VM, view.thunks)`.
 
 ### <a name="val-shared_builtin_exns"></a>`SHARED_BUILTIN_EXNS`
 
@@ -934,6 +972,22 @@ val NATIVE_SLACK : int
 ```
 
 [`NATIVE_SLACK`](#val-native_slack) is [`NATIVE_SLACK`](#val-native_slack).
+
+### <a name="val-native_fiber_slack"></a>`NATIVE_FIBER_SLACK`
+
+```sml
+val NATIVE_FIBER_SLACK : int
+```
+
+[`NATIVE_FIBER_SLACK`](#val-native_fiber_slack) is [`NATIVE_FIBER_SLACK`](#val-native_fiber_slack).
+
+### <a name="val-thunks_owned"></a>`THUNKS_OWNED`
+
+```sml
+val THUNKS_OWNED : int
+```
+
+[`THUNKS_OWNED`](#val-thunks_owned) is [`THUNKS_OWNED`](#val-thunks_owned).
 
 ### <a name="val-chunk_size"></a>`CHUNK_SIZE`
 

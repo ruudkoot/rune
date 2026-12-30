@@ -6,8 +6,8 @@
 | --- | --- |
 | Signature | [`FIBER`](../sig/FIBER.md) |
 | Status | extension |
-| Members | 15 |
-| Tests | 49 checks |
+| Members | 17 |
+| Tests | 55 checks |
 | Source | [lib/basis/fiber.sml](../../../../lib/basis/fiber.sml) |
 
 ## Synopsis
@@ -36,7 +36,9 @@ What each means is on [`FIBER`](../sig/FIBER.md); the types are this structure's
 | --- | --- | --- |
 | type | [`fiber`](../sig/FIBER.md#type-fiber) | *a type of its own* |
 | type | [`key`](../sig/FIBER.md#type-key) | *a type of its own* |
+| datatype | [`place`](../sig/FIBER.md#type-place) | `Main` &#124; `Own` |
 | type | [`wait`](../sig/FIBER.md#type-wait) | *a type of its own* |
+| val | [`bound`](../sig/FIBER.md#val-bound) | `place * (unit -> 'a) -> 'a` |
 | val | [`getLocal`](../sig/FIBER.md#val-getlocal) | `'a key -> 'a option` |
 | val | [`interrupt`](../sig/FIBER.md#val-interrupt) | `fiber -> unit` |
 | val | [`key`](../sig/FIBER.md#val-key) | `unit -> 'a key` |

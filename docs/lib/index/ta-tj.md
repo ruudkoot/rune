@@ -582,6 +582,7 @@
 - `thue` (val): [PARI](../compat/pari/sig/PARI-p2.md#val-thue) (`compat/pari`)
 - `thueinit` (val): [PARI](../compat/pari/sig/PARI-p2.md#val-thueinit) (`compat/pari`)
 - `THUNK_SELECTOR` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-thunk_selector) (`native`)
+- `THUNKS_OWNED` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-thunks_owned) (`native`)
 - `tick` (type): [VIZ_SCALE](../viz/sig/VIZ_SCALE.md#type-tick) (`viz`)
 - `tick` (val): [REPORT](../test/runner/sig/REPORT.md#val-tick) (`test/runner`)
 - `Array.ticket` (val): [ATOMIC](../basis/sig/ATOMIC.md#val-array.ticket) (`basis`)

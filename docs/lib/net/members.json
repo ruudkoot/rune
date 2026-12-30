@@ -542,7 +542,7 @@
      "kind": "val",
      "name": "using",
      "spec": "val using : t * (unit -> 'a) -> 'a",
-     "doc": "`using (d, f)` is `f ()` with `d` current, and its clock the deadlines',\nput back when `f` returns or raises.\n\n",
+     "doc": "`using (d, f)` is `f ()` with `d` current, and its clock the deadlines',\nput back when `f` returns or raises.\n\nThat holds for the fiber that calls it alone: one that `f` spawns starts\nwith `sync`, and calls `using` itself.\n\n",
      "page": "sig/NET_DRIVER.md#val-using"
     },
     {
@@ -798,7 +798,7 @@
      "kind": "val",
      "name": "write",
      "spec": "val write : loop * NetConn.conn * Word8VectorSlice.slice list * (unit NetError.outcome -> unit) -> ticket",
-     "doc": "`write (l, c, slices, k)` writes all of the slices, in order, by the\nconnection's write deadline, then calls `k`.\n\n",
+     "doc": "`write (l, c, slices, k)` writes all of the slices, in order, by the\nconnection's write deadline, then calls `k`.\n\nOne that fails, or is cancelled, may have written a part: `transferred`\nis how many bytes.\n\n",
      "page": "sig/NET_LOOP.md#val-write"
     },
     {

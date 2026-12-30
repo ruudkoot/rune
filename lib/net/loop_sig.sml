@@ -97,8 +97,10 @@ sig
   val read : loop * NetConn.conn * Word8ArraySlice.slice * (int NetError.outcome -> unit) -> ticket
 
   (* `write (l, c, slices, k)` writes all of the slices, in order, by the
-     connection's write deadline, then calls `k`. One that fails, or is
-     cancelled, may have written a part: `transferred` is how many bytes. *)
+     connection's write deadline, then calls `k`.
+
+     One that fails, or is cancelled, may have written a part: `transferred`
+     is how many bytes. *)
   val write : loop * NetConn.conn * Word8VectorSlice.slice list * (unit NetError.outcome -> unit) -> ticket
 
   (* `recvFrom (l, s, slice, k)` gives `k` the next datagram's length and

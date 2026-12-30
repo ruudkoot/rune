@@ -86,6 +86,7 @@
 - `Nasal` (con): [SPEECH_PHONEME](../nlp-speech/sig/SPEECH_PHONEME.md#con-nasal) (`nlp/speech`)
 - `native` (val): [LSP_URI](../lsp/sig/LSP_URI.md#val-native) (`lsp`)
 - `NATIVE_ASM` (sig): [`native`](../native/sig/NATIVE_ASM.md)
+- `NATIVE_FIBER_SLACK` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-native_fiber_slack) (`native`)
 - `NATIVE_IMAGE` (sig): [`native`](../native/sig/NATIVE_IMAGE.md)
 - `NATIVE_LAYOUT` (sig): [`native`](../native/sig/NATIVE_LAYOUT.md)
 - `NATIVE_OBJECT` (sig): [`native`](../native/sig/NATIVE_OBJECT.md)

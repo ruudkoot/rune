@@ -38,10 +38,10 @@ before one that waits.
 A fiber that holds a mutex and locks it again waits for itself, for good. A
 mutex has no owner: any fiber may unlock it.
 
-In a function that foreign code has called back, no other fiber runs until it
-returns. So [`lock`](#val-lock) and [`protect`](#val-protect) raise [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) there where another fiber holds
-the mutex, and [`unlock`](#val-unlock) may, of a mutex that was locked before the call, which
-is held still then: who called the foreign function unlocks it.
+In a function that foreign code has called back, no other fiber of its worker
+runs until it returns. So [`lock`](#val-lock) and [`protect`](#val-protect) raise [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) there where another
+fiber holds the mutex, and [`unlock`](#val-unlock) may, of a mutex that was locked before the
+call, which is held still then: who called the foreign function unlocks it.
 
 ## Interface
 

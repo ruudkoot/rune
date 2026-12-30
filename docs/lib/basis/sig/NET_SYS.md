@@ -1659,7 +1659,9 @@ val wait : int * Word8Array.array * Time.time option -> int
 passes: how many are.
 
 It writes into `out` a record of 8 bytes for each one ready: its
-token, then its events, big-endian.
+token, then its events, big-endian. A socket that another fiber has
+`p` watch meanwhile is waited for as well, and where one closes `p`
+the wait is over and fails with `EBADF`.
 
 **Raises** [`SML90.Interrupt`](../sig/SML90.md#exn-interrupt) as [`NetSys.wait`](#val-wait) raises it.
 

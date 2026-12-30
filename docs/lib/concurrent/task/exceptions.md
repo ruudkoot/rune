@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `Fail`: [`async`](sig/PROMISE.md#val-async) of PROMISE, [`fork`](sig/TASK.md#val-fork) of TASK
+- `Fail`: [`async`](sig/PROMISE.md#val-async) of PROMISE, [`fork`](sig/TASK.md#val-fork) of TASK, [`par`](sig/TASK.md#val-par) of TASK
 - `SML90.Interrupt`: [`await`](sig/PROMISE.md#val-await) of PROMISE, [`join`](sig/TASK.md#val-join) of TASK, [`par`](sig/TASK.md#val-par) of TASK
 - `Twice`: [`fulfil`](sig/PROMISE.md#val-fulfil) of PROMISE, [`break`](sig/PROMISE.md#val-break) of PROMISE
 

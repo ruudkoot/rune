@@ -43,13 +43,13 @@ went as well: one that has to know masks it ([`Runtime.maskInterrupt`](../../../
 anywhere else. Where a fiber waits for good and nothing else runs the
 program ends, as [`Fiber.park`](../../../basis/sig/FIBER.md#val-park) says.
 
-In a function that foreign code has called back, no other fiber runs until
-it returns ([`Fiber.yield`](../../../basis/sig/FIBER.md#val-yield)). So what would wait here raises [`Fail`](../../../basis/sig/GENERAL.md#exn-fail), and what
-would not may raise it too: where another fiber lost its turn in the middle
-of an operation on the same structure, nobody else can use that before the
-fiber goes on. Nothing has been sent or received then, no wait is left behind
-and the mask is as it was, but trying again in the same function is of no
-use. Such a function sends to an [`Actor`](../../actor/str/Actor.md) (`concurrent/actor`), whose [`send`](#val-send)
+In a function that foreign code has called back, no other fiber of its worker
+runs until it returns ([`Fiber.yield`](../../../basis/sig/FIBER.md#val-yield)). So what would wait here raises [`Fail`](../../../basis/sig/GENERAL.md#exn-fail),
+and what would not may raise it too: where another fiber lost its turn in the
+middle of an operation on the same structure, nobody else can use that before
+the fiber goes on. Nothing has been sent or received then, no wait is left
+behind and the mask is as it was, but trying again in the same function is of
+no use. Such a function sends to an [`Actor`](../../actor/str/Actor.md) (`concurrent/actor`), whose [`send`](#val-send)
 always succeeds, or keeps what it has for its caller, which sends it once the
 foreign function has returned.
 

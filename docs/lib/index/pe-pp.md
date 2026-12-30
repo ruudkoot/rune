@@ -306,7 +306,7 @@
 - `PL_TABLING` (sig): [`language/prolog`](../language/prolog/sig/PL_TABLING.md)
 - `PL_TERM` (sig): [`language/prolog`](../language/prolog/sig/PL_TERM.md)
 - `PL_TOKEN` (sig): [`language/prolog`](../language/prolog/sig/PL_TOKEN.md)
-- `place` (type): [BINFMT_DWARF](../binfmt/sig/BINFMT_DWARF.md#type-place) (`binfmt`), [CS_ALG](../math/csa/sig/CS_ALG.md#type-place) (`math/csa`), [LINE](../concurrent/lock/sig/LINE.md#type-place) (`concurrent/lock`), [SPEECH_PHONEME](../nlp-speech/sig/SPEECH_PHONEME.md#type-place) (`nlp/speech`)
+- `place` (type): [BINFMT_DWARF](../binfmt/sig/BINFMT_DWARF.md#type-place) (`binfmt`), [CS_ALG](../math/csa/sig/CS_ALG.md#type-place) (`math/csa`), [FIBER](../basis/sig/FIBER.md#type-place) (`basis`), [LINE](../concurrent/lock/sig/LINE.md#type-place) (`concurrent/lock`), [SPEECH_PHONEME](../nlp-speech/sig/SPEECH_PHONEME.md#type-place) (`nlp/speech`)
 - `place` (val): [LINE](../concurrent/lock/sig/LINE.md#val-place) (`concurrent/lock`), [VIZ_LABEL](../viz/sig/VIZ_LABEL.md#val-place) (`viz`)
 - `placeAlongPath` (val): [GEO_LABEL](../gis-viz/sig/GEO_LABEL.md#val-placealongpath) (`gis/viz`)
 - `placeAlongPoints` (val): [GEO_LABEL](../gis-viz/sig/GEO_LABEL.md#val-placealongpoints) (`gis/viz`)

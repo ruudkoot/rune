@@ -42,10 +42,10 @@ Who changes it holds the same mutex while it does, and signals then or
 after. So nobody sleeps through it: the mutex is let go only once its fiber is
 in line.
 
-In a function that foreign code has called back, no other fiber runs until it
-returns. So a wait raises [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) there, with the mutex held as with any other
-exception, and [`signal`](#val-signal) and [`broadcast`](#val-broadcast) may, where another fiber is in the
-middle of an operation on the condition: nobody was woken then.
+In a function that foreign code has called back, no other fiber of its worker
+runs until it returns. So a wait raises [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) there, with the mutex held as
+with any other exception, and [`signal`](#val-signal) and [`broadcast`](#val-broadcast) may, where another fiber
+is in the middle of an operation on the condition: nobody was woken then.
 
 ## Interface
 
@@ -98,6 +98,10 @@ val wait : condition * mutex -> unit
 The caller holds `m` as it returns and as it raises an exception. An
 interrupt ends the wait for the signal, and not that for `m`. A signal that
 comes with an interrupt goes to the next who waits.
+
+On several workers ([`Fiber.workers`](../../../basis/sig/FIBER.md#val-workers)) a wait costs one turn more: the caller
+gives its own away once before it unlocks `m`, so that the [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) of a function
+that foreign code has called back comes while it holds `m`.
 
 **Raises** [`SML90.Interrupt`](../../../basis/sig/SML90.md#exn-interrupt) where an interrupt comes while it waits.
 

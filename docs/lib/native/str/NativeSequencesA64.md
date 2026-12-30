@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`NATIVE_SEQUENCES`](../sig/NATIVE_SEQUENCES.md) |
 | Status | required |
-| Members | 40 |
+| Members | 41 |
 | Tests | not listed |
 | Source | [lib/native/native\_sequences\_a64.sml](../../../../lib/native/native_sequences_a64.sml) |
 
@@ -50,6 +50,7 @@ What each means is on [`NATIVE_SEQUENCES`](../sig/NATIVE_SEQUENCES.md); the type
 | val | [`loadElement`](../sig/NATIVE_SEQUENCES.md#val-loadelement) | `A64Buffer.t * int * int * int -> unit` |
 | val | [`loadField`](../sig/NATIVE_SEQUENCES.md#val-loadfield) | `A64Buffer.t * int * int * int -> unit` |
 | val | [`loadLen`](../sig/NATIVE_SEQUENCES.md#val-loadlen) | `A64Buffer.t * int * int -> unit` |
+| val | [`log`](../sig/NATIVE_SEQUENCES.md#val-log) | `A64Buffer.t * int * int * int * int * int * int -> unit` |
 | val | [`needUnmarked`](../sig/NATIVE_SEQUENCES.md#val-needunmarked) | `A64Buffer.t * int -> unit` |
 | val | [`setElement`](../sig/NATIVE_SEQUENCES.md#val-setelement) | `A64Buffer.t * int * int * int * int * int * int -> unit` |
 | val | [`setElementImm`](../sig/NATIVE_SEQUENCES.md#val-setelementimm) | `A64Buffer.t * int * int * int -> unit` |

@@ -101,6 +101,7 @@
 - `MAILBOX` (sig): [`concurrent/channel`](../concurrent/channel/sig/MAILBOX.md)
 - `Mailbox` (str): [`concurrent/channel`](../concurrent/channel/str/Mailbox.md)
 - `mailbox` (type): [MAILBOX](../concurrent/channel/sig/MAILBOX.md#type-mailbox) (`concurrent/channel`)
+- `Main` (con): [FIBER](../basis/sig/FIBER.md#con-main) (`basis`)
 - `Main` (fun): [`test/unit`](../test/unit/fun/Main.md)
 - `main` (val): [CHECK](../test/property/sig/CHECK.md#val-main) (`test/property`), [CLI](../test/runner/sig/CLI.md#val-main) (`test/runner`), [HTML_BUILD](../html/sig/HTML_BUILD.md#val-main) (`html`), [SUITE_MAIN](../test/unit/sig/SUITE_MAIN.md#val-main) (`test/unit`), [SUITE_RUN](../test/unit/sig/SUITE_RUN.md#val-main) (`test/unit`)
 - `main_flags` (type): [ARJ_FORMAT](../arj/sig/ARJ_FORMAT.md#type-main_flags) (`arj`)

@@ -357,6 +357,9 @@ val wait : unit -> pid * exit_status
 
 `wait ()` waits for any child to end and is its number and how it ended.
 
+A command that another fiber runs meanwhile is a child as well
+([`OS.Process.system`](../sig/OS_PROCESS.md#val-system)).
+
 **Raises** [`OS.SysErr`](../sig/OS.md#exn-syserr) if the process has no child.
 
 <details><summary>Tests (3)</summary>

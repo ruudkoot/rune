@@ -410,7 +410,8 @@ Nothing written after the call is reached.
 > growing.
 
 **Raises** [`OS.SysErr`](../sig/OS.md#exn-syserr) if the image cannot be read, and with the error
-`busy`, before it is, where the program has other fibers.
+`busy`, before it is, where the program has other fibers, or the calling
+one is bound to a thread ([`Fiber.bound`](../sig/FIBER.md#val-bound)).
 
 <details><summary>Tests (3)</summary>
 
@@ -514,7 +515,8 @@ did.
 In a program of several fibers it is for the one that called this last,
 whichever runs when it comes, and ends a wait that this fiber is in, as
 [`Fiber.interrupt`](../sig/FIBER.md#val-interrupt) does. Once that fiber has ended the interrupt ends the
-program again.
+program again; once a fiber ends the program ([`OS.Process.exit`](../sig/OS_PROCESS.md#val-exit)) it is
+for that one.
 
 > **Implementation** `RUNTIME.catchInterrupt/polled`. The interrupt is
 > looked at at a jump back and at a call, in the interpreters, in the

@@ -6,8 +6,8 @@
 | --- | --- |
 | Status | extension |
 | Implementations | 1 |
-| Documentation | 15 of 15 entries documented |
-| Tests | 49 checks of 12 entries |
+| Documentation | 17 of 17 entries documented |
+| Tests | 55 checks of 13 entries |
 | Source | [lib/basis/fiber\_sig.sml](../../../../lib/basis/fiber_sig.sml) |
 
 ## Synopsis
@@ -67,14 +67,16 @@ fun fill (c, x) =
 > it is not a portable one.
 
 > **Deviation** `FIBER/one-fiber-alone`. The program that `rune` makes by
-> default runs fibers, interpreted or compiled as it runs. One made with
-> `--native` or `--target=stack` has its first fiber alone, as has any on a
-> machine of 32 bits or of the other byte order: [`spawn`](#val-spawn) raises [`Fail`](../sig/GENERAL.md#exn-fail)
-> there, and the rest does what it does for a fiber that is alone.
+> default runs fibers, interpreted or compiled as it runs, and so does one
+> made with `--native`. One made with `--target=stack` has its first fiber
+> alone, as has any on a machine of 32 bits or of the other byte order:
+> [`spawn`](#val-spawn) raises [`Fail`](../sig/GENERAL.md#exn-fail) there, and the rest does what it does for a fiber
+> that is alone.
 
 ## Contents
 
 [Making fibers](#making-fibers) &middot;
+[The thread of a fiber](#the-thread-of-a-fiber) &middot;
 [Waiting](#waiting) &middot;
 [A fiber's own values](#a-fibers-own-values)
 
@@ -89,6 +91,8 @@ sig
   val <a href="#val-yield">yield</a> : unit -&gt; unit
   val <a href="#val-interrupt">interrupt</a> : fiber -&gt; unit
   val <a href="#val-workers">workers</a> : unit -&gt; int
+  datatype <a href="#type-place">place</a> = <a href="#con-main">Main</a> | <a href="#con-own">Own</a>
+  val <a href="#val-bound">bound</a> : place * (unit -&gt; 'a) -&gt; 'a
   type 'a <a href="#type-wait">wait</a>
   val <a href="#val-wait">wait</a> : unit -&gt; 'a wait
   val <a href="#val-park">park</a> : 'a wait -&gt; 'a
@@ -187,7 +191,8 @@ It is raised once, from the wait that `f` is in or next comes to: [`park`](#val-
 [`parkUntil`](#val-parkuntil), [`yield`](#val-yield), a sleep, an operation of the system's that waits,
 or the force of a suspension that another fiber evaluates. A wait so
 ended is over, and an [`unpark`](#val-unpark) of it is `false`. A fiber that waits for
-nothing is let be until it does, and one that has ended for good.
+nothing is let be until it does, and one that has ended for good, or
+that has only to end the program ([`OS.Process.exit`](../sig/OS_PROCESS.md#val-exit)).
 
 In the fiber that catches the user's interrupt ([`Runtime.catchInterrupt`](../sig/RUNTIME.md#val-catchinterrupt))
 it is raised where that is: where the fiber next calls a function or
@@ -222,6 +227,65 @@ which is what the machine has.
 <details><summary>Tests (1)</summary>
 
 For `Fiber`, in [tests/basis/fiber.sml](../../../../tests/basis/fiber.sml): `at-least-one`
+
+</details>
+
+## The thread of a fiber
+
+### <a name="type-place"></a>`place`
+
+```sml
+datatype place = Main | Own
+```
+
+A thread of the process: the one that it began with, or one that is there
+for a fiber alone.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-main"></a>`Main` |  |  |
+| <a name="con-own"></a>`Own` |  |  |
+
+### <a name="val-bound"></a>`bound`
+
+```sml
+val bound : place * (unit -> 'a) -> 'a
+```
+
+`bound (p, f)` is `f ()`, for which the calling fiber runs on one thread
+of the process and on no other.
+
+Any of the runtime's workers runs a fiber, and after each wait it may be
+another, which is another thread. Standard ML does not show it, but a
+foreign library may keep something for the thread that calls it, as a
+context that is current, or be one that has to be called on the thread
+that the program began with, as those of windows and their events are on some systems.
+For the second there is [`Main`](#con-main), where other fibers run too while this one
+waits; for the first [`Own`](#con-own), a thread that no other fiber runs on until
+`f` is done, and that is gone then.
+
+Where the program has one worker ([`workers`](#val-workers)) it has one thread, on which
+all its fibers run, the calling one's [`Own`](#con-own) too: what a library keeps
+there is for them all. So it is in the child that a fork makes in `f`.
+
+A fiber that `f` spawns is bound to nothing. Inside `f`, [`bound`](#val-bound) with the
+same place is the call alone. Each time that the fiber waits and goes on
+another thread is woken, which takes longer than to go on with the next
+fiber: this is for the calls that need it, and not to make anything
+faster. A foreign call that is declared to wait is made on this thread
+too, and holds up no other worker.
+
+**Raises** [`Fail`](../sig/GENERAL.md#exn-fail) where the fiber is bound to the other place, in a
+function that foreign code has called back, and where the system gives no
+more threads; and what `f` raises.
+
+**Example** `bound (Own, fn () => bound (Own, fn () => 6 * 7)) = 42`
+
+**Example** `bound (Main, fn () => bound (Own, fn () => 0) handle Fail _ => 1) = 1`
+
+<details><summary>Tests (6)</summary>
+
+For `Fiber`, in [tests/basis/fiber.sml](../../../../tests/basis/fiber.sml): `gives` &middot; `inside` &middot; `another-place` (raises) &middot; `ends-as-it-raises` &middot; `an-interrupt-comes-later` &middot; `another-wakes-it`
 
 </details>
 

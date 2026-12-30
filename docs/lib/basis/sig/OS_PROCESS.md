@@ -132,6 +132,14 @@ which is no success.
 > directory, and [`system`](#val-system) returns only once the command is done. What the
 > process has buffered is neither lost nor written twice by running one.
 
+> **Limitation** `OS.Process.system/a-wait-for-any-child`. Of a program with
+> several fibers ([`Fiber`](../str/Fiber.md)) the others run while the command does, and it
+> is a child of the process like any other: a fiber that waits for any
+> child meanwhile ([`Posix.Process.wait`](../sig/POSIX_PROCESS.md#val-wait)) waits for this one too, and may
+> be given its end, of which [`system`](#val-system) then hears nothing and raises
+> [`OS.SysErr`](../sig/OS.md#exn-syserr) (`ECHILD`). One that waits for a child of its own by its
+> number does not.
+
 **Example** `isSuccess (system "true") = true`
 
 **Example** `isSuccess (system "exit 3") = false`
@@ -177,6 +185,20 @@ val exit : status -> 'a
 > streams" reaches the streams the library still holds output for, over
 > writers a program supplied; what a stream on a file holds the VM writes
 > itself, whatever ends the program.
+
+> **Implementation** `OS.Process.exit/other-fibers`. In a program with
+> several fibers ([`Fiber`](../str/Fiber.md)) the others go on until what was written by the
+> time that the actions were over has been taken, as by a fiber that reads
+> a pipe of the program's own. What they write later is dropped where it
+> would have to wait. The same holds where the first fiber comes to its
+> end. An uncaught exception waits for the standard output and error
+> alone, and the others run no more.
+
+No interrupt keeps [`exit`](#val-exit) from ending the program: it raises nothing. A
+[`Fiber.interrupt`](../sig/FIBER.md#val-interrupt) may cut short an [`atExit`](#val-atexit) action that waits, and
+nothing else of the end. The user's interrupt, where the program
+catches it, is from then on for the fiber that calls [`exit`](#val-exit), and also
+ends the wait for what was written.
 
 > **Implementation** `OS.Process.exit/status-of-a-command`. The status of a
 > command that [`system`](#val-system) ran keeps its exit code, and one of a command that

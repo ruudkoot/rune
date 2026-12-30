@@ -43,13 +43,13 @@ for it with [`check`](#val-check). One that does neither is waited for.
 What the fiber of a scope begins with [`Fiber.spawn`](../../../basis/sig/FIBER.md#val-spawn) or [`Task.fork`](../../task/sig/TASK.md#val-fork) is not of
 the scope.
 
-In a function that foreign code has called back, no other fiber runs until
-it returns, and [`run`](#val-run) cannot wait for those of its scope. It is the one case in
-which it leaves fibers behind. The scope is cancelled and over then, nothing
-can be begun in it any more, and its fibers get their [`SML90.Interrupt`](../../../basis/sig/SML90.md#exn-interrupt) once the
-foreign function has returned. [`fork`](#val-fork) and [`cancel`](#val-cancel) of a scope outside the call
-may raise [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) as well, where a fiber of it lost its turn as it began or
-ended, and have done nothing then.
+In a function that foreign code has called back, no other fiber of its worker
+runs until it returns, and [`run`](#val-run) cannot wait for those of its scope. It is the
+one case in which it leaves fibers behind. The scope is cancelled and over
+then, nothing can be begun in it any more, and its fibers get their
+[`SML90.Interrupt`](../../../basis/sig/SML90.md#exn-interrupt) once the foreign function has returned. [`fork`](#val-fork) and [`cancel`](#val-cancel)
+of a scope outside the call may raise [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) as well, where a fiber of it lost
+its turn as it began or ended, and have done nothing then.
 
 ## Interface
 
@@ -145,11 +145,18 @@ val fork : scope * (unit -> unit) -> unit
 
 `fork (s, f)` has `f ()` done in a fiber of its own, of the scope `s`.
 
-Any fiber of `s` may do it, and the body. In a scope that was cancelled it
-does nothing.
+Any fiber of `s` may do it, and the body. In a scope that was cancelled the
+fiber begins all the same, interrupted already: its first wait raises
+[`SML90.Interrupt`](../../../basis/sig/SML90.md#exn-interrupt), as if the scope had been cancelled just after. So `f` runs
+up to its first wait wherever it was handed over, and its own handlers give
+back what it was given. One that never waits computes to its end, unless it
+asks [`check`](#val-check). [`run`](#val-run) waits for it as for any other.
 
 **Raises** [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) where `s` is over, and where the program runs one fiber
-alone ([`Fiber.spawn`](../../../basis/sig/FIBER.md#val-spawn)).
+alone ([`Fiber.spawn`](../../../basis/sig/FIBER.md#val-spawn)). `f` has not begun then, and what it was to be given
+is still the caller's.
+
+**Example** `let val closed = ref false in run (fn s => (cancel s; fork (s, fn () => Fiber.park (Fiber.wait ()) handle SML90.Interrupt => closed := true))); !closed end`
 
 ### <a name="val-cancel"></a>`cancel`
 
@@ -184,7 +191,10 @@ val first : (unit -> 'a) list -> 'a
 ```
 
 `first fs` does all of `fs` at once and is the value of the first that
-gives one; the others are cancelled, and have ended as it returns.
+gives one.
+
+The others are cancelled, and have ended as it returns. None is begun once
+there is a value.
 
 Where one raises an exception before any gives a value, that comes first
 and is raised.

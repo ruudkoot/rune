@@ -30,10 +30,10 @@ own, and is what a [`Task`](../str/Task.md) is but for the times: [`awaitUntil`]
 no longer.
 
 A fiber that waits is interrupted where it waits, and the promise is what it
-was. In a function that foreign code has called back no other fiber runs until
-it returns: a wait raises [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) there, and [`fulfil`](#val-fulfil) and [`break`](#val-break) may, where
-another fiber is in the middle of an operation on the promise. It has been
-given nothing then.
+was. In a function that foreign code has called back no other fiber of its
+worker runs until it returns: a wait raises [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) there, and [`fulfil`](#val-fulfil) and
+[`break`](#val-break) may, where another fiber is in the middle of an operation on the
+promise. It has been given nothing then.
 
 ## Interface
 

@@ -116,8 +116,10 @@ sig
   val check : unit -> unit
 
   (* `first fs` does all of `fs` at once and is the value of the first that
-     gives one; the others are cancelled, and have ended as it returns. None is
-     begun once there is a value.
+     gives one.
+
+     The others are cancelled, and have ended as it returns. None is begun once
+     there is a value.
 
      Where one raises an exception before any gives a value, that comes first
      and is raised.

@@ -1009,7 +1009,7 @@
 - `BottomUp` (con): [GRAPH_HIERARCHY_LAYOUT](../graphviz/sig/GRAPH_HIERARCHY_LAYOUT.md#con-bottomup) (`graphviz`), [GRAPH_TREE](../graphviz/sig/GRAPH_TREE.md#con-bottomup) (`graphviz`)
 - `Bound` (con): [HO_TERM](../logic/sig/HO_TERM.md#con-bound) (`logic`), [PL_TERM](../language/prolog/sig/PL_TERM.md#con-bound) (`language/prolog`)
 - `bound` (type): [CL_SUBTYPE](../language/lisp/sig/CL_SUBTYPE.md#type-bound) (`language/lisp`), [FD_DOMAIN](../fd/sig/FD_DOMAIN.md#type-bound) (`fd`), [INTEGRATE](../math/float/sig/INTEGRATE.md#type-bound) (`math/float`)
-- `bound` (val): [PRETTY](../pretty/sig/PRETTY.md#val-bound) (`pretty`)
+- `bound` (val): [FIBER](../basis/sig/FIBER.md#val-bound) (`basis`), [PRETTY](../pretty/sig/PRETTY.md#val-bound) (`pretty`)
 - `boundaries` (val): [HEALPIX](../astro-healpix/sig/HEALPIX.md#val-boundaries) (`astro/healpix`), [SENTENCE_BREAK](../unicode/sig/SENTENCE_BREAK.md#val-boundaries) (`unicode`), [WORD_BREAK](../unicode/sig/WORD_BREAK.md#val-boundaries) (`unicode`)
 - `Boundary` (con): [GEOM2D_MESH](../geom2d/sig/GEOM2D_MESH.md#con-boundary) (`geom2d`)
 - `boundaryLoops` (val): [HALF_EDGE](../mesh/sig/HALF_EDGE.md#val-boundaryloops) (`mesh`)

@@ -138,9 +138,10 @@ sig
   val current : unit -> t
 
   (* `using (d, f)` is `f ()` with `d` current, and its clock the deadlines',
-     put back when `f` returns or raises. That holds for the fiber that calls
-     it alone: one that `f` spawns starts with `sync`, and calls `using`
-     itself. *)
+     put back when `f` returns or raises.
+
+     That holds for the fiber that calls it alone: one that `f` spawns starts
+     with `sync`, and calls `using` itself. *)
   val using : t * (unit -> 'a) -> 'a
 
   (* `fail (operation, r, address)` raises the error of NetSys's negative
