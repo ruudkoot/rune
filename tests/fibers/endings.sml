@@ -35,7 +35,10 @@ fun without () =
   let
     val out = TextIO.openOut "/dev/fd/1"
     fun writes () = (TextIO.output (out, big); writes ())
-  in ignore (Fiber.spawn writes); drain (); if stat 10 = 1 then () else P.exit 0w9 end
+    (* until it is in the middle of a write: the parent reads meanwhile, and a worker may hear of the end of one at any time *)
+    fun waits 0 = P.exit 0w9
+      | waits k = if stat 10 = 1 then () else (Fiber.yield (); waits (k - 1))
+  in ignore (Fiber.spawn writes); drain (); waits 1000000 end
 
 (* what is no wait, given a value *)
 fun fatal () = ignore ((_prim "fiber_wait_unpark" : unit ref * unit -> bool) (ref (), ()))
