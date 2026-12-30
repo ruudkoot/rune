@@ -20431,6 +20431,16 @@ that spawn much take as many instructions as before on one worker, to four decim
 many collections `[counted]`. Tests `fibers/dropped`, which holds the fibers to 32 MiB, and
 `concurrency/*/fibers/paced`.
 
+**`limit-taken`: `--gc-verify` ends a program of several workers whose interrupt another worker took** (found 2026-12-30
+by M18; ours, since `17f215c35a`, M16, and not master's). The user's interrupt makes the first worker's limit of
+allocation 0, so that compiled code asks what there is. Whichever worker finds it takes it for the fiber that it is for,
+and with it the bit that says so; the limit is made again where the first worker allocates next. A collection in
+between, with the heap checked, found the limit where nothing said why, and ended the program. Nothing else was wrong: a
+limit of 0 only asks. Under `--gc-stress` it is 0 always, so that no test saw it before `paced` was a way of the heap's
+tier. To show it: `tests/fibers/onceonly.sml` with `--workers=4 --gc-verify --heap-size 65536 --nursery 65536`, in 70 of
+150 runs `[counted]`. **Mended** in a commit of its own, 600 of 600 runs right; test
+`concurrency/heap/*/fibers/onceonly`.
+
 ## Appendix: prototypes
 
 None of this is in the tree, and none of it is code to land: each prototype holds several forms behind switches and
