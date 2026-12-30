@@ -19731,16 +19731,18 @@ cores with sixteen hardware threads. What M18 leaves is in its own text.
   ([lib/concurrent/task](../../../lib/concurrent/task/README.md), which says how large a task has to be). What takes
   the cost away is a `par` that makes no fiber until another worker asks for one, which is the compiler's work and the
   scheduler's: a frame that can be stolen.
-- **The full CML.** `Event` has choice, time limits and events of channels, mailboxes and promises, and leaves out
-  `guard`, `withNack` and the event of a fiber's end ([EVENT](../../lib/concurrent/channel/sig/EVENT.md)). Nothing of
-  the runtime is missing for them: the table under D61 has what CML's protocol for several processors cost.
+- **The full CML.** `Event` has the two sides of a channel, times, `wrap` and choice, and leaves out `guard`, `withNack`
+  and the event of a fiber's end ([EVENT](../../lib/concurrent/channel/sig/EVENT.md)); a mailbox, a promise and an `MVar`
+  have no event either. Nothing of the runtime is missing for them: the table under D61 has what CML's protocol for
+  several processors cost.
 - **A choice of scheduler, priorities, and a receive that looks for one message among many** (D9): one policy is built,
   and a mailbox gives what came first.
 
 ### Waiting for a machine, or for figures
 
 - **M19, workers grouped by the machine's levels, and M20, beyond the global stop** (D67): with more than sixteen
-  hardware threads, or more than one socket. The topology is read already (M2) and nothing uses its groups.
+  hardware threads, or more than one socket. The topology is read already (M2), and `--bind`
+  alone uses its groups.
 - **How many workers a program has if it does not say** (D20): one. The owner asked to see it again after M18.
 - **A spare worker for one that is away in foreign code** (D14; the owner, 2026-12-28, without one meanwhile). The
   watchdog serves what waited for that worker, but its processor stands idle until the call returns
@@ -19786,8 +19788,8 @@ cores with sixteen hardware threads. What M18 leaves is in its own text.
 - **A time limit over a computation that never waits** ends when the computation does (D11), so HOL4's time limits for
   its tactics are not what they are on Poly/ML. HOL4's futures ran on the shim for a trial (M22); a port of its threads
   was not made.
-- **An idle worker runs no expired timer of a busy one** (M15). The busy one looks at the end of its quantum, 10 ms, and
-  the watchdog where it is away.
+- **An idle worker runs no expired timer of a busy one** (M15). The busy one looks once in 61 turns and
+  at the end of each quantum, 10 ms, and the watchdog where it is away.
 
 ### Memory
 
