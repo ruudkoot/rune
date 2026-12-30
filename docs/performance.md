@@ -1600,34 +1600,34 @@ objects than it may; the test `measurement/operations` holds this tree to them.
 | `Atomic.exchange` | 8 | 317 | 50 | 35 | 18 |
 | `r := !r + 1` in a lock, an exchange and a store | 20 | 871 | 120 | 81 | 45 |
 | `Runtime.maskInterrupt`, set and put back | 16 | 441 | 86 | 64 | 48 |
-| `Fiber.yield`, another fiber ready | 10 | 506 | 146 | 130 | 311 |
-| a round trip over two waits (`Fiber`) | 28 | 2,085 | 977 | 967 | 1,307 |
-| a round trip over two channels, each with a lock | 160 | 8,648 | 2,030 | 1,597 | 1,763 |
-| the same over two mailboxes | 154 | 8,238 | 1,970 | 1,539 | 1,732 |
-| a hop of a token round 100 fibers, over channels | 75 | 4,102 | 951 | 746 | 844 |
-| an item through a buffer of 16 places | 192 | 8,987 | 1,444 | 848 | 680 |
+| `Fiber.yield`, another fiber ready | 10 | 502 | 146 | 130 | 306 |
+| a round trip over two waits (`Fiber`) | 28 | 2,071 | 967 | 957 | 1,295 |
+| a round trip over two channels, each with a lock | 160 | 8,634 | 2,020 | 1,587 | 1,751 |
+| the same over two mailboxes | 154 | 8,224 | 1,960 | 1,529 | 1,720 |
+| a hop of a token round 100 fibers, over channels | 75 | 4,095 | 946 | 741 | 838 |
+| an item through a buffer of 16 places | 192 | 8,986 | 1,443 | 847 | 679 |
 | `r := !r + 1` in a mutex | 54 | 2,537 | 364 | 218 | 148 |
-| a value of whichever of 2 channels has one | 141 | 7,170 | 1,756 | 1,390 | 1,371 |
-| of whichever of 8 | 360 | 17,792 | 3,862 | 2,825 | 2,547 |
-| a task forked and joined | 61 | 4,206 | 2,231 | 2,160 | 2,181 |
-| one of 100 fibers made and waited for together | 44.4 | 2,865 | 1,727 | 1,643 | 1,518 |
-| a round trip over two of `Channel` (`lib/concurrent`) | 245 | 12,748 | 2,736 | 2,046 | 2,072 |
-| the same over two of `Mailbox` | 241 | 12,098 | 2,668 | 1,982 | 2,050 |
-| a hop of a token round 100 fibers, a `Channel` between two | 113 | 5,935 | 1,265 | 943 | 983 |
-| a value through a `Buffer` of 16, a fiber on each side | 90.1 | 4,081 | 682 | 407 | 401 |
-| the same, four on each side | 97.8 | 4,533 | 792 | 496 | 499 |
-| `Event.sync` of a choice of 2 channels | 238 | 11,489 | 2,291 | 1,615 | 1,479 |
-| of a choice of 8 | 327 | 15,127 | 3,018 | 1,978 | 1,757 |
-| `Task.fork` and `Task.join` | 65 | 4,940 | 2,311 | 2,227 | 2,249 |
-| `Task.par` | 111 | 6,809 | 2,655 | 2,518 | 2,480 |
-| `Promise.async` and `Promise.await` | 160 | 9,778 | 2,981 | 2,589 | 2,516 |
+| a value of whichever of 2 channels has one | 141 | 7,159 | 1,748 | 1,381 | 1,362 |
+| of whichever of 8 | 360 | 17,771 | 3,843 | 2,807 | 2,528 |
+| a task forked and joined | 61 | 4,197 | 2,224 | 2,153 | 2,174 |
+| one of 100 fibers made and waited for together | 44.4 | 2,863 | 1,724 | 1,641 | 1,515 |
+| a round trip over two of `Channel` (`lib/concurrent`) | 245 | 12,734 | 2,726 | 2,036 | 2,060 |
+| the same over two of `Mailbox` | 241 | 12,084 | 2,658 | 1,972 | 2,038 |
+| a hop of a token round 100 fibers, a `Channel` between two | 113 | 5,928 | 1,260 | 938 | 977 |
+| a value through a `Buffer` of 16, a fiber on each side | 90.1 | 4,080 | 682 | 406 | 399 |
+| the same, four on each side | 97.8 | 4,531 | 791 | 495 | 497 |
+| `Event.sync` of a choice of 2 channels | 238 | 11,481 | 2,285 | 1,609 | 1,472 |
+| of a choice of 8 | 327 | 15,118 | 3,011 | 1,971 | 1,748 |
+| `Task.fork` and `Task.join` | 65 | 4,931 | 2,304 | 2,220 | 2,241 |
+| `Task.par` | 111 | 6,800 | 2,648 | 2,511 | 2,472 |
+| `Promise.async` and `Promise.await` | 160 | 9,769 | 2,974 | 2,582 | 2,508 |
 | `r := !r + 1` in `Mutex.lock` and `Mutex.unlock` | 35 | 1,425 | 217 | 134 | 88 |
 | the same in `Mutex.protect` | 45 | 1,773 | 296 | 200 | 165 |
-| a value through an `MVar` | 90 | 4,535 | 970 | 731 | 733 |
-| a value through a place, a `Mutex` and two of `Condition` | 395 | 18,673 | 3,568 | 2,654 | 2,617 |
-| `Scope.run` of four fibers | 764 | 45,331 | 12,650 | 11,083 | 9,889 |
-| a message to an `Actor` and one back | 141 | 7,247 | 1,983 | 1,690 | 1,915 |
-| `Stm.atomically` of two variables read and written | 276 | 13,663 | 2,191 | 1,362 | 991 |
+| a value through an `MVar` | 90 | 4,530 | 967 | 728 | 730 |
+| a value through a place, a `Mutex` and two of `Condition` | 395 | 18,659 | 3,558 | 2,644 | 2,605 |
+| `Scope.run` of four fibers | 764 | 45,316 | 12,637 | 11,070 | 9,876 |
+| a message to an `Actor` and one back | 141 | 7,232 | 1,973 | 1,680 | 1,902 |
+| `Stm.atomically` of two variables read and written | 276 | 13,663 | 2,191 | 1,362 | 992 |
 | of one variable read | 76 | 4,319 | 593 | 409 | 296 |
 
 The atomic operations are locked instructions, whose price in cycles their number
@@ -1654,11 +1654,10 @@ between them (`examples/benchmarks/shared/fibers.sml`, `task-fibers.sml`). The r
 from `Channel` on are of the libraries of `lib/concurrent`, where every lock masks the
 interrupt as well (`tests/perf/operations/concurrent.sml`). What the same
 costs written in C in the runtime is on the pages of `concurrent/channel` and
-`concurrent/task`. All of it is of one worker; on several a switch takes some 565
-instructions more. The native figures of the rows of fibers were counted by hand, on
-the same programs and arguments, before the command counted these rows in native code
-too. Native code calls C to switch, where the JIT does it in line, so that a yield
-and a wait cost it more, and what is computed between them less.
+`concurrent/task`. All of it is of one worker; on several a switch goes through C,
+which takes some 310 instructions more. Native code calls C to switch on one worker
+too, where the JIT does it in line, so that a yield and a wait cost it more, and what
+is computed between them less.
 
 A price in cycles or seconds is not among them: it takes a quiet machine and a
 loop long enough to time.

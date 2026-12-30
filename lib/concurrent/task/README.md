@@ -45,9 +45,9 @@ second column is of a C that switches fibers as cheaply as compiled code does,
 which was not measured but worked out:
 
                                                   instructions   over C   over that C
-    Task.fork and Task.join                              1,984     1.02           1.2
-    Task.par                                             2,357     1.21           1.4
-    Promise.async and Promise.await                      2,588
+    Task.fork and Task.join                              2,139     1.10           1.3
+    Task.par                                             2,512     1.29           1.5
+    Promise.async and Promise.await                      2,518
     Task.par past the limit, both in the caller            204
 
 A call of a small function is about 26 of them, so a task has to be worth a

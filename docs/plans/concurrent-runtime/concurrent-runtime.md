@@ -17190,7 +17190,9 @@ about.
 - *Found on the way,* each mended in a commit of its own (*Appendix: defects*): `child-timer`, `logs-none-sorted`,
   `fork-named`, `deadlock-names`, `limit-taken`, and `dropped-fibers`, by which a program that goes on dropping fibers
   that wait ran out of memory.
-- *The gate:* one worker's code is what it was. Cumulative, against the base, on the merged tree `c52b841ccf`
+- *The gate,* whose programs have one fiber, since the base has no others. (Of more it says nothing: on one worker a
+  round trip over waits had become 28 instructions dearer, 1,026 for 998, and a yield through C 19 `[counted]`. The
+  last part of M15 took both away again.) Cumulative, against the base, on the merged tree `c52b841ccf`
   `[counted]`: strict medians 0.992 interpreted, 0.9995 at tier 1, 1.0002 at tier 2 and 0.9998 native; the compiler
   0.996, 0.992, 0.991 and 0.983; a start 0.964, 0.964, 0.964 and 1.012, native code's some 17,800 instructions more,
   once (15,800 after the first part). The most is `logic-10` at tier 2, 1.0097, as it was.

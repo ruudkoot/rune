@@ -14,6 +14,6 @@ What they cost, in machine instructions on x86-64 with the code that `runevm`
 compiles, on one worker:
 
                                                                         instructions
-    a message there and one back, each side waiting for it                     1,647
-    a message sent before it is received                                         373
-    the same where a hundred thousand wait, their collection included            827
+    a message there and one back, each side waiting for it                     1,686
+    a message sent before it is received                                         372
+    the same where a hundred thousand wait, their collection included            838

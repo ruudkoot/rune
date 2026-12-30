@@ -20,8 +20,8 @@ compiles, on one worker:
 ```sml
                                                                  instructions
 Mutex.lock and Mutex.unlock, nobody else there                            128
-a thread forked, and waited for with a mutex and a condition            3,366
-a thread forked, and interrupted where it waits at a condition          4,755
+a thread forked, and waited for with a mutex and a condition            3,621
+a thread forked, and interrupted where it waits at a condition          5,012
 ```
 
 [How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)

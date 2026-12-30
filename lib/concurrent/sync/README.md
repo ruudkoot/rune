@@ -26,11 +26,11 @@ compiles, on one worker, everything included:
                                                                   instructions
     Mutex.lock and Mutex.unlock, nobody else there                         148
     Mutex.protect, nobody else there                                       211
-    Mutex.lock and Mutex.unlock, four fibers that yield inside           1,445
-    MVar.take and MVar.put, nobody else there                              303
-    MVar.modify, nobody else there                                         369
-    MVar.put in one fiber and MVar.take in another                         829
-    a value through a place for one, a mutex and two conditions          2,529
+    Mutex.lock and Mutex.unlock, four fibers that yield inside           1,460
+    MVar.take and MVar.put, nobody else there                              302
+    MVar.modify, nobody else there                                         354
+    MVar.put in one fiber and MVar.take in another                         843
+    a value through a place for one, a mutex and two conditions          2,784
 
 A mutex that is free is taken and left in one atomic step each. Where fibers
 hand values to each other a `Buffer` of `concurrent/channel` does with 400 what

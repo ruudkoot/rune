@@ -25,6 +25,6 @@ compiles, on one worker, everything included:
 
                                                    instructions
     Scope.run that begins nothing                         1,340
-    Scope.run of four fibers                             10,510
-    Scope.first of four, three of them cancelled         14,940
-    Scope.runUntil that begins nothing                   11,690
+    Scope.run of four fibers                             11,183
+    Scope.first of four, three of them cancelled         15,626
+    Scope.runUntil that begins nothing                   13,135
