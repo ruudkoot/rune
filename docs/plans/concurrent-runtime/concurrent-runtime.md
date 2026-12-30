@@ -20385,6 +20385,14 @@ of 50 runs of `tests/fibers/worlds.sml` before the change of D18, in 49 and 50 o
 mended `[run]`. On x86-64 nothing came of it; on AArch64 a worker might have read the monitor before it was whole
 `[inferred]`. **Mended** in a commit of its own: it is told once it is whole, and read once; mutant `monitor-told`.
 
+**`deadlock-names`: a deadlock is not told where the heap is checked as it is told** (found 2026-12-30 by M18; ours, on
+this branch since `aad6eee675`, and not master's). Of several workers the one that tells of a deadlock takes the
+program's first fiber, whose trace it prints. It took it without what that one's suspensions are named by, and a
+collection between the two, which `--gc-stress` makes, found by `--gc-verify` "a worker that names its suspensions by
+another fiber than it runs", and said that in place of the deadlock: `tests/fibers/alone_waits.sml` with the argument
+`last`, on 4 workers with `--gc-verify --gc-stress 1`, 3 of 3 `[run]`. Without both options nobody was told anything
+else `[read]`. **Mended** in a commit of its own; test `concurrency/*/alone_waits`, whose cases are run checked too.
+
 ## Appendix: prototypes
 
 None of this is in the tree, and none of it is code to land: each prototype holds several forms behind switches and

@@ -372,7 +372,7 @@ VM_NORETURN static void deadlock(VM *vm) {
     Fiber *first = vm->shared->sched.first;
     if (vm->fiber != first && first->frames_active) {
         fiber_load(vm, first);
-        vm->fiber = first;
+        world_runs(vm, first);   /* (the heap may be checked before this is told: world_ends) */
     }
     vm->top_frame = NULL;
     vm_fatal(vm, "deadlock: no fiber can run");

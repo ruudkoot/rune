@@ -574,7 +574,8 @@ struct
       fun same (what, status, out, err) =
         if words (what, status, out, err) = !alone then () else fail (k, what ^ ": is told otherwise than on one worker: " ^ firstNonEmpty err)
       fun waits (when', n, name, times, judge) =
-        runsOf (tier, n, dir ^ "/" ^ name, dir ^ "/" ^ k ^ ".rbc", [when'], "", [(when', [], times)], judge)
+        runsOf (tier, n, dir ^ "/" ^ name, dir ^ "/" ^ k ^ ".rbc", [when'], "",
+                (when', [], times) :: (if n = 1 then [] else [(when' ^ "-checked", ["--gc-verify", "--gc-stress", "1"], 1)]), judge)
       fun told (when', times) =
         (waits (when', 1, "one", 1, fn r => alone := words r);
          if String.isSubstring "deadlock: no fiber can run" (!alone) then () else fail (k, when' ^ ": one worker is not told of a deadlock");
