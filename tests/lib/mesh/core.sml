@@ -73,6 +73,32 @@ struct
           #category e = MeshError.Topology andalso #code e = "E_TOPO"
           andalso String.isSubstring "E_TOPO" (MeshError.formatError e)
 
+      val failCaughtByError =
+        (MeshError.fail (MeshError.Topology, "E_TOPO", "bad edge"); false)
+        handle MeshError.Error e =>
+          #category e = MeshError.Topology andalso #code e = "E_TOPO"
+          andalso #message e = "bad edge"
+
+      val errorCaughtByMeshError =
+        (raise MeshError.Error {
+           category = MeshError.Degenerate,
+           code = "E_ALIAS_1",
+           message = "raised via Error"
+         }; false)
+        handle MeshError.MeshError e =>
+          #category e = MeshError.Degenerate andalso #code e = "E_ALIAS_1"
+          andalso #message e = "raised via Error"
+
+      val meshErrorCaughtByError =
+        (raise MeshError.MeshError {
+           category = MeshError.LimitExceeded,
+           code = "E_ALIAS_2",
+           message = "raised via MeshError"
+         }; false)
+        handle MeshError.Error e =>
+          #category e = MeshError.LimitExceeded andalso #code e = "E_ALIAS_2"
+          andalso #message e = "raised via MeshError"
+
       val strict = MeshLimits.strict
       val def = MeshLimits.default
       val perm = MeshLimits.permissive
@@ -129,6 +155,8 @@ struct
     in
       check ("MeshError categories", catOk);
       check ("MeshError fail and formatError", failRaised);
+      check ("MeshError.Error and MeshError.MeshError share identical exception identity",
+        failCaughtByError andalso errorCaughtByMeshError andalso meshErrorCaughtByError);
       check ("MeshLimits presets ordering", presetOrder);
       check ("MeshLimits validate rejects zero/negative caps", validateOk);
       check ("MeshLimits pre-allocation guards and overflow safety", guardsOk)

@@ -6,10 +6,11 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`BLAS`](sig/BLAS.md) | 47 | 47 | 100% | 37 | 37 |
+| [`BLAS`](sig/BLAS.md) | 84 | 84 | 100% | 67 | 67 |
 | [`DYN_TENSOR`](sig/DYN_TENSOR.md) | 20 | 20 | 100% | 18 | 18 |
 | [`EINSUM`](sig/EINSUM.md) | 14 | 14 | 100% | 10 | 10 |
-| [`LAPACK`](sig/LAPACK.md) | 64 | 64 | 100% | 56 | 56 |
+| [`LAPACK`](sig/LAPACK.md) | 143 | 143 | 100% | 129 | 129 |
+| [`RAND_LINALG`](sig/RAND_LINALG.md) | 5 | 5 | 100% | 4 | 4 |
 | [`TENSOR`](sig/TENSOR.md) | 256 | 256 | 100% | 234 | 234 |
 | [`TENSOR_DTYPE`](sig/TENSOR_DTYPE.md) | 75 | 75 | 100% | 42 | 42 |
 | [`TENSOR_ERROR`](sig/TENSOR_ERROR.md) | 9 | 9 | 100% | 3 | 3 |
@@ -17,7 +18,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`TENSOR_OPTIMIZE`](sig/TENSOR_OPTIMIZE.md) | 5 | 5 | 100% | 4 | 4 |
 | [`TENSOR_PRETTY`](sig/TENSOR_PRETTY.md) | 7 | 7 | 100% | 5 | 5 |
 | [`TENSOR_REPL`](sig/TENSOR_REPL.md) | 9 | 9 | 100% | 8 | 8 |
-| **all** | 511 | 511 | 100% | 418 | 418 |
+| **all** | 632 | 632 | 100% | 525 | 525 |
 
 ## Members a signature describes
 
@@ -26,7 +27,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-14 structures have a page, with 511 members, of which 511 (100%) are described by a signature.
+15 structures have a page, with 632 members, of which 632 (100%) are described by a signature.
 
 ---
 

@@ -1,6 +1,7 @@
-(* Piecewise cubic (natural, clamped, not-a-knot), Fritsch-Carlson monotone
-   PCHIP, and Akima splines with exact first and second derivatives, plus
-   Cox-de Boor B-spline and natural cubic regression bases. *)
+(* Piecewise cubic (natural, clamped, not-a-knot, periodic), Fritsch-Carlson
+   monotone PCHIP, and Akima splines with exact first/second derivatives and
+   exact definite integration, plus Cox-de Boor B-spline and natural cubic
+   regression bases over unboxed `RealVector.vector`. *)
 
 (* Implements: SPLINE *)
 structure Spline :> SPLINE =
@@ -9,6 +10,7 @@ struct
       NaturalCubic
     | ClampedCubic of real * real
     | NotAKnotCubic
+    | PeriodicCubic
     | MonotonePchip
     | Akima
 
@@ -19,30 +21,32 @@ struct
     | ExtrapPeriodic
 
   type t = {
-    xs : real vector,
-    a : real vector,
-    b : real vector,
-    c : real vector,
-    d : real vector
+    xs : RealVector.vector,
+    a : RealVector.vector,
+    b : RealVector.vector,
+    c : RealVector.vector,
+    d : RealVector.vector,
+    periodic : bool
   }
 
   (* Pure-SML O(n) Thomas tridiagonal solver (lower/upper have length max(0, n - 1)). *)
-  fun solveTridiagonal (lower : real vector, diag : real vector, upper : real vector, rhs : real vector) : real vector =
+  fun solveTridiagonal (lower : RealVector.vector, diag : RealVector.vector,
+                        upper : RealVector.vector, rhs : RealVector.vector) : RealVector.vector =
     let
-      val n = Vector.length diag
+      val n = RealVector.length diag
       val expectedOff = if n <= 1 then 0 else n - 1
       val () =
-        if Vector.length rhs <> n
-           orelse Vector.length lower <> expectedOff
-           orelse Vector.length upper <> expectedOff then
+        if RealVector.length rhs <> n
+           orelse RealVector.length lower <> expectedOff
+           orelse RealVector.length upper <> expectedOff then
           MathError.raiseError (MathError.DimensionMismatch, "Spline.solveTridiagonal",
             "inconsistent tridiagonal system lengths")
         else ()
     in
-      if n = 0 then Vector.fromList []
+      if n = 0 then RealVector.fromList []
       else
         let
-          val d0 = Vector.sub (diag, 0)
+          val d0 = RealVector.sub (diag, 0)
           val () =
             if not (Real.isFinite d0) orelse Real.== (d0, 0.0) then
               MathError.raiseError (MathError.Singular, "Spline.solveTridiagonal",
@@ -50,25 +54,25 @@ struct
             else ()
           val c' = RealArray.array (n, 0.0)
           val r' = RealArray.array (n, 0.0)
-          val () = RealArray.update (r', 0, Vector.sub (rhs, 0) / d0)
-          val () = if n > 1 then RealArray.update (c', 0, Vector.sub (upper, 0) / d0) else ()
+          val () = RealArray.update (r', 0, RealVector.sub (rhs, 0) / d0)
+          val () = if n > 1 then RealArray.update (c', 0, RealVector.sub (upper, 0) / d0) else ()
           fun fwd i =
             if i >= n then ()
             else
               let
-                val li = Vector.sub (lower, i - 1)
-                val di = Vector.sub (diag, i)
+                val li = RealVector.sub (lower, i - 1)
+                val di = RealVector.sub (diag, i)
                 val denom = di - li * RealArray.sub (c', i - 1)
                 val () =
                   if not (Real.isFinite denom) orelse Real.== (denom, 0.0) then
                     MathError.raiseError (MathError.Singular, "Spline.solveTridiagonal",
                       "zero or non-finite pivot during tridiagonal elimination")
                   else ()
-                val rhsVal = (Vector.sub (rhs, i) - li * RealArray.sub (r', i - 1)) / denom
+                val rhsVal = (RealVector.sub (rhs, i) - li * RealArray.sub (r', i - 1)) / denom
                 val () = RealArray.update (r', i, rhsVal)
                 val () =
                   if i + 1 < n then
-                    RealArray.update (c', i, Vector.sub (upper, i) / denom)
+                    RealArray.update (c', i, RealVector.sub (upper, i) / denom)
                   else ()
               in
                 fwd (i + 1)
@@ -86,9 +90,9 @@ struct
                 bwd (i - 1)
               end
           val () = bwd (n - 2)
-          val res = Vector.tabulate (n, fn i => RealArray.sub (x, i))
+          val res = RealArray.vector x
           val () =
-            if Vector.all Real.isFinite res then ()
+            if RealVector.all Real.isFinite res then ()
             else
               MathError.raiseError (MathError.Singular, "Spline.solveTridiagonal",
                 "non-finite tridiagonal solution")
@@ -97,69 +101,74 @@ struct
         end
     end
 
-  fun fromSecondDerivs (xs : real vector, ys : real vector, hs : real vector, ds : real vector, m : real array) : t =
+  fun fromSecondDerivs (xs : RealVector.vector, ys : RealVector.vector,
+                        hs : RealVector.vector, ds : RealVector.vector,
+                        m : RealArray.array, periodic : bool) : t =
     let
-      val segs = Vector.length xs - 1
-      val a = Vector.tabulate (segs, fn i => Vector.sub (ys, i))
-      val b = Vector.tabulate (segs, fn i =>
-        Vector.sub (ds, i) - (Vector.sub (hs, i) / 6.0) * (2.0 * Array.sub (m, i) + Array.sub (m, i + 1)))
-      val c = Vector.tabulate (segs, fn i => 0.5 * Array.sub (m, i))
-      val d = Vector.tabulate (segs, fn i =>
-        (Array.sub (m, i + 1) - Array.sub (m, i)) / (6.0 * Vector.sub (hs, i)))
+      val segs = RealVector.length xs - 1
+      val a = RealVector.tabulate (segs, fn i => RealVector.sub (ys, i))
+      val b = RealVector.tabulate (segs, fn i =>
+        RealVector.sub (ds, i)
+        - (RealVector.sub (hs, i) / 6.0) * (2.0 * RealArray.sub (m, i) + RealArray.sub (m, i + 1)))
+      val c = RealVector.tabulate (segs, fn i => 0.5 * RealArray.sub (m, i))
+      val d = RealVector.tabulate (segs, fn i =>
+        (RealArray.sub (m, i + 1) - RealArray.sub (m, i)) / (6.0 * RealVector.sub (hs, i)))
     in
-      {xs = xs, a = a, b = b, c = c, d = d}
+      {xs = xs, a = a, b = b, c = c, d = d, periodic = periodic}
     end
 
-  fun fromSlopes (xs : real vector, ys : real vector, hs : real vector, ds : real vector, slopes : real array) : t =
+  fun fromSlopes (xs : RealVector.vector, ys : RealVector.vector,
+                  hs : RealVector.vector, ds : RealVector.vector,
+                  slopes : RealArray.array) : t =
     let
-      val segs = Vector.length xs - 1
-      val a = Vector.tabulate (segs, fn i => Vector.sub (ys, i))
-      val b = Vector.tabulate (segs, fn i => Array.sub (slopes, i))
-      val c = Vector.tabulate (segs, fn i =>
+      val segs = RealVector.length xs - 1
+      val a = RealVector.tabulate (segs, fn i => RealVector.sub (ys, i))
+      val b = RealVector.tabulate (segs, fn i => RealArray.sub (slopes, i))
+      val c = RealVector.tabulate (segs, fn i =>
         let
-          val hi = Vector.sub (hs, i)
-          val di = Vector.sub (ds, i)
-          val m0 = Array.sub (slopes, i)
-          val m1 = Array.sub (slopes, i + 1)
+          val hi = RealVector.sub (hs, i)
+          val di = RealVector.sub (ds, i)
+          val m0 = RealArray.sub (slopes, i)
+          val m1 = RealArray.sub (slopes, i + 1)
         in
           (3.0 * di - 2.0 * m0 - m1) / hi
         end)
-      val d = Vector.tabulate (segs, fn i =>
+      val d = RealVector.tabulate (segs, fn i =>
         let
-          val hi = Vector.sub (hs, i)
-          val di = Vector.sub (ds, i)
-          val m0 = Array.sub (slopes, i)
-          val m1 = Array.sub (slopes, i + 1)
+          val hi = RealVector.sub (hs, i)
+          val di = RealVector.sub (ds, i)
+          val m0 = RealArray.sub (slopes, i)
+          val m1 = RealArray.sub (slopes, i + 1)
         in
           (m0 + m1 - 2.0 * di) / (hi * hi)
         end)
     in
-      {xs = xs, a = a, b = b, c = c, d = d}
+      {xs = xs, a = a, b = b, c = c, d = d, periodic = false}
     end
 
   fun fitNatural (xs, ys, hs, ds) =
     let
-      val n = Vector.length xs
-      val m = Array.array (n, 0.0)
+      val n = RealVector.length xs
+      val m = RealArray.array (n, 0.0)
     in
-      if n <= 2 then fromSecondDerivs (xs, ys, hs, ds, m)
+      if n <= 2 then fromSecondDerivs (xs, ys, hs, ds, m, false)
       else
         let
           val interior = n - 2
           val offLen = if interior <= 1 then 0 else interior - 1
-          val lo = Vector.tabulate (offLen, fn k => Vector.sub (hs, k + 1))
-          val dg = Vector.tabulate (interior, fn k =>
-            2.0 * (Vector.sub (hs, k) + Vector.sub (hs, k + 1)))
-          val up = Vector.tabulate (offLen, fn k => Vector.sub (hs, k + 1))
-          val rh = Vector.tabulate (interior, fn k =>
-            6.0 * (Vector.sub (ds, k + 1) - Vector.sub (ds, k)))
+          val lo = RealVector.tabulate (offLen, fn k => RealVector.sub (hs, k + 1))
+          val dg = RealVector.tabulate (interior, fn k =>
+            2.0 * (RealVector.sub (hs, k) + RealVector.sub (hs, k + 1)))
+          val up = RealVector.tabulate (offLen, fn k => RealVector.sub (hs, k + 1))
+          val rh = RealVector.tabulate (interior, fn k =>
+            6.0 * (RealVector.sub (ds, k + 1) - RealVector.sub (ds, k)))
           val sol = solveTridiagonal (lo, dg, up, rh)
           fun copy k =
             if k >= interior then ()
-            else (Array.update (m, k + 1, Vector.sub (sol, k)); copy (k + 1))
+            else (RealArray.update (m, k + 1, RealVector.sub (sol, k)); copy (k + 1))
           val () = copy 0
         in
-          fromSecondDerivs (xs, ys, hs, ds, m)
+          fromSecondDerivs (xs, ys, hs, ds, m, false)
         end
     end
 
@@ -170,76 +179,141 @@ struct
           MathError.raiseError (MathError.Domain, "Spline.fit",
             "clamped endpoint derivatives must be finite")
         else ()
-      val n = Vector.length xs
-      val h0 = Vector.sub (hs, 0)
-      val hLast = Vector.sub (hs, n - 2)
-      val lo = Vector.tabulate (n - 1, fn k => Vector.sub (hs, k))
-      val dg = Vector.tabulate (n, fn i =>
+      val n = RealVector.length xs
+      val h0 = RealVector.sub (hs, 0)
+      val hLast = RealVector.sub (hs, n - 2)
+      val lo = RealVector.tabulate (n - 1, fn k => RealVector.sub (hs, k))
+      val dg = RealVector.tabulate (n, fn i =>
         if i = 0 then 2.0 * h0
         else if i = n - 1 then 2.0 * hLast
-        else 2.0 * (Vector.sub (hs, i - 1) + Vector.sub (hs, i)))
-      val up = Vector.tabulate (n - 1, fn k => Vector.sub (hs, k))
-      val rh = Vector.tabulate (n, fn i =>
-        if i = 0 then 6.0 * (Vector.sub (ds, 0) - dy0)
-        else if i = n - 1 then 6.0 * (dyn - Vector.sub (ds, n - 2))
-        else 6.0 * (Vector.sub (ds, i) - Vector.sub (ds, i - 1)))
+        else 2.0 * (RealVector.sub (hs, i - 1) + RealVector.sub (hs, i)))
+      val up = RealVector.tabulate (n - 1, fn k => RealVector.sub (hs, k))
+      val rh = RealVector.tabulate (n, fn i =>
+        if i = 0 then 6.0 * (RealVector.sub (ds, 0) - dy0)
+        else if i = n - 1 then 6.0 * (dyn - RealVector.sub (ds, n - 2))
+        else 6.0 * (RealVector.sub (ds, i) - RealVector.sub (ds, i - 1)))
       val sol = solveTridiagonal (lo, dg, up, rh)
-      val m = Array.tabulate (n, fn i => Vector.sub (sol, i))
+      val m = RealArray.tabulate (n, fn i => RealVector.sub (sol, i))
     in
-      fromSecondDerivs (xs, ys, hs, ds, m)
+      fromSecondDerivs (xs, ys, hs, ds, m, false)
     end
 
   fun fitNotAKnot (xs, ys, hs, ds) =
     let
-      val n = Vector.length xs
-      val m = Array.array (n, 0.0)
+      val n = RealVector.length xs
+      val m = RealArray.array (n, 0.0)
     in
       if n = 2 then
-        fromSecondDerivs (xs, ys, hs, ds, m)
+        fromSecondDerivs (xs, ys, hs, ds, m, false)
       else if n = 3 then
         let
-          val mConst = 2.0 * (Vector.sub (ds, 1) - Vector.sub (ds, 0)) / (Vector.sub (hs, 0) + Vector.sub (hs, 1))
+          val mConst =
+            2.0 * (RealVector.sub (ds, 1) - RealVector.sub (ds, 0))
+            / (RealVector.sub (hs, 0) + RealVector.sub (hs, 1))
         in
-          Array.update (m, 0, mConst);
-          Array.update (m, 1, mConst);
-          Array.update (m, 2, mConst);
-          fromSecondDerivs (xs, ys, hs, ds, m)
+          RealArray.update (m, 0, mConst);
+          RealArray.update (m, 1, mConst);
+          RealArray.update (m, 2, mConst);
+          fromSecondDerivs (xs, ys, hs, ds, m, false)
         end
       else
         let
           val interior = n - 2
-          val h0 = Vector.sub (hs, 0)
-          val h1 = Vector.sub (hs, 1)
-          val p = Vector.sub (hs, n - 3)
-          val q = Vector.sub (hs, n - 2)
+          val h0 = RealVector.sub (hs, 0)
+          val h1 = RealVector.sub (hs, 1)
+          val p = RealVector.sub (hs, n - 3)
+          val q = RealVector.sub (hs, n - 2)
           val last = interior - 1
-          val lo = Vector.tabulate (interior - 1, fn j =>
+          val lo = RealVector.tabulate (interior - 1, fn j =>
             if j = last - 1 then p * p - q * q
-            else Vector.sub (hs, j + 1))
-          val dg = Vector.tabulate (interior, fn k =>
+            else RealVector.sub (hs, j + 1))
+          val dg = RealVector.tabulate (interior, fn k =>
             if k = 0 then (h0 + h1) * (h0 + 2.0 * h1)
             else if k = last then (p + q) * (2.0 * p + q)
-            else 2.0 * (Vector.sub (hs, k) + Vector.sub (hs, k + 1)))
-          val up = Vector.tabulate (interior - 1, fn k =>
+            else 2.0 * (RealVector.sub (hs, k) + RealVector.sub (hs, k + 1)))
+          val up = RealVector.tabulate (interior - 1, fn k =>
             if k = 0 then h1 * h1 - h0 * h0
-            else Vector.sub (hs, k + 1))
-          val rh = Vector.tabulate (interior, fn k =>
-            if k = 0 then 6.0 * h1 * (Vector.sub (ds, 1) - Vector.sub (ds, 0))
-            else if k = last then 6.0 * p * (Vector.sub (ds, n - 2) - Vector.sub (ds, n - 3))
-            else 6.0 * (Vector.sub (ds, k + 1) - Vector.sub (ds, k)))
+            else RealVector.sub (hs, k + 1))
+          val rh = RealVector.tabulate (interior, fn k =>
+            if k = 0 then 6.0 * h1 * (RealVector.sub (ds, 1) - RealVector.sub (ds, 0))
+            else if k = last then 6.0 * p * (RealVector.sub (ds, n - 2) - RealVector.sub (ds, n - 3))
+            else 6.0 * (RealVector.sub (ds, k + 1) - RealVector.sub (ds, k)))
           val sol = solveTridiagonal (lo, dg, up, rh)
           fun copy k =
             if k >= interior then ()
-            else (Array.update (m, k + 1, Vector.sub (sol, k)); copy (k + 1))
+            else (RealArray.update (m, k + 1, RealVector.sub (sol, k)); copy (k + 1))
           val () = copy 0
-          val m1 = Array.sub (m, 1)
-          val m2 = Array.sub (m, 2)
-          val mNm2 = Array.sub (m, n - 2)
-          val mNm3 = Array.sub (m, n - 3)
-          val () = Array.update (m, 0, ((h0 + h1) * m1 - h0 * m2) / h1)
-          val () = Array.update (m, n - 1, ((p + q) * mNm2 - q * mNm3) / p)
+          val m1 = RealArray.sub (m, 1)
+          val m2 = RealArray.sub (m, 2)
+          val mNm2 = RealArray.sub (m, n - 2)
+          val mNm3 = RealArray.sub (m, n - 3)
+          val () = RealArray.update (m, 0, ((h0 + h1) * m1 - h0 * m2) / h1)
+          val () = RealArray.update (m, n - 1, ((p + q) * mNm2 - q * mNm3) / p)
         in
-          fromSecondDerivs (xs, ys, hs, ds, m)
+          fromSecondDerivs (xs, ys, hs, ds, m, false)
+        end
+    end
+
+  (* Cyclic tridiagonal periodic cubic spline via SPD Sherman-Morrison update:
+     A = B + u v^T with u = [h_{m-1}, 0, ..., 0, h_{m-1}] and v = [1, 0, ..., 0, 1],
+     so B is symmetric strictly diagonally dominant and 1 + v^T B^-1 u > 1 unconditionally. *)
+  fun fitPeriodic (xs, ys, hs, ds) =
+    let
+      val n = RealVector.length xs
+      val y0 = RealVector.sub (ys, 0)
+      val yLast = RealVector.sub (ys, n - 1)
+      val scale = Real.max (1.0, Real.max (Real.abs y0, Real.abs yLast))
+      val () =
+        if Real.abs (y0 - yLast) > 1.0e~12 * scale then
+          MathError.raiseError (MathError.Domain, "Spline.fit",
+            "periodic spline requires equal endpoint values")
+        else ()
+      val segs = n - 1
+      val mArr = RealArray.array (n, 0.0)
+    in
+      if segs = 1 then
+        fromSecondDerivs (xs, ys, hs, ds, mArr, true)
+      else if segs = 2 then
+        let
+          val h0 = RealVector.sub (hs, 0)
+          val h1 = RealVector.sub (hs, 1)
+          val m0 = 6.0 * (RealVector.sub (ds, 0) - RealVector.sub (ds, 1)) / (h0 + h1)
+        in
+          RealArray.update (mArr, 0, m0);
+          RealArray.update (mArr, 1, ~m0);
+          RealArray.update (mArr, 2, m0);
+          fromSecondDerivs (xs, ys, hs, ds, mArr, true)
+        end
+      else
+        let
+          val hLast = RealVector.sub (hs, segs - 1)
+          val lo = RealVector.tabulate (segs - 1, fn k => RealVector.sub (hs, k))
+          val up = RealVector.tabulate (segs - 1, fn k => RealVector.sub (hs, k))
+          val dg = RealVector.tabulate (segs, fn i =>
+            if i = 0 then hLast + 2.0 * RealVector.sub (hs, 0)
+            else if i = segs - 1 then 2.0 * RealVector.sub (hs, segs - 2) + hLast
+            else 2.0 * (RealVector.sub (hs, i - 1) + RealVector.sub (hs, i)))
+          val rh = RealVector.tabulate (segs, fn i =>
+            let
+              val dPrev = if i = 0 then RealVector.sub (ds, segs - 1) else RealVector.sub (ds, i - 1)
+            in
+              6.0 * (RealVector.sub (ds, i) - dPrev)
+            end)
+          val uVec = RealVector.tabulate (segs, fn i =>
+            if i = 0 orelse i = segs - 1 then hLast else 0.0)
+          val ySol = solveTridiagonal (lo, dg, up, rh)
+          val zSol = solveTridiagonal (lo, dg, up, uVec)
+          val denom = 1.0 + RealVector.sub (zSol, 0) + RealVector.sub (zSol, segs - 1)
+          val fact = (RealVector.sub (ySol, 0) + RealVector.sub (ySol, segs - 1)) / denom
+          fun fill i =
+            if i >= segs then ()
+            else
+              (RealArray.update (mArr, i, RealVector.sub (ySol, i) - fact * RealVector.sub (zSol, i));
+               fill (i + 1))
+          val () = fill 0
+          val () = RealArray.update (mArr, segs, RealArray.sub (mArr, 0))
+        in
+          fromSecondDerivs (xs, ys, hs, ds, mArr, true)
         end
     end
 
@@ -259,14 +333,14 @@ struct
 
   fun fitPchip (xs, ys, hs, ds) =
     let
-      val n = Vector.length xs
-      val slopes = Array.array (n, 0.0)
+      val n = RealVector.length xs
+      val slopes = RealArray.array (n, 0.0)
     in
       if n = 2 then
-        let val d0 = Vector.sub (ds, 0)
+        let val d0 = RealVector.sub (ds, 0)
         in
-          Array.update (slopes, 0, d0);
-          Array.update (slopes, 1, d0);
+          RealArray.update (slopes, 0, d0);
+          RealArray.update (slopes, 1, d0);
           fromSlopes (xs, ys, hs, ds, slopes)
         end
       else
@@ -275,30 +349,30 @@ struct
             if i >= n - 1 then ()
             else
               let
-                val dPrev = Vector.sub (ds, i - 1)
-                val dCur = Vector.sub (ds, i)
+                val dPrev = RealVector.sub (ds, i - 1)
+                val dCur = RealVector.sub (ds, i)
                 val mi =
                   if not (sameSign (dPrev, dCur)) then 0.0
                   else
                     let
-                      val hPrev = Vector.sub (hs, i - 1)
-                      val hCur = Vector.sub (hs, i)
+                      val hPrev = RealVector.sub (hs, i - 1)
+                      val hCur = RealVector.sub (hs, i)
                       val w1 = 2.0 * hCur + hPrev
                       val w2 = hCur + 2.0 * hPrev
                     in
                       (w1 + w2) / (w1 / dPrev + w2 / dCur)
                     end
               in
-                Array.update (slopes, i, mi);
+                RealArray.update (slopes, i, mi);
                 fillInterior (i + 1)
               end
           val () = fillInterior 1
-          val () = Array.update (slopes, 0,
-            pchipEndSlope (Vector.sub (hs, 0), Vector.sub (hs, 1),
-                           Vector.sub (ds, 0), Vector.sub (ds, 1)))
-          val () = Array.update (slopes, n - 1,
-            pchipEndSlope (Vector.sub (hs, n - 2), Vector.sub (hs, n - 3),
-                           Vector.sub (ds, n - 2), Vector.sub (ds, n - 3)))
+          val () = RealArray.update (slopes, 0,
+            pchipEndSlope (RealVector.sub (hs, 0), RealVector.sub (hs, 1),
+                           RealVector.sub (ds, 0), RealVector.sub (ds, 1)))
+          val () = RealArray.update (slopes, n - 1,
+            pchipEndSlope (RealVector.sub (hs, n - 2), RealVector.sub (hs, n - 3),
+                           RealVector.sub (ds, n - 2), RealVector.sub (ds, n - 3)))
         in
           fromSlopes (xs, ys, hs, ds, slopes)
         end
@@ -306,52 +380,52 @@ struct
 
   fun fitAkima (xs, ys, hs, ds) =
     let
-      val n = Vector.length xs
-      val slopes = Array.array (n, 0.0)
+      val n = RealVector.length xs
+      val slopes = RealArray.array (n, 0.0)
     in
       if n = 2 then
-        let val d0 = Vector.sub (ds, 0)
+        let val d0 = RealVector.sub (ds, 0)
         in
-          Array.update (slopes, 0, d0);
-          Array.update (slopes, 1, d0);
+          RealArray.update (slopes, 0, d0);
+          RealArray.update (slopes, 1, d0);
           fromSlopes (xs, ys, hs, ds, slopes)
         end
       else
         let
           val m = n - 1
           (* Extended secant array shifted by +2: ext[k + 2] = s_k for k = -2 .. m + 1 *)
-          val ext = Array.array (m + 4, 0.0)
+          val ext = RealArray.array (m + 4, 0.0)
           fun copySec i =
             if i >= m then ()
-            else (Array.update (ext, i + 2, Vector.sub (ds, i)); copySec (i + 1))
+            else (RealArray.update (ext, i + 2, RealVector.sub (ds, i)); copySec (i + 1))
           val () = copySec 0
-          val s0 = Array.sub (ext, 2)
-          val s1 = Array.sub (ext, 3)
+          val s0 = RealArray.sub (ext, 2)
+          val s1 = RealArray.sub (ext, 3)
           val sm1 = 2.0 * s0 - s1
           val sm2 = 2.0 * sm1 - s0
-          val () = Array.update (ext, 1, sm1)
-          val () = Array.update (ext, 0, sm2)
-          val slast = Array.sub (ext, m + 1)
-          val sprev = Array.sub (ext, m)
+          val () = RealArray.update (ext, 1, sm1)
+          val () = RealArray.update (ext, 0, sm2)
+          val slast = RealArray.sub (ext, m + 1)
+          val sprev = RealArray.sub (ext, m)
           val sp1 = 2.0 * slast - sprev
           val sp2 = 2.0 * sp1 - slast
-          val () = Array.update (ext, m + 2, sp1)
-          val () = Array.update (ext, m + 3, sp2)
+          val () = RealArray.update (ext, m + 2, sp1)
+          val () = RealArray.update (ext, m + 3, sp2)
           fun fillSlopes i =
             if i >= n then ()
             else
               let
-                val sm2i = Array.sub (ext, i)
-                val sm1i = Array.sub (ext, i + 1)
-                val s0i = Array.sub (ext, i + 2)
-                val s1i = Array.sub (ext, i + 3)
+                val sm2i = RealArray.sub (ext, i)
+                val sm1i = RealArray.sub (ext, i + 1)
+                val s0i = RealArray.sub (ext, i + 2)
+                val s1i = RealArray.sub (ext, i + 3)
                 val w1 = Real.abs (s1i - s0i)
                 val w2 = Real.abs (sm1i - sm2i)
                 val mi =
                   if Real.== (w1 + w2, 0.0) then 0.5 * (sm1i + s0i)
                   else (w1 * sm1i + w2 * s0i) / (w1 + w2)
               in
-                Array.update (slopes, i, mi);
+                RealArray.update (slopes, i, mi);
                 fillSlopes (i + 1)
               end
           val () = fillSlopes 0
@@ -360,11 +434,11 @@ struct
         end
     end
 
-  fun fit (k : kind) (xs : real vector, ys : real vector) : t =
+  fun fit (k : kind) (xs : RealVector.vector, ys : RealVector.vector) : t =
     let
-      val n = Vector.length xs
+      val n = RealVector.length xs
       val () =
-        if n <> Vector.length ys then
+        if n <> RealVector.length ys then
           MathError.raiseError (MathError.DimensionMismatch, "Spline.fit",
             "xs and ys must have equal length")
         else if n < 2 then
@@ -375,23 +449,23 @@ struct
         if i >= n then ()
         else
           let
-            val xi = Vector.sub (xs, i)
-            val yi = Vector.sub (ys, i)
+            val xi = RealVector.sub (xs, i)
+            val yi = RealVector.sub (ys, i)
           in
             if not (Real.isFinite xi) orelse not (Real.isFinite yi) then
               MathError.raiseError (MathError.Domain, "Spline.fit",
                 "non-finite knot coordinate")
-            else if i > 0 andalso xi <= Vector.sub (xs, i - 1) then
+            else if i > 0 andalso xi <= RealVector.sub (xs, i - 1) then
               MathError.raiseError (MathError.Domain, "Spline.fit",
                 "xs must be strictly increasing")
             else validate (i + 1)
           end
       val () = validate 0
-      val hs = Vector.tabulate (n - 1, fn i => Vector.sub (xs, i + 1) - Vector.sub (xs, i))
-      val ds = Vector.tabulate (n - 1, fn i =>
-        (Vector.sub (ys, i + 1) - Vector.sub (ys, i)) / Vector.sub (hs, i))
+      val hs = RealVector.tabulate (n - 1, fn i => RealVector.sub (xs, i + 1) - RealVector.sub (xs, i))
+      val ds = RealVector.tabulate (n - 1, fn i =>
+        (RealVector.sub (ys, i + 1) - RealVector.sub (ys, i)) / RealVector.sub (hs, i))
       val () =
-        if Vector.all Real.isFinite hs andalso Vector.all Real.isFinite ds then ()
+        if RealVector.all Real.isFinite hs andalso RealVector.all Real.isFinite ds then ()
         else
           MathError.raiseError (MathError.Domain, "Spline.fit",
             "knot spacing or secant slope overflowed")
@@ -400,48 +474,172 @@ struct
         NaturalCubic => fitNatural (xs, ys, hs, ds)
       | ClampedCubic (dy0, dyn) => fitClamped (dy0, dyn, xs, ys, hs, ds)
       | NotAKnotCubic => fitNotAKnot (xs, ys, hs, ds)
+      | PeriodicCubic => fitPeriodic (xs, ys, hs, ds)
       | MonotonePchip => fitPchip (xs, ys, hs, ds)
       | Akima => fitAkima (xs, ys, hs, ds)
     end
 
   fun domain ({xs, ...} : t) =
-    (Vector.sub (xs, 0), Vector.sub (xs, Vector.length xs - 1))
+    (RealVector.sub (xs, 0), RealVector.sub (xs, RealVector.length xs - 1))
 
   (* Binary search returning segment index i in 0 .. n - 2. *)
-  fun findSegment (xs : real vector, x : real) : int =
+  fun findSegment (xs : RealVector.vector, x : real) : int =
     let
-      val segs = Vector.length xs - 1
+      val segs = RealVector.length xs - 1
     in
-      if x <= Vector.sub (xs, 0) then 0
-      else if x >= Vector.sub (xs, segs) then segs - 1
-      else BinarySearch.partitionPoint (fn j => Vector.sub (xs, j) <= x) (1, segs) - 1
+      if x <= RealVector.sub (xs, 0) then 0
+      else if x >= RealVector.sub (xs, segs) then segs - 1
+      else BinarySearch.partitionPoint (fn j => RealVector.sub (xs, j) <= x) (1, segs) - 1
     end
 
-  fun eval (s as {xs, a, b, c, d} : t, x : real) : real =
+  fun wrapPeriodic (xs : RealVector.vector, x : real) : real =
     let
-      val i = findSegment (xs, x)
-      val dx = x - Vector.sub (xs, i)
+      val x0 = RealVector.sub (xs, 0)
+      val xN = RealVector.sub (xs, RealVector.length xs - 1)
+    in
+      if x >= x0 andalso x <= xN then x
+      else
+        let
+          val span = xN - x0
+          val k = Real.realFloor ((x - x0) / span)
+          val xw = x - k * span
+        in
+          if xw < x0 orelse xw >= xN then x0 else xw
+        end
+    end
+
+  fun eval ({xs, a, b, c, d, periodic} : t, x : real) : real =
+    if periodic andalso not (Real.isFinite x) then 0.0 / 0.0
+    else
+      let
+        val x' = if periodic then wrapPeriodic (xs, x) else x
+        val i = findSegment (xs, x')
+        val dx = x' - RealVector.sub (xs, i)
+      in
+        RealVector.sub (a, i)
+        + dx * (RealVector.sub (b, i) + dx * (RealVector.sub (c, i) + dx * RealVector.sub (d, i)))
+      end
+
+  fun deriv ({xs, b, c, d, periodic, ...} : t, x : real) : real =
+    if periodic andalso not (Real.isFinite x) then 0.0 / 0.0
+    else
+      let
+        val x' = if periodic then wrapPeriodic (xs, x) else x
+        val i = findSegment (xs, x')
+        val dx = x' - RealVector.sub (xs, i)
+      in
+        RealVector.sub (b, i) + dx * (2.0 * RealVector.sub (c, i) + 3.0 * dx * RealVector.sub (d, i))
+      end
+
+  fun secondDeriv ({xs, c, d, periodic, ...} : t, x : real) : real =
+    if periodic andalso not (Real.isFinite x) then 0.0 / 0.0
+    else
+      let
+        val x' = if periodic then wrapPeriodic (xs, x) else x
+        val i = findSegment (xs, x')
+        val dx = x' - RealVector.sub (xs, i)
+      in
+        2.0 * RealVector.sub (c, i) + 6.0 * dx * RealVector.sub (d, i)
+      end
+
+  (* Factored exact integral of segment i from u1 = x1 - xs[i] to u2 = x2 - xs[i]. *)
+  fun segIntegralRange ({a, b, c, d, ...} : t, i : int, u1 : real, u2 : real) : real =
+    let
+      val du = u2 - u1
+      val uSum = u1 + u2
+      val u1Sq = u1 * u1
+      val u2Sq = u2 * u2
+      val ai = RealVector.sub (a, i)
+      val bi = RealVector.sub (b, i)
+      val ci = RealVector.sub (c, i)
+      val di = RealVector.sub (d, i)
+    in
+      du * (ai + 0.5 * bi * uSum
+            + (ci / 3.0) * (u1Sq + u1 * u2 + u2Sq)
+            + 0.25 * di * uSum * (u1Sq + u2Sq))
+    end
+
+  fun segIntegralFull (s as {a, b, c, d, ...} : t, i : int, h : real) : real =
+    let
       val _ = s
     in
-      Vector.sub (a, i)
-      + dx * (Vector.sub (b, i) + dx * (Vector.sub (c, i) + dx * Vector.sub (d, i)))
+      h * (RealVector.sub (a, i)
+           + h * (0.5 * RealVector.sub (b, i)
+                  + h * ((1.0 / 3.0) * RealVector.sub (c, i)
+                         + h * (0.25 * RealVector.sub (d, i)))))
     end
 
-  fun deriv ({xs, b, c, d, ...} : t, x : real) : real =
+  fun integrateNonPeriodicOrdered (s as {xs, ...} : t, lo : real, hi : real) : real =
     let
-      val i = findSegment (xs, x)
-      val dx = x - Vector.sub (xs, i)
+      val ia = findSegment (xs, lo)
+      val ib = findSegment (xs, hi)
     in
-      Vector.sub (b, i) + dx * (2.0 * Vector.sub (c, i) + 3.0 * dx * Vector.sub (d, i))
+      if ia = ib then
+        let val xStart = RealVector.sub (xs, ia)
+        in segIntegralRange (s, ia, lo - xStart, hi - xStart) end
+      else
+        let
+          val headVal =
+            segIntegralRange (s, ia, lo - RealVector.sub (xs, ia),
+                              RealVector.sub (xs, ia + 1) - RealVector.sub (xs, ia))
+          val tailVal = segIntegralFull (s, ib, hi - RealVector.sub (xs, ib))
+          fun addNeumaier (acc, comp, x) =
+            let
+              val t = acc + x
+              val comp' =
+                if Real.abs acc >= Real.abs x then comp + ((acc - t) + x)
+                else comp + ((x - t) + acc)
+            in
+              (t, comp')
+            end
+          fun sumMid (k, acc, comp) =
+            if k >= ib then (acc, comp)
+            else
+              let
+                val segV = segIntegralFull (s, k, RealVector.sub (xs, k + 1) - RealVector.sub (xs, k))
+                val (acc', comp') = addNeumaier (acc, comp, segV)
+              in
+                sumMid (k + 1, acc', comp')
+              end
+          val (acc1, comp1) = sumMid (ia + 1, headVal, 0.0)
+          val (acc2, comp2) = addNeumaier (acc1, comp1, tailVal)
+        in
+          acc2 + comp2
+        end
     end
 
-  fun secondDeriv ({xs, c, d, ...} : t, x : real) : real =
-    let
-      val i = findSegment (xs, x)
-      val dx = x - Vector.sub (xs, i)
-    in
-      2.0 * Vector.sub (c, i) + 6.0 * dx * Vector.sub (d, i)
-    end
+  fun integrate (s as {xs, periodic, ...} : t, lo : real, hi : real) : real =
+    if not (Real.isFinite lo) orelse not (Real.isFinite hi) then
+      MathError.raiseError (MathError.Domain, "Spline.integrate",
+        "integration bounds must be finite")
+    else if Real.== (lo, hi) then
+      0.0
+    else if lo > hi then
+      ~(integrate (s, hi, lo))
+    else if not periodic then
+      integrateNonPeriodicOrdered (s, lo, hi)
+    else
+      let
+        val x0 = RealVector.sub (xs, 0)
+        val xN = RealVector.sub (xs, RealVector.length xs - 1)
+        val span = xN - x0
+        val ka = Real.realFloor ((lo - x0) / span)
+        val kb = Real.realFloor ((hi - x0) / span)
+        fun clampRem r = if r < 0.0 then 0.0 else if r > span then span else r
+        val ra = clampRem (lo - x0 - ka * span)
+        val rb = clampRem (hi - x0 - kb * span)
+      in
+        if Real.== (ka, kb) then
+          integrateNonPeriodicOrdered (s, x0 + ra, x0 + rb)
+        else
+          let
+            val fullPeriod = integrateNonPeriodicOrdered (s, x0, xN)
+            val partA = if Real.== (ra, 0.0) then 0.0 else integrateNonPeriodicOrdered (s, x0, x0 + ra)
+            val partB = if Real.== (rb, 0.0) then 0.0 else integrateNonPeriodicOrdered (s, x0, x0 + rb)
+          in
+            (kb - ka) * fullPeriod + (partB - partA)
+          end
+      end
 
   fun sample (s : t, n : int) : (real * real) vector =
     if n < 1 then
@@ -465,7 +663,7 @@ struct
 
   (* ---- B-spline and natural cubic regression bases ---- *)
 
-  fun clampedKnotVector {interiorKnots : real vector, degree : int, lo : real, hi : real} : real vector =
+  fun clampedKnotVector {interiorKnots : RealVector.vector, degree : int, lo : real, hi : real} : RealVector.vector =
     let
       val () =
         if degree < 0 then
@@ -475,11 +673,11 @@ struct
           MathError.raiseError (MathError.Domain, "Spline.clampedKnotVector",
             "require finite lo < hi")
         else ()
-      val nInt = Vector.length interiorKnots
+      val nInt = RealVector.length interiorKnots
       fun chk i =
         if i >= nInt then ()
         else
-          let val ti = Vector.sub (interiorKnots, i)
+          let val ti = RealVector.sub (interiorKnots, i)
           in
             if not (Real.isFinite ti) then
               MathError.raiseError (MathError.Domain, "Spline.clampedKnotVector",
@@ -487,7 +685,7 @@ struct
             else if ti < lo orelse ti > hi then
               MathError.raiseError (MathError.Domain, "Spline.clampedKnotVector",
                 "interior knot outside [lo, hi]")
-            else if i > 0 andalso ti < Vector.sub (interiorKnots, i - 1) then
+            else if i > 0 andalso ti < RealVector.sub (interiorKnots, i - 1) then
               MathError.raiseError (MathError.Domain, "Spline.clampedKnotVector",
                 "interior knots must be non-decreasing")
             else chk (i + 1)
@@ -495,19 +693,19 @@ struct
       val () = chk 0
       val m = 2 * (degree + 1) + nInt
     in
-      Vector.tabulate (m, fn i =>
+      RealVector.tabulate (m, fn i =>
         if i <= degree then lo
-        else if i < degree + 1 + nInt then Vector.sub (interiorKnots, i - degree - 1)
+        else if i < degree + 1 + nInt then RealVector.sub (interiorKnots, i - degree - 1)
         else hi)
     end
 
-  fun validateBsplineSpec (whereName : string, knots : real vector, degree : int) : int * int * real * real =
+  fun validateBsplineSpec (whereName : string, knots : RealVector.vector, degree : int) : int * int * real * real =
     let
       val () =
         if degree < 0 then
           MathError.raiseError (MathError.Domain, whereName, "degree must be non-negative")
         else ()
-      val m = Vector.length knots
+      val m = RealVector.length knots
       val () =
         if m < 2 * degree + 2 then
           MathError.raiseError (MathError.Domain, whereName,
@@ -516,17 +714,17 @@ struct
       fun chk i =
         if i >= m then ()
         else
-          let val ki = Vector.sub (knots, i)
+          let val ki = RealVector.sub (knots, i)
           in
             if not (Real.isFinite ki) then
               MathError.raiseError (MathError.Domain, whereName, "non-finite knot value")
-            else if i > 0 andalso ki < Vector.sub (knots, i - 1) then
+            else if i > 0 andalso ki < RealVector.sub (knots, i - 1) then
               MathError.raiseError (MathError.Domain, whereName, "knots must be non-decreasing")
             else chk (i + 1)
           end
       val () = chk 0
-      val tLo = Vector.sub (knots, degree)
-      val tHi = Vector.sub (knots, m - degree - 1)
+      val tLo = RealVector.sub (knots, degree)
+      val tHi = RealVector.sub (knots, m - degree - 1)
       val () =
         if tLo >= tHi then
           MathError.raiseError (MathError.Domain, whereName,
@@ -537,14 +735,14 @@ struct
     end
 
   (* Cox-de Boor Algorithm A2.3 (Piegl & Tiller, The NURBS Book) for x in [tLo, tHi]. *)
-  fun evalBsplineInDomain (knots : real vector, m : int, d : int, nBasis : int, tHi : real,
-                           x : real, maxDeriv : int) : real vector vector =
+  fun evalBsplineInDomain (knots : RealVector.vector, m : int, d : int, nBasis : int, tHi : real,
+                           x : real, maxDeriv : int) : RealVector.vector vector =
     let
       val mu =
         if x >= tHi then
-          BinarySearch.partitionPoint (fn j => Vector.sub (knots, j) < tHi) (d + 1, m - d - 1) - 1
+          BinarySearch.partitionPoint (fn j => RealVector.sub (knots, j) < tHi) (d + 1, m - d - 1) - 1
         else
-          BinarySearch.partitionPoint (fn j => Vector.sub (knots, j) <= x) (d + 1, m - d - 1) - 1
+          BinarySearch.partitionPoint (fn j => RealVector.sub (knots, j) <= x) (d + 1, m - d - 1) - 1
       val dp1 = d + 1
       val ndu = RealArray.array (dp1 * dp1, 0.0)
       val left = RealArray.array (dp1, 0.0)
@@ -554,8 +752,8 @@ struct
         if j > d then ()
         else
           let
-            val () = RealArray.update (left, j, x - Vector.sub (knots, mu + 1 - j))
-            val () = RealArray.update (right, j, Vector.sub (knots, mu + j) - x)
+            val () = RealArray.update (left, j, x - RealVector.sub (knots, mu + 1 - j))
+            val () = RealArray.update (right, j, RealVector.sub (knots, mu + j) - x)
             fun inner (r, saved) =
               if r >= j then RealArray.update (ndu, j * dp1 + j, saved)
               else
@@ -652,15 +850,15 @@ struct
       val startIdx = mu - d
     in
       Vector.tabulate (maxDeriv + 1, fn k =>
-        Vector.tabulate (nBasis, fn j =>
+        RealVector.tabulate (nBasis, fn j =>
           if j >= startIdx andalso j <= startIdx + d then
             RealArray.sub (out, k * dp1 + (j - startIdx))
           else
             0.0))
     end
 
-  fun bsplineBasisAndDerivs {knots : real vector, degree : int, maxDeriv : int, extrap : extrap_mode}
-      : real -> real vector vector =
+  fun bsplineBasisAndDerivs {knots : RealVector.vector, degree : int, maxDeriv : int, extrap : extrap_mode}
+      : real -> RealVector.vector vector =
     let
       val () =
         if maxDeriv < 0 then
@@ -669,7 +867,7 @@ struct
         else ()
       val (m, nBasis, tLo, tHi) = validateBsplineSpec ("Spline.bsplineBasisAndDerivs", knots, degree)
       val span = tHi - tLo
-      val zeroRow = Vector.tabulate (nBasis, fn _ => 0.0)
+      val zeroRow = RealVector.tabulate (nBasis, fn _ => 0.0)
       val zeroTbl = Vector.tabulate (maxDeriv + 1, fn _ => zeroRow)
       val boundaryOpt =
         case extrap of
@@ -706,8 +904,8 @@ struct
                   else (rightTbl, x - tHi)
                 val b0 = Vector.sub (bTbl, 0)
                 val b1 = Vector.sub (bTbl, 1)
-                val valRow = Vector.tabulate (nBasis, fn j =>
-                  Vector.sub (b0, j) + dx * Vector.sub (b1, j))
+                val valRow = RealVector.tabulate (nBasis, fn j =>
+                  RealVector.sub (b0, j) + dx * RealVector.sub (b1, j))
               in
                 Vector.tabulate (maxDeriv + 1, fn k =>
                   if k = 0 then valRow
@@ -716,11 +914,11 @@ struct
               end
     end
 
-  fun bsplineBasis {knots : real vector, degree : int, extrap : extrap_mode} : real -> real vector =
+  fun bsplineBasis {knots : RealVector.vector, degree : int, extrap : extrap_mode} : real -> RealVector.vector =
     let
       val (m, nBasis, tLo, tHi) = validateBsplineSpec ("Spline.bsplineBasis", knots, degree)
       val span = tHi - tLo
-      val zeroRow = Vector.tabulate (nBasis, fn _ => 0.0)
+      val zeroRow = RealVector.tabulate (nBasis, fn _ => 0.0)
       val boundaryOpt =
         case extrap of
           ExtrapLinear =>
@@ -757,17 +955,17 @@ struct
                 val b0 = Vector.sub (bTbl, 0)
                 val b1 = Vector.sub (bTbl, 1)
               in
-                Vector.tabulate (nBasis, fn j =>
-                  Vector.sub (b0, j) + dx * Vector.sub (b1, j))
+                RealVector.tabulate (nBasis, fn j =>
+                  RealVector.sub (b0, j) + dx * RealVector.sub (b1, j))
               end
     end
 
   (* Complete Householder QR nullspace Q[:, 2..] for an nSub x 2 constraint matrix C. *)
-  fun twoColNullspace (nSub : int, c0 : real vector, c1 : real vector) : RealArray.array =
+  fun twoColNullspace (nSub : int, c0 : RealVector.vector, c1 : RealVector.vector) : RealArray.array =
     let
       val nOut = nSub - 2
-      val a0 = RealArray.tabulate (nSub, fn i => Vector.sub (c0, i))
-      val a1 = RealArray.tabulate (nSub, fn i => Vector.sub (c1, i))
+      val a0 = RealArray.tabulate (nSub, fn i => RealVector.sub (c0, i))
+      val a1 = RealArray.tabulate (nSub, fn i => RealVector.sub (c1, i))
       val q = RealArray.tabulate (nSub * nSub, fn k =>
         if k div nSub = k mod nSub then 1.0 else 0.0)
       fun applyHouseholderRight (v : RealArray.array, startRow : int, beta : real) =
@@ -862,9 +1060,9 @@ struct
         end)
     end
 
-  fun naturalCubicBasis {knots : real vector, includeIntercept : bool} : real -> real vector =
+  fun naturalCubicBasis {knots : RealVector.vector, includeIntercept : bool} : real -> RealVector.vector =
     let
-      val kCount = Vector.length knots
+      val kCount = RealVector.length knots
       val () =
         if kCount < 2 then
           MathError.raiseError (MathError.Domain, "Spline.naturalCubicBasis",
@@ -873,22 +1071,22 @@ struct
       fun chk i =
         if i >= kCount then ()
         else
-          let val ki = Vector.sub (knots, i)
+          let val ki = RealVector.sub (knots, i)
           in
             if not (Real.isFinite ki) then
               MathError.raiseError (MathError.Domain, "Spline.naturalCubicBasis",
                 "non-finite knot value")
-            else if i > 0 andalso ki <= Vector.sub (knots, i - 1) then
+            else if i > 0 andalso ki <= RealVector.sub (knots, i - 1) then
               MathError.raiseError (MathError.Domain, "Spline.naturalCubicBasis",
                 "knots must be strictly increasing")
             else chk (i + 1)
           end
       val () = chk 0
-      val k0 = Vector.sub (knots, 0)
-      val kLast = Vector.sub (knots, kCount - 1)
-      val interior = Vector.tabulate (kCount - 2, fn i => Vector.sub (knots, i + 1))
+      val k0 = RealVector.sub (knots, 0)
+      val kLast = RealVector.sub (knots, kCount - 1)
+      val interior = RealVector.tabulate (kCount - 2, fn i => RealVector.sub (knots, i + 1))
       val fullKnots = clampedKnotVector {interiorKnots = interior, degree = 3, lo = k0, hi = kLast}
-      val m = Vector.length fullKnots
+      val m = RealVector.length fullKnots
       val nFull = m - 4
       val d2LoTbl = evalBsplineInDomain (fullKnots, m, 3, nFull, kLast, k0, 2)
       val d2HiTbl = evalBsplineInDomain (fullKnots, m, 3, nFull, kLast, kLast, 2)
@@ -897,15 +1095,15 @@ struct
       val offset = if includeIntercept then 0 else 1
       val nSub = nFull - offset
       val nOut = nSub - 2
-      val c0 = Vector.tabulate (nSub, fn j => Vector.sub (d2LoFull, j + offset))
-      val c1 = Vector.tabulate (nSub, fn j => Vector.sub (d2HiFull, j + offset))
+      val c0 = RealVector.tabulate (nSub, fn j => RealVector.sub (d2LoFull, j + offset))
+      val c1 = RealVector.tabulate (nSub, fn j => RealVector.sub (d2HiFull, j + offset))
       val qNull = twoColNullspace (nSub, c0, c1)
-      fun projectVec (bFull : real vector) : real vector =
-        Vector.tabulate (nOut, fn c =>
+      fun projectVec (bFull : RealVector.vector) : RealVector.vector =
+        RealVector.tabulate (nOut, fn c =>
           let
             fun dot (j, acc) =
               if j >= nSub then acc
-              else dot (j + 1, acc + Vector.sub (bFull, j + offset) * RealArray.sub (qNull, j * nOut + c))
+              else dot (j + 1, acc + RealVector.sub (bFull, j + offset) * RealArray.sub (qNull, j * nOut + c))
           in
             dot (0, 0.0)
           end)
@@ -920,10 +1118,10 @@ struct
             "non-finite evaluation point")
         else if x < k0 then
           let val dx = x - k0
-          in Vector.tabulate (nOut, fn c => Vector.sub (vLo, c) + dx * Vector.sub (dLo, c)) end
+          in RealVector.tabulate (nOut, fn c => RealVector.sub (vLo, c) + dx * RealVector.sub (dLo, c)) end
         else if x > kLast then
           let val dx = x - kLast
-          in Vector.tabulate (nOut, fn c => Vector.sub (vHi, c) + dx * Vector.sub (dHi, c)) end
+          in RealVector.tabulate (nOut, fn c => RealVector.sub (vHi, c) + dx * RealVector.sub (dHi, c)) end
         else
           projectVec (Vector.sub (evalBsplineInDomain (fullKnots, m, 3, nFull, kLast, x, 0), 0))
     end

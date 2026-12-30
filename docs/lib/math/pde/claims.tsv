@@ -1,0 +1,21 @@
+name	kind	signature	realisations	status	origin	source
+PDE_1D_MOL	signature			required	declared	lib/math/pde/pde_1d_mol_sig.sml
+PDE_2D_MOL	signature			required	declared	lib/math/pde/pde_2d_mol_sig.sml
+PDE_BLACK_SCHOLES	signature			required	declared	lib/math/pde/pde_black_scholes_sig.sml
+PDE_ELLIPTIC	signature			required	declared	lib/math/pde/pde_elliptic_sig.sml
+PDE_ERROR	signature			required	declared	lib/math/pde/pde_error_sig.sml
+PDE_FEM_2D	signature			required	declared	lib/math/pde/pde_fem_2d_sig.sml
+PDE_HYPERBOLIC	signature			required	declared	lib/math/pde/pde_hyperbolic_sig.sml
+PDE_LIMITS	signature			required	declared	lib/math/pde/pde_limits_sig.sml
+PDE_PRETTY	signature			required	declared	lib/math/pde/pde_pretty_sig.sml
+PDE_REPL	signature			required	declared	lib/math/pde/pde_repl_sig.sml
+Pde1dMol	structure	PDE_1D_MOL		required	claimed	lib/math/pde/pde_1d_mol.sml
+Pde2dMol	structure	PDE_2D_MOL		required	claimed	lib/math/pde/pde_2d_mol.sml
+PdeBlackScholes	structure	PDE_BLACK_SCHOLES		required	claimed	lib/math/pde/pde_black_scholes.sml
+PdeElliptic	structure	PDE_ELLIPTIC		required	claimed	lib/math/pde/pde_elliptic.sml
+PdeError	structure	PDE_ERROR		required	claimed	lib/math/pde/pde_error.sml
+PdeFem2d	structure	PDE_FEM_2D		required	claimed	lib/math/pde/pde_fem_2d.sml
+PdeHyperbolic	structure	PDE_HYPERBOLIC		required	claimed	lib/math/pde/pde_hyperbolic.sml
+PdeLimits	structure	PDE_LIMITS		required	claimed	lib/math/pde/pde_limits.sml
+PdePretty	structure	PDE_PRETTY		required	claimed	lib/math/pde/pde_pretty.sml
+PdeRepl	structure	PDE_REPL		required	claimed	lib/math/pde/pde_repl.sml

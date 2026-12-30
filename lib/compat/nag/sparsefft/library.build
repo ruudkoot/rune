@@ -1,0 +1,20 @@
+(* NAG Mark 31.1 sparse linear algebra, sparse eigenproblems, FFT, Fast Gauss
+   Transform, and wavelet compatibility facade (`lib/compat/nag/sparsefft`)
+   covering chapters `C06`, `C09`, `F11`, and `F12`, strictly isolated from
+   `lib/compat/pari*` and `lib/compat/magma*`
+   (docs/plans/math/nag/sparse-fft.md, P3.M4). *)
+requires collections random math/algebra math/float tensor sparse fft end
+exports (signature NAG_C06, structure NagC06,
+         signature NAG_C09, structure NagC09,
+         signature NAG_F11, structure NagF11,
+         signature NAG_F12, structure NagF12)
+annotate "demand" in
+  nag_c06_sig.sml
+  nag_c06.sml
+  nag_c09_sig.sml
+  nag_c09.sml
+  nag_f11_sig.sml
+  nag_f11.sml
+  nag_f12_sig.sml
+  nag_f12.sml
+end

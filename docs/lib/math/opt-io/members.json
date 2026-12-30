@@ -1,0 +1,76 @@
+{
+ "signatures": {
+  "OPT_IO": {
+   "doc": "Bounded plain and Gzip-compressed file readers and atomic writers for MPS,\nQPS, SDPA, and compact binary optimization model snapshots, delegating all\nparsing and serialization strictly to `OptCodec`.\n\n**Equivalents** NAG Mark 31.1 `E04` (`e04sa`/`e04sb` file I/O);\nNetlib `.mps.gz`, Maros-Meszaros `.qps.gz`, SDPA `.dat-s.gz` loaders.\n\n**See also** `OPT_CODEC`, `OPT_MODEL`, `OPT_LIMITS`, `OPT_ERROR`\n\n",
+   "page": "sig/OPT_IO.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "readMps",
+     "spec": "val readMps : OptLimits.t -> string -> OptModel.t",
+     "doc": "`readMps lim path` reads a plain or `.gz`\\-compressed MPS file capped by `#maxBytes lim` into an `OptModel`.\n\n**Raises** `IO.Io` on file read errors (also raises OptError.Error on limit, codec, or non-finite failures).\n\n",
+     "page": "sig/OPT_IO.md#val-readmps"
+    },
+    {
+     "kind": "val",
+     "name": "writeMps",
+     "spec": "val writeMps : {compress : bool} -> string * OptModel.t -> unit",
+     "doc": "`writeMps {compress} (path, model)` atomically writes `model` as plain or Gzip-compressed MPS to `path`.\n\n**Raises** `IO.Io` on file write errors (also raises OptError.Error on unsupported model classes).\n\n",
+     "page": "sig/OPT_IO.md#val-writemps"
+    },
+    {
+     "kind": "val",
+     "name": "readQps",
+     "spec": "val readQps : OptLimits.t -> string -> OptModel.t",
+     "doc": "`readQps lim path` reads a plain or `.gz`\\-compressed QPS file capped by `#maxBytes lim` into an `OptModel`.\n\n**Raises** `IO.Io` on file read errors (also raises OptError.Error on limit, codec, or non-finite failures).\n\n",
+     "page": "sig/OPT_IO.md#val-readqps"
+    },
+    {
+     "kind": "val",
+     "name": "writeQps",
+     "spec": "val writeQps : {compress : bool} -> string * OptModel.t -> unit",
+     "doc": "`writeQps {compress} (path, model)` atomically writes `model` as plain or Gzip-compressed QPS to `path`.\n\n**Raises** `IO.Io` on file write errors (also raises OptError.Error on unsupported model classes).\n\n",
+     "page": "sig/OPT_IO.md#val-writeqps"
+    },
+    {
+     "kind": "val",
+     "name": "readSdpa",
+     "spec": "val readSdpa : OptLimits.t -> string -> OptSdp.problem",
+     "doc": "`readSdpa lim path` reads a plain or `.gz`\\-compressed SDPA sparse file capped by `#maxBytes lim`.\n\n**Raises** `IO.Io` on file read errors (also raises OptError.Error on limit, codec, or non-finite failures).\n\n",
+     "page": "sig/OPT_IO.md#val-readsdpa"
+    },
+    {
+     "kind": "val",
+     "name": "writeSdpa",
+     "spec": "val writeSdpa : {compress : bool} -> string * OptSdp.problem -> unit",
+     "doc": "`writeSdpa {compress} (path, prob)` atomically writes `prob` as plain or Gzip-compressed SDPA text to `path`.\n\n**Raises** `IO.Io` on file write errors.\n\n",
+     "page": "sig/OPT_IO.md#val-writesdpa"
+    },
+    {
+     "kind": "val",
+     "name": "readBinary",
+     "spec": "val readBinary : OptLimits.t -> string -> OptModel.t",
+     "doc": "`readBinary lim path` reads a plain or `.gz`\\-compressed binary model snapshot capped by `#maxBytes lim`.\n\n**Raises** `IO.Io` on file read errors (also raises OptError.Error on limit, codec, or non-finite failures).\n\n",
+     "page": "sig/OPT_IO.md#val-readbinary"
+    },
+    {
+     "kind": "val",
+     "name": "writeBinary",
+     "spec": "val writeBinary : {compress : bool} -> string * OptModel.t -> unit",
+     "doc": "`writeBinary {compress} (path, model)` atomically writes `model` as a plain or Gzip-compressed binary snapshot.\n\n**Raises** `IO.Io` on file write errors (also raises OptError.Error if `model` contains nonlinear closures).\n\n",
+     "page": "sig/OPT_IO.md#val-writebinary"
+    },
+    {
+     "kind": "val",
+     "name": "readAuto",
+     "spec": "val readAuto : OptLimits.t -> string -> OptModel.t",
+     "doc": "`readAuto lim path` dispatches by extension (`.mps`, `.qps`, `.dat-s`, `.sdpa`, `.ropt`, optional `.gz`) into an `OptModel`.\n\n**Raises** `IO.Io` on file read errors (also raises OptError.Error on unknown extensions, limits, or codec failures).\n\n",
+     "page": "sig/OPT_IO.md#val-readauto"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "OptIo": "OPT_IO"
+ }
+}

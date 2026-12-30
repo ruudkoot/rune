@@ -139,145 +139,46 @@ struct
   val phi1 = FinanceUtil.phi1
   val phi2 = FinanceUtil.phi2
 
-  (* ---- 1. Exact Closed-Form & Fourier Kernels ---- *)
+  (* ---- 1. Exact Closed-Form & Fourier Kernels (delegating to OptionPricing) ---- *)
 
-  fun bsmCore (
-      whereName : string,
-      includeForeignRho : bool,
-      optionKind : Instrument.call_put,
-      spot : real,
-      strike : real,
-      rate : real,
-      divYield : real,
-      vol : real,
-      expiry : real
-    ) : option_greeks =
-    let
-      val s = checkPos (whereName, "spot", spot)
-      val k = checkPos (whereName, "strike", strike)
-      val r = checkFinite (whereName, "rate", rate)
-      val q = checkFinite (whereName, "divYield", divYield)
-      val v = checkPos (whereName, "vol", vol)
-      val t = checkNonNeg (whereName, "expiry", expiry)
-    in
-      if Real.== (t, 0.0) then
-        let
-          val (px, dlt) =
-            case optionKind of
-              Instrument.Call =>
-                (Real.max (s - k, 0.0),
-                 if s > k then 1.0 else if s < k then 0.0 else 0.5)
-            | Instrument.Put =>
-                (Real.max (k - s, 0.0),
-                 if s < k then ~1.0 else if s > k then 0.0 else ~0.5)
-        in
-          {
-            price = px,
-            delta = dlt,
-            gamma = 0.0,
-            vega = 0.0,
-            thetaPerDay = 0.0,
-            rho = 0.0,
-            foreignRho = if includeForeignRho then SOME 0.0 else NONE,
-            vanna = 0.0,
-            volga = 0.0
-          }
-        end
-      else
-        let
-          val dfR = Math.exp (~r * t)
-          val dfQ = Math.exp (~q * t)
-          val sqrtT = Math.sqrt t
-          val vSqrtT = v * sqrtT
-        in
-          if vSqrtT <= 0.0 then
-            let
-              val sDisc = s * dfQ
-              val kDisc = k * dfR
-              val (px, dlt, annTheta, rhoVal, fRhoVal) =
-                case optionKind of
-                  Instrument.Call =>
-                    let
-                      val ind = if sDisc > kDisc then 1.0 else if sDisc < kDisc then 0.0 else 0.5
-                    in
-                      (Real.max (0.0, sDisc - kDisc),
-                       dfQ * ind,
-                       (q * sDisc - r * kDisc) * ind,
-                       k * t * dfR * ind,
-                       ~(s * t * dfQ * ind))
-                    end
-                | Instrument.Put =>
-                    let
-                      val ind = if sDisc < kDisc then 1.0 else if sDisc > kDisc then 0.0 else 0.5
-                    in
-                      (Real.max (0.0, kDisc - sDisc),
-                       ~(dfQ * ind),
-                       (r * kDisc - q * sDisc) * ind,
-                       ~(k * t * dfR * ind),
-                       s * t * dfQ * ind)
-                    end
-            in
-              {
-                price = px,
-                delta = dlt,
-                gamma = 0.0,
-                vega = 0.0,
-                thetaPerDay = annTheta / 365.0,
-                rho = rhoVal,
-                foreignRho = if includeForeignRho then SOME fRhoVal else NONE,
-                vanna = 0.0,
-                volga = 0.0
-              }
-            end
-          else
-            let
-              val d1 = (Math.ln (s / k) + (r - q + 0.5 * v * v) * t) / vSqrtT
-              val d2 = d1 - vSqrtT
-              val nd1 = normPdf d1
-              val cdfD1 = normCdf d1
-              val cdfNegD1 = normSf d1
-              val cdfD2 = normCdf d2
-              val cdfNegD2 = normSf d2
-              val gamma = dfQ * nd1 / (s * vSqrtT)
-              val vega = s * dfQ * nd1 * sqrtT
-              val vanna = ~(dfQ * nd1 * d2 / v)
-              val volga = vega * d1 * d2 / v
-              val commonTheta = ~(s * dfQ * nd1 * v / (2.0 * sqrtT))
-              val (px, dlt, annTheta, rhoVal, fRhoVal) =
-                case optionKind of
-                  Instrument.Call =>
-                    (Real.max (0.0, s * dfQ * cdfD1 - k * dfR * cdfD2),
-                     dfQ * cdfD1,
-                     commonTheta + q * s * dfQ * cdfD1 - r * k * dfR * cdfD2,
-                     k * t * dfR * cdfD2,
-                     ~(s * t * dfQ * cdfD1))
-                | Instrument.Put =>
-                    (Real.max (0.0, k * dfR * cdfNegD2 - s * dfQ * cdfNegD1),
-                     ~(dfQ * cdfNegD1),
-                     commonTheta - q * s * dfQ * cdfNegD1 + r * k * dfR * cdfNegD2,
-                     ~(k * t * dfR * cdfNegD2),
-                     s * t * dfQ * cdfNegD1)
-            in
-              {
-                price = px,
-                delta = dlt,
-                gamma = gamma,
-                vega = vega,
-                thetaPerDay = annTheta / 365.0,
-                rho = rhoVal,
-                foreignRho = if includeForeignRho then SOME fRhoVal else NONE,
-                vanna = vanna,
-                volga = volga
-              }
-            end
-        end
-    end
+  fun fromOptionPricingGreeks (foreignRhoOpt : real option, g : OptionPricing.greeks) : option_greeks = {
+    price = #price g,
+    delta = #delta g,
+    gamma = #gamma g,
+    vega = #vega g,
+    thetaPerDay = #theta g / 365.0,
+    rho = #rho g,
+    foreignRho = foreignRhoOpt,
+    vanna = #vanna g,
+    volga = #volga g
+  }
 
   fun blackScholes {optionKind, spot, strike, rate, divYield, vol, expiry} : option_greeks =
-    bsmCore ("blackScholes", false, optionKind, spot, strike, rate, divYield, vol, expiry)
+    fromOptionPricingGreeks (NONE, OptionPricing.blackScholes {
+      kind = optionKind,
+      spot = spot,
+      strike = strike,
+      rate = rate,
+      divYield = divYield,
+      vol = vol,
+      expiry = expiry
+    })
 
   fun garmanKohlhagen {optionKind, spot, strike, domRate, forRate, vol, expiry} : option_greeks =
-    bsmCore ("garmanKohlhagen", true, optionKind, spot, strike, domRate, forRate, vol, expiry)
+    let
+      val g = OptionPricing.blackScholes {
+        kind = optionKind,
+        spot = spot,
+        strike = strike,
+        rate = domRate,
+        divYield = forRate,
+        vol = vol,
+        expiry = expiry
+      }
+      val fRho = if Real.== (expiry, 0.0) then 0.0 else ~(expiry * spot * #delta g)
+    in
+      fromOptionPricingGreeks (SOME fRho, g)
+    end
 
   fun black76 {optionKind, forward, strike, discountFactor, vol, expiry} : {
       price : real,
@@ -410,24 +311,6 @@ struct
         end
     end
 
-  (* 32-point Gauss-Legendre rule on [-1, 1] provided by Integrate.gaussLegendre. *)
-  val gl32Rule = Integrate.gaussLegendre 32
-  val gl32Nodes = #nodes gl32Rule
-  val gl32Weights = #weights gl32Rule
-
-  val hestonQuadEdges : (real * real) list = [
-    (0.0, 1.0),
-    (1.0, 3.0),
-    (3.0, 8.0),
-    (8.0, 20.0),
-    (20.0, 50.0),
-    (50.0, 120.0),
-    (120.0, 300.0),
-    (300.0, 750.0),
-    (750.0, 2000.0),
-    (2000.0, 5000.0)
-  ]
-
   fun validateHestonParams (whereName : string, {v0, kappa, theta, xi, rho} : heston_params) : unit =
     let
       val _ = checkNonNeg (whereName, "v0", v0)
@@ -441,9 +324,7 @@ struct
       else ()
     end
 
-  (* Cancellation-free Albrecher et al. (2007) Little-Trap characteristic function
-     on the Lewis (2001) damped contour z = u - 0.5*i with composite 32-pt GL quadrature. *)
-  fun hestonEuropean (hp as {v0, kappa, theta, xi, rho} : heston_params) ({
+  fun hestonEuropean (hp : heston_params) ({
       optionKind, spot, strike, rate, divYield, expiry
     } : {
       optionKind : Instrument.call_put,
@@ -453,177 +334,15 @@ struct
       divYield : real,
       expiry : real
     }) : real =
-    let
-      val whereName = "hestonEuropean"
-      val () = validateHestonParams (whereName, hp)
-      val s = checkPos (whereName, "spot", spot)
-      val k = checkPos (whereName, "strike", strike)
-      val r = checkFinite (whereName, "rate", rate)
-      val q = checkFinite (whereName, "divYield", divYield)
-      val t = checkNonNeg (whereName, "expiry", expiry)
-    in
-      if Real.== (t, 0.0) then
-        (case optionKind of
-           Instrument.Call => Real.max (s - k, 0.0)
-         | Instrument.Put => Real.max (k - s, 0.0))
-      else if xi < 1.0e~12 then
-        let
-          val kT = kappa * t
-          val decay =
-            if kT < 1.0e~4 then
-              1.0 - kT * (0.5 - kT * (1.0 / 6.0 - kT * (1.0 / 24.0 - kT / 120.0)))
-            else
-              (1.0 - Math.exp (~kT)) / kT
-          val vBar = theta + (v0 - theta) * decay
-          val dfR = Math.exp (~r * t)
-          val dfQ = Math.exp (~q * t)
-        in
-          if vBar <= 1.0e~28 then
-            (case optionKind of
-               Instrument.Call => Real.max (0.0, s * dfQ - k * dfR)
-             | Instrument.Put => Real.max (0.0, k * dfR - s * dfQ))
-          else
-            #price (blackScholes {
-              optionKind = optionKind,
-              spot = s,
-              strike = k,
-              rate = r,
-              divYield = q,
-              vol = Math.sqrt vBar,
-              expiry = t
-            })
-        end
-      else
-        let
-          val dfR = Math.exp (~r * t)
-          val dfQ = Math.exp (~q * t)
-          val xLog = Math.ln (s / k) + (r - q) * t
-          val absX = Real.abs xLog
-          val xi2 = xi * xi
-          val alphaRe = kappa - 0.5 * rho * xi
-          val rhoXi = rho * xi
-          val kappaTheta = kappa * theta
-
-          fun integrand (u : real) : real =
-            let
-              val u2p = u * u + 0.25
-              val alpha = Complex.rect (alphaRe, ~(rhoXi * u))
-              val discr = Complex.add (Complex.mul (alpha, alpha), Complex.fromReal (xi2 * u2p))
-              val d0 = Complex.sqrt discr
-              val d = if #re d0 < 0.0 then Complex.neg d0 else d0
-              val (qfac, gOverXi2, g) =
-                if #re alpha >= 0.0 then
-                  let
-                    val apd = Complex.add (alpha, d)
-                    val qf = Complex.divide (Complex.fromReal (~u2p), apd)
-                    val gXi2 = Complex.divide (qf, apd)
-                  in
-                    (qf, gXi2, Complex.scale (xi2, gXi2))
-                  end
-                else
-                  let
-                    val amd = Complex.sub (alpha, d)
-                    val apd = Complex.divide (Complex.fromReal (~(xi2 * u2p)), amd)
-                    val qf = Complex.scale (1.0 / xi2, amd)
-                    val gVal = Complex.divide (amd, apd)
-                  in
-                    (qf, Complex.scale (1.0 / xi2, gVal), gVal)
-                  end
-              val ed = Complex.exp (Complex.scale (~t, d))
-              val oneMinusEd = Complex.sub (Complex.one, ed)
-              val oneMinusGed = Complex.sub (Complex.one, Complex.mul (g, ed))
-              val oneMinusG = Complex.sub (Complex.one, g)
-              val dTerm = Complex.divide (Complex.mul (qfac, oneMinusEd), oneMinusGed)
-              val h = Complex.divide (Complex.mul (gOverXi2, oneMinusEd), oneMinusG)
-              val w = Complex.scale (xi2, h)
-              val logTerm =
-                if Complex.abs w < 1.0e~3 then
-                  let
-                    val p5 = Complex.sub (Complex.fromReal 0.2, Complex.scale (1.0 / 6.0, w))
-                    val p4 = Complex.sub (Complex.fromReal 0.25, Complex.mul (w, p5))
-                    val p3 = Complex.sub (Complex.fromReal (1.0 / 3.0), Complex.mul (w, p4))
-                    val p2 = Complex.sub (Complex.fromReal 0.5, Complex.mul (w, p3))
-                    val p1 = Complex.sub (Complex.one, Complex.mul (w, p2))
-                  in
-                    Complex.mul (h, p1)
-                  end
-                else
-                  Complex.scale (1.0 / xi2, Complex.ln (Complex.divide (oneMinusGed, oneMinusG)))
-              val cTerm =
-                Complex.scale (kappaTheta, Complex.sub (Complex.scale (t, qfac), Complex.scale (2.0, logTerm)))
-              val exponent = Complex.add (cTerm, Complex.scale (v0, dTerm))
-              val expRe = #re exponent
-            in
-              if not (Real.isFinite expRe) orelse expRe < ~700.0 then 0.0
-              else
-                let
-                  val phase = #im exponent + u * xLog
-                  val reVal = Math.exp expRe * Math.cos phase
-                in
-                  if Real.isFinite reVal then reVal / u2p else 0.0
-                end
-            end
-
-          fun gl32Panel (a : real, b : real) : real =
-            let
-              val mid = 0.5 * (a + b)
-              val half = 0.5 * (b - a)
-              val nPts = RealVector.length gl32Nodes
-              fun go (i, acc) =
-                if i >= nPts then half * acc
-                else
-                  let
-                    val node = RealVector.sub (gl32Nodes, i)
-                    val weight = RealVector.sub (gl32Weights, i)
-                    val fVal = integrand (mid + half * node)
-                  in
-                    go (i + 1, acc + weight * fVal)
-                  end
-            in
-              go (0, 0.0)
-            end
-
-          fun integrateEdges ([], total) = total
-            | integrateEdges ((a0, b0) :: rest, total) =
-                let
-                  val span = b0 - a0
-                  val nSub =
-                    if absX <= 1.0e~12 then 1
-                    else
-                      let val scaled = absX * span / 16.0
-                      in
-                        if not (Real.isFinite scaled) orelse scaled >= 32.0 then 32
-                        else Int.max (1, Real.ceil scaled)
-                      end
-                  val h = span / Real.fromInt nSub
-                  fun subLoop (sIdx, acc) =
-                    if sIdx >= nSub then acc
-                    else
-                      let
-                        val sa = a0 + Real.fromInt sIdx * h
-                        val sb = if sIdx + 1 = nSub then b0 else sa + h
-                      in
-                        subLoop (sIdx + 1, acc + gl32Panel (sa, sb))
-                      end
-                  val seg = subLoop (0, 0.0)
-                  val nextTotal = total + seg
-                in
-                  if a0 >= 20.0 andalso Real.abs seg < 1.0e~15 andalso Real.abs (integrand b0) < 1.0e~15 then
-                    nextTotal
-                  else
-                    integrateEdges (rest, nextTotal)
-                end
-
-          val integral = integrateEdges (hestonQuadEdges, 0.0)
-          val prefactor = Math.sqrt (s * k) * Math.exp (~0.5 * (r + q) * t) / Math.pi
-          val callRaw = s * dfQ - prefactor * integral
-          val callPx = Real.max (0.0, callRaw)
-        in
-          case optionKind of
-            Instrument.Call => callPx
-          | Instrument.Put => Real.max (0.0, callRaw - s * dfQ + k * dfR)
-        end
-    end
+    #price (OptionPricing.heston {
+      kind = optionKind,
+      spot = spot,
+      strike = strike,
+      rate = rate,
+      divYield = divYield,
+      expiry = expiry,
+      params = hp
+    })
 
   fun impliedVolBlack {optionKind, forward, strike, discountFactor, expiry, targetPrice} : real =
     let
@@ -856,8 +575,8 @@ struct
       val stop0 = Int.min (n, start0 + 2 * halfWin)
       val start = Int.max (0, stop0 - 2 * halfWin)
       val m = stop0 - start + 1
-      val xs = Vector.tabulate (m, fn i => xMin + Real.fromInt (start + i) * dx)
-      val ys = Vector.tabulate (m, fn i => Array.sub (vArr, start + i))
+      val xs = RealVector.tabulate (m, fn i => xMin + Real.fromInt (start + i) * dx)
+      val ys = RealVector.tabulate (m, fn i => Array.sub (vArr, start + i))
       val sp =
         Spline.fit Spline.NotAKnotCubic (xs, ys)
         handle MathError.Error _ =>
@@ -1208,11 +927,12 @@ struct
           if totalDiv <= 0.0 then ()
           else
             let
-              val yVec = Vector.tabulate (n + 1, fn j => Array.sub (vArr, j))
+              val xGridRv = RealVector.tabulate (n + 1, fn j => Vector.sub (xGrid, j))
+              val yVec = RealVector.tabulate (n + 1, fn j => Array.sub (vArr, j))
               val sp =
-                Spline.fit Spline.MonotonePchip (xGrid, yVec)
+                Spline.fit Spline.MonotonePchip (xGridRv, yVec)
                 handle MathError.Error _ =>
-                  Spline.fit Spline.NaturalCubic (xGrid, yVec)
+                  Spline.fit Spline.NaturalCubic (xGridRv, yVec)
               val sMin = Vector.sub (sGrid, 0)
               val vNew : real Array.array = Array.array (n + 1, 0.0)
               fun interpNode j =
@@ -2531,16 +2251,20 @@ struct
               else
                 let
                   val sigG = Math.sqrt (varG / tExp)
-                  val b76 = black76 {
-                    optionKind = optionKind,
-                    forward = fwdG,
+                  val rSettle = ~(Math.ln pSettle) / tExp
+                  val vEff = Math.sqrt 3.0 * sigG
+                  val qEff = rSettle - (vEff * vEff) / 6.0
+                  val gAsian = OptionPricing.asianGeometric {
+                    kind = optionKind,
+                    spot = fwdG,
                     strike = strike,
-                    discountFactor = contracts * pSettle,
-                    vol = sigG,
+                    rate = rSettle,
+                    divYield = qEff,
+                    vol = vEff,
                     expiry = tExp
                   }
                 in
-                  (ccy, #price b76)
+                  (ccy, contracts * #price gAsian)
                 end
             end
         end

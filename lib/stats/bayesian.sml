@@ -1207,49 +1207,54 @@ struct
 
         fun tryStart (uInit : T.f64) : (T.f64 * real * int * bool) option =
           let
-            val res = TensorOptimize.lbfgs {
-              objective = objFn,
-              grad = gradFn,
-              initial = uInit,
-              historySize = Int.min (20, Int.max (5, d)),
-              gradTol = #gradTol cfg,
-              stepTol = #stepTol cfg,
-              maxIter = #maxIter cfg
-            }
+            fun fallbackNm () =
+              (let
+                 val res = Optimize.nelderMead {
+                   objective = fn v => objFn (T.fromRealVector ([d], v)),
+                   initial = T.toRealVector uInit,
+                   step = RealVector.tabulate (d, fn _ => 0.25),
+                   tol = Real.max (1.0e~10, #stepTol cfg),
+                   maxIter = #maxIter cfg
+                 }
+               in
+                 SOME (T.fromRealVector ([d], #params res), ~(#objective res), #iterations res, #converged res)
+               end
+               handle MathError.Error _ => NONE
+                    | TensorError.TensorError _ => NONE
+                    | StatsError.Error _ => NONE)
+            fun fallbackCg () =
+              (let
+                 val res = TensorOptimize.conjugateGradient {
+                   objective = objFn,
+                   grad = gradFn,
+                   initial = uInit,
+                   gradTol = #gradTol cfg,
+                   maxIter = #maxIter cfg
+                 }
+               in
+                 SOME (#params res, ~(#objective res), #iterations res, #converged res)
+               end
+               handle MathError.Error _ => fallbackNm ()
+                    | TensorError.TensorError _ => fallbackNm ()
+                    | StatsError.Error _ => NONE)
           in
-            SOME (#params res, ~(#objective res), #iterations res, #converged res)
-          end
-          handle MathError.Error _ =>
             (let
-               val res = TensorOptimize.conjugateGradient {
+               val res = TensorOptimize.lbfgs {
                  objective = objFn,
                  grad = gradFn,
                  initial = uInit,
+                 historySize = Int.min (20, Int.max (5, d)),
                  gradTol = #gradTol cfg,
+                 stepTol = #stepTol cfg,
                  maxIter = #maxIter cfg
                }
              in
                SOME (#params res, ~(#objective res), #iterations res, #converged res)
              end
-             handle MathError.Error _ =>
-               (let
-                  val res = Optimize.nelderMead {
-                    objective = fn v => objFn (T.fromVector D.f64 ([d], v)),
-                    initial = T.toVector uInit,
-                    step = Vector.tabulate (d, fn _ => 0.25),
-                    tol = Real.max (1.0e~10, #stepTol cfg),
-                    maxIter = #maxIter cfg
-                  }
-                in
-                  SOME (T.fromVector D.f64 ([d], #params res), ~(#objective res), #iterations res, #converged res)
-                end
-                handle MathError.Error _ => NONE
-                     | TensorError.TensorError _ => NONE
-                     | StatsError.Error _ => NONE)
-                  | TensorError.TensorError _ => NONE
+             handle MathError.Error _ => fallbackCg ()
+                  | TensorError.TensorError _ => fallbackCg ()
                   | StatsError.Error _ => NONE)
-               | TensorError.TensorError _ => NONE
-               | StatsError.Error _ => NONE
+          end
 
         val rng0 = Random.fromSeed (#seed cfg)
         val (u0Vec, rng1) = findFiniteStart (model, d, #init cfg, rng0)

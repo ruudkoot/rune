@@ -25,6 +25,7 @@ the signature names and no others.
 | [`Market`](str/Market.md) | :> | [`MARKET`](sig/MARKET.md) |  |  | [lib/finance/market.sml](../../../lib/finance/market.sml) |
 | [`Money`](str/Money.md) | :> | [`MONEY`](sig/MONEY.md) |  |  | [lib/finance/money.sml](../../../lib/finance/money.sml) |
 | [`MonteCarlo`](str/MonteCarlo.md) | :> | [`MONTE_CARLO`](sig/MONTE_CARLO.md) |  |  | [lib/finance/monte\_carlo.sml](../../../lib/finance/monte_carlo.sml) |
+| [`OptionPricing`](str/OptionPricing.md) | :> | [`OPTION_PRICING`](sig/OPTION_PRICING.md) |  |  | [lib/finance/option\_pricing.sml](../../../lib/finance/option_pricing.sml) |
 | [`Pricing`](str/Pricing.md) | :> | [`PRICING`](sig/PRICING.md) |  |  | [lib/finance/pricing.sml](../../../lib/finance/pricing.sml) |
 | [`Risk`](str/Risk.md) | :> | [`RISK`](sig/RISK.md) |  |  | [lib/finance/risk.sml](../../../lib/finance/risk.sml) |
 | [`SyntheticMarket`](str/SyntheticMarket.md) | :> | [`SYNTHETIC_MARKET`](sig/SYNTHETIC_MARKET.md) |  |  | [lib/finance/synthetic\_market.sml](../../../lib/finance/synthetic_market.sml) |

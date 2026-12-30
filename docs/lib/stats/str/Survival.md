@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`SURVIVAL`](../sig/SURVIVAL.md) |
 | Status | required |
-| Members | 57 |
+| Members | 61 |
 | Tests | not listed |
 | Source | [lib/stats/survival.sml](../../../../lib/stats/survival.sml) |
 
@@ -40,6 +40,8 @@ What each means is on [`SURVIVAL`](../sig/SURVIVAL.md); the types are this struc
 | type | [`frailty_fit`](../sig/SURVIVAL.md#type-frailty_fit) | *a type of its own* |
 | type | [`gray_test_result`](../sig/SURVIVAL.md#type-gray_test_result) | `{cause : int, cov : real Tensor.t, df : int, groupLabels : Int64.int Tensor.t, pValue : real, scores : real Tensor.t, statistic : real}` |
 | type | [`km_fit`](../sig/SURVIVAL.md#type-km_fit) | `{ciHi : real Tensor.t, ciLo : real Tensor.t, confLevel : real, median : real option, medianCi : real option * real option, nCensor : real Tensor.t, nEvent : real Tensor.t, nEvents : int, nRisk : real Tensor.t, nTotal : int, se : real Tensor.t, survival : real Tensor.t, times : real Tensor.t}` |
+| type | [`life_table_fit`](../sig/SURVIVAL.md#type-life_table_fit) | `{confLevel : real, median : real option, nDeaths : real, nTotal : real, nWithdrawals : real, rows : life_table_row vector}` |
+| type | [`life_table_row`](../sig/SURVIVAL.md#type-life_table_row) | `{ciHi : real, ciLo : real, cumSurvival : real, density : real, hazard : real, hazardSe : real, lower : real, mortality : real, nDeath : real, nEffective : real, nEnter : real, nWithdraw : real, se : real, survivalProb : real, upper : real, width : real}` |
 | type | [`nelson_aalen_fit`](../sig/SURVIVAL.md#type-nelson_aalen_fit) | `{ciHi : real Tensor.t, ciLo : real Tensor.t, confLevel : real, cumHazard : real Tensor.t, nEvent : real Tensor.t, nEvents : int, nRisk : real Tensor.t, nTotal : int, se : real Tensor.t, survival : real Tensor.t, times : real Tensor.t, variance : real Tensor.t}` |
 | type | [`surv_diff_result`](../sig/SURVIVAL.md#type-surv_diff_result) | `{df : int, expected : real Tensor.t, groupLabels : Int64.int Tensor.t, n : Int64.int Tensor.t, observed : real Tensor.t, pValue : real, statistic : real, weight : diff_weight, zStat : real option}` |
 | datatype | [`tie_method`](../sig/SURVIVAL.md#type-tie_method) | `TieBreslow` &#124; `TieEfron` &#124; `TieExact` |
@@ -79,6 +81,8 @@ What each means is on [`SURVIVAL`](../sig/SURVIVAL.md); the types are this struc
 | val | [`frailtyTerms`](../sig/SURVIVAL.md#val-frailtyterms) | `frailty_fit -> {clusterLabels : Int64.int Tensor.t, frailties : real Tensor.t, logFrailties : real Tensor.t}` |
 | val | [`grayTest`](../sig/SURVIVAL.md#val-graytest) | `{cause : int, event : Int64.int Tensor.t, group : Int64.int Tensor.t, time : real Tensor.t} -> gray_test_result` |
 | val | [`kaplanMeier`](../sig/SURVIVAL.md#val-kaplanmeier) | `{confLevel : real, entry : real Tensor.t option, event : Int64.int Tensor.t, time : real Tensor.t, weights : real Tensor.t option} -> km_fit` |
+| val | [`lifeTable`](../sig/SURVIVAL.md#val-lifetable) | `{breaks : RealVector.vector, confLevel : real, event : Int64.int Tensor.t, time : real Tensor.t} -> life_table_fit` |
+| val | [`lifeTableFromCounts`](../sig/SURVIVAL.md#val-lifetablefromcounts) | `{breaks : RealVector.vector, confLevel : real, nDeath : RealVector.vector, nEnter0 : real, nWithdraw : RealVector.vector} -> life_table_fit` |
 | val | [`nelsonAalen`](../sig/SURVIVAL.md#val-nelsonaalen) | `{confLevel : real, entry : real Tensor.t option, event : Int64.int Tensor.t, time : real Tensor.t, weights : real Tensor.t option} -> nelson_aalen_fit` |
 | val | [`rmst`](../sig/SURVIVAL.md#val-rmst) | `{tau : real} -> km_fit -> {ciHi : real, ciLo : real, rmst : real, se : real}` |
 | val | [`survDiff`](../sig/SURVIVAL.md#val-survdiff) | `{event : Int64.int Tensor.t, group : Int64.int Tensor.t, strata : Int64.int Tensor.t option, time : real Tensor.t, weight : diff_weight} -> surv_diff_result` |

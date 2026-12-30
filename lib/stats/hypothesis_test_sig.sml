@@ -351,4 +351,69 @@ sig
 
      Example: `Real.abs (Vector.sub (pAdjust Bonferroni (Vector.fromList [0.01, 0.04]), 0) - 0.02) < 1.0e~14` *)
   val pAdjust : adjust_method -> real vector -> real vector
+
+  (* ---- Outliers, Exact Durbin-Watson & Additional Non-Parametric Tests (`G01`, `G08`) ---- *)
+
+  (* `grubbsTest opts xs` performs Grubbs' test for a single outlier in a normal sample (`TwoSided`, `Greater` max, or `Less` min).
+
+     Raises: `StatsError.Error` if `n < 3`, variance is zero, or inputs contain non-finite values.
+
+     Equivalents: NAG `g01*`; R `outliers::grubbs.test`. *)
+  val grubbsTest : {alternative : alternative} -> real vector -> {
+    statistic : real,
+    pValue : real,
+    outlierIndex : int,
+    outlierValue : real,
+    alternative : alternative
+  }
+
+  (* `durbinWatsonExact opts` computes the Durbin-Watson statistic and exact Imhof characteristic-function p-value for OLS residuals on design matrix `x`.
+
+     Raises: `StatsError.Error` on shape mismatch, insufficient df (`n <= rank(x)`), zero residual norm, or non-finite inputs.
+
+     Equivalents: NAG `g01ep`; Imhof (1961); R `lmtest::dwtest(..., exact = TRUE)`. *)
+  val durbinWatsonExact : {
+    x : Tensor.f64,
+    residuals : RealVector.vector,
+    alternative : alternative
+  } -> {
+    statistic : real,
+    pValue : real,
+    pValueLower : real,
+    pValueUpper : real,
+    eigenvalues : RealVector.vector
+  }
+
+  (* `moodScaleTest opts (xs, ys)` performs Mood's two-sample non-parametric rank test for equality of scale matching R `stats::mood.test`.
+
+     Raises: `StatsError.Error` if either sample is empty, total sample size `< 3`, variance is zero, or values are non-finite.
+
+     Equivalents: NAG `g08ba`; R `stats::mood.test`. *)
+  val moodScaleTest : {alternative : alternative} -> real vector * real vector -> test_result
+
+  (* `siegelTukeyTest opts (xs, ys)` performs the Siegel-Tukey interleaved-rank two-sample test for equality of scale.
+
+     Uses exact small-sample Mann-Whitney DP when tie-free and `n1 + n2 <= 60`, otherwise tie-corrected normal approximation.
+
+     Raises: `StatsError.Error` if either sample is empty, values are constant, or inputs are non-finite.
+
+     Equivalents: NAG `g08*`; Siegel & Tukey (1960). *)
+  val siegelTukeyTest : {alternative : alternative, exact : bool option, correct : bool} -> real vector * real vector -> test_result
+
+  (* `cochranQTest blocks` performs Cochran's Q test for `k >= 2` matched binary (`0` or `1`) treatments across `b >= 2` blocks.
+
+     Raises: `StatsError.Error` if `blocks` is ragged, has `< 2` blocks or treatments, contains non-binary values, or has zero informative blocks.
+
+     Equivalents: NAG `g08*`; Cochran (1950). *)
+  val cochranQTest : int vector vector -> test_result
+
+  (* `mannWhitneyExactCdf {n1, n2, u}` computes the exact tie-free Mann-Whitney `U` CDF `P(U <= u)` and SF `P(U >= u)` by dynamic programming.
+
+     Raises: `StatsError.Error` on `n1 < 1`, `n2 < 1`, or `n1 * n2` exceeding `StatsLimits.default`. *)
+  val mannWhitneyExactCdf : {n1 : int, n2 : int, u : int} -> {cdf : real, sf : real, pmf : real}
+
+  (* `wilcoxonSignedRankExactCdf {n, w}` computes the exact tie-free Wilcoxon signed-rank `W+` CDF `P(W+ <= w)` and SF `P(W+ >= w)` by DP.
+
+     Raises: `StatsError.Error` on `n < 1` or `n * (n + 1) div 2` exceeding `StatsLimits.default`. *)
+  val wilcoxonSignedRankExactCdf : {n : int, w : int} -> {cdf : real, sf : real, pmf : real}
 end

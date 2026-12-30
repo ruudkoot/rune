@@ -929,7 +929,7 @@
    ]
   },
   "MESH_ERROR": {
-   "doc": "Structured diagnostic error categories and formatting for `lib/mesh`,\n`lib/mesh/csg`, `lib/mesh/geom`, `lib/mesh/io`, and `lib/mesh/draw`.\n\n",
+   "doc": "Structured diagnostic error categories and formatting for `lib/mesh`,\n`lib/mesh/csg`, `lib/mesh/geom`, `lib/mesh/io`, and `lib/mesh/draw`.\n\nNormalizes the canonical `Error` exception alias alongside `MeshError` so\n`lib/mesh` matches Rune's `<Lib>Error.Error` convention.\n\n",
    "page": "sig/MESH_ERROR.md",
    "members": [
     {
@@ -943,14 +943,21 @@
      "kind": "type",
      "name": "error",
      "spec": "type error = {\n  category : category,\n  code : string,\n  message : string\n}",
-     "doc": "Diagnostic payload carried by `MeshError`.\n\n",
+     "doc": "Diagnostic payload carried by `Error` and `MeshError`.\n\n",
      "page": "sig/MESH_ERROR.md#type-error"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of error",
+     "doc": "Canonical exception raised across `lib/mesh*` (identical to `MeshError`).\n\n",
+     "page": "sig/MESH_ERROR.md#exn-error"
     },
     {
      "kind": "exception",
      "name": "MeshError",
      "spec": "exception MeshError of error",
-     "doc": "Unified exception raised by `lib/mesh`, `lib/mesh/csg`, `lib/mesh/geom`, `lib/mesh/io`, and `lib/mesh/draw`.\n\n",
+     "doc": "Legacy exception alias for `Error` preserved for existing callers.\n\n",
      "page": "sig/MESH_ERROR.md#exn-mesherror"
     },
     {
@@ -971,7 +978,7 @@
      "kind": "val",
      "name": "fail",
      "spec": "val fail : category * string * string -> 'a",
-     "doc": "`fail (cat, code, msg)` raises `MeshError`.\n\n",
+     "doc": "`fail (cat, code, msg)` raises `Error` (`MeshError`).\n\n**Raises** `Error` unconditionally.\n\n",
      "page": "sig/MESH_ERROR.md#val-fail"
     }
    ]

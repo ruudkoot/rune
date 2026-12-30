@@ -280,8 +280,8 @@ struct
             (ListPair.zip ([0, 1, 2, 3, 4, 5], [~2.5, ~0.3, 0.0, 0.5, 1.25, 3.0]))
 
           (* 3. Splines *)
-          val sx = Vector.fromList [0.0, 0.7, 1.5, 2.8, 4.0, 5.5]
-          val sy = Vector.fromList [0.0, 0.8, 0.95, 0.2, ~0.5, 0.6]
+          val sx = RealVector.fromList [0.0, 0.7, 1.5, 2.8, 4.0, 5.5]
+          val sy = RealVector.fromList [0.0, 0.8, 0.95, 0.2, ~0.5, 0.6]
           val spNat = Spline.fit Spline.NaturalCubic (sx, sy)
           val spNak = Spline.fit Spline.NotAKnotCubic (sx, sy)
           val spClp = Spline.fit (Spline.ClampedCubic (0.5, ~0.25)) (sx, sy)
@@ -308,14 +308,14 @@ struct
             maxSteps = 50000
           } {
             rhs = fn (_, y) =>
-              let val y0 = Vector.sub (y, 0) val y1 = Vector.sub (y, 1)
-              in Vector.fromList [1.5 * y0 - y0 * y1, ~3.0 * y1 + y0 * y1] end,
-            t0 = 0.0, t1 = 5.0, y0 = Vector.fromList [2.0, 1.0]
+              let val y0 = RealVector.sub (y, 0) val y1 = RealVector.sub (y, 1)
+              in RealVector.fromList [1.5 * y0 - y0 * y1, ~3.0 * y1 + y0 * y1] end,
+            t0 = 0.0, t1 = 5.0, y0 = RealVector.fromList [2.0, 1.0]
           }
           val () = check ("Ode LV completed", #status solLv = Ode.Completed)
           val yLv = #eval solLv 5.0
-          val () = cmp ("Ode LV y0", 1.0e~6, 1.0e~6, Vector.sub (yLv, 0), "ode_lv_0")
-          val () = cmp ("Ode LV y1", 1.0e~6, 1.0e~6, Vector.sub (yLv, 1), "ode_lv_1")
+          val () = cmp ("Ode LV y0", 1.0e~6, 1.0e~6, RealVector.sub (yLv, 0), "ode_lv_0")
+          val () = cmp ("Ode LV y1", 1.0e~6, 1.0e~6, RealVector.sub (yLv, 1), "ode_lv_1")
 
           val solVdp = Ode.solveIvp {
             method = Ode.Rosenbrock23Stiff,
@@ -327,14 +327,14 @@ struct
             maxSteps = 20000
           } {
             rhs = fn (_, y) =>
-              let val y0 = Vector.sub (y, 0) val y1 = Vector.sub (y, 1)
-              in Vector.fromList [y1, 1000.0 * (1.0 - y0 * y0) * y1 - y0] end,
-            t0 = 0.0, t1 = 1500.0, y0 = Vector.fromList [2.0, 0.0]
+              let val y0 = RealVector.sub (y, 0) val y1 = RealVector.sub (y, 1)
+              in RealVector.fromList [y1, 1000.0 * (1.0 - y0 * y0) * y1 - y0] end,
+            t0 = 0.0, t1 = 1500.0, y0 = RealVector.fromList [2.0, 0.0]
           }
           val () = check ("Ode VdP completed", #status solVdp = Ode.Completed)
           val yVdp = #eval solVdp 1500.0
-          val () = cmp ("Ode VdP y0 vs Radau", 1.0e~3, 1.0e~4, Vector.sub (yVdp, 0), "ode_vdp_0")
-          val () = cmp ("Ode VdP y1 vs Radau", 1.0e~3, 1.0e~5, Vector.sub (yVdp, 1), "ode_vdp_1")
+          val () = cmp ("Ode VdP y0 vs Radau", 1.0e~3, 1.0e~4, RealVector.sub (yVdp, 0), "ode_vdp_0")
+          val () = cmp ("Ode VdP y1 vs Radau", 1.0e~3, 1.0e~5, RealVector.sub (yVdp, 1), "ode_vdp_1")
 
           val solRob = Ode.solveIvp {
             method = Ode.Rosenbrock23Stiff,
@@ -346,18 +346,18 @@ struct
             maxSteps = 20000
           } {
             rhs = fn (_, y) =>
-              let val y0 = Vector.sub (y, 0) val y1 = Vector.sub (y, 1) val y2 = Vector.sub (y, 2)
-              in Vector.fromList [
+              let val y0 = RealVector.sub (y, 0) val y1 = RealVector.sub (y, 1) val y2 = RealVector.sub (y, 2)
+              in RealVector.fromList [
                 ~0.04 * y0 + 1.0e4 * y1 * y2,
                 0.04 * y0 - 1.0e4 * y1 * y2 - 3.0e7 * y1 * y1,
                 3.0e7 * y1 * y1] end,
-            t0 = 0.0, t1 = 1.0e4, y0 = Vector.fromList [1.0, 0.0, 0.0]
+            t0 = 0.0, t1 = 1.0e4, y0 = RealVector.fromList [1.0, 0.0, 0.0]
           }
           val () = check ("Ode Robertson completed", #status solRob = Ode.Completed)
           val yRob = #eval solRob 1.0e4
-          val () = cmp ("Ode Robertson y0 vs Radau", 1.0e~4, 1.0e~5, Vector.sub (yRob, 0), "ode_rob_0")
-          val () = cmp ("Ode Robertson y1 vs Radau", 1.0e~4, 1.0e~9, Vector.sub (yRob, 1), "ode_rob_1")
-          val () = cmp ("Ode Robertson y2 vs Radau", 1.0e~4, 1.0e~5, Vector.sub (yRob, 2), "ode_rob_2")
+          val () = cmp ("Ode Robertson y0 vs Radau", 1.0e~4, 1.0e~5, RealVector.sub (yRob, 0), "ode_rob_0")
+          val () = cmp ("Ode Robertson y1 vs Radau", 1.0e~4, 1.0e~9, RealVector.sub (yRob, 1), "ode_rob_1")
+          val () = cmp ("Ode Robertson y2 vs Radau", 1.0e~4, 1.0e~5, RealVector.sub (yRob, 2), "ode_rob_2")
 
           (* 5. All 10 Dist families vs scipy.stats *)
           val distCases = [

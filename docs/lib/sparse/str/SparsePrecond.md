@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`SPARSE_PRECOND`](../sig/SPARSE_PRECOND.md) |
 | Status | required |
-| Members | 16 |
+| Members | 26 |
 | Tests | not listed |
 | Source | [lib/sparse/sparse\_precond.sml](../../../../lib/sparse/sparse_precond.sml) |
 
@@ -31,7 +31,11 @@ What each means is on [`SPARSE_PRECOND`](../sig/SPARSE_PRECOND.md); the types ar
 | datatype | [`amg_method`](../sig/SPARSE_PRECOND.md#type-amg_method) | `AmgClassical` &#124; `AmgSmoothedAggregation` |
 | type | [`amg_options`](../sig/SPARSE_PRECOND.md#type-amg_options) | `{coarseSize : int, cycle : amg_cycle, maxLevels : int, method : amg_method, omega : real, postSmooth : int, preSmooth : int, smoother : amg_smoother, theta : real}` |
 | datatype | [`amg_smoother`](../sig/SPARSE_PRECOND.md#type-amg_smoother) | `SmoothJacobi` &#124; `SmoothGaussSeidel` &#124; `SmoothSsor` &#124; `SmoothChebyshev` |
-| datatype | [`precond_spec`](../sig/SPARSE_PRECOND.md#type-precond_spec) | `PrecondNone` &#124; `PrecondJacobi` &#124; `PrecondBlockJacobi` &#124; `PrecondSor` &#124; `PrecondSsor` &#124; `PrecondIc0` &#124; `PrecondMic` &#124; `PrecondIct` &#124; `PrecondIlu0` &#124; `PrecondIluk` &#124; `PrecondIlut` &#124; `PrecondIlutp` &#124; `PrecondChebyshev` &#124; `PrecondSpai` &#124; `PrecondAmg` |
+| datatype | [`precond_spec`](../sig/SPARSE_PRECOND.md#type-precond_spec) | `PrecondNone` &#124; `PrecondJacobi` &#124; `PrecondBlockJacobi` &#124; `PrecondSor` &#124; `PrecondSsor` &#124; `PrecondIc0` &#124; `PrecondMic` &#124; `PrecondIct` &#124; `PrecondIlu0` &#124; `PrecondIluk` &#124; `PrecondIlut` &#124; `PrecondIlutp` &#124; `PrecondChebyshev` &#124; `PrecondSpai` &#124; `PrecondAmg` &#124; `PrecondSchwarz` |
+| datatype | [`schwarz_local_solver`](../sig/SPARSE_PRECOND.md#type-schwarz_local_solver) | `SchwarzLu` &#124; `SchwarzChol` &#124; `SchwarzIlu0` |
+| type | [`schwarz_options`](../sig/SPARSE_PRECOND.md#type-schwarz_options) | `{coarseCorrection : bool, limits : {maxBlockSize : int, maxDenseBytes : IntInf.int, maxDim : int, maxFactorNnz : int, maxFormatBytes : IntInf.int, maxNnz : int, maxTensorRank : int}, localSolver : schwarz_local_solver, numSubdomains : int, overlap : int, variant : schwarz_variant}` |
+| type | [`schwarz_precond`](../sig/SPARSE_PRECOND.md#type-schwarz_precond) | *a type of its own* |
+| datatype | [`schwarz_variant`](../sig/SPARSE_PRECOND.md#type-schwarz_variant) | `SchwarzAdditive` &#124; `SchwarzRestricted` &#124; `SchwarzMultiplicative` |
 | val | [`amgAsLinearOp`](../sig/SPARSE_PRECOND.md#val-amgaslinearop) | `'a amg_hierarchy -> 'a LinearOp.t` |
 | val | [`amgLevelSizes`](../sig/SPARSE_PRECOND.md#val-amglevelsizes) | `'a amg_hierarchy -> {nnz : int, rows : int} list` |
 | val | [`amgLevels`](../sig/SPARSE_PRECOND.md#val-amglevels) | `'a amg_hierarchy -> int` |
@@ -39,9 +43,15 @@ What each means is on [`SPARSE_PRECOND`](../sig/SPARSE_PRECOND.md); the types ar
 | val | [`build`](../sig/SPARSE_PRECOND.md#val-build) | `precond_spec -> 'a SparseMat.t -> 'a LinearOp.t` |
 | val | [`buildChebyshev`](../sig/SPARSE_PRECOND.md#val-buildchebyshev) | `{degree : int, eigMax : real option, eigMin : real option} -> 'a LinearOp.t -> 'a LinearOp.t` |
 | val | [`defaultAmgOptions`](../sig/SPARSE_PRECOND.md#val-defaultamgoptions) | `amg_options` |
+| val | [`defaultSchwarzOptions`](../sig/SPARSE_PRECOND.md#val-defaultschwarzoptions) | `schwarz_options` |
 | val | [`gridComplexity`](../sig/SPARSE_PRECOND.md#val-gridcomplexity) | `'a amg_hierarchy -> real` |
 | val | [`operatorComplexity`](../sig/SPARSE_PRECOND.md#val-operatorcomplexity) | `'a amg_hierarchy -> real` |
+| val | [`schwarzAsLinearOp`](../sig/SPARSE_PRECOND.md#val-schwarzaslinearop) | `'a schwarz_precond -> 'a LinearOp.t` |
+| val | [`schwarzSolve`](../sig/SPARSE_PRECOND.md#val-schwarzsolve) | `'a schwarz_precond * 'a Tensor.t -> 'a Tensor.t` |
+| val | [`schwarzSubdomainSizes`](../sig/SPARSE_PRECOND.md#val-schwarzsubdomainsizes) | `'a schwarz_precond -> {extended : int, owned : int} list` |
+| val | [`schwarzSubdomains`](../sig/SPARSE_PRECOND.md#val-schwarzsubdomains) | `'a schwarz_precond -> int` |
 | val | [`setupAmg`](../sig/SPARSE_PRECOND.md#val-setupamg) | `amg_options -> 'a SparseMat.t -> 'a amg_hierarchy` |
+| val | [`setupSchwarz`](../sig/SPARSE_PRECOND.md#val-setupschwarz) | `schwarz_options -> 'a SparseMat.t -> 'a schwarz_precond` |
 
 ---
 

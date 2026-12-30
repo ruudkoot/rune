@@ -6190,4 +6190,249 @@ struct
       frailties = T.fromRealVector ([#nClusters fit], #frailties fit),
       logFrailties = T.fromRealVector ([#nClusters fit], #logFrailties fit)
     }
+
+  (* ---- Actuarial Life Tables (`G12AA`) ---- *)
+
+  type life_table_row = {
+    lower : real,
+    upper : real,
+    width : real,
+    nEnter : real,
+    nWithdraw : real,
+    nDeath : real,
+    nEffective : real,
+    mortality : real,
+    survivalProb : real,
+    cumSurvival : real,
+    se : real,
+    ciLo : real,
+    ciHi : real,
+    density : real,
+    hazard : real,
+    hazardSe : real
+  }
+
+  type life_table_fit = {
+    rows : life_table_row vector,
+    nTotal : real,
+    nDeaths : real,
+    nWithdrawals : real,
+    median : real option,
+    confLevel : real
+  }
+
+  fun lifeTableFromCounts {
+    breaks : RealVector.vector,
+    nEnter0 : real,
+    nWithdraw : RealVector.vector,
+    nDeath : RealVector.vector,
+    confLevel : real
+  } : life_table_fit =
+    StatsInternal.translateBoundary (fn () =>
+      let
+        val m = RealVector.length nDeath
+        val () =
+          if m < 1 then
+            StatsError.fail (StatsError.EmptyData, "Survival.lifeTableFromCounts: requires at least 1 interval")
+          else if RealVector.length nWithdraw <> m orelse RealVector.length breaks <> m + 1 then
+            StatsError.fail (StatsError.ShapeMismatch,
+              "Survival.lifeTableFromCounts: breaks must have length m + 1 and nWithdraw/nDeath length m")
+          else if not (Real.isFinite nEnter0) orelse nEnter0 <= 0.0 then
+            StatsError.fail (StatsError.InvalidInput, "Survival.lifeTableFromCounts: nEnter0 must be finite and > 0")
+          else if not (Real.isFinite confLevel) orelse confLevel <= 0.0 orelse confLevel >= 1.0 then
+            StatsError.fail (StatsError.InvalidConfig, "Survival.lifeTableFromCounts: confLevel must lie in (0, 1)")
+          else ()
+        val () =
+          let
+            fun chk i =
+              if i >= m then ()
+              else
+                let
+                  val b0 = RealVector.sub (breaks, i)
+                  val b1 = RealVector.sub (breaks, i + 1)
+                  val w = RealVector.sub (nWithdraw, i)
+                  val d = RealVector.sub (nDeath, i)
+                in
+                  if Real.isNan b0 orelse Real.isNan b1 orelse b0 >= b1 then
+                    StatsError.fail (StatsError.InvalidInput, "Survival.lifeTableFromCounts: breaks must be strictly increasing")
+                  else if not (Real.isFinite w) orelse w < 0.0 orelse not (Real.isFinite d) orelse d < 0.0 then
+                    StatsError.fail (StatsError.InvalidInput, "Survival.lifeTableFromCounts: counts must be finite and >= 0")
+                  else chk (i + 1)
+                end
+          in chk 0 end
+        val zCrit = Dist.quantile (Dist.Normal {mu = 0.0, sigma = 1.0}) (0.5 + 0.5 * confLevel)
+        fun clampP p = if p < 0.0 then 0.0 else if p > 1.0 then 1.0 else p
+        fun build (j : int, nEnt : real, cumS : real, greenSum : real, totD : real, totW : real, acc : life_table_row list) =
+          if j >= m then (Vector.fromList (List.rev acc), totD, totW)
+          else
+            let
+              val lo = RealVector.sub (breaks, j)
+              val hi = RealVector.sub (breaks, j + 1)
+              val width = hi - lo
+              val wj = RealVector.sub (nWithdraw, j)
+              val dj = RealVector.sub (nDeath, j)
+              val () =
+                if dj + wj > nEnt + 1.0e~9 then
+                  StatsError.fail (StatsError.InvalidInput,
+                    "Survival.lifeTableFromCounts: deaths + withdrawals exceed individuals entering interval")
+                else ()
+              val nEff = Real.max (0.0, nEnt - 0.5 * wj)
+              val qj = if nEff <= 0.0 then 0.0 else clampP (dj / nEff)
+              val pj = 1.0 - qj
+              val seStart = cumS * Math.sqrt (Real.max (0.0, greenSum))
+              val (ciLo, ciHi) =
+                if cumS <= 0.0 then (0.0, 0.0)
+                else if cumS >= 1.0 orelse seStart <= 1.0e~15 then (cumS, cumS)
+                else
+                  let
+                    val logS = Math.ln cumS
+                    val seLogLog = seStart / Real.max (1.0e~15, cumS * Real.abs logS)
+                    val loC = Math.pow (cumS, Math.exp (zCrit * seLogLog))
+                    val hiC = Math.pow (cumS, Math.exp (~zCrit * seLogLog))
+                  in (clampP loC, clampP hiC) end
+              val dens = if Real.isFinite width andalso width > 0.0 then cumS * qj / width else 0.0
+              val hazDen = nEff - 0.5 * dj
+              val haz =
+                if Real.isFinite width andalso width > 0.0 andalso hazDen > 0.0 then dj / (width * hazDen)
+                else 0.0
+              val hazSe =
+                if Real.isFinite width andalso width > 0.0 andalso haz > 0.0 andalso nEff > 0.0 then
+                  let val h2 = 0.25 * width * width * haz * haz
+                  in haz * Math.sqrt (Real.max (0.0, 1.0 - h2) / Real.max (1.0e~15, nEff * qj)) end
+                else 0.0
+              val row : life_table_row = {
+                lower = lo,
+                upper = hi,
+                width = width,
+                nEnter = nEnt,
+                nWithdraw = wj,
+                nDeath = dj,
+                nEffective = nEff,
+                mortality = qj,
+                survivalProb = pj,
+                cumSurvival = cumS,
+                se = seStart,
+                ciLo = ciLo,
+                ciHi = ciHi,
+                density = dens,
+                hazard = haz,
+                hazardSe = hazSe
+              }
+              val nextCumS = cumS * pj
+              val nextGreen =
+                if nEff > 0.0 andalso pj > 1.0e~15 then greenSum + qj / (nEff * pj)
+                else greenSum
+              val nextEnt = Real.max (0.0, nEnt - dj - wj)
+            in
+              build (j + 1, nextEnt, nextCumS, nextGreen, totD + dj, totW + wj, row :: acc)
+            end
+        val (rows, totD, totW) = build (0, nEnter0, 1.0, 0.0, 0.0, 0.0, [])
+        (* Linear interpolation of median survival time where S(t) crosses 0.5 *)
+        val medianOpt =
+          let
+            fun scan j =
+              if j >= m then NONE
+              else
+                let
+                  val r = Vector.sub (rows, j)
+                  val sStart = #cumSurvival r
+                  val sEnd = sStart * #survivalProb r
+                in
+                  if sStart >= 0.5 andalso sEnd <= 0.5 then
+                    if Real.abs (sStart - sEnd) <= 1.0e~15 orelse not (Real.isFinite (#width r)) then SOME (#lower r)
+                    else SOME (#lower r + ((sStart - 0.5) / (sStart - sEnd)) * #width r)
+                  else scan (j + 1)
+                end
+          in scan 0 end
+      in
+        {
+          rows = rows,
+          nTotal = nEnter0,
+          nDeaths = totD,
+          nWithdrawals = totW,
+          median = medianOpt,
+          confLevel = confLevel
+        }
+      end)
+
+  fun lifeTable {time : Tensor.f64, event : Tensor.i64, breaks : RealVector.vector, confLevel : real} : life_table_fit =
+    StatsInternal.translateBoundary (fn () =>
+      let
+        val n =
+          case T.shape time of
+            [k] => k
+          | _ => StatsError.fail (StatsError.ShapeMismatch, "Survival.lifeTable: time must be 1-D")
+        val () =
+          if n < 1 then StatsError.fail (StatsError.EmptyData, "Survival.lifeTable: empty time vector")
+          else
+            case T.shape event of
+              [k] => if k = n then () else StatsError.fail (StatsError.ShapeMismatch, "Survival.lifeTable: event length <> time length")
+            | _ => StatsError.fail (StatsError.ShapeMismatch, "Survival.lifeTable: event must be 1-D")
+        val m = RealVector.length breaks - 1
+        val () =
+          if m < 1 then StatsError.fail (StatsError.InvalidInput, "Survival.lifeTable: breaks must contain at least 2 points")
+          else ()
+        val () =
+          let
+            fun chk i =
+              if i >= m then ()
+              else if Real.isNan (RealVector.sub (breaks, i)) orelse Real.isNan (RealVector.sub (breaks, i + 1))
+                      orelse RealVector.sub (breaks, i) >= RealVector.sub (breaks, i + 1) then
+                StatsError.fail (StatsError.InvalidInput, "Survival.lifeTable: breaks must be strictly increasing")
+              else chk (i + 1)
+          in chk 0 end
+        val tRv = T.toRealVector (T.contiguous time)
+        val eVec = T.toVector (T.contiguous event)
+        val dArr = RealArray.array (m, 0.0)
+        val wArr = RealArray.array (m, 0.0)
+        val b0 = RealVector.sub (breaks, 0)
+        fun binOf (t : real) : int option =
+          if t < b0 then NONE
+          else
+            let
+              fun lp j =
+                if j >= m then NONE
+                else if t < RealVector.sub (breaks, j + 1) then SOME j
+                else lp (j + 1)
+            in lp 0 end
+        val () =
+          let
+            fun iLp i =
+              if i >= n then ()
+              else
+                let
+                  val ti = RealVector.sub (tRv, i)
+                  val ei = Int64.toInt (Vector.sub (eVec, i))
+                  val () =
+                    if not (Real.isFinite ti) then
+                      StatsError.fail (StatsError.NonFiniteInput, "Survival.lifeTable: non-finite time")
+                    else if ei <> 0 andalso ei <> 1 then
+                      StatsError.fail (StatsError.InvalidInput, "Survival.lifeTable: event must be 0 or 1")
+                    else ()
+                in
+                  case binOf ti of
+                    NONE => iLp (i + 1)
+                  | SOME bIdx => (
+                      if ei = 1 then RealArray.update (dArr, bIdx, RealArray.sub (dArr, bIdx) + 1.0)
+                      else RealArray.update (wArr, bIdx, RealArray.sub (wArr, bIdx) + 1.0);
+                      iLp (i + 1)
+                    )
+                end
+          in iLp 0 end
+        (* Individuals entering at breaks[0] are all observations with time >= breaks[0] *)
+        val nEnt0 =
+          let
+            fun lp (i, c) =
+              if i >= n then Real.fromInt c
+              else lp (i + 1, if RealVector.sub (tRv, i) >= b0 then c + 1 else c)
+          in lp (0, 0) end
+      in
+        lifeTableFromCounts {
+          breaks = breaks,
+          nEnter0 = nEnt0,
+          nWithdraw = RealArray.vector wArr,
+          nDeath = RealArray.vector dArr,
+          confLevel = confLevel
+        }
+      end)
 end

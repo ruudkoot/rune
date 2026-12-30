@@ -2812,4 +2812,769 @@ struct
           iterations = emIters
         }
       end)
+
+  (* ---- Square-Root Kalman (`G13E*`), EKF, UKF & Bootstrap Particle Filter ---- *)
+
+  type sqrt_kalman_result = {
+    filteredStates : Tensor.f64,
+    filteredSqrtCov : Tensor.f64,
+    filteredCov : Tensor.f64,
+    predictedStates : Tensor.f64,
+    predictedSqrtCov : Tensor.f64,
+    predictedCov : Tensor.f64,
+    innovations : Tensor.f64,
+    innovationCov : Tensor.f64,
+    logLik : real,
+    logLikTerms : Tensor.f64
+  }
+
+  type nonlinear_filter_result = {
+    filteredStates : Tensor.f64,
+    filteredCov : Tensor.f64,
+    predictedStates : Tensor.f64,
+    predictedCov : Tensor.f64,
+    innovations : Tensor.f64,
+    innovationCov : Tensor.f64,
+    logLik : real
+  }
+
+  type particle_filter_result = {
+    filteredMeans : Tensor.f64,
+    filteredVars : Tensor.f64,
+    ess : Tensor.f64,
+    logLik : real,
+    nResamples : int,
+    rng : Random.gen
+  }
+
+  (* PSD square-root factor S (S S^T = M): uses Cholesky when SPD, else symmetric eigen square root. *)
+  fun psdSqrtFactor (mMat : Tensor.f64, n : int) : Tensor.f64 =
+    let
+      val sym = Tensor.mul (Tensor.add (mMat, Tensor.transpose2d mMat), Tensor.scalar TensorDtype.f64 0.5)
+    in
+      Lapack.cholesky {uplo = Lapack.Lower} sym
+      handle TensorError.TensorError _ =>
+        let
+          val {values, vectors} = Lapack.eigh {uplo = Lapack.Lower} sym
+          val vRv = Tensor.toRealVector (Tensor.contiguous values)
+          val uRv = Tensor.toRealVector (Tensor.contiguous vectors)
+          val sRv = RealVector.tabulate (n * n, fn idx =>
+            let
+              val i = idx div n
+              val j = idx mod n
+              val lam = Real.max (0.0, RealVector.sub (vRv, j))
+            in RealVector.sub (uRv, i * n + j) * Math.sqrt lam end)
+          (* QR of S^T -> lower triangular factor L = R^T with L L^T = S S^T = M *)
+          val sT = Tensor.transpose2d (Tensor.fromRealVector ([n, n], sRv))
+          val {r, ...} = Lapack.qr {mode = Lapack.QrReduced} sT
+        in Tensor.transpose2d r end
+    end
+
+  fun ensureLowerPosDiag (lMat : Tensor.f64, n : int) : Tensor.f64 =
+    let
+      val rv = Tensor.toRealVector (Tensor.contiguous lMat)
+      val out = RealArray.tabulate (n * n, fn i => RealVector.sub (rv, i))
+      fun colLp j =
+        if j >= n then ()
+        else
+          let
+            val diag = RealArray.sub (out, j * n + j)
+          in
+            if diag < 0.0 then
+              let fun rowLp i = if i >= n then () else (RealArray.update (out, i * n + j, ~(RealArray.sub (out, i * n + j))); rowLp (i + 1))
+              in rowLp j end
+            else ();
+            colLp (j + 1)
+          end
+      val () = colLp 0
+    in Tensor.fromRealVector ([n, n], RealArray.vector out) end
+
+  fun resolveTv (x : Tensor.f64 tv, t : int) : Tensor.f64 =
+    case x of
+      TimeInvariant m => m
+    | TimeVarying v => Vector.sub (v, t)
+
+  fun kalmanFilterSqrt (spec : ssm_spec) (y : Tensor.f64) : sqrt_kalman_result =
+    translateBoundary (fn () =>
+      let
+        val () =
+          if #diffuse spec then
+            StatsError.fail (StatsError.UnsupportedOperation,
+              "StateSpace.kalmanFilterSqrt: diffuse initialization not supported (use diffuse = false)")
+          else ()
+        val (n, p) =
+          case Tensor.shape y of
+            [r, c] => (r, c)
+          | _ => StatsError.fail (StatsError.ShapeMismatch, "StateSpace.kalmanFilterSqrt: y must be 2-D [n, p]")
+        val m =
+          case Tensor.shape (#a1 spec) of
+            [k] => k
+          | _ => StatsError.fail (StatsError.ShapeMismatch, "StateSpace.kalmanFilterSqrt: a1 must be 1-D [m]")
+        val () =
+          if n < 1 orelse p < 1 orelse m < 1 then
+            StatsError.fail (StatsError.EmptyData, "StateSpace.kalmanFilterSqrt: empty dimension")
+          else ()
+        val yRv = Tensor.toRealVector (Tensor.contiguous y)
+        val aInit = Tensor.toRealVector (Tensor.contiguous (#a1 spec))
+        val () =
+          if RealVector.all Real.isFinite aInit then ()
+          else StatsError.fail (StatsError.NonFiniteInput, "StateSpace.kalmanFilterSqrt: non-finite a1")
+        val sInit = ensureLowerPosDiag (psdSqrtFactor (#P1 spec, m), m)
+
+        val filtStates = RealArray.array (n * m, 0.0)
+        val filtSqrts = RealArray.array (n * m * m, 0.0)
+        val filtCovs = RealArray.array (n * m * m, 0.0)
+        val predStates = RealArray.array (n * m, 0.0)
+        val predSqrts = RealArray.array (n * m * m, 0.0)
+        val predCovs = RealArray.array (n * m * m, 0.0)
+        val innovs = RealArray.array (n * p, nan)
+        val innovCovs = RealArray.array (n * p * p, nan)
+        val llTerms = RealArray.array (n, 0.0)
+
+        fun gemmNN (a, b) = Blas.gemm {transA = Blas.NoTrans, transB = Blas.NoTrans, alpha = 1.0, a = a, b = b, beta = 0.0, c = NONE}
+        fun gemmNT (a, b) = Blas.gemm {transA = Blas.NoTrans, transB = Blas.Trans, alpha = 1.0, a = a, b = b, beta = 0.0, c = NONE}
+
+        fun storeVec (arr, off, rv) =
+          let val len = RealVector.length rv
+              fun lp i = if i >= len then () else (RealArray.update (arr, off + i, RealVector.sub (rv, i)); lp (i + 1))
+          in lp 0 end
+
+        fun step (t : int, aPred : RealVector.vector, sPred : Tensor.f64, totLl : real) : real =
+          if t >= n then totLl
+          else
+            let
+              val zT = resolveTv (#Z spec, t)
+              val tT = resolveTv (#T spec, t)
+              val rT = resolveTv (#R spec, t)
+              val qT = resolveTv (#Q spec, t)
+              val hT = resolveTv (#H spec, t)
+              val rDim = Tensor.dim (qT, 0)
+              val dVec =
+                case #d spec of
+                  NONE => RealVector.tabulate (p, fn _ => 0.0)
+                | SOME dTv => Tensor.toRealVector (Tensor.contiguous (resolveTv (dTv, t)))
+              val cVec =
+                case #c spec of
+                  NONE => RealVector.tabulate (m, fn _ => 0.0)
+                | SOME cTv => Tensor.toRealVector (Tensor.contiguous (resolveTv (cTv, t)))
+              val pPred = gemmNT (sPred, sPred)
+              val () = (
+                storeVec (predStates, t * m, aPred);
+                storeVec (predSqrts, t * m * m, Tensor.toRealVector (Tensor.contiguous sPred));
+                storeVec (predCovs, t * m * m, Tensor.toRealVector (Tensor.contiguous pPred))
+              )
+              (* Determine observed indices (finite entries of y[t, :]) *)
+              val obsIdxList =
+                let
+                  fun lp (j, acc) =
+                    if j >= p then List.rev acc
+                    else
+                      let val v = RealVector.sub (yRv, t * p + j)
+                      in
+                        if isInfReal v then
+                          StatsError.fail (StatsError.NonFiniteInput, "StateSpace.kalmanFilterSqrt: Inf in y")
+                        else if Real.isNan v then lp (j + 1, acc)
+                        else lp (j + 1, j :: acc)
+                      end
+                in lp (0, []) end
+              val obsIdxs = Vector.fromList obsIdxList
+              val pObs = Vector.length obsIdxs
+
+              val (aFilt, sFilt, llStep) =
+                if pObs = 0 then (aPred, sPred, 0.0)
+                else
+                  let
+                    val zFullRv = Tensor.toRealVector (Tensor.contiguous zT)
+                    val hFullRv = Tensor.toRealVector (Tensor.contiguous hT)
+                    val zObs = Tensor.fromRealVector ([pObs, m], RealVector.tabulate (pObs * m, fn idx =>
+                      RealVector.sub (zFullRv, Vector.sub (obsIdxs, idx div m) * m + (idx mod m))))
+                    val hObs = Tensor.fromRealVector ([pObs, pObs], RealVector.tabulate (pObs * pObs, fn idx =>
+                      RealVector.sub (hFullRv, Vector.sub (obsIdxs, idx div pObs) * p + Vector.sub (obsIdxs, idx mod pObs))))
+                    val hSqrt = psdSqrtFactor (hObs, pObs)
+                    (* Innovation v = y_obs - Z_obs aPred - d_obs *)
+                    val zObsRv = Tensor.toRealVector (Tensor.contiguous zObs)
+                    val vObs = RealVector.tabulate (pObs, fn i =>
+                      let
+                        val jOrig = Vector.sub (obsIdxs, i)
+                        fun dot (k, s) = if k >= m then s else dot (k + 1, s + RealVector.sub (zObsRv, i * m + k) * RealVector.sub (aPred, k))
+                      in RealVector.sub (yRv, t * p + jOrig) - dot (0, 0.0) - RealVector.sub (dVec, jOrig) end)
+                    (* Compound measurement pre-array A_meas [(pObs + m) x (pObs + m)]:
+                       [ H^{1/2 T}       0       ]
+                       [ S^T Z_obs^T     S^T     ] *)
+                    val zs = gemmNN (zObs, sPred) (* [pObs, m] *)
+                    val hSqrtTRv = Tensor.toRealVector (Tensor.contiguous (Tensor.transpose2d hSqrt))
+                    val zsTRv = Tensor.toRealVector (Tensor.contiguous (Tensor.transpose2d zs))
+                    val sTRv = Tensor.toRealVector (Tensor.contiguous (Tensor.transpose2d sPred))
+                    val dimM = pObs + m
+                    val preArr = RealArray.array (dimM * dimM, 0.0)
+                    val () =
+                      let
+                        fun iLp i =
+                          if i >= pObs then ()
+                          else
+                            let fun jLp j = if j >= pObs then () else (RealArray.update (preArr, i * dimM + j, RealVector.sub (hSqrtTRv, i * pObs + j)); jLp (j + 1))
+                            in jLp 0; iLp (i + 1) end
+                        fun iLp2 i =
+                          if i >= m then ()
+                          else (
+                            let fun jLp j = if j >= pObs then () else (RealArray.update (preArr, (pObs + i) * dimM + j, RealVector.sub (zsTRv, i * pObs + j)); jLp (j + 1)) in jLp 0 end;
+                            let fun jLp j = if j >= m then () else (RealArray.update (preArr, (pObs + i) * dimM + (pObs + j), RealVector.sub (sTRv, i * m + j)); jLp (j + 1)) in jLp 0 end;
+                            iLp2 (i + 1)
+                          )
+                      in iLp 0; iLp2 0 end
+                    val preT = Tensor.fromRealVector ([dimM, dimM], RealArray.vector preArr)
+                    val {r = rPost, ...} = Lapack.qr {mode = Lapack.QrReduced} preT
+                    val r11 = Tensor.slice (rPost, [Tensor.Range {start = SOME 0, stop = SOME pObs, step = SOME 1},
+                                                    Tensor.Range {start = SOME 0, stop = SOME pObs, step = SOME 1}])
+                    val r12 = Tensor.slice (rPost, [Tensor.Range {start = SOME 0, stop = SOME pObs, step = SOME 1},
+                                                    Tensor.Range {start = SOME pObs, stop = SOME dimM, step = SOME 1}])
+                    val r22 = Tensor.slice (rPost, [Tensor.Range {start = SOME pObs, stop = SOME dimM, step = SOME 1},
+                                                    Tensor.Range {start = SOME pObs, stop = SOME dimM, step = SOME 1}])
+                    val fChol = ensureLowerPosDiag (Tensor.transpose2d r11, pObs)
+                    (* Ensure matching row signs between r11 and r12 by solving directly against r11^T *)
+                    val r11TRv = Tensor.toRealVector (Tensor.contiguous (Tensor.transpose2d r11))
+                    val () =
+                      let
+                        fun chk i =
+                          if i >= pObs then ()
+                          else if Real.abs (RealVector.sub (r11TRv, i * pObs + i)) <= 1.0e~14 then
+                            StatsError.fail (StatsError.SingularMatrix, "StateSpace.kalmanFilterSqrt: singular innovation covariance")
+                          else chk (i + 1)
+                      in chk 0 end
+                    (* Solve R11^T w = vObs, then aFilt = aPred + R12^T w *)
+                    val wT = Lapack.solveTriangular {uplo = Lapack.Upper, trans = Blas.Trans, unitDiag = false}
+                               (r11, Tensor.fromRealVector ([pObs], vObs))
+                    val wRv = Tensor.toRealVector (Tensor.contiguous wT)
+                    val corrT = Blas.mv (Tensor.transpose2d r12, wT)
+                    val corrRv = Tensor.toRealVector (Tensor.contiguous corrT)
+                    val aF = RealVector.tabulate (m, fn i => RealVector.sub (aPred, i) + RealVector.sub (corrRv, i))
+                    val sF = ensureLowerPosDiag (Tensor.transpose2d r22, m)
+                    val fMat = gemmNT (fChol, fChol)
+                    val fMatRv = Tensor.toRealVector (Tensor.contiguous fMat)
+                    val fCholRv = Tensor.toRealVector (Tensor.contiguous fChol)
+                    val logDetF =
+                      let fun lp (i, acc) = if i >= pObs then 2.0 * acc else lp (i + 1, acc + Math.ln (RealVector.sub (fCholRv, i * pObs + i)))
+                      in lp (0, 0.0) end
+                    val quadF = RealVector.foldl (fn (v, s) => s + v * v) 0.0 wRv
+                    val ll = ~0.5 * (Real.fromInt pObs * lnTwoPi + logDetF + quadF)
+                    (* Scatter innovations and innovation covariance into full [p] / [p, p] slots *)
+                    val () =
+                      let
+                        fun iLp i =
+                          if i >= pObs then ()
+                          else
+                            let val oi = Vector.sub (obsIdxs, i)
+                            in
+                              RealArray.update (innovs, t * p + oi, RealVector.sub (vObs, i));
+                              let fun jLp j =
+                                if j >= pObs then ()
+                                else (RealArray.update (innovCovs, t * p * p + oi * p + Vector.sub (obsIdxs, j), RealVector.sub (fMatRv, i * pObs + j)); jLp (j + 1))
+                              in jLp 0 end;
+                              iLp (i + 1)
+                            end
+                      in iLp 0 end
+                  in
+                    (aF, sF, ll)
+                  end
+
+              val pFilt = gemmNT (sFilt, sFilt)
+              val () = (
+                storeVec (filtStates, t * m, aFilt);
+                storeVec (filtSqrts, t * m * m, Tensor.toRealVector (Tensor.contiguous sFilt));
+                storeVec (filtCovs, t * m * m, Tensor.toRealVector (Tensor.contiguous pFilt));
+                RealArray.update (llTerms, t, llStep)
+              )
+
+              (* Time update via QR of [S_filt^T T^T; Q^{1/2 T} R^T] *)
+              val aNextT = Blas.mv (tT, Tensor.fromRealVector ([m], aFilt))
+              val aNextRv = Tensor.toRealVector (Tensor.contiguous aNextT)
+              val aNext = RealVector.tabulate (m, fn i => RealVector.sub (aNextRv, i) + RealVector.sub (cVec, i))
+              val ts = gemmNN (tT, sFilt) (* [m, m] *)
+              val qSqrt = psdSqrtFactor (qT, rDim)
+              val rq = gemmNN (rT, qSqrt) (* [m, rDim] *)
+              val tsT = Tensor.transpose2d ts (* [m, m] *)
+              val rqT = Tensor.transpose2d rq (* [rDim, m] *)
+              val prePred = Tensor.concat {axis = 0} [tsT, rqT]
+              val {r = rPred, ...} = Lapack.qr {mode = Lapack.QrReduced} prePred
+              val sNext = ensureLowerPosDiag (Tensor.transpose2d rPred, m)
+            in
+              step (t + 1, aNext, sNext, totLl + llStep)
+            end
+
+        val totLl = step (0, aInit, sInit, 0.0)
+      in
+        {
+          filteredStates = Tensor.fromRealVector ([n, m], RealArray.vector filtStates),
+          filteredSqrtCov = Tensor.fromRealVector ([n, m, m], RealArray.vector filtSqrts),
+          filteredCov = Tensor.fromRealVector ([n, m, m], RealArray.vector filtCovs),
+          predictedStates = Tensor.fromRealVector ([n, m], RealArray.vector predStates),
+          predictedSqrtCov = Tensor.fromRealVector ([n, m, m], RealArray.vector predSqrts),
+          predictedCov = Tensor.fromRealVector ([n, m, m], RealArray.vector predCovs),
+          innovations = Tensor.fromRealVector ([n, p], RealArray.vector innovs),
+          innovationCov = Tensor.fromRealVector ([n, p, p], RealArray.vector innovCovs),
+          logLik = totLl,
+          logLikTerms = Tensor.fromRealVector ([n], RealArray.vector llTerms)
+        }
+      end)
+
+  fun fdJacobian (fnEval : RealVector.vector -> RealVector.vector, x : RealVector.vector, outDim : int) : Tensor.f64 =
+    let
+      val inDim = RealVector.length x
+      val arr = RealArray.array (outDim * inDim, 0.0)
+      fun colLp j =
+        if j >= inDim then ()
+        else
+          let
+            val xj = RealVector.sub (x, j)
+            val eps = 1.0e~6 * Real.max (1.0, Real.abs xj)
+            val xp = RealVector.tabulate (inDim, fn k => if k = j then xj + eps else RealVector.sub (x, k))
+            val xm = RealVector.tabulate (inDim, fn k => if k = j then xj - eps else RealVector.sub (x, k))
+            val fp = fnEval xp
+            val fm = fnEval xm
+            fun rowLp i =
+              if i >= outDim then ()
+              else (RealArray.update (arr, i * inDim + j, (RealVector.sub (fp, i) - RealVector.sub (fm, i)) / (2.0 * eps)); rowLp (i + 1))
+          in rowLp 0; colLp (j + 1) end
+      val () = colLp 0
+    in Tensor.fromRealVector ([outDim, inDim], RealArray.vector arr) end
+
+  fun ekfFilter {transFn = f, obsFn = h, transJac = fJac, obsJac = hJac, Q, H, a1, P1} (y : Tensor.f64) : nonlinear_filter_result =
+    translateBoundary (fn () =>
+      let
+        val (n, p) =
+          case Tensor.shape y of
+            [r, c] => (r, c)
+          | _ => StatsError.fail (StatsError.ShapeMismatch, "StateSpace.ekfFilter: y must be 2-D [n, p]")
+        val m =
+          case Tensor.shape a1 of
+            [k] => k
+          | _ => StatsError.fail (StatsError.ShapeMismatch, "StateSpace.ekfFilter: a1 must be 1-D [m]")
+        val yRv = Tensor.toRealVector (Tensor.contiguous y)
+        val a0 = Tensor.toRealVector (Tensor.contiguous a1)
+        val eyeM = Tensor.identity TensorDtype.f64 m
+        fun gemmNN (a, b) = Blas.gemm {transA = Blas.NoTrans, transB = Blas.NoTrans, alpha = 1.0, a = a, b = b, beta = 0.0, c = NONE}
+        fun gemmNT (a, b) = Blas.gemm {transA = Blas.NoTrans, transB = Blas.Trans, alpha = 1.0, a = a, b = b, beta = 0.0, c = NONE}
+        fun symMat mat = Tensor.mul (Tensor.add (mat, Tensor.transpose2d mat), Tensor.scalar TensorDtype.f64 0.5)
+
+        val filtStates = RealArray.array (n * m, 0.0)
+        val filtCovs = RealArray.array (n * m * m, 0.0)
+        val predStates = RealArray.array (n * m, 0.0)
+        val predCovs = RealArray.array (n * m * m, 0.0)
+        val innovs = RealArray.array (n * p, nan)
+        val innovCovs = RealArray.array (n * p * p, nan)
+
+        fun put (arr, off, rv) =
+          let val len = RealVector.length rv
+              fun lp i = if i >= len then () else (RealArray.update (arr, off + i, RealVector.sub (rv, i)); lp (i + 1))
+          in lp 0 end
+
+        fun step (t : int, aPred : RealVector.vector, pPred : Tensor.f64, totLl : real) : real =
+          if t >= n then totLl
+          else
+            let
+              val () = (put (predStates, t * m, aPred); put (predCovs, t * m * m, Tensor.toRealVector (Tensor.contiguous pPred)))
+              val yPred = h (aPred, t)
+              val hMat =
+                case hJac of
+                  SOME hj => hj (aPred, t)
+                | NONE => fdJacobian (fn x => h (x, t), aPred, p)
+              val obsList =
+                let
+                  fun lp (j, acc) =
+                    if j >= p then List.rev acc
+                    else
+                      let val v = RealVector.sub (yRv, t * p + j)
+                      in if Real.isNan v then lp (j + 1, acc) else lp (j + 1, j :: acc) end
+                in lp (0, []) end
+              val obs = Vector.fromList obsList
+              val pObs = Vector.length obs
+              val (aFilt, pFilt, llAdd) =
+                if pObs = 0 then (aPred, pPred, 0.0)
+                else
+                  let
+                    val hAllRv = Tensor.toRealVector (Tensor.contiguous hMat)
+                    val rAllRv = Tensor.toRealVector (Tensor.contiguous H)
+                    val hObs = Tensor.fromRealVector ([pObs, m], RealVector.tabulate (pObs * m, fn idx =>
+                      RealVector.sub (hAllRv, Vector.sub (obs, idx div m) * m + (idx mod m))))
+                    val rObs = Tensor.fromRealVector ([pObs, pObs], RealVector.tabulate (pObs * pObs, fn idx =>
+                      RealVector.sub (rAllRv, Vector.sub (obs, idx div pObs) * p + Vector.sub (obs, idx mod pObs))))
+                    val vObs = RealVector.tabulate (pObs, fn i =>
+                      let val oi = Vector.sub (obs, i)
+                      in RealVector.sub (yRv, t * p + oi) - RealVector.sub (yPred, oi) end)
+                    val pHt = gemmNT (pPred, hObs) (* [m, pObs] *)
+                    val fMat = symMat (Tensor.add (gemmNN (hObs, pHt), rObs))
+                    val fChol =
+                      Lapack.cholesky {uplo = Lapack.Lower} fMat
+                      handle TensorError.TensorError _ =>
+                        StatsError.fail (StatsError.SingularMatrix, "StateSpace.ekfFilter: singular innovation covariance")
+                    val fInv = Lapack.choleskyInv {uplo = Lapack.Lower} fChol
+                    val kGain = gemmNN (pHt, fInv) (* [m, pObs] *)
+                    val kv = Tensor.toRealVector (Tensor.contiguous (Blas.mv (kGain, Tensor.fromRealVector ([pObs], vObs))))
+                    val aF = RealVector.tabulate (m, fn i => RealVector.sub (aPred, i) + RealVector.sub (kv, i))
+                    (* Joseph-stabilized covariance update *)
+                    val ikh = Tensor.sub (eyeM, gemmNN (kGain, hObs))
+                    val pF = symMat (Tensor.add (gemmNN (gemmNN (ikh, pPred), Tensor.transpose2d ikh),
+                                                 gemmNN (gemmNN (kGain, rObs), Tensor.transpose2d kGain)))
+                    val wT = Lapack.solveTriangular {uplo = Lapack.Lower, trans = Blas.NoTrans, unitDiag = false}
+                               (fChol, Tensor.fromRealVector ([pObs], vObs))
+                    val wRv = Tensor.toRealVector (Tensor.contiguous wT)
+                    val fcRv = Tensor.toRealVector (Tensor.contiguous fChol)
+                    val logDet =
+                      let fun lp (i, acc) = if i >= pObs then 2.0 * acc else lp (i + 1, acc + Math.ln (RealVector.sub (fcRv, i * pObs + i)))
+                      in lp (0, 0.0) end
+                    val quad = RealVector.foldl (fn (v, s) => s + v * v) 0.0 wRv
+                    val ll = ~0.5 * (Real.fromInt pObs * lnTwoPi + logDet + quad)
+                    val fRv = Tensor.toRealVector (Tensor.contiguous fMat)
+                    val () =
+                      let
+                        fun iLp i =
+                          if i >= pObs then ()
+                          else
+                            let val oi = Vector.sub (obs, i)
+                            in
+                              RealArray.update (innovs, t * p + oi, RealVector.sub (vObs, i));
+                              let fun jLp j = if j >= pObs then () else (RealArray.update (innovCovs, t * p * p + oi * p + Vector.sub (obs, j), RealVector.sub (fRv, i * pObs + j)); jLp (j + 1)) in jLp 0 end;
+                              iLp (i + 1)
+                            end
+                      in iLp 0 end
+                  in (aF, pF, ll) end
+              val () = (put (filtStates, t * m, aFilt); put (filtCovs, t * m * m, Tensor.toRealVector (Tensor.contiguous pFilt)))
+              (* Predict step *)
+              val aNext = f (aFilt, t)
+              val fMatJ =
+                case fJac of
+                  SOME fj => fj (aFilt, t)
+                | NONE => fdJacobian (fn x => f (x, t), aFilt, m)
+              val pNext = symMat (Tensor.add (gemmNT (gemmNN (fMatJ, pFilt), fMatJ), Q))
+            in step (t + 1, aNext, pNext, totLl + llAdd) end
+
+        val totLl = step (0, a0, symMat P1, 0.0)
+      in
+        {
+          filteredStates = Tensor.fromRealVector ([n, m], RealArray.vector filtStates),
+          filteredCov = Tensor.fromRealVector ([n, m, m], RealArray.vector filtCovs),
+          predictedStates = Tensor.fromRealVector ([n, m], RealArray.vector predStates),
+          predictedCov = Tensor.fromRealVector ([n, m, m], RealArray.vector predCovs),
+          innovations = Tensor.fromRealVector ([n, p], RealArray.vector innovs),
+          innovationCov = Tensor.fromRealVector ([n, p, p], RealArray.vector innovCovs),
+          logLik = totLl
+        }
+      end)
+
+  fun ukfFilter {transFn = f, obsFn = h, Q, H, a1, P1, alpha, beta, kappa} (y : Tensor.f64) : nonlinear_filter_result =
+    translateBoundary (fn () =>
+      let
+        val (n, p) =
+          case Tensor.shape y of
+            [r, c] => (r, c)
+          | _ => StatsError.fail (StatsError.ShapeMismatch, "StateSpace.ukfFilter: y must be 2-D [n, p]")
+        val m =
+          case Tensor.shape a1 of
+            [k] => k
+          | _ => StatsError.fail (StatsError.ShapeMismatch, "StateSpace.ukfFilter: a1 must be 1-D [m]")
+        val () =
+          if not (Real.isFinite alpha) orelse alpha <= 0.0
+             orelse not (Real.isFinite beta) orelse not (Real.isFinite kappa) then
+            StatsError.fail (StatsError.InvalidConfig, "StateSpace.ukfFilter: invalid alpha/beta/kappa")
+          else ()
+        val rM = Real.fromInt m
+        val lambda = alpha * alpha * (rM + kappa) - rM
+        val scale = Math.sqrt (Real.max (1.0e~12, rM + lambda))
+        val nSig = 2 * m + 1
+        val wm = RealVector.tabulate (nSig, fn i => if i = 0 then lambda / (rM + lambda) else 0.5 / (rM + lambda))
+        val wc = RealVector.tabulate (nSig, fn i =>
+          if i = 0 then lambda / (rM + lambda) + (1.0 - alpha * alpha + beta) else 0.5 / (rM + lambda))
+
+        val yRv = Tensor.toRealVector (Tensor.contiguous y)
+        val a0 = Tensor.toRealVector (Tensor.contiguous a1)
+        val qRv = Tensor.toRealVector (Tensor.contiguous Q)
+        val hRv = Tensor.toRealVector (Tensor.contiguous H)
+        fun symMat mat = Tensor.mul (Tensor.add (mat, Tensor.transpose2d mat), Tensor.scalar TensorDtype.f64 0.5)
+        fun gemmNN (a, b) = Blas.gemm {transA = Blas.NoTrans, transB = Blas.NoTrans, alpha = 1.0, a = a, b = b, beta = 0.0, c = NONE}
+        fun gemmNT (a, b) = Blas.gemm {transA = Blas.NoTrans, transB = Blas.Trans, alpha = 1.0, a = a, b = b, beta = 0.0, c = NONE}
+
+        fun sigmaPoints (mean : RealVector.vector, cov : Tensor.f64) : RealVector.vector vector =
+          let
+            val lMat = psdSqrtFactor (cov, m)
+            val lRv = Tensor.toRealVector (Tensor.contiguous lMat)
+          in
+            Vector.tabulate (nSig, fn idx =>
+              if idx = 0 then mean
+              else if idx <= m then
+                let val c = idx - 1
+                in RealVector.tabulate (m, fn i => RealVector.sub (mean, i) + scale * RealVector.sub (lRv, i * m + c)) end
+              else
+                let val c = idx - 1 - m
+                in RealVector.tabulate (m, fn i => RealVector.sub (mean, i) - scale * RealVector.sub (lRv, i * m + c)) end)
+          end
+
+        fun weightedMean (pts : RealVector.vector vector, dim : int) : RealVector.vector =
+          RealVector.tabulate (dim, fn j =>
+            let fun lp (k, acc) = if k >= nSig then acc else lp (k + 1, acc + RealVector.sub (wm, k) * RealVector.sub (Vector.sub (pts, k), j))
+            in lp (0, 0.0) end)
+
+        fun weightedCov (ptsA : RealVector.vector vector, muA : RealVector.vector, dimA : int,
+                         ptsB : RealVector.vector vector, muB : RealVector.vector, dimB : int,
+                         noiseOpt : RealVector.vector option) : Tensor.f64 =
+          let
+            val arr = RealArray.array (dimA * dimB, 0.0)
+            val () =
+              case noiseOpt of
+                NONE => ()
+              | SOME nr =>
+                  let fun lp idx = if idx >= dimA * dimB then () else (RealArray.update (arr, idx, RealVector.sub (nr, idx)); lp (idx + 1))
+                  in lp 0 end
+            fun kLp k =
+              if k >= nSig then ()
+              else
+                let
+                  val w = RealVector.sub (wc, k)
+                  val pa = Vector.sub (ptsA, k)
+                  val pb = Vector.sub (ptsB, k)
+                  fun iLp i =
+                    if i >= dimA then ()
+                    else
+                      let val da = RealVector.sub (pa, i) - RealVector.sub (muA, i)
+                          fun jLp j =
+                            if j >= dimB then ()
+                            else (RealArray.update (arr, i * dimB + j, RealArray.sub (arr, i * dimB + j) + w * da * (RealVector.sub (pb, j) - RealVector.sub (muB, j))); jLp (j + 1))
+                      in jLp 0; iLp (i + 1) end
+                in iLp 0; kLp (k + 1) end
+            val () = kLp 0
+          in Tensor.fromRealVector ([dimA, dimB], RealArray.vector arr) end
+
+        val filtStates = RealArray.array (n * m, 0.0)
+        val filtCovs = RealArray.array (n * m * m, 0.0)
+        val predStates = RealArray.array (n * m, 0.0)
+        val predCovs = RealArray.array (n * m * m, 0.0)
+        val innovs = RealArray.array (n * p, nan)
+        val innovCovs = RealArray.array (n * p * p, nan)
+
+        fun put (arr, off, rv) =
+          let val len = RealVector.length rv
+              fun lp i = if i >= len then () else (RealArray.update (arr, off + i, RealVector.sub (rv, i)); lp (i + 1))
+          in lp 0 end
+
+        fun step (t : int, aPred : RealVector.vector, pPred : Tensor.f64, totLl : real) : real =
+          if t >= n then totLl
+          else
+            let
+              val () = (put (predStates, t * m, aPred); put (predCovs, t * m * m, Tensor.toRealVector (Tensor.contiguous pPred)))
+              val sigX = sigmaPoints (aPred, pPred)
+              val sigY = Vector.map (fn x => h (x, t)) sigX
+              val yPred = weightedMean (sigY, p)
+              val obsList =
+                let
+                  fun lp (j, acc) =
+                    if j >= p then List.rev acc
+                    else if Real.isNan (RealVector.sub (yRv, t * p + j)) then lp (j + 1, acc)
+                    else lp (j + 1, j :: acc)
+                in lp (0, []) end
+              val obs = Vector.fromList obsList
+              val pObs = Vector.length obs
+              val (aFilt, pFilt, llAdd) =
+                if pObs = 0 then (aPred, pPred, 0.0)
+                else
+                  let
+                    val sigYObs = Vector.map (fn yv => RealVector.tabulate (pObs, fn i => RealVector.sub (yv, Vector.sub (obs, i)))) sigY
+                    val yPredObs = RealVector.tabulate (pObs, fn i => RealVector.sub (yPred, Vector.sub (obs, i)))
+                    val hObsRv = RealVector.tabulate (pObs * pObs, fn idx =>
+                      RealVector.sub (hRv, Vector.sub (obs, idx div pObs) * p + Vector.sub (obs, idx mod pObs)))
+                    val fMat = symMat (weightedCov (sigYObs, yPredObs, pObs, sigYObs, yPredObs, pObs, SOME hObsRv))
+                    val pXy = weightedCov (sigX, aPred, m, sigYObs, yPredObs, pObs, NONE)
+                    val fChol =
+                      Lapack.cholesky {uplo = Lapack.Lower} fMat
+                      handle TensorError.TensorError _ =>
+                        StatsError.fail (StatsError.SingularMatrix, "StateSpace.ukfFilter: singular innovation covariance")
+                    val fInv = Lapack.choleskyInv {uplo = Lapack.Lower} fChol
+                    val kGain = gemmNN (pXy, fInv)
+                    val vObs = RealVector.tabulate (pObs, fn i =>
+                      RealVector.sub (yRv, t * p + Vector.sub (obs, i)) - RealVector.sub (yPredObs, i))
+                    val kv = Tensor.toRealVector (Tensor.contiguous (Blas.mv (kGain, Tensor.fromRealVector ([pObs], vObs))))
+                    val aF = RealVector.tabulate (m, fn i => RealVector.sub (aPred, i) + RealVector.sub (kv, i))
+                    val pFRaw = symMat (Tensor.sub (pPred, gemmNT (gemmNN (kGain, fMat), kGain)))
+                    val sF = psdSqrtFactor (pFRaw, m)
+                    val pF = gemmNT (sF, sF)
+                    val wT = Lapack.solveTriangular {uplo = Lapack.Lower, trans = Blas.NoTrans, unitDiag = false}
+                               (fChol, Tensor.fromRealVector ([pObs], vObs))
+                    val wRv = Tensor.toRealVector (Tensor.contiguous wT)
+                    val fcRv = Tensor.toRealVector (Tensor.contiguous fChol)
+                    val logDet =
+                      let fun lp (i, acc) = if i >= pObs then 2.0 * acc else lp (i + 1, acc + Math.ln (RealVector.sub (fcRv, i * pObs + i)))
+                      in lp (0, 0.0) end
+                    val quad = RealVector.foldl (fn (v, s) => s + v * v) 0.0 wRv
+                    val ll = ~0.5 * (Real.fromInt pObs * lnTwoPi + logDet + quad)
+                    val fRv = Tensor.toRealVector (Tensor.contiguous fMat)
+                    val () =
+                      let
+                        fun iLp i =
+                          if i >= pObs then ()
+                          else
+                            let val oi = Vector.sub (obs, i)
+                            in
+                              RealArray.update (innovs, t * p + oi, RealVector.sub (vObs, i));
+                              let fun jLp j = if j >= pObs then () else (RealArray.update (innovCovs, t * p * p + oi * p + Vector.sub (obs, j), RealVector.sub (fRv, i * pObs + j)); jLp (j + 1)) in jLp 0 end;
+                              iLp (i + 1)
+                            end
+                      in iLp 0 end
+                  in (aF, pF, ll) end
+              val () = (put (filtStates, t * m, aFilt); put (filtCovs, t * m * m, Tensor.toRealVector (Tensor.contiguous pFilt)))
+              (* Predict via sigma points propagated through f *)
+              val sigF = sigmaPoints (aFilt, pFilt)
+              val sigNext = Vector.map (fn x => f (x, t)) sigF
+              val aNext = weightedMean (sigNext, m)
+              val pNext = symMat (weightedCov (sigNext, aNext, m, sigNext, aNext, m, SOME qRv))
+            in step (t + 1, aNext, pNext, totLl + llAdd) end
+
+        val totLl = step (0, a0, symMat P1, 0.0)
+      in
+        {
+          filteredStates = Tensor.fromRealVector ([n, m], RealArray.vector filtStates),
+          filteredCov = Tensor.fromRealVector ([n, m, m], RealArray.vector filtCovs),
+          predictedStates = Tensor.fromRealVector ([n, m], RealArray.vector predStates),
+          predictedCov = Tensor.fromRealVector ([n, m, m], RealArray.vector predCovs),
+          innovations = Tensor.fromRealVector ([n, p], RealArray.vector innovs),
+          innovationCov = Tensor.fromRealVector ([n, p, p], RealArray.vector innovCovs),
+          logLik = totLl
+        }
+      end)
+
+  fun particleFilter {
+    limits : StatsLimits.t,
+    stateDim : int,
+    nParticles : int,
+    essThreshold : real,
+    initDraw : Random.gen -> RealVector.vector * Random.gen,
+    stepState : RealVector.vector * int * Random.gen -> RealVector.vector * Random.gen,
+    obsLogLik : RealVector.vector * RealVector.vector * int -> real,
+    rng : Random.gen
+  } (y : Tensor.f64) : particle_filter_result =
+    translateBoundary (fn () =>
+      let
+        val () = StatsLimits.validate limits
+        val (n, p) =
+          case Tensor.shape y of
+            [r, c] => (r, c)
+          | _ => StatsError.fail (StatsError.ShapeMismatch, "StateSpace.particleFilter: y must be 2-D [n, p]")
+        val () =
+          if stateDim < 1 orelse nParticles < 2 then
+            StatsError.fail (StatsError.InvalidConfig, "StateSpace.particleFilter: require stateDim >= 1 and nParticles >= 2")
+          else if not (Real.isFinite essThreshold) orelse essThreshold < 0.0 orelse essThreshold > 1.0 then
+            StatsError.fail (StatsError.InvalidConfig, "StateSpace.particleFilter: essThreshold must lie in [0, 1]")
+          else if IntInf.> (IntInf.* (IntInf.fromInt n, IntInf.fromInt nParticles), IntInf.fromInt (#maxDraws limits)) then
+            StatsError.fail (StatsError.LimitExceeded, "StateSpace.particleFilter: n * nParticles exceeds maxDraws")
+          else ()
+        val yRv = Tensor.toRealVector (Tensor.contiguous y)
+        val rNp = Real.fromInt nParticles
+        val logUnifW = ~(Math.ln rNp)
+
+        (* Draw initial particle cloud *)
+        val (initParts, g0) =
+          let
+            val arr = Array.array (nParticles, RealVector.fromList [])
+            fun lp (k, g) =
+              if k >= nParticles then (Array.vector arr, g)
+              else
+                let val (x, g') = initDraw g
+                in Array.update (arr, k, x); lp (k + 1, g') end
+          in lp (0, rng) end
+        val initLogW = RealVector.tabulate (nParticles, fn _ => logUnifW)
+
+        val meansArr = RealArray.array (n * stateDim, 0.0)
+        val varsArr = RealArray.array (n * stateDim, 0.0)
+        val essArr = RealArray.array (n, 0.0)
+
+        fun systematicResample (parts : RealVector.vector vector, weights : RealVector.vector, g : Random.gen)
+            : RealVector.vector vector * Random.gen =
+          let
+            val (u0Raw, g') = Random.real g
+            val u0 = u0Raw / rNp
+            val out = Array.array (nParticles, Vector.sub (parts, 0))
+            fun lp (i, j, cdf) =
+              if i >= nParticles then ()
+              else
+                let
+                  val u = u0 + Real.fromInt i / rNp
+                  fun adv (jj, c) =
+                    if jj >= nParticles - 1 orelse u <= c then (jj, c)
+                    else adv (jj + 1, c + RealVector.sub (weights, jj + 1))
+                  val (jNew, cNew) = adv (j, cdf)
+                in
+                  Array.update (out, i, Vector.sub (parts, jNew));
+                  lp (i + 1, jNew, cNew)
+                end
+            val () = lp (0, 0, RealVector.sub (weights, 0))
+          in (Array.vector out, g') end
+
+        fun timeLp (t : int, parts : RealVector.vector vector, logW : RealVector.vector,
+                    totLl : real, nRes : int, g : Random.gen) : real * int * Random.gen =
+          if t >= n then (totLl, nRes, g)
+          else
+            let
+              (* Propagate particles for t > 0 *)
+              val (propParts, g1) =
+                if t = 0 then (parts, g)
+                else
+                  let
+                    val arr = Array.array (nParticles, Vector.sub (parts, 0))
+                    fun lp (k, curG) =
+                      if k >= nParticles then (Array.vector arr, curG)
+                      else
+                        let val (xNew, g') = stepState (Vector.sub (parts, k), t, curG)
+                        in Array.update (arr, k, xNew); lp (k + 1, g') end
+                  in lp (0, g) end
+              val yt = RealVector.tabulate (p, fn j => RealVector.sub (yRv, t * p + j))
+              (* Weight update *)
+              val unnormLogW = RealVector.tabulate (nParticles, fn k =>
+                RealVector.sub (logW, k) + obsLogLik (Vector.sub (propParts, k), yt, t))
+              val maxLw = RealVector.foldl Real.max Real.negInf unnormLogW
+              val sumExp = RealVector.foldl (fn (lw, acc) => acc + Math.exp (lw - maxLw)) 0.0 unnormLogW
+              val lse = maxLw + Math.ln (Real.max (1.0e~300, sumExp))
+              val weights = RealVector.tabulate (nParticles, fn k => Math.exp (RealVector.sub (unnormLogW, k) - lse))
+              val normLogW = RealVector.tabulate (nParticles, fn k => RealVector.sub (unnormLogW, k) - lse)
+              val sumW2 = RealVector.foldl (fn (w, s) => s + w * w) 0.0 weights
+              val essVal = if sumW2 <= 1.0e~300 then 0.0 else 1.0 / sumW2
+              val () = RealArray.update (essArr, t, essVal)
+              (* Posterior mean & variance *)
+              val () =
+                let
+                  fun jLp j =
+                    if j >= stateDim then ()
+                    else
+                      let
+                        fun mLp (k, s) =
+                          if k >= nParticles then s
+                          else mLp (k + 1, s + RealVector.sub (weights, k) * RealVector.sub (Vector.sub (propParts, k), j))
+                        val mu = mLp (0, 0.0)
+                        fun vLp (k, s) =
+                          if k >= nParticles then s
+                          else
+                            let val d = RealVector.sub (Vector.sub (propParts, k), j) - mu
+                            in vLp (k + 1, s + RealVector.sub (weights, k) * d * d) end
+                      in
+                        RealArray.update (meansArr, t * stateDim + j, mu);
+                        RealArray.update (varsArr, t * stateDim + j, vLp (0, 0.0));
+                        jLp (j + 1)
+                      end
+                in jLp 0 end
+              val (nextParts, nextLogW, nextRes, g2) =
+                if essVal < essThreshold * rNp then
+                  let val (rp, g') = systematicResample (propParts, weights, g1)
+                  in (rp, initLogW, nRes + 1, g') end
+                else (propParts, normLogW, nRes, g1)
+            in
+              timeLp (t + 1, nextParts, nextLogW, totLl + lse, nextRes, g2)
+            end
+
+        val (totLl, nResamples, rngFin) = timeLp (0, initParts, initLogW, 0.0, 0, g0)
+      in
+        {
+          filteredMeans = Tensor.fromRealVector ([n, stateDim], RealArray.vector meansArr),
+          filteredVars = Tensor.fromRealVector ([n, stateDim], RealArray.vector varsArr),
+          ess = Tensor.fromRealVector ([n], RealArray.vector essArr),
+          logLik = totLl,
+          nResamples = nResamples,
+          rng = rngFin
+        }
+      end)
 end

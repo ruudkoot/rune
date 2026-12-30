@@ -7,10 +7,12 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`GEOM2D`](sig/GEOM2D.md) | 83 | 83 | 100% | 67 | 67 |
+| [`GEOM2D_ERROR`](sig/GEOM2D_ERROR.md) | 6 | 6 | 100% | 3 | 3 |
+| [`GEOM2D_FEM_MESH`](sig/GEOM2D_FEM_MESH.md) | 31 | 31 | 100% | 14 | 14 |
 | [`GEOM2D_MESH`](sig/GEOM2D_MESH.md) | 26 | 26 | 100% | 22 | 22 |
 | [`GEOM2D_RASTER`](sig/GEOM2D_RASTER.md) | 5 | 5 | 100% | 2 | 2 |
 | [`GEOM2D_SPATIAL`](sig/GEOM2D_SPATIAL.md) | 24 | 24 | 100% | 17 | 17 |
-| **all** | 138 | 138 | 100% | 108 | 108 |
+| **all** | 175 | 175 | 100% | 125 | 125 |
 
 ## Members a signature describes
 
@@ -19,7 +21,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-4 structures have a page, with 138 members, of which 138 (100%) are described by a signature.
+6 structures have a page, with 175 members, of which 175 (100%) are described by a signature.
 
 ## Examples that are run
 

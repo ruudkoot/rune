@@ -1,13 +1,22 @@
-(* Pure Standard ML '97 statistical modeling, hypothesis testing, GLMs, GAMs,
+(* Pure Standard ML '97 statistical modeling, hypothesis testing, DoE,
+   simulation, smoothing, contingency log-linear models, GLMs, GAMs,
    mixed-effects (lme4), econometrics, causal inference, survival analysis,
-   state-space & time series, and Bayesian MCMC/NUTS/ADVI (docs/plans/lib/stats.md). *)
-requires collections random pretty pretty/repl tensor sparse math/algebra math/float fft stats/core autograd end
+   state-space, time series, changepoints, and Bayesian MCMC/NUTS/ADVI
+   (docs/plans/lib/stats.md, docs/plans/math/nag/stats-g.md). *)
+requires collections random pretty pretty/repl tensor sparse math/algebra math/float fft stats/core stats/multivar autograd end
 exports (signature STATS_DATASET, structure StatsDataset,
+         signature STATS_MVPROB, structure StatsMvProb,
          signature STATS_DIST, structure StatsDist,
+         signature STATS_ROBUST, structure StatsRobust,
          signature BIJECTOR, structure Bijector,
          signature LOG_PROB, structure LogProb,
          signature STATS_FORMULA, structure StatsFormula,
          signature HYPOTHESIS_TEST, structure HypothesisTest,
+         signature DOE, structure Doe,
+         signature CONTINGENCY, structure Contingency,
+         signature STATS_SIM, structure StatsSim,
+         signature STATS_SMOOTH, structure StatsSmooth,
+         signature CHANGEPOINT, structure Changepoint,
          signature RESAMPLE, structure Resample,
          signature POWER, structure Power,
          signature REGRESSION, structure Regression,
@@ -29,8 +38,12 @@ annotate "demand" in
   stats_internal.sml
   stats_dataset_sig.sml
   stats_dataset.sml
+  stats_mvprob_sig.sml
+  stats_mvprob.sml
   stats_dist_sig.sml
   stats_dist.sml
+  stats_robust_sig.sml
+  stats_robust.sml
   bijector_sig.sml
   bijector.sml
   log_prob_sig.sml
@@ -39,6 +52,16 @@ annotate "demand" in
   stats_formula.sml
   hypothesis_test_sig.sml
   hypothesis_test.sml
+  doe_sig.sml
+  doe.sml
+  contingency_sig.sml
+  contingency.sml
+  stats_sim_sig.sml
+  stats_sim.sml
+  stats_smooth_sig.sml
+  stats_smooth.sml
+  changepoint_sig.sml
+  changepoint.sml
   resample_sig.sml
   resample.sml
   power_sig.sml

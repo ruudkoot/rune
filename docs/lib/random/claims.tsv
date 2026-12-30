@@ -1,3 +1,7 @@
 name	kind	signature	realisations	status	origin	source
+QMC	signature			required	declared	lib/random/qmc_sig.sml
 RANDOM	signature			required	declared	lib/random/random_sig.sml
+RANDOM_ENGINE	signature			required	declared	lib/random/random_engine_sig.sml
+Qmc	structure	QMC		required	claimed	lib/random/qmc.sml
 Random	structure	RANDOM		required	claimed	lib/random/random.sml
+RandomEngine	structure	RANDOM_ENGINE		required	claimed	lib/random/random_engine.sml

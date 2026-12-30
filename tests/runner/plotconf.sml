@@ -426,8 +426,8 @@ struct
                     "Special erf/erfc/erfinv/gamma/lgamma/digamma/lbeta/regGamma/regBeta/besselJn/sinc (<1e-13)")
 
                   (* 2c. Splines vs scipy.interpolate *)
-                  val sx = Vector.fromList [0.0, 0.7, 1.5, 2.8, 4.0, 5.5]
-                  val sy = Vector.fromList [0.0, 0.8, 0.95, 0.2, ~0.5, 0.6]
+                  val sx = RealVector.fromList [0.0, 0.7, 1.5, 2.8, 4.0, 5.5]
+                  val sy = RealVector.fromList [0.0, 0.8, 0.95, 0.2, ~0.5, 0.6]
                   val spNat = Spline.fit Spline.NaturalCubic (sx, sy)
                   val spNak = Spline.fit Spline.NotAKnotCubic (sx, sy)
                   val spClp = Spline.fit (Spline.ClampedCubic (0.5, ~0.25)) (sx, sy)
@@ -451,9 +451,9 @@ struct
                     minStep = 1.0e~12, maxStep = NONE, initialStep = NONE, maxSteps = 50000
                   } {
                     rhs = fn (_, y) =>
-                      let val y0 = Vector.sub (y, 0); val y1 = Vector.sub (y, 1)
-                      in Vector.fromList [1.5 * y0 - y0 * y1, ~3.0 * y1 + y0 * y1] end,
-                    t0 = 0.0, t1 = 5.0, y0 = Vector.fromList [2.0, 1.0]
+                      let val y0 = RealVector.sub (y, 0); val y1 = RealVector.sub (y, 1)
+                      in RealVector.fromList [1.5 * y0 - y0 * y1, ~3.0 * y1 + y0 * y1] end,
+                    t0 = 0.0, t1 = 5.0, y0 = RealVector.fromList [2.0, 1.0]
                   }
                   val yLv = #eval solLv 5.0
                   val solVdp = Ode.solveIvp {
@@ -461,9 +461,9 @@ struct
                     minStep = 1.0e~12, maxStep = NONE, initialStep = NONE, maxSteps = 20000
                   } {
                     rhs = fn (_, y) =>
-                      let val y0 = Vector.sub (y, 0); val y1 = Vector.sub (y, 1)
-                      in Vector.fromList [y1, 1000.0 * (1.0 - y0 * y0) * y1 - y0] end,
-                    t0 = 0.0, t1 = 1500.0, y0 = Vector.fromList [2.0, 0.0]
+                      let val y0 = RealVector.sub (y, 0); val y1 = RealVector.sub (y, 1)
+                      in RealVector.fromList [y1, 1000.0 * (1.0 - y0 * y0) * y1 - y0] end,
+                    t0 = 0.0, t1 = 1500.0, y0 = RealVector.fromList [2.0, 0.0]
                   }
                   val yVdp = #eval solVdp 1500.0
                   val solRob = Ode.solveIvp {
@@ -471,31 +471,31 @@ struct
                     minStep = 1.0e~12, maxStep = NONE, initialStep = SOME 1.0e~5, maxSteps = 20000
                   } {
                     rhs = fn (_, y) =>
-                      let val y0 = Vector.sub (y, 0); val y1 = Vector.sub (y, 1); val y2 = Vector.sub (y, 2)
-                      in Vector.fromList [~0.04 * y0 + 1.0e4 * y1 * y2,
-                                          0.04 * y0 - 1.0e4 * y1 * y2 - 3.0e7 * y1 * y1,
-                                          3.0e7 * y1 * y1] end,
-                    t0 = 0.0, t1 = 1.0e4, y0 = Vector.fromList [1.0, 0.0, 0.0]
+                      let val y0 = RealVector.sub (y, 0); val y1 = RealVector.sub (y, 1); val y2 = RealVector.sub (y, 2)
+                      in RealVector.fromList [~0.04 * y0 + 1.0e4 * y1 * y2,
+                                              0.04 * y0 - 1.0e4 * y1 * y2 - 3.0e7 * y1 * y1,
+                                              3.0e7 * y1 * y1] end,
+                    t0 = 0.0, t1 = 1.0e4, y0 = RealVector.fromList [1.0, 0.0, 0.0]
                   }
                   val yRob = #eval solRob 1.0e4
                   val solBlow = Ode.solveIvp {
                     method = Ode.DormandPrince45, rtol = 1.0e~6, atol = 1.0e~9,
                     minStep = 1.0e~12, maxStep = NONE, initialStep = NONE, maxSteps = 5000
                   } {
-                    rhs = fn (_, y) => let val v = Vector.sub (y, 0) in Vector.fromList [v * v] end,
-                    t0 = 0.0, t1 = 2.0, y0 = Vector.fromList [1.0]
+                    rhs = fn (_, y) => let val v = RealVector.sub (y, 0) in RealVector.fromList [v * v] end,
+                    t0 = 0.0, t1 = 2.0, y0 = RealVector.fromList [1.0]
                   }
                   val odeOk =
                     #status solLv = Ode.Completed
-                    andalso approxRel (1.0e~6, 1.0e~6, Vector.sub (yLv, 0), getRef "ode_lv_0")
-                    andalso approxRel (1.0e~6, 1.0e~6, Vector.sub (yLv, 1), getRef "ode_lv_1")
+                    andalso approxRel (1.0e~6, 1.0e~6, RealVector.sub (yLv, 0), getRef "ode_lv_0")
+                    andalso approxRel (1.0e~6, 1.0e~6, RealVector.sub (yLv, 1), getRef "ode_lv_1")
                     andalso #status solVdp = Ode.Completed
-                    andalso approxRel (1.0e~3, 1.0e~4, Vector.sub (yVdp, 0), getRef "ode_vdp_0")
-                    andalso approxRel (1.0e~3, 1.0e~5, Vector.sub (yVdp, 1), getRef "ode_vdp_1")
+                    andalso approxRel (1.0e~3, 1.0e~4, RealVector.sub (yVdp, 0), getRef "ode_vdp_0")
+                    andalso approxRel (1.0e~3, 1.0e~5, RealVector.sub (yVdp, 1), getRef "ode_vdp_1")
                     andalso #status solRob = Ode.Completed
-                    andalso approxRel (1.0e~4, 1.0e~5, Vector.sub (yRob, 0), getRef "ode_rob_0")
-                    andalso approxRel (1.0e~4, 1.0e~9, Vector.sub (yRob, 1), getRef "ode_rob_1")
-                    andalso approxRel (1.0e~4, 1.0e~5, Vector.sub (yRob, 2), getRef "ode_rob_2")
+                    andalso approxRel (1.0e~4, 1.0e~5, RealVector.sub (yRob, 0), getRef "ode_rob_0")
+                    andalso approxRel (1.0e~4, 1.0e~9, RealVector.sub (yRob, 1), getRef "ode_rob_1")
+                    andalso approxRel (1.0e~4, 1.0e~5, RealVector.sub (yRob, 2), getRef "ode_rob_2")
                     andalso #status solBlow <> Ode.Completed
                   val () = recordBool (c, "math/ode-rk45-stiff-vs-scipy", odeOk,
                     "RK45 Lotka-Volterra + stiff Rosenbrock23 Van der Pol (mu=1000) & Robertson vs SciPy Radau + y'=y^2 guard")

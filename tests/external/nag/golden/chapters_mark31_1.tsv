@@ -1,0 +1,56 @@
+# NAG Library Mark 31.1 Complete 51-Chapter (FL) / 50-Chapter (CL) Ledger
+# Source: docs/plans/math/nag.md (D2, Complete 51-Chapter Completeness Ledger)
+# Accounting: 44 InScopeMath + 2 MappedExisting + 5 ExcludedPlatform = 51 FL (50 CL, P01 is FL-only)
+# Columns: chapter, title, in_cl, status, pillar, slices, compat_modules, sig_files, layer1_libs
+chapter	title	in_cl	status	pillar	slices	compat_modules	sig_files	layer1_libs
+A00	Library Identification	yes	ExcludedPlatform	-	-	-	-	-
+A02	Complex Arithmetic	yes	InScopeMath	P0	base	NagA02	lib/compat/nag/base/nag_a02_sig.sml	lib/math/float
+C02	Zeros of Polynomials	yes	InScopeMath	P1	core	NagC02	lib/compat/nag/core/nag_c02_sig.sml	lib/math/float
+C05	Roots of Transcendental Equations	yes	InScopeMath	P1	core	NagC05	lib/compat/nag/core/nag_c05_sig.sml	lib/math/float
+C06	Summation of Series and FFT	yes	InScopeMath	P1,P3	core,sparsefft	NagC06Series,NagC06	lib/compat/nag/core/nag_c06_series_sig.sml,lib/compat/nag/sparsefft/nag_c06_sig.sml	lib/math/float,lib/fft
+C09	Wavelet Transforms	yes	InScopeMath	P3	sparsefft	NagC09	lib/compat/nag/sparsefft/nag_c09_sig.sml	lib/fft
+D01	Quadrature	yes	InScopeMath	P1	core	NagD01	lib/compat/nag/core/nag_d01_sig.sml	lib/math/float
+D02	Ordinary Differential Equations	yes	InScopeMath	P5	diffeq	NagD02	lib/compat/nag/diffeq/nag_d02_sig.sml	lib/math/diffeq,lib/math/float
+D03	Partial Differential Equations	yes	InScopeMath	P6	pde	NagD03	lib/compat/nag/pde/nag_d03_sig.sml	lib/math/pde
+D04	Numerical Differentiation	yes	InScopeMath	P1	core	NagD04	lib/compat/nag/core/nag_d04_sig.sml	lib/math/float
+D05	Integral Equations	yes	InScopeMath	P5	diffeq	NagD05	lib/compat/nag/diffeq/nag_d05_sig.sml	lib/math/diffeq
+D06	Mesh Generation	yes	InScopeMath	P6	pde	NagD06	lib/compat/nag/pde/nag_d06_sig.sml	lib/geom2d,lib/mesh,lib/math/pde
+E01	Interpolation	yes	InScopeMath	P4	interp	NagE01	lib/compat/nag/interp/nag_e01_sig.sml	lib/math/interp,lib/math/float
+E02	Curve and Surface Fitting	yes	InScopeMath	P4	interp	NagE02	lib/compat/nag/interp/nag_e02_sig.sml	lib/math/interp
+E04	Minimizing or Maximizing a Function	yes	InScopeMath	P7	opt	NagE04	lib/compat/nag/opt/nag_e04_sig.sml	lib/math/opt,lib/math/opt/io
+E05	Global Optimization	yes	InScopeMath	P7	opt	NagE05	lib/compat/nag/opt/nag_e05_sig.sml	lib/math/opt
+F01	Matrix Operations and Functions	yes	InScopeMath	P2	linalg	NagF01	lib/compat/nag/linalg/nag_f01_sig.sml	lib/tensor
+F02	Eigenvalues and Eigenvectors	yes	InScopeMath	P2	linalg	NagF02	lib/compat/nag/linalg/nag_f02_sig.sml	lib/tensor
+F03	Determinants	yes	InScopeMath	P2	linalg	NagF03	lib/compat/nag/linalg/nag_f03_sig.sml	lib/tensor
+F04	Simultaneous Linear Equations	yes	InScopeMath	P2	linalg	NagF04	lib/compat/nag/linalg/nag_f04_sig.sml	lib/tensor
+F05	Orthogonalization	yes	InScopeMath	P2	linalg	NagF05	lib/compat/nag/linalg/nag_f05_sig.sml	lib/tensor
+F06	Linear Algebra Support (BLAS)	yes	InScopeMath	P2	linalg	NagF06	lib/compat/nag/linalg/nag_f06_sig.sml	lib/tensor
+F07	Linear Equations (LAPACK)	yes	InScopeMath	P2	linalg	NagF07	lib/compat/nag/linalg/nag_f07_sig.sml	lib/tensor
+F08	Least Squares and Eigenvalues (LAPACK)	yes	InScopeMath	P2	linalg	NagF08	lib/compat/nag/linalg/nag_f08_sig.sml	lib/tensor
+F10	Randomized Numerical Linear Algebra	yes	InScopeMath	P2	linalg	NagF10	lib/compat/nag/linalg/nag_f10_sig.sml	lib/tensor
+F11	Large Scale Linear Systems	yes	InScopeMath	P3	sparsefft	NagF11	lib/compat/nag/sparsefft/nag_f11_sig.sml	lib/sparse
+F12	Large Scale Eigenproblems	yes	InScopeMath	P3	sparsefft	NagF12	lib/compat/nag/sparsefft/nag_f12_sig.sml	lib/sparse
+F16	Further Linear Algebra Support	yes	InScopeMath	P2	linalg	NagF16	lib/compat/nag/linalg/nag_f16_sig.sml	lib/tensor
+G01	Simple Calculations on Statistical Data	yes	InScopeMath	P8	stats	NagG01	lib/compat/nag/stats/nag_g01_sig.sml	lib/stats/core,lib/stats
+G02	Correlation and Regression Analysis	yes	InScopeMath	P8	stats	NagG02	lib/compat/nag/stats/nag_g02_sig.sml	lib/stats/multivar,lib/stats
+G03	Multivariate Methods	yes	InScopeMath	P8	stats	NagG03	lib/compat/nag/stats/nag_g03_sig.sml	lib/stats/multivar,lib/stats
+G04	Analysis of Variance	yes	InScopeMath	P8	stats	NagG04	lib/compat/nag/stats/nag_g04_sig.sml	lib/stats
+G05	Random Number Generators	yes	InScopeMath	P0,P8	stats	NagG05	lib/compat/nag/stats/nag_g05_sig.sml	lib/random,lib/stats
+G07	Univariate Estimation	yes	InScopeMath	P8	stats	NagG07	lib/compat/nag/stats/nag_g07_sig.sml	lib/stats
+G08	Nonparametric Statistics	yes	InScopeMath	P8	stats	NagG08	lib/compat/nag/stats/nag_g08_sig.sml	lib/stats
+G10	Smoothing in Statistics	yes	InScopeMath	P8	stats	NagG10	lib/compat/nag/stats/nag_g10_sig.sml	lib/stats
+G11	Contingency Table Analysis	yes	InScopeMath	P8	stats	NagG11	lib/compat/nag/stats/nag_g11_sig.sml	lib/stats
+G12	Survival Analysis	yes	InScopeMath	P8	stats	NagG12	lib/compat/nag/stats/nag_g12_sig.sml	lib/stats
+G13	Time Series Analysis	yes	InScopeMath	P8	stats	NagG13	lib/compat/nag/stats/nag_g13_sig.sml	lib/stats
+G22	Linear Model Specification	yes	InScopeMath	P8	stats	NagG22	lib/compat/nag/stats/nag_g22_sig.sml	lib/stats
+H	Operations Research	yes	InScopeMath	P7	opt	NagH	lib/compat/nag/opt/nag_h_sig.sml	lib/math/opt
+M01	Sorting and Searching	yes	MappedExisting	P0	base	NagM01	lib/compat/nag/base/nag_m01_sig.sml	lib/collections,lib/tensor
+P01	Error Trapping (FL-only)	no	ExcludedPlatform	-	-	-	-	-
+S	Approximations of Special Functions (S01-S22) and Options Schemes (S30)	yes	InScopeMath	P1,P9	core,finance	NagS,NagS30	lib/compat/nag/core/nag_s_sig.sml,lib/compat/nag/finance/nag_s30_sig.sml	lib/math/float,lib/finance
+X01	Mathematical Constants	yes	InScopeMath	P0	base	NagX01	lib/compat/nag/base/nag_x01_sig.sml	lib/math/float
+X02	Machine Constants	yes	InScopeMath	P0	base	NagX02	lib/compat/nag/base/nag_x02_sig.sml	lib/math/float
+X03	Inner Products	yes	InScopeMath	P0	base	NagX03	lib/compat/nag/base/nag_x03_sig.sml	lib/math/float
+X04	Input/Output Utilities	yes	ExcludedPlatform	-	-	-	-	-
+X05	Date and Time Utilities	yes	MappedExisting	P0	base	NagX05	lib/compat/nag/base/nag_x05_sig.sml	lib/calendar
+X06	OpenMP Utilities	yes	ExcludedPlatform	-	-	-	-	-
+X07	IEEE Arithmetic (Sticky Flags)	yes	ExcludedPlatform	-	-	-	-	-

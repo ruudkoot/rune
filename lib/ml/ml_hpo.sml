@@ -919,172 +919,39 @@ struct
       lp (#specs space, 0, [])
     end
 
-  (* Deterministic scrambled Sobol (d <= 20) + Halton fallback (d > 20) over [0, 1)^d. *)
-  local
-    (* Primitive polynomials (s, a, [m_1, ..., m_s]) for Sobol dimensions 1..19 (dim 0 is van der Corput). *)
-    val sobolSpecs : (int * word * word list) vector = Vector.fromList [
-      (1, 0w0, [0w1]),
-      (2, 0w1, [0w1, 0w3]),
-      (3, 0w1, [0w1, 0w3, 0w1]),
-      (3, 0w2, [0w1, 0w1, 0w5]),
-      (4, 0w1, [0w1, 0w3, 0w5, 0w15]),
-      (4, 0w4, [0w1, 0w1, 0w7, 0w11]),
-      (5, 0w2, [0w1, 0w3, 0w7, 0w5, 0w7]),
-      (5, 0w4, [0w1, 0w3, 0w3, 0w9, 0w9]),
-      (5, 0w7, [0w1, 0w1, 0w5, 0w15, 0w17]),
-      (5, 0w11, [0w1, 0w1, 0w3, 0w13, 0w19]),
-      (5, 0w13, [0w1, 0w3, 0w1, 0w11, 0w29]),
-      (5, 0w14, [0w1, 0w3, 0w5, 0w1, 0w25]),
-      (6, 0w1, [0w1, 0w1, 0w7, 0w3, 0w29, 0w51]),
-      (6, 0w13, [0w1, 0w3, 0w7, 0w7, 0w21, 0w3]),
-      (6, 0w16, [0w1, 0w1, 0w5, 0w13, 0w3, 0w39]),
-      (6, 0w19, [0w1, 0w3, 0w3, 0w1, 0w19, 0w57]),
-      (6, 0w22, [0w1, 0w1, 0w1, 0w9, 0w27, 0w33]),
-      (6, 0w25, [0w1, 0w3, 0w5, 0w15, 0w11, 0w45]),
-      (7, 0w1, [0w1, 0w1, 0w3, 0w11, 0w23, 0w41, 0w77])
-    ]
-
-    val haltonPrimes : int vector = Vector.fromList [
-      2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71,
-      73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151
-    ]
-
-    fun buildSobolDir (dimIdx : int) : Word32.word vector =
+  (* Deterministic scrambled Sobol (Joe-Kuo 2010 via `Qmc.Sobol` + `Qmc.DigitalShift`
+     at `skip = 0` to preserve `(t, m, s)`-net dyadic balance, with `Qmc.Halton`
+     fallback when `d > 1111`) over `[0, 1)^d`. *)
+  fun makeCandidateGenerator (d : int, seed : Word64.word) : int -> RealVector.vector =
+    if d <= 0 then
+      (fn _ => RealVector.fromList [])
+    else
       let
-        val dirs = Array.array (32, 0w0 : Word32.word)
-      in
-        if dimIdx = 0 then
-          let
-            fun lp i =
-              if i >= 32 then Array.vector dirs
-              else
-                (Array.update (dirs, i, Word32.<< (0w1, Word.fromInt (31 - i)));
-                 lp (i + 1))
-          in
-            lp 0
-          end
-        else
-          let
-            val (s, a, ms) = Vector.sub (sobolSpecs, dimIdx - 1)
-            val mArr = Vector.fromList ms
-            fun init i =
-              if i >= s then ()
-              else
-                let
-                  val mk = Word32.fromLargeInt (Word.toLargeInt (Vector.sub (mArr, i)))
-                  val vi = Word32.<< (mk, Word.fromInt (31 - i))
-                in
-                  Array.update (dirs, i, vi);
-                  init (i + 1)
-                end
-            val () = init 0
-            fun fill i =
-              if i >= 32 then Array.vector dirs
-              else
-                let
-                  val vis = Array.sub (dirs, i - s)
-                  val base = Word32.xorb (vis, Word32.>> (vis, Word.fromInt s))
-                  fun terms (k, acc) =
-                    if k >= s then acc
-                    else
-                      let
-                        val bit = Word.andb (Word.>> (a, Word.fromInt (s - 1 - k)), 0w1)
-                      in
-                        if bit = 0w0 then terms (k + 1, acc)
-                        else terms (k + 1, Word32.xorb (acc, Array.sub (dirs, i - k)))
-                      end
-                in
-                  Array.update (dirs, i, terms (1, base));
-                  fill (i + 1)
-                end
-          in
-            fill s
-          end
-      end
-
-    fun haltonVal (idx : int, base : int) : real =
-      let
-        val db = Real.fromInt base
-        fun lp (n, f, acc) =
-          if n <= 0 then acc
-          else
-            let val f' = f / db
-            in lp (n div base, f', acc + f' * Real.fromInt (n mod base)) end
-      in
-        lp (idx, 1.0, 0.0)
-      end
-
-    fun rightmostZeroBit (n : int) : int =
-      let
-        fun lp (v, bit) =
-          if v mod 2 = 0 then bit
-          else lp (v div 2, bit + 1)
-      in
-        lp (n, 0)
-      end
-  in
-    fun makeCandidateGenerator (d : int, seed : Word64.word) : int -> RealVector.vector =
-      let
-        val g0 = Random.fromSeed seed
-        val (shifts, g1) =
-          let
-            fun lp (j, g, acc) =
-              if j >= d then (Vector.fromList (List.rev acc), g)
-              else
-                let val (u, g') = Random.real g
-                in lp (j + 1, g', u :: acc) end
-          in
-            lp (0, g0, [])
-          end
-        val _ = g1
-        val nSobol = Int.min (d, 20)
-        val dirCols = Vector.tabulate (nSobol, buildSobolDir)
-        val state = Array.array (nSobol, 0w0 : Word32.word)
-        val lastIdx = ref 0
-        val scale = 1.0 / 4294967296.0
+        val seqKind = if d <= 1111 then Qmc.Sobol else Qmc.Halton
+        val initSkip = if d <= 1111 then 0 else 1
+        val st0 = Qmc.init {
+          sequence = seqKind,
+          dim = d,
+          scrambling = Qmc.DigitalShift (Random.fromSeed seed),
+          skip = initSkip
+        }
+        val stRef = ref st0
       in
         fn (step : int) =>
           let
-            val cur = !lastIdx
-            fun advance k =
-              if k >= step then ()
-              else
-                let
-                  val c = Int.min (31, rightmostZeroBit k)
-                  fun upd j =
-                    if j >= nSobol then ()
-                    else
-                      let
-                        val vj = Vector.sub (Vector.sub (dirCols, j), c)
-                      in
-                        Array.update (state, j, Word32.xorb (Array.sub (state, j), vj));
-                        upd (j + 1)
-                      end
-                in
-                  upd 0;
-                  advance (k + 1)
-                end
-            val () = advance cur
-            val () = lastIdx := step
+            val targetIdx = initSkip + Int.max (0, step - 1)
+            val cur = !stRef
+            val curIdx = Qmc.index cur
+            val stAt =
+              if targetIdx = curIdx then cur
+              else if targetIdx > curIdx then Qmc.fastForward (targetIdx - curIdx, cur)
+              else Qmc.fastForward (targetIdx - initSkip, st0)
+            val (pt, stNext) = Qmc.next stAt
           in
-            RealVector.tabulate (d, fn j =>
-              let
-                val raw =
-                  if j < nSobol then
-                    Real.fromLargeInt (Word32.toLargeInt (Array.sub (state, j))) * scale
-                  else
-                    let
-                      val p = Vector.sub (haltonPrimes, (j - nSobol) mod Vector.length haltonPrimes)
-                    in
-                      haltonVal (step + 1, p)
-                    end
-                val shifted = raw + Vector.sub (shifts, j)
-              in
-                if shifted >= 1.0 then shifted - 1.0 else shifted
-              end)
+            stRef := stNext;
+            pt
           end
       end
-  end
 
   val stdNormal = Dist.Normal {mu = 0.0, sigma = 1.0}
 

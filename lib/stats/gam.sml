@@ -416,7 +416,7 @@ struct
         else ()
       val mInts = k - degree
       val h = (xMax - xMin) / Real.fromInt mInts
-      val knots = Vector.tabulate (k + degree + 1, fn j =>
+      val knots = RealVector.tabulate (k + degree + 1, fn j =>
         xMin + Real.fromInt (j - degree) * h)
       val basisFn = Spline.bsplineBasis {knots = knots, degree = degree, extrap = Spline.ExtrapLinear}
       fun evalRaw (v : RealVector.vector) : RealVector.vector =
@@ -430,7 +430,7 @@ struct
                 val rowV = basisFn (RealVector.sub (v, i))
                 fun fillCol j =
                   if j >= k then ()
-                  else (RealArray.update (arr, i * k + j, Vector.sub (rowV, j)); fillCol (j + 1))
+                  else (RealArray.update (arr, i * k + j, RealVector.sub (rowV, j)); fillCol (j + 1))
               in fillCol 0; fillRow (i + 1) end
           val () = fillRow 0
         in
@@ -3182,10 +3182,10 @@ struct
                             objective = fn v =>
                               let
                                 val rv = RealVector.tabulate (mPens, fn j =>
-                                  clamp (Vector.sub (lowerV, j), Vector.sub (upperV, j), Vector.sub (v, j)))
+                                  clamp (Vector.sub (lowerV, j), Vector.sub (upperV, j), RealVector.sub (v, j)))
                               in #1 (evalAtRho (rv, true)) end,
-                            initial = Vector.tabulate (mPens, fn j => RealVector.sub (pRho, j)),
-                            step = Vector.tabulate (mPens, fn _ => 0.5),
+                            initial = pRho,
+                            step = RealVector.tabulate (mPens, fn _ => 0.5),
                             tol = 1.0e~7,
                             maxIter = nmBudget
                           })
@@ -3195,7 +3195,7 @@ struct
                           (SOME (rBest, bestObj, _), SOME nm) =>
                             let
                               val rNm = RealVector.tabulate (mPens, fn j =>
-                                clamp (Vector.sub (lowerV, j), Vector.sub (upperV, j), Vector.sub (#params nm, j)))
+                                clamp (Vector.sub (lowerV, j), Vector.sub (upperV, j), RealVector.sub (#params nm, j)))
                               val candRho =
                                 if Real.isFinite (#objective nm) andalso #objective nm <= bestObj + 1.0e~12 then rNm
                                 else rBest
@@ -3210,7 +3210,7 @@ struct
                         | (NONE, SOME nm) =>
                             let
                               val rNm = RealVector.tabulate (mPens, fn j =>
-                                clamp (Vector.sub (lowerV, j), Vector.sub (upperV, j), Vector.sub (#params nm, j)))
+                                clamp (Vector.sub (lowerV, j), Vector.sub (upperV, j), RealVector.sub (#params nm, j)))
                               val nmConv = #converged nm andalso (criterion <> CritReml orelse projGradInf rNm <= gradCertTol)
                             in
                               (rNm, nmConv, pIters + #iterations nm)

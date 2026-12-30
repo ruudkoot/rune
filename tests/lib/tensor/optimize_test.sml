@@ -177,12 +177,25 @@ struct
           l1Weights = T.full D.f64 ([2, 3], ~1.0),
           historySize = 5, gradTol = 1.0e~8, stepTol = 1.0e~10, maxIter = 10
         });
-      Expect.raises ("lbfgs historySize = 0 raises MathError.Error",
-        fn MathError.Error {kind = MathError.Domain, ...} => true | _ => false,
+      expectTensorErr ("lbfgs historySize = 0 raises TensorError.Error (InvalidShape)", E.InvalidShape,
         fn () => O.lbfgs {
           objective = quadObj23, grad = quadGrad23,
           initial = T.zeros D.f64 [2, 3],
           historySize = 0, gradTol = 1.0e~8, stepTol = 1.0e~10, maxIter = 10
+        });
+      Expect.raises ("lbfgs negative maxIter raises canonical TensorError.Error",
+        fn E.Error {code = E.InvalidShape, ...} => true | _ => false,
+        fn () => O.lbfgs {
+          objective = quadObj23, grad = quadGrad23,
+          initial = T.zeros D.f64 [2, 3],
+          historySize = 5, gradTol = 1.0e~8, stepTol = 1.0e~10, maxIter = ~1
+        });
+      Expect.raises ("conjugateGradient negative gradTol raises canonical TensorError.Error",
+        fn E.Error {code = E.InvalidShape, ...} => true | _ => false,
+        fn () => O.conjugateGradient {
+          objective = quadObj23, grad = quadGrad23,
+          initial = T.zeros D.f64 [2, 3],
+          gradTol = ~1.0, maxIter = 10
         });
       (* 5. Backtracking out of non-finite trial steps (log-barrier f(x) = x - 0.1*ln(x),
             minimum at x = 0.1; from x0 = 0.5, initial step jumps to x = -0.3 -> NaN) *)

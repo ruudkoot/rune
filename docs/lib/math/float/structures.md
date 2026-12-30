@@ -15,9 +15,15 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`Complex`](str/Complex.md) | :> | [`COMPLEX`](sig/COMPLEX.md) |  |  | [lib/math/float/complex.sml](../../../../lib/math/float/complex.sml) |
+| [`DotAcc`](str/DotAcc.md) | :> | [`DOT_ACC`](sig/DOT_ACC.md) |  |  | [lib/math/float/dot\_acc.sml](../../../../lib/math/float/dot_acc.sml) |
+| [`FloatConst`](str/FloatConst.md) | :> | [`FLOAT_CONST`](sig/FLOAT_CONST.md) |  |  | [lib/math/float/float\_const.sml](../../../../lib/math/float/float_const.sml) |
 | [`Integrate`](str/Integrate.md) | :> | [`INTEGRATE`](sig/INTEGRATE.md) |  |  | [lib/math/float/integrate.sml](../../../../lib/math/float/integrate.sml) |
+| [`NumDiff`](str/NumDiff.md) | :> | [`NUM_DIFF`](sig/NUM_DIFF.md) |  |  | [lib/math/float/num\_diff.sml](../../../../lib/math/float/num_diff.sml) |
 | [`Ode`](str/Ode.md) | :> | [`ODE`](sig/ODE.md) |  |  | [lib/math/float/ode.sml](../../../../lib/math/float/ode.sml) |
 | [`Optimize`](str/Optimize.md) | :> | [`OPTIMIZE`](sig/OPTIMIZE.md) |  |  | [lib/math/float/optimize.sml](../../../../lib/math/float/optimize.sml) |
+| [`PolyRoots`](str/PolyRoots.md) | :> | [`POLY_ROOTS`](sig/POLY_ROOTS.md) |  |  | [lib/math/float/poly\_roots.sml](../../../../lib/math/float/poly_roots.sml) |
+| [`RootFind`](str/RootFind.md) | :> | [`ROOT_FIND`](sig/ROOT_FIND.md) |  |  | [lib/math/float/root\_find.sml](../../../../lib/math/float/root_find.sml) |
+| [`Series`](str/Series.md) | :> | [`SERIES`](sig/SERIES.md) |  |  | [lib/math/float/series.sml](../../../../lib/math/float/series.sml) |
 | [`Special`](str/Special.md) | :> | [`SPECIAL`](sig/SPECIAL.md) |  |  | [lib/math/float/special.sml](../../../../lib/math/float/special.sml) |
 | [`Spline`](str/Spline.md) | :> | [`SPLINE`](sig/SPLINE.md) |  |  | [lib/math/float/spline.sml](../../../../lib/math/float/spline.sml) |
 

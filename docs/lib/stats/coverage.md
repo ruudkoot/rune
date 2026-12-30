@@ -10,10 +10,13 @@ documented when a comment describes it, alone or together with the entry before 
 | [`BAYES_MODEL`](sig/BAYES_MODEL.md) | 13 | 13 | 100% | 11 | 11 |
 | [`BIJECTOR`](sig/BIJECTOR.md) | 22 | 22 | 100% | 21 | 21 |
 | [`CAUSAL`](sig/CAUSAL.md) | 25 | 25 | 100% | 10 | 10 |
+| [`CHANGEPOINT`](sig/CHANGEPOINT.md) | 7 | 7 | 100% | 3 | 3 |
+| [`CONTINGENCY`](sig/CONTINGENCY.md) | 13 | 13 | 100% | 9 | 9 |
+| [`DOE`](sig/DOE.md) | 22 | 22 | 100% | 14 | 14 |
 | [`ECONOMETRICS`](sig/ECONOMETRICS.md) | 54 | 54 | 100% | 47 | 47 |
 | [`GAM`](sig/GAM.md) | 11 | 11 | 100% | 6 | 6 |
 | [`GLM`](sig/GLM.md) | 32 | 32 | 100% | 24 | 24 |
-| [`HYPOTHESIS_TEST`](sig/HYPOTHESIS_TEST.md) | 58 | 58 | 100% | 47 | 47 |
+| [`HYPOTHESIS_TEST`](sig/HYPOTHESIS_TEST.md) | 65 | 65 | 100% | 54 | 54 |
 | [`LOG_PROB`](sig/LOG_PROB.md) | 26 | 26 | 100% | 26 | 26 |
 | [`MCMC`](sig/MCMC.md) | 12 | 12 | 100% | 7 | 7 |
 | [`MCMC_DIAG`](sig/MCMC_DIAG.md) | 17 | 17 | 100% | 15 | 15 |
@@ -21,15 +24,19 @@ documented when a comment describes it, alone or together with the entry before 
 | [`POWER`](sig/POWER.md) | 20 | 20 | 100% | 19 | 19 |
 | [`REGRESSION`](sig/REGRESSION.md) | 29 | 29 | 100% | 23 | 23 |
 | [`RESAMPLE`](sig/RESAMPLE.md) | 10 | 10 | 100% | 7 | 7 |
-| [`STATE_SPACE`](sig/STATE_SPACE.md) | 15 | 15 | 100% | 7 | 7 |
+| [`STATE_SPACE`](sig/STATE_SPACE.md) | 22 | 22 | 100% | 11 | 11 |
 | [`STATS_DATASET`](sig/STATS_DATASET.md) | 22 | 22 | 100% | 20 | 20 |
-| [`STATS_DIST`](sig/STATS_DIST.md) | 65 | 65 | 100% | 59 | 59 |
-| [`STATS_FORMULA`](sig/STATS_FORMULA.md) | 23 | 23 | 100% | 16 | 16 |
+| [`STATS_DIST`](sig/STATS_DIST.md) | 74 | 74 | 100% | 68 | 68 |
+| [`STATS_FORMULA`](sig/STATS_FORMULA.md) | 34 | 34 | 100% | 24 | 24 |
+| [`STATS_MVPROB`](sig/STATS_MVPROB.md) | 13 | 13 | 100% | 12 | 12 |
 | [`STATS_PRETTY`](sig/STATS_PRETTY.md) | 75 | 75 | 100% | 71 | 71 |
 | [`STATS_REPL`](sig/STATS_REPL.md) | 32 | 32 | 100% | 31 | 31 |
-| [`SURVIVAL`](sig/SURVIVAL.md) | 57 | 57 | 100% | 37 | 37 |
-| [`TIME_SERIES`](sig/TIME_SERIES.md) | 73 | 73 | 100% | 56 | 56 |
-| **all** | 754 | 754 | 100% | 597 | 597 |
+| [`STATS_ROBUST`](sig/STATS_ROBUST.md) | 10 | 10 | 100% | 8 | 8 |
+| [`STATS_SIM`](sig/STATS_SIM.md) | 23 | 23 | 100% | 21 | 21 |
+| [`STATS_SMOOTH`](sig/STATS_SMOOTH.md) | 9 | 9 | 100% | 6 | 6 |
+| [`SURVIVAL`](sig/SURVIVAL.md) | 61 | 61 | 100% | 39 | 39 |
+| [`TIME_SERIES`](sig/TIME_SERIES.md) | 85 | 85 | 100% | 63 | 63 |
+| **all** | 901 | 901 | 100% | 707 | 707 |
 
 ## Members a signature describes
 
@@ -38,7 +45,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-23 structures have a page, with 754 members, of which 754 (100%) are described by a signature.
+30 structures have a page, with 901 members, of which 901 (100%) are described by a signature.
 
 ## Examples that are run
 

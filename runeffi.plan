@@ -24,6 +24,7 @@ library collections lib/collections
   export signature ORD_SET
   export signature PRIORITY_QUEUE
   export signature QUEUE
+  export signature RANK
   export signature VECTOR_SORT
   export structure ArraySort
   export structure BinarySearch
@@ -38,6 +39,7 @@ library collections lib/collections
   export structure ListSort
   export structure PriorityQueue
   export structure Queue
+  export structure Rank
   export structure StringIntern
   export structure StringMap
   export structure StringSet
@@ -77,6 +79,8 @@ library collections lib/collections
   unit collections:binary_search.sml lib/collections/binary_search.sml ascii demand
   unit collections:digraph_order_sig.sml lib/collections/digraph_order_sig.sml ascii demand
   unit collections:digraph_order.sml lib/collections/digraph_order.sml ascii demand
+  unit collections:rank_sig.sml lib/collections/rank_sig.sml ascii demand
+  unit collections:rank.sml lib/collections/rank.sml ascii demand
 end
 library unicode lib/unicode
   form header
@@ -464,7 +468,7 @@ program
 end
 provenance
   input runeffi.build 07b034bfd58717f39ab26877939d3db56d4f6b91ef55cdcf9e0b7c4cc301fd20
-  input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959
+  input lib/collections/library.build 3333d37dc531bc71a9f725c1086cb8c224063538b4bb5317e9b33184b26df1a7
   input lib/unicode/library.build 53ac47e38234bf437d92758cf48e6664ce95b131cf46777ffe109d1244689609
   input lib/pretty/library.build 6d72921bdcce36b0b9809383df9f8931d48509635503621899581d94519f2b8f
   input lib/source/library.build e94a0f1d0a7c3309920ece9121d869e79d09cf46f99d61f7256cfab4e240b6a1

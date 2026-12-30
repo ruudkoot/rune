@@ -600,6 +600,77 @@ struct
              andalso Glob.matchesCaseInsensitive (pat, txt) = wantCi)
         end)
 
+  fun propRankAndPerm () =
+    Prop.forAllGen (Gen.listOf (Gen.intRange (0, 30)) (Gen.intRange (~8, 8)), showIntList)
+      (fn xs =>
+        let
+          val v = Vector.fromList xs
+          val n = Vector.length v
+          val p = Rank.orderBy Int.compare v
+          val q = Rank.invertPerm p
+          val sorted = Rank.applyPerm (p, v)
+          val a = Array.fromList xs
+          val () = Rank.applyPermInPlace (p, a)
+          val inPlaceSorted = Array.foldr (op ::) [] a
+          val rAvg = Rank.rankBy Rank.Average Int.compare v
+          val rMin = Rank.rankBy Rank.Min Int.compare v
+          val rMax = Rank.rankBy Rank.Max Int.compare v
+          val rDen = Rank.rankBy Rank.Dense Int.compare v
+          val rOrd = Rank.rankBy Rank.Ordinal Int.compare v
+          val rVec = Vector.tabulate (n, fn i => Real.fromInt (Vector.sub (v, i)))
+          val pReal = Rank.orderReal rVec
+          val rRealAvg = Rank.rankReal Rank.Average rVec
+          fun stableOk k =
+            if k + 1 >= n then true
+            else
+              let
+                val i1 = Vector.sub (p, k)
+                val i2 = Vector.sub (p, k + 1)
+                val x1 = Vector.sub (v, i1)
+                val x2 = Vector.sub (v, i2)
+              in
+                (x1 < x2 orelse (x1 = x2 andalso i1 < i2)) andalso stableOk (k + 1)
+              end
+          fun ranksOk i =
+            if i >= n then true
+            else
+              let
+                val avgI = Vector.sub (rAvg, i)
+                val minI = Vector.sub (rMin, i)
+                val maxI = Vector.sub (rMax, i)
+                val denI = Vector.sub (rDen, i)
+                val ordI = Vector.sub (rOrd, i)
+              in
+                minI >= 1.0 andalso maxI <= Real.fromInt n
+                andalso minI <= avgI andalso avgI <= maxI
+                andalso minI <= ordI andalso ordI <= maxI
+                andalso denI >= 1.0 andalso denI <= minI
+                andalso Real.== (avgI, 0.5 * (minI + maxI))
+                andalso Real.== (ordI, Real.fromInt (Vector.sub (q, i) + 1))
+                andalso Real.== (avgI, Vector.sub (rRealAvg, i))
+                andalso ranksOk (i + 1)
+              end
+          val expectedSum = 0.5 * Real.fromInt n * Real.fromInt (n + 1)
+          val distinct = Vector.length (VectorSort.sortUnique Int.compare v)
+          val () = Rank.applyPermInPlace (q, a)
+        in
+          Prop.holds
+            (Rank.isValidPerm p
+             andalso Rank.isValidPerm q
+             andalso Vector.foldr (op ::) [] (Rank.invertPerm q) = Vector.foldr (op ::) [] p
+             andalso Vector.foldr (op ::) [] pReal = Vector.foldr (op ::) [] p
+             andalso VectorSort.isSorted Int.compare sorted
+             andalso Vector.foldr (op ::) [] sorted = Vector.foldr (op ::) [] (VectorSort.sort Int.compare v)
+             andalso inPlaceSorted = Vector.foldr (op ::) [] sorted
+             andalso Vector.foldr (op ::) [] (Rank.applyPerm (q, sorted)) = xs
+             andalso Array.foldr (op ::) [] a = xs
+             andalso stableOk 0
+             andalso ranksOk 0
+             andalso Real.== (Vector.foldl (op +) 0.0 rAvg, expectedSum)
+             andalso Real.== (Vector.foldl (op +) 0.0 rOrd, expectedSum)
+             andalso Real.== (Vector.foldl Real.max 0.0 rDen, Real.fromInt distinct))
+        end)
+
   val tests =
     Test.describe "collections/props"
       [Test.property "ord-map-model" propOrdMapModel,
@@ -611,7 +682,8 @@ struct
        Test.property "graph-invariants" propGraphInvariants,
        Test.property "priority-queue-heapsort" propPriorityQueueHeapsort,
        Test.property "lru-cache-model" propLruCache,
-       Test.property "glob-dp-oracle" propGlobOracle]
+       Test.property "glob-dp-oracle" propGlobOracle,
+       Test.property "rank-and-perm" propRankAndPerm]
 end
 
 structure CollectionsPropsMain =

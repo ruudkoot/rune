@@ -115,14 +115,14 @@ struct
               maxSteps = 40000
             }
             val sol = Ode.solveIvp opts {
-              rhs = fn (_, y) => Vector.fromList [w * Vector.sub (y, 1), ~w * Vector.sub (y, 0)],
+              rhs = fn (_, y) => RealVector.fromList [w * RealVector.sub (y, 1), ~w * RealVector.sub (y, 0)],
               t0 = 0.0,
               t1 = tEnd,
-              y0 = Vector.fromList [x0, y0]
+              y0 = RealVector.fromList [x0, y0]
             }
             val yt = #eval sol tEnd
-            val x1 = Vector.sub (yt, 0)
-            val y1 = Vector.sub (yt, 1)
+            val x1 = RealVector.sub (yt, 0)
+            val y1 = RealVector.sub (yt, 1)
             val r2Init = x0 * x0 + y0 * y0
             val r2End = x1 * x1 + y1 * y1
             val exactX = x0 * Math.cos (w * tEnd) + y0 * Math.sin (w * tEnd)
@@ -202,13 +202,13 @@ struct
               let val dx = x - x0
               in k * dx * dx + 0.5 * (1.0 - Math.cos (w * dx)) + 0.25 end
             val res = Optimize.nelderMead {
-              objective = fn v => f1 (Vector.sub (v, 0)),
-              initial = Vector.fromList [0.5 * (a + b)],
-              step = Vector.fromList [0.25 * (b - a)],
+              objective = fn v => f1 (RealVector.sub (v, 0)),
+              initial = RealVector.fromList [0.5 * (a + b)],
+              step = RealVector.fromList [0.25 * (b - a)],
               tol = 1.0e~12,
               maxIter = 300
             }
-            val xMin = Vector.sub (#params res, 0)
+            val xMin = RealVector.sub (#params res, 0)
             val fMin = #objective res
             val fEnd = Real.min (f1 a, f1 b)
           in

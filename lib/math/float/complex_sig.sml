@@ -1,7 +1,10 @@
 (* Overflow-safe complex arithmetic, principal elementary functions, Lanczos
    complex Gamma, and Borwein complex Riemann Zeta.
 
-   Area: Mathematics *)
+   Area: Mathematics
+
+   Equivalents: NAG Mark 31.1 `A02` (`a02aa`, `a02ab`, `a02ac`), `S01`
+   (`s01ba`, `s01ea`); C99 `<complex.h>` Annex G; Python `cmath`. *)
 signature COMPLEX =
 sig
   (* A complex number `re + i * im` in rectangular Cartesian form. *)
@@ -46,7 +49,7 @@ sig
 
      Operands near `1e200` or `1e~200` do not spuriously overflow or underflow.
 
-     Example: `Real.abs (#re (Complex.divide (rect (3.0e200, 4.0e200), rect (1.0e200, 2.0e200))) - 2.2) < 1.0e~12` *)
+     Equivalents: NAG `a02ac` (`nag_complex_divide`). *)
   val divide : t * t -> t
 
   (* `neg z` returns the additive inverse `-z`. *)
@@ -60,22 +63,37 @@ sig
 
   (* `abs z` computes the overflow-safe modulus `sqrt(re^2 + im^2)`.
 
-     Example: `Real.abs (abs (rect (3.0e200, 4.0e200)) - 5.0e200) < 1.0e186` *)
+     Equivalents: NAG `a02ab` (`nag_complex_abs`). *)
   val abs : t -> real
 
   (* `absSq z` computes the squared modulus `re^2 + im^2`. *)
   val absSq : t -> real
 
+  (* `hypot (z, w)` computes overflow-safe `sqrt(|z|^2 + |w|^2)`. *)
+  val hypot : t * t -> real
+
   (* `arg z` returns the principal argument of `z` in `(-pi, pi]`. *)
   val arg : t -> real
 
-  (* `exp z` computes the complex exponential `e^z`. *)
+  (* `exp z` computes the complex exponential `e^z`.
+
+     Equivalents: NAG `s01ea` (`nag_complex_exp`). *)
   val exp : t -> t
+
+  (* `expm1 z` computes `e^z - 1` accurately for small `|z|` without catastrophic cancellation. *)
+  val expm1 : t -> t
 
   (* `ln z` computes the principal complex natural logarithm with branch cut along `(-inf, 0)`. *)
   val ln : t -> t
 
-  (* `sqrt z` computes the principal complex square root with non-negative real part and branch cut along `(-inf, 0)`. *)
+  (* `log1p z` computes the principal branch of `ln(1 + z)` accurately for small `|z|`.
+
+     Equivalents: NAG `s01ba` (`nag_real_log1p`, extended to complex arguments). *)
+  val log1p : t -> t
+
+  (* `sqrt z` computes the principal complex square root with non-negative real part and branch cut along `(-inf, 0)`.
+
+     Equivalents: NAG `a02aa` (`nag_complex_sqrt`). *)
   val sqrt : t -> t
 
   (* `pow (z, w)` computes the principal complex power `z^w = exp(w * ln z)`. *)
@@ -120,13 +138,9 @@ sig
   (* `atanh z` computes the principal complex inverse hyperbolic tangent following C99 Annex G branch cuts. *)
   val atanh : t -> t
 
-  (* `gamma z` evaluates the complex Gamma function via the Lanczos approximation (`g = 7`, `N = 9`) and Euler reflection.
-
-     Example: `Real.abs (#re (gamma (fromReal 5.0)) - 24.0) < 1.0e~12` *)
+  (* `gamma z` evaluates the complex Gamma function via the Lanczos approximation (`g = 7`, `N = 9`) and Euler reflection. *)
   val gamma : t -> t
 
-  (* `zeta s` evaluates the complex Riemann Zeta function via Borwein's accelerated alternating Dirichlet eta series and the functional equation.
-
-     Example: `Real.abs (#re (zeta (fromReal 2.0)) - Math.pi * Math.pi / 6.0) < 1.0e~13` *)
+  (* `zeta s` evaluates the complex Riemann Zeta function via Borwein's accelerated alternating Dirichlet eta series and the functional equation. *)
   val zeta : t -> t
 end

@@ -196,4 +196,157 @@ sig
 
   (* `trsm {side, uplo, trans, diag, alpha} (a, b)` solves `op(A) * X = alpha * B` or `X * op(A) = alpha * B`. *)
   val trsm : {side : side, uplo : uplo, trans : trans, diag : diag, alpha : 'a} -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t
+
+  (* ---- Modified Givens Rotations (`F06`) ---- *)
+
+  (* Representation flag of a Gentleman modified Givens matrix `H`. *)
+  datatype rotm_flag =
+      RotmFull     (* Full 2x2 matrix `[[h11, h12], [h21, h22]]`. *)
+    | RotmOffDiag  (* Unit diagonal matrix `[[1, h12], [h21, 1]]`. *)
+    | RotmDiag     (* Skew off-diagonal matrix `[[h11, 1], [~1, h22]]`. *)
+    | RotmIdentity (* Identity transformation `I`. *)
+
+  (* Parameters of a modified Givens plane rotation returned by `rotmg`. *)
+  type rotm_params = {
+    flag : rotm_flag,
+    h11 : real,
+    h12 : real,
+    h21 : real,
+    h22 : real
+  }
+
+  (* `rotmg {d1, d2, x1, y1}` constructs a modified Givens rotation eliminating `y1`. *)
+  val rotmg : {d1 : real, d2 : real, x1 : real, y1 : real} -> {
+    d1 : real,
+    d2 : real,
+    x1 : real,
+    params : rotm_params
+  }
+
+  (* `rotm {params, x, y}` applies modified Givens rotation `params` to 1-D vectors `x` and `y`. *)
+  val rotm : {params : rotm_params, x : Tensor.f64, y : Tensor.f64} -> Tensor.f64 * Tensor.f64
+
+  (* ---- Banded & Packed Storage Types & BLAS Level 2 (`F06`) ---- *)
+
+  (* General `m x n` banded matrix with `kl` subdiagonals and `ku` superdiagonals (`data` shape `[kl + ku + 1, n]`). *)
+  type 'a banded = {
+    m : int,
+    n : int,
+    kl : int,
+    ku : int,
+    data : 'a Tensor.t
+  }
+
+  (* Symmetric, Hermitian, or triangular `n x n` banded matrix with bandwidth `k` (`data` shape `[k + 1, n]`). *)
+  type 'a sym_banded = {
+    uplo : uplo,
+    n : int,
+    k : int,
+    data : 'a Tensor.t
+  }
+
+  (* Packed triangular, symmetric, or Hermitian `n x n` matrix (`data` shape `[n * (n + 1) div 2]`). *)
+  type 'a packed = {
+    uplo : uplo,
+    n : int,
+    data : 'a Tensor.t
+  }
+
+  (* `gbmv {trans, alpha, a, x, beta, y}` computes `alpha * op(A) * x + beta * y` for banded `A`. *)
+  val gbmv : {trans : trans, alpha : 'a, a : 'a banded, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t
+
+  (* `sbmv {alpha, a, x, beta, y}` computes `alpha * A * x + beta * y` for symmetric banded `A`. *)
+  val sbmv : {alpha : 'a, a : 'a sym_banded, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t
+
+  (* `hbmv {alpha, a, x, beta, y}` computes `alpha * A * x + beta * y` for Hermitian banded `A`. *)
+  val hbmv : {alpha : 'a, a : 'a sym_banded, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t
+
+  (* `tbmv {trans, diag} (a, x)` computes `op(A) * x` for triangular banded `A`. *)
+  val tbmv : {trans : trans, diag : diag} -> 'a sym_banded * 'a Tensor.t -> 'a Tensor.t
+
+  (* `tbsv {trans, diag} (a, x)` solves `op(A) * y = x` for triangular banded `A`. *)
+  val tbsv : {trans : trans, diag : diag} -> 'a sym_banded * 'a Tensor.t -> 'a Tensor.t
+
+  (* `spmv {alpha, ap, x, beta, y}` computes `alpha * A * x + beta * y` for packed symmetric `A`. *)
+  val spmv : {alpha : 'a, ap : 'a packed, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t
+
+  (* `hpmv {alpha, ap, x, beta, y}` computes `alpha * A * x + beta * y` for packed Hermitian `A`. *)
+  val hpmv : {alpha : 'a, ap : 'a packed, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t
+
+  (* `tpmv {trans, diag} (ap, x)` computes `op(A) * x` for packed triangular `A`. *)
+  val tpmv : {trans : trans, diag : diag} -> 'a packed * 'a Tensor.t -> 'a Tensor.t
+
+  (* `tpsv {trans, diag} (ap, x)` solves `op(A) * y = x` for packed triangular `A`. *)
+  val tpsv : {trans : trans, diag : diag} -> 'a packed * 'a Tensor.t -> 'a Tensor.t
+
+  (* `spr {alpha, x, ap}` computes packed symmetric rank-1 update `alpha * x * x^T + A`. *)
+  val spr : {alpha : 'a, x : 'a Tensor.t, ap : 'a packed} -> 'a packed
+
+  (* `hpr {alpha, x, ap}` computes packed Hermitian rank-1 update `alpha * x * x^H + A`. *)
+  val hpr : {alpha : real, x : 'a Tensor.t, ap : 'a packed} -> 'a packed
+
+  (* `spr2 {alpha, x, y, ap}` computes packed symmetric rank-2 update `alpha * (x * y^T + y * x^T) + A`. *)
+  val spr2 : {alpha : 'a, x : 'a Tensor.t, y : 'a Tensor.t, ap : 'a packed} -> 'a packed
+
+  (* `hpr2 {alpha, x, y, ap}` computes packed Hermitian rank-2 update `alpha * x * y^H + conj(alpha) * y * x^H + A`. *)
+  val hpr2 : {alpha : 'a, x : 'a Tensor.t, y : 'a Tensor.t, ap : 'a packed} -> 'a packed
+
+  (* ---- Extended-Precision BLAS & Support Operations (`F16`) ---- *)
+
+  (* Accumulation precision mode for extended-precision BLAS kernels backed by `DotAcc`. *)
+  datatype acc_prec =
+      PrecDouble (* Double-double (2-fold) error-compensated accumulation (`DotAcc.dot2`). *)
+    | PrecExact  (* Correctly rounded exact expansion accumulation (`DotAcc.dotExact`). *)
+
+  (* Matrix norm kind for `geNorm` (`F16`). *)
+  datatype mat_norm_kind =
+      MatNormFro (* Overflow-safe Frobenius norm `||A||_F`. *)
+    | MatNormOne (* Maximum absolute column sum `||A||_1`. *)
+    | MatNormInf (* Maximum absolute row sum `||A||_inf`. *)
+    | MatNormMax (* Maximum absolute element `max |A_ij|`. *)
+
+  (* `dotEx {prec} (x, y)` computes the extended-precision real inner product of 1-D `F64` tensors via `DotAcc`. *)
+  val dotEx : {prec : acc_prec} -> Tensor.f64 * Tensor.f64 -> real
+
+  (* `dotComplexEx {conj, prec} (x, y)` computes the extended-precision complex inner product of 1-D `C128` tensors. *)
+  val dotComplexEx : {conj : bool, prec : acc_prec} -> Tensor.c128 * Tensor.c128 -> TensorDtype.complex128
+
+  (* `gemvEx {trans, alpha, a, x, beta, y, prec}` computes extended-precision `alpha * op(A) * x + beta * y` via `DotAcc`. *)
+  val gemvEx : {trans : trans, alpha : real, a : Tensor.f64, x : Tensor.f64, beta : real, y : Tensor.f64 option, prec : acc_prec} -> Tensor.f64
+
+  (* `gemvComplexEx {trans, alpha, a, x, beta, y, prec}` computes extended-precision complex `alpha * op(A) * x + beta * y`. *)
+  val gemvComplexEx : {trans : trans, alpha : TensorDtype.complex128, a : Tensor.c128, x : Tensor.c128, beta : TensorDtype.complex128, y : Tensor.c128 option, prec : acc_prec} -> Tensor.c128
+
+  (* `geNorm kind a` computes matrix norm `kind` (`Fro`, `One`, `Inf`, or `Max`) of 2-D matrix `a`. *)
+  val geNorm : mat_norm_kind -> 'a Tensor.t -> real
+
+  (* `geScale {alpha, beta, a, b}` computes `alpha * A + beta * B` (or `alpha * A` when `b` is `NONE`). *)
+  val geScale : {alpha : 'a, beta : 'a, a : 'a Tensor.t, b : 'a Tensor.t option} -> 'a Tensor.t
+
+  (* `geScaleDiag {side, d, a}` scales rows (`Left`) or columns (`Right`) of 2-D `a` by 1-D vector `d`. *)
+  val geScaleDiag : {side : side, d : 'a Tensor.t, a : 'a Tensor.t} -> 'a Tensor.t
+
+  (* `intSum x` computes the exact `Int64.int` sum of elements of 1-D `i64` tensor `x`. *)
+  val intSum : Tensor.i64 -> Int64.int
+
+  (* `intAsum x` computes the sum of absolute values of 1-D `i64` tensor `x`. *)
+  val intAsum : Tensor.i64 -> Int64.int
+
+  (* `intMaxVal x` returns the 0-based index and value of the maximum element in non-empty 1-D `i64` tensor `x`. *)
+  val intMaxVal : Tensor.i64 -> {index : int, value : Int64.int}
+
+  (* `intMinVal x` returns the 0-based index and value of the minimum element in non-empty 1-D `i64` tensor `x`. *)
+  val intMinVal : Tensor.i64 -> {index : int, value : Int64.int}
+
+  (* `intIamax x` returns the 0-based index of the element with maximum absolute value in 1-D `i64` tensor `x`. *)
+  val intIamax : Tensor.i64 -> int
+
+  (* `intDot (x, y)` computes the `Int64.int` inner product of 1-D `i64` tensors `x` and `y`. *)
+  val intDot : Tensor.i64 * Tensor.i64 -> Int64.int
+
+  (* `intAxpy {alpha, x, y}` computes `alpha * x + y` on 1-D `i64` tensors. *)
+  val intAxpy : {alpha : Int64.int, x : Tensor.i64, y : Tensor.i64} -> Tensor.i64
+
+  (* `intScal (alpha, x)` computes `alpha * x` on a 1-D `i64` tensor. *)
+  val intScal : Int64.int * Tensor.i64 -> Tensor.i64
 end

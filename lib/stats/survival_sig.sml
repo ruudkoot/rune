@@ -510,4 +510,63 @@ sig
     frailties : Tensor.f64,
     logFrailties : Tensor.f64
   }
+
+  (* ---- Actuarial Life Tables (`G12AA`) ---- *)
+
+  (* Single interval row of an actuarial life table (`[lo, hi)`). *)
+  type life_table_row = {
+    lower : real,
+    upper : real,
+    width : real,
+    nEnter : real,
+    nWithdraw : real,
+    nDeath : real,
+    nEffective : real,
+    mortality : real,
+    survivalProb : real,
+    cumSurvival : real,
+    se : real,
+    ciLo : real,
+    ciHi : real,
+    density : real,
+    hazard : real,
+    hazardSe : real
+  }
+
+  (* Complete actuarial life table fit across interval boundaries `breaks`. *)
+  type life_table_fit = {
+    rows : life_table_row vector,
+    nTotal : real,
+    nDeaths : real,
+    nWithdrawals : real,
+    median : real option,
+    confLevel : real
+  }
+
+  (* `lifeTableFromCounts spec` constructs an actuarial life table from interval boundaries `breaks` and interval death/withdrawal counts.
+
+     Computes effective sample size `n_j - w_j / 2`, Greenwood survival SEs, log-log CIs, midpoint density, and Gehan hazard estimates.
+
+     Raises: `StatsError.Error` on invalid `breaks`, negative counts, mismatched lengths, or invalid `confLevel`.
+
+     Equivalents: NAG `g12aa` (`nag_surviv_life_table`); Gehan (1969). *)
+  val lifeTableFromCounts : {
+    breaks : RealVector.vector,
+    nEnter0 : real,
+    nWithdraw : RealVector.vector,
+    nDeath : RealVector.vector,
+    confLevel : real
+  } -> life_table_fit
+
+  (* `lifeTable spec` tabulates raw survival `(time, event)` observations into an actuarial life table across strictly increasing `breaks`.
+
+     Raises: `StatsError.Error` on empty/non-finite inputs, invalid `breaks` or `event` codes, shape mismatch, or invalid `confLevel`.
+
+     Equivalents: NAG `g12aa`. *)
+  val lifeTable : {
+    time : Tensor.f64,
+    event : Tensor.i64,
+    breaks : RealVector.vector,
+    confLevel : real
+  } -> life_table_fit
 end

@@ -1,0 +1,7 @@
+name	kind	signature	realisations	status	origin	source
+STATS_CLUSTER	signature			required	declared	lib/stats/multivar/stats_cluster_sig.sml
+STATS_DISCRIM	signature			required	declared	lib/stats/multivar/stats_discrim_sig.sml
+STATS_MULTIVAR	signature			required	declared	lib/stats/multivar/stats_multivar_sig.sml
+StatsCluster	structure	STATS_CLUSTER		required	claimed	lib/stats/multivar/stats_cluster.sml
+StatsDiscrim	structure	STATS_DISCRIM		required	claimed	lib/stats/multivar/stats_discrim.sml
+StatsMultivar	structure	STATS_MULTIVAR		required	claimed	lib/stats/multivar/stats_multivar.sml

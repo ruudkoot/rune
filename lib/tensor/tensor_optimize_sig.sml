@@ -1,6 +1,8 @@
-(* Continuous nonlinear optimization over `Tensor.f64` parameter tensors:
-   L-BFGS, box-constrained L-BFGS-B, orthant-wise L1-regularized OWL-QN, and
-   Polak-Ribiere+ conjugate gradients, built over `lib/math/float` `Optimize`.
+(* Continuous nonlinear optimization over `Tensor.f64` parameters.
+
+   Provides L-BFGS, box-constrained L-BFGS-B, orthant-wise L1-regularized
+   OWL-QN, and Polak-Ribiere+ conjugate gradients, built zero-copy over
+   `lib/math/float` `Optimize` and unified strictly on `TensorError.Error`.
 
    Area: Numerical computing and statistics
 
@@ -18,7 +20,7 @@ sig
 
   (* `lbfgs spec` minimizes `objective` over `Tensor.f64` parameters via limited-memory BFGS with strong Wolfe line search.
 
-     Raises: `TensorError.TensorError` on shape/finiteness mismatch or `MathError.Error` on invalid solver parameters. *)
+     Raises: `TensorError.Error` on invalid parameters, shape mismatch, or non-finite values. *)
   val lbfgs : {
     objective : Tensor.f64 -> real,
     grad : Tensor.f64 -> Tensor.f64,
@@ -31,7 +33,7 @@ sig
 
   (* `lbfgsB spec` minimizes `objective` over `Tensor.f64` subject to elementwise box bounds `lower <= x <= upper`.
 
-     Raises: `TensorError.TensorError` or `MathError.Error` on invalid bounds, shape mismatch, or non-finite values. *)
+     Raises: `TensorError.Error` on invalid bounds, shape mismatch, or non-finite values. *)
   val lbfgsB : {
     objective : Tensor.f64 -> real,
     grad : Tensor.f64 -> Tensor.f64,
@@ -46,7 +48,7 @@ sig
 
   (* `owlqn spec` minimizes `objective x + sum_i l1Weights[i] * |x[i]|` over `Tensor.f64` via Orthant-Wise L-BFGS.
 
-     Raises: `TensorError.TensorError` or `MathError.Error` on invalid weights, shape mismatch, or non-finite values. *)
+     Raises: `TensorError.Error` on invalid weights, shape mismatch, or non-finite values. *)
   val owlqn : {
     objective : Tensor.f64 -> real,
     grad : Tensor.f64 -> Tensor.f64,
@@ -60,7 +62,7 @@ sig
 
   (* `conjugateGradient spec` minimizes `objective` over `Tensor.f64` via Polak-Ribiere+ conjugate gradients with Powell restarts.
 
-     Raises: `TensorError.TensorError` or `MathError.Error` on invalid parameters or non-finite values. *)
+     Raises: `TensorError.Error` on invalid parameters, shape mismatch, or non-finite values. *)
   val conjugateGradient : {
     objective : Tensor.f64 -> real,
     grad : Tensor.f64 -> Tensor.f64,

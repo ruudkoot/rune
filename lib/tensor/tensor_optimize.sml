@@ -1,6 +1,7 @@
 (* Continuous nonlinear optimization over `Tensor.f64` parameter tensors
-   wrapping `Optimize.{lbfgs,lbfgsB,owlqn,conjugateGradient}` over
-   `Tensor.toRealVector` and `Tensor.fromRealVector`.
+   wrapping `Optimize.{lbfgs,lbfgsB,owlqn,conjugateGradient}` zero-copy over
+   `Tensor.toRealVector` and `Tensor.fromRealVector`, translating any internal
+   `MathError.Error` cleanly into `TensorError.Error`.
 
    Implements: TENSOR_OPTIMIZE *)
 structure TensorOptimize :> TENSOR_OPTIMIZE =
@@ -12,25 +13,49 @@ struct
     converged : bool
   }
 
-  fun rvToBoxed (rv : RealVector.vector) : real vector =
-    Vector.tabulate (RealVector.length rv, fn i => RealVector.sub (rv, i))
+  fun hasSubstring (needle : string, hay : string) : bool =
+    let
+      val nLen = String.size needle
+      val hLen = String.size hay
+      fun matchAt (i, j) =
+        if j >= nLen then true
+        else if String.sub (hay, i + j) = String.sub (needle, j) then matchAt (i, j + 1)
+        else false
+      fun scan i =
+        if i + nLen > hLen then false
+        else if matchAt (i, 0) then true
+        else scan (i + 1)
+    in
+      nLen = 0 orelse scan 0
+    end
 
-  fun boxedToRv (v : real vector) : RealVector.vector =
-    RealVector.tabulate (Vector.length v, fn i => Vector.sub (v, i))
+  fun translateMathError (whereName : string, {kind, msg, ...} : {kind : MathError.kind, oper : string, msg : string}) : 'a =
+    let
+      val code =
+        case kind of
+          MathError.DimensionMismatch => TensorError.ShapeMismatch
+        | MathError.Singular => TensorError.SingularMatrix
+        | MathError.Budget => TensorError.LimitExceeded
+        | MathError.Domain =>
+            if hasSubstring ("non-finite", msg) orelse hasSubstring ("NaN", msg) then
+              TensorError.NonFiniteInput
+            else
+              TensorError.InvalidShape
+        | _ => TensorError.InvalidShape
+    in
+      TensorError.fail (code, whereName ^ ": " ^ msg)
+    end
 
-  fun tensorToVecChecked (whereName : string, t : Tensor.f64) : real vector =
+  fun tensorToRvChecked (whereName : string, t : Tensor.f64) : RealVector.vector =
     let
       val rv = Tensor.toRealVector t
     in
-      if RealVector.all Real.isFinite rv then rvToBoxed rv
+      if RealVector.all Real.isFinite rv then rv
       else TensorError.fail (TensorError.NonFiniteInput,
              whereName ^ ": tensor contains non-finite value")
     end
 
-  fun vecToTensor (shp : int list, v : real vector) : Tensor.f64 =
-    Tensor.fromRealVector (shp, boxedToRv v)
-
-  fun checkInitial (whereName : string, initial : Tensor.f64) : int list * real vector =
+  fun checkInitial (whereName : string, initial : Tensor.f64) : int list * RealVector.vector =
     let
       val shp = Tensor.shape initial
       val () =
@@ -39,17 +64,17 @@ struct
             whereName ^ ": initial tensor must be non-empty")
         else ()
     in
-      (shp, tensorToVecChecked (whereName ^ " initial", initial))
+      (shp, tensorToRvChecked (whereName ^ " initial", initial))
     end
 
   fun wrapObjective (whereName : string, shp : int list, objective : Tensor.f64 -> real)
-                    : real vector -> real =
+                    : RealVector.vector -> real =
     let
       val firstCall = ref true
     in
-      fn (v : real vector) =>
+      fn (rv : RealVector.vector) =>
         let
-          val y = objective (vecToTensor (shp, v))
+          val y = objective (Tensor.fromRealVector (shp, rv))
         in
           if !firstCall then
             (firstCall := false;
@@ -62,22 +87,22 @@ struct
     end
 
   fun wrapGrad (whereName : string, shp : int list, grad : Tensor.f64 -> Tensor.f64)
-               : real vector -> real vector =
+               : RealVector.vector -> RealVector.vector =
     let
       val firstCall = ref true
     in
-      fn (v : real vector) =>
+      fn (rv : RealVector.vector) =>
         let
-          val gTen = grad (vecToTensor (shp, v))
+          val gTen = grad (Tensor.fromRealVector (shp, rv))
         in
           if Tensor.shape gTen <> shp then
             TensorError.fail (TensorError.ShapeMismatch,
               whereName ^ ": gradient tensor shape mismatch")
           else if !firstCall then
             (firstCall := false;
-             tensorToVecChecked (whereName ^ " initial gradient", gTen))
+             tensorToRvChecked (whereName ^ " initial gradient", gTen))
           else
-            rvToBoxed (Tensor.toRealVector gTen)
+            Tensor.toRealVector gTen
         end
     end
 
@@ -91,19 +116,20 @@ struct
       maxIter : int
     } : opt_result =
     let
-      val (shp, initVec) = checkInitial ("lbfgs", initial)
+      val (shp, initRv) = checkInitial ("lbfgs", initial)
       val res =
         Optimize.lbfgs {
           objective = wrapObjective ("lbfgs", shp, objective),
           grad = wrapGrad ("lbfgs", shp, grad),
-          initial = initVec,
+          initial = initRv,
           historySize = historySize,
           gradTol = gradTol,
           stepTol = stepTol,
           maxIter = maxIter
         }
+        handle MathError.Error err => translateMathError ("lbfgs", err)
     in
-      {params = vecToTensor (shp, #params res),
+      {params = Tensor.fromRealVector (shp, #params res),
        objective = #objective res,
        iterations = #iterations res,
        converged = #converged res}
@@ -121,8 +147,8 @@ struct
       maxIter : int
     } : opt_result =
     let
-      val (shp, initVec) = checkInitial ("lbfgsB", initial)
-      val dim = Vector.length initVec
+      val (shp, initRv) = checkInitial ("lbfgsB", initial)
+      val dim = RealVector.length initRv
       val () =
         if Vector.length lower <> dim then
           TensorError.fail (TensorError.ShapeMismatch,
@@ -175,7 +201,7 @@ struct
         Optimize.lbfgsB {
           objective = wrapObjective ("lbfgsB", shp, objective),
           grad = wrapGrad ("lbfgsB", shp, grad),
-          initial = initVec,
+          initial = initRv,
           lower = lower,
           upper = upper,
           historySize = historySize,
@@ -183,8 +209,9 @@ struct
           stepTol = stepTol,
           maxIter = maxIter
         }
+        handle MathError.Error err => translateMathError ("lbfgsB", err)
     in
-      {params = vecToTensor (shp, #params res),
+      {params = Tensor.fromRealVector (shp, #params res),
        objective = #objective res,
        iterations = #iterations res,
        converged = #converged res}
@@ -201,15 +228,15 @@ struct
       maxIter : int
     } : opt_result =
     let
-      val (shp, initVec) = checkInitial ("owlqn", initial)
+      val (shp, initRv) = checkInitial ("owlqn", initial)
       val () =
         if Tensor.shape l1Weights <> shp then
           TensorError.fail (TensorError.ShapeMismatch,
             "owlqn: l1Weights tensor shape mismatch")
         else ()
-      val wVec = tensorToVecChecked ("owlqn l1Weights", l1Weights)
+      val wRv = tensorToRvChecked ("owlqn l1Weights", l1Weights)
       val () =
-        if Vector.all (fn w => w >= 0.0) wVec then ()
+        if RealVector.all (fn w => w >= 0.0) wRv then ()
         else
           TensorError.fail (TensorError.InvalidShape,
             "owlqn: l1Weights must be non-negative")
@@ -217,15 +244,16 @@ struct
         Optimize.owlqn {
           objective = wrapObjective ("owlqn", shp, objective),
           grad = wrapGrad ("owlqn", shp, grad),
-          initial = initVec,
-          l1Weights = wVec,
+          initial = initRv,
+          l1Weights = wRv,
           historySize = historySize,
           gradTol = gradTol,
           stepTol = stepTol,
           maxIter = maxIter
         }
+        handle MathError.Error err => translateMathError ("owlqn", err)
     in
-      {params = vecToTensor (shp, #params res),
+      {params = Tensor.fromRealVector (shp, #params res),
        objective = #objective res,
        iterations = #iterations res,
        converged = #converged res}
@@ -239,17 +267,18 @@ struct
       maxIter : int
     } : opt_result =
     let
-      val (shp, initVec) = checkInitial ("conjugateGradient", initial)
+      val (shp, initRv) = checkInitial ("conjugateGradient", initial)
       val res =
         Optimize.conjugateGradient {
           objective = wrapObjective ("conjugateGradient", shp, objective),
           grad = wrapGrad ("conjugateGradient", shp, grad),
-          initial = initVec,
+          initial = initRv,
           gradTol = gradTol,
           maxIter = maxIter
         }
+        handle MathError.Error err => translateMathError ("conjugateGradient", err)
     in
-      {params = vecToTensor (shp, #params res),
+      {params = Tensor.fromRealVector (shp, #params res),
        objective = #objective res,
        iterations = #iterations res,
        converged = #converged res}

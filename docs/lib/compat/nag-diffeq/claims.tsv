@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+NAG_D02	signature			required	declared	lib/compat/nag/diffeq/nag_d02_sig.sml
+NAG_D05	signature			required	declared	lib/compat/nag/diffeq/nag_d05_sig.sml
+NagD02	structure	NAG_D02		required	claimed	lib/compat/nag/diffeq/nag_d02.sml
+NagD05	structure	NAG_D05		required	claimed	lib/compat/nag/diffeq/nag_d05.sml

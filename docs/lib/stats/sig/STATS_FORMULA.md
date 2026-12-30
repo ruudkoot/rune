@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 23 of 23 entries documented |
+| Documentation | 34 of 34 entries documented |
 | Tests | not listed |
 | Source | [lib/stats/stats\_formula\_sig.sml](../../../../lib/stats/stats_formula_sig.sml) |
 
@@ -27,7 +27,8 @@ parser, contrast matrices, and polynomial/spline basis builders.
 ## Contents
 
 [Parsing &amp; Inspection](#parsing--inspection) &middot;
-[Contrasts &amp; Basis Builders](#contrasts--basis-builders)
+[Contrasts &amp; Basis Builders](#contrasts--basis-builders) &middot;
+[Immutable Handle-Based Formula &amp; Design-Matrix Builder (\`G22\`)](#immutable-handle-based-formula--design-matrix-builder-g22)
 
 ## Interface
 
@@ -93,6 +94,32 @@ sig
   val <a href="#val-polybasis">polyBasis</a> : {<a href="#fld-polybasis.degree">degree</a> : int, <a href="#fld-polybasis.orthogonal">orthogonal</a> : bool} -&gt; Tensor.f64 -&gt; Tensor.f64
   val <a href="#val-bsplinebasis">bsplineBasis</a> : {<a href="#fld-bsplinebasis.df">df</a> : int, <a href="#fld-bsplinebasis.degree">degree</a> : int, <a href="#fld-bsplinebasis.knots">knots</a> : real vector option} -&gt; Tensor.f64 -&gt; Tensor.f64
   val <a href="#val-naturalsplinebasis">naturalSplineBasis</a> : {<a href="#fld-naturalsplinebasis.df">df</a> : int, <a href="#fld-naturalsplinebasis.knots">knots</a> : real vector option} -&gt; Tensor.f64 -&gt; Tensor.f64
+  datatype <a href="#type-var_kind">var_kind</a> =
+      <a href="#con-varnumeric">VarNumeric</a>
+    | <a href="#con-varfactor">VarFactor</a> of {<a href="#fld-varfactor.levels">levels</a> : int, <a href="#fld-varfactor.contrast">contrast</a> : contrast_kind}
+  type <a href="#type-var_spec">var_spec</a> = {<a href="#fld-var_spec.name">name</a> : string, <a href="#fld-var_spec.kind">kind</a> : var_kind}
+  type <a href="#type-handle_t">handle_t</a>
+  val <a href="#val-createhandle">createHandle</a> : {
+    <a href="#fld-createhandle.limits">limits</a> : StatsLimits.t,
+    <a href="#fld-createhandle.vars">vars</a> : var_spec vector,
+    <a href="#fld-createhandle.formula">formula</a> : string
+  } -&gt; handle_t
+  val <a href="#val-withformula">withFormula</a> : handle_t * string -&gt; handle_t
+  val <a href="#val-addterm">addTerm</a> : handle_t * string -&gt; handle_t
+  val <a href="#val-dropterm">dropTerm</a> : handle_t * string -&gt; handle_t
+  val <a href="#val-withcontrast">withContrast</a> : handle_t * string * contrast_kind -&gt; handle_t
+  val <a href="#val-handleformula">handleFormula</a> : handle_t -&gt; formula
+  val <a href="#val-handletermnames">handleTermNames</a> : handle_t -&gt; string vector
+  val <a href="#val-builddesignmatrix">buildDesignMatrix</a> : handle_t -&gt; {
+    <a href="#fld-builddesignmatrix.numeric">numeric</a> : (string * Tensor.f64) list,
+    <a href="#fld-builddesignmatrix.categorical">categorical</a> : (string * int vector) list
+  } -&gt; {
+    x : Tensor.f64,
+    y : Tensor.f64 option,
+    offset : Tensor.f64 option,
+    columnNames : string vector,
+    termIndices : int vector
+  }
 end
 </pre>
 
@@ -433,6 +460,154 @@ val naturalSplineBasis : {df : int, knots : real vector option} -> Tensor.f64 ->
 | --- | --- | --- |
 | <a name="fld-naturalsplinebasis.df"></a>`df` | `int` |  |
 | <a name="fld-naturalsplinebasis.knots"></a>`knots` | `real vector option` |  |
+
+## Immutable Handle-Based Formula &amp; Design-Matrix Builder (\`G22\`)
+
+### <a name="type-var_kind"></a>`var_kind`
+
+```sml
+datatype var_kind =
+    VarNumeric
+  | VarFactor of {levels : int, contrast : contrast_kind}
+```
+
+Variable metadata kind registered in an immutable formula handle (`g22ya`).
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-varnumeric"></a>`VarNumeric` |  | Continuous numeric predictor or response variable. |
+| <a name="con-varfactor"></a>`VarFactor` | `{levels : int, contrast : contrast_kind}` | Categorical factor coded in `0..levels-1` with contrast encoding. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-varfactor.levels"></a>`levels` | `int` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-varfactor.contrast"></a>`contrast` | `contrast_kind` |  |
+
+### <a name="type-var_spec"></a>`var_spec`
+
+```sml
+type var_spec = {name : string, kind : var_kind}
+```
+
+Named variable descriptor for [`createHandle`](#val-createhandle).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-var_spec.name"></a>`name` | `string` |  |
+| <a name="fld-var_spec.kind"></a>`kind` | `var_kind` |  |
+
+### <a name="type-handle_t"></a>`handle_t`
+
+```sml
+type handle_t
+```
+
+Immutable formula specification and submodel builder handle (zero mutable state).
+
+### <a name="val-createhandle"></a>`createHandle`
+
+```sml
+val createHandle : {
+  limits : StatsLimits.t,
+  vars : var_spec vector,
+  formula : string
+} -> handle_t
+```
+
+`createHandle {limits, vars, formula}` creates an immutable `G22` formula handle validated under `limits`.
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on duplicate variable names, invalid factor levels, invalid formula, or limit violation.
+
+**Equivalents** NAG `g22ya` (`nag_lm_formula_init`).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-createhandle.limits"></a>`limits` | `StatsLimits.t` |  |
+| <a name="fld-createhandle.vars"></a>`vars` | `var_spec vector` |  |
+| <a name="fld-createhandle.formula"></a>`formula` | `string` |  |
+
+### <a name="val-withformula"></a>`withFormula`
+
+```sml
+val withFormula : handle_t * string -> handle_t
+```
+
+`withFormula (h, formula)` returns an updated immutable handle with a new parsed formula validated against `h`'s limits.
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid formula or limit violation.
+
+### <a name="val-addterm"></a>`addTerm`
+
+```sml
+val addTerm : handle_t * string -> handle_t
+```
+
+`addTerm (h, term)` returns a new handle with Wilkinson term string `term` added to `h`'s current model.
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid term or limit violation.
+
+**Equivalents** NAG `g22ya` incremental submodel builder.
+
+### <a name="val-dropterm"></a>`dropTerm`
+
+```sml
+val dropTerm : handle_t * string -> handle_t
+```
+
+`dropTerm (h, term)` returns a new handle with Wilkinson term string `term` removed from `h`'s current model.
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid term or limit violation.
+
+### <a name="val-withcontrast"></a>`withContrast`
+
+```sml
+val withContrast : handle_t * string * contrast_kind -> handle_t
+```
+
+`withContrast (h, varName, kind)` returns a new handle overriding the contrast coding of categorical variable `varName`.
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `varName` is unknown or not a categorical factor.
+
+### <a name="val-handleformula"></a>`handleFormula`
+
+```sml
+val handleFormula : handle_t -> formula
+```
+
+`handleFormula h` returns the parsed [`formula`](#type-formula) currently held by `h`.
+
+### <a name="val-handletermnames"></a>`handleTermNames`
+
+```sml
+val handleTermNames : handle_t -> string vector
+```
+
+`handleTermNames h` returns the expanded fixed-effect term names of `h`.
+
+### <a name="val-builddesignmatrix"></a>`buildDesignMatrix`
+
+```sml
+val buildDesignMatrix : handle_t -> {
+  numeric : (string * Tensor.f64) list,
+  categorical : (string * int vector) list
+} -> {
+  x : Tensor.f64,
+  y : Tensor.f64 option,
+  offset : Tensor.f64 option,
+  columnNames : string vector,
+  termIndices : int vector
+}
+```
+
+`buildDesignMatrix h data` constructs the `[n, p]` design matrix `x`, optional response `y`, optional `offset`, and column labels for [`Regression`](../str/Regression.md)/[`Glm`](../str/Glm.md)/[`MixedEffects`](../str/MixedEffects.md).
+
+Enforces `h`'s [`StatsLimits.t`](../../stats-core/sig/STATS_LIMITS.md#type-t) pre-allocation caps on sample count, column count, and byte footprint before allocation.
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on missing variables, length mismatch, out-of-range factor codes, non-finite values, or limit violation.
+
+**Equivalents** NAG `g22za` (`nag_lm_design_matrix`); R `stats::model.matrix`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-builddesignmatrix.numeric"></a>`numeric` | `(string * Tensor.f64) list` |  |
+| <a name="fld-builddesignmatrix.categorical"></a>`categorical` | `(string * int vector) list` |  |
 
 ---
 

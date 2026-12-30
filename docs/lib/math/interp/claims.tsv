@@ -1,0 +1,23 @@
+name	kind	signature	realisations	status	origin	source
+BSPLINE_FIT	signature			required	declared	lib/math/interp/bspline_fit_sig.sml
+CHEB_FIT	signature			required	declared	lib/math/interp/cheb_fit_sig.sml
+INTERP_1D	signature			required	declared	lib/math/interp/interp_1d_sig.sml
+INTERP_ERROR	signature			required	declared	lib/math/interp/interp_error_sig.sml
+INTERP_GRID	signature			required	declared	lib/math/interp/interp_grid_sig.sml
+INTERP_LIMITS	signature			required	declared	lib/math/interp/interp_limits_sig.sml
+INTERP_PRETTY	signature			required	declared	lib/math/interp/interp_pretty_sig.sml
+INTERP_REPL	signature			required	declared	lib/math/interp/interp_repl_sig.sml
+INTERP_SCATTERED	signature			required	declared	lib/math/interp/interp_scattered_sig.sml
+MINIMAX_FIT	signature			required	declared	lib/math/interp/minimax_fit_sig.sml
+RATIONAL_APPROX	signature			required	declared	lib/math/interp/rational_approx_sig.sml
+BSplineFit	structure	BSPLINE_FIT		required	claimed	lib/math/interp/bspline_fit.sml
+ChebFit	structure	CHEB_FIT		required	claimed	lib/math/interp/cheb_fit.sml
+Interp1d	structure	INTERP_1D		required	claimed	lib/math/interp/interp_1d.sml
+InterpError	structure	INTERP_ERROR		required	claimed	lib/math/interp/interp_error.sml
+InterpGrid	structure	INTERP_GRID		required	claimed	lib/math/interp/interp_grid.sml
+InterpLimits	structure	INTERP_LIMITS		required	claimed	lib/math/interp/interp_limits.sml
+InterpPretty	structure	INTERP_PRETTY		required	claimed	lib/math/interp/interp_pretty.sml
+InterpRepl	structure	INTERP_REPL		required	claimed	lib/math/interp/interp_repl.sml
+InterpScattered	structure	INTERP_SCATTERED		required	claimed	lib/math/interp/interp_scattered.sml
+MinimaxFit	structure	MINIMAX_FIT		required	claimed	lib/math/interp/minimax_fit.sml
+RationalApprox	structure	RATIONAL_APPROX		required	claimed	lib/math/interp/rational_approx.sml

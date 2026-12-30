@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `Domain`: [`below`](sig/RANDOM.md#val-below) of RANDOM, [`int`](sig/RANDOM.md#val-int) of RANDOM
+- `Domain`: [`init`](sig/QMC.md#val-init) of QMC, [`fastForward`](sig/QMC.md#val-fastforward) of QMC, [`take`](sig/QMC.md#val-take) of QMC, [`latinHypercube`](sig/QMC.md#val-latinhypercube) of QMC, [`below`](sig/RANDOM.md#val-below) of RANDOM, [`int`](sig/RANDOM.md#val-int) of RANDOM, [`init`](sig/RANDOM_ENGINE.md#val-init) of RANDOM_ENGINE, [`initArray`](sig/RANDOM_ENGINE.md#val-initarray) of RANDOM_ENGINE, [`skipAhead`](sig/RANDOM_ENGINE.md#val-skipahead) of RANDOM_ENGINE, [`leapfrog`](sig/RANDOM_ENGINE.md#val-leapfrog) of RANDOM_ENGINE, [`int`](sig/RANDOM_ENGINE.md#val-int) of RANDOM_ENGINE, [`fillReal`](sig/RANDOM_ENGINE.md#val-fillreal) of RANDOM_ENGINE, [`fillRealOpen`](sig/RANDOM_ENGINE.md#val-fillrealopen) of RANDOM_ENGINE
 
 ---
 

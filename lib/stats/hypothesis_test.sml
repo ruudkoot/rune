@@ -4810,4 +4810,591 @@ struct
           alternative = Greater
         }
       end)
+
+  (* ---- Grubbs Outlier Test, Exact Imhof Durbin-Watson, Mood/Siegel-Tukey Scale & Cochran's Q ---- *)
+
+  fun grubbsTest {alternative} xs =
+    translateBoundary (fn () =>
+      let
+        val () = checkNonEmptyFinite ("grubbsTest", xs)
+        val n = Vector.length xs
+        val () =
+          if n < 3 then
+            StatsError.fail (StatsError.InsufficientData, "grubbsTest: requires at least 3 observations")
+          else ()
+        val (mu, _, v) = meanAndVar xs
+        val () =
+          if v <= 0.0 then
+            StatsError.fail (StatsError.InvalidInput, "grubbsTest: zero sample variance")
+          else ()
+        val sd = Math.sqrt v
+        val (outIdx, outVal, gStat) =
+          case alternative of
+            TwoSided =>
+              let
+                fun scan (i, bIdx, bAbs) =
+                  if i >= n then (bIdx, Vector.sub (xs, bIdx), bAbs / sd)
+                  else
+                    let val d = Real.abs (Vector.sub (xs, i) - mu)
+                    in if d > bAbs then scan (i + 1, i, d) else scan (i + 1, bIdx, bAbs) end
+              in scan (0, 0, ~1.0) end
+          | Greater =>
+              let
+                fun scan (i, bIdx, bVal) =
+                  if i >= n then (bIdx, bVal, (bVal - mu) / sd)
+                  else
+                    let val x = Vector.sub (xs, i)
+                    in if x > bVal then scan (i + 1, i, x) else scan (i + 1, bIdx, bVal) end
+              in scan (1, 0, Vector.sub (xs, 0)) end
+          | Less =>
+              let
+                fun scan (i, bIdx, bVal) =
+                  if i >= n then (bIdx, bVal, (mu - bVal) / sd)
+                  else
+                    let val x = Vector.sub (xs, i)
+                    in if x < bVal then scan (i + 1, i, x) else scan (i + 1, bIdx, bVal) end
+              in scan (1, 0, Vector.sub (xs, 0)) end
+        val fnr = Real.fromInt n
+        val df = fnr - 2.0
+        val denom = (fnr - 1.0) * (fnr - 1.0) - fnr * gStat * gStat
+        val pVal =
+          if gStat <= 0.0 then 1.0
+          else if denom <= 1.0e~30 then 0.0
+          else
+            let
+              val tVal = Math.sqrt (fnr * df * gStat * gStat / denom)
+              val tail = Dist.sf (Dist.StudentT {df = df}) tVal
+              val mult = if alternative = TwoSided then 2.0 * fnr else fnr
+            in clampProb (mult * tail) end
+      in
+        {
+          statistic = gStat,
+          pValue = pVal,
+          outlierIndex = outIdx,
+          outlierValue = outVal,
+          alternative = alternative
+        }
+      end)
+
+  (* Imhof (1961) exact CDF P(sum_j lam_j * Z_j^2 <= 0) via characteristic-function quadrature. *)
+  fun imhofQuadProb (lams : RealVector.vector) : real =
+    let
+      val m = RealVector.length lams
+      val allPos = RealVector.all (fn l => l >= 0.0) lams
+      val allNeg = RealVector.all (fn l => l <= 0.0) lams
+    in
+      if allPos then 0.0
+      else if allNeg then 1.0
+      else
+        let
+          val sumLam = RealVector.foldl (op +) 0.0 lams
+          fun integrandU (u : real) : real =
+            if u <= 1.0e~12 then 0.5 * sumLam
+            else
+              let
+                fun lp (j, theta, logRho) =
+                  if j >= m then (theta, logRho)
+                  else
+                    let
+                      val lj = RealVector.sub (lams, j)
+                      val lu = lj * u
+                    in
+                      lp (j + 1, theta + 0.5 * Math.atan lu, logRho + 0.25 * Special.log1p (lu * lu))
+                    end
+                val (theta, logRho) = lp (0, 0.0, 0.0)
+              in
+                if logRho > 700.0 then 0.0
+                else Math.sin theta / (u * Math.exp logRho)
+              end
+          (* Substitute u = t / (1 - t) on t in [0, 1], du = dt / (1 - t)^2. *)
+          fun integrandT (t : real) : real =
+            if t <= 1.0e~12 then 0.5 * sumLam
+            else if t >= 1.0 - 1.0e~10 then 0.0
+            else
+              let
+                val omt = 1.0 - t
+                val u = t / omt
+              in integrandU u / (omt * omt) end
+          val qRes = Integrate.quad {absTol = 1.0e~11, relTol = 1.0e~11, maxSubdivisions = 200}
+                       (integrandT, Integrate.Finite 0.0, Integrate.Finite 1.0)
+        in
+          clampProb (0.5 - #value qRes / Math.pi)
+        end
+    end
+
+  fun durbinWatsonExact {x : Tensor.f64, residuals : RealVector.vector, alternative : alternative} =
+    translateBoundary (fn () =>
+      let
+        val (n, p) =
+          case Tensor.shape x of
+            [r, c] => (r, c)
+          | _ => StatsError.fail (StatsError.ShapeMismatch, "durbinWatsonExact: x must be 2-D matrix")
+        val () =
+          if n < 3 orelse p < 1 then
+            StatsError.fail (StatsError.InsufficientData, "durbinWatsonExact: need n >= 3 and p >= 1")
+          else if RealVector.length residuals <> n then
+            StatsError.fail (StatsError.ShapeMismatch, "durbinWatsonExact: residuals length <> x rows")
+          else if n > 600 then
+            StatsError.fail (StatsError.LimitExceeded, "durbinWatsonExact: n > 600 exceeds dense eigen limit")
+          else ()
+        val xCont = Tensor.contiguous x
+        val xRv = Tensor.toRealVector xCont
+        val () =
+          if RealVector.all Real.isFinite xRv andalso RealVector.all Real.isFinite residuals then ()
+          else StatsError.fail (StatsError.NonFiniteInput, "durbinWatsonExact: non-finite input")
+        val rss = RealVector.foldl (fn (e, acc) => acc + e * e) 0.0 residuals
+        val () =
+          if rss <= 1.0e~30 then
+            StatsError.fail (StatsError.InvalidInput, "durbinWatsonExact: residual sum of squares is zero")
+          else ()
+        val diffSq =
+          let
+            fun lp (i, acc) =
+              if i >= n then acc
+              else let val d = RealVector.sub (residuals, i) - RealVector.sub (residuals, i - 1)
+                   in lp (i + 1, acc + d * d) end
+          in lp (1, 0.0) end
+        val dw = diffSq / rss
+        (* Compute orthonormal basis Q of col(X) via pivoted QR *)
+        val {q, r, ...} = Lapack.qrPivoted {mode = Lapack.QrReduced} xCont
+        val kMax = Int.min (n, p)
+        val rRv = Tensor.toRealVector (Tensor.contiguous r)
+        val r00 = if kMax > 0 then Real.abs (RealVector.sub (rRv, 0)) else 0.0
+        val tolRank = Real.fromInt (Int.max (n, p)) * 1.0e~12 * Real.max (1.0, r00)
+        val rank =
+          let
+            fun cnt k =
+              if k >= kMax then kMax
+              else if Real.abs (RealVector.sub (rRv, k * p + k)) <= tolRank then k
+              else cnt (k + 1)
+          in cnt 0 end
+        val m = n - rank
+        val () =
+          if m < 1 then
+            StatsError.fail (StatsError.InsufficientData, "durbinWatsonExact: zero residual degrees of freedom")
+          else ()
+        val qRed = Tensor.slice (q, [Tensor.All, Tensor.Range {start = SOME 0, stop = SOME rank, step = SOME 1}])
+        val eyeN = Tensor.identity TensorDtype.f64 n
+        val projM = Tensor.sub (eyeN,
+          Blas.gemm {transA = Blas.NoTrans, transB = Blas.Trans, alpha = 1.0, a = qRed, b = qRed, beta = 0.0, c = NONE})
+        (* First-difference tridiagonal matrix A *)
+        val aMat = Tensor.fromRealVector ([n, n], RealVector.tabulate (n * n, fn idx =>
+          let val i = idx div n val j = idx mod n
+          in
+            if i = j then (if i = 0 orelse i = n - 1 then 1.0 else 2.0)
+            else if i - j = 1 orelse j - i = 1 then ~1.0
+            else 0.0
+          end))
+        val ma = Blas.gemm {transA = Blas.NoTrans, transB = Blas.NoTrans, alpha = 1.0, a = projM, b = aMat, beta = 0.0, c = NONE}
+        val mam = Blas.gemm {transA = Blas.NoTrans, transB = Blas.NoTrans, alpha = 1.0, a = ma, b = projM, beta = 0.0, c = NONE}
+        val mamSym = Tensor.mul (Tensor.add (mam, Tensor.transpose2d mam), Tensor.scalar TensorDtype.f64 0.5)
+        val allEigs = Tensor.toRealVector (Tensor.contiguous (Lapack.eigvalsh {uplo = Lapack.Lower} mamSym))
+        (* Discard the smallest `rank` near-zero eigenvalues corresponding to col(X) *)
+        val posEigs = RealVector.tabulate (m, fn j => Real.max (0.0, RealVector.sub (allEigs, rank + j)))
+        val lamsLower = RealVector.map (fn nu => nu - dw) posEigs
+        val pLower = imhofQuadProb lamsLower
+        val pUpper = clampProb (1.0 - pLower)
+        val pVal =
+          case alternative of
+            Greater => pLower (* positive autocorrelation => small DW *)
+          | Less => pUpper    (* negative autocorrelation => large DW *)
+          | TwoSided => clampProb (2.0 * Real.min (pLower, pUpper))
+      in
+        {
+          statistic = dw,
+          pValue = pVal,
+          pValueLower = pLower,
+          pValueUpper = pUpper,
+          eigenvalues = posEigs
+        }
+      end)
+
+  fun moodScaleTest {alternative} (xs, ys) =
+    translateBoundary (fn () =>
+      let
+        val () = checkNonEmptyFinite ("moodScaleTest.xs", xs)
+        val () = checkNonEmptyFinite ("moodScaleTest.ys", ys)
+        val m = Vector.length xs
+        val n = Vector.length ys
+        val tot = m + n
+        val () =
+          if tot < 3 then
+            StatsError.fail (StatsError.InsufficientData, "moodScaleTest: total sample size must be >= 3")
+          else ()
+        val combined = Vector.tabulate (tot, fn i => if i < m then Vector.sub (xs, i) else Vector.sub (ys, i - m))
+        val (ranks, _, _) = rankWithTies combined
+        val fTot = Real.fromInt tot
+        val fm = Real.fromInt m
+        val fnr = Real.fromInt n
+        val halfNp1 = 0.5 * (fTot + 1.0)
+        (* Exact tie-adjusted variance via population variance of squared centered scores a_i = (R_i - (N+1)/2)^2 *)
+        val scores = Vector.tabulate (tot, fn i =>
+          let val d = Vector.sub (ranks, i) - halfNp1 in d * d end)
+        val statX =
+          let fun lp (i, acc) = if i >= m then acc else lp (i + 1, acc + Vector.sub (scores, i))
+          in lp (0, 0.0) end
+        val meanA = Vector.foldl (op +) 0.0 scores / fTot
+        val ssA = Vector.foldl (fn (a, acc) => acc + (a - meanA) * (a - meanA)) 0.0 scores
+        val () =
+          if ssA <= 1.0e~24 then
+            StatsError.fail (StatsError.InvalidInput, "moodScaleTest: zero variance of rank scores")
+          else ()
+        val expM = fm * meanA
+        val varM = (fm * fnr / (fTot * (fTot - 1.0))) * ssA
+        val z = (statX - expM) / Math.sqrt varM
+        val pVal = normalPValue (alternative, z)
+      in
+        {
+          method = "Mood two-sample test of scale",
+          statistic = z,
+          df = NONE,
+          pValue = pVal,
+          ci = NONE,
+          estimate = SOME statX,
+          nullValue = expM,
+          alternative = alternative
+        }
+      end)
+
+  fun mannWhitneyExactPmfs (nx : int, ny : int) : RealVector.vector =
+    let
+      val () =
+        if nx < 1 orelse ny < 1 then
+          StatsError.fail (StatsError.InvalidInput, "mannWhitneyExact: n1 and n2 must be >= 1")
+        else if IntInf.> (IntInf.* (IntInf.fromInt (ny + 1), IntInf.fromInt (nx * ny + 1)),
+                          IntInf.fromInt (#maxExactStates StatsLimits.default)) then
+          StatsError.fail (StatsError.LimitExceeded, "mannWhitneyExact: DP table exceeds maxExactStates")
+        else ()
+      val maxU = nx * ny
+      val stride = maxU + 1
+      val prev = RealArray.array ((ny + 1) * stride, 0.0)
+      val curr = RealArray.array ((ny + 1) * stride, 0.0)
+      val () =
+        let fun initJ j = if j > ny then () else (RealArray.update (prev, j * stride, 1.0); initJ (j + 1))
+        in initJ 0 end
+      fun loopI i =
+        if i > nx then ()
+        else
+          let
+            val fi = Real.fromInt i
+            val () = RealArray.update (curr, 0, 1.0)
+            fun clr u = if u > maxU then () else (RealArray.update (curr, u, 0.0); clr (u + 1))
+            val () = clr 1
+            fun loopJ j =
+              if j > ny then ()
+              else
+                let
+                  val fj = Real.fromInt j
+                  val ij = fi + fj
+                  val pX = fi / ij
+                  val pY = fj / ij
+                  val rowOff = j * stride
+                  val curMax = i * j
+                  fun loopU u =
+                    if u > maxU then ()
+                    else if u > curMax then (RealArray.update (curr, rowOff + u, 0.0); loopU (u + 1))
+                    else
+                      let
+                        val fromX = if u >= j then RealArray.sub (prev, rowOff + (u - j)) else 0.0
+                        val fromY = RealArray.sub (curr, (j - 1) * stride + u)
+                      in
+                        RealArray.update (curr, rowOff + u, pX * fromX + pY * fromY);
+                        loopU (u + 1)
+                      end
+                in loopU 0; loopJ (j + 1) end
+            val () = loopJ 1
+            val totLen = (ny + 1) * stride
+            fun copy idx = if idx >= totLen then () else (RealArray.update (prev, idx, RealArray.sub (curr, idx)); copy (idx + 1))
+          in copy 0; loopI (i + 1) end
+      val () = loopI 1
+      val off = ny * stride
+    in
+      RealVector.tabulate (stride, fn u => RealArray.sub (prev, off + u))
+    end
+
+  fun mannWhitneyExactCdf {n1 : int, n2 : int, u : int} =
+    translateBoundary (fn () =>
+      let
+        val pmfs = mannWhitneyExactPmfs (n1, n2)
+        val maxU = n1 * n2
+      in
+        if u < 0 then {cdf = 0.0, sf = 1.0, pmf = 0.0}
+        else if u > maxU then {cdf = 1.0, sf = 0.0, pmf = 0.0}
+        else
+          let
+            fun sumLe (k, acc) = if k > u then acc else sumLe (k + 1, acc + RealVector.sub (pmfs, k))
+            fun sumGe (k, acc) = if k > maxU then acc else sumGe (k + 1, acc + RealVector.sub (pmfs, k))
+          in
+            {
+              cdf = clampProb (sumLe (0, 0.0)),
+              sf = clampProb (sumGe (u, 0.0)),
+              pmf = clampProb (RealVector.sub (pmfs, u))
+            }
+          end
+      end)
+
+  fun wilcoxonSignedRankExactCdf {n : int, w : int} =
+    translateBoundary (fn () =>
+      let
+        val () =
+          if n < 1 then
+            StatsError.fail (StatsError.InvalidInput, "wilcoxonSignedRankExactCdf: n must be >= 1")
+          else if n * (n + 1) div 2 > #maxExactStates StatsLimits.default then
+            StatsError.fail (StatsError.LimitExceeded, "wilcoxonSignedRankExactCdf: DP table exceeds maxExactStates")
+          else ()
+        val maxW = n * (n + 1) div 2
+        val dp = RealArray.array (maxW + 1, 0.0)
+        val () = RealArray.update (dp, 0, 1.0)
+        fun loopK k =
+          if k > n then ()
+          else
+            let
+              val kMax = k * (k + 1) div 2
+              fun loopW curW =
+                if curW < 0 then ()
+                else
+                  let
+                    val a = RealArray.sub (dp, curW)
+                    val b = if curW >= k then RealArray.sub (dp, curW - k) else 0.0
+                  in RealArray.update (dp, curW, 0.5 * (a + b)); loopW (curW - 1) end
+            in loopW kMax; loopK (k + 1) end
+        val () = loopK 1
+      in
+        if w < 0 then {cdf = 0.0, sf = 1.0, pmf = 0.0}
+        else if w > maxW then {cdf = 1.0, sf = 0.0, pmf = 0.0}
+        else
+          let
+            fun sumLe (k, acc) = if k > w then acc else sumLe (k + 1, acc + RealArray.sub (dp, k))
+            fun sumGe (k, acc) = if k > maxW then acc else sumGe (k + 1, acc + RealArray.sub (dp, k))
+          in
+            {
+              cdf = clampProb (sumLe (0, 0.0)),
+              sf = clampProb (sumGe (w, 0.0)),
+              pmf = clampProb (RealArray.sub (dp, w))
+            }
+          end
+      end)
+
+  fun siegelTukeyTest {alternative, exact, correct} (xs, ys) =
+    translateBoundary (fn () =>
+      let
+        val () = checkNonEmptyFinite ("siegelTukeyTest.xs", xs)
+        val () = checkNonEmptyFinite ("siegelTukeyTest.ys", ys)
+        val nx = Vector.length xs
+        val ny = Vector.length ys
+        val tot = nx + ny
+        val () =
+          if tot < 3 then
+            StatsError.fail (StatsError.InsufficientData, "siegelTukeyTest: total sample size must be >= 3")
+          else ()
+        (* Sort combined values with original indices *)
+        val items = Array.tabulate (tot, fn i =>
+          (if i < nx then Vector.sub (xs, i) else Vector.sub (ys, i - nx), i))
+        val () = ArraySort.sortInPlace (fn ((a, ia), (b, ib)) =>
+          case Real.compare (a, b) of EQUAL => Int.compare (ia, ib) | ord => ord) items
+        (* Assign Siegel-Tukey interleaved extreme ranks to sorted positions 0..tot-1 *)
+        val stPosRank = RealArray.array (tot, 0.0)
+        val () =
+          let
+            fun assign (lo, hi, curR, leftTurn) =
+              if lo > hi then ()
+              else if lo = hi then RealArray.update (stPosRank, lo, Real.fromInt curR)
+              else if leftTurn then (
+                RealArray.update (stPosRank, lo, Real.fromInt curR);
+                if lo + 1 <= hi then (
+                  RealArray.update (stPosRank, hi, Real.fromInt (curR + 1));
+                  if lo + 1 <= hi - 1 then
+                    assign (lo + 1, hi - 1, curR + 2, false)
+                  else ()
+                ) else ()
+              ) else (
+                RealArray.update (stPosRank, hi, Real.fromInt curR);
+                if lo <= hi - 1 then (
+                  RealArray.update (stPosRank, lo, Real.fromInt (curR + 1));
+                  if lo + 1 <= hi - 1 then
+                    assign (lo + 1, hi - 1, curR + 2, true)
+                  else ()
+                ) else ()
+              )
+          in
+            (* Classic Siegel-Tukey pattern: 1 at lo, 2,3 at hi, 4,5 at lo, 6,7 at hi, ... *)
+            RealArray.update (stPosRank, 0, 1.0);
+            let
+              fun stLoop (lo, hi, r, fromHi) =
+                if lo > hi then ()
+                else if lo = hi then RealArray.update (stPosRank, lo, Real.fromInt r)
+                else if fromHi then (
+                  RealArray.update (stPosRank, hi, Real.fromInt r);
+                  if hi - 1 >= lo then (
+                    RealArray.update (stPosRank, hi - 1, Real.fromInt (r + 1));
+                    stLoop (lo, hi - 2, r + 2, false)
+                  ) else ()
+                ) else (
+                  RealArray.update (stPosRank, lo, Real.fromInt r);
+                  if lo + 1 <= hi then (
+                    RealArray.update (stPosRank, lo + 1, Real.fromInt (r + 1));
+                    stLoop (lo + 2, hi, r + 2, true)
+                  ) else ()
+                )
+            in
+              stLoop (1, tot - 1, 2, true)
+            end;
+            let val _ = assign in () end
+          end
+        (* Average Siegel-Tukey ranks across tied value groups *)
+        val origRanks = RealArray.array (tot, 0.0)
+        val (hasTies, tieSum) =
+          let
+            fun grp (i, ht, ts) =
+              if i >= tot then (ht, ts)
+              else
+                let
+                  val v0 = #1 (Array.sub (items, i))
+                  fun scanEnd j =
+                    if j < tot andalso Real.== (#1 (Array.sub (items, j)), v0) then scanEnd (j + 1)
+                    else j
+                  val jEnd = scanEnd (i + 1)
+                  val cnt = jEnd - i
+                  val avgR =
+                    let fun s (k, acc) = if k >= jEnd then acc / Real.fromInt cnt else s (k + 1, acc + RealArray.sub (stPosRank, k))
+                    in s (i, 0.0) end
+                  fun put k =
+                    if k >= jEnd then ()
+                    else (RealArray.update (origRanks, #2 (Array.sub (items, k)), avgR); put (k + 1))
+                  val () = put i
+                  val fc = Real.fromInt cnt
+                in
+                  grp (jEnd, ht orelse cnt > 1, if cnt > 1 then ts + fc * (fc * fc - 1.0) else ts)
+                end
+          in grp (0, false, 0.0) end
+        val rX =
+          let fun lp (i, acc) = if i >= nx then acc else lp (i + 1, acc + RealArray.sub (origRanks, i))
+          in lp (0, 0.0) end
+        val fnx = Real.fromInt nx
+        val fny = Real.fromInt ny
+        val fTot = Real.fromInt tot
+        val u1 = rX - 0.5 * fnx * (fnx + 1.0)
+        val useExact =
+          if hasTies then false
+          else
+            case exact of
+              SOME b => b andalso tot <= 60
+            | NONE => tot <= 60
+        val pVal =
+          if useExact then
+            let
+              val uInt = Real.round u1
+              val {cdf, sf, ...} = mannWhitneyExactCdf {n1 = nx, n2 = ny, u = uInt}
+            in
+              case alternative of
+                Less => cdf
+              | Greater => sf
+              | TwoSided =>
+                  if uInt * 2 = nx * ny then 1.0
+                  else clampProb (2.0 * Real.min (cdf, sf))
+            end
+          else
+            let
+              val muU = 0.5 * fnx * fny
+              val varU = (fnx * fny / 12.0) * ((fTot + 1.0) - tieSum / (fTot * (fTot - 1.0)))
+              val () =
+                if varU <= 1.0e~24 then
+                  StatsError.fail (StatsError.InvalidInput, "siegelTukeyTest: all values are identical")
+                else ()
+              val diff = u1 - muU
+              val corr =
+                if not correct then 0.0
+                else
+                  case alternative of
+                    TwoSided => if diff > 0.0 then Real.min (0.5, diff) else if diff < 0.0 then Real.max (~0.5, diff) else 0.0
+                  | Greater => 0.5
+                  | Less => ~0.5
+              val z = (diff - corr) / Math.sqrt varU
+            in normalPValue (alternative, z) end
+      in
+        {
+          method = "Siegel-Tukey two-sample test of scale",
+          statistic = u1,
+          df = NONE,
+          pValue = pVal,
+          ci = NONE,
+          estimate = SOME rX,
+          nullValue = 0.5 * fnx * fny,
+          alternative = alternative
+        }
+      end)
+
+  fun cochranQTest blocks =
+    translateBoundary (fn () =>
+      let
+        val b = Vector.length blocks
+        val () =
+          if b < 2 then
+            StatsError.fail (StatsError.InsufficientData, "cochranQTest: requires at least 2 blocks")
+          else ()
+        val k = Vector.length (Vector.sub (blocks, 0))
+        val () =
+          if k < 2 then
+            StatsError.fail (StatsError.InsufficientData, "cochranQTest: requires at least 2 treatments")
+          else ()
+        val colSums = Array.array (k, 0)
+        val rowSums = Array.array (b, 0)
+        val () =
+          let
+            fun rLp i =
+              if i >= b then ()
+              else
+                let
+                  val row = Vector.sub (blocks, i)
+                  val () =
+                    if Vector.length row <> k then
+                      StatsError.fail (StatsError.ShapeMismatch, "cochranQTest: ragged block rows")
+                    else ()
+                  fun cLp (j, rs) =
+                    if j >= k then Array.update (rowSums, i, rs)
+                    else
+                      let val v = Vector.sub (row, j)
+                      in
+                        if v <> 0 andalso v <> 1 then
+                          StatsError.fail (StatsError.InvalidInput, "cochranQTest: entries must be binary 0 or 1")
+                        else (
+                          Array.update (colSums, j, Array.sub (colSums, j) + v);
+                          cLp (j + 1, rs + v)
+                        )
+                      end
+                in cLp (0, 0); rLp (i + 1) end
+          in rLp 0 end
+        val fk = Real.fromInt k
+        val (sumT, sumT2) =
+          let
+            fun lp (j, s1, s2) =
+              if j >= k then (s1, s2)
+              else let val t = Real.fromInt (Array.sub (colSums, j)) in lp (j + 1, s1 + t, s2 + t * t) end
+          in lp (0, 0.0, 0.0) end
+        val (sumL, sumL2) =
+          let
+            fun lp (i, s1, s2) =
+              if i >= b then (s1, s2)
+              else let val l = Real.fromInt (Array.sub (rowSums, i)) in lp (i + 1, s1 + l, s2 + l * l) end
+          in lp (0, 0.0, 0.0) end
+        val denom = fk * sumL - sumL2
+        val () =
+          if denom <= 0.0 then
+            StatsError.fail (StatsError.InsufficientData, "cochranQTest: no discordant blocks (all rows identical)")
+          else ()
+        val qStat = Real.max (0.0, (fk - 1.0) * (fk * sumT2 - sumT * sumT) / denom)
+        val df = fk - 1.0
+        val pVal = clampProb (Dist.sf (Dist.ChiSquare {df = df}) qStat)
+      in
+        {
+          method = "Cochran's Q test",
+          statistic = qStat,
+          df = SOME df,
+          pValue = pVal,
+          ci = NONE,
+          estimate = NONE,
+          nullValue = 0.0,
+          alternative = Greater
+        }
+      end)
 end

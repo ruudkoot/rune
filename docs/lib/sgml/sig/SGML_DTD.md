@@ -340,7 +340,7 @@ type element_decl = {
 }
 ```
 
-An `<!ELEMENT ...>` declaration (including optional `RANK` stem/suffix).
+An `<!ELEMENT ...>` declaration (including optional [`RANK`](../../collections/sig/RANK.md) stem/suffix).
 
 | Field | Type | Description |
 | --- | --- | --- |

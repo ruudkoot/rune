@@ -2156,11 +2156,11 @@ struct
       val extrap = #extrapolation m
       val kv = Tensor.toRealVector (#knots m)
       val out = RealArray.array (n * nOut, 0.0)
-      fun writeRow (oBase : int, basis : real vector) : unit =
+      fun writeRow (oBase : int, basis : RealVector.vector) : unit =
         let
           fun wLp q =
             if q >= nBasis then ()
-            else (RealArray.update (out, oBase + q, Vector.sub (basis, q)); wLp (q + 1))
+            else (RealArray.update (out, oBase + q, RealVector.sub (basis, q)); wLp (q + 1))
         in
           wLp 0
         end
@@ -2194,7 +2194,7 @@ struct
               end
             else
               let
-                val interior = Vector.tabulate (kKnots - 2, fn i => RealVector.sub (kv, base + 1 + i))
+                val interior = RealVector.tabulate (kKnots - 2, fn i => RealVector.sub (kv, base + 1 + i))
                 val fullKnots = Spline.clampedKnotVector {
                   interiorKnots = interior, degree = d, lo = tMin, hi = tMax
                 }
@@ -2256,7 +2256,7 @@ struct
                       }
                       val leftTbl = evalDerivs tMin
                       val rightTbl = evalDerivs tMax
-                      fun evalTaylor (oBase : int, tbl : real vector vector, dx : real) : unit =
+                      fun evalTaylor (oBase : int, tbl : RealVector.vector vector, dx : real) : unit =
                         let
                           fun bLp q =
                             if q >= nBasis then ()
@@ -2266,7 +2266,7 @@ struct
                                   if k > d then acc
                                   else
                                     let
-                                      val deriv = Vector.sub (Vector.sub (tbl, k), q)
+                                      val deriv = RealVector.sub (Vector.sub (tbl, k), q)
                                       val nextTerm =
                                         if k = d then 0.0
                                         else termPow * dx / Real.fromInt (k + 1)

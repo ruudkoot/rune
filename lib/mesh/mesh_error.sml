@@ -27,6 +27,7 @@ struct
   }
 
   exception MeshError of error
+  exception Error = MeshError
 
   fun categoryToString cat =
     case cat of

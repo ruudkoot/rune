@@ -18,6 +18,7 @@ the signature names and no others.
 | [`DynTensor`](str/DynTensor.md) | :> | [`DYN_TENSOR`](sig/DYN_TENSOR.md) |  |  | [lib/tensor/dyn\_tensor.sml](../../../lib/tensor/dyn_tensor.sml) |
 | [`Einsum`](str/Einsum.md) | :> | [`EINSUM`](sig/EINSUM.md) |  |  | [lib/tensor/einsum.sml](../../../lib/tensor/einsum.sml) |
 | [`Lapack`](str/Lapack.md) | :> | [`LAPACK`](sig/LAPACK.md) |  |  | [lib/tensor/lapack.sml](../../../lib/tensor/lapack.sml) |
+| [`RandLinAlg`](str/RandLinAlg.md) | :> | [`RAND_LINALG`](sig/RAND_LINALG.md) |  |  | [lib/tensor/rand\_linalg.sml](../../../lib/tensor/rand_linalg.sml) |
 | [`Tensor`](str/Tensor.md) | : | [`TENSOR`](sig/TENSOR.md) |  |  | [lib/tensor/tensor.sml](../../../lib/tensor/tensor.sml) |
 | [`Tensor.Mut`](str/Tensor.Mut.md) | *in* | [`TENSOR`](sig/TENSOR.md) |  |  | [lib/tensor/tensor.sml](../../../lib/tensor/tensor.sml) |
 | [`TensorDtype`](str/TensorDtype.md) | : | [`TENSOR_DTYPE`](sig/TENSOR_DTYPE.md) |  |  | [lib/tensor/tensor\_dtype.sml](../../../lib/tensor/tensor_dtype.sml) |

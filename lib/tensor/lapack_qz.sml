@@ -2403,4 +2403,1673 @@ struct
            leftVectors = SOME (S.c128ArrToTensor (n, n, lOut))}
         end
     end
+
+  (* ====================================================================== *)
+  (* Pillar 2 (P2.M3b): Ordered Real/Complex Schur (trsen), Ordered Real &  *)
+  (* Complex QZ (tgsen), Left+Right EVD (eigBoth), Eigenvalue Condition     *)
+  (* Numbers (trsna), and Quadratic/Polynomial Eigenvalue Problems (qep/pep)*)
+  (* ====================================================================== *)
+
+  (* Small real dense linear solver with complete pivoting (for 1..8 dim Sylvester/gen-Sylvester) *)
+  fun solveSmallComplete (dim : int, aIn : RealArray.array, bIn : RealArray.array)
+    : RealArray.array * real =
+    let
+      val a = RealArray.tabulate (dim * dim, fn i => RealArray.sub (aIn, i))
+      val b = RealArray.tabulate (dim, fn i => RealArray.sub (bIn, i))
+      val colPerm = Array.tabulate (dim, fn i => i)
+      fun getA (r, c) = RealArray.sub (a, r * dim + c)
+      fun setA (r, c, v) = RealArray.update (a, r * dim + c, v)
+      val normA =
+        let fun lp (i, mx) = if i >= dim * dim then mx else lp (i + 1, Real.max (mx, Real.abs (RealArray.sub (a, i))))
+        in lp (0, 0.0) end
+      val smin = Real.max (FloatConst.safeMin, machEps * normA)
+
+      fun elim k =
+        if k >= dim then ()
+        else
+          let
+            fun findPiv (r, c, br, bc, bv) =
+              if r >= dim then (br, bc, bv)
+              else if c >= dim then findPiv (r + 1, k, br, bc, bv)
+              else
+                let val v = Real.abs (getA (r, c))
+                in if v > bv then findPiv (r, c + 1, r, c, v) else findPiv (r, c + 1, br, bc, bv) end
+            val (pr, pc, pv) = findPiv (k, k, k, k, ~1.0)
+            val () =
+              if pr <> k then
+                let
+                  fun swC j = if j >= dim then () else
+                    let val t = getA (k, j) in setA (k, j, getA (pr, j)); setA (pr, j, t); swC (j + 1) end
+                  val tb = RealArray.sub (b, k)
+                in swC 0; RealArray.update (b, k, RealArray.sub (b, pr)); RealArray.update (b, pr, tb) end
+              else ()
+            val () =
+              if pc <> k then
+                let
+                  fun swR i = if i >= dim then () else
+                    let val t = getA (i, k) in setA (i, k, getA (i, pc)); setA (i, pc, t); swR (i + 1) end
+                  val tp = Array.sub (colPerm, k)
+                in swR 0; Array.update (colPerm, k, Array.sub (colPerm, pc)); Array.update (colPerm, pc, tp) end
+              else ()
+            val piv = getA (k, k)
+            val safePiv = if Real.abs piv < smin then (if piv >= 0.0 then smin else ~smin) else piv
+            val () = setA (k, k, safePiv)
+            fun elimR i = if i >= dim then () else
+              let
+                val mult = getA (i, k) / safePiv
+                fun elimC j = if j >= dim then () else (setA (i, j, getA (i, j) - mult * getA (k, j)); elimC (j + 1))
+              in elimC (k + 1); RealArray.update (b, i, RealArray.sub (b, i) - mult * RealArray.sub (b, k)); elimR (i + 1) end
+          in
+            if pv > 0.0 then elimR (k + 1) else ();
+            elim (k + 1)
+          end
+      val () = elim 0
+
+      val xPerm = RealArray.array (dim, 0.0)
+      val scaleRef = ref 1.0
+      fun bwd k =
+        if k < 0 then ()
+        else
+          let
+            fun dot (j, acc) = if j >= dim then acc else dot (j + 1, acc + getA (k, j) * RealArray.sub (xPerm, j))
+            val rhs = RealArray.sub (b, k) - dot (k + 1, 0.0)
+            val d = getA (k, k)
+            val safeD = if Real.abs d < smin then (if d >= 0.0 then smin else ~smin) else d
+            val () =
+              if Real.abs rhs > 1.0e10 * Real.abs safeD andalso Real.abs rhs > 0.0 then
+                let
+                  val sc = Real.abs safeD / Real.abs rhs
+                  fun scArr i = if i >= dim then () else
+                    (RealArray.update (b, i, RealArray.sub (b, i) * sc);
+                     RealArray.update (xPerm, i, RealArray.sub (xPerm, i) * sc);
+                     scArr (i + 1))
+                in scArr 0; scaleRef := !scaleRef * sc end
+              else ()
+            val rhs2 = RealArray.sub (b, k) - dot (k + 1, 0.0)
+          in
+            RealArray.update (xPerm, k, rhs2 / safeD);
+            bwd (k - 1)
+          end
+      val () = bwd (dim - 1)
+      val xOut = RealArray.array (dim, 0.0)
+      val () =
+        let fun unp i = if i >= dim then () else (RealArray.update (xOut, Array.sub (colPerm, i), RealArray.sub (xPerm, i)); unp (i + 1))
+        in unp 0 end
+    in
+      (xOut, !scaleRef)
+    end
+
+  (* Extract eigenvalues of real quasi-triangular Schur matrix T (n x n) *)
+  fun eigsOfRealSchur (n : int, t : RealArray.array) : TensorDtype.complex128 array =
+    let
+      val vals = Array.array (n, C.cZero ())
+      fun lp i =
+        if i >= n then ()
+        else if i + 1 < n andalso Real.abs (RealArray.sub (t, (i + 1) * n + i)) > 0.0 then
+          let
+            val a = RealArray.sub (t, i * n + i)
+            val b = RealArray.sub (t, i * n + (i + 1))
+            val c = RealArray.sub (t, (i + 1) * n + i)
+            val d = RealArray.sub (t, (i + 1) * n + (i + 1))
+            val r = dlanv2 (a, b, c, d)
+          in
+            Array.update (vals, i, {re = #wr1 r, im = #wi1 r});
+            Array.update (vals, i + 1, {re = #wr2 r, im = #wi2 r});
+            lp (i + 2)
+          end
+        else
+          (Array.update (vals, i, {re = RealArray.sub (t, i * n + i), im = 0.0});
+           lp (i + 1))
+    in lp 0; vals end
+
+  (* Solve triangular real Sylvester equation T11 * X - X * T22 = C (where T11 is m1 x m1, T22 is m2 x m2 real Schur) *)
+  fun solveRealSchurSylvester (m1 : int, t11 : RealArray.array, m2 : int, t22 : RealArray.array,
+                               cIn : RealArray.array) : RealArray.array =
+    let
+      val x = RealArray.tabulate (m1 * m2, fn i => RealArray.sub (cIn, i))
+      fun getT1 (r, c) = RealArray.sub (t11, r * m1 + c)
+      fun getT2 (r, c) = RealArray.sub (t22, r * m2 + c)
+      fun getX (r, c) = RealArray.sub (x, r * m2 + c)
+      fun setX (r, c, v) = RealArray.update (x, r * m2 + c, v)
+
+      (* Partition T11 and T22 into 1x1 / 2x2 diagonal blocks *)
+      fun blocksOf (m, getT) =
+        let
+          fun lp (i, acc) =
+            if i >= m then List.rev acc
+            else if i + 1 < m andalso Real.abs (getT (i + 1, i)) > 0.0 then lp (i + 2, (i, 2) :: acc)
+            else lp (i + 1, (i, 1) :: acc)
+        in lp (0, []) end
+      val b1 = List.rev (blocksOf (m1, getT1)) (* bottom to top *)
+      val b2 = blocksOf (m2, getT2) (* left to right *)
+
+      val () =
+        List.app (fn (l0, n2) =>
+          List.app (fn (k0, n1) =>
+            let
+              (* RHS_kl = C_kl - sum_{p > k0+n1-1} T11[k, p] X[p, l] + sum_{q < l0} X[k, q] T22[q, l] *)
+              val dim = n1 * n2
+              val mat = RealArray.array (dim * dim, 0.0)
+              val rhs = RealArray.array (dim, 0.0)
+              fun idx (r, c) = r * n2 + c
+              fun fillR r = if r >= n1 then () else
+                let
+                  fun fillC c = if c >= n2 then () else
+                    let
+                      fun sum1 (p, acc) = if p >= m1 then acc else sum1 (p + 1, acc + getT1 (k0 + r, p) * getX (p, l0 + c))
+                      fun sum2 (q, acc) = if q >= l0 then acc else sum2 (q + 1, acc + getX (k0 + r, q) * getT2 (q, l0 + c))
+                      val rv = getX (k0 + r, l0 + c) - sum1 (k0 + n1, 0.0) + sum2 (0, 0.0)
+                      val () = RealArray.update (rhs, idx (r, c), rv)
+                      val rowI = idx (r, c)
+                      fun addT1 p = if p >= n1 then () else
+                        (RealArray.update (mat, rowI * dim + idx (p, c),
+                           RealArray.sub (mat, rowI * dim + idx (p, c)) + getT1 (k0 + r, k0 + p));
+                         addT1 (p + 1))
+                      fun subT2 q = if q >= n2 then () else
+                        (RealArray.update (mat, rowI * dim + idx (r, q),
+                           RealArray.sub (mat, rowI * dim + idx (r, q)) - getT2 (l0 + q, l0 + c));
+                         subT2 (q + 1))
+                    in addT1 0; subT2 0; fillC (c + 1) end
+                in fillC 0; fillR (r + 1) end
+              val () = fillR 0
+              val (sol, sc) = solveSmallComplete (dim, mat, rhs)
+              val invSc = if Real.== (sc, 0.0) then 1.0 else 1.0 / sc
+              fun wrR r = if r >= n1 then () else
+                let fun wrC c = if c >= n2 then () else
+                      (setX (k0 + r, l0 + c, RealArray.sub (sol, idx (r, c)) * invSc); wrC (c + 1))
+                in wrC 0; wrR (r + 1) end
+            in wrR 0 end) b1) b2
+    in
+      x
+    end
+
+  (* Bai-Demmel direct block swap (`dlaexc`) on real Schur form (T, Z) at index j1 with sizes n1, n2 in {1, 2} *)
+  fun swapRealSchurBlocks (n : int, t : RealArray.array, z : RealArray.array, j1 : int, n1 : int, n2 : int) : unit =
+    let
+      val nd = n1 + n2
+      fun getT (r, c) = RealArray.sub (t, r * n + c)
+      fun setT (r, c, v) = RealArray.update (t, r * n + c, v)
+      val dArr = RealArray.tabulate (nd * nd, fn idx =>
+        let val r = idx div nd val c = idx mod nd in getT (j1 + r, j1 + c) end)
+      fun getD (r, c) = RealArray.sub (dArr, r * nd + c)
+      (* Solve T11 * X - X * T22 = -T12 of size (n1 * n2) *)
+      val dim = n1 * n2
+      val sys = RealArray.array (dim * dim, 0.0)
+      val rhs = RealArray.array (dim, 0.0)
+      fun idx (r, c) = r * n2 + c
+      val () =
+        let
+          fun lpR r = if r >= n1 then () else
+            let fun lpC c = if c >= n2 then () else
+                  let
+                    val rowI = idx (r, c)
+                    val () = RealArray.update (rhs, rowI, ~(getD (r, n1 + c)))
+                    fun add1 p = if p >= n1 then () else
+                      (RealArray.update (sys, rowI * dim + idx (p, c),
+                         RealArray.sub (sys, rowI * dim + idx (p, c)) + getD (r, p)); add1 (p + 1))
+                    fun sub2 q = if q >= n2 then () else
+                      (RealArray.update (sys, rowI * dim + idx (r, q),
+                         RealArray.sub (sys, rowI * dim + idx (r, q)) - getD (n1 + q, n1 + c)); sub2 (q + 1))
+                  in add1 0; sub2 0; lpC (c + 1) end
+            in lpC 0; lpR (r + 1) end
+        in lpR 0 end
+      val (xSol, sc) = solveSmallComplete (dim, sys, rhs)
+      (* Form W = [X; sc * I_{n2}] (nd x n2) and compute complete QR -> Q_loc (nd x nd) *)
+      val wTen = Tensor.tabulate TensorDtype.f64 ([nd, n2], fn [r, c] =>
+        if r < n1 then RealArray.sub (xSol, idx (r, c))
+        else if r - n1 = c then sc else 0.0 | _ => 0.0)
+      val {q = qLoc0, ...} = C.qr2DF64 (C.QrComplete, wTen)
+      val qLoc = S.f64ToArr qLoc0
+      val dTen = S.f64ArrToTensor (nd, nd, dArr)
+      val dRot = S.f64ToArr (Blas.matmul (Blas.matmul (I.permute (qLoc0, [1, 0]), dTen), qLoc0))
+      (* Standardize any 2x2 diagonal block in dRot and fold rotation into qLoc *)
+      fun stdBlock (off : int) =
+        let
+          val a = RealArray.sub (dRot, off * nd + off)
+          val b = RealArray.sub (dRot, off * nd + (off + 1))
+          val c = RealArray.sub (dRot, (off + 1) * nd + off)
+          val d = RealArray.sub (dRot, (off + 1) * nd + (off + 1))
+          val {a = a', b = b', c = c', d = d', cs, sn, ...} = dlanv2 (a, b, c, d)
+          (* Apply G = [[cs, -sn], [sn, cs]] to cols (off, off+1) of qLoc *)
+          fun updQ r = if r >= nd then () else
+            let
+              val q0 = RealArray.sub (qLoc, r * nd + off)
+              val q1 = RealArray.sub (qLoc, r * nd + (off + 1))
+            in
+              RealArray.update (qLoc, r * nd + off, cs * q0 + sn * q1);
+              RealArray.update (qLoc, r * nd + (off + 1), ~sn * q0 + cs * q1);
+              updQ (r + 1)
+            end
+          val _ = (a', b', c', d')
+        in updQ 0 end
+      val () = if n2 = 2 then stdBlock 0 else ()
+      val () = if n1 = 2 then stdBlock n2 else ()
+      val qTen = S.f64ArrToTensor (nd, nd, qLoc)
+      val qT = I.permute (qTen, [1, 0])
+      (* Apply Q_loc^T from left on rows j1..j1+nd-1, cols j1..n-1 of T *)
+      val colsRight = n - j1
+      val tRowSlice = Tensor.tabulate TensorDtype.f64 ([nd, colsRight], fn [r, c] => getT (j1 + r, j1 + c) | _ => 0.0)
+      val tRowUpd = Blas.matmul (qT, tRowSlice)
+      val () =
+        let fun wrR r = if r >= nd then () else
+              let fun wrC c = if c >= colsRight then () else (setT (j1 + r, j1 + c, Tensor.get (tRowUpd, [r, c])); wrC (c + 1))
+              in wrC 0; wrR (r + 1) end
+        in wrR 0 end
+      (* Apply Q_loc from right on rows 0..j1+nd-1, cols j1..j1+nd-1 of T *)
+      val rowsTop = j1 + nd
+      val tColSlice = Tensor.tabulate TensorDtype.f64 ([rowsTop, nd], fn [r, c] => getT (r, j1 + c) | _ => 0.0)
+      val tColUpd = Blas.matmul (tColSlice, qTen)
+      val () =
+        let fun wrR r = if r >= rowsTop then () else
+              let fun wrC c = if c >= nd then () else (setT (r, j1 + c, Tensor.get (tColUpd, [r, c])); wrC (c + 1))
+              in wrC 0; wrR (r + 1) end
+        in wrR 0 end
+      (* Clean strict sub-blocks *)
+      val () =
+        let
+          fun zR r = if r >= nd then () else
+            let fun zC c = if c >= n2 then () else (setT (j1 + r, j1 + c, 0.0); zC (c + 1))
+            in zC 0; zR (r + 1) end
+        in zR n2 end
+      val () =
+        if n2 = 2 andalso Real.abs (getT (j1 + 1, j1)) <= machEps * (Real.abs (getT (j1, j1)) + Real.abs (getT (j1 + 1, j1 + 1))) then
+          setT (j1 + 1, j1, 0.0)
+        else ()
+      val () =
+        if n1 = 2 andalso Real.abs (getT (j1 + n2 + 1, j1 + n2)) <= machEps * (Real.abs (getT (j1 + n2, j1 + n2)) + Real.abs (getT (j1 + n2 + 1, j1 + n2 + 1))) then
+          setT (j1 + n2 + 1, j1 + n2, 0.0)
+        else ()
+      (* Apply Q_loc from right on cols j1..j1+nd-1 of Z *)
+      val zSlice = Tensor.tabulate TensorDtype.f64 ([n, nd], fn [r, c] => RealArray.sub (z, r * n + j1 + c) | _ => 0.0)
+      val zUpd = Blas.matmul (zSlice, qTen)
+      val () =
+        let fun wrR r = if r >= n then () else
+              let fun wrC c = if c >= nd then () else (RealArray.update (z, r * n + j1 + c, Tensor.get (zUpd, [r, c])); wrC (c + 1))
+              in wrC 0; wrR (r + 1) end
+        in wrR 0 end
+    in
+      ()
+    end
+
+  fun trsenReal2DF64 (tIn : Tensor.f64, zIn : Tensor.f64, select : TensorDtype.complex128 -> bool)
+    : {t : Tensor.f64, z : Tensor.f64, values : Tensor.c128, m : int, s : real, sep : real} =
+    let
+      val () = C.checkFinite ("trsenReal", tIn)
+      val () = C.checkFinite ("trsenReal", zIn)
+      val (mt, n) = case I.shape tIn of [r, c] => (r, c) | _ => TensorError.fail (TensorError.ShapeMismatch, "trsenReal: t must be 2-D")
+      val (mz, nz) = case I.shape zIn of [r, c] => (r, c) | _ => TensorError.fail (TensorError.ShapeMismatch, "trsenReal: z must be 2-D")
+      val () = if mt <> n orelse mz <> n orelse nz <> n then
+                 TensorError.fail (TensorError.ShapeMismatch, "trsenReal: t and z must be square of identical size")
+               else ()
+    in
+      if n = 0 then
+        {t = tIn, z = zIn, values = Tensor.zeros TensorDtype.c128 [0], m = 0, s = 1.0, sep = 0.0}
+      else
+        let
+          val tArr = S.f64ToArr tIn
+          val zArr = S.f64ToArr zIn
+          fun blockSizeAt j = if j + 1 < n andalso Real.abs (RealArray.sub (tArr, (j + 1) * n + j)) > 0.0 then 2 else 1
+          val vals0 = eigsOfRealSchur (n, tArr)
+          (* Build initial block list: (startPos, size, selected) *)
+          fun scanBlocks (j, acc) =
+            if j >= n then List.rev acc
+            else
+              let
+                val sz = blockSizeAt j
+                val sel = if sz = 2 then select (Array.sub (vals0, j)) orelse select (Array.sub (vals0, j + 1))
+                          else select (Array.sub (vals0, j))
+              in scanBlocks (j + sz, (j, sz, sel) :: acc) end
+          (* Bubble each selected block leftwards past all preceding unselected blocks *)
+          fun moveBlockUp (curPos : int, targetPos : int) : int =
+            let
+              fun step pos =
+                if pos <= targetPos then pos
+                else
+                  let
+                    (* Find the block directly preceding pos *)
+                    val prevStart =
+                      if pos >= 2 andalso Real.abs (RealArray.sub (tArr, (pos - 1) * n + (pos - 2))) > 0.0 then pos - 2
+                      else pos - 1
+                    val n1 = pos - prevStart
+                    val n2 = blockSizeAt pos
+                    val () = swapRealSchurBlocks (n, tArr, zArr, prevStart, n1, n2)
+                  in step prevStart end
+            in step curPos end
+
+          val initBlocks = scanBlocks (0, [])
+          val mSel =
+            List.foldl (fn ((origPos, sz, sel), nextTarget) =>
+              if not sel then nextTarget
+              else
+                let
+                  val _ = moveBlockUp (origPos, nextTarget)
+                in nextTarget + sz end) 0 initBlocks
+
+          val valsFinal = eigsOfRealSchur (n, tArr)
+          (* Compute invariant subspace condition numbers s and sep *)
+          val (sCond, sepCond) =
+            if mSel = 0 orelse mSel = n then (1.0, 0.0)
+            else
+              let
+                val n2 = n - mSel
+                val t11 = RealArray.tabulate (mSel * mSel, fn idx => RealArray.sub (tArr, (idx div mSel) * n + (idx mod mSel)))
+                val t22 = RealArray.tabulate (n2 * n2, fn idx => RealArray.sub (tArr, (mSel + idx div n2) * n + (mSel + idx mod n2)))
+                val t12 = RealArray.tabulate (mSel * n2, fn idx => RealArray.sub (tArr, (idx div n2) * n + (mSel + idx mod n2)))
+                val rSol = solveRealSchurSylvester (mSel, t11, n2, t22, t12)
+                val rNorm = S.scaledF64Norm (mSel * n2, fn i => RealArray.sub (rSol, i))
+                val sVal = 1.0 / C.cHypot (1.0, rNorm)
+                (* Estimate sep(T11, T22) = 1 / ||(T11 kron I - I kron T22)^{-1}||_1 via Hager-Higham *)
+                val t11T = RealArray.tabulate (mSel * mSel, fn idx => RealArray.sub (t11, (idx mod mSel) * mSel + (idx div mSel)))
+                val t22T = RealArray.tabulate (n2 * n2, fn idx => RealArray.sub (t22, (idx mod n2) * n2 + (idx div n2)))
+                val dimS = mSel * n2
+                fun opSyl v = RealArray.vector (solveRealSchurSylvester (mSel, t11, n2, t22, RealArray.tabulate (dimS, fn i => RealVector.sub (v, i))))
+                (* Adjoint of X |-> T11 X - X T22 is Y |-> T11^T Y - Y T22^T: reverse indices so lower triangular becomes upper triangular! *)
+                fun flipArr (m, arr) = RealArray.tabulate (m * m, fn idx =>
+                  let val r = idx div m val c = idx mod m in RealArray.sub (arr, (m - 1 - r) * m + (m - 1 - c)) end)
+                val t11TF = flipArr (mSel, t11T)
+                val t22TF = flipArr (n2, t22T)
+                fun adjSyl v =
+                  let
+                    val vF = RealArray.tabulate (dimS, fn idx =>
+                      let val r = idx div n2 val c = idx mod n2 in RealVector.sub (v, (mSel - 1 - r) * n2 + (n2 - 1 - c)) end)
+                    val yF = solveRealSchurSylvester (mSel, t11TF, n2, t22TF, vF)
+                  in
+                    RealVector.tabulate (dimS, fn idx =>
+                      let val r = idx div n2 val c = idx mod n2 in RealArray.sub (yF, (mSel - 1 - r) * n2 + (n2 - 1 - c)) end)
+                  end
+                val estInv = C.hagerHigham1NormReal (dimS, opSyl, adjSyl)
+                val sepVal = if estInv > 0.0 andalso Real.isFinite estInv then 1.0 / estInv else 0.0
+              in (sVal, sepVal) end
+        in
+          {t = S.f64ArrToTensor (n, n, tArr),
+           z = S.f64ArrToTensor (n, n, zArr),
+           values = Tensor.tabulate TensorDtype.c128 ([n], fn [i] => Array.sub (valsFinal, i) | _ => C.cZero ()),
+           m = mSel, s = sCond, sep = sepCond}
+        end
+    end
+
+  (* Solve complex upper-triangular Sylvester equation T11 * X - X * T22 = C *)
+  fun solveComplexSchurSylvester (m1 : int, t11 : RealArray.array, m2 : int, t22 : RealArray.array,
+                                  cIn : RealArray.array) : RealArray.array =
+    let
+      val x = RealArray.tabulate (2 * m1 * m2, fn i => RealArray.sub (cIn, i))
+      fun getZ (arr, cols, r, c) = let val p = 2 * (r * cols + c) in {re = RealArray.sub (arr, p), im = RealArray.sub (arr, p + 1)} end
+      fun setZ (arr, cols, r, c, {re, im} : TensorDtype.complex128) = let val p = 2 * (r * cols + c) in RealArray.update (arr, p, re); RealArray.update (arr, p + 1, im) end
+      val smin = Real.max (FloatConst.safeMin, machEps * (S.scaledF64Norm (2 * m1 * m1, fn i => RealArray.sub (t11, i))
+                                                        + S.scaledF64Norm (2 * m2 * m2, fn i => RealArray.sub (t22, i))))
+      fun loopJ j = if j >= m2 then () else
+        let
+          val t22jj = getZ (t22, m2, j, j)
+          fun loopI i = if i < 0 then () else
+            let
+              fun sum1 (k, acc) = if k >= m1 then acc else sum1 (k + 1, C.cAdd (acc, C.cMul (getZ (t11, m1, i, k), getZ (x, m2, k, j))))
+              fun sum2 (l, acc) = if l >= j then acc else sum2 (l + 1, C.cAdd (acc, C.cMul (getZ (x, m2, i, l), getZ (t22, m2, l, j))))
+              val rhs = C.cAdd (C.cSub (getZ (x, m2, i, j), sum1 (i + 1, C.cZero ())), sum2 (0, C.cZero ()))
+              val d = C.cSub (getZ (t11, m1, i, i), t22jj)
+              val safeD = if C.cAbs d < smin then {re = smin, im = 0.0} else d
+            in setZ (x, m2, i, j, C.cDiv (rhs, safeD)); loopI (i - 1) end
+        in loopI (m1 - 1); loopJ (j + 1) end
+    in loopJ 0; x end
+
+  fun swapComplexSchur1x1 (n : int, t : RealArray.array, z : RealArray.array, j : int) : unit =
+    let
+      fun getZ (arr, r, c) = let val p = 2 * (r * n + c) in {re = RealArray.sub (arr, p), im = RealArray.sub (arr, p + 1)} end
+      fun setZ (arr, r, c, {re, im} : TensorDtype.complex128) = let val p = 2 * (r * n + c) in RealArray.update (arr, p, re); RealArray.update (arr, p + 1, im) end
+      val t11 = getZ (t, j, j)
+      val t12 = getZ (t, j, j + 1)
+      val t22 = getZ (t, j + 1, j + 1)
+      (* G = [[cs, -sn], [conj(sn), cs]] where cGivens(t12, t22 - t11) gives G^H T G swapped! *)
+      val (cs, sn, _) = cGivens (t12, C.cSub (t22, t11))
+      val snC = C.cConj sn
+      (* Left multiply rows (j, j+1) of T by G^H = [[cs, sn], [-conj(sn), cs]] for cols j..n-1 *)
+      fun rotRows c = if c >= n then () else
+        let
+          val a = getZ (t, j, c)
+          val b = getZ (t, j + 1, c)
+        in
+          setZ (t, j, c, C.cAdd (cScale (cs, a), C.cMul (sn, b)));
+          setZ (t, j + 1, c, C.cAdd (C.cNeg (C.cMul (snC, a)), cScale (cs, b)));
+          rotRows (c + 1)
+        end
+      val () = rotRows j
+      (* Right multiply cols (j, j+1) of T (rows 0..j+1) and Z (rows 0..n-1) by G = [[cs, -sn], [conj(sn), cs]] *)
+      fun rotCols (arr, rLim, r) = if r >= rLim then () else
+        let
+          val a = getZ (arr, r, j)
+          val b = getZ (arr, r, j + 1)
+        in
+          setZ (arr, r, j, C.cAdd (cScale (cs, a), C.cMul (snC, b)));
+          setZ (arr, r, j + 1, C.cAdd (C.cNeg (C.cMul (sn, a)), cScale (cs, b)));
+          rotCols (arr, rLim, r + 1)
+        end
+    in
+      rotCols (t, j + 2, 0);
+      setZ (t, j + 1, j, C.cZero ());
+      rotCols (z, n, 0)
+    end
+
+  fun trsenComplex2DC128 (tIn : Tensor.c128, zIn : Tensor.c128, select : TensorDtype.complex128 -> bool)
+    : {t : Tensor.c128, z : Tensor.c128, values : Tensor.c128, m : int, s : real, sep : real} =
+    let
+      val () = C.checkFinite ("trsenComplex", tIn)
+      val () = C.checkFinite ("trsenComplex", zIn)
+      val (mt, n) = case I.shape tIn of [r, c] => (r, c) | _ => TensorError.fail (TensorError.ShapeMismatch, "trsenComplex: t must be 2-D")
+      val (mz, nz) = case I.shape zIn of [r, c] => (r, c) | _ => TensorError.fail (TensorError.ShapeMismatch, "trsenComplex: z must be 2-D")
+      val () = if mt <> n orelse mz <> n orelse nz <> n then
+                 TensorError.fail (TensorError.ShapeMismatch, "trsenComplex: t and z must be square of identical size")
+               else ()
+    in
+      if n = 0 then
+        {t = tIn, z = zIn, values = Tensor.zeros TensorDtype.c128 [0], m = 0, s = 1.0, sep = 0.0}
+      else
+        let
+          val tArr = S.c128ToArr tIn
+          val zArr = S.c128ToArr zIn
+          fun getZ (arr, r, c) = let val p = 2 * (r * n + c) in {re = RealArray.sub (arr, p), im = RealArray.sub (arr, p + 1)} end
+          val selFlags = Array.tabulate (n, fn i => select (getZ (tArr, i, i)))
+          fun moveAll (i, mSel) =
+            if i >= n then mSel
+            else if not (Array.sub (selFlags, i)) then moveAll (i + 1, mSel)
+            else
+              let
+                fun bubble pos = if pos <= mSel then () else (swapComplexSchur1x1 (n, tArr, zArr, pos - 1); bubble (pos - 1))
+              in bubble i; moveAll (i + 1, mSel + 1) end
+          val mSel = moveAll (0, 0)
+          val vals = Tensor.tabulate TensorDtype.c128 ([n], fn [i] => getZ (tArr, i, i) | _ => C.cZero ())
+          val (sCond, sepCond) =
+            if mSel = 0 orelse mSel = n then (1.0, 0.0)
+            else
+              let
+                val n2 = n - mSel
+                fun subBlock (r0, c0, nr, nc) =
+                  let val out = RealArray.array (2 * nr * nc, 0.0)
+                      fun lpR r = if r >= nr then () else
+                        let fun lpC c = if c >= nc then () else
+                              let val z = getZ (tArr, r0 + r, c0 + c) val p = 2 * (r * nc + c)
+                              in RealArray.update (out, p, #re z); RealArray.update (out, p + 1, #im z); lpC (c + 1) end
+                        in lpC 0; lpR (r + 1) end
+                  in lpR 0; out end
+                val t11 = subBlock (0, 0, mSel, mSel)
+                val t22 = subBlock (mSel, mSel, n2, n2)
+                val t12 = subBlock (0, mSel, mSel, n2)
+                val rSol = solveComplexSchurSylvester (mSel, t11, n2, t22, t12)
+                val rNorm = S.scaledF64Norm (2 * mSel * n2, fn i => RealArray.sub (rSol, i))
+                val sVal = 1.0 / C.cHypot (1.0, rNorm)
+                (* Hager-Higham 1-norm estimate of Sylvester inverse for sep *)
+                val dimS = mSel * n2
+                fun vecToArr v =
+                  let val a = RealArray.array (2 * dimS, 0.0)
+                      fun lp i = if i >= dimS then () else
+                        let val z = Vector.sub (v, i) in RealArray.update (a, 2 * i, #re z); RealArray.update (a, 2 * i + 1, #im z); lp (i + 1) end
+                  in lp 0; a end
+                fun arrToVec a = Vector.tabulate (dimS, fn i => {re = RealArray.sub (a, 2 * i), im = RealArray.sub (a, 2 * i + 1)})
+                fun opSyl v = arrToVec (solveComplexSchurSylvester (mSel, t11, n2, t22, vecToArr v))
+                fun flipConjT (m, arr) =
+                  let val out = RealArray.array (2 * m * m, 0.0)
+                      fun lpR r = if r >= m then () else
+                        let fun lpC c = if c >= m then () else
+                              let val sp = 2 * ((m - 1 - c) * m + (m - 1 - r))
+                                  val dp = 2 * (r * m + c)
+                              in RealArray.update (out, dp, RealArray.sub (arr, sp));
+                                 RealArray.update (out, dp + 1, ~(RealArray.sub (arr, sp + 1)));
+                                 lpC (c + 1) end
+                        in lpC 0; lpR (r + 1) end
+                  in lpR 0; out end
+                val t11HF = flipConjT (mSel, t11)
+                val t22HF = flipConjT (n2, t22)
+                fun adjSyl v =
+                  let
+                    val vF = RealArray.array (2 * dimS, 0.0)
+                    fun fR r = if r >= mSel then () else
+                      let fun fC c = if c >= n2 then () else
+                            let val z = Vector.sub (v, (mSel - 1 - r) * n2 + (n2 - 1 - c))
+                                val dp = 2 * (r * n2 + c)
+                            in RealArray.update (vF, dp, #re z); RealArray.update (vF, dp + 1, #im z); fC (c + 1) end
+                      in fC 0; fR (r + 1) end
+                    val () = fR 0
+                    val yF = solveComplexSchurSylvester (mSel, t11HF, n2, t22HF, vF)
+                  in
+                    Vector.tabulate (dimS, fn idx =>
+                      let val r = idx div n2 val c = idx mod n2
+                          val sp = 2 * ((mSel - 1 - r) * n2 + (n2 - 1 - c))
+                      in {re = RealArray.sub (yF, sp), im = RealArray.sub (yF, sp + 1)} end)
+                  end
+                val estInv = C.hagerHigham1NormC128 (dimS, opSyl, adjSyl)
+                val sepVal = if estInv > 0.0 andalso Real.isFinite estInv then 1.0 / estInv else 0.0
+              in (sVal, sepVal) end
+        in
+          {t = S.c128ArrToTensor (n, n, tArr),
+           z = S.c128ArrToTensor (n, n, zArr),
+           values = vals, m = mSel, s = sCond, sep = sepCond}
+        end
+    end
+
+  (* ---- Ordered Real & Complex QZ (`tgsenReal`, `tgsenComplex` via Kagstrom-Poromaa) ---- *)
+
+  fun eigsOfRealQZ (n : int, aa : RealArray.array, bb : RealArray.array)
+    : TensorDtype.complex128 array * RealArray.array =
+    let
+      val alpha = Array.array (n, C.cZero ())
+      val beta = RealArray.array (n, 0.0)
+      fun getA (r, c) = RealArray.sub (aa, r * n + c)
+      fun getB (r, c) = RealArray.sub (bb, r * n + c)
+      fun lp i =
+        if i >= n then ()
+        else if i + 1 < n andalso Real.abs (getA (i + 1, i)) > 0.0 then
+          let
+            val a00 = getA (i, i) and a01 = getA (i, i + 1)
+            val a10 = getA (i + 1, i) and a11 = getA (i + 1, i + 1)
+            val b00 = getB (i, i) and b01 = getB (i, i + 1)
+            val b11 = getB (i + 1, i + 1)
+            (* Eigenvalues of 2x2 pencil A - lam B when B is upper triangular:
+               det(A - lam B) = (b00*b11) lam^2 - (a00*b11 + a11*b00 - a10*b01) lam + (a00*a11 - a01*a10) *)
+            val p2 = b00 * b11
+            val p1 = a00 * b11 + a11 * b00 - a10 * b01
+            val p0 = a00 * a11 - a01 * a10
+          in
+            if Real.abs p2 > FloatConst.safeMin then
+              let
+                val halfB = 0.5 * p1 / p2
+                val disc = halfB * halfB - p0 / p2
+                val be = Math.sqrt (Real.abs p2)
+              in
+                if disc < 0.0 then
+                  let val im = Math.sqrt (~disc)
+                  in
+                    Array.update (alpha, i, {re = halfB * be, im = im * be});
+                    Array.update (alpha, i + 1, {re = halfB * be, im = ~(im * be)});
+                    RealArray.update (beta, i, be);
+                    RealArray.update (beta, i + 1, be)
+                  end
+                else
+                  let val rt = Math.sqrt disc
+                  in
+                    Array.update (alpha, i, {re = (halfB + rt) * be, im = 0.0});
+                    Array.update (alpha, i + 1, {re = (halfB - rt) * be, im = 0.0});
+                    RealArray.update (beta, i, be);
+                    RealArray.update (beta, i + 1, be)
+                  end
+              end
+            else
+              (Array.update (alpha, i, {re = a00, im = 0.0});
+               Array.update (alpha, i + 1, {re = a11, im = 0.0});
+               RealArray.update (beta, i, b00);
+               RealArray.update (beta, i + 1, b11));
+            lp (i + 2)
+          end
+        else
+          (Array.update (alpha, i, {re = getA (i, i), im = 0.0});
+           RealArray.update (beta, i, getB (i, i));
+           lp (i + 1))
+    in lp 0; (alpha, beta) end
+
+  (* Kagstrom-Poromaa direct generalized Schur block swap (`dtgex2`) for n1, n2 in {1, 2} *)
+  fun swapRealQZBlocks (n : int, aa : RealArray.array, bb : RealArray.array,
+                        q : RealArray.array, z : RealArray.array, j1 : int, n1 : int, n2 : int) : unit =
+    let
+      val nd = n1 + n2
+      fun getA (r, c) = RealArray.sub (aa, r * n + c)
+      fun setA (r, c, v) = RealArray.update (aa, r * n + c, v)
+      fun getB (r, c) = RealArray.sub (bb, r * n + c)
+      fun setB (r, c, v) = RealArray.update (bb, r * n + c, v)
+      val aLoc = Tensor.tabulate TensorDtype.f64 ([nd, nd], fn [r, c] => getA (j1 + r, j1 + c) | _ => 0.0)
+      val bLoc = Tensor.tabulate TensorDtype.f64 ([nd, nd], fn [r, c] => getB (j1 + r, j1 + c) | _ => 0.0)
+      (* Solve generalized Sylvester:
+           A11 * R - L * A22 = -A12
+           B11 * R - L * B22 = -B12
+         Unknown vector: [R (n1*n2); L (n1*n2)], total dim = 2 * n1 * n2 <= 8 *)
+      val blk = n1 * n2
+      val dim = 2 * blk
+      val sys = RealArray.array (dim * dim, 0.0)
+      val rhs = RealArray.array (dim, 0.0)
+      fun idxR (r, c) = r * n2 + c
+      fun idxL (r, c) = blk + r * n2 + c
+      val () =
+        let
+          fun lpR r = if r >= n1 then () else
+            let fun lpC c = if c >= n2 then () else
+                  let
+                    val rowA = idxR (r, c)
+                    val rowB = idxL (r, c)
+                    val () = RealArray.update (rhs, rowA, ~(Tensor.get (aLoc, [r, n1 + c])))
+                    val () = RealArray.update (rhs, rowB, ~(Tensor.get (bLoc, [r, n1 + c])))
+                    fun add1 p = if p >= n1 then () else
+                      (RealArray.update (sys, rowA * dim + idxR (p, c), RealArray.sub (sys, rowA * dim + idxR (p, c)) + Tensor.get (aLoc, [r, p]));
+                       RealArray.update (sys, rowB * dim + idxR (p, c), RealArray.sub (sys, rowB * dim + idxR (p, c)) + Tensor.get (bLoc, [r, p]));
+                       add1 (p + 1))
+                    fun sub2 qIdx = if qIdx >= n2 then () else
+                      (RealArray.update (sys, rowA * dim + idxL (r, qIdx), RealArray.sub (sys, rowA * dim + idxL (r, qIdx)) - Tensor.get (aLoc, [n1 + qIdx, n1 + c]));
+                       RealArray.update (sys, rowB * dim + idxL (r, qIdx), RealArray.sub (sys, rowB * dim + idxL (r, qIdx)) - Tensor.get (bLoc, [n1 + qIdx, n1 + c]));
+                       sub2 (qIdx + 1))
+                  in add1 0; sub2 0; lpC (c + 1) end
+            in lpC 0; lpR (r + 1) end
+        in lpR 0 end
+      val (sol, sc) = solveSmallComplete (dim, sys, rhs)
+      val wRight = Tensor.tabulate TensorDtype.f64 ([nd, n2], fn [r, c] =>
+        if r < n1 then RealArray.sub (sol, idxR (r, c)) else if r - n1 = c then sc else 0.0 | _ => 0.0)
+      val wLeft = Tensor.tabulate TensorDtype.f64 ([nd, n2], fn [r, c] =>
+        if r < n1 then RealArray.sub (sol, idxL (r, c)) else if r - n1 = c then sc else 0.0 | _ => 0.0)
+      val {q = zLoc0, ...} = C.qr2DF64 (C.QrComplete, wRight)
+      val {q = qLoc0, ...} = C.qr2DF64 (C.QrComplete, wLeft)
+      val qLoc = S.f64ToArr qLoc0
+      val zLoc = S.f64ToArr zLoc0
+      val aRot = S.f64ToArr (Blas.matmul (Blas.matmul (I.permute (qLoc0, [1, 0]), aLoc), zLoc0))
+      val bRot = S.f64ToArr (Blas.matmul (Blas.matmul (I.permute (qLoc0, [1, 0]), bLoc), zLoc0))
+
+      (* Re-triangularize any 2x2 diagonal block of bRot (and flip negative diagonal of B into Q_loc) *)
+      fun rotQCol (off : int, cs : real, sn : real) =
+        let
+          fun lp r = if r >= nd then () else
+            let val c0 = RealArray.sub (qLoc, r * nd + off) val c1 = RealArray.sub (qLoc, r * nd + off + 1)
+            in RealArray.update (qLoc, r * nd + off, cs * c0 + sn * c1);
+               RealArray.update (qLoc, r * nd + off + 1, ~sn * c0 + cs * c1);
+               lp (r + 1) end
+          fun lpMat arr j = if j >= nd then () else
+            let val r0 = RealArray.sub (arr, off * nd + j) val r1 = RealArray.sub (arr, (off + 1) * nd + j)
+            in RealArray.update (arr, off * nd + j, cs * r0 + sn * r1);
+               RealArray.update (arr, (off + 1) * nd + j, ~sn * r0 + cs * r1);
+               lpMat arr (j + 1) end
+        in lp 0; lpMat aRot 0; lpMat bRot 0 end
+
+      fun triBBlock (off : int) =
+        let
+          val b00 = RealArray.sub (bRot, off * nd + off)
+          val b10 = RealArray.sub (bRot, (off + 1) * nd + off)
+        in
+          if Real.abs b10 > 0.0 then
+            let val (cs, sn, _) = S.givensReal (b00, b10)
+            in rotQCol (off, cs, sn); RealArray.update (bRot, (off + 1) * nd + off, 0.0) end
+          else ()
+        end
+      val () = if n2 = 2 then triBBlock 0 else ()
+      val () = if n1 = 2 then triBBlock n2 else ()
+      (* Ensure non-negative diagonal of bRot by sign-flipping rows via qLoc *)
+      val () =
+        let
+          fun fixSign i = if i >= nd then () else
+            if RealArray.sub (bRot, i * nd + i) < 0.0 then
+              let
+                fun flQ r = if r >= nd then () else (RealArray.update (qLoc, r * nd + i, ~(RealArray.sub (qLoc, r * nd + i))); flQ (r + 1))
+                fun flM arr c = if c >= nd then () else (RealArray.update (arr, i * nd + c, ~(RealArray.sub (arr, i * nd + c))); flM arr (c + 1))
+              in flQ 0; flM aRot 0; flM bRot 0; fixSign (i + 1) end
+            else fixSign (i + 1)
+        in fixSign 0 end
+
+      val qTen = S.f64ArrToTensor (nd, nd, qLoc)
+      val qT = I.permute (qTen, [1, 0])
+      val zTen = S.f64ArrToTensor (nd, nd, zLoc)
+      (* Apply Q_loc^T from left on rows j1..j1+nd-1, cols j1..n-1 of AA and BB *)
+      val colsRight = n - j1
+      fun updLeft (arr) =
+        let
+          val sl = Tensor.tabulate TensorDtype.f64 ([nd, colsRight], fn [r, c] => RealArray.sub (arr, (j1 + r) * n + j1 + c) | _ => 0.0)
+          val upd = Blas.matmul (qT, sl)
+          fun wrR r = if r >= nd then () else
+            let fun wrC c = if c >= colsRight then () else (RealArray.update (arr, (j1 + r) * n + j1 + c, Tensor.get (upd, [r, c])); wrC (c + 1))
+            in wrC 0; wrR (r + 1) end
+        in wrR 0 end
+      fun updRight (arr, rLim) =
+        let
+          val sl = Tensor.tabulate TensorDtype.f64 ([rLim, nd], fn [r, c] => RealArray.sub (arr, r * n + j1 + c) | _ => 0.0)
+          val upd = Blas.matmul (sl, zTen)
+          fun wrR r = if r >= rLim then () else
+            let fun wrC c = if c >= nd then () else (RealArray.update (arr, r * n + j1 + c, Tensor.get (upd, [r, c])); wrC (c + 1))
+            in wrC 0; wrR (r + 1) end
+        in wrR 0 end
+      fun updQCols () =
+        let
+          val sl = Tensor.tabulate TensorDtype.f64 ([n, nd], fn [r, c] => RealArray.sub (q, r * n + j1 + c) | _ => 0.0)
+          val upd = Blas.matmul (sl, qTen)
+          fun wrR r = if r >= n then () else
+            let fun wrC c = if c >= nd then () else (RealArray.update (q, r * n + j1 + c, Tensor.get (upd, [r, c])); wrC (c + 1))
+            in wrC 0; wrR (r + 1) end
+        in wrR 0 end
+      val () = updLeft aa
+      val () = updLeft bb
+      val () = updRight (aa, j1 + nd)
+      val () = updRight (bb, j1 + nd)
+      val () = updRight (z, n)
+      val () = updQCols ()
+      (* Zero strict lower parts of swapped blocks *)
+      val () =
+        let
+          fun zR r = if r >= nd then () else
+            let fun zC c = if c >= n2 then () else (setA (j1 + r, j1 + c, 0.0); setB (j1 + r, j1 + c, 0.0); zC (c + 1))
+            in zC 0; zR (r + 1) end
+          fun zBLow r = if r >= nd then () else
+            let fun zC c = if c >= r then () else (setB (j1 + r, j1 + c, 0.0); zC (c + 1))
+            in zC 0; zBLow (r + 1) end
+        in zR n2; zBLow 1 end
+      val () =
+        if n2 = 2 andalso Real.abs (getA (j1 + 1, j1)) <= machEps * (Real.abs (getA (j1, j1)) + Real.abs (getA (j1 + 1, j1 + 1))) then
+          setA (j1 + 1, j1, 0.0)
+        else ()
+      val () =
+        if n1 = 2 andalso Real.abs (getA (j1 + n2 + 1, j1 + n2)) <= machEps * (Real.abs (getA (j1 + n2, j1 + n2)) + Real.abs (getA (j1 + n2 + 1, j1 + n2 + 1))) then
+          setA (j1 + n2 + 1, j1 + n2, 0.0)
+        else ()
+    in
+      ()
+    end
+
+  fun tgsenReal2DF64 (aaIn : Tensor.f64, bbIn : Tensor.f64, qIn : Tensor.f64, zIn : Tensor.f64,
+                      select : TensorDtype.complex128 * real -> bool)
+    : {aa : Tensor.f64, bb : Tensor.f64, q : Tensor.f64, z : Tensor.f64,
+       alpha : Tensor.c128, beta : Tensor.f64, m : int, pl : real, pr : real} =
+    let
+      val () = C.checkFinite ("tgsenReal", aaIn)
+      val () = C.checkFinite ("tgsenReal", bbIn)
+      val () = C.checkFinite ("tgsenReal", qIn)
+      val () = C.checkFinite ("tgsenReal", zIn)
+      val n = case I.shape aaIn of [r, c] => if r = c then r else TensorError.fail (TensorError.ShapeMismatch, "tgsenReal: aa must be square")
+        | _ => TensorError.fail (TensorError.ShapeMismatch, "tgsenReal: aa must be 2-D")
+      val () =
+        if I.shape bbIn <> [n, n] orelse I.shape qIn <> [n, n] orelse I.shape zIn <> [n, n] then
+          TensorError.fail (TensorError.ShapeMismatch, "tgsenReal: all four matrices must have shape [n, n]")
+        else ()
+    in
+      if n = 0 then
+        {aa = aaIn, bb = bbIn, q = qIn, z = zIn,
+         alpha = Tensor.zeros TensorDtype.c128 [0], beta = Tensor.zeros TensorDtype.f64 [0],
+         m = 0, pl = 1.0, pr = 1.0}
+      else
+        let
+          val aa = S.f64ToArr aaIn
+          val bb = S.f64ToArr bbIn
+          val q = S.f64ToArr qIn
+          val z = S.f64ToArr zIn
+          fun blockSizeAt j = if j + 1 < n andalso Real.abs (RealArray.sub (aa, (j + 1) * n + j)) > 0.0 then 2 else 1
+          val (al0, be0) = eigsOfRealQZ (n, aa, bb)
+          fun scanBlocks (j, acc) =
+            if j >= n then List.rev acc
+            else
+              let
+                val sz = blockSizeAt j
+                val sel =
+                  if sz = 2 then
+                    select (Array.sub (al0, j), RealArray.sub (be0, j))
+                    orelse select (Array.sub (al0, j + 1), RealArray.sub (be0, j + 1))
+                  else select (Array.sub (al0, j), RealArray.sub (be0, j))
+              in scanBlocks (j + sz, (j, sz, sel) :: acc) end
+          fun moveBlockUp (curPos : int, targetPos : int) : int =
+            let
+              fun step pos =
+                if pos <= targetPos then pos
+                else
+                  let
+                    val prevStart =
+                      if pos >= 2 andalso Real.abs (RealArray.sub (aa, (pos - 1) * n + (pos - 2))) > 0.0 then pos - 2
+                      else pos - 1
+                    val n1 = pos - prevStart
+                    val n2 = blockSizeAt pos
+                    val () = swapRealQZBlocks (n, aa, bb, q, z, prevStart, n1, n2)
+                  in step prevStart end
+            in step curPos end
+          val initBlocks = scanBlocks (0, [])
+          val mSel =
+            List.foldl (fn ((origPos, sz, sel), nextTarget) =>
+              if not sel then nextTarget
+              else let val _ = moveBlockUp (origPos, nextTarget) in nextTarget + sz end) 0 initBlocks
+          val (alF, beF) = eigsOfRealQZ (n, aa, bb)
+          (* Estimate pl, pr via generalized Sylvester (A11 R - L A22 = A12, B11 R - L B22 = B12) *)
+          val (plVal, prVal) =
+            if mSel = 0 orelse mSel = n then (1.0, 1.0)
+            else
+              let
+                val n2 = n - mSel
+                val rMat = RealArray.tabulate (mSel * n2, fn idx => RealArray.sub (aa, (idx div n2) * n + mSel + (idx mod n2)))
+                val lMat = RealArray.tabulate (mSel * n2, fn idx => RealArray.sub (bb, (idx div n2) * n + mSel + (idx mod n2)))
+                fun getR (r, c) = RealArray.sub (rMat, r * n2 + c)
+                fun setR (r, c, v) = RealArray.update (rMat, r * n2 + c, v)
+                fun getL (r, c) = RealArray.sub (lMat, r * n2 + c)
+                fun setL (r, c, v) = RealArray.update (lMat, r * n2 + c, v)
+                fun getA (r, c) = RealArray.sub (aa, r * n + c)
+                fun getB (r, c) = RealArray.sub (bb, r * n + c)
+                fun blocksOf (base, len) =
+                  let fun lp (i, acc) = if i >= len then List.rev acc else
+                        if i + 1 < len andalso Real.abs (getA (base + i + 1, base + i)) > 0.0 then lp (i + 2, (i, 2) :: acc)
+                        else lp (i + 1, (i, 1) :: acc)
+                  in lp (0, []) end
+                val b1 = List.rev (blocksOf (0, mSel))
+                val b2 = blocksOf (mSel, n2)
+                val () =
+                  List.app (fn (l0, s2) =>
+                    List.app (fn (k0, s1) =>
+                      let
+                        val blk = s1 * s2
+                        val dim = 2 * blk
+                        val sys = RealArray.array (dim * dim, 0.0)
+                        val rhs = RealArray.array (dim, 0.0)
+                        fun iR (r, c) = r * s2 + c
+                        fun iL (r, c) = blk + r * s2 + c
+                        fun fR r = if r >= s1 then () else
+                          let fun fC c = if c >= s2 then () else
+                                let
+                                  fun sum1 (p, aAcc, bAcc) = if p >= mSel then (aAcc, bAcc) else
+                                    sum1 (p + 1, aAcc + getA (k0 + r, p) * getR (p, l0 + c),
+                                                 bAcc + getB (k0 + r, p) * getR (p, l0 + c))
+                                  fun sum2 (qv, aAcc, bAcc) = if qv >= l0 then (aAcc, bAcc) else
+                                    sum2 (qv + 1, aAcc + getL (k0 + r, qv) * getA (mSel + qv, mSel + l0 + c),
+                                                  bAcc + getL (k0 + r, qv) * getB (mSel + qv, mSel + l0 + c))
+                                  val (sa1, sb1) = sum1 (k0 + s1, 0.0, 0.0)
+                                  val (sa2, sb2) = sum2 (0, 0.0, 0.0)
+                                  val rowA = iR (r, c)
+                                  val rowB = iL (r, c)
+                                  val () = RealArray.update (rhs, rowA, getR (k0 + r, l0 + c) - sa1 + sa2)
+                                  val () = RealArray.update (rhs, rowB, getL (k0 + r, l0 + c) - sb1 + sb2)
+                                  fun add1 p = if p >= s1 then () else
+                                    (RealArray.update (sys, rowA * dim + iR (p, c), RealArray.sub (sys, rowA * dim + iR (p, c)) + getA (k0 + r, k0 + p));
+                                     RealArray.update (sys, rowB * dim + iR (p, c), RealArray.sub (sys, rowB * dim + iR (p, c)) + getB (k0 + r, k0 + p));
+                                     add1 (p + 1))
+                                  fun sub2 qv = if qv >= s2 then () else
+                                    (RealArray.update (sys, rowA * dim + iL (r, qv), RealArray.sub (sys, rowA * dim + iL (r, qv)) - getA (mSel + l0 + qv, mSel + l0 + c));
+                                     RealArray.update (sys, rowB * dim + iL (r, qv), RealArray.sub (sys, rowB * dim + iL (r, qv)) - getB (mSel + l0 + qv, mSel + l0 + c));
+                                     sub2 (qv + 1))
+                                in add1 0; sub2 0; fC (c + 1) end
+                          in fC 0; fR (r + 1) end
+                        val () = fR 0
+                        val (sol, sc) = solveSmallComplete (dim, sys, rhs)
+                        val invSc = if Real.== (sc, 0.0) then 1.0 else 1.0 / sc
+                        fun wR r = if r >= s1 then () else
+                          let fun wC c = if c >= s2 then () else
+                                (setR (k0 + r, l0 + c, RealArray.sub (sol, iR (r, c)) * invSc);
+                                 setL (k0 + r, l0 + c, RealArray.sub (sol, iL (r, c)) * invSc);
+                                 wC (c + 1))
+                          in wC 0; wR (r + 1) end
+                      in wR 0 end) b1) b2
+                val nR = S.scaledF64Norm (mSel * n2, fn i => RealArray.sub (rMat, i))
+                val nL = S.scaledF64Norm (mSel * n2, fn i => RealArray.sub (lMat, i))
+              in (1.0 / C.cHypot (1.0, nL), 1.0 / C.cHypot (1.0, nR)) end
+        in
+          {aa = S.f64ArrToTensor (n, n, aa),
+           bb = S.f64ArrToTensor (n, n, bb),
+           q = S.f64ArrToTensor (n, n, q),
+           z = S.f64ArrToTensor (n, n, z),
+           alpha = Tensor.tabulate TensorDtype.c128 ([n], fn [i] => Array.sub (alF, i) | _ => C.cZero ()),
+           beta = I.fromRealVector ([n], RealArray.vector beF),
+           m = mSel, pl = plVal, pr = prVal}
+        end
+    end
+
+  fun swapComplexQZ1x1 (n : int, aa : RealArray.array, bb : RealArray.array,
+                        q : RealArray.array, z : RealArray.array, j : int) : unit =
+    let
+      fun getZ (arr, r, c) = let val p = 2 * (r * n + c) in {re = RealArray.sub (arr, p), im = RealArray.sub (arr, p + 1)} end
+      fun setZ (arr, r, c, {re, im} : TensorDtype.complex128) = let val p = 2 * (r * n + c) in RealArray.update (arr, p, re); RealArray.update (arr, p + 1, im) end
+      val a11 = getZ (aa, j, j) and a12 = getZ (aa, j, j + 1) and a22 = getZ (aa, j + 1, j + 1)
+      val b11 = getZ (bb, j, j) and b12 = getZ (bb, j, j + 1) and b22 = getZ (bb, j + 1, j + 1)
+      (* Right eigenvector for (a22, b22): [f, -g]^T where f = b22*a12 - a22*b12, g = b22*a11 - a22*b11 *)
+      val f = C.cSub (C.cMul (b22, a12), C.cMul (a22, b12))
+      val g = C.cSub (C.cMul (b22, a11), C.cMul (a22, b11))
+      val (cz, sz, _) = cGivens (f, C.cNeg g)
+      val szC = C.cConj sz
+      (* Apply Z_loc = [[cz, -sz], [conj(sz), cz]] on right of AA, BB (rows 0..j+1) and Z (rows 0..n-1) *)
+      fun rotRight (arr, rLim, r) = if r >= rLim then () else
+        let
+          val u = getZ (arr, r, j)
+          val v = getZ (arr, r, j + 1)
+        in
+          setZ (arr, r, j, C.cAdd (cScale (cz, u), C.cMul (szC, v)));
+          setZ (arr, r, j + 1, C.cAdd (C.cNeg (C.cMul (sz, u)), cScale (cz, v)));
+          rotRight (arr, rLim, r + 1)
+        end
+      val () = rotRight (aa, j + 2, 0)
+      val () = rotRight (bb, j + 2, 0)
+      val () = rotRight (z, n, 0)
+      (* Choose left unitary rotation Q_loc^H eliminating (j+1, j) from larger column of (AA, BB) *)
+      val a0 = getZ (aa, j, j) and a1 = getZ (aa, j + 1, j)
+      val b0 = getZ (bb, j, j) and b1 = getZ (bb, j + 1, j)
+      val (cq, sq, _) =
+        if C.cHypot (C.cAbs a0, C.cAbs a1) >= C.cHypot (C.cAbs b0, C.cAbs b1) then cGivens (a0, a1)
+        else cGivens (b0, b1)
+      val sqC = C.cConj sq
+      (* Apply Q_loc^H = [[cq, sq], [-conj(sq), cq]] on left of AA, BB (cols j..n-1) *)
+      fun rotLeft (arr, c) = if c >= n then () else
+        let
+          val u = getZ (arr, j, c)
+          val v = getZ (arr, j + 1, c)
+        in
+          setZ (arr, j, c, C.cAdd (cScale (cq, u), C.cMul (sq, v)));
+          setZ (arr, j + 1, c, C.cAdd (C.cNeg (C.cMul (sqC, u)), cScale (cq, v)));
+          rotLeft (arr, c + 1)
+        end
+      val () = rotLeft (aa, j)
+      val () = rotLeft (bb, j)
+      val () = setZ (aa, j + 1, j, C.cZero ())
+      val () = setZ (bb, j + 1, j, C.cZero ())
+      (* Apply Q_loc = [[cq, -sq], [conj(sq), cq]] on right of Q *)
+      fun rotQ r = if r >= n then () else
+        let
+          val u = getZ (q, r, j)
+          val v = getZ (q, r, j + 1)
+        in
+          setZ (q, r, j, C.cAdd (cScale (cq, u), C.cMul (sqC, v)));
+          setZ (q, r, j + 1, C.cAdd (C.cNeg (C.cMul (sq, u)), cScale (cq, v)));
+          rotQ (r + 1)
+        end
+    in rotQ 0 end
+
+  fun tgsenComplex2DC128 (aaIn : Tensor.c128, bbIn : Tensor.c128, qIn : Tensor.c128, zIn : Tensor.c128,
+                          select : TensorDtype.complex128 * TensorDtype.complex128 -> bool)
+    : {aa : Tensor.c128, bb : Tensor.c128, q : Tensor.c128, z : Tensor.c128,
+       alpha : Tensor.c128, beta : Tensor.c128, m : int, pl : real, pr : real} =
+    let
+      val () = C.checkFinite ("tgsenComplex", aaIn)
+      val () = C.checkFinite ("tgsenComplex", bbIn)
+      val () = C.checkFinite ("tgsenComplex", qIn)
+      val () = C.checkFinite ("tgsenComplex", zIn)
+      val n = case I.shape aaIn of [r, c] => if r = c then r else TensorError.fail (TensorError.ShapeMismatch, "tgsenComplex: aa must be square")
+        | _ => TensorError.fail (TensorError.ShapeMismatch, "tgsenComplex: aa must be 2-D")
+      val () =
+        if I.shape bbIn <> [n, n] orelse I.shape qIn <> [n, n] orelse I.shape zIn <> [n, n] then
+          TensorError.fail (TensorError.ShapeMismatch, "tgsenComplex: all four matrices must have shape [n, n]")
+        else ()
+    in
+      if n = 0 then
+        {aa = aaIn, bb = bbIn, q = qIn, z = zIn,
+         alpha = Tensor.zeros TensorDtype.c128 [0], beta = Tensor.zeros TensorDtype.c128 [0],
+         m = 0, pl = 1.0, pr = 1.0}
+      else
+        let
+          val aa = S.c128ToArr aaIn
+          val bb = S.c128ToArr bbIn
+          val q = S.c128ToArr qIn
+          val z = S.c128ToArr zIn
+          fun getZ (arr, r, c) = let val p = 2 * (r * n + c) in {re = RealArray.sub (arr, p), im = RealArray.sub (arr, p + 1)} end
+          val selFlags = Array.tabulate (n, fn i => select (getZ (aa, i, i), getZ (bb, i, i)))
+          fun moveAll (i, mSel) =
+            if i >= n then mSel
+            else if not (Array.sub (selFlags, i)) then moveAll (i + 1, mSel)
+            else
+              let
+                fun bubble pos = if pos <= mSel then () else (swapComplexQZ1x1 (n, aa, bb, q, z, pos - 1); bubble (pos - 1))
+              in bubble i; moveAll (i + 1, mSel + 1) end
+          val mSel = moveAll (0, 0)
+          val alpha = Tensor.tabulate TensorDtype.c128 ([n], fn [i] => getZ (aa, i, i) | _ => C.cZero ())
+          val beta = Tensor.tabulate TensorDtype.c128 ([n], fn [i] => getZ (bb, i, i) | _ => C.cZero ())
+          val (plVal, prVal) =
+            if mSel = 0 orelse mSel = n then (1.0, 1.0)
+            else
+              let
+                val n2 = n - mSel
+                val rMat = Array.tabulate (mSel * n2, fn idx => getZ (aa, idx div n2, mSel + idx mod n2))
+                val lMat = Array.tabulate (mSel * n2, fn idx => getZ (bb, idx div n2, mSel + idx mod n2))
+                fun getR (r, c) = Array.sub (rMat, r * n2 + c)
+                fun setR (r, c, v) = Array.update (rMat, r * n2 + c, v)
+                fun getL (r, c) = Array.sub (lMat, r * n2 + c)
+                fun setL (r, c, v) = Array.update (lMat, r * n2 + c, v)
+                val smin = Real.max (FloatConst.safeMin, machEps * (S.scaledF64Norm (2 * n * n, fn i => RealArray.sub (aa, i))
+                                                                  + S.scaledF64Norm (2 * n * n, fn i => RealArray.sub (bb, i))))
+                fun lpJ j = if j >= n2 then () else
+                  let
+                    val a22 = getZ (aa, mSel + j, mSel + j)
+                    val b22 = getZ (bb, mSel + j, mSel + j)
+                    fun lpI i = if i < 0 then () else
+                      let
+                        fun sum1 (k, aAcc, bAcc) = if k >= mSel then (aAcc, bAcc) else
+                          sum1 (k + 1, C.cAdd (aAcc, C.cMul (getZ (aa, i, k), getR (k, j))),
+                                       C.cAdd (bAcc, C.cMul (getZ (bb, i, k), getR (k, j))))
+                        fun sum2 (lv, aAcc, bAcc) = if lv >= j then (aAcc, bAcc) else
+                          sum2 (lv + 1, C.cAdd (aAcc, C.cMul (getL (i, lv), getZ (aa, mSel + lv, mSel + j))),
+                                        C.cAdd (bAcc, C.cMul (getL (i, lv), getZ (bb, mSel + lv, mSel + j))))
+                        val (sa1, sb1) = sum1 (i + 1, C.cZero (), C.cZero ())
+                        val (sa2, sb2) = sum2 (0, C.cZero (), C.cZero ())
+                        val rhsA = C.cAdd (C.cSub (getR (i, j), sa1), sa2)
+                        val rhsB = C.cAdd (C.cSub (getL (i, j), sb1), sb2)
+                        val a11 = getZ (aa, i, i)
+                        val b11 = getZ (bb, i, i)
+                        val (rij, lij) = solve2x2ComplexScaled (a11, C.cNeg a22, b11, C.cNeg b22, rhsA, rhsB, smin)
+                      in setR (i, j, rij); setL (i, j, lij); lpI (i - 1) end
+                  in lpI (mSel - 1); lpJ (j + 1) end
+                val () = lpJ 0
+                val nR = S.scaledC128Norm (mSel * n2, fn i => Array.sub (rMat, i))
+                val nL = S.scaledC128Norm (mSel * n2, fn i => Array.sub (lMat, i))
+              in (1.0 / C.cHypot (1.0, nL), 1.0 / C.cHypot (1.0, nR)) end
+        in
+          {aa = S.c128ArrToTensor (n, n, aa), bb = S.c128ArrToTensor (n, n, bb),
+           q = S.c128ArrToTensor (n, n, q), z = S.c128ArrToTensor (n, n, z),
+           alpha = alpha, beta = beta, m = mSel, pl = plVal, pr = prVal}
+        end
+    end
+
+  (* ---- Left + Right Eigenvectors (`eigBoth`) & Condition Numbers (`trsna`) ---- *)
+
+  fun leftEigvecsFromRealSchur (n : int, t : RealArray.array, z : RealArray.array,
+                                vals : TensorDtype.complex128 array, balScale : RealArray.array)
+    : Tensor.c128 =
+    let
+      val uOut = RealArray.array (2 * n * n, 0.0)
+      fun setU (r, c, {re, im} : TensorDtype.complex128) =
+        let val p = 2 * (r * n + c) in RealArray.update (uOut, p, re); RealArray.update (uOut, p + 1, im) end
+      val normTVal = S.scaledF64Norm (n * n, fn i => RealArray.sub (t, i))
+      val smin = Real.max (1.0e~300, machEps * normTVal * 1.0e~2)
+
+      (* Solve T^T y = conj(lam) y => (Z y)^H A = lam (Z y)^H *)
+      fun fwdSub (jStart : int, lam : TensorDtype.complex128, isComplexEig : bool) =
+        let
+          val lamC = C.cConj lam
+          val y = Array.array (n, C.cZero ())
+          val () =
+            if isComplexEig then
+              let
+                val t00 = RealArray.sub (t, jStart * n + jStart)
+                val t01 = RealArray.sub (t, jStart * n + (jStart + 1))
+                val t10 = RealArray.sub (t, (jStart + 1) * n + jStart)
+                val t11 = RealArray.sub (t, (jStart + 1) * n + (jStart + 1))
+                (* (T_block^T - lamC I) [y0; y1] = 0 => [[t00 - lamC, t10], [t01, t11 - lamC]] *)
+                val d0 = C.cSub ({re = t00, im = 0.0}, lamC)
+                val d1 = C.cSub ({re = t11, im = 0.0}, lamC)
+              in
+                if Real.abs t10 >= Real.abs t01 then
+                  (Array.update (y, jStart, {re = t10, im = 0.0});
+                   Array.update (y, jStart + 1, C.cNeg d0))
+                else
+                  (Array.update (y, jStart + 1, {re = t01, im = 0.0});
+                   Array.update (y, jStart, C.cNeg d1))
+              end
+            else
+              Array.update (y, jStart, C.cOne ())
+
+          val startRow = if isComplexEig then jStart + 2 else jStart + 1
+          fun solveDn i =
+            if i >= n then ()
+            else if i + 1 < n andalso Real.abs (RealArray.sub (t, (i + 1) * n + i)) > 0.0 then
+              let
+                val a00 = RealArray.sub (t, i * n + i)
+                val a01 = RealArray.sub (t, i * n + (i + 1))
+                val a10 = RealArray.sub (t, (i + 1) * n + i)
+                val a11 = RealArray.sub (t, (i + 1) * n + (i + 1))
+                fun rhsSum (colIdx, k, acc) =
+                  if k >= i then acc
+                  else rhsSum (colIdx, k + 1, C.cAdd (acc, cScale (RealArray.sub (t, k * n + colIdx), Array.sub (y, k))))
+                val r0 = C.cNeg (rhsSum (i, jStart, C.cZero ()))
+                val r1 = C.cNeg (rhsSum (i + 1, jStart, C.cZero ()))
+                val m00 = C.cSub ({re = a00, im = 0.0}, lamC)
+                val m01 = {re = a10, im = 0.0}
+                val m10 = {re = a01, im = 0.0}
+                val m11 = C.cSub ({re = a11, im = 0.0}, lamC)
+                val (yi0, yi1) = solve2x2ComplexScaled (m00, m01, m10, m11, r0, r1, smin)
+              in
+                Array.update (y, i, yi0);
+                Array.update (y, i + 1, yi1);
+                solveDn (i + 2)
+              end
+            else
+              let
+                fun rhsSum (k, acc) =
+                  if k >= i then acc
+                  else rhsSum (k + 1, C.cAdd (acc, cScale (RealArray.sub (t, k * n + i), Array.sub (y, k))))
+                val r = C.cNeg (rhsSum (jStart, C.cZero ()))
+                val diag = C.cSub ({re = RealArray.sub (t, i * n + i), im = 0.0}, lamC)
+                val safeDiag = if C.cAbs diag < smin then {re = smin, im = 0.0} else diag
+              in
+                Array.update (y, i, C.cDiv (r, safeDiag));
+                solveDn (i + 1)
+              end
+          val () = solveDn startRow
+          val () = scaleDownComplexVec (n, y)
+          (* Multiply by Z and undo balancing: u[r] = (1 / balScale[r]) * sum_k Z[r, k] * y[k] *)
+          val vec = Array.tabulate (n, fn r =>
+            let
+              fun dot (k, acc) =
+                if k >= n then acc
+                else dot (k + 1, C.cAdd (acc, cScale (RealArray.sub (z, r * n + k), Array.sub (y, k))))
+              val sc = 1.0 / RealArray.sub (balScale, r)
+            in cScale (sc, dot (jStart, C.cZero ())) end)
+          val () = normalizeComplexCol (n, vec)
+        in vec end
+
+      fun loop j =
+        if j >= n then ()
+        else
+          let
+            val lam = Array.sub (vals, j)
+            val isPair = j + 1 < n andalso Real.abs (RealArray.sub (t, (j + 1) * n + j)) > 0.0
+          in
+            if isPair then
+              let
+                val vec = fwdSub (j, lam, true)
+                fun wr r = if r >= n then () else
+                  let val v = Array.sub (vec, r)
+                  in setU (r, j, v); setU (r, j + 1, C.cConj v); wr (r + 1) end
+              in wr 0; loop (j + 2) end
+            else
+              let
+                val vec = fwdSub (j, lam, false)
+                fun wr r = if r >= n then () else (setU (r, j, Array.sub (vec, r)); wr (r + 1))
+              in wr 0; loop (j + 1) end
+          end
+      val () = loop 0
+    in
+      S.c128ArrToTensor (n, n, uOut)
+    end
+
+  fun leftEigvecsFromComplexSchur (n : int, t : RealArray.array, z : RealArray.array,
+                                   vals : TensorDtype.complex128 array, balScale : RealArray.array)
+    : Tensor.c128 =
+    let
+      val uOut = RealArray.array (2 * n * n, 0.0)
+      fun getZ (arr, r, c) = let val p = 2 * (r * n + c) in {re = RealArray.sub (arr, p), im = RealArray.sub (arr, p + 1)} end
+      fun setZ (arr, r, c, {re, im} : TensorDtype.complex128) = let val p = 2 * (r * n + c) in RealArray.update (arr, p, re); RealArray.update (arr, p + 1, im) end
+      val normTVal = S.scaledF64Norm (2 * n * n, fn i => RealArray.sub (t, i))
+      val smin = Real.max (1.0e~300, machEps * normTVal * 1.0e~2)
+
+      fun loop j =
+        if j >= n then ()
+        else
+          let
+            val lamC = C.cConj (Array.sub (vals, j))
+            val y = Array.array (n, C.cZero ())
+            val () = Array.update (y, j, C.cOne ())
+            fun solveDn i =
+              if i >= n then ()
+              else
+                let
+                  fun rhs (k, acc) = if k >= i then acc else
+                    rhs (k + 1, C.cAdd (acc, C.cMul (C.cConj (getZ (t, k, i)), Array.sub (y, k))))
+                  val r = C.cNeg (rhs (j, C.cZero ()))
+                  val diag = C.cSub (C.cConj (getZ (t, i, i)), lamC)
+                  val safeD = if C.cAbs diag < smin then {re = smin, im = 0.0} else diag
+                in Array.update (y, i, C.cDiv (r, safeD)); solveDn (i + 1) end
+            val () = solveDn (j + 1)
+            val () = scaleDownComplexVec (n, y)
+            val vec = Array.tabulate (n, fn r =>
+              let
+                fun dot (k, acc) = if k >= n then acc else
+                  dot (k + 1, C.cAdd (acc, C.cMul (getZ (z, r, k), Array.sub (y, k))))
+              in cScale (1.0 / RealArray.sub (balScale, r), dot (j, C.cZero ())) end)
+            val () = normalizeComplexCol (n, vec)
+            fun wr r = if r >= n then () else (setZ (uOut, r, j, Array.sub (vec, r)); wr (r + 1))
+          in wr 0; loop (j + 1) end
+      val () = loop 0
+    in
+      S.c128ArrToTensor (n, n, uOut)
+    end
+
+  fun eigBothReal2DF64 (a : Tensor.f64)
+    : {values : Tensor.c128, leftVectors : Tensor.c128, rightVectors : Tensor.c128} =
+    let
+      val () = C.checkFinite ("eigBoth", a)
+      val n = case I.shape a of [r, c] => if r = c then r else TensorError.fail (TensorError.ShapeMismatch, "eigBoth: matrix must be square")
+        | _ => TensorError.fail (TensorError.ShapeMismatch, "eigBoth: expected 2-D matrix")
+    in
+      if n = 0 then
+        {values = Tensor.zeros TensorDtype.c128 [0],
+         leftVectors = Tensor.zeros TensorDtype.c128 [0, 0],
+         rightVectors = Tensor.zeros TensorDtype.c128 [0, 0]}
+      else
+        let
+          val h = S.f64ToArr a
+          val balScale = gebalF64 (n, h)
+          val {t, z, vals} = schurRealArr (true, n, h)
+          val vr = eigvecsFromRealSchur (n, t, z, vals, balScale)
+          val vl = leftEigvecsFromRealSchur (n, t, z, vals, balScale)
+          val valVec = Tensor.tabulate TensorDtype.c128 ([n], fn [i] => Array.sub (vals, i) | _ => C.cZero ())
+        in
+          {values = valVec, leftVectors = vl, rightVectors = vr}
+        end
+    end
+
+  fun eigBothComplex2DC128 (a : Tensor.c128)
+    : {values : Tensor.c128, leftVectors : Tensor.c128, rightVectors : Tensor.c128} =
+    let
+      val () = C.checkFinite ("eigBothComplex", a)
+      val n = case I.shape a of [r, c] => if r = c then r else TensorError.fail (TensorError.ShapeMismatch, "eigBothComplex: matrix must be square")
+        | _ => TensorError.fail (TensorError.ShapeMismatch, "eigBothComplex: expected 2-D matrix")
+    in
+      if n = 0 then
+        {values = Tensor.zeros TensorDtype.c128 [0],
+         leftVectors = Tensor.zeros TensorDtype.c128 [0, 0],
+         rightVectors = Tensor.zeros TensorDtype.c128 [0, 0]}
+      else
+        let
+          val h = S.c128ToArr a
+          val balScale = gebalC128 (n, h)
+          val {t, z, vals} = schurComplexArr (true, n, h)
+          val vr = eigvecsFromComplexSchur (n, t, z, vals, balScale)
+          val vl = leftEigvecsFromComplexSchur (n, t, z, vals, balScale)
+          val valVec = Tensor.tabulate TensorDtype.c128 ([n], fn [i] => Array.sub (vals, i) | _ => C.cZero ())
+        in
+          {values = valVec, leftVectors = vl, rightVectors = vr}
+        end
+    end
+
+  fun trsnaReal2DF64 (tIn : Tensor.f64, zIn : Tensor.f64) : {s : Tensor.f64, sep : Tensor.f64} =
+    let
+      val () = C.checkFinite ("trsnaReal", tIn)
+      val () = C.checkFinite ("trsnaReal", zIn)
+      val n = case I.shape tIn of [r, c] => if r = c then r else TensorError.fail (TensorError.ShapeMismatch, "trsnaReal: t must be square")
+        | _ => TensorError.fail (TensorError.ShapeMismatch, "trsnaReal: t must be 2-D")
+      val () = if I.shape zIn <> [n, n] then TensorError.fail (TensorError.ShapeMismatch, "trsnaReal: z shape mismatch") else ()
+    in
+      if n = 0 then {s = Tensor.zeros TensorDtype.f64 [0], sep = Tensor.zeros TensorDtype.f64 [0]}
+      else
+        let
+          val tArr = S.f64ToArr tIn
+          val zArr = S.f64ToArr zIn
+          val unitBal = RealArray.array (n, 1.0)
+          val vals = eigsOfRealSchur (n, tArr)
+          val vr = eigvecsFromRealSchur (n, tArr, zArr, vals, unitBal)
+          val vl = leftEigvecsFromRealSchur (n, tArr, zArr, vals, unitBal)
+          val sArr = RealArray.array (n, 0.0)
+          val sepArr = RealArray.array (n, 0.0)
+          fun computeOne j =
+            if j >= n then ()
+            else
+              let
+                val isPair = j + 1 < n andalso Real.abs (RealArray.sub (tArr, (j + 1) * n + j)) > 0.0
+                fun dotUV col =
+                  let fun lp (r, acc) = if r >= n then acc else
+                        lp (r + 1, C.cAdd (acc, C.cMul (C.cConj (Tensor.get (vl, [r, col])), Tensor.get (vr, [r, col]))))
+                  in Real.min (1.0, C.cAbs (lp (0, C.cZero ()))) end
+                val sj = dotUV j
+                (* Compute separation by swapping block at j to top-left on a fresh copy *)
+                val sepJ =
+                  if (isPair andalso n = 2) orelse n = 1 then 0.0
+                  else
+                    let
+                      val tCp = S.f64ToArr tIn
+                      val zCp = S.f64ToArr zIn
+                      fun moveUp pos =
+                        if pos <= 0 then ()
+                        else
+                          let
+                            val prev = if pos >= 2 andalso Real.abs (RealArray.sub (tCp, (pos - 1) * n + (pos - 2))) > 0.0 then pos - 2 else pos - 1
+                            val n1 = pos - prev
+                            val n2 = if pos + 1 < n andalso Real.abs (RealArray.sub (tCp, (pos + 1) * n + pos)) > 0.0 then 2 else 1
+                          in swapRealSchurBlocks (n, tCp, zCp, prev, n1, n2); moveUp prev end
+                      val () = moveUp j
+                      val blkSz = if isPair then 2 else 1
+                      val rem = n - blkSz
+                      val t11 = RealArray.tabulate (blkSz * blkSz, fn idx => RealArray.sub (tCp, (idx div blkSz) * n + (idx mod blkSz)))
+                      val t22 = RealArray.tabulate (rem * rem, fn idx => RealArray.sub (tCp, (blkSz + idx div rem) * n + (blkSz + idx mod rem)))
+                      val dimS = blkSz * rem
+                      fun opSyl v = RealArray.vector (solveRealSchurSylvester (blkSz, t11, rem, t22, RealArray.tabulate (dimS, fn i => RealVector.sub (v, i))))
+                      fun flipT (m, arr) = RealArray.tabulate (m * m, fn idx =>
+                        let val r = idx div m val c = idx mod m in RealArray.sub (arr, (m - 1 - c) * m + (m - 1 - r)) end)
+                      val t11TF = flipT (blkSz, t11)
+                      val t22TF = flipT (rem, t22)
+                      fun adjSyl v =
+                        let
+                          val vF = RealArray.tabulate (dimS, fn idx =>
+                            let val r = idx div rem val c = idx mod rem in RealVector.sub (v, (blkSz - 1 - r) * rem + (rem - 1 - c)) end)
+                          val yF = solveRealSchurSylvester (blkSz, t11TF, rem, t22TF, vF)
+                        in RealVector.tabulate (dimS, fn idx =>
+                             let val r = idx div rem val c = idx mod rem in RealArray.sub (yF, (blkSz - 1 - r) * rem + (rem - 1 - c)) end) end
+                      val est = C.hagerHigham1NormReal (dimS, opSyl, adjSyl)
+                    in if est > 0.0 andalso Real.isFinite est then 1.0 / est else 0.0 end
+              in
+                if isPair then
+                  (RealArray.update (sArr, j, sj); RealArray.update (sArr, j + 1, sj);
+                   RealArray.update (sepArr, j, sepJ); RealArray.update (sepArr, j + 1, sepJ);
+                   computeOne (j + 2))
+                else
+                  (RealArray.update (sArr, j, sj); RealArray.update (sepArr, j, sepJ);
+                   computeOne (j + 1))
+              end
+          val () = computeOne 0
+        in
+          {s = I.fromRealVector ([n], RealArray.vector sArr),
+           sep = I.fromRealVector ([n], RealArray.vector sepArr)}
+        end
+    end
+
+  fun trsnaComplex2DC128 (tIn : Tensor.c128, zIn : Tensor.c128) : {s : Tensor.f64, sep : Tensor.f64} =
+    let
+      val () = C.checkFinite ("trsnaComplex", tIn)
+      val () = C.checkFinite ("trsnaComplex", zIn)
+      val n = case I.shape tIn of [r, c] => if r = c then r else TensorError.fail (TensorError.ShapeMismatch, "trsnaComplex: t must be square")
+        | _ => TensorError.fail (TensorError.ShapeMismatch, "trsnaComplex: t must be 2-D")
+      val () = if I.shape zIn <> [n, n] then TensorError.fail (TensorError.ShapeMismatch, "trsnaComplex: z shape mismatch") else ()
+    in
+      if n = 0 then {s = Tensor.zeros TensorDtype.f64 [0], sep = Tensor.zeros TensorDtype.f64 [0]}
+      else
+        let
+          val tArr = S.c128ToArr tIn
+          val zArr = S.c128ToArr zIn
+          val unitBal = RealArray.array (n, 1.0)
+          fun getZ (arr, r, c) = let val p = 2 * (r * n + c) in {re = RealArray.sub (arr, p), im = RealArray.sub (arr, p + 1)} end
+          val vals = Array.tabulate (n, fn i => getZ (tArr, i, i))
+          val vr = eigvecsFromComplexSchur (n, tArr, zArr, vals, unitBal)
+          val vl = leftEigvecsFromComplexSchur (n, tArr, zArr, vals, unitBal)
+          val sArr = RealArray.array (n, 0.0)
+          val sepArr = RealArray.array (n, 0.0)
+          fun computeOne j =
+            if j >= n then ()
+            else
+              let
+                fun lp (r, acc) = if r >= n then acc else
+                  lp (r + 1, C.cAdd (acc, C.cMul (C.cConj (Tensor.get (vl, [r, j])), Tensor.get (vr, [r, j]))))
+                val sj = Real.min (1.0, C.cAbs (lp (0, C.cZero ())))
+                val sepJ =
+                  if n = 1 then 0.0
+                  else
+                    let
+                      val tCp = S.c128ToArr tIn
+                      val zCp = S.c128ToArr zIn
+                      fun bubble pos = if pos <= 0 then () else (swapComplexSchur1x1 (n, tCp, zCp, pos - 1); bubble (pos - 1))
+                      val () = bubble j
+                      val rem = n - 1
+                      val t11 = RealArray.array (2, 0.0)
+                      val d0 = getZ (tCp, 0, 0)
+                      val () = (RealArray.update (t11, 0, #re d0); RealArray.update (t11, 1, #im d0))
+                      val t22 = RealArray.array (2 * rem * rem, 0.0)
+                      val () =
+                        let fun lpR r = if r >= rem then () else
+                              let fun lpC c = if c >= rem then () else
+                                    let val z = getZ (tCp, 1 + r, 1 + c) val p = 2 * (r * rem + c)
+                                    in RealArray.update (t22, p, #re z); RealArray.update (t22, p + 1, #im z); lpC (c + 1) end
+                              in lpC 0; lpR (r + 1) end
+                        in lpR 0 end
+                      fun vecToArr v =
+                        let val a = RealArray.array (2 * rem, 0.0)
+                            fun lp i = if i >= rem then () else
+                              let val z = Vector.sub (v, i) in RealArray.update (a, 2 * i, #re z); RealArray.update (a, 2 * i + 1, #im z); lp (i + 1) end
+                        in lp 0; a end
+                      fun arrToVec a = Vector.tabulate (rem, fn i => {re = RealArray.sub (a, 2 * i), im = RealArray.sub (a, 2 * i + 1)})
+                      fun opSyl v = arrToVec (solveComplexSchurSylvester (1, t11, rem, t22, vecToArr v))
+                      val t11H = RealArray.fromList [#re d0, ~(#im d0)]
+                      val t22HF = RealArray.array (2 * rem * rem, 0.0)
+                      val () =
+                        let fun lpR r = if r >= rem then () else
+                              let fun lpC c = if c >= rem then () else
+                                    let val sp = 2 * ((rem - 1 - c) * rem + (rem - 1 - r)) val dp = 2 * (r * rem + c)
+                                    in RealArray.update (t22HF, dp, RealArray.sub (t22, sp));
+                                       RealArray.update (t22HF, dp + 1, ~(RealArray.sub (t22, sp + 1))); lpC (c + 1) end
+                              in lpC 0; lpR (r + 1) end
+                        in lpR 0 end
+                      fun adjSyl v =
+                        let
+                          val vF = vecToArr (Vector.tabulate (rem, fn i => Vector.sub (v, rem - 1 - i)))
+                          val yF = solveComplexSchurSylvester (1, t11H, rem, t22HF, vF)
+                        in Vector.tabulate (rem, fn i => let val p = 2 * (rem - 1 - i) in {re = RealArray.sub (yF, p), im = RealArray.sub (yF, p + 1)} end) end
+                      val est = C.hagerHigham1NormC128 (rem, opSyl, adjSyl)
+                    in if est > 0.0 andalso Real.isFinite est then 1.0 / est else 0.0 end
+              in
+                RealArray.update (sArr, j, sj);
+                RealArray.update (sepArr, j, sepJ);
+                computeOne (j + 1)
+              end
+          val () = computeOne 0
+        in
+          {s = I.fromRealVector ([n], RealArray.vector sArr),
+           sep = I.fromRealVector ([n], RealArray.vector sepArr)}
+        end
+    end
+
+  (* ---- Quadratic & Polynomial Eigenvalue Problems (`qep`, `pep`, `F02`) ---- *)
+
+  fun qep2DF64 (mMat : Tensor.f64, cMat : Tensor.f64, kMat : Tensor.f64)
+    : {alpha : Tensor.c128, beta : Tensor.f64,
+       rightVectors : Tensor.c128, leftVectors : Tensor.c128,
+       backwardErrors : Tensor.f64} =
+    let
+      val () = C.checkFinite ("qep", mMat)
+      val () = C.checkFinite ("qep", cMat)
+      val () = C.checkFinite ("qep", kMat)
+      val n = case I.shape mMat of [r, c] => if r = c then r else TensorError.fail (TensorError.ShapeMismatch, "qep: M must be square")
+        | _ => TensorError.fail (TensorError.ShapeMismatch, "qep: M must be 2-D")
+      val () = if I.shape cMat <> [n, n] orelse I.shape kMat <> [n, n] then
+                 TensorError.fail (TensorError.ShapeMismatch, "qep: M, C, K must have identical square shape [n, n]")
+               else ()
+      val n2 = 2 * n
+    in
+      if n = 0 then
+        {alpha = Tensor.zeros TensorDtype.c128 [0],
+         beta = Tensor.zeros TensorDtype.f64 [0],
+         rightVectors = Tensor.zeros TensorDtype.c128 [0, 0],
+         leftVectors = Tensor.zeros TensorDtype.c128 [0, 0],
+         backwardErrors = Tensor.zeros TensorDtype.f64 [0]}
+      else
+        let
+          (* Fan-Lin-Van Dooren optimal tropical scaling *)
+          val nm = Blas.geNorm Blas.MatNormFro mMat
+          val nc = Blas.geNorm Blas.MatNormFro cMat
+          val nk = Blas.geNorm Blas.MatNormFro kMat
+          val (gamma, delta) =
+            if nm > 0.0 andalso nk > 0.0 then
+              let
+                val g = Math.sqrt (nk / nm)
+                val d = 2.0 / (nk + nc * g)
+              in (g, d) end
+            else
+              (1.0, 1.0 / Real.max (1.0, Real.max (nm, Real.max (nc, nk))))
+          val sM = delta * gamma * gamma
+          val sC = delta * gamma
+          val sK = delta
+          (* Companion pencil A_p = [[0, I], [-K_s, -C_s]], B_p = [[I, 0], [0, M_s]] *)
+          val aPen = Tensor.tabulate TensorDtype.f64 ([n2, n2], fn [i, j] =>
+            if i < n then (if j = n + i then 1.0 else 0.0)
+            else if j < n then ~(sK * Tensor.get (kMat, [i - n, j]))
+            else ~(sC * Tensor.get (cMat, [i - n, j - n])) | _ => 0.0)
+          val bPen = Tensor.tabulate TensorDtype.f64 ([n2, n2], fn [i, j] =>
+            if i < n then (if j = i then 1.0 else 0.0)
+            else if j >= n then sM * Tensor.get (mMat, [i - n, j - n])
+            else 0.0 | _ => 0.0)
+          val {alpha = al0, beta = be0, rightVectors = vr0, leftVectors = vl0Opt} = eigGenReal2DF64 (aPen, bPen)
+          val vl0 = case vl0Opt of SOME v => v | NONE => Tensor.zeros TensorDtype.c128 [n2, n2]
+          val mC = Tensor.cast TensorDtype.c128 mMat
+          val cC = Tensor.cast TensorDtype.c128 cMat
+          val kC = Tensor.cast TensorDtype.c128 kMat
+          val alOut = Array.array (n2, C.cZero ())
+          val beOut = RealArray.array (n2, 0.0)
+          val vrOut = RealArray.array (2 * n * n2, 0.0)
+          val vlOut = RealArray.array (2 * n * n2, 0.0)
+          val berrOut = RealArray.array (n2, 0.0)
+          fun setCol (arr, col, vec : TensorDtype.complex128 array) =
+            let fun lp r = if r >= n then () else
+                  let val z = Array.sub (vec, r) val p = 2 * (r * n2 + col)
+                  in RealArray.update (arr, p, #re z); RealArray.update (arr, p + 1, #im z); lp (r + 1) end
+            in lp 0 end
+
+          fun proc j =
+            if j >= n2 then ()
+            else
+              let
+                val alRaw = cScale (gamma, Tensor.get (al0, [j]))
+                val beRaw = Tensor.get (be0, [j])
+                val abNrm = C.cHypot (C.cAbs alRaw, Real.abs beRaw)
+                val (alJ, beJ) =
+                  if abNrm > 0.0 then (cScale (1.0 / abNrm, alRaw), beRaw / abNrm)
+                  else (C.cZero (), 0.0)
+                (* Pick larger half of right eigenvector [x; mu*x] *)
+                val topV = Array.tabulate (n, fn i => Tensor.get (vr0, [i, j]))
+                val botV = Array.tabulate (n, fn i => Tensor.get (vr0, [n + i, j]))
+                val nTop = S.scaledC128Norm (n, fn i => Array.sub (topV, i))
+                val nBot = S.scaledC128Norm (n, fn i => Array.sub (botV, i))
+                val xVec = if nTop >= nBot then topV else botV
+                val () = normalizeComplexCol (n, xVec)
+                (* Bottom half of left eigenvector [u1; u2] satisfies u2^H (lam^2 M + lam C + K) = 0 *)
+                val yVec = Array.tabulate (n, fn i => Tensor.get (vl0, [n + i, j]))
+                val () = normalizeComplexCol (n, yVec)
+
+                (* Compute Tisseur relative backward error & optional 1-step Newton polish for finite eigenpairs *)
+                fun evalBerr (al : TensorDtype.complex128, be : real, xv : TensorDtype.complex128 array) : real =
+                  let
+                    val al2 = C.cMul (al, al)
+                    val alBe = cScale (be, al)
+                    val be2 = {re = be * be, im = 0.0}
+                    val res = Array.tabulate (n, fn i =>
+                      let
+                        fun dot (c, acc) = if c >= n then acc else
+                          let
+                            val xc = Array.sub (xv, c)
+                            val mij = Tensor.get (mMat, [i, c])
+                            val cij = Tensor.get (cMat, [i, c])
+                            val kij = Tensor.get (kMat, [i, c])
+                            val p = C.cAdd (C.cAdd (cScale (mij, al2), cScale (cij, alBe)), cScale (kij, be2))
+                          in dot (c + 1, C.cAdd (acc, C.cMul (p, xc))) end
+                      in dot (0, C.cZero ()) end)
+                    val rNrm = S.scaledC128Norm (n, fn i => Array.sub (res, i))
+                    val xNrm = S.scaledC128Norm (n, fn i => Array.sub (xv, i))
+                    val aAbs = C.cAbs al
+                    val bAbs = Real.abs be
+                    val denom = (aAbs * aAbs * nm + aAbs * bAbs * nc + bAbs * bAbs * nk) * xNrm
+                  in
+                    if denom > 0.0 then rNrm / denom else 0.0
+                  end
+                val berr0 = evalBerr (alJ, beJ, xVec)
+                (* 1-step Rayleigh/Newton polish if finite and berr > 64*eps *)
+                val (alFinal, beFinal, berrFinal) =
+                  if Real.abs beJ > 1.0e~12 andalso berr0 > 64.0 * machEps then
+                    let
+                      val lam = cScale (1.0 / beJ, alJ)
+                      val xTen = Tensor.tabulate TensorDtype.c128 ([n], fn [i] => Array.sub (xVec, i) | _ => C.cZero ())
+                      val yTen = Tensor.tabulate TensorDtype.c128 ([n], fn [i] => Array.sub (yVec, i) | _ => C.cZero ())
+                      val mx = Blas.mv (mC, xTen)
+                      val cx = Blas.mv (cC, xTen)
+                      val kx = Blas.mv (kC, xTen)
+                      (* Residual r = (lam^2 M + lam C + K) x, derivative d = (2 lam M + C) x *)
+                      val lam2 = C.cMul (lam, lam)
+                      fun dotY (v : Tensor.c128) =
+                        let fun lp (i, acc) = if i >= n then acc else
+                              lp (i + 1, C.cAdd (acc, C.cMul (C.cConj (Tensor.get (yTen, [i])), Tensor.get (v, [i]))))
+                        in lp (0, C.cZero ()) end
+                      val ym = dotY mx and yc = dotY cx and yk = dotY kx
+                      val num = C.cAdd (C.cAdd (C.cMul (lam2, ym), C.cMul (lam, yc)), yk)
+                      val den = C.cAdd (C.cMul (cScale (2.0, lam), ym), yc)
+                    in
+                      if C.cAbs den > machEps * (C.cAbs ym * C.cAbs lam + C.cAbs yc) then
+                        let
+                          val lamNew = C.cSub (lam, C.cDiv (num, den))
+                          val scNew = C.cHypot (C.cAbs lamNew, 1.0)
+                          val alNew = cScale (1.0 / scNew, lamNew)
+                          val beNew = 1.0 / scNew
+                          val berrNew = evalBerr (alNew, beNew, xVec)
+                        in
+                          if berrNew < berr0 then (alNew, beNew, berrNew) else (alJ, beJ, berr0)
+                        end
+                      else (alJ, beJ, berr0)
+                    end
+                  else (alJ, beJ, berr0)
+              in
+                Array.update (alOut, j, alFinal);
+                RealArray.update (beOut, j, beFinal);
+                setCol (vrOut, j, xVec);
+                setCol (vlOut, j, yVec);
+                RealArray.update (berrOut, j, berrFinal);
+                proc (j + 1)
+              end
+          val () = proc 0
+        in
+          {alpha = Tensor.tabulate TensorDtype.c128 ([n2], fn [i] => Array.sub (alOut, i) | _ => C.cZero ()),
+           beta = I.fromRealVector ([n2], RealArray.vector beOut),
+           rightVectors = S.c128ArrToTensor (n, n2, vrOut),
+           leftVectors = S.c128ArrToTensor (n, n2, vlOut),
+           backwardErrors = I.fromRealVector ([n2], RealArray.vector berrOut)}
+        end
+    end
+
+  fun pep2DF64 (coeffs : Tensor.f64 list)
+    : {alpha : Tensor.c128, beta : Tensor.f64,
+       rightVectors : Tensor.c128, backwardErrors : Tensor.f64} =
+    let
+      val d = List.length coeffs - 1
+      val () = if d < 1 then TensorError.fail (TensorError.InvalidShape, "pep: requires at least 2 coefficient matrices [A_0, A_1, ...]") else ()
+      val () = List.app (fn a => C.checkFinite ("pep", a)) coeffs
+      val a0 = List.hd coeffs
+      val n = case I.shape a0 of [r, c] => if r = c then r else TensorError.fail (TensorError.ShapeMismatch, "pep: matrices must be square")
+        | _ => TensorError.fail (TensorError.ShapeMismatch, "pep: matrices must be 2-D")
+      val () = List.app (fn a => if I.shape a <> [n, n] then TensorError.fail (TensorError.ShapeMismatch, "pep: all coefficient matrices must have shape [n, n]") else ()) coeffs
+      val dn = d * n
+    in
+      if n = 0 then
+        {alpha = Tensor.zeros TensorDtype.c128 [0],
+         beta = Tensor.zeros TensorDtype.f64 [0],
+         rightVectors = Tensor.zeros TensorDtype.c128 [0, 0],
+         backwardErrors = Tensor.zeros TensorDtype.f64 [0]}
+      else
+        let
+          val cArr = Array.fromList coeffs
+          val norms = RealArray.tabulate (d + 1, fn k => Blas.geNorm Blas.MatNormFro (Array.sub (cArr, k)))
+          val n0 = RealArray.sub (norms, 0)
+          val nd = RealArray.sub (norms, d)
+          val gamma = if n0 > 0.0 andalso nd > 0.0 then Math.pow (n0 / nd, 1.0 / Real.fromInt d) else 1.0
+          val maxSc =
+            let fun lp (k, mx, gPow) = if k > d then mx else lp (k + 1, Real.max (mx, RealArray.sub (norms, k) * gPow), gPow * gamma)
+            in lp (0, 0.0, 1.0) end
+          val delta = if maxSc > 0.0 then 1.0 / maxSc else 1.0
+          val gPows = RealArray.tabulate (d + 1, fn k => delta * Math.pow (gamma, Real.fromInt k))
+          (* Companion pencil (A_p, B_p) of size dn x dn *)
+          val aPen = Tensor.tabulate TensorDtype.f64 ([dn, dn], fn [i, j] =>
+            if i < (d - 1) * n then (if j = i + n then 1.0 else 0.0)
+            else
+              let
+                val blk = j div n
+                val col = j mod n
+                val row = i - (d - 1) * n
+              in ~(RealArray.sub (gPows, blk) * Tensor.get (Array.sub (cArr, blk), [row, col])) end | _ => 0.0)
+          val bPen = Tensor.tabulate TensorDtype.f64 ([dn, dn], fn [i, j] =>
+            if i < (d - 1) * n then (if j = i then 1.0 else 0.0)
+            else if j >= (d - 1) * n then
+              RealArray.sub (gPows, d) * Tensor.get (Array.sub (cArr, d), [i - (d - 1) * n, j - (d - 1) * n])
+            else 0.0 | _ => 0.0)
+          val {alpha = al0, beta = be0, rightVectors = vr0, ...} = eigGenReal2DF64 (aPen, bPen)
+          val alOut = Array.array (dn, C.cZero ())
+          val beOut = RealArray.array (dn, 0.0)
+          val vrOut = RealArray.array (2 * n * dn, 0.0)
+          val berrOut = RealArray.array (dn, 0.0)
+
+          fun proc j =
+            if j >= dn then ()
+            else
+              let
+                val alRaw = cScale (gamma, Tensor.get (al0, [j]))
+                val beRaw = Tensor.get (be0, [j])
+                val abNrm = C.cHypot (C.cAbs alRaw, Real.abs beRaw)
+                val (alJ, beJ) = if abNrm > 0.0 then (cScale (1.0 / abNrm, alRaw), beRaw / abNrm) else (C.cZero (), 0.0)
+                (* Pick the block of size n with largest norm in vr0[:, j] *)
+                fun bestBlk (b, bestB, bestN) =
+                  if b >= d then bestB
+                  else
+                    let val nm = S.scaledC128Norm (n, fn i => Tensor.get (vr0, [b * n + i, j]))
+                    in if nm > bestN then bestBlk (b + 1, b, nm) else bestBlk (b + 1, bestB, bestN) end
+                val bIdx = bestBlk (0, 0, ~1.0)
+                val xVec = Array.tabulate (n, fn i => Tensor.get (vr0, [bIdx * n + i, j]))
+                val () = normalizeComplexCol (n, xVec)
+                (* Homogeneous polynomial backward error:
+                   P(al, be) = sum_{k=0}^d al^k * be^(d-k) * A_k *)
+                val alPows = Array.array (d + 1, C.cOne ())
+                val bePows = RealArray.array (d + 1, 1.0)
+                val () =
+                  let
+                    fun mk k = if k > d then () else
+                      (Array.update (alPows, k, C.cMul (Array.sub (alPows, k - 1), alJ));
+                       RealArray.update (bePows, k, RealArray.sub (bePows, k - 1) * beJ);
+                       mk (k + 1))
+                  in mk 1 end
+                val res = Array.tabulate (n, fn i =>
+                  let
+                    fun sumK (k, acc) =
+                      if k > d then acc
+                      else
+                        let
+                          val coef = cScale (RealArray.sub (bePows, d - k), Array.sub (alPows, k))
+                          val ak = Array.sub (cArr, k)
+                          fun dot (c, s) = if c >= n then s else
+                            dot (c + 1, C.cAdd (s, cScale (Tensor.get (ak, [i, c]), Array.sub (xVec, c))))
+                        in sumK (k + 1, C.cAdd (acc, C.cMul (coef, dot (0, C.cZero ())))) end
+                  in sumK (0, C.cZero ()) end)
+                val rNrm = S.scaledC128Norm (n, fn i => Array.sub (res, i))
+                val xNrm = S.scaledC128Norm (n, fn i => Array.sub (xVec, i))
+                val aAbs = C.cAbs alJ and bAbs = Real.abs beJ
+                fun denSum (k, acc) = if k > d then acc else
+                  denSum (k + 1, acc + Math.pow (aAbs, Real.fromInt k) * Math.pow (bAbs, Real.fromInt (d - k)) * RealArray.sub (norms, k))
+                val denom = denSum (0, 0.0) * xNrm
+                val berr = if denom > 0.0 then rNrm / denom else 0.0
+                val () = Array.update (alOut, j, alJ)
+                val () = RealArray.update (beOut, j, beJ)
+                val () = RealArray.update (berrOut, j, berr)
+                fun wr r = if r >= n then () else
+                  let val z = Array.sub (xVec, r) val p = 2 * (r * dn + j)
+                  in RealArray.update (vrOut, p, #re z); RealArray.update (vrOut, p + 1, #im z); wr (r + 1) end
+              in wr 0; proc (j + 1) end
+          val () = proc 0
+        in
+          {alpha = Tensor.tabulate TensorDtype.c128 ([dn], fn [i] => Array.sub (alOut, i) | _ => C.cZero ()),
+           beta = I.fromRealVector ([dn], RealArray.vector beOut),
+           rightVectors = S.c128ArrToTensor (n, dn, vrOut),
+           backwardErrors = I.fromRealVector ([dn], RealArray.vector berrOut)}
+        end
+    end
 end

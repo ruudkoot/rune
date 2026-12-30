@@ -1,0 +1,622 @@
+{
+ "signatures": {
+  "NAG_E01": {
+   "doc": "NAG Mark 31.1 Chapter `E01` interpolation compatibility facade covering\n1D Hermite, cubic, and monotone PCHIP splines, 2D bicubic grid splines,\n2D/3D/nD Renka modified Shepard, Clough-Tocher C1 scattered interpolation,\nand nD Radial Basis Functions.\n\n**Equivalents** NAG Mark 31.1 `E01` (`e01ae`, `e01ba`, `e01be`, `e01bf`,\n`e01bg`, `e01bh`, `e01da`, `e01sa`, `e01sb`, `e01sg`, `e01sh`, `e01tg`,\n`e01th`, `e01zg`, `e01zh`, `e01zm`); `Interp1d`, `InterpGrid`,\n`InterpScattered`, `Spline`.\n\n",
+   "page": "sig/NAG_E01.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "e01ae",
+     "spec": "val e01ae : {nodes : {x : real, derivs : RealVector.vector} vector} -> Interp1d.t",
+     "doc": "`e01ae {nodes}` constructs an osculatory Newton-Hermite interpolant matching values and derivatives.\n\n**Equivalents** NAG `e01ae` (`nag_1d_hermite_interp`); `Interp1d.hermite`.\n\n",
+     "page": "sig/NAG_E01.md#val-e01ae"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_hermite_interp",
+     "spec": "val nag_1d_hermite_interp : {nodes : {x : real, derivs : RealVector.vector} vector} -> Interp1d.t",
+     "doc": "`nag_1d_hermite_interp args` constructs an osculatory Newton-Hermite interpolant (`e01ae`).\n\n",
+     "page": "sig/NAG_E01.md#val-nag_1d_hermite_interp"
+    },
+    {
+     "kind": "val",
+     "name": "e01ba",
+     "spec": "val e01ba : RealVector.vector * RealVector.vector -> Spline.t",
+     "doc": "`e01ba (xs, ys)` constructs a 1D not-a-knot cubic spline interpolant over strictly increasing `xs`.\n\n**Equivalents** NAG `e01ba` (`nag_1d_spline_interpolant`); `Spline.fit`.\n\n",
+     "page": "sig/NAG_E01.md#val-e01ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_spline_interpolant",
+     "spec": "val nag_1d_spline_interpolant : RealVector.vector * RealVector.vector -> Spline.t",
+     "doc": "`nag_1d_spline_interpolant (xs, ys)` constructs a 1D cubic spline interpolant (`e01ba`).\n\n",
+     "page": "sig/NAG_E01.md#val-nag_1d_spline_interpolant"
+    },
+    {
+     "kind": "val",
+     "name": "e01be",
+     "spec": "val e01be : RealVector.vector * RealVector.vector -> Spline.t",
+     "doc": "`e01be (xs, ys)` constructs a monotonicity-preserving PCHIP piecewise cubic Hermite interpolant.\n\n**Equivalents** NAG `e01be` (`nag_1d_monotonic_interpolant`); `Spline.fit`.\n\n",
+     "page": "sig/NAG_E01.md#val-e01be"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_monotonic_interpolant",
+     "spec": "val nag_1d_monotonic_interpolant : RealVector.vector * RealVector.vector -> Spline.t",
+     "doc": "`nag_1d_monotonic_interpolant (xs, ys)` constructs a monotone PCHIP interpolant (`e01be`).\n\n",
+     "page": "sig/NAG_E01.md#val-nag_1d_monotonic_interpolant"
+    },
+    {
+     "kind": "val",
+     "name": "e01bf",
+     "spec": "val e01bf : Spline.t * RealVector.vector -> RealVector.vector",
+     "doc": "`e01bf (s, xs)` evaluates 1D cubic/monotone spline `s` at every point in `xs`.\n\n**Equivalents** NAG `e01bf` (`nag_1d_monotonic_eval`); `Spline.eval`.\n\n",
+     "page": "sig/NAG_E01.md#val-e01bf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_monotonic_eval",
+     "spec": "val nag_1d_monotonic_eval : Spline.t * RealVector.vector -> RealVector.vector",
+     "doc": "`nag_1d_monotonic_eval (s, xs)` evaluates 1D spline `s` across `xs` (`e01bf`).\n\n",
+     "page": "sig/NAG_E01.md#val-nag_1d_monotonic_eval"
+    },
+    {
+     "kind": "val",
+     "name": "e01bg",
+     "spec": "val e01bg : Spline.t * RealVector.vector -> {values : RealVector.vector, derivs : RealVector.vector}",
+     "doc": "`e01bg (s, xs)` evaluates values and first derivatives of 1D spline `s` across `xs`.\n\n**Equivalents** NAG `e01bg` (`nag_1d_monotonic_deriv`); `Spline.eval`, `Spline.deriv`.\n\n",
+     "page": "sig/NAG_E01.md#val-e01bg"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_monotonic_deriv",
+     "spec": "val nag_1d_monotonic_deriv : Spline.t * RealVector.vector -> {values : RealVector.vector, derivs : RealVector.vector}",
+     "doc": "`nag_1d_monotonic_deriv (s, xs)` evaluates values and derivatives of `s` (`e01bg`).\n\n",
+     "page": "sig/NAG_E01.md#val-nag_1d_monotonic_deriv"
+    },
+    {
+     "kind": "val",
+     "name": "e01bh",
+     "spec": "val e01bh : Spline.t * real * real -> real",
+     "doc": "`e01bh (s, a, b)` computes the exact definite integral of 1D spline `s` from `a` to `b`.\n\n**Equivalents** NAG `e01bh` (`nag_1d_monotonic_intg`); `Spline.integrate`.\n\n",
+     "page": "sig/NAG_E01.md#val-e01bh"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_monotonic_intg",
+     "spec": "val nag_1d_monotonic_intg : Spline.t * real * real -> real",
+     "doc": "`nag_1d_monotonic_intg (s, a, b)` computes the definite integral of `s` (`e01bh`).\n\n",
+     "page": "sig/NAG_E01.md#val-nag_1d_monotonic_intg"
+    },
+    {
+     "kind": "val",
+     "name": "e01da",
+     "spec": "val e01da : {xs : RealVector.vector, ys : RealVector.vector, zs : Tensor.f64} -> InterpGrid.t",
+     "doc": "`e01da {xs, ys, zs}` constructs a 2D C2 bicubic spline interpolant on rectangular grid `xs x ys`.\n\n**Equivalents** NAG `e01da` (`nag_2d_spline_interpolant`); `InterpGrid.bicubic`.\n\n",
+     "page": "sig/NAG_E01.md#val-e01da"
+    },
+    {
+     "kind": "val",
+     "name": "nag_2d_spline_interpolant",
+     "spec": "val nag_2d_spline_interpolant : {xs : RealVector.vector, ys : RealVector.vector, zs : Tensor.f64} -> InterpGrid.t",
+     "doc": "`nag_2d_spline_interpolant args` constructs a 2D bicubic spline on a rectangular grid (`e01da`).\n\n",
+     "page": "sig/NAG_E01.md#val-nag_2d_spline_interpolant"
+    },
+    {
+     "kind": "val",
+     "name": "e01sa",
+     "spec": "val e01sa : {xs : RealVector.vector, ys : RealVector.vector, fs : RealVector.vector} -> InterpScattered.t",
+     "doc": "`e01sa {xs, ys, fs}` constructs a 2D C1 triangulation-based Clough-Tocher interpolant on scattered data.\n\n**Equivalents** NAG `e01sa` (`nag_2d_scat_interpolant`); `InterpScattered.cloughTocher2d`.\n\n",
+     "page": "sig/NAG_E01.md#val-e01sa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_2d_scat_interpolant",
+     "spec": "val nag_2d_scat_interpolant : {xs : RealVector.vector, ys : RealVector.vector, fs : RealVector.vector} -> InterpScattered.t",
+     "doc": "`nag_2d_scat_interpolant args` constructs a 2D C1 scattered interpolant (`e01sa`).\n\n",
+     "page": "sig/NAG_E01.md#val-nag_2d_scat_interpolant"
+    },
+    {
+     "kind": "val",
+     "name": "e01sb",
+     "spec": "val e01sb : InterpScattered.t * real * real -> real",
+     "doc": "`e01sb (s, x, y)` evaluates 2D scattered interpolant `s` at `(x, y)`.\n\n**Equivalents** NAG `e01sb` (`nag_2d_scat_eval`); `InterpScattered.eval`.\n\n",
+     "page": "sig/NAG_E01.md#val-e01sb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_2d_scat_eval",
+     "spec": "val nag_2d_scat_eval : InterpScattered.t * real * real -> real",
+     "doc": "`nag_2d_scat_eval (s, x, y)` evaluates 2D scattered interpolant `s` at `(x, y)` (`e01sb`).\n\n",
+     "page": "sig/NAG_E01.md#val-nag_2d_scat_eval"
+    },
+    {
+     "kind": "val",
+     "name": "e01sg",
+     "spec": "val e01sg : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  fs : RealVector.vector,\n  nq : int option,\n  nw : int option\n} -> InterpScattered.t",
+     "doc": "`e01sg {xs, ys, fs, nq, nw}` constructs a 2D Renka modified quadratic Shepard interpolant.\n\n**Equivalents** NAG `e01sg` (`nag_2d_shep_interp`); `InterpScattered.shepard`.\n\n",
+     "page": "sig/NAG_E01.md#val-e01sg"
+    },
+    {
+     "kind": "val",
+     "name": "nag_2d_shep_interp",
+     "spec": "val nag_2d_shep_interp : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  fs : RealVector.vector,\n  nq : int option,\n  nw : int option\n} -> InterpScattered.t",
+     "doc": "`nag_2d_shep_interp args` constructs a 2D Renka modified Shepard interpolant (`e01sg`).\n\n",
+     "page": "sig/NAG_E01.md#val-nag_2d_shep_interp"
+    },
+    {
+     "kind": "val",
+     "name": "e01sh",
+     "spec": "val e01sh : InterpScattered.t * real * real -> {value : real, qx : real, qy : real}",
+     "doc": "`e01sh (s, x, y)` evaluates 2D Shepard interpolant `s` and its partial derivatives `(qx, qy)` at `(x, y)`.\n\n**Equivalents** NAG `e01sh` (`nag_2d_shep_eval`); `InterpScattered.eval`, `InterpScattered.grad`.\n\n",
+     "page": "sig/NAG_E01.md#val-e01sh"
+    },
+    {
+     "kind": "val",
+     "name": "nag_2d_shep_eval",
+     "spec": "val nag_2d_shep_eval : InterpScattered.t * real * real -> {value : real, qx : real, qy : real}",
+     "doc": "`nag_2d_shep_eval (s, x, y)` evaluates 2D Shepard value and gradient (`e01sh`).\n\n",
+     "page": "sig/NAG_E01.md#val-nag_2d_shep_eval"
+    },
+    {
+     "kind": "val",
+     "name": "e01tg",
+     "spec": "val e01tg : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  zs : RealVector.vector,\n  fs : RealVector.vector,\n  nq : int option,\n  nw : int option\n} -> InterpScattered.t",
+     "doc": "`e01tg {xs, ys, zs, fs, nq, nw}` constructs a 3D Renka modified quadratic Shepard interpolant.\n\n**Equivalents** NAG `e01tg` (`nag_3d_shep_interp`); `InterpScattered.shepard`.\n\n",
+     "page": "sig/NAG_E01.md#val-e01tg"
+    },
+    {
+     "kind": "val",
+     "name": "nag_3d_shep_interp",
+     "spec": "val nag_3d_shep_interp : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  zs : RealVector.vector,\n  fs : RealVector.vector,\n  nq : int option,\n  nw : int option\n} -> InterpScattered.t",
+     "doc": "`nag_3d_shep_interp args` constructs a 3D Renka modified Shepard interpolant (`e01tg`).\n\n",
+     "page": "sig/NAG_E01.md#val-nag_3d_shep_interp"
+    },
+    {
+     "kind": "val",
+     "name": "e01th",
+     "spec": "val e01th : InterpScattered.t * real * real * real -> {value : real, qx : real, qy : real, qz : real}",
+     "doc": "`e01th (s, x, y, z)` evaluates 3D Shepard interpolant `s` and its partial derivatives `(qx, qy, qz)` at `(x, y, z)`.\n\n**Equivalents** NAG `e01th` (`nag_3d_shep_eval`); `InterpScattered.eval`, `InterpScattered.grad`.\n\n",
+     "page": "sig/NAG_E01.md#val-e01th"
+    },
+    {
+     "kind": "val",
+     "name": "nag_3d_shep_eval",
+     "spec": "val nag_3d_shep_eval : InterpScattered.t * real * real * real -> {value : real, qx : real, qy : real, qz : real}",
+     "doc": "`nag_3d_shep_eval (s, x, y, z)` evaluates 3D Shepard value and gradient (`e01th`).\n\n",
+     "page": "sig/NAG_E01.md#val-nag_3d_shep_eval"
+    },
+    {
+     "kind": "val",
+     "name": "e01zg",
+     "spec": "val e01zg : {\n  points : Tensor.f64,\n  values : RealVector.vector,\n  nq : int option,\n  nw : int option\n} -> InterpScattered.t",
+     "doc": "`e01zg {points, values, nq, nw}` constructs an n-dimensional Renka modified quadratic Shepard interpolant.\n\n**Equivalents** NAG `e01zg` (`nag_nd_shep_interp`); `InterpScattered.shepard`.\n\n",
+     "page": "sig/NAG_E01.md#val-e01zg"
+    },
+    {
+     "kind": "val",
+     "name": "nag_nd_shep_interp",
+     "spec": "val nag_nd_shep_interp : {\n  points : Tensor.f64,\n  values : RealVector.vector,\n  nq : int option,\n  nw : int option\n} -> InterpScattered.t",
+     "doc": "`nag_nd_shep_interp args` constructs an nD Renka modified Shepard interpolant (`e01zg`).\n\n",
+     "page": "sig/NAG_E01.md#val-nag_nd_shep_interp"
+    },
+    {
+     "kind": "val",
+     "name": "e01zh",
+     "spec": "val e01zh : InterpScattered.t * RealVector.vector -> {value : real, grad : RealVector.vector}",
+     "doc": "`e01zh (s, point)` evaluates nD Shepard interpolant `s` and its analytical gradient at `point`.\n\n**Equivalents** NAG `e01zh` (`nag_nd_shep_eval`); `InterpScattered.eval`, `InterpScattered.grad`.\n\n",
+     "page": "sig/NAG_E01.md#val-e01zh"
+    },
+    {
+     "kind": "val",
+     "name": "nag_nd_shep_eval",
+     "spec": "val nag_nd_shep_eval : InterpScattered.t * RealVector.vector -> {value : real, grad : RealVector.vector}",
+     "doc": "`nag_nd_shep_eval (s, point)` evaluates nD Shepard value and gradient (`e01zh`).\n\n",
+     "page": "sig/NAG_E01.md#val-nag_nd_shep_eval"
+    },
+    {
+     "kind": "val",
+     "name": "e01zm",
+     "spec": "val e01zm : {\n  points : Tensor.f64,\n  values : RealVector.vector,\n  kernel : InterpScattered.rbf_kernel,\n  polyDegree : int option,\n  smoothing : real\n} -> InterpScattered.t",
+     "doc": "`e01zm {points, values, kernel, polyDegree, smoothing}` constructs an nD Radial Basis Function interpolant.\n\n**Equivalents** NAG `e01zm` (`nag_nd_rbf_interp`); `InterpScattered.rbf`.\n\n",
+     "page": "sig/NAG_E01.md#val-e01zm"
+    },
+    {
+     "kind": "val",
+     "name": "nag_nd_rbf_interp",
+     "spec": "val nag_nd_rbf_interp : {\n  points : Tensor.f64,\n  values : RealVector.vector,\n  kernel : InterpScattered.rbf_kernel,\n  polyDegree : int option,\n  smoothing : real\n} -> InterpScattered.t",
+     "doc": "`nag_nd_rbf_interp args` constructs an nD RBF interpolant (`e01zm`).\n\n",
+     "page": "sig/NAG_E01.md#val-nag_nd_rbf_interp"
+    }
+   ]
+  },
+  "NAG_E02": {
+   "doc": "NAG Mark 31.1 Chapter `E02` curve and surface fitting compatibility facade\ncovering 1D/2D Chebyshev series, Remez minimax polynomials, 1D/2D fixed-knot\nand automatic-knot FITPACK B-splines, discrete L1/L-infinity linear fitting,\nand Robust Pade rational approximants.\n\n**Equivalents** NAG Mark 31.1 `E02` (`e02ad`, `e02ae`, `e02af`, `e02ag`,\n`e02ah`, `e02aj`, `e02ak`, `e02al`, `e02ba`, `e02bb`, `e02bc`, `e02bd`,\n`e02be`, `e02bf`, `e02bg`, `e02ca`, `e02cb`, `e02da`, `e02db`, `e02dc`,\n`e02dd`, `e02de`, `e02df`, `e02ga`, `e02gc`, `e02ra`, `e02rb`);\n`BSplineFit`, `ChebFit`, `MinimaxFit`, `RationalApprox`.\n\n",
+   "page": "sig/NAG_E02.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "e02ad",
+     "spec": "val e02ad : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  weights : RealVector.vector option,\n  degree : int,\n  domain : (real * real) option\n} -> ChebFit.fit1d_result",
+     "doc": "`e02ad {xs, ys, weights, degree, domain}` computes a weighted least-squares 1D Chebyshev polynomial fit.\n\n**Equivalents** NAG `e02ad` (`nag_1d_cheb_fit`); `ChebFit.fit1d`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02ad"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_cheb_fit",
+     "spec": "val nag_1d_cheb_fit : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  weights : RealVector.vector option,\n  degree : int,\n  domain : (real * real) option\n} -> ChebFit.fit1d_result",
+     "doc": "`nag_1d_cheb_fit args` computes a weighted LS 1D Chebyshev fit (`e02ad`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_1d_cheb_fit"
+    },
+    {
+     "kind": "val",
+     "name": "e02ae",
+     "spec": "val e02ae : ChebFit.poly1d * real -> real",
+     "doc": "`e02ae (p, x)` evaluates 1D Chebyshev series `p` at `x` via Clenshaw's algorithm.\n\n**Equivalents** NAG `e02ae` (`nag_1d_cheb_eval`); `ChebFit.eval1d`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02ae"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_cheb_eval",
+     "spec": "val nag_1d_cheb_eval : ChebFit.poly1d * real -> real",
+     "doc": "`nag_1d_cheb_eval (p, x)` evaluates 1D Chebyshev series `p` at `x` (`e02ae`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_1d_cheb_eval"
+    },
+    {
+     "kind": "val",
+     "name": "e02af",
+     "spec": "val e02af : {f : real -> real, a : real, b : real, degree : int} -> ChebFit.poly1d",
+     "doc": "`e02af {f, a, b, degree}` computes the degree-`degree` Chebyshev-Lobatto interpolant of `f` on `[a, b]`.\n\n**Equivalents** NAG `e02af` (`nag_1d_cheb_interp`); `ChebFit.interp1d`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02af"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_cheb_interp",
+     "spec": "val nag_1d_cheb_interp : {f : real -> real, a : real, b : real, degree : int} -> ChebFit.poly1d",
+     "doc": "`nag_1d_cheb_interp args` computes the Chebyshev-Lobatto interpolant (`e02af`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_1d_cheb_interp"
+    },
+    {
+     "kind": "val",
+     "name": "e02ag",
+     "spec": "val e02ag : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  weights : RealVector.vector option,\n  maxDegree : int,\n  domain : (real * real) option\n} -> ChebFit.fit1d_result vector",
+     "doc": "`e02ag {xs, ys, weights, maxDegree, domain}` returns weighted LS 1D Chebyshev fits across all degrees `0 .. maxDegree`.\n\n**Equivalents** NAG `e02ag` (`nag_1d_cheb_fit_degrees`); `ChebFit.fit1dAllDegrees`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02ag"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_cheb_fit_degrees",
+     "spec": "val nag_1d_cheb_fit_degrees : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  weights : RealVector.vector option,\n  maxDegree : int,\n  domain : (real * real) option\n} -> ChebFit.fit1d_result vector",
+     "doc": "`nag_1d_cheb_fit_degrees args` computes weighted LS Chebyshev fits across degrees `0 .. maxDegree` (`e02ag`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_1d_cheb_fit_degrees"
+    },
+    {
+     "kind": "val",
+     "name": "e02ah",
+     "spec": "val e02ah : ChebFit.poly1d -> ChebFit.poly1d",
+     "doc": "`e02ah p` computes the exact derivative 1D Chebyshev series `p'`.\n\n**Equivalents** NAG `e02ah` (`nag_1d_cheb_deriv`); `ChebFit.deriv1d`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02ah"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_cheb_deriv",
+     "spec": "val nag_1d_cheb_deriv : ChebFit.poly1d -> ChebFit.poly1d",
+     "doc": "`nag_1d_cheb_deriv p` differentiates 1D Chebyshev series `p` (`e02ah`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_1d_cheb_deriv"
+    },
+    {
+     "kind": "val",
+     "name": "e02aj",
+     "spec": "val e02aj : ChebFit.poly1d * real -> ChebFit.poly1d",
+     "doc": "`e02aj (p, constAtA)` computes the exact indefinite integral of 1D Chebyshev series `p` with value `constAtA` at the left endpoint.\n\n**Equivalents** NAG `e02aj` (`nag_1d_cheb_intg`); `ChebFit.antideriv1d`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02aj"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_cheb_intg",
+     "spec": "val nag_1d_cheb_intg : ChebFit.poly1d * real -> ChebFit.poly1d",
+     "doc": "`nag_1d_cheb_intg (p, constAtA)` integrates 1D Chebyshev series `p` (`e02aj`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_1d_cheb_intg"
+    },
+    {
+     "kind": "val",
+     "name": "e02ak",
+     "spec": "val e02ak : ChebFit.poly1d * real -> real",
+     "doc": "`e02ak (p, x)` evaluates normalized 1D Chebyshev series `p` at `x` in `[a, b]`.\n\n**Equivalents** NAG `e02ak` (`nag_1d_cheb_eval2`); `ChebFit.eval1d`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02ak"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_cheb_eval2",
+     "spec": "val nag_1d_cheb_eval2 : ChebFit.poly1d * real -> real",
+     "doc": "`nag_1d_cheb_eval2 (p, x)` evaluates 1D Chebyshev series `p` at `x` (`e02ak`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_1d_cheb_eval2"
+    },
+    {
+     "kind": "val",
+     "name": "e02al",
+     "spec": "val e02al : {f : real -> real, a : real, b : real, degree : int, tol : real option} -> MinimaxFit.remez_result",
+     "doc": "`e02al {f, a, b, degree, tol}` computes the continuous minimax polynomial of degree `degree` on `[a, b]` via Remez exchange.\n\n**Equivalents** NAG `e02al` (`nag_1d_minimax_polynomial`); `MinimaxFit.remez`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02al"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_minimax_polynomial",
+     "spec": "val nag_1d_minimax_polynomial : {f : real -> real, a : real, b : real, degree : int, tol : real option} -> MinimaxFit.remez_result",
+     "doc": "`nag_1d_minimax_polynomial args` computes the continuous Remez minimax polynomial (`e02al`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_1d_minimax_polynomial"
+    },
+    {
+     "kind": "val",
+     "name": "e02ba",
+     "spec": "val e02ba : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  weights : RealVector.vector option,\n  interiorKnots : RealVector.vector,\n  degree : int\n} -> BSplineFit.curve",
+     "doc": "`e02ba {xs, ys, weights, interiorKnots, degree}` fits a fixed-knot weighted LS 1D B-spline curve.\n\n**Equivalents** NAG `e02ba` (`nag_1d_spline_fit_knots`); `BSplineFit.fitCurveLS`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_spline_fit_knots",
+     "spec": "val nag_1d_spline_fit_knots : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  weights : RealVector.vector option,\n  interiorKnots : RealVector.vector,\n  degree : int\n} -> BSplineFit.curve",
+     "doc": "`nag_1d_spline_fit_knots args` fits a fixed-knot weighted LS 1D B-spline curve (`e02ba`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_1d_spline_fit_knots"
+    },
+    {
+     "kind": "val",
+     "name": "e02bb",
+     "spec": "val e02bb : BSplineFit.curve * real -> real",
+     "doc": "`e02bb (c, x)` evaluates 1D B-spline curve `c` at `x`.\n\n**Equivalents** NAG `e02bb` (`nag_1d_spline_eval`); `BSplineFit.evalCurve`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02bb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_spline_eval",
+     "spec": "val nag_1d_spline_eval : BSplineFit.curve * real -> real",
+     "doc": "`nag_1d_spline_eval (c, x)` evaluates 1D B-spline curve `c` at `x` (`e02bb`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_1d_spline_eval"
+    },
+    {
+     "kind": "val",
+     "name": "e02bc",
+     "spec": "val e02bc : BSplineFit.curve * int * real -> RealVector.vector",
+     "doc": "`e02bc (c, maxOrder, x)` evaluates derivatives of orders `0 .. maxOrder` of 1D B-spline `c` at `x`.\n\n**Equivalents** NAG `e02bc` (`nag_1d_spline_eval_deriv`); `BSplineFit.derivCurveAll`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02bc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_spline_eval_deriv",
+     "spec": "val nag_1d_spline_eval_deriv : BSplineFit.curve * int * real -> RealVector.vector",
+     "doc": "`nag_1d_spline_eval_deriv (c, maxOrder, x)` evaluates derivatives of `c` at `x` (`e02bc`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_1d_spline_eval_deriv"
+    },
+    {
+     "kind": "val",
+     "name": "e02bd",
+     "spec": "val e02bd : BSplineFit.curve * real * real -> real",
+     "doc": "`e02bd (c, a, b)` computes the exact definite integral of 1D B-spline `c` over `[a, b]`.\n\n**Equivalents** NAG `e02bd` (`nag_1d_spline_intg`); `BSplineFit.integrateCurve`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02bd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_spline_intg",
+     "spec": "val nag_1d_spline_intg : BSplineFit.curve * real * real -> real",
+     "doc": "`nag_1d_spline_intg (c, a, b)` computes the definite integral of 1D B-spline `c` (`e02bd`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_1d_spline_intg"
+    },
+    {
+     "kind": "val",
+     "name": "e02be",
+     "spec": "val e02be : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  weights : RealVector.vector option,\n  degree : int,\n  smoothing : real\n} -> BSplineFit.curve",
+     "doc": "`e02be {xs, ys, weights, degree, smoothing}` computes an automatic-knot FITPACK smoothing 1D B-spline.\n\n**Equivalents** NAG `e02be` (`nag_1d_spline_fit`); `BSplineFit.fitCurveSmooth`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02be"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_spline_fit",
+     "spec": "val nag_1d_spline_fit : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  weights : RealVector.vector option,\n  degree : int,\n  smoothing : real\n} -> BSplineFit.curve",
+     "doc": "`nag_1d_spline_fit args` computes an automatic-knot FITPACK smoothing 1D B-spline (`e02be`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_1d_spline_fit"
+    },
+    {
+     "kind": "val",
+     "name": "e02bf",
+     "spec": "val e02bf : BSplineFit.curve * Tensor.f64 -> Tensor.f64",
+     "doc": "`e02bf (c, xs)` batch-evaluates 1D B-spline `c` over `f64` tensor `xs`.\n\n**Equivalents** NAG `e02bf` (`nag_1d_spline_eval_vec`); `BSplineFit.evalCurveBatch`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02bf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_spline_eval_vec",
+     "spec": "val nag_1d_spline_eval_vec : BSplineFit.curve * Tensor.f64 -> Tensor.f64",
+     "doc": "`nag_1d_spline_eval_vec (c, xs)` batch-evaluates 1D B-spline `c` (`e02bf`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_1d_spline_eval_vec"
+    },
+    {
+     "kind": "val",
+     "name": "e02bg",
+     "spec": "val e02bg : BSplineFit.curve * int * real -> real",
+     "doc": "`e02bg (c, order, x)` evaluates the `order`\\-th derivative of 1D B-spline `c` at `x`.\n\n**Equivalents** NAG `e02bg` (`nag_1d_spline_eval_deriv_order`); `BSplineFit.derivCurve`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02bg"
+    },
+    {
+     "kind": "val",
+     "name": "nag_1d_spline_eval_deriv_order",
+     "spec": "val nag_1d_spline_eval_deriv_order : BSplineFit.curve * int * real -> real",
+     "doc": "`nag_1d_spline_eval_deriv_order (c, order, x)` evaluates the `order`\\-th derivative of `c` (`e02bg`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_1d_spline_eval_deriv_order"
+    },
+    {
+     "kind": "val",
+     "name": "e02ca",
+     "spec": "val e02ca : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  zs : RealVector.vector,\n  weights : RealVector.vector option,\n  degreeX : int,\n  degreeY : int\n} -> ChebFit.fit2d_result",
+     "doc": "`e02ca {xs, ys, zs, weights, degreeX, degreeY}` computes a weighted LS 2D Chebyshev polynomial surface fit.\n\n**Equivalents** NAG `e02ca` (`nag_2d_cheb_fit`); `ChebFit.fit2d`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02ca"
+    },
+    {
+     "kind": "val",
+     "name": "nag_2d_cheb_fit",
+     "spec": "val nag_2d_cheb_fit : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  zs : RealVector.vector,\n  weights : RealVector.vector option,\n  degreeX : int,\n  degreeY : int\n} -> ChebFit.fit2d_result",
+     "doc": "`nag_2d_cheb_fit args` computes a weighted LS 2D Chebyshev surface fit (`e02ca`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_2d_cheb_fit"
+    },
+    {
+     "kind": "val",
+     "name": "e02cb",
+     "spec": "val e02cb : ChebFit.poly2d * real * real -> real",
+     "doc": "`e02cb (p, x, y)` evaluates 2D Chebyshev series `p` at `(x, y)`.\n\n**Equivalents** NAG `e02cb` (`nag_2d_cheb_eval`); `ChebFit.eval2d`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02cb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_2d_cheb_eval",
+     "spec": "val nag_2d_cheb_eval : ChebFit.poly2d * real * real -> real",
+     "doc": "`nag_2d_cheb_eval (p, x, y)` evaluates 2D Chebyshev series `p` at `(x, y)` (`e02cb`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_2d_cheb_eval"
+    },
+    {
+     "kind": "val",
+     "name": "e02da",
+     "spec": "val e02da : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  zs : RealVector.vector,\n  weights : RealVector.vector option,\n  interiorKnotsX : RealVector.vector,\n  interiorKnotsY : RealVector.vector,\n  degreeX : int,\n  degreeY : int\n} -> BSplineFit.surface",
+     "doc": "`e02da args` fits a fixed-knot weighted LS 2D tensor-product B-spline surface to scattered data.\n\n**Equivalents** NAG `e02da` (`nag_2d_spline_fit_knots`); `BSplineFit.fitSurfaceLS`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02da"
+    },
+    {
+     "kind": "val",
+     "name": "nag_2d_spline_fit_knots",
+     "spec": "val nag_2d_spline_fit_knots : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  zs : RealVector.vector,\n  weights : RealVector.vector option,\n  interiorKnotsX : RealVector.vector,\n  interiorKnotsY : RealVector.vector,\n  degreeX : int,\n  degreeY : int\n} -> BSplineFit.surface",
+     "doc": "`nag_2d_spline_fit_knots args` fits a fixed-knot 2D B-spline surface (`e02da`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_2d_spline_fit_knots"
+    },
+    {
+     "kind": "val",
+     "name": "e02db",
+     "spec": "val e02db : BSplineFit.surface * real * real -> real",
+     "doc": "`e02db (s, x, y)` evaluates 2D B-spline surface `s` at `(x, y)`.\n\n**Equivalents** NAG `e02db` (`nag_2d_spline_eval`); `BSplineFit.evalSurface`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02db"
+    },
+    {
+     "kind": "val",
+     "name": "nag_2d_spline_eval",
+     "spec": "val nag_2d_spline_eval : BSplineFit.surface * real * real -> real",
+     "doc": "`nag_2d_spline_eval (s, x, y)` evaluates 2D B-spline surface `s` at `(x, y)` (`e02db`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_2d_spline_eval"
+    },
+    {
+     "kind": "val",
+     "name": "e02dc",
+     "spec": "val e02dc : {\n  xGrid : RealVector.vector,\n  yGrid : RealVector.vector,\n  zGrid : Tensor.f64,\n  interiorKnotsX : RealVector.vector,\n  interiorKnotsY : RealVector.vector,\n  degreeX : int,\n  degreeY : int\n} -> BSplineFit.surface",
+     "doc": "`e02dc args` fits a fixed-knot weighted LS 2D B-spline surface on rectangular grid `xGrid x yGrid`.\n\n**Equivalents** NAG `e02dc` (`nag_2d_spline_fit_grid`); `BSplineFit.fitSurfaceGridLS`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02dc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_2d_spline_fit_grid",
+     "spec": "val nag_2d_spline_fit_grid : {\n  xGrid : RealVector.vector,\n  yGrid : RealVector.vector,\n  zGrid : Tensor.f64,\n  interiorKnotsX : RealVector.vector,\n  interiorKnotsY : RealVector.vector,\n  degreeX : int,\n  degreeY : int\n} -> BSplineFit.surface",
+     "doc": "`nag_2d_spline_fit_grid args` fits a fixed-knot 2D B-spline surface on a rectangular grid (`e02dc`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_2d_spline_fit_grid"
+    },
+    {
+     "kind": "val",
+     "name": "e02dd",
+     "spec": "val e02dd : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  zs : RealVector.vector,\n  weights : RealVector.vector option,\n  degreeX : int,\n  degreeY : int,\n  smoothing : real\n} -> BSplineFit.surface",
+     "doc": "`e02dd args` computes an automatic-knot FITPACK smoothing 2D B-spline surface.\n\n**Equivalents** NAG `e02dd` (`nag_2d_spline_fit_scat`); `BSplineFit.fitSurfaceSmooth`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02dd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_2d_spline_fit_scat",
+     "spec": "val nag_2d_spline_fit_scat : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  zs : RealVector.vector,\n  weights : RealVector.vector option,\n  degreeX : int,\n  degreeY : int,\n  smoothing : real\n} -> BSplineFit.surface",
+     "doc": "`nag_2d_spline_fit_scat args` computes an automatic-knot FITPACK smoothing 2D B-spline surface (`e02dd`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_2d_spline_fit_scat"
+    },
+    {
+     "kind": "val",
+     "name": "e02de",
+     "spec": "val e02de : BSplineFit.surface * Tensor.f64 -> Tensor.f64",
+     "doc": "`e02de (s, points)` batch-evaluates 2D B-spline surface `s` over `[..., 2]` tensor `points`.\n\n**Equivalents** NAG `e02de` (`nag_2d_spline_eval_vec`); `BSplineFit.evalSurfaceBatch`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02de"
+    },
+    {
+     "kind": "val",
+     "name": "nag_2d_spline_eval_vec",
+     "spec": "val nag_2d_spline_eval_vec : BSplineFit.surface * Tensor.f64 -> Tensor.f64",
+     "doc": "`nag_2d_spline_eval_vec (s, points)` batch-evaluates 2D B-spline surface `s` (`e02de`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_2d_spline_eval_vec"
+    },
+    {
+     "kind": "val",
+     "name": "e02df",
+     "spec": "val e02df : BSplineFit.surface * RealVector.vector * RealVector.vector -> Tensor.f64",
+     "doc": "`e02df (s, xs, ys)` evaluates 2D B-spline surface `s` on the separable grid `xs x ys`.\n\n**Equivalents** NAG `e02df` (`nag_2d_spline_eval_rect`); `BSplineFit.evalSurfaceGrid`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02df"
+    },
+    {
+     "kind": "val",
+     "name": "nag_2d_spline_eval_rect",
+     "spec": "val nag_2d_spline_eval_rect : BSplineFit.surface * RealVector.vector * RealVector.vector -> Tensor.f64",
+     "doc": "`nag_2d_spline_eval_rect (s, xs, ys)` evaluates 2D B-spline surface `s` on grid `xs x ys` (`e02df`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_2d_spline_eval_rect"
+    },
+    {
+     "kind": "val",
+     "name": "e02ga",
+     "spec": "val e02ga : {design : Tensor.f64, rhs : RealVector.vector} -> MinimaxFit.l1_result",
+     "doc": "`e02ga {design, rhs}` solves the overdetermined discrete L1 linear fit `min ||design @ x - rhs||_1`.\n\n**Equivalents** NAG `e02ga` (`nag_lin_l1_fit`); `MinimaxFit.fitL1`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02ga"
+    },
+    {
+     "kind": "val",
+     "name": "nag_lin_l1_fit",
+     "spec": "val nag_lin_l1_fit : {design : Tensor.f64, rhs : RealVector.vector} -> MinimaxFit.l1_result",
+     "doc": "`nag_lin_l1_fit args` solves the discrete L1 linear fit (`e02ga`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_lin_l1_fit"
+    },
+    {
+     "kind": "val",
+     "name": "e02gc",
+     "spec": "val e02gc : {design : Tensor.f64, rhs : RealVector.vector} -> MinimaxFit.linf_result",
+     "doc": "`e02gc {design, rhs}` solves the overdetermined discrete L-infinity linear fit `min ||design @ x - rhs||_inf`.\n\n**Equivalents** NAG `e02gc` (`nag_lin_linf_fit`); `MinimaxFit.fitLinf`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02gc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_lin_linf_fit",
+     "spec": "val nag_lin_linf_fit : {design : Tensor.f64, rhs : RealVector.vector} -> MinimaxFit.linf_result",
+     "doc": "`nag_lin_linf_fit args` solves the discrete L-infinity linear fit (`e02gc`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_lin_linf_fit"
+    },
+    {
+     "kind": "val",
+     "name": "e02ra",
+     "spec": "val e02ra : {coeffs : RealVector.vector, numDeg : int, denDeg : int} -> RationalApprox.t",
+     "doc": "`e02ra {coeffs, numDeg, denDeg}` computes the SVD-stabilized Robust Pade approximant of type `(numDeg, denDeg)`.\n\n**Equivalents** NAG `e02ra` (`nag_pade_approximant`); `RationalApprox.pade`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02ra"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pade_approximant",
+     "spec": "val nag_pade_approximant : {coeffs : RealVector.vector, numDeg : int, denDeg : int} -> RationalApprox.t",
+     "doc": "`nag_pade_approximant args` computes the Robust Pade approximant (`e02ra`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_pade_approximant"
+    },
+    {
+     "kind": "val",
+     "name": "e02rb",
+     "spec": "val e02rb : RationalApprox.t * real -> real",
+     "doc": "`e02rb (r, x)` evaluates Pade or rational approximant `r` at `x`.\n\n**Equivalents** NAG `e02rb` (`nag_pade_eval`); `RationalApprox.eval`.\n\n",
+     "page": "sig/NAG_E02.md#val-e02rb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pade_eval",
+     "spec": "val nag_pade_eval : RationalApprox.t * real -> real",
+     "doc": "`nag_pade_eval (r, x)` evaluates Pade or rational approximant `r` at `x` (`e02rb`).\n\n",
+     "page": "sig/NAG_E02.md#val-nag_pade_eval"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "NagE01": "NAG_E01",
+  "NagE02": "NAG_E02"
+ }
+}

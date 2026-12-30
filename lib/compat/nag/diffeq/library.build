@@ -1,0 +1,13 @@
+(* NAG Mark 31.1 Chapters D02 (Ordinary Differential Equations) and D05
+   (Integral Equations) compatibility facade (`lib/compat/nag/diffeq`),
+   strictly isolated from `lib/compat/pari*` and `lib/compat/magma*`
+   (docs/plans/math/nag/diffeq.md, P5.M5). *)
+requires collections math/algebra math/float tensor sparse math/diffeq end
+exports (signature NAG_D02, structure NagD02,
+         signature NAG_D05, structure NagD05)
+annotate "demand" in
+  nag_d02_sig.sml
+  nag_d02.sml
+  nag_d05_sig.sml
+  nag_d05.sml
+end

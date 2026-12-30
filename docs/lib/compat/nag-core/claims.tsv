@@ -1,0 +1,13 @@
+name	kind	signature	realisations	status	origin	source
+NAG_C02	signature			required	declared	lib/compat/nag/core/nag_c02_sig.sml
+NAG_C05	signature			required	declared	lib/compat/nag/core/nag_c05_sig.sml
+NAG_C06_SERIES	signature			required	declared	lib/compat/nag/core/nag_c06_series_sig.sml
+NAG_D01	signature			required	declared	lib/compat/nag/core/nag_d01_sig.sml
+NAG_D04	signature			required	declared	lib/compat/nag/core/nag_d04_sig.sml
+NAG_S	signature			required	declared	lib/compat/nag/core/nag_s_sig.sml
+NagC02	structure	NAG_C02		required	claimed	lib/compat/nag/core/nag_c02.sml
+NagC05	structure	NAG_C05		required	claimed	lib/compat/nag/core/nag_c05.sml
+NagC06Series	structure	NAG_C06_SERIES		required	claimed	lib/compat/nag/core/nag_c06_series.sml
+NagD01	structure	NAG_D01		required	claimed	lib/compat/nag/core/nag_d01.sml
+NagD04	structure	NAG_D04		required	claimed	lib/compat/nag/core/nag_d04.sml
+NagS	structure	NAG_S		required	claimed	lib/compat/nag/core/nag_s.sml

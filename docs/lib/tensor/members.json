@@ -332,6 +332,265 @@
      "spec": "val trsm : {side : side, uplo : uplo, trans : trans, diag : diag, alpha : 'a} -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
      "doc": "`trsm {side, uplo, trans, diag, alpha} (a, b)` solves `op(A) * X = alpha * B` or `X * op(A) = alpha * B`.\n\n",
      "page": "sig/BLAS.md#val-trsm"
+    },
+    {
+     "kind": "datatype",
+     "name": "rotm_flag",
+     "spec": "datatype rotm_flag =\n    RotmFull\n  | RotmOffDiag\n  | RotmDiag\n  | RotmIdentity",
+     "doc": "Representation flag of a Gentleman modified Givens matrix `H`.\n\n",
+     "page": "sig/BLAS.md#type-rotm_flag"
+    },
+    {
+     "kind": "type",
+     "name": "rotm_params",
+     "spec": "type rotm_params = {\n  flag : rotm_flag,\n  h11 : real,\n  h12 : real,\n  h21 : real,\n  h22 : real\n}",
+     "doc": "Parameters of a modified Givens plane rotation returned by `rotmg`.\n\n",
+     "page": "sig/BLAS.md#type-rotm_params"
+    },
+    {
+     "kind": "val",
+     "name": "rotmg",
+     "spec": "val rotmg : {d1 : real, d2 : real, x1 : real, y1 : real} -> {\n  d1 : real,\n  d2 : real,\n  x1 : real,\n  params : rotm_params\n}",
+     "doc": "`rotmg {d1, d2, x1, y1}` constructs a modified Givens rotation eliminating `y1`.\n\n",
+     "page": "sig/BLAS.md#val-rotmg"
+    },
+    {
+     "kind": "val",
+     "name": "rotm",
+     "spec": "val rotm : {params : rotm_params, x : Tensor.f64, y : Tensor.f64} -> Tensor.f64 * Tensor.f64",
+     "doc": "`rotm {params, x, y}` applies modified Givens rotation `params` to 1-D vectors `x` and `y`.\n\n",
+     "page": "sig/BLAS.md#val-rotm"
+    },
+    {
+     "kind": "type",
+     "name": "banded",
+     "spec": "type 'a banded = {\n  m : int,\n  n : int,\n  kl : int,\n  ku : int,\n  data : 'a Tensor.t\n}",
+     "doc": "General `m x n` banded matrix with `kl` subdiagonals and `ku` superdiagonals (`data` shape `[kl + ku + 1, n]`).\n\n",
+     "page": "sig/BLAS.md#type-banded"
+    },
+    {
+     "kind": "type",
+     "name": "sym_banded",
+     "spec": "type 'a sym_banded = {\n  uplo : uplo,\n  n : int,\n  k : int,\n  data : 'a Tensor.t\n}",
+     "doc": "Symmetric, Hermitian, or triangular `n x n` banded matrix with bandwidth `k` (`data` shape `[k + 1, n]`).\n\n",
+     "page": "sig/BLAS.md#type-sym_banded"
+    },
+    {
+     "kind": "type",
+     "name": "packed",
+     "spec": "type 'a packed = {\n  uplo : uplo,\n  n : int,\n  data : 'a Tensor.t\n}",
+     "doc": "Packed triangular, symmetric, or Hermitian `n x n` matrix (`data` shape `[n * (n + 1) div 2]`).\n\n",
+     "page": "sig/BLAS.md#type-packed"
+    },
+    {
+     "kind": "val",
+     "name": "gbmv",
+     "spec": "val gbmv : {trans : trans, alpha : 'a, a : 'a banded, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`gbmv {trans, alpha, a, x, beta, y}` computes `alpha * op(A) * x + beta * y` for banded `A`.\n\n",
+     "page": "sig/BLAS.md#val-gbmv"
+    },
+    {
+     "kind": "val",
+     "name": "sbmv",
+     "spec": "val sbmv : {alpha : 'a, a : 'a sym_banded, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`sbmv {alpha, a, x, beta, y}` computes `alpha * A * x + beta * y` for symmetric banded `A`.\n\n",
+     "page": "sig/BLAS.md#val-sbmv"
+    },
+    {
+     "kind": "val",
+     "name": "hbmv",
+     "spec": "val hbmv : {alpha : 'a, a : 'a sym_banded, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`hbmv {alpha, a, x, beta, y}` computes `alpha * A * x + beta * y` for Hermitian banded `A`.\n\n",
+     "page": "sig/BLAS.md#val-hbmv"
+    },
+    {
+     "kind": "val",
+     "name": "tbmv",
+     "spec": "val tbmv : {trans : trans, diag : diag} -> 'a sym_banded * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`tbmv {trans, diag} (a, x)` computes `op(A) * x` for triangular banded `A`.\n\n",
+     "page": "sig/BLAS.md#val-tbmv"
+    },
+    {
+     "kind": "val",
+     "name": "tbsv",
+     "spec": "val tbsv : {trans : trans, diag : diag} -> 'a sym_banded * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`tbsv {trans, diag} (a, x)` solves `op(A) * y = x` for triangular banded `A`.\n\n",
+     "page": "sig/BLAS.md#val-tbsv"
+    },
+    {
+     "kind": "val",
+     "name": "spmv",
+     "spec": "val spmv : {alpha : 'a, ap : 'a packed, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`spmv {alpha, ap, x, beta, y}` computes `alpha * A * x + beta * y` for packed symmetric `A`.\n\n",
+     "page": "sig/BLAS.md#val-spmv"
+    },
+    {
+     "kind": "val",
+     "name": "hpmv",
+     "spec": "val hpmv : {alpha : 'a, ap : 'a packed, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`hpmv {alpha, ap, x, beta, y}` computes `alpha * A * x + beta * y` for packed Hermitian `A`.\n\n",
+     "page": "sig/BLAS.md#val-hpmv"
+    },
+    {
+     "kind": "val",
+     "name": "tpmv",
+     "spec": "val tpmv : {trans : trans, diag : diag} -> 'a packed * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`tpmv {trans, diag} (ap, x)` computes `op(A) * x` for packed triangular `A`.\n\n",
+     "page": "sig/BLAS.md#val-tpmv"
+    },
+    {
+     "kind": "val",
+     "name": "tpsv",
+     "spec": "val tpsv : {trans : trans, diag : diag} -> 'a packed * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`tpsv {trans, diag} (ap, x)` solves `op(A) * y = x` for packed triangular `A`.\n\n",
+     "page": "sig/BLAS.md#val-tpsv"
+    },
+    {
+     "kind": "val",
+     "name": "spr",
+     "spec": "val spr : {alpha : 'a, x : 'a Tensor.t, ap : 'a packed} -> 'a packed",
+     "doc": "`spr {alpha, x, ap}` computes packed symmetric rank-1 update `alpha * x * x^T + A`.\n\n",
+     "page": "sig/BLAS.md#val-spr"
+    },
+    {
+     "kind": "val",
+     "name": "hpr",
+     "spec": "val hpr : {alpha : real, x : 'a Tensor.t, ap : 'a packed} -> 'a packed",
+     "doc": "`hpr {alpha, x, ap}` computes packed Hermitian rank-1 update `alpha * x * x^H + A`.\n\n",
+     "page": "sig/BLAS.md#val-hpr"
+    },
+    {
+     "kind": "val",
+     "name": "spr2",
+     "spec": "val spr2 : {alpha : 'a, x : 'a Tensor.t, y : 'a Tensor.t, ap : 'a packed} -> 'a packed",
+     "doc": "`spr2 {alpha, x, y, ap}` computes packed symmetric rank-2 update `alpha * (x * y^T + y * x^T) + A`.\n\n",
+     "page": "sig/BLAS.md#val-spr2"
+    },
+    {
+     "kind": "val",
+     "name": "hpr2",
+     "spec": "val hpr2 : {alpha : 'a, x : 'a Tensor.t, y : 'a Tensor.t, ap : 'a packed} -> 'a packed",
+     "doc": "`hpr2 {alpha, x, y, ap}` computes packed Hermitian rank-2 update `alpha * x * y^H + conj(alpha) * y * x^H + A`.\n\n",
+     "page": "sig/BLAS.md#val-hpr2"
+    },
+    {
+     "kind": "datatype",
+     "name": "acc_prec",
+     "spec": "datatype acc_prec =\n    PrecDouble\n  | PrecExact",
+     "doc": "Accumulation precision mode for extended-precision BLAS kernels backed by `DotAcc`.\n\n",
+     "page": "sig/BLAS.md#type-acc_prec"
+    },
+    {
+     "kind": "datatype",
+     "name": "mat_norm_kind",
+     "spec": "datatype mat_norm_kind =\n    MatNormFro\n  | MatNormOne\n  | MatNormInf\n  | MatNormMax",
+     "doc": "Matrix norm kind for `geNorm` (`F16`).\n\n",
+     "page": "sig/BLAS.md#type-mat_norm_kind"
+    },
+    {
+     "kind": "val",
+     "name": "dotEx",
+     "spec": "val dotEx : {prec : acc_prec} -> Tensor.f64 * Tensor.f64 -> real",
+     "doc": "`dotEx {prec} (x, y)` computes the extended-precision real inner product of 1-D `F64` tensors via `DotAcc`.\n\n",
+     "page": "sig/BLAS.md#val-dotex"
+    },
+    {
+     "kind": "val",
+     "name": "dotComplexEx",
+     "spec": "val dotComplexEx : {conj : bool, prec : acc_prec} -> Tensor.c128 * Tensor.c128 -> TensorDtype.complex128",
+     "doc": "`dotComplexEx {conj, prec} (x, y)` computes the extended-precision complex inner product of 1-D `C128` tensors.\n\n",
+     "page": "sig/BLAS.md#val-dotcomplexex"
+    },
+    {
+     "kind": "val",
+     "name": "gemvEx",
+     "spec": "val gemvEx : {trans : trans, alpha : real, a : Tensor.f64, x : Tensor.f64, beta : real, y : Tensor.f64 option, prec : acc_prec} -> Tensor.f64",
+     "doc": "`gemvEx {trans, alpha, a, x, beta, y, prec}` computes extended-precision `alpha * op(A) * x + beta * y` via `DotAcc`.\n\n",
+     "page": "sig/BLAS.md#val-gemvex"
+    },
+    {
+     "kind": "val",
+     "name": "gemvComplexEx",
+     "spec": "val gemvComplexEx : {trans : trans, alpha : TensorDtype.complex128, a : Tensor.c128, x : Tensor.c128, beta : TensorDtype.complex128, y : Tensor.c128 option, prec : acc_prec} -> Tensor.c128",
+     "doc": "`gemvComplexEx {trans, alpha, a, x, beta, y, prec}` computes extended-precision complex `alpha * op(A) * x + beta * y`.\n\n",
+     "page": "sig/BLAS.md#val-gemvcomplexex"
+    },
+    {
+     "kind": "val",
+     "name": "geNorm",
+     "spec": "val geNorm : mat_norm_kind -> 'a Tensor.t -> real",
+     "doc": "`geNorm kind a` computes matrix norm `kind` (`Fro`, `One`, `Inf`, or `Max`) of 2-D matrix `a`.\n\n",
+     "page": "sig/BLAS.md#val-genorm"
+    },
+    {
+     "kind": "val",
+     "name": "geScale",
+     "spec": "val geScale : {alpha : 'a, beta : 'a, a : 'a Tensor.t, b : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`geScale {alpha, beta, a, b}` computes `alpha * A + beta * B` (or `alpha * A` when `b` is `NONE`).\n\n",
+     "page": "sig/BLAS.md#val-gescale"
+    },
+    {
+     "kind": "val",
+     "name": "geScaleDiag",
+     "spec": "val geScaleDiag : {side : side, d : 'a Tensor.t, a : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`geScaleDiag {side, d, a}` scales rows (`Left`) or columns (`Right`) of 2-D `a` by 1-D vector `d`.\n\n",
+     "page": "sig/BLAS.md#val-gescalediag"
+    },
+    {
+     "kind": "val",
+     "name": "intSum",
+     "spec": "val intSum : Tensor.i64 -> Int64.int",
+     "doc": "`intSum x` computes the exact `Int64.int` sum of elements of 1-D `i64` tensor `x`.\n\n",
+     "page": "sig/BLAS.md#val-intsum"
+    },
+    {
+     "kind": "val",
+     "name": "intAsum",
+     "spec": "val intAsum : Tensor.i64 -> Int64.int",
+     "doc": "`intAsum x` computes the sum of absolute values of 1-D `i64` tensor `x`.\n\n",
+     "page": "sig/BLAS.md#val-intasum"
+    },
+    {
+     "kind": "val",
+     "name": "intMaxVal",
+     "spec": "val intMaxVal : Tensor.i64 -> {index : int, value : Int64.int}",
+     "doc": "`intMaxVal x` returns the 0-based index and value of the maximum element in non-empty 1-D `i64` tensor `x`.\n\n",
+     "page": "sig/BLAS.md#val-intmaxval"
+    },
+    {
+     "kind": "val",
+     "name": "intMinVal",
+     "spec": "val intMinVal : Tensor.i64 -> {index : int, value : Int64.int}",
+     "doc": "`intMinVal x` returns the 0-based index and value of the minimum element in non-empty 1-D `i64` tensor `x`.\n\n",
+     "page": "sig/BLAS.md#val-intminval"
+    },
+    {
+     "kind": "val",
+     "name": "intIamax",
+     "spec": "val intIamax : Tensor.i64 -> int",
+     "doc": "`intIamax x` returns the 0-based index of the element with maximum absolute value in 1-D `i64` tensor `x`.\n\n",
+     "page": "sig/BLAS.md#val-intiamax"
+    },
+    {
+     "kind": "val",
+     "name": "intDot",
+     "spec": "val intDot : Tensor.i64 * Tensor.i64 -> Int64.int",
+     "doc": "`intDot (x, y)` computes the `Int64.int` inner product of 1-D `i64` tensors `x` and `y`.\n\n",
+     "page": "sig/BLAS.md#val-intdot"
+    },
+    {
+     "kind": "val",
+     "name": "intAxpy",
+     "spec": "val intAxpy : {alpha : Int64.int, x : Tensor.i64, y : Tensor.i64} -> Tensor.i64",
+     "doc": "`intAxpy {alpha, x, y}` computes `alpha * x + y` on 1-D `i64` tensors.\n\n",
+     "page": "sig/BLAS.md#val-intaxpy"
+    },
+    {
+     "kind": "val",
+     "name": "intScal",
+     "spec": "val intScal : Int64.int * Tensor.i64 -> Tensor.i64",
+     "doc": "`intScal (alpha, x)` computes `alpha * x` on a 1-D `i64` tensor.\n\n",
+     "page": "sig/BLAS.md#val-intscal"
     }
    ]
   },
@@ -1036,6 +1295,600 @@
      "spec": "val lyapunovDiscrete : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
      "doc": "`lyapunovDiscrete (a, q)` solves discrete Lyapunov equation `A @ X @ A^H - X + Q = 0`.\n\n",
      "page": "sig/LAPACK.md#val-lyapunovdiscrete"
+    },
+    {
+     "kind": "datatype",
+     "name": "pack_kind",
+     "spec": "datatype pack_kind =\n    PackTriangular\n  | PackSymmetric\n  | PackHermitian",
+     "doc": "Matrix symmetry interpretation when unpacking packed, banded, or RFP storage.\n\n",
+     "page": "sig/LAPACK.md#type-pack_kind"
+    },
+    {
+     "kind": "type",
+     "name": "rfp",
+     "spec": "type 'a rfp = {\n  transr : Blas.trans,\n  uplo : uplo,\n  n : int,\n  data : 'a Tensor.t\n}",
+     "doc": "Rectangular Full Packed (RFP) matrix descriptor (`n x n` triangle stored compactly).\n\n",
+     "page": "sig/LAPACK.md#type-rfp"
+    },
+    {
+     "kind": "val",
+     "name": "fullToPacked",
+     "spec": "val fullToPacked : {uplo : uplo} -> 'a Tensor.t -> 'a Blas.packed",
+     "doc": "`fullToPacked {uplo} a` packs triangle `uplo` of square matrix `a` into 1-D packed storage.\n\n",
+     "page": "sig/LAPACK.md#val-fulltopacked"
+    },
+    {
+     "kind": "val",
+     "name": "packedToFull",
+     "spec": "val packedToFull : {kind : pack_kind} -> 'a Blas.packed -> 'a Tensor.t",
+     "doc": "`packedToFull {kind} ap` unpacks packed matrix `ap` into a full square matrix using symmetry `kind`.\n\n",
+     "page": "sig/LAPACK.md#val-packedtofull"
+    },
+    {
+     "kind": "val",
+     "name": "fullToBanded",
+     "spec": "val fullToBanded : {kl : int, ku : int} -> 'a Tensor.t -> 'a Blas.banded",
+     "doc": "`fullToBanded {kl, ku} a` extracts `kl` subdiagonals and `ku` superdiagonals into banded storage.\n\n",
+     "page": "sig/LAPACK.md#val-fulltobanded"
+    },
+    {
+     "kind": "val",
+     "name": "bandedToFull",
+     "spec": "val bandedToFull : 'a Blas.banded -> 'a Tensor.t",
+     "doc": "`bandedToFull ab` expands general banded matrix `ab` into a full 2-D matrix.\n\n",
+     "page": "sig/LAPACK.md#val-bandedtofull"
+    },
+    {
+     "kind": "val",
+     "name": "fullToSymBanded",
+     "spec": "val fullToSymBanded : {uplo : uplo, k : int} -> 'a Tensor.t -> 'a Blas.sym_banded",
+     "doc": "`fullToSymBanded {uplo, k} a` extracts triangle `uplo` with bandwidth `k` into symmetric banded storage.\n\n",
+     "page": "sig/LAPACK.md#val-fulltosymbanded"
+    },
+    {
+     "kind": "val",
+     "name": "symBandedToFull",
+     "spec": "val symBandedToFull : {kind : pack_kind} -> 'a Blas.sym_banded -> 'a Tensor.t",
+     "doc": "`symBandedToFull {kind} ab` expands symmetric/Hermitian/triangular banded matrix `ab` to a full matrix.\n\n",
+     "page": "sig/LAPACK.md#val-symbandedtofull"
+    },
+    {
+     "kind": "val",
+     "name": "fullToRfp",
+     "spec": "val fullToRfp : {transr : Blas.trans, uplo : uplo} -> 'a Tensor.t -> 'a rfp",
+     "doc": "`fullToRfp {transr, uplo} a` converts triangle `uplo` of square `a` into Rectangular Full Packed format.\n\n",
+     "page": "sig/LAPACK.md#val-fulltorfp"
+    },
+    {
+     "kind": "val",
+     "name": "rfpToFull",
+     "spec": "val rfpToFull : {kind : pack_kind} -> 'a rfp -> 'a Tensor.t",
+     "doc": "`rfpToFull {kind} rf` expands Rectangular Full Packed matrix `rf` into a full square matrix.\n\n",
+     "page": "sig/LAPACK.md#val-rfptofull"
+    },
+    {
+     "kind": "type",
+     "name": "packed_ldlt",
+     "spec": "type 'a packed_ldlt = {\n  uplo : uplo,\n  n : int,\n  data : 'a Tensor.t,\n  ipiv : Tensor.i64\n}",
+     "doc": "Packed Bunch-Kaufman factorization record returned by `sptrf` and `hptrf`.\n\n",
+     "page": "sig/LAPACK.md#type-packed_ldlt"
+    },
+    {
+     "kind": "type",
+     "name": "expert_solve_result",
+     "spec": "type 'a expert_solve_result = {\n  solution : 'a Tensor.t,\n  rcond : real,\n  ferr : Tensor.f64,\n  berr : Tensor.f64,\n  equilibrated : bool\n}",
+     "doc": "Expert linear solver output carrying refined solution, condition estimate, and Skeel error bounds.\n\n",
+     "page": "sig/LAPACK.md#type-expert_solve_result"
+    },
+    {
+     "kind": "datatype",
+     "name": "orth_method",
+     "spec": "datatype orth_method =\n    OrthMgsReorth\n  | OrthHouseholder",
+     "doc": "Orthogonalization algorithm selector for `orth` (`F05`).\n\n",
+     "page": "sig/LAPACK.md#type-orth_method"
+    },
+    {
+     "kind": "val",
+     "name": "pbtrf",
+     "spec": "val pbtrf : 'a Blas.sym_banded -> 'a Blas.sym_banded",
+     "doc": "`pbtrf ab` computes the banded Cholesky factor of SPD/HPD banded matrix `ab`.\n\n",
+     "page": "sig/LAPACK.md#val-pbtrf"
+    },
+    {
+     "kind": "val",
+     "name": "pbtrs",
+     "spec": "val pbtrs : 'a Blas.sym_banded * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`pbtrs (fac, rhs)` solves `A @ X = B` given banded Cholesky factor `fac`.\n\n",
+     "page": "sig/LAPACK.md#val-pbtrs"
+    },
+    {
+     "kind": "val",
+     "name": "bandedSlogdet",
+     "spec": "val bandedSlogdet : 'a Blas.banded -> {sign : 'a, logabsdet : real}",
+     "doc": "`bandedSlogdet ab` computes overflow-safe `{sign, logabsdet}` of square general banded matrix `ab`.\n\n",
+     "page": "sig/LAPACK.md#val-bandedslogdet"
+    },
+    {
+     "kind": "val",
+     "name": "bandedSpdSlogdet",
+     "spec": "val bandedSpdSlogdet : 'a Blas.sym_banded -> real",
+     "doc": "`bandedSpdSlogdet ab` computes `ln(det(A))` of SPD/HPD banded matrix `ab` via `pbtrf`.\n\n",
+     "page": "sig/LAPACK.md#val-bandedspdslogdet"
+    },
+    {
+     "kind": "val",
+     "name": "pptrf",
+     "spec": "val pptrf : 'a Blas.packed -> 'a Blas.packed",
+     "doc": "`pptrf ap` computes the packed Cholesky factor of SPD/HPD packed matrix `ap`.\n\n",
+     "page": "sig/LAPACK.md#val-pptrf"
+    },
+    {
+     "kind": "val",
+     "name": "pptrs",
+     "spec": "val pptrs : 'a Blas.packed * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`pptrs (fac, rhs)` solves `A @ X = B` given packed Cholesky factor `fac`.\n\n",
+     "page": "sig/LAPACK.md#val-pptrs"
+    },
+    {
+     "kind": "val",
+     "name": "sptrf",
+     "spec": "val sptrf : 'a Blas.packed -> 'a packed_ldlt",
+     "doc": "`sptrf ap` computes the packed symmetric Bunch-Kaufman factorization of `ap`.\n\n",
+     "page": "sig/LAPACK.md#val-sptrf"
+    },
+    {
+     "kind": "val",
+     "name": "sptrs",
+     "spec": "val sptrs : 'a packed_ldlt * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`sptrs (fac, rhs)` solves symmetric system `A @ X = B` given `sptrf` factor `fac`.\n\n",
+     "page": "sig/LAPACK.md#val-sptrs"
+    },
+    {
+     "kind": "val",
+     "name": "hptrf",
+     "spec": "val hptrf : 'a Blas.packed -> 'a packed_ldlt",
+     "doc": "`hptrf ap` computes the packed Hermitian Bunch-Kaufman factorization of `ap`.\n\n",
+     "page": "sig/LAPACK.md#val-hptrf"
+    },
+    {
+     "kind": "val",
+     "name": "hptrs",
+     "spec": "val hptrs : 'a packed_ldlt * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`hptrs (fac, rhs)` solves Hermitian system `A @ X = B` given `hptrf` factor `fac`.\n\n",
+     "page": "sig/LAPACK.md#val-hptrs"
+    },
+    {
+     "kind": "val",
+     "name": "geequ",
+     "spec": "val geequ : 'a Tensor.t -> {r : Tensor.f64, c : Tensor.f64, rowcnd : real, colcnd : real, amax : real}",
+     "doc": "`geequ a` computes row and column equilibration scale factors for general matrix `a`.\n\n",
+     "page": "sig/LAPACK.md#val-geequ"
+    },
+    {
+     "kind": "val",
+     "name": "poequ",
+     "spec": "val poequ : 'a Tensor.t -> {s : Tensor.f64, scond : real, amax : real}",
+     "doc": "`poequ a` computes symmetric diagonal equilibration scale factors for SPD/HPD matrix `a`.\n\n",
+     "page": "sig/LAPACK.md#val-poequ"
+    },
+    {
+     "kind": "val",
+     "name": "gecon",
+     "spec": "val gecon : {norm : matrix_norm} -> 'a Tensor.t -> real",
+     "doc": "`gecon {norm} a` estimates the reciprocal 1-norm or inf-norm condition number via Hager-Higham.\n\n",
+     "page": "sig/LAPACK.md#val-gecon"
+    },
+    {
+     "kind": "val",
+     "name": "pocon",
+     "spec": "val pocon : {uplo : uplo} -> 'a Tensor.t -> real",
+     "doc": "`pocon {uplo} a` estimates the reciprocal 1-norm condition number of SPD/HPD `a` via Cholesky.\n\n",
+     "page": "sig/LAPACK.md#val-pocon"
+    },
+    {
+     "kind": "val",
+     "name": "gesvx",
+     "spec": "val gesvx : {equilibrate : bool} -> 'a Tensor.t * 'a Tensor.t -> 'a expert_solve_result",
+     "doc": "`gesvx {equilibrate} (a, b)` solves `A @ X = B` with optional equilibration, `DotAcc` refinement, and error bounds.\n\n",
+     "page": "sig/LAPACK.md#val-gesvx"
+    },
+    {
+     "kind": "val",
+     "name": "posvx",
+     "spec": "val posvx : {uplo : uplo, equilibrate : bool} -> 'a Tensor.t * 'a Tensor.t -> 'a expert_solve_result",
+     "doc": "`posvx {uplo, equilibrate} (a, b)` solves SPD/HPD `A @ X = B` with optional equilibration and `DotAcc` refinement.\n\n",
+     "page": "sig/LAPACK.md#val-posvx"
+    },
+    {
+     "kind": "val",
+     "name": "sysvx",
+     "spec": "val sysvx : {uplo : uplo} -> 'a Tensor.t * 'a Tensor.t -> 'a expert_solve_result",
+     "doc": "`sysvx {uplo} (a, b)` solves symmetric `A @ X = B` via Bunch-Kaufman with `DotAcc` iterative refinement.\n\n",
+     "page": "sig/LAPACK.md#val-sysvx"
+    },
+    {
+     "kind": "val",
+     "name": "solveToeplitz",
+     "spec": "val solveToeplitz : {firstCol : 'a Tensor.t, firstRow : 'a Tensor.t option, rhs : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`solveToeplitz {firstCol, firstRow, rhs}` solves a symmetric or general Toeplitz system in O(n^2) via Levinson.\n\n",
+     "page": "sig/LAPACK.md#val-solvetoeplitz"
+    },
+    {
+     "kind": "val",
+     "name": "invToeplitz",
+     "spec": "val invToeplitz : {firstCol : 'a Tensor.t, firstRow : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`invToeplitz {firstCol, firstRow}` computes the explicit inverse of a Toeplitz matrix in O(n^2) via Trench.\n\n",
+     "page": "sig/LAPACK.md#val-invtoeplitz"
+    },
+    {
+     "kind": "val",
+     "name": "orth",
+     "spec": "val orth : {method : orth_method, tol : real option} -> 'a Tensor.t -> {q : 'a Tensor.t, rank : int}",
+     "doc": "`orth {method, tol} a` computes an orthonormal column basis `{q, rank}` for the range of `a`.\n\n",
+     "page": "sig/LAPACK.md#val-orth"
+    },
+    {
+     "kind": "val",
+     "name": "cholUpdate",
+     "spec": "val cholUpdate : {uplo : uplo} -> Tensor.f64 * Tensor.f64 -> Tensor.f64",
+     "doc": "`cholUpdate {uplo} (fac, x)` computes the Cholesky factor of `A + x @ x^T` in O(n^2) via Givens rotations.\n\n",
+     "page": "sig/LAPACK.md#val-cholupdate"
+    },
+    {
+     "kind": "val",
+     "name": "cholDowndate",
+     "spec": "val cholDowndate : {uplo : uplo} -> Tensor.f64 * Tensor.f64 -> Tensor.f64",
+     "doc": "`cholDowndate {uplo} (fac, x)` computes the Cholesky factor of `A - x @ x^T` in O(n^2) via orthogonal `dchdd`.\n\n",
+     "page": "sig/LAPACK.md#val-choldowndate"
+    },
+    {
+     "kind": "val",
+     "name": "qrUpdate",
+     "spec": "val qrUpdate : {q : Tensor.f64, r : Tensor.f64, u : Tensor.f64, v : Tensor.f64} -> {q : Tensor.f64, r : Tensor.f64}",
+     "doc": "`qrUpdate {q, r, u, v}` updates QR factorization `Q @ R` to `Q @ R + u @ v^T` in O(mn) via DGKS.\n\n",
+     "page": "sig/LAPACK.md#val-qrupdate"
+    },
+    {
+     "kind": "val",
+     "name": "qrInsertCol",
+     "spec": "val qrInsertCol : {q : Tensor.f64, r : Tensor.f64, col : int, v : Tensor.f64} -> {q : Tensor.f64, r : Tensor.f64}",
+     "doc": "`qrInsertCol {q, r, col, v}` inserts column `v` at index `col` into QR factorization `(q, r)`.\n\n",
+     "page": "sig/LAPACK.md#val-qrinsertcol"
+    },
+    {
+     "kind": "val",
+     "name": "qrDeleteCol",
+     "spec": "val qrDeleteCol : {q : Tensor.f64, r : Tensor.f64, col : int} -> {q : Tensor.f64, r : Tensor.f64}",
+     "doc": "`qrDeleteCol {q, r, col}` removes column `col` from QR factorization `(q, r)`.\n\n",
+     "page": "sig/LAPACK.md#val-qrdeletecol"
+    },
+    {
+     "kind": "datatype",
+     "name": "eig_range",
+     "spec": "datatype eig_range =\n    EigAll\n  | EigValue of {vl : real, vu : real}\n  | EigIndex of {il : int, iu : int}",
+     "doc": "Eigenvalue subset selector for `stevr`, `syevr`, and `syevx`.\n\n",
+     "page": "sig/LAPACK.md#type-eig_range"
+    },
+    {
+     "kind": "val",
+     "name": "gqr",
+     "spec": "val gqr : 'a Tensor.t * 'a Tensor.t -> {q : 'a Tensor.t, r : 'a Tensor.t, z : 'a Tensor.t, t : 'a Tensor.t}",
+     "doc": "`gqr (a, b)` computes generalized QR factorization `A = Q @ R` and `B = Q @ T @ Z`.\n\n",
+     "page": "sig/LAPACK.md#val-gqr"
+    },
+    {
+     "kind": "val",
+     "name": "grq",
+     "spec": "val grq : 'a Tensor.t * 'a Tensor.t -> {r : 'a Tensor.t, q : 'a Tensor.t, z : 'a Tensor.t, t : 'a Tensor.t}",
+     "doc": "`grq (a, b)` computes generalized RQ factorization `A = R @ Q` and `B = Z @ T @ Q`.\n\n",
+     "page": "sig/LAPACK.md#val-grq"
+    },
+    {
+     "kind": "val",
+     "name": "gglse",
+     "spec": "val gglse : {a : 'a Tensor.t, b : 'a Tensor.t, c : 'a Tensor.t, d : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`gglse {a, b, c, d}` solves equality-constrained least squares `min ||A x - c||_2` subject to `B x = d`.\n\n",
+     "page": "sig/LAPACK.md#val-gglse"
+    },
+    {
+     "kind": "val",
+     "name": "ggglm",
+     "spec": "val ggglm : {a : 'a Tensor.t, b : 'a Tensor.t, d : 'a Tensor.t} -> {x : 'a Tensor.t, y : 'a Tensor.t}",
+     "doc": "`ggglm {a, b, d}` solves general Gauss-Markov linear model `min ||y||_2` subject to `d = A x + B y`.\n\n",
+     "page": "sig/LAPACK.md#val-ggglm"
+    },
+    {
+     "kind": "val",
+     "name": "ggsvd3",
+     "spec": "val ggsvd3 : Tensor.f64 * Tensor.f64 -> {\n  u : Tensor.f64, v : Tensor.f64, q : Tensor.f64,\n  c : Tensor.f64, s : Tensor.f64, r : Tensor.f64,\n  k : int, l : int\n}",
+     "doc": "`ggsvd3 (a, b)` computes generalized SVD `A = U D1 [0, R] Q^T`, `B = V D2 [0, R] Q^T`.\n\n",
+     "page": "sig/LAPACK.md#val-ggsvd3"
+    },
+    {
+     "kind": "val",
+     "name": "sbev",
+     "spec": "val sbev : 'a Blas.sym_banded -> {values : Tensor.f64, vectors : 'a Tensor.t}",
+     "doc": "`sbev ab` computes ascending eigenvalues and eigenvectors of symmetric/Hermitian banded matrix `ab`.\n\n",
+     "page": "sig/LAPACK.md#val-sbev"
+    },
+    {
+     "kind": "val",
+     "name": "stevr",
+     "spec": "val stevr : {range : eig_range, abstol : real option} -> {diag : Tensor.f64, offDiag : Tensor.f64} -> {\n  values : Tensor.f64,\n  vectors : Tensor.f64\n}",
+     "doc": "`stevr {range, abstol} {diag, offDiag}` computes selected eigenpairs of a symmetric tridiagonal matrix.\n\n",
+     "page": "sig/LAPACK.md#val-stevr"
+    },
+    {
+     "kind": "val",
+     "name": "syevr",
+     "spec": "val syevr : {uplo : uplo, range : eig_range, abstol : real option} -> 'a Tensor.t -> {\n  values : Tensor.f64,\n  vectors : 'a Tensor.t\n}",
+     "doc": "`syevr {uplo, range, abstol} a` computes selected eigenpairs of symmetric/Hermitian matrix `a` via MRRR.\n\n",
+     "page": "sig/LAPACK.md#val-syevr"
+    },
+    {
+     "kind": "val",
+     "name": "syevx",
+     "spec": "val syevx : {uplo : uplo, range : eig_range, abstol : real option} -> 'a Tensor.t -> {\n  values : Tensor.f64,\n  vectors : 'a Tensor.t\n}",
+     "doc": "`syevx {uplo, range, abstol} a` computes selected eigenpairs of symmetric/Hermitian matrix `a`.\n\n",
+     "page": "sig/LAPACK.md#val-syevx"
+    },
+    {
+     "kind": "val",
+     "name": "trsenReal",
+     "spec": "val trsenReal : {t : Tensor.f64, z : Tensor.f64, select : TensorDtype.complex128 -> bool} -> {\n  t : Tensor.f64, z : Tensor.f64, values : Tensor.c128,\n  m : int, s : real, sep : real\n}",
+     "doc": "`trsenReal {t, z, select}` reorders real Schur form `(t, z)` moving selected eigenvalues to the top-left `m x m` block.\n\n",
+     "page": "sig/LAPACK.md#val-trsenreal"
+    },
+    {
+     "kind": "val",
+     "name": "trsenComplex",
+     "spec": "val trsenComplex : {t : Tensor.c128, z : Tensor.c128, select : TensorDtype.complex128 -> bool} -> {\n  t : Tensor.c128, z : Tensor.c128, values : Tensor.c128,\n  m : int, s : real, sep : real\n}",
+     "doc": "`trsenComplex {t, z, select}` reorders complex Schur form `(t, z)` moving selected eigenvalues to the top-left.\n\n",
+     "page": "sig/LAPACK.md#val-trsencomplex"
+    },
+    {
+     "kind": "val",
+     "name": "tgsenReal",
+     "spec": "val tgsenReal : {aa : Tensor.f64, bb : Tensor.f64, q : Tensor.f64, z : Tensor.f64,\n                 select : TensorDtype.complex128 * real -> bool} -> {\n  aa : Tensor.f64, bb : Tensor.f64, q : Tensor.f64, z : Tensor.f64,\n  alpha : Tensor.c128, beta : Tensor.f64, m : int, pl : real, pr : real\n}",
+     "doc": "`tgsenReal {aa, bb, q, z, select}` reorders real QZ decomposition moving selected pairs `(alpha, beta)` first.\n\n",
+     "page": "sig/LAPACK.md#val-tgsenreal"
+    },
+    {
+     "kind": "val",
+     "name": "tgsenComplex",
+     "spec": "val tgsenComplex : {aa : Tensor.c128, bb : Tensor.c128, q : Tensor.c128, z : Tensor.c128,\n                    select : TensorDtype.complex128 * TensorDtype.complex128 -> bool} -> {\n  aa : Tensor.c128, bb : Tensor.c128, q : Tensor.c128, z : Tensor.c128,\n  alpha : Tensor.c128, beta : Tensor.c128, m : int, pl : real, pr : real\n}",
+     "doc": "`tgsenComplex {aa, bb, q, z, select}` reorders complex QZ decomposition moving selected pairs first.\n\n",
+     "page": "sig/LAPACK.md#val-tgsencomplex"
+    },
+    {
+     "kind": "val",
+     "name": "eigBoth",
+     "spec": "val eigBoth : Tensor.f64 -> {\n  values : Tensor.c128,\n  leftVectors : Tensor.c128,\n  rightVectors : Tensor.c128\n}",
+     "doc": "`eigBoth a` computes eigenvalues together with unit left and right eigenvectors of real matrix `a`.\n\n",
+     "page": "sig/LAPACK.md#val-eigboth"
+    },
+    {
+     "kind": "val",
+     "name": "eigBothComplex",
+     "spec": "val eigBothComplex : Tensor.c128 -> {\n  values : Tensor.c128,\n  leftVectors : Tensor.c128,\n  rightVectors : Tensor.c128\n}",
+     "doc": "`eigBothComplex a` computes eigenvalues together with unit left and right eigenvectors of `c128` matrix `a`.\n\n",
+     "page": "sig/LAPACK.md#val-eigbothcomplex"
+    },
+    {
+     "kind": "val",
+     "name": "trsnaReal",
+     "spec": "val trsnaReal : {t : Tensor.f64, z : Tensor.f64} -> {s : Tensor.f64, sep : Tensor.f64}",
+     "doc": "`trsnaReal {t, z}` computes reciprocal eigenvalue condition numbers `s` and eigenvector separations `sep`.\n\n",
+     "page": "sig/LAPACK.md#val-trsnareal"
+    },
+    {
+     "kind": "val",
+     "name": "trsnaComplex",
+     "spec": "val trsnaComplex : {t : Tensor.c128, z : Tensor.c128} -> {s : Tensor.f64, sep : Tensor.f64}",
+     "doc": "`trsnaComplex {t, z}` computes reciprocal eigenvalue condition numbers `s` and separations `sep` for complex Schur.\n\n",
+     "page": "sig/LAPACK.md#val-trsnacomplex"
+    },
+    {
+     "kind": "val",
+     "name": "qep",
+     "spec": "val qep : {m : Tensor.f64, c : Tensor.f64, k : Tensor.f64} -> {\n  alpha : Tensor.c128, beta : Tensor.f64,\n  rightVectors : Tensor.c128, leftVectors : Tensor.c128,\n  backwardErrors : Tensor.f64\n}",
+     "doc": "`qep {m, c, k}` solves quadratic eigenvalue problem `(lambda^2 M + lambda C + K) x = 0` with tropical scaling.\n\n",
+     "page": "sig/LAPACK.md#val-qep"
+    },
+    {
+     "kind": "val",
+     "name": "pep",
+     "spec": "val pep : Tensor.f64 list -> {\n  alpha : Tensor.c128, beta : Tensor.f64,\n  rightVectors : Tensor.c128, backwardErrors : Tensor.f64\n}",
+     "doc": "`pep coeffs` solves polynomial eigenvalue problem `(sum_j lambda^j A_j) x = 0` for `[A_0, ..., A_d]`.\n\n",
+     "page": "sig/LAPACK.md#val-pep"
+    },
+    {
+     "kind": "val",
+     "name": "sinm",
+     "spec": "val sinm : 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`sinm a` computes the matrix sine `sin(A)` via Al-Mohy-Higham-Relton double-angle scaling.\n\n",
+     "page": "sig/LAPACK.md#val-sinm"
+    },
+    {
+     "kind": "val",
+     "name": "cosm",
+     "spec": "val cosm : 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`cosm a` computes the matrix cosine `cos(A)` via Al-Mohy-Higham-Relton double-angle scaling.\n\n",
+     "page": "sig/LAPACK.md#val-cosm"
+    },
+    {
+     "kind": "val",
+     "name": "sinCosm",
+     "spec": "val sinCosm : 'a Tensor.t -> {sin : 'a Tensor.t, cos : 'a Tensor.t}",
+     "doc": "`sinCosm a` simultaneously computes `{sin = sin(A), cos = cos(A)}` of square matrix `a`.\n\n",
+     "page": "sig/LAPACK.md#val-sincosm"
+    },
+    {
+     "kind": "val",
+     "name": "sinhm",
+     "spec": "val sinhm : 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`sinhm a` computes the hyperbolic matrix sine `sinh(A)` via double-angle scaling.\n\n",
+     "page": "sig/LAPACK.md#val-sinhm"
+    },
+    {
+     "kind": "val",
+     "name": "coshm",
+     "spec": "val coshm : 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`coshm a` computes the hyperbolic matrix cosine `cosh(A)` via double-angle scaling.\n\n",
+     "page": "sig/LAPACK.md#val-coshm"
+    },
+    {
+     "kind": "val",
+     "name": "sinhCoshm",
+     "spec": "val sinhCoshm : 'a Tensor.t -> {sinh : 'a Tensor.t, cosh : 'a Tensor.t}",
+     "doc": "`sinhCoshm a` simultaneously computes `{sinh = sinh(A), cosh = cosh(A)}` of square matrix `a`.\n\n",
+     "page": "sig/LAPACK.md#val-sinhcoshm"
+    },
+    {
+     "kind": "val",
+     "name": "matrixRealPower",
+     "spec": "val matrixRealPower : Tensor.c128 * real -> Tensor.c128",
+     "doc": "`matrixRealPower (a, p)` computes the principal real matrix power `A^p` for complex `a` and real `p`.\n\n",
+     "page": "sig/LAPACK.md#val-matrixrealpower"
+    },
+    {
+     "kind": "val",
+     "name": "matrixRealPowerReal",
+     "spec": "val matrixRealPowerReal : Tensor.f64 * real -> Tensor.c128",
+     "doc": "`matrixRealPowerReal (a, p)` computes the principal real matrix power `A^p` for real `a` returning `c128`.\n\n",
+     "page": "sig/LAPACK.md#val-matrixrealpowerreal"
+    },
+    {
+     "kind": "val",
+     "name": "funm",
+     "spec": "val funm : {f : TensorDtype.complex128 -> TensorDtype.complex128,\n            deriv : (int * TensorDtype.complex128 -> TensorDtype.complex128) option} -> Tensor.c128 -> Tensor.c128",
+     "doc": "`funm {f, deriv} a` evaluates general analytic matrix function `f(A)` via Davies-Higham Schur-Parlett.\n\n",
+     "page": "sig/LAPACK.md#val-funm"
+    },
+    {
+     "kind": "val",
+     "name": "funmReal",
+     "spec": "val funmReal : {f : TensorDtype.complex128 -> TensorDtype.complex128,\n                deriv : (int * TensorDtype.complex128 -> TensorDtype.complex128) option} -> Tensor.f64 -> Tensor.c128",
+     "doc": "`funmReal {f, deriv} a` evaluates general analytic matrix function `f(A)` on real `a` returning `c128`.\n\n",
+     "page": "sig/LAPACK.md#val-funmreal"
+    },
+    {
+     "kind": "val",
+     "name": "expmFrechet",
+     "spec": "val expmFrechet : Tensor.f64 * Tensor.f64 -> {value : Tensor.f64, frechet : Tensor.f64}",
+     "doc": "`expmFrechet (a, e)` computes `expm(A)` and its Frechet derivative `L_exp(A, E)` via Al-Mohy-Higham.\n\n",
+     "page": "sig/LAPACK.md#val-expmfrechet"
+    },
+    {
+     "kind": "val",
+     "name": "expmFrechetComplex",
+     "spec": "val expmFrechetComplex : Tensor.c128 * Tensor.c128 -> {value : Tensor.c128, frechet : Tensor.c128}",
+     "doc": "`expmFrechetComplex (a, e)` computes complex `expm(A)` and Frechet derivative `L_exp(A, E)`.\n\n",
+     "page": "sig/LAPACK.md#val-expmfrechetcomplex"
+    },
+    {
+     "kind": "val",
+     "name": "logmFrechet",
+     "spec": "val logmFrechet : Tensor.c128 * Tensor.c128 -> {value : Tensor.c128, frechet : Tensor.c128}",
+     "doc": "`logmFrechet (a, e)` computes `logm(A)` and its Frechet derivative `L_log(A, E)`.\n\n",
+     "page": "sig/LAPACK.md#val-logmfrechet"
+    },
+    {
+     "kind": "val",
+     "name": "logmFrechetReal",
+     "spec": "val logmFrechetReal : Tensor.f64 * Tensor.f64 -> {value : Tensor.c128, frechet : Tensor.c128}",
+     "doc": "`logmFrechetReal (a, e)` computes `logm(A)` and `L_log(A, E)` for real matrices returning `c128`.\n\n",
+     "page": "sig/LAPACK.md#val-logmfrechetreal"
+    },
+    {
+     "kind": "val",
+     "name": "sqrtmFrechet",
+     "spec": "val sqrtmFrechet : Tensor.c128 * Tensor.c128 -> {value : Tensor.c128, frechet : Tensor.c128}",
+     "doc": "`sqrtmFrechet (a, e)` computes `sqrtm(A)` and its Frechet derivative `L_sqrt(A, E)`.\n\n",
+     "page": "sig/LAPACK.md#val-sqrtmfrechet"
+    },
+    {
+     "kind": "val",
+     "name": "sqrtmFrechetReal",
+     "spec": "val sqrtmFrechetReal : Tensor.f64 * Tensor.f64 -> {value : Tensor.c128, frechet : Tensor.c128}",
+     "doc": "`sqrtmFrechetReal (a, e)` computes `sqrtm(A)` and `L_sqrt(A, E)` for real matrices returning `c128`.\n\n",
+     "page": "sig/LAPACK.md#val-sqrtmfrechetreal"
+    },
+    {
+     "kind": "val",
+     "name": "expmCond",
+     "spec": "val expmCond : Tensor.f64 -> real",
+     "doc": "`expmCond a` estimates the 1-norm relative condition number of `expm(A)` via Higham-Tisseur.\n\n",
+     "page": "sig/LAPACK.md#val-expmcond"
+    },
+    {
+     "kind": "val",
+     "name": "logmCond",
+     "spec": "val logmCond : Tensor.c128 -> real",
+     "doc": "`logmCond a` estimates the 1-norm relative condition number of `logm(A)` via Higham-Tisseur.\n\n",
+     "page": "sig/LAPACK.md#val-logmcond"
+    },
+    {
+     "kind": "val",
+     "name": "sqrtmCond",
+     "spec": "val sqrtmCond : Tensor.c128 -> real",
+     "doc": "`sqrtmCond a` estimates the 1-norm relative condition number of `sqrtm(A)` via Higham-Tisseur.\n\n",
+     "page": "sig/LAPACK.md#val-sqrtmcond"
+    },
+    {
+     "kind": "val",
+     "name": "care",
+     "spec": "val care : {a : Tensor.f64, b : Tensor.f64, q : Tensor.f64, r : Tensor.f64, s : Tensor.f64 option} -> Tensor.f64",
+     "doc": "`care {a, b, q, r, s}` solves the continuous-time algebraic Riccati equation via Laub Schur + Newton-Kleinman.\n\n",
+     "page": "sig/LAPACK.md#val-care"
+    },
+    {
+     "kind": "val",
+     "name": "dare",
+     "spec": "val dare : {a : Tensor.f64, b : Tensor.f64, q : Tensor.f64, r : Tensor.f64, s : Tensor.f64 option} -> Tensor.f64",
+     "doc": "`dare {a, b, q, r, s}` solves the discrete-time algebraic Riccati equation via Laub QZ + Newton-Kleinman.\n\n",
+     "page": "sig/LAPACK.md#val-dare"
+    }
+   ]
+  },
+  "RAND_LINALG": {
+   "doc": "Randomized Numerical Linear Algebra (`F10`, NAG Mark 31.1): randomized SVD\nwith subspace power iterations (`rsvd`), Subsampled Randomized Discrete\nCosine Transform random projections (`dctProjection`), adaptive fixed-\nprecision randomized QB (`randQb`), and stabilized SPSD Nystrom low-rank\napproximation (`nystrom`).\n\nEvery randomized algorithm accepts an explicit pure `Random.gen` and returns\nthe updated generator alongside the decomposition, with zero mutable handles\nand zero dependency on `lib/fft`.\n\n**Equivalents** NAG Mark 31.1 `F10` (`f10ca`, `f10da`); Halko-Martinsson-Tropp\n(2011); Martinsson-Voronin (2016); Tropp-Yurtsever-Udell-Cevher (2017);\nscikit-learn `randomized_svd`.\n\n",
+   "page": "sig/RAND_LINALG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "sketch_kind",
+     "spec": "datatype sketch_kind =\n    SketchGaussian\n  | SketchRademacher\n  | SketchSrdct",
+     "doc": "Sketch distribution selector for `rsvd`.\n\n",
+     "page": "sig/RAND_LINALG.md#type-sketch_kind"
+    },
+    {
+     "kind": "val",
+     "name": "rsvd",
+     "spec": "val rsvd : {rank : int, oversample : int, powerIter : int, sketch : sketch_kind} ->\n           Tensor.f64 -> Random.gen ->\n           {u : Tensor.f64, s : Tensor.f64, vt : Tensor.f64} * Random.gen",
+     "doc": "`rsvd {rank, oversample, powerIter, sketch} a gen` computes a truncated rank-`rank` randomized SVD of `a`.\n\nImplements Halko-Martinsson-Tropp range finding with `powerIter` QR-\nreorthogonalized subspace iterations followed by exact small SVD. Returns\n`({u, s, vt}, gen')` with descending singular values `s` of length\n`min(rank, min(m, n))`.\n\n**Raises** `TensorError.Error` if `a` is not 2-D, contains non-finite entries,\nor `rank <= 0`, `oversample < 0`, or `powerIter < 0`.\n\n**Equivalents** NAG `f10ca` (`nag_rand_svd`).\n\n",
+     "page": "sig/RAND_LINALG.md#val-rsvd"
+    },
+    {
+     "kind": "val",
+     "name": "dctProjection",
+     "spec": "val dctProjection : {targetDim : int} -> Tensor.f64 -> Random.gen -> Tensor.f64 * Random.gen",
+     "doc": "`dctProjection {targetDim} a gen` applies a fast `O(m n log n)` SRDCT random projection to rows of `a`.\n\nProjects `[m, n]` matrix `a` to `[m, targetDim]` via random sign flips,\nan internal radix-2 orthonormal Type-II DCT (zero `lib/fft` dependency),\nuniform subsampling without replacement, and Johnson-Lindenstrauss norm\nrescaling.\n\n**Raises** `TensorError.Error` if `a` is not 2-D, is non-finite, or\n`targetDim <= 0` or `targetDim > n`.\n\n**Equivalents** NAG `f10da` (`nag_rand_dct_proj`).\n\n",
+     "page": "sig/RAND_LINALG.md#val-dctprojection"
+    },
+    {
+     "kind": "val",
+     "name": "randQb",
+     "spec": "val randQb : {tol : real, maxRank : int, blockSize : int, powerIter : int} ->\n             Tensor.f64 -> Random.gen ->\n             {q : Tensor.f64, b : Tensor.f64, rank : int, residualNorm : real} * Random.gen",
+     "doc": "`randQb {tol, maxRank, blockSize, powerIter} a gen` computes an adaptive fixed-precision QB factorization of `a`.\n\nBuilds orthonormal `Q` `[m, k]` and `B = Q^T A` `[k, n]` in blocks of\n`blockSize` until `||A - Q B||_F <= tol * max(1, ||A||_F)` or\n`k >= min(maxRank, min(m, n))`.\n\n**Raises** `TensorError.Error` if `a` is not 2-D, is non-finite, or parameters\nare out of range (`tol < 0`, `maxRank <= 0`, `blockSize <= 0`,\n`powerIter < 0`).\n\n**Equivalents** Martinsson-Voronin (2016) Algorithm 2 (`randQB_b`).\n\n",
+     "page": "sig/RAND_LINALG.md#val-randqb"
+    },
+    {
+     "kind": "val",
+     "name": "nystrom",
+     "spec": "val nystrom : {rank : int, oversample : int} -> Tensor.f64 -> Random.gen ->\n              {u : Tensor.f64, values : Tensor.f64} * Random.gen",
+     "doc": "`nystrom {rank, oversample} a gen` computes a stabilized SPSD Nystrom low-rank approximation `A ~ U diag(values) U^T`.\n\nReturns orthonormal `u` `[n, k]` and descending non-negative eigenvalues\n`values` `[k]` (`k = min(rank, n)`) using Tropp et al. (2017) diagonal\nshift stabilization.\n\n**Raises** `TensorError.Error` if `a` is not 2-D square, is non-finite, or\n`rank <= 0` or `oversample < 0`.\n\n",
+     "page": "sig/RAND_LINALG.md#val-nystrom"
     }
    ]
   },
@@ -3479,7 +4332,7 @@
    ]
   },
   "TENSOR_OPTIMIZE": {
-   "doc": "Continuous nonlinear optimization over `Tensor.f64` parameter tensors:\nL-BFGS, box-constrained L-BFGS-B, orthant-wise L1-regularized OWL-QN, and\nPolak-Ribiere+ conjugate gradients, built over `lib/math/float` `Optimize`.\n\n**Equivalents** SciPy `scipy.optimize.minimize` (`L-BFGS-B`, `CG`);\nPyTorch `torch.optim.LBFGS`; Julia `Optim.jl`.\n\n",
+   "doc": "Continuous nonlinear optimization over `Tensor.f64` parameters.\n\nProvides L-BFGS, box-constrained L-BFGS-B, orthant-wise L1-regularized\nOWL-QN, and Polak-Ribiere+ conjugate gradients, built zero-copy over\n`lib/math/float` `Optimize` and unified strictly on `TensorError.Error`.\n\n**Equivalents** SciPy `scipy.optimize.minimize` (`L-BFGS-B`, `CG`);\nPyTorch `torch.optim.LBFGS`; Julia `Optim.jl`.\n\n",
    "page": "sig/TENSOR_OPTIMIZE.md",
    "members": [
     {
@@ -3493,28 +4346,28 @@
      "kind": "val",
      "name": "lbfgs",
      "spec": "val lbfgs : {\n  objective : Tensor.f64 -> real,\n  grad : Tensor.f64 -> Tensor.f64,\n  initial : Tensor.f64,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> opt_result",
-     "doc": "`lbfgs spec` minimizes `objective` over `Tensor.f64` parameters via limited-memory BFGS with strong Wolfe line search.\n\n**Raises** `TensorError.TensorError` on shape/finiteness mismatch or `MathError.Error` on invalid solver parameters.\n\n",
+     "doc": "`lbfgs spec` minimizes `objective` over `Tensor.f64` parameters via limited-memory BFGS with strong Wolfe line search.\n\n**Raises** `TensorError.Error` on invalid parameters, shape mismatch, or non-finite values.\n\n",
      "page": "sig/TENSOR_OPTIMIZE.md#val-lbfgs"
     },
     {
      "kind": "val",
      "name": "lbfgsB",
      "spec": "val lbfgsB : {\n  objective : Tensor.f64 -> real,\n  grad : Tensor.f64 -> Tensor.f64,\n  initial : Tensor.f64,\n  lower : real option vector,\n  upper : real option vector,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> opt_result",
-     "doc": "`lbfgsB spec` minimizes `objective` over `Tensor.f64` subject to elementwise box bounds `lower <= x <= upper`.\n\n**Raises** `TensorError.TensorError` or `MathError.Error` on invalid bounds, shape mismatch, or non-finite values.\n\n",
+     "doc": "`lbfgsB spec` minimizes `objective` over `Tensor.f64` subject to elementwise box bounds `lower <= x <= upper`.\n\n**Raises** `TensorError.Error` on invalid bounds, shape mismatch, or non-finite values.\n\n",
      "page": "sig/TENSOR_OPTIMIZE.md#val-lbfgsb"
     },
     {
      "kind": "val",
      "name": "owlqn",
      "spec": "val owlqn : {\n  objective : Tensor.f64 -> real,\n  grad : Tensor.f64 -> Tensor.f64,\n  initial : Tensor.f64,\n  l1Weights : Tensor.f64,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> opt_result",
-     "doc": "`owlqn spec` minimizes `objective x + sum_i l1Weights[i] * |x[i]|` over `Tensor.f64` via Orthant-Wise L-BFGS.\n\n**Raises** `TensorError.TensorError` or `MathError.Error` on invalid weights, shape mismatch, or non-finite values.\n\n",
+     "doc": "`owlqn spec` minimizes `objective x + sum_i l1Weights[i] * |x[i]|` over `Tensor.f64` via Orthant-Wise L-BFGS.\n\n**Raises** `TensorError.Error` on invalid weights, shape mismatch, or non-finite values.\n\n",
      "page": "sig/TENSOR_OPTIMIZE.md#val-owlqn"
     },
     {
      "kind": "val",
      "name": "conjugateGradient",
      "spec": "val conjugateGradient : {\n  objective : Tensor.f64 -> real,\n  grad : Tensor.f64 -> Tensor.f64,\n  initial : Tensor.f64,\n  gradTol : real,\n  maxIter : int\n} -> opt_result",
-     "doc": "`conjugateGradient spec` minimizes `objective` over `Tensor.f64` via Polak-Ribiere+ conjugate gradients with Powell restarts.\n\n**Raises** `TensorError.TensorError` or `MathError.Error` on invalid parameters or non-finite values.\n\n",
+     "doc": "`conjugateGradient spec` minimizes `objective` over `Tensor.f64` via Polak-Ribiere+ conjugate gradients with Powell restarts.\n\n**Raises** `TensorError.Error` on invalid parameters, shape mismatch, or non-finite values.\n\n",
      "page": "sig/TENSOR_OPTIMIZE.md#val-conjugategradient"
     }
    ]
@@ -3649,6 +4502,7 @@
   "DynTensor": "DYN_TENSOR",
   "Einsum": "EINSUM",
   "Lapack": "LAPACK",
+  "RandLinAlg": "RAND_LINALG",
   "Tensor": "TENSOR",
   "TensorDtype": "TENSOR_DTYPE",
   "TensorError": "TENSOR_ERROR",

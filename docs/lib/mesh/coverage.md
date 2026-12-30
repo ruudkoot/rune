@@ -9,7 +9,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HALF_EDGE`](sig/HALF_EDGE.md) | 47 | 47 | 100% | 41 | 41 |
 | [`MESH`](sig/MESH.md) | 58 | 58 | 100% | 50 | 50 |
 | [`MESH_BVH`](sig/MESH_BVH.md) | 25 | 25 | 100% | 19 | 19 |
-| [`MESH_ERROR`](sig/MESH_ERROR.md) | 6 | 6 | 100% | 3 | 3 |
+| [`MESH_ERROR`](sig/MESH_ERROR.md) | 7 | 7 | 100% | 3 | 3 |
 | [`MESH_HULL`](sig/MESH_HULL.md) | 19 | 19 | 100% | 13 | 13 |
 | [`MESH_IMPLICIT`](sig/MESH_IMPLICIT.md) | 23 | 23 | 100% | 20 | 20 |
 | [`MESH_LIMITS`](sig/MESH_LIMITS.md) | 12 | 12 | 100% | 7 | 7 |
@@ -19,7 +19,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`MESH_SCENE`](sig/MESH_SCENE.md) | 36 | 36 | 100% | 10 | 10 |
 | [`MESH_SPATIAL`](sig/MESH_SPATIAL.md) | 21 | 21 | 100% | 16 | 16 |
 | [`POLY_MESH`](sig/POLY_MESH.md) | 18 | 18 | 100% | 14 | 14 |
-| **all** | 308 | 308 | 100% | 228 | 228 |
+| **all** | 309 | 309 | 100% | 228 | 228 |
 
 ## Members a signature describes
 
@@ -28,7 +28,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-13 structures have a page, with 308 members, of which 308 (100%) are described by a signature.
+13 structures have a page, with 309 members, of which 309 (100%) are described by a signature.
 
 ---
 

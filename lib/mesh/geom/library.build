@@ -10,7 +10,8 @@ exports (
   signature MESH_DIFF_GEOM,   structure MeshDiffGeom,
   signature MESH_PARAM,       structure MeshParam,
   signature MESH_POINT_CLOUD, structure MeshPointCloud,
-  signature MESH_REPL,        structure MeshRepl
+  signature MESH_REPL,        structure MeshRepl,
+  signature MESH_TET_QUALITY, structure MeshTetQuality
 )
 annotate "demand" in
   mesh_remesh_sig.sml      mesh_remesh.sml
@@ -18,4 +19,5 @@ annotate "demand" in
   mesh_param_sig.sml       mesh_param.sml
   mesh_point_cloud_sig.sml mesh_point_cloud.sml
   mesh_repl_sig.sml        mesh_repl.sml
+  mesh_tet_quality_sig.sml mesh_tet_quality.sml
 end

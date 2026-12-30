@@ -431,4 +431,34 @@ sig
 
      Equivalents: PARI/GP `rootsof1`. *)
   val rootsOf1 : int -> int -> ComplexBall.t
+
+  (* ---- Mathieu characteristic values and periodic functions ---- *)
+
+  (* `mathieuA prec (r, q)` computes the characteristic value `a_r(q)` of the even periodic Mathieu function (`r >= 0`).
+
+     Raises: `MathError.Error` with `Domain` if `r < 0`.
+
+     Equivalents: NAG Mark 31.1 `S22` (`s22za`); SciPy `special.mathieu_a`; Mathematica `MathieuCharacteristicA`. *)
+  val mathieuA : int -> int * RealBall.t -> RealBall.t
+
+  (* `mathieuB prec (r, q)` computes the characteristic value `b_r(q)` of the odd periodic Mathieu function (`r >= 1`).
+
+     Raises: `MathError.Error` with `Domain` if `r < 1`.
+
+     Equivalents: NAG Mark 31.1 `S22` (`s22za`); SciPy `special.mathieu_b`; Mathematica `MathieuCharacteristicB`. *)
+  val mathieuB : int -> int * RealBall.t -> RealBall.t
+
+  (* `mathieuCe prec (r, q, x)` computes the even periodic Mathieu function `ce_r(x, q)` in radians (`r >= 0`).
+
+     Raises: `MathError.Error` with `Domain` if `r < 0`.
+
+     Equivalents: NAG Mark 31.1 `S22`; SciPy `special.mathieu_cem`; Mathematica `MathieuC`. *)
+  val mathieuCe : int -> int * RealBall.t * RealBall.t -> RealBall.t
+
+  (* `mathieuSe prec (r, q, x)` computes the odd periodic Mathieu function `se_r(x, q)` in radians (`r >= 1`).
+
+     Raises: `MathError.Error` with `Domain` if `r < 1`.
+
+     Equivalents: NAG Mark 31.1 `S22`; SciPy `special.mathieu_sem`; Mathematica `MathieuS`. *)
+  val mathieuSe : int -> int * RealBall.t * RealBall.t -> RealBall.t
 end

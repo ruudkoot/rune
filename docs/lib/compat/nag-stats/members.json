@@ -1,0 +1,2281 @@
+{
+ "signatures": {
+  "NAG_G01": {
+   "doc": "NAG Mark 31.1 Chapter `G01` compatibility facade: univariate summaries,\nquantiles, univariate/bivariate/multivariate Normal and Student-t CDFs,\nStudentized range, exact KS/AD distributions, Grubbs, and exact DW.\n\n**Equivalents** NAG Mark 31.1 `G01` (`g01aa`, `g01am`, `g01ea`..`g01ed`,\n`g01em`, `g01ep`, `g01ey`, `g01fa`..`g01fd`, `g01fm`, `g01ha`, `g01hb`,\n`g01hc`); `Stats`, `Dist`, `StatsMvProb`, `HypothesisTest`.\n\n",
+   "page": "sig/NAG_G01.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "g01aa",
+     "spec": "val g01aa : real vector -> Stats.summary",
+     "doc": "`g01aa xs` computes Welford univariate summary statistics (`Stats.summarize`).\n\n**Equivalents** NAG `g01aa` (`nag_summary_stats_1var`).\n\n",
+     "page": "sig/NAG_G01.md#val-g01aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_summary_stats_1var",
+     "spec": "val nag_summary_stats_1var : real vector -> Stats.summary",
+     "doc": "`nag_summary_stats_1var xs` computes univariate summary statistics (`g01aa`).\n\n",
+     "page": "sig/NAG_G01.md#val-nag_summary_stats_1var"
+    },
+    {
+     "kind": "val",
+     "name": "g01am",
+     "spec": "val g01am : real vector * real vector -> real vector",
+     "doc": "`g01am (xs, ps)` computes R7 sample quantiles at probabilities `ps` (`Stats.quantiles`).\n\n**Equivalents** NAG `g01am` (`nag_quantiles`).\n\n",
+     "page": "sig/NAG_G01.md#val-g01am"
+    },
+    {
+     "kind": "val",
+     "name": "nag_quantiles",
+     "spec": "val nag_quantiles : real vector * real vector -> real vector",
+     "doc": "`nag_quantiles (xs, ps)` computes sample quantiles (`g01am`).\n\n",
+     "page": "sig/NAG_G01.md#val-nag_quantiles"
+    },
+    {
+     "kind": "val",
+     "name": "g01ea",
+     "spec": "val g01ea : real -> real",
+     "doc": "`g01ea x` evaluates the standard normal CDF `Phi(x)` (`Dist.cdf`).\n\n**Equivalents** NAG `g01ea` (`nag_prob_normal`).\n\n",
+     "page": "sig/NAG_G01.md#val-g01ea"
+    },
+    {
+     "kind": "val",
+     "name": "nag_prob_normal",
+     "spec": "val nag_prob_normal : real -> real",
+     "doc": "`nag_prob_normal x` evaluates the standard normal CDF (`g01ea`).\n\n",
+     "page": "sig/NAG_G01.md#val-nag_prob_normal"
+    },
+    {
+     "kind": "val",
+     "name": "g01eb",
+     "spec": "val g01eb : real * real -> real",
+     "doc": "`g01eb (t, df)` evaluates Student's t CDF (`Dist.cdf`).\n\n**Equivalents** NAG `g01eb` (`nag_prob_students_t`).\n\n",
+     "page": "sig/NAG_G01.md#val-g01eb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_prob_students_t",
+     "spec": "val nag_prob_students_t : real * real -> real",
+     "doc": "`nag_prob_students_t (t, df)` evaluates Student's t CDF (`g01eb`).\n\n",
+     "page": "sig/NAG_G01.md#val-nag_prob_students_t"
+    },
+    {
+     "kind": "val",
+     "name": "g01ec",
+     "spec": "val g01ec : real * real -> real",
+     "doc": "`g01ec (x, df)` evaluates the chi-square CDF (`Dist.cdf`).\n\n**Equivalents** NAG `g01ec` (`nag_prob_chi_sq`).\n\n",
+     "page": "sig/NAG_G01.md#val-g01ec"
+    },
+    {
+     "kind": "val",
+     "name": "nag_prob_chi_sq",
+     "spec": "val nag_prob_chi_sq : real * real -> real",
+     "doc": "`nag_prob_chi_sq (x, df)` evaluates the chi-square CDF (`g01ec`).\n\n",
+     "page": "sig/NAG_G01.md#val-nag_prob_chi_sq"
+    },
+    {
+     "kind": "val",
+     "name": "g01ed",
+     "spec": "val g01ed : real * real * real -> real",
+     "doc": "`g01ed (f, df1, df2)` evaluates the Fisher F CDF (`Dist.cdf`).\n\n**Equivalents** NAG `g01ed` (`nag_prob_f_dist`).\n\n",
+     "page": "sig/NAG_G01.md#val-g01ed"
+    },
+    {
+     "kind": "val",
+     "name": "nag_prob_f_dist",
+     "spec": "val nag_prob_f_dist : real * real * real -> real",
+     "doc": "`nag_prob_f_dist (f, df1, df2)` evaluates the Fisher F CDF (`g01ed`).\n\n",
+     "page": "sig/NAG_G01.md#val-nag_prob_f_dist"
+    },
+    {
+     "kind": "val",
+     "name": "g01em",
+     "spec": "val g01em : {q : real, nGroups : int, df : real} -> real",
+     "doc": "`g01em args` evaluates the Studentized range CDF (`StatsMvProb.studentizedRangeCdf`).\n\n**Equivalents** NAG `g01em` (`nag_prob_studentized_range`).\n\n",
+     "page": "sig/NAG_G01.md#val-g01em"
+    },
+    {
+     "kind": "val",
+     "name": "nag_prob_studentized_range",
+     "spec": "val nag_prob_studentized_range : {q : real, nGroups : int, df : real} -> real",
+     "doc": "`nag_prob_studentized_range args` evaluates the Studentized range CDF (`g01em`).\n\n",
+     "page": "sig/NAG_G01.md#val-nag_prob_studentized_range"
+    },
+    {
+     "kind": "val",
+     "name": "g01ep",
+     "spec": "val g01ep : {x : Tensor.f64, residuals : RealVector.vector, alternative : HypothesisTest.alternative} -> {\n  statistic : real, pValue : real, pValueLower : real, pValueUpper : real, eigenvalues : RealVector.vector\n}",
+     "doc": "`g01ep args` computes exact Imhof Durbin-Watson p-values (`HypothesisTest.durbinWatsonExact`).\n\n**Equivalents** NAG `g01ep` (`nag_prob_durbin_watson`).\n\n",
+     "page": "sig/NAG_G01.md#val-g01ep"
+    },
+    {
+     "kind": "val",
+     "name": "nag_prob_durbin_watson",
+     "spec": "val nag_prob_durbin_watson : {x : Tensor.f64, residuals : RealVector.vector, alternative : HypothesisTest.alternative} -> {\n  statistic : real, pValue : real, pValueLower : real, pValueUpper : real, eigenvalues : RealVector.vector\n}",
+     "doc": "`nag_prob_durbin_watson args` computes exact Durbin-Watson p-values (`g01ep`).\n\n",
+     "page": "sig/NAG_G01.md#val-nag_prob_durbin_watson"
+    },
+    {
+     "kind": "val",
+     "name": "g01ey",
+     "spec": "val g01ey : {n : int, d : real} -> real",
+     "doc": "`g01ey args` evaluates the exact one-sample Kolmogorov-Smirnov upper-tail probability (`StatsMvProb.ksDistSf`).\n\n**Equivalents** NAG `g01ey` (`nag_prob_kolmogorov_1`).\n\n",
+     "page": "sig/NAG_G01.md#val-g01ey"
+    },
+    {
+     "kind": "val",
+     "name": "nag_prob_kolmogorov_1",
+     "spec": "val nag_prob_kolmogorov_1 : {n : int, d : real} -> real",
+     "doc": "`nag_prob_kolmogorov_1 args` evaluates the exact KS upper-tail probability (`g01ey`).\n\n",
+     "page": "sig/NAG_G01.md#val-nag_prob_kolmogorov_1"
+    },
+    {
+     "kind": "val",
+     "name": "g01fa",
+     "spec": "val g01fa : real -> real",
+     "doc": "`g01fa p` evaluates the standard normal quantile `Phi^{-1}(p)` (`Dist.quantile`).\n\n**Equivalents** NAG `g01fa` (`nag_deviates_normal`).\n\n",
+     "page": "sig/NAG_G01.md#val-g01fa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_deviates_normal",
+     "spec": "val nag_deviates_normal : real -> real",
+     "doc": "`nag_deviates_normal p` evaluates the standard normal quantile (`g01fa`).\n\n",
+     "page": "sig/NAG_G01.md#val-nag_deviates_normal"
+    },
+    {
+     "kind": "val",
+     "name": "g01fb",
+     "spec": "val g01fb : real * real -> real",
+     "doc": "`g01fb (p, df)` evaluates Student's t quantile (`Dist.quantile`).\n\n**Equivalents** NAG `g01fb` (`nag_deviates_students_t`).\n\n",
+     "page": "sig/NAG_G01.md#val-g01fb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_deviates_students_t",
+     "spec": "val nag_deviates_students_t : real * real -> real",
+     "doc": "`nag_deviates_students_t (p, df)` evaluates Student's t quantile (`g01fb`).\n\n",
+     "page": "sig/NAG_G01.md#val-nag_deviates_students_t"
+    },
+    {
+     "kind": "val",
+     "name": "g01fc",
+     "spec": "val g01fc : real * real -> real",
+     "doc": "`g01fc (p, df)` evaluates the chi-square quantile (`Dist.quantile`).\n\n**Equivalents** NAG `g01fc` (`nag_deviates_chi_sq`).\n\n",
+     "page": "sig/NAG_G01.md#val-g01fc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_deviates_chi_sq",
+     "spec": "val nag_deviates_chi_sq : real * real -> real",
+     "doc": "`nag_deviates_chi_sq (p, df)` evaluates the chi-square quantile (`g01fc`).\n\n",
+     "page": "sig/NAG_G01.md#val-nag_deviates_chi_sq"
+    },
+    {
+     "kind": "val",
+     "name": "g01fd",
+     "spec": "val g01fd : real * real * real -> real",
+     "doc": "`g01fd (p, df1, df2)` evaluates the Fisher F quantile (`Dist.quantile`).\n\n**Equivalents** NAG `g01fd` (`nag_deviates_f_dist`).\n\n",
+     "page": "sig/NAG_G01.md#val-g01fd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_deviates_f_dist",
+     "spec": "val nag_deviates_f_dist : real * real * real -> real",
+     "doc": "`nag_deviates_f_dist (p, df1, df2)` evaluates the Fisher F quantile (`g01fd`).\n\n",
+     "page": "sig/NAG_G01.md#val-nag_deviates_f_dist"
+    },
+    {
+     "kind": "val",
+     "name": "g01fm",
+     "spec": "val g01fm : {p : real, nGroups : int, df : real} -> real",
+     "doc": "`g01fm args` evaluates the Studentized range quantile (`StatsMvProb.studentizedRangeQuantile`).\n\n**Equivalents** NAG `g01fm` (`nag_deviates_studentized_range`).\n\n",
+     "page": "sig/NAG_G01.md#val-g01fm"
+    },
+    {
+     "kind": "val",
+     "name": "nag_deviates_studentized_range",
+     "spec": "val nag_deviates_studentized_range : {p : real, nGroups : int, df : real} -> real",
+     "doc": "`nag_deviates_studentized_range args` evaluates the Studentized range quantile (`g01fm`).\n\n",
+     "page": "sig/NAG_G01.md#val-nag_deviates_studentized_range"
+    },
+    {
+     "kind": "val",
+     "name": "g01ha",
+     "spec": "val g01ha : {x : real, y : real, rho : real} -> real",
+     "doc": "`g01ha args` evaluates the exact bivariate normal CDF (`StatsMvProb.bivNormalCdf`).\n\n**Equivalents** NAG `g01ha` (`nag_prob_bivariate_normal`).\n\n",
+     "page": "sig/NAG_G01.md#val-g01ha"
+    },
+    {
+     "kind": "val",
+     "name": "nag_prob_bivariate_normal",
+     "spec": "val nag_prob_bivariate_normal : {x : real, y : real, rho : real} -> real",
+     "doc": "`nag_prob_bivariate_normal args` evaluates the exact bivariate normal CDF (`g01ha`).\n\n",
+     "page": "sig/NAG_G01.md#val-nag_prob_bivariate_normal"
+    },
+    {
+     "kind": "val",
+     "name": "g01hb",
+     "spec": "val g01hb : {\n  limits : StatsLimits.t,\n  lower : RealVector.vector,\n  upper : RealVector.vector,\n  mean : RealVector.vector,\n  cov : Tensor.f64,\n  nSamples : int,\n  nShifts : int,\n  rng : Random.gen\n} -> StatsMvProb.mv_prob_result",
+     "doc": "`g01hb args` computes multivariate normal rectangle probabilities via Genz QMC (`StatsMvProb.mvNormalCdf`).\n\n**Equivalents** NAG `g01hb` (`nag_prob_multi_normal`).\n\n",
+     "page": "sig/NAG_G01.md#val-g01hb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_prob_multi_normal",
+     "spec": "val nag_prob_multi_normal : {\n  limits : StatsLimits.t,\n  lower : RealVector.vector,\n  upper : RealVector.vector,\n  mean : RealVector.vector,\n  cov : Tensor.f64,\n  nSamples : int,\n  nShifts : int,\n  rng : Random.gen\n} -> StatsMvProb.mv_prob_result",
+     "doc": "`nag_prob_multi_normal args` computes multivariate normal rectangle probabilities (`g01hb`).\n\n",
+     "page": "sig/NAG_G01.md#val-nag_prob_multi_normal"
+    },
+    {
+     "kind": "val",
+     "name": "g01hc",
+     "spec": "val g01hc : {\n  limits : StatsLimits.t,\n  df : real,\n  lower : RealVector.vector,\n  upper : RealVector.vector,\n  mean : RealVector.vector,\n  scale : Tensor.f64,\n  nSamples : int,\n  nShifts : int,\n  rng : Random.gen\n} -> StatsMvProb.mv_prob_result",
+     "doc": "`g01hc args` computes multivariate Student-t rectangle probabilities via Genz-Bretz QMC (`StatsMvProb.mvStudentTCdf`).\n\n**Equivalents** NAG `g01hc` (`nag_prob_multi_students_t`).\n\n",
+     "page": "sig/NAG_G01.md#val-g01hc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_prob_multi_students_t",
+     "spec": "val nag_prob_multi_students_t : {\n  limits : StatsLimits.t,\n  df : real,\n  lower : RealVector.vector,\n  upper : RealVector.vector,\n  mean : RealVector.vector,\n  scale : Tensor.f64,\n  nSamples : int,\n  nShifts : int,\n  rng : Random.gen\n} -> StatsMvProb.mv_prob_result",
+     "doc": "`nag_prob_multi_students_t args` computes multivariate Student-t rectangle probabilities (`g01hc`).\n\n",
+     "page": "sig/NAG_G01.md#val-nag_prob_multi_students_t"
+    },
+    {
+     "kind": "val",
+     "name": "g01ja",
+     "spec": "val g01ja : {n : int option, a2 : real} -> real",
+     "doc": "`g01ja args` evaluates the exact Anderson-Darling upper-tail probability (`StatsMvProb.andersonDarlingSf`).\n\n",
+     "page": "sig/NAG_G01.md#val-g01ja"
+    },
+    {
+     "kind": "val",
+     "name": "nag_prob_anderson_darling",
+     "spec": "val nag_prob_anderson_darling : {n : int option, a2 : real} -> real",
+     "doc": "`nag_prob_anderson_darling args` evaluates the exact Anderson-Darling upper-tail probability (`g01ja`).\n\n",
+     "page": "sig/NAG_G01.md#val-nag_prob_anderson_darling"
+    },
+    {
+     "kind": "val",
+     "name": "g01na",
+     "spec": "val g01na : {alternative : HypothesisTest.alternative} -> real vector -> {\n  statistic : real, pValue : real, outlierIndex : int, outlierValue : real, alternative : HypothesisTest.alternative\n}",
+     "doc": "`g01na opts xs` runs Grubbs' test for a single outlier (`HypothesisTest.grubbsTest`).\n\n",
+     "page": "sig/NAG_G01.md#val-g01na"
+    },
+    {
+     "kind": "val",
+     "name": "nag_outlier_grubbs",
+     "spec": "val nag_outlier_grubbs : {alternative : HypothesisTest.alternative} -> real vector -> {\n  statistic : real, pValue : real, outlierIndex : int, outlierValue : real, alternative : HypothesisTest.alternative\n}",
+     "doc": "`nag_outlier_grubbs opts xs` runs Grubbs' outlier test (`g01na`).\n\n",
+     "page": "sig/NAG_G01.md#val-nag_outlier_grubbs"
+    }
+   ]
+  },
+  "NAG_G02": {
+   "doc": "NAG Mark 31.1 Chapter `G02` compatibility facade: nearest correlation\nmatrices, Pearson/partial/MCD correlation, OLS/GLM/robust/quantile/Ridge/\nLARS/PLS/PCR regression, and stepwise/best-subsets selection.\n\n**Equivalents** NAG Mark 31.1 `G02` (`g02aa`, `g02ab`, `g02aj`, `g02ak`,\n`g02ap`, `g02bx`, `g02by`, `g02da`, `g02ee`, `g02ef`, `g02ga`, `g02ha`,\n`g02hl`, `g02ka`, `g02la`, `g02ma`, `g02qg`); `StatsMultivar`, `Regression`,\n`Glm`.\n\n",
+   "page": "sig/NAG_G02.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "g02aa",
+     "spec": "val g02aa : {limits : StatsLimits.t, matrix : Tensor.f64, tol : real, maxIter : int} -> StatsMultivar.nearest_corr_result",
+     "doc": "`g02aa args` computes the unweighted nearest correlation matrix (`StatsMultivar.nearestCorrelation`).\n\n**Equivalents** NAG `g02aa` (`nag_correg_corrmat_nearest`).\n\n",
+     "page": "sig/NAG_G02.md#val-g02aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_correg_corrmat_nearest",
+     "spec": "val nag_correg_corrmat_nearest : {limits : StatsLimits.t, matrix : Tensor.f64, tol : real, maxIter : int} -> StatsMultivar.nearest_corr_result",
+     "doc": "`nag_correg_corrmat_nearest args` computes the nearest correlation matrix (`g02aa`).\n\n",
+     "page": "sig/NAG_G02.md#val-nag_correg_corrmat_nearest"
+    },
+    {
+     "kind": "val",
+     "name": "g02ab",
+     "spec": "val g02ab : {limits : StatsLimits.t, matrix : Tensor.f64, weights : Tensor.f64, tol : real, maxIter : int} -> StatsMultivar.nearest_corr_result",
+     "doc": "`g02ab args` computes the weighted nearest correlation matrix (`StatsMultivar.nearestCorrelation`).\n\n**Equivalents** NAG `g02ab` (`nag_correg_corrmat_nearest_weighted`).\n\n",
+     "page": "sig/NAG_G02.md#val-g02ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_correg_corrmat_nearest_weighted",
+     "spec": "val nag_correg_corrmat_nearest_weighted : {limits : StatsLimits.t, matrix : Tensor.f64, weights : Tensor.f64, tol : real, maxIter : int} -> StatsMultivar.nearest_corr_result",
+     "doc": "`nag_correg_corrmat_nearest_weighted args` computes the weighted nearest correlation matrix (`g02ab`).\n\n",
+     "page": "sig/NAG_G02.md#val-nag_correg_corrmat_nearest_weighted"
+    },
+    {
+     "kind": "val",
+     "name": "g02aj",
+     "spec": "val g02aj : {\n  limits : StatsLimits.t, matrix : Tensor.f64, weights : Tensor.f64 option,\n  minEigenvalue : real, tol : real, maxIter : int\n} -> StatsMultivar.nearest_corr_result",
+     "doc": "`g02aj args` computes the nearest correlation matrix with minimum eigenvalue bound (`StatsMultivar.nearestCorrelation`).\n\n**Equivalents** NAG `g02aj` (`nag_correg_corrmat_nearest_bounded`).\n\n",
+     "page": "sig/NAG_G02.md#val-g02aj"
+    },
+    {
+     "kind": "val",
+     "name": "nag_correg_corrmat_nearest_bounded",
+     "spec": "val nag_correg_corrmat_nearest_bounded : {\n  limits : StatsLimits.t, matrix : Tensor.f64, weights : Tensor.f64 option,\n  minEigenvalue : real, tol : real, maxIter : int\n} -> StatsMultivar.nearest_corr_result",
+     "doc": "`nag_correg_corrmat_nearest_bounded args` computes the eigenvalue-bounded nearest correlation matrix (`g02aj`).\n\n",
+     "page": "sig/NAG_G02.md#val-nag_correg_corrmat_nearest_bounded"
+    },
+    {
+     "kind": "val",
+     "name": "g02ak",
+     "spec": "val g02ak : {\n  limits : StatsLimits.t, matrix : Tensor.f64, rank : int,\n  strictRank : bool, minDiag : real, tol : real, maxIter : int\n} -> StatsMultivar.fixed_rank_corr_result",
+     "doc": "`g02ak args` computes the fixed-rank or factor-structure nearest correlation matrix (`StatsMultivar.nearestCorrelationFixedRank`).\n\n**Equivalents** NAG `g02ak` (`nag_correg_corrmat_nearest_rank`).\n\n",
+     "page": "sig/NAG_G02.md#val-g02ak"
+    },
+    {
+     "kind": "val",
+     "name": "nag_correg_corrmat_nearest_rank",
+     "spec": "val nag_correg_corrmat_nearest_rank : {\n  limits : StatsLimits.t, matrix : Tensor.f64, rank : int,\n  strictRank : bool, minDiag : real, tol : real, maxIter : int\n} -> StatsMultivar.fixed_rank_corr_result",
+     "doc": "`nag_correg_corrmat_nearest_rank args` computes the fixed-rank nearest correlation matrix (`g02ak`).\n\n",
+     "page": "sig/NAG_G02.md#val-nag_correg_corrmat_nearest_rank"
+    },
+    {
+     "kind": "val",
+     "name": "g02ap",
+     "spec": "val g02ap : {\n  limits : StatsLimits.t, matrix : Tensor.f64, fixedMask : Tensor.mask,\n  minEigenvalue : real, tol : real, maxIter : int\n} -> StatsMultivar.nearest_corr_result",
+     "doc": "`g02ap args` computes the nearest correlation matrix fixing masked target entries (`StatsMultivar.nearestCorrelationTarget`).\n\n**Equivalents** NAG `g02ap` (`nag_correg_corrmat_nearest_target`).\n\n",
+     "page": "sig/NAG_G02.md#val-g02ap"
+    },
+    {
+     "kind": "val",
+     "name": "nag_correg_corrmat_nearest_target",
+     "spec": "val nag_correg_corrmat_nearest_target : {\n  limits : StatsLimits.t, matrix : Tensor.f64, fixedMask : Tensor.mask,\n  minEigenvalue : real, tol : real, maxIter : int\n} -> StatsMultivar.nearest_corr_result",
+     "doc": "`nag_correg_corrmat_nearest_target args` computes the fixed-target nearest correlation matrix (`g02ap`).\n\n",
+     "page": "sig/NAG_G02.md#val-nag_correg_corrmat_nearest_target"
+    },
+    {
+     "kind": "val",
+     "name": "g02bx",
+     "spec": "val g02bx : real vector vector -> RealVector.vector vector",
+     "doc": "`g02bx series` computes the sample Pearson correlation matrix (`Stats.corMatrix`).\n\n**Equivalents** NAG `g02bx` (`nag_correg_coeffs_pearson`).\n\n",
+     "page": "sig/NAG_G02.md#val-g02bx"
+    },
+    {
+     "kind": "val",
+     "name": "nag_correg_coeffs_pearson",
+     "spec": "val nag_correg_coeffs_pearson : real vector vector -> RealVector.vector vector",
+     "doc": "`nag_correg_coeffs_pearson series` computes the sample Pearson correlation matrix (`g02bx`).\n\n",
+     "page": "sig/NAG_G02.md#val-nag_correg_coeffs_pearson"
+    },
+    {
+     "kind": "val",
+     "name": "g02by",
+     "spec": "val g02by : {limits : StatsLimits.t, data : Tensor.f64} -> StatsMultivar.partial_corr_result",
+     "doc": "`g02by args` computes the partial correlation matrix and significance tests (`StatsMultivar.partialCorrelation`).\n\n**Equivalents** NAG `g02by` (`nag_correg_coeffs_pearson_partial`).\n\n",
+     "page": "sig/NAG_G02.md#val-g02by"
+    },
+    {
+     "kind": "val",
+     "name": "nag_correg_coeffs_pearson_partial",
+     "spec": "val nag_correg_coeffs_pearson_partial : {limits : StatsLimits.t, data : Tensor.f64} -> StatsMultivar.partial_corr_result",
+     "doc": "`nag_correg_coeffs_pearson_partial args` computes the partial correlation matrix (`g02by`).\n\n",
+     "page": "sig/NAG_G02.md#val-nag_correg_coeffs_pearson_partial"
+    },
+    {
+     "kind": "val",
+     "name": "g02da",
+     "spec": "val g02da : {\n  x : Tensor.f64, y : Tensor.f64, weights : Tensor.f64 option,\n  featureNames : string vector option, covType : Regression.cov_type, alpha : real\n} -> Regression.ols_fit",
+     "doc": "`g02da args` fits ordinary or weighted least-squares linear regression (`Regression.fitOls`).\n\n**Equivalents** NAG `g02da` (`nag_correg_linregm_fit`).\n\n",
+     "page": "sig/NAG_G02.md#val-g02da"
+    },
+    {
+     "kind": "val",
+     "name": "nag_correg_linregm_fit",
+     "spec": "val nag_correg_linregm_fit : {\n  x : Tensor.f64, y : Tensor.f64, weights : Tensor.f64 option,\n  featureNames : string vector option, covType : Regression.cov_type, alpha : real\n} -> Regression.ols_fit",
+     "doc": "`nag_correg_linregm_fit args` fits linear regression (`g02da`).\n\n",
+     "page": "sig/NAG_G02.md#val-nag_correg_linregm_fit"
+    },
+    {
+     "kind": "val",
+     "name": "g02ee",
+     "spec": "val g02ee : {\n  limits : StatsLimits.t, x : Tensor.f64, y : Tensor.f64,\n  direction : StatsMultivar.stepwise_direction, criterion : StatsMultivar.subset_criterion, maxSteps : int option\n} -> StatsMultivar.stepwise_result",
+     "doc": "`g02ee args` runs forward, backward, or bidirectional stepwise regression (`StatsMultivar.stepwiseRegression`).\n\n**Equivalents** NAG `g02ee` (`nag_correg_linregm_fit_stepwise`).\n\n",
+     "page": "sig/NAG_G02.md#val-g02ee"
+    },
+    {
+     "kind": "val",
+     "name": "nag_correg_linregm_fit_stepwise",
+     "spec": "val nag_correg_linregm_fit_stepwise : {\n  limits : StatsLimits.t, x : Tensor.f64, y : Tensor.f64,\n  direction : StatsMultivar.stepwise_direction, criterion : StatsMultivar.subset_criterion, maxSteps : int option\n} -> StatsMultivar.stepwise_result",
+     "doc": "`nag_correg_linregm_fit_stepwise args` runs stepwise regression (`g02ee`).\n\n",
+     "page": "sig/NAG_G02.md#val-nag_correg_linregm_fit_stepwise"
+    },
+    {
+     "kind": "val",
+     "name": "g02ef",
+     "spec": "val g02ef : {\n  limits : StatsLimits.t, x : Tensor.f64, y : Tensor.f64,\n  maxSize : int option, criterion : StatsMultivar.subset_criterion\n} -> StatsMultivar.best_subsets_result",
+     "doc": "`g02ef args` finds globally optimal regression subsets via Furnival-Wilson leaps-and-bounds (`StatsMultivar.bestSubsets`).\n\n**Equivalents** NAG `g02ef` (`nag_correg_linregs_all`).\n\n",
+     "page": "sig/NAG_G02.md#val-g02ef"
+    },
+    {
+     "kind": "val",
+     "name": "nag_correg_linregs_all",
+     "spec": "val nag_correg_linregs_all : {\n  limits : StatsLimits.t, x : Tensor.f64, y : Tensor.f64,\n  maxSize : int option, criterion : StatsMultivar.subset_criterion\n} -> StatsMultivar.best_subsets_result",
+     "doc": "`nag_correg_linregs_all args` finds globally optimal regression subsets (`g02ef`).\n\n",
+     "page": "sig/NAG_G02.md#val-nag_correg_linregs_all"
+    },
+    {
+     "kind": "val",
+     "name": "g02ha",
+     "spec": "val g02ha : {norm : Regression.robust_norm, maxIter : int, tol : real} -> {\n  x : Tensor.f64, y : Tensor.f64, featureNames : string vector option\n} -> Regression.robust_fit",
+     "doc": "`g02ha cfg data` fits robust M-estimation regression (`Regression.fitRobustM`).\n\n**Equivalents** NAG `g02ha` (`nag_correg_robustm_fit`).\n\n",
+     "page": "sig/NAG_G02.md#val-g02ha"
+    },
+    {
+     "kind": "val",
+     "name": "nag_correg_robustm_fit",
+     "spec": "val nag_correg_robustm_fit : {norm : Regression.robust_norm, maxIter : int, tol : real} -> {\n  x : Tensor.f64, y : Tensor.f64, featureNames : string vector option\n} -> Regression.robust_fit",
+     "doc": "`nag_correg_robustm_fit cfg data` fits robust M-estimation regression (`g02ha`).\n\n",
+     "page": "sig/NAG_G02.md#val-nag_correg_robustm_fit"
+    },
+    {
+     "kind": "val",
+     "name": "g02hl",
+     "spec": "val g02hl : {\n  limits : StatsLimits.t, data : Tensor.f64, alpha : real, nTrials : int, rng : Random.gen\n} -> StatsMultivar.mcd_result",
+     "doc": "`g02hl args` computes Fast-MCD robust location, covariance, and correlation (`StatsMultivar.mcdRobustCov`).\n\n**Equivalents** NAG `g02hl` (`nag_robust_cov_mcd`).\n\n",
+     "page": "sig/NAG_G02.md#val-g02hl"
+    },
+    {
+     "kind": "val",
+     "name": "nag_robust_cov_mcd",
+     "spec": "val nag_robust_cov_mcd : {\n  limits : StatsLimits.t, data : Tensor.f64, alpha : real, nTrials : int, rng : Random.gen\n} -> StatsMultivar.mcd_result",
+     "doc": "`nag_robust_cov_mcd args` computes Fast-MCD robust covariance (`g02hl`).\n\n",
+     "page": "sig/NAG_G02.md#val-nag_robust_cov_mcd"
+    },
+    {
+     "kind": "val",
+     "name": "g02ka",
+     "spec": "val g02ka : {\n  limits : StatsLimits.t, x : Tensor.f64, y : Tensor.f64, lambda : real, fitIntercept : bool\n} -> {coef : Tensor.f64, intercept : real, dfEff : real, gcv : real}",
+     "doc": "`g02ka args` fits SVD Ridge regression (`StatsMultivar.ridgeFit`).\n\n**Equivalents** NAG `g02ka` (`nag_correg_ridge`).\n\n",
+     "page": "sig/NAG_G02.md#val-g02ka"
+    },
+    {
+     "kind": "val",
+     "name": "nag_correg_ridge",
+     "spec": "val nag_correg_ridge : {\n  limits : StatsLimits.t, x : Tensor.f64, y : Tensor.f64, lambda : real, fitIntercept : bool\n} -> {coef : Tensor.f64, intercept : real, dfEff : real, gcv : real}",
+     "doc": "`nag_correg_ridge args` fits Ridge regression (`g02ka`).\n\n",
+     "page": "sig/NAG_G02.md#val-nag_correg_ridge"
+    },
+    {
+     "kind": "val",
+     "name": "g02la",
+     "spec": "val g02la : {\n  limits : StatsLimits.t, x : Tensor.f64, y : Tensor.f64,\n  nComponents : int, method : StatsMultivar.pls_method, scale : bool\n} -> StatsMultivar.pls_result",
+     "doc": "`g02la args` fits NIPALS or SIMPLS Partial Least Squares regression (`StatsMultivar.plsFit`).\n\n**Equivalents** NAG `g02la` (`nag_correg_pls_orth_scores`).\n\n",
+     "page": "sig/NAG_G02.md#val-g02la"
+    },
+    {
+     "kind": "val",
+     "name": "nag_correg_pls_orth_scores",
+     "spec": "val nag_correg_pls_orth_scores : {\n  limits : StatsLimits.t, x : Tensor.f64, y : Tensor.f64,\n  nComponents : int, method : StatsMultivar.pls_method, scale : bool\n} -> StatsMultivar.pls_result",
+     "doc": "`nag_correg_pls_orth_scores args` fits PLS regression (`g02la`).\n\n",
+     "page": "sig/NAG_G02.md#val-nag_correg_pls_orth_scores"
+    },
+    {
+     "kind": "val",
+     "name": "g02lb",
+     "spec": "val g02lb : {\n  limits : StatsLimits.t, x : Tensor.f64, y : Tensor.f64, nComponents : int, standardize : bool\n} -> StatsMultivar.pcr_result",
+     "doc": "`g02lb args` fits Principal Component Regression (`StatsMultivar.pcrFit`).\n\n",
+     "page": "sig/NAG_G02.md#val-g02lb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_correg_pcr",
+     "spec": "val nag_correg_pcr : {\n  limits : StatsLimits.t, x : Tensor.f64, y : Tensor.f64, nComponents : int, standardize : bool\n} -> StatsMultivar.pcr_result",
+     "doc": "`nag_correg_pcr args` fits Principal Component Regression (`g02lb`).\n\n",
+     "page": "sig/NAG_G02.md#val-nag_correg_pcr"
+    },
+    {
+     "kind": "val",
+     "name": "g02ma",
+     "spec": "val g02ma : {\n  limits : StatsLimits.t, x : Tensor.f64, y : Tensor.f64, lassoMode : bool, maxSteps : int option\n} -> {alphas : RealVector.vector, coefPath : Tensor.f64, activeOrder : int vector}",
+     "doc": "`g02ma args` computes the LARS / LASSO piecewise-linear path (`StatsMultivar.larsPath`).\n\n**Equivalents** NAG `g02ma` (`nag_correg_lars`).\n\n",
+     "page": "sig/NAG_G02.md#val-g02ma"
+    },
+    {
+     "kind": "val",
+     "name": "nag_correg_lars",
+     "spec": "val nag_correg_lars : {\n  limits : StatsLimits.t, x : Tensor.f64, y : Tensor.f64, lassoMode : bool, maxSteps : int option\n} -> {alphas : RealVector.vector, coefPath : Tensor.f64, activeOrder : int vector}",
+     "doc": "`nag_correg_lars args` computes the LARS / LASSO regularization path (`g02ma`).\n\n",
+     "page": "sig/NAG_G02.md#val-nag_correg_lars"
+    },
+    {
+     "kind": "val",
+     "name": "g02qg",
+     "spec": "val g02qg : {tau : real, seMethod : string, bootstrapReps : int, seed : Word64.word, alpha : real} -> {\n  x : Tensor.f64, y : Tensor.f64, featureNames : string vector option\n} -> Regression.quantile_fit",
+     "doc": "`g02qg cfg data` fits linear quantile regression (`Regression.fitQuantile`).\n\n**Equivalents** NAG `g02qg` (`nag_correg_quantile_linreg`).\n\n",
+     "page": "sig/NAG_G02.md#val-g02qg"
+    },
+    {
+     "kind": "val",
+     "name": "nag_correg_quantile_linreg",
+     "spec": "val nag_correg_quantile_linreg : {tau : real, seMethod : string, bootstrapReps : int, seed : Word64.word, alpha : real} -> {\n  x : Tensor.f64, y : Tensor.f64, featureNames : string vector option\n} -> Regression.quantile_fit",
+     "doc": "`nag_correg_quantile_linreg cfg data` fits linear quantile regression (`g02qg`).\n\n",
+     "page": "sig/NAG_G02.md#val-nag_correg_quantile_linreg"
+    }
+   ]
+  },
+  "NAG_G03": {
+   "doc": "NAG Mark 31.1 Chapter `G03` compatibility facade: PCA, MANOVA, CCA, factor\nanalysis and rotations, Procrustes, LDA/QDA, Hotelling `T^2`, Box's M,\ncorrespondence analysis, hierarchical/K-Means/GMM clustering, and MDS.\n\n**Equivalents** NAG Mark 31.1 `G03` (`g03aa`, `g03ac`, `g03ad`, `g03ba`,\n`g03bc`, `g03ca`, `g03da`, `g03db`, `g03ea`, `g03ec`, `g03ef`, `g03fa`);\n`StatsMultivar`, `StatsDiscrim`, `StatsCluster`.\n\n",
+   "page": "sig/NAG_G03.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "g03aa",
+     "spec": "val g03aa : {limits : StatsLimits.t, data : Tensor.f64, nComponents : int option, standardize : bool} -> StatsMultivar.pca_result",
+     "doc": "`g03aa args` performs SVD Principal Component Analysis (`StatsMultivar.pca`).\n\n**Equivalents** NAG `g03aa` (`nag_mv_prin_comp`).\n\n",
+     "page": "sig/NAG_G03.md#val-g03aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mv_prin_comp",
+     "spec": "val nag_mv_prin_comp : {limits : StatsLimits.t, data : Tensor.f64, nComponents : int option, standardize : bool} -> StatsMultivar.pca_result",
+     "doc": "`nag_mv_prin_comp args` performs Principal Component Analysis (`g03aa`).\n\n",
+     "page": "sig/NAG_G03.md#val-nag_mv_prin_comp"
+    },
+    {
+     "kind": "val",
+     "name": "g03ac",
+     "spec": "val g03ac : {limits : StatsLimits.t, data : Tensor.f64, groups : Tensor.i64} -> StatsMultivar.manova_result",
+     "doc": "`g03ac args` performs one-way MANOVA (`StatsMultivar.manova`).\n\n**Equivalents** NAG `g03ac` (`nag_mv_manova`).\n\n",
+     "page": "sig/NAG_G03.md#val-g03ac"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mv_manova",
+     "spec": "val nag_mv_manova : {limits : StatsLimits.t, data : Tensor.f64, groups : Tensor.i64} -> StatsMultivar.manova_result",
+     "doc": "`nag_mv_manova args` performs one-way MANOVA (`g03ac`).\n\n",
+     "page": "sig/NAG_G03.md#val-nag_mv_manova"
+    },
+    {
+     "kind": "val",
+     "name": "g03ad",
+     "spec": "val g03ad : {limits : StatsLimits.t, x : Tensor.f64, y : Tensor.f64} -> StatsMultivar.cca_result",
+     "doc": "`g03ad args` performs Canonical Correlation Analysis (`StatsMultivar.cca`).\n\n**Equivalents** NAG `g03ad` (`nag_mv_canon_corr`).\n\n",
+     "page": "sig/NAG_G03.md#val-g03ad"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mv_canon_corr",
+     "spec": "val nag_mv_canon_corr : {limits : StatsLimits.t, x : Tensor.f64, y : Tensor.f64} -> StatsMultivar.cca_result",
+     "doc": "`nag_mv_canon_corr args` performs Canonical Correlation Analysis (`g03ad`).\n\n",
+     "page": "sig/NAG_G03.md#val-nag_mv_canon_corr"
+    },
+    {
+     "kind": "val",
+     "name": "g03ba",
+     "spec": "val g03ba : {\n  loadings : Tensor.f64, rotation : StatsMultivar.rotation, kaiserNormalize : bool, maxIter : int, tol : real\n} -> {rotated : Tensor.f64, transform : Tensor.f64, factorCorr : Tensor.f64, converged : bool}",
+     "doc": "`g03ba args` applies orthogonal or oblique factor loading rotation (`StatsMultivar.rotateLoadings`).\n\n**Equivalents** NAG `g03ba` (`nag_mv_orthog_rot`).\n\n",
+     "page": "sig/NAG_G03.md#val-g03ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mv_orthog_rot",
+     "spec": "val nag_mv_orthog_rot : {\n  loadings : Tensor.f64, rotation : StatsMultivar.rotation, kaiserNormalize : bool, maxIter : int, tol : real\n} -> {rotated : Tensor.f64, transform : Tensor.f64, factorCorr : Tensor.f64, converged : bool}",
+     "doc": "`nag_mv_orthog_rot args` applies factor loading rotation (`g03ba`).\n\n",
+     "page": "sig/NAG_G03.md#val-nag_mv_orthog_rot"
+    },
+    {
+     "kind": "val",
+     "name": "g03bc",
+     "spec": "val g03bc : {\n  target : Tensor.f64, source : Tensor.f64, allowScaling : bool, allowReflection : bool\n} -> {aligned : Tensor.f64, rotation : Tensor.f64, scale : real, translation : Tensor.f64, residualNorm : real}",
+     "doc": "`g03bc args` computes orthogonal/similarity Procrustes alignment (`StatsMultivar.procrustes`).\n\n**Equivalents** NAG `g03bc` (`nag_mv_proc_rot`).\n\n",
+     "page": "sig/NAG_G03.md#val-g03bc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mv_proc_rot",
+     "spec": "val nag_mv_proc_rot : {\n  target : Tensor.f64, source : Tensor.f64, allowScaling : bool, allowReflection : bool\n} -> {aligned : Tensor.f64, rotation : Tensor.f64, scale : real, translation : Tensor.f64, residualNorm : real}",
+     "doc": "`nag_mv_proc_rot args` computes Procrustes alignment (`g03bc`).\n\n",
+     "page": "sig/NAG_G03.md#val-nag_mv_proc_rot"
+    },
+    {
+     "kind": "val",
+     "name": "g03ca",
+     "spec": "val g03ca : {\n  limits : StatsLimits.t, data : Tensor.f64, nFactors : int,\n  rotation : StatsMultivar.rotation, maxIter : int, tol : real\n} -> StatsMultivar.factor_result",
+     "doc": "`g03ca args` fits maximum-likelihood Factor Analysis (`StatsMultivar.factorAnalysis`).\n\n**Equivalents** NAG `g03ca` (`nag_mv_factor`).\n\n",
+     "page": "sig/NAG_G03.md#val-g03ca"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mv_factor",
+     "spec": "val nag_mv_factor : {\n  limits : StatsLimits.t, data : Tensor.f64, nFactors : int,\n  rotation : StatsMultivar.rotation, maxIter : int, tol : real\n} -> StatsMultivar.factor_result",
+     "doc": "`nag_mv_factor args` fits Factor Analysis (`g03ca`).\n\n",
+     "page": "sig/NAG_G03.md#val-nag_mv_factor"
+    },
+    {
+     "kind": "val",
+     "name": "g03da",
+     "spec": "val g03da : {\n  limits : StatsLimits.t, x : Tensor.f64, y : Tensor.i64,\n  priors : RealVector.vector option, shrinkage : real option\n} -> StatsDiscrim.lda_fit",
+     "doc": "`g03da args` fits Linear Discriminant Analysis (`StatsDiscrim.fitLda`).\n\n**Equivalents** NAG `g03da` (`nag_mv_discrim_lda`).\n\n",
+     "page": "sig/NAG_G03.md#val-g03da"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mv_discrim_lda",
+     "spec": "val nag_mv_discrim_lda : {\n  limits : StatsLimits.t, x : Tensor.f64, y : Tensor.i64,\n  priors : RealVector.vector option, shrinkage : real option\n} -> StatsDiscrim.lda_fit",
+     "doc": "`nag_mv_discrim_lda args` fits Linear Discriminant Analysis (`g03da`).\n\n",
+     "page": "sig/NAG_G03.md#val-nag_mv_discrim_lda"
+    },
+    {
+     "kind": "val",
+     "name": "g03db",
+     "spec": "val g03db : {\n  limits : StatsLimits.t, x : Tensor.f64, y : Tensor.i64,\n  priors : RealVector.vector option, regParam : real\n} -> StatsDiscrim.qda_fit",
+     "doc": "`g03db args` fits Quadratic Discriminant Analysis (`StatsDiscrim.fitQda`).\n\n**Equivalents** NAG `g03db` (`nag_mv_discrim_qda`).\n\n",
+     "page": "sig/NAG_G03.md#val-g03db"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mv_discrim_qda",
+     "spec": "val nag_mv_discrim_qda : {\n  limits : StatsLimits.t, x : Tensor.f64, y : Tensor.i64,\n  priors : RealVector.vector option, regParam : real\n} -> StatsDiscrim.qda_fit",
+     "doc": "`nag_mv_discrim_qda args` fits Quadratic Discriminant Analysis (`g03db`).\n\n",
+     "page": "sig/NAG_G03.md#val-nag_mv_discrim_qda"
+    },
+    {
+     "kind": "val",
+     "name": "g03dc",
+     "spec": "val g03dc : {limits : StatsLimits.t, x : Tensor.f64, y : Tensor.f64} -> {\n  t2 : real, fStat : real, df1 : real, df2 : real, pValue : real, meanDiff : Tensor.f64, pooledCov : Tensor.f64\n}",
+     "doc": "`g03dc args` performs Hotelling's two-sample `T^2` test (`StatsMultivar.hotellingT2`).\n\n",
+     "page": "sig/NAG_G03.md#val-g03dc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mv_discrim_hotelling_t2",
+     "spec": "val nag_mv_discrim_hotelling_t2 : {limits : StatsLimits.t, x : Tensor.f64, y : Tensor.f64} -> {\n  t2 : real, fStat : real, df1 : real, df2 : real, pValue : real, meanDiff : Tensor.f64, pooledCov : Tensor.f64\n}",
+     "doc": "`nag_mv_discrim_hotelling_t2 args` performs Hotelling's two-sample `T^2` test (`g03dc`).\n\n",
+     "page": "sig/NAG_G03.md#val-nag_mv_discrim_hotelling_t2"
+    },
+    {
+     "kind": "val",
+     "name": "g03dd",
+     "spec": "val g03dd : {limits : StatsLimits.t, data : Tensor.f64, groups : Tensor.i64} -> {\n  mStat : real, chiSqStat : real, df : real, pValue : real, fStat : real, fDf1 : real, fDf2 : real, fPValue : real\n}",
+     "doc": "`g03dd args` performs Box's M test of covariance homogeneity (`StatsMultivar.boxM`).\n\n",
+     "page": "sig/NAG_G03.md#val-g03dd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mv_box_m",
+     "spec": "val nag_mv_box_m : {limits : StatsLimits.t, data : Tensor.f64, groups : Tensor.i64} -> {\n  mStat : real, chiSqStat : real, df : real, pValue : real, fStat : real, fDf1 : real, fDf2 : real, fPValue : real\n}",
+     "doc": "`nag_mv_box_m args` performs Box's M test (`g03dd`).\n\n",
+     "page": "sig/NAG_G03.md#val-nag_mv_box_m"
+    },
+    {
+     "kind": "val",
+     "name": "g03ea",
+     "spec": "val g03ea : {limits : StatsLimits.t, table : Tensor.f64, nComponents : int option} -> StatsMultivar.ca_result",
+     "doc": "`g03ea args` performs simple two-way Correspondence Analysis (`StatsMultivar.correspondenceAnalysis`).\n\n**Equivalents** NAG `g03ea` (`nag_mv_corresp`).\n\n",
+     "page": "sig/NAG_G03.md#val-g03ea"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mv_corresp",
+     "spec": "val nag_mv_corresp : {limits : StatsLimits.t, table : Tensor.f64, nComponents : int option} -> StatsMultivar.ca_result",
+     "doc": "`nag_mv_corresp args` performs Correspondence Analysis (`g03ea`).\n\n",
+     "page": "sig/NAG_G03.md#val-nag_mv_corresp"
+    },
+    {
+     "kind": "val",
+     "name": "g03eb",
+     "spec": "val g03eb : {limits : StatsLimits.t, categories : Tensor.i64, nComponents : int option} -> StatsMultivar.mca_result",
+     "doc": "`g03eb args` performs Multiple Correspondence Analysis (`StatsMultivar.multipleCorrespondenceAnalysis`).\n\n",
+     "page": "sig/NAG_G03.md#val-g03eb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mv_mca",
+     "spec": "val nag_mv_mca : {limits : StatsLimits.t, categories : Tensor.i64, nComponents : int option} -> StatsMultivar.mca_result",
+     "doc": "`nag_mv_mca args` performs Multiple Correspondence Analysis (`g03eb`).\n\n",
+     "page": "sig/NAG_G03.md#val-nag_mv_mca"
+    },
+    {
+     "kind": "val",
+     "name": "g03ec",
+     "spec": "val g03ec : {\n  limits : StatsLimits.t, distMatrix : Tensor.f64, linkage : StatsMultivar.linkage\n} -> {merges : (int * int) vector, heights : RealVector.vector, sizes : int vector}",
+     "doc": "`g03ec args` computes agglomerative hierarchical clustering (`StatsMultivar.hierarchicalCluster`).\n\n**Equivalents** NAG `g03ec` (`nag_mv_hierar_cluster_analysis`).\n\n",
+     "page": "sig/NAG_G03.md#val-g03ec"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mv_hierar_cluster_analysis",
+     "spec": "val nag_mv_hierar_cluster_analysis : {\n  limits : StatsLimits.t, distMatrix : Tensor.f64, linkage : StatsMultivar.linkage\n} -> {merges : (int * int) vector, heights : RealVector.vector, sizes : int vector}",
+     "doc": "`nag_mv_hierar_cluster_analysis args` computes hierarchical clustering (`g03ec`).\n\n",
+     "page": "sig/NAG_G03.md#val-nag_mv_hierar_cluster_analysis"
+    },
+    {
+     "kind": "val",
+     "name": "g03ef",
+     "spec": "val g03ef : {\n  limits : StatsLimits.t, data : Tensor.f64, k : int,\n  maxIter : int, tol : real, nInit : int, rng : Random.gen\n} -> {centers : Tensor.f64, labels : int vector, inertia : real, iterations : int, rng : Random.gen}",
+     "doc": "`g03ef args` performs K-Means++ clustering (`StatsMultivar.kmeans`).\n\n**Equivalents** NAG `g03ef` (`nag_mv_kmeans_cluster_analysis`).\n\n",
+     "page": "sig/NAG_G03.md#val-g03ef"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mv_kmeans_cluster_analysis",
+     "spec": "val nag_mv_kmeans_cluster_analysis : {\n  limits : StatsLimits.t, data : Tensor.f64, k : int,\n  maxIter : int, tol : real, nInit : int, rng : Random.gen\n} -> {centers : Tensor.f64, labels : int vector, inertia : real, iterations : int, rng : Random.gen}",
+     "doc": "`nag_mv_kmeans_cluster_analysis args` performs K-Means clustering (`g03ef`).\n\n",
+     "page": "sig/NAG_G03.md#val-nag_mv_kmeans_cluster_analysis"
+    },
+    {
+     "kind": "val",
+     "name": "g03eg",
+     "spec": "val g03eg : {\n  limits : StatsLimits.t, data : Tensor.f64, k : int, covType : StatsCluster.cov_type,\n  regCovar : real, maxIter : int, tol : real, nInit : int, rng : Random.gen\n} -> StatsCluster.gmm_fit * Random.gen",
+     "doc": "`g03eg args` fits a Gaussian Mixture Model (`StatsCluster.fitGmm`).\n\n",
+     "page": "sig/NAG_G03.md#val-g03eg"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mv_gmm_cluster",
+     "spec": "val nag_mv_gmm_cluster : {\n  limits : StatsLimits.t, data : Tensor.f64, k : int, covType : StatsCluster.cov_type,\n  regCovar : real, maxIter : int, tol : real, nInit : int, rng : Random.gen\n} -> StatsCluster.gmm_fit * Random.gen",
+     "doc": "`nag_mv_gmm_cluster args` fits a Gaussian Mixture Model (`g03eg`).\n\n",
+     "page": "sig/NAG_G03.md#val-nag_mv_gmm_cluster"
+    },
+    {
+     "kind": "val",
+     "name": "g03fa",
+     "spec": "val g03fa : {\n  limits : StatsLimits.t, distMatrix : Tensor.f64, nComponents : int\n} -> {coords : Tensor.f64, eigenvalues : Tensor.f64, goodnessOfFit : real}",
+     "doc": "`g03fa args` performs classical metric multidimensional scaling (`StatsMultivar.mdsClassical`).\n\n**Equivalents** NAG `g03fa` (`nag_mv_mds`).\n\n",
+     "page": "sig/NAG_G03.md#val-g03fa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mv_mds",
+     "spec": "val nag_mv_mds : {\n  limits : StatsLimits.t, distMatrix : Tensor.f64, nComponents : int\n} -> {coords : Tensor.f64, eigenvalues : Tensor.f64, goodnessOfFit : real}",
+     "doc": "`nag_mv_mds args` performs classical metric MDS (`g03fa`).\n\n",
+     "page": "sig/NAG_G03.md#val-nag_mv_mds"
+    }
+   ]
+  },
+  "NAG_G04": {
+   "doc": "NAG Mark 31.1 Chapter `G04` compatibility facade: Latin squares, MOLS,\nsplit-plot and BIBD ANOVA, fractional factorials, CCD/Box-Behnken, Fedorov\nD-optimal designs, multiple comparisons, and linear contrasts.\n\n**Equivalents** NAG Mark 31.1 `G04` (`g04bb`, `g04bc`, `g04ca`, `g04da`,\n`g04db`, `g04ea`); `Doe`, `HypothesisTest`.\n\n",
+   "page": "sig/NAG_G04.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "g04bb",
+     "spec": "val g04bb : {y : real vector, row : int vector, col : int vector, treatment : int vector} -> Doe.latin_anova_result",
+     "doc": "`g04bb args` performs Latin square ANOVA (`Doe.anovaLatinSquare`).\n\n**Equivalents** NAG `g04bb` (`nag_anova_latin_square`).\n\n",
+     "page": "sig/NAG_G04.md#val-g04bb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_anova_latin_square",
+     "spec": "val nag_anova_latin_square : {y : real vector, row : int vector, col : int vector, treatment : int vector} -> Doe.latin_anova_result",
+     "doc": "`nag_anova_latin_square args` performs Latin square ANOVA (`g04bb`).\n\n",
+     "page": "sig/NAG_G04.md#val-nag_anova_latin_square"
+    },
+    {
+     "kind": "val",
+     "name": "g04bc",
+     "spec": "val g04bc : {y : real vector, block : int vector, wholePlot : int vector, subPlot : int vector} -> Doe.split_plot_result",
+     "doc": "`g04bc args` performs two-stratum split-plot ANOVA (`Doe.anovaSplitPlot`).\n\n**Equivalents** NAG `g04bc` (`nag_anova_split_plot`).\n\n",
+     "page": "sig/NAG_G04.md#val-g04bc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_anova_split_plot",
+     "spec": "val nag_anova_split_plot : {y : real vector, block : int vector, wholePlot : int vector, subPlot : int vector} -> Doe.split_plot_result",
+     "doc": "`nag_anova_split_plot args` performs split-plot ANOVA (`g04bc`).\n\n",
+     "page": "sig/NAG_G04.md#val-nag_anova_split_plot"
+    },
+    {
+     "kind": "val",
+     "name": "g04bd",
+     "spec": "val g04bd : {y : real vector, treatment : int vector, block : int vector} -> Doe.bibd_anova_result",
+     "doc": "`g04bd args` performs intra-block BIBD ANOVA (`Doe.anovaBibd`).\n\n",
+     "page": "sig/NAG_G04.md#val-g04bd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_anova_bibd",
+     "spec": "val nag_anova_bibd : {y : real vector, treatment : int vector, block : int vector} -> Doe.bibd_anova_result",
+     "doc": "`nag_anova_bibd args` performs intra-block BIBD ANOVA (`g04bd`).\n\n",
+     "page": "sig/NAG_G04.md#val-nag_anova_bibd"
+    },
+    {
+     "kind": "val",
+     "name": "g04ca",
+     "spec": "val g04ca : {ssType : HypothesisTest.anova_ss_type} -> {y : real vector, factors : int vector vector} -> HypothesisTest.factorial_anova_result",
+     "doc": "`g04ca opts data` performs factorial ANOVA (`HypothesisTest.anovaFactorial`).\n\n**Equivalents** NAG `g04ca` (`nag_anova_factorial`).\n\n",
+     "page": "sig/NAG_G04.md#val-g04ca"
+    },
+    {
+     "kind": "val",
+     "name": "nag_anova_factorial",
+     "spec": "val nag_anova_factorial : {ssType : HypothesisTest.anova_ss_type} -> {y : real vector, factors : int vector vector} -> HypothesisTest.factorial_anova_result",
+     "doc": "`nag_anova_factorial opts data` performs factorial ANOVA (`g04ca`).\n\n",
+     "page": "sig/NAG_G04.md#val-nag_anova_factorial"
+    },
+    {
+     "kind": "val",
+     "name": "g04da",
+     "spec": "val g04da : {contrast : real vector, confLevel : real} -> real vector vector -> {\n  estimate : real, se : real, tStat : real, df : int, pValue : real,\n  tCi : real * real, scheffeCi : real * real, scheffePValue : real\n}",
+     "doc": "`g04da opts groups` tests a linear contrast across groups (`Doe.linearContrast`).\n\n**Equivalents** NAG `g04da` (`nag_anova_contrast`).\n\n",
+     "page": "sig/NAG_G04.md#val-g04da"
+    },
+    {
+     "kind": "val",
+     "name": "nag_anova_contrast",
+     "spec": "val nag_anova_contrast : {contrast : real vector, confLevel : real} -> real vector vector -> {\n  estimate : real, se : real, tStat : real, df : int, pValue : real,\n  tCi : real * real, scheffeCi : real * real, scheffePValue : real\n}",
+     "doc": "`nag_anova_contrast opts groups` tests a linear contrast (`g04da`).\n\n",
+     "page": "sig/NAG_G04.md#val-nag_anova_contrast"
+    },
+    {
+     "kind": "val",
+     "name": "g04db",
+     "spec": "val g04db : {confLevel : real} -> real vector vector -> HypothesisTest.posthoc_pair vector",
+     "doc": "`g04db opts groups` computes Tukey-Kramer HSD simultaneous intervals (`HypothesisTest.tukeyHsd`).\n\n**Equivalents** NAG `g04db` (`nag_anova_confid_interval`).\n\n",
+     "page": "sig/NAG_G04.md#val-g04db"
+    },
+    {
+     "kind": "val",
+     "name": "nag_anova_confid_interval",
+     "spec": "val nag_anova_confid_interval : {confLevel : real} -> real vector vector -> HypothesisTest.posthoc_pair vector",
+     "doc": "`nag_anova_confid_interval opts groups` computes Tukey-Kramer HSD intervals (`g04db`).\n\n",
+     "page": "sig/NAG_G04.md#val-nag_anova_confid_interval"
+    },
+    {
+     "kind": "val",
+     "name": "g04dc",
+     "spec": "val g04dc : {alpha : real} -> real vector vector -> Doe.range_pair vector",
+     "doc": "`g04dc opts groups` performs Student-Newman-Keuls comparisons (`Doe.newmanKeuls`).\n\n",
+     "page": "sig/NAG_G04.md#val-g04dc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_anova_newman_keuls",
+     "spec": "val nag_anova_newman_keuls : {alpha : real} -> real vector vector -> Doe.range_pair vector",
+     "doc": "`nag_anova_newman_keuls opts groups` performs Student-Newman-Keuls comparisons (`g04dc`).\n\n",
+     "page": "sig/NAG_G04.md#val-nag_anova_newman_keuls"
+    },
+    {
+     "kind": "val",
+     "name": "g04dd",
+     "spec": "val g04dd : {alpha : real} -> real vector vector -> Doe.range_pair vector",
+     "doc": "`g04dd opts groups` performs Duncan's multiple-range test (`Doe.duncanTest`).\n\n",
+     "page": "sig/NAG_G04.md#val-g04dd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_anova_duncan",
+     "spec": "val nag_anova_duncan : {alpha : real} -> real vector vector -> Doe.range_pair vector",
+     "doc": "`nag_anova_duncan opts groups` performs Duncan's multiple-range test (`g04dd`).\n\n",
+     "page": "sig/NAG_G04.md#val-nag_anova_duncan"
+    },
+    {
+     "kind": "val",
+     "name": "g04de",
+     "spec": "val g04de : {confLevel : real} -> real vector vector -> Doe.range_pair vector",
+     "doc": "`g04de opts groups` performs Scheffe's simultaneous all-pairs comparisons (`Doe.scheffeTest`).\n\n",
+     "page": "sig/NAG_G04.md#val-g04de"
+    },
+    {
+     "kind": "val",
+     "name": "nag_anova_scheffe",
+     "spec": "val nag_anova_scheffe : {confLevel : real} -> real vector vector -> Doe.range_pair vector",
+     "doc": "`nag_anova_scheffe opts groups` performs Scheffe's all-pairs comparisons (`g04de`).\n\n",
+     "page": "sig/NAG_G04.md#val-nag_anova_scheffe"
+    },
+    {
+     "kind": "val",
+     "name": "g04ea",
+     "spec": "val g04ea : {n : int, seed : Word64.word} -> Tensor.i64",
+     "doc": "`g04ea args` generates a randomized Latin square (`Doe.latinSquare`).\n\n",
+     "page": "sig/NAG_G04.md#val-g04ea"
+    },
+    {
+     "kind": "val",
+     "name": "nag_doe_latin_square",
+     "spec": "val nag_doe_latin_square : {n : int, seed : Word64.word} -> Tensor.i64",
+     "doc": "`nag_doe_latin_square args` generates a randomized Latin square (`g04ea`).\n\n",
+     "page": "sig/NAG_G04.md#val-nag_doe_latin_square"
+    },
+    {
+     "kind": "val",
+     "name": "g04eb",
+     "spec": "val g04eb : {n : int} -> Tensor.i64 vector",
+     "doc": "`g04eb args` constructs mutually orthogonal Latin squares (`Doe.mutuallyOrthogonalLatinSquares`).\n\n",
+     "page": "sig/NAG_G04.md#val-g04eb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_doe_mols",
+     "spec": "val nag_doe_mols : {n : int} -> Tensor.i64 vector",
+     "doc": "`nag_doe_mols args` constructs mutually orthogonal Latin squares (`g04eb`).\n\n",
+     "page": "sig/NAG_G04.md#val-nag_doe_mols"
+    },
+    {
+     "kind": "val",
+     "name": "g04ec",
+     "spec": "val g04ec : {v : int, k : int, r : int} -> Doe.bibd_design",
+     "doc": "`g04ec args` constructs a Balanced Incomplete Block Design (`Doe.bibdDesign`).\n\n",
+     "page": "sig/NAG_G04.md#val-g04ec"
+    },
+    {
+     "kind": "val",
+     "name": "nag_doe_bibd",
+     "spec": "val nag_doe_bibd : {v : int, k : int, r : int} -> Doe.bibd_design",
+     "doc": "`nag_doe_bibd args` constructs a Balanced Incomplete Block Design (`g04ec`).\n\n",
+     "page": "sig/NAG_G04.md#val-nag_doe_bibd"
+    },
+    {
+     "kind": "val",
+     "name": "g04ed",
+     "spec": "val g04ed : {k : int, generators : (int * int list) list} -> Doe.frac_factorial_result",
+     "doc": "`g04ed args` constructs a `2^(k-p)` fractional factorial design (`Doe.fractionalFactorial`).\n\n",
+     "page": "sig/NAG_G04.md#val-g04ed"
+    },
+    {
+     "kind": "val",
+     "name": "nag_doe_frac_factorial",
+     "spec": "val nag_doe_frac_factorial : {k : int, generators : (int * int list) list} -> Doe.frac_factorial_result",
+     "doc": "`nag_doe_frac_factorial args` constructs a fractional factorial design (`g04ed`).\n\n",
+     "page": "sig/NAG_G04.md#val-nag_doe_frac_factorial"
+    },
+    {
+     "kind": "val",
+     "name": "g04ee",
+     "spec": "val g04ee : {k : int, alpha : real option, centerPoints : int} -> Tensor.f64",
+     "doc": "`g04ee args` constructs a Central Composite Design (`Doe.centralComposite`).\n\n",
+     "page": "sig/NAG_G04.md#val-g04ee"
+    },
+    {
+     "kind": "val",
+     "name": "nag_doe_ccd",
+     "spec": "val nag_doe_ccd : {k : int, alpha : real option, centerPoints : int} -> Tensor.f64",
+     "doc": "`nag_doe_ccd args` constructs a Central Composite Design (`g04ee`).\n\n",
+     "page": "sig/NAG_G04.md#val-nag_doe_ccd"
+    },
+    {
+     "kind": "val",
+     "name": "g04ef",
+     "spec": "val g04ef : {k : int, centerPoints : int} -> Tensor.f64",
+     "doc": "`g04ef args` constructs a Box-Behnken response-surface design (`Doe.boxBehnken`).\n\n",
+     "page": "sig/NAG_G04.md#val-g04ef"
+    },
+    {
+     "kind": "val",
+     "name": "nag_doe_box_behnken",
+     "spec": "val nag_doe_box_behnken : {k : int, centerPoints : int} -> Tensor.f64",
+     "doc": "`nag_doe_box_behnken args` constructs a Box-Behnken design (`g04ef`).\n\n",
+     "page": "sig/NAG_G04.md#val-nag_doe_box_behnken"
+    },
+    {
+     "kind": "val",
+     "name": "g04eg",
+     "spec": "val g04eg : {\n  limits : StatsLimits.t, candidates : Tensor.f64, nRuns : int,\n  maxIter : int, nRestarts : int, rng : Random.gen\n} -> Doe.d_optimal_result * Random.gen",
+     "doc": "`g04eg args` computes a Fedorov D-optimal experimental design (`Doe.dOptimalDesign`).\n\n",
+     "page": "sig/NAG_G04.md#val-g04eg"
+    },
+    {
+     "kind": "val",
+     "name": "nag_doe_d_optimal",
+     "spec": "val nag_doe_d_optimal : {\n  limits : StatsLimits.t, candidates : Tensor.f64, nRuns : int,\n  maxIter : int, nRestarts : int, rng : Random.gen\n} -> Doe.d_optimal_result * Random.gen",
+     "doc": "`nag_doe_d_optimal args` computes a Fedorov D-optimal design (`g04eg`).\n\n",
+     "page": "sig/NAG_G04.md#val-nag_doe_d_optimal"
+    }
+   ]
+  },
+  "NAG_G05": {
+   "doc": "NAG Mark 31.1 Chapter `G05` compatibility facade with pure immutable PRNG\nand QMC handles (`RandomEngine.state`, `Qmc.state`), distribution and copula\nsamplers, dyadic Brownian bridges, GBM/OU/CIR, 1D/2D circulant-embedding\nGaussian random fields and fBm, and ARMA/VARMA/GARCH simulation.\n\n**Equivalents** NAG Mark 31.1 `G05` (`g05kf`, `g05kh`, `g05kj`, `g05pd`,\n`g05ph`, `g05pm`, `g05rc`, `g05ry`, `g05rz`, `g05sa`, `g05sk`, `g05xa`\\-`xe`,\n`g05yj`, `g05yl`, `g05ym`, `g05zm`, `g05zq`, `g05zt`); `RandomEngine`, `Qmc`,\n`StatsSim`.\n\n",
+   "page": "sig/NAG_G05.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "rng_state",
+     "spec": "type rng_state = RandomEngine.state",
+     "doc": "Immutable pseudo-random generator state handle (`RandomEngine.state`).\n\n",
+     "page": "sig/NAG_G05.md#type-rng_state"
+    },
+    {
+     "kind": "type",
+     "name": "qmc_state",
+     "spec": "type qmc_state = Qmc.state",
+     "doc": "Immutable quasi-Monte Carlo generator state handle (`Qmc.state`).\n\n",
+     "page": "sig/NAG_G05.md#type-qmc_state"
+    },
+    {
+     "kind": "val",
+     "name": "g05kf",
+     "spec": "val g05kf : RandomEngine.engine * Word64.word -> rng_state",
+     "doc": "`g05kf (eng, seed)` initializes a repeatable PRNG state (`RandomEngine.init`).\n\n**Equivalents** NAG `g05kf` (`nag_rand_init_repeat`).\n\n",
+     "page": "sig/NAG_G05.md#val-g05kf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_init_repeat",
+     "spec": "val nag_rand_init_repeat : RandomEngine.engine * Word64.word -> rng_state",
+     "doc": "`nag_rand_init_repeat (eng, seed)` initializes a repeatable PRNG state (`g05kf`).\n\n",
+     "page": "sig/NAG_G05.md#val-nag_rand_init_repeat"
+    },
+    {
+     "kind": "val",
+     "name": "g05kh",
+     "spec": "val g05kh : {streams : int, index : int} -> rng_state -> rng_state",
+     "doc": "`g05kh opts s` configures leapfrog substream `index` of `streams` (`RandomEngine.leapfrog`).\n\n**Equivalents** NAG `g05kh` (`nag_rand_leap_frog`).\n\n",
+     "page": "sig/NAG_G05.md#val-g05kh"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_leap_frog",
+     "spec": "val nag_rand_leap_frog : {streams : int, index : int} -> rng_state -> rng_state",
+     "doc": "`nag_rand_leap_frog opts s` configures leapfrog substream (`g05kh`).\n\n",
+     "page": "sig/NAG_G05.md#val-nag_rand_leap_frog"
+    },
+    {
+     "kind": "val",
+     "name": "g05kj",
+     "spec": "val g05kj : IntInf.int * rng_state -> rng_state",
+     "doc": "`g05kj (steps, s)` advances PRNG state by `steps` draws (`RandomEngine.skipAhead`).\n\n**Equivalents** NAG `g05kj` (`nag_rand_skip_ahead`).\n\n",
+     "page": "sig/NAG_G05.md#val-g05kj"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_skip_ahead",
+     "spec": "val nag_rand_skip_ahead : IntInf.int * rng_state -> rng_state",
+     "doc": "`nag_rand_skip_ahead (steps, s)` skips ahead `steps` draws (`g05kj`).\n\n",
+     "page": "sig/NAG_G05.md#val-nag_rand_skip_ahead"
+    },
+    {
+     "kind": "val",
+     "name": "g05sa",
+     "spec": "val g05sa : int * rng_state -> RealVector.vector * rng_state",
+     "doc": "`g05sa (n, s)` generates `n` uniform `[0, 1)` variates (`RandomEngine.fillReal`).\n\n**Equivalents** NAG `g05sa` (`nag_rand_basic`).\n\n",
+     "page": "sig/NAG_G05.md#val-g05sa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_basic",
+     "spec": "val nag_rand_basic : int * rng_state -> RealVector.vector * rng_state",
+     "doc": "`nag_rand_basic (n, s)` generates uniform `[0, 1)` variates (`g05sa`).\n\n",
+     "page": "sig/NAG_G05.md#val-nag_rand_basic"
+    },
+    {
+     "kind": "val",
+     "name": "g05sk",
+     "spec": "val g05sk : {mu : real, sigma : real, n : int, engine : rng_state} -> RealVector.vector * rng_state",
+     "doc": "`g05sk args` generates `n` Normal `(mu, sigma)` variates (`StatsSim.sampleDistN`).\n\n**Equivalents** NAG `g05sk` (`nag_rand_normal`).\n\n",
+     "page": "sig/NAG_G05.md#val-g05sk"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_normal",
+     "spec": "val nag_rand_normal : {mu : real, sigma : real, n : int, engine : rng_state} -> RealVector.vector * rng_state",
+     "doc": "`nag_rand_normal args` generates Normal variates (`g05sk`).\n\n",
+     "page": "sig/NAG_G05.md#val-nag_rand_normal"
+    },
+    {
+     "kind": "val",
+     "name": "g05pd",
+     "spec": "val g05pd : {\n  n : int, burnIn : int, mu : real, omega : real,\n  alpha : RealVector.vector, beta : RealVector.vector,\n  gamma : RealVector.vector option, engine : rng_state\n} -> {y : Tensor.f64, sigma : Tensor.f64, engine : rng_state}",
+     "doc": "`g05pd args` simulates a GARCH / GJR-GARCH path (`StatsSim.simulateGarch`).\n\n**Equivalents** NAG `g05pd` (`nag_rand_garch`).\n\n",
+     "page": "sig/NAG_G05.md#val-g05pd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_garch",
+     "spec": "val nag_rand_garch : {\n  n : int, burnIn : int, mu : real, omega : real,\n  alpha : RealVector.vector, beta : RealVector.vector,\n  gamma : RealVector.vector option, engine : rng_state\n} -> {y : Tensor.f64, sigma : Tensor.f64, engine : rng_state}",
+     "doc": "`nag_rand_garch args` simulates a GARCH path (`g05pd`).\n\n",
+     "page": "sig/NAG_G05.md#val-nag_rand_garch"
+    },
+    {
+     "kind": "val",
+     "name": "g05ph",
+     "spec": "val g05ph : {\n  n : int, burnIn : int, mu : real, ar : RealVector.vector,\n  ma : RealVector.vector, sigma : real, engine : rng_state\n} -> {y : Tensor.f64, innovations : Tensor.f64, engine : rng_state}",
+     "doc": "`g05ph args` simulates an ARMA path (`StatsSim.simulateArma`).\n\n**Equivalents** NAG `g05ph` (`nag_rand_arma`).\n\n",
+     "page": "sig/NAG_G05.md#val-g05ph"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_arma",
+     "spec": "val nag_rand_arma : {\n  n : int, burnIn : int, mu : real, ar : RealVector.vector,\n  ma : RealVector.vector, sigma : real, engine : rng_state\n} -> {y : Tensor.f64, innovations : Tensor.f64, engine : rng_state}",
+     "doc": "`nag_rand_arma args` simulates an ARMA path (`g05ph`).\n\n",
+     "page": "sig/NAG_G05.md#val-nag_rand_arma"
+    },
+    {
+     "kind": "val",
+     "name": "g05pm",
+     "spec": "val g05pm : {\n  limits : StatsLimits.t, n : int, burnIn : int, mu : RealVector.vector,\n  ar : Tensor.f64 option, ma : Tensor.f64 option, cov : Tensor.f64, engine : rng_state\n} -> {y : Tensor.f64, innovations : Tensor.f64, engine : rng_state}",
+     "doc": "`g05pm args` simulates a multivariate VARMA path (`StatsSim.simulateVarma`).\n\n**Equivalents** NAG `g05pm` (`nag_rand_varma`).\n\n",
+     "page": "sig/NAG_G05.md#val-g05pm"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_varma",
+     "spec": "val nag_rand_varma : {\n  limits : StatsLimits.t, n : int, burnIn : int, mu : RealVector.vector,\n  ar : Tensor.f64 option, ma : Tensor.f64 option, cov : Tensor.f64, engine : rng_state\n} -> {y : Tensor.f64, innovations : Tensor.f64, engine : rng_state}",
+     "doc": "`nag_rand_varma args` simulates a multivariate VARMA path (`g05pm`).\n\n",
+     "page": "sig/NAG_G05.md#val-nag_rand_varma"
+    },
+    {
+     "kind": "val",
+     "name": "g05rc",
+     "spec": "val g05rc : {copula : StatsDist.copula_t, n : int, engine : rng_state} -> Tensor.f64 * rng_state",
+     "doc": "`g05rc args` draws samples from a parametric copula (`StatsSim.sampleCopula`).\n\n**Equivalents** NAG `g05rc` (`nag_rand_copula`).\n\n",
+     "page": "sig/NAG_G05.md#val-g05rc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_copula",
+     "spec": "val nag_rand_copula : {copula : StatsDist.copula_t, n : int, engine : rng_state} -> Tensor.f64 * rng_state",
+     "doc": "`nag_rand_copula args` draws copula samples (`g05rc`).\n\n",
+     "page": "sig/NAG_G05.md#val-nag_rand_copula"
+    },
+    {
+     "kind": "val",
+     "name": "g05ry",
+     "spec": "val g05ry : {df : real, mean : Tensor.f64, scale : Tensor.f64, n : int, engine : rng_state} -> Tensor.f64 * rng_state",
+     "doc": "`g05ry args` draws multivariate Student-t vectors (`StatsSim.sampleMvStudentT`).\n\n**Equivalents** NAG `g05ry` (`nag_rand_multi_students_t`).\n\n",
+     "page": "sig/NAG_G05.md#val-g05ry"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_multi_students_t",
+     "spec": "val nag_rand_multi_students_t : {df : real, mean : Tensor.f64, scale : Tensor.f64, n : int, engine : rng_state} -> Tensor.f64 * rng_state",
+     "doc": "`nag_rand_multi_students_t args` draws multivariate Student-t vectors (`g05ry`).\n\n",
+     "page": "sig/NAG_G05.md#val-nag_rand_multi_students_t"
+    },
+    {
+     "kind": "val",
+     "name": "g05rz",
+     "spec": "val g05rz : {mean : Tensor.f64, cov : Tensor.f64, n : int, engine : rng_state} -> Tensor.f64 * rng_state",
+     "doc": "`g05rz args` draws multivariate Normal vectors (`StatsSim.sampleMvNormal`).\n\n**Equivalents** NAG `g05rz` (`nag_rand_multi_normal`).\n\n",
+     "page": "sig/NAG_G05.md#val-g05rz"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_multi_normal",
+     "spec": "val nag_rand_multi_normal : {mean : Tensor.f64, cov : Tensor.f64, n : int, engine : rng_state} -> Tensor.f64 * rng_state",
+     "doc": "`nag_rand_multi_normal args` draws multivariate Normal vectors (`g05rz`).\n\n",
+     "page": "sig/NAG_G05.md#val-nag_rand_multi_normal"
+    },
+    {
+     "kind": "val",
+     "name": "g05xa",
+     "spec": "val g05xa : {\n  times : RealVector.vector, startVal : real, endVal : real, sigma : real, zDraws : RealVector.vector\n} -> RealVector.vector",
+     "doc": "`g05xa args` constructs an exact dyadic Brownian bridge path (`StatsSim.brownianBridge`).\n\n**Equivalents** NAG `g05xa` (`nag_rand_bb_make_bridge`).\n\n",
+     "page": "sig/NAG_G05.md#val-g05xa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_bb_make_bridge",
+     "spec": "val nag_rand_bb_make_bridge : {\n  times : RealVector.vector, startVal : real, endVal : real, sigma : real, zDraws : RealVector.vector\n} -> RealVector.vector",
+     "doc": "`nag_rand_bb_make_bridge args` constructs a dyadic Brownian bridge path (`g05xa`).\n\n",
+     "page": "sig/NAG_G05.md#val-nag_rand_bb_make_bridge"
+    },
+    {
+     "kind": "val",
+     "name": "g05xb",
+     "spec": "val g05xb : {\n  times : RealVector.vector, startVal : real, endVal : real, sigma : real, nPaths : int, engine : rng_state\n} -> Tensor.f64 * rng_state",
+     "doc": "`g05xb args` simulates Brownian bridge paths (`StatsSim.brownianBridgePaths`).\n\n",
+     "page": "sig/NAG_G05.md#val-g05xb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_bb_paths",
+     "spec": "val nag_rand_bb_paths : {\n  times : RealVector.vector, startVal : real, endVal : real, sigma : real, nPaths : int, engine : rng_state\n} -> Tensor.f64 * rng_state",
+     "doc": "`nag_rand_bb_paths args` simulates Brownian bridge paths (`g05xb`).\n\n",
+     "page": "sig/NAG_G05.md#val-nag_rand_bb_paths"
+    },
+    {
+     "kind": "val",
+     "name": "g05xc",
+     "spec": "val g05xc : {\n  limits : StatsLimits.t, s0 : RealVector.vector, drift : RealVector.vector, vol : RealVector.vector,\n  corr : Tensor.f64, dt : real, nSteps : int, nPaths : int, engine : rng_state\n} -> Tensor.f64 * rng_state",
+     "doc": "`g05xc args` simulates correlated multi-asset GBM paths (`StatsSim.simulateGbm`).\n\n",
+     "page": "sig/NAG_G05.md#val-g05xc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_gbm",
+     "spec": "val nag_rand_gbm : {\n  limits : StatsLimits.t, s0 : RealVector.vector, drift : RealVector.vector, vol : RealVector.vector,\n  corr : Tensor.f64, dt : real, nSteps : int, nPaths : int, engine : rng_state\n} -> Tensor.f64 * rng_state",
+     "doc": "`nag_rand_gbm args` simulates correlated GBM paths (`g05xc`).\n\n",
+     "page": "sig/NAG_G05.md#val-nag_rand_gbm"
+    },
+    {
+     "kind": "val",
+     "name": "g05xd",
+     "spec": "val g05xd : {\n  limits : StatsLimits.t, x0 : real, theta : real, kappa : real, sigma : real,\n  dt : real, nSteps : int, nPaths : int, engine : rng_state\n} -> Tensor.f64 * rng_state",
+     "doc": "`g05xd args` simulates exact Ornstein-Uhlenbeck paths (`StatsSim.simulateOu`).\n\n",
+     "page": "sig/NAG_G05.md#val-g05xd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_ou",
+     "spec": "val nag_rand_ou : {\n  limits : StatsLimits.t, x0 : real, theta : real, kappa : real, sigma : real,\n  dt : real, nSteps : int, nPaths : int, engine : rng_state\n} -> Tensor.f64 * rng_state",
+     "doc": "`nag_rand_ou args` simulates Ornstein-Uhlenbeck paths (`g05xd`).\n\n",
+     "page": "sig/NAG_G05.md#val-nag_rand_ou"
+    },
+    {
+     "kind": "val",
+     "name": "g05xe",
+     "spec": "val g05xe : {\n  limits : StatsLimits.t, x0 : real, theta : real, kappa : real, sigma : real,\n  dt : real, nSteps : int, nPaths : int, engine : rng_state\n} -> Tensor.f64 * rng_state",
+     "doc": "`g05xe args` simulates exact Cox-Ingersoll-Ross paths (`StatsSim.simulateCir`).\n\n",
+     "page": "sig/NAG_G05.md#val-g05xe"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_cir",
+     "spec": "val nag_rand_cir : {\n  limits : StatsLimits.t, x0 : real, theta : real, kappa : real, sigma : real,\n  dt : real, nSteps : int, nPaths : int, engine : rng_state\n} -> Tensor.f64 * rng_state",
+     "doc": "`nag_rand_cir args` simulates Cox-Ingersoll-Ross paths (`g05xe`).\n\n",
+     "page": "sig/NAG_G05.md#val-nag_rand_cir"
+    },
+    {
+     "kind": "val",
+     "name": "g05yl",
+     "spec": "val g05yl : {sequence : Qmc.sequence, dim : int, scrambling : Qmc.scrambling, skip : int} -> qmc_state",
+     "doc": "`g05yl args` initializes an immutable quasi-random sequence handle (`Qmc.init`).\n\n**Equivalents** NAG `g05yl` (`nag_rand_quasi_init`).\n\n",
+     "page": "sig/NAG_G05.md#val-g05yl"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_quasi_init",
+     "spec": "val nag_rand_quasi_init : {sequence : Qmc.sequence, dim : int, scrambling : Qmc.scrambling, skip : int} -> qmc_state",
+     "doc": "`nag_rand_quasi_init args` initializes a QMC sequence handle (`g05yl`).\n\n",
+     "page": "sig/NAG_G05.md#val-nag_rand_quasi_init"
+    },
+    {
+     "kind": "val",
+     "name": "g05ym",
+     "spec": "val g05ym : int * qmc_state -> RealVector.vector vector * qmc_state",
+     "doc": "`g05ym (n, q)` draws `n` quasi-random uniform points (`Qmc.take`).\n\n**Equivalents** NAG `g05ym` (`nag_rand_quasi_uniform`).\n\n",
+     "page": "sig/NAG_G05.md#val-g05ym"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_quasi_uniform",
+     "spec": "val nag_rand_quasi_uniform : int * qmc_state -> RealVector.vector vector * qmc_state",
+     "doc": "`nag_rand_quasi_uniform (n, q)` draws quasi-random uniform points (`g05ym`).\n\n",
+     "page": "sig/NAG_G05.md#val-nag_rand_quasi_uniform"
+    },
+    {
+     "kind": "val",
+     "name": "g05yj",
+     "spec": "val g05yj : {mean : Tensor.f64, cov : Tensor.f64, n : int, qmc : qmc_state} -> Tensor.f64 * qmc_state",
+     "doc": "`g05yj args` draws quasi-random multivariate Normal vectors (`StatsSim.sampleMvNormalQmc`).\n\n**Equivalents** NAG `g05yj` (`nag_rand_quasi_normal`).\n\n",
+     "page": "sig/NAG_G05.md#val-g05yj"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_quasi_normal",
+     "spec": "val nag_rand_quasi_normal : {mean : Tensor.f64, cov : Tensor.f64, n : int, qmc : qmc_state} -> Tensor.f64 * qmc_state",
+     "doc": "`nag_rand_quasi_normal args` draws quasi-random multivariate Normal vectors (`g05yj`).\n\n",
+     "page": "sig/NAG_G05.md#val-nag_rand_quasi_normal"
+    },
+    {
+     "kind": "val",
+     "name": "g05zm",
+     "spec": "val g05zm : {\n  limits : StatsLimits.t, n : int, dx : real, kernel : StatsSim.cov_kernel,\n  nSamples : int, maxPadFactor : int, engine : rng_state\n} -> StatsSim.grf_result",
+     "doc": "`g05zm args` simulates 1D stationary Gaussian random fields via circulant embedding (`StatsSim.circulantEmbed1d`).\n\n**Equivalents** NAG `g05zm` (`nag_rand_field_1d`).\n\n",
+     "page": "sig/NAG_G05.md#val-g05zm"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_field_1d",
+     "spec": "val nag_rand_field_1d : {\n  limits : StatsLimits.t, n : int, dx : real, kernel : StatsSim.cov_kernel,\n  nSamples : int, maxPadFactor : int, engine : rng_state\n} -> StatsSim.grf_result",
+     "doc": "`nag_rand_field_1d args` simulates 1D stationary Gaussian random fields (`g05zm`).\n\n",
+     "page": "sig/NAG_G05.md#val-nag_rand_field_1d"
+    },
+    {
+     "kind": "val",
+     "name": "g05zq",
+     "spec": "val g05zq : {\n  limits : StatsLimits.t, nx : int, ny : int, dx : real, dy : real, kernel : StatsSim.cov_kernel,\n  nSamples : int, maxPadFactor : int, engine : rng_state\n} -> StatsSim.grf_result",
+     "doc": "`g05zq args` simulates 2D stationary Gaussian random fields via 2D circulant embedding (`StatsSim.circulantEmbed2d`).\n\n**Equivalents** NAG `g05zq` (`nag_rand_field_2d`).\n\n",
+     "page": "sig/NAG_G05.md#val-g05zq"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_field_2d",
+     "spec": "val nag_rand_field_2d : {\n  limits : StatsLimits.t, nx : int, ny : int, dx : real, dy : real, kernel : StatsSim.cov_kernel,\n  nSamples : int, maxPadFactor : int, engine : rng_state\n} -> StatsSim.grf_result",
+     "doc": "`nag_rand_field_2d args` simulates 2D stationary Gaussian random fields (`g05zq`).\n\n",
+     "page": "sig/NAG_G05.md#val-nag_rand_field_2d"
+    },
+    {
+     "kind": "val",
+     "name": "g05zt",
+     "spec": "val g05zt : {\n  limits : StatsLimits.t, n : int, hurst : real, horizon : real, nPaths : int, engine : rng_state\n} -> Tensor.f64 * rng_state",
+     "doc": "`g05zt args` simulates exact fractional Brownian motion paths (`StatsSim.simulateFbm`).\n\n**Equivalents** NAG `g05zt` (`nag_rand_fbm`).\n\n",
+     "page": "sig/NAG_G05.md#val-g05zt"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rand_fbm",
+     "spec": "val nag_rand_fbm : {\n  limits : StatsLimits.t, n : int, hurst : real, horizon : real, nPaths : int, engine : rng_state\n} -> Tensor.f64 * rng_state",
+     "doc": "`nag_rand_fbm args` simulates fractional Brownian motion paths (`g05zt`).\n\n",
+     "page": "sig/NAG_G05.md#val-nag_rand_fbm"
+    }
+   ]
+  },
+  "NAG_G07": {
+   "doc": "NAG Mark 31.1 Chapter `G07` compatibility facade: censored and grouped\nunivariate Normal, Weibull, and GPD MLE with profile CIs, Huber Proposal-2\nlocation/scale M-estimation, trimmed/Winsorized means, and Peirce outliers.\n\n**Equivalents** NAG Mark 31.1 `G07` (`g07bb`, `g07bc`, `g07be`, `g07bf`,\n`g07da`, `g07db`, `g07dd`, `g07de`); `StatsRobust`.\n\n",
+   "page": "sig/NAG_G07.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "g07bb",
+     "spec": "val g07bb : {\n  obs : StatsRobust.censor_obs vector, confLevel : real, maxIter : int, tol : real\n} -> StatsRobust.censored_fit",
+     "doc": "`g07bb args` fits Normal `(mu, sigma)` under censoring with profile CIs (`StatsRobust.fitCensoredNormal`).\n\n**Equivalents** NAG `g07bb` (`nag_univar_normal_censored`).\n\n",
+     "page": "sig/NAG_G07.md#val-g07bb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_univar_normal_censored",
+     "spec": "val nag_univar_normal_censored : {\n  obs : StatsRobust.censor_obs vector, confLevel : real, maxIter : int, tol : real\n} -> StatsRobust.censored_fit",
+     "doc": "`nag_univar_normal_censored args` fits censored Normal MLE (`g07bb`).\n\n",
+     "page": "sig/NAG_G07.md#val-nag_univar_normal_censored"
+    },
+    {
+     "kind": "val",
+     "name": "g07bc",
+     "spec": "val g07bc : {\n  edges : RealVector.vector, counts : int vector, confLevel : real, maxIter : int, tol : real\n} -> StatsRobust.censored_fit",
+     "doc": "`g07bc args` fits Normal `(mu, sigma)` to grouped frequency bins (`StatsRobust.fitGroupedNormal`).\n\n",
+     "page": "sig/NAG_G07.md#val-g07bc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_univar_normal_grouped",
+     "spec": "val nag_univar_normal_grouped : {\n  edges : RealVector.vector, counts : int vector, confLevel : real, maxIter : int, tol : real\n} -> StatsRobust.censored_fit",
+     "doc": "`nag_univar_normal_grouped args` fits grouped Normal MLE (`g07bc`).\n\n",
+     "page": "sig/NAG_G07.md#val-nag_univar_normal_grouped"
+    },
+    {
+     "kind": "val",
+     "name": "g07be",
+     "spec": "val g07be : {\n  obs : StatsRobust.censor_obs vector, confLevel : real, maxIter : int, tol : real\n} -> StatsRobust.censored_fit",
+     "doc": "`g07be args` fits Weibull `(shape, scale)` under censoring with profile CIs (`StatsRobust.fitCensoredWeibull`).\n\n**Equivalents** NAG `g07be` (`nag_univar_weibull_censored`).\n\n",
+     "page": "sig/NAG_G07.md#val-g07be"
+    },
+    {
+     "kind": "val",
+     "name": "nag_univar_weibull_censored",
+     "spec": "val nag_univar_weibull_censored : {\n  obs : StatsRobust.censor_obs vector, confLevel : real, maxIter : int, tol : real\n} -> StatsRobust.censored_fit",
+     "doc": "`nag_univar_weibull_censored args` fits censored Weibull MLE (`g07be`).\n\n",
+     "page": "sig/NAG_G07.md#val-nag_univar_weibull_censored"
+    },
+    {
+     "kind": "val",
+     "name": "g07bf",
+     "spec": "val g07bf : {\n  obs : StatsRobust.censor_obs vector, threshold : real, confLevel : real, maxIter : int, tol : real\n} -> StatsRobust.censored_fit",
+     "doc": "`g07bf args` fits Generalized Pareto `(scale, shape)` under censoring (`StatsRobust.fitCensoredGpd`).\n\n",
+     "page": "sig/NAG_G07.md#val-g07bf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_univar_gpd_censored",
+     "spec": "val nag_univar_gpd_censored : {\n  obs : StatsRobust.censor_obs vector, threshold : real, confLevel : real, maxIter : int, tol : real\n} -> StatsRobust.censored_fit",
+     "doc": "`nag_univar_gpd_censored args` fits censored GPD MLE (`g07bf`).\n\n",
+     "page": "sig/NAG_G07.md#val-nag_univar_gpd_censored"
+    },
+    {
+     "kind": "val",
+     "name": "g07da",
+     "spec": "val g07da : {nParams : int, maxOutliers : int option} -> real vector -> {\n  outlierIndices : int vector, cutoffZ : real, mean : real, sd : real, nOutliers : int\n}",
+     "doc": "`g07da opts xs` runs Peirce's outlier criterion (`StatsRobust.peirceOutlierTest`).\n\n",
+     "page": "sig/NAG_G07.md#val-g07da"
+    },
+    {
+     "kind": "val",
+     "name": "nag_outlier_peirce",
+     "spec": "val nag_outlier_peirce : {nParams : int, maxOutliers : int option} -> real vector -> {\n  outlierIndices : int vector, cutoffZ : real, mean : real, sd : real, nOutliers : int\n}",
+     "doc": "`nag_outlier_peirce opts xs` runs Peirce's outlier criterion (`g07da`).\n\n",
+     "page": "sig/NAG_G07.md#val-nag_outlier_peirce"
+    },
+    {
+     "kind": "val",
+     "name": "g07db",
+     "spec": "val g07db : {k : real, maxIter : int, tol : real} -> real vector -> {\n  location : real, scale : real, seLocation : real, iterations : int, converged : bool\n}",
+     "doc": "`g07db opts xs` computes Huber Proposal-2 simultaneous location/scale M-estimates (`StatsRobust.huberProposal2`).\n\n**Equivalents** NAG `g07db` (`nag_robust_1var_mestim`).\n\n",
+     "page": "sig/NAG_G07.md#val-g07db"
+    },
+    {
+     "kind": "val",
+     "name": "nag_robust_1var_mestim",
+     "spec": "val nag_robust_1var_mestim : {k : real, maxIter : int, tol : real} -> real vector -> {\n  location : real, scale : real, seLocation : real, iterations : int, converged : bool\n}",
+     "doc": "`nag_robust_1var_mestim opts xs` computes Huber Proposal-2 M-estimates (`g07db`).\n\n",
+     "page": "sig/NAG_G07.md#val-nag_robust_1var_mestim"
+    },
+    {
+     "kind": "val",
+     "name": "g07dd",
+     "spec": "val g07dd : {trim : real, confLevel : real} -> real vector -> {\n  mean : real, se : real, df : int, ciLo : real, ciHi : real, nTrimmedEach : int\n}",
+     "doc": "`g07dd opts xs` computes the symmetric trimmed mean and Student-t CI (`StatsRobust.trimmedMean`).\n\n**Equivalents** NAG `g07dd` (`nag_univar_trimmed_mean`).\n\n",
+     "page": "sig/NAG_G07.md#val-g07dd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_univar_trimmed_mean",
+     "spec": "val nag_univar_trimmed_mean : {trim : real, confLevel : real} -> real vector -> {\n  mean : real, se : real, df : int, ciLo : real, ciHi : real, nTrimmedEach : int\n}",
+     "doc": "`nag_univar_trimmed_mean opts xs` computes the trimmed mean and CI (`g07dd`).\n\n",
+     "page": "sig/NAG_G07.md#val-nag_univar_trimmed_mean"
+    },
+    {
+     "kind": "val",
+     "name": "g07de",
+     "spec": "val g07de : {trim : real, confLevel : real} -> real vector -> {\n  mean : real, variance : real, se : real, df : int, ciLo : real, ciHi : real, nWinsorizedEach : int\n}",
+     "doc": "`g07de opts xs` computes the symmetric Winsorized mean and CI (`StatsRobust.winsorizedMean`).\n\n",
+     "page": "sig/NAG_G07.md#val-g07de"
+    },
+    {
+     "kind": "val",
+     "name": "nag_univar_winsorized_mean",
+     "spec": "val nag_univar_winsorized_mean : {trim : real, confLevel : real} -> real vector -> {\n  mean : real, variance : real, se : real, df : int, ciLo : real, ciHi : real, nWinsorizedEach : int\n}",
+     "doc": "`nag_univar_winsorized_mean opts xs` computes the Winsorized mean and CI (`g07de`).\n\n",
+     "page": "sig/NAG_G07.md#val-nag_univar_winsorized_mean"
+    }
+   ]
+  },
+  "NAG_G08": {
+   "doc": "NAG Mark 31.1 Chapter `G08` compatibility facade: sign, Wilcoxon, Mann-Whitney\nU, Cochran's Q, Mood and Siegel-Tukey scale tests, exact 1-/2-sample KS,\nAnderson-Darling, Kruskal-Wallis, Friedman, and runs tests.\n\n**Equivalents** NAG Mark 31.1 `G08` (`g08aa`, `g08ag`, `g08ah`, `g08al`,\n`g08ba`, `g08bb`, `g08ca`, `g08cb`, `g08cc`, `g08cg`, `g08da`, `g08db`);\n`HypothesisTest`.\n\n",
+   "page": "sig/NAG_G08.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "g08aa",
+     "spec": "val g08aa : {mu : real, confLevel : real, alternative : HypothesisTest.alternative} -> real vector -> HypothesisTest.test_result",
+     "doc": "`g08aa opts xs` performs the exact binomial sign test (`HypothesisTest.signTest`).\n\n**Equivalents** NAG `g08aa` (`nag_sign_test`).\n\n",
+     "page": "sig/NAG_G08.md#val-g08aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sign_test",
+     "spec": "val nag_sign_test : {mu : real, confLevel : real, alternative : HypothesisTest.alternative} -> real vector -> HypothesisTest.test_result",
+     "doc": "`nag_sign_test opts xs` performs the exact sign test (`g08aa`).\n\n",
+     "page": "sig/NAG_G08.md#val-nag_sign_test"
+    },
+    {
+     "kind": "val",
+     "name": "g08ag",
+     "spec": "val g08ag : {\n  mu : real, confLevel : real, alternative : HypothesisTest.alternative, exact : bool option, correct : bool\n} -> real vector -> HypothesisTest.test_result",
+     "doc": "`g08ag opts xs` performs the Wilcoxon signed-rank test (`HypothesisTest.wilcoxonSignedRank`).\n\n**Equivalents** NAG `g08ag` (`nag_wilcoxon_test`).\n\n",
+     "page": "sig/NAG_G08.md#val-g08ag"
+    },
+    {
+     "kind": "val",
+     "name": "nag_wilcoxon_test",
+     "spec": "val nag_wilcoxon_test : {\n  mu : real, confLevel : real, alternative : HypothesisTest.alternative, exact : bool option, correct : bool\n} -> real vector -> HypothesisTest.test_result",
+     "doc": "`nag_wilcoxon_test opts xs` performs the Wilcoxon signed-rank test (`g08ag`).\n\n",
+     "page": "sig/NAG_G08.md#val-nag_wilcoxon_test"
+    },
+    {
+     "kind": "val",
+     "name": "g08ah",
+     "spec": "val g08ah : {\n  confLevel : real, alternative : HypothesisTest.alternative, exact : bool option, correct : bool\n} -> real vector * real vector -> HypothesisTest.test_result",
+     "doc": "`g08ah opts samples` performs the Mann-Whitney U test (`HypothesisTest.mannWhitneyU`).\n\n**Equivalents** NAG `g08ah` (`nag_mann_whitney`).\n\n",
+     "page": "sig/NAG_G08.md#val-g08ah"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mann_whitney",
+     "spec": "val nag_mann_whitney : {\n  confLevel : real, alternative : HypothesisTest.alternative, exact : bool option, correct : bool\n} -> real vector * real vector -> HypothesisTest.test_result",
+     "doc": "`nag_mann_whitney opts samples` performs the Mann-Whitney U test (`g08ah`).\n\n",
+     "page": "sig/NAG_G08.md#val-nag_mann_whitney"
+    },
+    {
+     "kind": "val",
+     "name": "g08al",
+     "spec": "val g08al : int vector vector -> HypothesisTest.test_result",
+     "doc": "`g08al blocks` performs Cochran's Q test for matched binary treatments (`HypothesisTest.cochranQTest`).\n\n",
+     "page": "sig/NAG_G08.md#val-g08al"
+    },
+    {
+     "kind": "val",
+     "name": "nag_cochran_q",
+     "spec": "val nag_cochran_q : int vector vector -> HypothesisTest.test_result",
+     "doc": "`nag_cochran_q blocks` performs Cochran's Q test (`g08al`).\n\n",
+     "page": "sig/NAG_G08.md#val-nag_cochran_q"
+    },
+    {
+     "kind": "val",
+     "name": "g08ba",
+     "spec": "val g08ba : {alternative : HypothesisTest.alternative} -> real vector * real vector -> HypothesisTest.test_result",
+     "doc": "`g08ba opts samples` performs Mood's two-sample rank scale test (`HypothesisTest.moodScaleTest`).\n\n**Equivalents** NAG `g08ba` (`nag_mood_scale`).\n\n",
+     "page": "sig/NAG_G08.md#val-g08ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mood_scale",
+     "spec": "val nag_mood_scale : {alternative : HypothesisTest.alternative} -> real vector * real vector -> HypothesisTest.test_result",
+     "doc": "`nag_mood_scale opts samples` performs Mood's scale test (`g08ba`).\n\n",
+     "page": "sig/NAG_G08.md#val-nag_mood_scale"
+    },
+    {
+     "kind": "val",
+     "name": "g08bb",
+     "spec": "val g08bb : {alternative : HypothesisTest.alternative, exact : bool option, correct : bool} -> real vector * real vector -> HypothesisTest.test_result",
+     "doc": "`g08bb opts samples` performs the Siegel-Tukey rank scale test (`HypothesisTest.siegelTukeyTest`).\n\n",
+     "page": "sig/NAG_G08.md#val-g08bb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_siegel_tukey",
+     "spec": "val nag_siegel_tukey : {alternative : HypothesisTest.alternative, exact : bool option, correct : bool} -> real vector * real vector -> HypothesisTest.test_result",
+     "doc": "`nag_siegel_tukey opts samples` performs the Siegel-Tukey scale test (`g08bb`).\n\n",
+     "page": "sig/NAG_G08.md#val-nag_siegel_tukey"
+    },
+    {
+     "kind": "val",
+     "name": "g08ca",
+     "spec": "val g08ca : {cdf : real -> real, alternative : HypothesisTest.alternative} -> real vector -> HypothesisTest.test_result",
+     "doc": "`g08ca opts xs` performs the exact one-sample Kolmogorov-Smirnov test (`HypothesisTest.ksTest1Sample`).\n\n**Equivalents** NAG `g08ca` (`nag_ks_1sample`).\n\n",
+     "page": "sig/NAG_G08.md#val-g08ca"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ks_1sample",
+     "spec": "val nag_ks_1sample : {cdf : real -> real, alternative : HypothesisTest.alternative} -> real vector -> HypothesisTest.test_result",
+     "doc": "`nag_ks_1sample opts xs` performs the one-sample KS test (`g08ca`).\n\n",
+     "page": "sig/NAG_G08.md#val-nag_ks_1sample"
+    },
+    {
+     "kind": "val",
+     "name": "g08cb",
+     "spec": "val g08cb : {alternative : HypothesisTest.alternative, exact : bool option} -> real vector * real vector -> HypothesisTest.test_result",
+     "doc": "`g08cb opts samples` performs the two-sample Kolmogorov-Smirnov test (`HypothesisTest.ksTest2Sample`).\n\n**Equivalents** NAG `g08cb` (`nag_ks_2sample`).\n\n",
+     "page": "sig/NAG_G08.md#val-g08cb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ks_2sample",
+     "spec": "val nag_ks_2sample : {alternative : HypothesisTest.alternative, exact : bool option} -> real vector * real vector -> HypothesisTest.test_result",
+     "doc": "`nag_ks_2sample opts samples` performs the two-sample KS test (`g08cb`).\n\n",
+     "page": "sig/NAG_G08.md#val-nag_ks_2sample"
+    },
+    {
+     "kind": "val",
+     "name": "g08cc",
+     "spec": "val g08cc : real vector -> HypothesisTest.test_result",
+     "doc": "`g08cc xs` performs the Anderson-Darling normality test (`HypothesisTest.andersonDarling`).\n\n",
+     "page": "sig/NAG_G08.md#val-g08cc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_anderson_darling",
+     "spec": "val nag_anderson_darling : real vector -> HypothesisTest.test_result",
+     "doc": "`nag_anderson_darling xs` performs the Anderson-Darling normality test (`g08cc`).\n\n",
+     "page": "sig/NAG_G08.md#val-nag_anderson_darling"
+    },
+    {
+     "kind": "val",
+     "name": "g08cg",
+     "spec": "val g08cg : real vector vector -> HypothesisTest.test_result",
+     "doc": "`g08cg groups` performs the Kruskal-Wallis rank-sum test (`HypothesisTest.kruskalWallis`).\n\n**Equivalents** NAG `g08cg` (`nag_kruskal_wallis`).\n\n",
+     "page": "sig/NAG_G08.md#val-g08cg"
+    },
+    {
+     "kind": "val",
+     "name": "nag_kruskal_wallis",
+     "spec": "val nag_kruskal_wallis : real vector vector -> HypothesisTest.test_result",
+     "doc": "`nag_kruskal_wallis groups` performs the Kruskal-Wallis test (`g08cg`).\n\n",
+     "page": "sig/NAG_G08.md#val-nag_kruskal_wallis"
+    },
+    {
+     "kind": "val",
+     "name": "g08da",
+     "spec": "val g08da : real vector vector -> HypothesisTest.test_result",
+     "doc": "`g08da blocks` performs Friedman's rank-sum test (`HypothesisTest.friedmanTest`).\n\n**Equivalents** NAG `g08da` (`nag_friedman_test`).\n\n",
+     "page": "sig/NAG_G08.md#val-g08da"
+    },
+    {
+     "kind": "val",
+     "name": "nag_friedman_test",
+     "spec": "val nag_friedman_test : real vector vector -> HypothesisTest.test_result",
+     "doc": "`nag_friedman_test blocks` performs Friedman's rank-sum test (`g08da`).\n\n",
+     "page": "sig/NAG_G08.md#val-nag_friedman_test"
+    },
+    {
+     "kind": "val",
+     "name": "g08db",
+     "spec": "val g08db : {alternative : HypothesisTest.alternative} -> real vector -> HypothesisTest.test_result",
+     "doc": "`g08db opts xs` performs the Wald-Wolfowitz runs test (`HypothesisTest.runsTest`).\n\n",
+     "page": "sig/NAG_G08.md#val-g08db"
+    },
+    {
+     "kind": "val",
+     "name": "nag_runs_test",
+     "spec": "val nag_runs_test : {alternative : HypothesisTest.alternative} -> real vector -> HypothesisTest.test_result",
+     "doc": "`nag_runs_test opts xs` performs the Wald-Wolfowitz runs test (`g08db`).\n\n",
+     "page": "sig/NAG_G08.md#val-nag_runs_test"
+    }
+   ]
+  },
+  "NAG_G10": {
+   "doc": "NAG Mark 31.1 Chapter `G10` compatibility facade: Reinsch cubic smoothing\nsplines with GCV/df selection, 1D kernel density estimation, Tukey compound\nrunning medians, and weighted PAVA isotonic regression.\n\n**Equivalents** NAG Mark 31.1 `G10` (`g10ab`, `g10ac`, `g10ad`, `g10ba`,\n`g10ca`, `g10za`); `StatsSmooth`, `Stats`.\n\n",
+   "page": "sig/NAG_G10.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "g10ab",
+     "spec": "val g10ab : {\n  limits : StatsLimits.t, x : RealVector.vector, y : RealVector.vector,\n  weights : RealVector.vector option, criterion : StatsSmooth.smooth_criterion\n} -> StatsSmooth.smooth_spline_fit",
+     "doc": "`g10ab args` fits a Reinsch `O(n)` cubic smoothing spline (`StatsSmooth.smoothSpline`).\n\n**Equivalents** NAG `g10ab` (`nag_smooth_fit_spline`).\n\n",
+     "page": "sig/NAG_G10.md#val-g10ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_smooth_fit_spline",
+     "spec": "val nag_smooth_fit_spline : {\n  limits : StatsLimits.t, x : RealVector.vector, y : RealVector.vector,\n  weights : RealVector.vector option, criterion : StatsSmooth.smooth_criterion\n} -> StatsSmooth.smooth_spline_fit",
+     "doc": "`nag_smooth_fit_spline args` fits a cubic smoothing spline (`g10ab`).\n\n",
+     "page": "sig/NAG_G10.md#val-nag_smooth_fit_spline"
+    },
+    {
+     "kind": "val",
+     "name": "g10ac",
+     "spec": "val g10ac : StatsSmooth.smooth_spline_fit -> RealVector.vector -> RealVector.vector",
+     "doc": "`g10ac fit xNew` evaluates a fitted cubic smoothing spline (`StatsSmooth.evalSmoothSpline`).\n\n**Equivalents** NAG `g10ac` (`nag_smooth_eval_spline`).\n\n",
+     "page": "sig/NAG_G10.md#val-g10ac"
+    },
+    {
+     "kind": "val",
+     "name": "nag_smooth_eval_spline",
+     "spec": "val nag_smooth_eval_spline : StatsSmooth.smooth_spline_fit -> RealVector.vector -> RealVector.vector",
+     "doc": "`nag_smooth_eval_spline fit xNew` evaluates a cubic smoothing spline (`g10ac`).\n\n",
+     "page": "sig/NAG_G10.md#val-nag_smooth_eval_spline"
+    },
+    {
+     "kind": "val",
+     "name": "g10ad",
+     "spec": "val g10ad : StatsSmooth.smooth_spline_fit -> {xNew : RealVector.vector, order : int} -> RealVector.vector",
+     "doc": "`g10ad fit args` evaluates derivatives of a cubic smoothing spline (`StatsSmooth.derivSmoothSpline`).\n\n",
+     "page": "sig/NAG_G10.md#val-g10ad"
+    },
+    {
+     "kind": "val",
+     "name": "nag_smooth_deriv_spline",
+     "spec": "val nag_smooth_deriv_spline : StatsSmooth.smooth_spline_fit -> {xNew : RealVector.vector, order : int} -> RealVector.vector",
+     "doc": "`nag_smooth_deriv_spline fit args` evaluates derivatives of a smoothing spline (`g10ad`).\n\n",
+     "page": "sig/NAG_G10.md#val-nag_smooth_deriv_spline"
+    },
+    {
+     "kind": "val",
+     "name": "g10ba",
+     "spec": "val g10ba : {\n  kernel : Stats.kernel, bandwidth : Stats.bw_rule, gridSize : int, range : (real * real) option\n} -> real vector -> {xs : real vector, densities : real vector, bw : real}",
+     "doc": "`g10ba cfg xs` computes 1D kernel density estimation (`Stats.kde1d`).\n\n**Equivalents** NAG `g10ba` (`nag_smooth_kde_1d`).\n\n",
+     "page": "sig/NAG_G10.md#val-g10ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_smooth_kde_1d",
+     "spec": "val nag_smooth_kde_1d : {\n  kernel : Stats.kernel, bandwidth : Stats.bw_rule, gridSize : int, range : (real * real) option\n} -> real vector -> {xs : real vector, densities : real vector, bw : real}",
+     "doc": "`nag_smooth_kde_1d cfg xs` computes 1D kernel density estimation (`g10ba`).\n\n",
+     "page": "sig/NAG_G10.md#val-nag_smooth_kde_1d"
+    },
+    {
+     "kind": "val",
+     "name": "g10ca",
+     "spec": "val g10ca : StatsSmooth.median_rule -> RealVector.vector -> {smooth : RealVector.vector, rough : RealVector.vector}",
+     "doc": "`g10ca rule y` applies Tukey compound running-median smoothing (`StatsSmooth.runningMedian`).\n\n**Equivalents** NAG `g10ca` (`nag_smooth_data_running_median`).\n\n",
+     "page": "sig/NAG_G10.md#val-g10ca"
+    },
+    {
+     "kind": "val",
+     "name": "nag_smooth_data_running_median",
+     "spec": "val nag_smooth_data_running_median : StatsSmooth.median_rule -> RealVector.vector -> {smooth : RealVector.vector, rough : RealVector.vector}",
+     "doc": "`nag_smooth_data_running_median rule y` applies running-median smoothing (`g10ca`).\n\n",
+     "page": "sig/NAG_G10.md#val-nag_smooth_data_running_median"
+    },
+    {
+     "kind": "val",
+     "name": "g10za",
+     "spec": "val g10za : {\n  x : RealVector.vector, y : RealVector.vector, weights : RealVector.vector option, increasing : bool\n} -> {xSorted : RealVector.vector, yFitted : RealVector.vector, yFittedOriginalOrder : RealVector.vector, rss : real}",
+     "doc": "`g10za args` performs weighted PAVA isotonic regression (`StatsSmooth.isotonic`).\n\n**Equivalents** NAG `g10za` (`nag_smooth_isotonic`).\n\n",
+     "page": "sig/NAG_G10.md#val-g10za"
+    },
+    {
+     "kind": "val",
+     "name": "nag_smooth_isotonic",
+     "spec": "val nag_smooth_isotonic : {\n  x : RealVector.vector, y : RealVector.vector, weights : RealVector.vector option, increasing : bool\n} -> {xSorted : RealVector.vector, yFitted : RealVector.vector, yFittedOriginalOrder : RealVector.vector, rss : real}",
+     "doc": "`nag_smooth_isotonic args` performs weighted PAVA isotonic regression (`g10za`).\n\n",
+     "page": "sig/NAG_G10.md#val-nag_smooth_isotonic"
+    }
+   ]
+  },
+  "NAG_G11": {
+   "doc": "NAG Mark 31.1 Chapter `G11` compatibility facade: multi-way contingency\ntables, cross-tabulation, marginalization, Deming-Stephan IPF log-linear\nmodels, chi-square tests, and binary/ordered probit.\n\n**Equivalents** NAG Mark 31.1 `G11` (`g11aa`, `g11ab`, `g11ac`, `g11ba`,\n`g11bb`, `g11ca`); `Contingency`, `HypothesisTest`.\n\n",
+   "page": "sig/NAG_G11.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "g11aa",
+     "spec": "val g11aa : {correct : bool, simulatePValue : bool, nSim : int, seed : Word64.word} -> int vector vector -> HypothesisTest.test_result",
+     "doc": "`g11aa opts table` performs a 2-way Pearson chi-square independence test (`HypothesisTest.chiSqCont`).\n\n**Equivalents** NAG `g11aa` (`nag_contab_chi_sq`).\n\n",
+     "page": "sig/NAG_G11.md#val-g11aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_contab_chi_sq",
+     "spec": "val nag_contab_chi_sq : {correct : bool, simulatePValue : bool, nSim : int, seed : Word64.word} -> int vector vector -> HypothesisTest.test_result",
+     "doc": "`nag_contab_chi_sq opts table` performs a Pearson chi-square test (`g11aa`).\n\n",
+     "page": "sig/NAG_G11.md#val-nag_contab_chi_sq"
+    },
+    {
+     "kind": "val",
+     "name": "g11ab",
+     "spec": "val g11ab : {limits : StatsLimits.t, x : Tensor.f64, y : Tensor.i64, maxIter : int, tol : real} -> Contingency.probit_fit",
+     "doc": "`g11ab args` fits a binary latent-variable probit model (`Contingency.fitProbit`).\n\n",
+     "page": "sig/NAG_G11.md#val-g11ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_contab_probit",
+     "spec": "val nag_contab_probit : {limits : StatsLimits.t, x : Tensor.f64, y : Tensor.i64, maxIter : int, tol : real} -> Contingency.probit_fit",
+     "doc": "`nag_contab_probit args` fits a binary probit model (`g11ab`).\n\n",
+     "page": "sig/NAG_G11.md#val-nag_contab_probit"
+    },
+    {
+     "kind": "val",
+     "name": "g11ac",
+     "spec": "val g11ac : {limits : StatsLimits.t, x : Tensor.f64, y : Tensor.i64, maxIter : int, tol : real} -> Contingency.ordered_probit_fit",
+     "doc": "`g11ac args` fits a McKelvey-Zavoina ordered probit model (`Contingency.fitOrderedProbit`).\n\n",
+     "page": "sig/NAG_G11.md#val-g11ac"
+    },
+    {
+     "kind": "val",
+     "name": "nag_contab_ordered_probit",
+     "spec": "val nag_contab_ordered_probit : {limits : StatsLimits.t, x : Tensor.f64, y : Tensor.i64, maxIter : int, tol : real} -> Contingency.ordered_probit_fit",
+     "doc": "`nag_contab_ordered_probit args` fits an ordered probit model (`g11ac`).\n\n",
+     "page": "sig/NAG_G11.md#val-nag_contab_ordered_probit"
+    },
+    {
+     "kind": "val",
+     "name": "g11ba",
+     "spec": "val g11ba : {dims : int vector, observations : Tensor.i64} -> Contingency.table",
+     "doc": "`g11ba args` cross-tabulates integer observations into a multi-way table (`Contingency.crosstab`).\n\n**Equivalents** NAG `g11ba` (`nag_contab_crosstab`).\n\n",
+     "page": "sig/NAG_G11.md#val-g11ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_contab_crosstab",
+     "spec": "val nag_contab_crosstab : {dims : int vector, observations : Tensor.i64} -> Contingency.table",
+     "doc": "`nag_contab_crosstab args` constructs a multi-way cross-tabulation (`g11ba`).\n\n",
+     "page": "sig/NAG_G11.md#val-nag_contab_crosstab"
+    },
+    {
+     "kind": "val",
+     "name": "g11bb",
+     "spec": "val g11bb : Contingency.table -> int list -> Contingency.table",
+     "doc": "`g11bb tbl axes` computes a marginal sub-table over `axes` (`Contingency.marginal`).\n\n",
+     "page": "sig/NAG_G11.md#val-g11bb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_contab_marginal",
+     "spec": "val nag_contab_marginal : Contingency.table -> int list -> Contingency.table",
+     "doc": "`nag_contab_marginal tbl axes` computes a marginal contingency table (`g11bb`).\n\n",
+     "page": "sig/NAG_G11.md#val-nag_contab_marginal"
+    },
+    {
+     "kind": "val",
+     "name": "g11ca",
+     "spec": "val g11ca : {\n  limits : StatsLimits.t, table : Contingency.table, margins : int list list, maxIter : int, tol : real\n} -> Contingency.loglin_result",
+     "doc": "`g11ca args` fits a hierarchical log-linear model by Deming-Stephan IPF (`Contingency.loglin`).\n\n**Equivalents** NAG `g11ca` (`nag_contab_loglin_ipf`).\n\n",
+     "page": "sig/NAG_G11.md#val-g11ca"
+    },
+    {
+     "kind": "val",
+     "name": "nag_contab_loglin_ipf",
+     "spec": "val nag_contab_loglin_ipf : {\n  limits : StatsLimits.t, table : Contingency.table, margins : int list list, maxIter : int, tol : real\n} -> Contingency.loglin_result",
+     "doc": "`nag_contab_loglin_ipf args` fits a log-linear model via IPF (`g11ca`).\n\n",
+     "page": "sig/NAG_G11.md#val-nag_contab_loglin_ipf"
+    }
+   ]
+  },
+  "NAG_G12": {
+   "doc": "NAG Mark 31.1 Chapter `G12` compatibility facade: actuarial life tables,\nKaplan-Meier, Nelson-Aalen, Turnbull EM, Aalen-Johansen, log-rank tests,\nCox proportional hazards, Fine-Gray, and parametric AFT survival models.\n\n**Equivalents** NAG Mark 31.1 `G12` (`g12aa`, `g12ab`, `g12ac`, `g12ad`,\n`g12ba`, `g12za`); `Survival`.\n\n",
+   "page": "sig/NAG_G12.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "g12aa",
+     "spec": "val g12aa : {\n  time : Tensor.f64,\n  event : Tensor.i64,\n  breaks : RealVector.vector,\n  confLevel : real\n} -> Survival.life_table_fit",
+     "doc": "`g12aa spec` tabulates raw survival data into an actuarial life table (`Survival.lifeTable`).\n\n**Equivalents** NAG `g12aa` (`nag_surviv_life_table`).\n\n",
+     "page": "sig/NAG_G12.md#val-g12aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_surviv_life_table",
+     "spec": "val nag_surviv_life_table : {\n  time : Tensor.f64,\n  event : Tensor.i64,\n  breaks : RealVector.vector,\n  confLevel : real\n} -> Survival.life_table_fit",
+     "doc": "`nag_surviv_life_table spec` constructs an actuarial life table from raw data (`g12aa`).\n\n",
+     "page": "sig/NAG_G12.md#val-nag_surviv_life_table"
+    },
+    {
+     "kind": "val",
+     "name": "g12ab",
+     "spec": "val g12ab : {\n  breaks : RealVector.vector,\n  nEnter0 : real,\n  nWithdraw : RealVector.vector,\n  nDeath : RealVector.vector,\n  confLevel : real\n} -> Survival.life_table_fit",
+     "doc": "`g12ab spec` constructs an actuarial life table from interval counts (`Survival.lifeTableFromCounts`).\n\n**Equivalents** NAG `g12aa` (`nag_surviv_life_table_counts`).\n\n",
+     "page": "sig/NAG_G12.md#val-g12ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_surviv_life_table_counts",
+     "spec": "val nag_surviv_life_table_counts : {\n  breaks : RealVector.vector,\n  nEnter0 : real,\n  nWithdraw : RealVector.vector,\n  nDeath : RealVector.vector,\n  confLevel : real\n} -> Survival.life_table_fit",
+     "doc": "`nag_surviv_life_table_counts spec` constructs a life table from grouped counts (`g12ab`).\n\n",
+     "page": "sig/NAG_G12.md#val-nag_surviv_life_table_counts"
+    },
+    {
+     "kind": "val",
+     "name": "g12ac",
+     "spec": "val g12ac : {\n  time : Tensor.f64,\n  event : Tensor.i64,\n  entry : Tensor.f64 option,\n  weights : Tensor.f64 option,\n  confLevel : real\n} -> Survival.km_fit",
+     "doc": "`g12ac spec` computes the Kaplan-Meier survival curve estimator (`Survival.kaplanMeier`).\n\n**Equivalents** NAG `g12aa`/`g12ac` (`nag_surviv_kaplan_meier`).\n\n",
+     "page": "sig/NAG_G12.md#val-g12ac"
+    },
+    {
+     "kind": "val",
+     "name": "nag_surviv_kaplan_meier",
+     "spec": "val nag_surviv_kaplan_meier : {\n  time : Tensor.f64,\n  event : Tensor.i64,\n  entry : Tensor.f64 option,\n  weights : Tensor.f64 option,\n  confLevel : real\n} -> Survival.km_fit",
+     "doc": "`nag_surviv_kaplan_meier spec` computes the Kaplan-Meier estimator (`g12ac`).\n\n",
+     "page": "sig/NAG_G12.md#val-nag_surviv_kaplan_meier"
+    },
+    {
+     "kind": "val",
+     "name": "g12ad",
+     "spec": "val g12ad : {\n  time : Tensor.f64,\n  event : Tensor.i64,\n  entry : Tensor.f64 option,\n  weights : Tensor.f64 option,\n  confLevel : real\n} -> Survival.nelson_aalen_fit",
+     "doc": "`g12ad spec` computes the Nelson-Aalen cumulative hazard estimator (`Survival.nelsonAalen`).\n\n",
+     "page": "sig/NAG_G12.md#val-g12ad"
+    },
+    {
+     "kind": "val",
+     "name": "nag_surviv_nelson_aalen",
+     "spec": "val nag_surviv_nelson_aalen : {\n  time : Tensor.f64,\n  event : Tensor.i64,\n  entry : Tensor.f64 option,\n  weights : Tensor.f64 option,\n  confLevel : real\n} -> Survival.nelson_aalen_fit",
+     "doc": "`nag_surviv_nelson_aalen spec` computes the Nelson-Aalen estimator (`g12ad`).\n\n",
+     "page": "sig/NAG_G12.md#val-nag_surviv_nelson_aalen"
+    },
+    {
+     "kind": "val",
+     "name": "g12ae",
+     "spec": "val g12ae : {\n  time : Tensor.f64,\n  event : Tensor.i64,\n  group : Tensor.i64,\n  strata : Tensor.i64 option,\n  weight : Survival.diff_weight\n} -> Survival.surv_diff_result",
+     "doc": "`g12ae spec` tests multi-group survival curve equality via weighted log-rank tests (`Survival.survDiff`).\n\n",
+     "page": "sig/NAG_G12.md#val-g12ae"
+    },
+    {
+     "kind": "val",
+     "name": "nag_surviv_logrank",
+     "spec": "val nag_surviv_logrank : {\n  time : Tensor.f64,\n  event : Tensor.i64,\n  group : Tensor.i64,\n  strata : Tensor.i64 option,\n  weight : Survival.diff_weight\n} -> Survival.surv_diff_result",
+     "doc": "`nag_surviv_logrank spec` performs a weighted log-rank survival test (`g12ae`).\n\n",
+     "page": "sig/NAG_G12.md#val-nag_surviv_logrank"
+    },
+    {
+     "kind": "val",
+     "name": "g12ba",
+     "spec": "val g12ba : {\n  time : Tensor.f64,\n  event : Tensor.i64,\n  x : Tensor.f64,\n  startTime : Tensor.f64 option,\n  strata : Tensor.i64 option,\n  offset : Tensor.f64 option,\n  weights : Tensor.f64 option,\n  cluster : Tensor.i64 option,\n  robust : bool,\n  tieMethod : Survival.tie_method,\n  ridge : real,\n  featureNames : string vector option,\n  alpha : real,\n  maxIter : int,\n  tol : real\n} -> Survival.cox_fit",
+     "doc": "`g12ba spec` fits a Cox proportional hazards regression model (`Survival.fitCoxPh`).\n\n**Equivalents** NAG `g12ba` (`nag_surviv_cox_model`).\n\n",
+     "page": "sig/NAG_G12.md#val-g12ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_surviv_cox_model",
+     "spec": "val nag_surviv_cox_model : {\n  time : Tensor.f64,\n  event : Tensor.i64,\n  x : Tensor.f64,\n  startTime : Tensor.f64 option,\n  strata : Tensor.i64 option,\n  offset : Tensor.f64 option,\n  weights : Tensor.f64 option,\n  cluster : Tensor.i64 option,\n  robust : bool,\n  tieMethod : Survival.tie_method,\n  ridge : real,\n  featureNames : string vector option,\n  alpha : real,\n  maxIter : int,\n  tol : real\n} -> Survival.cox_fit",
+     "doc": "`nag_surviv_cox_model spec` fits a Cox proportional hazards model (`g12ba`).\n\n",
+     "page": "sig/NAG_G12.md#val-nag_surviv_cox_model"
+    },
+    {
+     "kind": "val",
+     "name": "g12za",
+     "spec": "val g12za : {\n  dist : Survival.aft_dist,\n  time : Tensor.f64,\n  event : Tensor.i64,\n  x : Tensor.f64,\n  offset : Tensor.f64 option,\n  weights : Tensor.f64 option,\n  featureNames : string vector option,\n  alpha : real,\n  maxIter : int,\n  tol : real\n} -> Survival.aft_fit",
+     "doc": "`g12za spec` fits a parametric accelerated failure time (AFT) model (`Survival.fitAft`).\n\n**Equivalents** NAG `g12za` (`nag_surviv_aft_model`).\n\n",
+     "page": "sig/NAG_G12.md#val-g12za"
+    },
+    {
+     "kind": "val",
+     "name": "nag_surviv_aft_model",
+     "spec": "val nag_surviv_aft_model : {\n  dist : Survival.aft_dist,\n  time : Tensor.f64,\n  event : Tensor.i64,\n  x : Tensor.f64,\n  offset : Tensor.f64 option,\n  weights : Tensor.f64 option,\n  featureNames : string vector option,\n  alpha : real,\n  maxIter : int,\n  tol : real\n} -> Survival.aft_fit",
+     "doc": "`nag_surviv_aft_model spec` fits a parametric AFT survival model (`g12za`).\n\n",
+     "page": "sig/NAG_G12.md#val-nag_surviv_aft_model"
+    }
+   ]
+  },
+  "NAG_G13": {
+   "doc": "NAG Mark 31.1 Chapter `G13` compatibility facade: time series ACF/PACF,\nARIMA/SARIMAX, transfer-function/ARMAX &amp; pre-whitening, spectral estimation,\nVARMA, QR square-root / EKF / UKF / particle filters, GARCH / CCC / BEKK,\ninhomogeneous EMA, and PELT / Binary Segmentation changepoint detection.\n\n**Equivalents** NAG Mark 31.1 `G13` (`g13ab`, `g13ac`, `g13af`, `g13aj`,\n`g13ba`, `g13be`, `g13ca`, `g13dd`, `g13dj`, `g13ea`, `g13eb`, `g13ec`,\n`g13ed`, `g13fa`, `g13fb`, `g13fc`, `g13me`, `g13na`, `g13nd`);\n`TimeSeries`, `StateSpace`, `Changepoint`.\n\n",
+   "page": "sig/NAG_G13.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "g13ab",
+     "spec": "val g13ab : {maxLag : int, alpha : real} -> Tensor.f64 -> {\n  acf : Tensor.f64,\n  se : Tensor.f64,\n  ciLo : Tensor.f64,\n  ciHi : Tensor.f64\n}",
+     "doc": "`g13ab opts y` computes sample autocorrelations and Bartlett bands (`TimeSeries.acf`).\n\n**Equivalents** NAG `g13ab` (`nag_tsa_auto_corr`).\n\n",
+     "page": "sig/NAG_G13.md#val-g13ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_tsa_auto_corr",
+     "spec": "val nag_tsa_auto_corr : {maxLag : int, alpha : real} -> Tensor.f64 -> {\n  acf : Tensor.f64,\n  se : Tensor.f64,\n  ciLo : Tensor.f64,\n  ciHi : Tensor.f64\n}",
+     "doc": "`nag_tsa_auto_corr opts y` computes sample autocorrelations (`g13ab`).\n\n",
+     "page": "sig/NAG_G13.md#val-nag_tsa_auto_corr"
+    },
+    {
+     "kind": "val",
+     "name": "g13ac",
+     "spec": "val g13ac : {maxLag : int, alpha : real, method : string} -> Tensor.f64 -> {\n  pacf : Tensor.f64,\n  se : Tensor.f64,\n  ciLo : Tensor.f64,\n  ciHi : Tensor.f64\n}",
+     "doc": "`g13ac opts y` computes sample partial autocorrelations (`TimeSeries.pacf`).\n\n**Equivalents** NAG `g13ac` (`nag_tsa_auto_corr_part`).\n\n",
+     "page": "sig/NAG_G13.md#val-g13ac"
+    },
+    {
+     "kind": "val",
+     "name": "nag_tsa_auto_corr_part",
+     "spec": "val nag_tsa_auto_corr_part : {maxLag : int, alpha : real, method : string} -> Tensor.f64 -> {\n  pacf : Tensor.f64,\n  se : Tensor.f64,\n  ciLo : Tensor.f64,\n  ciHi : Tensor.f64\n}",
+     "doc": "`nag_tsa_auto_corr_part opts y` computes partial autocorrelations (`g13ac`).\n\n",
+     "page": "sig/NAG_G13.md#val-nag_tsa_auto_corr_part"
+    },
+    {
+     "kind": "val",
+     "name": "g13af",
+     "spec": "val g13af : {order : TimeSeries.arima_order, trend : bool} -> Tensor.f64 -> TimeSeries.arima_fit",
+     "doc": "`g13af opts y` fits an `ARIMA(p, d, q)` model (`TimeSeries.fitArima`).\n\n**Equivalents** NAG `g13af` (`nag_tsa_uni_arima_fit`).\n\n",
+     "page": "sig/NAG_G13.md#val-g13af"
+    },
+    {
+     "kind": "val",
+     "name": "nag_tsa_uni_arima_fit",
+     "spec": "val nag_tsa_uni_arima_fit : {order : TimeSeries.arima_order, trend : bool} -> Tensor.f64 -> TimeSeries.arima_fit",
+     "doc": "`nag_tsa_uni_arima_fit opts y` fits a univariate ARIMA model (`g13af`).\n\n",
+     "page": "sig/NAG_G13.md#val-nag_tsa_uni_arima_fit"
+    },
+    {
+     "kind": "val",
+     "name": "g13aj",
+     "spec": "val g13aj : {horizon : int, alpha : real, exogFuture : Tensor.f64 option} -> TimeSeries.arima_fit -> {\n  mean : Tensor.f64,\n  se : Tensor.f64,\n  ciLo : Tensor.f64,\n  ciHi : Tensor.f64\n}",
+     "doc": "`g13aj opts fit` forecasts an ARIMA/SARIMAX fit (`TimeSeries.forecastArima`).\n\n**Equivalents** NAG `g13aj` (`nag_tsa_uni_arima_forecast`).\n\n",
+     "page": "sig/NAG_G13.md#val-g13aj"
+    },
+    {
+     "kind": "val",
+     "name": "nag_tsa_uni_arima_forecast",
+     "spec": "val nag_tsa_uni_arima_forecast : {horizon : int, alpha : real, exogFuture : Tensor.f64 option} -> TimeSeries.arima_fit -> {\n  mean : Tensor.f64,\n  se : Tensor.f64,\n  ciLo : Tensor.f64,\n  ciHi : Tensor.f64\n}",
+     "doc": "`nag_tsa_uni_arima_forecast opts fit` forecasts a fitted ARIMA model (`g13aj`).\n\n",
+     "page": "sig/NAG_G13.md#val-nag_tsa_uni_arima_forecast"
+    },
+    {
+     "kind": "val",
+     "name": "g13ba",
+     "spec": "val g13ba : {arOrder : int, maxLag : int, alpha : real} -> Tensor.f64 * Tensor.f64 -> {\n  arFilter : RealVector.vector,\n  alphaX : Tensor.f64,\n  betaY : Tensor.f64,\n  lags : Tensor.i64,\n  ccf : Tensor.f64\n}",
+     "doc": "`g13ba opts pair` pre-whitens an input-output series pair (`TimeSeries.prewhiten`).\n\n**Equivalents** NAG `g13ba` (`nag_tsa_prewhiten`).\n\n",
+     "page": "sig/NAG_G13.md#val-g13ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_tsa_prewhiten",
+     "spec": "val nag_tsa_prewhiten : {arOrder : int, maxLag : int, alpha : real} -> Tensor.f64 * Tensor.f64 -> {\n  arFilter : RealVector.vector,\n  alphaX : Tensor.f64,\n  betaY : Tensor.f64,\n  lags : Tensor.i64,\n  ccf : Tensor.f64\n}",
+     "doc": "`nag_tsa_prewhiten opts pair` pre-whitens `(x, y)` and computes cross-correlations (`g13ba`).\n\n",
+     "page": "sig/NAG_G13.md#val-nag_tsa_prewhiten"
+    },
+    {
+     "kind": "val",
+     "name": "g13be",
+     "spec": "val g13be : {\n  limits : StatsLimits.t,\n  delay : int,\n  bOrder : int,\n  rOrder : int,\n  arOrder : int,\n  maOrder : int,\n  maxIter : int\n} -> {x : Tensor.f64, y : Tensor.f64} -> TimeSeries.transfer_fit",
+     "doc": "`g13be opts data` fits a Box-Jenkins transfer-function / ARMAX model (`TimeSeries.fitTransferFunction`).\n\n**Equivalents** NAG `g13be` (`nag_tsa_transfer_fit`).\n\n",
+     "page": "sig/NAG_G13.md#val-g13be"
+    },
+    {
+     "kind": "val",
+     "name": "nag_tsa_transfer_fit",
+     "spec": "val nag_tsa_transfer_fit : {\n  limits : StatsLimits.t,\n  delay : int,\n  bOrder : int,\n  rOrder : int,\n  arOrder : int,\n  maOrder : int,\n  maxIter : int\n} -> {x : Tensor.f64, y : Tensor.f64} -> TimeSeries.transfer_fit",
+     "doc": "`nag_tsa_transfer_fit opts data` fits a transfer-function / ARMAX model (`g13be`).\n\n",
+     "page": "sig/NAG_G13.md#val-nag_tsa_transfer_fit"
+    },
+    {
+     "kind": "val",
+     "name": "g13ca",
+     "spec": "val g13ca : {detrend : bool, window : string option} -> Tensor.f64 -> {\n  freqs : Tensor.f64,\n  power : Tensor.f64\n}",
+     "doc": "`g13ca opts y` computes the FFT periodogram spectral density (`TimeSeries.periodogram`).\n\n**Equivalents** NAG `g13ca` (`nag_tsa_spectrum_univar`).\n\n",
+     "page": "sig/NAG_G13.md#val-g13ca"
+    },
+    {
+     "kind": "val",
+     "name": "nag_tsa_spectrum_univar",
+     "spec": "val nag_tsa_spectrum_univar : {detrend : bool, window : string option} -> Tensor.f64 -> {\n  freqs : Tensor.f64,\n  power : Tensor.f64\n}",
+     "doc": "`nag_tsa_spectrum_univar opts y` computes the univariate periodogram (`g13ca`).\n\n",
+     "page": "sig/NAG_G13.md#val-nag_tsa_spectrum_univar"
+    },
+    {
+     "kind": "val",
+     "name": "g13dd",
+     "spec": "val g13dd : {\n  limits : StatsLimits.t,\n  p : int,\n  q : int,\n  maxIter : int\n} -> Tensor.f64 -> TimeSeries.varma_fit",
+     "doc": "`g13dd opts y` fits a multivariate `VARMA(p, q)` model (`TimeSeries.fitVarma`).\n\n**Equivalents** NAG `g13dd` (`nag_tsa_multi_varma_fit`).\n\n",
+     "page": "sig/NAG_G13.md#val-g13dd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_tsa_multi_varma_fit",
+     "spec": "val nag_tsa_multi_varma_fit : {\n  limits : StatsLimits.t,\n  p : int,\n  q : int,\n  maxIter : int\n} -> Tensor.f64 -> TimeSeries.varma_fit",
+     "doc": "`nag_tsa_multi_varma_fit opts y` fits a multivariate VARMA model (`g13dd`).\n\n",
+     "page": "sig/NAG_G13.md#val-nag_tsa_multi_varma_fit"
+    },
+    {
+     "kind": "val",
+     "name": "g13dj",
+     "spec": "val g13dj : {horizon : int} -> TimeSeries.varma_fit -> {\n  mean : Tensor.f64,\n  cov : Tensor.f64\n}",
+     "doc": "`g13dj opts fit` computes `horizon`\\-step ahead VARMA forecasts (`TimeSeries.forecastVarma`).\n\n**Equivalents** NAG `g13dj` (`nag_tsa_multi_varma_forecast`).\n\n",
+     "page": "sig/NAG_G13.md#val-g13dj"
+    },
+    {
+     "kind": "val",
+     "name": "nag_tsa_multi_varma_forecast",
+     "spec": "val nag_tsa_multi_varma_forecast : {horizon : int} -> TimeSeries.varma_fit -> {\n  mean : Tensor.f64,\n  cov : Tensor.f64\n}",
+     "doc": "`nag_tsa_multi_varma_forecast opts fit` forecasts a fitted VARMA model (`g13dj`).\n\n",
+     "page": "sig/NAG_G13.md#val-nag_tsa_multi_varma_forecast"
+    },
+    {
+     "kind": "val",
+     "name": "g13ea",
+     "spec": "val g13ea : StateSpace.ssm_spec -> Tensor.f64 -> StateSpace.sqrt_kalman_result",
+     "doc": "`g13ea spec y` runs the QR Square-Root Kalman filter (`StateSpace.kalmanFilterSqrt`).\n\n**Equivalents** NAG `g13ea` (`nag_tsa_kalman_sqrt`).\n\n",
+     "page": "sig/NAG_G13.md#val-g13ea"
+    },
+    {
+     "kind": "val",
+     "name": "nag_tsa_kalman_sqrt",
+     "spec": "val nag_tsa_kalman_sqrt : StateSpace.ssm_spec -> Tensor.f64 -> StateSpace.sqrt_kalman_result",
+     "doc": "`nag_tsa_kalman_sqrt spec y` runs the QR Square-Root Kalman filter (`g13ea`).\n\n",
+     "page": "sig/NAG_G13.md#val-nag_tsa_kalman_sqrt"
+    },
+    {
+     "kind": "val",
+     "name": "g13eb",
+     "spec": "val g13eb : {\n  transFn : RealVector.vector * int -> RealVector.vector,\n  obsFn : RealVector.vector * int -> RealVector.vector,\n  transJac : (RealVector.vector * int -> Tensor.f64) option,\n  obsJac : (RealVector.vector * int -> Tensor.f64) option,\n  Q : Tensor.f64,\n  H : Tensor.f64,\n  a1 : Tensor.f64,\n  P1 : Tensor.f64\n} -> Tensor.f64 -> StateSpace.nonlinear_filter_result",
+     "doc": "`g13eb spec y` runs the Extended Kalman Filter (`StateSpace.ekfFilter`).\n\n**Equivalents** NAG `g13e*` (`nag_tsa_ekf`).\n\n",
+     "page": "sig/NAG_G13.md#val-g13eb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_tsa_ekf",
+     "spec": "val nag_tsa_ekf : {\n  transFn : RealVector.vector * int -> RealVector.vector,\n  obsFn : RealVector.vector * int -> RealVector.vector,\n  transJac : (RealVector.vector * int -> Tensor.f64) option,\n  obsJac : (RealVector.vector * int -> Tensor.f64) option,\n  Q : Tensor.f64,\n  H : Tensor.f64,\n  a1 : Tensor.f64,\n  P1 : Tensor.f64\n} -> Tensor.f64 -> StateSpace.nonlinear_filter_result",
+     "doc": "`nag_tsa_ekf spec y` runs the Extended Kalman Filter (`g13eb`).\n\n",
+     "page": "sig/NAG_G13.md#val-nag_tsa_ekf"
+    },
+    {
+     "kind": "val",
+     "name": "g13ec",
+     "spec": "val g13ec : {\n  transFn : RealVector.vector * int -> RealVector.vector,\n  obsFn : RealVector.vector * int -> RealVector.vector,\n  Q : Tensor.f64,\n  H : Tensor.f64,\n  a1 : Tensor.f64,\n  P1 : Tensor.f64,\n  alpha : real,\n  beta : real,\n  kappa : real\n} -> Tensor.f64 -> StateSpace.nonlinear_filter_result",
+     "doc": "`g13ec spec y` runs the Unscented Kalman Filter (`StateSpace.ukfFilter`).\n\n**Equivalents** NAG `g13e*` (`nag_tsa_ukf`).\n\n",
+     "page": "sig/NAG_G13.md#val-g13ec"
+    },
+    {
+     "kind": "val",
+     "name": "nag_tsa_ukf",
+     "spec": "val nag_tsa_ukf : {\n  transFn : RealVector.vector * int -> RealVector.vector,\n  obsFn : RealVector.vector * int -> RealVector.vector,\n  Q : Tensor.f64,\n  H : Tensor.f64,\n  a1 : Tensor.f64,\n  P1 : Tensor.f64,\n  alpha : real,\n  beta : real,\n  kappa : real\n} -> Tensor.f64 -> StateSpace.nonlinear_filter_result",
+     "doc": "`nag_tsa_ukf spec y` runs the Unscented Kalman Filter (`g13ec`).\n\n",
+     "page": "sig/NAG_G13.md#val-nag_tsa_ukf"
+    },
+    {
+     "kind": "val",
+     "name": "g13ed",
+     "spec": "val g13ed : {\n  limits : StatsLimits.t,\n  stateDim : int,\n  nParticles : int,\n  essThreshold : real,\n  initDraw : Random.gen -> RealVector.vector * Random.gen,\n  stepState : RealVector.vector * int * Random.gen -> RealVector.vector * Random.gen,\n  obsLogLik : RealVector.vector * RealVector.vector * int -> real,\n  rng : Random.gen\n} -> Tensor.f64 -> StateSpace.particle_filter_result",
+     "doc": "`g13ed spec y` runs the Bootstrap Particle Filter (`StateSpace.particleFilter`).\n\n**Equivalents** NAG `g13e*` (`nag_tsa_particle_filter`).\n\n",
+     "page": "sig/NAG_G13.md#val-g13ed"
+    },
+    {
+     "kind": "val",
+     "name": "nag_tsa_particle_filter",
+     "spec": "val nag_tsa_particle_filter : {\n  limits : StatsLimits.t,\n  stateDim : int,\n  nParticles : int,\n  essThreshold : real,\n  initDraw : Random.gen -> RealVector.vector * Random.gen,\n  stepState : RealVector.vector * int * Random.gen -> RealVector.vector * Random.gen,\n  obsLogLik : RealVector.vector * RealVector.vector * int -> real,\n  rng : Random.gen\n} -> Tensor.f64 -> StateSpace.particle_filter_result",
+     "doc": "`nag_tsa_particle_filter spec y` runs the Bootstrap Particle Filter (`g13ed`).\n\n",
+     "page": "sig/NAG_G13.md#val-nag_tsa_particle_filter"
+    },
+    {
+     "kind": "val",
+     "name": "g13fa",
+     "spec": "val g13fa : {\n  model : TimeSeries.garch_model,\n  dist : TimeSeries.garch_dist,\n  p : int,\n  q : int,\n  meanOrder : int,\n  includeMean : bool\n} -> Tensor.f64 -> TimeSeries.garch_fit",
+     "doc": "`g13fa opts y` fits a univariate GARCH-family model (`TimeSeries.fitGarch`).\n\n**Equivalents** NAG `g13fa` (`nag_tsa_garch_fit`).\n\n",
+     "page": "sig/NAG_G13.md#val-g13fa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_tsa_garch_fit",
+     "spec": "val nag_tsa_garch_fit : {\n  model : TimeSeries.garch_model,\n  dist : TimeSeries.garch_dist,\n  p : int,\n  q : int,\n  meanOrder : int,\n  includeMean : bool\n} -> Tensor.f64 -> TimeSeries.garch_fit",
+     "doc": "`nag_tsa_garch_fit opts y` fits a univariate GARCH model (`g13fa`).\n\n",
+     "page": "sig/NAG_G13.md#val-nag_tsa_garch_fit"
+    },
+    {
+     "kind": "val",
+     "name": "g13fb",
+     "spec": "val g13fb : {p : int, q : int} -> Tensor.f64 -> TimeSeries.ccc_garch_fit",
+     "doc": "`g13fb opts y` fits a multivariate CCC-GARCH model (`TimeSeries.fitCccGarch`).\n\n**Equivalents** NAG `g13f*` (`nag_tsa_ccc_garch`).\n\n",
+     "page": "sig/NAG_G13.md#val-g13fb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_tsa_ccc_garch",
+     "spec": "val nag_tsa_ccc_garch : {p : int, q : int} -> Tensor.f64 -> TimeSeries.ccc_garch_fit",
+     "doc": "`nag_tsa_ccc_garch opts y` fits a Bollerslev CCC-GARCH model (`g13fb`).\n\n",
+     "page": "sig/NAG_G13.md#val-nag_tsa_ccc_garch"
+    },
+    {
+     "kind": "val",
+     "name": "g13fc",
+     "spec": "val g13fc : {\n  limits : StatsLimits.t,\n  diagonal : bool,\n  maxIter : int\n} -> Tensor.f64 -> TimeSeries.bekk_garch_fit",
+     "doc": "`g13fc opts y` fits a multivariate BEKK(1, 1)-GARCH model (`TimeSeries.fitBekkGarch`).\n\n**Equivalents** NAG `g13f*` (`nag_tsa_bekk_garch`).\n\n",
+     "page": "sig/NAG_G13.md#val-g13fc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_tsa_bekk_garch",
+     "spec": "val nag_tsa_bekk_garch : {\n  limits : StatsLimits.t,\n  diagonal : bool,\n  maxIter : int\n} -> Tensor.f64 -> TimeSeries.bekk_garch_fit",
+     "doc": "`nag_tsa_bekk_garch opts y` fits an Engle-Kroner BEKK-GARCH model (`g13fc`).\n\n",
+     "page": "sig/NAG_G13.md#val-nag_tsa_bekk_garch"
+    },
+    {
+     "kind": "val",
+     "name": "g13me",
+     "spec": "val g13me : {\n  tau : real,\n  order : int,\n  interp : TimeSeries.inhomo_interp\n} -> {\n  times : RealVector.vector,\n  values : RealVector.vector\n} -> {\n  ema : RealVector.vector,\n  emaStages : Tensor.f64,\n  volatility : RealVector.vector\n}",
+     "doc": "`g13me opts data` computes Muller's inhomogeneous iterated EMA and volatility (`TimeSeries.inhomogeneousEma`).\n\n**Equivalents** NAG `g13me`, `g13mf` (`nag_tsa_inhomogeneous_ema`).\n\n",
+     "page": "sig/NAG_G13.md#val-g13me"
+    },
+    {
+     "kind": "val",
+     "name": "nag_tsa_inhomogeneous_ema",
+     "spec": "val nag_tsa_inhomogeneous_ema : {\n  tau : real,\n  order : int,\n  interp : TimeSeries.inhomo_interp\n} -> {\n  times : RealVector.vector,\n  values : RealVector.vector\n} -> {\n  ema : RealVector.vector,\n  emaStages : Tensor.f64,\n  volatility : RealVector.vector\n}",
+     "doc": "`nag_tsa_inhomogeneous_ema opts data` computes inhomogeneous iterated EMA (`g13me`).\n\n",
+     "page": "sig/NAG_G13.md#val-nag_tsa_inhomogeneous_ema"
+    },
+    {
+     "kind": "val",
+     "name": "g13na",
+     "spec": "val g13na : {\n  limits : StatsLimits.t,\n  cost : Changepoint.cost_model,\n  penalty : Changepoint.penalty,\n  minSegLen : int\n} -> RealVector.vector -> Changepoint.changepoint_result",
+     "doc": "`g13na spec y` detects exact changepoints via `O(n)` PELT (`Changepoint.pelt`).\n\n**Equivalents** NAG `g13na` (`nag_tsa_cp_pelt`).\n\n",
+     "page": "sig/NAG_G13.md#val-g13na"
+    },
+    {
+     "kind": "val",
+     "name": "nag_tsa_cp_pelt",
+     "spec": "val nag_tsa_cp_pelt : {\n  limits : StatsLimits.t,\n  cost : Changepoint.cost_model,\n  penalty : Changepoint.penalty,\n  minSegLen : int\n} -> RealVector.vector -> Changepoint.changepoint_result",
+     "doc": "`nag_tsa_cp_pelt spec y` detects changepoints via PELT (`g13na`).\n\n",
+     "page": "sig/NAG_G13.md#val-nag_tsa_cp_pelt"
+    },
+    {
+     "kind": "val",
+     "name": "g13nd",
+     "spec": "val g13nd : {\n  limits : StatsLimits.t,\n  cost : Changepoint.cost_model,\n  penalty : Changepoint.penalty,\n  minSegLen : int,\n  maxChangepoints : int\n} -> RealVector.vector -> Changepoint.changepoint_result",
+     "doc": "`g13nd spec y` detects changepoints via Binary Segmentation (`Changepoint.binSeg`).\n\n**Equivalents** NAG `g13nd` (`nag_tsa_cp_binary`).\n\n",
+     "page": "sig/NAG_G13.md#val-g13nd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_tsa_cp_binary",
+     "spec": "val nag_tsa_cp_binary : {\n  limits : StatsLimits.t,\n  cost : Changepoint.cost_model,\n  penalty : Changepoint.penalty,\n  minSegLen : int,\n  maxChangepoints : int\n} -> RealVector.vector -> Changepoint.changepoint_result",
+     "doc": "`nag_tsa_cp_binary spec y` detects changepoints via Binary Segmentation (`g13nd`).\n\n",
+     "page": "sig/NAG_G13.md#val-nag_tsa_cp_binary"
+    }
+   ]
+  },
+  "NAG_G22": {
+   "doc": "NAG Mark 31.1 Chapter `G22` compatibility facade: pure immutable handle-based\nlinear-model formula specification, incremental term editing, contrast\nconfiguration, and design-matrix builder feeding `Regression`, `Glm`, and\n`MixedEffects`.\n\n**Equivalents** NAG Mark 31.1 `G22` (`g22ya`, `g22yb`, `g22yc`, `g22yd`,\n`g22ye`, `g22za`); `StatsFormula`.\n\n",
+   "page": "sig/NAG_G22.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "formula_handle",
+     "spec": "type formula_handle = StatsFormula.handle_t",
+     "doc": "Immutable `G22` formula and submodel specification handle (`StatsFormula.handle_t`).\n\n",
+     "page": "sig/NAG_G22.md#type-formula_handle"
+    },
+    {
+     "kind": "val",
+     "name": "g22ya",
+     "spec": "val g22ya : {\n  limits : StatsLimits.t,\n  vars : StatsFormula.var_spec vector,\n  formula : string\n} -> formula_handle",
+     "doc": "`g22ya spec` creates an immutable `G22` formula handle (`StatsFormula.createHandle`).\n\n**Equivalents** NAG `g22ya` (`nag_lm_formula_init`).\n\n",
+     "page": "sig/NAG_G22.md#val-g22ya"
+    },
+    {
+     "kind": "val",
+     "name": "nag_lm_formula_init",
+     "spec": "val nag_lm_formula_init : {\n  limits : StatsLimits.t,\n  vars : StatsFormula.var_spec vector,\n  formula : string\n} -> formula_handle",
+     "doc": "`nag_lm_formula_init spec` creates an immutable `G22` formula handle (`g22ya`).\n\n",
+     "page": "sig/NAG_G22.md#val-nag_lm_formula_init"
+    },
+    {
+     "kind": "val",
+     "name": "g22yb",
+     "spec": "val g22yb : formula_handle * string -> formula_handle",
+     "doc": "`g22yb (h, formula)` updates the formula string on an immutable handle (`StatsFormula.withFormula`).\n\n**Equivalents** NAG `g22ya` (`nag_lm_formula_update`).\n\n",
+     "page": "sig/NAG_G22.md#val-g22yb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_lm_formula_update",
+     "spec": "val nag_lm_formula_update : formula_handle * string -> formula_handle",
+     "doc": "`nag_lm_formula_update (h, formula)` updates the formula string (`g22yb`).\n\n",
+     "page": "sig/NAG_G22.md#val-nag_lm_formula_update"
+    },
+    {
+     "kind": "val",
+     "name": "g22yc",
+     "spec": "val g22yc : formula_handle * string -> formula_handle",
+     "doc": "`g22yc (h, term)` returns a handle with Wilkinson term `term` added (`StatsFormula.addTerm`).\n\n**Equivalents** NAG `g22ya` (`nag_lm_formula_add_term`).\n\n",
+     "page": "sig/NAG_G22.md#val-g22yc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_lm_formula_add_term",
+     "spec": "val nag_lm_formula_add_term : formula_handle * string -> formula_handle",
+     "doc": "`nag_lm_formula_add_term (h, term)` adds a term to a formula handle (`g22yc`).\n\n",
+     "page": "sig/NAG_G22.md#val-nag_lm_formula_add_term"
+    },
+    {
+     "kind": "val",
+     "name": "g22yd",
+     "spec": "val g22yd : formula_handle * string -> formula_handle",
+     "doc": "`g22yd (h, term)` returns a handle with Wilkinson term `term` dropped (`StatsFormula.dropTerm`).\n\n**Equivalents** NAG `g22ya` (`nag_lm_formula_drop_term`).\n\n",
+     "page": "sig/NAG_G22.md#val-g22yd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_lm_formula_drop_term",
+     "spec": "val nag_lm_formula_drop_term : formula_handle * string -> formula_handle",
+     "doc": "`nag_lm_formula_drop_term (h, term)` drops a term from a formula handle (`g22yd`).\n\n",
+     "page": "sig/NAG_G22.md#val-nag_lm_formula_drop_term"
+    },
+    {
+     "kind": "val",
+     "name": "g22ye",
+     "spec": "val g22ye : formula_handle * string * StatsFormula.contrast_kind -> formula_handle",
+     "doc": "`g22ye (h, varName, kind)` returns a handle overriding categorical contrasts (`StatsFormula.withContrast`).\n\n**Equivalents** NAG `g22ya` (`nag_lm_formula_set_contrast`).\n\n",
+     "page": "sig/NAG_G22.md#val-g22ye"
+    },
+    {
+     "kind": "val",
+     "name": "nag_lm_formula_set_contrast",
+     "spec": "val nag_lm_formula_set_contrast : formula_handle * string * StatsFormula.contrast_kind -> formula_handle",
+     "doc": "`nag_lm_formula_set_contrast (h, varName, kind)` overrides factor contrasts (`g22ye`).\n\n",
+     "page": "sig/NAG_G22.md#val-nag_lm_formula_set_contrast"
+    },
+    {
+     "kind": "val",
+     "name": "g22yf",
+     "spec": "val g22yf : formula_handle -> string vector",
+     "doc": "`g22yf h` returns the expanded fixed-effect term names held by `h` (`StatsFormula.handleTermNames`).\n\n",
+     "page": "sig/NAG_G22.md#val-g22yf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_lm_formula_terms",
+     "spec": "val nag_lm_formula_terms : formula_handle -> string vector",
+     "doc": "`nag_lm_formula_terms h` returns the expanded fixed-effect term names (`g22yf`).\n\n",
+     "page": "sig/NAG_G22.md#val-nag_lm_formula_terms"
+    },
+    {
+     "kind": "val",
+     "name": "g22za",
+     "spec": "val g22za : formula_handle -> {\n  numeric : (string * Tensor.f64) list,\n  categorical : (string * int vector) list\n} -> {\n  x : Tensor.f64,\n  y : Tensor.f64 option,\n  offset : Tensor.f64 option,\n  columnNames : string vector,\n  termIndices : int vector\n}",
+     "doc": "`g22za h data` constructs the design matrix, optional response, optional offset, and column names (`StatsFormula.buildDesignMatrix`).\n\n**Equivalents** NAG `g22za` (`nag_lm_design_matrix`).\n\n",
+     "page": "sig/NAG_G22.md#val-g22za"
+    },
+    {
+     "kind": "val",
+     "name": "nag_lm_design_matrix",
+     "spec": "val nag_lm_design_matrix : formula_handle -> {\n  numeric : (string * Tensor.f64) list,\n  categorical : (string * int vector) list\n} -> {\n  x : Tensor.f64,\n  y : Tensor.f64 option,\n  offset : Tensor.f64 option,\n  columnNames : string vector,\n  termIndices : int vector\n}",
+     "doc": "`nag_lm_design_matrix h data` constructs the linear-model design matrix (`g22za`).\n\n",
+     "page": "sig/NAG_G22.md#val-nag_lm_design_matrix"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "NagG01": "NAG_G01",
+  "NagG02": "NAG_G02",
+  "NagG03": "NAG_G03",
+  "NagG04": "NAG_G04",
+  "NagG05": "NAG_G05",
+  "NagG07": "NAG_G07",
+  "NagG08": "NAG_G08",
+  "NagG10": "NAG_G10",
+  "NagG11": "NAG_G11",
+  "NagG12": "NAG_G12",
+  "NagG13": "NAG_G13",
+  "NagG22": "NAG_G22"
+ }
+}

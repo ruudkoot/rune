@@ -21,8 +21,14 @@ structure Ode :> ODE
 | --- | --- | --- |
 | [`Ode`](../str/Ode.md) |  | [lib/math/float/ode.sml](../../../../../lib/math/float/ode.sml) |
 
-Adaptive initial-value ordinary differential equation solvers: FSAL
-Dormand-Prince RK45 with 4th-order dense output and stiff Rosenbrock23.
+Adaptive initial-value ODE solvers over unboxed [`RealVector.vector`](../../../basis/sig/MONO_VECTOR.md#type-vector):
+FSAL Dormand-Prince RK45 with 4th-order dense output and stiff Rosenbrock23.
+
+Zero-tensor lightweight ODE solver in `lib/math/float`; stiff BDF/Radau IIA,
+DAE, BVP, and Sturm-Liouville solvers live in `lib/math/diffeq`.
+
+**Equivalents** NAG Mark 31.1 `D02` (`d02pe`, `d02pv`); SciPy
+`scipy.integrate.solve_ivp` (`RK45`, `ode23s`); MATLAB `ode45`, `ode23s`.
 
 ## Interface
 
@@ -49,16 +55,16 @@ sig
   type <a href="#type-solution">solution</a> = {
     <a href="#fld-solution.status">status</a> : status,
     <a href="#fld-solution.stepstaken">stepsTaken</a> : int,
-    <a href="#fld-solution.ts">ts</a> : real vector,
-    <a href="#fld-solution.ys">ys</a> : real vector vector,
-    <a href="#fld-solution.eval">eval</a> : real -&gt; real vector
+    <a href="#fld-solution.ts">ts</a> : RealVector.vector,
+    <a href="#fld-solution.ys">ys</a> : RealVector.vector vector,
+    <a href="#fld-solution.eval">eval</a> : real -&gt; RealVector.vector
   }
   val <a href="#val-defaultoptions">defaultOptions</a> : options
   val <a href="#val-solveivp">solveIvp</a> : options -&gt; {
-    <a href="#fld-solveivp.rhs">rhs</a> : real * real vector -&gt; real vector,
+    <a href="#fld-solveivp.rhs">rhs</a> : real * RealVector.vector -&gt; RealVector.vector,
     <a href="#fld-solveivp.t0">t0</a> : real,
     <a href="#fld-solveivp.t1">t1</a> : real,
-    <a href="#fld-solveivp.y0">y0</a> : real vector
+    <a href="#fld-solveivp.y0">y0</a> : RealVector.vector
   } -&gt; solution
 end
 </pre>
@@ -129,21 +135,21 @@ Adaptive solver configuration controlling method, tolerances, and step bounds.
 type solution = {
   status : status,
   stepsTaken : int,
-  ts : real vector,
-  ys : real vector vector,
-  eval : real -> real vector
+  ts : RealVector.vector,
+  ys : RealVector.vector vector,
+  eval : real -> RealVector.vector
 }
 ```
 
-Integration trajectory and continuous dense-output interpolant.
+Integration trajectory and continuous dense-output interpolant over [`RealVector.vector`](../../../basis/sig/MONO_VECTOR.md#type-vector).
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-solution.status"></a>`status` | `status` |  |
 | <a name="fld-solution.stepstaken"></a>`stepsTaken` | `int` |  |
-| <a name="fld-solution.ts"></a>`ts` | `real vector` |  |
-| <a name="fld-solution.ys"></a>`ys` | `real vector vector` |  |
-| <a name="fld-solution.eval"></a>`eval` | `real -> real vector` |  |
+| <a name="fld-solution.ts"></a>`ts` | `RealVector.vector` |  |
+| <a name="fld-solution.ys"></a>`ys` | `RealVector.vector vector` |  |
+| <a name="fld-solution.eval"></a>`eval` | `real -> RealVector.vector` |  |
 
 ### <a name="val-defaultoptions"></a>`defaultOptions`
 
@@ -157,23 +163,23 @@ Default solver options ([`DormandPrince45`](#con-dormandprince45), `rtol = 1e-6`
 
 ```sml
 val solveIvp : options -> {
-  rhs : real * real vector -> real vector,
+  rhs : real * RealVector.vector -> RealVector.vector,
   t0 : real,
   t1 : real,
-  y0 : real vector
+  y0 : RealVector.vector
 } -> solution
 ```
 
 `solveIvp opts prob` integrates `y'(t) = rhs (t, y)` from `t0` to `t1` starting at `y0` under `opts`.
 
-**Example** `let val sol = solveIvp defaultOptions {rhs = fn (_, y) => y, t0 = 0.0, t1 = 1.0, y0 = Vector.fromList [1.0]} in #status sol = Completed andalso Real.abs (Vector.sub (#eval sol 1.0, 0) - Math.e) < 1.0e~5 end`
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`MathError.Domain`](../../algebra/sig/MATH_ERROR.md#con-domain) if tolerances, step bounds, or initial state are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-solveivp.rhs"></a>`rhs` | `real * real vector -> real vector` |  |
+| <a name="fld-solveivp.rhs"></a>`rhs` | `real * RealVector.vector -> RealVector.vector` |  |
 | <a name="fld-solveivp.t0"></a>`t0` | `real` |  |
 | <a name="fld-solveivp.t1"></a>`t1` | `real` |  |
-| <a name="fld-solveivp.y0"></a>`y0` | `real vector` |  |
+| <a name="fld-solveivp.y0"></a>`y0` | `RealVector.vector` |  |
 
 ---
 

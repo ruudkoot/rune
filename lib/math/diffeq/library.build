@@ -1,0 +1,35 @@
+(* Initial-value ODEs, implicit and singular mass-matrix DAEs, nonlinear BVPs,
+   regular and singular Sturm-Liouville eigenvalue problems, and Fredholm,
+   Volterra, and weakly-singular Abel integral equations
+   (docs/plans/math/nag/diffeq.md). *)
+requires collections math/algebra math/float tensor sparse pretty pretty/repl end
+exports (signature DIFFEQ_ERROR, structure DiffEqError,
+         signature DIFFEQ_LIMITS, structure DiffEqLimits,
+         signature IVP, structure Ivp,
+         signature DAE, structure Dae,
+         signature BVP, structure Bvp,
+         signature STURM_LIOUVILLE, structure SturmLiouville,
+         signature INT_EQ, structure IntEq,
+         signature DIFFEQ_PRETTY, structure DiffEqPretty,
+         signature DIFFEQ_REPL, structure DiffEqRepl)
+annotate "demand" in
+  diffeq_error_sig.sml
+  diffeq_error.sml
+  diffeq_limits_sig.sml
+  diffeq_limits.sml
+  diffeq_internal.sml
+  ivp_sig.sml
+  ivp.sml
+  dae_sig.sml
+  dae.sml
+  bvp_sig.sml
+  bvp.sml
+  sturm_liouville_sig.sml
+  sturm_liouville.sml
+  int_eq_sig.sml
+  int_eq.sml
+  diffeq_pretty_sig.sml
+  diffeq_pretty.sml
+  diffeq_repl_sig.sml
+  diffeq_repl.sml
+end

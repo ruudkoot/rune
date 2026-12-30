@@ -1,0 +1,1525 @@
+{
+ "signatures": {
+  "NAG_C06": {
+   "doc": "NAG Mark 31.1 Chapter `C06` FFT, DCT/DST, circular convolution/correlation,\nand Fast Gauss Transform (`c06sa`) compatibility facade.\n\n**Equivalents** NAG Mark 31.1 `C06` (`c06pa`, `c06pb`, `c06pc`, `c06pe`,\n`c06pf`, `c06pq`, `c06pu`, `c06pv`, `c06fk`, `c06fl`, `c06ha`, `c06hb`,\n`c06hc`, `c06hd`, `c06sa`, `c06sb`); `Fft`, `Dct`, `FftConv`, `Fgt`.\n\n",
+   "page": "sig/NAG_C06.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "opts1d",
+     "spec": "type opts1d = Fft.opts1d",
+     "doc": "1-D FFT options (`Fft.opts1d`).\n\n",
+     "page": "sig/NAG_C06.md#type-opts1d"
+    },
+    {
+     "kind": "type",
+     "name": "optsNd",
+     "spec": "type optsNd = Fft.optsNd",
+     "doc": "N-D FFT options (`Fft.optsNd`).\n\n",
+     "page": "sig/NAG_C06.md#type-optsnd"
+    },
+    {
+     "kind": "type",
+     "name": "dct_opts1d",
+     "spec": "type dct_opts1d = Dct.opts1d",
+     "doc": "DCT/DST 1-D options (`Dct.opts1d`).\n\n",
+     "page": "sig/NAG_C06.md#type-dct_opts1d"
+    },
+    {
+     "kind": "type",
+     "name": "fgt_options",
+     "spec": "type fgt_options = Fgt.options",
+     "doc": "Fast Gauss Transform options (`Fgt.options`).\n\n",
+     "page": "sig/NAG_C06.md#type-fgt_options"
+    },
+    {
+     "kind": "val",
+     "name": "c06pa",
+     "spec": "val c06pa : Tensor.f64 -> Tensor.c128",
+     "doc": "`c06pa x` computes the 1-D forward real-to-complex FFT of `x`.\n\n**Equivalents** NAG `c06pa` (`nag_fft_real_1d`); `Fft.rfft`.\n\n",
+     "page": "sig/NAG_C06.md#val-c06pa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_fft_real_1d",
+     "spec": "val nag_fft_real_1d : Tensor.f64 -> Tensor.c128",
+     "doc": "`nag_fft_real_1d x` computes 1-D forward real FFT (`c06pa`).\n\n",
+     "page": "sig/NAG_C06.md#val-nag_fft_real_1d"
+    },
+    {
+     "kind": "val",
+     "name": "c06pb",
+     "spec": "val c06pb : int option -> Tensor.c128 -> Tensor.f64",
+     "doc": "`c06pb nOpt z` computes the 1-D inverse Hermitian complex-to-real FFT of `z`.\n\n**Equivalents** NAG `c06pb` (`nag_ifft_hermitian_1d`); `Fft.irfft`.\n\n",
+     "page": "sig/NAG_C06.md#val-c06pb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ifft_hermitian_1d",
+     "spec": "val nag_ifft_hermitian_1d : int option -> Tensor.c128 -> Tensor.f64",
+     "doc": "`nag_ifft_hermitian_1d nOpt z` computes 1-D inverse Hermitian FFT (`c06pb`).\n\n",
+     "page": "sig/NAG_C06.md#val-nag_ifft_hermitian_1d"
+    },
+    {
+     "kind": "val",
+     "name": "c06pc",
+     "spec": "val c06pc : {forward : bool} -> Tensor.c128 -> Tensor.c128",
+     "doc": "`c06pc {forward} z` computes the 1-D complex FFT (forward when `forward = true`, else inverse).\n\n**Equivalents** NAG `c06pc` (`nag_fft_complex_1d`); `Fft.fft` / `Fft.ifft`.\n\n",
+     "page": "sig/NAG_C06.md#val-c06pc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_fft_complex_1d",
+     "spec": "val nag_fft_complex_1d : {forward : bool} -> Tensor.c128 -> Tensor.c128",
+     "doc": "`nag_fft_complex_1d {forward} z` computes 1-D complex FFT (`c06pc`).\n\n",
+     "page": "sig/NAG_C06.md#val-nag_fft_complex_1d"
+    },
+    {
+     "kind": "val",
+     "name": "c06pe",
+     "spec": "val c06pe : opts1d -> Tensor.f64 -> Tensor.c128",
+     "doc": "`c06pe opts x` computes batched 1-D real-to-complex FFTs with options `opts`.\n\n**Equivalents** NAG `c06pe` (`nag_fft_real_multi_1d`); `Fft.rfftOpts`.\n\n",
+     "page": "sig/NAG_C06.md#val-c06pe"
+    },
+    {
+     "kind": "val",
+     "name": "nag_fft_real_multi_1d",
+     "spec": "val nag_fft_real_multi_1d : opts1d -> Tensor.f64 -> Tensor.c128",
+     "doc": "`nag_fft_real_multi_1d opts x` computes batched 1-D real FFTs (`c06pe`).\n\n",
+     "page": "sig/NAG_C06.md#val-nag_fft_real_multi_1d"
+    },
+    {
+     "kind": "val",
+     "name": "c06pf",
+     "spec": "val c06pf : {forward : bool, opts : opts1d} -> Tensor.c128 -> Tensor.c128",
+     "doc": "`c06pf {forward, opts} z` computes batched 1-D complex FFTs with options `opts`.\n\n**Equivalents** NAG `c06pf` (`nag_fft_complex_multi_1d`); `Fft.fftOpts` / `Fft.ifftOpts`.\n\n",
+     "page": "sig/NAG_C06.md#val-c06pf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_fft_complex_multi_1d",
+     "spec": "val nag_fft_complex_multi_1d : {forward : bool, opts : opts1d} -> Tensor.c128 -> Tensor.c128",
+     "doc": "`nag_fft_complex_multi_1d {forward, opts} z` computes batched 1-D complex FFTs (`c06pf`).\n\n",
+     "page": "sig/NAG_C06.md#val-nag_fft_complex_multi_1d"
+    },
+    {
+     "kind": "val",
+     "name": "c06pq",
+     "spec": "val c06pq : {forward : bool} -> Tensor.c128 -> Tensor.c128",
+     "doc": "`c06pq {forward} z` computes the 2-D complex FFT over the last two axes of `z`.\n\n**Equivalents** NAG `c06pq` (`nag_fft_complex_2d`); `Fft.fft2` / `Fft.ifft2`.\n\n",
+     "page": "sig/NAG_C06.md#val-c06pq"
+    },
+    {
+     "kind": "val",
+     "name": "nag_fft_complex_2d",
+     "spec": "val nag_fft_complex_2d : {forward : bool} -> Tensor.c128 -> Tensor.c128",
+     "doc": "`nag_fft_complex_2d {forward} z` computes 2-D complex FFT (`c06pq`).\n\n",
+     "page": "sig/NAG_C06.md#val-nag_fft_complex_2d"
+    },
+    {
+     "kind": "val",
+     "name": "c06pu",
+     "spec": "val c06pu : {forward : bool, opts : optsNd} -> Tensor.c128 -> Tensor.c128",
+     "doc": "`c06pu {forward, opts} z` computes the N-D complex FFT of `z`.\n\n**Equivalents** NAG `c06pu` (`nag_fft_complex_nd`); `Fft.fftn` / `Fft.ifftn`.\n\n",
+     "page": "sig/NAG_C06.md#val-c06pu"
+    },
+    {
+     "kind": "val",
+     "name": "nag_fft_complex_nd",
+     "spec": "val nag_fft_complex_nd : {forward : bool, opts : optsNd} -> Tensor.c128 -> Tensor.c128",
+     "doc": "`nag_fft_complex_nd {forward, opts} z` computes N-D complex FFT (`c06pu`).\n\n",
+     "page": "sig/NAG_C06.md#val-nag_fft_complex_nd"
+    },
+    {
+     "kind": "val",
+     "name": "c06pv",
+     "spec": "val c06pv : optsNd -> Tensor.f64 -> Tensor.c128",
+     "doc": "`c06pv opts x` computes the N-D real-to-complex forward FFT of `x`.\n\n**Equivalents** NAG `c06pv` (`nag_fft_real_nd`); `Fft.rfftn`.\n\n",
+     "page": "sig/NAG_C06.md#val-c06pv"
+    },
+    {
+     "kind": "val",
+     "name": "nag_fft_real_nd",
+     "spec": "val nag_fft_real_nd : optsNd -> Tensor.f64 -> Tensor.c128",
+     "doc": "`nag_fft_real_nd opts x` computes N-D real-to-complex FFT (`c06pv`).\n\n",
+     "page": "sig/NAG_C06.md#val-nag_fft_real_nd"
+    },
+    {
+     "kind": "val",
+     "name": "c06pw",
+     "spec": "val c06pw : optsNd -> Tensor.c128 -> Tensor.f64",
+     "doc": "`c06pw opts z` computes the N-D complex-to-real inverse FFT of `z`.\n\n**Equivalents** NAG `c06pw` (`nag_ifft_real_nd`); `Fft.irfftn`.\n\n",
+     "page": "sig/NAG_C06.md#val-c06pw"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ifft_real_nd",
+     "spec": "val nag_ifft_real_nd : optsNd -> Tensor.c128 -> Tensor.f64",
+     "doc": "`nag_ifft_real_nd opts z` computes N-D inverse real FFT (`c06pw`).\n\n",
+     "page": "sig/NAG_C06.md#val-nag_ifft_real_nd"
+    },
+    {
+     "kind": "val",
+     "name": "c06fk",
+     "spec": "val c06fk : Tensor.f64 * Tensor.f64 -> Tensor.f64",
+     "doc": "`c06fk (a, b)` computes the circular convolution of equal-length real tensors `a` and `b`.\n\n**Equivalents** NAG `c06fk` (`nag_circular_convolution`); `FftConv.convolve`.\n\n",
+     "page": "sig/NAG_C06.md#val-c06fk"
+    },
+    {
+     "kind": "val",
+     "name": "nag_circular_convolution",
+     "spec": "val nag_circular_convolution : Tensor.f64 * Tensor.f64 -> Tensor.f64",
+     "doc": "`nag_circular_convolution (a, b)` computes circular convolution (`c06fk`).\n\n",
+     "page": "sig/NAG_C06.md#val-nag_circular_convolution"
+    },
+    {
+     "kind": "val",
+     "name": "c06fl",
+     "spec": "val c06fl : Tensor.f64 * Tensor.f64 -> Tensor.f64",
+     "doc": "`c06fl (a, b)` computes the circular cross-correlation of equal-length real tensors `a` and `b`.\n\n**Equivalents** NAG `c06fl` (`nag_circular_correlation`); `FftConv.correlate`.\n\n",
+     "page": "sig/NAG_C06.md#val-c06fl"
+    },
+    {
+     "kind": "val",
+     "name": "nag_circular_correlation",
+     "spec": "val nag_circular_correlation : Tensor.f64 * Tensor.f64 -> Tensor.f64",
+     "doc": "`nag_circular_correlation (a, b)` computes circular correlation (`c06fl`).\n\n",
+     "page": "sig/NAG_C06.md#val-nag_circular_correlation"
+    },
+    {
+     "kind": "val",
+     "name": "c06ha",
+     "spec": "val c06ha : dct_opts1d -> Tensor.f64 -> Tensor.f64",
+     "doc": "`c06ha opts x` computes the 1-D Discrete Sine Transform of `x` with options `opts`.\n\n**Equivalents** NAG `c06ha` (`nag_dst_1d`); `Dct.dstOpts`.\n\n",
+     "page": "sig/NAG_C06.md#val-c06ha"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dst_1d",
+     "spec": "val nag_dst_1d : dct_opts1d -> Tensor.f64 -> Tensor.f64",
+     "doc": "`nag_dst_1d opts x` computes 1-D DST (`c06ha`).\n\n",
+     "page": "sig/NAG_C06.md#val-nag_dst_1d"
+    },
+    {
+     "kind": "val",
+     "name": "c06hb",
+     "spec": "val c06hb : dct_opts1d -> Tensor.f64 -> Tensor.f64",
+     "doc": "`c06hb opts x` computes the 1-D Discrete Cosine Transform of `x` with options `opts`.\n\n**Equivalents** NAG `c06hb` (`nag_dct_1d`); `Dct.dctOpts`.\n\n",
+     "page": "sig/NAG_C06.md#val-c06hb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dct_1d",
+     "spec": "val nag_dct_1d : dct_opts1d -> Tensor.f64 -> Tensor.f64",
+     "doc": "`nag_dct_1d opts x` computes 1-D DCT (`c06hb`).\n\n",
+     "page": "sig/NAG_C06.md#val-nag_dct_1d"
+    },
+    {
+     "kind": "val",
+     "name": "c06hc",
+     "spec": "val c06hc : Tensor.f64 -> Tensor.f64",
+     "doc": "`c06hc x` computes the quarter-wave Type-IV Discrete Sine Transform of `x`.\n\n**Equivalents** NAG `c06hc` (`nag_qwave_dst`); `Dct.dstOpts` (`Dct.Type4`).\n\n",
+     "page": "sig/NAG_C06.md#val-c06hc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_qwave_dst",
+     "spec": "val nag_qwave_dst : Tensor.f64 -> Tensor.f64",
+     "doc": "`nag_qwave_dst x` computes quarter-wave Type-IV DST (`c06hc`).\n\n",
+     "page": "sig/NAG_C06.md#val-nag_qwave_dst"
+    },
+    {
+     "kind": "val",
+     "name": "c06hd",
+     "spec": "val c06hd : Tensor.f64 -> Tensor.f64",
+     "doc": "`c06hd x` computes the quarter-wave Type-IV Discrete Cosine Transform of `x`.\n\n**Equivalents** NAG `c06hd` (`nag_qwave_dct`); `Dct.dctOpts` (`Dct.Type4`).\n\n",
+     "page": "sig/NAG_C06.md#val-c06hd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_qwave_dct",
+     "spec": "val nag_qwave_dct : Tensor.f64 -> Tensor.f64",
+     "doc": "`nag_qwave_dct x` computes quarter-wave Type-IV DCT (`c06hd`).\n\n",
+     "page": "sig/NAG_C06.md#val-nag_qwave_dct"
+    },
+    {
+     "kind": "val",
+     "name": "c06sa",
+     "spec": "val c06sa : fgt_options -> {sources : Tensor.f64, weights : Tensor.f64, targets : Tensor.f64} -> Tensor.f64",
+     "doc": "`c06sa opts args` evaluates the Fast Gauss Transform `sum_i q_i exp(-||y_j - x_i||^2 / h^2)`.\n\n**Equivalents** NAG `c06sa` (`nag_fast_gauss_transform`); `Fgt.evaluate`.\n\n",
+     "page": "sig/NAG_C06.md#val-c06sa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_fast_gauss_transform",
+     "spec": "val nag_fast_gauss_transform : fgt_options -> {sources : Tensor.f64, weights : Tensor.f64, targets : Tensor.f64} -> Tensor.f64",
+     "doc": "`nag_fast_gauss_transform opts args` evaluates the Fast Gauss Transform (`c06sa`).\n\n",
+     "page": "sig/NAG_C06.md#val-nag_fast_gauss_transform"
+    },
+    {
+     "kind": "val",
+     "name": "c06sb",
+     "spec": "val c06sb : {h : real, limits : FftError.limits} -> {sources : Tensor.f64, weights : Tensor.f64, targets : Tensor.f64} -> Tensor.f64",
+     "doc": "`c06sb opts args` evaluates the exact `DotAcc`\\-compensated direct Gauss transform.\n\n**Equivalents** `Fgt.evaluateDirect`.\n\n",
+     "page": "sig/NAG_C06.md#val-c06sb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_fast_gauss_transform_direct",
+     "spec": "val nag_fast_gauss_transform_direct : {h : real, limits : FftError.limits} -> {sources : Tensor.f64, weights : Tensor.f64, targets : Tensor.f64} -> Tensor.f64",
+     "doc": "`nag_fast_gauss_transform_direct opts args` evaluates direct Gauss transform (`c06sb`).\n\n",
+     "page": "sig/NAG_C06.md#val-nag_fast_gauss_transform_direct"
+    }
+   ]
+  },
+  "NAG_C09": {
+   "doc": "NAG Mark 31.1 Chapter `C09` 1-D, 2-D, and 3-D wavelet transforms, MODWT,\nCWT, 2-D wavelet packets, and Sweldens lifting compatibility facade.\n\n**Equivalents** NAG Mark 31.1 `C09` (`c09aa`, `c09ba`, `c09ca`\\-`c09cd`,\n`c09da`\\-`c09db`, `c09ea`\\-`c09ef`, `c09fa`\\-`c09fd`); `Wavelet`.\n\n",
+   "page": "sig/NAG_C09.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "family",
+     "spec": "type family = Wavelet.family",
+     "doc": "Discrete wavelet family (`Wavelet.family`, including `Wavelet.Beylkin`).\n\n",
+     "page": "sig/NAG_C09.md#type-family"
+    },
+    {
+     "kind": "type",
+     "name": "border_mode",
+     "spec": "type border_mode = Wavelet.border_mode",
+     "doc": "Signal boundary extension mode (`Wavelet.border_mode`).\n\n",
+     "page": "sig/NAG_C09.md#type-border_mode"
+    },
+    {
+     "kind": "type",
+     "name": "cwt_wavelet",
+     "spec": "type cwt_wavelet = Wavelet.cwt_wavelet",
+     "doc": "Continuous wavelet family (`Wavelet.cwt_wavelet`).\n\n",
+     "page": "sig/NAG_C09.md#type-cwt_wavelet"
+    },
+    {
+     "kind": "type",
+     "name": "filter_bank",
+     "spec": "type filter_bank = Wavelet.filter_bank",
+     "doc": "Resolved 4-filter analysis/synthesis bank (`Wavelet.filter_bank`).\n\n",
+     "page": "sig/NAG_C09.md#type-filter_bank"
+    },
+    {
+     "kind": "type",
+     "name": "dwt2_coeffs",
+     "spec": "type dwt2_coeffs = Wavelet.dwt2_coeffs",
+     "doc": "2-D DWT subbands (`Wavelet.dwt2_coeffs`).\n\n",
+     "page": "sig/NAG_C09.md#type-dwt2_coeffs"
+    },
+    {
+     "kind": "type",
+     "name": "detail2",
+     "spec": "type detail2 = Wavelet.detail2",
+     "doc": "2-D detail subbands (`Wavelet.detail2`).\n\n",
+     "page": "sig/NAG_C09.md#type-detail2"
+    },
+    {
+     "kind": "type",
+     "name": "dwt3_coeffs",
+     "spec": "type 'a dwt3_coeffs = 'a Wavelet.dwt3_coeffs",
+     "doc": "3-D DWT subbands (`'a Wavelet.dwt3_coeffs`).\n\n",
+     "page": "sig/NAG_C09.md#type-dwt3_coeffs"
+    },
+    {
+     "kind": "type",
+     "name": "detail3",
+     "spec": "type 'a detail3 = 'a Wavelet.detail3",
+     "doc": "3-D detail subbands (`'a Wavelet.detail3`).\n\n",
+     "page": "sig/NAG_C09.md#type-detail3"
+    },
+    {
+     "kind": "type",
+     "name": "wp2_tree",
+     "spec": "type wp2_tree = Wavelet.wp2_tree",
+     "doc": "2-D quadtree wavelet packet handle (`Wavelet.wp2_tree`).\n\n",
+     "page": "sig/NAG_C09.md#type-wp2_tree"
+    },
+    {
+     "kind": "type",
+     "name": "entropy_kind",
+     "spec": "type entropy_kind = Wavelet.entropy_kind",
+     "doc": "Packet cost entropy selector (`Wavelet.entropy_kind`).\n\n",
+     "page": "sig/NAG_C09.md#type-entropy_kind"
+    },
+    {
+     "kind": "val",
+     "name": "c09aa",
+     "spec": "val c09aa : family -> filter_bank",
+     "doc": "`c09aa fam` returns the 4-filter decomposition/reconstruction bank for `fam` (including `Beylkin`).\n\n**Equivalents** NAG `c09aa` (`nag_wavelet_filters`); `Wavelet.filters`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_wavelet_filters",
+     "spec": "val nag_wavelet_filters : family -> filter_bank",
+     "doc": "`nag_wavelet_filters fam` returns wavelet filter bank (`c09aa`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_wavelet_filters"
+    },
+    {
+     "kind": "val",
+     "name": "c09ba",
+     "spec": "val c09ba : {wavelet : cwt_wavelet, scales : Tensor.f64, dt : real, limits : FftError.limits} -> Tensor.f64 -> {coeffs : Tensor.c128, frequencies : Tensor.f64, coi : Tensor.f64}",
+     "doc": "`c09ba opts x` computes the 1-D FFT-accelerated Continuous Wavelet Transform of `x`.\n\n**Equivalents** NAG `c09ba` (`nag_cwt_1d`); `Wavelet.cwt`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_cwt_1d",
+     "spec": "val nag_cwt_1d : {wavelet : cwt_wavelet, scales : Tensor.f64, dt : real, limits : FftError.limits} -> Tensor.f64 -> {coeffs : Tensor.c128, frequencies : Tensor.f64, coi : Tensor.f64}",
+     "doc": "`nag_cwt_1d opts x` computes 1-D CWT (`c09ba`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_cwt_1d"
+    },
+    {
+     "kind": "val",
+     "name": "c09ca",
+     "spec": "val c09ca : {wavelet : family, mode : border_mode, limits : FftError.limits} -> Tensor.f64 -> {cA : Tensor.f64, cD : Tensor.f64}",
+     "doc": "`c09ca opts x` computes the single-level 1-D DWT of `x`.\n\n**Equivalents** NAG `c09ca` (`nag_dwt_1d`); `Wavelet.dwt`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09ca"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dwt_1d",
+     "spec": "val nag_dwt_1d : {wavelet : family, mode : border_mode, limits : FftError.limits} -> Tensor.f64 -> {cA : Tensor.f64, cD : Tensor.f64}",
+     "doc": "`nag_dwt_1d opts x` computes single-level 1-D DWT (`c09ca`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_dwt_1d"
+    },
+    {
+     "kind": "val",
+     "name": "c09cb",
+     "spec": "val c09cb : {wavelet : family, mode : border_mode, limits : FftError.limits} -> {cA : Tensor.f64 option, cD : Tensor.f64 option} -> Tensor.f64",
+     "doc": "`c09cb opts coeffs` computes the single-level 1-D inverse DWT.\n\n**Equivalents** NAG `c09cb` (`nag_idwt_1d`); `Wavelet.idwt`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09cb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_idwt_1d",
+     "spec": "val nag_idwt_1d : {wavelet : family, mode : border_mode, limits : FftError.limits} -> {cA : Tensor.f64 option, cD : Tensor.f64 option} -> Tensor.f64",
+     "doc": "`nag_idwt_1d opts coeffs` computes single-level 1-D inverse DWT (`c09cb`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_idwt_1d"
+    },
+    {
+     "kind": "val",
+     "name": "c09cc",
+     "spec": "val c09cc : {wavelet : family, mode : border_mode, level : int option, limits : FftError.limits} -> Tensor.f64 -> Tensor.f64 list",
+     "doc": "`c09cc opts x` computes the multilevel 1-D DWT of `x`.\n\n**Equivalents** NAG `c09cc` (`nag_wavedec_1d`); `Wavelet.wavedec`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09cc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_wavedec_1d",
+     "spec": "val nag_wavedec_1d : {wavelet : family, mode : border_mode, level : int option, limits : FftError.limits} -> Tensor.f64 -> Tensor.f64 list",
+     "doc": "`nag_wavedec_1d opts x` computes multilevel 1-D DWT (`c09cc`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_wavedec_1d"
+    },
+    {
+     "kind": "val",
+     "name": "c09cd",
+     "spec": "val c09cd : {wavelet : family, mode : border_mode, limits : FftError.limits} -> Tensor.f64 list -> Tensor.f64",
+     "doc": "`c09cd opts coeffs` reconstructs a 1-D signal from multilevel DWT coefficients.\n\n**Equivalents** NAG `c09cd` (`nag_waverec_1d`); `Wavelet.waverec`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09cd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_waverec_1d",
+     "spec": "val nag_waverec_1d : {wavelet : family, mode : border_mode, limits : FftError.limits} -> Tensor.f64 list -> Tensor.f64",
+     "doc": "`nag_waverec_1d opts coeffs` reconstructs multilevel 1-D DWT (`c09cd`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_waverec_1d"
+    },
+    {
+     "kind": "val",
+     "name": "c09da",
+     "spec": "val c09da : {wavelet : family, level : int option, limits : FftError.limits} -> Tensor.f64 -> {cA : Tensor.f64, details : Tensor.f64 list}",
+     "doc": "`c09da opts x` computes the 1-D Maximal Overlap DWT (`MODWT`) of `x`.\n\n**Equivalents** NAG `c09da` (`nag_modwt_1d`); `Wavelet.modwt1d`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09da"
+    },
+    {
+     "kind": "val",
+     "name": "nag_modwt_1d",
+     "spec": "val nag_modwt_1d : {wavelet : family, level : int option, limits : FftError.limits} -> Tensor.f64 -> {cA : Tensor.f64, details : Tensor.f64 list}",
+     "doc": "`nag_modwt_1d opts x` computes 1-D MODWT (`c09da`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_modwt_1d"
+    },
+    {
+     "kind": "val",
+     "name": "c09db",
+     "spec": "val c09db : {wavelet : family, limits : FftError.limits} -> {cA : Tensor.f64, details : Tensor.f64 list} -> Tensor.f64",
+     "doc": "`c09db opts coeffs` inverts a 1-D MODWT decomposition.\n\n**Equivalents** NAG `c09db` (`nag_imodwt_1d`); `Wavelet.imodwt1d`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09db"
+    },
+    {
+     "kind": "val",
+     "name": "nag_imodwt_1d",
+     "spec": "val nag_imodwt_1d : {wavelet : family, limits : FftError.limits} -> {cA : Tensor.f64, details : Tensor.f64 list} -> Tensor.f64",
+     "doc": "`nag_imodwt_1d opts coeffs` inverts 1-D MODWT (`c09db`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_imodwt_1d"
+    },
+    {
+     "kind": "val",
+     "name": "c09ea",
+     "spec": "val c09ea : {wavelet : family, mode : border_mode, limits : FftError.limits} -> Tensor.f64 -> dwt2_coeffs",
+     "doc": "`c09ea opts x` computes the single-level 2-D separable DWT of `x`.\n\n**Equivalents** NAG `c09ea` (`nag_dwt_2d`); `Wavelet.dwt2`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09ea"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dwt_2d",
+     "spec": "val nag_dwt_2d : {wavelet : family, mode : border_mode, limits : FftError.limits} -> Tensor.f64 -> dwt2_coeffs",
+     "doc": "`nag_dwt_2d opts x` computes single-level 2-D DWT (`c09ea`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_dwt_2d"
+    },
+    {
+     "kind": "val",
+     "name": "c09eb",
+     "spec": "val c09eb : {wavelet : family, mode : border_mode, limits : FftError.limits} -> {cA : Tensor.f64 option, cH : Tensor.f64 option, cV : Tensor.f64 option, cD : Tensor.f64 option} -> Tensor.f64",
+     "doc": "`c09eb opts coeffs` computes the single-level 2-D inverse DWT.\n\n**Equivalents** NAG `c09eb` (`nag_idwt_2d`); `Wavelet.idwt2`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09eb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_idwt_2d",
+     "spec": "val nag_idwt_2d : {wavelet : family, mode : border_mode, limits : FftError.limits} -> {cA : Tensor.f64 option, cH : Tensor.f64 option, cV : Tensor.f64 option, cD : Tensor.f64 option} -> Tensor.f64",
+     "doc": "`nag_idwt_2d opts coeffs` computes single-level 2-D inverse DWT (`c09eb`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_idwt_2d"
+    },
+    {
+     "kind": "val",
+     "name": "c09ec",
+     "spec": "val c09ec : {wavelet : family, mode : border_mode, level : int option, limits : FftError.limits} -> Tensor.f64 -> {cA : Tensor.f64, details : detail2 list}",
+     "doc": "`c09ec opts x` computes the multilevel 2-D DWT of `x`.\n\n**Equivalents** NAG `c09ec` (`nag_wavedec_2d`); `Wavelet.wavedec2`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09ec"
+    },
+    {
+     "kind": "val",
+     "name": "nag_wavedec_2d",
+     "spec": "val nag_wavedec_2d : {wavelet : family, mode : border_mode, level : int option, limits : FftError.limits} -> Tensor.f64 -> {cA : Tensor.f64, details : detail2 list}",
+     "doc": "`nag_wavedec_2d opts x` computes multilevel 2-D DWT (`c09ec`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_wavedec_2d"
+    },
+    {
+     "kind": "val",
+     "name": "c09ed",
+     "spec": "val c09ed : {wavelet : family, mode : border_mode, limits : FftError.limits} -> {cA : Tensor.f64, details : detail2 list} -> Tensor.f64",
+     "doc": "`c09ed opts coeffs` reconstructs a 2-D image from multilevel DWT coefficients.\n\n**Equivalents** NAG `c09ed` (`nag_waverec_2d`); `Wavelet.waverec2`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09ed"
+    },
+    {
+     "kind": "val",
+     "name": "nag_waverec_2d",
+     "spec": "val nag_waverec_2d : {wavelet : family, mode : border_mode, limits : FftError.limits} -> {cA : Tensor.f64, details : detail2 list} -> Tensor.f64",
+     "doc": "`nag_waverec_2d opts coeffs` reconstructs multilevel 2-D DWT (`c09ed`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_waverec_2d"
+    },
+    {
+     "kind": "val",
+     "name": "c09ee",
+     "spec": "val c09ee : {wavelet : family, level : int option, limits : FftError.limits} -> Tensor.f64 -> {cA : Tensor.f64, details : detail2 list}",
+     "doc": "`c09ee opts x` computes the 2-D Maximal Overlap DWT (`MODWT`) of `x`.\n\n**Equivalents** NAG `c09ee` (`nag_modwt_2d`); `Wavelet.modwt2d`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09ee"
+    },
+    {
+     "kind": "val",
+     "name": "nag_modwt_2d",
+     "spec": "val nag_modwt_2d : {wavelet : family, level : int option, limits : FftError.limits} -> Tensor.f64 -> {cA : Tensor.f64, details : detail2 list}",
+     "doc": "`nag_modwt_2d opts x` computes 2-D MODWT (`c09ee`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_modwt_2d"
+    },
+    {
+     "kind": "val",
+     "name": "c09ef",
+     "spec": "val c09ef : {wavelet : family, limits : FftError.limits} -> {cA : Tensor.f64, details : detail2 list} -> Tensor.f64",
+     "doc": "`c09ef opts coeffs` inverts a 2-D MODWT decomposition.\n\n**Equivalents** NAG `c09ef` (`nag_imodwt_2d`); `Wavelet.imodwt2d`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09ef"
+    },
+    {
+     "kind": "val",
+     "name": "nag_imodwt_2d",
+     "spec": "val nag_imodwt_2d : {wavelet : family, limits : FftError.limits} -> {cA : Tensor.f64, details : detail2 list} -> Tensor.f64",
+     "doc": "`nag_imodwt_2d opts coeffs` inverts 2-D MODWT (`c09ef`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_imodwt_2d"
+    },
+    {
+     "kind": "val",
+     "name": "c09fa",
+     "spec": "val c09fa : {wavelet : family, mode : border_mode, limits : FftError.limits} -> 'a Tensor.t -> 'a dwt3_coeffs",
+     "doc": "`c09fa opts x` computes the single-level 3-D separable DWT of `F64` or `F32` tensor `x`.\n\n**Equivalents** NAG `c09fa` (`nag_dwt_3d`); `Wavelet.dwt3d`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09fa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_dwt_3d",
+     "spec": "val nag_dwt_3d : {wavelet : family, mode : border_mode, limits : FftError.limits} -> 'a Tensor.t -> 'a dwt3_coeffs",
+     "doc": "`nag_dwt_3d opts x` computes single-level 3-D DWT (`c09fa`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_dwt_3d"
+    },
+    {
+     "kind": "val",
+     "name": "c09fb",
+     "spec": "val c09fb : {wavelet : family, mode : border_mode, limits : FftError.limits} -> {\n  aaa : 'a Tensor.t option, aad : 'a Tensor.t option, ada : 'a Tensor.t option, add : 'a Tensor.t option,\n  daa : 'a Tensor.t option, dad : 'a Tensor.t option, dda : 'a Tensor.t option, ddd : 'a Tensor.t option\n} -> 'a Tensor.t",
+     "doc": "`c09fb opts coeffs` computes the single-level 3-D inverse DWT.\n\n**Equivalents** NAG `c09fb` (`nag_idwt_3d`); `Wavelet.idwt3d`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09fb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_idwt_3d",
+     "spec": "val nag_idwt_3d : {wavelet : family, mode : border_mode, limits : FftError.limits} -> {\n  aaa : 'a Tensor.t option, aad : 'a Tensor.t option, ada : 'a Tensor.t option, add : 'a Tensor.t option,\n  daa : 'a Tensor.t option, dad : 'a Tensor.t option, dda : 'a Tensor.t option, ddd : 'a Tensor.t option\n} -> 'a Tensor.t",
+     "doc": "`nag_idwt_3d opts coeffs` computes single-level 3-D inverse DWT (`c09fb`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_idwt_3d"
+    },
+    {
+     "kind": "val",
+     "name": "c09fc",
+     "spec": "val c09fc : {wavelet : family, mode : border_mode, level : int option, limits : FftError.limits} -> 'a Tensor.t -> {aaa : 'a Tensor.t, details : 'a detail3 list}",
+     "doc": "`c09fc opts x` computes the multilevel 3-D DWT of `F64` or `F32` tensor `x`.\n\n**Equivalents** NAG `c09fc` (`nag_wavedec_3d`); `Wavelet.wavedec3`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09fc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_wavedec_3d",
+     "spec": "val nag_wavedec_3d : {wavelet : family, mode : border_mode, level : int option, limits : FftError.limits} -> 'a Tensor.t -> {aaa : 'a Tensor.t, details : 'a detail3 list}",
+     "doc": "`nag_wavedec_3d opts x` computes multilevel 3-D DWT (`c09fc`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_wavedec_3d"
+    },
+    {
+     "kind": "val",
+     "name": "c09fd",
+     "spec": "val c09fd : {wavelet : family, mode : border_mode, limits : FftError.limits} -> {aaa : 'a Tensor.t, details : 'a detail3 list} -> 'a Tensor.t",
+     "doc": "`c09fd opts coeffs` reconstructs a 3-D tensor from multilevel DWT coefficients.\n\n**Equivalents** NAG `c09fd` (`nag_waverec_3d`); `Wavelet.waverec3`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09fd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_waverec_3d",
+     "spec": "val nag_waverec_3d : {wavelet : family, mode : border_mode, limits : FftError.limits} -> {aaa : 'a Tensor.t, details : 'a detail3 list} -> 'a Tensor.t",
+     "doc": "`nag_waverec_3d opts coeffs` reconstructs multilevel 3-D DWT (`c09fd`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_waverec_3d"
+    },
+    {
+     "kind": "val",
+     "name": "c09ga",
+     "spec": "val c09ga : {wavelet : family, mode : border_mode, maxLevel : int option, limits : FftError.limits} -> Tensor.f64 -> wp2_tree",
+     "doc": "`c09ga opts x` builds a 2-D quadtree wavelet packet decomposition of `x`.\n\n**Equivalents** `Wavelet.wpdec2`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09ga"
+    },
+    {
+     "kind": "val",
+     "name": "nag_wpdec_2d",
+     "spec": "val nag_wpdec_2d : {wavelet : family, mode : border_mode, maxLevel : int option, limits : FftError.limits} -> Tensor.f64 -> wp2_tree",
+     "doc": "`nag_wpdec_2d opts x` computes 2-D wavelet packet tree (`c09ga`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_wpdec_2d"
+    },
+    {
+     "kind": "val",
+     "name": "c09gb",
+     "spec": "val c09gb : wp2_tree -> Tensor.f64",
+     "doc": "`c09gb tree` reconstructs the 2-D image from quadtree `tree`.\n\n**Equivalents** `Wavelet.wprec2`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09gb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_wprec_2d",
+     "spec": "val nag_wprec_2d : wp2_tree -> Tensor.f64",
+     "doc": "`nag_wprec_2d tree` reconstructs 2-D wavelet packet tree (`c09gb`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_wprec_2d"
+    },
+    {
+     "kind": "val",
+     "name": "c09gc",
+     "spec": "val c09gc : wp2_tree -> entropy_kind -> string list",
+     "doc": "`c09gc tree ent` selects the optimal 2-D packet basis under entropy `ent`.\n\n**Equivalents** `Wavelet.wpBestBasis2`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09gc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_wp_best_basis_2d",
+     "spec": "val nag_wp_best_basis_2d : wp2_tree -> entropy_kind -> string list",
+     "doc": "`nag_wp_best_basis_2d tree ent` selects best 2-D packet basis (`c09gc`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_wp_best_basis_2d"
+    },
+    {
+     "kind": "val",
+     "name": "c09ha",
+     "spec": "val c09ha : Tensor.i64 -> {approx : Tensor.i64, detail : Tensor.i64}",
+     "doc": "`c09ha x` computes the lossless integer-to-integer CDF 5/3 lifting transform of `x`.\n\n**Equivalents** `Wavelet.liftingForward53`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09ha"
+    },
+    {
+     "kind": "val",
+     "name": "nag_lifting_forward_53",
+     "spec": "val nag_lifting_forward_53 : Tensor.i64 -> {approx : Tensor.i64, detail : Tensor.i64}",
+     "doc": "`nag_lifting_forward_53 x` computes integer CDF 5/3 lifting (`c09ha`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_lifting_forward_53"
+    },
+    {
+     "kind": "val",
+     "name": "c09hb",
+     "spec": "val c09hb : {approx : Tensor.i64, detail : Tensor.i64} -> Tensor.i64",
+     "doc": "`c09hb pair` inverts the lossless integer CDF 5/3 lifting transform.\n\n**Equivalents** `Wavelet.liftingInverse53`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09hb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_lifting_inverse_53",
+     "spec": "val nag_lifting_inverse_53 : {approx : Tensor.i64, detail : Tensor.i64} -> Tensor.i64",
+     "doc": "`nag_lifting_inverse_53 pair` inverts integer CDF 5/3 lifting (`c09hb`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_lifting_inverse_53"
+    },
+    {
+     "kind": "val",
+     "name": "c09hc",
+     "spec": "val c09hc : Tensor.i64 -> {approx : Tensor.i64, detail : Tensor.i64}",
+     "doc": "`c09hc x` computes the lossless integer-to-integer CDF 9/7 lifting transform of `x`.\n\n**Equivalents** `Wavelet.liftingForward97`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09hc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_lifting_forward_97",
+     "spec": "val nag_lifting_forward_97 : Tensor.i64 -> {approx : Tensor.i64, detail : Tensor.i64}",
+     "doc": "`nag_lifting_forward_97 x` computes integer CDF 9/7 lifting (`c09hc`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_lifting_forward_97"
+    },
+    {
+     "kind": "val",
+     "name": "c09hd",
+     "spec": "val c09hd : {approx : Tensor.i64, detail : Tensor.i64} -> Tensor.i64",
+     "doc": "`c09hd pair` inverts the lossless integer CDF 9/7 lifting transform.\n\n**Equivalents** `Wavelet.liftingInverse97`.\n\n",
+     "page": "sig/NAG_C09.md#val-c09hd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_lifting_inverse_97",
+     "spec": "val nag_lifting_inverse_97 : {approx : Tensor.i64, detail : Tensor.i64} -> Tensor.i64",
+     "doc": "`nag_lifting_inverse_97 pair` inverts integer CDF 9/7 lifting (`c09hd`).\n\n",
+     "page": "sig/NAG_C09.md#val-nag_lifting_inverse_97"
+    }
+   ]
+  },
+  "NAG_F11": {
+   "doc": "NAG Mark 31.1 Chapter `F11` large-scale sparse linear systems compatibility\nfacade covering direct sparse LU/Cholesky, ILU/IC/AMG/Additive Schwarz\npreconditioners, Krylov iterative solvers, pure reverse-communication\ndrivers, and CS/SCS matrix-vector utilities.\n\n**Equivalents** NAG Mark 31.1 `F11` (`f11bd`, `f11be`, `f11bf`, `f11da`,\n`f11db`, `f11dc`, `f11dd`, `f11de`, `f11gd`, `f11ge`, `f11gf`, `f11ja`,\n`f11jb`, `f11jc`, `f11md`, `f11me`, `f11mf`, `f11mg`, `f11xa`, `f11xb`,\n`f11xe`, `f11za`, `f11zb`); `SparseLu`, `SparseChol`, `SparseDirect`,\n`SparsePrecond`, `SparseKrylov`, `SparseKrylovRev`.\n\n",
+   "page": "sig/NAG_F11.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "lu_options",
+     "spec": "type lu_options = SparseLu.options",
+     "doc": "Sparse LU options (`SparseLu.options`).\n\n",
+     "page": "sig/NAG_F11.md#type-lu_options"
+    },
+    {
+     "kind": "type",
+     "name": "lu_factor",
+     "spec": "type 'a lu_factor = 'a SparseLu.factor",
+     "doc": "Sparse LU numeric factor (`'a SparseLu.factor`).\n\n",
+     "page": "sig/NAG_F11.md#type-lu_factor"
+    },
+    {
+     "kind": "type",
+     "name": "chol_options",
+     "spec": "type chol_options = SparseChol.options",
+     "doc": "Sparse Cholesky options (`SparseChol.options`).\n\n",
+     "page": "sig/NAG_F11.md#type-chol_options"
+    },
+    {
+     "kind": "type",
+     "name": "chol_factor",
+     "spec": "type 'a chol_factor = 'a SparseChol.factor",
+     "doc": "Sparse Cholesky numeric factor (`'a SparseChol.factor`).\n\n",
+     "page": "sig/NAG_F11.md#type-chol_factor"
+    },
+    {
+     "kind": "type",
+     "name": "precond_spec",
+     "spec": "type precond_spec = SparsePrecond.precond_spec",
+     "doc": "Preconditioner specification (`SparsePrecond.precond_spec`).\n\n",
+     "page": "sig/NAG_F11.md#type-precond_spec"
+    },
+    {
+     "kind": "type",
+     "name": "schwarz_options",
+     "spec": "type schwarz_options = SparsePrecond.schwarz_options",
+     "doc": "Additive / Restricted Schwarz options (`SparsePrecond.schwarz_options`).\n\n",
+     "page": "sig/NAG_F11.md#type-schwarz_options"
+    },
+    {
+     "kind": "type",
+     "name": "schwarz_precond",
+     "spec": "type 'a schwarz_precond = 'a SparsePrecond.schwarz_precond",
+     "doc": "Opaque Schwarz preconditioner handle (`'a SparsePrecond.schwarz_precond`).\n\n",
+     "page": "sig/NAG_F11.md#type-schwarz_precond"
+    },
+    {
+     "kind": "type",
+     "name": "krylov_options",
+     "spec": "type krylov_options = SparseKrylov.options",
+     "doc": "Krylov solver options (`SparseKrylov.options`).\n\n",
+     "page": "sig/NAG_F11.md#type-krylov_options"
+    },
+    {
+     "kind": "type",
+     "name": "solve_result",
+     "spec": "type 'a solve_result = 'a SparseKrylov.solve_result",
+     "doc": "Krylov solve result (`'a SparseKrylov.solve_result`).\n\n",
+     "page": "sig/NAG_F11.md#type-solve_result"
+    },
+    {
+     "kind": "type",
+     "name": "rev_method",
+     "spec": "type rev_method = SparseKrylovRev.method",
+     "doc": "Reverse-communication Krylov method (`SparseKrylovRev.method`).\n\n",
+     "page": "sig/NAG_F11.md#type-rev_method"
+    },
+    {
+     "kind": "type",
+     "name": "rev_options",
+     "spec": "type rev_options = SparseKrylovRev.options",
+     "doc": "Reverse-communication options (`SparseKrylovRev.options`).\n\n",
+     "page": "sig/NAG_F11.md#type-rev_options"
+    },
+    {
+     "kind": "type",
+     "name": "rev_state",
+     "spec": "type 'a rev_state = 'a SparseKrylovRev.state",
+     "doc": "Pure immutable reverse-communication state (`'a SparseKrylovRev.state`).\n\n",
+     "page": "sig/NAG_F11.md#type-rev_state"
+    },
+    {
+     "kind": "type",
+     "name": "rev_action",
+     "spec": "type 'a rev_action = 'a SparseKrylovRev.action",
+     "doc": "Reverse-communication requested action (`'a SparseKrylovRev.action`).\n\n",
+     "page": "sig/NAG_F11.md#type-rev_action"
+    },
+    {
+     "kind": "type",
+     "name": "rev_response",
+     "spec": "type 'a rev_response = 'a SparseKrylovRev.response",
+     "doc": "Reverse-communication caller response (`'a SparseKrylovRev.response`).\n\n",
+     "page": "sig/NAG_F11.md#type-rev_response"
+    },
+    {
+     "kind": "val",
+     "name": "f11md",
+     "spec": "val f11md : lu_options -> 'a SparseMat.t -> 'a lu_factor",
+     "doc": "`f11md opts a` computes symbolic and numeric sparse LU factorization of `a`.\n\n**Equivalents** NAG `f11md` (`nag_sparse_lu_factor`); `SparseLu.analyze` / `SparseLu.factorize`.\n\n",
+     "page": "sig/NAG_F11.md#val-f11md"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_lu_factor",
+     "spec": "val nag_sparse_lu_factor : lu_options -> 'a SparseMat.t -> 'a lu_factor",
+     "doc": "`nag_sparse_lu_factor opts a` computes sparse LU factorization (`f11md`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_lu_factor"
+    },
+    {
+     "kind": "val",
+     "name": "f11me",
+     "spec": "val f11me : lu_options -> 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f11me opts (a, b)` factorizes `a` via sparse LU and solves `A x = b`.\n\n**Equivalents** NAG `f11me` (`nag_sparse_lu_solve`); `SparseLu.solve`.\n\n",
+     "page": "sig/NAG_F11.md#val-f11me"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_lu_solve",
+     "spec": "val nag_sparse_lu_solve : lu_options -> 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_sparse_lu_solve opts (a, b)` solves `A x = b` via sparse LU (`f11me`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_lu_solve"
+    },
+    {
+     "kind": "val",
+     "name": "f11mf",
+     "spec": "val f11mf : 'a lu_factor * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f11mf (fac, b)` solves `A x = b` using an existing sparse LU factor `fac`.\n\n**Equivalents** NAG `f11mf` (`nag_sparse_lu_solve_with`); `SparseLu.solveVec`.\n\n",
+     "page": "sig/NAG_F11.md#val-f11mf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_lu_solve_with",
+     "spec": "val nag_sparse_lu_solve_with : 'a lu_factor * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_sparse_lu_solve_with (fac, b)` solves with sparse LU factor (`f11mf`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_lu_solve_with"
+    },
+    {
+     "kind": "val",
+     "name": "f11mg",
+     "spec": "val f11mg : 'a SparseMat.t -> real",
+     "doc": "`f11mg a` estimates the 1-norm condition number `kappa_1(A)` of sparse square `a`.\n\n**Equivalents** NAG `f11mg` (`nag_sparse_condest`); `SparseDirect.condest`.\n\n",
+     "page": "sig/NAG_F11.md#val-f11mg"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_condest",
+     "spec": "val nag_sparse_condest : 'a SparseMat.t -> real",
+     "doc": "`nag_sparse_condest a` estimates sparse 1-norm condition number (`f11mg`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_condest"
+    },
+    {
+     "kind": "val",
+     "name": "f11ja",
+     "spec": "val f11ja : chol_options -> 'a SparseMat.t -> 'a chol_factor",
+     "doc": "`f11ja opts a` computes sparse Cholesky factorization of SPD/HPD `a`.\n\n**Equivalents** NAG `f11ja` (`nag_sparse_chol_factor`); `SparseChol.analyze` / `SparseChol.factorize`.\n\n",
+     "page": "sig/NAG_F11.md#val-f11ja"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_chol_factor",
+     "spec": "val nag_sparse_chol_factor : chol_options -> 'a SparseMat.t -> 'a chol_factor",
+     "doc": "`nag_sparse_chol_factor opts a` computes sparse Cholesky factorization (`f11ja`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_chol_factor"
+    },
+    {
+     "kind": "val",
+     "name": "f11jb",
+     "spec": "val f11jb : chol_options -> 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f11jb opts (a, b)` solves SPD/HPD sparse system `A x = b` via Cholesky.\n\n**Equivalents** NAG `f11jb` (`nag_sparse_chol_solve`); `SparseChol.solve`.\n\n",
+     "page": "sig/NAG_F11.md#val-f11jb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_chol_solve",
+     "spec": "val nag_sparse_chol_solve : chol_options -> 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_sparse_chol_solve opts (a, b)` solves SPD/HPD system via Cholesky (`f11jb`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_chol_solve"
+    },
+    {
+     "kind": "val",
+     "name": "f11da",
+     "spec": "val f11da : precond_spec -> 'a SparseMat.t -> 'a LinearOp.t",
+     "doc": "`f11da spec a` builds preconditioner `M^-1` specified by `spec` for square `a`.\n\n**Equivalents** NAG `f11da` (`nag_sparse_precond_build`); `SparsePrecond.build`.\n\n",
+     "page": "sig/NAG_F11.md#val-f11da"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_precond_build",
+     "spec": "val nag_sparse_precond_build : precond_spec -> 'a SparseMat.t -> 'a LinearOp.t",
+     "doc": "`nag_sparse_precond_build spec a` builds sparse preconditioner (`f11da`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_precond_build"
+    },
+    {
+     "kind": "val",
+     "name": "f11dd",
+     "spec": "val f11dd : schwarz_options -> 'a SparseMat.t -> 'a schwarz_precond",
+     "doc": "`f11dd opts a` constructs an overlapping Additive/Restricted Schwarz preconditioner for `a`.\n\n**Equivalents** NAG `f11dd` (`nag_sparse_schwarz_setup`); `SparsePrecond.setupSchwarz`.\n\n",
+     "page": "sig/NAG_F11.md#val-f11dd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_schwarz_setup",
+     "spec": "val nag_sparse_schwarz_setup : schwarz_options -> 'a SparseMat.t -> 'a schwarz_precond",
+     "doc": "`nag_sparse_schwarz_setup opts a` builds Additive/Restricted Schwarz preconditioner (`f11dd`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_schwarz_setup"
+    },
+    {
+     "kind": "val",
+     "name": "f11de",
+     "spec": "val f11de : 'a schwarz_precond * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f11de (sp, b)` applies Schwarz preconditioner `sp` to vector `b`.\n\n**Equivalents** NAG `f11de` (`nag_sparse_schwarz_solve`); `SparsePrecond.schwarzSolve`.\n\n",
+     "page": "sig/NAG_F11.md#val-f11de"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_schwarz_solve",
+     "spec": "val nag_sparse_schwarz_solve : 'a schwarz_precond * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_sparse_schwarz_solve (sp, b)` applies Schwarz preconditioner (`f11de`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_schwarz_solve"
+    },
+    {
+     "kind": "val",
+     "name": "f11db",
+     "spec": "val f11db : krylov_options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result",
+     "doc": "`f11db opts args` solves general sparse system `A x = b` via restarted GMRES.\n\n**Equivalents** NAG `f11db` (`nag_sparse_gmres`); `SparseKrylov.gmres`.\n\n",
+     "page": "sig/NAG_F11.md#val-f11db"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_gmres",
+     "spec": "val nag_sparse_gmres : krylov_options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result",
+     "doc": "`nag_sparse_gmres opts args` solves general system via GMRES (`f11db`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_gmres"
+    },
+    {
+     "kind": "val",
+     "name": "f11dc",
+     "spec": "val f11dc : krylov_options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result",
+     "doc": "`f11dc opts args` solves general sparse system `A x = b` via Bi-CGSTAB(`ell`).\n\n**Equivalents** NAG `f11dc` (`nag_sparse_bicgstabl`); `SparseKrylov.bicgstabL`.\n\n",
+     "page": "sig/NAG_F11.md#val-f11dc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_bicgstabl",
+     "spec": "val nag_sparse_bicgstabl : krylov_options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result",
+     "doc": "`nag_sparse_bicgstabl opts args` solves general system via Bi-CGSTAB(`ell`) (`f11dc`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_bicgstabl"
+    },
+    {
+     "kind": "val",
+     "name": "f11jc",
+     "spec": "val f11jc : krylov_options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result",
+     "doc": "`f11jc opts args` solves symmetric/Hermitian SPD system `A x = b` via Preconditioned CG.\n\n**Equivalents** NAG `f11jc` (`nag_sparse_cg`); `SparseKrylov.cg`.\n\n",
+     "page": "sig/NAG_F11.md#val-f11jc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_cg",
+     "spec": "val nag_sparse_cg : krylov_options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result",
+     "doc": "`nag_sparse_cg opts args` solves SPD/HPD system via CG (`f11jc`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_cg"
+    },
+    {
+     "kind": "val",
+     "name": "f11bd",
+     "spec": "val f11bd : rev_options -> {b : 'a Tensor.t, x0 : 'a Tensor.t option} -> 'a rev_action",
+     "doc": "`f11bd opts {b, x0}` initializes pure reverse-communication non-symmetric Krylov solver (`Rgmres`/`Cgs`/`BiCgStabL`/`Tfqmr`).\n\n**Equivalents** NAG `f11bd` (`nag_sparse_nonsym_rev_init`); `SparseKrylovRev.init`.\n\n",
+     "page": "sig/NAG_F11.md#val-f11bd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_nonsym_rev_init",
+     "spec": "val nag_sparse_nonsym_rev_init : rev_options -> {b : 'a Tensor.t, x0 : 'a Tensor.t option} -> 'a rev_action",
+     "doc": "`nag_sparse_nonsym_rev_init opts args` starts non-symmetric reverse-comm solver (`f11bd`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_nonsym_rev_init"
+    },
+    {
+     "kind": "val",
+     "name": "f11be",
+     "spec": "val f11be : 'a rev_state -> 'a rev_response -> 'a rev_action",
+     "doc": "`f11be st resp` advances non-symmetric reverse-communication Krylov state `st`.\n\n**Equivalents** NAG `f11be` (`nag_sparse_nonsym_rev_step`); `SparseKrylovRev.step`.\n\n",
+     "page": "sig/NAG_F11.md#val-f11be"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_nonsym_rev_step",
+     "spec": "val nag_sparse_nonsym_rev_step : 'a rev_state -> 'a rev_response -> 'a rev_action",
+     "doc": "`nag_sparse_nonsym_rev_step st resp` steps non-symmetric reverse-comm solver (`f11be`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_nonsym_rev_step"
+    },
+    {
+     "kind": "val",
+     "name": "f11bf",
+     "spec": "val f11bf : 'a rev_state -> {iteration : int, residualNorm : real, solution : 'a Tensor.t}",
+     "doc": "`f11bf st` inspects `{iteration, residualNorm, solution}` of a reverse-communication Krylov state.\n\n**Equivalents** NAG `f11bf` (`nag_sparse_nonsym_rev_monitor`).\n\n",
+     "page": "sig/NAG_F11.md#val-f11bf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_nonsym_rev_monitor",
+     "spec": "val nag_sparse_nonsym_rev_monitor : 'a rev_state -> {iteration : int, residualNorm : real, solution : 'a Tensor.t}",
+     "doc": "`nag_sparse_nonsym_rev_monitor st` inspects non-symmetric reverse-comm state (`f11bf`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_nonsym_rev_monitor"
+    },
+    {
+     "kind": "val",
+     "name": "f11gd",
+     "spec": "val f11gd : rev_options -> {b : 'a Tensor.t, x0 : 'a Tensor.t option} -> 'a rev_action",
+     "doc": "`f11gd opts {b, x0}` initializes pure reverse-communication symmetric/Hermitian Krylov solver (`Cg`/`Symmlq`/`Minres`).\n\n**Equivalents** NAG `f11gd` (`nag_sparse_sym_rev_init`); `SparseKrylovRev.init`.\n\n",
+     "page": "sig/NAG_F11.md#val-f11gd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_sym_rev_init",
+     "spec": "val nag_sparse_sym_rev_init : rev_options -> {b : 'a Tensor.t, x0 : 'a Tensor.t option} -> 'a rev_action",
+     "doc": "`nag_sparse_sym_rev_init opts args` starts symmetric reverse-comm solver (`f11gd`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_sym_rev_init"
+    },
+    {
+     "kind": "val",
+     "name": "f11ge",
+     "spec": "val f11ge : 'a rev_state -> 'a rev_response -> 'a rev_action",
+     "doc": "`f11ge st resp` advances symmetric reverse-communication Krylov state `st`.\n\n**Equivalents** NAG `f11ge` (`nag_sparse_sym_rev_step`); `SparseKrylovRev.step`.\n\n",
+     "page": "sig/NAG_F11.md#val-f11ge"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_sym_rev_step",
+     "spec": "val nag_sparse_sym_rev_step : 'a rev_state -> 'a rev_response -> 'a rev_action",
+     "doc": "`nag_sparse_sym_rev_step st resp` steps symmetric reverse-comm solver (`f11ge`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_sym_rev_step"
+    },
+    {
+     "kind": "val",
+     "name": "f11gf",
+     "spec": "val f11gf : 'a rev_state -> {iteration : int, residualNorm : real, solution : 'a Tensor.t}",
+     "doc": "`f11gf st` inspects `{iteration, residualNorm, solution}` of symmetric reverse-comm state `st`.\n\n**Equivalents** NAG `f11gf` (`nag_sparse_sym_rev_monitor`).\n\n",
+     "page": "sig/NAG_F11.md#val-f11gf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_sym_rev_monitor",
+     "spec": "val nag_sparse_sym_rev_monitor : 'a rev_state -> {iteration : int, residualNorm : real, solution : 'a Tensor.t}",
+     "doc": "`nag_sparse_sym_rev_monitor st` inspects symmetric reverse-comm state (`f11gf`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_sym_rev_monitor"
+    },
+    {
+     "kind": "val",
+     "name": "f11xa",
+     "spec": "val f11xa : 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f11xa (a, x)` computes sparse matrix-vector product `A * x`.\n\n**Equivalents** NAG `f11xa` (`nag_sparse_matvec`); `SparseMat.matVec`.\n\n",
+     "page": "sig/NAG_F11.md#val-f11xa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_matvec",
+     "spec": "val nag_sparse_matvec : 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_sparse_matvec (a, x)` computes sparse matrix-vector product (`f11xa`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_matvec"
+    },
+    {
+     "kind": "val",
+     "name": "f11xb",
+     "spec": "val f11xb : 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f11xb (a, y)` computes transposed sparse matrix-vector product `A^T * y`.\n\n**Equivalents** NAG `f11xb` (`nag_sparse_matvec_t`); `SparseMat.matVecT`.\n\n",
+     "page": "sig/NAG_F11.md#val-f11xb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_matvec_t",
+     "spec": "val nag_sparse_matvec_t : 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_sparse_matvec_t (a, y)` computes transposed sparse matvec (`f11xb`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_matvec_t"
+    },
+    {
+     "kind": "val",
+     "name": "f11xe",
+     "spec": "val f11xe : {uplo : Lapack.uplo} -> 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`f11xe {uplo} (tri, x)` computes full symmetric `A * x` from triangular SCS matrix `tri`.\n\n**Equivalents** NAG `f11xe` (`nag_sparse_sym_matvec`).\n\n",
+     "page": "sig/NAG_F11.md#val-f11xe"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_sym_matvec",
+     "spec": "val nag_sparse_sym_matvec : {uplo : Lapack.uplo} -> 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`nag_sparse_sym_matvec {uplo} (tri, x)` computes symmetric SCS matvec (`f11xe`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_sym_matvec"
+    },
+    {
+     "kind": "val",
+     "name": "f11za",
+     "spec": "val f11za : 'a SparseMat.t -> 'a SparseMat.t",
+     "doc": "`f11za a` sorts indices and sums duplicate entries into canonical sparse representation.\n\n**Equivalents** NAG `f11za` (`nag_sparse_sort_canonical`); `SparseMat.canonicalize`.\n\n",
+     "page": "sig/NAG_F11.md#val-f11za"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_sort_canonical",
+     "spec": "val nag_sparse_sort_canonical : 'a SparseMat.t -> 'a SparseMat.t",
+     "doc": "`nag_sparse_sort_canonical a` canonicalizes sparse matrix (`f11za`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_sort_canonical"
+    },
+    {
+     "kind": "val",
+     "name": "f11zb",
+     "spec": "val f11zb : {uplo : Lapack.uplo} -> 'a SparseMat.t -> 'a SparseMat.t",
+     "doc": "`f11zb {uplo} a` restricts `a` to triangle `uplo` and sorts into canonical SCS storage.\n\n**Equivalents** NAG `f11zb` (`nag_sparse_sym_sort`).\n\n",
+     "page": "sig/NAG_F11.md#val-f11zb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_sym_sort",
+     "spec": "val nag_sparse_sym_sort : {uplo : Lapack.uplo} -> 'a SparseMat.t -> 'a SparseMat.t",
+     "doc": "`nag_sparse_sym_sort {uplo} a` canonicalizes symmetric-storage triangle (`f11zb`).\n\n",
+     "page": "sig/NAG_F11.md#val-nag_sparse_sym_sort"
+    }
+   ]
+  },
+  "NAG_F12": {
+   "doc": "NAG Mark 31.1 Chapter `F12` large-scale sparse eigenvalue problems\ncompatibility facade covering ARPACK-style Thick-Restart Lanczos /\nKrylov-Schur, pure reverse-communication Arnoldi/FEAST drivers, FEAST\ncontour integration, sparse QEP/PEP, and sparse SVD.\n\n**Equivalents** NAG Mark 31.1 `F12` (`f12aa`, `f12ab`, `f12ac`, `f12ad`,\n`f12fa`, `f12fb`, `f12fc`, `f12fd`, `f12fe`, `f12ja`, `f12jb`, `f12jc`,\n`f12jd`, `f12je`, `f12jf`, `f12jg`, `f12ka`, `f12kb`); `SparseEigen`.\n\n",
+   "page": "sig/NAG_F12.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "eigsh_options",
+     "spec": "type eigsh_options = SparseEigen.eigsh_options",
+     "doc": "Symmetric/Hermitian eigensolver options (`SparseEigen.eigsh_options`).\n\n",
+     "page": "sig/NAG_F12.md#type-eigsh_options"
+    },
+    {
+     "kind": "type",
+     "name": "eigs_options",
+     "spec": "type eigs_options = SparseEigen.eigs_options",
+     "doc": "General non-symmetric eigensolver options (`SparseEigen.eigs_options`).\n\n",
+     "page": "sig/NAG_F12.md#type-eigs_options"
+    },
+    {
+     "kind": "type",
+     "name": "svds_options",
+     "spec": "type svds_options = SparseEigen.svds_options",
+     "doc": "Sparse SVD options (`SparseEigen.svds_options`).\n\n",
+     "page": "sig/NAG_F12.md#type-svds_options"
+    },
+    {
+     "kind": "type",
+     "name": "eigsh_result",
+     "spec": "type 'a eigsh_result = 'a SparseEigen.eigsh_result",
+     "doc": "Symmetric/Hermitian eigenpair result (`'a SparseEigen.eigsh_result`).\n\n",
+     "page": "sig/NAG_F12.md#type-eigsh_result"
+    },
+    {
+     "kind": "type",
+     "name": "eigs_result",
+     "spec": "type 'a eigs_result = 'a SparseEigen.eigs_result",
+     "doc": "General non-symmetric eigenpair result (`'a SparseEigen.eigs_result`).\n\n",
+     "page": "sig/NAG_F12.md#type-eigs_result"
+    },
+    {
+     "kind": "type",
+     "name": "svds_result",
+     "spec": "type 'a svds_result = 'a SparseEigen.svds_result",
+     "doc": "Sparse SVD result (`'a SparseEigen.svds_result`).\n\n",
+     "page": "sig/NAG_F12.md#type-svds_result"
+    },
+    {
+     "kind": "type",
+     "name": "arnoldi_options",
+     "spec": "type arnoldi_options = SparseEigen.arnoldi_options",
+     "doc": "Reverse-communication Arnoldi options (`SparseEigen.arnoldi_options`).\n\n",
+     "page": "sig/NAG_F12.md#type-arnoldi_options"
+    },
+    {
+     "kind": "type",
+     "name": "arnoldi_state",
+     "spec": "type 'a arnoldi_state = 'a SparseEigen.arnoldi_state",
+     "doc": "Pure immutable reverse-communication Arnoldi state (`'a SparseEigen.arnoldi_state`).\n\n",
+     "page": "sig/NAG_F12.md#type-arnoldi_state"
+    },
+    {
+     "kind": "type",
+     "name": "arnoldi_action",
+     "spec": "type 'a arnoldi_action = 'a SparseEigen.arnoldi_action",
+     "doc": "Reverse-communication Arnoldi action (`'a SparseEigen.arnoldi_action`).\n\n",
+     "page": "sig/NAG_F12.md#type-arnoldi_action"
+    },
+    {
+     "kind": "type",
+     "name": "arnoldi_response",
+     "spec": "type 'a arnoldi_response = 'a SparseEigen.arnoldi_response",
+     "doc": "Reverse-communication Arnoldi response (`'a SparseEigen.arnoldi_response`).\n\n",
+     "page": "sig/NAG_F12.md#type-arnoldi_response"
+    },
+    {
+     "kind": "type",
+     "name": "feast_contour",
+     "spec": "type feast_contour = SparseEigen.feast_contour",
+     "doc": "FEAST contour specification (`SparseEigen.feast_contour`).\n\n",
+     "page": "sig/NAG_F12.md#type-feast_contour"
+    },
+    {
+     "kind": "type",
+     "name": "feast_options",
+     "spec": "type feast_options = SparseEigen.feast_options",
+     "doc": "FEAST options (`SparseEigen.feast_options`).\n\n",
+     "page": "sig/NAG_F12.md#type-feast_options"
+    },
+    {
+     "kind": "type",
+     "name": "feast_hermitian_result",
+     "spec": "type 'a feast_hermitian_result = 'a SparseEigen.feast_hermitian_result",
+     "doc": "Hermitian FEAST result (`'a SparseEigen.feast_hermitian_result`).\n\n",
+     "page": "sig/NAG_F12.md#type-feast_hermitian_result"
+    },
+    {
+     "kind": "type",
+     "name": "feast_general_result",
+     "spec": "type feast_general_result = SparseEigen.feast_general_result",
+     "doc": "General FEAST result (`SparseEigen.feast_general_result`).\n\n",
+     "page": "sig/NAG_F12.md#type-feast_general_result"
+    },
+    {
+     "kind": "type",
+     "name": "feast_state",
+     "spec": "type feast_state = SparseEigen.feast_state",
+     "doc": "Pure immutable reverse-communication FEAST state (`SparseEigen.feast_state`).\n\n",
+     "page": "sig/NAG_F12.md#type-feast_state"
+    },
+    {
+     "kind": "type",
+     "name": "feast_action",
+     "spec": "type feast_action = SparseEigen.feast_action",
+     "doc": "Reverse-communication FEAST action (`SparseEigen.feast_action`).\n\n",
+     "page": "sig/NAG_F12.md#type-feast_action"
+    },
+    {
+     "kind": "type",
+     "name": "feast_response",
+     "spec": "type feast_response = SparseEigen.feast_response",
+     "doc": "Reverse-communication FEAST response (`SparseEigen.feast_response`).\n\n",
+     "page": "sig/NAG_F12.md#type-feast_response"
+    },
+    {
+     "kind": "type",
+     "name": "pep_options",
+     "spec": "type pep_options = SparseEigen.pep_options",
+     "doc": "Sparse QEP/PEP options (`SparseEigen.pep_options`).\n\n",
+     "page": "sig/NAG_F12.md#type-pep_options"
+    },
+    {
+     "kind": "type",
+     "name": "pep_result",
+     "spec": "type pep_result = SparseEigen.pep_result",
+     "doc": "Sparse QEP/PEP result (`SparseEigen.pep_result`).\n\n",
+     "page": "sig/NAG_F12.md#type-pep_result"
+    },
+    {
+     "kind": "val",
+     "name": "f12aa",
+     "spec": "val f12aa : eigsh_options",
+     "doc": "Default options for symmetric/Hermitian sparse eigensolvers (`f12aa`).\n\n",
+     "page": "sig/NAG_F12.md#val-f12aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_sym_eig_opts",
+     "spec": "val nag_sparse_sym_eig_opts : eigsh_options",
+     "doc": "Default symmetric/Hermitian sparse eigensolver options (`f12aa`).\n\n",
+     "page": "sig/NAG_F12.md#val-nag_sparse_sym_eig_opts"
+    },
+    {
+     "kind": "val",
+     "name": "f12ab",
+     "spec": "val f12ab : eigsh_options -> {a : 'a SparseMat.t, b : 'a SparseMat.t option} -> 'a eigsh_result",
+     "doc": "`f12ab opts {a, b}` computes `k` eigenpairs of symmetric/Hermitian `A x = lambda B x`.\n\n**Equivalents** NAG `f12ab` (`nag_sparse_sym_eig_solve`); `SparseEigen.eigsh`.\n\n",
+     "page": "sig/NAG_F12.md#val-f12ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_sym_eig_solve",
+     "spec": "val nag_sparse_sym_eig_solve : eigsh_options -> {a : 'a SparseMat.t, b : 'a SparseMat.t option} -> 'a eigsh_result",
+     "doc": "`nag_sparse_sym_eig_solve opts args` solves symmetric sparse eigenproblem (`f12ab`).\n\n",
+     "page": "sig/NAG_F12.md#val-nag_sparse_sym_eig_solve"
+    },
+    {
+     "kind": "val",
+     "name": "f12ac",
+     "spec": "val f12ac : arnoldi_options -> 'a TensorDtype.dtype -> 'a arnoldi_action",
+     "doc": "`f12ac opts dt` starts pure reverse-communication symmetric Lanczos/Arnoldi (`f12ac`).\n\n**Equivalents** NAG `f12ac` (`nag_sparse_sym_arnoldi_init`); `SparseEigen.arnoldiInit`.\n\n",
+     "page": "sig/NAG_F12.md#val-f12ac"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_sym_arnoldi_init",
+     "spec": "val nag_sparse_sym_arnoldi_init : arnoldi_options -> 'a TensorDtype.dtype -> 'a arnoldi_action",
+     "doc": "`nag_sparse_sym_arnoldi_init opts dt` initializes symmetric reverse-comm Arnoldi (`f12ac`).\n\n",
+     "page": "sig/NAG_F12.md#val-nag_sparse_sym_arnoldi_init"
+    },
+    {
+     "kind": "val",
+     "name": "f12ad",
+     "spec": "val f12ad : 'a arnoldi_state -> 'a arnoldi_response -> 'a arnoldi_action",
+     "doc": "`f12ad st resp` advances pure reverse-communication symmetric Lanczos/Arnoldi state.\n\n**Equivalents** NAG `f12ad` (`nag_sparse_sym_arnoldi_step`); `SparseEigen.arnoldiStep`.\n\n",
+     "page": "sig/NAG_F12.md#val-f12ad"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_sym_arnoldi_step",
+     "spec": "val nag_sparse_sym_arnoldi_step : 'a arnoldi_state -> 'a arnoldi_response -> 'a arnoldi_action",
+     "doc": "`nag_sparse_sym_arnoldi_step st resp` advances symmetric reverse-comm Arnoldi (`f12ad`).\n\n",
+     "page": "sig/NAG_F12.md#val-nag_sparse_sym_arnoldi_step"
+    },
+    {
+     "kind": "val",
+     "name": "f12fa",
+     "spec": "val f12fa : eigs_options",
+     "doc": "Default options for general non-symmetric sparse eigensolvers (`f12fa`).\n\n",
+     "page": "sig/NAG_F12.md#val-f12fa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_gen_eig_opts",
+     "spec": "val nag_sparse_gen_eig_opts : eigs_options",
+     "doc": "Default general sparse eigensolver options (`f12fa`).\n\n",
+     "page": "sig/NAG_F12.md#val-nag_sparse_gen_eig_opts"
+    },
+    {
+     "kind": "val",
+     "name": "f12fb",
+     "spec": "val f12fb : eigs_options -> {a : 'a SparseMat.t, b : 'a SparseMat.t option} -> 'a eigs_result",
+     "doc": "`f12fb opts {a, b}` computes `k` eigenpairs of general sparse `A x = lambda B x`.\n\n**Equivalents** NAG `f12fb` (`nag_sparse_gen_eig_solve`); `SparseEigen.eigs`.\n\n",
+     "page": "sig/NAG_F12.md#val-f12fb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_gen_eig_solve",
+     "spec": "val nag_sparse_gen_eig_solve : eigs_options -> {a : 'a SparseMat.t, b : 'a SparseMat.t option} -> 'a eigs_result",
+     "doc": "`nag_sparse_gen_eig_solve opts args` solves general sparse eigenproblem (`f12fb`).\n\n",
+     "page": "sig/NAG_F12.md#val-nag_sparse_gen_eig_solve"
+    },
+    {
+     "kind": "val",
+     "name": "f12fc",
+     "spec": "val f12fc : arnoldi_options -> 'a TensorDtype.dtype -> 'a arnoldi_action",
+     "doc": "`f12fc opts dt` starts pure reverse-communication general Krylov-Schur / Arnoldi.\n\n**Equivalents** NAG `f12fc` (`nag_sparse_gen_arnoldi_init`); `SparseEigen.arnoldiInit`.\n\n",
+     "page": "sig/NAG_F12.md#val-f12fc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_gen_arnoldi_init",
+     "spec": "val nag_sparse_gen_arnoldi_init : arnoldi_options -> 'a TensorDtype.dtype -> 'a arnoldi_action",
+     "doc": "`nag_sparse_gen_arnoldi_init opts dt` starts general reverse-comm Arnoldi (`f12fc`).\n\n",
+     "page": "sig/NAG_F12.md#val-nag_sparse_gen_arnoldi_init"
+    },
+    {
+     "kind": "val",
+     "name": "f12fd",
+     "spec": "val f12fd : 'a arnoldi_state -> 'a arnoldi_response -> 'a arnoldi_action",
+     "doc": "`f12fd st resp` advances pure reverse-communication general Arnoldi state.\n\n**Equivalents** NAG `f12fd` (`nag_sparse_gen_arnoldi_step`); `SparseEigen.arnoldiStep`.\n\n",
+     "page": "sig/NAG_F12.md#val-f12fd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_gen_arnoldi_step",
+     "spec": "val nag_sparse_gen_arnoldi_step : 'a arnoldi_state -> 'a arnoldi_response -> 'a arnoldi_action",
+     "doc": "`nag_sparse_gen_arnoldi_step st resp` advances general reverse-comm Arnoldi (`f12fd`).\n\n",
+     "page": "sig/NAG_F12.md#val-nag_sparse_gen_arnoldi_step"
+    },
+    {
+     "kind": "val",
+     "name": "f12fe",
+     "spec": "val f12fe : svds_options -> 'a SparseMat.t -> 'a svds_result",
+     "doc": "`f12fe opts a` computes `k` singular triplets of sparse matrix `a`.\n\n**Equivalents** NAG `f12fe` (`nag_sparse_svd`); `SparseEigen.svds`.\n\n",
+     "page": "sig/NAG_F12.md#val-f12fe"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_svd",
+     "spec": "val nag_sparse_svd : svds_options -> 'a SparseMat.t -> 'a svds_result",
+     "doc": "`nag_sparse_svd opts a` computes sparse SVD (`f12fe`).\n\n",
+     "page": "sig/NAG_F12.md#val-nag_sparse_svd"
+    },
+    {
+     "kind": "val",
+     "name": "f12ja",
+     "spec": "val f12ja : feast_options",
+     "doc": "Default FEAST contour-integration options (`f12ja`).\n\n",
+     "page": "sig/NAG_F12.md#val-f12ja"
+    },
+    {
+     "kind": "val",
+     "name": "nag_feast_default_opts",
+     "spec": "val nag_feast_default_opts : feast_options",
+     "doc": "Default FEAST options (`f12ja`).\n\n",
+     "page": "sig/NAG_F12.md#val-nag_feast_default_opts"
+    },
+    {
+     "kind": "val",
+     "name": "f12jb",
+     "spec": "val f12jb : feast_options -> {a : 'a SparseMat.t, emin : real, emax : real} -> 'a feast_hermitian_result",
+     "doc": "`f12jb opts {a, emin, emax}` computes all eigenvalues of Hermitian `a` in `[emin, emax]` via FEAST.\n\n**Equivalents** NAG `f12jb` (`nag_feast_hermitian`); `SparseEigen.feastHermitian`.\n\n",
+     "page": "sig/NAG_F12.md#val-f12jb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_feast_hermitian",
+     "spec": "val nag_feast_hermitian : feast_options -> {a : 'a SparseMat.t, emin : real, emax : real} -> 'a feast_hermitian_result",
+     "doc": "`nag_feast_hermitian opts args` solves standard Hermitian FEAST (`f12jb`).\n\n",
+     "page": "sig/NAG_F12.md#val-nag_feast_hermitian"
+    },
+    {
+     "kind": "val",
+     "name": "f12jc",
+     "spec": "val f12jc : feast_options -> {n : int, hermitian : bool, generalized : bool, contour : feast_contour} -> feast_action",
+     "doc": "`f12jc opts spec` starts pure reverse-communication FEAST contour eigensolver.\n\n**Equivalents** NAG `f12jc` (`nag_feast_rev_init`); `SparseEigen.feastInit`.\n\n",
+     "page": "sig/NAG_F12.md#val-f12jc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_feast_rev_init",
+     "spec": "val nag_feast_rev_init : feast_options -> {n : int, hermitian : bool, generalized : bool, contour : feast_contour} -> feast_action",
+     "doc": "`nag_feast_rev_init opts spec` initializes reverse-comm FEAST (`f12jc`).\n\n",
+     "page": "sig/NAG_F12.md#val-nag_feast_rev_init"
+    },
+    {
+     "kind": "val",
+     "name": "f12jd",
+     "spec": "val f12jd : feast_state -> feast_response -> feast_action",
+     "doc": "`f12jd st resp` advances pure reverse-communication FEAST state `st`.\n\n**Equivalents** NAG `f12jd` (`nag_feast_rev_step`); `SparseEigen.feastStep`.\n\n",
+     "page": "sig/NAG_F12.md#val-f12jd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_feast_rev_step",
+     "spec": "val nag_feast_rev_step : feast_state -> feast_response -> feast_action",
+     "doc": "`nag_feast_rev_step st resp` advances reverse-comm FEAST (`f12jd`).\n\n",
+     "page": "sig/NAG_F12.md#val-nag_feast_rev_step"
+    },
+    {
+     "kind": "val",
+     "name": "f12je",
+     "spec": "val f12je : feast_options -> {a : 'a SparseMat.t, b : 'a SparseMat.t, emin : real, emax : real} -> 'a feast_hermitian_result",
+     "doc": "`f12je opts {a, b, emin, emax}` computes all eigenvalues of Hermitian pencil `(a, b)` in `[emin, emax]` via FEAST.\n\n**Equivalents** NAG `f12je` (`nag_feast_gen_hermitian`); `SparseEigen.feastGenHermitian`.\n\n",
+     "page": "sig/NAG_F12.md#val-f12je"
+    },
+    {
+     "kind": "val",
+     "name": "nag_feast_gen_hermitian",
+     "spec": "val nag_feast_gen_hermitian : feast_options -> {a : 'a SparseMat.t, b : 'a SparseMat.t, emin : real, emax : real} -> 'a feast_hermitian_result",
+     "doc": "`nag_feast_gen_hermitian opts args` solves generalized Hermitian FEAST (`f12je`).\n\n",
+     "page": "sig/NAG_F12.md#val-nag_feast_gen_hermitian"
+    },
+    {
+     "kind": "val",
+     "name": "f12jf",
+     "spec": "val f12jf : feast_options -> {a : 'a SparseMat.t, contour : feast_contour} -> feast_general_result",
+     "doc": "`f12jf opts {a, contour}` computes all eigenvalues of general sparse `a` inside `contour` via FEAST.\n\n**Equivalents** NAG `f12jf` (`nag_feast_general`); `SparseEigen.feastGeneral`.\n\n",
+     "page": "sig/NAG_F12.md#val-f12jf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_feast_general",
+     "spec": "val nag_feast_general : feast_options -> {a : 'a SparseMat.t, contour : feast_contour} -> feast_general_result",
+     "doc": "`nag_feast_general opts args` solves general non-Hermitian FEAST (`f12jf`).\n\n",
+     "page": "sig/NAG_F12.md#val-nag_feast_general"
+    },
+    {
+     "kind": "val",
+     "name": "f12jg",
+     "spec": "val f12jg : feast_options -> {a : 'a SparseMat.t, b : 'a SparseMat.t, contour : feast_contour} -> feast_general_result",
+     "doc": "`f12jg opts {a, b, contour}` computes all eigenvalues of general pencil `(a, b)` inside `contour` via FEAST.\n\n**Equivalents** NAG `f12jg` (`nag_feast_gen_general`); `SparseEigen.feastGenGeneral`.\n\n",
+     "page": "sig/NAG_F12.md#val-f12jg"
+    },
+    {
+     "kind": "val",
+     "name": "nag_feast_gen_general",
+     "spec": "val nag_feast_gen_general : feast_options -> {a : 'a SparseMat.t, b : 'a SparseMat.t, contour : feast_contour} -> feast_general_result",
+     "doc": "`nag_feast_gen_general opts args` solves generalized non-Hermitian FEAST (`f12jg`).\n\n",
+     "page": "sig/NAG_F12.md#val-nag_feast_gen_general"
+    },
+    {
+     "kind": "val",
+     "name": "f12ka",
+     "spec": "val f12ka : pep_options -> {m : 'a SparseMat.t, c : 'a SparseMat.t, k : 'a SparseMat.t} -> pep_result",
+     "doc": "`f12ka opts {m, c, k}` solves sparse quadratic eigenproblem `(lambda^2 M + lambda C + K) x = 0`.\n\n**Equivalents** `SparseEigen.sparseQep`.\n\n",
+     "page": "sig/NAG_F12.md#val-f12ka"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_qep",
+     "spec": "val nag_sparse_qep : pep_options -> {m : 'a SparseMat.t, c : 'a SparseMat.t, k : 'a SparseMat.t} -> pep_result",
+     "doc": "`nag_sparse_qep opts args` solves sparse QEP (`f12ka`).\n\n",
+     "page": "sig/NAG_F12.md#val-nag_sparse_qep"
+    },
+    {
+     "kind": "val",
+     "name": "f12kb",
+     "spec": "val f12kb : pep_options -> 'a SparseMat.t list -> pep_result",
+     "doc": "`f12kb opts coeffs` solves sparse polynomial eigenproblem `(sum_j lambda^j A_j) x = 0`.\n\n**Equivalents** `SparseEigen.sparsePep`.\n\n",
+     "page": "sig/NAG_F12.md#val-f12kb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_sparse_pep",
+     "spec": "val nag_sparse_pep : pep_options -> 'a SparseMat.t list -> pep_result",
+     "doc": "`nag_sparse_pep opts coeffs` solves sparse PEP (`f12kb`).\n\n",
+     "page": "sig/NAG_F12.md#val-nag_sparse_pep"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "NagC06": "NAG_C06",
+  "NagC09": "NAG_C09",
+  "NagF11": "NAG_F11",
+  "NagF12": "NAG_F12"
+ }
+}

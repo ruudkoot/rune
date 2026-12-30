@@ -25,7 +25,7 @@ Buekenhout-Tits incidence geometries, coset geometries, residues,
 truncations, Buekenhout diagrams, connectivity, and automorphism groups.
 
 **Equivalents** Magma V2.30 H155 `IncidenceGeometry`, `CosetGeometry`,
-`Rank`, `Types`, `Residue`, `Truncation`, `Diagram`, `IsConnected`,
+[`Rank`](../../../collections/str/Rank.md), `Types`, `Residue`, `Truncation`, `Diagram`, `IsConnected`,
 `IsResiduallyConnected`, `IsThin`, `IsFirm`, `IsThick`,
 `IsFlagTransitive`, `AutomorphismGroup`, `CorrelationGroup`.
 
@@ -265,7 +265,7 @@ val rank : t -> int
 
 `rank g` returns the number of types `|I|` of `g`.
 
-**Equivalents** Magma V2.30 H155 `Rank`.
+**Equivalents** Magma V2.30 H155 [`Rank`](../../../collections/str/Rank.md).
 
 ### <a name="val-numelements"></a>`numElements`
 
