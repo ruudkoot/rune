@@ -1,0 +1,2 @@
+libraries rational math/algebra math/poly math/polytope math/scheme math/code json color geom2d svg end
+files toric_quantum.sml end
