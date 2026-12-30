@@ -1,0 +1,52 @@
+(* Pure SML '97 Lie Theory and Reductive Groups library (`lib/math/lie`)
+   covering all 12 Magma V2.30 Lie and reductive-group chapters (`H76` and
+   `H104`-`H114`) with zero `lib/math/nf`, zero `lib/io`, and zero `compat/*`
+   dependencies (docs/plans/math/magma/lie.md, P3.M6). *)
+requires collections random rational math/algebra math/nt math/poly math/linalg math/group math/ncalg math/rep end
+exports (signature LIE_BUDGET, structure LieBudget,
+         signature CARTAN, structure Cartan,
+         signature ROOT_SYS, structure RootSys,
+         signature ROOT_DATUM, structure RootDatum,
+         signature COXETER_GROUP, structure CoxeterGroup,
+         signature REFLECTION_GROUP, structure ReflectionGroup,
+         signature LIE_ALG, structure LieAlg,
+         signature LIE_STRUCT, structure LieStruct,
+         signature UEA, structure Uea,
+         signature KAC_MOODY, structure KacMoody,
+         signature QUANTUM_GRP, structure QuantumGrp,
+         signature GROUP_OF_LIE_TYPE, structure GroupOfLieType,
+         signature REDUCTIVE_GROUP, structure ReductiveGroup,
+         signature LIE_REPS, structure LieReps,
+         signature LIE, structure Lie)
+annotate "demand" in
+  lie_budget_sig.sml
+  lie_budget.sml
+  cartan_sig.sml
+  cartan.sml
+  root_sys_sig.sml
+  root_sys.sml
+  root_datum_sig.sml
+  root_datum.sml
+  coxeter_group_sig.sml
+  coxeter_group.sml
+  reflection_group_sig.sml
+  reflection_group.sml
+  lie_alg_sig.sml
+  lie_alg.sml
+  lie_struct_sig.sml
+  lie_struct.sml
+  uea_sig.sml
+  uea.sml
+  kac_moody_sig.sml
+  kac_moody.sml
+  quantum_grp_sig.sml
+  quantum_grp.sml
+  group_of_lie_type_sig.sml
+  group_of_lie_type.sml
+  reductive_group_sig.sml
+  reductive_group.sml
+  lie_reps_sig.sml
+  lie_reps.sml
+  lie_sig.sml
+  lie.sml
+end
