@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 2 |
-| Documentation | 13 of 13 entries documented |
+| Documentation | 14 of 14 entries documented |
 | Tests | not listed |
 | Source | [lib/digest/blake2\_sig.sml](../../../../lib/digest/blake2_sig.sml) |
 
@@ -43,6 +43,7 @@ sig
   val <a href="#val-finishhex">finishHex</a> : context -&gt; string
   val <a href="#val-digest">digest</a> : {<a href="#fld-digest.outlen">outLen</a> : int, <a href="#fld-digest.key">key</a> : Word8Vector.vector, <a href="#fld-digest.data">data</a> : Word8Vector.vector} -&gt; Word8Vector.vector
   val <a href="#val-digesthex">digestHex</a> : {<a href="#fld-digesthex.outlen">outLen</a> : int, <a href="#fld-digesthex.key">key</a> : Word8Vector.vector, <a href="#fld-digesthex.data">data</a> : Word8Vector.vector} -&gt; string
+  val <a href="#val-verify">verify</a> : {<a href="#fld-verify.outlen">outLen</a> : int, <a href="#fld-verify.key">key</a> : Word8Vector.vector, <a href="#fld-verify.data">data</a> : Word8Vector.vector, <a href="#fld-verify.tag">tag</a> : Word8Vector.vector} -&gt; bool
 end
 </pre>
 
@@ -149,6 +150,8 @@ val digest : {outLen : int, key : Word8Vector.vector, data : Word8Vector.vector}
 
 `digest {outLen, key, data}` computes the BLAKE2 digest or keyed MAC in one shot.
 
+**Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) if `outLen` or `key` length is out of range.
+
 **Example** `Word8Vector.length (Blake2b.digest {outLen = 32, key = Word8Vector.fromList [], data = Word8Vector.fromList []}) = 32`
 
 | Field | Type | Description |
@@ -165,11 +168,32 @@ val digestHex : {outLen : int, key : Word8Vector.vector, data : Word8Vector.vect
 
 `digestHex {outLen, key, data}` computes the BLAKE2 digest as lowercase hex.
 
+**Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) if `outLen` or `key` length is out of range.
+
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-digesthex.outlen"></a>`outLen` | `int` |  |
 | <a name="fld-digesthex.key"></a>`key` | `Word8Vector.vector` |  |
 | <a name="fld-digesthex.data"></a>`data` | `Word8Vector.vector` |  |
+
+### <a name="val-verify"></a>`verify`
+
+```sml
+val verify : {outLen : int, key : Word8Vector.vector, data : Word8Vector.vector, tag : Word8Vector.vector} -> bool
+```
+
+`verify {outLen, key, data, tag}` tests in constant time whether `tag` equals `digest {outLen = outLen, key = key, data = data}`.
+
+**Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) if `outLen` or `key` length is out of range.
+
+**Example** `Blake2b.verify {outLen = 32, key = Byte.stringToBytes "k", data = Byte.stringToBytes "m", tag = Blake2b.digest {outLen = 32, key = Byte.stringToBytes "k", data = Byte.stringToBytes "m"}}`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-verify.outlen"></a>`outLen` | `int` |  |
+| <a name="fld-verify.key"></a>`key` | `Word8Vector.vector` |  |
+| <a name="fld-verify.data"></a>`data` | `Word8Vector.vector` |  |
+| <a name="fld-verify.tag"></a>`tag` | `Word8Vector.vector` |  |
 
 ---
 

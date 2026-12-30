@@ -1,8 +1,10 @@
-(* What a test needs of the machine (docs/plans/unit-testing.md, D18): a
-   capability is a name, a probe and an install hint. A test names the
-   capabilities it needs (`Test.requires`); the runner probes each once, and
-   a test whose capability is missing is skipped with the hint, or fails in
-   a run that must be complete, as the tier check is.
+(* Machine capability probing and install hints for tests
+   (docs/plans/unit-testing.md, D18).
+
+   A capability is a name, a probe, and an install hint. A test names the
+   capabilities it needs (`Test.requires`); the runner probes each once, and a
+   test whose capability is missing is skipped with the hint, or fails in a run
+   that must be complete.
 
    RUNE_TEST_WITHOUT names capabilities to take as missing, separated by
    commas, so that what a machine without them gets can be seen on one

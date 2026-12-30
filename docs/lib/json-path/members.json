@@ -1,7 +1,7 @@
 {
  "signatures": {
   "JSON_PATH": {
-   "doc": "RFC 9535 JSONPath (February 2024) query compiler and evaluator supporting\nchild/index/slice/wildcard/union/recursive-descent selectors, typed filter\nexpressions, RFC 9485 I-Regexp `match`/`search` via `lib/regex`, built-in\nfunctions, and RFC 9535 normalized paths.\n\n",
+   "doc": "RFC 9535 JSONPath query compiler and evaluator over `lib/json`.\n\nSupports child, index, slice, wildcard, union, and recursive-descent\nselectors, typed filter expressions, RFC 9485 I-Regexp `match`/`search` via\n`lib/regex`, built-in functions (`length`, `count`, `value`), RFC 9535\nsection 2.7 normalized paths, and bounded parser and evaluation limits.\n\n",
    "page": "sig/JSON_PATH.md",
    "members": [
     {
@@ -19,10 +19,31 @@
      "page": "sig/JSON_PATH.md#type-node"
     },
     {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxDepth : int,\n  maxEvalNodes : int\n}",
+     "doc": "Parser nesting and evaluation work limits for untrusted queries.\n\n",
+     "page": "sig/JSON_PATH.md#type-limits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default resource bounds (`maxDepth = 256`, `maxEvalNodes = 100000`).\n\n**Example** `#maxDepth JsonPath.defaultLimits = 256 andalso #maxEvalNodes JsonPath.defaultLimits = 100000`\n\n",
+     "page": "sig/JSON_PATH.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : limits -> string -> query",
+     "doc": "`parseWith lim s` compiles an RFC 9535 JSONPath query string under `lim`.\n\n**Raises** `Domain` when `maxDepth` or `maxEvalNodes` in `lim` is not positive.\n\n**Raises** `JsonPos.JsonError` (`Path` or `Limit`) on syntax, type, or depth errors.\n\n",
+     "page": "sig/JSON_PATH.md#val-parsewith"
+    },
+    {
      "kind": "val",
      "name": "parse",
      "spec": "val parse : string -> query",
-     "doc": "`parse s` compiles an RFC 9535 JSONPath query string (must begin with `$`).\n\n**Raises** `JsonPos.JsonError` (`Path`) on syntax or filter type errors.\n\n**Example** `JsonPath.query (JsonPath.parse \"$.a[1]\", Json.Object [(\"a\", Json.Array [Json.int 10, Json.int 20])]) = [Json.int 20]`\n\n",
+     "doc": "`parse s` compiles an RFC 9535 JSONPath query string (must begin with `$`).\n\n**Raises** `JsonPos.JsonError` (`Path` or `Limit`) on syntax, type, or depth errors.\n\n**Example** `JsonPath.query (JsonPath.parse \"$.a[1]\", Json.Object [(\"a\", Json.Array [Json.int 10, Json.int 20])]) = [Json.int 20]`\n\n",
      "page": "sig/JSON_PATH.md#val-parse"
     },
     {
@@ -34,30 +55,44 @@
     },
     {
      "kind": "val",
+     "name": "queryWith",
+     "spec": "val queryWith : limits -> query * Json.value -> Json.value list",
+     "doc": "`queryWith lim (q, doc)` evaluates `q` against `doc` under `lim` and returns matched values.\n\n**Raises** `Domain` when `maxDepth` or `maxEvalNodes` in `lim` is not positive.\n\n**Raises** `JsonPos.JsonError` (`Limit`) when evaluation exceeds `maxEvalNodes`.\n\n",
+     "page": "sig/JSON_PATH.md#val-querywith"
+    },
+    {
+     "kind": "val",
+     "name": "queryNodesWith",
+     "spec": "val queryNodesWith : limits -> query * Json.value -> node list",
+     "doc": "`queryNodesWith lim (q, doc)` evaluates `q` against `doc` under `lim` and returns matched nodes.\n\n**Raises** `Domain` when `maxDepth` or `maxEvalNodes` in `lim` is not positive.\n\n**Raises** `JsonPos.JsonError` (`Limit`) when evaluation exceeds `maxEvalNodes`.\n\n",
+     "page": "sig/JSON_PATH.md#val-querynodeswith"
+    },
+    {
+     "kind": "val",
      "name": "query",
      "spec": "val query : query * Json.value -> Json.value list",
-     "doc": "`query (q, doc)` evaluates `q` against `doc` and returns matched values.\n\n",
+     "doc": "`query (q, doc)` evaluates `q` against `doc` and returns matched values.\n\n**Raises** `JsonPos.JsonError` (`Limit`) when evaluation exceeds `defaultLimits`.\n\n",
      "page": "sig/JSON_PATH.md#val-query"
     },
     {
      "kind": "val",
      "name": "queryNodes",
      "spec": "val queryNodes : query * Json.value -> node list",
-     "doc": "`queryNodes (q, doc)` evaluates `q` against `doc` and returns matched nodes\nwith their RFC 9535 normalized paths (`$['a'][1]`).\n\n",
+     "doc": "`queryNodes (q, doc)` evaluates `q` against `doc` and returns matched nodes.\n\nEach matched node carries its RFC 9535 normalized path (`$['a'][1]`).\n\n**Raises** `JsonPos.JsonError` (`Limit`) when evaluation exceeds `defaultLimits`.\n\n",
      "page": "sig/JSON_PATH.md#val-querynodes"
     },
     {
      "kind": "val",
      "name": "queryFirst",
      "spec": "val queryFirst : query * Json.value -> Json.value option",
-     "doc": "`queryFirst (q, doc)` returns the first matched value, or `NONE`.\n\n",
+     "doc": "`queryFirst (q, doc)` returns the first matched value, or `NONE`.\n\n**Raises** `JsonPos.JsonError` (`Limit`) when evaluation exceeds `defaultLimits`.\n\n",
      "page": "sig/JSON_PATH.md#val-queryfirst"
     },
     {
      "kind": "val",
      "name": "exists",
      "spec": "val exists : query * Json.value -> bool",
-     "doc": "`exists (q, doc)` is `true` iff `q` matches at least one node in `doc`.\n\n",
+     "doc": "`exists (q, doc)` is `true` iff `q` matches at least one node in `doc`.\n\n**Raises** `JsonPos.JsonError` (`Limit`) when evaluation exceeds `defaultLimits`.\n\n",
      "page": "sig/JSON_PATH.md#val-exists"
     }
    ]

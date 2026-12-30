@@ -184,10 +184,12 @@ struct
                   bit (0wx20, 0wx0009)))))))
     end
 
-  (* Decode 0xFF-separated directory bytes segment-by-segment so Shift_JIS 0x5C is never corrupted *)
+  (* Decode 0xFF-separated directory bytes segment-by-segment so Shift_JIS 0x5C is never corrupted.
+     Preserve a leading 0xFF as a leading "/" so absolute paths are never silently stripped. *)
   fun decodeExtDir (enc, mode, rawDir : Word8Vector.vector) : string =
     let
       val n = Word8Vector.length rawDir
+      val isAbs = n > 0 andalso Word8Vector.sub (rawDir, 0) = 0wxFF
       fun split (i, start, acc) =
         if i >= n then
           let val acc' = if i > start then Word8VectorSlice.vector (Word8VectorSlice.slice (rawDir, start, SOME (i - start))) :: acc else acc
@@ -198,7 +200,11 @@ struct
         else split (i + 1, start, acc)
       val segs = List.map (fn seg => decodeBytesSafe (enc, mode, seg)) (split (0, 0, []))
     in
-      if null segs then "" else String.concatWith "/" segs ^ "/"
+      case (isAbs, segs) of
+        (false, []) => ""
+      | (true, []) => "/"
+      | (false, _) => String.concatWith "/" segs ^ "/"
+      | (true, _) => "/" ^ String.concatWith "/" segs ^ "/"
     end
 
   fun splitOnPipe (s : string) : (string * string) option =
@@ -272,27 +278,27 @@ struct
 
       fun decodeExtList (startOff : int, lenFieldSize : int, subtractFromComp : bool) : unit =
         let
-          fun rdLen off =
-            if lenFieldSize = 4 then
-              case Binary.u32ToInt (Binary.getU32LE (rawBytes, off)) of
-                SOME n => n
-              | NONE => raise Fail "corrupt or truncated LHA extended header"
-            else Binary.getU16LE (rawBytes, off)
+          fun rdLenInf off : IntInf.int =
+            if lenFieldSize = 4 then Word32.toLargeInt (Binary.getU32LE (rawBytes, off))
+            else IntInf.fromInt (Binary.getU16LE (rawBytes, off))
           fun loop off =
-            if off + lenFieldSize > total then ()
+            if off > total - lenFieldSize then
+              raise Fail "unterminated LHA extended header chain"
             else
-              let val extLen = rdLen off
+              let val extLenInf = rdLenInf off
               in
-                if extLen = 0 then ()
-                else if extLen < lenFieldSize + 1 orelse off + lenFieldSize + extLen > total then
+                if extLenInf = IntInf.fromInt 0 then ()
+                else if IntInf.< (extLenInf, IntInf.fromInt (lenFieldSize + 1)) orelse
+                        IntInf.> (extLenInf, IntInf.fromInt (total - off - lenFieldSize)) then
                   raise Fail "corrupt or truncated LHA extended header"
                 else
                   let
+                    val extLen = IntInf.toInt extLenInf
                     val () =
                       if subtractFromComp then
-                        if IntInf.< (!compSizeR, IntInf.fromInt extLen) then
+                        if IntInf.< (!compSizeR, extLenInf) then
                           raise Fail "LHA Level 1 extended header exceeds skip_size"
-                        else compSizeR := IntInf.- (!compSizeR, IntInf.fromInt extLen)
+                        else compSizeR := IntInf.- (!compSizeR, extLenInf)
                       else ()
                     val hdrStart = off + lenFieldSize
                     val typ = Word8Vector.sub (rawBytes, hdrStart)
@@ -302,7 +308,9 @@ struct
                     val eh =
                       case Word8.toInt typ of
                         0x00 =>
-                          if dLen >= 2 then
+                          if Option.isSome (!commonCrcR) then
+                            raise Fail "duplicate LHA common header (0x00) CRC-16"
+                          else if dLen >= 2 then
                             let val c = Word32.fromInt (Binary.getU16LE (rawBytes, dOff))
                                 val extra = Word8VectorSlice.vector (Word8VectorSlice.slice (rawBytes, dOff + 2, SOME (dLen - 2)))
                             in
@@ -362,10 +370,10 @@ struct
                             in gidR := SOME g; uidR := SOME u; ExtUnixUidGid {uid = u, gid = g} end
                           else ExtUnknown {id = typ, data = data}
                       | 0x52 =>
-                          let val g = Byte.bytesToString data
+                          let val g = decodeBytesSafe (Encoding.Utf8, Encoding.Replace, data)
                           in groupNameR := SOME g; ExtUnixGroup g end
                       | 0x53 =>
-                          let val u = Byte.bytesToString data
+                          let val u = decodeBytesSafe (Encoding.Utf8, Encoding.Replace, data)
                           in userNameR := SOME u; ExtUnixUser u end
                       | 0x54 =>
                           if dLen >= 4 then
@@ -617,6 +625,9 @@ struct
     in ByteBuf.toVector buf end
 
   fun encodeHeader {header : header, encoding : Encoding.scheme} : Word8Vector.vector =
+    if IntInf.< (#compressedSize header, 0) orelse IntInf.< (#uncompressedSize header, 0) then
+      raise Fail "LHA header size cannot be negative"
+    else
     let
       val level = #level header
       val methTag = methodToTag (#method header)
@@ -733,7 +744,19 @@ struct
                   in ByteBuf.pushU32LE (b, ArchiveTime.instantToUnixU32 t); push (0x54, ByteBuf.toVector b) end
               | NONE => ()
             else ()
-          (* Preserve opaque unknown extended headers *)
+          (* Preserve explicit DOS attributes (0x40) and opaque unknown extended headers *)
+          val explicitDosAttr =
+            List.find (fn ExtDosAttrs _ => true | _ => false) (#extendedHeaders header)
+          val () =
+            case explicitDosAttr of
+              SOME (ExtDosAttrs a) =>
+                let val b = ByteBuf.new 2
+                in ByteBuf.pushU16LE (b, Word32.toInt (Word32.andb (a, 0wxFFFF))); push (0x40, ByteBuf.toVector b) end
+            | _ =>
+                if #dosAttrs header <> 0wx20 andalso #dosAttrs header <> 0w0 then
+                  let val b = ByteBuf.new 2
+                  in ByteBuf.pushU16LE (b, Word8.toInt (#dosAttrs header)); push (0x40, ByteBuf.toVector b) end
+                else ()
           val () = List.app (fn eh =>
             case eh of
               ExtUnknown {id, data} => push (Word8.toInt id, data)
@@ -746,7 +769,10 @@ struct
       fun serializeExtChain (blks : (Word8.word * Word8Vector.vector) list, lenSize : int) : Word8Vector.vector =
         let
           val b = ByteBuf.new 64
-          fun pushLen v = if lenSize = 4 then ByteBuf.pushU32LE (b, Word32.fromInt v) else ByteBuf.pushU16LE (b, v)
+          fun pushLen v =
+            if lenSize = 4 then ByteBuf.pushU32LE (b, Word32.fromInt v)
+            else if v > 65535 then raise Fail "LHA extended header exceeds 65535 bytes (use Level 3)"
+            else ByteBuf.pushU16LE (b, v)
           val () =
             List.app (fn (id, data) =>
               (pushLen (1 + Word8Vector.length data + lenSize);
@@ -820,6 +846,12 @@ struct
             (* extChain starts with 2-byte firstExtLen, followed by (extBytes - 2) bytes *)
             val extTailLen = Word8Vector.length extChain - 2
             val skipSz = IntInf.+ (#compressedSize header, IntInf.fromInt extTailLen)
+            val () =
+              if IntInf.< (#compressedSize header, 0) orelse IntInf.< (#uncompressedSize header, 0) then
+                raise Fail "LHA header size cannot be negative"
+              else if IntInf.> (skipSz, maxU32Inf) then
+                raise Fail "LHA Level 1 skip_size exceeds 32-bit range (use Level 2 or 3)"
+              else ()
             val hLen = 25 + nLen
             val b = ByteBuf.new (hLen + 2 + extTailLen)
             val () = ByteBuf.pushIntByte (b, hLen)
@@ -848,6 +880,10 @@ struct
             val totalSz0 = 24 + Word8Vector.length extChain
             val pad = (totalSz0 mod 256 = 0)
             val totalSz = if pad then totalSz0 + 1 else totalSz0
+            val () =
+              if totalSz > 65535 then
+                raise Fail "LHA Level 2 header exceeds 65535 bytes (use Level 3)"
+              else ()
             val b = ByteBuf.new totalSz
             val () = ByteBuf.pushU16LE (b, totalSz)
             val () = ByteBuf.pushString (b, methTag)

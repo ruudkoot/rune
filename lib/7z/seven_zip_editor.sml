@@ -108,8 +108,13 @@ struct
     let fun lp i = if i < 0 then NONE else if slotCurrentName (ed, i) = SOME nm then SOME i else lp (i - 1)
     in lp (Vector.length (#orig ed) - 1) end
 
-  fun addBytes (ed : editor) (hdr, data) = #additionsRev ed := (hdr, PayBytes data) :: !(#additionsRev ed)
-  fun addFile (ed : editor) (hdr, path) = #additionsRev ed := (hdr, PayFile path) :: !(#additionsRev ed)
+  fun ensureOpen (ed : editor) =
+    if !(#closed ed) then fail (SevenZip.IoError, NONE, "SevenZipEditor is closed") else ()
+
+  fun addBytes (ed : editor) (hdr, data) =
+    (ensureOpen ed; #additionsRev ed := (hdr, PayBytes data) :: !(#additionsRev ed))
+  fun addFile (ed : editor) (hdr, path) =
+    (ensureOpen ed; #additionsRev ed := (hdr, PayFile path) :: !(#additionsRev ed))
 
   fun addDirectory (ed : editor) name =
     addBytes ed ({name = name, kind = SevenZipFormat.Directory, ctime = NONE, atime = NONE, mtime = NONE,
@@ -124,14 +129,23 @@ struct
                   winAttrs = NONE, posixMode = NONE}, Word8Vector.fromList [])
 
   fun replaceSlot (ed : editor, nm : string, src : payload_src) =
-    case findLastSlot (ed, nm) of
-      NONE => fail (SevenZip.IoError, SOME nm, "entry not found for replace: " ^ nm)
-    | SOME i =>
-        let val e = Vector.sub (#orig ed, i)
-            val h0 = entryToHdr e
+    let val () = ensureOpen ed
+    in
+      case findLastSlot (ed, nm) of
+        NONE => fail (SevenZip.IoError, SOME nm, "entry not found for replace: " ^ nm)
+      | SOME i =>
+          let
+            val e = Vector.sub (#orig ed, i)
+            val h0 =
+              case Array.sub (#slots ed, i) of
+                SlotKeep => entryToHdr e
+              | SlotMeta {newName, patch} => applyMetaPatch (entryToHdr e, newName, patch)
+              | SlotReplace {hdr, ...} => hdr
+              | SlotRemoved => entryToHdr e
             val h = {name = nm, kind = SevenZipFormat.File, ctime = #ctime h0, atime = #atime h0,
                      mtime = #mtime h0, winAttrs = #winAttrs h0, posixMode = #posixMode h0}
-        in Array.update (#slots ed, i, SlotReplace {hdr = h, src = src}) end
+          in Array.update (#slots ed, i, SlotReplace {hdr = h, src = src}) end
+    end
 
   fun replaceBytes ed (nm, data) = replaceSlot (ed, nm, PayBytes data)
   fun replaceFile ed (nm, path) = replaceSlot (ed, nm, PayFile path)
@@ -143,27 +157,36 @@ struct
           (SOME tNew, SOME tOld) => DateTime.compareInstant (tNew, tOld) = GREATER
         | _ => false
       val diffSz = IntInf.fromInt (Word8Vector.length data) <> #size e
-      val diffCrc = case #crc32 e of SOME c => Crc32.compute data <> c | NONE => true
+      val diffCrc =
+        if #size e = IntInf.fromInt 0 andalso Word8Vector.length data = 0 then false
+        else case #crc32 e of SOME c => Crc32.compute data <> c | NONE => true
     in newer orelse diffSz orelse diffCrc end
 
   fun updateBytes (ed : editor) (hdr, data) =
-    case findLastSlot (ed, #name hdr) of
-      NONE => (addBytes ed (hdr, data); true)
-    | SOME i =>
-        if isNewerOrDiff (Vector.sub (#orig ed, i), hdr, data) then
-          (Array.update (#slots ed, i, SlotReplace {hdr = hdr, src = PayBytes data}); true)
-        else false
+    let val () = ensureOpen ed
+    in
+      case findLastSlot (ed, #name hdr) of
+        NONE => (addBytes ed (hdr, data); true)
+      | SOME i =>
+          if isNewerOrDiff (Vector.sub (#orig ed, i), hdr, data) then
+            (Array.update (#slots ed, i, SlotReplace {hdr = hdr, src = PayBytes data}); true)
+          else false
+    end
 
   fun freshenBytes (ed : editor) (hdr, data) =
-    case findLastSlot (ed, #name hdr) of
-      NONE => false
-    | SOME i =>
-        if isNewerOrDiff (Vector.sub (#orig ed, i), hdr, data) then
-          (Array.update (#slots ed, i, SlotReplace {hdr = hdr, src = PayBytes data}); true)
-        else false
+    let val () = ensureOpen ed
+    in
+      case findLastSlot (ed, #name hdr) of
+        NONE => false
+      | SOME i =>
+          if isNewerOrDiff (Vector.sub (#orig ed, i), hdr, data) then
+            (Array.update (#slots ed, i, SlotReplace {hdr = hdr, src = PayBytes data}); true)
+          else false
+    end
 
   fun remove (ed : editor) (name : string) =
     let
+      val () = ensureOpen ed
       val n = Vector.length (#orig ed)
       val hit = ref false
       fun lp i =
@@ -175,11 +198,13 @@ struct
     in !hit end
 
   fun removeByIndex (ed : editor) (idx : int) =
-    if idx < 0 orelse idx >= Vector.length (#orig ed) then raise Subscript
-    else Array.update (#slots ed, idx, SlotRemoved)
+    (ensureOpen ed;
+     if idx < 0 orelse idx >= Vector.length (#orig ed) then raise Subscript
+     else Array.update (#slots ed, idx, SlotRemoved))
 
   fun removeMatching (ed : editor) (pred : SevenZip.entry -> bool) =
     let
+      val () = ensureOpen ed
       val n = Vector.length (#orig ed)
       val cnt = ref 0
       fun lp i =
@@ -192,17 +217,20 @@ struct
     in lp 0 end
 
   fun rename (ed : editor) {from : string, to : string} =
-    case findLastSlot (ed, from) of
-      NONE => fail (SevenZip.IoError, SOME from, "entry not found for rename: " ^ from)
-    | SOME i =>
-        (case Array.sub (#slots ed, i) of
-           SlotKeep => Array.update (#slots ed, i, SlotMeta {newName = SOME to, patch = emptyMetadataPatch})
-         | SlotMeta {patch, ...} => Array.update (#slots ed, i, SlotMeta {newName = SOME to, patch = patch})
-         | SlotReplace {hdr, src} =>
-             let val h' = {name = to, kind = #kind hdr, ctime = #ctime hdr, atime = #atime hdr,
-                           mtime = #mtime hdr, winAttrs = #winAttrs hdr, posixMode = #posixMode hdr}
-             in Array.update (#slots ed, i, SlotReplace {hdr = h', src = src}) end
-         | SlotRemoved => fail (SevenZip.IoError, SOME from, "entry removed: " ^ from))
+    let val () = ensureOpen ed
+    in
+      case findLastSlot (ed, from) of
+        NONE => fail (SevenZip.IoError, SOME from, "entry not found for rename: " ^ from)
+      | SOME i =>
+          (case Array.sub (#slots ed, i) of
+             SlotKeep => Array.update (#slots ed, i, SlotMeta {newName = SOME to, patch = emptyMetadataPatch})
+           | SlotMeta {patch, ...} => Array.update (#slots ed, i, SlotMeta {newName = SOME to, patch = patch})
+           | SlotReplace {hdr, src} =>
+               let val h' = {name = to, kind = #kind hdr, ctime = #ctime hdr, atime = #atime hdr,
+                             mtime = #mtime hdr, winAttrs = #winAttrs hdr, posixMode = #posixMode hdr}
+               in Array.update (#slots ed, i, SlotReplace {hdr = h', src = src}) end
+           | SlotRemoved => fail (SevenZip.IoError, SOME from, "entry removed: " ^ from))
+    end
 
   fun stripName s =
     let val norm = ArchivePath.normalizeSeparators s
@@ -211,6 +239,7 @@ struct
 
   fun stripPaths (ed : editor) =
     let
+      val () = ensureOpen ed
       val n = Vector.length (#orig ed)
       val cnt = ref 0
       fun lp i =
@@ -237,16 +266,19 @@ struct
     in lp 0 end
 
   fun setMetadata (ed : editor) (nm : string, patch : metadata_patch) =
-    case findLastSlot (ed, nm) of
-      NONE => fail (SevenZip.IoError, SOME nm, "entry not found for setMetadata: " ^ nm)
-    | SOME i =>
-        (case Array.sub (#slots ed, i) of
-           SlotKeep => Array.update (#slots ed, i, SlotMeta {newName = NONE, patch = patch})
-         | SlotMeta {newName, patch = p0} => Array.update (#slots ed, i, SlotMeta {newName = newName, patch = mergePatch (p0, patch)})
-         | SlotReplace {hdr, src} => Array.update (#slots ed, i, SlotReplace {hdr = applyMetaPatch (hdr, NONE, patch), src = src})
-         | SlotRemoved => fail (SevenZip.IoError, SOME nm, "entry removed: " ^ nm))
+    let val () = ensureOpen ed
+    in
+      case findLastSlot (ed, nm) of
+        NONE => fail (SevenZip.IoError, SOME nm, "entry not found for setMetadata: " ^ nm)
+      | SOME i =>
+          (case Array.sub (#slots ed, i) of
+             SlotKeep => Array.update (#slots ed, i, SlotMeta {newName = NONE, patch = patch})
+           | SlotMeta {newName, patch = p0} => Array.update (#slots ed, i, SlotMeta {newName = newName, patch = mergePatch (p0, patch)})
+           | SlotReplace {hdr, src} => Array.update (#slots ed, i, SlotReplace {hdr = applyMetaPatch (hdr, NONE, patch), src = src})
+           | SlotRemoved => fail (SevenZip.IoError, SOME nm, "entry removed: " ^ nm))
+    end
 
-  fun setPrefix (ed : editor) p = #prefixOverride ed := SOME p
+  fun setPrefix (ed : editor) p = (ensureOpen ed; #prefixOverride ed := SOME p)
 
   (* Classify every original folder as untouched (can raw-copy!) vs dirty (needs repack) *)
   fun analyzeFolders (ed : editor) : bool array =
@@ -279,6 +311,7 @@ struct
       val n = Vector.length (#orig ed)
       val actsRev = ref ([] : edit_action list)
       val rmCnt = ref 0
+      val hasReplace = ref false
       fun lp i =
         if i >= n then ()
         else
@@ -295,7 +328,7 @@ struct
                    (case newName of
                       SOME to => actsRev := RenameRaw {from = #name e, to = to} :: !actsRev
                     | NONE => actsRev := UpdateMetaRaw (#name e) :: !actsRev)
-             | SlotReplace {hdr, ...} => actsRev := Replace (#name hdr) :: !actsRev);
+             | SlotReplace {hdr, ...} => (hasReplace := true; actsRev := Replace (#name hdr) :: !actsRev));
             lp (i + 1)
           end
       val () = lp 0
@@ -308,7 +341,7 @@ struct
        repackedFolders = !repF,
        addedEntries = addCnt,
        removedEntries = !rmCnt,
-       headerOnlyEdit = (!repF = 0 andalso addCnt = 0 andalso !rmCnt = 0 andalso not (Option.isSome (!(#prefixOverride ed)))),
+       headerOnlyEdit = (!repF = 0 andalso not (!hasReplace) andalso addCnt = 0 andalso !rmCnt = 0 andalso not (Option.isSome (!(#prefixOverride ed)))),
        prefixChanged = Option.isSome (!(#prefixOverride ed))}
     end
 
@@ -322,6 +355,7 @@ struct
 
   fun commitToSink (opts : SevenZip.write_options, ed : editor, sink : ByteSink.sink) : unit =
     let
+      val () = ensureOpen ed
       val pref =
         case !(#prefixOverride ed) of
           SOME p => p
@@ -375,49 +409,75 @@ struct
            emitRawFolders (fIdx + 1))
       val () = emitRawFolders 0
 
-      (* 2. Repack only dirty folders (reading kept members in a single pass per dirty folder!) *)
-      fun emitDirtyFolders fIdx =
-        if fIdx >= nf then ()
-        else
-          (if Array.sub (dirty, fIdx) then
-             let
-               val slotIdxs = List.rev (Array.sub (byFolder, fIdx))
-               val keepIndices =
-                 List.filter (fn si =>
-                   case Array.sub (#slots ed, si) of SlotKeep => true | SlotMeta _ => true | _ => false) slotIdxs
-               val keptDataMap = ref ([] : (int * Word8Vector.vector) list)
-               val () =
-                 if not (null keepIndices) then
-                   SevenZip.streamAll (#arch ed,
-                     fn e => #folderIndex e = SOME fIdx andalso List.exists (fn si => si = #index e) keepIndices,
-                     fn e =>
-                       let val buf = ByteBuf.new 256
-                           val rem = ref (IntInf.toInt (#size e))
-                       in
-                         fn sl =>
-                           (ByteBuf.pushSlice (buf, sl);
-                            rem := !rem - Word8VectorSlice.length sl;
-                            if !rem <= 0 then keptDataMap := (#index e, ByteBuf.toVector buf) :: !keptDataMap else ())
-                       end)
-                 else ()
-               fun lookupKept idx =
-                 case List.find (fn (k, _) => k = idx) (!keptDataMap) of
-                   SOME (_, v) => v
-                 | NONE => Word8Vector.fromList []
-               val () = List.app (fn si =>
-                 let val e = Vector.sub (#orig ed, si)
-                 in
-                   case Array.sub (#slots ed, si) of
-                     SlotRemoved => ()
-                   | SlotKeep => SevenZipStream.addEntry w (entryToHdr e, lookupKept si)
-                   | SlotMeta {newName, patch} =>
-                       SevenZipStream.addEntry w (applyMetaPatch (entryToHdr e, newName, patch), lookupKept si)
-                   | SlotReplace {hdr, src} => SevenZipStream.addEntry w (hdr, resolvePayload (src, #name hdr))
-                 end) slotIdxs
-             in () end
-           else ();
-           emitDirtyFolders (fIdx + 1))
-      val () = emitDirtyFolders 0
+      (* 2. Repack only dirty folders in a single O(N) pass with O(1 dirty folder) memory *)
+      val keepFlags = Array.array (n, false)
+      val hasAnyKeptDirty = ref false
+      val () =
+        let fun mark i =
+          if i >= n then ()
+          else
+            (case (#folderIndex (Vector.sub (#orig ed, i)), Array.sub (#slots ed, i)) of
+               (SOME fi, SlotKeep) =>
+                 if Array.sub (dirty, fi) then (Array.update (keepFlags, i, true); hasAnyKeptDirty := true) else ()
+             | (SOME fi, SlotMeta _) =>
+                 if Array.sub (dirty, fi) then (Array.update (keepFlags, i, true); hasAnyKeptDirty := true) else ()
+             | _ => ();
+             mark (i + 1))
+        in mark 0 end
+      val keptData = Array.array (n, NONE : Word8Vector.vector option)
+      fun flushDirtyFolder fIdx =
+        let
+          val slotIdxs = List.rev (Array.sub (byFolder, fIdx))
+          fun takeKept si =
+            let val v = Option.getOpt (Array.sub (keptData, si), Word8Vector.fromList [])
+            in Array.update (keptData, si, NONE); v end
+        in
+          List.app (fn si =>
+            let val e = Vector.sub (#orig ed, si)
+            in
+              case Array.sub (#slots ed, si) of
+                SlotRemoved => ()
+              | SlotKeep => SevenZipStream.addEntry w (entryToHdr e, takeKept si)
+              | SlotMeta {newName, patch} =>
+                  SevenZipStream.addEntry w (applyMetaPatch (entryToHdr e, newName, patch), takeKept si)
+              | SlotReplace {hdr, src} => SevenZipStream.addEntry w (hdr, resolvePayload (src, #name hdr))
+            end) slotIdxs
+        end
+      val curDirtyF = ref ~1
+      val nextDirtyF = ref 0
+      fun flushUpTo targetF =
+        while !nextDirtyF < targetF do
+          (if Array.sub (dirty, !nextDirtyF) then flushDirtyFolder (!nextDirtyF) else ();
+           nextDirtyF := !nextDirtyF + 1)
+      val () =
+        if !hasAnyKeptDirty then
+          SevenZip.streamAll (#arch ed, fn e => Array.sub (keepFlags, #index e), fn e =>
+            let
+              val fIdx = Option.valOf (#folderIndex e)
+              val () =
+                if fIdx <> !curDirtyF then
+                  (if !curDirtyF >= 0 then flushDirtyFolder (!curDirtyF) else ();
+                   flushUpTo fIdx;
+                   curDirtyF := fIdx;
+                   nextDirtyF := fIdx + 1)
+                else ()
+            in
+              if #size e = IntInf.fromInt 0 then
+                (Array.update (keptData, #index e, SOME (Word8Vector.fromList [])); fn _ => ())
+              else
+                let
+                  val buf = ByteBuf.new (Int.min (65536, IntInf.toInt (IntInf.min (#size e, IntInf.fromInt 65536))))
+                  val rem = ref (IntInf.toInt (#size e))
+                in
+                  fn sl =>
+                    (ByteBuf.pushSlice (buf, sl);
+                     rem := !rem - Word8VectorSlice.length sl;
+                     if !rem <= 0 then Array.update (keptData, #index e, SOME (ByteBuf.toVector buf)) else ())
+                end
+            end)
+        else ()
+      val () = if !curDirtyF >= 0 then flushDirtyFolder (!curDirtyF) else ()
+      val () = flushUpTo nf
 
       (* 3. Re-emit kept non-stream entries (directories, empty files, anti-items) *)
       val () = List.app (fn si =>
@@ -463,28 +523,37 @@ struct
             val () = List.app (fn sp : SevenZip.entry_spec => addBytes ed (#header sp, #data sp)) additions
             val () = commitAtomic opts ed path handle ex => (close ed; raise ex)
           in close ed end
-        val src = ByteSource.fromFile path
-        val fSize = ByteSource.size src
-        val fastInfoOpt =
-          if IntInf.< (fSize, IntInf.fromInt 32) orelse Word8Vector.length (#prefix opts) > 0
-             orelse #encryptHeaders opts orelse #compressHeaders opts then NONE
-          else
-            (let
-               val sh = SevenZipFormat.decodeSignatureHeader (ByteSource.readExact (src, IntInf.fromInt 0, 32))
-               val nhOff = IntInf.+ (IntInf.fromInt 32, #nextHeaderOffset sh)
-               val nhEnd = IntInf.+ (nhOff, #nextHeaderSize sh)
-             in
-               if nhEnd <> fSize orelse #nextHeaderSize sh = IntInf.fromInt 0 then NONE
-               else
-                 let
-                   val rawNh = ByteSource.readExact (src, nhOff, IntInf.toInt (#nextHeaderSize sh))
+        val src = ByteSource.fromFile path handle ex => fail (SevenZip.IoError, NONE, exnMessage ex)
+        val (fSize, fastInfoOpt) =
+          let
+            val sz = ByteSource.size src
+            val info =
+              if IntInf.< (sz, IntInf.fromInt 32) orelse Word8Vector.length (#prefix opts) > 0
+                 orelse #encryptHeaders opts orelse #compressHeaders opts
+                 orelse #sortEntries opts orelse #reproducible opts then NONE
+              else
+                (let
+                   val sh = SevenZipFormat.decodeSignatureHeader (ByteSource.readExact (src, IntInf.fromInt 0, 32))
+                   val nhOff = IntInf.+ (IntInf.fromInt 32, #nextHeaderOffset sh)
+                   val nhEnd = IntInf.+ (nhOff, #nextHeaderSize sh)
+                   val maxHdr = IntInf.fromInt (#maxHeaderBytes SevenZip.defaultLimits)
                  in
-                   case SevenZipFormat.decodeNextHeader {rawBytes = rawNh, maxEntries = SOME 1048576, maxCodersPerFolder = 32} of
-                     SevenZipFormat.PlainHeader ph => SOME (nhOff, #nextHeaderOffset sh, ph)
-                   | SevenZipFormat.EncodedHeader _ => NONE
-                 end
-             end handle _ => NONE)
-        val () = ByteSource.close src
+                   if nhEnd <> sz orelse #nextHeaderSize sh = IntInf.fromInt 0
+                      orelse IntInf.> (#nextHeaderSize sh, maxHdr) then NONE
+                   else
+                     let
+                       val rawNh = ByteSource.readExact (src, nhOff, IntInf.toInt (#nextHeaderSize sh))
+                     in
+                       if Crc32.compute rawNh <> #nextHeaderCrc sh then NONE
+                       else
+                         case SevenZipFormat.decodeNextHeader {rawBytes = rawNh, maxEntries = SOME 1048576, maxCodersPerFolder = 32} of
+                           SevenZipFormat.PlainHeader ph => SOME (nhOff, #nextHeaderOffset sh, ph)
+                         | SevenZipFormat.EncodedHeader _ => NONE
+                     end
+                 end handle _ => NONE)
+            val () = ByteSource.close src
+          in (sz, info) end
+          handle ex => (ByteSource.close src handle _ => (); raise ex)
       in
         case fastInfoOpt of
           NONE => fallback ()
@@ -553,10 +622,14 @@ struct
                     }
                     val tailBytes = Word8Vector.concat [deltaPack, newHeaderBytes]
                   in
-                    FileIo.withPatchFile path (fn pf =>
-                      (FileIo.patchWriteAt (pf, appendPos, Word8VectorSlice.full tailBytes);
-                       FileIo.patchWriteAt (pf, IntInf.fromInt 0, Word8VectorSlice.full newSig)))
-                    handle ex => fail (SevenZip.IoError, NONE, exnMessage ex)
+                    (* Never leave stale trailing bytes if the rewritten header shrank *)
+                    if IntInf.< (IntInf.+ (appendPos, IntInf.fromInt (Word8Vector.length tailBytes)), fSize) then
+                      fallback ()
+                    else
+                      FileIo.withPatchFile path (fn pf =>
+                        (FileIo.patchWriteAt (pf, appendPos, Word8VectorSlice.full tailBytes);
+                         FileIo.patchWriteAt (pf, IntInf.fromInt 0, Word8VectorSlice.full newSig)))
+                      handle ex => fail (SevenZip.IoError, NONE, exnMessage ex)
                   end
             end
       end

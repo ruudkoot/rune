@@ -38,6 +38,101 @@ struct
   fun workPrec (prec : int, extra : int) : int =
     Int.min (BigFloat.maxPrecBits, Int.+ (prec, Int.+ (guardBits prec, Int.max (0, extra))))
 
+  fun magFromRealLower (x : real) : Mag.t =
+    if not (Real.isFinite x) orelse x <= 0.0 then Mag.zero
+    else BigFloat.magLower (BigFloat.fromRealExact x)
+
+  fun magFromIntLower (n : int) : Mag.t =
+    if Int.>= (n, ~536870911) andalso Int.<= (n, 536870911) then Mag.fromInt n
+    else Mag.fromIntInfLower (IntInf.fromInt n)
+
+  fun magSqrLower (r : Mag.t) : Mag.t =
+    Mag.mulLower (r, r)
+
+  fun magPowLower (r : Mag.t, n : int) : Mag.t =
+    if Int.< (n, 0) then
+      MathError.raiseError (MathError.Domain, "SpecialBall.magPowLower", "exponent must be non-negative")
+    else if n = 0 then Mag.one
+    else if Mag.isZero r then Mag.zero
+    else if Mag.isInf r then Mag.posInf
+    else
+      let
+        fun loop (base, k, acc) =
+          if k = 0 then acc
+          else
+            let
+              val acc' = if Int.rem (k, 2) = 1 then Mag.mulLower (acc, base) else acc
+              val k' = Int.quot (k, 2)
+            in
+              if k' = 0 then acc'
+              else loop (Mag.mulLower (base, base), k', acc')
+            end
+      in
+        loop (r, n, Mag.one)
+      end
+
+  fun magAddLower (a : Mag.t, b : Mag.t) : Mag.t =
+    if Mag.isZero a then b
+    else if Mag.isZero b then a
+    else if Mag.isInf a orelse Mag.isInf b then Mag.posInf
+    else
+      case (Mag.toManExp a, Mag.toManExp b) of
+        (SOME {man = m1, exp = e1}, SOME {man = m2, exp = e2}) =>
+          let
+            val aSmaller = IntInf.compare (e1, e2) = LESS
+            val (mh, eh, ml, el) =
+              if aSmaller then (m2, e2, m1, e1) else (m1, e1, m2, e2)
+            val diff = IntInf.- (eh, el)
+          in
+            if IntInf.compare (diff, IntInf.fromInt 30) <> LESS then
+              if aSmaller then b else a
+            else
+              let
+                val d = IntInf.toInt diff
+                val wSum = Word.+ (Word.fromInt mh, Word.>> (Word.fromInt ml, Word.fromInt d))
+                val z30 = IntInf.fromInt 30
+              in
+                if Word.>= (wSum, 0wx40000000) then
+                  Mag.mul2Exp (Mag.fromInt (Word.toInt (Word.>> (wSum, 0w1))), IntInf.- (IntInf.+ (eh, z1), z30))
+                else
+                  Mag.mul2Exp (Mag.fromInt (Word.toInt wSum), IntInf.- (eh, z30))
+              end
+          end
+      | _ => Mag.max (a, b)
+
+  fun magExpReal (x : real) : Mag.t =
+    if not (Real.isFinite x) then
+      if x > 0.0 then Mag.posInf else if x < 0.0 then Mag.zero else Mag.posInf
+    else if x < 0.0 then Mag.expNeg (magFromRealLower (Real.~ x))
+    else if x <= 0.0 then Mag.one
+    else Mag.exp (Mag.fromReal x)
+
+  fun magLeHalfK (m : Mag.t, k : int) : bool =
+    Int.>= (k, 2) andalso Mag.compare (m, magFromIntLower (Int.quot (k, 2))) <> GREATER
+
+  fun safeBigFloatIntExpOk (x : BigFloat.t) : bool =
+    if not (BigFloat.isFinite x) then false
+    else
+      case BigFloat.toManExp x of
+        NONE => true
+      | SOME {exp, ...} =>
+          IntInf.compare (IntInf.+ (exp, IntInf.fromInt (BigFloat.bitLength x)),
+                          IntInf.fromInt 100000) <> GREATER
+
+  fun safeRoundIntOpt (x : BigFloat.t) : IntInf.int option =
+    if safeBigFloatIntExpOk x then SOME (BigFloat.roundInt x) else NONE
+
+  fun safeFloorOpt (x : BigFloat.t) : IntInf.int option =
+    if safeBigFloatIntExpOk x then SOME (BigFloat.floor x) else NONE
+
+  fun safeCeilOpt (x : BigFloat.t) : IntInf.int option =
+    if safeBigFloatIntExpOk x then SOME (BigFloat.ceil x) else NONE
+
+  fun clampCeil (r : real, lo : int, hi : int) : int =
+    if not (Real.isFinite r) orelse r >= Real.fromInt hi then hi
+    else if r <= Real.fromInt lo then lo
+    else Real.ceil r
+
   fun realMagUpper (x : RealBall.t) : Mag.t =
     Mag.add (BigFloat.magUpper (RealBall.mid x), RealBall.rad x)
 
@@ -70,7 +165,9 @@ struct
       val lx = realAbsLower (ComplexBall.re z)
       val ly = realAbsLower (ComplexBall.im z)
     in
-      Mag.sqrtLower (Mag.add (Mag.sqr lx, Mag.sqr ly))
+      if Mag.isZero lx then ly
+      else if Mag.isZero ly then lx
+      else Mag.sqrtLower (magAddLower (magSqrLower lx, magSqrLower ly))
     end
 
   fun magToUpperCeilInt (m : Mag.t) : int option =
@@ -150,12 +247,14 @@ struct
       case BigFloat.toManExp (RealBall.mid x) of
         NONE => SOME z0
       | SOME {exp, ...} =>
-          if IntInf.compare (exp, z0) <> LESS then SOME (BigFloat.trunc (RealBall.mid x))
+          if IntInf.compare (exp, z0) <> LESS andalso safeBigFloatIntExpOk (RealBall.mid x) then
+            SOME (BigFloat.trunc (RealBall.mid x))
           else NONE
 
   fun ballContainsNonPosInt (x : RealBall.t) : bool =
     if not (RealBall.isFinite x) then true
     else if RealBall.isPositive x then false
+    else if Mag.compare (RealBall.rad x, Mag.one) <> LESS then true
     else
       let
         val mx = RealBall.mid x
@@ -165,12 +264,13 @@ struct
       in
         if BigFloat.isInf lo orelse BigFloat.isInf hi then true
         else
-          let
-            val cLo = BigFloat.ceil lo
-            val fHi = BigFloat.floor hi
-          in
-            IntInf.<= (cLo, fHi) andalso IntInf.<= (cLo, z0)
-          end
+          case (safeCeilOpt lo, safeFloorOpt hi) of
+            (SOME cLo, SOME fHi) => IntInf.<= (cLo, fHi) andalso IntInf.<= (cLo, z0)
+          | _ =>
+              (* Huge negative exponent: any float with exp >= 0 is itself an integer *)
+              (case BigFloat.toManExp mx of
+                 NONE => true
+               | SOME {exp, ...} => IntInf.compare (exp, z0) <> LESS)
       end
 
   fun ballContainsIntAbove0 (x : RealBall.t) : IntInf.int option =
@@ -317,9 +417,9 @@ struct
           val tail =
             if Int.>= (j, 2) then
               let
-                val jm = Mag.fromInt j
+                val jm = magFromIntLower j
                 val jPow = Mag.pow (Mag.inv jm, n)
-                val intBound = Mag.divide (Mag.mul (Mag.fromInt j, jPow), Mag.fromInt (Int.- (n, 1)))
+                val intBound = Mag.divide (Mag.mul (Mag.fromInt j, jPow), magFromIntLower (Int.- (n, 1)))
               in
                 Mag.add (jPow, intBound)
               end
@@ -327,7 +427,7 @@ struct
         in
           if Int.>= (j, 2) andalso Mag.compare (tail, Mag.from2Exp targetExp) <> GREATER then
             RealBall.add wp (acc, RealBall.fromMidRad (BigFloat.zero, tail))
-          else if Int.>= (j, 2000) then
+          else if Int.>= (j, maxSeriesTerms) then
             RealBall.add wp (acc, RealBall.fromMidRad (BigFloat.zero, tail))
           else
             loop (Int.+ (j, 1), RealBall.add wp (acc, term))
@@ -346,10 +446,11 @@ struct
   fun bernoulliBallEvenLarge (prec : int, n : int) : RealBall.t =
     let
       val k = Int.quot (n, 2)
-      val wp = workPrec (prec, Int.+ (n, 32))
+      val logN = IntInf.log2 (IntInf.fromInt (Int.max (2, n)))
+      val wp = workPrec (prec, Int.+ (Int.* (2, logN), 32))
       val twoPi = RealConst.tau wp
       val twoPiInv = RealBall.inv wp twoPi
-      (* 2 * n! / (2*pi)^n * zeta(n) computed via exp(lgamma(n+1) - n*ln(2*pi)) *)
+      (* 2 * n! / (2*pi)^n * zeta(n) computed via Stirling (from cached B_{2j}) or balanced product tree *)
       fun prodExp (a, b) =
         if Int.> (a, b) then RealBall.one
         else if a = b then RealBall.mul wp (RealBall.fromInt a, twoPiInv)
@@ -359,25 +460,73 @@ struct
           in
             RealBall.mul wp (prodExp (a, m), prodExp (Int.+ (m, 1), b))
           end
+      fun stirlingRatioOpt () : RealBall.t option =
+        let
+          val n1Lo = magFromIntLower (Int.+ (n, 1))
+          val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 8))))
+          val kCap = Int.min (maxTangentCacheM, Int.quot (n, 4))
+          fun remAt j =
+            let
+              val () = ensureBernoulliCache j
+              val q = Array.sub (!bernoulliEvenCache, j)
+              val b2j = Mag.divide (Mag.fromIntInf (Rational.num q), Mag.fromIntInfLower (Rational.den q))
+              val den1 = Mag.mulLower (magFromIntLower (Int.* (2, j)), magFromIntLower (Int.- (Int.* (2, j), 1)))
+              val den2 = magPowLower (n1Lo, Int.- (Int.* (2, j), 1))
+            in
+              Mag.divide (b2j, Mag.mulLower (den1, den2))
+            end
+          fun pickK (j, bestJ, bestRem) =
+            if Int.> (j, kCap) then (bestJ, bestRem, false)
+            else
+              let
+                val rem = remAt j
+              in
+                if Mag.compare (rem, target) <> GREATER then (j, rem, true)
+                else if Int.> (j, 2) andalso Mag.compare (rem, bestRem) = GREATER then (bestJ, bestRem, false)
+                else pickK (Int.+ (j, 1), j, rem)
+              end
+          val (kMax, remBound, converged) = pickK (1, 1, Mag.posInf)
+        in
+          if not converged andalso Int.<= (n, maxBernoulliRatN) then NONE
+          else
+            let
+              val nReal = RealBall.fromInt n
+              val n1 = RealBall.fromInt (Int.+ (n, 1))
+              val l2pi = RealElem.ln wp twoPi
+              val mainTerm =
+                RealBall.sub wp
+                  (RealBall.add wp (RealBall.mul wp (RealBall.sub wp (n1, halfBall), RealElem.ln wp n1),
+                                    RealBall.mul2Exp (l2pi, IntInf.~ z1)),
+                   n1)
+              val wInv = RealBall.inv wp n1
+              val wInv2 = RealBall.sqr wp wInv
+              fun sumSeries (j, acc) =
+                if Int.< (j, 1) then acc
+                else
+                  let
+                    val b2j = Array.sub (!bernoulliEvenCache, j)
+                    val d = Rational.make (z1, IntInf.fromInt (Int.* (Int.* (2, j), Int.- (Int.* (2, j), 1))))
+                    val coeff = RealBall.fromRational wp (Rational.* (b2j, d))
+                    val next =
+                      if j = Int.- (kMax, 1) then coeff
+                      else RealBall.add wp (coeff, RealBall.mul wp (acc, wInv2))
+                  in
+                    sumSeries (Int.- (j, 1), next)
+                  end
+              val tailSum =
+                if Int.<= (kMax, 1) then RealBall.zero
+                else RealBall.mul wp (wInv, sumSeries (Int.- (kMax, 1), RealBall.zero))
+              val lnf = RealBall.addError (RealBall.add wp (mainTerm, tailSum), remBound)
+            in
+              SOME (RealElem.exp wp (RealBall.sub wp (lnf, RealBall.mul wp (nReal, l2pi))))
+            end
+        end
       val ratio =
         if Int.<= (n, 4000) then prodExp (1, n)
         else
-          let
-            val nReal = RealBall.fromInt n
-            val n1 = RealBall.fromInt (Int.+ (n, 1))
-            val l2pi = RealElem.ln wp twoPi
-            val stirling =
-              RealBall.sub wp
-                (RealBall.add wp (RealBall.mul wp (RealBall.sub wp (n1, halfBall), RealElem.ln wp n1),
-                                  RealBall.mul2Exp (l2pi, IntInf.~ z1)),
-                 n1)
-            val nInv = RealBall.inv wp n1
-            val b2Term = RealBall.mul wp (RealBall.fromRational wp (Rational.make (z1, IntInf.fromInt 12)), nInv)
-            val err = Mag.divide (Mag.fromInt 1, Mag.mulLower (Mag.fromInt 360, Mag.pow (Mag.fromInt n, 3)))
-            val lnf = RealBall.addError (RealBall.add wp (stirling, b2Term), err)
-          in
-            RealElem.exp wp (RealBall.sub wp (lnf, RealBall.mul wp (nReal, l2pi)))
-          end
+          case stirlingRatioOpt () of
+            SOME r => r
+          | NONE => prodExp (1, n)
       val zVal = zetaEvenUpper (wp, n)
       val magVal = RealBall.mul2Exp (RealBall.mul prec (ratio, zVal), z1)
     in
@@ -463,8 +612,8 @@ struct
   fun spiraRemBound (k : int, wAbsLo : Mag.t, c2Lo : Mag.t) : Mag.t =
     let
       val b2k = bernoulliMagUpper k
-      val den1 = Mag.mulLower (Mag.fromInt (Int.* (2, k)), Mag.fromInt (Int.- (Int.* (2, k), 1)))
-      val den2 = Mag.mulLower (Mag.pow (wAbsLo, Int.- (Int.* (2, k), 1)), Mag.pow (c2Lo, k))
+      val den1 = Mag.mulLower (magFromIntLower (Int.* (2, k)), magFromIntLower (Int.- (Int.* (2, k), 1)))
+      val den2 = Mag.mulLower (magPowLower (wAbsLo, Int.- (Int.* (2, k), 1)), magPowLower (c2Lo, k))
       val den = Mag.mulLower (den1, den2)
     in
       Mag.divide (b2k, den)
@@ -483,7 +632,7 @@ struct
             val wAbsLo = complexAbsLower w
             val wAbsHi = complexMagUpper w
             val xAbsLo = BigFloat.magLower xLo
-            val c2Safe = Mag.max (Mag.fromReal 0.499999, Mag.divideLower (Mag.add (Mag.one, Mag.divideLower (xAbsLo, wAbsHi)), Mag.fromInt 2))
+            val c2Safe = Mag.max (magFromRealLower 0.5, Mag.divideLower (magAddLower (Mag.one, Mag.divideLower (xAbsLo, wAbsHi)), Mag.fromInt 2))
             val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 10))))
             fun pickK (k, bestK, bestRem) =
               if Int.> (k, 1200) then (bestK, bestRem)
@@ -825,29 +974,34 @@ struct
   fun logSinPiBranch (wp : int, z : ComplexBall.t, upperHalf : bool) : ComplexBall.t =
     let
       val x = ComplexBall.re z
-      val nRound = BigFloat.roundInt (RealBall.mid x)
-      val zRed = subComplexPreserving (wp, z, ComplexBall.fromIntInf nRound)
-      val twoPiI = ComplexBall.rect (RealBall.zero, RealConst.tau wp)
-      val piI = ComplexBall.rect (RealBall.zero, RealConst.pi wp)
-      val zMinusHalf = ComplexBall.sub wp (z, halfCBall)
-      val ln2 = ComplexBall.fromRealBall (RealConst.ln2 wp)
     in
-      if upperHalf then
-        let
-          val t1 = ComplexBall.neg (ComplexBall.mul wp (piI, zMinusHalf))
-          val arg = ComplexBall.mul wp (twoPiI, zRed)
-          val corr = ComplexElem.ln wp (ComplexBall.neg (ComplexElem.expm1 wp arg))
-        in
-          ComplexBall.add wp (ComplexBall.sub wp (t1, ln2), corr)
-        end
-      else
-        let
-          val t1 = ComplexBall.mul wp (piI, zMinusHalf)
-          val arg = ComplexBall.neg (ComplexBall.mul wp (twoPiI, zRed))
-          val corr = ComplexElem.ln wp (ComplexBall.neg (ComplexElem.expm1 wp arg))
-        in
-          ComplexBall.add wp (ComplexBall.sub wp (t1, ln2), corr)
-        end
+      case safeRoundIntOpt (RealBall.mid x) of
+        NONE => ComplexBall.indeterminate
+      | SOME nRound =>
+          let
+            val zRed = subComplexPreserving (wp, z, ComplexBall.fromIntInf nRound)
+            val twoPiI = ComplexBall.rect (RealBall.zero, RealConst.tau wp)
+            val piI = ComplexBall.rect (RealBall.zero, RealConst.pi wp)
+            val zMinusHalf = ComplexBall.sub wp (z, halfCBall)
+            val ln2 = ComplexBall.fromRealBall (RealConst.ln2 wp)
+          in
+            if upperHalf then
+              let
+                val t1 = ComplexBall.neg (ComplexBall.mul wp (piI, zMinusHalf))
+                val arg = ComplexBall.mul wp (twoPiI, zRed)
+                val corr = ComplexElem.ln wp (ComplexBall.neg (ComplexElem.expm1 wp arg))
+              in
+                ComplexBall.add wp (ComplexBall.sub wp (t1, ln2), corr)
+              end
+            else
+              let
+                val t1 = ComplexBall.mul wp (piI, zMinusHalf)
+                val arg = ComplexBall.neg (ComplexBall.mul wp (twoPiI, zRed))
+                val corr = ComplexElem.ln wp (ComplexBall.neg (ComplexElem.expm1 wp arg))
+              in
+                ComplexBall.add wp (ComplexBall.sub wp (t1, ln2), corr)
+              end
+          end
     end
 
   fun lgammaComplex (prec : int) (z : ComplexBall.t) : ComplexBall.t =
@@ -1031,12 +1185,15 @@ struct
           in
             Mag.max (Mag.one, Mag.divide (num, den))
           end
-      val den = Mag.mulLower (Mag.fromInt (Int.* (2, k)), Mag.pow (wAbsLo, Int.* (2, k)))
+      val den = Mag.mulLower (magFromIntLower (Int.* (2, k)), magPowLower (wAbsLo, Int.* (2, k)))
     in
       Mag.mul (factor, Mag.divide (b2k, den))
     end
 
   fun stirlingDigammaComplex (wp : int, w : ComplexBall.t) : ComplexBall.t =
+    if not (ComplexBall.isFinite w) orelse not (RealBall.isPositive (ComplexBall.re w)) then
+      ComplexBall.indeterminate
+    else
     let
       val xLo = realAbsLower (ComplexBall.re w)
       val yHi = realMagUpper (ComplexBall.im w)
@@ -1091,7 +1248,9 @@ struct
     end
 
   fun stirlingPolygammaComplex (wp : int, n : int, w : ComplexBall.t) : ComplexBall.t =
-    if n = 0 then stirlingDigammaComplex (wp, w)
+    if not (ComplexBall.isFinite w) orelse not (RealBall.isPositive (ComplexBall.re w)) then
+      ComplexBall.indeterminate
+    else if n = 0 then stirlingDigammaComplex (wp, w)
     else
       let
         val xLoMag = realAbsLower (ComplexBall.re w)
@@ -1103,7 +1262,7 @@ struct
         val uYHi = Mag.add (yHiMag, rho)
         val uAbsLo = Mag.subLower (wAbsLo, rho)
         val nFactMag = Mag.fromIntInf (factIntInf n)
-        val cauchyFactor = Mag.divide (nFactMag, Mag.pow (rho, n))
+        val cauchyFactor = Mag.divide (nFactMag, magPowLower (rho, n))
         val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 10))))
         fun pickK (k, bestK, bestRem) =
           if Int.> (k, 1200) then (bestK, bestRem)
@@ -1227,23 +1386,25 @@ struct
                 end
             end
           else
-            let
-              val oneMinusZ = subComplexPreserving (wp, ComplexBall.one, z)
-              val p1mz = polygammaComplex wp (n, oneMinusZ)
-              val piC = ComplexBall.fromRealBall (RealConst.pi wp)
-              (* d^n/dz^n (pi * cot(pi * z)) via BallSeries after integer reduction *)
-              val nRound = BigFloat.roundInt (RealBall.mid (ComplexBall.re z))
-              val zRed = subComplexPreserving (wp, z, ComplexBall.fromIntInf nRound)
-              val jet = BallSeries.complexFromList [ComplexBall.mul wp (piC, zRed), piC]
-              val (sJet, cJet) = BallSeries.complexSinCos wp (Int.+ (n, 1), jet)
-              val cotJet = BallSeries.complexDivide wp (Int.+ (n, 1), cJet, sJet)
-              val dCot = ComplexBall.mul wp (piC,
-                           ComplexBall.scale wp (RealBall.fromIntInf (factIntInf n),
-                             BallSeries.complexCoeff (cotJet, n)))
-              val reflected = if Int.rem (n, 2) = 0 then p1mz else ComplexBall.neg p1mz
-            in
-              ComplexBall.sub prec (reflected, dCot)
-            end
+            case safeRoundIntOpt (RealBall.mid (ComplexBall.re z)) of
+              NONE => ComplexBall.indeterminate
+            | SOME nRound =>
+                let
+                  val oneMinusZ = subComplexPreserving (wp, ComplexBall.one, z)
+                  val p1mz = polygammaComplex wp (n, oneMinusZ)
+                  val piC = ComplexBall.fromRealBall (RealConst.pi wp)
+                  (* d^n/dz^n (pi * cot(pi * z)) via BallSeries after integer reduction *)
+                  val zRed = subComplexPreserving (wp, z, ComplexBall.fromIntInf nRound)
+                  val jet = BallSeries.complexFromList [ComplexBall.mul wp (piC, zRed), piC]
+                  val (sJet, cJet) = BallSeries.complexSinCos wp (Int.+ (n, 1), jet)
+                  val cotJet = BallSeries.complexDivide wp (Int.+ (n, 1), cJet, sJet)
+                  val dCot = ComplexBall.mul wp (piC,
+                               ComplexBall.scale wp (RealBall.fromIntInf (factIntInf n),
+                                 BallSeries.complexCoeff (cotJet, n)))
+                  val reflected = if Int.rem (n, 2) = 0 then p1mz else ComplexBall.neg p1mz
+                in
+                  ComplexBall.sub prec (reflected, dCot)
+                end
         end
     end
 
@@ -1294,25 +1455,35 @@ struct
             val wp = workPrec (prec, 0)
             val xn = RealBall.add wp (x, RealBall.fromInt n)
           in
-            if ballContainsNonPosInt xn then
-              if ballContainsNonPosInt x then
-                let
-                  val g1 = RealBall.mul wp (gammaReal wp (subPreserving (wp, RealBall.one, x)),
-                                           rgammaReal wp (subPreserving (wp, RealBall.one, xn)))
-                in
-                  if Int.rem (n, 2) = 0 then RealBall.add prec (g1, RealBall.zero) else RealBall.neg (RealBall.add prec (g1, RealBall.zero))
-                end
-              else RealBall.zero
-            else
+            if not (ballContainsNonPosInt xn) then
               RealBall.mul prec (gammaReal wp xn, rgammaReal wp x)
+            else
+              let
+                val oneMinusX = subPreserving (wp, RealBall.one, x)
+                val oneMinusXn = subPreserving (wp, RealBall.one, xn)
+              in
+                if not (ballContainsNonPosInt oneMinusX) then
+                  let
+                    val g1 = RealBall.mul wp (gammaReal wp oneMinusX, rgammaReal wp oneMinusXn)
+                  in
+                    if Int.rem (n, 2) = 0 then RealBall.add prec (g1, RealBall.zero)
+                    else RealBall.neg (RealBall.add prec (g1, RealBall.zero))
+                  end
+                else RealBall.indeterminate
+              end
           end
       else
         let
-          val m = Int.~ n
+          val nInf = IntInf.fromInt n
+          val mInf = IntInf.~ nInf
           val wp = workPrec (prec, 0)
-          val xn = RealBall.add wp (x, RealBall.fromInt n)
+          val xn = RealBall.add wp (x, RealBall.fromIntInf nInf)
         in
-          RealBall.inv prec (risingFactorialReal wp (xn, m))
+          case Int.maxInt of
+            SOME mx =>
+              if IntInf.> (mInf, IntInf.fromInt mx) then RealBall.indeterminate
+              else RealBall.inv prec (risingFactorialReal wp (xn, IntInf.toInt mInf))
+          | NONE => RealBall.inv prec (risingFactorialReal wp (xn, IntInf.toInt mInf))
         end
     end
 
@@ -1330,25 +1501,35 @@ struct
             val wp = workPrec (prec, 0)
             val zn = ComplexBall.add wp (z, ComplexBall.fromInt n)
           in
-            if complexContainsNonPosInt zn then
-              if complexContainsNonPosInt z then
-                let
-                  val g1 = ComplexBall.mul wp (gammaComplex wp (subComplexPreserving (wp, ComplexBall.one, z)),
-                                              rgammaComplex wp (subComplexPreserving (wp, ComplexBall.one, zn)))
-                in
-                  if Int.rem (n, 2) = 0 then ComplexBall.add prec (g1, ComplexBall.zero) else ComplexBall.neg (ComplexBall.add prec (g1, ComplexBall.zero))
-                end
-              else ComplexBall.zero
-            else
+            if not (complexContainsNonPosInt zn) then
               ComplexBall.mul prec (gammaComplex wp zn, rgammaComplex wp z)
+            else
+              let
+                val oneMinusZ = subComplexPreserving (wp, ComplexBall.one, z)
+                val oneMinusZn = subComplexPreserving (wp, ComplexBall.one, zn)
+              in
+                if not (complexContainsNonPosInt oneMinusZ) then
+                  let
+                    val g1 = ComplexBall.mul wp (gammaComplex wp oneMinusZ, rgammaComplex wp oneMinusZn)
+                  in
+                    if Int.rem (n, 2) = 0 then ComplexBall.add prec (g1, ComplexBall.zero)
+                    else ComplexBall.neg (ComplexBall.add prec (g1, ComplexBall.zero))
+                  end
+                else ComplexBall.indeterminate
+              end
           end
       else
         let
-          val m = Int.~ n
+          val nInf = IntInf.fromInt n
+          val mInf = IntInf.~ nInf
           val wp = workPrec (prec, 0)
-          val zn = ComplexBall.add wp (z, ComplexBall.fromInt n)
+          val zn = ComplexBall.add wp (z, ComplexBall.fromIntInf nInf)
         in
-          ComplexBall.inv prec (risingFactorialComplex wp (zn, m))
+          case Int.maxInt of
+            SOME mx =>
+              if IntInf.> (mInf, IntInf.fromInt mx) then ComplexBall.indeterminate
+              else ComplexBall.inv prec (risingFactorialComplex wp (zn, IntInf.toInt mInf))
+          | NONE => ComplexBall.inv prec (risingFactorialComplex wp (zn, IntInf.toInt mInf))
         end
     end
 
@@ -1500,63 +1681,70 @@ struct
       val zAbsLo = complexAbsLower z
       val xLo = realLowerFull (ComplexBall.re z)
       val yLo = realAbsLower (ComplexBall.im z)
+      val sReLo = realLowerFull (ComplexBall.re s)
       val sReHi = realUpperFull (ComplexBall.re s)
       val sImHi = realMagUpper (ComplexBall.im s)
     in
-      if Mag.isZero zAbsLo orelse not (BigFloat.isFinite xLo) orelse not (BigFloat.isFinite sReHi) then NONE
+      if Mag.isZero zAbsLo orelse not (BigFloat.isFinite xLo) orelse
+         not (BigFloat.isFinite sReLo) orelse not (BigFloat.isFinite sReHi) then NONE
       else if BigFloat.le (xLo, BigFloat.zero) andalso Mag.isZero yLo then NONE
       else
-        let
-          val minSinTheta =
-            if BigFloat.ge (xLo, BigFloat.zero) then Mag.one
-            else Mag.divideLower (yLo, complexMagUpper z)
-          val expIm =
+        case (safeCeilOpt sReHi, safeFloorOpt sReLo) of
+          (SOME cHi, SOME fLo) =>
             let
-              val thetaHi =
-                if BigFloat.ge (xLo, BigFloat.zero) then Mag.fromReal halfPiUpper
-                else Mag.fromReal piUpper
+              val minSinTheta =
+                if BigFloat.ge (xLo, BigFloat.zero) then Mag.one
+                else Mag.divideLower (yLo, complexMagUpper z)
+              val expIm =
+                let
+                  val thetaHi =
+                    if BigFloat.ge (xLo, BigFloat.zero) then Mag.fromReal halfPiUpper
+                    else Mag.fromReal piUpper
+                in
+                  Mag.exp (Mag.mul (sImHi, thetaHi))
+                end
+              val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 10))))
+              val maxK = Int.min (2000, Int.+ (magApproxBits zAbsLo, 64))
             in
-              Mag.exp (Mag.mul (sImHi, thetaHi))
+              if IntInf.compare (cHi, IntInf.fromInt maxK) = GREATER then NONE
+              else if not (BigFloat.ge (xLo, BigFloat.zero)) andalso
+                      IntInf.compare (fLo, IntInf.fromInt ~100000) = LESS then NONE
+              else
+                let
+                  val sReCeil = if IntInf.compare (cHi, z0) = LESS then 0 else IntInf.toInt cHi
+                  val sReFloor = IntInf.toInt fLo
+                  val zInv = ComplexBall.inv wp z
+                  fun loop (k, term, sum, prevErr) =
+                    if Int.> (k, maxK) then NONE
+                    else
+                      let
+                        val factor = ComplexBall.sub wp (s, ComplexBall.fromInt (Int.+ (k, 1)))
+                        val nextTerm = ComplexBall.mul wp (ComplexBall.mul wp (term, factor), zInv)
+                        val termMag = complexMagUpper nextTerm
+                        val kNext = Int.+ (k, 1)
+                        val angleFactor =
+                          if BigFloat.ge (xLo, BigFloat.zero) then Mag.one
+                          else
+                            let
+                              (* Upper bound on (kNext + 1 - Re(s)) <= kNext + 1 - floor(sReLo) *)
+                              val powExp = Int.max (1, Int.- (Int.+ (kNext, 1), sReFloor))
+                            in
+                              Mag.inv (magPowLower (minSinTheta, powExp))
+                            end
+                        val errBound = Mag.mul (termMag, Mag.mul (angleFactor, expIm))
+                      in
+                        if Int.>= (kNext, sReCeil) andalso Mag.compare (errBound, target) <> GREATER then
+                          SOME (ComplexBall.addError (sum, errBound))
+                        else if Int.> (kNext, sReCeil) andalso Int.> (k, 4) andalso Mag.compare (errBound, prevErr) = GREATER then
+                          NONE
+                        else
+                          loop (kNext, nextTerm, ComplexBall.add wp (sum, nextTerm), errBound)
+                      end
+                in
+                  loop (0, ComplexBall.one, ComplexBall.one, Mag.posInf)
+                end
             end
-          val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 10))))
-          val sReCeil =
-            let
-              val c = BigFloat.ceil sReHi
-            in
-              if IntInf.compare (c, z0) = LESS then 0
-              else if IntInf.compare (c, IntInf.fromInt 100000) = GREATER then 100000
-              else IntInf.toInt c
-            end
-          val zInv = ComplexBall.inv wp z
-          val maxK = Int.min (2000, Int.+ (magApproxBits zAbsLo, 64))
-          fun loop (k, term, sum, prevErr) =
-            if Int.> (k, maxK) then NONE
-            else
-              let
-                val factor = ComplexBall.sub wp (s, ComplexBall.fromInt (Int.+ (k, 1)))
-                val nextTerm = ComplexBall.mul wp (ComplexBall.mul wp (term, factor), zInv)
-                val termMag = complexMagUpper nextTerm
-                val kNext = Int.+ (k, 1)
-                val angleFactor =
-                  if BigFloat.ge (xLo, BigFloat.zero) then Mag.one
-                  else
-                    let
-                      val powExp = Int.max (1, Int.- (Int.+ (kNext, 1), sReCeil))
-                    in
-                      Mag.inv (Mag.pow (minSinTheta, powExp))
-                    end
-                val errBound = Mag.mul (termMag, Mag.mul (angleFactor, expIm))
-              in
-                if Int.>= (kNext, sReCeil) andalso Mag.compare (errBound, target) <> GREATER then
-                  SOME (ComplexBall.addError (sum, errBound))
-                else if Int.> (kNext, sReCeil) andalso Int.> (k, 4) andalso Mag.compare (errBound, prevErr) = GREATER then
-                  NONE
-                else
-                  loop (kNext, nextTerm, ComplexBall.add wp (sum, nextTerm), errBound)
-              end
-        in
-          loop (0, ComplexBall.one, ComplexBall.one, Mag.posInf)
-        end
+        | _ => NONE
     end
 
   fun lowerGammaComplex (prec : int) (s : ComplexBall.t, z : ComplexBall.t) : ComplexBall.t =
@@ -1579,8 +1767,16 @@ struct
           val wp = workPrec (prec, extra)
           val series = lowerGammaStarSeries (wp, s, z)
           val pref =
-            ComplexElem.exp wp
-              (ComplexBall.sub wp (ComplexBall.mul wp (s, ComplexElem.ln wp z), z))
+            case complexExactRealInt s of
+              SOME n =>
+                if IntInf.<= (IntInf.abs n, IntInf.fromInt 10000) then
+                  ComplexBall.mul wp (ComplexBall.powInt wp (z, n), ComplexElem.exp wp (ComplexBall.neg z))
+                else
+                  ComplexElem.exp wp
+                    (ComplexBall.sub wp (ComplexBall.mul wp (s, ComplexElem.ln wp z), z))
+            | NONE =>
+                ComplexElem.exp wp
+                  (ComplexBall.sub wp (ComplexBall.mul wp (s, ComplexElem.ln wp z), z))
         in
           ComplexBall.divide prec (ComplexBall.mul wp (pref, series), s)
         end
@@ -1616,46 +1812,66 @@ struct
         | NONE => RealBall.indeterminate
     end
 
-  (* Forward declaration style mutual helper: expIntEn needed for upperGamma at negative integers *)
-  fun expIntSeriesSum (wp : int, n : int, z : ComplexBall.t) : ComplexBall.t =
+  (* Forward declaration style mutual helper: expIntEn needed for upperGamma at negative integers.
+     Returns (logAbsorbed, sumVal) where sumVal = sum_{k=0, k<>n-1}^inf (-z)^k / ((k-n+1)*k!).
+     When logAbsorbed is true, the logTerm error is rigorously included in sumVal's radius,
+     so E_n(z) is enclosed by ComplexBall.neg sumVal. *)
+  fun expIntSeriesSum (wp : int, n : int, z : ComplexBall.t) : bool * ComplexBall.t =
     let
       val zMag = complexMagUpper z
+      val nm1 = Int.- (n, 1)
       val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 12))))
       val negZ = ComplexBall.neg z
+      val logTermBoundOpt =
+        if Int.<= (nm1, 5000) then NONE
+        else
+          let
+            val eUpper = Mag.fromReal 2.7182818284590455
+            val ratioN = Mag.divide (Mag.mul (eUpper, zMag), magFromIntLower nm1)
+          in
+            if Mag.compare (ratioN, Mag.fromReal 0.75) <> LESS then NONE
+            else
+              let
+                val lnZMag = complexMagUpper (ComplexElem.ln 64 z)
+                val psiMag = Mag.fromReal (Math.ln (Real.fromInt n) + 1.0)
+                val coeffMag = Mag.pow (ratioN, nm1)
+              in
+                SOME (Mag.mul (coeffMag, Mag.add (lnZMag, psiMag)))
+              end
+          end
       fun loop (k, termPow, sum) =
-        if Int.> (k, maxSeriesTerms) then ComplexBall.indeterminate
+        if Int.> (k, maxSeriesTerms) then (false, ComplexBall.indeterminate)
         else
           let
             val kNext = Int.+ (k, 1)
             val nextPow = ComplexBall.divide wp (ComplexBall.mul wp (termPow, negZ), ComplexBall.fromInt kNext)
             val addSum =
-              if kNext = Int.- (n, 1) then sum
-              else ComplexBall.add wp (sum, ComplexBall.divide wp (nextPow, ComplexBall.fromInt (Int.- (kNext, Int.- (n, 1)))))
+              if kNext = nm1 then sum
+              else ComplexBall.add wp (sum, ComplexBall.divide wp (nextPow, ComplexBall.fromInt (Int.- (kNext, nm1))))
             val powMag = complexMagUpper nextPow
-            val denom = Int.- (kNext, Int.- (n, 1))
+            val denom = Int.- (kNext, nm1)
           in
-            if Int.> (kNext, n) andalso Int.> (kNext, Int.* (2, magApproxBits zMag)) andalso
-               Mag.compare (Mag.mul2Exp (Mag.divide (powMag, Mag.fromInt denom), z1),
+            if Int.> (kNext, n) andalso magLeHalfK (zMag, kNext) andalso
+               Mag.compare (Mag.mul2Exp (Mag.divide (powMag, magFromIntLower denom), z1),
                             Mag.mul (Mag.max (Mag.one, complexMagUpper addSum), target)) <> GREATER then
               let
-                val tail = Mag.mul2Exp (Mag.divide (powMag, Mag.fromInt denom), z1)
+                val tail = Mag.mul2Exp (Mag.divide (powMag, magFromIntLower denom), z1)
               in
-                ComplexBall.addError (addSum, tail)
+                (false, ComplexBall.addError (addSum, tail))
               end
-            else if Int.< (kNext, Int.- (n, 1)) andalso Int.> (kNext, Int.* (2, magApproxBits zMag)) andalso
-                    Mag.compare (Mag.mul2Exp (powMag, z1), target) <> GREATER then
-              let
-                val lnZMag =
-                  let
-                    val zm = complexMagUpper z
-                    val lm = Mag.add (Mag.fromReal piUpper, Mag.fromReal (Math.ln (Real.max (1.0, Mag.toReal zm)) + 100.0))
-                  in
-                    lm
-                  end
-                val tail = Mag.add (Mag.mul2Exp (powMag, z1), Mag.mul (powMag, lnZMag))
-              in
-                ComplexBall.addError (addSum, tail)
-              end
+            else if Int.< (kNext, nm1) andalso magLeHalfK (zMag, kNext) then
+              (case logTermBoundOpt of
+                 SOME logBnd =>
+                   let
+                     val tail = Mag.add (Mag.mul2Exp (powMag, z1), logBnd)
+                     val sumScale = Mag.max (Mag.one, complexMagUpper addSum)
+                   in
+                     if Mag.compare (tail, Mag.mul (sumScale, target)) <> GREATER then
+                       (true, ComplexBall.addError (addSum, tail))
+                     else
+                       loop (kNext, nextPow, addSum)
+                   end
+               | NONE => loop (kNext, nextPow, addSum))
             else
               loop (kNext, nextPow, addSum)
           end
@@ -1667,14 +1883,16 @@ struct
     end
 
   fun psiPositiveInt (wp : int, n : int) : RealBall.t =
-    let
-      fun harm (k, acc) =
-        if Int.>= (k, n) then acc
-        else harm (Int.+ (k, 1), Rational.+ (acc, Rational.make (z1, IntInf.fromInt k)))
-      val h = RealBall.fromRational wp (harm (1, Rational.zero))
-    in
-      RealBall.sub wp (h, RealConst.eulerGamma wp)
-    end
+    if Int.> (n, 5000) then digammaReal wp (RealBall.fromInt n)
+    else
+      let
+        fun harm (k, acc) =
+          if Int.>= (k, n) then acc
+          else harm (Int.+ (k, 1), Rational.+ (acc, Rational.make (z1, IntInf.fromInt k)))
+        val h = RealBall.fromRational wp (harm (1, Rational.zero))
+      in
+        RealBall.sub wp (h, RealConst.eulerGamma wp)
+      end
 
   fun expIntE1PowerSeries (wp : int, z : ComplexBall.t) : ComplexBall.t =
     let
@@ -1691,7 +1909,7 @@ struct
             val nextSum = ComplexBall.add wp (sum, term)
             val termMag = complexMagUpper term
           in
-            if Int.> (kNext, Int.* (2, magApproxBits zMag)) andalso
+            if magLeHalfK (zMag, kNext) andalso
                Mag.compare (Mag.mul2Exp (termMag, z1),
                             Mag.mul (Mag.max (Mag.one, complexMagUpper nextSum), target)) <> GREATER then
               ComplexBall.addError (nextSum, Mag.mul2Exp (termMag, z1))
@@ -1720,15 +1938,13 @@ struct
             let
               val xInv = RealBall.inv wp x
               val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 10))))
+              val exp04Mag = Mag.expNeg (Mag.mulLower (magFromRealLower 0.4, xLo))
               fun loop (k, term, sum) =
                 if Int.> (k, maxK) then NONE
                 else
                   let
                     val rem = Mag.mul2Exp (complexMagUpper (ComplexBall.fromRealBall term), z1)
-                    val exp04 = Real.~ (0.4 * xApprox)
-                    val boundaryRem =
-                      if exp04 < ~700.0 then Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 20))))
-                      else Mag.fromReal (Real.fromInt (Int.+ (k, 2)) * Math.exp exp04)
+                    val boundaryRem = Mag.mul (Mag.fromInt (Int.+ (k, 8)), exp04Mag)
                     val totRem = Mag.add (rem, boundaryRem)
                   in
                     if Int.>= (k, 2) andalso Mag.compare (totRem, target) <> GREATER then
@@ -1798,16 +2014,13 @@ struct
                     val maxK = Real.floor (0.3 * rApprox) - 1
                     val wInv = ComplexBall.inv wp w
                     val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 10))))
+                    val expDiffMag = Mag.expNeg (Mag.mulLower (magFromRealLower 0.266, wAbsLo))
                     fun loop (k, term, sum) =
                       if Int.> (k, maxK) then NONE
                       else
                         let
                           val rem = Mag.mul2Exp (complexMagUpper term, z1)
-                          val cosPhiLo = 0.866
-                          val expDiff = Real.~ ((cosPhiLo - 0.6) * rApprox)
-                          val bnd =
-                            if expDiff < ~700.0 then Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 20))))
-                            else Mag.fromReal (Real.fromInt (Int.+ (k, 3)) * Math.exp expDiff)
+                          val bnd = Mag.mul (Mag.fromInt (Int.+ (k, 10)), expDiffMag)
                           val totRem = Mag.add (rem, bnd)
                         in
                           if Int.>= (k, 2) andalso Mag.compare (totRem, target) <> GREATER then
@@ -1866,7 +2079,7 @@ struct
       else if ComplexBall.isZero z then
         ComplexBall.fromRational prec (Rational.make (z1, IntInf.fromInt (Int.- (n, 1))))
       else if ComplexBall.containsZero z then
-        (* Bounded near 0 for n >= 2 *)
+        (* Bounded near 0 for n >= 2: rigorous DLMF 8.19.8 bound on |z| <= r <= 0.5 *)
         let
           val wp = workPrec (prec, 0)
           val zMag = complexMagUpper z
@@ -1875,16 +2088,35 @@ struct
           else
             let
               val c0 = ComplexBall.fromRational wp (Rational.make (z1, IntInf.fromInt (Int.- (n, 1))))
-              val err1 =
-                if n = 2 then
-                  let
-                    val r = Mag.toReal zMag
-                    val logR = if r <= 0.0 then 0.0 else Real.Math.ln (1.0 / r) + piUpper
-                  in
-                    Mag.add (Mag.mul (zMag, Mag.fromReal (logR + 2.0)), Mag.mul2Exp (zMag, z1))
-                  end
+              val nm1 = Int.- (n, 1)
+              val logPart =
+                if Int.> (nm1, 200) then Mag.sqr zMag
                 else
-                  Mag.divide (zMag, Mag.fromInt (Int.- (n, 2)))
+                  let
+                    val invFact = Mag.inv (Mag.fromIntInfLower (factIntInf nm1))
+                    val rPow = Mag.pow (zMag, nm1)
+                    val psiPi = Mag.fromReal (Math.ln (Real.fromInt n) + piUpper + 0.01)
+                    val rReal = Mag.toReal zMag
+                    val negLnR =
+                      if Mag.isZero zMag then Mag.zero
+                      else if rReal > 1e~290 then Mag.fromReal (Real.max (0.0, Real.~ (Math.ln rReal)))
+                      else
+                        case Mag.toManExp zMag of
+                          SOME {exp, ...} =>
+                            Mag.mul (Mag.fromIntInf (IntInf.+ (IntInf.~ exp, z1)), Mag.fromReal ln2Upper)
+                        | NONE => Mag.posInf
+                    val rLogR =
+                      if Mag.isZero zMag then Mag.zero
+                      else if n = 2 andalso rReal > 0.367879 then Mag.fromReal 0.3678795
+                      else Mag.mul (rPow, negLnR)
+                  in
+                    Mag.mul (invFact, Mag.add (Mag.mul (rPow, psiPi), rLogR))
+                  end
+              val linPart =
+                if n = 2 then Mag.zero
+                else Mag.divide (zMag, magFromIntLower (Int.- (n, 2)))
+              val expTail = Mag.mul (Mag.sqr zMag, Mag.fromReal 0.6)
+              val err1 = Mag.add (logPart, Mag.add (linPart, expTail))
             in
               ComplexBall.add prec (ComplexBall.addError (c0, err1), ComplexBall.zero)
             end
@@ -1905,18 +2137,22 @@ struct
                 val zMagReal = Mag.toReal (complexMagUpper z)
                 val extra = Int.min (Int.* (3, prec), Real.ceil (2.2 * zMagReal / ln2Lower))
                 val wp2 = workPrec (prec, extra)
-                val sum = expIntSeriesSum (wp2, n, z)
+                val (logAbsorbed, sum) = expIntSeriesSum (wp2, n, z)
                 val nm1 = Int.- (n, 1)
               in
-                if Int.> (nm1, 5000) andalso
-                   Mag.compare (complexMagUpper z, Mag.mul2Exp (Mag.fromInt nm1, IntInf.~ z1)) = LESS then
-                  ComplexBall.add prec (sum, ComplexBall.zero)
+                if logAbsorbed then
+                  ComplexBall.neg (ComplexBall.add prec (sum, ComplexBall.zero))
                 else
                   let
-                    val prefPow = ComplexBall.powInt wp2 (ComplexBall.neg z, IntInf.fromInt nm1)
-                    val prefFact = ComplexBall.fromRealBall (RealBall.fromIntInf (factIntInf nm1))
+                    val prefRatio =
+                      if Int.<= (nm1, 5000) then
+                        ComplexBall.divide wp2 (ComplexBall.powInt wp2 (ComplexBall.neg z, IntInf.fromInt nm1),
+                          ComplexBall.fromRealBall (RealBall.fromIntInf (factIntInf nm1)))
+                      else
+                        ComplexBall.mul wp2 (ComplexBall.powInt wp2 (ComplexBall.neg z, IntInf.fromInt nm1),
+                          ComplexBall.fromRealBall (rgammaReal wp2 (RealBall.fromInt n)))
                     val logFactor = ComplexBall.sub wp2 (ComplexBall.fromRealBall (psiPositiveInt (wp2, n)), ComplexElem.ln wp2 z)
-                    val logTerm = ComplexBall.mul wp2 (ComplexBall.divide wp2 (prefPow, prefFact), logFactor)
+                    val logTerm = ComplexBall.mul wp2 (prefRatio, logFactor)
                   in
                     ComplexBall.sub prec (logTerm, sum)
                   end
@@ -2021,6 +2257,7 @@ struct
       else if RealBall.isZero x then
         if RealBall.isPositive a then RealBall.zero
         else RealBall.indeterminate
+      else if RealBall.containsZero x then RealBall.indeterminate
       else if ballContainsNonPosInt a then
         case ballExactInt a of
           SOME _ => RealBall.one
@@ -2078,6 +2315,7 @@ struct
       else if RealBall.isZero x then
         if RealBall.isPositive a then RealBall.one
         else RealBall.indeterminate
+      else if RealBall.containsZero x then RealBall.indeterminate
       else if ballContainsNonPosInt a then
         case ballExactInt a of
           SOME _ => RealBall.zero
@@ -2141,7 +2379,7 @@ struct
             val ratMax =
               Mag.max (Mag.one,
                        Mag.divide (Mag.add (Mag.add (aHi, bHi), Mag.fromInt k),
-                                   Mag.add (Mag.add (aLo, Mag.one), Mag.fromInt k)))
+                                   magAddLower (magAddLower (aLo, Mag.one), magFromIntLower k)))
             val ratioHi = Mag.mul (ratMax, xHi)
           in
             if Mag.compare (ratioHi, Mag.one) = LESS then
@@ -2196,19 +2434,14 @@ struct
       else
         let
           val wp = workPrec (prec, 0)
+          val splitRaw = RealBall.divide 64 (RealBall.add 64 (a, RealBall.one),
+                           RealBall.add 64 (RealBall.add 64 (a, b), twoBall))
+          val splitMidR = Real.min (0.99, Real.max (0.01, RealBall.toReal splitRaw))
+          val splitPt = RealBall.fromRealExact splitMidR
         in
-          if RealBall.le (x, halfBall) <> RealBall.SurelyFalse then
-            if RealBall.gt (x, halfBall) <> RealBall.SurelyTrue then
-              RealBall.add prec (regBetaISeries (wp, a, b, x), RealBall.zero)
-            else
-              (* Straddles 0.5 *)
-              let
-                val bLo = regBetaI wp (a, b, RealBall.fromBigFloat (realLowerFull x))
-                val bHi = regBetaI wp (a, b, RealBall.fromBigFloat (realUpperFull x))
-              in
-                RealBall.fromInterval prec (RealBall.lower wp bLo, RealBall.upper wp bHi)
-              end
-          else
+          if RealBall.le (x, splitPt) = RealBall.SurelyTrue then
+            RealBall.add prec (regBetaISeries (wp, a, b, x), RealBall.zero)
+          else if RealBall.gt (x, splitPt) = RealBall.SurelyTrue then
             let
               val oneMinusX = subPreserving (wp, RealBall.one, x)
               val res0 = RealBall.sub wp (RealBall.one, regBetaISeries (wp, b, a, oneMinusX))
@@ -2223,6 +2456,14 @@ struct
                 in
                   RealBall.sub prec (RealBall.one, regBetaISeries (wp2, b, a, oneMinusX2))
                 end
+            end
+          else
+            (* Straddles split point: I_x(a, b) is strictly increasing in x *)
+            let
+              val bLo = regBetaI wp (a, b, RealBall.fromBigFloat (realLowerFull x))
+              val bHi = regBetaI wp (a, b, RealBall.fromBigFloat (realUpperFull x))
+            in
+              RealBall.fromInterval prec (RealBall.lower wp bLo, RealBall.upper wp bHi)
             end
         end
     end
@@ -2245,7 +2486,7 @@ struct
             val nextSum = ComplexBall.add wp (sum, nextTerm)
             val termMag = complexMagUpper nextTerm
           in
-            if Int.> (den, Int.* (2, magApproxBits twoZ2Mag)) andalso
+            if magLeHalfK (twoZ2Mag, den) andalso
                Mag.compare (Mag.mul2Exp (termMag, z1),
                             Mag.mul (Mag.max (Mag.one, complexMagUpper nextSum), target)) <> GREATER then
               ComplexBall.addError (nextSum, Mag.mul2Exp (termMag, z1))
@@ -2275,7 +2516,7 @@ struct
             val nextSum = ComplexBall.add wp (sum, term)
             val termMag = complexMagUpper term
           in
-            if Int.> (kNext, Int.* (2, magApproxBits z2Mag)) andalso
+            if magLeHalfK (z2Mag, kNext) andalso
                Mag.compare (Mag.mul2Exp (termMag, z1),
                             Mag.mul (Mag.max (Mag.one, complexMagUpper nextSum), target)) <> GREATER then
               ComplexBall.addError (nextSum, Mag.mul2Exp (termMag, z1))
@@ -2291,6 +2532,8 @@ struct
 
   (* Asymptotic series for erfc(z) = exp(-z^2)/(sqrt(pi)*z) * sum (-1)^k (2k-1)!!/(2z^2)^k *)
   fun erfcAsymp (wp : int, z : ComplexBall.t) : ComplexBall.t option =
+    if not (ComplexBall.isFinite z) orelse not (RealBall.isPositive (ComplexBall.re z)) then NONE
+    else
     let
       val xLo = realAbsLower (ComplexBall.re z)
       val yLo = realAbsLower (ComplexBall.im z)
@@ -2330,7 +2573,7 @@ struct
                       if Mag.compare (xLo, yHi) <> LESS then complexMagUpper nextTerm
                       else
                         let
-                          val sf = Mag.inv (Mag.sqrtLower (Mag.pow (minSin2, Int.+ (Int.* (2, kNext), 1))))
+                          val sf = Mag.inv (Mag.sqrtLower (magPowLower (minSin2, Int.+ (Int.* (2, kNext), 1))))
                         in
                           Mag.mul (complexMagUpper nextTerm, sf)
                         end
@@ -2371,6 +2614,7 @@ struct
           val maxK = Int.min (2000, Real.floor (0.15 * r2Approx) - 1)
           val w2InvHalf = ComplexBall.inv wp (ComplexBall.mul2Exp (w2, z1))
           val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 10))))
+          val expDiffMag = Mag.expNeg (Mag.mulLower (magFromRealLower 0.51, BigFloat.magLower reW2Lo))
           fun loop (k, term, sum) =
             if Int.> (k, maxK) then NONE
             else
@@ -2378,11 +2622,7 @@ struct
                 val kNext = Int.+ (k, 1)
                 val nextTerm = ComplexBall.mul wp (term, ComplexBall.mul wp (ComplexBall.fromInt (Int.- (Int.* (2, kNext), 1)), w2InvHalf))
                 val rem = Mag.mul2Exp (complexMagUpper nextTerm, z1)
-                val reW2Real = BigFloat.toReal (BigFloat.ToNegInf, reW2Lo)
-                val expDiff = Real.~ (0.51 * reW2Real)
-                val bnd =
-                  if expDiff < ~700.0 then Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 20))))
-                  else Mag.fromReal (Real.fromInt (Int.+ (kNext, 4)) * Math.exp expDiff)
+                val bnd = Mag.mul (Mag.fromInt (Int.+ (kNext, 4)), expDiffMag)
                 val totRem = Mag.add (rem, bnd)
               in
                 if Int.>= (kNext, 2) andalso Mag.compare (totRem, target) <> GREATER then
@@ -2814,12 +3054,16 @@ struct
   fun erfcinv (prec : int) (y : RealBall.t) : RealBall.t =
     let
       val () = checkPrec prec
+      val threeHalves = RealBall.fromMidRad (BigFloat.fromManExp (IntInf.fromInt 3, IntInf.~ z1), Mag.zero)
     in
       if not (RealBall.isFinite y) then RealBall.indeterminate
       else if RealBall.le (y, RealBall.zero) <> RealBall.SurelyFalse orelse
               RealBall.ge (y, twoBall) <> RealBall.SurelyFalse then
         RealBall.indeterminate
       else if RealBall.eq (y, RealBall.one) = RealBall.SurelyTrue then RealBall.zero
+      else if RealBall.ge (y, halfBall) = RealBall.SurelyTrue andalso
+              RealBall.le (y, threeHalves) = RealBall.SurelyTrue then
+        erfinv prec (subPreserving (workPrec (prec, 0), RealBall.one, y))
       else
         let
           val wp = workPrec (prec, 0)
@@ -2865,41 +3109,106 @@ struct
         let
           val wp = workPrec (prec, 0)
           val xMag = realMagUpper x
+          val xLo = realAbsLower x
           val uApprox = halfPiUpper * (let val r = Mag.toReal xMag in r * r end)
+          val uLoApprox = 1.5707963267948966 * (let val r = Mag.toReal xLo in r * r end)
+          fun powerSeries () =
+            let
+              val unitBound = RealBall.fromMidRad (BigFloat.zero, Mag.one)
+            in
+              if (not (Real.isFinite uApprox) orelse uApprox > Real.fromInt maxSeriesTerms) orelse
+                 (Mag.compare (RealBall.rad x, Mag.fromReal 0.5) <> LESS andalso
+                  (not (Real.isFinite uApprox) orelse uApprox > 500.0)) then
+                (unitBound, unitBound)
+              else
+                let
+                  val extra = clampCeil (1.5 * uApprox / ln2Lower, 0, Int.* (2, prec))
+                  val wp2 = workPrec (prec, extra)
+                  val x2 = RealBall.sqr wp2 x
+                  val u = RealBall.mul wp2 (RealConst.halfPi wp2, x2)
+                  val u2 = RealBall.sqr wp2 u
+                  val uMag = realMagUpper u
+                  val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp2, 12))))
+                  (* S(x) = x * u * sum (-1)^k u^(2k) / ((2k+1)! * (4k+3))
+                     C(x) = x * sum (-1)^k u^(2k) / ((2k)! * (4k+1)) *)
+                  fun loop (k, uPow, sSum, cSum) =
+                    if Int.> (k, maxSeriesTerms) then (RealBall.indeterminate, RealBall.indeterminate)
+                    else
+                      let
+                        val kNext = Int.+ (k, 1)
+                        val m2 = Int.* (2, kNext)
+                        val nextUPow =
+                          RealBall.neg (RealBall.divide wp2 (RealBall.mul wp2 (uPow, u2),
+                                                            RealBall.fromInt (Int.* (Int.- (m2, 1), m2))))
+                        val cTerm = RealBall.divide wp2 (nextUPow, RealBall.fromInt (Int.+ (Int.* (4, kNext), 1)))
+                        val sTerm = RealBall.divide wp2 (nextUPow,
+                                      RealBall.fromInt (Int.* (Int.+ (m2, 1), Int.+ (Int.* (4, kNext), 3))))
+                        val nextCSum = RealBall.add wp2 (cSum, cTerm)
+                        val nextSSum = RealBall.add wp2 (sSum, sTerm)
+                        val boundS = Mag.mul2Exp (realMagUpper sTerm, z1)
+                        val boundC = Mag.mul2Exp (realMagUpper cTerm, z1)
+                      in
+                        if magLeHalfK (uMag, m2) andalso
+                           Mag.compare (boundS, Mag.mul (Mag.max (Mag.one, realMagUpper nextSSum), target)) <> GREATER andalso
+                           Mag.compare (boundC, Mag.mul (Mag.max (Mag.one, realMagUpper nextCSum), target)) <> GREATER then
+                          (RealBall.addError (nextSSum, boundS), RealBall.addError (nextCSum, boundC))
+                        else
+                          loop (kNext, nextUPow, nextSSum, nextCSum)
+                      end
+                  val third = RealBall.fromRational wp2 (Rational.make (z1, IntInf.fromInt 3))
+                  val (sSeries, cSeries) = loop (0, RealBall.one, third, RealBall.one)
+                  val sRes = RealBall.mul prec (RealBall.mul wp2 (x, u), sSeries)
+                  val cRes = RealBall.mul prec (x, cSeries)
+                in
+                  (sRes, cRes)
+                end
+            end
         in
           if RealBall.isPositive x andalso Mag.isFinite xMag andalso
-             uApprox > 1.2 * Real.fromInt wp * ln2Lower + 16.0 then
+             Real.isFinite uLoApprox andalso
+             uLoApprox > 1.2 * Real.fromInt wp * ln2Lower + 16.0 then
             let
-              val xLo = realAbsLower x
               val piX2 = RealBall.mul wp (RealConst.pi wp, RealBall.sqr wp x)
-              val piX2Inv = RealBall.inv wp piX2
-              val piX2Lo = Mag.mul (Mag.fromReal piUpper, Mag.sqr xLo)
+              val piX2Lo = Mag.mulLower (magFromRealLower 3.141592653589793, magSqrLower xLo)
               val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 10))))
               val maxM = Int.min (2000, Int.+ (magApproxBits piX2Lo, 32))
               fun loop (m, term, sumF, sumG) =
                 if Int.> (m, maxM) then NONE
                 else
                   let
-                    val termMag = realMagUpper term
+                    val stopOpt =
+                      if Int.>= (m, 2) andalso Int.rem (m, 2) = 0 andalso
+                         Mag.compare (Mag.fromInt (Int.+ (Int.* (2, m), 3)), piX2Lo) <> GREATER then
+                        let
+                          val t1 = RealBall.divide wp (RealBall.mul wp (term, RealBall.fromInt (Int.+ (Int.* (2, m), 1))), piX2)
+                          val t2 = RealBall.divide wp (RealBall.mul wp (t1, RealBall.fromInt (Int.+ (Int.* (2, m), 3))), piX2)
+                          val t1Mag = realMagUpper t1
+                          val t2Mag = realMagUpper t2
+                        in
+                          if Mag.compare (t1Mag, target) <> GREATER andalso
+                             Mag.compare (t2Mag, target) <> GREATER then
+                            SOME (RealBall.addError (sumF, t2Mag), RealBall.addError (sumG, t1Mag))
+                          else NONE
+                        end
+                      else NONE
                   in
-                    if Int.>= (m, 2) andalso Int.rem (m, 2) = 0 andalso
-                       Mag.compare (termMag, target) <> GREATER then
-                      SOME (RealBall.addError (sumF, termMag), RealBall.addError (sumG, termMag))
-                    else
-                      let
-                        val kNext = Int.+ (m, 1)
-                        val factor = RealBall.fromInt (Int.- (Int.* (2, kNext), 1))
-                        val nextTerm = RealBall.divide wp (RealBall.mul wp (term, factor), piX2)
-                        val isEven = Int.rem (kNext, 2) = 0
-                        val sgnTerm =
-                          if isEven then
-                            if Int.rem (Int.quot (kNext, 2), 2) = 0 then nextTerm else RealBall.neg nextTerm
-                          else
-                            if Int.rem (Int.quot (Int.- (kNext, 1), 2), 2) = 0 then nextTerm else RealBall.neg nextTerm
-                      in
-                        if isEven then loop (kNext, nextTerm, RealBall.add wp (sumF, sgnTerm), sumG)
-                        else loop (kNext, nextTerm, sumF, RealBall.add wp (sumG, sgnTerm))
-                      end
+                    case stopOpt of
+                      SOME res => SOME res
+                    | NONE =>
+                        let
+                          val kNext = Int.+ (m, 1)
+                          val factor = RealBall.fromInt (Int.- (Int.* (2, kNext), 1))
+                          val nextTerm = RealBall.divide wp (RealBall.mul wp (term, factor), piX2)
+                          val isEven = Int.rem (kNext, 2) = 0
+                          val sgnTerm =
+                            if isEven then
+                              if Int.rem (Int.quot (kNext, 2), 2) = 0 then nextTerm else RealBall.neg nextTerm
+                            else
+                              if Int.rem (Int.quot (Int.- (kNext, 1), 2), 2) = 0 then nextTerm else RealBall.neg nextTerm
+                        in
+                          if isEven then loop (kNext, nextTerm, RealBall.add wp (sumF, sgnTerm), sumG)
+                          else loop (kNext, nextTerm, sumF, RealBall.add wp (sumG, sgnTerm))
+                        end
                   end
             in
               case loop (0, RealBall.one, RealBall.one, RealBall.zero) of
@@ -2917,57 +3226,10 @@ struct
                   in
                     (sRes, cRes)
                   end
-              | NONE =>
-                  let
-                    val extra = Int.min (Int.* (2, prec), Real.ceil (1.5 * uApprox / ln2Lower))
-                  in
-                    fresnelSC (workPrec (prec, extra)) x
-                  end
+              | NONE => powerSeries ()
             end
           else
-            let
-              val extra =
-                if uApprox > 10000.0 then Int.* (2, prec)
-                else Int.min (Int.* (2, prec), Real.ceil (1.5 * uApprox / ln2Lower))
-              val wp2 = workPrec (prec, extra)
-              val x2 = RealBall.sqr wp2 x
-              val u = RealBall.mul wp2 (RealConst.halfPi wp2, x2)
-              val u2 = RealBall.sqr wp2 u
-              val uMag = realMagUpper u
-              val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp2, 12))))
-              (* S(x) = x * u * sum (-1)^k u^(2k) / ((2k+1)! * (4k+3))
-                 C(x) = x * sum (-1)^k u^(2k) / ((2k)! * (4k+1)) *)
-              fun loop (k, uPow, sSum, cSum) =
-                if Int.> (k, maxSeriesTerms) then (RealBall.indeterminate, RealBall.indeterminate)
-                else
-                  let
-                    val kNext = Int.+ (k, 1)
-                    val m2 = Int.* (2, kNext)
-                    val nextUPow =
-                      RealBall.neg (RealBall.divide wp2 (RealBall.mul wp2 (uPow, u2),
-                                                        RealBall.fromInt (Int.* (Int.- (m2, 1), m2))))
-                    val cTerm = RealBall.divide wp2 (nextUPow, RealBall.fromInt (Int.+ (Int.* (4, kNext), 1)))
-                    val sTerm = RealBall.divide wp2 (nextUPow,
-                                  RealBall.fromInt (Int.* (Int.+ (m2, 1), Int.+ (Int.* (4, kNext), 3))))
-                    val nextCSum = RealBall.add wp2 (cSum, cTerm)
-                    val nextSSum = RealBall.add wp2 (sSum, sTerm)
-                    val boundS = Mag.mul2Exp (realMagUpper sTerm, z1)
-                    val boundC = Mag.mul2Exp (realMagUpper cTerm, z1)
-                  in
-                    if Int.> (m2, Int.* (2, magApproxBits uMag)) andalso
-                       Mag.compare (boundS, Mag.mul (Mag.max (Mag.one, realMagUpper nextSSum), target)) <> GREATER andalso
-                       Mag.compare (boundC, Mag.mul (Mag.max (Mag.one, realMagUpper nextCSum), target)) <> GREATER then
-                      (RealBall.addError (nextSSum, boundS), RealBall.addError (nextCSum, boundC))
-                    else
-                      loop (kNext, nextUPow, nextSSum, nextCSum)
-                  end
-              val third = RealBall.fromRational wp2 (Rational.make (z1, IntInf.fromInt 3))
-              val (sSeries, cSeries) = loop (0, RealBall.one, third, RealBall.one)
-              val sRes = RealBall.mul prec (RealBall.mul wp2 (x, u), sSeries)
-              val cRes = RealBall.mul prec (x, cSeries)
-            in
-              (sRes, cRes)
-            end
+            powerSeries ()
         end
     end
 
@@ -3005,7 +3267,7 @@ struct
                       val nextSum = RealBall.add wp (sum, term)
                       val tMag = realMagUpper term
                     in
-                      if Int.> (kNext, Int.* (2, magApproxBits xMag)) andalso
+                      if magLeHalfK (xMag, kNext) andalso
                          Mag.compare (Mag.mul2Exp (tMag, z1),
                                       Mag.mul (Mag.max (Mag.one, realMagUpper nextSum), target)) <> GREATER then
                         RealBall.addError (nextSum, Mag.mul2Exp (tMag, z1))
@@ -3054,25 +3316,38 @@ struct
             if Int.> (m, maxM) then NONE
             else
               let
-                val tMag = realMagUpper term
+                val stopOpt =
+                  if Int.>= (m, 2) andalso Int.rem (m, 2) = 0 andalso
+                     Mag.compare (Mag.fromInt (Int.+ (m, 2)), xLo) <> GREATER then
+                    let
+                      val t1 = RealBall.mul wp (RealBall.mul wp (term, RealBall.fromInt (Int.+ (m, 1))), xInv)
+                      val t2 = RealBall.mul wp (RealBall.mul wp (t1, RealBall.fromInt (Int.+ (m, 2))), xInv)
+                      val t1Mag = realMagUpper t1
+                      val t2Mag = realMagUpper t2
+                    in
+                      if Mag.compare (t1Mag, target) <> GREATER andalso
+                         Mag.compare (t2Mag, target) <> GREATER then
+                        SOME (RealBall.addError (fSum, t2Mag), RealBall.addError (gSum, t1Mag))
+                      else NONE
+                    end
+                  else NONE
               in
-                if Int.>= (m, 2) andalso Int.rem (m, 2) = 0 andalso
-                   Mag.compare (tMag, target) <> GREATER then
-                  SOME (RealBall.addError (fSum, tMag), RealBall.addError (gSum, tMag))
-                else
-                  let
-                    val mNext = Int.+ (m, 1)
-                    val nextTerm = RealBall.mul wp (RealBall.mul wp (term, RealBall.fromInt mNext), xInv)
-                    val isEven = Int.rem (mNext, 2) = 0
-                    val sgnTerm =
-                      if isEven then
-                        if Int.rem (Int.quot (mNext, 2), 2) = 0 then nextTerm else RealBall.neg nextTerm
-                      else
-                        if Int.rem (Int.quot (Int.- (mNext, 1), 2), 2) = 0 then nextTerm else RealBall.neg nextTerm
-                  in
-                    if isEven then loop (mNext, nextTerm, RealBall.add wp (fSum, sgnTerm), gSum)
-                    else loop (mNext, nextTerm, fSum, RealBall.add wp (gSum, sgnTerm))
-                  end
+                case stopOpt of
+                  SOME res => SOME res
+                | NONE =>
+                    let
+                      val mNext = Int.+ (m, 1)
+                      val nextTerm = RealBall.mul wp (RealBall.mul wp (term, RealBall.fromInt mNext), xInv)
+                      val isEven = Int.rem (mNext, 2) = 0
+                      val sgnTerm =
+                        if isEven then
+                          if Int.rem (Int.quot (mNext, 2), 2) = 0 then nextTerm else RealBall.neg nextTerm
+                        else
+                          if Int.rem (Int.quot (Int.- (mNext, 1), 2), 2) = 0 then nextTerm else RealBall.neg nextTerm
+                    in
+                      if isEven then loop (mNext, nextTerm, RealBall.add wp (fSum, sgnTerm), gSum)
+                      else loop (mNext, nextTerm, fSum, RealBall.add wp (gSum, sgnTerm))
+                    end
               end
           in
             case loop (0, xInv, xInv, RealBall.zero) of
@@ -3105,7 +3380,7 @@ struct
           | NONE =>
               let
                 val xMag = realMagUpper x
-                val extra = Int.min (Int.* (2, prec), Real.ceil (1.5 * Mag.toReal xMag / ln2Lower))
+                val extra = clampCeil (1.5 * Mag.toReal xMag / ln2Lower, 0, Int.* (2, prec))
                 val wp2 = workPrec (prec, extra)
                 val mx2 = RealBall.neg (RealBall.sqr wp2 x)
                 val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp2, 12))))
@@ -3121,7 +3396,7 @@ struct
                       val nextSum = RealBall.add wp2 (sum, term)
                       val tMag = realMagUpper term
                     in
-                      if Int.> (d2, Int.* (2, magApproxBits xMag)) andalso
+                      if magLeHalfK (xMag, d2) andalso
                          Mag.compare (Mag.mul2Exp (tMag, z1),
                                       Mag.mul (Mag.max (Mag.one, realMagUpper nextSum), target)) <> GREATER then
                         RealBall.addError (nextSum, Mag.mul2Exp (tMag, z1))
@@ -3148,7 +3423,7 @@ struct
           | NONE =>
               let
                 val xMag = realMagUpper x
-                val extra = Int.min (Int.* (2, prec), Real.ceil (1.5 * Mag.toReal xMag / ln2Lower))
+                val extra = clampCeil (1.5 * Mag.toReal xMag / ln2Lower, 0, Int.* (2, prec))
                 val wp2 = workPrec (prec, extra)
                 val mx2 = RealBall.neg (RealBall.sqr wp2 x)
                 val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp2, 12))))
@@ -3164,7 +3439,7 @@ struct
                       val nextSum = RealBall.add wp2 (sum, term)
                       val tMag = realMagUpper term
                     in
-                      if Int.> (d2, Int.* (2, magApproxBits xMag)) andalso
+                      if magLeHalfK (xMag, d2) andalso
                          Mag.compare (Mag.mul2Exp (tMag, z1),
                                       Mag.mul (Mag.max (Mag.one, realMagUpper nextSum), target)) <> GREATER then
                         RealBall.addError (nextSum, Mag.mul2Exp (tMag, z1))
@@ -3214,7 +3489,7 @@ struct
                       val nextSum = RealBall.add wp (sum, term)
                       val tMag = realMagUpper term
                     in
-                      if Int.> (d2, Int.* (2, magApproxBits xMag)) andalso
+                      if magLeHalfK (xMag, d2) andalso
                          Mag.compare (Mag.mul2Exp (tMag, z1),
                                       Mag.mul (Mag.max (Mag.one, realMagUpper nextSum), target)) <> GREATER then
                         RealBall.addError (nextSum, Mag.mul2Exp (tMag, z1))
@@ -3261,7 +3536,7 @@ struct
                       val nextSum = RealBall.add wp (sum, term)
                       val tMag = realMagUpper term
                     in
-                      if Int.> (d2, Int.* (2, magApproxBits xMag)) andalso
+                      if magLeHalfK (xMag, d2) andalso
                          Mag.compare (Mag.mul2Exp (tMag, z1),
                                       Mag.mul (Mag.max (Mag.one, realMagUpper nextSum), target)) <> GREATER then
                         RealBall.addError (nextSum, Mag.mul2Exp (tMag, z1))
@@ -3279,20 +3554,7 @@ struct
 
   fun ballHasAnyInt (x : RealBall.t) : bool =
     if not (RealBall.isFinite x) then true
-    else
-      let
-        val mx = RealBall.mid x
-        val p = Int.min (BigFloat.maxPrecBits, Int.max (128, Int.+ (BigFloat.bitLength mx, 64)))
-        val lo = RealBall.lower p x
-        val hi = RealBall.upper p x
-      in
-        if BigFloat.isInf lo orelse BigFloat.isInf hi then true
-        else IntInf.<= (BigFloat.ceil lo, BigFloat.floor hi)
-      end
-
-  fun ballHasPosInt (x : RealBall.t) : bool =
-    if not (RealBall.isFinite x) then true
-    else if RealBall.isNonPositive x then false
+    else if Mag.compare (RealBall.rad x, Mag.one) <> LESS then true
     else
       let
         val mx = RealBall.mid x
@@ -3302,12 +3564,33 @@ struct
       in
         if BigFloat.isInf lo orelse BigFloat.isInf hi then true
         else
-          let
-            val cLo = BigFloat.ceil lo
-            val fHi = BigFloat.floor hi
-          in
-            IntInf.<= (cLo, fHi) andalso IntInf.>= (fHi, z1)
-          end
+          case (safeCeilOpt lo, safeFloorOpt hi) of
+            (SOME cLo, SOME fHi) => IntInf.<= (cLo, fHi)
+          | _ =>
+              (case BigFloat.toManExp mx of
+                 NONE => true
+               | SOME {exp, ...} => IntInf.compare (exp, z0) <> LESS)
+      end
+
+  fun ballHasPosInt (x : RealBall.t) : bool =
+    if not (RealBall.isFinite x) then true
+    else if RealBall.isNonPositive x then false
+    else if Mag.compare (RealBall.rad x, Mag.one) <> LESS then true
+    else
+      let
+        val mx = RealBall.mid x
+        val p = Int.min (BigFloat.maxPrecBits, Int.max (128, Int.+ (BigFloat.bitLength mx, 64)))
+        val lo = RealBall.lower p x
+        val hi = RealBall.upper p x
+      in
+        if BigFloat.isInf lo orelse BigFloat.isInf hi then true
+        else
+          case (safeCeilOpt lo, safeFloorOpt hi) of
+            (SOME cLo, SOME fHi) => IntInf.<= (cLo, fHi) andalso IntInf.>= (fHi, z1)
+          | _ =>
+              (case BigFloat.toManExp mx of
+                 NONE => false
+               | SOME {exp, ...} => IntInf.compare (exp, z0) <> LESS)
       end
 
   fun complexContainsAnyInt (z : ComplexBall.t) : bool =
@@ -3331,40 +3614,46 @@ struct
       val sMagHi = complexMagUpper s
       val tHi = realMagUpper (ComplexBall.im s)
     in
-      if Mag.isZero uReLo orelse Mag.isZero uAbsLo orelse not (BigFloat.isFinite sReLo) then
+      if not (RealBall.isPositive (ComplexBall.re u)) orelse
+         Mag.isZero uReLo orelse Mag.isZero uAbsLo orelse not (BigFloat.isFinite sReLo) then
         Mag.posInf
       else
-        let
-          val twoM = Int.* (2, mOrder)
-          val alphaFloor = IntInf.+ (BigFloat.floor sReLo, IntInf.fromInt (Int.- (twoM, 1)))
-        in
-          if IntInf.compare (alphaFloor, z1) = LESS then Mag.posInf
-          else
+        case safeFloorOpt sReLo of
+          NONE => Mag.posInf
+        | SOME sReFloor =>
             let
-              (* |(s)_{2M}| <= prod_{j=0}^{2M-1} (|s| + j) *)
-              fun pochMag (j, acc) =
-                if Int.>= (j, twoM) then acc
-                else pochMag (Int.+ (j, 1), Mag.mul (acc, Mag.add (sMagHi, Mag.fromInt j)))
-              val sPoch = pochMag (0, Mag.one)
-              (* theta_0 <= min(pi/2, uImHi / uReLo) *)
-              val theta0 = Mag.min (Mag.fromReal halfPiUpper, Mag.divide (uImHi, uReLo))
-              val expIm = Mag.exp (Mag.mul (tHi, theta0))
-              val twoPiLo = Mag.fromReal 6.283185307179586
-              val twoPi2M = Mag.pow (twoPiLo, twoM)
-              val uPow =
-                if IntInf.compare (alphaFloor, IntInf.fromInt 100000) = GREATER then
-                  Mag.pow (uAbsLo, 100000)
-                else
-                  Mag.pow (uAbsLo, IntInf.toInt alphaFloor)
-              val uExtra =
-                if Mag.compare (uAbsLo, Mag.one) <> LESS then Mag.one
-                else uAbsLo
-              val num = Mag.mul (Mag.fromReal 6.283185307179587, Mag.mul (sPoch, expIm))
-              val den = Mag.mulLower (twoPi2M, Mag.mulLower (uPow, uExtra))
+              val twoM = Int.* (2, mOrder)
+              val alphaFloor = IntInf.+ (sReFloor, IntInf.fromInt (Int.- (twoM, 1)))
             in
-              Mag.divide (num, den)
+              if IntInf.compare (alphaFloor, z1) = LESS then Mag.posInf
+              else if IntInf.compare (alphaFloor, IntInf.fromInt 100000) = GREATER andalso
+                      Mag.compare (uAbsLo, Mag.one) = LESS then Mag.posInf
+              else
+                let
+                  (* |(s)_{2M}| <= prod_{j=0}^{2M-1} (|s| + j) *)
+                  fun pochMag (j, acc) =
+                    if Int.>= (j, twoM) then acc
+                    else pochMag (Int.+ (j, 1), Mag.mul (acc, Mag.add (sMagHi, Mag.fromInt j)))
+                  val sPoch = pochMag (0, Mag.one)
+                  (* theta_0 <= min(pi/2, uImHi / uReLo) *)
+                  val theta0 = Mag.min (Mag.fromReal halfPiUpper, Mag.divide (uImHi, uReLo))
+                  val expIm = Mag.exp (Mag.mul (tHi, theta0))
+                  val twoPiLo = magFromRealLower 6.283185307179586
+                  val twoPi2M = magPowLower (twoPiLo, twoM)
+                  val uPow =
+                    if IntInf.compare (alphaFloor, IntInf.fromInt 100000) = GREATER then
+                      magPowLower (uAbsLo, 100000)
+                    else
+                      magPowLower (uAbsLo, IntInf.toInt alphaFloor)
+                  val uExtra =
+                    if Mag.compare (uAbsLo, Mag.one) <> LESS then Mag.one
+                    else uAbsLo
+                  val num = Mag.mul (Mag.fromReal 6.283185307179587, Mag.mul (sPoch, expIm))
+                  val den = Mag.mulLower (twoPi2M, Mag.mulLower (uPow, uExtra))
+                in
+                  Mag.divide (num, den)
+                end
             end
-        end
     end
 
   fun hurwitzZetaEM (wp : int, s : ComplexBall.t, a : ComplexBall.t) : ComplexBall.t =
@@ -3625,8 +3914,21 @@ struct
         else Real.max (1.5, Real.~ (Math.ln (dReal / r0) / ln2Lower))
       val kSeries = Int.min (256, Int.max (4, Real.ceil (Real.fromInt (Int.+ (wp, 16)) / bitsPerTerm) + 2))
       val len = Int.+ (kSeries, 1)
-      val nEM = Int.max (12, Real.ceil (0.3 * Real.fromInt wp) + 6)
-      val mEM = Int.max (10, Real.ceil (0.25 * Real.fromInt wp) + 4)
+      val mEM = Int.min (maxTangentCacheM, Int.max (10, Real.ceil (0.25 * Real.fromInt wp) + 4))
+      val sDisk = ComplexBall.rect (RealBall.fromMidRad (BigFloat.one, Mag.fromReal r0),
+                                    RealBall.fromMidRad (BigFloat.zero, Mag.fromReal r0))
+      val emTarget = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 10))))
+      fun pickNEM (nCur, tries) =
+        if Int.> (tries, 16) orelse Int.>= (nCur, maxSeriesTerms) then Int.min (maxSeriesTerms, nCur)
+        else
+          let
+            val rem = Mag.mul (Mag.fromReal 2.4, hurwitzRemBound (sDisk, ComplexBall.fromInt nCur, mEM))
+          in
+            if Mag.compare (rem, emTarget) <> GREATER then nCur
+            else pickNEM (Int.min (maxSeriesTerms, Int.max (Int.+ (nCur, 16), Real.ceil (1.5 * Real.fromInt nCur))),
+                          Int.+ (tries, 1))
+          end
+      val nEM = pickNEM (Int.max (12, Real.ceil (0.3 * Real.fromInt wp) + 6), 0)
       val ln2 = ComplexBall.fromRealBall (RealConst.ln2 wp)
       val tVar = BallSeries.complexFromList [ComplexBall.zero, ComplexBall.one]
       (* (1 - 2^-t) / t = ln(2) * sum_{j=0}^{len-1} (-t * ln(2))^j / (j+1)! *)
@@ -3707,8 +4009,6 @@ struct
       val taylorTail =
         if Mag.compare (ratio, Mag.one) <> LESS then Mag.posInf
         else Mag.mul (Mag.fromReal 4.0, Mag.divide (Mag.pow (ratio, len), Mag.subLower (Mag.one, ratio)))
-      val sDisk = ComplexBall.rect (RealBall.fromMidRad (BigFloat.one, Mag.fromReal r0),
-                                    RealBall.fromMidRad (BigFloat.zero, Mag.fromReal r0))
       val emRem = Mag.mul (Mag.fromReal 2.4, hurwitzRemBound (sDisk, nBall, mEM))
     in
       ComplexBall.add prec (ComplexBall.addError (approx, Mag.add (taylorTail, emRem)), ComplexBall.zero)
@@ -3827,7 +4127,6 @@ struct
       val sReLo = realLowerFull (ComplexBall.re s)
       val sReHi = realUpperFull (ComplexBall.re s)
       val sImHi = realMagUpper (ComplexBall.im s)
-      val twoPi = 6.283185307179586
     in
       if Mag.compare (wMag, Mag.fromReal 5.8) = GREATER orelse
          not (BigFloat.isFinite sReLo) orelse not (BigFloat.isFinite sReHi) then
@@ -3843,104 +4142,107 @@ struct
           if not isPosInt andalso complexContainsPosInt s then
             ComplexBall.indeterminate
           else
-            let
-              val mPos =
-                case mIntOpt of
-                  SOME m => if IntInf.>= (m, z1) andalso IntInf.<= (m, IntInf.fromInt 10000) then IntInf.toInt m else ~1
-                | NONE => ~1
-              val negW = ComplexBall.neg w
-              val singularPart =
-                if mPos >= 1 then
-                  let
-                    val hm1 = ComplexBall.fromRealBall (harmonicRealBall (wp, Int.- (mPos, 1)))
-                    val lnMW = ComplexElem.ln wp negW
-                    val wPow = ComplexBall.powInt wp (w, IntInf.fromInt (Int.- (mPos, 1)))
-                    val fact = ComplexBall.fromRealBall (RealBall.fromIntInf (factIntInf (Int.- (mPos, 1))))
-                  in
-                    ComplexBall.mul wp (ComplexBall.divide wp (wPow, fact), ComplexBall.sub wp (hm1, lnMW))
-                  end
+            case safeCeilOpt sReHi of
+              NONE => ComplexBall.indeterminate
+            | SOME sReCeil =>
+                if IntInf.compare (IntInf.abs sReCeil, IntInf.fromInt 10000) = GREATER then
+                  ComplexBall.indeterminate
                 else
                   let
-                    val oneMinusS = subComplexPreserving (wp, ComplexBall.one, s)
-                    val g1ms = gammaComplex wp oneMinusS
-                    val powNegW = ComplexElem.pow wp (negW, ComplexBall.sub wp (s, ComplexBall.one))
-                  in
-                    ComplexBall.mul wp (g1ms, powNegW)
-                  end
-              (* Sum_{k=0, k<>mPos-1}^inf zeta(s - k) * w^k / k! *)
-              val k0 = Int.max (2, Int.+ (Real.ceil (BigFloat.toReal (BigFloat.ToPosInf, sReHi)), 2))
-              val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 12))))
-              val twoPiLo = Mag.fromReal 6.283185307179586
-              val wOver2Pi = Mag.divide (wMag, twoPiLo)
-              val prefMag =
-                let
-                  val p1 = Mag.exp (Mag.mul (sImHi, Mag.fromReal halfPiUpper))
-                  val sReFloor = BigFloat.floor sReHi
-                  val p2 =
-                    if IntInf.compare (sReFloor, z0) = LESS then
-                      Mag.pow (Mag.inv twoPiLo, IntInf.toInt (IntInf.~ sReFloor))
-                    else
-                      Mag.pow (Mag.fromReal twoPi, IntInf.toInt (IntInf.+ (sReFloor, z1)))
-                in
-                  Mag.mul (Mag.fromInt 2, Mag.mul (p1, p2))
-                end
-              fun loop (k, wPowOverKFact, gammaRatioMag, sum) =
-                if Int.> (k, maxSeriesTerms) then ComplexBall.indeterminate
-                else
-                  let
-                    val term =
-                      if mPos >= 1 andalso k = Int.- (mPos, 1) then ComplexBall.zero
-                      else ComplexBall.mul wp (zetaComplex wp (ComplexBall.sub wp (s, ComplexBall.fromInt k)), wPowOverKFact)
-                    val nextSum = ComplexBall.add wp (sum, term)
-                    val kNext = Int.+ (k, 1)
-                    val wNext = ComplexBall.divide wp (ComplexBall.mul wp (wPowOverKFact, w), ComplexBall.fromInt kNext)
-                    val ratioMag =
-                      if Int.>= (k, k0) then
+                    val mPos =
+                      case mIntOpt of
+                        SOME m => if IntInf.>= (m, z1) andalso IntInf.<= (m, IntInf.fromInt 10000) then IntInf.toInt m else ~1
+                      | NONE => ~1
+                    val negW = ComplexBall.neg w
+                    val singularPart =
+                      if mPos >= 1 then
                         let
-                          val num = Mag.add (Mag.fromInt k, Mag.add (Mag.one, BigFloat.magUpper sReLo))
+                          val hm1 = ComplexBall.fromRealBall (harmonicRealBall (wp, Int.- (mPos, 1)))
+                          val lnMW = ComplexElem.ln wp negW
+                          val wPow = ComplexBall.powInt wp (w, IntInf.fromInt (Int.- (mPos, 1)))
+                          val fact = ComplexBall.fromRealBall (RealBall.fromIntInf (factIntInf (Int.- (mPos, 1))))
                         in
-                          Mag.mul (Mag.divide (num, Mag.fromInt kNext), wOver2Pi)
+                          ComplexBall.mul wp (ComplexBall.divide wp (wPow, fact), ComplexBall.sub wp (hm1, lnMW))
                         end
-                      else Mag.posInf
-                    val gNext =
-                      if k = k0 then
+                      else
                         let
-                          val aLo = RealBall.fromBigFloat (BigFloat.sub (64, BigFloat.ToNegInf, BigFloat.fromInt (Int.+ (k0, 1)), sReHi))
-                          val gVal = gammaReal 64 aLo
-                          val kf = RealBall.fromIntInf (factIntInf k0)
+                          val oneMinusS = subComplexPreserving (wp, ComplexBall.one, s)
+                          val g1ms = gammaComplex wp oneMinusS
+                          val powNegW = ComplexElem.pow wp (negW, ComplexBall.sub wp (s, ComplexBall.one))
                         in
-                          Mag.mul (realMagUpper (RealBall.divide 64 (gVal, kf)), Mag.pow (wOver2Pi, k0))
+                          ComplexBall.mul wp (g1ms, powNegW)
                         end
-                      else if Int.> (k, k0) then
-                        let
-                          val factor =
-                            if BigFloat.ge (sReLo, BigFloat.zero) then
-                              Mag.divide (Mag.subLower (Mag.fromInt (Int.+ (k, 1)), BigFloat.magLower sReLo), Mag.fromInt k)
-                            else
-                              Mag.divide (Mag.add (Mag.fromInt (Int.+ (k, 1)), BigFloat.magUpper sReLo), Mag.fromInt k)
-                        in
-                          Mag.mul (gammaRatioMag, Mag.mul (factor, wOver2Pi))
-                        end
-                      else Mag.posInf
-                    val _ = ratioMag
-                    in
-                      if Int.>= (k, k0) andalso Mag.compare (ratioMag, Mag.one) = LESS then
+                    (* Sum_{k=0, k<>mPos-1}^inf zeta(s - k) * w^k / k! *)
+                    val k0 = Int.max (2, Int.+ (IntInf.toInt sReCeil, 2))
+                    val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 12))))
+                    val twoPiLo = magFromRealLower 6.283185307179586
+                    val twoPiHi = Mag.fromReal 6.283185307179587
+                    val wOver2Pi = Mag.divide (wMag, twoPiLo)
+                    val prefMag =
                       let
-                        val rem = Mag.divide (Mag.mul (prefMag, gNext), Mag.subLower (Mag.one, ratioMag))
-                        val sumMag = Mag.max (Mag.one, complexMagUpper nextSum)
+                        val p1 = Mag.exp (Mag.mul (sImHi, Mag.fromReal halfPiUpper))
+                        val p2 =
+                          if IntInf.compare (sReCeil, z0) = LESS then
+                            Mag.pow (Mag.inv twoPiLo, IntInf.toInt (IntInf.~ sReCeil))
+                          else
+                            Mag.pow (twoPiHi, IntInf.toInt sReCeil)
                       in
-                        if Mag.compare (rem, Mag.mul (sumMag, target)) <> GREATER then
-                          ComplexBall.addError (nextSum, rem)
-                        else
-                          loop (kNext, wNext, gNext, nextSum)
+                        Mag.mul (Mag.fromInt 2, Mag.mul (p1, p2))
                       end
-                    else
-                      loop (kNext, wNext, gNext, nextSum)
+                    fun loop (k, wPowOverKFact, gammaRatioMag, sum) =
+                      if Int.> (k, maxSeriesTerms) then ComplexBall.indeterminate
+                      else
+                        let
+                          val term =
+                            if mPos >= 1 andalso k = Int.- (mPos, 1) then ComplexBall.zero
+                            else ComplexBall.mul wp (zetaComplex wp (ComplexBall.sub wp (s, ComplexBall.fromInt k)), wPowOverKFact)
+                          val nextSum = ComplexBall.add wp (sum, term)
+                          val kNext = Int.+ (k, 1)
+                          val wNext = ComplexBall.divide wp (ComplexBall.mul wp (wPowOverKFact, w), ComplexBall.fromInt kNext)
+                          val k1MinusSReLoHi = BigFloat.magUpper (BigFloat.sub (64, BigFloat.ToPosInf, BigFloat.fromInt (Int.+ (k, 1)), sReLo))
+                          val ratioMag =
+                            if Int.>= (k, k0) then
+                              let
+                                val rStep = Mag.max (Mag.one, Mag.divide (k1MinusSReLoHi, magFromIntLower kNext))
+                              in
+                                Mag.mul (rStep, wOver2Pi)
+                              end
+                            else Mag.posInf
+                          val gNext =
+                            if k = k0 then
+                              let
+                                (* Largest Gamma(k0 + 1 - sigma) on [sReLo, sReHi] since k0 + 1 - sigma >= 3 *)
+                                val aHi = RealBall.fromBigFloat (BigFloat.sub (64, BigFloat.ToPosInf, BigFloat.fromInt (Int.+ (k0, 1)), sReLo))
+                                val gVal = gammaReal 64 aHi
+                                val kf = RealBall.fromIntInf (factIntInf k0)
+                              in
+                                Mag.mul (realMagUpper (RealBall.divide 64 (gVal, kf)), Mag.pow (wOver2Pi, k0))
+                              end
+                            else if Int.> (k, k0) then
+                              let
+                                val factor = Mag.divide (k1MinusSReLoHi, magFromIntLower k)
+                              in
+                                Mag.mul (gammaRatioMag, Mag.mul (factor, wOver2Pi))
+                              end
+                            else Mag.posInf
+                        in
+                          if Int.>= (k, k0) andalso Mag.compare (ratioMag, Mag.one) = LESS then
+                            let
+                              val rem = Mag.divide (Mag.mul (prefMag, gNext), Mag.subLower (Mag.one, ratioMag))
+                              val sumMag = Mag.max (Mag.one, complexMagUpper nextSum)
+                            in
+                              if Mag.compare (rem, Mag.mul (sumMag, target)) <> GREATER then
+                                ComplexBall.addError (nextSum, rem)
+                              else
+                                loop (kNext, wNext, gNext, nextSum)
+                            end
+                          else
+                            loop (kNext, wNext, gNext, nextSum)
+                        end
+                    val seriesVal = loop (0, ComplexBall.one, Mag.posInf, ComplexBall.zero)
+                  in
+                    ComplexBall.add wp (singularPart, seriesVal)
                   end
-              val seriesVal = loop (0, ComplexBall.one, Mag.posInf, ComplexBall.zero)
-            in
-              ComplexBall.add wp (singularPart, seriesVal)
-            end
         end
     end
 
@@ -3980,6 +4282,19 @@ struct
           val wp = workPrec (prec, 0)
           val zMag = complexMagUpper z
           val distToOne = complexMagUpper (subComplexPreserving (64, z, ComplexBall.one))
+          fun tryCrandall () =
+            let
+              val w =
+                if RealBall.isNegative (ComplexBall.re z) andalso RealBall.containsZero (ComplexBall.im z) then
+                  ComplexBall.add wp (ComplexElem.ln wp (ComplexBall.neg z),
+                                      ComplexBall.rect (RealBall.zero, RealConst.pi wp))
+                else
+                  ComplexElem.ln wp z
+            in
+              if Mag.compare (complexMagUpper w, Mag.fromReal 5.0) <> GREATER then
+                SOME (ComplexBall.add prec (polylogCrandall (wp, s, w), ComplexBall.zero))
+              else NONE
+            end
         in
           if Mag.compare (zMag, Mag.fromReal 0.85) <> GREATER then
             ComplexBall.add prec (polylogUnitDisk (wp, s, z), ComplexBall.zero)
@@ -4009,7 +4324,10 @@ struct
                   in
                     ComplexBall.sub prec (term1, corr)
                   end
-                else if complexContainsPosInt s then ComplexBall.indeterminate
+                else if complexContainsPosInt s then
+                  (case tryCrandall () of
+                     SOME r => r
+                   | NONE => ComplexBall.indeterminate)
                 else
                   let
                     val oneMinusS = subComplexPreserving (wp, ComplexBall.one, s)
@@ -4058,6 +4376,9 @@ struct
       val () = checkPrec prec
     in
       if not (RealBall.isFinite s) orelse not (RealBall.isFinite x) then RealBall.indeterminate
+      else if RealBall.eq (x, RealBall.one) = RealBall.SurelyTrue then
+        if RealBall.gt (s, RealBall.one) = RealBall.SurelyTrue then zetaReal prec s
+        else RealBall.indeterminate
       else if RealBall.ge (x, RealBall.one) <> RealBall.SurelyFalse then RealBall.indeterminate
       else RealBall.add prec (ComplexBall.re (polylogComplex (workPrec (prec, 0))
                                (ComplexBall.fromRealBall s, ComplexBall.fromRealBall x)),
@@ -4066,14 +4387,16 @@ struct
 
   fun clausenSmallPos (wp : int, t : RealBall.t) : RealBall.t =
     if RealBall.isZero t then RealBall.zero
+    else if Mag.compare (realMagUpper t, Mag.fromReal 4.0) <> LESS then
+      RealBall.fromMidRad (BigFloat.zero, Mag.fromReal 1.02)
     else if RealBall.containsZero t then
       let
         val tHi = realMagUpper t
         val rApprox = Mag.toReal tHi
         val bnd =
           if rApprox <= 0.0 then Mag.zero
-          else if rApprox >= 1.0 then Mag.fromReal 1.5
-          else Mag.fromReal (rApprox * (1.0 + Math.ln (1.0 / rApprox) + 0.5))
+          else if rApprox >= 1.0 then Mag.fromReal 1.02
+          else Mag.min (Mag.fromReal 1.02, Mag.fromReal (rApprox * (1.0 + Math.ln (1.0 / rApprox) + 0.5)))
       in
         RealBall.fromMidRad (BigFloat.zero, bnd)
       end
@@ -4113,42 +4436,57 @@ struct
     in
       if not (RealBall.isFinite x) then RealBall.indeterminate
       else if RealBall.isZero x then RealBall.zero
+      else if Mag.compare (RealBall.rad x, Mag.fromReal piUpper) <> LESS then
+        RealBall.fromMidRad (BigFloat.zero, Mag.fromReal 1.02)
       else
         let
           val wp = workPrec (prec, 0)
           val twoPi = RealConst.tau wp
           val piVal = RealConst.pi wp
           val ratio = RealBall.divide wp (x, twoPi)
-          val kRound = BigFloat.roundInt (RealBall.mid ratio)
-          val xRed = subPreserving (wp, x, RealBall.mul wp (RealBall.fromIntInf kRound, twoPi))
         in
-          if RealBall.isNegative xRed then
-            RealBall.neg (clausen prec (RealBall.neg xRed))
-          else if RealBall.isPositive xRed then
-            let
-              val twoThirdPi = RealBall.mul wp (RealBall.fromRational wp (Rational.make (z2, IntInf.fromInt 3)), piVal)
-            in
-              if RealBall.gt (xRed, twoThirdPi) = RealBall.SurelyTrue then
-                let
-                  val u = subPreserving (wp, piVal, xRed)
-                in
-                  if RealBall.isPositive u then
-                    RealBall.sub prec (clausenSmallPos (wp, u),
-                      RealBall.mul2Exp (clausenSmallPos (wp, RealBall.mul2Exp (u, z1)), IntInf.~ z1))
-                  else
-                    RealBall.add prec (clausenSmallPos (wp, xRed), RealBall.zero)
-                end
-              else
-                RealBall.add prec (clausenSmallPos (wp, xRed), RealBall.zero)
-            end
-          else
-            RealBall.add prec (clausenSmallPos (wp, xRed), RealBall.zero)
+          case safeRoundIntOpt (RealBall.mid ratio) of
+            NONE => RealBall.fromMidRad (BigFloat.zero, Mag.fromReal 1.02)
+          | SOME kRound =>
+              let
+                val xRed = subPreserving (wp, x, RealBall.mul wp (RealBall.fromIntInf kRound, twoPi))
+              in
+                if RealBall.isNegative xRed then
+                  RealBall.neg (clausen prec (RealBall.neg xRed))
+                else if RealBall.isPositive xRed then
+                  let
+                    val twoThirdPi = RealBall.mul wp (RealBall.fromRational wp (Rational.make (z2, IntInf.fromInt 3)), piVal)
+                  in
+                    if RealBall.gt (xRed, twoThirdPi) = RealBall.SurelyTrue then
+                      let
+                        val u = subPreserving (wp, piVal, xRed)
+                      in
+                        if RealBall.isZero u then RealBall.zero
+                        else if RealBall.isPositive u then
+                          RealBall.sub prec (clausenSmallPos (wp, u),
+                            RealBall.mul2Exp (clausenSmallPos (wp, RealBall.mul2Exp (u, z1)), IntInf.~ z1))
+                        else if RealBall.isNegative u then
+                          let
+                            val negU = RealBall.neg u
+                          in
+                            RealBall.neg (RealBall.sub prec (clausenSmallPos (wp, negU),
+                              RealBall.mul2Exp (clausenSmallPos (wp, RealBall.mul2Exp (negU, z1)), IntInf.~ z1)))
+                          end
+                        else
+                          RealBall.add prec (clausenSmallPos (wp, xRed), RealBall.zero)
+                      end
+                    else
+                      RealBall.add prec (clausenSmallPos (wp, xRed), RealBall.zero)
+                  end
+                else
+                  RealBall.add prec (clausenSmallPos (wp, xRed), RealBall.zero)
+              end
         end
     end
 
   (* ---- M8: Bessel J, Y, I, K and Airy Ai, Bi, Ai', Bi' ---- *)
 
-  (* Direct Hankel asymptotic for K_nu(z) valid on |arg(z)| <= 5*pi/6 with Re(nu) >= 0 *)
+  (* Direct Hankel asymptotic for K_nu(z) valid on |arg(z)| <= 5*pi/6 with Re(nu) > -1/2 *)
   fun besselKAsympDirect (wp : int, nuIn : ComplexBall.t, z : ComplexBall.t) : ComplexBall.t option =
     let
       val nu = if RealBall.isNegative (ComplexBall.re nuIn) then ComplexBall.neg nuIn else nuIn
@@ -4159,99 +4497,107 @@ struct
       val nuReLo = realLowerFull (ComplexBall.re nu)
       val nuImHi = realMagUpper (ComplexBall.im nu)
       val nuMagHi = complexMagUpper nu
+      val negHalf = BigFloat.neg (BigFloat.from2Exp (IntInf.~ z1))
     in
       if Mag.isZero zAbsLo orelse not (BigFloat.isFinite xLo) orelse
-         not (BigFloat.isFinite nuReHi) orelse not (BigFloat.isFinite nuReLo) then NONE
+         not (BigFloat.isFinite nuReHi) orelse not (BigFloat.isFinite nuReLo) orelse
+         BigFloat.le (nuReLo, negHalf) then NONE
       else if BigFloat.lt (xLo, BigFloat.zero) andalso
               Mag.compare (Mag.divideLower (yLo, complexMagUpper z), Mag.fromReal 0.45) = LESS then NONE
       else
-        let
-          val minSin =
-            if BigFloat.ge (xLo, BigFloat.zero) then Mag.one
-            else Mag.divideLower (yLo, complexMagUpper z)
-          val thetaHi =
-            if BigFloat.ge (xLo, BigFloat.zero) then Mag.fromReal halfPiUpper
-            else Mag.fromReal piUpper
-          val expIm = Mag.exp (Mag.mul2Exp (Mag.mul (nuImHi, thetaHi), z1))
-          val gammaPref =
-            if ComplexBall.isReal nu then Mag.one
+        case (safeCeilOpt (BigFloat.add (64, BigFloat.ToPosInf, nuReHi, BigFloat.from2Exp (IntInf.~ z1))),
+              safeFloorOpt (BigFloat.add (64, BigFloat.ToNegInf, nuReLo, BigFloat.from2Exp (IntInf.~ z1)))) of
+          (SOME kMinInf, SOME nuFloorInf) =>
+            if IntInf.compare (kMinInf, IntInf.fromInt 10000) = GREATER orelse
+               IntInf.compare (IntInf.abs nuFloorInf, IntInf.fromInt 10000) = GREATER then NONE
             else
               let
-                val gNum = gammaReal 64 (RealBall.add 64 (ComplexBall.re nu, halfBall))
-                val gDen = ComplexBall.add 64 (nu, ComplexBall.fromRealBall halfBall)
-              in
-                Mag.divide (realMagUpper gNum, complexAbsLower gDen)
-              end
-          val kMin =
-            let
-              val c = BigFloat.ceil (BigFloat.add (64, BigFloat.ToPosInf, nuReHi, BigFloat.from2Exp (IntInf.~ z1)))
-            in
-              if IntInf.compare (c, z1) = LESS then 1
-              else if IntInf.compare (c, IntInf.fromInt 10000) = GREATER then 10000
-              else IntInf.toInt c
-            end
-          val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 10))))
-          val zInv = ComplexBall.inv wp z
-          val twoZLo = Mag.mul2Exp (zAbsLo, z1)
-          val maxK = Int.min (1200, Int.+ (magApproxBits zAbsLo, 64))
-          val mu = ComplexBall.mul2Exp (ComplexBall.sqr wp nu, z2)
-          fun remAt (k, termMag) =
-            if ComplexBall.isReal nu andalso BigFloat.ge (xLo, BigFloat.zero) then termMag
-            else
-              let
-                (* |a_k| / |z|^k bounded via product of (|1/2 - nu + j|*(Re(nu)+1/2+j)/((j+1)*2|z|)) *)
-                fun prodBound (j, acc) =
-                  if Int.>= (j, k) then acc
-                  else
-                    let
-                      val jHalf = Mag.add (Mag.fromInt j, Mag.fromReal 0.5)
-                      val f1 = Mag.add (jHalf, nuMagHi)
-                      val f2 = Mag.add (jHalf, BigFloat.magUpper nuReHi)
-                      val step = Mag.divide (Mag.mul (f1, f2), Mag.mulLower (Mag.fromInt (Int.+ (j, 1)), twoZLo))
-                    in
-                      prodBound (Int.+ (j, 1), Mag.mul (acc, step))
-                    end
-                val baseM = prodBound (0, Mag.one)
-                val sinPow =
+                val minSin =
                   if BigFloat.ge (xLo, BigFloat.zero) then Mag.one
+                  else Mag.divideLower (yLo, complexMagUpper z)
+                val thetaHi =
+                  if BigFloat.ge (xLo, BigFloat.zero) then Mag.fromReal halfPiUpper
+                  else Mag.fromReal piUpper
+                val expIm = Mag.exp (Mag.mul2Exp (Mag.mul (nuImHi, thetaHi), z1))
+                val gammaPref =
+                  if ComplexBall.isReal nu then Mag.one
                   else
                     let
-                      val e = Int.max (1, Int.- (Int.+ (k, 1), kMin))
+                      val gNum = gammaReal 64 (RealBall.add 64 (ComplexBall.re nu, halfBall))
+                      val gDen = gammaComplex 64 (ComplexBall.add 64 (nu, halfCBall))
                     in
-                      Mag.inv (Mag.pow (minSin, e))
+                      Mag.divide (realMagUpper gNum, complexAbsLower gDen)
                     end
               in
-                Mag.mul (Mag.mul (baseM, sinPow), Mag.mul (expIm, gammaPref))
-              end
-          fun loop (k, term, sum, prevErr) =
-            if Int.> (k, maxK) then NONE
-            else
-              let
-                val kNext = Int.+ (k, 1)
-                val odd2 = Int.* (Int.- (Int.* (2, kNext), 1), Int.- (Int.* (2, kNext), 1))
-                val nextTerm = ComplexBall.mul wp (term,
-                                 ComplexBall.mul wp (ComplexBall.divide wp (ComplexBall.sub wp (mu, ComplexBall.fromInt odd2),
-                                                                           ComplexBall.fromInt (Int.* (8, kNext))),
-                                                     zInv))
-                val err = remAt (kNext, complexMagUpper nextTerm)
-              in
-                if Int.>= (kNext, kMin) andalso Mag.compare (err, target) <> GREATER then
-                  let
-                    val sumErr = ComplexBall.addError (sum, err)
-                    val pref = ComplexBall.mul wp (ComplexBall.sqrt wp (ComplexBall.divide wp (ComplexBall.fromRealBall (RealConst.pi wp),
-                                                                                              ComplexBall.mul2Exp (z, z1))),
-                                                   ComplexElem.exp wp (ComplexBall.neg z))
-                  in
-                    SOME (ComplexBall.mul wp (pref, sumErr))
-                  end
-                else if Int.> (kNext, kMin) andalso Int.> (k, 4) andalso Mag.compare (err, prevErr) = GREATER then
-                  NONE
+                if Mag.isInf gammaPref orelse Mag.isInf expIm then NONE
                 else
-                  loop (kNext, nextTerm, ComplexBall.add wp (sum, nextTerm), err)
+                  let
+                    val kMin = Int.max (1, IntInf.toInt kMinInf)
+                    val nuFloor = IntInf.toInt nuFloorInf
+                    val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 10))))
+                    val zInv = ComplexBall.inv wp z
+                    val twoZLo = Mag.mul2Exp (zAbsLo, z1)
+                    val maxK = Int.min (1200, Int.+ (magApproxBits zAbsLo, 64))
+                    val mu = ComplexBall.mul2Exp (ComplexBall.sqr wp nu, z2)
+                    fun remAt (k, termMag) =
+                      if ComplexBall.isReal nu andalso BigFloat.ge (xLo, BigFloat.zero) then termMag
+                      else
+                        let
+                          (* |a_k| / |z|^k bounded via product of (|1/2 - nu + j|*(Re(nu)+1/2+j)/((j+1)*2|z|)) *)
+                          fun prodBound (j, acc) =
+                            if Int.>= (j, k) then acc
+                            else
+                              let
+                                val jHalf = Mag.add (Mag.fromInt j, Mag.fromReal 0.5)
+                                val f1 = Mag.add (jHalf, nuMagHi)
+                                val f2 = Mag.add (jHalf, BigFloat.magUpper nuReHi)
+                                val step = Mag.divide (Mag.mul (f1, f2), Mag.mulLower (magFromIntLower (Int.+ (j, 1)), twoZLo))
+                              in
+                                prodBound (Int.+ (j, 1), Mag.mul (acc, step))
+                              end
+                          val baseM = prodBound (0, Mag.one)
+                          val sinPow =
+                            if BigFloat.ge (xLo, BigFloat.zero) then Mag.one
+                            else
+                              let
+                                val e = Int.max (1, Int.- (Int.+ (k, 1), nuFloor))
+                              in
+                                Mag.inv (magPowLower (minSin, e))
+                              end
+                        in
+                          Mag.mul (Mag.mul (baseM, sinPow), Mag.mul (expIm, gammaPref))
+                        end
+                    fun loop (k, term, sum, prevErr) =
+                      if Int.> (k, maxK) then NONE
+                      else
+                        let
+                          val kNext = Int.+ (k, 1)
+                          val odd2 = Int.* (Int.- (Int.* (2, kNext), 1), Int.- (Int.* (2, kNext), 1))
+                          val nextTerm = ComplexBall.mul wp (term,
+                                           ComplexBall.mul wp (ComplexBall.divide wp (ComplexBall.sub wp (mu, ComplexBall.fromInt odd2),
+                                                                                     ComplexBall.fromInt (Int.* (8, kNext))),
+                                                               zInv))
+                          val err = remAt (kNext, complexMagUpper nextTerm)
+                        in
+                          if Int.>= (kNext, kMin) andalso Mag.compare (err, target) <> GREATER then
+                            let
+                              val sumErr = ComplexBall.addError (sum, err)
+                              val pref = ComplexBall.mul wp (ComplexBall.sqrt wp (ComplexBall.divide wp (ComplexBall.fromRealBall (RealConst.pi wp),
+                                                                                                        ComplexBall.mul2Exp (z, z1))),
+                                                             ComplexElem.exp wp (ComplexBall.neg z))
+                            in
+                              SOME (ComplexBall.mul wp (pref, sumErr))
+                            end
+                          else if Int.> (kNext, kMin) andalso Int.> (k, 4) andalso Mag.compare (err, prevErr) = GREATER then
+                            NONE
+                          else
+                            loop (kNext, nextTerm, ComplexBall.add wp (sum, nextTerm), err)
+                        end
+                  in
+                    loop (0, ComplexBall.one, ComplexBall.one, Mag.posInf)
+                  end
               end
-        in
-          loop (0, ComplexBall.one, ComplexBall.one, Mag.posInf)
-        end
+        | _ => NONE
     end
 
   (* Ascending 0F1(; nu + 1; w) series *)
@@ -4268,8 +4614,8 @@ struct
             val den = ComplexBall.mul wp (ComplexBall.fromInt kNext, ComplexBall.add wp (nu, ComplexBall.fromInt kNext))
             val nextTerm = ComplexBall.divide wp (ComplexBall.mul wp (term, w), den)
             val nextSum = ComplexBall.add wp (sum, nextTerm)
-            val nuPlusKLo = Mag.subLower (Mag.fromInt kNext, nuMag)
-            val denLo = Mag.mulLower (Mag.fromInt kNext, nuPlusKLo)
+            val nuPlusKLo = Mag.subLower (magFromIntLower kNext, nuMag)
+            val denLo = Mag.mulLower (magFromIntLower kNext, nuPlusKLo)
           in
             if Int.> (kNext, 2) andalso Mag.compare (denLo, Mag.mul2Exp (wMag, z1)) = GREATER then
               let
@@ -4304,11 +4650,19 @@ struct
             in
               if isI orelse IntInf.rem (IntInf.~ n, z2) = z0 then res else ComplexBall.neg res
             end
-          else
+          else if IntInf.<= (n, IntInf.fromInt 5000) then
             let
               val nInt = IntInf.toInt n
               val pref = ComplexBall.divide wp (ComplexBall.powInt wp (halfZ, n),
                            ComplexBall.fromRealBall (RealBall.fromIntInf (factIntInf nInt)))
+            in
+              ComplexBall.mul wp (pref, bessel0F1Series (wp, nu, w))
+            end
+          else if ComplexBall.isZero z then ComplexBall.zero
+          else
+            let
+              val pref = ComplexBall.mul wp (ComplexBall.powInt wp (halfZ, n),
+                           rgammaComplex wp (ComplexBall.add wp (nu, ComplexBall.one)))
             in
               ComplexBall.mul wp (pref, bessel0F1Series (wp, nu, w))
             end
@@ -4325,394 +4679,525 @@ struct
             end
           else
             (* Split first n terms with rgamma to avoid negative-integer poles *)
-            let
-              val need = BigFloat.ceil (BigFloat.sub (64, BigFloat.ToPosInf, BigFloat.one, realLower64 (ComplexBall.re nu)))
-              val nSplit =
-                if IntInf.compare (need, z0) <> GREATER then 0
-                else if IntInf.compare (need, IntInf.fromInt 2000) = GREATER then 2000
-                else IntInf.toInt need
-              fun sumHead (k, wPowOverK, acc) =
-                if Int.>= (k, nSplit) then (wPowOverK, acc)
-                else
-                  let
-                    val term = ComplexBall.mul wp (wPowOverK, rgammaComplex wp (ComplexBall.add wp (nu, ComplexBall.fromInt (Int.+ (k, 1)))))
-                    val nextW = ComplexBall.divide wp (ComplexBall.mul wp (wPowOverK, w), ComplexBall.fromInt (Int.+ (k, 1)))
-                  in
-                    sumHead (Int.+ (k, 1), nextW, ComplexBall.add wp (acc, term))
-                  end
-              val (wN, headSum) = sumHead (0, ComplexBall.one, ComplexBall.zero)
-              val nuShifted = ComplexBall.add wp (nu, ComplexBall.fromInt nSplit)
-              val wMag = complexMagUpper w
-              val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 12))))
-              fun sumTail (m, term, acc) =
-                if Int.> (m, maxSeriesTerms) then ComplexBall.indeterminate
-                else
-                  let
-                    val mNext = Int.+ (m, 1)
-                    val den = ComplexBall.mul wp (ComplexBall.fromInt (Int.+ (nSplit, mNext)),
-                                ComplexBall.add wp (nuShifted, ComplexBall.fromInt mNext))
-                    val nextTerm = ComplexBall.divide wp (ComplexBall.mul wp (term, w), den)
-                    val nextAcc = ComplexBall.add wp (acc, nextTerm)
-                    val denLo = Mag.mulLower (Mag.fromInt (Int.+ (nSplit, mNext)), Mag.fromInt mNext)
-                  in
-                    if Int.> (mNext, 2) andalso Mag.compare (denLo, Mag.mul2Exp (wMag, z1)) = GREATER then
-                      let
-                        val ratio = Mag.divide (wMag, denLo)
-                        val tail = Mag.divide (Mag.mul (complexMagUpper nextTerm, ratio), Mag.subLower (Mag.one, ratio))
-                        val accMag = Mag.max (Mag.one, complexMagUpper nextAcc)
-                      in
-                        if Mag.compare (tail, Mag.mul (accMag, target)) <> GREATER then
-                          ComplexBall.addError (nextAcc, tail)
-                        else
-                          sumTail (mNext, nextTerm, nextAcc)
-                      end
-                    else
-                      sumTail (mNext, nextTerm, nextAcc)
-                  end
-              val tail0 = ComplexBall.mul wp (wN, rgammaComplex wp (ComplexBall.add wp (nuShifted, ComplexBall.one)))
-              val tailVal = sumTail (0, tail0, tail0)
-              val pref = ComplexElem.pow wp (halfZ, nu)
-            in
-              ComplexBall.mul wp (pref, ComplexBall.add wp (headSum, tailVal))
-            end
+            (case safeCeilOpt (BigFloat.sub (64, BigFloat.ToPosInf, BigFloat.one, realLower64 (ComplexBall.re nu))) of
+               NONE => ComplexBall.indeterminate
+             | SOME need =>
+                 if IntInf.compare (need, IntInf.fromInt 2000) = GREATER then ComplexBall.indeterminate
+                 else
+                   let
+                     val nSplit = if IntInf.compare (need, z0) <> GREATER then 0 else IntInf.toInt need
+                     fun sumHead (k, wPowOverK, acc) =
+                       if Int.>= (k, nSplit) then (wPowOverK, acc)
+                       else
+                         let
+                           val term = ComplexBall.mul wp (wPowOverK, rgammaComplex wp (ComplexBall.add wp (nu, ComplexBall.fromInt (Int.+ (k, 1)))))
+                           val nextW = ComplexBall.divide wp (ComplexBall.mul wp (wPowOverK, w), ComplexBall.fromInt (Int.+ (k, 1)))
+                         in
+                           sumHead (Int.+ (k, 1), nextW, ComplexBall.add wp (acc, term))
+                         end
+                     val (wN, headSum) = sumHead (0, ComplexBall.one, ComplexBall.zero)
+                     val nuShifted = ComplexBall.add wp (nu, ComplexBall.fromInt nSplit)
+                     val wMag = complexMagUpper w
+                     val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 12))))
+                     fun sumTail (m, term, acc) =
+                       if Int.> (m, maxSeriesTerms) then ComplexBall.indeterminate
+                       else
+                         let
+                           val mNext = Int.+ (m, 1)
+                           val den = ComplexBall.mul wp (ComplexBall.fromInt (Int.+ (nSplit, mNext)),
+                                       ComplexBall.add wp (nuShifted, ComplexBall.fromInt mNext))
+                           val nextTerm = ComplexBall.divide wp (ComplexBall.mul wp (term, w), den)
+                           val nextAcc = ComplexBall.add wp (acc, nextTerm)
+                           val denLo = Mag.mulLower (magFromIntLower (Int.+ (nSplit, mNext)), magFromIntLower mNext)
+                         in
+                           if Int.> (mNext, 2) andalso Mag.compare (denLo, Mag.mul2Exp (wMag, z1)) = GREATER then
+                             let
+                               val ratio = Mag.divide (wMag, denLo)
+                               val tail = Mag.divide (Mag.mul (complexMagUpper nextTerm, ratio), Mag.subLower (Mag.one, ratio))
+                               val accMag = Mag.max (Mag.one, complexMagUpper nextAcc)
+                             in
+                               if Mag.compare (tail, Mag.mul (accMag, target)) <> GREATER then
+                                 ComplexBall.addError (nextAcc, tail)
+                               else
+                                 sumTail (mNext, nextTerm, nextAcc)
+                             end
+                           else
+                             sumTail (mNext, nextTerm, nextAcc)
+                         end
+                     val tail0 = ComplexBall.mul wp (wN, rgammaComplex wp (ComplexBall.add wp (nuShifted, ComplexBall.one)))
+                     val tailVal = sumTail (0, tail0, tail0)
+                     val pref = ComplexElem.pow wp (halfZ, nu)
+                   in
+                     ComplexBall.mul wp (pref, ComplexBall.add wp (headSum, tailVal))
+                   end)
     end
 
-  fun besselIAsympPos (wp : int, nu : ComplexBall.t, z : ComplexBall.t) : ComplexBall.t option =
+  (* Certified Poisson-integral asymptotic for I_nu(z) on Re(z) > 0, |Im(z)| <= 0.55 * Re(z) *)
+  fun besselIAsympPos (wp : int, nuIn : ComplexBall.t, z : ComplexBall.t) : ComplexBall.t option =
     let
       val zReLo = realLower64 (ComplexBall.re z)
       val yHi = realMagUpper (ComplexBall.im z)
       val xLo = realAbsLower (ComplexBall.re z)
-      val nuReHi = realUpperFull (ComplexBall.re nu)
-      val nuReLo = realLowerFull (ComplexBall.re nu)
-      val nuMag = Mag.toReal (complexMagUpper nu)
+      val nuReHi = realUpperFull (ComplexBall.re nuIn)
+      val nuReLo = realLowerFull (ComplexBall.re nuIn)
+      val nuImHi = realMagUpper (ComplexBall.im nuIn)
+      val nuMagHi = complexMagUpper nuIn
+      val nuMag = Mag.toReal nuMagHi
+      val nuImMag = Mag.toReal nuImHi
+      val negCutoff = BigFloat.fromRealExact ~0.49
     in
-      if not (BigFloat.isFinite zReLo) orelse BigFloat.lt (zReLo, BigFloat.fromRealExact (3.0 * Real.fromInt wp * ln2Lower + 24.0 + nuMag)) then NONE
+      if not (BigFloat.isFinite zReLo) orelse not (BigFloat.isFinite nuReHi) orelse
+         not (BigFloat.isFinite nuReLo) orelse Mag.isZero xLo then NONE
+      else if BigFloat.le (nuReLo, negCutoff) then
+        if RealBall.isNegative (ComplexBall.re nuIn) then
+          let
+            val nuPos = ComplexBall.neg nuIn
+          in
+            case (besselIAsympPos (wp, nuPos, z), besselKAsympDirect (wp, nuPos, z)) of
+              (SOME iPos, SOME kPos) =>
+                let
+                  val twoOverPi = ComplexBall.divide wp (twoCBall, ComplexBall.fromRealBall (RealConst.pi wp))
+                  val corr = ComplexBall.mul wp (twoOverPi, ComplexBall.mul wp (ComplexElem.sinPi wp nuPos, kPos))
+                in
+                  SOME (ComplexBall.add wp (iPos, corr))
+                end
+            | _ => NONE
+          end
+        else NONE
+      else if not (Real.isFinite nuMag) orelse not (Real.isFinite nuImMag) orelse
+              BigFloat.lt (zReLo, BigFloat.fromRealExact (3.0 * Real.fromInt wp * ln2Lower + 24.0 + nuMag + 2.0 * piUpper * nuImMag)) then NONE
       else if Mag.compare (yHi, Mag.mul (xLo, Mag.fromReal 0.55)) = GREATER then NONE
       else
-        let
-          val zAbsLo = complexAbsLower z
-          val rApprox = Mag.toReal zAbsLo
-          val kMin = Int.max (1, Real.ceil (BigFloat.toReal (BigFloat.ToPosInf, nuReHi) + 0.5))
-          val maxK = Int.min (1200, Real.floor (0.25 * rApprox) - 1)
-          val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 10))))
-          val negZInv = ComplexBall.neg (ComplexBall.inv wp z)
-          val mu = ComplexBall.mul2Exp (ComplexBall.sqr wp nu, z2)
-          fun loop (k, term, sum) =
-            if Int.> (k, maxK) then NONE
+        case (safeCeilOpt (BigFloat.add (64, BigFloat.ToPosInf, nuReHi, BigFloat.from2Exp (IntInf.~ z1))),
+              safeFloorOpt (BigFloat.add (64, BigFloat.ToNegInf, nuReLo, BigFloat.from2Exp (IntInf.~ z1)))) of
+          (SOME kMinInf, SOME nuFloorInf) =>
+            if IntInf.compare (kMinInf, IntInf.fromInt 10000) = GREATER orelse
+               IntInf.compare (IntInf.abs nuFloorInf, IntInf.fromInt 10000) = GREATER then NONE
             else
               let
-                val kNext = Int.+ (k, 1)
-                val odd2 = Int.* (Int.- (Int.* (2, kNext), 1), Int.- (Int.* (2, kNext), 1))
-                val nextTerm = ComplexBall.mul wp (term,
-                                 ComplexBall.mul wp (ComplexBall.divide wp (ComplexBall.sub wp (mu, ComplexBall.fromInt odd2),
-                                                                           ComplexBall.fromInt (Int.* (8, kNext))),
-                                                     negZInv))
-                val scalePow2 = Int.max (1, Int.+ (kNext, Int.- (1, Real.floor (BigFloat.toReal (BigFloat.ToNegInf, nuReLo)))))
-                val rem1 = Mag.mul2Exp (complexMagUpper nextTerm, IntInf.fromInt scalePow2)
+                val nu = nuIn
+                val kMin = Int.max (1, IntInf.toInt kMinInf)
+                val nuFloor = IntInf.toInt nuFloorInf
+                val zAbsLo = complexAbsLower z
+                val zMagHi = complexMagUpper z
                 val reZReal = BigFloat.toReal (BigFloat.ToNegInf, zReLo)
-                val expDiff = Real.~ (0.4 * reZReal)
-                val rem2 =
-                  if expDiff < ~700.0 then Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 20))))
-                  else Mag.fromReal (Math.exp expDiff * 16.0)
-                val totRem = Mag.add (rem1, rem2)
+                val halfReZ = if not (Real.isFinite reZReal) then 2000 else Real.floor (0.5 * reZReal)
+                val maxK = Int.min (1200, Int.- (halfReZ, kMin))
+                val gSigma = gammaReal 64 (RealBall.add 64 (ComplexBall.re nu, halfBall))
+                val gTwoSigma = gammaReal 64 (RealBall.add 64 (RealBall.mul2Exp (ComplexBall.re nu, z1), RealBall.one))
+                val invGammaNu = complexMagUpper (rgammaComplex 64 (ComplexBall.add 64 (nu, halfCBall)))
+                val gammaPref =
+                  if ComplexBall.isReal nu then Mag.one
+                  else Mag.mul (realMagUpper gSigma, invGammaNu)
+                val thetaHi = Mag.min (Mag.fromReal halfPiUpper, Mag.divide (yHi, xLo))
+                val expIm = Mag.exp (Mag.mul (nuImHi, thetaHi))
+                val rOverX = Mag.max (Mag.one, Mag.divide (zMagHi, xLo))
+                val expNegX = Mag.expNeg (BigFloat.magLower zReLo)
+                val rPow = Mag.pow (Mag.max (Mag.one, zMagHi), kMin)
+                val twoRPow = Mag.pow (Mag.max (Mag.one, Mag.mul2Exp (zMagHi, z1)), kMin)
+                val betaHalf = Mag.mul2Exp (Mag.divide (Mag.sqr (realMagUpper gSigma), realAbsLower gTwoSigma), IntInf.~ z1)
+                val partB = Mag.mul (Mag.mul (invGammaNu, twoRPow), Mag.mul (expIm, Mag.mul (expNegX, betaHalf)))
+                val tailAPref = Mag.mul (Mag.mul (invGammaNu, expIm), Mag.mul (rPow, Mag.mul (Mag.divide (Mag.fromInt 2, xLo), expNegX)))
+                val twoZLo = Mag.mul2Exp (zAbsLo, z1)
+                val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 10))))
+                val negZInv = ComplexBall.neg (ComplexBall.inv wp z)
+                val mu = ComplexBall.mul2Exp (ComplexBall.sqr wp nu, z2)
+                fun loop (k, term, sum, baseM, bk, binomSum) =
+                  if Int.> (k, maxK) then NONE
+                  else
+                    let
+                      val kNext = Int.+ (k, 1)
+                      val odd2 = Int.* (Int.- (Int.* (2, kNext), 1), Int.- (Int.* (2, kNext), 1))
+                      val nextTerm = ComplexBall.mul wp (term,
+                                       ComplexBall.mul wp (ComplexBall.divide wp (ComplexBall.sub wp (mu, ComplexBall.fromInt odd2),
+                                                                                 ComplexBall.fromInt (Int.* (8, kNext))),
+                                                           negZInv))
+                      val kHalf = Mag.add (Mag.fromInt k, Mag.fromReal 0.5)
+                      val f1 = Mag.add (kHalf, nuMagHi)
+                      val f2 = Mag.add (kHalf, BigFloat.magUpper nuReHi)
+                      val baseNext = Mag.mul (baseM, Mag.divide (Mag.mul (f1, f2), Mag.mulLower (magFromIntLower kNext, twoZLo)))
+                      val binomSumNext = Mag.add (binomSum, Mag.mul2Exp (bk, IntInf.fromInt (Int.~ k)))
+                      val bkNext = Mag.divide (Mag.mul (bk, f1), magFromIntLower kNext)
+                      val scalePow2 = Int.max (1, Int.- (Int.+ (kNext, 1), nuFloor))
+                      val rOverXPow = Mag.pow (rOverX, Int.+ (kMin, kNext))
+                      val remTaylor =
+                        Mag.mul (Mag.mul (gammaPref, expIm),
+                                 Mag.mul (rOverXPow, Mag.mul2Exp (baseNext, IntInf.fromInt scalePow2)))
+                      val remTailA = Mag.mul (tailAPref, binomSumNext)
+                      val totRem = Mag.add (remTaylor, Mag.add (remTailA, partB))
+                    in
+                      if Int.>= (kNext, kMin) andalso Mag.compare (totRem, target) <> GREATER then
+                        let
+                          val sumErr = ComplexBall.addError (sum, totRem)
+                          val pref = ComplexBall.divide wp (ComplexElem.exp wp z,
+                                       ComplexBall.sqrt wp (ComplexBall.mul2Exp (ComplexBall.mul wp (ComplexBall.fromRealBall (RealConst.pi wp), z), z1)))
+                        in
+                          SOME (ComplexBall.mul wp (pref, sumErr))
+                        end
+                      else
+                        loop (kNext, nextTerm, ComplexBall.add wp (sum, nextTerm), baseNext, bkNext, binomSumNext)
+                    end
               in
-                if Int.>= (kNext, kMin) andalso Mag.compare (totRem, target) <> GREATER then
-                  let
-                    val sumErr = ComplexBall.addError (sum, totRem)
-                    val pref = ComplexBall.divide wp (ComplexElem.exp wp z,
-                                 ComplexBall.sqrt wp (ComplexBall.mul2Exp (ComplexBall.mul wp (ComplexBall.fromRealBall (RealConst.pi wp), z), z1)))
-                  in
-                    SOME (ComplexBall.mul wp (pref, sumErr))
-                  end
-                else
-                  loop (kNext, nextTerm, ComplexBall.add wp (sum, nextTerm))
+                if Int.< (maxK, kMin) orelse Mag.isInf invGammaNu orelse Mag.isInf betaHalf orelse
+                   Mag.isInf partB orelse Mag.isInf tailAPref then NONE
+                else loop (0, ComplexBall.one, ComplexBall.one, Mag.one, Mag.one, Mag.zero)
               end
-        in
-          if Int.< (maxK, kMin) then NONE else loop (0, ComplexBall.one, ComplexBall.one)
-        end
+        | _ => NONE
     end
 
   fun besselYKIntSeries (wp : int, nIn : int, z : ComplexBall.t, isK : bool) : ComplexBall.t =
     let
-      val n = Int.abs nIn
-      val halfZ = ComplexBall.mul2Exp (z, IntInf.~ z1)
-      val w0 = ComplexBall.sqr wp halfZ
-      val w = if isK then w0 else ComplexBall.neg w0
-      val halfZInv = ComplexBall.inv wp halfZ
-      (* Finite sum: sum_{k=0}^{n-1} (n-k-1)! / k! * (+- z^2/4)^k *)
-      val finitePart =
-        if n = 0 then ComplexBall.zero
-        else
-          let
-            val wFin = if isK then ComplexBall.neg w0 else w0
-            fun sumFin (k, wPow, acc) =
-              if Int.>= (k, n) then acc
-              else
-                let
-                  val coeff = Rational.make (factIntInf (Int.- (Int.- (n, k), 1)), factIntInf k)
-                  val term = ComplexBall.mul wp (ComplexBall.fromRational wp coeff, wPow)
-                in
-                  sumFin (Int.+ (k, 1), ComplexBall.mul wp (wPow, wFin), ComplexBall.add wp (acc, term))
-                end
-            val sFin = sumFin (0, ComplexBall.one, ComplexBall.zero)
-            val prefFin = ComplexBall.powInt wp (halfZInv, IntInf.fromInt n)
-            val scaledFin = ComplexBall.mul wp (prefFin, sFin)
-          in
-            if isK then ComplexBall.mul2Exp (scaledFin, IntInf.~ z1)
-            else ComplexBall.neg (ComplexBall.divide wp (scaledFin, ComplexBall.fromRealBall (RealConst.pi wp)))
-          end
-      val lnHalfZ = ComplexElem.ln wp halfZ
-      val jiVal = besselJI_SeriesCore (wp, ComplexBall.fromInt n, z, isK)
-      val logPart =
-        if isK then
-          let
-            val s = ComplexBall.mul wp (lnHalfZ, jiVal)
-          in
-            if Int.rem (n, 2) = 0 then ComplexBall.neg s else s
-          end
-        else
-          ComplexBall.mul2Exp (ComplexBall.divide wp (ComplexBall.mul wp (lnHalfZ, jiVal),
-                                 ComplexBall.fromRealBall (RealConst.pi wp)), z1)
-      (* Psi series: sum_{k=0}^inf (H_k + H_{n+k} - 2*gamma) * w^k / (k! * (n+k)!) *)
-      val wMag = complexMagUpper w
-      val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 12))))
-      val twoGamma = RealBall.mul2Exp (RealConst.eulerGamma wp, z1)
-      val hN0 =
+      val nInf = IntInf.abs (IntInf.fromInt nIn)
+    in
+      if IntInf.compare (nInf, IntInf.fromInt 5000) = GREATER then ComplexBall.indeterminate
+      else
         let
-          fun hLoop (j, acc) = if Int.> (j, n) then acc else hLoop (Int.+ (j, 1), Rational.+ (acc, Rational.make (z1, IntInf.fromInt j)))
-        in
-          RealBall.fromRational wp (hLoop (1, Rational.zero))
-        end
-      fun sumPsi (k, wPowTerm, hk, hnk, acc) =
-        if Int.> (k, maxSeriesTerms) then ComplexBall.indeterminate
-        else
-          let
-            val psiSum = ComplexBall.fromRealBall (RealBall.sub wp (RealBall.add wp (hk, hnk), twoGamma))
-            val term = ComplexBall.mul wp (psiSum, wPowTerm)
-            val nextAcc = ComplexBall.add wp (acc, term)
-            val kNext = Int.+ (k, 1)
-            val nextWPow = ComplexBall.divide wp (ComplexBall.mul wp (wPowTerm, w),
-                             ComplexBall.fromInt (Int.* (kNext, Int.+ (n, kNext))))
-            val hkNext = RealBall.add wp (hk, RealBall.inv wp (RealBall.fromInt kNext))
-            val hnkNext = RealBall.add wp (hnk, RealBall.inv wp (RealBall.fromInt (Int.+ (n, kNext))))
-            val denLo = Mag.mulLower (Mag.fromInt kNext, Mag.fromInt (Int.+ (n, kNext)))
-          in
-            if Int.> (kNext, 2) andalso Mag.compare (denLo, Mag.mul2Exp (wMag, z1)) = GREATER then
+          val n = IntInf.toInt nInf
+          val halfZ = ComplexBall.mul2Exp (z, IntInf.~ z1)
+          val w0 = ComplexBall.sqr wp halfZ
+          val w = if isK then w0 else ComplexBall.neg w0
+          val halfZInv = ComplexBall.inv wp halfZ
+          (* Finite sum: sum_{k=0}^{n-1} (n-k-1)! / k! * (+- z^2/4)^k *)
+          val finitePart =
+            if n = 0 then ComplexBall.zero
+            else
               let
-                val ratio = Mag.divide (wMag, denLo)
-                val psiEst = Mag.add (Mag.fromReal 2.0, Mag.mul2Exp (Mag.fromReal (Math.ln (Real.fromInt (Int.+ (n, kNext) + 2))), z1))
-                val tail = Mag.mul (psiEst, Mag.divide (Mag.mul (complexMagUpper nextWPow, ratio), Mag.subLower (Mag.one, ratio)))
-                val accMag = Mag.max (Mag.one, complexMagUpper nextAcc)
+                val wFin = if isK then ComplexBall.neg w0 else w0
+                fun sumFin (k, wPow, acc) =
+                  if Int.>= (k, n) then acc
+                  else
+                    let
+                      val coeff = Rational.make (factIntInf (Int.- (Int.- (n, k), 1)), factIntInf k)
+                      val term = ComplexBall.mul wp (ComplexBall.fromRational wp coeff, wPow)
+                    in
+                      sumFin (Int.+ (k, 1), ComplexBall.mul wp (wPow, wFin), ComplexBall.add wp (acc, term))
+                    end
+                val sFin = sumFin (0, ComplexBall.one, ComplexBall.zero)
+                val prefFin = ComplexBall.powInt wp (halfZInv, IntInf.fromInt n)
+                val scaledFin = ComplexBall.mul wp (prefFin, sFin)
               in
-                if Mag.compare (tail, Mag.mul (accMag, target)) <> GREATER then
-                  ComplexBall.addError (nextAcc, tail)
+                if isK then ComplexBall.mul2Exp (scaledFin, IntInf.~ z1)
+                else ComplexBall.neg (ComplexBall.divide wp (scaledFin, ComplexBall.fromRealBall (RealConst.pi wp)))
+              end
+          val lnHalfZ = ComplexElem.ln wp halfZ
+          val jiVal = besselJI_SeriesCore (wp, ComplexBall.fromInt n, z, isK)
+          val logPart =
+            if isK then
+              let
+                val s = ComplexBall.mul wp (lnHalfZ, jiVal)
+              in
+                if Int.rem (n, 2) = 0 then ComplexBall.neg s else s
+              end
+            else
+              ComplexBall.mul2Exp (ComplexBall.divide wp (ComplexBall.mul wp (lnHalfZ, jiVal),
+                                     ComplexBall.fromRealBall (RealConst.pi wp)), z1)
+          (* Psi series: sum_{k=0}^inf (H_k + H_{n+k} - 2*gamma) * w^k / (k! * (n+k)!) *)
+          val wMag = complexMagUpper w
+          val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 12))))
+          val twoGamma = RealBall.mul2Exp (RealConst.eulerGamma wp, z1)
+          val hN0 =
+            let
+              fun hLoop (j, acc) = if Int.> (j, n) then acc else hLoop (Int.+ (j, 1), Rational.+ (acc, Rational.make (z1, IntInf.fromInt j)))
+            in
+              RealBall.fromRational wp (hLoop (1, Rational.zero))
+            end
+          fun sumPsi (k, wPowTerm, hk, hnk, acc) =
+            if Int.> (k, maxSeriesTerms) then ComplexBall.indeterminate
+            else
+              let
+                val psiSum = ComplexBall.fromRealBall (RealBall.sub wp (RealBall.add wp (hk, hnk), twoGamma))
+                val term = ComplexBall.mul wp (psiSum, wPowTerm)
+                val nextAcc = ComplexBall.add wp (acc, term)
+                val kNext = Int.+ (k, 1)
+                val nextWPow = ComplexBall.divide wp (ComplexBall.mul wp (wPowTerm, w),
+                                 ComplexBall.fromInt (Int.* (kNext, Int.+ (n, kNext))))
+                val hkNext = RealBall.add wp (hk, RealBall.inv wp (RealBall.fromInt kNext))
+                val hnkNext = RealBall.add wp (hnk, RealBall.inv wp (RealBall.fromInt (Int.+ (n, kNext))))
+                val denLo = Mag.mulLower (magFromIntLower kNext, magFromIntLower (Int.+ (n, kNext)))
+              in
+                if Int.> (kNext, 2) andalso Mag.compare (denLo, Mag.mul2Exp (wMag, z1)) = GREATER then
+                  let
+                    (* Omitted terms start at index kNext (m = 0):
+                       sum_{m>=0} (A + 2*m) * |nextWPow| * ratio^m
+                       = |nextWPow| * (A / (1 - ratio) + 2*ratio / (1 - ratio)^2) *)
+                    val ratio = Mag.divide (wMag, denLo)
+                    val omr = Mag.subLower (Mag.one, ratio)
+                    val omr2 = Mag.mulLower (omr, omr)
+                    val aEst = Mag.add (Mag.fromReal 2.5, Mag.mul2Exp (Mag.fromReal (Math.ln (Real.fromInt (Int.+ (n, kNext) + 2))), z1))
+                    val geomPart = Mag.add (Mag.divide (aEst, omr), Mag.divide (Mag.mul2Exp (ratio, z1), omr2))
+                    val tail = Mag.mul (complexMagUpper nextWPow, geomPart)
+                    val accMag = Mag.max (Mag.one, complexMagUpper nextAcc)
+                  in
+                    if Mag.compare (tail, Mag.mul (accMag, target)) <> GREATER then
+                      ComplexBall.addError (nextAcc, tail)
+                    else
+                      sumPsi (kNext, nextWPow, hkNext, hnkNext, nextAcc)
+                  end
                 else
                   sumPsi (kNext, nextWPow, hkNext, hnkNext, nextAcc)
               end
+          val w0Pref = ComplexBall.divide wp (ComplexBall.powInt wp (halfZ, IntInf.fromInt n),
+                         ComplexBall.fromRealBall (RealBall.fromIntInf (factIntInf n)))
+          val psiRaw = sumPsi (0, ComplexBall.one, RealBall.zero, hN0, ComplexBall.zero)
+          val psiScaled = ComplexBall.mul wp (w0Pref, psiRaw)
+          val psiPart =
+            if isK then
+              let
+                val halfPsi = ComplexBall.mul2Exp (psiScaled, IntInf.~ z1)
+              in
+                if Int.rem (n, 2) = 0 then halfPsi else ComplexBall.neg halfPsi
+              end
             else
-              sumPsi (kNext, nextWPow, hkNext, hnkNext, nextAcc)
-          end
-      val w0Pref = ComplexBall.divide wp (ComplexBall.powInt wp (halfZ, IntInf.fromInt n),
-                     ComplexBall.fromRealBall (RealBall.fromIntInf (factIntInf n)))
-      val psiRaw = sumPsi (0, ComplexBall.one, RealBall.zero, hN0, ComplexBall.zero)
-      val psiScaled = ComplexBall.mul wp (w0Pref, psiRaw)
-      val psiPart =
-        if isK then
-          let
-            val halfPsi = ComplexBall.mul2Exp (psiScaled, IntInf.~ z1)
-          in
-            if Int.rem (n, 2) = 0 then halfPsi else ComplexBall.neg halfPsi
-          end
-        else
-          ComplexBall.neg (ComplexBall.divide wp (psiScaled, ComplexBall.fromRealBall (RealConst.pi wp)))
-      val res = ComplexBall.add wp (ComplexBall.add wp (finitePart, logPart), psiPart)
-    in
-      if isK then res
-      else if Int.>= (nIn, 0) orelse Int.rem (n, 2) = 0 then res
-      else ComplexBall.neg res
+              ComplexBall.neg (ComplexBall.divide wp (psiScaled, ComplexBall.fromRealBall (RealConst.pi wp)))
+          val res = ComplexBall.add wp (ComplexBall.add wp (finitePart, logPart), psiPart)
+        in
+          if isK then res
+          else if Int.>= (nIn, 0) orelse Int.rem (n, 2) = 0 then res
+          else ComplexBall.neg res
+        end
     end
 
   (* BallSeries in t = nu - n for non-exact ball nu straddling integer n *)
   fun besselYKStraddleSeries (wp : int, nIn : int, nu : ComplexBall.t, z : ComplexBall.t, isK : bool) : ComplexBall.t =
     let
-      val n = Int.abs nIn
+      val nInf = IntInf.abs (IntInf.fromInt nIn)
       val tBall = subComplexPreserving (wp, nu, ComplexBall.fromInt nIn)
       val tMag = complexMagUpper tBall
-      val tReal = Mag.toReal tMag
-      val bitsPerTerm = if tReal <= 0.0 then 1000.0 else Real.max (1.5, Real.~ (Math.ln (tReal / 0.25) / ln2Lower))
-      val kDeg = Int.min (256, Int.max (6, Real.ceil (Real.fromInt (Int.+ (wp, 24)) / bitsPerTerm) + 4))
-      val len = Int.+ (kDeg, 1)
-      val len1 = Int.+ (len, 1)
-      (* Build 1 / Gamma(1 + t) and 1 / Gamma(1 - t) via ln(Gamma(1 + u)) = -gamma*u + sum (-1)^k zeta(k)/k * u^k *)
-      fun buildInvGammaPlus (sgnU : real) : BallSeries.complex_series =
-        let
-          val gVal = ComplexBall.fromRealBall (RealConst.eulerGamma wp)
-          fun coeffs (k, acc) =
-            if Int.>= (k, len1) then List.rev acc
-            else if k = 0 then coeffs (1, ComplexBall.zero :: acc)
-            else if k = 1 then
-              coeffs (2, (if sgnU > 0.0 then ComplexBall.neg gVal else gVal) :: acc)
-            else
-              let
-                val zk = zetaComplex wp (ComplexBall.fromInt k)
-                val c0 = ComplexBall.divide wp (zk, ComplexBall.fromInt k)
-                val c = if sgnU > 0.0 andalso Int.rem (k, 2) = 1 then ComplexBall.neg c0 else c0
-              in
-                coeffs (Int.+ (k, 1), c :: acc)
-              end
-          val lgJet = BallSeries.complexFromList (coeffs (0, []))
-        in
-          BallSeries.complexExp wp (len1, BallSeries.complexNeg lgJet)
-        end
-      val invGPlus = buildInvGammaPlus 1.0
-      val invGMinus = buildInvGammaPlus ~1.0
-      val halfZ = ComplexBall.mul2Exp (z, IntInf.~ z1)
-      val w0 = ComplexBall.sqr wp halfZ
-      val w = if isK then w0 else ComplexBall.neg w0
-      val lnHalfZ = ComplexElem.ln wp halfZ
-      val hzPowT = BallSeries.complexExp wp (len1, BallSeries.complexFromList [ComplexBall.zero, lnHalfZ])
-      val hzPowNegT = BallSeries.complexExp wp (len1, BallSeries.complexFromList [ComplexBall.zero, ComplexBall.neg lnHalfZ])
-      val halfZN = ComplexBall.powInt wp (halfZ, IntInf.fromInt n)
-      val halfZNegN = ComplexBall.powInt wp (halfZ, IntInf.fromInt (Int.~ n))
-      (* J/I_{n+t}(z) jet *)
-      fun buildPosSeries () : BallSeries.complex_series =
-        let
-          (* 1/Gamma(n+1+t) = invGPlus / ((1+t)...(n+t)) *)
-          fun prodLinear (j, acc) =
-            if Int.> (j, n) then acc
-            else
-              let
-                val lin = BallSeries.complexFromList [ComplexBall.fromInt j, ComplexBall.one]
-              in
-                prodLinear (Int.+ (j, 1), BallSeries.complexMul wp (len1, acc, lin))
-              end
-          val pochJet = prodLinear (1, BallSeries.complexConst ComplexBall.one)
-          val invGN1 = BallSeries.complexDivide wp (len1, invGPlus, pochJet)
-          fun sumLoop (k, termJet, accJet) =
-            if Int.> (k, 300) then accJet
-            else
-              let
-                val kNext = Int.+ (k, 1)
-                val lin = BallSeries.complexFromList [ComplexBall.fromInt (Int.+ (n, kNext)), ComplexBall.one]
-                val num = BallSeries.complexScale wp (ComplexBall.divide wp (w, ComplexBall.fromInt kNext), termJet)
-                val nextTerm = BallSeries.complexDivide wp (len1, num, lin)
-                val nextAcc = BallSeries.complexAdd wp (accJet, nextTerm)
-                val c0Mag = complexMagUpper (BallSeries.complexCoeff (nextTerm, 0))
-              in
-                if Int.> (kNext, 2) andalso Mag.compare (c0Mag, Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 24))))) <> GREATER then
-                  nextAcc
-                else
-                  sumLoop (kNext, nextTerm, nextAcc)
-              end
-          val sum0 = sumLoop (0, invGN1, invGN1)
-        in
-          BallSeries.complexScale wp (halfZN, BallSeries.complexMul wp (len1, hzPowT, sum0))
-        end
-      (* J/I_{-n-t}(z) jet *)
-      fun buildNegSeries () : BallSeries.complex_series =
-        let
-          fun pochNegFrom (startJ, acc) =
-            if Int.>= (startJ, n) then acc
-            else
-              let
-                val lin = BallSeries.complexFromList [ComplexBall.fromInt (Int.- (Int.+ (startJ, 1), n)), ComplexBall.neg ComplexBall.one]
-              in
-                pochNegFrom (Int.+ (startJ, 1), BallSeries.complexMul wp (len1, acc, lin))
-              end
-          fun sumHead (k, wPowOverK, acc) =
-            if Int.>= (k, n) then (wPowOverK, acc)
-            else
-              let
-                val pLin = pochNegFrom (k, invGMinus)
-                val term = BallSeries.complexScale wp (wPowOverK, pLin)
-                val nextW = ComplexBall.divide wp (ComplexBall.mul wp (wPowOverK, w), ComplexBall.fromInt (Int.+ (k, 1)))
-              in
-                sumHead (Int.+ (k, 1), nextW, BallSeries.complexAdd wp (acc, term))
-              end
-          val (wN, headAcc) = sumHead (0, ComplexBall.one, BallSeries.complexZero)
-          val termN = BallSeries.complexScale wp (wN, invGMinus)
-          fun sumTail (m, termJet, accJet) =
-            if Int.> (m, 300) then accJet
-            else
-              let
-                val mNext = Int.+ (m, 1)
-                val lin = BallSeries.complexFromList [ComplexBall.fromInt mNext, ComplexBall.neg ComplexBall.one]
-                val scaled = BallSeries.complexScale wp (ComplexBall.divide wp (w, ComplexBall.fromInt (Int.+ (n, mNext))), termJet)
-                val nextTerm = BallSeries.complexDivide wp (len1, scaled, lin)
-                val nextAcc = BallSeries.complexAdd wp (accJet, nextTerm)
-                val c0Mag = complexMagUpper (BallSeries.complexCoeff (nextTerm, 0))
-              in
-                if Int.> (mNext, 2) andalso Mag.compare (c0Mag, Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 24))))) <> GREATER then
-                  nextAcc
-                else
-                  sumTail (mNext, nextTerm, nextAcc)
-              end
-          val sum0 = sumTail (0, termN, BallSeries.complexAdd wp (headAcc, termN))
-        in
-          BallSeries.complexScale wp (halfZNegN, BallSeries.complexMul wp (len1, hzPowNegT, sum0))
-        end
-      val posJet = buildPosSeries ()
-      val negJet = buildNegSeries ()
-      (* For K_{n+t}: (-1)^n * pi/2 * (t / sin(pi*t)) * (I_{-n-t} - I_{n+t}) / t
-         For Y_{n+t}: (J_{n+t}*cos(pi*t) - (-1)^n * J_{-n-t}) / sin(pi*t) *)
-      val piC = ComplexBall.fromRealBall (RealConst.pi wp)
-      val piT = BallSeries.complexFromList [ComplexBall.zero, piC]
-      val (sinPiT, cosPiT) = BallSeries.complexSinCos wp (len1, piT)
-      fun shiftDivT s =
-        let
-          val cs = BallSeries.complexToList s
-        in
-          case cs of
-            [] => BallSeries.complexZero
-          | _ :: rest => BallSeries.complexFromList rest
-        end
-      val sinPiT_over_t = shiftDivT sinPiT
-      val diffOverT =
-        if isK then
-          shiftDivT (BallSeries.complexSub wp (negJet, posJet))
-        else
-          let
-            val negSigned = if Int.rem (n, 2) = 0 then negJet else BallSeries.complexNeg negJet
-            val num = BallSeries.complexSub wp (BallSeries.complexMul wp (len1, posJet, cosPiT), negSigned)
-          in
-            shiftDivT num
-          end
-      val rawJet = BallSeries.complexDivide wp (len, diffOverT, sinPiT_over_t)
-      val res0 = BallSeries.complexEval wp (rawJet, tBall)
-      (* Rigorous Cauchy Taylor truncation bound on |u| <= 0.25 *)
-      val cauchyRem =
-        let
-          val ratio = Mag.divide (tMag, Mag.fromReal 0.25)
-        in
-          if Mag.compare (ratio, Mag.one) <> LESS then Mag.posInf
-          else
-            let
-              val hzMag = complexMagUpper halfZ
-              val hzLo = complexAbsLower halfZ
-              val hzNegMag = if Mag.isZero hzLo then Mag.posInf else Mag.inv hzLo
-              val hzMax = Mag.max (hzMag, hzNegMag)
-              val wExp = Mag.exp (complexMagUpper w)
-              val nFactM = Mag.fromIntInf (factIntInf (Int.+ (n, 1)))
-              val boundJ = Mag.mul (Mag.pow (hzMax, Int.+ (n, 1)), Mag.mul (Mag.fromInt 16, Mag.mul (nFactM, wExp)))
-              val m025 = Mag.mul (Mag.fromInt 8, boundJ)
-            in
-              Mag.divide (Mag.mul (m025, Mag.pow (ratio, len)), Mag.subLower (Mag.one, ratio))
-            end
-        end
-      val resBounded = ComplexBall.addError (res0, cauchyRem)
-      val resScaled =
-        if isK then
-          let
-            val halfPi = ComplexBall.fromRealBall (RealConst.halfPi wp)
-            val v = ComplexBall.mul wp (halfPi, resBounded)
-          in
-            if Int.rem (n, 2) = 0 then v else ComplexBall.neg v
-          end
-        else resBounded
     in
-      if isK then resScaled
-      else if Int.>= (nIn, 0) orelse Int.rem (n, 2) = 0 then resScaled
-      else ComplexBall.neg resScaled
+      if IntInf.compare (nInf, IntInf.fromInt 2000) = GREATER orelse
+         Mag.compare (tMag, Mag.fromReal 0.24) <> LESS then ComplexBall.indeterminate
+      else
+        let
+          val n = IntInf.toInt nInf
+          val tReal = Mag.toReal tMag
+          val bitsPerTerm = if tReal <= 0.0 then 1000.0 else Real.max (1.5, Real.~ (Math.ln (tReal / 0.25) / ln2Lower))
+          val kDeg = Int.min (256, Int.max (6, Real.ceil (Real.fromInt (Int.+ (wp, 24)) / bitsPerTerm) + 4))
+          val len = Int.+ (kDeg, 1)
+          val len1 = Int.+ (len, 1)
+          val quarterMag = Mag.from2Exp (IntInf.fromInt ~2)
+          val tDisk = ComplexBall.rect (RealBall.fromMidRad (BigFloat.zero, quarterMag),
+                                        RealBall.fromMidRad (BigFloat.zero, quarterMag))
+          fun addJetCauchyErr (s : BallSeries.complex_series, remDisk : Mag.t) : BallSeries.complex_series =
+            let
+              val cs = BallSeries.complexToList s
+              fun loop (j, rest, acc) =
+                if Int.>= (j, len1) then BallSeries.complexFromList (List.rev acc)
+                else
+                  let
+                    val c = case rest of x :: _ => x | [] => ComplexBall.zero
+                    val nextRest = case rest of _ :: xs => xs | [] => []
+                    val errJ = Mag.mul2Exp (remDisk, IntInf.fromInt (Int.* (2, j)))
+                  in
+                    loop (Int.+ (j, 1), nextRest, ComplexBall.addError (c, errJ) :: acc)
+                  end
+            in
+              loop (0, cs, [])
+            end
+          val indetJet =
+            let
+              fun mk (j, acc) = if Int.>= (j, len1) then BallSeries.complexFromList acc
+                                else mk (Int.+ (j, 1), ComplexBall.indeterminate :: acc)
+            in
+              mk (0, [])
+            end
+          (* Build 1 / Gamma(1 + t) and 1 / Gamma(1 - t) via ln(Gamma(1 + u)) = -gamma*u + sum (-1)^k zeta(k)/k * u^k *)
+          fun buildInvGammaPlus (sgnU : real) : BallSeries.complex_series =
+            let
+              val gVal = ComplexBall.fromRealBall (RealConst.eulerGamma wp)
+              fun coeffs (k, acc) =
+                if Int.>= (k, len1) then List.rev acc
+                else if k = 0 then coeffs (1, ComplexBall.zero :: acc)
+                else if k = 1 then
+                  coeffs (2, (if sgnU > 0.0 then ComplexBall.neg gVal else gVal) :: acc)
+                else
+                  let
+                    val zk = zetaComplex wp (ComplexBall.fromInt k)
+                    val c0 = ComplexBall.divide wp (zk, ComplexBall.fromInt k)
+                    val c = if sgnU > 0.0 andalso Int.rem (k, 2) = 1 then ComplexBall.neg c0 else c0
+                  in
+                    coeffs (Int.+ (k, 1), c :: acc)
+                  end
+              val lgJet = BallSeries.complexFromList (coeffs (0, []))
+            in
+              BallSeries.complexExp wp (len1, BallSeries.complexNeg lgJet)
+            end
+          val invGPlus = buildInvGammaPlus 1.0
+          val invGMinus = buildInvGammaPlus ~1.0
+          val halfZ = ComplexBall.mul2Exp (z, IntInf.~ z1)
+          val w0 = ComplexBall.sqr wp halfZ
+          val w = if isK then w0 else ComplexBall.neg w0
+          val wMag = complexMagUpper w
+          val jetTarget = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 24))))
+          val lnHalfZ = ComplexElem.ln wp halfZ
+          val hzPowT = BallSeries.complexExp wp (len1, BallSeries.complexFromList [ComplexBall.zero, lnHalfZ])
+          val hzPowNegT = BallSeries.complexExp wp (len1, BallSeries.complexFromList [ComplexBall.zero, ComplexBall.neg lnHalfZ])
+          val halfZN = ComplexBall.powInt wp (halfZ, IntInf.fromInt n)
+          val halfZNegN = ComplexBall.powInt wp (halfZ, IntInf.fromInt (Int.~ n))
+          (* J/I_{n+t}(z) jet with certified Cauchy disk truncation bound on |t| <= 1/4 *)
+          fun buildPosSeries () : BallSeries.complex_series =
+            let
+              fun prodLinear (j, acc) =
+                if Int.> (j, n) then acc
+                else
+                  let
+                    val lin = BallSeries.complexFromList [ComplexBall.fromInt j, ComplexBall.one]
+                  in
+                    prodLinear (Int.+ (j, 1), BallSeries.complexMul wp (len1, acc, lin))
+                  end
+              val pochJet = prodLinear (1, BallSeries.complexConst ComplexBall.one)
+              val invGN1 = BallSeries.complexDivide wp (len1, invGPlus, pochJet)
+              val termDisk0 = complexMagUpper (rgammaComplex 64 (ComplexBall.add 64 (ComplexBall.fromInt (Int.+ (n, 1)), tDisk)))
+              fun sumLoop (k, termJet, termDisk, accJet) =
+                if Int.> (k, maxSeriesTerms) then indetJet
+                else
+                  let
+                    val kNext = Int.+ (k, 1)
+                    val lin = BallSeries.complexFromList [ComplexBall.fromInt (Int.+ (n, kNext)), ComplexBall.one]
+                    val num = BallSeries.complexScale wp (ComplexBall.divide wp (w, ComplexBall.fromInt kNext), termJet)
+                    val nextTerm = BallSeries.complexDivide wp (len1, num, lin)
+                    val nextAcc = BallSeries.complexAdd wp (accJet, nextTerm)
+                    val denDiskLo = Mag.mulLower (magFromIntLower kNext,
+                                                  Mag.subLower (magFromIntLower (Int.+ (n, kNext)), quarterMag))
+                    val termDiskNext = Mag.divide (Mag.mul (termDisk, wMag), denDiskLo)
+                  in
+                    if Int.> (kNext, 2) andalso Mag.compare (denDiskLo, Mag.mul2Exp (wMag, z1)) = GREATER then
+                      let
+                        val ratio = Mag.divide (wMag, denDiskLo)
+                        val remDisk = Mag.divide (Mag.mul (termDiskNext, ratio), Mag.subLower (Mag.one, ratio))
+                        val worstCoeffErr = Mag.mul2Exp (remDisk, IntInf.fromInt (Int.* (2, len1)))
+                      in
+                        if Mag.compare (worstCoeffErr, jetTarget) <> GREATER then
+                          addJetCauchyErr (nextAcc, remDisk)
+                        else
+                          sumLoop (kNext, nextTerm, termDiskNext, nextAcc)
+                      end
+                    else
+                      sumLoop (kNext, nextTerm, termDiskNext, nextAcc)
+                  end
+              val sum0 = sumLoop (0, invGN1, termDisk0, invGN1)
+            in
+              BallSeries.complexScale wp (halfZN, BallSeries.complexMul wp (len1, hzPowT, sum0))
+            end
+          (* J/I_{-n-t}(z) jet with certified Cauchy disk truncation bound on |t| <= 1/4 *)
+          fun buildNegSeries () : BallSeries.complex_series =
+            let
+              fun pochNegFrom (startJ, acc) =
+                if Int.>= (startJ, n) then acc
+                else
+                  let
+                    val lin = BallSeries.complexFromList [ComplexBall.fromInt (Int.- (Int.+ (startJ, 1), n)), ComplexBall.neg ComplexBall.one]
+                  in
+                    pochNegFrom (Int.+ (startJ, 1), BallSeries.complexMul wp (len1, acc, lin))
+                  end
+              fun sumHead (k, wPowOverK, acc) =
+                if Int.>= (k, n) then (wPowOverK, acc)
+                else
+                  let
+                    val pLin = pochNegFrom (k, invGMinus)
+                    val term = BallSeries.complexScale wp (wPowOverK, pLin)
+                    val nextW = ComplexBall.divide wp (ComplexBall.mul wp (wPowOverK, w), ComplexBall.fromInt (Int.+ (k, 1)))
+                  in
+                    sumHead (Int.+ (k, 1), nextW, BallSeries.complexAdd wp (acc, term))
+                  end
+              val (wN, headAcc) = sumHead (0, ComplexBall.one, BallSeries.complexZero)
+              val termN = BallSeries.complexScale wp (wN, invGMinus)
+              val termDisk0 = Mag.mul (complexMagUpper wN,
+                                       complexMagUpper (rgammaComplex 64 (ComplexBall.add 64 (ComplexBall.one, tDisk))))
+              fun sumTail (m, termJet, termDisk, accJet) =
+                if Int.> (m, maxSeriesTerms) then indetJet
+                else
+                  let
+                    val mNext = Int.+ (m, 1)
+                    val lin = BallSeries.complexFromList [ComplexBall.fromInt mNext, ComplexBall.neg ComplexBall.one]
+                    val scaled = BallSeries.complexScale wp (ComplexBall.divide wp (w, ComplexBall.fromInt (Int.+ (n, mNext))), termJet)
+                    val nextTerm = BallSeries.complexDivide wp (len1, scaled, lin)
+                    val nextAcc = BallSeries.complexAdd wp (accJet, nextTerm)
+                    val denDiskLo = Mag.mulLower (magFromIntLower (Int.+ (n, mNext)),
+                                                  Mag.subLower (magFromIntLower mNext, quarterMag))
+                    val termDiskNext = Mag.divide (Mag.mul (termDisk, wMag), denDiskLo)
+                  in
+                    if Int.> (mNext, 2) andalso Mag.compare (denDiskLo, Mag.mul2Exp (wMag, z1)) = GREATER then
+                      let
+                        val ratio = Mag.divide (wMag, denDiskLo)
+                        val remDisk = Mag.divide (Mag.mul (termDiskNext, ratio), Mag.subLower (Mag.one, ratio))
+                        val worstCoeffErr = Mag.mul2Exp (remDisk, IntInf.fromInt (Int.* (2, len1)))
+                      in
+                        if Mag.compare (worstCoeffErr, jetTarget) <> GREATER then
+                          addJetCauchyErr (nextAcc, remDisk)
+                        else
+                          sumTail (mNext, nextTerm, termDiskNext, nextAcc)
+                      end
+                    else
+                      sumTail (mNext, nextTerm, termDiskNext, nextAcc)
+                  end
+              val sum0 = sumTail (0, termN, termDisk0, BallSeries.complexAdd wp (headAcc, termN))
+            in
+              BallSeries.complexScale wp (halfZNegN, BallSeries.complexMul wp (len1, hzPowNegT, sum0))
+            end
+          val posJet = buildPosSeries ()
+          val negJet = buildNegSeries ()
+          (* For K_{n+t}: (-1)^n * pi/2 * (t / sin(pi*t)) * (I_{-n-t} - I_{n+t}) / t
+             For Y_{n+t}: (J_{n+t}*cos(pi*t) - (-1)^n * J_{-n-t}) / sin(pi*t) *)
+          val piC = ComplexBall.fromRealBall (RealConst.pi wp)
+          val piT = BallSeries.complexFromList [ComplexBall.zero, piC]
+          val (sinPiT, cosPiT) = BallSeries.complexSinCos wp (len1, piT)
+          fun shiftDivT s =
+            let
+              val cs = BallSeries.complexToList s
+            in
+              case cs of
+                [] => BallSeries.complexZero
+              | _ :: rest => BallSeries.complexFromList rest
+            end
+          val sinPiT_over_t = shiftDivT sinPiT
+          val diffOverT =
+            if isK then
+              shiftDivT (BallSeries.complexSub wp (negJet, posJet))
+            else
+              let
+                val negSigned = if Int.rem (n, 2) = 0 then negJet else BallSeries.complexNeg negJet
+                val num = BallSeries.complexSub wp (BallSeries.complexMul wp (len1, posJet, cosPiT), negSigned)
+              in
+                shiftDivT num
+              end
+          val rawJet = BallSeries.complexDivide wp (len, diffOverT, sinPiT_over_t)
+          val res0 = BallSeries.complexEval wp (rawJet, tBall)
+          (* Rigorous Cauchy Taylor truncation bound on |u| <= 0.25 *)
+          val cauchyRem =
+            let
+              val ratio = Mag.divide (tMag, quarterMag)
+            in
+              if Mag.compare (ratio, Mag.one) <> LESS then Mag.posInf
+              else
+                let
+                  val hzMag = complexMagUpper halfZ
+                  val hzLo = complexAbsLower halfZ
+                  val hzNegMag = if Mag.isZero hzLo then Mag.posInf else Mag.inv hzLo
+                  val hzMax = Mag.max (hzMag, hzNegMag)
+                  val hzU = Mag.exp (Mag.mul2Exp (complexMagUpper lnHalfZ, IntInf.fromInt ~2))
+                  val wExp = Mag.exp wMag
+                  val nFactM = Mag.fromIntInf (factIntInf (Int.+ (n, 1)))
+                  val boundJ = Mag.mul (Mag.mul (Mag.pow (hzMax, n), hzU), Mag.mul (Mag.fromInt 16, Mag.mul (nFactM, wExp)))
+                  val m025 = Mag.mul (Mag.fromInt 8, boundJ)
+                in
+                  Mag.divide (Mag.mul (m025, Mag.pow (ratio, len)), Mag.subLower (Mag.one, ratio))
+                end
+            end
+          val resBounded = ComplexBall.addError (res0, cauchyRem)
+          val resScaled =
+            if isK then
+              let
+                val halfPi = ComplexBall.fromRealBall (RealConst.halfPi wp)
+                val v = ComplexBall.mul wp (halfPi, resBounded)
+              in
+                if Int.rem (n, 2) = 0 then v else ComplexBall.neg v
+              end
+            else resBounded
+        in
+          if isK then resScaled
+          else if Int.>= (nIn, 0) orelse Int.rem (n, 2) = 0 then resScaled
+          else ComplexBall.neg resScaled
+        end
     end
 
   fun besselKComplex (prec : int) (nu : ComplexBall.t, z : ComplexBall.t) : ComplexBall.t =
@@ -4747,12 +5232,12 @@ struct
               else ComplexBall.union prec (branch true, branch false)
             end
           else
-            case (if BigFloat.ge (realLower64 x, BigFloat.zero) then besselKAsympDirect (wp, nu, z) else NONE) of
+            case besselKAsympDirect (wp, nu, z) of
               SOME res => ComplexBall.add prec (res, ComplexBall.zero)
             | NONE =>
                 let
                   val zMag = Mag.toReal (complexMagUpper z)
-                  val extra = Int.min (Int.* (3, prec), Real.ceil (3.0 * zMag / ln2Lower))
+                  val extra = clampCeil (3.0 * zMag / ln2Lower, 0, Int.* (3, prec))
                   val wp2 = workPrec (prec, extra)
                 in
                   case complexExactRealInt nu of
@@ -4762,15 +5247,18 @@ struct
                       else ComplexBall.indeterminate
                   | NONE =>
                       if complexContainsAnyInt nu then
-                        let
-                          val nNear = BigFloat.roundInt (RealBall.mid (ComplexBall.re nu))
-                        in
-                          ComplexBall.add prec (besselYKStraddleSeries (wp2, IntInf.toInt nNear, nu, z, true), ComplexBall.zero)
-                        end
+                        (case safeRoundIntOpt (RealBall.mid (ComplexBall.re nu)) of
+                           SOME nNear =>
+                             if IntInf.<= (IntInf.abs nNear, IntInf.fromInt 2000) then
+                               ComplexBall.add prec (besselYKStraddleSeries (wp2, IntInf.toInt nNear, nu, z, true), ComplexBall.zero)
+                             else ComplexBall.indeterminate
+                         | NONE => ComplexBall.indeterminate)
                       else
                         let
-                          val nNear = BigFloat.roundInt (RealBall.mid (ComplexBall.re nu))
-                          val dNu = negCeilLog2Mag (complexMagUpper (subComplexPreserving (64, nu, ComplexBall.fromIntInf nNear)))
+                          val dNu =
+                            case safeRoundIntOpt (RealBall.mid (ComplexBall.re nu)) of
+                              SOME nNear => negCeilLog2Mag (complexMagUpper (subComplexPreserving (64, nu, ComplexBall.fromIntInf nNear)))
+                            | NONE => 0
                           val wp3 = workPrec (prec, Int.max (extra, Int.min (prec, dNu)))
                           val iNeg = besselIComplex wp3 (ComplexBall.neg nu, z)
                           val iPos = besselIComplex wp3 (nu, z)
@@ -4843,7 +5331,7 @@ struct
                       val extra =
                         if ComplexBall.isReal z andalso RealBall.isPositive x andalso
                            ComplexBall.isReal nu andalso BigFloat.gt (realLower64 (ComplexBall.re nu), BigFloat.negOne) then 0
-                        else Int.min (Int.* (3, prec), Real.ceil (2.0 * zMag / ln2Lower))
+                        else clampCeil (2.0 * zMag / ln2Lower, 0, Int.* (3, prec))
                       val wp2 = workPrec (prec, extra)
                     in
                       ComplexBall.add prec (besselJI_SeriesCore (wp2, nu, z, true), ComplexBall.zero)
@@ -4938,7 +5426,7 @@ struct
                   else
                     let
                       val zMag = Mag.toReal (complexMagUpper z)
-                      val extra = Int.min (Int.* (3, prec), Real.ceil (2.0 * zMag / ln2Lower))
+                      val extra = clampCeil (2.0 * zMag / ln2Lower, 0, Int.* (3, prec))
                       val wp2 = workPrec (prec, extra)
                     in
                       ComplexBall.add prec (besselJI_SeriesCore (wp2, nu, z, false), ComplexBall.zero)
@@ -5016,7 +5504,7 @@ struct
                   else
                     let
                       val zMag = Mag.toReal (complexMagUpper z)
-                      val extra = Int.min (Int.* (3, prec), Real.ceil (2.0 * zMag / ln2Lower))
+                      val extra = clampCeil (2.0 * zMag / ln2Lower, 0, Int.* (3, prec))
                       val wp2 = workPrec (prec, extra)
                     in
                       case complexExactRealInt nu of
@@ -5026,15 +5514,18 @@ struct
                           else ComplexBall.indeterminate
                       | NONE =>
                           if complexContainsAnyInt nu then
-                            let
-                              val nNear = BigFloat.roundInt (RealBall.mid (ComplexBall.re nu))
-                            in
-                              ComplexBall.add prec (besselYKStraddleSeries (wp2, IntInf.toInt nNear, nu, z, false), ComplexBall.zero)
-                            end
+                            (case safeRoundIntOpt (RealBall.mid (ComplexBall.re nu)) of
+                               SOME nNear =>
+                                 if IntInf.<= (IntInf.abs nNear, IntInf.fromInt 2000) then
+                                   ComplexBall.add prec (besselYKStraddleSeries (wp2, IntInf.toInt nNear, nu, z, false), ComplexBall.zero)
+                                 else ComplexBall.indeterminate
+                             | NONE => ComplexBall.indeterminate)
                           else
                             let
-                              val nNear = BigFloat.roundInt (RealBall.mid (ComplexBall.re nu))
-                              val dNu = negCeilLog2Mag (complexMagUpper (subComplexPreserving (64, nu, ComplexBall.fromIntInf nNear)))
+                              val dNu =
+                                case safeRoundIntOpt (RealBall.mid (ComplexBall.re nu)) of
+                                  SOME nNear => negCeilLog2Mag (complexMagUpper (subComplexPreserving (64, nu, ComplexBall.fromIntInf nNear)))
+                                | NONE => 0
                               val wp3 = workPrec (prec, Int.max (extra, Int.min (prec, dNu)))
                               val jPos = besselJComplex wp3 (nu, z)
                               val jNeg = besselJComplex wp3 (ComplexBall.neg nu, z)
@@ -5222,7 +5713,7 @@ struct
         if zetaMagApprox <= 1.5 * Real.fromInt wp * ln2Lower + 24.0 orelse
            Mag.compare (complexAbsLower z, Mag.fromReal 4.0) = LESS then
           let
-            val extra = Int.min (Int.* (3, prec), Real.ceil (2.2 * zetaMagApprox / ln2Lower))
+            val extra = clampCeil (2.2 * zetaMagApprox / ln2Lower, 0, Int.* (3, prec))
             val wp2 = workPrec (prec, extra)
             val (ai, bi, aip, bip) = airyMaclaurin (wp2, z)
           in
@@ -5244,8 +5735,8 @@ struct
             val piC = ComplexBall.fromRealBall (RealConst.pi wp)
           in
             if BigFloat.ge (xLo, BigFloat.zero) andalso
-               Mag.compare (yHi, Mag.mul (realAbsLower x, Mag.fromReal 1.6)) <> GREATER then
-              (* |arg(z)| <= ~58 deg <= pi/3 -> Re(zeta) >= 0 *)
+               Mag.compare (yHi, Mag.mul (realAbsLower x, Mag.fromReal 2.0)) <> GREATER then
+              (* |arg(z)| <= atan(2) ~= 63.4 deg -> Re(zeta) > -0.1*Im(zeta); rotation from Sector 3 lands strictly inside *)
               let
                 val zeta = ComplexBall.mul wp (twoThirdC, ComplexBall.mul wp (z, ComplexBall.sqrt wp z))
                 val sqrtZ3 = ComplexBall.sqrt wp (ComplexBall.divide wp (z, ComplexBall.fromInt 3))
@@ -5320,7 +5811,7 @@ struct
                     end
                   else
                     let
-                      val extra = Int.min (Int.* (3, prec), Real.ceil (2.2 * zetaMagApprox / ln2Lower))
+                      val extra = clampCeil (2.2 * zetaMagApprox / ln2Lower, 0, Int.* (3, prec))
                       val (_, bi0, _, bip0) = airyMaclaurin (workPrec (prec, extra), z)
                     in
                       (ComplexBall.add prec (bi0, ComplexBall.zero),
@@ -5371,29 +5862,29 @@ struct
   fun chebyshevT (prec : int) (nIn : int, x : RealBall.t) : RealBall.t =
     let
       val () = checkPrec prec
-      val n = Int.abs nIn
+      val n = IntInf.abs (IntInf.fromInt nIn)
     in
       if not (RealBall.isFinite x) then RealBall.indeterminate
-      else if n = 0 then RealBall.one
-      else if n = 1 then RealBall.add prec (x, RealBall.zero)
+      else if n = z0 then RealBall.one
+      else if n = z1 then RealBall.add prec (x, RealBall.zero)
       else
         let
-          val nBits = IntInf.log2 (IntInf.fromInt (Int.max (2, n)))
+          val nBits = IntInf.log2 (IntInf.max (z2, n))
           val extra = Int.min (prec, Int.+ (16, Int.* (2, nBits)))
           val wp = workPrec (prec, extra)
           val twoX = RealBall.mul2Exp (x, z1)
           (* Binary doubling returning (T_m, T_{m+1}) for m >= 0 *)
           fun dbl m =
-            if m = 0 then (RealBall.one, x)
-            else if m = 1 then (x, RealBall.sub wp (RealBall.mul wp (twoX, x), RealBall.one))
+            if m = z0 then (RealBall.one, x)
+            else if m = z1 then (x, RealBall.sub wp (RealBall.mul wp (twoX, x), RealBall.one))
             else
               let
-                val h = Int.quot (m, 2)
+                val h = IntInf.quot (m, z2)
                 val (th, th1) = dbl h
                 val t2h = RealBall.sub wp (RealBall.mul2Exp (RealBall.sqr wp th, z1), RealBall.one)
                 val t2h1 = RealBall.sub wp (RealBall.mul2Exp (RealBall.mul wp (th, th1), z1), x)
               in
-                if Int.rem (m, 2) = 0 then (t2h, t2h1)
+                if IntInf.rem (m, z2) = z0 then (t2h, t2h1)
                 else
                   let
                     val t2h2 = RealBall.sub wp (RealBall.mul2Exp (RealBall.sqr wp th1, z1), RealBall.one)
@@ -5410,35 +5901,46 @@ struct
   fun chebyshevU (prec : int) (nIn : int, x : RealBall.t) : RealBall.t =
     let
       val () = checkPrec prec
+      val nInf = IntInf.fromInt nIn
+      val negOneInf = IntInf.fromInt ~1
+      val negTwoInf = IntInf.fromInt ~2
     in
       if not (RealBall.isFinite x) then RealBall.indeterminate
-      else if nIn = ~1 then RealBall.zero
-      else if Int.< (nIn, ~1) then RealBall.neg (chebyshevU prec (Int.- (~2, nIn), x))
-      else if nIn = 0 then RealBall.one
-      else if nIn = 1 then RealBall.mul2Exp (RealBall.add prec (x, RealBall.zero), z1)
+      else if nInf = negOneInf then RealBall.zero
       else
         let
-          val nBits = IntInf.log2 (IntInf.fromInt (Int.max (2, nIn)))
-          val extra = Int.min (prec, Int.+ (16, Int.* (2, nBits)))
-          val wp = workPrec (prec, extra)
-          val twoX = RealBall.mul2Exp (x, z1)
-          fun matMul ((a00, a01, a10, a11), (b00, b01, b10, b11)) =
-            (RealBall.add wp (RealBall.mul wp (a00, b00), RealBall.mul wp (a01, b10)),
-             RealBall.add wp (RealBall.mul wp (a00, b01), RealBall.mul wp (a01, b11)),
-             RealBall.add wp (RealBall.mul wp (a10, b00), RealBall.mul wp (a11, b10)),
-             RealBall.add wp (RealBall.mul wp (a10, b01), RealBall.mul wp (a11, b11)))
-          fun matPow (mat, k) =
-            if k = 1 then mat
+          val (negate, m) =
+            if IntInf.< (nInf, negOneInf) then (true, IntInf.- (negTwoInf, nInf))
+            else (false, nInf)
+          val res =
+            if m = z0 then RealBall.one
+            else if m = z1 then RealBall.mul2Exp (RealBall.add prec (x, RealBall.zero), z1)
             else
               let
-                val h = matPow (mat, Int.quot (k, 2))
-                val sq = matMul (h, h)
+                val nBits = IntInf.log2 (IntInf.max (z2, m))
+                val extra = Int.min (prec, Int.+ (16, Int.* (2, nBits)))
+                val wp = workPrec (prec, extra)
+                val twoX = RealBall.mul2Exp (x, z1)
+                fun matMul ((a00, a01, a10, a11), (b00, b01, b10, b11)) =
+                  (RealBall.add wp (RealBall.mul wp (a00, b00), RealBall.mul wp (a01, b10)),
+                   RealBall.add wp (RealBall.mul wp (a00, b01), RealBall.mul wp (a01, b11)),
+                   RealBall.add wp (RealBall.mul wp (a10, b00), RealBall.mul wp (a11, b10)),
+                   RealBall.add wp (RealBall.mul wp (a10, b01), RealBall.mul wp (a11, b11)))
+                fun matPow (mat, k) =
+                  if k = z1 then mat
+                  else
+                    let
+                      val h = matPow (mat, IntInf.quot (k, z2))
+                      val sq = matMul (h, h)
+                    in
+                      if IntInf.rem (k, z2) = z0 then sq else matMul (sq, mat)
+                    end
+                val (u00, _, _, _) = matPow ((twoX, RealBall.neg RealBall.one, RealBall.one, RealBall.zero), m)
               in
-                if Int.rem (k, 2) = 0 then sq else matMul (sq, mat)
+                RealBall.add prec (u00, RealBall.zero)
               end
-          val (u00, _, _, _) = matPow ((twoX, RealBall.neg RealBall.one, RealBall.one, RealBall.zero), nIn)
         in
-          RealBall.add prec (u00, RealBall.zero)
+          if negate then RealBall.neg res else res
         end
     end
 
@@ -5712,9 +6214,10 @@ struct
   fun pFqRatioBound (p : int, q : int, aMags : Mag.t list, bMags : Mag.t list, zMag : Mag.t, k : int) : Mag.t =
     let
       val kM = Mag.fromInt k
-      val k1M = Mag.fromInt (Int.+ (k, 1))
+      val kLo = magFromIntLower k
+      val k1Lo = magFromIntLower (Int.+ (k, 1))
       fun bOk [] = true
-        | bOk (bm :: bs) = Mag.compare (kM, bm) = GREATER andalso bOk bs
+        | bOk (bm :: bs) = Mag.compare (kLo, bm) = GREATER andalso bOk bs
     in
       if not (bOk bMags) then Mag.posInf
       else
@@ -5725,25 +6228,25 @@ struct
             | (am :: al', bm :: bl') =>
                 let
                   val num = Mag.add (am, kM)
-                  val den = Mag.subLower (kM, bm)
+                  val den = Mag.subLower (kLo, bm)
                 in
                   pairLoop (al', bl', Mag.mul (acc, Mag.divide (num, den)))
                 end
             | (am :: al', []) =>
                 (* Only p = q + 1 reaches here with one leftover a: sup_{j >= k} (am + j)/(j + 1) = max(1, (am+k)/(k+1)) *)
                 let
-                  val f = Mag.max (Mag.one, Mag.divide (Mag.add (am, kM), k1M))
+                  val f = Mag.max (Mag.one, Mag.divide (Mag.add (am, kM), k1Lo))
                 in
                   pairLoop (al', [], Mag.mul (acc, f))
                 end
             | ([], bm :: bl') =>
                 let
-                  val den = Mag.subLower (kM, bm)
+                  val den = Mag.subLower (kLo, bm)
                 in
                   pairLoop ([], bl', Mag.mul (acc, Mag.inv den))
                 end
           val base = pairLoop (aMags, bMags, Mag.one)
-          val extraDen = if Int.<= (p, q) then Mag.inv k1M else Mag.one
+          val extraDen = if Int.<= (p, q) then Mag.inv k1Lo else Mag.one
         in
           Mag.mul (zMag, Mag.mul (base, extraDen))
         end
@@ -5823,7 +6326,7 @@ struct
       val zMag = Mag.toReal (complexMagUpper z)
       val extra =
         if List.length aList <= List.length bList andalso zMag > 1.0 then
-          Int.min (Int.* (3, prec), Real.ceil (2.0 * zMag / ln2Lower))
+          clampCeil (2.0 * zMag / ln2Lower, 0, Int.* (3, prec))
         else 0
       val wp = workPrec (prec, extra)
     in
@@ -5845,7 +6348,7 @@ struct
         in
           if zMag <= 250.0 andalso wMag <= 1.2 * Real.fromInt wp * ln2Lower + 24.0 then
             let
-              val extra = Int.min (Int.* (2, prec), Real.ceil (1.5 * wMag / ln2Lower) + 16)
+              val extra = clampCeil (1.5 * wMag / ln2Lower + 16.0, 0, Int.* (2, prec))
               val wp2 = workPrec (prec, extra)
             in
               ComplexBall.add prec (pFqSeries (wp2, [], [b], z), ComplexBall.zero)
@@ -5874,7 +6377,7 @@ struct
                 end
               else
                 let
-                  val extra = Int.min (Int.* (3, prec), Real.ceil (1.6 * wMag / ln2Lower) + 16)
+                  val extra = clampCeil (1.6 * wMag / ln2Lower + 16.0, 0, Int.* (3, prec))
                 in
                   ComplexBall.add prec (pFqSeries (workPrec (prec, extra), [], [b], z), ComplexBall.zero)
                 end
@@ -5882,58 +6385,167 @@ struct
         end
     end
 
-  (* Asymptotic U(u, v, w) or 2F0(u, u-v+1; ; sgn/w) for large |w| *)
-  fun hypergeom2F0Asymp (wp : int, u : ComplexBall.t, v : ComplexBall.t, wPowArg : ComplexBall.t,
-                          seriesDen : ComplexBall.t, posSign : bool) : ComplexBall.t option =
+  (* Certified Laplace-integral remainder bound for U(a, b, z) when Re(a) > 0 and |arg(z)| < pi *)
+  fun hyperUAsympDirect (wp : int, a : ComplexBall.t, b : ComplexBall.t, z : ComplexBall.t) : ComplexBall.t option =
     let
-      val wAbsLo = complexAbsLower seriesDen
-      val uMag = complexMagUpper u
-      val qParam = ComplexBall.add wp (ComplexBall.sub wp (u, v), ComplexBall.one)
-      val qMag = complexMagUpper qParam
-      val xLo = realLower64 (ComplexBall.re seriesDen)
-      val yLo = realAbsLower (ComplexBall.im seriesDen)
+      val zAbsLo = complexAbsLower z
+      val zMagHi = complexMagUpper z
+      val xLo = realLowerFull (ComplexBall.re z)
+      val yLo = realAbsLower (ComplexBall.im z)
+      val aReLo = realLowerFull (ComplexBall.re a)
+      val aReHi = realUpperFull (ComplexBall.re a)
+      val aImHi = realMagUpper (ComplexBall.im a)
+      val aMagHi = complexMagUpper a
+      val bma = subComplexPreserving (wp, b, a)
+      val bmaReLo = realLowerFull (ComplexBall.re bma)
+      val bmaReHi = realUpperFull (ComplexBall.re bma)
+      val bmaImHi = realMagUpper (ComplexBall.im bma)
     in
-      if Mag.isZero wAbsLo orelse not (BigFloat.isFinite xLo) then NONE
-      else if BigFloat.lt (xLo, BigFloat.zero) andalso Mag.isZero yLo then NONE
+      if Mag.isZero zAbsLo orelse not (BigFloat.isFinite xLo) orelse
+         not (BigFloat.isFinite aReLo) orelse not (BigFloat.isFinite aReHi) orelse
+         not (BigFloat.isFinite bmaReLo) orelse not (BigFloat.isFinite bmaReHi) orelse
+         BigFloat.le (aReLo, BigFloat.zero) then
+        NONE
+      else if BigFloat.lt (xLo, BigFloat.zero) andalso Mag.isZero yLo then
+        NONE
       else
         let
-          val wInv0 = ComplexBall.inv wp seriesDen
-          val wInv = if posSign then wInv0 else ComplexBall.neg wInv0
-          val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 12))))
-          val maxK = Int.min (800, Int.+ (magApproxBits wAbsLo, 64))
-          val secFactor =
-            if BigFloat.ge (xLo, BigFloat.zero) then Mag.fromInt 2
-            else Mag.mul2Exp (Mag.divide (complexMagUpper seriesDen, yLo), z1)
-          fun loop (k, term, sum, prevMag) =
-            if Int.> (k, maxK) then NONE
-            else
-              let
-                val kB = ComplexBall.fromInt k
-                val f = ComplexBall.mul wp (ComplexBall.add wp (u, kB), ComplexBall.add wp (qParam, kB))
-                val nextTerm = ComplexBall.divide wp (ComplexBall.mul wp (term, ComplexBall.mul wp (f, wInv)),
-                                                    ComplexBall.fromInt (Int.+ (k, 1)))
-                val nextMag = complexMagUpper nextTerm
-                val err = Mag.mul (nextMag, secFactor)
-                val nextSum = ComplexBall.add wp (sum, nextTerm)
-                val minNeed = Mag.add (uMag, qMag)
-              in
-                if Mag.compare (Mag.fromInt k, minNeed) = GREATER andalso
-                   Mag.compare (err, target) <> GREATER then
-                  let
-                    val wPow = ComplexElem.pow wp (wPowArg, ComplexBall.neg u)
-                    val sErr = ComplexBall.addError (nextSum, err)
-                  in
-                    SOME (ComplexBall.mul wp (wPow, sErr))
-                  end
-                else if Mag.compare (Mag.fromInt k, minNeed) = GREATER andalso
-                        Int.> (k, 4) andalso Mag.compare (nextMag, prevMag) = GREATER then
-                  NONE
-                else
-                  loop (Int.+ (k, 1), nextTerm, nextSum, nextMag)
-              end
+          val isRightHalf = BigFloat.ge (xLo, BigFloat.zero)
+          val cAng = if isRightHalf then Mag.one else Mag.divideLower (yLo, zMagHi)
+          val thetaMax = Mag.fromReal (if isRightHalf then halfPiUpper else piUpper)
         in
-          loop (0, ComplexBall.one, ComplexBall.one, Mag.posInf)
+          if Mag.isZero cAng then NONE
+          else
+            let
+              val ab1 = ComplexBall.add wp (ComplexBall.sub wp (a, b), ComplexBall.one)
+              val ab1Mag = complexMagUpper ab1
+              val isSimpleReal =
+                isRightHalf andalso ComplexBall.isReal a andalso ComplexBall.isReal b andalso
+                RealBall.isPositive (ComplexBall.re a)
+              val gammaFactor =
+                if isSimpleReal then Mag.one
+                else
+                  let
+                    val gRe = realMagUpper (gammaReal 64 (ComplexBall.re a))
+                    val gAbs = complexAbsLower (gammaComplex 64 a)
+                    val ratioG = if Mag.isZero gAbs then Mag.posInf else Mag.divide (gRe, gAbs)
+                    val expF = Mag.exp (Mag.mul (Mag.add (bmaImHi, aImHi), thetaMax))
+                    val cAngBase =
+                      if isRightHalf orelse BigFloat.ge (bmaReLo, BigFloat.one) then Mag.one
+                      else
+                        case safeCeilOpt (BigFloat.sub (64, BigFloat.ToPosInf, BigFloat.one, bmaReLo)) of
+                          NONE => Mag.posInf
+                        | SOME eInt =>
+                            if IntInf.compare (eInt, z0) <> GREATER then Mag.one
+                            else if IntInf.compare (eInt, IntInf.fromInt 1000) = GREATER then Mag.posInf
+                            else Mag.inv (magPowLower (cAng, IntInf.toInt eInt))
+                  in
+                    Mag.mul (ratioG, Mag.mul (expF, cAngBase))
+                  end
+            in
+              if Mag.isInf gammaFactor then NONE
+              else
+                case safeCeilOpt (BigFloat.sub (64, BigFloat.ToPosInf, bmaReHi, BigFloat.one)) of
+                  NONE => NONE
+                | SOME req =>
+                    if IntInf.compare (req, IntInf.fromInt 4000) = GREATER then NONE
+                    else
+                      let
+                        val kMin = if IntInf.compare (req, z1) = LESS then 1 else IntInf.toInt req
+                        val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 12))))
+                        val maxK = Int.min (1000, Int.+ (magApproxBits zAbsLo, 64))
+                        val negZInv = ComplexBall.neg (ComplexBall.inv wp z)
+                        val czLo = Mag.mulLower (cAng, zAbsLo)
+                        fun loop (k, term, sum, boundProd, prevRem) =
+                          if Int.> (k, maxK) then NONE
+                          else
+                            let
+                              val rem =
+                                if isSimpleReal then complexMagUpper term
+                                else Mag.mul (gammaFactor, boundProd)
+                            in
+                              if Int.>= (k, kMin) andalso Mag.compare (rem, target) <> GREATER then
+                                let
+                                  val zPow = ComplexElem.pow wp (z, ComplexBall.neg a)
+                                  val sumErr = ComplexBall.addError (sum, rem)
+                                in
+                                  SOME (ComplexBall.mul wp (zPow, sumErr))
+                                end
+                              else if Int.> (k, kMin) andalso Int.> (k, 4) andalso
+                                      Mag.compare (rem, prevRem) = GREATER then
+                                NONE
+                              else
+                                let
+                                  val kB = ComplexBall.fromInt k
+                                  val factor = ComplexBall.mul wp (ComplexBall.add wp (a, kB), ComplexBall.add wp (ab1, kB))
+                                  val nextTerm = ComplexBall.divide wp
+                                                   (ComplexBall.mul wp (term, ComplexBall.mul wp (factor, negZInv)),
+                                                    ComplexBall.fromInt (Int.+ (k, 1)))
+                                  val bStep =
+                                    if isSimpleReal then Mag.one
+                                    else
+                                      let
+                                        val f1 = Mag.add (ab1Mag, Mag.fromInt k)
+                                        val f2 = Mag.add (aMagHi, Mag.fromInt k)
+                                      in
+                                        Mag.divide (Mag.mul (f1, f2), Mag.mulLower (magFromIntLower (Int.+ (k, 1)), czLo))
+                                      end
+                                in
+                                  loop (Int.+ (k, 1), nextTerm, ComplexBall.add wp (sum, term),
+                                        Mag.mul (boundProd, bStep), rem)
+                                end
+                            end
+                      in
+                        loop (0, ComplexBall.one, ComplexBall.zero, Mag.one, Mag.posInf)
+                      end
+            end
         end
+    end
+
+  fun hyperUAsymp (wp : int, a : ComplexBall.t, b : ComplexBall.t, z : ComplexBall.t) : ComplexBall.t option =
+    let
+      val aReLo = realLowerFull (ComplexBall.re a)
+    in
+      if not (BigFloat.isFinite aReLo) then NONE
+      else if BigFloat.gt (aReLo, BigFloat.zero) then hyperUAsympDirect (wp, a, b, z)
+      else
+        case safeCeilOpt (BigFloat.sub (64, BigFloat.ToPosInf, BigFloat.one, aReLo)) of
+          NONE => NONE
+        | SOME need =>
+            let
+              val zMag = Mag.toReal (complexMagUpper z)
+              val twoA_B = Mag.toReal (complexMagUpper (ComplexBall.sub 64 (ComplexBall.mul2Exp (a, z1), b)))
+            in
+              if IntInf.compare (need, z1) = LESS orelse IntInf.compare (need, IntInf.fromInt 500) = GREATER orelse
+                 not (Real.isFinite zMag) orelse not (Real.isFinite twoA_B) orelse
+                 zMag < 2.0 * twoA_B + 8.0 then
+                NONE
+              else
+                let
+                  val m = IntInf.toInt need
+                  val aM = ComplexBall.add wp (a, ComplexBall.fromInt m)
+                  val aM1 = ComplexBall.add wp (aM, ComplexBall.one)
+                in
+                  case (hyperUAsympDirect (wp, aM, b, z), hyperUAsympDirect (wp, aM1, b, z)) of
+                    (SOME um, SOME um1) =>
+                      let
+                        fun stepDown (k, uCur, uNext) =
+                          if k = 0 then uCur
+                          else
+                            let
+                              val ak = ComplexBall.add wp (a, ComplexBall.fromInt k)
+                              val c1 = ComplexBall.sub wp (ComplexBall.add wp (z, ComplexBall.mul2Exp (ak, z1)), b)
+                              val c2 = ComplexBall.mul wp (ak, ComplexBall.add wp (ComplexBall.sub wp (ak, b), ComplexBall.one))
+                              val uPrev = ComplexBall.sub wp (ComplexBall.mul wp (c1, uCur), ComplexBall.mul wp (c2, uNext))
+                            in
+                              stepDown (Int.- (k, 1), uPrev, uCur)
+                            end
+                      in
+                        SOME (stepDown (m, um, um1))
+                      end
+                  | _ => NONE
+                end
+            end
     end
 
   fun hypergeom1F1 (prec : int) (a : ComplexBall.t, b : ComplexBall.t, z : ComplexBall.t) : ComplexBall.t =
@@ -5949,7 +6561,7 @@ struct
           SOME _ =>
             let
               val zMag = Mag.toReal (complexMagUpper z)
-              val extra = Int.min (Int.* (2, prec), Real.ceil (1.6 * zMag / ln2Lower) + 16)
+              val extra = clampCeil (1.6 * zMag / ln2Lower + 16.0, 0, Int.* (2, prec))
             in
               ComplexBall.add prec (pFqSeries (workPrec (prec, extra), [a], [b], z), ComplexBall.zero)
             end
@@ -5961,7 +6573,7 @@ struct
                 SOME _ =>
                   let
                     val zMag = Mag.toReal (complexMagUpper z)
-                    val extra = Int.min (Int.* (2, prec), Real.ceil (1.6 * zMag / ln2Lower) + 16)
+                    val extra = clampCeil (1.6 * zMag / ln2Lower + 16.0, 0, Int.* (2, prec))
                     val wp = workPrec (prec, extra)
                     val ba = ComplexBall.sub wp (b, a)
                   in
@@ -5971,51 +6583,49 @@ struct
                   let
                     val zMag = Mag.toReal (complexMagUpper z)
                     val wp = workPrec (prec, 0)
-                  in
-                    if zMag <= 240.0 andalso zMag <= 1.2 * Real.fromInt wp * ln2Lower + 24.0 then
+                    fun evalSeries () =
                       let
-                        val extra = Int.min (Int.* (3, prec), Real.ceil (2.0 * zMag / ln2Lower) + 16)
+                        val extra = clampCeil (2.0 * zMag / ln2Lower + 16.0, 0, Int.* (3, prec))
                         val wp2 = workPrec (prec, extra)
-                        val xLo = realLower64 (ComplexBall.re z)
                       in
-                        if BigFloat.lt (xLo, BigFloat.zero) then
-                          let
-                            val ba = ComplexBall.sub wp2 (b, a)
-                          in
-                            ComplexBall.mul prec (ComplexElem.exp wp2 z, pFqSeries (wp2, [ba], [b], ComplexBall.neg z))
-                          end
+                        if BigFloat.lt (realLower64 (ComplexBall.re z), BigFloat.zero) then
+                          ComplexBall.mul prec (ComplexElem.exp wp2 z,
+                            pFqSeries (wp2, [ComplexBall.sub wp2 (b, a)], [b], ComplexBall.neg z))
                         else
                           ComplexBall.add prec (pFqSeries (wp2, [a], [b], z), ComplexBall.zero)
                       end
+                  in
+                    if zMag <= 240.0 andalso zMag <= 1.2 * Real.fromInt wp * ln2Lower + 24.0 then
+                      evalSeries ()
                     else
                       let
                         val y = ComplexBall.im z
-                        val gb = gammaComplex wp b
-                        val gA = rgammaComplex wp a
-                        val ba = ComplexBall.sub wp (b, a)
-                        val gBA = rgammaComplex wp ba
                       in
-                        case (hypergeom2F0Asymp (wp, a, b, ComplexBall.neg z, z, false),
-                              hypergeom2F0Asymp (wp, ba, b, z, z, true)) of
-                          (SOME u1, SOME u2) =>
-                            let
-                              val t1 = ComplexBall.mul wp (ComplexBall.mul wp (gb, gBA), u1)
-                              val expZ = ComplexElem.exp wp z
-                              val t2 = ComplexBall.mul wp (ComplexBall.mul wp (gb, gA), ComplexBall.mul wp (expZ, u2))
-                            in
-                              ComplexBall.add prec (t1, t2)
-                            end
-                        | _ =>
-                            let
-                              val extra = Int.min (Int.* (3, prec), Real.ceil (2.0 * zMag / ln2Lower) + 16)
-                              val wp2 = workPrec (prec, extra)
-                            in
-                              if BigFloat.lt (realLower64 (ComplexBall.re z), BigFloat.zero) then
-                                ComplexBall.mul prec (ComplexElem.exp wp2 z,
-                                  pFqSeries (wp2, [ComplexBall.sub wp2 (b, a)], [b], ComplexBall.neg z))
-                              else
-                                ComplexBall.add prec (pFqSeries (wp2, [a], [b], z), ComplexBall.zero)
-                            end
+                        if RealBall.isPositive y orelse RealBall.isNegative y then
+                          let
+                            (* DLMF 13.2.42 via certified hyperUAsymp:
+                               1F1(a; b; z) = Gamma(b) * [ e^{sgn*i*pi*a}/Gamma(b-a) * U(a, b, z)
+                                                         + e^{sgn*i*pi*(a-b)}*e^z/Gamma(a) * U(b-a, b, -z) ]
+                               where sgn = +1 for Im(z) > 0, -1 for Im(z) < 0 *)
+                            val sgnB = ComplexBall.fromInt (if RealBall.isPositive y then 1 else ~1)
+                            val ba = ComplexBall.sub wp (b, a)
+                          in
+                            case (hyperUAsymp (wp, a, b, z), hyperUAsymp (wp, ba, b, ComplexBall.neg z)) of
+                              (SOME u1, SOME u2) =>
+                                let
+                                  val gb = gammaComplex wp b
+                                  val p1 = ComplexElem.expPiI wp (ComplexBall.mul wp (sgnB, a))
+                                  val p2 = ComplexElem.expPiI wp (ComplexBall.mul wp (sgnB, ComplexBall.neg ba))
+                                  val t1 = ComplexBall.mul wp (ComplexBall.mul wp (p1, rgammaComplex wp ba), u1)
+                                  val t2 = ComplexBall.mul wp (ComplexBall.mul wp (ComplexBall.mul wp (p2, ComplexElem.exp wp z),
+                                                                                   rgammaComplex wp a), u2)
+                                in
+                                  ComplexBall.mul prec (gb, ComplexBall.add wp (t1, t2))
+                                end
+                            | _ => evalSeries ()
+                          end
+                        else
+                          evalSeries ()
                       end
                   end
             end
@@ -6099,12 +6709,20 @@ struct
             val pA1 = ComplexBall.add wp (pA, ComplexBall.inv wp (ComplexBall.add wp (am, kB)))
             val pB1 = ComplexBall.add wp (pB, ComplexBall.inv wp (ComplexBall.add wp (bm, kB)))
             val kM = Mag.fromInt k1
-            val ratio = Mag.mul (wMag, Mag.mul (Mag.max (Mag.one, Mag.divide (Mag.add (aMag, kM), kM)),
-                                                Mag.max (Mag.one, Mag.divide (Mag.add (bMag, kM), Mag.fromInt k1M))))
+            val kLo = magFromIntLower k
+            val k1Lo = magFromIntLower k1
+            val k1MLo = magFromIntLower k1M
+            val ratio = Mag.mul (wMag, Mag.mul (Mag.max (Mag.one, Mag.divide (Mag.add (aMag, kM), k1Lo)),
+                                                Mag.max (Mag.one, Mag.divide (Mag.add (bMag, kM), k1MLo))))
+            val minK = Mag.add (Mag.max (aMag, bMag), Mag.fromInt 2)
           in
-            if Int.> (k, 2) andalso Mag.compare (ratio, Mag.one) = LESS then
+            if Int.> (k, 2) andalso Mag.compare (kLo, minK) = GREATER andalso
+               Mag.compare (ratio, Mag.one) = LESS then
               let
-                val bracketBound = Mag.add (complexMagUpper bracket, Mag.mul (Mag.fromInt 2, Mag.inv kM))
+                val kMinus1 = magFromIntLower (Int.- (k, 1))
+                val dA = Mag.divide (Mag.add (aMag, Mag.one), Mag.subLower (kMinus1, aMag))
+                val dB = Mag.divide (Mag.add (bMag, Mag.fromInt (Int.+ (m, 1))), Mag.subLower (kMinus1, bMag))
+                val bracketBound = Mag.add (complexMagUpper bracket, Mag.add (dA, dB))
                 val tail = Mag.divide (Mag.mul (Mag.mul (complexMagUpper coeff, bracketBound), ratio),
                              Mag.subLower (Mag.one, ratio))
                 val sumMag = Mag.max (Mag.one, complexMagUpper nextAcc)
@@ -6280,12 +6898,20 @@ struct
                     val pA1 = ComplexBall.add wp (pA, ComplexBall.inv wp (ComplexBall.add wp (am, kB)))
                     val pC1 = ComplexBall.sub wp (pC, ComplexBall.inv wp (ComplexBall.sub wp (cmam, ComplexBall.fromInt k1)))
                     val kM = Mag.fromInt k1
-                    val ratio = Mag.mul (zInvMag, Mag.mul (Mag.max (Mag.one, Mag.divide (Mag.add (amMag, kM), kM)),
-                                                          Mag.max (Mag.one, Mag.divide (Mag.add (qMMag, kM), Mag.fromInt k1M))))
+                    val kLo = magFromIntLower k
+                    val k1Lo = magFromIntLower k1
+                    val k1MLo = magFromIntLower k1M
+                    val ratio = Mag.mul (zInvMag, Mag.mul (Mag.max (Mag.one, Mag.divide (Mag.add (amMag, kM), k1Lo)),
+                                                          Mag.max (Mag.one, Mag.divide (Mag.add (qMMag, kM), k1MLo))))
+                    val minK = Mag.add (Mag.max (amMag, qMMag), Mag.fromInt 2)
                   in
-                    if Int.> (k, 2) andalso Mag.compare (ratio, Mag.one) = LESS then
+                    if Int.> (k, 2) andalso Mag.compare (kLo, minK) = GREATER andalso
+                       Mag.compare (ratio, Mag.one) = LESS then
                       let
-                        val bracketBound = Mag.add (complexMagUpper bracket, Mag.mul (Mag.fromInt 2, Mag.inv kM))
+                        val kMinus1 = magFromIntLower (Int.- (k, 1))
+                        val dA = Mag.divide (Mag.add (amMag, Mag.one), Mag.subLower (kMinus1, amMag))
+                        val dQ = Mag.divide (Mag.add (qMMag, Mag.fromInt (Int.+ (m, 1))), Mag.subLower (kMinus1, qMMag))
+                        val bracketBound = Mag.add (complexMagUpper bracket, Mag.add (dA, dQ))
                         val tail = Mag.divide (Mag.mul (Mag.mul (complexMagUpper coeff, bracketBound), ratio),
                                      Mag.subLower (Mag.one, ratio))
                         val sumMag = Mag.max (Mag.one, complexMagUpper nextAcc)
@@ -6586,23 +7212,27 @@ struct
       val oneMinusM = subComplexPreserving (wp, ComplexBall.one, m)
       val b0 = ComplexBall.sqrt wp oneMinusM
       val halfTarget = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (Int.quot (wp, 2), 8))))
+      val eTarget = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 4))))
       fun loop (k, a, b, sumC) =
         if Int.> (k, 256) then (ComplexBall.indeterminate, ComplexBall.indeterminate)
         else
           let
             val diff = ComplexBall.sub wp (a, b)
             val diffMag = complexMagUpper diff
-            val aMag = Mag.max (Mag.one, complexMagUpper a)
+            val aLo = Mag.min (complexAbsLower a, complexAbsLower b)
             val a2mb2 = ComplexBall.mul wp (diff, ComplexBall.add wp (a, b))
             val cTerm = ComplexBall.mul2Exp (a2mb2, IntInf.fromInt (Int.- (k, 1)))
             val nextSumC = ComplexBall.add wp (sumC, cTerm)
+            val eRem = Mag.mul2Exp (Mag.sqr diffMag, IntInf.fromInt (Int.- (k, 1)))
           in
-            if Int.> (k, 1) andalso Mag.compare (diffMag, Mag.mul (aMag, halfTarget)) <> GREATER then
+            if Int.> (k, 1) andalso not (Mag.isZero aLo) andalso
+               Mag.compare (Mag.mul2Exp (diffMag, z1), aLo) <> GREATER andalso
+               Mag.compare (diffMag, Mag.mul (aLo, halfTarget)) <> GREATER andalso
+               Mag.compare (eRem, Mag.mul (Mag.max (Mag.one, complexMagUpper nextSumC), eTarget)) <> GREATER then
               let
                 val aFinal = ComplexBall.mul2Exp (ComplexBall.add wp (a, b), IntInf.~ z1)
-                val agmRem = Mag.divide (Mag.sqr diffMag, Mag.mul2Exp (aMag, z2))
+                val agmRem = Mag.divide (Mag.sqr diffMag, Mag.mul2Exp (aLo, z2))
                 val agmInf = ComplexBall.addError (aFinal, agmRem)
-                val eRem = Mag.mul2Exp (Mag.mul (Mag.fromInt 2, agmRem), IntInf.fromInt k)
                 val factor = ComplexBall.sub wp (ComplexBall.one, ComplexBall.addError (nextSumC, eRem))
                 val halfPi = ComplexBall.fromRealBall (RealConst.halfPi wp)
                 val kVal = ComplexBall.divide wp (halfPi, agmInf)
@@ -6703,7 +7333,7 @@ struct
                   val poly = ComplexBall.add wp (ComplexBall.one,
                                ComplexBall.add wp (ComplexBall.add wp (c1, c2), ComplexBall.add wp (c3, c4)))
                   val rem = Mag.divide (Mag.mul (Mag.fromInt 4, Mag.pow (eps, 6)),
-                                        Mag.sqr (Mag.subLower (Mag.one, eps)))
+                                        magSqrLower (Mag.subLower (Mag.one, eps)))
                   val polyB = ComplexBall.addError (poly, rem)
                 in
                   ComplexBall.divide wp (polyB, ComplexBall.sqrt wp a)
@@ -6770,7 +7400,7 @@ struct
                                                    ComplexBall.add wp (t5, t6)))
                   val omEps = Mag.subLower (Mag.one, eps)
                   val rem = Mag.divide (Mag.mul (Mag.fromInt 20, Mag.pow (eps, 6)),
-                                        Mag.mulLower (omEps, Mag.sqr omEps))
+                                        Mag.mulLower (omEps, magSqrLower omEps))
                   val polyB = ComplexBall.addError (poly, rem)
                   val aSqrt = ComplexBall.sqrt wp a
                   val tail = ComplexBall.mul wp (fac, ComplexBall.divide wp (polyB, ComplexBall.mul wp (a, aSqrt)))
@@ -6839,10 +7469,8 @@ struct
                   val e3 = ComplexBall.add wp (e3, ComplexBall.mul2Exp (ComplexBall.mul wp (pD2, pD), z2))
                   val pTerm = ComplexBall.add wp (ComplexBall.add wp (ComplexBall.mul wp (xD, yD),
                                                 ComplexBall.mul wp (xD, zD)), ComplexBall.mul wp (yD, zD))
-                  val e4 = ComplexBall.mul wp (ComplexBall.add wp (ComplexBall.mul wp (ComplexBall.fromInt 2,
-                                                 ComplexBall.mul wp (ComplexBall.mul wp (xD, yD), zD)),
-                                               ComplexBall.add wp (ComplexBall.mul wp (pTerm, pD),
-                                                 ComplexBall.mul wp (ComplexBall.fromInt 3, ComplexBall.mul wp (pD2, pD)))), pD)
+                  val e4 = ComplexBall.mul wp (ComplexBall.add wp (ComplexBall.mul2Exp (ComplexBall.mul wp (ComplexBall.mul wp (xD, yD), zD), z1),
+                                                                   ComplexBall.mul wp (pTerm, pD)), pD)
                   val e5 = ComplexBall.mul wp (ComplexBall.mul wp (xD, yD), ComplexBall.mul wp (zD, pD2))
                   val t1 = ComplexBall.divide wp (ComplexBall.mul wp (ComplexBall.fromInt ~3, e2), ComplexBall.fromInt 14)
                   val t2 = ComplexBall.divide wp (e3, ComplexBall.fromInt 6)
@@ -6855,7 +7483,7 @@ struct
                                                    ComplexBall.add wp (t5, t6)))
                   val omEps = Mag.subLower (Mag.one, eps)
                   val rem = Mag.divide (Mag.mul (Mag.fromInt 20, Mag.pow (eps, 6)),
-                                        Mag.mulLower (omEps, Mag.sqr omEps))
+                                        Mag.mulLower (omEps, magSqrLower omEps))
                   val polyB = ComplexBall.addError (poly, rem)
                   val aSqrt = ComplexBall.sqrt wp a
                   val tail = ComplexBall.mul wp (fac, ComplexBall.divide wp (polyB, ComplexBall.mul wp (a, aSqrt)))
@@ -6922,224 +7550,255 @@ struct
       (* Quasi-periodicity reduction of w modulo 1 and tau so |Re(w)| <= 0.5 and |Im(w)| <= 0.5 * Im(tau) *)
       val tauImMid = RealBall.mid (ComplexBall.im tau)
       val wImMid = RealBall.mid (ComplexBall.im wIn)
-      val nStep = BigFloat.roundInt (BigFloat.divide (64, BigFloat.ToNearestEven, wImMid, tauImMid))
-      val w1 = ComplexBall.sub wp (wIn, ComplexBall.mul wp (ComplexBall.fromIntInf nStep, tau))
-      val mStep = BigFloat.roundInt (RealBall.mid (ComplexBall.re w1))
-      val w = ComplexBall.sub wp (w1, ComplexBall.fromIntInf mStep)
-      val piR = RealConst.pi wp
-      val piC = ComplexBall.fromRealBall piR
-      val piI = ComplexBall.rect (RealBall.zero, piR)
-      val q = ComplexElem.exp wp (ComplexBall.mul wp (piI, tau))
-      val q2 = ComplexBall.sqr wp q
-      val q14 = ComplexElem.exp wp (ComplexBall.mul2Exp (ComplexBall.mul wp (piI, tau), IntInf.~ z2))
-      val qMag = complexMagUpper q
-      val wImMag = realMagUpper (ComplexBall.im w)
-      val uMag = Mag.exp (Mag.mul (Mag.fromReal piUpper, wImMag))
-      val piW = ComplexBall.mul wp (piC, w)
-      val (sinPiW, cosPiW) = ComplexElem.sinCos wp piW
-      val (sn2PiW, cs2PiW) = ComplexElem.sinCos wp (ComplexBall.mul2Exp (piW, z1))
-      (* Angle-addition recurrence for sin((2n+1)pi*w), cos((2n+1)pi*w), and cos(2n*pi*w) *)
-      val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 20))))
-      (* Precompute powers of pi for jetLen > 0 *)
-      val t1Jet = Array.array (Int.max (1, jetLen), ComplexBall.zero)
-      fun addToJet (k, signF, qPow, sn, cs) =
-        if jetLen <= 0 then ()
-        else
-          let
-            val freq = ComplexBall.fromInt (Int.+ (Int.* (2, k), 1))
-            val pFreq = ComplexBall.mul wp (piC, freq)
-            val baseS = ComplexBall.mul wp (signF, ComplexBall.mul wp (qPow, sn))
-            val baseC = ComplexBall.mul wp (signF, ComplexBall.mul wp (qPow, cs))
-            fun fill (j, fPow, invJ) =
-              if Int.>= (j, jetLen) then ()
-              else
-                let
-                  val jm4 = Int.rem (j, 4)
-                  val derivVal =
-                    if jm4 = 0 then ComplexBall.mul wp (fPow, baseS)
-                    else if jm4 = 1 then ComplexBall.mul wp (fPow, baseC)
-                    else if jm4 = 2 then ComplexBall.neg (ComplexBall.mul wp (fPow, baseS))
-                    else ComplexBall.neg (ComplexBall.mul wp (fPow, baseC))
-                  val c = ComplexBall.mul2Exp (ComplexBall.mul wp (derivVal, invJ), z1)
-                in
-                  Array.update (t1Jet, j, ComplexBall.add wp (Array.sub (t1Jet, j), c));
-                  fill (Int.+ (j, 1), ComplexBall.mul wp (fPow, pFreq),
-                        ComplexBall.divide wp (invJ, ComplexBall.fromInt (Int.+ (j, 1))))
-                end
-          in
-            fill (0, ComplexBall.one, ComplexBall.one)
-          end
-      fun loop (k, qK2, qK2PlusK, snOdd, csOdd, snEven, csEven, s1, s2, s3, s4) =
-        if Int.> (k, 1000) then
-          (ComplexBall.indeterminate, ComplexBall.indeterminate, ComplexBall.indeterminate, ComplexBall.indeterminate)
-        else
-          let
-            val k1 = Int.+ (k, 1)
-            val alt = if Int.rem (k, 2) = 0 then ComplexBall.one else ComplexBall.neg ComplexBall.one
-            val t1Term = ComplexBall.mul wp (alt, ComplexBall.mul wp (qK2PlusK, snOdd))
-            val t2Term = ComplexBall.mul wp (qK2PlusK, csOdd)
-            val () = addToJet (k, alt, ComplexBall.mul wp (q14, qK2PlusK), snOdd, csOdd)
-            val (s3Next, s4Next) =
-              if k = 0 then (ComplexBall.one, ComplexBall.one)
-              else
-                let
-                  val t3T = ComplexBall.mul2Exp (ComplexBall.mul wp (qK2, csEven), z1)
-                in
-                  (ComplexBall.add wp (s3, t3T),
-                   if Int.rem (k, 2) = 0 then ComplexBall.add wp (s4, t3T) else ComplexBall.sub wp (s4, t3T))
-                end
-            val s1Next = ComplexBall.add wp (s1, t1Term)
-            val s2Next = ComplexBall.add wp (s2, t2Term)
-            (* Tail bound from n >= k1: |q|^{k1^2} * u^{2*k1+1} *)
-            val stepM = Mag.mul (Mag.pow (qMag, Int.* (k1, k1)), Mag.pow (uMag, Int.+ (Int.* (2, k1), 1)))
-            val ratio = Mag.mul (Mag.pow (qMag, Int.+ (Int.* (2, k1), 1)), Mag.sqr uMag)
-          in
-            if Int.>= (k, 2) andalso Mag.compare (ratio, Mag.fromReal 0.5) = LESS then
-              let
-                val tail = Mag.mul2Exp (Mag.divide (stepM, Mag.subLower (Mag.one, ratio)), z1)
-                val q14M = complexMagUpper q14
-                val tail12 = Mag.mul (q14M, tail)
-                val mMax = Mag.max (Mag.one, Mag.max (complexMagUpper s3Next, complexMagUpper s4Next))
-              in
-                if Mag.compare (tail, Mag.mul (mMax, target)) <> GREATER andalso
-                   Mag.compare (tail12, target) <> GREATER then
-                  let
-                    val r1 = ComplexBall.addError (ComplexBall.mul2Exp (ComplexBall.mul wp (q14, s1Next), z1), tail12)
-                    val r2 = ComplexBall.addError (ComplexBall.mul2Exp (ComplexBall.mul wp (q14, s2Next), z1), tail12)
-                    val r3 = ComplexBall.addError (s3Next, tail)
-                    val r4 = ComplexBall.addError (s4Next, tail)
-                    fun addJetErr j =
-                      if Int.>= (j, jetLen) then ()
-                      else
-                        let
-                          val fPow = Mag.pow (Mag.mul (Mag.fromReal piUpper, Mag.fromInt (Int.+ (Int.* (2, k1), 1))), j)
-                        in
-                          Array.update (t1Jet, j, ComplexBall.addError (Array.sub (t1Jet, j), Mag.mul (tail12, fPow)));
-                          addJetErr (Int.+ (j, 1))
-                        end
-                    val () = addJetErr 0
-                  in
-                    (r1, r2, r3, r4)
-                  end
-                else
-                  let
-                    val snOddNext = ComplexBall.add wp (ComplexBall.mul wp (snOdd, cs2PiW), ComplexBall.mul wp (csOdd, sn2PiW))
-                    val csOddNext = ComplexBall.sub wp (ComplexBall.mul wp (csOdd, cs2PiW), ComplexBall.mul wp (snOdd, sn2PiW))
-                    val snEvenNext = ComplexBall.add wp (ComplexBall.mul wp (snEven, cs2PiW), ComplexBall.mul wp (csEven, sn2PiW))
-                    val csEvenNext = ComplexBall.sub wp (ComplexBall.mul wp (csEven, cs2PiW), ComplexBall.mul wp (snEven, sn2PiW))
-                    (* q^((k+1)^2) = q^(k^2) * q^(2k+1); q^(k1*(k1+1)) = q^(k*(k+1)) * q^(2k+2) *)
-                    val qStepOdd = ComplexBall.mul wp (q, ComplexBall.powInt wp (q2, IntInf.fromInt k))
-                    val qStepEven = ComplexBall.mul wp (q2, ComplexBall.powInt wp (q2, IntInf.fromInt k))
-                  in
-                    loop (k1, ComplexBall.mul wp (qK2, qStepOdd), ComplexBall.mul wp (qK2PlusK, qStepEven),
-                          snOddNext, csOddNext, snEvenNext, csEvenNext, s1Next, s2Next, s3Next, s4Next)
-                  end
-              end
-            else
-              let
-                val snOddNext = ComplexBall.add wp (ComplexBall.mul wp (snOdd, cs2PiW), ComplexBall.mul wp (csOdd, sn2PiW))
-                val csOddNext = ComplexBall.sub wp (ComplexBall.mul wp (csOdd, cs2PiW), ComplexBall.mul wp (snOdd, sn2PiW))
-                val snEvenNext = ComplexBall.add wp (ComplexBall.mul wp (snEven, cs2PiW), ComplexBall.mul wp (csEven, sn2PiW))
-                val csEvenNext = ComplexBall.sub wp (ComplexBall.mul wp (csEven, cs2PiW), ComplexBall.mul wp (snEven, sn2PiW))
-                val qStepOdd = ComplexBall.mul wp (q, ComplexBall.powInt wp (q2, IntInf.fromInt k))
-                val qStepEven = ComplexBall.mul wp (q2, ComplexBall.powInt wp (q2, IntInf.fromInt k))
-              in
-                loop (k1, ComplexBall.mul wp (qK2, qStepOdd), ComplexBall.mul wp (qK2PlusK, qStepEven),
-                      snOddNext, csOddNext, snEvenNext, csEvenNext, s1Next, s2Next, s3Next, s4Next)
-              end
-          end
-      val (t1w, t2w, t3w, t4w) =
-        loop (0, ComplexBall.one, ComplexBall.one, sinPiW, cosPiW, ComplexBall.zero, ComplexBall.one,
-              ComplexBall.zero, ComplexBall.zero, ComplexBall.zero, ComplexBall.zero)
-      (* Undo z = w + mStep + nStep * tau *)
-      val nB = ComplexBall.fromIntInf nStep
-      val argShift = ComplexBall.neg (ComplexBall.mul wp (piI,
-                       ComplexBall.add wp (ComplexBall.mul wp (ComplexBall.sqr wp nB, tau),
-                                           ComplexBall.mul2Exp (ComplexBall.mul wp (nB, w), z1))))
-      val expShift = if nStep = z0 then ComplexBall.one else ComplexElem.exp wp argShift
-      val mOdd = IntInf.rem (IntInf.abs mStep, z2) = z1
-      val nOdd = IntInf.rem (IntInf.abs nStep, z2) = z1
-      fun sgnBool b x = if b then ComplexBall.neg x else x
-      val t1Out = ComplexBall.mul wp (expShift, sgnBool (mOdd <> nOdd) t1w)
-      val t2Out = ComplexBall.mul wp (expShift, sgnBool mOdd t2w)
-      val t3Out = ComplexBall.mul wp (expShift, t3w)
-      val t4Out = ComplexBall.mul wp (expShift, sgnBool nOdd t4w)
-      val jetList =
-        if jetLen <= 0 then []
-        else
-          let
-            val baseJet = BallSeries.complexFromList (List.tabulate (jetLen, fn j => Array.sub (t1Jet, j)))
-          in
-            if nStep = z0 then
-              List.tabulate (jetLen, fn j => sgnBool mOdd (BallSeries.complexCoeff (baseJet, j)))
-            else
-              let
-                (* exp(-i*pi*(n^2*tau + 2*n*(w + eps))) = expShift * exp(-2*i*pi*n*eps) *)
-                val linArg = BallSeries.complexFromList [ComplexBall.zero, ComplexBall.mul2Exp (ComplexBall.mul wp (ComplexBall.neg piI, nB), z1)]
-                val expJet = BallSeries.complexScale wp (expShift, BallSeries.complexExp wp (jetLen, linArg))
-                val prodJet = BallSeries.complexMul wp (jetLen, expJet, baseJet)
-              in
-                List.tabulate (jetLen, fn j => sgnBool (mOdd <> nOdd) (BallSeries.complexCoeff (prodJet, j)))
-              end
-          end
+      val nStepOpt = safeRoundIntOpt (BigFloat.divide (64, BigFloat.ToNearestEven, wImMid, tauImMid))
+      val indetOut =
+        (ComplexBall.indeterminate, ComplexBall.indeterminate, ComplexBall.indeterminate, ComplexBall.indeterminate,
+         List.tabulate (Int.max (0, jetLen), fn _ => ComplexBall.indeterminate))
     in
-      (t1Out, t2Out, t3Out, t4Out, jetList)
+      case nStepOpt of
+        NONE => indetOut
+      | SOME nStep =>
+          let
+            val w1 = ComplexBall.sub wp (wIn, ComplexBall.mul wp (ComplexBall.fromIntInf nStep, tau))
+          in
+            case safeRoundIntOpt (RealBall.mid (ComplexBall.re w1)) of
+              NONE => indetOut
+            | SOME mStep =>
+                let
+                  val w = ComplexBall.sub wp (w1, ComplexBall.fromIntInf mStep)
+                  val piR = RealConst.pi wp
+                  val piC = ComplexBall.fromRealBall piR
+                  val piI = ComplexBall.rect (RealBall.zero, piR)
+                  val q = ComplexElem.exp wp (ComplexBall.mul wp (piI, tau))
+                  val q2 = ComplexBall.sqr wp q
+                  val q14 = ComplexElem.exp wp (ComplexBall.mul2Exp (ComplexBall.mul wp (piI, tau), IntInf.~ z2))
+                  val qMag = complexMagUpper q
+                  val wImMag = realMagUpper (ComplexBall.im w)
+                  val uMag = Mag.exp (Mag.mul (Mag.fromReal piUpper, wImMag))
+                  val piW = ComplexBall.mul wp (piC, w)
+                  val (sinPiW, cosPiW) = ComplexElem.sinCos wp piW
+                  val (sn2PiW, cs2PiW) = ComplexElem.sinCos wp (ComplexBall.mul2Exp (piW, z1))
+                  (* Angle-addition recurrence for sin((2n+1)pi*w), cos((2n+1)pi*w), and cos(2n*pi*w) *)
+                  val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 20))))
+                  (* Precompute powers of pi for jetLen > 0 *)
+                  val t1Jet = Array.array (Int.max (1, jetLen), ComplexBall.zero)
+                  fun addToJet (k, signF, qPow, sn, cs) =
+                    if jetLen <= 0 then ()
+                    else
+                      let
+                        val freq = ComplexBall.fromInt (Int.+ (Int.* (2, k), 1))
+                        val pFreq = ComplexBall.mul wp (piC, freq)
+                        val baseS = ComplexBall.mul wp (signF, ComplexBall.mul wp (qPow, sn))
+                        val baseC = ComplexBall.mul wp (signF, ComplexBall.mul wp (qPow, cs))
+                        fun fill (j, fPow, invJ) =
+                          if Int.>= (j, jetLen) then ()
+                          else
+                            let
+                              val jm4 = Int.rem (j, 4)
+                              val derivVal =
+                                if jm4 = 0 then ComplexBall.mul wp (fPow, baseS)
+                                else if jm4 = 1 then ComplexBall.mul wp (fPow, baseC)
+                                else if jm4 = 2 then ComplexBall.neg (ComplexBall.mul wp (fPow, baseS))
+                                else ComplexBall.neg (ComplexBall.mul wp (fPow, baseC))
+                              val c = ComplexBall.mul2Exp (ComplexBall.mul wp (derivVal, invJ), z1)
+                            in
+                              Array.update (t1Jet, j, ComplexBall.add wp (Array.sub (t1Jet, j), c));
+                              fill (Int.+ (j, 1), ComplexBall.mul wp (fPow, pFreq),
+                                    ComplexBall.divide wp (invJ, ComplexBall.fromInt (Int.+ (j, 1))))
+                            end
+                      in
+                        fill (0, ComplexBall.one, ComplexBall.one)
+                      end
+                  fun loop (k, qK2, qK2PlusK, snOdd, csOdd, snEven, csEven, s1, s2, s3, s4) =
+                    if Int.> (k, 1000) then
+                      let
+                        fun markIndet j =
+                          if Int.>= (j, jetLen) then ()
+                          else (Array.update (t1Jet, j, ComplexBall.indeterminate); markIndet (Int.+ (j, 1)))
+                        val () = markIndet 0
+                      in
+                        (ComplexBall.indeterminate, ComplexBall.indeterminate, ComplexBall.indeterminate, ComplexBall.indeterminate)
+                      end
+                    else
+                      let
+                        val k1 = Int.+ (k, 1)
+                        val alt = if Int.rem (k, 2) = 0 then ComplexBall.one else ComplexBall.neg ComplexBall.one
+                        val t1Term = ComplexBall.mul wp (alt, ComplexBall.mul wp (qK2PlusK, snOdd))
+                        val t2Term = ComplexBall.mul wp (qK2PlusK, csOdd)
+                        val () = addToJet (k, alt, ComplexBall.mul wp (q14, qK2PlusK), snOdd, csOdd)
+                        val (s3Next, s4Next) =
+                          if k = 0 then (ComplexBall.one, ComplexBall.one)
+                          else
+                            let
+                              val t3T = ComplexBall.mul2Exp (ComplexBall.mul wp (qK2, csEven), z1)
+                            in
+                              (ComplexBall.add wp (s3, t3T),
+                               if Int.rem (k, 2) = 0 then ComplexBall.add wp (s4, t3T) else ComplexBall.sub wp (s4, t3T))
+                            end
+                        val s1Next = ComplexBall.add wp (s1, t1Term)
+                        val s2Next = ComplexBall.add wp (s2, t2Term)
+                        (* Tail bound from n >= k1: |q|^{k1^2} * u^{2*k1+1} *)
+                        val oddK1 = Int.+ (Int.* (2, k1), 1)
+                        val stepM = Mag.mul (Mag.pow (qMag, Int.* (k1, k1)), Mag.pow (uMag, oddK1))
+                        val ratio = Mag.mul (Mag.pow (qMag, oddK1), Mag.sqr uMag)
+                        val jetScale =
+                          if Int.<= (jetLen, 1) then Mag.one
+                          else Mag.pow (Mag.divide (Mag.fromInt (Int.+ (oddK1, 2)), magFromIntLower oddK1),
+                                        Int.- (jetLen, 1))
+                        val ratioJet = Mag.mul (ratio, jetScale)
+                      in
+                        if Int.>= (k, 2) andalso Mag.compare (ratioJet, Mag.fromReal 0.5) = LESS then
+                          let
+                            val tail = Mag.mul2Exp (Mag.divide (stepM, Mag.subLower (Mag.one, ratio)), z1)
+                            val q14M = complexMagUpper q14
+                            val tail12 = Mag.mul (q14M, tail)
+                            val tailJet = Mag.mul (q14M, Mag.mul2Exp (Mag.divide (stepM, Mag.subLower (Mag.one, ratioJet)), z1))
+                            val maxJetFPow =
+                              if Int.<= (jetLen, 1) then Mag.one
+                              else Mag.pow (Mag.mul (Mag.fromReal piUpper, Mag.fromInt oddK1), Int.- (jetLen, 1))
+                            val mMax = Mag.max (Mag.one, Mag.max (complexMagUpper s3Next, complexMagUpper s4Next))
+                          in
+                            if Mag.compare (tail, Mag.mul (mMax, target)) <> GREATER andalso
+                               Mag.compare (tail12, target) <> GREATER andalso
+                               Mag.compare (Mag.mul (tailJet, maxJetFPow), target) <> GREATER then
+                              let
+                                val r1 = ComplexBall.addError (ComplexBall.mul2Exp (ComplexBall.mul wp (q14, s1Next), z1), tail12)
+                                val r2 = ComplexBall.addError (ComplexBall.mul2Exp (ComplexBall.mul wp (q14, s2Next), z1), tail12)
+                                val r3 = ComplexBall.addError (s3Next, tail)
+                                val r4 = ComplexBall.addError (s4Next, tail)
+                                fun addJetErr j =
+                                  if Int.>= (j, jetLen) then ()
+                                  else
+                                    let
+                                      val fPow = Mag.pow (Mag.mul (Mag.fromReal piUpper, Mag.fromInt oddK1), j)
+                                    in
+                                      Array.update (t1Jet, j, ComplexBall.addError (Array.sub (t1Jet, j), Mag.mul (tailJet, fPow)));
+                                      addJetErr (Int.+ (j, 1))
+                                    end
+                                val () = addJetErr 0
+                              in
+                                (r1, r2, r3, r4)
+                              end
+                            else
+                              let
+                                val snOddNext = ComplexBall.add wp (ComplexBall.mul wp (snOdd, cs2PiW), ComplexBall.mul wp (csOdd, sn2PiW))
+                                val csOddNext = ComplexBall.sub wp (ComplexBall.mul wp (csOdd, cs2PiW), ComplexBall.mul wp (snOdd, sn2PiW))
+                                val snEvenNext = ComplexBall.add wp (ComplexBall.mul wp (snEven, cs2PiW), ComplexBall.mul wp (csEven, sn2PiW))
+                                val csEvenNext = ComplexBall.sub wp (ComplexBall.mul wp (csEven, cs2PiW), ComplexBall.mul wp (snEven, sn2PiW))
+                                val qStepOdd = ComplexBall.mul wp (q, ComplexBall.powInt wp (q2, IntInf.fromInt k))
+                                val qStepEven = ComplexBall.mul wp (q2, ComplexBall.powInt wp (q2, IntInf.fromInt k))
+                              in
+                                loop (k1, ComplexBall.mul wp (qK2, qStepOdd), ComplexBall.mul wp (qK2PlusK, qStepEven),
+                                      snOddNext, csOddNext, snEvenNext, csEvenNext, s1Next, s2Next, s3Next, s4Next)
+                              end
+                          end
+                        else
+                          let
+                            val snOddNext = ComplexBall.add wp (ComplexBall.mul wp (snOdd, cs2PiW), ComplexBall.mul wp (csOdd, sn2PiW))
+                            val csOddNext = ComplexBall.sub wp (ComplexBall.mul wp (csOdd, cs2PiW), ComplexBall.mul wp (snOdd, sn2PiW))
+                            val snEvenNext = ComplexBall.add wp (ComplexBall.mul wp (snEven, cs2PiW), ComplexBall.mul wp (csEven, sn2PiW))
+                            val csEvenNext = ComplexBall.sub wp (ComplexBall.mul wp (csEven, cs2PiW), ComplexBall.mul wp (snEven, sn2PiW))
+                            val qStepOdd = ComplexBall.mul wp (q, ComplexBall.powInt wp (q2, IntInf.fromInt k))
+                            val qStepEven = ComplexBall.mul wp (q2, ComplexBall.powInt wp (q2, IntInf.fromInt k))
+                          in
+                            loop (k1, ComplexBall.mul wp (qK2, qStepOdd), ComplexBall.mul wp (qK2PlusK, qStepEven),
+                                  snOddNext, csOddNext, snEvenNext, csEvenNext, s1Next, s2Next, s3Next, s4Next)
+                          end
+                      end
+                  val (t1w, t2w, t3w, t4w) =
+                    loop (0, ComplexBall.one, ComplexBall.one, sinPiW, cosPiW, ComplexBall.zero, ComplexBall.one,
+                          ComplexBall.zero, ComplexBall.zero, ComplexBall.zero, ComplexBall.zero)
+                  (* Undo z = w + mStep + nStep * tau *)
+                  val nB = ComplexBall.fromIntInf nStep
+                  val argShift = ComplexBall.neg (ComplexBall.mul wp (piI,
+                                   ComplexBall.add wp (ComplexBall.mul wp (ComplexBall.sqr wp nB, tau),
+                                                       ComplexBall.mul2Exp (ComplexBall.mul wp (nB, w), z1))))
+                  val expShift = if nStep = z0 then ComplexBall.one else ComplexElem.exp wp argShift
+                  val mOdd = IntInf.rem (IntInf.abs mStep, z2) = z1
+                  val nOdd = IntInf.rem (IntInf.abs nStep, z2) = z1
+                  fun sgnBool b x = if b then ComplexBall.neg x else x
+                  val t1Out = ComplexBall.mul wp (expShift, sgnBool (mOdd <> nOdd) t1w)
+                  val t2Out = ComplexBall.mul wp (expShift, sgnBool mOdd t2w)
+                  val t3Out = ComplexBall.mul wp (expShift, t3w)
+                  val t4Out = ComplexBall.mul wp (expShift, sgnBool nOdd t4w)
+                  val jetList =
+                    if jetLen <= 0 then []
+                    else
+                      let
+                        val baseJet = BallSeries.complexFromList (List.tabulate (jetLen, fn j => Array.sub (t1Jet, j)))
+                      in
+                        if nStep = z0 then
+                          List.tabulate (jetLen, fn j => sgnBool mOdd (BallSeries.complexCoeff (baseJet, j)))
+                        else
+                          let
+                            (* exp(-i*pi*(n^2*tau + 2*n*(w + eps))) = expShift * exp(-2*i*pi*n*eps) *)
+                            val linArg = BallSeries.complexFromList [ComplexBall.zero, ComplexBall.mul2Exp (ComplexBall.mul wp (ComplexBall.neg piI, nB), z1)]
+                            val expJet = BallSeries.complexScale wp (expShift, BallSeries.complexExp wp (jetLen, linArg))
+                            val prodJet = BallSeries.complexMul wp (jetLen, expJet, baseJet)
+                          in
+                            List.tabulate (jetLen, fn j => sgnBool (mOdd <> nOdd) (BallSeries.complexCoeff (prodJet, j)))
+                          end
+                      end
+                in
+                  (t1Out, t2Out, t3Out, t4Out, jetList)
+                end
+          end
     end
 
   (* SL(2, Z) modular reduction of (z, tau) -> (z', tau') with tracking of theta_j factors *)
   fun jacobiThetaReduced (wp : int, z : ComplexBall.t, tau : ComplexBall.t)
       : ComplexBall.t * ComplexBall.t * ComplexBall.t * ComplexBall.t =
     let
-      val piC = ComplexBall.fromRealBall (RealConst.pi wp)
       val piI = ComplexBall.rect (RealBall.zero, RealConst.pi wp)
       val quarterPiI = ComplexBall.mul2Exp (piI, IntInf.~ z2)
+      val indet4 = (ComplexBall.indeterminate, ComplexBall.indeterminate, ComplexBall.indeterminate, ComplexBall.indeterminate)
       fun reduce (step, zCur, tauCur) =
-        if Int.> (step, 64) orelse not (RealBall.isPositive (ComplexBall.im tauCur)) then
-          (ComplexBall.indeterminate, ComplexBall.indeterminate, ComplexBall.indeterminate, ComplexBall.indeterminate)
+        if Int.> (step, 64) orelse not (RealBall.isPositive (ComplexBall.im tauCur)) then indet4
         else
-          let
-            val reMid = RealBall.mid (ComplexBall.re tauCur)
-            val kShift = BigFloat.roundInt reMid
-            val tauShifted = ComplexBall.sub wp (tauCur, ComplexBall.fromIntInf kShift)
-            val abs2 = RealBall.add 64 (RealBall.sqr 64 (ComplexBall.re tauShifted),
-                                        RealBall.sqr 64 (ComplexBall.im tauShifted))
-            val z8 = IntInf.fromInt 8
-            val kMod8 = IntInf.toInt (IntInf.rem (IntInf.+ (IntInf.rem (kShift, z8), z8), z8))
-            val tFactor =
-              if kMod8 = 0 then ComplexBall.one
-              else ComplexElem.exp wp (ComplexBall.mul wp (ComplexBall.fromInt kMod8, quarterPiI))
-            val swap34 = (Int.rem (kMod8, 2) = 1)
-            fun applyT (t1, t2, t3, t4) =
-              (ComplexBall.mul wp (tFactor, t1),
-               ComplexBall.mul wp (tFactor, t2),
-               if swap34 then t4 else t3,
-               if swap34 then t3 else t4)
-          in
-            if BigFloat.ge (RealBall.mid abs2, BigFloat.fromRealExact 0.95) andalso
-               RealBall.isPositive (ComplexBall.im tauShifted) andalso
-               BigFloat.ge (realLower64 (ComplexBall.im tauShifted), BigFloat.fromRealExact 0.5) then
+          case safeRoundIntOpt (RealBall.mid (ComplexBall.re tauCur)) of
+            NONE => indet4
+          | SOME kShift =>
               let
-                val (t1, t2, t3, t4, _) = jacobiThetaDirect (wp, 0, zCur, tauShifted)
+                val tauShifted = ComplexBall.sub wp (tauCur, ComplexBall.fromIntInf kShift)
+                val abs2 = RealBall.add 64 (RealBall.sqr 64 (ComplexBall.re tauShifted),
+                                            RealBall.sqr 64 (ComplexBall.im tauShifted))
+                val z8 = IntInf.fromInt 8
+                val kMod8 = IntInf.toInt (IntInf.rem (IntInf.+ (IntInf.rem (kShift, z8), z8), z8))
+                val tFactor =
+                  if kMod8 = 0 then ComplexBall.one
+                  else ComplexElem.exp wp (ComplexBall.mul wp (ComplexBall.fromInt kMod8, quarterPiI))
+                val swap34 = (Int.rem (kMod8, 2) = 1)
+                fun applyT (t1, t2, t3, t4) =
+                  (ComplexBall.mul wp (tFactor, t1),
+                   ComplexBall.mul wp (tFactor, t2),
+                   if swap34 then t4 else t3,
+                   if swap34 then t3 else t4)
               in
-                applyT (t1, t2, t3, t4)
+                if BigFloat.ge (RealBall.mid abs2, BigFloat.fromRealExact 0.95) andalso
+                   RealBall.isPositive (ComplexBall.im tauShifted) andalso
+                   BigFloat.ge (realLower64 (ComplexBall.im tauShifted), BigFloat.fromRealExact 0.5) then
+                  let
+                    val (t1, t2, t3, t4, _) = jacobiThetaDirect (wp, 0, zCur, tauShifted)
+                  in
+                    applyT (t1, t2, t3, t4)
+                  end
+                else
+                  let
+                    val tauNext = ComplexBall.neg (ComplexBall.inv wp tauShifted)
+                    val zNext = ComplexBall.divide wp (zCur, tauShifted)
+                    val (s1, s2, s3, s4) = reduce (Int.+ (step, 1), zNext, tauNext)
+                    val alpha = ComplexBall.sqrt wp (ComplexBall.neg (ComplexBall.mulI tauShifted))
+                    val expZ2 = ComplexElem.exp wp (ComplexBall.neg (ComplexBall.divide wp
+                                  (ComplexBall.mul wp (piI, ComplexBall.sqr wp zCur), tauShifted)))
+                    val pref = ComplexBall.divide wp (expZ2, alpha)
+                    val t1S = ComplexBall.mul wp (ComplexBall.mulI pref, s1)
+                    val t2S = ComplexBall.mul wp (pref, s4)
+                    val t3S = ComplexBall.mul wp (pref, s3)
+                    val t4S = ComplexBall.mul wp (pref, s2)
+                  in
+                    applyT (t1S, t2S, t3S, t4S)
+                  end
               end
-            else
-              let
-                val tauNext = ComplexBall.neg (ComplexBall.inv wp tauShifted)
-                val zNext = ComplexBall.divide wp (zCur, tauShifted)
-                val (s1, s2, s3, s4) = reduce (Int.+ (step, 1), zNext, tauNext)
-                val alpha = ComplexBall.sqrt wp (ComplexBall.neg (ComplexBall.mulI tauShifted))
-                val expZ2 = ComplexElem.exp wp (ComplexBall.neg (ComplexBall.divide wp
-                              (ComplexBall.mul wp (piI, ComplexBall.sqr wp zCur), tauShifted)))
-                val pref = ComplexBall.divide wp (expZ2, alpha)
-                val t1S = ComplexBall.mul wp (ComplexBall.mulI pref, s1)
-                val t2S = ComplexBall.mul wp (pref, s4)
-                val t3S = ComplexBall.mul wp (pref, s3)
-                val t4S = ComplexBall.mul wp (pref, s2)
-              in
-                applyT (t1S, t2S, t3S, t4S)
-              end
-          end
     in
       reduce (0, z, tau)
     end
@@ -7209,120 +7868,126 @@ struct
       (* First reduce zIn modulo Z + tauIn * Z *)
       val tauImMid = RealBall.mid (ComplexBall.im tauIn)
       val zImMid = RealBall.mid (ComplexBall.im zIn)
-      val nLat = BigFloat.roundInt (BigFloat.divide (64, BigFloat.ToNearestEven, zImMid, tauImMid))
-      val zShifted = ComplexBall.sub wp (zIn, ComplexBall.mul wp (ComplexBall.fromIntInf nLat, tauIn))
-      val mLat = BigFloat.roundInt (RealBall.mid (ComplexBall.re zShifted))
-      val w0 = ComplexBall.sub wp (zShifted, ComplexBall.fromIntInf mLat)
-      fun reduceSL2 (step, w, tau) =
-        if Int.> (step, 64) orelse not (RealBall.isPositive (ComplexBall.im tau)) then
-          (ComplexBall.indeterminate, ComplexBall.indeterminate)
-        else
+    in
+      case safeRoundIntOpt (BigFloat.divide (64, BigFloat.ToNearestEven, zImMid, tauImMid)) of
+        NONE => ComplexBall.indeterminate
+      | SOME nLat =>
           let
-            val kShift = BigFloat.roundInt (RealBall.mid (ComplexBall.re tau))
-            val tauS = ComplexBall.sub wp (tau, ComplexBall.fromIntInf kShift)
-            val abs2 = RealBall.add 64 (RealBall.sqr 64 (ComplexBall.re tauS),
-                                        RealBall.sqr 64 (ComplexBall.im tauS))
+            val zShifted = ComplexBall.sub wp (zIn, ComplexBall.mul wp (ComplexBall.fromIntInf nLat, tauIn))
           in
-            if BigFloat.ge (RealBall.mid abs2, BigFloat.fromRealExact 0.95) andalso
-               RealBall.isPositive (ComplexBall.im tauS) andalso
-               BigFloat.ge (realLower64 (ComplexBall.im tauS), BigFloat.fromRealExact 0.5) then
-              let
-                val (_, t20, t30, t40, jet0) = jacobiThetaDirect (wp, 4, ComplexBall.zero, tauS)
-                val (t1, t2, t3, t4, jetW) = jacobiThetaDirect (wp, 2, w, tauS)
-                val piC = ComplexBall.fromRealBall (RealConst.pi wp)
-                val pi2 = ComplexBall.sqr wp piC
-                val t1p0 = List.nth (jet0, 1)
-                val t1p3_0 = ComplexBall.mul wp (ComplexBall.fromInt 6, List.nth (jet0, 3))
-                (* eta_1 = -(1/6) * theta_1'''(0) / theta_1'(0) *)
-                val eta1 = ComplexBall.neg (ComplexBall.divide wp (List.nth (jet0, 3), t1p0))
-                val res =
-                  if mode = 0 then
-                    if ComplexBall.containsZero t1 then ComplexBall.indeterminate
+            case safeRoundIntOpt (RealBall.mid (ComplexBall.re zShifted)) of
+              NONE => ComplexBall.indeterminate
+            | SOME mLat =>
+                let
+                  val w0 = ComplexBall.sub wp (zShifted, ComplexBall.fromIntInf mLat)
+                  fun reduceSL2 (step, w, tau) =
+                    if Int.> (step, 64) orelse not (RealBall.isPositive (ComplexBall.im tau)) then
+                      (ComplexBall.indeterminate, ComplexBall.indeterminate)
                     else
-                      let
-                        val c = ComplexBall.mul wp (pi2, ComplexBall.mul wp (ComplexBall.sqr wp t20, ComplexBall.sqr wp t30))
-                        val d = ComplexBall.divide wp (ComplexBall.mul wp (pi2, ComplexBall.add wp (ComplexBall.powInt wp (t20, z4),
-                                                                                                   ComplexBall.powInt wp (t30, z4))),
-                                                     ComplexBall.fromInt 3)
-                      in
-                        ComplexBall.sub wp (ComplexBall.mul wp (c, ComplexBall.sqr wp (ComplexBall.divide wp (t4, t1))), d)
-                      end
-                  else if mode = 1 then
-                    if ComplexBall.containsZero t1 then ComplexBall.indeterminate
-                    else
-                      let
-                        val pi3 = ComplexBall.mul wp (pi2, piC)
-                        val prod0 = ComplexBall.mul wp (t20, ComplexBall.mul wp (t30, t40))
-                        val prodW = ComplexBall.mul wp (t2, ComplexBall.mul wp (t3, t4))
-                        val t1Cube = ComplexBall.powInt wp (t1, IntInf.fromInt 3)
-                      in
-                        ComplexBall.neg (ComplexBall.mul2Exp (ComplexBall.mul wp (ComplexBall.mul wp (pi3, ComplexBall.sqr wp prod0),
-                                                                                 ComplexBall.divide wp (prodW, t1Cube)), z1))
-                      end
-                  else if mode = 2 then
-                    if ComplexBall.containsZero t1 then ComplexBall.indeterminate
-                    else
-                      let
-                        val t1pW = List.nth (jetW, 1)
-                        val logDeriv = ComplexBall.divide wp (t1pW, t1)
-                        val twoEta1W = ComplexBall.mul2Exp (ComplexBall.mul wp (eta1, w), z1)
-                      in
-                        ComplexBall.add wp (logDeriv, twoEta1W)
-                      end
+                      case safeRoundIntOpt (RealBall.mid (ComplexBall.re tau)) of
+                        NONE => (ComplexBall.indeterminate, ComplexBall.indeterminate)
+                      | SOME kShift =>
+                          let
+                            val tauS = ComplexBall.sub wp (tau, ComplexBall.fromIntInf kShift)
+                            val abs2 = RealBall.add 64 (RealBall.sqr 64 (ComplexBall.re tauS),
+                                                        RealBall.sqr 64 (ComplexBall.im tauS))
+                          in
+                            if BigFloat.ge (RealBall.mid abs2, BigFloat.fromRealExact 0.95) andalso
+                               RealBall.isPositive (ComplexBall.im tauS) andalso
+                               BigFloat.ge (realLower64 (ComplexBall.im tauS), BigFloat.fromRealExact 0.5) then
+                              let
+                                val (_, t20, t30, t40, jet0) = jacobiThetaDirect (wp, 4, ComplexBall.zero, tauS)
+                                val (t1, t2, t3, t4, jetW) = jacobiThetaDirect (wp, 2, w, tauS)
+                                val piC = ComplexBall.fromRealBall (RealConst.pi wp)
+                                val pi2 = ComplexBall.sqr wp piC
+                                val t1p0 = List.nth (jet0, 1)
+                                (* eta_1 = -(1/6) * theta_1'''(0) / theta_1'(0) *)
+                                val eta1 = ComplexBall.neg (ComplexBall.divide wp (List.nth (jet0, 3), t1p0))
+                                val res =
+                                  if mode = 0 then
+                                    if ComplexBall.containsZero t1 then ComplexBall.indeterminate
+                                    else
+                                      let
+                                        val c = ComplexBall.mul wp (pi2, ComplexBall.mul wp (ComplexBall.sqr wp t20, ComplexBall.sqr wp t30))
+                                        val d = ComplexBall.divide wp (ComplexBall.mul wp (pi2, ComplexBall.add wp (ComplexBall.powInt wp (t20, z4),
+                                                                                                                   ComplexBall.powInt wp (t30, z4))),
+                                                                     ComplexBall.fromInt 3)
+                                      in
+                                        ComplexBall.sub wp (ComplexBall.mul wp (c, ComplexBall.sqr wp (ComplexBall.divide wp (t4, t1))), d)
+                                      end
+                                  else if mode = 1 then
+                                    if ComplexBall.containsZero t1 then ComplexBall.indeterminate
+                                    else
+                                      let
+                                        val pi3 = ComplexBall.mul wp (pi2, piC)
+                                        val prod0 = ComplexBall.mul wp (t20, ComplexBall.mul wp (t30, t40))
+                                        val prodW = ComplexBall.mul wp (t2, ComplexBall.mul wp (t3, t4))
+                                        val t1Cube = ComplexBall.powInt wp (t1, IntInf.fromInt 3)
+                                      in
+                                        ComplexBall.neg (ComplexBall.mul2Exp (ComplexBall.mul wp (ComplexBall.mul wp (pi3, ComplexBall.sqr wp prod0),
+                                                                                                 ComplexBall.divide wp (prodW, t1Cube)), z1))
+                                      end
+                                  else if mode = 2 then
+                                    if ComplexBall.containsZero t1 then ComplexBall.indeterminate
+                                    else
+                                      let
+                                        val t1pW = List.nth (jetW, 1)
+                                        val logDeriv = ComplexBall.divide wp (t1pW, t1)
+                                        val twoEta1W = ComplexBall.mul2Exp (ComplexBall.mul wp (eta1, w), z1)
+                                      in
+                                        ComplexBall.add wp (logDeriv, twoEta1W)
+                                      end
+                                  else
+                                    let
+                                      val expTerm = ComplexElem.exp wp (ComplexBall.mul wp (eta1, ComplexBall.sqr wp w))
+                                      val sigVal = ComplexBall.mul wp (expTerm, ComplexBall.divide wp (t1, t1p0))
+                                    in
+                                      sigVal
+                                    end
+                              in
+                                (res, eta1)
+                              end
+                            else
+                              let
+                                val tauNext = ComplexBall.neg (ComplexBall.inv wp tauS)
+                                val wNext = ComplexBall.divide wp (w, tauS)
+                                val (rSub, etaSub) = reduceSL2 (Int.+ (step, 1), wNext, tauNext)
+                                val piI = ComplexBall.rect (RealBall.zero, RealConst.pi wp)
+                                val etaOut = ComplexBall.add wp (ComplexBall.divide wp (piI, tauS),
+                                               ComplexBall.divide wp (etaSub, ComplexBall.sqr wp tauS))
+                                val rOut =
+                                  if mode = 0 then ComplexBall.divide wp (rSub, ComplexBall.sqr wp tauS)
+                                  else if mode = 1 then ComplexBall.divide wp (rSub, ComplexBall.powInt wp (tauS, IntInf.fromInt 3))
+                                  else if mode = 2 then ComplexBall.divide wp (rSub, tauS)
+                                  else ComplexBall.mul wp (tauS, rSub)
+                              in
+                                (rOut, etaOut)
+                              end
+                          end
+                  val (coreVal, eta1) = reduceSL2 (0, w0, tauIn)
+                in
+                  if mode = 0 orelse mode = 1 then coreVal
+                  else if mLat = z0 andalso nLat = z0 then coreVal
                   else
                     let
-                      val expTerm = ComplexElem.exp wp (ComplexBall.mul wp (eta1, ComplexBall.sqr wp w))
-                      val sigVal = ComplexBall.mul wp (expTerm, ComplexBall.divide wp (t1, t1p0))
+                      val piI = ComplexBall.rect (RealBall.zero, RealConst.pi wp)
+                      val eta2 = ComplexBall.sub wp (ComplexBall.mul wp (eta1, tauIn), piI)
+                      val shiftEta = ComplexBall.mul2Exp (ComplexBall.add wp (ComplexBall.mul wp (ComplexBall.fromIntInf mLat, eta1),
+                                                                              ComplexBall.mul wp (ComplexBall.fromIntInf nLat, eta2)), z1)
                     in
-                      sigVal
+                      if mode = 2 then ComplexBall.add wp (coreVal, shiftEta)
+                      else
+                        let
+                          val zHalf = ComplexBall.add wp (w0, ComplexBall.mul2Exp (ComplexBall.sub wp (zIn, w0), IntInf.~ z1))
+                          val expF = ComplexElem.exp wp (ComplexBall.mul wp (shiftEta, zHalf))
+                          val oddExp = (IntInf.rem (IntInf.abs (IntInf.+ (IntInf.+ (mLat, nLat), IntInf.* (mLat, nLat))), z2) = z1)
+                          val raw = ComplexBall.mul wp (expF, coreVal)
+                        in
+                          if oddExp then ComplexBall.neg raw else raw
+                        end
                     end
-                val _ = t1p3_0
-              in
-                (res, eta1)
-              end
-            else
-              let
-                val tauNext = ComplexBall.neg (ComplexBall.inv wp tauS)
-                val wNext = ComplexBall.divide wp (w, tauS)
-                val (rSub, etaSub) = reduceSL2 (Int.+ (step, 1), wNext, tauNext)
-                val piI = ComplexBall.rect (RealBall.zero, RealConst.pi wp)
-                val etaOut = ComplexBall.add wp (ComplexBall.divide wp (piI, tauS),
-                               ComplexBall.divide wp (etaSub, ComplexBall.sqr wp tauS))
-                val rOut =
-                  if mode = 0 then ComplexBall.divide wp (rSub, ComplexBall.sqr wp tauS)
-                  else if mode = 1 then ComplexBall.divide wp (rSub, ComplexBall.powInt wp (tauS, IntInf.fromInt 3))
-                  else if mode = 2 then ComplexBall.divide wp (rSub, tauS)
-                  else ComplexBall.mul wp (tauS, rSub)
-              in
-                (rOut, etaOut)
-              end
+                end
           end
-      val (coreVal, eta1) = reduceSL2 (0, w0, tauIn)
-    in
-      if mode = 0 orelse mode = 1 then coreVal
-      else if mLat = z0 andalso nLat = z0 then coreVal
-      else
-        let
-          val piI = ComplexBall.rect (RealBall.zero, RealConst.pi wp)
-          val eta2 = ComplexBall.sub wp (ComplexBall.mul wp (eta1, tauIn), piI)
-          val shiftEta = ComplexBall.mul2Exp (ComplexBall.add wp (ComplexBall.mul wp (ComplexBall.fromIntInf mLat, eta1),
-                                                                  ComplexBall.mul wp (ComplexBall.fromIntInf nLat, eta2)), z1)
-        in
-          if mode = 2 then ComplexBall.add wp (coreVal, shiftEta)
-          else
-            let
-              val zHalf = ComplexBall.add wp (w0, ComplexBall.mul2Exp (ComplexBall.sub wp (zIn, w0), IntInf.~ z1))
-              val expF = ComplexElem.exp wp (ComplexBall.mul wp (shiftEta, zHalf))
-              val mMod = IntInf.rem (IntInf.abs mLat, z2) = z1
-              val nMod = IntInf.rem (IntInf.abs nLat, z2) = z1
-              val parityOdd = (mMod andalso nMod andalso false)
-              val oddExp = (IntInf.rem (IntInf.abs (IntInf.+ (IntInf.+ (mLat, nLat), IntInf.* (mLat, nLat))), z2) = z1)
-              val raw = ComplexBall.mul wp (expF, coreVal)
-              val _ = parityOdd
-            in
-              if oddExp then ComplexBall.neg raw else raw
-            end
-        end
     end
 
   fun weierstrassCheckPole (wp : int, z : ComplexBall.t, tau : ComplexBall.t) : int =
@@ -7330,14 +7995,24 @@ struct
     let
       val tauImMid = RealBall.mid (ComplexBall.im tau)
       val zImMid = RealBall.mid (ComplexBall.im z)
-      val nLat = BigFloat.roundInt (BigFloat.divide (64, BigFloat.ToNearestEven, zImMid, tauImMid))
-      val zShifted = ComplexBall.sub 64 (z, ComplexBall.mul 64 (ComplexBall.fromIntInf nLat, tau))
-      val mLat = BigFloat.roundInt (RealBall.mid (ComplexBall.re zShifted))
-      val w = ComplexBall.sub 64 (zShifted, ComplexBall.fromIntInf mLat)
-      val wMag = complexMagUpper w
       val _ = wp
     in
-      Int.min (256, negCeilLog2Mag wMag)
+      case safeRoundIntOpt (BigFloat.divide (64, BigFloat.ToNearestEven, zImMid, tauImMid)) of
+        NONE => 0
+      | SOME nLat =>
+          let
+            val zShifted = ComplexBall.sub 64 (z, ComplexBall.mul 64 (ComplexBall.fromIntInf nLat, tau))
+          in
+            case safeRoundIntOpt (RealBall.mid (ComplexBall.re zShifted)) of
+              NONE => 0
+            | SOME mLat =>
+                let
+                  val w = ComplexBall.sub 64 (zShifted, ComplexBall.fromIntInf mLat)
+                  val wMag = complexMagUpper w
+                in
+                  Int.min (256, negCeilLog2Mag wMag)
+                end
+          end
     end
 
   fun weierstrassP (prec : int) (z : ComplexBall.t, tau : ComplexBall.t) : ComplexBall.t =
@@ -7410,8 +8085,13 @@ struct
     let
       val negInvE = ComplexBall.neg (ComplexBall.inv 64 (ComplexBall.fromRealBall (RealConst.e 64)))
       val dBranch = complexMagUpper (subComplexPreserving (64, z, negInvE))
+      val useBranchPuiseux =
+        Mag.compare (dBranch, Mag.fromReal 0.08) = LESS andalso
+        (k = 0 orelse
+         (k = ~1 andalso not (RealBall.isNegative (ComplexBall.im z))) orelse
+         (k = 1 andalso RealBall.isNegative (ComplexBall.im z)))
     in
-      if (k = 0 orelse k = ~1) andalso Mag.compare (dBranch, Mag.fromReal 0.08) = LESS then
+      if useBranchPuiseux then
         let
           val ez1 = ComplexBall.add wp (ComplexBall.mul wp (ComplexBall.fromRealBall (RealConst.e wp), z), ComplexBall.one)
           val p0 = ComplexBall.sqrt wp (ComplexBall.mul2Exp (ez1, z1))
@@ -7432,8 +8112,7 @@ struct
             let
               val lz = ComplexElem.ln wp z
               val twoPiIK = ComplexBall.rect (RealBall.zero,
-                              ComplexBall.im (ComplexBall.mul wp (ComplexBall.fromInt k,
-                                ComplexBall.rect (RealBall.zero, RealConst.tau wp))))
+                              RealBall.mul wp (RealBall.fromIntInf (IntInf.fromInt k), RealConst.tau wp))
             in
               ComplexBall.add wp (lz, twoPiIK)
             end
@@ -7443,7 +8122,87 @@ struct
         end
     end
 
-  fun lambertWKrawczyk (wp : int, prec : int, z : ComplexBall.t, wInit : ComplexBall.t) : ComplexBall.t =
+  (* Certify that a Krawczyk-certified enclosure wBall of w*e^w = z belongs strictly to branch k *)
+  fun lambertWVerifyBranch (wp : int, branch : int, z : ComplexBall.t, wBall : ComplexBall.t) : bool =
+    let
+      val x = ComplexBall.re wBall
+      val y = ComplexBall.im wBall
+      val zRe = ComplexBall.re z
+      val zIm = ComplexBall.im z
+      val piB = RealConst.pi wp
+      val halfPiB = RealConst.halfPi wp
+      val kInf = IntInf.fromInt branch
+      val twoK = IntInf.* (z2, kInf)
+      val fourK = IntInf.* (z4, kInf)
+      fun inOpenPi (loMul : IntInf.int, hiMul : IntInf.int) : bool =
+        RealBall.gt (y, RealBall.mul wp (RealBall.fromIntInf loMul, piB)) = RealBall.SurelyTrue andalso
+        RealBall.lt (y, RealBall.mul wp (RealBall.fromIntInf hiMul, piB)) = RealBall.SurelyTrue
+      fun inOpenHalfPi (loMul : IntInf.int, hiMul : IntInf.int) : bool =
+        RealBall.gt (y, RealBall.mul wp (RealBall.fromIntInf loMul, halfPiB)) = RealBall.SurelyTrue andalso
+        RealBall.lt (y, RealBall.mul wp (RealBall.fromIntInf hiMul, halfPiB)) = RealBall.SurelyTrue
+    in
+      if RealBall.isPositive zIm then
+        if branch = 0 then inOpenPi (z0, z1)
+        else if Int.> (branch, 0) then inOpenPi (IntInf.- (twoK, z1), IntInf.+ (twoK, z1))
+        else inOpenPi (twoK, IntInf.+ (twoK, z2))
+      else if RealBall.isNegative zIm then
+        if branch = 0 then inOpenPi (IntInf.~ z1, z0)
+        else if Int.> (branch, 0) then inOpenPi (IntInf.- (twoK, z2), twoK)
+        else inOpenPi (IntInf.- (twoK, z1), IntInf.+ (twoK, z1))
+      else if ComplexBall.isReal z then
+        if RealBall.isPositive zRe then
+          if branch = 0 then RealBall.containsZero y andalso RealBall.isPositive x
+          else if Int.> (branch, 0) then inOpenPi (IntInf.- (twoK, z1), twoK)
+          else inOpenPi (twoK, IntInf.+ (twoK, z1))
+        else
+          let
+            val negInvE = RealBall.neg (RealBall.inv wp (RealConst.e wp))
+          in
+            if RealBall.gt (zRe, negInvE) = RealBall.SurelyTrue then
+              if branch = 0 then
+                RealBall.containsZero y andalso RealBall.gt (x, RealBall.negOne) = RealBall.SurelyTrue
+              else if branch = ~1 then
+                RealBall.containsZero y andalso RealBall.lt (x, RealBall.negOne) = RealBall.SurelyTrue
+              else if Int.> (branch, 0) then inOpenPi (twoK, IntInf.+ (twoK, z1))
+              else inOpenPi (IntInf.+ (twoK, z1), IntInf.+ (twoK, z2))
+            else
+              if branch = 0 then inOpenPi (z0, z1)
+              else if branch = ~1 then inOpenPi (IntInf.~ z1, z0)
+              else if Int.> (branch, 0) then inOpenPi (twoK, IntInf.+ (twoK, z1))
+              else inOpenPi (IntInf.+ (twoK, z1), IntInf.+ (twoK, z2))
+          end
+      else if RealBall.isPositive zRe then
+        if branch = 0 then inOpenHalfPi (IntInf.~ z1, z1) andalso RealBall.isPositive x
+        else if Int.> (branch, 0) then inOpenHalfPi (IntInf.- (fourK, IntInf.fromInt 3), IntInf.+ (fourK, z1))
+        else inOpenHalfPi (IntInf.- (fourK, z1), IntInf.+ (fourK, IntInf.fromInt 3))
+      else if branch = 0 then
+        inOpenPi (IntInf.~ z1, z1) andalso
+        let
+          val yHiMag = realMagUpper y
+        in
+          if Mag.compare (yHiMag, Mag.fromReal 0.001) = LESS then
+            let
+              val bnd = RealBall.add wp (RealBall.negOne, RealBall.fromMidRad (BigFloat.zero, Mag.sqr yHiMag))
+            in
+              RealBall.gt (x, bnd) = RealBall.SurelyTrue
+            end
+          else
+            let
+              val yHiB = RealBall.fromBigFloat (RealBall.upper wp (RealBall.abs y))
+            in
+              RealBall.lt (yHiB, piB) = RealBall.SurelyTrue andalso
+              let
+                val yCot = RealBall.neg (RealBall.divide wp (RealBall.mul wp (yHiB, RealElem.cos wp yHiB),
+                                                             RealElem.sin wp yHiB))
+              in
+                RealBall.gt (x, yCot) = RealBall.SurelyTrue
+              end
+            end
+        end
+      else false
+    end
+
+  fun lambertWKrawczyk (wp : int, prec : int, branch : int, z : ComplexBall.t, wInit : ComplexBall.t) : ComplexBall.t =
     let
       (* Run Halley iterations on exact midpoint in BigFloat/ComplexBall *)
       val zMid = ComplexBall.rect (RealBall.fromBigFloat (RealBall.mid (ComplexBall.re z)),
@@ -7512,7 +8271,13 @@ struct
                 val rFinal = Mag.divide (yResMag, Mag.subLower (Mag.one, kContr))
               in
                 if Mag.compare (rFinal, rCand) <> GREATER then
-                  ComplexBall.add prec (ComplexBall.addError (wStar, rFinal), ComplexBall.zero)
+                  let
+                    val wCert = ComplexBall.addError (wStar, rFinal)
+                  in
+                    if lambertWVerifyBranch (wp, branch, z, wCert) then
+                      ComplexBall.add prec (wCert, ComplexBall.zero)
+                    else ComplexBall.indeterminate
+                  end
                 else
                   tryCertify (Int.+ (tries, 1), Mag.mul2Exp (rFinal, z1))
               end
@@ -7560,12 +8325,13 @@ struct
             let
               val dBr = complexMagUpper (subComplexPreserving (64, z, negInvE))
               val extra =
-                if branch = 0 orelse branch = ~1 then Int.min (prec, Int.quot (negCeilLog2Mag dBr, 2) + 16)
+                if branch = 0 orelse branch = ~1 orelse branch = 1 then
+                  Int.min (prec, Int.quot (negCeilLog2Mag dBr, 2) + 16)
                 else 16
               val wp = workPrec (prec, extra)
               val wInit = lambertWInitialComplex (wp, branch, z)
             in
-              lambertWKrawczyk (wp, prec, z, wInit)
+              lambertWKrawczyk (wp, prec, branch, z, wInit)
             end
         end
     end
@@ -7629,22 +8395,24 @@ struct
           gammaReal prec (RealBall.add wp (RealBall.fromInt n, halfBall))
       else
         let
-          val m = Int.~ n
+          val mInf = IntInf.~ (IntInf.fromInt n)
+          val isOdd = IntInf.rem (mInf, z2) = z1
         in
-          if Int.<= (m, 4000) then
+          if IntInf.<= (mInf, IntInf.fromInt 4000) then
             let
+              val m = IntInf.toInt mInf
               val den = oddDoubleFactTree (1, m)
               val sqPi = RealConst.sqrtPi wp
-              val q = RealBall.divide wp (RealBall.mul2Exp (sqPi, IntInf.fromInt m), RealBall.fromIntInf den)
-              val signed = if Int.rem (m, 2) = 1 then RealBall.neg q else q
+              val q = RealBall.divide wp (RealBall.mul2Exp (sqPi, mInf), RealBall.fromIntInf den)
+              val signed = if isOdd then RealBall.neg q else q
             in
               RealBall.add prec (signed, RealBall.zero)
             end
           else
             let
-              val gPos = gammaReal wp (RealBall.add wp (RealBall.fromInt m, halfBall))
+              val gPos = gammaReal wp (RealBall.add wp (RealBall.fromIntInf mInf, halfBall))
               val q = RealBall.divide wp (RealConst.pi wp, gPos)
-              val signed = if Int.rem (m, 2) = 1 then RealBall.neg q else q
+              val signed = if isOdd then RealBall.neg q else q
             in
               RealBall.add prec (signed, RealBall.zero)
             end
@@ -7702,180 +8470,6 @@ struct
           end
       end
 
-  fun realBallMagLowerGamma (wp : int, x : RealBall.t) : Mag.t =
-    let
-      val g = gammaReal wp x
-    in
-      realAbsLower g
-    end
-
-  (* Certified Laplace-integral remainder bound for U(a, b, z) when Re(a) > 0 and |arg(z)| < pi *)
-  fun hyperUAsympDirect (wp : int, a : ComplexBall.t, b : ComplexBall.t, z : ComplexBall.t) : ComplexBall.t option =
-    let
-      val zAbsLo = complexAbsLower z
-      val zMagHi = complexMagUpper z
-      val xLo = realLowerFull (ComplexBall.re z)
-      val yLo = realAbsLower (ComplexBall.im z)
-      val aReLo = realLowerFull (ComplexBall.re a)
-      val aReHi = realUpperFull (ComplexBall.re a)
-      val aImHi = realMagUpper (ComplexBall.im a)
-      val aMagHi = complexMagUpper a
-      val bma = subComplexPreserving (wp, b, a)
-      val bmaReLo = realLowerFull (ComplexBall.re bma)
-      val bmaReHi = realUpperFull (ComplexBall.re bma)
-      val bmaImHi = realMagUpper (ComplexBall.im bma)
-    in
-      if Mag.isZero zAbsLo orelse not (BigFloat.isFinite xLo) orelse
-         not (BigFloat.isFinite aReLo) orelse not (BigFloat.isFinite aReHi) orelse
-         not (BigFloat.isFinite bmaReLo) orelse not (BigFloat.isFinite bmaReHi) orelse
-         BigFloat.le (aReLo, BigFloat.zero) then
-        NONE
-      else if BigFloat.lt (xLo, BigFloat.zero) andalso Mag.isZero yLo then
-        NONE
-      else
-        let
-          val isRightHalf = BigFloat.ge (xLo, BigFloat.zero)
-          val cAng = if isRightHalf then Mag.one else Mag.divideLower (yLo, zMagHi)
-          val thetaMax = Mag.fromReal (if isRightHalf then halfPiUpper else piUpper)
-        in
-          if Mag.isZero cAng then NONE
-          else
-            let
-              val ab1 = ComplexBall.add wp (ComplexBall.sub wp (a, b), ComplexBall.one)
-              val ab1Mag = complexMagUpper ab1
-              val aReLoBall = RealBall.fromBigFloat aReLo
-              val isSimpleReal =
-                isRightHalf andalso ComplexBall.isReal a andalso ComplexBall.isReal b andalso
-                RealBall.isPositive (ComplexBall.re a)
-              val gammaFactor =
-                if isSimpleReal then Mag.one
-                else
-                  let
-                    val gRe = realMagUpper (gammaReal 64 aReLoBall)
-                    val gAbs = complexAbsLower (gammaComplex 64 a)
-                    val ratioG = if Mag.isZero gAbs then Mag.posInf else Mag.divide (gRe, gAbs)
-                    val expF = Mag.exp (Mag.mul (Mag.add (bmaImHi, aImHi), thetaMax))
-                    val cAngBase =
-                      if isRightHalf orelse BigFloat.ge (bmaReLo, BigFloat.one) then Mag.one
-                      else
-                        let
-                          val oneMinusBma = BigFloat.sub (64, BigFloat.ToPosInf, BigFloat.one, bmaReLo)
-                          val eInt = BigFloat.ceil oneMinusBma
-                        in
-                          if IntInf.compare (eInt, z0) <> GREATER then Mag.one
-                          else if IntInf.compare (eInt, IntInf.fromInt 1000) = GREATER then Mag.posInf
-                          else Mag.pow (Mag.inv cAng, IntInf.toInt eInt)
-                        end
-                  in
-                    Mag.mul (ratioG, Mag.mul (expF, cAngBase))
-                  end
-            in
-              if Mag.isInf gammaFactor then NONE
-              else
-                let
-                  val kMin =
-                    let
-                      val req = BigFloat.ceil (BigFloat.sub (64, BigFloat.ToPosInf, bmaReHi, BigFloat.one))
-                      val rInt =
-                        if IntInf.compare (req, z1) = LESS then 1
-                        else if IntInf.compare (req, IntInf.fromInt 4000) = GREATER then 4000
-                        else IntInf.toInt req
-                    in
-                      Int.max (1, rInt)
-                    end
-                  val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 12))))
-                  val maxK = Int.min (1000, Int.+ (magApproxBits zAbsLo, 64))
-                  val negZInv = ComplexBall.neg (ComplexBall.inv wp z)
-                  val czLo = Mag.mulLower (cAng, zAbsLo)
-                  fun loop (k, term, sum, boundProd, prevRem) =
-                    if Int.> (k, maxK) then NONE
-                    else
-                      let
-                        val rem =
-                          if isSimpleReal then complexMagUpper term
-                          else Mag.mul (gammaFactor, boundProd)
-                      in
-                        if Int.>= (k, kMin) andalso Mag.compare (rem, target) <> GREATER then
-                          let
-                            val zPow = ComplexElem.pow wp (z, ComplexBall.neg a)
-                            val sumErr = ComplexBall.addError (sum, rem)
-                          in
-                            SOME (ComplexBall.mul wp (zPow, sumErr))
-                          end
-                        else if Int.> (k, kMin) andalso Int.> (k, 4) andalso
-                                Mag.compare (rem, prevRem) = GREATER then
-                          NONE
-                        else
-                          let
-                            val kB = ComplexBall.fromInt k
-                            val factor = ComplexBall.mul wp (ComplexBall.add wp (a, kB), ComplexBall.add wp (ab1, kB))
-                            val nextTerm = ComplexBall.divide wp
-                                             (ComplexBall.mul wp (term, ComplexBall.mul wp (factor, negZInv)),
-                                              ComplexBall.fromInt (Int.+ (k, 1)))
-                            val bStep =
-                              if isSimpleReal then Mag.one
-                              else
-                                let
-                                  val f1 = Mag.add (ab1Mag, Mag.fromInt k)
-                                  val f2 = Mag.add (aMagHi, Mag.fromInt k)
-                                in
-                                  Mag.divide (Mag.mul (f1, f2), Mag.mulLower (Mag.fromInt (Int.+ (k, 1)), czLo))
-                                end
-                          in
-                            loop (Int.+ (k, 1), nextTerm, ComplexBall.add wp (sum, term),
-                                  Mag.mul (boundProd, bStep), rem)
-                          end
-                      end
-                in
-                  loop (0, ComplexBall.one, ComplexBall.zero, Mag.one, Mag.posInf)
-                end
-            end
-        end
-    end
-
-  fun hyperUAsymp (wp : int, a : ComplexBall.t, b : ComplexBall.t, z : ComplexBall.t) : ComplexBall.t option =
-    let
-      val aReLo = realLowerFull (ComplexBall.re a)
-    in
-      if not (BigFloat.isFinite aReLo) then NONE
-      else if BigFloat.gt (aReLo, BigFloat.zero) then hyperUAsympDirect (wp, a, b, z)
-      else
-        let
-          val need = BigFloat.ceil (BigFloat.sub (64, BigFloat.ToPosInf, BigFloat.one, aReLo))
-          val zMag = Mag.toReal (complexMagUpper z)
-          val twoA_B = Mag.toReal (complexMagUpper (ComplexBall.sub 64 (ComplexBall.mul2Exp (a, z1), b)))
-        in
-          if IntInf.compare (need, z1) = LESS orelse IntInf.compare (need, IntInf.fromInt 500) = GREATER orelse
-             zMag < 2.0 * twoA_B + 8.0 then
-            NONE
-          else
-            let
-              val m = IntInf.toInt need
-              val aM = ComplexBall.add wp (a, ComplexBall.fromInt m)
-              val aM1 = ComplexBall.add wp (aM, ComplexBall.one)
-            in
-              case (hyperUAsympDirect (wp, aM, b, z), hyperUAsympDirect (wp, aM1, b, z)) of
-                (SOME um, SOME um1) =>
-                  let
-                    fun stepDown (k, uCur, uNext) =
-                      if k = 0 then uCur
-                      else
-                        let
-                          val ak = ComplexBall.add wp (a, ComplexBall.fromInt k)
-                          val c1 = ComplexBall.sub wp (ComplexBall.add wp (z, ComplexBall.mul2Exp (ak, z1)), b)
-                          val c2 = ComplexBall.mul wp (ak, ComplexBall.add wp (ComplexBall.sub wp (ak, b), ComplexBall.one))
-                          val uPrev = ComplexBall.sub wp (ComplexBall.mul wp (c1, uCur), ComplexBall.mul wp (c2, uNext))
-                        in
-                          stepDown (Int.- (k, 1), uPrev, uCur)
-                        end
-                  in
-                    SOME (stepDown (m, um, um1))
-                  end
-              | _ => NONE
-            end
-        end
-    end
-
   (* BallSeries of 1 / Gamma(w0 + s * eps) of length len around eps = 0 *)
   fun invGammaJet (wp : int, len : int, w0 : ComplexBall.t, sDir : int) : BallSeries.complex_series =
     let
@@ -7884,13 +8478,12 @@ struct
         if not (BigFloat.isFinite wReLo) then 0
         else if BigFloat.ge (wReLo, BigFloat.one) then 0
         else
-          let
-            val c = BigFloat.ceil (BigFloat.sub (64, BigFloat.ToPosInf, BigFloat.one, wReLo))
-          in
-            if IntInf.compare (c, z0) <> GREATER then 0
-            else if IntInf.compare (c, IntInf.fromInt 2000) = GREATER then 2000
-            else IntInf.toInt c
-          end
+          case safeCeilOpt (BigFloat.sub (64, BigFloat.ToPosInf, BigFloat.one, wReLo)) of
+            NONE => 2000
+          | SOME c =>
+              if IntInf.compare (c, z0) <> GREATER then 0
+              else if IntInf.compare (c, IntInf.fromInt 2000) = GREATER then 2000
+              else IntInf.toInt c
       val w1 = ComplexBall.add wp (w0, ComplexBall.fromInt need)
       val sB = ComplexBall.fromInt sDir
       val lg0 = lgammaComplex wp w1
@@ -7920,120 +8513,135 @@ struct
       mulShift (0, invG1)
     end
 
-  (* Regularized 1F1(u0 + u1*eps; v0 + v1*eps; z) / Gamma(v0 + v1*eps) as a BallSeries of length len *)
+  (* Regularized 1F1(u0 + u1*eps; v0 + v1*eps; z) / Gamma(v0 + v1*eps) as a BallSeries of length len
+     with certified Cauchy disk truncation bound on |eps| <= rDisk *)
   fun hyper1F1RegJet (wp : int, len : int, u0 : ComplexBall.t, u1 : int,
                       v0 : ComplexBall.t, v1 : int, z : ComplexBall.t, rDisk : Mag.t) : BallSeries.complex_series =
     let
+      val indetJet = BallSeries.complexFromList (List.tabulate (len, fn _ => ComplexBall.indeterminate))
       val uSer = BallSeries.complexFromList [u0, ComplexBall.fromInt u1]
       val vSer = BallSeries.complexFromList [v0, ComplexBall.fromInt v1]
       val vReLo = realLower64 (ComplexBall.re v0)
-      val kShift =
-        if not (BigFloat.isFinite vReLo) then 0
-        else if BigFloat.ge (vReLo, BigFloat.one) then 0
+      val kShiftOpt =
+        if not (BigFloat.isFinite vReLo) then NONE
+        else if BigFloat.ge (vReLo, BigFloat.one) then SOME 0
         else
-          let
-            val c = BigFloat.ceil (BigFloat.sub (64, BigFloat.ToPosInf, BigFloat.one, vReLo))
-          in
-            if IntInf.compare (c, z0) <> GREATER then 0
-            else if IntInf.compare (c, IntInf.fromInt 2000) = GREATER then 2000
-            else IntInf.toInt c
-          end
-      val invGShift = invGammaJet (wp, len, ComplexBall.add wp (v0, ComplexBall.fromInt kShift), v1)
-      (* Precompute tailPoch[k] = prod_{j=k}^{kShift-1} (vSer + j) for 0 <= k <= kShift *)
-      val tailArr = Array.array (Int.+ (kShift, 1), BallSeries.complexConst ComplexBall.one)
-      fun fillTail k =
-        if Int.< (k, 0) then ()
-        else
-          let
-            val lin = BallSeries.complexAdd wp (vSer, BallSeries.complexConst (ComplexBall.fromInt k))
-          in
-            Array.update (tailArr, k, BallSeries.complexMul wp (len, lin, Array.sub (tailArr, Int.+ (k, 1))));
-            fillTail (Int.- (k, 1))
-          end
-      val () = fillTail (Int.- (kShift, 1))
-      fun sumHead (k, numJet, acc) =
-        if Int.>= (k, kShift) then (numJet, acc)
-        else
-          let
-            val gJet = BallSeries.complexMul wp (len, invGShift, Array.sub (tailArr, k))
-            val term = BallSeries.complexMul wp (len, numJet, gJet)
-            val linU = BallSeries.complexAdd wp (uSer, BallSeries.complexConst (ComplexBall.fromInt k))
-            val factor = BallSeries.complexScale wp (ComplexBall.divide wp (z, ComplexBall.fromInt (Int.+ (k, 1))), linU)
-            val nextNum = BallSeries.complexMul wp (len, numJet, factor)
-          in
-            sumHead (Int.+ (k, 1), nextNum, BallSeries.complexAdd wp (acc, term))
-          end
-      val (numKShift, headAcc) = sumHead (0, BallSeries.complexConst ComplexBall.one, BallSeries.complexZero)
-      val termKShift = BallSeries.complexMul wp (len, numKShift, invGShift)
-      val zMag = complexMagUpper z
-      val u0Mag = complexMagUpper u0
-      val v0Mag = complexMagUpper v0
-      val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 16))))
-      val uDisk = ComplexBall.addError (u0, rDisk)
-      val vDisk = ComplexBall.addError (v0, rDisk)
-      fun seriesSupDisk s =
-        let
-          fun loop (j, rPow, acc) =
-            if Int.>= (j, len) then acc
-            else
-              let
-                val c = complexMagUpper (BallSeries.complexCoeff (s, j))
-              in
-                loop (Int.+ (j, 1), Mag.mul (rPow, rDisk), Mag.add (acc, Mag.mul (c, rPow)))
-              end
-        in
-          loop (0, Mag.one, Mag.zero)
-        end
-      fun sumTail (k, termJet, accJet) =
-        if Int.> (k, maxSeriesTerms) then accJet
-        else
-          let
-            val kB = ComplexBall.fromInt k
-            val nextAcc = BallSeries.complexAdd wp (accJet, termJet)
-            val linU = BallSeries.complexAdd wp (uSer, BallSeries.complexConst kB)
-            val linV = BallSeries.complexAdd wp (vSer, BallSeries.complexConst kB)
-            val num = BallSeries.complexScale wp (ComplexBall.divide wp (z, ComplexBall.fromInt (Int.+ (k, 1))),
-                        BallSeries.complexMul wp (len, termJet, linU))
-            val nextTerm = BallSeries.complexDivide wp (len, num, linV)
-            val vLo = Mag.subLower (complexAbsLower (ComplexBall.add wp (v0, kB)), rDisk)
-          in
-            if Int.> (k, Int.+ (kShift, 2)) andalso not (Mag.isZero vLo) then
-              let
-                val uHi = Mag.add (Mag.add (u0Mag, rDisk), Mag.fromInt k)
-                val ratio = Mag.divide (Mag.mul (uHi, zMag), Mag.mulLower (Mag.fromInt (Int.+ (k, 1)), vLo))
-              in
-                if Mag.compare (ratio, Mag.fromReal 0.75) = LESS then
-                  let
-                    val supT =
-                      if Mag.isZero rDisk then complexMagUpper (BallSeries.complexCoeff (nextTerm, 0))
-                      else seriesSupDisk nextTerm
-                    val supRem = Mag.divide (supT, Mag.subLower (Mag.one, ratio))
-                    val _ = uDisk
-                    val _ = vDisk
-                    val _ = v0Mag
-                  in
-                    if Mag.compare (supRem, target) <> GREATER then
-                      let
-                        fun addRem (j, rPow, outList) =
-                          if Int.>= (j, len) then BallSeries.complexFromList (List.rev outList)
-                          else
-                            let
-                              val errJ = if Mag.isZero rPow then supRem else Mag.divide (supRem, rPow)
-                              val cJ = ComplexBall.addError (BallSeries.complexCoeff (nextAcc, j), errJ)
-                            in
-                              addRem (Int.+ (j, 1), Mag.mul (rPow, rDisk), cJ :: outList)
-                            end
-                      in
-                        addRem (0, Mag.one, [])
-                      end
-                    else sumTail (Int.+ (k, 1), nextTerm, nextAcc)
-                  end
-                else sumTail (Int.+ (k, 1), nextTerm, nextAcc)
-              end
-            else sumTail (Int.+ (k, 1), nextTerm, nextAcc)
-          end
+          case safeCeilOpt (BigFloat.sub (64, BigFloat.ToPosInf, BigFloat.one, vReLo)) of
+            NONE => NONE
+          | SOME c =>
+              if IntInf.compare (c, z0) <> GREATER then SOME 0
+              else if IntInf.compare (c, IntInf.fromInt 2000) = GREATER then NONE
+              else SOME (IntInf.toInt c)
     in
-      sumTail (kShift, termKShift, headAcc)
+      case kShiftOpt of
+        NONE => indetJet
+      | SOME kShift =>
+          let
+            val invGShift = invGammaJet (wp, len, ComplexBall.add wp (v0, ComplexBall.fromInt kShift), v1)
+            (* Precompute tailPoch[k] = prod_{j=k}^{kShift-1} (vSer + j) for 0 <= k <= kShift *)
+            val tailArr = Array.array (Int.+ (kShift, 1), BallSeries.complexConst ComplexBall.one)
+            fun fillTail k =
+              if Int.< (k, 0) then ()
+              else
+                let
+                  val lin = BallSeries.complexAdd wp (vSer, BallSeries.complexConst (ComplexBall.fromInt k))
+                in
+                  Array.update (tailArr, k, BallSeries.complexMul wp (len, lin, Array.sub (tailArr, Int.+ (k, 1))));
+                  fillTail (Int.- (k, 1))
+                end
+            val () = fillTail (Int.- (kShift, 1))
+            fun sumHead (k, numJet, acc) =
+              if Int.>= (k, kShift) then (numJet, acc)
+              else
+                let
+                  val gJet = BallSeries.complexMul wp (len, invGShift, Array.sub (tailArr, k))
+                  val term = BallSeries.complexMul wp (len, numJet, gJet)
+                  val linU = BallSeries.complexAdd wp (uSer, BallSeries.complexConst (ComplexBall.fromInt k))
+                  val factor = BallSeries.complexScale wp (ComplexBall.divide wp (z, ComplexBall.fromInt (Int.+ (k, 1))), linU)
+                  val nextNum = BallSeries.complexMul wp (len, numJet, factor)
+                in
+                  sumHead (Int.+ (k, 1), nextNum, BallSeries.complexAdd wp (acc, term))
+                end
+            val (numKShift, headAcc) = sumHead (0, BallSeries.complexConst ComplexBall.one, BallSeries.complexZero)
+            val termKShift = BallSeries.complexMul wp (len, numKShift, invGShift)
+            val zMag = complexMagUpper z
+            val u1Mag = Mag.fromInt (Int.abs u1)
+            val v1Mag = Mag.fromInt (Int.abs v1)
+            val uRad = Mag.mul (u1Mag, rDisk)
+            val vRad = Mag.mul (v1Mag, rDisk)
+            val uDiskHi = Mag.add (complexMagUpper u0, uRad)
+            val v0Mag = complexMagUpper v0
+            val vDisk = ComplexBall.addError (v0, vRad)
+            val invGDisk = complexMagUpper (rgammaComplex 64 (ComplexBall.add 64 (vDisk, ComplexBall.fromInt kShift)))
+            fun buildNumDisk0 (j, acc) =
+              if Int.>= (j, kShift) then acc
+              else
+                let
+                  val step = Mag.divide (Mag.mul (Mag.add (uDiskHi, Mag.fromInt j), zMag),
+                                         magFromIntLower (Int.+ (j, 1)))
+                in
+                  buildNumDisk0 (Int.+ (j, 1), Mag.mul (acc, step))
+                end
+            val termDisk0 = Mag.mul (buildNumDisk0 (0, Mag.one), invGDisk)
+            val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 16))))
+            val rDiskMaxPow = if Int.<= (len, 1) then Mag.one else magPowLower (rDisk, Int.- (len, 1))
+            fun sumTail (k, termJet, termDisk, accJet) =
+              if Int.> (k, maxSeriesTerms) orelse Mag.isInf termDisk then indetJet
+              else
+                let
+                  val kB = ComplexBall.fromInt k
+                  val nextAcc = BallSeries.complexAdd wp (accJet, termJet)
+                  val linU = BallSeries.complexAdd wp (uSer, BallSeries.complexConst kB)
+                  val linV = BallSeries.complexAdd wp (vSer, BallSeries.complexConst kB)
+                  val k1 = Int.+ (k, 1)
+                  val num = BallSeries.complexScale wp (ComplexBall.divide wp (z, ComplexBall.fromInt k1),
+                              BallSeries.complexMul wp (len, termJet, linU))
+                  val nextTerm = BallSeries.complexDivide wp (len, num, linV)
+                  val vCurLo = Mag.subLower (complexAbsLower (ComplexBall.add 64 (v0, kB)), vRad)
+                  val stepDisk =
+                    if Mag.isZero vCurLo then Mag.posInf
+                    else Mag.divide (Mag.mul (Mag.add (uDiskHi, Mag.fromInt k), zMag),
+                                     Mag.mulLower (magFromIntLower k1, vCurLo))
+                  val termDiskNext = Mag.mul (termDisk, stepDisk)
+                  val vTailLo = Mag.subLower (magFromIntLower k1, Mag.add (v0Mag, vRad))
+                in
+                  if Int.> (k, Int.+ (kShift, 2)) andalso not (Mag.isZero vTailLo) andalso not (Mag.isInf termDiskNext) then
+                    let
+                      val uStep = Mag.max (Mag.one, Mag.divide (Mag.add (uDiskHi, Mag.fromInt k1),
+                                                                magFromIntLower (Int.+ (k1, 1))))
+                      val ratio = Mag.divide (Mag.mul (uStep, zMag), vTailLo)
+                    in
+                      if Mag.compare (ratio, Mag.fromReal 0.75) = LESS then
+                        let
+                          val supRem = Mag.divide (termDiskNext, Mag.subLower (Mag.one, ratio))
+                          val worstErr = if Mag.isZero rDiskMaxPow then Mag.posInf
+                                         else Mag.divide (supRem, rDiskMaxPow)
+                        in
+                          if Mag.compare (worstErr, target) <> GREATER then
+                            let
+                              fun addRem (j, outList) =
+                                if Int.>= (j, len) then BallSeries.complexFromList (List.rev outList)
+                                else
+                                  let
+                                    val rPowLo = magPowLower (rDisk, j)
+                                    val errJ = if Mag.isZero rPowLo then Mag.posInf
+                                               else Mag.divide (supRem, rPowLo)
+                                    val cJ = ComplexBall.addError (BallSeries.complexCoeff (nextAcc, j), errJ)
+                                  in
+                                    addRem (Int.+ (j, 1), cJ :: outList)
+                                  end
+                            in
+                              addRem (0, [])
+                            end
+                          else sumTail (k1, nextTerm, termDiskNext, nextAcc)
+                        end
+                      else sumTail (k1, nextTerm, termDiskNext, nextAcc)
+                    end
+                  else sumTail (k1, nextTerm, termDiskNext, nextAcc)
+                end
+          in
+            sumTail (kShift, termKShift, termDisk0, headAcc)
+          end
     end
 
   fun hyperUStraddleSeries (wp : int, m : int, a : ComplexBall.t, b : ComplexBall.t, z : ComplexBall.t) : ComplexBall.t =
@@ -8041,7 +8649,7 @@ struct
       val epsBall = subComplexPreserving (wp, b, ComplexBall.fromInt m)
       val epsMag = complexMagUpper epsBall
       val epsZero = ComplexBall.isZero epsBall
-      val rDisk = if epsZero then Mag.zero else Mag.fromReal 0.25
+      val rDisk = Mag.from2Exp (IntInf.fromInt ~2)
       val kDeg =
         if epsZero then 1
         else
@@ -8085,7 +8693,7 @@ struct
         else
           let
             val approx = BallSeries.complexEval wp (rawJet, epsBall)
-            val ratio = Mag.divide (epsMag, Mag.fromReal 0.25)
+            val ratio = Mag.divide (epsMag, rDisk)
           in
             if Mag.compare (ratio, Mag.one) <> LESS then ComplexBall.indeterminate
             else
@@ -8094,32 +8702,43 @@ struct
                 fun hyper1F1RegDiskBound (aDisk : ComplexBall.t, bDisk : ComplexBall.t, zMag : Mag.t) : Mag.t =
                   let
                     val bReLo = BigFloat.toReal (BigFloat.ToNegInf, realLower64 (ComplexBall.re bDisk))
-                    val n0 = Int.max (0, Real.ceil (1.0 - bReLo))
                     val aHi = complexMagUpper aDisk
-                    val aInt = Int.max (1, Real.ceil (Mag.toReal aHi))
-                    fun headSum (n, aPoch, zPow, nFact, acc) =
-                      if Int.>= (n, n0) then (aPoch, zPow, nFact, acc)
-                      else
-                        let
-                          val invG = complexMagUpper (rgammaComplex 64 (ComplexBall.add 64 (bDisk, ComplexBall.fromInt n)))
-                          val term = Mag.divide (Mag.mul (aPoch, Mag.mul (zPow, invG)), Mag.fromIntInfLower nFact)
-                          val n1 = Int.+ (n, 1)
-                        in
-                          headSum (n1, Mag.mul (aPoch, Mag.add (aHi, Mag.fromInt n)),
-                                   Mag.mul (zPow, zMag), IntInf.* (nFact, IntInf.fromInt n1),
-                                   Mag.add (acc, term))
-                        end
-                    val (aPoch0, zPow0, nFact0, headB) = headSum (0, Mag.one, Mag.one, z1, Mag.zero)
-                    val invG0 = complexMagUpper (rgammaComplex 64 (ComplexBall.add 64 (bDisk, ComplexBall.fromInt n0)))
-                    val pref0 = Mag.divide (Mag.mul (aPoch0, Mag.mul (zPow0, invG0)), Mag.fromIntInfLower nFact0)
-                    val tailB = Mag.mul (pref0, Mag.mul (Mag.exp zMag,
-                                  Mag.pow (Mag.add (Mag.one, zMag), Int.- (Int.+ (aInt, n0), 1))))
                   in
-                    Mag.add (headB, tailB)
+                    if not (Real.isFinite bReLo) orelse Mag.compare (aHi, Mag.fromInt 10000) = GREATER then
+                      Mag.posInf
+                    else
+                      let
+                        val n0 = clampCeil (1.0 - bReLo, 0, 10001)
+                      in
+                        if Int.> (n0, 10000) then Mag.posInf
+                        else
+                          let
+                            val aInt = clampCeil (Mag.toReal aHi, 1, 10000)
+                            fun headSum (n, aPoch, zPow, nFact, acc) =
+                              if Int.>= (n, n0) then (aPoch, zPow, nFact, acc)
+                              else
+                                let
+                                  val invG = complexMagUpper (rgammaComplex 64 (ComplexBall.add 64 (bDisk, ComplexBall.fromInt n)))
+                                  val term = Mag.divide (Mag.mul (aPoch, Mag.mul (zPow, invG)), Mag.fromIntInfLower nFact)
+                                  val n1 = Int.+ (n, 1)
+                                in
+                                  headSum (n1, Mag.mul (aPoch, Mag.add (aHi, Mag.fromInt n)),
+                                           Mag.mul (zPow, zMag), IntInf.* (nFact, IntInf.fromInt n1),
+                                           Mag.add (acc, term))
+                                end
+                            val (aPoch0, zPow0, nFact0, headB) = headSum (0, Mag.one, Mag.one, z1, Mag.zero)
+                            val invG0 = complexMagUpper (rgammaComplex 64 (ComplexBall.add 64 (bDisk, ComplexBall.fromInt n0)))
+                            val pref0 = Mag.divide (Mag.mul (aPoch0, Mag.mul (zPow0, invG0)), Mag.fromIntInfLower nFact0)
+                            val tailB = Mag.mul (pref0, Mag.mul (Mag.exp zMag,
+                                          Mag.pow (Mag.add (Mag.one, zMag), Int.- (Int.+ (aInt, n0), 1))))
+                          in
+                            Mag.add (headB, tailB)
+                          end
+                      end
                   end
-                val bDisk = ComplexBall.addError (ComplexBall.fromInt m, Mag.fromReal 0.25)
+                val bDisk = ComplexBall.addError (ComplexBall.fromInt m, rDisk)
                 val zMag = complexMagUpper z
-                val ab1Disk = ComplexBall.addError (ab1_0, Mag.fromReal 0.25)
+                val ab1Disk = ComplexBall.addError (ab1_0, rDisk)
                 val b1Disk = subComplexPreserving (64, ComplexBall.one, bDisk)
                 val twoMinusBDisk = subComplexPreserving (64, twoCBall, bDisk)
                 val z1mBDisk = ComplexElem.pow 64 (z, b1Disk)
@@ -8128,7 +8747,7 @@ struct
                                 Mag.mul (complexMagUpper (rgammaComplex 64 a),
                                          hyper1F1RegDiskBound (ab1Disk, twoMinusBDisk, zMag)))
                 (* |pi / sin(pi*u)| <= pi / sin(pi/4) < 1 / 0.22 on |u| = 0.25 *)
-                val sinMin = Mag.fromReal 0.22
+                val sinMin = magFromRealLower 0.22
                 val uBound = Mag.divide (Mag.add (f1Bound, f2Bound), sinMin)
                 val tail = Mag.divide (Mag.mul (uBound, Mag.pow (ratio, len)), Mag.subLower (Mag.one, ratio))
               in
@@ -8186,13 +8805,15 @@ struct
                       | NONE =>
                           let
                             val zMag = Mag.toReal (complexMagUpper z)
-                            val extra = Int.min (Int.* (3, prec), Real.ceil (2.5 * zMag / ln2Lower) + 40)
+                            val extra = clampCeil (2.5 * zMag / ln2Lower + 40.0, 0, Int.* (3, prec))
                             val wp2 = workPrec (prec, extra)
-                            val mNear = BigFloat.roundInt (RealBall.mid (ComplexBall.re b))
                             val mOpt =
-                              if IntInf.compare (IntInf.abs mNear, IntInf.fromInt 10000) <> GREATER then
-                                SOME (IntInf.toInt mNear)
-                              else NONE
+                              case safeRoundIntOpt (RealBall.mid (ComplexBall.re b)) of
+                                SOME mNear =>
+                                  if IntInf.compare (IntInf.abs mNear, IntInf.fromInt 10000) <> GREATER then
+                                    SOME (IntInf.toInt mNear)
+                                  else NONE
+                              | NONE => NONE
                             val distB =
                               case mOpt of
                                 SOME m => complexMagUpper (subComplexPreserving (64, b, ComplexBall.fromInt m))
@@ -8398,12 +9019,25 @@ struct
             val mu2 = mu * mu
             val p = 7.0 * mu - 31.0
             val p0 = mu - 1.0
-            val p1 = 4.0 * (253.0 * mu2 - 3722.0 * mu + 17869.0) / (15.0 * p)
-            val q1 = 1.6 * (83.0 * mu2 - 982.0 * mu + 3779.0) / p
             val b = (kn + 0.5 * nuReal - t) * piR
             val c = 1.0 / (64.0 * b * b)
+            val mcmahon2 =
+              let
+                val eightB = 8.0 * b
+              in
+                b - p0 / eightB - 4.0 * p0 * p / (3.0 * eightB * eightB * eightB)
+              end
           in
-            b - p0 * (1.0 - p1 * c) / (8.0 * b * (1.0 - q1 * c))
+            if Real.abs p < 1e~6 then mcmahon2
+            else
+              let
+                val p1 = 4.0 * (253.0 * mu2 - 3722.0 * mu + 17869.0) / (15.0 * p)
+                val q1 = 1.6 * (83.0 * mu2 - 982.0 * mu + 3779.0) / p
+                val denomPade = 1.0 - q1 * c
+              in
+                if Real.abs denomPade < 0.25 then mcmahon2
+                else b - p0 * (1.0 - p1 * c) / (8.0 * b * denomPade)
+              end
           end
         else
           let
@@ -8441,7 +9075,8 @@ struct
         end
       else
         let
-          val b = piR * (kn + 0.5 * nuReal - t)
+          val knEff = if (not isJ) andalso nuReal < ~0.5 then kn + 1.0 else kn
+          val b = piR * (knEff + 0.5 * nuReal - t)
           val m = 4.0 * nuReal * nuReal
         in
           b - (m - 1.0) / (8.0 * b)
@@ -8569,7 +9204,8 @@ struct
       val aMagHi = complexMagUpper a
     in
       if Mag.compare (zMag, Mag.one) <> LESS orelse not (BigFloat.isFinite sReLo) orelse
-         not (BigFloat.isFinite sReHi) orelse Mag.isZero aReLo then
+         not (BigFloat.isFinite sReHi) orelse not (RealBall.isPositive (ComplexBall.re a)) orelse
+         Mag.isZero aReLo then
         ComplexBall.indeterminate
       else
         let
@@ -8590,33 +9226,45 @@ struct
                 val term1Bound =
                   if BigFloat.ge (sReLo, BigFloat.zero) then
                     let
-                      val eCeil = BigFloat.floor sReLo
                       val base =
-                        if IntInf.compare (eCeil, z0) = LESS then Mag.one
-                        else if IntInf.compare (eCeil, IntInf.fromInt 10000) = GREATER then Mag.zero
-                        else Mag.pow (Mag.inv an1Lo, IntInf.toInt eCeil)
+                        case safeFloorOpt sReLo of
+                          NONE =>
+                            if Mag.compare (an1Lo, Mag.one) <> LESS then Mag.pow (Mag.inv an1Lo, 10000)
+                            else Mag.posInf
+                        | SOME eFloor =>
+                            if IntInf.compare (eFloor, z0) = LESS then Mag.one
+                            else if IntInf.compare (eFloor, IntInf.fromInt 10000) = GREATER then
+                              if Mag.compare (an1Lo, Mag.one) <> LESS then Mag.pow (Mag.inv an1Lo, 10000)
+                              else Mag.posInf
+                            else Mag.pow (Mag.inv an1Lo, IntInf.toInt eFloor)
                     in
                       Mag.mul (expIm, Mag.mul (Mag.pow (zMag, n1), base))
                     end
                   else
-                    let
-                      val mPow = BigFloat.ceil (BigFloat.neg sReLo)
-                      val eInt = if IntInf.compare (mPow, IntInf.fromInt 10000) = GREATER then 10000
-                                 else Int.max (0, IntInf.toInt mPow)
-                    in
-                      Mag.mul (expIm, Mag.mul (Mag.pow (zMag, n1), Mag.pow (an1Hi, eInt)))
-                    end
+                    case safeCeilOpt (BigFloat.neg sReLo) of
+                      NONE => Mag.posInf
+                    | SOME mPow =>
+                        if IntInf.compare (mPow, IntInf.fromInt 10000) = GREATER then Mag.posInf
+                        else
+                          let
+                            val eInt = Int.max (0, IntInf.toInt mPow)
+                          in
+                            Mag.mul (expIm, Mag.mul (Mag.pow (zMag, n1), Mag.pow (an1Hi, eInt)))
+                          end
                 val ratio =
                   if BigFloat.ge (sReLo, BigFloat.zero) then zMag
                   else
-                    let
-                      val mPow = BigFloat.ceil (BigFloat.neg sReLo)
-                      val eInt = if IntInf.compare (mPow, IntInf.fromInt 1000) = GREATER then 1000
-                                 else Int.max (0, IntInf.toInt mPow)
-                      val stepR = Mag.add (Mag.one, Mag.inv (Mag.fromInt n1))
-                    in
-                      Mag.mul (zMag, Mag.pow (stepR, eInt))
-                    end
+                    case safeCeilOpt (BigFloat.neg sReLo) of
+                      NONE => Mag.posInf
+                    | SOME mPow =>
+                        if IntInf.compare (mPow, IntInf.fromInt 1000) = GREATER then Mag.posInf
+                        else
+                          let
+                            val eInt = Int.max (0, IntInf.toInt mPow)
+                            val stepR = Mag.add (Mag.one, Mag.inv (magFromIntLower n1))
+                          in
+                            Mag.mul (zMag, Mag.pow (stepR, eInt))
+                          end
               in
                 if Int.> (n, 2) andalso Mag.compare (ratio, Mag.one) = LESS then
                   let
@@ -8678,88 +9326,137 @@ struct
       loop (2, 1.0, x)
     end
 
+  fun legPolyDPBigFloat (wp : int, n : int, x : BigFloat.t) : BigFloat.t * BigFloat.t =
+    let
+      val m = BigFloat.ToNearestEven
+      fun loop (j, p0, p1) =
+        if Int.> (j, n) then
+          let
+            val oneMinusX2 = BigFloat.sub (wp, m, BigFloat.one, BigFloat.sqr (wp, m, x))
+            val num = BigFloat.mul (wp, m, BigFloat.fromInt n,
+                        BigFloat.sub (wp, m, p0, BigFloat.mul (wp, m, x, p1)))
+          in
+            (p1, BigFloat.divide (wp, m, num, oneMinusX2))
+          end
+        else
+          let
+            val c1 = BigFloat.fromInt (Int.- (Int.* (2, j), 1))
+            val c0 = BigFloat.fromInt (Int.- (j, 1))
+            val p2 = BigFloat.divide (wp, m,
+                       BigFloat.sub (wp, m,
+                         BigFloat.mul (wp, m, c1, BigFloat.mul (wp, m, x, p1)),
+                         BigFloat.mul (wp, m, c0, p0)),
+                       BigFloat.fromInt j)
+          in
+            loop (Int.+ (j, 1), p1, p2)
+          end
+    in
+      loop (2, BigFloat.one, x)
+    end
+
+  val glNodesCache : ((int * int) * (RealBall.t * RealBall.t) vector) list ref = ref []
+
   fun glNodesWeights (wp : int, n : int) : (RealBall.t * RealBall.t) vector =
     let
-      val halfN = Int.quot (n, 2)
-      val wpN = Int.+ (wp, Int.+ (n, 64))
-      val nf = Real.fromInt n
-      val piD = 3.14159265358979323846
-      val certRad = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, Int.+ (n, 16)))))
-      val pairs = Array.array (n, (RealBall.zero, RealBall.zero))
-      fun rootK k =
-        let
-          val th = piD * (Real.fromInt k - 0.25) / (nf + 0.5)
-          val sTh = Math.sin th
-          val x0 = (1.0 - (nf - 1.0) / (8.0 * nf * nf * nf)
-                        - (39.0 - 28.0 / (sTh * sTh)) / (384.0 * nf * nf * nf * nf)) * Math.cos th
-          fun refD (i, x) =
-            if Int.>= (i, 3) then x
-            else
-              let
-                val (p, dp) = legPolyDPReal (n, x)
-              in
-                refD (Int.+ (i, 1), x - p / dp)
-              end
-          val xStart = RealBall.fromMidRad (BigFloat.fromRealExact (refD (0, x0)), Mag.zero)
-          fun refAt (wpStep, i, xMid) =
-            if Int.>= (i, 4) then xMid
-            else
-              let
-                val xb = RealBall.fromMidRad (xMid, Mag.zero)
-                val (p, dp) = legPolyDP (wpStep, n, xb)
-                val nextB = RealBall.sub wpStep (xb, RealBall.divide wpStep (p, dp))
-                val step = realMagUpper (RealBall.sub wpStep (nextB, xb))
-                val stepTol =
-                  if Int.>= (wpStep, wpN) then certRad
-                  else Mag.from2Exp (IntInf.fromInt (Int.~ (Int.- (wpStep, 12))))
-              in
-                if Mag.compare (step, stepTol) <> GREATER then RealBall.mid nextB
-                else refAt (wpStep, Int.+ (i, 1), RealBall.mid nextB)
-              end
-          fun refStage (curWp, xMid) =
-            if Int.>= (curWp, wpN) then refAt (wpN, 0, xMid)
-            else
-              let
-                val nextX = refAt (curWp, 0, xMid)
-                val nextWp = Int.min (wpN, Int.* (2, curWp))
-              in
-                refStage (nextWp, nextX)
-              end
-          val xFinalMid = refStage (Int.min (wpN, 110), RealBall.mid xStart)
-          val xCenter = RealBall.fromMidRad (xFinalMid, Mag.zero)
-          val xBox = RealBall.fromMidRad (xFinalMid, Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, n)))))
-          val (pCent, _) = legPolyDP (wpN, n, xCenter)
-          val (_, dpBox) = legPolyDP (wpN, n, xBox)
-          val xNew = RealBall.sub wpN (xCenter, RealBall.divide wpN (pCent, dpBox))
-          val xRoot =
-            if RealBall.isFinite xNew andalso RealBall.overlaps (xNew, xBox) then
-              RealBall.add wpN (xNew, RealBall.zero)
-            else
-              RealBall.add wpN (xBox, RealBall.zero)
-          val (_, dpRoot) = legPolyDP (wpN, n, xRoot)
-          val wRoot = RealBall.divide wp (twoBall,
-                        RealBall.mul wpN (RealBall.sub wpN (RealBall.one, RealBall.sqr wpN xRoot),
-                                          RealBall.sqr wpN dpRoot))
-          val xOut = RealBall.add wp (xRoot, RealBall.zero)
-        in
-          Array.update (pairs, Int.- (k, 1), (RealBall.neg xOut, wRoot));
-          Array.update (pairs, Int.- (n, k), (xOut, wRoot))
-        end
-      fun fill k =
-        if Int.> (k, halfN) then ()
-        else (rootK k; fill (Int.+ (k, 1)))
-      val () = fill 1
-      val () =
-        if Int.* (2, halfN) < n then
-          let
-            val (_, dp0) = legPolyDP (wpN, n, RealBall.zero)
-            val w0 = RealBall.divide wp (twoBall, RealBall.sqr wpN dp0)
-          in
-            Array.update (pairs, halfN, (RealBall.zero, w0))
-          end
-        else ()
+      val wpCache = Int.min (BigFloat.maxPrecBits, Int.max (64, Int.* (Int.quot (Int.+ (wp, 31), 32), 32)))
+      fun findCached [] = NONE
+        | findCached (((wC, nC), v) :: rest) =
+            if wC = wpCache andalso nC = n then SOME v else findCached rest
     in
-      Vector.tabulate (n, fn i => Array.sub (pairs, i))
+      case findCached (!glNodesCache) of
+        SOME cached => cached
+      | NONE =>
+          let
+            val halfN = Int.quot (n, 2)
+            val wpN = Int.min (BigFloat.maxPrecBits, Int.+ (wpCache, Int.+ (Int.* (3, n), 64)))
+            val nf = Real.fromInt n
+            val piD = 3.14159265358979323846
+            val boxRad = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wpCache, Int.quot (Int.* (3, n), 2)))))
+            val pairs = Array.array (n, (RealBall.zero, RealBall.zero))
+            fun rootK k =
+              let
+                val th = piD * (Real.fromInt k - 0.25) / (nf + 0.5)
+                val sTh = Math.sin th
+                val x0 = (1.0 - (nf - 1.0) / (8.0 * nf * nf * nf)
+                              - (39.0 - 28.0 / (sTh * sTh)) / (384.0 * nf * nf * nf * nf)) * Math.cos th
+                fun refD (i, x) =
+                  if Int.>= (i, 3) then x
+                  else
+                    let
+                      val (p, dp) = legPolyDPReal (n, x)
+                    in
+                      refD (Int.+ (i, 1), x - p / dp)
+                    end
+                val xStartMid = BigFloat.fromRealExact (refD (0, x0))
+                fun bfStep (wpStep, xMid) =
+                  let
+                    val (p, dp) = legPolyDPBigFloat (wpStep, n, xMid)
+                    val nxt = BigFloat.sub (wpStep, BigFloat.ToNearestEven, xMid,
+                                BigFloat.divide (wpStep, BigFloat.ToNearestEven, p, dp))
+                  in
+                    if BigFloat.isFinite nxt then nxt else xMid
+                  end
+                fun refStage (curWp, xMid) =
+                  if Int.>= (curWp, wpN) then bfStep (wpN, xMid)
+                  else
+                    let
+                      val nextX = bfStep (curWp, xMid)
+                      val nextWp =
+                        if Int.>= (Int.* (2, curWp), Int.- (wpN, 24)) then wpN
+                        else Int.* (2, curWp)
+                    in
+                      refStage (nextWp, nextX)
+                    end
+                val xFinalMid = refStage (Int.min (wpN, 104), xStartMid)
+                fun certify (tries, xMid, rCur) =
+                  let
+                    val xCenter = RealBall.fromMidRad (xMid, Mag.zero)
+                    val xBox = RealBall.fromMidRad (xMid, rCur)
+                    val (pCent, _) = legPolyDP (wpN, n, xCenter)
+                    val (_, dpBox) = legPolyDP (wpN, n, xBox)
+                    val xNew = RealBall.sub wpN (xCenter, RealBall.divide wpN (pCent, dpBox))
+                  in
+                    if RealBall.isFinite xNew andalso RealBall.contains (xBox, xNew) then
+                      RealBall.add wpN (xNew, RealBall.zero)
+                    else if Int.>= (tries, 4) then
+                      RealBall.indeterminate
+                    else if RealBall.isFinite xNew then
+                      certify (Int.+ (tries, 1), RealBall.mid xNew,
+                        Mag.max (Mag.mul2Exp (rCur, IntInf.fromInt 16), Mag.mul2Exp (RealBall.rad xNew, z2)))
+                    else
+                      certify (Int.+ (tries, 1), bfStep (wpN, xMid), Mag.mul2Exp (rCur, IntInf.fromInt 16))
+                  end
+                val xRoot = certify (0, xFinalMid, boxRad)
+                val (_, dpRoot) = legPolyDP (wpN, n, xRoot)
+                val wRoot = RealBall.divide wpCache (twoBall,
+                              RealBall.mul wpN (RealBall.sub wpN (RealBall.one, RealBall.sqr wpN xRoot),
+                                                RealBall.sqr wpN dpRoot))
+                val xOut = RealBall.add wpCache (xRoot, RealBall.zero)
+              in
+                Array.update (pairs, Int.- (k, 1), (RealBall.neg xOut, wRoot));
+                Array.update (pairs, Int.- (n, k), (xOut, wRoot))
+              end
+            fun fill k =
+              if Int.> (k, halfN) then ()
+              else (rootK k; fill (Int.+ (k, 1)))
+            val () = fill 1
+            val () =
+              if Int.* (2, halfN) < n then
+                let
+                  val (_, dp0) = legPolyDP (wpN, n, RealBall.zero)
+                  val w0 = RealBall.divide wpCache (twoBall, RealBall.sqr wpN dp0)
+                in
+                  Array.update (pairs, halfN, (RealBall.zero, w0))
+                end
+              else ()
+            val res = Vector.tabulate (n, fn i => Array.sub (pairs, i))
+            fun takeMax (0, _) = []
+              | takeMax (_, []) = []
+              | takeMax (k, x :: xs) = x :: takeMax (Int.- (k, 1), xs)
+            val () = glNodesCache := ((wpCache, n), res) :: takeMax (15, !glNodesCache)
+          in
+            res
+          end
     end
 
   (* Certified analytical box upper bound for |t^(s-1) * exp((1-a)*t) / (exp(t) - z)|
@@ -8798,15 +9495,13 @@ struct
           val zMagLo = complexAbsLower zW
           val zReHiBF = realUpper64 (ComplexBall.re zW)
           val trueELo =
-            if xLo >= 700.0 then Mag.posInf
-            else if xLo >= 0.0 then Mag.invLower (Mag.expNeg (Mag.fromReal xLo))
-            else if xLo > ~700.0 then Mag.invLower (Mag.exp (Mag.fromReal (~xLo)))
-            else Mag.zero
+            if not (Real.isFinite xLo) then Mag.zero
+            else if xLo >= 0.0 then Mag.invLower (Mag.expNeg (magFromRealLower xLo))
+            else Mag.invLower (Mag.exp (Mag.fromReal (Real.~ xLo)))
           val expXHi =
-            if xHi >= 700.0 then Mag.posInf
+            if not (Real.isFinite xHi) then Mag.posInf
             else if xHi >= 0.0 then Mag.exp (Mag.fromReal xHi)
-            else if xHi > ~700.0 then Mag.expNeg (Mag.fromReal (~xHi))
-            else Mag.zero
+            else Mag.expNeg (magFromRealLower (Real.~ xHi))
           val rotDenLo =
             if (yHi - yLo) <= 2.2 then
               let
@@ -8836,36 +9531,73 @@ struct
               (* Power |t^(s-1)| or |(-t)^(s-1)| *)
               val sReLo = BigFloat.toReal (BigFloat.ToNegInf, realLower64 (ComplexBall.re sW)) - 1.0
               val sReHi = BigFloat.toReal (BigFloat.ToPosInf, realUpper64 (ComplexBall.re sW)) - 1.0
-              val sImHi = realMagUpper (ComplexBall.im sW)
-              val powPos = if sReHi > 0.0 then Mag.pow (Mag.max (Mag.one, tAbsHi), Real.ceil sReHi) else Mag.one
-              val powNeg = if sReLo < 0.0 then Mag.pow (Mag.max (Mag.one, Mag.inv tAbsLo), Real.ceil (~sReLo)) else Mag.one
-              val argMax =
-                if (mode <> 1 andalso xLo > 0.0) orelse (mode = 1 andalso xHi < 0.0) then halfPiUpper
-                else piUpper
-              val wFactor =
-                if mode = 2 orelse mode = 3 then Mag.exp (Mag.mul (sImHi, Mag.fromReal piUpper))
-                else Mag.one
-              val tPowBound = Mag.mul (wFactor, Mag.mul (Mag.mul (powPos, powNeg),
-                                Mag.exp (Mag.mul (sImHi, Mag.fromReal argMax))))
-              (* |exp((1 - a) * t)| *)
-              val omaRe = ComplexBall.re (ComplexBall.sub 64 (ComplexBall.one, aW))
-              val omaIm = ComplexBall.im (ComplexBall.sub 64 (ComplexBall.one, aW))
-              val omaReLo = BigFloat.toReal (BigFloat.ToNegInf, realLower64 omaRe)
-              val omaReHi = BigFloat.toReal (BigFloat.ToPosInf, realUpper64 omaRe)
-              val reProdMax = Real.max (Real.max (omaReLo * xLo, omaReLo * xHi),
-                                        Real.max (omaReHi * xLo, omaReHi * xHi))
-              val expReBound =
-                if reProdMax <= 0.0 then Mag.expNeg (Mag.fromReal (~reProdMax))
-                else Mag.exp (Mag.fromReal reProdMax)
-              val expImBound = Mag.exp (Mag.mul (realMagUpper omaIm, Mag.fromReal yAbsHi))
-              val numBound = Mag.mul (tPowBound, Mag.mul (expReBound, expImBound))
             in
-              SOME (Mag.divide (numBound, denLo))
+              if not (Real.isFinite sReLo) orelse not (Real.isFinite sReHi) orelse
+                 sReHi > 10000.0 orelse sReLo < ~10000.0 then NONE
+              else
+                let
+                  val sImHi = realMagUpper (ComplexBall.im sW)
+                  val powPos = if sReHi > 0.0 then Mag.pow (Mag.max (Mag.one, tAbsHi), Real.ceil sReHi) else Mag.one
+                  val powNeg = if sReLo < 0.0 then Mag.pow (Mag.max (Mag.one, Mag.inv tAbsLo), Real.ceil (~sReLo)) else Mag.one
+                  val argMax =
+                    if (mode <> 1 andalso xLo > 0.0) orelse (mode = 1 andalso xHi < 0.0) then halfPiUpper
+                    else piUpper
+                  val wFactor =
+                    if mode = 2 orelse mode = 3 then Mag.exp (Mag.mul (sImHi, Mag.fromReal piUpper))
+                    else Mag.one
+                  val tPowBound = Mag.mul (wFactor, Mag.mul (Mag.mul (powPos, powNeg),
+                                    Mag.exp (Mag.mul (sImHi, Mag.fromReal argMax))))
+                  (* |exp((1 - a) * t)| *)
+                  val omaRe = ComplexBall.re (ComplexBall.sub 64 (ComplexBall.one, aW))
+                  val omaIm = ComplexBall.im (ComplexBall.sub 64 (ComplexBall.one, aW))
+                  val omaReLo = BigFloat.toReal (BigFloat.ToNegInf, realLower64 omaRe)
+                  val omaReHi = BigFloat.toReal (BigFloat.ToPosInf, realUpper64 omaRe)
+                  val reProdMax = Real.max (Real.max (omaReLo * xLo, omaReLo * xHi),
+                                            Real.max (omaReHi * xLo, omaReHi * xHi))
+                  val expReBound =
+                    if not (Real.isFinite reProdMax) then Mag.posInf
+                    else if reProdMax <= 0.0 then Mag.expNeg (magFromRealLower (Real.~ reProdMax))
+                    else Mag.exp (Mag.fromReal reProdMax)
+                  val expImBound = Mag.exp (Mag.mul (realMagUpper omaIm, Mag.fromReal yAbsHi))
+                  val numBound = Mag.mul (tPowBound, Mag.mul (expReBound, expImBound))
+                in
+                  SOME (Mag.divide (numBound, denLo))
+                end
             end
         end
     end
 
-  fun glIntegrateSeg (wp : int, nodes : (RealBall.t * RealBall.t) vector,
+  val glEllipseShapes : (real * real * Mag.t * int) list = [
+    (8.03125, 7.96875, Mag.from2Exp (IntInf.fromInt ~4), 2),
+    (4.0625, 3.9375, Mag.from2Exp (IntInf.fromInt ~3), 2),
+    (3.0833334, 2.9166667, Mag.fromReal 0.1666667, 2),
+    (2.125, 1.875, Mag.from2Exp (IntInf.fromInt ~2), 2),
+    (1.25, 0.75, Mag.from2Exp (IntInf.fromInt ~1), 2),
+    (1.0833334, 0.4166667, Mag.fromReal 0.6666667, 3),
+    (1.025, 0.225, Mag.fromReal 0.8000001, 5)
+  ]
+
+  val glUnitRealBox : ComplexBall.t =
+    ComplexBall.rect (RealBall.fromMidRad (BigFloat.zero, Mag.one), RealBall.zero)
+
+  fun glBuildTiers (glN : int) : (int * (Mag.t * int) list) list =
+    let
+      val ns =
+        if Int.<= (glN, 16) then [glN]
+        else if Int.<= (glN, 32) then [16, glN]
+        else if Int.<= (glN, 52) then [16, 32, glN]
+        else [16, 32, 48, glN]
+      fun mkTier nTier =
+        let
+          val twoN = Int.* (2, nTier)
+        in
+          (nTier, List.map (fn (_, _, invRho, cScale) => (Mag.pow (invRho, twoN), cScale)) glEllipseShapes)
+        end
+    in
+      List.map mkTier ns
+    end
+
+  fun glIntegrateSeg (wp : int, tiers : (int * (Mag.t * int) list) list,
                       mode : int, zW : ComplexBall.t, sW : ComplexBall.t, aW : ComplexBall.t,
                       f : int -> ComplexBall.t -> ComplexBall.t,
                       a : ComplexBall.t, b : ComplexBall.t, segTol : Mag.t, depth : int) : ComplexBall.t =
@@ -8873,50 +9605,65 @@ struct
       val c = ComplexBall.mul2Exp (ComplexBall.add wp (a, b), IntInf.~ z1)
       val h = ComplexBall.mul2Exp (ComplexBall.sub wp (b, a), IntInf.~ z1)
       val hMag = complexMagUpper h
-      val nLen = Vector.length nodes
-      val twoN = Int.* (2, nLen)
-      val rhos = [
-        (8.03125, 7.96875, Mag.from2Exp (IntInf.fromInt (Int.* (~4, twoN))), 2),
-        (4.0625, 3.9375, Mag.from2Exp (IntInf.fromInt (Int.* (~3, twoN))), 2),
-        (3.0833334, 2.9166667, Mag.pow (Mag.fromReal 0.1666667, twoN), 2),
-        (2.125, 1.875, Mag.from2Exp (IntInf.fromInt (Int.* (~2, twoN))), 2),
-        (1.25, 0.75, Mag.from2Exp (IntInf.fromInt (Int.~ twoN)), 2),
-        (1.0833334, 0.4166667, Mag.pow (Mag.fromReal 0.6666667, twoN), 3),
-        (1.025, 0.225, Mag.pow (Mag.fromReal 0.8000001, twoN), 5)
-      ]
-      fun tryRhos [] = NONE
-        | tryRhos ((aE, bE, rhoInv, cScale) :: rest) =
-            let
-              val uBox = ComplexBall.rect
-                           (RealBall.fromMidRad (BigFloat.zero, Mag.fromReal aE),
-                            RealBall.fromMidRad (BigFloat.zero, Mag.fromReal bE))
-              val tBox = ComplexBall.add 64 (c, ComplexBall.mul 64 (h, uBox))
-            in
-              case lerchIntegrandBoxBound (mode, zW, sW, aW, tBox) of
-                NONE => tryRhos rest
-              | SOME mBound =>
-                  let
-                    val err = Mag.mul (hMag, Mag.mul (Mag.fromInt (Int.* (8, cScale)), Mag.mul (mBound, rhoInv)))
-                  in
-                    if Mag.compare (err, segTol) <> GREATER then SOME err
-                    else tryRhos rest
-                  end
-            end
-    in
-      case tryRhos rhos of
-        SOME err =>
+      val mBounds =
+        List.map (fn (aE, bE, _, _) =>
           let
+            val uBox = ComplexBall.rect
+                         (RealBall.fromMidRad (BigFloat.zero, Mag.fromReal aE),
+                          RealBall.fromMidRad (BigFloat.zero, Mag.fromReal bE))
+            val tBox = ComplexBall.add 64 (c, ComplexBall.mul 64 (h, uBox))
+          in
+            lerchIntegrandBoxBound (mode, zW, sW, aW, tBox)
+          end) glEllipseShapes
+      fun pairFind (mbOpt :: mbs, (rhoInv, cScale) :: rps) =
+            (case mbOpt of
+               NONE => pairFind (mbs, rps)
+             | SOME mBound =>
+                 let
+                   val err = Mag.mul (hMag, Mag.mul (Mag.fromInt (Int.* (8, cScale)), Mag.mul (mBound, rhoInv)))
+                 in
+                   if Mag.compare (err, segTol) <> GREATER then SOME (err, mBound)
+                   else pairFind (mbs, rps)
+                 end)
+        | pairFind _ = NONE
+      fun tryTiers [] = NONE
+        | tryTiers ((nTier, rhoPairs) :: rest) =
+            (case pairFind (mBounds, rhoPairs) of
+               SOME (err, mBound) => SOME (nTier, err, mBound)
+             | NONE => tryTiers rest)
+    in
+      case tryTiers tiers of
+        SOME (nTier, err, mBoundEll) =>
+          let
+            val nodes = glNodesWeights (wp, nTier)
+            val nLen = Vector.length nodes
+            val segBox = ComplexBall.add 64 (c, ComplexBall.mul 64 (h, glUnitRealBox))
+            val mUse =
+              case lerchIntegrandBoxBound (mode, zW, sW, aW, segBox) of
+                SOME mSeg => mSeg
+              | NONE => mBoundEll
+            val segMag = Mag.mul (Mag.mul2Exp (hMag, z1), mUse)
+            val pFloor = Int.min (wp, 64)
+            val pSeg =
+              if not (Mag.isFinite segMag) orelse Mag.isZero segTol then wp
+              else
+                case Mag.toManExp (Mag.divide (segMag, segTol)) of
+                  NONE => if Mag.isZero segMag then pFloor else wp
+                | SOME {exp, ...} =>
+                    if IntInf.compare (exp, IntInf.fromInt 32) <> GREATER then pFloor
+                    else if IntInf.compare (exp, IntInf.fromInt wp) <> LESS then wp
+                    else Int.min (wp, Int.max (pFloor, Int.+ (IntInf.toInt exp, 32)))
             fun sumNodes (i, acc) =
               if Int.>= (i, nLen) then acc
               else
                 let
                   val (xi, wi) = Vector.sub (nodes, i)
-                  val ti = ComplexBall.add wp (c, ComplexBall.scale wp (xi, h))
-                  val fi = f wp ti
+                  val ti = ComplexBall.add pSeg (c, ComplexBall.scale pSeg (xi, h))
+                  val fi = f pSeg ti
                 in
-                  sumNodes (Int.+ (i, 1), ComplexBall.add wp (acc, ComplexBall.scale wp (wi, fi)))
+                  sumNodes (Int.+ (i, 1), ComplexBall.add pSeg (acc, ComplexBall.scale pSeg (wi, fi)))
                 end
-            val quad = ComplexBall.mul wp (h, sumNodes (0, ComplexBall.zero))
+            val quad = ComplexBall.mul pSeg (h, sumNodes (0, ComplexBall.zero))
           in
             ComplexBall.addError (quad, err)
           end
@@ -8925,56 +9672,85 @@ struct
           else
             let
               val halfTol = Mag.mul2Exp (segTol, IntInf.~ z1)
-              val leftVal = glIntegrateSeg (wp, nodes, mode, zW, sW, aW, f, a, c, halfTol, Int.+ (depth, 1))
-              val rightVal = glIntegrateSeg (wp, nodes, mode, zW, sW, aW, f, c, b, halfTol, Int.+ (depth, 1))
+              val leftVal = glIntegrateSeg (wp, tiers, mode, zW, sW, aW, f, a, c, halfTol, Int.+ (depth, 1))
+              val rightVal = glIntegrateSeg (wp, tiers, mode, zW, sW, aW, f, c, b, halfTol, Int.+ (depth, 1))
             in
               ComplexBall.add wp (leftVal, rightVal)
             end
     end
 
   fun lerchTailBoundT (sReHi : BigFloat.t, aReLo : Mag.t, zMag : Mag.t, rightD : real,
-                       prefMag : Mag.t, target : Mag.t) : real =
+                       prefMag : Mag.t, target : Mag.t) : real * Mag.t =
     let
       val pReal = Real.max (0.0, BigFloat.toReal (BigFloat.ToPosInf, sReHi) - 1.0)
       val aReal = Real.max (1.0, Mag.toReal aReLo)
       val zLog = let val zm = Mag.toReal zMag in if zm > 0.5 then Math.ln (2.0 * zm + 2.0) else 0.0 end
       val tMin = Real.max (rightD + 1.0, Real.max (4.0, Real.max (zLog, 2.5 * pReal / aReal)))
-      fun findT (tCur, tries) =
-        if Int.> (tries, 30) then tCur
-        else
-          let
-            val pPow = if pReal <= 0.0 then Mag.one
-                       else Mag.pow (Mag.fromReal tCur, Real.ceil pReal)
-            val expTerm = Mag.expNeg (Mag.mulLower (aReLo, Mag.fromReal tCur))
-            val bound = Mag.mul (prefMag, Mag.mul (Mag.divide (Mag.fromInt 4, aReLo), Mag.mul (pPow, expTerm)))
-          in
-            if Mag.compare (bound, target) <> GREATER then tCur
-            else findT (tCur + Real.max (8.0, 0.35 * tCur), Int.+ (tries, 1))
-          end
     in
-      findT (tMin, 0)
+      if not (Real.isFinite pReal) orelse pReal > 10000.0 orelse not (Real.isFinite tMin) then
+        (Real.max (4.0, rightD + 1.0), Mag.posInf)
+      else
+        let
+          val pCeil = if pReal <= 0.0 then 0 else Real.ceil pReal
+          val targetLog = Real.fromInt (negCeilLog2Mag target) * ln2Upper
+          val prefR = Mag.toReal prefMag
+          val prefLog = if Real.isFinite prefR andalso prefR > 1.0 then Math.ln prefR else 0.0
+          val needLn = targetLog + prefLog + Math.ln (4.0 / aReal + 1.0) + 2.0
+          val tInit =
+            if Real.isFinite needLn andalso needLn > 0.0 then
+              let
+                val tEst = (needLn + Real.fromInt pCeil * Math.ln (Real.max (2.0, needLn / aReal))) / aReal
+              in
+                if Real.isFinite tEst then Real.max (tMin, tEst) else tMin
+              end
+            else tMin
+          fun rawBoundAt tCur =
+            let
+              val pPow = if pCeil = 0 then Mag.one else Mag.pow (Mag.fromReal tCur, pCeil)
+              val expTerm = Mag.expNeg (Mag.mulLower (aReLo, magFromRealLower tCur))
+            in
+              Mag.mul (Mag.divide (Mag.fromInt 4, aReLo), Mag.mul (pPow, expTerm))
+            end
+          fun findT (tCur, tries) =
+            let
+              val rawTail = rawBoundAt tCur
+            in
+              if Mag.compare (Mag.mul (prefMag, rawTail), target) <> GREATER orelse Int.> (tries, 30) then
+                (tCur, rawTail)
+              else
+                findT (tCur + Real.max (4.0, 0.2 * tCur), Int.+ (tries, 1))
+            end
+        in
+          findT (tInit, 0)
+        end
     end
 
-  fun integrateRayReal (wp : int, nodes : (RealBall.t * RealBall.t) vector,
+  fun integrateRayReal (wp : int, tiers : (int * (Mag.t * int) list) list,
                         zW : ComplexBall.t, sW : ComplexBall.t, aW : ComplexBall.t,
                         f : int -> ComplexBall.t -> ComplexBall.t,
                         tStart : real, tEnd : real, aReal : real, segTol : Mag.t) : ComplexBall.t =
     let
-      val maxStep = Real.max (2.0, Real.min (8.0, 12.0 / Real.max (1.0, aReal)))
-      fun loop (cur, acc) =
-        if cur >= tEnd then acc
+      val maxStep = Real.max (3.0, Real.min (12.0, 18.0 / Real.max (1.0, aReal)))
+      fun loop (steps, cur, acc) =
+        if not (Real.isFinite cur) orelse not (Real.isFinite tEnd) orelse cur >= tEnd then acc
+        else if Int.> (steps, 2000) then ComplexBall.indeterminate
         else
           let
-            val step = Real.min (tEnd - cur, Real.min (maxStep, Real.max (0.5, 0.4 * cur)))
+            val step = Real.min (tEnd - cur, Real.min (maxStep, Real.max (0.5, 0.5 * cur)))
             val nxt = cur + step
-            val aB = ComplexBall.fromRealBall (RealBall.fromMidRad (BigFloat.fromRealExact cur, Mag.zero))
-            val bB = ComplexBall.fromRealBall (RealBall.fromMidRad (BigFloat.fromRealExact nxt, Mag.zero))
-            val seg = glIntegrateSeg (wp, nodes, 0, zW, sW, aW, f, aB, bB, segTol, 0)
           in
-            loop (nxt, ComplexBall.add wp (acc, seg))
+            if not (nxt > cur) then ComplexBall.indeterminate
+            else
+              let
+                val aB = ComplexBall.fromRealBall (RealBall.fromMidRad (BigFloat.fromRealExact cur, Mag.zero))
+                val bB = ComplexBall.fromRealBall (RealBall.fromMidRad (BigFloat.fromRealExact nxt, Mag.zero))
+                val seg = glIntegrateSeg (wp, tiers, 0, zW, sW, aW, f, aB, bB, segTol, 0)
+              in
+                loop (Int.+ (steps, 1), nxt, ComplexBall.add wp (acc, seg))
+              end
           end
     in
-      loop (tStart, ComplexBall.zero)
+      loop (0, tStart, ComplexBall.zero)
     end
 
   fun lerchNegIntPoly (wp : int, z : ComplexBall.t, k : int, a : ComplexBall.t) : ComplexBall.t =
@@ -9008,9 +9784,10 @@ struct
   fun lerchContour (prec : int, z : ComplexBall.t, s : ComplexBall.t, a : ComplexBall.t) : ComplexBall.t =
     let
       val sImHi = Mag.toReal (realMagUpper (ComplexBall.im s))
-      val imExtra = Real.ceil (3.141592654 * sImHi / ln2Lower)
-      val wp = workPrec (prec, Int.+ (16, Int.min (Int.* (3, prec), imExtra)))
+      val imExtra = clampCeil (3.141592654 * sImHi / ln2Lower, 0, Int.* (3, prec))
+      val wp = workPrec (prec, Int.+ (16, imExtra))
       val glN = Int.* (2, Int.max (16, Int.min (48, Int.quot (Int.+ (prec, 79), 8))))
+      val glTiers = glBuildTiers glN
       val zW = ComplexBall.add wp (z, ComplexBall.zero)
       val sW = ComplexBall.add wp (s, ComplexBall.zero)
       val aW = ComplexBall.add wp (a, ComplexBall.zero)
@@ -9045,7 +9822,6 @@ struct
             else if IntInf.>= (mInf, z1) then
               let
                 val m = IntInf.toInt mInf
-                val nodes = glNodesWeights (wp, glN)
                 val factM1 = ComplexBall.fromRealBall (RealBall.fromIntInf (factIntInf (Int.- (m, 1))))
                 val prefMag = Mag.inv (Mag.fromIntInfLower (factIntInf (Int.- (m, 1))))
                 fun fPos pEval t =
@@ -9072,28 +9848,34 @@ struct
                     in
                       ComplexBall.divide pEval (num, den)
                     end
-                val tEnd = lerchTailBoundT (sReHi, aReLo, zMag, Real.max (1.0, reLD + 1.0), prefMag, target)
+                val (tEnd, tailRawErr) = lerchTailBoundT (sReHi, aReLo, zMag, Real.max (1.0, reLD + 1.0), prefMag, target)
                 val segTol = Mag.mul2Exp (target, IntInf.fromInt ~6)
                 val aRealD = Mag.toReal aReLo
                 val totalInt =
                   if imDist > 0.4 orelse reLD < ~0.4 orelse Mag.compare (zMag, Mag.fromReal 0.999999) = LESS then
                     let
-                      val maxStep = Real.max (2.0, Real.min (8.0, 12.0 / Real.max (1.0, aRealD)))
+                      val maxStep = Real.max (3.0, Real.min (12.0, 18.0 / Real.max (1.0, aRealD)))
                       val minRayStep = if Real.abs reLD < 0.05 andalso imDist < 0.05 then 0.002 else 0.5
-                      fun rayLoop (cur, acc) =
-                        if cur >= tEnd then acc
+                      fun rayLoop (steps, cur, acc) =
+                        if not (Real.isFinite cur) orelse not (Real.isFinite tEnd) orelse cur >= tEnd then acc
+                        else if Int.> (steps, 2000) then ComplexBall.indeterminate
                         else
                           let
-                            val step = Real.min (tEnd - cur, Real.min (maxStep, Real.max (minRayStep, 0.4 * cur)))
+                            val step = Real.min (tEnd - cur, Real.min (maxStep, Real.max (minRayStep, 0.5 * cur)))
                             val nxt = cur + step
-                            val aB = ComplexBall.fromRealBall (RealBall.fromMidRad (BigFloat.fromRealExact cur, Mag.zero))
-                            val bB = ComplexBall.fromRealBall (RealBall.fromMidRad (BigFloat.fromRealExact nxt, Mag.zero))
-                            val seg = glIntegrateSeg (wp, nodes, 4, zW, sW, aW, fPos, aB, bB, segTol, 0)
                           in
-                            rayLoop (nxt, ComplexBall.add wp (acc, seg))
+                            if not (nxt > cur) then ComplexBall.indeterminate
+                            else
+                              let
+                                val aB = ComplexBall.fromRealBall (RealBall.fromMidRad (BigFloat.fromRealExact cur, Mag.zero))
+                                val bB = ComplexBall.fromRealBall (RealBall.fromMidRad (BigFloat.fromRealExact nxt, Mag.zero))
+                                val seg = glIntegrateSeg (wp, glTiers, 4, zW, sW, aW, fPos, aB, bB, segTol, 0)
+                              in
+                                rayLoop (Int.+ (steps, 1), nxt, ComplexBall.add wp (acc, seg))
+                              end
                           end
                     in
-                      rayLoop (0.0, ComplexBall.zero)
+                      rayLoop (0, 0.0, ComplexBall.zero)
                     end
                   else
                     let
@@ -9104,40 +9886,177 @@ struct
                       val p2 = ComplexBall.rect (RealBall.fromMidRad (BigFloat.fromRealExact rTurn, Mag.zero),
                                  RealBall.fromMidRad (BigFloat.fromRealExact detourY, Mag.zero))
                       val p3 = ComplexBall.fromRealBall (RealBall.fromMidRad (BigFloat.fromRealExact rTurn, Mag.zero))
-                      val s1 = glIntegrateSeg (wp, nodes, 4, zW, sW, aW, fPos, p0, p1, segTol, 0)
-                      val s2 = glIntegrateSeg (wp, nodes, 4, zW, sW, aW, fPos, p1, p2, segTol, 0)
-                      val s3 = glIntegrateSeg (wp, nodes, 4, zW, sW, aW, fPos, p2, p3, segTol, 0)
-                      val maxStep = Real.max (2.0, Real.min (8.0, 12.0 / Real.max (1.0, aRealD)))
-                      fun rayLoop (cur, acc) =
-                        if cur >= tEnd then acc
+                      val s1 = glIntegrateSeg (wp, glTiers, 4, zW, sW, aW, fPos, p0, p1, segTol, 0)
+                      val s2 = glIntegrateSeg (wp, glTiers, 4, zW, sW, aW, fPos, p1, p2, segTol, 0)
+                      val s3 = glIntegrateSeg (wp, glTiers, 4, zW, sW, aW, fPos, p2, p3, segTol, 0)
+                      val maxStep = Real.max (3.0, Real.min (12.0, 18.0 / Real.max (1.0, aRealD)))
+                      fun rayLoop (steps, cur, acc) =
+                        if not (Real.isFinite cur) orelse not (Real.isFinite tEnd) orelse cur >= tEnd then acc
+                        else if Int.> (steps, 2000) then ComplexBall.indeterminate
                         else
                           let
-                            val step = Real.min (tEnd - cur, Real.min (maxStep, Real.max (0.5, 0.4 * cur)))
+                            val step = Real.min (tEnd - cur, Real.min (maxStep, Real.max (0.5, 0.5 * cur)))
                             val nxt = cur + step
-                            val aB = ComplexBall.fromRealBall (RealBall.fromMidRad (BigFloat.fromRealExact cur, Mag.zero))
-                            val bB = ComplexBall.fromRealBall (RealBall.fromMidRad (BigFloat.fromRealExact nxt, Mag.zero))
-                            val seg = glIntegrateSeg (wp, nodes, 4, zW, sW, aW, fPos, aB, bB, segTol, 0)
                           in
-                            rayLoop (nxt, ComplexBall.add wp (acc, seg))
+                            if not (nxt > cur) then ComplexBall.indeterminate
+                            else
+                              let
+                                val aB = ComplexBall.fromRealBall (RealBall.fromMidRad (BigFloat.fromRealExact cur, Mag.zero))
+                                val bB = ComplexBall.fromRealBall (RealBall.fromMidRad (BigFloat.fromRealExact nxt, Mag.zero))
+                                val seg = glIntegrateSeg (wp, glTiers, 4, zW, sW, aW, fPos, aB, bB, segTol, 0)
+                              in
+                                rayLoop (Int.+ (steps, 1), nxt, ComplexBall.add wp (acc, seg))
+                              end
                           end
-                      val sRay = rayLoop (rTurn, ComplexBall.zero)
+                      val sRay = rayLoop (0, rTurn, ComplexBall.zero)
                     in
                       ComplexBall.add wp (ComplexBall.add wp (s1, s2), ComplexBall.add wp (s3, sRay))
                     end
               in
-                ComplexBall.divide prec (ComplexBall.addError (totalInt, target), factM1)
+                ComplexBall.divide prec (ComplexBall.addError (totalInt, tailRawErr), factM1)
               end
             else ComplexBall.indeterminate
         | NONE =>
             let
               val straddlesPosInt = complexContainsPosInt sW
               val sReLo = realLower64 (ComplexBall.re sW)
+              fun evalHankel () =
+                let
+                  val oneMinusS = subComplexPreserving (wp, ComplexBall.one, sW)
+                  val gam1ms = gammaComplex wp oneMinusS
+                  val gam1msMag = complexMagUpper gam1ms
+                  val wExp = ComplexElem.expPiI wp sMinusOne
+                  val wInv = ComplexBall.inv wp wExp
+                  val wDiff = ComplexBall.sub wp (wExp, wInv)
+                  val (leftD, rightD, topD, hasRes) =
+                    if imDist > 0.5 then
+                      let
+                        val d = Real.min (0.45 * imDist, 1.0)
+                      in
+                        (d, d, d, false)
+                      end
+                    else
+                      let
+                        val lAbsD = Mag.toReal (complexMagUpper lLog)
+                        val lft = Real.max (0.0, ~reLD) + 0.8
+                        val rgt = lAbsD + 0.8
+                        val tp = imMod + 0.8
+                      in
+                        (lft, rgt, tp, true)
+                      end
+                  fun mkC (x, y) =
+                    ComplexBall.rect
+                      (RealBall.fromMidRad (BigFloat.fromRealExact x, Mag.zero),
+                       RealBall.fromMidRad (BigFloat.fromRealExact y, Mag.zero))
+                  val pR = mkC (rightD, 0.0)
+                  val pRU = mkC (rightD, topD)
+                  val pLU = mkC (~leftD, topD)
+                  val pLD = mkC (~leftD, ~topD)
+                  val pRD = mkC (rightD, ~topD)
+                  fun fUpperRight pEval t =
+                    let
+                      val pArg = Int.min (BigFloat.maxPrecBits, Int.+ (pEval, 16))
+                      val expT = ComplexElem.exp pEval t
+                      val den = ComplexBall.sub pEval (expT, zW)
+                      val arg = ComplexBall.add pArg
+                                  (ComplexBall.mul pArg (sMinusOne, ComplexElem.ln pArg t),
+                                   ComplexBall.mul pArg (oneMinusA, t))
+                      val num = ComplexBall.divide pEval (ComplexElem.exp pEval arg, wExp)
+                    in
+                      ComplexBall.divide pEval (num, den)
+                    end
+                  fun fLowerRight pEval t =
+                    let
+                      val pArg = Int.min (BigFloat.maxPrecBits, Int.+ (pEval, 16))
+                      val expT = ComplexElem.exp pEval t
+                      val den = ComplexBall.sub pEval (expT, zW)
+                      val arg = ComplexBall.add pArg
+                                  (ComplexBall.mul pArg (sMinusOne, ComplexElem.ln pArg t),
+                                   ComplexBall.mul pArg (oneMinusA, t))
+                      val num = ComplexBall.mul pEval (ComplexElem.exp pEval arg, wExp)
+                    in
+                      ComplexBall.divide pEval (num, den)
+                    end
+                  fun fNegT pEval t =
+                    let
+                      val pArg = Int.min (BigFloat.maxPrecBits, Int.+ (pEval, 16))
+                      val expT = ComplexElem.exp pEval t
+                      val den = ComplexBall.sub pEval (expT, zW)
+                      val arg = ComplexBall.add pArg
+                                  (ComplexBall.mul pArg (sMinusOne, ComplexElem.ln pArg (ComplexBall.neg t)),
+                                   ComplexBall.mul pArg (oneMinusA, t))
+                      val num = ComplexElem.exp pEval arg
+                    in
+                      ComplexBall.divide pEval (num, den)
+                    end
+                  fun fPosRay pEval t =
+                    if RealBall.isZero (ComplexBall.im t) then
+                      let
+                        val pArg = Int.min (BigFloat.maxPrecBits, Int.+ (pEval, 16))
+                        val tR = ComplexBall.re t
+                        val expT = ComplexBall.fromRealBall (RealElem.exp pEval tR)
+                        val den = ComplexBall.sub pEval (expT, zW)
+                        val lnT = RealElem.ln pArg tR
+                        val arg = ComplexBall.add pArg
+                                    (ComplexBall.scale pArg (lnT, sMinusOne),
+                                     ComplexBall.scale pArg (tR, oneMinusA))
+                        val num = ComplexElem.exp pEval arg
+                      in
+                        ComplexBall.divide pEval (num, den)
+                      end
+                    else
+                      let
+                        val pArg = Int.min (BigFloat.maxPrecBits, Int.+ (pEval, 16))
+                        val expT = ComplexElem.exp pEval t
+                        val den = ComplexBall.sub pEval (expT, zW)
+                        val arg = ComplexBall.add pArg
+                                    (ComplexBall.mul pArg (sMinusOne, ComplexElem.ln pArg t),
+                                     ComplexBall.mul pArg (oneMinusA, t))
+                        val num = ComplexElem.exp pEval arg
+                      in
+                        ComplexBall.divide pEval (num, den)
+                      end
+                  val prefScale = Mag.divide (gam1msMag, magFromRealLower 6.283185307179586)
+                  val segTol = Mag.divide (Mag.mul2Exp (target, IntInf.fromInt ~6), Mag.max (Mag.one, prefScale))
+                  val rayPrefMag = Mag.mul (prefScale, complexMagUpper wDiff)
+                  val (tEnd, tailRawErr) = lerchTailBoundT (sReHi, aReLo, zMag, rightD, Mag.max (Mag.one, rayPrefMag), target)
+                  val s1 = glIntegrateSeg (wp, glTiers, 2, zW, sW, aW, fUpperRight, pR, pRU, segTol, 0)
+                  val s2 = glIntegrateSeg (wp, glTiers, 1, zW, sW, aW, fNegT, pRU, pLU, segTol, 0)
+                  val s3 = glIntegrateSeg (wp, glTiers, 1, zW, sW, aW, fNegT, pLU, pLD, segTol, 0)
+                  val s4 = glIntegrateSeg (wp, glTiers, 1, zW, sW, aW, fNegT, pLD, pRD, segTol, 0)
+                  val s5 = glIntegrateSeg (wp, glTiers, 3, zW, sW, aW, fLowerRight, pRD, pR, segTol, 0)
+                  val aRealD = Mag.toReal aReLo
+                  val rayRaw = ComplexBall.addError (integrateRayReal (wp, glTiers, zW, sW, aW, fPosRay, rightD, tEnd, aRealD, segTol),
+                                                     tailRawErr)
+                  val rayTerm = ComplexBall.mul wp (wDiff, rayRaw)
+                  val boxSum = ComplexBall.add wp (ComplexBall.add wp (ComplexBall.add wp (s1, s2), ComplexBall.add wp (s3, s4)),
+                                 ComplexBall.add wp (s5, rayTerm))
+                  val jDiv = ComplexBall.divide wp (boxSum, pi2I)
+                  val jTotal =
+                    if not hasRes then jDiv
+                    else
+                      let
+                        val negL = ComplexBall.neg lLog
+                        val resVal = ComplexBall.neg (ComplexBall.mul wp (ComplexElem.pow wp (negL, sMinusOne),
+                                       ComplexElem.exp wp (ComplexBall.mul wp (ComplexBall.neg aW, lLog))))
+                      in
+                        ComplexBall.add wp (jDiv, resVal)
+                      end
+                in
+                  ComplexBall.neg (ComplexBall.mul prec (gam1ms, jTotal))
+                end
+              val useLaplace =
+                (straddlesPosInt andalso BigFloat.gt (sReLo, BigFloat.zero)) orelse
+                (BigFloat.ge (sReLo, BigFloat.fromRealExact 0.25) andalso sImHi <= 10.0 andalso Int.<= (wp, 720))
             in
-              if straddlesPosInt andalso BigFloat.gt (sReLo, BigFloat.zero) then
+              if useLaplace then
                 let
                   val lAbs = Mag.toReal (complexAbsLower lLog)
-                  fun findCircle rCand =
-                    if rCand <= 1e~6 then NONE
+                  val aMagD = Mag.toReal (complexMagUpper oneMinusA)
+                  val rCap = if Real.isFinite aMagD andalso aMagD > 2.0 then Real.min (1.0, 4.0 / aMagD) else 1.0
+                  val rStart = Real.min (rCap, 0.45 * lAbs)
+                  fun findCircle (steps, rCand) =
+                    if Int.> (steps, 64) orelse not (Real.isFinite rCand) orelse rCand <= 1e~6 then NONE
                     else
                       let
                         val tCirc = ComplexBall.rect
@@ -9148,17 +10067,17 @@ struct
                         val cBox = ComplexBall.divide 64 (num, den)
                       in
                         if ComplexBall.isFinite cBox then SOME (rCand, complexMagUpper cBox)
-                        else findCircle (0.5 * rCand)
+                        else findCircle (Int.+ (steps, 1), 0.5 * rCand)
                       end
                 in
-                  case findCircle (Real.min (0.2, 0.45 * lAbs)) of
-                    NONE => ComplexBall.indeterminate
+                  case findCircle (0, rStart) of
+                    NONE => if straddlesPosInt then ComplexBall.indeterminate else evalHankel ()
                   | SOME (r0D, cBoxMag) =>
                 let
-                  val deltaD = 0.5 * r0D
+                  val deltaD = 0.25 * r0D
                   val delta = ComplexBall.fromRealBall (RealBall.fromMidRad (BigFloat.fromRealExact deltaD, Mag.zero))
                   val oneMinusZ = subComplexPreserving (wp, ComplexBall.one, zW)
-                  val jMax = Int.min (400, Int.max (40, Int.+ (prec, 32)))
+                  val jMax = Int.min (400, Int.max (32, Int.+ (Int.quot (Int.+ (wp, 24), 2), 4)))
                   val invFactsDelta = Array.array (Int.+ (jMax, 1), ComplexBall.one)
                   val () =
                     let
@@ -9207,63 +10126,67 @@ struct
                   val sigmaJ1 = RealBall.fromBigFloat (BigFloat.add (64, BigFloat.ToNegInf, sReLo, BigFloat.fromInt (Int.+ (jMax, 1))))
                   val taylorErr = Mag.divide
                                     (Mag.mul (cBoxMag, Mag.mul (complexMagUpper deltaS,
-                                      Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (jMax, 1)))))),
-                                     Mag.mulLower (realAbsLower sigmaJ1, Mag.fromReal 0.5))
+                                      Mag.from2Exp (IntInf.fromInt (Int.* (~2, Int.+ (jMax, 1)))))),
+                                     Mag.mulLower (realAbsLower sigmaJ1, magFromRealLower 0.75))
                   val headPart = ComplexBall.addError (ComplexBall.mul wp (deltaS, sumTaylor (0, ComplexBall.zero)), taylorErr)
-                  val nodes = glNodesWeights (wp, glN)
                   fun fPos pEval t =
                     if RealBall.isZero (ComplexBall.im t) then
                       let
+                        val pArg = Int.min (BigFloat.maxPrecBits, Int.+ (pEval, 16))
                         val tR = ComplexBall.re t
                         val expT = ComplexBall.fromRealBall (RealElem.exp pEval tR)
                         val den = ComplexBall.sub pEval (expT, zW)
-                        val lnT = RealElem.ln pEval tR
-                        val tPow =
-                          if RealBall.isZero (ComplexBall.im sMinusOne) then
-                            ComplexBall.fromRealBall (RealElem.exp pEval (RealBall.mul pEval (ComplexBall.re sMinusOne, lnT)))
-                          else
-                            ComplexElem.exp pEval (ComplexBall.scale pEval (lnT, sMinusOne))
-                        val expA =
-                          if RealBall.isZero (ComplexBall.im oneMinusA) then
-                            ComplexBall.fromRealBall (RealElem.exp pEval (RealBall.mul pEval (ComplexBall.re oneMinusA, tR)))
-                          else
-                            ComplexElem.exp pEval (ComplexBall.scale pEval (tR, oneMinusA))
+                        val lnT = RealElem.ln pArg tR
+                        val arg = ComplexBall.add pArg
+                                    (ComplexBall.scale pArg (lnT, sMinusOne),
+                                     ComplexBall.scale pArg (tR, oneMinusA))
+                        val num = ComplexElem.exp pEval arg
                       in
-                        ComplexBall.divide pEval (ComplexBall.mul pEval (tPow, expA), den)
+                        ComplexBall.divide pEval (num, den)
                       end
                     else
                       let
+                        val pArg = Int.min (BigFloat.maxPrecBits, Int.+ (pEval, 16))
                         val expT = ComplexElem.exp pEval t
                         val den = ComplexBall.sub pEval (expT, zW)
-                        val num = ComplexBall.mul pEval (ComplexElem.pow pEval (t, sMinusOne),
-                                    ComplexElem.exp pEval (ComplexBall.mul pEval (oneMinusA, t)))
+                        val arg = ComplexBall.add pArg
+                                    (ComplexBall.mul pArg (sMinusOne, ComplexElem.ln pArg t),
+                                     ComplexBall.mul pArg (oneMinusA, t))
+                        val num = ComplexElem.exp pEval arg
                       in
                         ComplexBall.divide pEval (num, den)
                       end
                   val gamS = gammaComplex wp sW
                   val prefMag = Mag.inv (complexAbsLower gamS)
-                  val tEnd = lerchTailBoundT (sReHi, aReLo, zMag, Real.max (1.0, reLD + 1.0), prefMag, target)
-                  val segTol = Mag.mul2Exp (target, IntInf.fromInt ~6)
+                  val (tEnd, tailRawErr) = lerchTailBoundT (sReHi, aReLo, zMag, Real.max (1.0, reLD + 1.0), prefMag, target)
+                  val segTol = Mag.divide (Mag.mul2Exp (target, IntInf.fromInt ~6), Mag.max (Mag.one, prefMag))
                   val aRealD = Mag.toReal aReLo
                   val tailInt =
                     if imDist > 0.4 orelse reLD < ~0.4 orelse Mag.compare (zMag, Mag.fromReal 0.999999) = LESS then
                       let
-                        val maxStep = Real.max (2.0, Real.min (8.0, 12.0 / Real.max (1.0, aRealD)))
-                        val minRayStep = if Real.abs reLD < 0.05 andalso imDist < 0.05 then 0.25 * deltaD else 0.5
-                        fun rayLoop (cur, acc) =
-                          if cur >= tEnd then acc
+                        val maxStep = Real.max (3.0, Real.min (12.0, 18.0 / Real.max (1.0, aRealD)))
+                        val minRayStep = if Real.abs reLD < 0.05 andalso imDist < 0.05 then 0.25 * deltaD
+                                         else Real.max (0.25 * deltaD, 0.25)
+                        fun rayLoop (steps, cur, acc) =
+                          if not (Real.isFinite cur) orelse not (Real.isFinite tEnd) orelse cur >= tEnd then acc
+                          else if Int.> (steps, 2000) then ComplexBall.indeterminate
                           else
                             let
-                              val step = Real.min (tEnd - cur, Real.min (maxStep, Real.max (minRayStep, 0.4 * cur)))
+                              val step = Real.min (tEnd - cur, Real.min (maxStep, Real.max (minRayStep, 0.5 * cur)))
                               val nxt = cur + step
-                              val aB = ComplexBall.fromRealBall (RealBall.fromMidRad (BigFloat.fromRealExact cur, Mag.zero))
-                              val bB = ComplexBall.fromRealBall (RealBall.fromMidRad (BigFloat.fromRealExact nxt, Mag.zero))
-                              val seg = glIntegrateSeg (wp, nodes, 0, zW, sW, aW, fPos, aB, bB, segTol, 0)
                             in
-                              rayLoop (nxt, ComplexBall.add wp (acc, seg))
+                              if not (nxt > cur) then ComplexBall.indeterminate
+                              else
+                                let
+                                  val aB = ComplexBall.fromRealBall (RealBall.fromMidRad (BigFloat.fromRealExact cur, Mag.zero))
+                                  val bB = ComplexBall.fromRealBall (RealBall.fromMidRad (BigFloat.fromRealExact nxt, Mag.zero))
+                                  val seg = glIntegrateSeg (wp, glTiers, 0, zW, sW, aW, fPos, aB, bB, segTol, 0)
+                                in
+                                  rayLoop (Int.+ (steps, 1), nxt, ComplexBall.add wp (acc, seg))
+                                end
                             end
                       in
-                        rayLoop (deltaD, ComplexBall.zero)
+                        rayLoop (0, deltaD, ComplexBall.zero)
                       end
                     else
                       let
@@ -9275,14 +10198,14 @@ struct
                         val p2 = ComplexBall.rect (RealBall.fromMidRad (BigFloat.fromRealExact rTurn, Mag.zero),
                                    RealBall.fromMidRad (BigFloat.fromRealExact detourY, Mag.zero))
                         val p3 = ComplexBall.fromRealBall (RealBall.fromMidRad (BigFloat.fromRealExact rTurn, Mag.zero))
-                        val s1 = glIntegrateSeg (wp, nodes, 0, zW, sW, aW, fPos, p0, p1, segTol, 0)
-                        val s2 = glIntegrateSeg (wp, nodes, 0, zW, sW, aW, fPos, p1, p2, segTol, 0)
-                        val s3 = glIntegrateSeg (wp, nodes, 0, zW, sW, aW, fPos, p2, p3, segTol, 0)
-                        val sRay = integrateRayReal (wp, nodes, zW, sW, aW, fPos, rTurn, tEnd, aRealD, segTol)
+                        val s1 = glIntegrateSeg (wp, glTiers, 0, zW, sW, aW, fPos, p0, p1, segTol, 0)
+                        val s2 = glIntegrateSeg (wp, glTiers, 0, zW, sW, aW, fPos, p1, p2, segTol, 0)
+                        val s3 = glIntegrateSeg (wp, glTiers, 0, zW, sW, aW, fPos, p2, p3, segTol, 0)
+                        val sRay = integrateRayReal (wp, glTiers, zW, sW, aW, fPos, rTurn, tEnd, aRealD, segTol)
                       in
                         ComplexBall.add wp (ComplexBall.add wp (s1, s2), ComplexBall.add wp (s3, sRay))
                       end
-                  val fullInt = ComplexBall.add wp (headPart, ComplexBall.addError (tailInt, target))
+                  val fullInt = ComplexBall.add wp (headPart, ComplexBall.addError (tailInt, tailRawErr))
                 in
                   ComplexBall.divide prec (fullInt, gamS)
                 end
@@ -9290,126 +10213,7 @@ struct
               else if straddlesPosInt then
                 ComplexBall.indeterminate
               else
-                let
-                  val oneMinusS = subComplexPreserving (wp, ComplexBall.one, sW)
-                  val gam1ms = gammaComplex wp oneMinusS
-                  val gam1msMag = complexMagUpper gam1ms
-                  val wExp = ComplexElem.expPiI wp sMinusOne
-                  val wInv = ComplexBall.inv wp wExp
-                  val wDiff = ComplexBall.sub wp (wExp, wInv)
-                  val (leftD, rightD, topD, hasRes) =
-                    if imDist > 0.5 then
-                      let
-                        val d = Real.min (0.45 * imDist, 1.0)
-                      in
-                        (d, d, d, false)
-                      end
-                    else
-                      let
-                        val lAbsD = Mag.toReal (complexMagUpper lLog)
-                        val lft = Real.max (0.0, ~reLD) + 0.8
-                        val rgt = lAbsD + 0.8
-                        val tp = imMod + 0.8
-                      in
-                        (lft, rgt, tp, true)
-                      end
-                  fun mkC (x, y) =
-                    ComplexBall.rect
-                      (RealBall.fromMidRad (BigFloat.fromRealExact x, Mag.zero),
-                       RealBall.fromMidRad (BigFloat.fromRealExact y, Mag.zero))
-                  val pR = mkC (rightD, 0.0)
-                  val pRU = mkC (rightD, topD)
-                  val pLU = mkC (~leftD, topD)
-                  val pLD = mkC (~leftD, ~topD)
-                  val pRD = mkC (rightD, ~topD)
-                  fun fUpperRight pEval t =
-                    let
-                      val expT = ComplexElem.exp pEval t
-                      val den = ComplexBall.sub pEval (expT, zW)
-                      val tPow = ComplexBall.divide pEval (ComplexElem.pow pEval (t, sMinusOne), wExp)
-                      val num = ComplexBall.mul pEval (tPow, ComplexElem.exp pEval (ComplexBall.mul pEval (oneMinusA, t)))
-                    in
-                      ComplexBall.divide pEval (num, den)
-                    end
-                  fun fLowerRight pEval t =
-                    let
-                      val expT = ComplexElem.exp pEval t
-                      val den = ComplexBall.sub pEval (expT, zW)
-                      val tPow = ComplexBall.mul pEval (ComplexElem.pow pEval (t, sMinusOne), wExp)
-                      val num = ComplexBall.mul pEval (tPow, ComplexElem.exp pEval (ComplexBall.mul pEval (oneMinusA, t)))
-                    in
-                      ComplexBall.divide pEval (num, den)
-                    end
-                  fun fNegT pEval t =
-                    let
-                      val expT = ComplexElem.exp pEval t
-                      val den = ComplexBall.sub pEval (expT, zW)
-                      val tPow = ComplexElem.pow pEval (ComplexBall.neg t, sMinusOne)
-                      val num = ComplexBall.mul pEval (tPow, ComplexElem.exp pEval (ComplexBall.mul pEval (oneMinusA, t)))
-                    in
-                      ComplexBall.divide pEval (num, den)
-                    end
-                  fun fPosRay pEval t =
-                    if RealBall.isZero (ComplexBall.im t) then
-                      let
-                        val tR = ComplexBall.re t
-                        val expT = ComplexBall.fromRealBall (RealElem.exp pEval tR)
-                        val den = ComplexBall.sub pEval (expT, zW)
-                        val lnT = RealElem.ln pEval tR
-                        val tPow =
-                          if RealBall.isZero (ComplexBall.im sMinusOne) then
-                            ComplexBall.fromRealBall (RealElem.exp pEval (RealBall.mul pEval (ComplexBall.re sMinusOne, lnT)))
-                          else
-                            ComplexElem.exp pEval (ComplexBall.scale pEval (lnT, sMinusOne))
-                        val expA =
-                          if RealBall.isZero (ComplexBall.im oneMinusA) then
-                            ComplexBall.fromRealBall (RealElem.exp pEval (RealBall.mul pEval (ComplexBall.re oneMinusA, tR)))
-                          else
-                            ComplexElem.exp pEval (ComplexBall.scale pEval (tR, oneMinusA))
-                        val num = ComplexBall.mul pEval (tPow, expA)
-                      in
-                        ComplexBall.divide pEval (num, den)
-                      end
-                    else
-                      let
-                        val expT = ComplexElem.exp pEval t
-                        val den = ComplexBall.sub pEval (expT, zW)
-                        val num = ComplexBall.mul pEval (ComplexElem.pow pEval (t, sMinusOne),
-                                    ComplexElem.exp pEval (ComplexBall.mul pEval (oneMinusA, t)))
-                      in
-                        ComplexBall.divide pEval (num, den)
-                      end
-                  val nodes = glNodesWeights (wp, glN)
-                  val prefScale = Mag.divide (gam1msMag, Mag.fromReal 6.283185)
-                  val segTol = Mag.divide (Mag.mul2Exp (target, IntInf.fromInt ~6), Mag.max (Mag.one, prefScale))
-                  val rayPrefMag = Mag.mul (prefScale, complexMagUpper wDiff)
-                  val tEnd = lerchTailBoundT (sReHi, aReLo, zMag, rightD, Mag.max (Mag.one, rayPrefMag), target)
-                  val s1 = glIntegrateSeg (wp, nodes, 2, zW, sW, aW, fUpperRight, pR, pRU, segTol, 0)
-                  val s2 = glIntegrateSeg (wp, nodes, 1, zW, sW, aW, fNegT, pRU, pLU, segTol, 0)
-                  val s3 = glIntegrateSeg (wp, nodes, 1, zW, sW, aW, fNegT, pLU, pLD, segTol, 0)
-                  val s4 = glIntegrateSeg (wp, nodes, 1, zW, sW, aW, fNegT, pLD, pRD, segTol, 0)
-                  val s5 = glIntegrateSeg (wp, nodes, 3, zW, sW, aW, fLowerRight, pRD, pR, segTol, 0)
-                  val aRealD = Mag.toReal aReLo
-                  val rayRaw = integrateRayReal (wp, nodes, zW, sW, aW, fPosRay, rightD, tEnd, aRealD, segTol)
-                  val rayErrScaled = Mag.mul (rayPrefMag, target)
-                  val rayTerm = ComplexBall.mul wp (wDiff, rayRaw)
-                  val boxSum = ComplexBall.add wp (ComplexBall.add wp (ComplexBall.add wp (s1, s2), ComplexBall.add wp (s3, s4)),
-                                 ComplexBall.add wp (s5, rayTerm))
-                  val jDiv = ComplexBall.divide wp (boxSum, pi2I)
-                  val jTotal =
-                    if not hasRes then jDiv
-                    else
-                      let
-                        val negL = ComplexBall.neg lLog
-                        val resVal = ComplexBall.neg (ComplexBall.mul wp (ComplexElem.pow wp (negL, sMinusOne),
-                                       ComplexElem.exp wp (ComplexBall.mul wp (ComplexBall.neg aW, lLog))))
-                      in
-                        ComplexBall.add wp (jDiv, resVal)
-                      end
-                  val result = ComplexBall.neg (ComplexBall.mul prec (gam1ms, jTotal))
-                in
-                  ComplexBall.addError (result, rayErrScaled)
-                end
+                evalHankel ()
             end
     end
 
@@ -9441,18 +10245,21 @@ struct
             else IntInf.toInt c
           end
       val sShifted = ComplexBall.add wp (s, ComplexBall.fromInt pShift)
-      val sShiftReLo = RealBall.fromBigFloat (BigFloat.add (64, BigFloat.ToNegInf, sReLo, BigFloat.fromInt pShift))
-      val gNum = realMagUpper (gammaReal 64 sShiftReLo)
+      val gNum = realMagUpper (gammaReal 64 (ComplexBall.re sShifted))
       val gDen = complexAbsLower (gammaComplex 64 sShifted)
-      val gRatio = if Mag.isZero gDen then Mag.posInf else Mag.divide (gNum, gDen)
+      val gRatio = if Mag.isZero gDen orelse not (RealBall.isPositive (ComplexBall.re a)) then Mag.posInf
+                   else Mag.divide (gNum, gDen)
       val aPow =
-        let
-          val e = BigFloat.floor (RealBall.mid sShiftReLo)
-        in
-          if IntInf.compare (e, z0) <> GREATER then Mag.one
-          else if IntInf.compare (e, IntInf.fromInt 1000) = GREATER then Mag.zero
-          else Mag.pow (Mag.inv aReLo, IntInf.toInt e)
-        end
+        case safeFloorOpt (realLowerFull (ComplexBall.re sShifted)) of
+          NONE =>
+            if Mag.compare (aReLo, Mag.one) <> LESS then Mag.pow (Mag.inv aReLo, 1000)
+            else Mag.posInf
+        | SOME e =>
+            if IntInf.compare (e, z0) <> GREATER then Mag.one
+            else if IntInf.compare (e, IntInf.fromInt 1000) = GREATER then
+              if Mag.compare (aReLo, Mag.one) <> LESS then Mag.pow (Mag.inv aReLo, 1000)
+              else Mag.posInf
+            else Mag.pow (Mag.inv aReLo, IntInf.toInt e)
       val baseDiffBound = Mag.mul (gRatio, aPow)
       val target = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (prec, 16))))
       val maxK = Int.min (Int.max (64, Int.+ (kEst, 64)) - 1, 2000)
@@ -9488,7 +10295,7 @@ struct
                       Mag.pow (Mag.add (aMagHi, Mag.fromInt pShift), pShift))))
             val stepRatio =
               if pShift = 0 then wMag
-              else Mag.mul (wMag, Mag.pow (Mag.add (Mag.one, Mag.inv (Mag.fromInt k1)), pShift))
+              else Mag.mul (wMag, Mag.pow (Mag.add (Mag.one, Mag.inv (magFromIntLower k1)), pShift))
           in
             if Int.> (k, 2) andalso Mag.compare (stepRatio, Mag.one) = LESS andalso not (Mag.isInf gRatio) then
               let
@@ -9543,8 +10350,8 @@ struct
               if Int.> (nMin, 900) orelse Int.>= (mHalf, 240) then NONE
               else
                 let
-                  val imExtra = Real.ceil (3.141592654 * Mag.toReal sImHi / ln2Lower)
-                  val wp = workPrec (prec, Int.+ (24, Int.min (Int.* (3, prec), imExtra)))
+                  val imExtra = clampCeil (3.141592654 * Mag.toReal sImHi / ln2Lower, 0, Int.* (3, prec))
+                  val wp = workPrec (prec, Int.+ (24, imExtra))
                   val zW = ComplexBall.add wp (z, ComplexBall.zero)
                   val cW = ComplexBall.add wp (c, ComplexBall.zero)
                   val sW = ComplexBall.add wp (s, ComplexBall.zero)
@@ -9588,7 +10395,7 @@ struct
                         val aArr = Array.array (Int.+ (twoM, 1), ComplexBall.one)
                         val aAbsArr = Array.array (Int.+ (twoM, 1), Mag.one)
                         val aReLoM = realAbsLower (ComplexBall.re aW)
-                        val nPlusAReLo = Mag.add (Mag.fromInt nMin, aReLoM)
+                        val nPlusAReLo = magAddLower (magFromIntLower nMin, aReLoM)
                         val () =
                           let
                             fun fillCA (r, cCur, aCur, aAbsCur) =
@@ -9602,7 +10409,7 @@ struct
                                                 (ComplexBall.mul wp (aCur, sFactor), ComplexBall.mul wp (rB, na)))
                                   val sAbsF = Mag.add (sMag, Mag.fromInt (Int.- (r, 1)))
                                   val aAbsNext = Mag.divide (Mag.mul (aAbsCur, sAbsF),
-                                                   Mag.mulLower (Mag.fromInt r, nPlusAReLo))
+                                                   Mag.mulLower (magFromIntLower r, nPlusAReLo))
                                 in
                                   Array.update (cArr, r, cNext);
                                   Array.update (aArr, r, aNext);
@@ -9647,7 +10454,7 @@ struct
                                           BigFloat.sub (64, BigFloat.ToNegInf, sReLo, BigFloat.one))
                         val eFloor = Int.max (0, Real.floor sReMinus1)
                         val remPref = Mag.divide (Mag.exp (Mag.mul (sImHi, Mag.fromReal halfPiUpper)),
-                                        Mag.mulLower (Mag.fromReal sReMinus1, Mag.pow (nPlusAReLo, eFloor)))
+                                        Mag.mulLower (magFromRealLower sReMinus1, magPowLower (nPlusAReLo, eFloor)))
                         val remErr = Mag.mul (bernoulliMagUpper mHalf, Mag.mul (remPref, remSum))
                         val raw = ComplexBall.add wp (sumN,
                                     ComplexBall.sub wp (ComplexBall.add wp (tailInt, halfTerm),
@@ -9792,16 +10599,22 @@ struct
       else
         let
           val sImHi = Mag.toReal (realMagUpper (ComplexBall.im s))
-          val imExtra = Real.ceil (3.141592654 * sImHi / ln2Lower)
-          val wp = workPrec (prec, Int.+ (24, Int.min (Int.* (3, prec), imExtra)))
-          val k = BigFloat.floor (BigFloat.add (64, BigFloat.ToZero, RealBall.mid lam, BigFloat.from2Exp (IntInf.~ z1)))
-          val lamRed = RealBall.sub wp (lam, RealBall.fromIntInf k)
-          val zLam = ComplexElem.expPiI wp (ComplexBall.fromRealBall (RealBall.mul2Exp (lamRed, z1)))
-          val cOpt =
-            if RealBall.containsZero lamRed then NONE
-            else SOME (ComplexBall.rect (RealBall.zero, RealBall.mul2Exp (RealBall.mul wp (RealConst.pi wp, lamRed), z1)))
+          val imExtra = clampCeil (3.141592654 * sImHi / ln2Lower, 0, Int.* (3, prec))
+          val wp = workPrec (prec, Int.+ (24, imExtra))
+          val kOpt = safeFloorOpt (BigFloat.add (64, BigFloat.ToZero, RealBall.mid lam, BigFloat.from2Exp (IntInf.~ z1)))
         in
-          lerchPhiWithLog (prec, 0, zLam, cOpt, s, ComplexBall.fromRealBall a)
+          case kOpt of
+            NONE => ComplexBall.indeterminate
+          | SOME k =>
+              let
+                val lamRed = subPreserving (wp, lam, RealBall.fromIntInf k)
+                val zLam = ComplexElem.expPiI wp (ComplexBall.fromRealBall (RealBall.mul2Exp (lamRed, z1)))
+                val cOpt =
+                  if RealBall.containsZero lamRed then NONE
+                  else SOME (ComplexBall.rect (RealBall.zero, RealBall.mul2Exp (RealBall.mul wp (RealConst.pi wp, lamRed), z1)))
+              in
+                lerchPhiWithLog (prec, 0, zLam, cOpt, s, ComplexBall.fromRealBall a)
+              end
         end
     end
 
@@ -9983,7 +10796,7 @@ struct
       val k = List.length evec
       val (ibin, ibin1, bTail, b1Tail) = mzvBinomInvVecs (wp, n)
       val pab = powTableReal (wp, n, k)
-      val nMag = Mag.fromInt n
+      val nLo = magFromIntLower n
       val threeHalves = Mag.fromReal 1.5
       (* Memo table storing (vec, tailBound) *)
       val memo : (string * (RealBall.t vector * Mag.t)) list ref = ref []
@@ -10032,9 +10845,9 @@ struct
                       end
                   val () = fillBack (Int.- (n, 1))
                   val bw = Mag.mul (threeHalves,
-                             Mag.add (Mag.divide (iniB, Mag.pow (nMag, b)),
-                               Mag.add (Mag.divide (finB, Mag.pow (nMag, a)),
-                                        Mag.divide (midB, Mag.pow (nMag, Int.+ (a, b))))))
+                             Mag.add (Mag.divide (iniB, magPowLower (nLo, b)),
+                               Mag.add (Mag.divide (finB, magPowLower (nLo, a)),
+                                        Mag.divide (midB, magPowLower (nLo, Int.+ (a, b))))))
                   val vecOut = Vector.tabulate (Int.+ (n, 1), fn i => Array.sub (r, i))
                 in
                   insert (key, (vecOut, bw))
@@ -10114,7 +10927,7 @@ struct
           val halfTotal = Int.quot (Int.+ (total, 1), 2)
           val (ibin, ibin1, bTail, b1Tail) = mzvBinomInvVecs (wp, n)
           val pab = powTableReal (wp, n, weight)
-          val nMag = Mag.fromInt n
+          val nLo = magFromIntLower n
           val threeHalves = Mag.fromReal 1.5
           (* lVec[0] = [] (ibin), lVec[1] = [0]/[1] (ibin1), lVec[m+1] for 1 <= m <= total *)
           val lVec : RealBall.t vector array = Array.array (Int.+ (total, 2), Vector.fromList [])
@@ -10154,9 +10967,9 @@ struct
                           val iniV = Array.sub (lVec, idxIni)
                           val finV = Array.sub (lVec, idxFin)
                           val bw = Mag.mul (threeHalves,
-                                     Mag.add (Mag.divide (Array.sub (lErr, idxIni), Mag.pow (nMag, b)),
-                                       Mag.add (Mag.divide (Array.sub (lErr, idxFin), Mag.pow (nMag, a)),
-                                                Mag.divide (Array.sub (lErr, idxMid), Mag.pow (nMag, Int.+ (a, b))))))
+                                     Mag.add (Mag.divide (Array.sub (lErr, idxIni), magPowLower (nLo, b)),
+                                       Mag.add (Mag.divide (Array.sub (lErr, idxFin), magPowLower (nLo, a)),
+                                                Mag.divide (Array.sub (lErr, idxMid), magPowLower (nLo, Int.+ (a, b))))))
                           val errBall = RealBall.fromMidRad (BigFloat.zero, bw)
                         in
                           if s = weight then
@@ -10270,26 +11083,27 @@ struct
                   updateJ (Int.+ (j, 1))
                 end
             val () = updateJ 0
-            val nextBinom =
+            (* binomCur = binom(m, r - 1) for m >= r - 1; first omitted term k = m + 1 has binom(m, r - 1) tuples *)
+            val binomCur =
               if Int.< (m, r) then z1
-              else IntInf.quot (IntInf.* (binomM, IntInf.fromInt (Int.+ (m, 1))),
-                                IntInf.fromInt (Int.- (Int.+ (m, 2), r)))
+              else IntInf.quot (IntInf.* (binomM, IntInf.fromInt m),
+                                IntInf.fromInt (Int.- (Int.+ (m, 1), r)))
             val ratio =
               if Int.<= (m, r) then Mag.posInf
               else Mag.divide (Mag.mul (rhoMax, Mag.fromInt (Int.+ (m, 1))),
-                               Mag.fromInt (Int.- (Int.+ (m, 2), r)))
+                               magFromIntLower (Int.- (Int.+ (m, 2), r)))
           in
             if Int.>= (m, Int.+ (r, 2)) andalso Mag.compare (ratio, Mag.one) = LESS then
               let
-                val tail = Mag.divide (Mag.mul (Mag.fromIntInf nextBinom, Mag.pow (rhoMax, Int.+ (m, 1))),
+                val tail = Mag.divide (Mag.mul (Mag.fromIntInf binomCur, Mag.pow (rhoMax, Int.+ (m, 1))),
                              Mag.subLower (Mag.one, ratio))
                 val sMag = Mag.max (Mag.one, complexMagUpper (Array.sub (accArr, 0)))
               in
                 if Mag.compare (tail, Mag.mul (sMag, target)) <> GREATER then
                   ComplexBall.add prec (ComplexBall.addError (Array.sub (accArr, 0), tail), ComplexBall.zero)
-                else loop (Int.+ (m, 1), nextBinom)
+                else loop (Int.+ (m, 1), binomCur)
               end
-            else loop (Int.+ (m, 1), nextBinom)
+            else loop (Int.+ (m, 1), binomCur)
           end
     in
       loop (1, z1)
@@ -10438,7 +11252,7 @@ struct
           val ibin1C = Vector.map ComplexBall.fromRealBall ibin1
           val zeroErrV = Vector.tabulate (Int.+ (n, 2), fn _ => Mag.zero)
           val pab = powTableReal (wp, n, kTotal)
-          val nMag = Mag.fromInt n
+          val nLo = magFromIntLower n
           val threeHalves = Mag.fromReal 1.5
           (* Fill length-1 vectors for symbols >= 2, returning (vec, errVec, tailAtN, maxRho) *)
           fun fillLen1 (y : ComplexBall.t) : ComplexBall.t vector * Mag.t vector * Mag.t * Mag.t =
@@ -10578,9 +11392,9 @@ struct
                         val arr = Array.array (Int.+ (n, 2), ComplexBall.zero)
                         val eArr = Array.array (Int.+ (n, 2), Mag.zero)
                         val stepB = Mag.mul (xy1Mag,
-                                      Mag.add (Mag.divide (iniB, Mag.pow (nMag, b)),
-                                        Mag.add (Mag.divide (finB, Mag.pow (nMag, a)),
-                                                 Mag.divide (midB, Mag.pow (nMag, Int.+ (a, b))))))
+                                      Mag.add (Mag.divide (iniB, magPowLower (nLo, b)),
+                                        Mag.add (Mag.divide (finB, magPowLower (nLo, a)),
+                                                 Mag.divide (midB, magPowLower (nLo, Int.+ (a, b))))))
                         val tailOut = Mag.divide (Mag.mul (threeHalves, stepB), tailDen)
                         val () = Array.update (eArr, Int.+ (n, 1), tailOut)
                         fun back m =
@@ -10612,7 +11426,7 @@ struct
                                     Mag.add (Vector.sub (finEV, 2), Vector.sub (midEV, 2)))
                                 else
                                   let
-                                    val invM = Mag.inv (Mag.fromInt m)
+                                    val invM = Mag.inv (magFromIntLower m)
                                   in
                                     Mag.add (Mag.mul (Vector.sub (iniEV, Int.+ (m, 1)), Mag.pow (invM, b)),
                                       Mag.add (Mag.mul (Vector.sub (finEV, Int.+ (m, 1)), Mag.pow (invM, a)),
@@ -10751,7 +11565,7 @@ struct
     gammaShifts : ComplexBall.t list,
     derivOrder : int,
     initPrec : int,
-    asympCoeffs : ComplexBall.t vector,
+    asympCache : (ComplexBall.t vector * int) option ref,
     cd : RealBall.t,
     a2 : ComplexBall.t
   }
@@ -11223,7 +12037,8 @@ struct
       val wpBase = workPrec (prec, Int.* (2, m))
       val t2d = ComplexElem.pow wpBase (t, ComplexBall.fromRational wpBase (Rational.make (z2, IntInf.fromInt d)))
       val piZMag = Mag.toReal (Mag.mul (Mag.fromReal piUpper, complexMagUpper t2d))
-      val extra = Int.min (Int.* (4, prec), Int.+ (Real.ceil (2.0 * Real.fromInt d * piZMag / ln2Lower), Int.+ (32, Int.* (4, m))))
+      val extra = clampCeil (2.0 * Real.fromInt d * piZMag / ln2Lower + Real.fromInt (Int.+ (32, Int.* (4, m))),
+                             0, Int.* (4, prec))
       val wp = workPrec (prec, extra)
       val piC = ComplexBall.fromRealBall (RealConst.pi wp)
       val u = ComplexBall.mul wp (ComplexElem.pow wp (piC,
@@ -11277,29 +12092,43 @@ struct
       (* Choose R > max Re(a_j) + 2 + 2*N such that (-R + Re(a_j))/2 is bounded away from Z *)
       val maxReA = List.foldl (fn (a, mx) =>
         Real.max (mx, BigFloat.toReal (BigFloat.ToPosInf, realUpper64 (ComplexBall.re a)))) 0.0 vga
-      val nMin = Int.max (4, Int.+ (Real.ceil (1.8 * piZMag) + Int.quot (wp, d) + 12, m))
+      val nMin = Int.max (4, Int.+ (clampCeil (1.8 * piZMag, 0, 10000) + Int.quot (wp, d) + 12, m))
       val deltaMin = 1.0 / Real.fromInt (Int.* (2, Int.+ (d, 1)))
-      fun pickR rCand =
-        let
-          fun minDist [] md = md
-            | minDist (aj :: rest) md =
-                let
-                  val x = 0.5 * (~rCand + BigFloat.toReal (BigFloat.ToNearestEven, realLower64 (ComplexBall.re aj)))
-                  val f = x - Real.fromInt (Real.round x)
-                in
-                  minDist rest (Real.min (md, Real.abs f))
-                end
-        in
-          if minDist vga 1.0 >= deltaMin * 0.8 then rCand
-          else pickR (rCand + deltaMin)
-        end
+      val maxHalfRad = List.foldl (fn (aj, mx) =>
+        Real.max (mx, 0.5 * Mag.toReal (RealBall.rad (ComplexBall.re aj)))) 0.0 vga
+      fun pickR (rCand, tries) =
+        if Int.> (tries, 200) then NONE
+        else
+          let
+            fun minDist [] md = md
+              | minDist (aj :: rest) md =
+                  let
+                    val midRe = BigFloat.toReal (BigFloat.ToNearestEven, RealBall.mid (ComplexBall.re aj))
+                    val radRe = Mag.toReal (RealBall.rad (ComplexBall.re aj))
+                    val x = 0.5 * (~rCand + midRe)
+                    val f = x - Real.fromInt (Real.round x)
+                    val distJ = Real.abs f - 0.5 * radRe
+                  in
+                    minDist rest (Real.min (md, distJ))
+                  end
+          in
+            if minDist vga 1.0 >= deltaMin * 0.8 then SOME rCand
+            else pickR (rCand + deltaMin, Int.+ (tries, 1))
+          end
       val rBase = maxReA + 4.0 + Real.fromInt (Int.* (2, nMin))
-      val rContour = pickR rBase
-      val nLimit = Real.ceil ((rContour - maxReA) / 2.0) + 1
+    in
+      if not (Real.isFinite maxHalfRad) orelse maxHalfRad >= 0.4 * deltaMin orelse
+         not (Real.isFinite rBase) then
+        ComplexBall.indeterminate
+      else
+        case pickR (rBase, 0) of
+          NONE => ComplexBall.indeterminate
+        | SOME rContour =>
+      let
+      val nLimit = clampCeil ((rContour - maxReA) / 2.0, 0, 50000) + 1
       (* Certified Stirling vertical-contour integral bound at Re(s) = -R integrating over y in (-inf, inf) *)
       val contourRem =
         let
-          val piHalf = 1.5707963267948966
           val pi3q = 2.356194490192345
           val sinDelta = Math.sin (3.1415926535897932 * deltaMin * 0.8)
           val logSinInv = Real.~ (Math.ln (Real.max (1e~8, 0.5 * sinDelta)))
@@ -11313,7 +12142,7 @@ struct
               val wj = 1.0 - xj
               val logStirl = (wj - 0.5) * Math.ln wj - wj + 0.9189385332 - 0.0833333334
             in
-              acc + (1.1447298858 - logStirl + logSinInv + pi3q * imA)
+              acc + (1.1447298859 - logStirl + logSinInv + pi3q * imA)
             end) 0.0 vga
           val sInt =
             let
@@ -11339,11 +12168,8 @@ struct
           val logSInt = if sInt <= 0.0 then 0.0 else Math.ln sInt
           val logU = (~rContour - Real.fromInt m) * lnU
           val expTotal = logProd + logSInt + logU + 0.1
-          val _ = piHalf
         in
-          if expTotal < ~20000.0 then Mag.zero
-          else if expTotal > 500.0 then Mag.posInf
-          else Mag.fromReal (Math.exp expTotal)
+          magExpReal expTotal
         end
       val u2 = ComplexBall.sqr wp u
       val lnU = ComplexElem.ln wp u
@@ -11357,8 +12183,15 @@ struct
             let
               val zReLo = realLower64 (ComplexBall.re z0)
               val need =
-                if BigFloat.ge (zReLo, BigFloat.one) then 0
-                else Int.max (0, IntInf.toInt (BigFloat.ceil (BigFloat.sub (64, BigFloat.ToPosInf, BigFloat.one, zReLo))))
+                if not (BigFloat.isFinite zReLo) then 0
+                else if BigFloat.ge (zReLo, BigFloat.one) then 0
+                else
+                  case safeCeilOpt (BigFloat.sub (64, BigFloat.ToPosInf, BigFloat.one, zReLo)) of
+                    NONE => 2000
+                  | SOME c =>
+                      if IntInf.compare (c, IntInf.fromInt 0) <> GREATER then 0
+                      else if IntInf.compare (c, IntInf.fromInt 2000) = GREATER then 2000
+                      else IntInf.toInt c
               val z1v = ComplexBall.add wp (z0, ComplexBall.fromInt need)
               val halfC = ComplexBall.fromRational wp (Rational.make (z1, z2))
               val lg0 = lgammaComplex wp z1v
@@ -11511,6 +12344,7 @@ struct
       ComplexBall.mul prec (piA, phiBounded)
     end
     end
+    end
 
   fun gammaMellinInvInit (prec : int) ({gammaShifts : ComplexBall.t list, derivOrder : int}) : gamma_mellin_data =
     let
@@ -11526,7 +12360,6 @@ struct
           val nLim = Int.min (300, Int.+ (Int.quot (wp, 2), 32))
           val wpM = Int.+ (wp, Int.+ (Int.quot (wp, 2), Int.+ (Int.* (2, nLim), 96)))
           val gsM = List.map (fn a => ComplexBall.add wpM (a, ComplexBall.zero)) gammaShifts
-          val asympCoeffs = mellinAsympCoeffs (wpM, gsM, derivOrder, nLim)
           val s1 = List.foldl (fn (a, acc) => ComplexBall.add wpM (acc, a)) ComplexBall.zero gsM
           val a2 = ComplexBall.add wpM (ComplexBall.fromInt (Int.+ (Int.* (derivOrder, Int.- (2, d)), Int.- (1, d))), s1)
           val cd =
@@ -11537,7 +12370,7 @@ struct
           {gammaShifts = gammaShifts,
            derivOrder = derivOrder,
            initPrec = prec,
-           asympCoeffs = asympCoeffs,
+           asympCache = ref NONE,
            cd = cd,
            a2 = a2}
         end
@@ -11567,16 +12400,36 @@ struct
              Mag.compare (Mag.mul (Mag.fromInt d, zLo),
                           Mag.fromReal (Real.fromInt wp * ln2Lower + 24.0)) <> LESS then
             let
-              val coeffs = #asympCoeffs data
-              val nLim = Int.- (Vector.length coeffs, 1)
               val asympVal =
-                if Int.<= (prec, #initPrec data) andalso Int.>= (nLim, 4) then
+                if Int.<= (prec, #initPrec data) then
                   let
-                    val nOpt = Int.min (nLim, Int.max (4, Real.floor (Real.fromInt d * Mag.toReal zLo)))
-                    val wpInit = workPrec (#initPrec data, Int.* (2, m))
-                    val wpM = Int.+ (wpInit, Int.+ (Int.quot (wpInit, 2), Int.+ (Int.* (2, nLim), 96)))
+                    val (coeffs, wpM) =
+                      case !(#asympCache data) of
+                        SOME pair => pair
+                      | NONE =>
+                          let
+                            val wpInit = workPrec (#initPrec data, Int.* (2, m))
+                            val nLimInit = Int.min (300, Int.+ (Int.quot (wpInit, 2), 32))
+                            val wpMInit = Int.+ (wpInit, Int.+ (Int.quot (wpInit, 2), Int.+ (Int.* (2, nLimInit), 96)))
+                            val gsM = List.map (fn a => ComplexBall.add wpMInit (a, ComplexBall.zero)) vga
+                            val cVec = mellinAsympCoeffs (wpMInit, gsM, m, nLimInit)
+                            val () = (#asympCache data) := SOME (cVec, wpMInit)
+                          in
+                            (cVec, wpMInit)
+                          end
+                    val nLim = Int.- (Vector.length coeffs, 1)
                   in
-                    evalMellinAsympCore (prec, wpM, vga, m, t, coeffs, #cd data, #a2 data, nOpt)
+                    if Int.>= (nLim, 4) then
+                      let
+                        val dzReal = Real.fromInt d * Mag.toReal zLo
+                        val nOpt =
+                          if not (Real.isFinite dzReal) orelse dzReal >= Real.fromInt nLim then nLim
+                          else Int.max (4, Real.floor dzReal)
+                      in
+                        evalMellinAsympCore (prec, wpM, vga, m, t, coeffs, #cd data, #a2 data, nOpt)
+                      end
+                    else
+                      gammaMellinInvAsymp prec (vga, t, m)
                   end
                 else
                   gammaMellinInvAsymp prec (vga, t, m)
@@ -11609,26 +12462,28 @@ struct
             if Int.> (step, 128) orelse not (RealBall.isPositive (ComplexBall.im tauCur)) then
               (0, ComplexBall.indeterminate, ComplexBall.indeterminate)
             else
-              let
-                val kShift = BigFloat.roundInt (RealBall.mid (ComplexBall.re tauCur))
-                val tauShifted = ComplexBall.sub wp (tauCur, ComplexBall.fromIntInf kShift)
-                val r24New = IntInf.toInt (IntInf.rem (IntInf.+ (IntInf.rem (IntInf.+ (IntInf.fromInt r24, kShift), IntInf.fromInt 24),
-                               IntInf.fromInt 24), IntInf.fromInt 24))
-                val abs2 = RealBall.add 64 (RealBall.sqr 64 (ComplexBall.re tauShifted),
-                                            RealBall.sqr 64 (ComplexBall.im tauShifted))
-              in
-                if BigFloat.ge (RealBall.mid abs2, BigFloat.fromRealExact 0.95) andalso
-                   BigFloat.ge (realLower64 (ComplexBall.im tauShifted), BigFloat.fromRealExact 0.5) then
-                  (r24New, sProd, tauShifted)
-                else
+              case safeRoundIntOpt (RealBall.mid (ComplexBall.re tauCur)) of
+                NONE => (0, ComplexBall.indeterminate, ComplexBall.indeterminate)
+              | SOME kShift =>
                   let
-                    val sqrtMinITau = ComplexBall.sqrt wp (ComplexBall.neg (ComplexBall.mulI tauShifted))
-                    val sNext = ComplexBall.divide wp (sProd, sqrtMinITau)
-                    val tauNext = ComplexBall.neg (ComplexBall.inv wp tauShifted)
+                    val tauShifted = ComplexBall.sub wp (tauCur, ComplexBall.fromIntInf kShift)
+                    val r24New = IntInf.toInt (IntInf.rem (IntInf.+ (IntInf.rem (IntInf.+ (IntInf.fromInt r24, kShift), IntInf.fromInt 24),
+                                   IntInf.fromInt 24), IntInf.fromInt 24))
+                    val abs2 = RealBall.add 64 (RealBall.sqr 64 (ComplexBall.re tauShifted),
+                                                RealBall.sqr 64 (ComplexBall.im tauShifted))
                   in
-                    reduce (Int.+ (step, 1), r24New, sNext, tauNext)
+                    if BigFloat.ge (RealBall.mid abs2, BigFloat.fromRealExact 0.95) andalso
+                       BigFloat.ge (realLower64 (ComplexBall.im tauShifted), BigFloat.fromRealExact 0.5) then
+                      (r24New, sProd, tauShifted)
+                    else
+                      let
+                        val sqrtMinITau = ComplexBall.sqrt wp (ComplexBall.neg (ComplexBall.mulI tauShifted))
+                        val sNext = ComplexBall.divide wp (sProd, sqrtMinITau)
+                        val tauNext = ComplexBall.neg (ComplexBall.inv wp tauShifted)
+                      in
+                        reduce (Int.+ (step, 1), r24New, sNext, tauNext)
+                      end
                   end
-              end
           val (r24, sProd, tauRed) = reduce (0, 0, ComplexBall.one, tau)
         in
           if not (ComplexBall.isFinite tauRed) then ComplexBall.indeterminate
@@ -11750,19 +12605,13 @@ struct
                     val nextExp = Int.* (n1, Int.+ (n1, 1))
                     val oddNext = Int.+ (Int.* (2, n1), 1)
                     val nextQP = ComplexBall.mul wp (qPow, ComplexBall.powInt wp (q, IntInf.fromInt (Int.* (2, n1))))
-                    val ratioReal =
-                      let
-                        val qr = Mag.toReal qMag
-                      in
-                        if qr <= 0.0 then 0.0
-                        else Math.exp (Real.fromInt (Int.* (2, n1)) * Math.ln qr +
-                                       Real.fromInt k * Math.ln (Real.fromInt (Int.+ (oddNext, 2)) / Real.fromInt oddNext))
-                      end
+                    val ratioMag = Mag.mul (Mag.pow (qMag, Int.* (2, n1)),
+                                     Mag.pow (Mag.divide (Mag.fromInt (Int.+ (oddNext, 2)), magFromIntLower oddNext), k))
                   in
-                    if ratioReal < 0.75 then
+                    if Mag.compare (ratioMag, Mag.fromReal 0.75) = LESS then
                       let
                         val tNextMag = Mag.mul (Mag.pow (Mag.fromInt oddNext, k), Mag.pow (qMag, nextExp))
-                        val tail = Mag.divide (tNextMag, Mag.subLower (Mag.one, Mag.fromReal ratioReal))
+                        val tail = Mag.divide (tNextMag, Mag.subLower (Mag.one, ratioMag))
                         val sMag = Mag.max (Mag.one, complexMagUpper nextSum)
                       in
                         if Mag.compare (tail, Mag.mul (sMag, target)) <> GREATER then

@@ -1,7 +1,9 @@
-(* Full ISO 8879 DTD & LPD representation: element content models (including
-   AND `&`, inclusions `+(...)`, exclusions `-(...)`, RANK, DATATAG), all 15
-   attribute types & 6 defaults (`#CURRENT`, `#CONREF`, `DATA`, `#NOTATION`),
-   all entity kinds, notations, SHORTREF/USEMAP, and LINKTYPEs.
+(* Full ISO 8879 DTD and Link Process Definition (LPD) representation and
+   standalone DTD compiler.
+
+   Covers element content models (including `&`, inclusions, exclusions, RANK,
+   and DATATAG), all 15 attribute types and 6 defaults, entities, notations,
+   SHORTREF/USEMAP, and LINKTYPEs.
 
    Area: XML and Web *)
 signature SGML_DTD =

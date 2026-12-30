@@ -43,6 +43,16 @@ struct
         ()
     end
 
+  fun checkDenseBytes (n : int, p : int) : unit =
+    let
+      val bytes = IntInf.* (IntInf.* (IntInf.fromInt n, IntInf.fromInt p), IntInf.fromInt 8)
+    in
+      if IntInf.> (bytes, #maxBytes MlError.defaultLimits) then
+        MlError.fail (MlError.LimitExceeded, "dense matrix size exceeds maxBytes")
+      else
+        ()
+    end
+
   fun checkFiniteRealVec (allowNaN : bool, rv : RealVector.vector) : unit =
     let
       val len = RealVector.length rv
@@ -69,6 +79,7 @@ struct
     let
       val (n, p) = shape2d x
       val () = checkDims (n, p)
+      val () = checkDenseBytes (n, p)
       val rv = Tensor.toRealVector (Tensor.contiguous x)
       val () = checkFiniteRealVec (allowNaN, rv)
     in
@@ -90,7 +101,8 @@ struct
     case d of
       Dense x =>
         let
-          val _ = shape2d x
+          val (n, p) = shape2d x
+          val () = checkDenseBytes (n, p)
         in
           Tensor.contiguous x
         end
@@ -102,7 +114,7 @@ struct
           val prod = IntInf.* (IntInf.fromInt n, IntInf.fromInt p)
           val bytes = IntInf.* (prod, IntInf.fromInt 8)
         in
-          if n > #maxSamples lim orelse p > #maxFeatures lim orelse bytes > #maxBytes lim then
+          if n > #maxSamples lim orelse p > #maxFeatures lim orelse IntInf.> (bytes, #maxBytes lim) then
             MlError.fail (MlError.LimitExceeded, "dense conversion exceeds resource limits")
           else
             SparseMat.toTensor a
@@ -119,6 +131,9 @@ struct
       val () =
         if m <= 0 then
           MlError.fail (MlError.EmptyData, "label vector is empty")
+        else if m > #maxSamples MlError.defaultLimits then
+          MlError.fail (MlError.LimitExceeded,
+            "label count " ^ Int.toString m ^ " exceeds maxSamples")
         else if m <> n then
           MlError.fail (MlError.ShapeMismatch,
             "label count " ^ Int.toString m ^ " does not match sample count " ^ Int.toString n)
@@ -145,6 +160,9 @@ struct
       val () =
         if m <= 0 then
           MlError.fail (MlError.EmptyData, "target vector is empty")
+        else if m > #maxSamples MlError.defaultLimits then
+          MlError.fail (MlError.LimitExceeded,
+            "target count " ^ Int.toString m ^ " exceeds maxSamples")
         else if m <> n then
           MlError.fail (MlError.ShapeMismatch,
             "target count " ^ Int.toString m ^ " does not match sample count " ^ Int.toString n)
@@ -165,6 +183,9 @@ struct
       val () =
         if m <= 0 orelse t <= 0 then
           MlError.fail (MlError.EmptyData, "target matrix is empty")
+        else if m > #maxSamples MlError.defaultLimits then
+          MlError.fail (MlError.LimitExceeded,
+            "target sample count " ^ Int.toString m ^ " exceeds maxSamples")
         else if m <> n then
           MlError.fail (MlError.ShapeMismatch,
             "target sample count " ^ Int.toString m ^ " does not match " ^ Int.toString n)
@@ -172,7 +193,7 @@ struct
           MlError.fail (MlError.LimitExceeded,
             "target column count " ^ Int.toString t ^ " exceeds maxFeatures")
         else
-          ()
+          checkDenseBytes (m, t)
       val () = checkFiniteRealVec (false, Tensor.toRealVector (Tensor.contiguous y))
     in
       t
@@ -181,6 +202,8 @@ struct
   fun validateWeights (n : int, wOpt : Tensor.f64 option) : Tensor.f64 =
     if n <= 0 then
       MlError.fail (MlError.EmptyData, "sample count must be positive")
+    else if n > #maxSamples MlError.defaultLimits then
+      MlError.fail (MlError.LimitExceeded, "sample count exceeds maxSamples")
     else
       case wOpt of
         NONE => Tensor.ones TensorDtype.f64 [n]
@@ -215,8 +238,8 @@ struct
                 end
             val total = lp (0, 0.0)
           in
-            if total <= 0.0 then
-              MlError.fail (MlError.InvalidInput, "sampleWeight sum must be positive")
+            if not (Real.isFinite total) orelse total <= 0.0 then
+              MlError.fail (MlError.InvalidInput, "sampleWeight sum must be finite and positive")
             else
               cw
           end
@@ -229,6 +252,11 @@ struct
         | s =>
             MlError.fail (MlError.ShapeMismatch,
               "expected 1-D index tensor, got rank " ^ Int.toString (List.length s))
+      val () =
+        if k > #maxSamples MlError.defaultLimits then
+          MlError.fail (MlError.LimitExceeded, "index length exceeds maxSamples")
+        else
+          ()
       val raw = Tensor.toVector idx
     in
       Vector.tabulate (k, fn j =>
@@ -249,6 +277,8 @@ struct
       val (n, p) = shape2d x
       val idxs = checkIndexVec (n, idx)
       val k = Vector.length idxs
+      val () = checkDenseBytes (k, p)
+      val () = checkDenseBytes (n, p)
       val rv = Tensor.toRealVector (Tensor.contiguous x)
       val out = RealArray.array (k * p, 0.0)
       fun copyRow (r, c, srcBase, dstBase) =

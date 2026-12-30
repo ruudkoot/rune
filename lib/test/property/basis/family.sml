@@ -12,17 +12,30 @@ functor IntegerArbFn (I : INTEGER) : ARB_OF where type t = I.int =
 struct
   type t = I.int
 
+  val maxU64 : IntInf.int = IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w64), IntInf.fromInt 1)
+
   (* the range of I is within that of Int.int *)
-  val viaInt = case (I.precision, Int.precision) of
-                 (SOME p, SOME q) => p <= q
-               | (SOME _, NONE) => true
-               | (NONE, _) => false
+  fun fitsInt (lo, hi) =
+    case (Int.minInt, Int.maxInt) of
+      (SOME imin, SOME imax) =>
+        LargeInt.>= (I.toLarge lo, Int.toLarge imin)
+        andalso LargeInt.<= (I.toLarge hi, Int.toLarge imax)
+    | _ => true
 
   val gen : I.int Gen.gen =
     case (I.minInt, I.maxInt) of
       (SOME lo, SOME hi) =>
-        if viaInt then Gen.map I.fromInt (Gen.intRange (I.toInt lo, I.toInt hi))
-        else Gen.map I.fromLarge (Gen.largeRange (I.toLarge lo, I.toLarge hi))
+        if fitsInt (lo, hi) then Gen.map I.fromInt (Gen.intRange (I.toInt lo, I.toInt hi))
+        else
+          let
+            val loI = IntInf.fromLarge (I.toLarge lo)
+            val hiI = IntInf.fromLarge (I.toLarge hi)
+          in
+            if IntInf.<= (IntInf.- (hiI, loI), maxU64) then
+              Gen.map I.fromLarge (Gen.largeRange (I.toLarge lo, I.toLarge hi))
+            else
+              Gen.map (fn i => I.fromLarge (IntInf.toLarge i)) (Gen.intInfRange (loI, hiI))
+          end
     | _ => Gen.map (fn i => I.fromLarge (IntInf.toLarge i)) Gen.intInf
 
   val arb : I.int Arb.arb =
@@ -83,12 +96,15 @@ struct
   (* the exponents of normal reals, as toManExp gives them *)
   val maxExp = #exp (R.toManExp R.maxFinite)
   val minExp = #exp (R.toManExp R.minNormalPos)
-  val significands = Word64.<< (0w1, Word.fromInt (R.precision - 1))
+  val sigBits = Int.min (Int.max (R.precision - 1, 0), 63)
+  val significands = Word64.<< (0w1, Word.fromInt sigBits)
 
   fun uniformBelow (n : Word64.word) (r : Word64.word) : Word64.word = #1 (Random.below n (Random.fromSeed r))
 
   fun sampler (size : int) (r : Word64.word) : Word64.word =
     let
+      val n0 = Int.max (size, 0)
+      val sz = case Int.maxInt of SOME m => Int.min (n0, m div 2) | NONE => n0
       val g = Random.fromSeed r
       val (family, g) = Random.below 0w3 g
       val (x, g) = Random.word64 g
@@ -98,7 +114,7 @@ struct
       val v =
         case family of
           0w0 => Vector.sub (specials, Word64.toInt (uniformBelow (Word64.fromInt (Vector.length specials)) x))
-        | 0w1 => R./ (R.fromInt (#1 (Random.int (~2 * size, 2 * size) (Random.fromSeed x))), two)
+        | 0w1 => R./ (R.fromInt (#1 (Random.int (~2 * sz, 2 * sz) (Random.fromSeed x))), two)
         | _ =>
             let
               (* one exponent of the subnormals, those of the normals, and
@@ -161,7 +177,11 @@ end
    elements as the size allows; an array with no rows has no columns. *)
 structure PropertyDimensions =
 struct
-  fun isqrt (n : int) : int = let fun go k = if (k + 1) * (k + 1) > n then k else go (k + 1) in go 0 end
+  fun isqrt (n : int) : int =
+    if n <= 0 then 0
+    else
+      let fun go k = if k + 1 > n div (k + 1) then k else go (k + 1)
+      in go 0 end
 
   val dims : (int * int) Gen.gen =
     Gen.map (fn (r, c) => (r, if r = 0 then 0 else c))
@@ -170,7 +190,8 @@ struct
 
   (* start and length of a slice of n elements, both simplest at 0 *)
   fun slice (n : int) : (int * int) Gen.gen =
-    Gen.bind (Gen.intRange (0, n)) (fn i => Gen.map (fn m => (i, m)) (Gen.intRange (0, n - i)))
+    let val m = Int.max (n, 0)
+    in Gen.bind (Gen.intRange (0, m)) (fn i => Gen.map (fn len => (i, len)) (Gen.intRange (0, m - i))) end
 end
 
 (* The arbitrary of the substrings of a structure of `SUBSTRING`: a string of
@@ -208,10 +229,16 @@ struct
 
   fun elems v = V.foldr (op ::) [] v
 
+  fun same (v, w) =
+    let
+      val n = V.length v
+      fun lp i = i >= n orelse (Arb.equal elem (V.sub (v, i), V.sub (w, i)) andalso lp (i + 1))
+    in n = V.length w andalso lp 0 end
+
   val arb : V.vector Arb.arb =
     {gen = Gen.map V.fromList (Gen.list (#gen elem)), show = fn v => name ^ ".fromList " ^ Show.list (#show elem) (elems v),
      co = fn v => Co.list (#co elem) (elems v),
-     eq = SOME (fn (v, w) => ListPair.allEq (Arb.equal elem) (elems v, elems w))}
+     eq = SOME same}
 end
 
 (* The arbitrary of the arrays of a structure of `MONO_ARRAY`, as
@@ -226,10 +253,16 @@ struct
 
   fun elems v = A.foldr (op ::) [] v
 
+  fun same (v, w) =
+    let
+      val n = A.length v
+      fun lp i = i >= n orelse (Arb.equal elem (A.sub (v, i), A.sub (w, i)) andalso lp (i + 1))
+    in n = A.length w andalso lp 0 end
+
   val arb : A.array Arb.arb =
     {gen = Gen.map A.fromList (Gen.list (#gen elem)), show = fn v => name ^ ".fromList " ^ Show.list (#show elem) (elems v),
      co = fn v => Co.list (#co elem) (elems v),
-     eq = SOME (fn (v, w) => ListPair.allEq (Arb.equal elem) (elems v, elems w))}
+     eq = SOME same}
 end
 
 (* The arbitrary of the slices of a structure of `MONO_VECTOR_SLICE`: a
@@ -283,12 +316,22 @@ struct
 
   fun rows arr = List.tabulate (A.nRows arr, fn i => List.tabulate (A.nCols arr, fn j => A.sub (arr, i, j)))
 
+  fun same (x, y) =
+    let
+      val (rx, cx) = A.dimensions x
+      fun lpCol (i, j) = j >= cx orelse (Arb.equal elem (A.sub (x, i, j), A.sub (y, i, j)) andalso lpCol (i, j + 1))
+      fun lpRow i = i >= rx orelse (lpCol (i, 0) andalso lpRow (i + 1))
+    in
+      (rx, cx) = A.dimensions y andalso lpRow 0
+    end
+
   val arb : A.array Arb.arb =
     {gen = Gen.bind PropertyDimensions.dims (fn (r, c) =>
-             Gen.map (fn l => A.tabulate Array2.RowMajor (r, c, fn (i, j) => List.nth (l, i * c + j)))
+             Gen.map (fn l =>
+                        let val v = Vector.fromList l
+                        in A.tabulate Array2.RowMajor (r, c, fn (i, j) => Vector.sub (v, i * c + j)) end)
                      (Gen.listOf (Gen.return (r * c)) (#gen elem))),
      show = fn arr => name ^ ".fromList " ^ Show.list (Show.list (#show elem)) (rows arr),
      co = fn arr => Co.list (Co.list (#co elem)) (rows arr),
-     eq = SOME (fn (x, y) => A.dimensions x = A.dimensions y
-                             andalso ListPair.allEq (ListPair.allEq (Arb.equal elem)) (rows x, rows y))}
+     eq = SOME same}
 end

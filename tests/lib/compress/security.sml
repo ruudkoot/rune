@@ -18,6 +18,17 @@ struct
   fun expectAnyErr (label, f) =
     Expect.raises (label, fn Deflate.CompressError _ => true | _ => false, f)
 
+  fun hexVal c =
+    if c >= #"0" andalso c <= #"9" then Char.ord c - Char.ord #"0"
+    else if c >= #"a" andalso c <= #"f" then Char.ord c - Char.ord #"a" + 10
+    else if c >= #"A" andalso c <= #"F" then Char.ord c - Char.ord #"A" + 10
+    else raise Fail ("bad hex char: " ^ Char.toString c)
+
+  fun fromHex s =
+    let val n = String.size s div 2
+    in Word8Vector.tabulate (n, fn i =>
+      Word8.fromInt (hexVal (String.sub (s, 2 * i)) * 16 + hexVal (String.sub (s, 2 * i + 1)))) end
+
   fun packBits items =
     let
       val bytes = ref ([] : Word8.word list)
@@ -179,6 +190,10 @@ struct
         (revBits (1, 5), 5),
         (0, 7)
       ]
+      (* RFC 1951 rejects HDIST=30 (numDist=31) even when distance tree is unused *)
+      val badHdist31 = fromHex "05de810800000000207feb5100"
+      (* Incomplete 1-symbol lit tree with unassigned bit 1 and <9 bits left -> INVALID-HUFFMAN, not TRUNCATED *)
+      val badSingleSym = fromHex "05c0810800000000207feb0b"
     in
       expectCode ("empty deflate", "TRUNCATED", fn () => Deflate.decompress (Byte.stringToBytes ""));
       expectCode ("reserved btype 11", "INVALID-BTYPE",
@@ -203,6 +218,10 @@ struct
         fn () => Deflate.decompress rle16AtStart);
       expectCode ("HLIT > 286", "INVALID-HUFFMAN",
         fn () => Deflate.decompress badHlit);
+      expectCode ("HDIST > 30 rejected in RFC 1951", "INVALID-HUFFMAN",
+        fn () => Deflate.decompress badHdist31);
+      expectCode ("invalid bit in 1-symbol tree with <9 bits left -> INVALID-HUFFMAN", "INVALID-HUFFMAN",
+        fn () => Deflate.decompress badSingleSym);
       expectCode ("invalid dist symbol 30", "INVALID-DIST",
         fn () => Deflate.decompress fixedBadDist30);
       expectCode ("invalid dist symbol 31", "INVALID-DIST",
@@ -234,7 +253,9 @@ struct
       expectCode ("truncated Adler-32 trailer", "TRUNCATED",
         fn () => Zlib.decompress truncAdler);
       expectCode ("corrupt Adler-32 checksum", "ZLIB-CHECKSUM",
-        fn () => Zlib.decompress badAdler)
+        fn () => Zlib.decompress badAdler);
+      expectCode ("negative limit validated before TRUNCATED on empty Zlib", "INVALID-LIMIT",
+        fn () => Zlib.decompressWith (SOME (IntInf.fromInt ~1)) (Word8Vector.fromList []))
     end
 
   fun testMalformedGzip () =

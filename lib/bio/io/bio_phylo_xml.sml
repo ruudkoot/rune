@@ -79,17 +79,75 @@ struct
   fun parseRealExact (s : string) : real option =
     let
       val t = Ascii.trim s
-      val len = String.size t
+      val n = String.size t
+      fun scanDigits i =
+        if i < n andalso Ascii.isDigit (String.sub (t, i)) then scanDigits (i + 1) else i
     in
-      if len = 0 then NONE
+      if n = 0 then NONE
       else
         let
-          fun getc i = if i < len then SOME (String.sub (t, i), i + 1) else NONE
+          val (neg, i0) =
+            case String.sub (t, 0) of
+              #"-" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+          val i1 = scanDigits i0
+          val hasIntDigits = i1 > i0
+          val (hasDot, i2, hasFracDigits, i3) =
+            if i1 < n andalso String.sub (t, i1) = #"." then
+              let val j = scanDigits (i1 + 1) in
+                (true, i1 + 1, j > i1 + 1, j)
+              end
+            else
+              (false, i1, false, i1)
         in
-          case Real.scan getc 0 of
-            NONE => NONE
-          | SOME (r, nextPos) =>
-              if nextPos = len andalso Real.isFinite r then SOME r else NONE
+          if not hasIntDigits andalso not hasFracDigits then NONE
+          else
+            let
+              val (expOk, expNeg, expStart, expEnd) =
+                if i3 < n andalso (String.sub (t, i3) = #"e" orelse String.sub (t, i3) = #"E") then
+                  let
+                    val (eneg, e0) =
+                      if i3 + 1 < n andalso String.sub (t, i3 + 1) = #"-" then (true, i3 + 2)
+                      else if i3 + 1 < n andalso String.sub (t, i3 + 1) = #"+" then (false, i3 + 2)
+                      else (false, i3 + 1)
+                    val e1 = scanDigits e0
+                  in
+                    (e1 > e0, eneg, e0, e1)
+                  end
+                else
+                  (true, false, i3, i3)
+            in
+              if not expOk orelse expEnd <> n then NONE
+              else
+                let
+                  val cb = CharBuf.new (n + 4)
+                  val () = if neg then CharBuf.pushChar (cb, #"~") else ()
+                  val () =
+                    if hasIntDigits then
+                      CharBuf.pushSubstring (cb, Substring.substring (t, i0, i1 - i0))
+                    else
+                      CharBuf.pushChar (cb, #"0")
+                  val () =
+                    if hasDot then
+                      (CharBuf.pushChar (cb, #".");
+                       if hasFracDigits then
+                         CharBuf.pushSubstring (cb, Substring.substring (t, i2, i3 - i2))
+                       else
+                         CharBuf.pushChar (cb, #"0"))
+                    else ()
+                  val () =
+                    if expEnd > expStart then
+                      (CharBuf.pushChar (cb, #"e");
+                       if expNeg then CharBuf.pushChar (cb, #"~") else ();
+                       CharBuf.pushSubstring (cb, Substring.substring (t, expStart, expEnd - expStart)))
+                    else ()
+                in
+                  case Real.fromString (CharBuf.toString cb) of
+                    SOME v => if Real.isFinite v then SOME v else NONE
+                  | NONE => NONE
+                end
+            end
         end
     end
 
@@ -101,35 +159,47 @@ struct
       if len = 0 then NONE
       else
         let
-          fun getc i = if i < len then SOME (String.sub (t, i), i + 1) else NONE
+          val (neg, start) =
+            case String.sub (t, 0) of
+              #"-" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+          fun allDigits i =
+            if i >= len then true
+            else Ascii.isDigit (String.sub (t, i)) andalso allDigits (i + 1)
         in
-          case Int.scan StringCvt.DEC getc 0 of
-            NONE => NONE
-          | SOME (n, nextPos) =>
-              if nextPos = len then SOME n else NONE
+          if start >= len orelse not (allDigits start) then NONE
+          else
+            let
+              val mag = String.extract (t, start, NONE)
+              val norm = if neg then "~" ^ mag else mag
+            in
+              (Int.fromString norm) handle Overflow => NONE
+            end
         end
     end
 
+  fun tildeToMinus (s : string) : string =
+    String.map (fn #"~" => #"-" | c => c) s
+
+  fun formatInt (n : int) : string = tildeToMinus (Int.toString n)
+
   fun formatReal (r : real) : string =
-    let
-      val raw = Real.toString r
-      val n = String.size raw
-      val buf = CharBuf.new n
-      val i = ref 0
-    in
-      while !i < n do
-        let val c = String.sub (raw, !i)
-        in
-          CharBuf.pushChar (buf, if c = #"~" then #"-" else c);
-          i := !i + 1
-        end;
-      CharBuf.toString buf
-    end
+    if not (Real.isFinite r) then
+      failBio (BioError.InvalidArgument, "NON_FINITE_REAL",
+               "PhyloXML real value must be finite")
+    else if Real.== (r, 0.0) then "0.0"
+    else tildeToMinus (Real.toString r)
+
+  fun isPhyloNs (el : Xml.element) : bool =
+    case #uri (#name el) of
+      NONE => true
+    | SOME u => u = phyloXmlNs
 
   fun localNameOf (el : Xml.element) : string = #localName (#name el)
 
   fun childrenNamed (el : Xml.element, lname : string) : Xml.element list =
-    List.filter (fn ch => localNameOf ch = lname) (Xml.childElements el)
+    List.filter (fn ch => isPhyloNs ch andalso localNameOf ch = lname) (Xml.childElements el)
 
   fun firstChildNamed (el : Xml.element, lname : string) : Xml.element option =
     case childrenNamed (el, lname) of
@@ -192,7 +262,11 @@ struct
           NONE => NONE
         | SOME s =>
             case parseIntExact s of
-              SOME v => SOME v
+              SOME v =>
+                if v < 0 then
+                  failBio (BioError.Format, "INVALID_EVENT_COUNT",
+                           "negative integer in <" ^ lname ^ ">: '" ^ s ^ "'")
+                else SOME v
             | NONE => failBio (BioError.Format, "INVALID_EVENT_COUNT",
                                "invalid integer in <" ^ lname ^ ">: '" ^ s ^ "'")
     in
@@ -366,9 +440,9 @@ struct
      let
        val rootEl = #root doc
      in
-       if localNameOf rootEl <> "phyloxml" then
+       if not (isPhyloNs rootEl) orelse localNameOf rootEl <> "phyloxml" then
          failBio (BioError.Format, "INVALID_PHYLOXML_ROOT",
-                  "expected <phyloxml> root element, got <" ^ localNameOf rootEl ^ ">")
+                  "expected <phyloxml> root element in PhyloXML namespace, got <" ^ localNameOf rootEl ^ ">")
        else
          let
            val phys = childrenNamed (rootEl, "phylogeny")
@@ -391,7 +465,10 @@ struct
        val defXmlLim = XmlConfig.defaultLimits
        val maxElemDepth =
          case #maxTreeDepth lim of
-           SOME d => SOME (d + 8)
+           SOME d =>
+             (case Int.maxInt of
+                SOME maxI => SOME (if d > maxI - 8 then maxI else d + 8)
+              | NONE => SOME (d + 8))
          | NONE => #maxElementDepth defXmlLim
        val maxInBytes =
          case #maxRecordBytes lim of
@@ -444,7 +521,12 @@ struct
         | optTextNodes (lname, SOME s) = [Xml.Element (mkTextElem (lname, [], s))]
 
       fun optIntNodes (lname : string, NONE) = []
-        | optIntNodes (lname, SOME v) = [Xml.Element (mkTextElem (lname, [], Int.toString v))]
+        | optIntNodes (lname, SOME v) =
+            if v < 0 then
+              failBio (BioError.InvalidArgument, "INVALID_EVENT_COUNT",
+                       "PhyloXML <" ^ lname ^ "> must be non-negative")
+            else
+              [Xml.Element (mkTextElem (lname, [], formatInt v))]
     in
       while not (List.null (!work)) do
         (case !work of
@@ -508,11 +590,15 @@ struct
                  case IntMap.find (colMap, id) of
                    NONE => []
                  | SOME {r, g, b} =>
-                     [Xml.Element (mkElem ("color", [], [
-                       Xml.Element (mkTextElem ("red", [], Int.toString r)),
-                       Xml.Element (mkTextElem ("green", [], Int.toString g)),
-                       Xml.Element (mkTextElem ("blue", [], Int.toString b))
-                     ]))]
+                     if r < 0 orelse r > 255 orelse g < 0 orelse g > 255 orelse b < 0 orelse b > 255 then
+                       failBio (BioError.InvalidArgument, "INVALID_COLOR",
+                                "PhyloXML RGB components must be in 0..255")
+                     else
+                       [Xml.Element (mkElem ("color", [], [
+                         Xml.Element (mkTextElem ("red", [], formatInt r)),
+                         Xml.Element (mkTextElem ("green", [], formatInt g)),
+                         Xml.Element (mkTextElem ("blue", [], formatInt b))
+                       ]))]
                val kidNodes = List.map Xml.Element kidElems
                val allChildren = nameNode @ blNode @ confNodes @ taxNodes @ evNodes @ colNodes @ kidNodes
                val cladeEl = mkElem ("clade", [], allChildren)

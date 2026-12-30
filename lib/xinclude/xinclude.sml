@@ -28,7 +28,9 @@ struct
     schemeHandlers : scheme_handler list,
     fixupBase : bool,
     fixupLang : bool,
-    maxDepth : int option
+    maxDepth : int option,
+    maxNodes : int option,
+    maxExpandedBytes : int option
   }
 
   val default : config = {
@@ -37,7 +39,9 @@ struct
     schemeHandlers = [],
     fixupBase = true,
     fixupLang = true,
-    maxDepth = SOME 64
+    maxDepth = SOME 64,
+    maxNodes = SOME 100000,
+    maxExpandedBytes = SOME 33554432
   }
 
   fun withResolver r (c : config) : config = {
@@ -46,7 +50,9 @@ struct
     schemeHandlers = #schemeHandlers c,
     fixupBase = #fixupBase c,
     fixupLang = #fixupLang c,
-    maxDepth = #maxDepth c
+    maxDepth = #maxDepth c,
+    maxNodes = #maxNodes c,
+    maxExpandedBytes = #maxExpandedBytes c
   }
 
   fun withXmlConfig xc (c : config) : config = {
@@ -55,7 +61,9 @@ struct
     schemeHandlers = #schemeHandlers c,
     fixupBase = #fixupBase c,
     fixupLang = #fixupLang c,
-    maxDepth = #maxDepth c
+    maxDepth = #maxDepth c,
+    maxNodes = #maxNodes c,
+    maxExpandedBytes = #maxExpandedBytes c
   }
 
   fun withSchemeHandlers hs (c : config) : config = {
@@ -64,7 +72,9 @@ struct
     schemeHandlers = hs,
     fixupBase = #fixupBase c,
     fixupLang = #fixupLang c,
-    maxDepth = #maxDepth c
+    maxDepth = #maxDepth c,
+    maxNodes = #maxNodes c,
+    maxExpandedBytes = #maxExpandedBytes c
   }
 
   fun withBaseFixup b (c : config) : config = {
@@ -73,7 +83,9 @@ struct
     schemeHandlers = #schemeHandlers c,
     fixupBase = b,
     fixupLang = #fixupLang c,
-    maxDepth = #maxDepth c
+    maxDepth = #maxDepth c,
+    maxNodes = #maxNodes c,
+    maxExpandedBytes = #maxExpandedBytes c
   }
 
   fun withLangFixup b (c : config) : config = {
@@ -82,7 +94,9 @@ struct
     schemeHandlers = #schemeHandlers c,
     fixupBase = #fixupBase c,
     fixupLang = b,
-    maxDepth = #maxDepth c
+    maxDepth = #maxDepth c,
+    maxNodes = #maxNodes c,
+    maxExpandedBytes = #maxExpandedBytes c
   }
 
   fun withMaxDepth d (c : config) : config = {
@@ -91,7 +105,31 @@ struct
     schemeHandlers = #schemeHandlers c,
     fixupBase = #fixupBase c,
     fixupLang = #fixupLang c,
-    maxDepth = d
+    maxDepth = d,
+    maxNodes = #maxNodes c,
+    maxExpandedBytes = #maxExpandedBytes c
+  }
+
+  fun withMaxNodes n (c : config) : config = {
+    resolver = #resolver c,
+    xmlConfig = #xmlConfig c,
+    schemeHandlers = #schemeHandlers c,
+    fixupBase = #fixupBase c,
+    fixupLang = #fixupLang c,
+    maxDepth = #maxDepth c,
+    maxNodes = n,
+    maxExpandedBytes = #maxExpandedBytes c
+  }
+
+  fun withMaxExpandedBytes n (c : config) : config = {
+    resolver = #resolver c,
+    xmlConfig = #xmlConfig c,
+    schemeHandlers = #schemeHandlers c,
+    fixupBase = #fixupBase c,
+    fixupLang = #fixupLang c,
+    maxDepth = #maxDepth c,
+    maxNodes = #maxNodes c,
+    maxExpandedBytes = n
   }
 
   exception XIncludeError of {code : string, message : string, uri : string option}
@@ -219,9 +257,13 @@ struct
               val ups = List.tabulate (List.length fRem, fn _ => "..")
               val relParts = ups @ tRem @ [tFile]
               val relPath0 = String.concatWith "/" relParts
+              val firstSegHasColon =
+                case relParts of
+                  first :: _ => containsChar (first, #":")
+                | [] => false
               val relPath =
                 if relPath0 = "" then "./"
-                else if null ups andalso null tRem andalso containsChar (tFile, #":") then
+                else if firstSegHasColon orelse String.isPrefix "/" relPath0 then
                   "./" ^ relPath0
                 else relPath0
               val candidate =
@@ -241,7 +283,7 @@ struct
   fun parseUriOpt (sOpt : string option) : Uri.t option =
     case sOpt of
       NONE => NONE
-    | SOME s => (SOME (Uri.parse (Uri.Rfc3987, s)) handle Uri.InvalidUri _ => NONE)
+    | SOME s => (SOME (stripFragment (Uri.parse (Uri.Rfc3987, s))) handle Uri.InvalidUri _ => NONE)
 
   (* ---- Namespace and XML attribute helpers ---- *)
 
@@ -287,8 +329,8 @@ struct
         (let val r = Uri.parse (Uri.Rfc3987, raw)
          in
            case parentBase of
-             NONE => SOME r
-           | SOME b => SOME (resolveUri (b, r))
+             NONE => SOME (stripFragment r)
+           | SOME b => SOME (stripFragment (resolveUri (b, r)))
          end
          handle Uri.InvalidUri _ => parentBase)
 
@@ -366,29 +408,32 @@ struct
                  orelse (#prefix name = NONE andalso #localName name = "xml:id")))
       (#attributes elem)
 
-  fun findElemByIdWithCtx (doc : Xml.document, target : string) : located_node option =
+  fun findElemByPredWithCtx (doc : Xml.document, pred : Xml.element -> bool) : located_node option =
     let
       val docBase = parseUriOpt (#baseUri doc)
-      fun search (el : Xml.element, ancBase : Uri.t option, ancLang : string option, ancNs : ns_map) : located_node option =
-        if hasMatchingId (el, target) then
-          SOME {node = Xml.Element el, ancBase = ancBase, ancLang = ancLang, ancNs = ancNs}
-        else
-          let
-            val curBase = stepBase (ancBase, #attributes el)
-            val curLang = stepLang (ancLang, #attributes el)
-            val curNs = applyNsDecls (ancNs, #namespaces el)
-            fun walkChildren [] = NONE
-              | walkChildren (Xml.Element ch :: rest) =
-                  (case search (ch, curBase, curLang, curNs) of
-                     SOME r => SOME r
-                   | NONE => walkChildren rest)
-              | walkChildren (_ :: rest) = walkChildren rest
-          in
-            walkChildren (#children el)
-          end
+      fun pushChildren (children, curBase, curLang, curNs, work) =
+        List.foldl
+          (fn (Xml.Element ch, acc) => (ch, curBase, curLang, curNs) :: acc
+            | (_, acc) => acc)
+          work (List.rev children)
+      fun loop [] = NONE
+        | loop ((el, ancBase, ancLang, ancNs) :: rest) =
+            if pred el then
+              SOME {node = Xml.Element el, ancBase = ancBase, ancLang = ancLang, ancNs = ancNs}
+            else
+              let
+                val curBase = stepBase (ancBase, #attributes el)
+                val curLang = stepLang (ancLang, #attributes el)
+                val curNs = applyNsDecls (ancNs, #namespaces el)
+              in
+                loop (pushChildren (#children el, curBase, curLang, curNs, rest))
+              end
     in
-      search (#root doc, docBase, NONE, emptyNsMap)
+      loop [(#root doc, docBase, NONE, emptyNsMap)]
     end
+
+  fun findElemByIdWithCtx (doc : Xml.document, target : string) : located_node option =
+    findElemByPredWithCtx (doc, fn el => hasMatchingId (el, target))
 
   fun nthChildElement (el : Xml.element, idx1 : int) : Xml.element option =
     let
@@ -485,6 +530,24 @@ struct
         end
     end
 
+  fun trimRightXmlSpace (s : string) : string =
+    let
+      fun go j =
+        if j > 0 andalso isXmlSpaceChar (String.sub (s, j - 1)) then go (j - 1) else j
+    in
+      String.substring (s, 0, go (size s))
+    end
+
+  fun trimLeftXmlSpace (s : string) : string =
+    let
+      val n = size s
+      fun go i =
+        if i < n andalso isXmlSpaceChar (String.sub (s, i)) then go (i + 1) else i
+      val lo = go 0
+    in
+      String.extract (s, lo, NONE)
+    end
+
   fun parseXmlnsSchemeData (data : string) : (string * string) option =
     let
       val n = size data
@@ -497,8 +560,8 @@ struct
         NONE => NONE
       | SOME idx =>
           let
-            val prefix = trimXmlSpace (String.substring (data, 0, idx))
-            val nsUri = trimXmlSpace (String.extract (data, idx + 1, NONE))
+            val prefix = trimRightXmlSpace (String.substring (data, 0, idx))
+            val nsUri = trimLeftXmlSpace (String.extract (data, idx + 1, NONE))
           in
             if not (XmlName.isNCName prefix) then NONE
             else if prefix = "xml" orelse prefix = "xmlns" then NONE
@@ -641,7 +704,13 @@ struct
                        if null nodes then evalParts (rest, nsBindings)
                        else
                          List.map
-                           (fn nd => {node = nd, ancBase = docBase, ancLang = NONE, ancNs = emptyNsMap})
+                           (fn nd =>
+                             case nd of
+                               Xml.Element targetEl =>
+                                 (case findElemByPredWithCtx (doc, fn e => e = targetEl) of
+                                    SOME loc => loc
+                                  | NONE => {node = nd, ancBase = docBase, ancLang = NONE, ancNs = emptyNsMap})
+                             | _ => {node = nd, ancBase = docBase, ancLang = NONE, ancNs = emptyNsMap})
                            nodes
                      end
                  | NONE =>
@@ -812,41 +881,60 @@ struct
       check params
     end
 
+  fun isMimeTokenChar (c : char) : bool =
+    let val b = Char.ord c
+    in
+      b > 0x20 andalso b <= 0x7E
+      andalso c <> #"(" andalso c <> #")" andalso c <> #"<" andalso c <> #">"
+      andalso c <> #"@" andalso c <> #"," andalso c <> #";" andalso c <> #":"
+      andalso c <> #"\\" andalso c <> #"\"" andalso c <> #"/" andalso c <> #"["
+      andalso c <> #"]" andalso c <> #"?" andalso c <> #"="
+    end
+
+  fun isValidMimeToken (s : string) : bool =
+    let
+      val n = size s
+      fun loop i =
+        if i >= n then true
+        else isMimeTokenChar (String.sub (s, i)) andalso loop (i + 1)
+    in
+      n > 0 andalso loop 0
+    end
+
   fun classifyParseAttr (parseOpt : string option, uriOpt : string option) : parse_mode =
     case parseOpt of
       NONE => ParseXml
     | SOME raw =>
-        let
-          val parts = String.fields (fn c => c = #";") raw
-          val media =
-            case parts of
-              m :: _ => lowerAscii (trimXmlSpace m)
-            | [] => ""
-          val params =
-            case parts of
-              _ :: ps => ps
-            | [] => []
-        in
-          if media = "xml" orelse media = "application/xml" orelse media = "text/xml" then
-            ParseXml
-          else if media = "text" then
-            ParseText NONE
-          else
-            let
-              val slashParts = String.fields (fn c => c = #"/") media
-            in
-              case slashParts of
-                [typ, sub] =>
-                  if size typ > 0 andalso size sub > 4 andalso String.isSuffix "+xml" sub then
-                    ParseXml
-                  else if typ = "text" andalso size sub > 0 then
-                    ParseText (extractCharsetParam params)
-                  else
-                    fail ("XI-BAD-PARSE", "unsupported xi:include parse value \"" ^ raw ^ "\"", uriOpt)
-              | _ =>
+        if raw = "xml" then ParseXml
+        else if raw = "text" then ParseText NONE
+        else
+          let
+            val parts = String.fields (fn c => c = #";") raw
+            val media =
+              case parts of
+                m :: _ => lowerAscii (trimXmlSpace m)
+              | [] => ""
+            val params =
+              case parts of
+                _ :: ps => ps
+              | [] => []
+            val slashParts = String.fields (fn c => c = #"/") media
+          in
+            case slashParts of
+              [typ, sub] =>
+                if not (isValidMimeToken typ andalso isValidMimeToken sub) then
                   fail ("XI-BAD-PARSE", "unsupported xi:include parse value \"" ^ raw ^ "\"", uriOpt)
-            end
-        end
+                else if (typ = "application" andalso sub = "xml")
+                        orelse (typ = "text" andalso sub = "xml")
+                        orelse (size sub > 4 andalso String.isSuffix "+xml" sub) then
+                  ParseXml
+                else if typ = "text" then
+                  ParseText (extractCharsetParam params)
+                else
+                  fail ("XI-BAD-PARSE", "unsupported xi:include parse value \"" ^ raw ^ "\"", uriOpt)
+            | _ =>
+                fail ("XI-BAD-PARSE", "unsupported xi:include parse value \"" ^ raw ^ "\"", uriOpt)
+          end
 
   (* ---- XInclude element predicates and static syntax validation ---- *)
 
@@ -868,16 +956,24 @@ struct
     fallback : Xml.element option
   }
 
-  fun validateNoMisplacedFallback (el : Xml.element) : unit =
-    if isXiElem (el, "fallback") then
-      fail ("XI-MISPLACED-FALLBACK", "xi:fallback must be a direct child of xi:include", NONE)
-    else
-      List.app
-        (fn Xml.Element ch => validateNoMisplacedFallback ch
-          | _ => ())
-        (#children el)
+  fun validateNoMisplacedFallback (rootEl : Xml.element) : unit =
+    let
+      fun pushChs (chs, work) =
+        List.foldl
+          (fn (Xml.Element ch, acc) => ch :: acc
+            | (_, acc) => acc)
+          work (List.rev chs)
+      fun loop [] = ()
+        | loop (el :: rest) =
+            if isXiElem (el, "fallback") then
+              fail ("XI-MISPLACED-FALLBACK", "xi:fallback must be a direct child of xi:include", NONE)
+            else
+              loop (pushChs (#children el, rest))
+    in
+      loop [rootEl]
+    end
 
-  fun validateIncludeAttrsAndChildren (el : Xml.element) : parsed_include =
+  fun validateIncludeSingle (el : Xml.element) : parsed_include =
     let
       val attrs = #attributes el
       val hrefOpt = findPlainAttr (attrs, "href")
@@ -930,12 +1026,7 @@ struct
       fun checkChild (Xml.Element ch) =
             if isXiElem (ch, "fallback") then
               (case !fbRef of
-                 NONE =>
-                   (fbRef := SOME ch;
-                    List.app
-                      (fn Xml.Element gch => validateSubtreeSyntax gch
-                        | _ => ())
-                      (#children ch))
+                 NONE => fbRef := SOME ch
                | SOME _ =>
                    fail ("XI-MULTIPLE-FALLBACK", "xi:include may contain at most one xi:fallback child", hrefOpt))
             else if isAnyXiElem ch then
@@ -953,16 +1044,34 @@ struct
        setXmlId = setIdOpt, fallback = !fbRef}
     end
 
-  and validateSubtreeSyntax (el : Xml.element) : unit =
-    if isXiElem (el, "include") then
-      ignore (validateIncludeAttrsAndChildren el)
-    else if isXiElem (el, "fallback") then
-      fail ("XI-MISPLACED-FALLBACK", "xi:fallback must be a direct child of xi:include", NONE)
-    else
-      List.app
-        (fn Xml.Element ch => validateSubtreeSyntax ch
-          | _ => ())
-        (#children el)
+  fun validateIncludeAttrsAndChildren (rootInc : Xml.element) : parsed_include =
+    let
+      val parsed = validateIncludeSingle rootInc
+      fun pushChs (chs, work) =
+        List.foldl
+          (fn (Xml.Element ch, acc) => ch :: acc
+            | (_, acc) => acc)
+          work (List.rev chs)
+      fun validateSubtreeWork [] = ()
+        | validateSubtreeWork (el :: rest) =
+            if isXiElem (el, "include") then
+              let val subParsed = validateIncludeSingle el
+              in
+                case #fallback subParsed of
+                  SOME fb => validateSubtreeWork (pushChs (#children fb, rest))
+                | NONE => validateSubtreeWork rest
+              end
+            else if isXiElem (el, "fallback") then
+              fail ("XI-MISPLACED-FALLBACK", "xi:fallback must be a direct child of xi:include", NONE)
+            else
+              validateSubtreeWork (pushChs (#children el, rest))
+      val () =
+        case #fallback parsed of
+          SOME fb => validateSubtreeWork (pushChs (#children fb, []))
+        | NONE => ()
+    in
+      parsed
+    end
 
   (* ---- Text decoding with BOM sniffing & encoding fallback ---- *)
 
@@ -1213,7 +1322,12 @@ struct
             end
     end
 
-  (* ---- Recursive XInclude processor ---- *)
+  (* ---- XInclude processor with cumulative expansion budgets ---- *)
+
+  type proc_budget = {
+    nodesUsed : int ref,
+    bytesUsed : int ref
+  }
 
   type proc_ctx = {
     cfg : config,
@@ -1221,63 +1335,166 @@ struct
     curDoc : Xml.document,
     curDocKey : string,
     activeStack : (string * string option) list,
-    depth : int
+    depth : int,
+    budget : proc_budget
   }
 
   fun checkDepth (cfg : config, nextDepth : int, uriOpt : string option) : unit =
     case #maxDepth cfg of
       NONE => ()
     | SOME cap =>
-        if nextDepth > cap then
+        if cap < 0 orelse nextDepth > cap then
           fail ("XI-MAX-DEPTH",
                 "maximum XInclude nesting depth (" ^ Int.toString cap ^ ") exceeded",
                 uriOpt)
         else ()
+
+  fun chargeNodes (ctx : proc_ctx, delta : int, uriOpt : string option) : unit =
+    case #maxNodes (#cfg ctx) of
+      NONE => ()
+    | SOME cap =>
+        let
+          val usedRef = #nodesUsed (#budget ctx)
+          val used = !usedRef
+        in
+          if cap < 0 orelse delta > cap - used then
+            fail ("XI-LIMIT-EXCEEDED",
+                  "maximum XInclude expanded node budget (" ^ Int.toString cap ^ ") exceeded",
+                  uriOpt)
+          else
+            usedRef := used + delta
+        end
+
+  fun chargeBytes (ctx : proc_ctx, delta : int, uriOpt : string option) : unit =
+    if delta <= 0 then ()
+    else
+      case #maxExpandedBytes (#cfg ctx) of
+        NONE => ()
+      | SOME cap =>
+          let
+            val usedRef = #bytesUsed (#budget ctx)
+            val used = !usedRef
+          in
+            if cap < 0 orelse delta > cap - used then
+              fail ("XI-LIMIT-EXCEEDED",
+                    "maximum XInclude expanded byte budget (" ^ Int.toString cap ^ ") exceeded",
+                    uriOpt)
+            else
+              usedRef := used + delta
+          end
+
+  fun elemHeaderBytes (el : Xml.element) : int =
+    let
+      val nameBytes = size (#localName (#name el))
+      val attrBytes =
+        List.foldl
+          (fn (a, acc) => acc + size (#localName (#name a)) + size (#value a))
+          0 (#attributes el)
+    in
+      nameBytes + attrBytes
+    end
+
+  fun leafNodeBytes (nd : Xml.node) : int =
+    case nd of
+      Xml.Text t => size t
+    | Xml.Comment c => size c
+    | Xml.PI {target, data} => size target + size data
+    | Xml.UnexpandedEntity s => size s
+    | Xml.Element _ => 0
+
+  fun isLoopActive (stack : (string * string option) list, targetKey : string, ptrOpt : string option) : bool =
+    case ptrOpt of
+      NONE => List.exists (fn (u, _) => u = targetKey) stack
+    | SOME _ => List.exists (fn e => e = (targetKey, ptrOpt)) stack
 
   fun prologItemToNode (p : Xml.prolog_item) : Xml.node =
     case p of
       Xml.PrologComment s => Xml.Comment s
     | Xml.PrologPI pi => Xml.PI pi
 
-  fun processElement (ctx : proc_ctx,
+  type elem_frame = {
+    elem : Xml.element,
+    parentBase : Uri.t option,
+    parentLang : string option,
+    parentNs : ns_map,
+    remaining : Xml.node list,
+    doneRev : Xml.node list
+  }
+
+  fun processNodes (ctx : proc_ctx,
+                    initNodes : Xml.node list,
+                    topBase : Uri.t option,
+                    topLang : string option,
+                    topNs : ns_map) : Xml.node list =
+    let
+      fun step (stack : elem_frame list,
+                curBase : Uri.t option,
+                curLang : string option,
+                curNs : ns_map,
+                remaining : Xml.node list,
+                doneRev : Xml.node list) : Xml.node list =
+        case remaining of
+          [] =>
+            (case stack of
+               [] => coalesceNodes (List.rev doneRev)
+             | f :: parentStack =>
+                 let
+                   val rebuilt = Xml.Element {
+                     name = #name (#elem f),
+                     namespaces = #namespaces (#elem f),
+                     attributes = #attributes (#elem f),
+                     children = coalesceNodes (List.rev doneRev)
+                   }
+                 in
+                   step (parentStack, #parentBase f, #parentLang f, #parentNs f,
+                         #remaining f, rebuilt :: (#doneRev f))
+                 end)
+        | nd :: more =>
+            (case nd of
+               Xml.Element ch =>
+                 if isXiElem (ch, "fallback") then
+                   fail ("XI-MISPLACED-FALLBACK", "xi:fallback must be a direct child of xi:include", NONE)
+                 else if isXiElem (ch, "include") then
+                   let
+                     val expanded = processInclude (ctx, ch, curBase, curLang, curNs)
+                   in
+                     step (stack, curBase, curLang, curNs, more, List.revAppend (expanded, doneRev))
+                   end
+                 else
+                   let
+                     val () = chargeNodes (ctx, 1, NONE)
+                     val () = chargeBytes (ctx, elemHeaderBytes ch, NONE)
+                     val chBase = stepBase (curBase, #attributes ch)
+                     val chLang = stepLang (curLang, #attributes ch)
+                     val chNs = applyNsDecls (curNs, #namespaces ch)
+                     val frame : elem_frame = {
+                       elem = ch,
+                       parentBase = curBase,
+                       parentLang = curLang,
+                       parentNs = curNs,
+                       remaining = more,
+                       doneRev = doneRev
+                     }
+                   in
+                     step (frame :: stack, chBase, chLang, chNs, #children ch, [])
+                   end
+             | other =>
+                 let
+                   val () = chargeNodes (ctx, 1, NONE)
+                   val () = chargeBytes (ctx, leafNodeBytes other, NONE)
+                 in
+                   step (stack, curBase, curLang, curNs, more, other :: doneRev)
+                 end)
+    in
+      step ([], topBase, topLang, topNs, initNodes, [])
+    end
+
+  and processElement (ctx : proc_ctx,
                       el : Xml.element,
                       parentBase : Uri.t option,
                       parentLang : string option,
                       parentNs : ns_map) : Xml.node list =
-    if isXiElem (el, "fallback") then
-      fail ("XI-MISPLACED-FALLBACK", "xi:fallback must be a direct child of xi:include", NONE)
-    else if isXiElem (el, "include") then
-      processInclude (ctx, el, parentBase, parentLang, parentNs)
-    else
-      let
-        val curBase = stepBase (parentBase, #attributes el)
-        val curLang = stepLang (parentLang, #attributes el)
-        val curNs = applyNsDecls (parentNs, #namespaces el)
-        val children' = processNodes (ctx, #children el, curBase, curLang, curNs)
-      in
-        [Xml.Element {
-          name = #name el,
-          namespaces = #namespaces el,
-          attributes = #attributes el,
-          children = children'
-        }]
-      end
-
-  and processNodes (ctx : proc_ctx,
-                    nodes : Xml.node list,
-                    parentBase : Uri.t option,
-                    parentLang : string option,
-                    parentNs : ns_map) : Xml.node list =
-    let
-      val expanded =
-        List.concat
-          (List.map
-             (fn Xml.Element ch => processElement (ctx, ch, parentBase, parentLang, parentNs)
-               | other => [other])
-             nodes)
-    in
-      coalesceNodes expanded
-    end
+    processNodes (ctx, [Xml.Element el], parentBase, parentLang, parentNs)
 
   and runFallback (ctx : proc_ctx,
                    fbOpt : Xml.element option,
@@ -1350,7 +1567,10 @@ struct
                 in
                   List.map (fn nd => applyAllFixups (nd, #ancBase loc, #ancLang loc, #ancNs loc)) expanded
                 end
-            | other => [other]
+            | other =>
+                (chargeNodes (subCtx, 1, NONE);
+                 chargeBytes (subCtx, leafNodeBytes other, NONE);
+                 [other])
         in
           coalesceNodes (List.concat (List.map handleOne items))
         end
@@ -1375,7 +1595,7 @@ struct
           let
             val href = case #href parsed of SOME h => h | NONE => ""
             val resolvedOpt =
-              if href = "" then incBase
+              if href = "" then Option.map stripFragment incBase
               else SOME (resolveHref href)
           in
             case resolvedOpt of
@@ -1408,6 +1628,15 @@ struct
                           case content of
                             TextBytes {bytes, encoding} => (bytes, encoding)
                           | XmlBytes {bytes, encoding, ...} => (bytes, encoding)
+                        val () =
+                          case #maxExpandedBytes cfg of
+                            NONE => ()
+                          | SOME cap =>
+                              if cap < 0 orelse Word8Vector.length bytes div 4 > cap - !(#bytesUsed (#budget ctx)) then
+                                fail ("XI-LIMIT-EXCEEDED",
+                                      "text resource size exceeds XInclude expanded byte budget",
+                                      SOME uriStr)
+                              else ()
                       in
                         case decodeTextBytes (bytes, transEnc, #encoding parsed, mediaCharset) of
                           ResErr msg =>
@@ -1417,6 +1646,8 @@ struct
                             let
                               (* Illegal XML Char inside text resource is a FATAL error, never fallback *)
                               val () = validateXmlChars (#rootVersion ctx, decoded, SOME uriStr)
+                              val () = chargeNodes (ctx, 1, SOME uriStr)
+                              val () = chargeBytes (ctx, size decoded, SOME uriStr)
                               val finalTxt =
                                 case #fragid parsed of
                                   NONE => decoded
@@ -1435,7 +1666,7 @@ struct
                  val ptr = case ptrOpt of SOME p => p | NONE => ""
                  val key = (#curDocKey ctx, SOME ptr)
                  val () =
-                   if List.exists (fn e => e = key) (#activeStack ctx) then
+                   if isLoopActive (#activeStack ctx, #curDocKey ctx, SOME ptr) then
                      fail ("XI-LOOP", "circular intra-document XInclude detected for pointer \"" ^ ptr ^ "\"", NONE)
                    else ()
                  val () = checkDepth (cfg, #depth ctx + 1, NONE)
@@ -1445,7 +1676,8 @@ struct
                    curDoc = #curDoc ctx,
                    curDocKey = #curDocKey ctx,
                    activeStack = key :: #activeStack ctx,
-                   depth = #depth ctx + 1
+                   depth = #depth ctx + 1,
+                   budget = #budget ctx
                  }
                  val selRes =
                    ResOk (evaluateXPointerLocated (#schemeHandlers cfg, #curDoc ctx, ptr))
@@ -1471,7 +1703,7 @@ struct
                     let
                       val key = (#curDocKey ctx, SOME ptr)
                       val () =
-                        if List.exists (fn e => e = key) (#activeStack ctx) then
+                        if isLoopActive (#activeStack ctx, #curDocKey ctx, SOME ptr) then
                           fail ("XI-LOOP", "circular intra-document XInclude detected for pointer \"" ^ ptr ^ "\"", NONE)
                         else ()
                       val () = checkDepth (cfg, #depth ctx + 1, NONE)
@@ -1481,7 +1713,8 @@ struct
                         curDoc = #curDoc ctx,
                         curDocKey = #curDocKey ctx,
                         activeStack = key :: #activeStack ctx,
-                        depth = #depth ctx + 1
+                        depth = #depth ctx + 1,
+                        budget = #budget ctx
                       }
                       val selRes =
                         ResOk (evaluateXPointerLocated (#schemeHandlers cfg, #curDoc ctx, ptr))
@@ -1505,7 +1738,7 @@ struct
                  val targetKey = Uri.toString (stripFragment targetUri)
                  val stackKey = (targetKey, ptrOpt)
                  val () =
-                   if List.exists (fn e => e = stackKey) (#activeStack ctx) then
+                   if isLoopActive (#activeStack ctx, targetKey, ptrOpt) then
                      fail ("XI-LOOP", "circular XInclude loop detected for \"" ^ targetKey ^ "\"", SOME targetKey)
                    else ()
                  val () = checkDepth (cfg, #depth ctx + 1, SOME targetKey)
@@ -1530,8 +1763,12 @@ struct
                          case content of
                            XmlBytes {bytes, encoding, baseUri} => (bytes, encoding, baseUri)
                          | TextBytes {bytes, encoding} => (bytes, encoding, NONE)
-                       val incDocUri = case respBaseOpt of SOME u => u | NONE => targetUri
-                       val incDocUriStr = Uri.toString (stripFragment incDocUri)
+                       val incDocUri = stripFragment (case respBaseOpt of SOME u => u | NONE => targetUri)
+                       val incDocUriStr = Uri.toString incDocUri
+                       val () =
+                         if incDocUriStr <> targetKey andalso isLoopActive (#activeStack ctx, incDocUriStr, ptrOpt) then
+                           fail ("XI-LOOP", "circular XInclude loop detected via redirected URI \"" ^ incDocUriStr ^ "\"", SOME incDocUriStr)
+                         else ()
                        val xmlCfg =
                          XmlConfig.withEncoding transEnc
                            (XmlConfig.withBaseUri (SOME incDocUriStr) (#xmlConfig cfg))
@@ -1542,13 +1779,17 @@ struct
                            fail ("XI-XML-PARSE",
                                  "XML syntax error in included resource \"" ^ incDocUriStr ^ "\": " ^ XmlPos.formatError e,
                                  SOME incDocUriStr)
+                       val nextStack =
+                         if incDocUriStr = targetKey then stackKey :: #activeStack ctx
+                         else (incDocUriStr, ptrOpt) :: stackKey :: #activeStack ctx
                        val subCtx : proc_ctx = {
                          cfg = cfg,
                          rootVersion = #rootVersion ctx,
                          curDoc = incDoc,
                          curDocKey = incDocUriStr,
-                         activeStack = stackKey :: #activeStack ctx,
-                         depth = #depth ctx + 1
+                         activeStack = nextStack,
+                         depth = #depth ctx + 1,
+                         budget = #budget ctx
                        }
                      in
                        case ptrOpt of
@@ -1632,7 +1873,8 @@ struct
         curDoc = doc,
         curDocKey = docKey,
         activeStack = [(docKey, NONE)],
-        depth = 0
+        depth = 0,
+        budget = {nodesUsed = ref 0, bytesUsed = ref 0}
       }
       val rootNodes = processElement (ctx, #root doc, docBase, NONE, emptyNsMap)
       val (extraProlog, newRoot, extraEpilog) = splitDocumentRootReplacement rootNodes

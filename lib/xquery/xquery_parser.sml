@@ -109,6 +109,8 @@ struct
       val col = ref 1
       val nsEnv = ref (makeInitialNsEnv opts)
       val boundarySpace = ref BoundaryStrip
+      val parseDepth = ref 0
+      val maxParseDepth = 256
 
       fun curPos () : XmlPos.pos = {
         byteOffset = IntInf.fromInt (!pos),
@@ -127,6 +129,39 @@ struct
         let val p = curPos () in SOME {source = NONE, startPos = p, endPos = p} end
 
       fun syntaxErr msg = fail ("XPST0003", msg, curSpan ())
+
+      fun withDepth (f : unit -> 'a) : 'a =
+        let val d = !parseDepth + 1
+        in
+          if d > maxParseDepth then
+            syntaxErr ("Expression nesting exceeds maximum parser depth (" ^ Int.toString maxParseDepth ^ ")")
+          else
+            (parseDepth := d;
+             let val r = f () handle ex => (parseDepth := d - 1; raise ex)
+             in parseDepth := d - 1; r end)
+        end
+
+      fun checkXmlChar (c : char) : unit =
+        if ord c < 0x20 andalso not (isXmlWs c) then
+          syntaxErr ("Forbidden XML 1.0 control character 0x" ^ Int.fmt StringCvt.HEX (ord c))
+        else ()
+
+      fun checkNsDeclValid (prefOpt : string option, u : string) : unit =
+        case prefOpt of
+          NONE =>
+            if u = xmlNs orelse u = XmlName.xmlnsNamespace then
+              fail ("XQST0070", "Cannot bind default namespace to reserved URI '" ^ u ^ "'", curSpan ())
+            else ()
+        | SOME p =>
+            if p = "xmlns" then
+              fail ("XQST0070", "Cannot bind reserved prefix 'xmlns'", curSpan ())
+            else if p = "xml" andalso u <> xmlNs then
+              fail ("XQST0070", "Cannot rebind reserved prefix 'xml'", curSpan ())
+            else if p <> "xml" andalso u = xmlNs then
+              fail ("XQST0070", "Cannot bind prefix '" ^ p ^ "' to XML namespace", curSpan ())
+            else if u = XmlName.xmlnsNamespace then
+              fail ("XQST0070", "Cannot bind prefix '" ^ p ^ "' to XMLNS namespace", curSpan ())
+            else ()
 
       fun save () = (!pos, !line, !col)
       fun restore (p, l, c) = (pos := p; line := l; col := c)
@@ -399,7 +434,8 @@ struct
 
       fun resolvePrefix (p : string) : string =
         case lookupNs (!nsEnv, p) of
-          SOME u => u
+          SOME "" => fail ("XPST0081", "Unbound namespace prefix '" ^ p ^ "'", curSpan ())
+        | SOME u => u
         | NONE => fail ("XPST0081", "Unbound namespace prefix '" ^ p ^ "'", curSpan ())
 
       fun resolveRawQName (defaultUri : string option) (raw : raw_qname) : XmlName.qname =
@@ -602,6 +638,7 @@ struct
         end
 
       fun parseItemType () : XPathEval.item_type =
+        withDepth (fn () =>
         let
           val () = skipWs ()
           val _ = readAnnotations ()
@@ -670,7 +707,7 @@ struct
                       (restore st;
                        XPathEval.ItemAtomic (resolveTypeQName (expectEQName "Expected ItemType")))
                 end
-        end
+        end)
 
       and parseSequenceType () : XPathEval.sequence_type =
         let
@@ -768,6 +805,7 @@ struct
          else parseExpr ())
 
       and parseExprSingle () : expr =
+        withDepth (fn () =>
         let
           val () = skipWs ()
           val p0 = curPos ()
@@ -782,7 +820,7 @@ struct
             else parseOrExpr ()
         in
           ESpanned (e, spanFrom p0)
-        end
+        end)
 
       and isKeywordFollowedBy (kw : string, nextTok : string) : bool =
         let
@@ -848,6 +886,27 @@ struct
           {curItem = curItem, posVar = posVar, prevItem = prevItem, nextItem = nextItem, whenExpr = whenExpr}
         end
 
+      and checkWindowVarsDistinct (wVar : XmlName.qname,
+                                   sc : {curItem : XmlName.qname option, posVar : XmlName.qname option, prevItem : XmlName.qname option, nextItem : XmlName.qname option, whenExpr : expr},
+                                   ecOpt : {only : bool, curItem : XmlName.qname option, posVar : XmlName.qname option, prevItem : XmlName.qname option, nextItem : XmlName.qname option, whenExpr : expr} option) : unit =
+        let
+          fun optToList NONE = [] | optToList (SOME x) = [x]
+          val all =
+            wVar ::
+            optToList (#curItem sc) @ optToList (#posVar sc) @ optToList (#prevItem sc) @ optToList (#nextItem sc) @
+            (case ecOpt of
+               NONE => []
+             | SOME ec =>
+                 optToList (#curItem ec) @ optToList (#posVar ec) @ optToList (#prevItem ec) @ optToList (#nextItem ec))
+          fun chk [] = ()
+            | chk (v :: rest) =
+                if List.exists (fn u => XmlName.equalExpanded (v, u)) rest then
+                  fail ("XQST0103", "Duplicate window variable '$" ^ XmlName.qualifiedName v ^ "'", curSpan ())
+                else chk rest
+        in
+          chk all
+        end
+
       and parseFlworClause () : flwor_clause option =
         if isFlworStart () then
           if tryKeyword "for" then
@@ -873,6 +932,7 @@ struct
                       in SOME {only = false, curItem = #curItem ev, posVar = #posVar ev, prevItem = #prevItem ev, nextItem = #nextItem ev, whenExpr = #whenExpr ev} end
                     else NONE
                   end
+                val () = checkWindowVarsDistinct (v, sc, ec)
               in
                 SOME (WindowClause {tumbling = true, var = v, varType = vt, expr = e, startCond = sc, endCond = ec})
               end
@@ -888,10 +948,12 @@ struct
                 val onlyB = tryKeyword "only"
                 val () = expectKeyword "end"
                 val ev = parseWindowVars ()
+                val ec = SOME {only = onlyB, curItem = #curItem ev, posVar = #posVar ev, prevItem = #prevItem ev, nextItem = #nextItem ev, whenExpr = #whenExpr ev}
+                val () = checkWindowVarsDistinct (v, sc, ec)
               in
                 SOME (WindowClause {
                   tumbling = false, var = v, varType = vt, expr = e, startCond = sc,
-                  endCond = SOME {only = onlyB, curItem = #curItem ev, posVar = #posVar ev, prevItem = #prevItem ev, nextItem = #nextItem ev, whenExpr = #whenExpr ev}
+                  endCond = ec
                 })
               end
             else
@@ -1316,6 +1378,7 @@ struct
         else syntaxErr "Expected Full Text range (exactly, at least, at most, from ... to)"
 
       and parseFTSelection () : ft_selection =
+        withDepth (fn () =>
         let
           val base = parseFTOr ()
           val filters = parseFTPosFilters []
@@ -1326,7 +1389,7 @@ struct
         in
           if null trailingOpts then sel1
           else FTPrimary {body = FTGroup sel1, weight = NONE, options = trailingOpts}
-        end
+        end)
 
       and parseFTPosFilters (acc : ft_pos_filter list) : ft_pos_filter list =
         if tryKeyword "ordered" then parseFTPosFilters (FTOrdered :: acc)
@@ -1715,9 +1778,10 @@ struct
         end
 
       and parseUnaryExpr () : expr =
+        withDepth (fn () =>
         if tryExact "-" then EUnary (UMinus, parseUnaryExpr ())
         else if tryExact "+" then EUnary (UPlus, parseUnaryExpr ())
-        else parseValueExpr ()
+        else parseValueExpr ())
 
       and parseValueExpr () : expr =
         if isValidateStart () then parseValidateExpr ()
@@ -2035,6 +2099,7 @@ struct
         end
 
       and parsePrimaryExpr () : expr =
+        withDepth (fn () =>
         let
           val () = skipWs ()
         in
@@ -2098,7 +2163,7 @@ struct
                   else syntaxErr "Unexpected name in primary expression"
                 end
           | NONE => syntaxErr "Unexpected end of query"
-        end
+        end)
 
       and parseInlineFunction (anns : annotation list) : expr =
         let
@@ -2183,6 +2248,7 @@ struct
       (* ---- String Constructor ``[ ... `{expr}` ... ]`` ---- *)
 
       and parseStringCtor () : expr =
+        withDepth (fn () =>
         let
           val () =
             if startsWithRaw "``[" then advanceN 3
@@ -2222,7 +2288,7 @@ struct
             end
         in
           loop ([], [])
-        end
+        end)
 
       (* ---- Computed Constructors ---- *)
 
@@ -2302,6 +2368,7 @@ struct
               syntaxErr "Direct comment constructor cannot contain '--'"
             else
               let val c = advance ()
+                  val () = checkXmlChar c
               in
                 if c = #"\r" then
                   (if peek () = SOME #"\n" then ignore (advance ()) else ();
@@ -2345,6 +2412,7 @@ struct
                   else if startsWithRaw "?>" then (advanceN 2; String.concat (List.rev acc))
                   else
                     let val c = advance ()
+                        val () = checkXmlChar c
                     in
                       if c = #"\r" then
                         (if peek () = SOME #"\n" then ignore (advance ()) else ();
@@ -2386,12 +2454,23 @@ struct
           val st = save ()
           fun skipBalancedBraces () =
             let
-              fun loop depth =
+              fun skipStrCtor () =
                 if eof () then ()
+                else if startsWithRaw "]``" then advanceN 3
+                else if startsWithRaw "`{" then (advanceN 2; loop 1; skipStrCtor ())
+                else (ignore (advance ()); skipStrCtor ())
+              and loop depth =
+                if eof () then ()
+                else if startsWithRaw "(:" then (skipComment (); loop depth)
+                else if startsWithRaw "``[" then
+                  if depth > maxParseDepth then syntaxErr "Excessive nesting in direct attribute expression"
+                  else (advanceN 3; skipStrCtor (); loop depth)
                 else
                   let val c = advance ()
                   in
-                    if c = #"{" then loop (depth + 1)
+                    if c = #"{" then
+                      if depth >= maxParseDepth then syntaxErr "Excessive brace nesting in direct attribute expression"
+                      else loop (depth + 1)
                     else if c = #"}" then if depth <= 1 then () else loop (depth - 1)
                     else if c = #"\"" orelse c = #"'" then
                       let
@@ -2399,7 +2478,12 @@ struct
                           if eof () then ()
                           else
                             let val ch = advance ()
-                            in if ch = c then () else skipStr () end
+                            in
+                              if ch = c then
+                                if peek () = SOME c then (ignore (advance ()); skipStr ())
+                                else ()
+                              else skipStr ()
+                            end
                       in skipStr (); loop depth end
                     else loop depth
                   end
@@ -2448,14 +2532,11 @@ struct
                   case rawNm of
                     RawLocal "xmlns" =>
                       (if hasExpr then fail ("XQST0022", "Namespace declaration value must be a constant", curSpan ()) else ();
+                       checkNsDeclValid (NONE, valStr);
                        scanAttrs ((NONE, valStr) :: acc))
                   | RawPrefixed ("xmlns", p) =>
                       (if hasExpr then fail ("XQST0022", "Namespace declaration value must be a constant", curSpan ()) else ();
-                       if p = "xml" andalso valStr <> xmlNs then
-                         fail ("XQST0070", "Cannot rebind 'xml' prefix", curSpan ())
-                       else if p = "xmlns" then
-                         fail ("XQST0070", "Cannot bind 'xmlns' prefix", curSpan ())
-                       else ();
+                       checkNsDeclValid (SOME p, valStr);
                        scanAttrs ((SOME p, valStr) :: acc))
                   | _ => scanAttrs acc
                 end
@@ -2479,8 +2560,10 @@ struct
                 let val c = advance ()
                 in
                   if c = q then
-                    if peek () = SOME q then loop (str q :: textAcc, parts)
+                    if peek () = SOME q then (ignore (advance ()); loop (str q :: textAcc, parts))
                     else List.rev (flush ())
+                  else if c = #"<" then
+                    syntaxErr "Unescaped '<' is not permitted in direct attribute value"
                   else if c = #"{" then
                     if peek () = SOME #"{" then (ignore (advance ()); loop ("{" :: textAcc, parts))
                     else
@@ -2500,7 +2583,8 @@ struct
                   else if c = #"\n" orelse c = #"\t" then
                     loop (" " :: textAcc, parts)
                   else
-                    loop (str c :: textAcc, parts)
+                    (checkXmlChar c;
+                     loop (str c :: textAcc, parts))
                 end
             end
         in
@@ -2508,6 +2592,7 @@ struct
         end
 
       and parseDirectElemRaw () : dir_elem =
+        withDepth (fn () =>
         let
           val () = if peek () = SOME #"<" then ignore (advance ()) else syntaxErr "Expected '<'"
           val rawTag = parseXmlQNameRaw ()
@@ -2578,7 +2663,8 @@ struct
                 else
                   let
                     datatype raw_piece =
-                        RPText of string * bool (* bool = hasCharRefOrCdata *)
+                        RPText of string * bool (* bool = hasCharRef *)
+                      | RPCData of string
                       | RPOther of dir_content
 
                     fun isOnlyWs s = CharVector.all isXmlWs s
@@ -2630,6 +2716,7 @@ struct
                                 (advanceN 3; String.concat (List.rev buf))
                               else
                                 let val ch = advance ()
+                                    val () = checkXmlChar ch
                                 in
                                   if ch = #"\r" then
                                     (if peek () = SOME #"\n" then ignore (advance ()) else ();
@@ -2637,7 +2724,7 @@ struct
                                   else scanCdata (str ch :: buf)
                                 end
                             val cd = scanCdata []
-                          in readContent ([], false, RPOther (DirCData cd) :: acc1) end
+                          in readContent ([], false, RPCData cd :: acc1) end
                         else if startsWithRaw "<" then
                           let
                             val acc1 = flush ()
@@ -2661,6 +2748,7 @@ struct
                            readContent (decodeEntityRefRaw () :: txtAcc, true, acc))
                         else
                           let val ch = advance ()
+                              val () = checkXmlChar ch
                           in
                             if ch = #"\r" then
                               (if peek () = SOME #"\n" then ignore (advance ()) else ();
@@ -2670,19 +2758,30 @@ struct
                       end
 
                     val rawPieces = readContent ([], false, [])
-                    (* Apply XQuery 3.1 section 3.9.1.4 boundary-space strip policy *)
+                    (* Apply XQuery 3.1 section 3.9.1.4 boundary-space strip policy;
+                       whitespace adjacent to CDATA is NOT boundary whitespace. *)
+                    fun toDirContent (RPText (s, _)) = DirText s
+                      | toDirContent (RPCData cd) = DirCData cd
+                      | toDirContent (RPOther c) = c
                     fun filterPieces ps =
                       case !boundarySpace of
-                        BoundaryPreserve =>
-                          List.map (fn RPText (s, _) => DirText s | RPOther c => c) ps
+                        BoundaryPreserve => List.map toDirContent ps
                       | BoundaryStrip =>
                           let
-                            fun isBoundaryText (RPText (s, false)) = isOnlyWs s
-                              | isBoundaryText _ = false
-                            (* Strip whitespace-only text chunks that sit between tags/enclosed/boundaries *)
-                            val kept = List.filter (fn p => not (isBoundaryText p)) ps
+                            fun isCdata (RPCData _) = true | isCdata _ = false
+                            fun walk (_, [], acc) = List.rev acc
+                              | walk (prevCdata, p :: rest, acc) =
+                                  let
+                                    val nextCdata = case rest of q :: _ => isCdata q | [] => false
+                                    val drop =
+                                      case p of
+                                        RPText (s, false) => (not prevCdata) andalso (not nextCdata) andalso isOnlyWs s
+                                      | _ => false
+                                  in
+                                    walk (isCdata p, rest, if drop then acc else toDirContent p :: acc)
+                                  end
                           in
-                            List.map (fn RPText (s, _) => DirText s | RPOther c => c) kept
+                            walk (false, ps, [])
                           end
                   in
                     filterPieces rawPieces
@@ -2694,7 +2793,7 @@ struct
           val () = nsEnv := savedNs
         in
           res
-        end
+        end)
 
       (* ---- Prolog & Module Parsing ---- *)
 
@@ -2760,6 +2859,7 @@ struct
                     (expectKeyword "namespace";
                      let val u = readURILiteral ()
                      in
+                       checkNsDeclValid (NONE, u);
                        nsEnv := setDefaultElemNs (!nsEnv, if u = "" then NONE else SOME u);
                        DeclDefaultElementNs u
                      end)
@@ -2767,6 +2867,7 @@ struct
                     (expectKeyword "namespace";
                      let val u = readURILiteral ()
                      in
+                       checkNsDeclValid (NONE, u);
                        nsEnv := setDefaultFuncNs (!nsEnv, u);
                        DeclDefaultFunctionNs u
                      end)
@@ -2787,7 +2888,7 @@ struct
                     val () =
                       if p = "xml" orelse p = "xmlns" then
                         fail ("XQST0070", "Cannot redeclare reserved prefix '" ^ p ^ "'", curSpan ())
-                      else ()
+                      else checkNsDeclValid (SOME p, u)
                     val () = nsEnv := bindNs (!nsEnv, p, u)
                   in
                     DeclNamespace (p, u)
@@ -2922,6 +3023,13 @@ struct
                       if targetNs = "" then
                         fail ("XQST0088", "Imported module target namespace cannot be empty", curSpan ())
                       else ()
+                    val () =
+                      case prefOpt of
+                        SOME p =>
+                          if p = "xml" orelse p = "xmlns" then
+                            fail ("XQST0070", "Cannot bind reserved prefix '" ^ p ^ "' in module import", curSpan ())
+                          else checkNsDeclValid (SOME p, targetNs)
+                      | NONE => checkNsDeclValid (NONE, targetNs)
                     val locs = parseLocations ()
                     val () =
                       case prefOpt of
@@ -2968,7 +3076,9 @@ struct
             val u = readURILiteral ()
             val () =
               if u = "" then fail ("XQST0088", "Module target namespace cannot be empty", curSpan ())
-              else ()
+              else if p = "xml" orelse p = "xmlns" then
+                fail ("XQST0070", "Cannot bind reserved prefix '" ^ p ^ "' in module declaration", curSpan ())
+              else checkNsDeclValid (SOME p, u)
             val () = expectExact ";"
             val () = nsEnv := bindNs (!nsEnv, p, u)
             val prolog = parsePrologDecls []

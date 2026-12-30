@@ -270,12 +270,53 @@ struct
       val () = check ("CFF emits CIDFontType0 + FontFile3 /Subtype /OpenType", hasCidType0AndFf3)
     in () end
 
+  fun testCmapSurrogateCarryAndRangeBomb () =
+    let
+      (* 1. UTF-16BE surrogate-pair boundary carry: <D83DDFFF> (U+1F7FF) + 1 = U+1F800 (<D83EDC00>) *)
+      val carryCmap = Byte.stringToBytes (
+        "begincmap\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n"
+        ^ "1 beginbfrange\n<0001> <0003> <D83DDFFF>\nendbfrange\nendcmap\n"
+      )
+      val carryParsed = PdfFont.parseToUnicodeCMap carryCmap
+      val () = check ("beginbfrange carries across UTF-16BE surrogate pair boundary 0xDFFF -> 0xDC00",
+                      carryParsed = [
+                        (1, [0x1F7FF]), (2, [0x1F800]), (3, [0x1F801])
+                      ])
+
+      (* 2. Cumulative beginbfrange DoS bomb & 4-byte overflow values bounded to <= 65536 *)
+      val bombRanges =
+        String.concat (List.tabulate (30, fn i =>
+          let
+            val lo = i * 4096
+            val hi = lo + 4095
+            fun hex6 n =
+              let
+                fun d sh =
+                  let val v = Word.toInt (Word.andb (Word.>> (Word.fromInt n, sh), 0wxF))
+                  in if v < 10 then Char.chr (0x30 + v) else Char.chr (0x41 + v - 10) end
+              in CharVector.fromList [d 0w20, d 0w16, d 0w12, d 0w8, d 0w4, d 0w0] end
+          in
+            "<" ^ hex6 lo ^ "> <" ^ hex6 hi ^ "> <0041>\n"
+          end))
+      val bombCmap = Byte.stringToBytes (
+        "begincmap\n"
+        ^ "31 beginbfrange\n"
+        ^ bombRanges
+        ^ "<00000000> <FFFFFFFF> <0041>\n"
+        ^ "endbfrange\nendcmap\n"
+      )
+      val bombParsed = PdfFont.parseToUnicodeCMap bombCmap
+      val () = check ("multi-range CMap bomb capped at <= 65536 entries without Overflow",
+                      List.length bombParsed <= 65536 andalso List.length bombParsed > 0)
+    in () end
+
   val tests =
     Test.describe "pdf/fonts"
       [Test.it "standard14-metrics-and-winansi" testStandard14,
        Test.it "tounicode-cmap-chunking-and-ranges" testToUnicodeCMapRoundTripAndRanges,
        Test.it "truetype-subset-kerning-and-unicode" testTrueTypeSubsetAndKerning,
-       Test.it "cff-subset-and-unicode" testCffSubsetEmbedding]
+       Test.it "cff-subset-and-unicode" testCffSubsetEmbedding,
+       Test.it "cmap-surrogate-carry-and-range-bomb" testCmapSurrogateCarryAndRangeBomb]
 end
 
 structure PdfFontsTestsMain =

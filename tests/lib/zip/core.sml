@@ -1,4 +1,4 @@
-(* libraries: test/unit binary encoding calendar compress pretty *)
+(* libraries: test/unit binary encoding calendar compress checksum archive pretty *)
 (* Zip core: empty archive, all 6 built-in methods (Store, Deflate, Deflate64,
    BZip2, LZMA, Zstd), ZIP64, UTF-8 & CP437, SFX prefix, ISO/IEC 21320-1,
    reproducible determinism, custom pluggable codec, validate/verifyAll/Pretty,
@@ -137,11 +137,185 @@ struct
       check ("custom pluggable codec round-trip via disk file", got = "custom-codec-works!")
     end
 
+  fun testSecurityHardeningRegressions () =
+    let
+      (* 1. LFH extra-field quoted-overlap bomb (bypassed minLen check before fix!) *)
+      val overlapExtraZip =
+        let
+          val b = ByteBuf.new 512
+          val n0 = Byte.stringToBytes "a"
+          val n1 = Byte.stringToBytes "b"
+          val d1 = Byte.stringToBytes "PAYLOAD"
+          val c1 = Crc32.compute d1
+          (* Entry 0 at 0: nameLen=1, extraLen=40 (covers Entry 1 at offset 33!), compSize=2 *)
+          val () = (
+            ByteBuf.pushU32LE (b, 0wx04034B50);
+            ByteBuf.pushU16LE (b, 20); ByteBuf.pushU16LE (b, 0); ByteBuf.pushU16LE (b, 0);
+            ByteBuf.pushU16LE (b, 0); ByteBuf.pushU16LE (b, 0x0021);
+            ByteBuf.pushU32LE (b, 0w0); ByteBuf.pushU32LE (b, 0w2); ByteBuf.pushU32LE (b, 0w2);
+            ByteBuf.pushU16LE (b, 1); ByteBuf.pushU16LE (b, 40);
+            ByteBuf.pushBytes (b, n0);
+            (* At offset 31..32: 2 bytes padding; at offset 33: Entry 1 LFH! *)
+            ByteBuf.pushByte (b, 0w0); ByteBuf.pushByte (b, 0w0);
+            (* Entry 1 LFH at offset 33 (30 + 1 + 7 = 38 bytes -> ends at 71; entry 0 data is 71..73) *)
+            ByteBuf.pushU32LE (b, 0wx04034B50);
+            ByteBuf.pushU16LE (b, 20); ByteBuf.pushU16LE (b, 0); ByteBuf.pushU16LE (b, 0);
+            ByteBuf.pushU16LE (b, 0); ByteBuf.pushU16LE (b, 0x0021);
+            ByteBuf.pushU32LE (b, c1); ByteBuf.pushU32LE (b, 0w7); ByteBuf.pushU32LE (b, 0w7);
+            ByteBuf.pushU16LE (b, 1); ByteBuf.pushU16LE (b, 0);
+            ByteBuf.pushBytes (b, n1); ByteBuf.pushBytes (b, d1);
+            ByteBuf.pushByte (b, 0w0); ByteBuf.pushByte (b, 0w0)
+          )
+          val cdStart = ByteBuf.length b
+          fun pushCd (nm, crc, sz, off) = (
+            ByteBuf.pushU32LE (b, 0wx02014B50);
+            ByteBuf.pushU16LE (b, 20); ByteBuf.pushU16LE (b, 20); ByteBuf.pushU16LE (b, 0);
+            ByteBuf.pushU16LE (b, 0); ByteBuf.pushU16LE (b, 0); ByteBuf.pushU16LE (b, 0x0021);
+            ByteBuf.pushU32LE (b, crc); ByteBuf.pushU32LE (b, sz); ByteBuf.pushU32LE (b, sz);
+            ByteBuf.pushU16LE (b, 1); ByteBuf.pushU16LE (b, 0); ByteBuf.pushU16LE (b, 0);
+            ByteBuf.pushU16LE (b, 0); ByteBuf.pushU16LE (b, 0);
+            ByteBuf.pushU32LE (b, 0w0); ByteBuf.pushU32LE (b, off);
+            ByteBuf.pushBytes (b, nm)
+          )
+          val () = pushCd (n0, 0w0, 0w2, 0w0)
+          val () = pushCd (n1, c1, 0w7, 0w33)
+          val cdSize = ByteBuf.length b - cdStart
+          val () = (
+            ByteBuf.pushU32LE (b, 0wx06054B50);
+            ByteBuf.pushU16LE (b, 0); ByteBuf.pushU16LE (b, 0);
+            ByteBuf.pushU16LE (b, 2); ByteBuf.pushU16LE (b, 2);
+            ByteBuf.pushU32LE (b, Word32.fromInt cdSize); ByteBuf.pushU32LE (b, Word32.fromInt cdStart);
+            ByteBuf.pushU16LE (b, 0)
+          )
+        in
+          ByteBuf.toVector b
+        end
+      val aOv = Zip.openBytes overlapExtraZip
+      val () = Expect.raises ("LFH extra-field overlap bomb rejected on readEntry",
+        fn Zip.ZipError {kind = Zip.OverlappingEntries, ...} => true | _ => false,
+        fn () => ignore (Zip.readEntry (aOv, Zip.entryAt (aOv, 0))))
+      val ovRep = Zip.validate aOv
+      val () = Zip.close aOv
+
+      (* 2. ZipDiff bit-3 flag mismatch smuggling *)
+      val baseZ = Zip.createBytes Zip.defaultWriteOptions [
+        {header = Zip.makeEntryHeader "flag.txt", data = Byte.stringToBytes "hello"}
+      ]
+      val flagSmuggle = Word8Vector.tabulate (Word8Vector.length baseZ, fn i =>
+        if i = 6 then Word8.orb (Word8Vector.sub (baseZ, 6), 0wx08) else Word8Vector.sub (baseZ, i))
+      val aSmug = Zip.openBytes flagSmuggle
+      val () = Expect.raises ("ZipDiff LFH bit-3 flag mismatch rejected",
+        fn Zip.ZipError {kind = Zip.LocalCentralMismatch, ...} => true | _ => false,
+        fn () => ignore (Zip.readEntry (aSmug, Zip.entryAt (aSmug, 0))))
+      val () = Zip.close aSmug
+
+      (* 3. Strict UTF-8 mode rejects invalid UTF-8 when bit 11 is set *)
+      val badUtf8Zip =
+        let
+          val b = ByteBuf.new 256
+          val badNm = Word8Vector.fromList [0wxFF, 0wxFE]
+          val () = (
+            ByteBuf.pushU32LE (b, 0wx04034B50);
+            ByteBuf.pushU16LE (b, 20); ByteBuf.pushU16LE (b, 0x0800); ByteBuf.pushU16LE (b, 0);
+            ByteBuf.pushU16LE (b, 0); ByteBuf.pushU16LE (b, 0x0021);
+            ByteBuf.pushU32LE (b, 0w0); ByteBuf.pushU32LE (b, 0w0); ByteBuf.pushU32LE (b, 0w0);
+            ByteBuf.pushU16LE (b, 2); ByteBuf.pushU16LE (b, 0); ByteBuf.pushBytes (b, badNm)
+          )
+          val cdStart = ByteBuf.length b
+          val () = (
+            ByteBuf.pushU32LE (b, 0wx02014B50);
+            ByteBuf.pushU16LE (b, 20); ByteBuf.pushU16LE (b, 20); ByteBuf.pushU16LE (b, 0x0800);
+            ByteBuf.pushU16LE (b, 0); ByteBuf.pushU16LE (b, 0); ByteBuf.pushU16LE (b, 0x0021);
+            ByteBuf.pushU32LE (b, 0w0); ByteBuf.pushU32LE (b, 0w0); ByteBuf.pushU32LE (b, 0w0);
+            ByteBuf.pushU16LE (b, 2); ByteBuf.pushU16LE (b, 0); ByteBuf.pushU16LE (b, 0);
+            ByteBuf.pushU16LE (b, 0); ByteBuf.pushU16LE (b, 0);
+            ByteBuf.pushU32LE (b, 0w0); ByteBuf.pushU32LE (b, 0w0); ByteBuf.pushBytes (b, badNm)
+          )
+          val cdSz = ByteBuf.length b - cdStart
+          val () = (
+            ByteBuf.pushU32LE (b, 0wx06054B50);
+            ByteBuf.pushU16LE (b, 0); ByteBuf.pushU16LE (b, 0);
+            ByteBuf.pushU16LE (b, 1); ByteBuf.pushU16LE (b, 1);
+            ByteBuf.pushU32LE (b, Word32.fromInt cdSz); ByteBuf.pushU32LE (b, Word32.fromInt cdStart);
+            ByteBuf.pushU16LE (b, 0)
+          )
+        in ByteBuf.toVector b end
+      val () = Expect.raises ("Strict UTF-8 rejects invalid UTF-8 bit-11 filename",
+        fn Zip.ZipError {kind = Zip.CorruptHeader, ...} => true | _ => false,
+        fn () => ignore (Zip.openBytes badUtf8Zip))
+      val aRepUtf8 = Zip.openBytesWith {
+        limits = Zip.defaultLimits, legacyEncoding = Encoding.Cp437,
+        utf8Mode = Encoding.Replace, codecs = []
+      } badUtf8Zip
+      val () = Zip.close aRepUtf8
+
+      (* 4. CD entry comment cap enforced *)
+      val bigEntCommH = Zip.makeEntryHeader "c.txt"
+      val bigEntCommZ = Zip.createBytes Zip.defaultWriteOptions [{
+        header = {name = #name bigEntCommH, kind = #kind bigEntCommH, method = SOME ZipFormat.Store,
+                  deflateLevel = NONE, mtime = NONE, dosTime = NONE, unixMode = NONE, externalAttrs = NONE,
+                  comment = repeatStr (120, "X"), extra = [], encryption = NONE},
+        data = Word8Vector.fromList []
+      }]
+      val tinyCommOpts : Zip.read_options = {
+        limits = {
+          maxEntries = SOME 100, maxEntryUncompressed = SOME ArchiveLimits.oneMiB,
+          maxTotalUncompressed = SOME ArchiveLimits.oneMiB, maxCompressionRatio = SOME 100,
+          ratioMinBytes = ArchiveLimits.oneMiB, maxLzmaDictBytes = SOME 65536,
+          maxZstdWindowBytes = SOME (IntInf.fromInt 65536), maxExtraBytes = 1024,
+          maxCommentBytes = 50, allowOverlappingEntries = false, allowDuplicateNames = true,
+          allowPrefixBytes = true, allowTrailingBytes = true,
+          checkLocalCentralConsistency = true, iso21320Only = false
+        },
+        legacyEncoding = Encoding.Cp437, utf8Mode = Encoding.Strict, codecs = []
+      }
+      val () = Expect.raises ("CD entry comment exceeding maxCommentBytes rejected",
+        fn Zip.ZipError {kind = Zip.CorruptCentralDirectory, ...} => true | _ => false,
+        fn () => ignore (Zip.openBytesWith tinyCommOpts bigEntCommZ))
+
+      (* 5. Case-collision detection in Zip.validate *)
+      val collZ = Zip.createBytes Zip.defaultWriteOptions [
+        {header = Zip.makeEntryHeader "Dir/File.txt", data = Byte.stringToBytes "1"},
+        {header = Zip.makeEntryHeader "dir/file.txt", data = Byte.stringToBytes "2"}
+      ]
+      val aColl = Zip.openBytes collZ
+      val collRep = Zip.validate aColl
+      val () = Zip.close aColl
+
+      (* 6. ZIP64 + Data Descriptor round-trip via both Zip and ZipStream *)
+      val z64DdOpts : Zip.write_options = {
+        defaultMethod = ZipFormat.Deflate, deflateLevel = Deflate.Default,
+        bzip2BlockSize = 1, lzmaProps = Lzma.defaultProps, zstdOptions = Zstd.defaultEncodeOptions,
+        comment = "", prefix = Word8Vector.fromList [], forceZip64 = true,
+        useDataDescriptor = true, emitExtendedTimestamp = false, reproducible = false,
+        fixedTime = NONE, sortEntries = false, rngSeed = NONE, codecs = []
+      }
+      val z64Dd = Zip.createBytes z64DdOpts [
+        {header = Zip.makeEntryHeader "z64dd.txt", data = Byte.stringToBytes "zip64 with data descriptor!"}
+      ]
+      val aZ64Dd = Zip.openBytes z64Dd
+      val gotZ64Rand = Zip.readEntryText (aZ64Dd, Zip.entryAt (aZ64Dd, 0))
+      val () = Zip.close aZ64Dd
+      val rZ64 = ZipStream.readFromBytes Zip.defaultReadOptions z64Dd
+      val seZ64 = Option.valOf (ZipStream.nextEntry rZ64)
+      val gotZ64Str = Byte.bytesToString (ZipStream.readAll seZ64)
+      val sumZ64 = ZipStream.finishReader rZ64
+    in
+      check ("validate reports LFH extra-field overlap as invalid", not (#valid ovRep));
+      check ("validate reports case-colliding DuplicateEntry warning",
+        List.exists (fn iss => #kind iss = Zip.DuplicateEntry) (#issues collRep));
+      check ("ZIP64 + Data Descriptor round-trips via Zip & ZipStream",
+        gotZ64Rand = "zip64 with data descriptor!" andalso
+        gotZ64Str = "zip64 with data descriptor!" andalso
+        #centralDirectoryVerified sumZ64)
+    end
+
   val tests =
     Test.describe "zip/core"
       [Test.it "all-methods-and-zip64" testAllSixMethodsAndZip64,
        Test.it "iso21320-and-reproducible" testIso21320AndReproducible,
-       Test.it "custom-codec-and-disk" testCustomCodecAndDiskFile]
+       Test.it "custom-codec-and-disk" testCustomCodecAndDiskFile,
+       Test.it "security-hardening-regressions" testSecurityHardeningRegressions]
 end
 
 structure ZipCoreMain =

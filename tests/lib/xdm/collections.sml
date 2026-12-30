@@ -125,7 +125,25 @@ struct
       check ("get 301 raises Subscript",
         (ignore (Xdm.arrayGet (a1, 301)); false) handle Subscript => true);
       check ("put 0 raises Subscript",
-        (ignore (Xdm.arrayPut (a1, 0, Xdm.empty)); false) handle Subscript => true)
+        (ignore (Xdm.arrayPut (a1, 0, Xdm.empty)); false) handle Subscript => true);
+      check ("subarray start=maxInt raises Subscript without Overflow",
+        case Int.maxInt of
+          SOME mx => ((ignore (Xdm.arraySubarray (a1, mx, 1)); false) handle Subscript => true)
+        | NONE => true);
+      check ("subarray len=maxInt raises Subscript without Overflow",
+        case Int.maxInt of
+          SOME mx => ((ignore (Xdm.arraySubarray (a1, 2, mx)); false) handle Subscript => true)
+        | NONE => true);
+      let
+        (* Large left-nested append chain verifies O(N) re-association and stack safety *)
+        fun buildLeft (0, acc) = acc
+          | buildLeft (k, acc) = buildLeft (k - 1, Xdm.append (acc, intSeq k))
+        val seq5000 = buildLeft (5000, Xdm.empty)
+        val fromLarge = Xdm.fromList (List.tabulate (5000, fn i => intItem i))
+      in
+        check ("5000 left-nested appends drain cleanly in O(N)", Xdm.count seq5000 = 5000);
+        check ("5000-item fromList stack-safe", Xdm.count fromLarge = 5000)
+      end
     end
 
   fun testFuncItem () =

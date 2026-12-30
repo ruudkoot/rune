@@ -160,27 +160,78 @@ struct
         check ("exact test.event roundtrip", emitted = sample)
       end),
 
-    Test.it "comment events reported when enabled" (fn () =>
+    Test.it "comment events reported when enabled (all positions)" (fn () =>
       let
         val cfg = YamlConfig.withReportComments true YamlConfig.default
         val evs = List.map #1 (YamlStream.toList (YamlStream.fromString cfg "# top\na: 1 # inline\n"))
         val comments = List.mapPartial (fn YamlStream.Comment c => SOME c | _ => NONE) evs
+        val tricky =
+          "%YAML 1.2\n# after-dir\n---\na: # after-colon\n  - # after-dash\n    &anc # after-anchor\n    1 # inline\n  - *anc\nflow: [1, # in-flow\n  2]\n"
+        val evs2 = List.map #1 (YamlStream.toList (YamlStream.fromString cfg tricky))
+        val comments2 = List.mapPartial (fn YamlStream.Comment c => SOME c | _ => NONE) evs2
+        val v2 = Yaml.parseWith cfg tricky
       in
         check ("2 comments", List.length comments = 2);
         check ("first not inline", not (#inline (List.nth (comments, 0))));
-        check ("second inline", #inline (List.nth (comments, 1)))
+        check ("second inline", #inline (List.nth (comments, 1)));
+        check ("all 6 comments captured without parse error", List.length comments2 = 6);
+        check ("tricky doc parsed correctly",
+          case Yaml.getField ("a", v2) of
+            SOME (Yaml.Seq [Yaml.Int x, Yaml.Int y]) => x = IntInf.fromInt 1 andalso y = IntInf.fromInt 1
+          | _ => false)
+      end),
+
+    Test.it "escaped newline with empty lines, block scalar EOF/doc-marker, verbatim !<+>, YAML 1.1 LS" (fn () =>
+      let
+        val esc1 = Yaml.parse "\"a\\\n\n  b\"\n"
+        val esc2 = Yaml.parse "\"a\\\n\n\n  b\"\n"
+        val docAfterEmptyLit = Yaml.parseAll "|\n  \n---\nfoo\n"
+        val keepSpacesEof = Yaml.parse "a: |+\n    "
+        val f6mc = Yaml.parse "a: >2\n   more\n  reg\n"
+        val verbatimPlus = YamlNode.parse "!<+> hello\n"
+        val reservedOk = Yaml.parse "%FOO bar baz\n---\n42\n"
+        val v11Ls1 = Yaml.parseWith YamlConfig.compat11 "a\226\128\168b\n"
+        val v11Ls2 = Yaml.parseWith YamlConfig.compat11 "a\226\128\168\226\128\168b\n"
+      in
+        check ("escaped newline + 1 blank line -> a\\nb", Yaml.equal (esc1, Yaml.String "a\nb"));
+        check ("escaped newline + 2 blank lines -> a\\n\\nb", Yaml.equal (esc2, Yaml.String "a\n\nb"));
+        check ("empty block scalar before ---",
+          List.length docAfterEmptyLit = 2
+          andalso Yaml.equal (List.nth (docAfterEmptyLit, 0), Yaml.String "")
+          andalso Yaml.equal (List.nth (docAfterEmptyLit, 1), Yaml.String "foo"));
+        check ("keep block scalar spaces-only at EOF -> empty",
+          case Yaml.getField ("a", keepSpacesEof) of SOME (Yaml.String "") => true | _ => false);
+        check ("F6MC more-indented first line",
+          case Yaml.getField ("a", f6mc) of SOME (Yaml.String " more\nreg\n") => true | _ => false);
+        check ("verbatim !<+> tag allowed", YamlNode.tagOf (#root verbatimPlus) = SOME "+");
+        check ("reserved directive before --- allowed", Yaml.equal (reservedOk, Yaml.Int (IntInf.fromInt 42)));
+        check ("YAML 1.1 single U+2028 folds to space", Yaml.equal (v11Ls1, Yaml.String "a b"));
+        check ("YAML 1.1 double U+2028 keeps valid UTF-8 U+2028",
+          Yaml.equal (v11Ls2, Yaml.String "a\226\128\168b"))
       end),
 
     Test.it "negative YAML 1.2.2 syntax errors rejected" (fn () =>
       (check ("tab indent in block seq", raisesYaml (SOME YamlPos.Syntax) (fn () => Yaml.parse "a:\n\t- 1\n"));
+       check ("tab indent before empty-key colon", raisesYaml (SOME YamlPos.Syntax) (fn () => Yaml.parse "a:\n\t: 1\n"));
        check ("comment without space", raisesYaml (SOME YamlPos.Syntax) (fn () => Yaml.parse "key: \"val\"#bad\n"));
        check ("bad multiline quote indent", raisesYaml (SOME YamlPos.Syntax) (fn () => Yaml.parse "a: \"x\ny\"\n"));
        check ("bad multiline flow indent", raisesYaml (SOME YamlPos.Syntax) (fn () => Yaml.parse "a: [1,\n2]\n"));
+       check ("bad multiline plain scalar indent in flow", raisesYaml (SOME YamlPos.Syntax) (fn () => Yaml.parse "a: [foo\nbar]\n"));
        check ("dash in flow seq", raisesYaml (SOME YamlPos.Syntax) (fn () => Yaml.parse "[-]\n"));
+       check ("pipe in flow seq", raisesYaml (SOME YamlPos.Syntax) (fn () => Yaml.parse "[|]\n"));
+       check ("gt in flow seq", raisesYaml (SOME YamlPos.Syntax) (fn () => Yaml.parse "[>]\n"));
+       check ("percent starting plain scalar", raisesYaml (SOME YamlPos.Syntax) (fn () => Yaml.parse "a: %foo\n"));
+       check ("percent in flow seq", raisesYaml (SOME YamlPos.Syntax) (fn () => Yaml.parse "[%foo]\n"));
        check ("block scalar indent 0", raisesYaml (SOME YamlPos.Syntax) (fn () => Yaml.parse "|0\n  x\n"));
        check ("duplicate %YAML", raisesYaml (SOME YamlPos.Directive) (fn () => Yaml.parse "%YAML 1.2\n%YAML 1.2\n---\n1\n"));
+       check ("overflow %YAML version", raisesYaml (SOME YamlPos.Directive) (fn () => Yaml.parse "%YAML 1.99999999999999999999999999999\n---\n1\n"));
+       check ("invalid %TAG prefix URI", raisesYaml (SOME YamlPos.Directive) (fn () => Yaml.parse "%TAG !e! tag:bad{brace}\n---\n!e!x 1\n"));
+       check ("invalid percent escape in verbatim tag", raisesYaml (SOME YamlPos.Tag) (fn () => Yaml.parse "!<foo%ZZ> 1\n"));
        check ("undefined tag handle", raisesYaml (SOME YamlPos.Tag) (fn () => Yaml.parse "!bad!x 1\n"));
        check ("directive without doc", raisesYaml (SOME YamlPos.Directive) (fn () => Yaml.parse "%YAML 1.2\n"));
+       check ("reserved directive without doc", raisesYaml (SOME YamlPos.Directive) (fn () => Yaml.parse "%FOO bar\n"));
+       check ("reserved directive without doc end", raisesYaml (SOME YamlPos.Directive) (fn () => Yaml.parseAll "a: 1\n%FOO bar\n---\n2\n"));
+       check ("anchor on alias rejected", raisesYaml (SOME YamlPos.Alias) (fn () => Yaml.parse "a: &x 1\nb: &y *x\n"));
        check ("reserved indicator @", raisesYaml (SOME YamlPos.Lexical) (fn () => Yaml.parse "@foo\n"));
        check ("unterminated double quote", raisesYaml (SOME YamlPos.Syntax) (fn () => Yaml.parse "\"abc\n"));
        check ("implicit key newline in flow seq", raisesYaml (SOME YamlPos.Syntax) (fn () => Yaml.parse "[ key\n  : val ]\n"));

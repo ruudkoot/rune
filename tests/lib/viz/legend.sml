@@ -189,10 +189,112 @@ struct
         #widthPt ndOnly > 20.0 andalso #heightPt ndOnly > 15.0)
     end
 
+  fun testEdgeCasesAndHardening () =
+    let
+      val book = FontBook.default ()
+      val th = VizTheme.publication
+      val nan = 0.0 / 0.0
+      val badPt = G2.pt (nan, 10.0)
+
+      (* 1. Long multi-byte UTF-8 label (> 512 bytes) truncated on UTF-8 boundary cleanly *)
+      val longUtf8 = String.concat (List.tabulate (180, fn _ => "\206\177\206\178\206\179"))
+      val mUtf8 = VizLegend.measure {
+        book = book, theme = th, fontSizePt = 8.5,
+        entries = [{label = longUtf8, color = Color.black, dash = [], isPatch = false, marker = VizLegend.MarkerCircle, tagId = 1}]
+      }
+      val nUtf8 = VizLegend.build {theme = th, origin = G2.pt (0.0, 0.0), fontSizePt = 8.5, measured = mUtf8}
+
+      (* 2. Non-finite origin / radius / rect return Draw.Empty *)
+      val nBadOrig = VizLegend.build {theme = th, origin = badPt, fontSizePt = 8.5, measured = mUtf8}
+      val nBadMark = VizLegend.markerNode (VizLegend.MarkerCircle, G2.pt (5.0, 5.0), nan, Color.black, Color.black, nan)
+      val nBadSz = VizLegend.buildSizeLegend {
+        book = book, theme = th, origin = badPt, fontSizePt = 8.0,
+        spec = {sizeScale = VizScale.AreaLinear, domain = (1.0, 10.0), radiusRangePt = (2.0, 8.0),
+                values = [1.0, 10.0], title = SOME "T", fillColor = Color.black, strokeColor = Color.black}
+      }
+      val nBadBin = VizLegend.buildBinnedLegend {
+        book = book, theme = th, origin = badPt, fontSizePt = 8.0,
+        spec = {breaks = Vector.fromList [0.0, 10.0], colors = Vector.fromList [Color.black],
+                title = NONE, noDataColor = NONE, noDataLabel = NONE, precision = NONE}
+      }
+      val nBadCb = VizLegend.buildColorbar {
+        book = book, theme = th,
+        rect = {minX = nan, minY = 0.0, maxX = 14.0, maxY = 100.0},
+        fontSizePt = 8.0,
+        spec = {colorScale = VizScale.Sequential ColorPalette.viridis, minVal = 0.0, maxVal = 1.0,
+                label = NONE, orientation = VizLegend.Vertical}
+      }
+      val nZeroCb = VizLegend.buildColorbar {
+        book = book, theme = th,
+        rect = {minX = 10.0, minY = 10.0, maxX = 10.0, maxY = 100.0},
+        fontSizePt = 8.0,
+        spec = {colorScale = VizScale.Sequential ColorPalette.viridis, minVal = 0.0, maxVal = 1.0,
+                label = NONE, orientation = VizLegend.Vertical}
+      }
+
+      (* 3. Extreme colorbar domains ([1e-20, 2e-20], [-1e308, 1e308], inverted) and thin colorbar *)
+      val cbTiny = VizLegend.buildColorbar {
+        book = book, theme = th,
+        rect = {minX = 0.0, minY = 0.0, maxX = 14.0, maxY = 100.0},
+        fontSizePt = 8.0,
+        spec = {colorScale = VizScale.Sequential ColorPalette.viridis, minVal = 1.0e~20, maxVal = 2.0e~20,
+                label = NONE, orientation = VizLegend.Vertical}
+      }
+      val cbHuge = VizLegend.buildColorbar {
+        book = book, theme = th,
+        rect = {minX = 100.0, minY = 20.0, maxX = 0.0, maxY = 10.0}, (* inverted rect too *)
+        fontSizePt = 8.0,
+        spec = {colorScale = VizScale.Sequential ColorPalette.viridis, minVal = ~1.0e308, maxVal = 1.0e308,
+                label = NONE, orientation = VizLegend.Horizontal}
+      }
+      val cbThin = VizLegend.buildColorbar {
+        book = book, theme = th,
+        rect = {minX = 10.0, minY = 50.0, maxX = 24.0, maxY = 54.0},
+        fontSizePt = 8.0,
+        spec = {colorScale = VizScale.Sequential ColorPalette.viridis, minVal = 0.0, maxVal = 10.0,
+                label = NONE, orientation = VizLegend.Vertical}
+      }
+
+      (* 4. Huge finite values (1e30, 1e300) in size & binned legends do not raise Overflow in fmtValue *)
+      val szHuge = VizLegend.buildSizeLegend {
+        book = book, theme = th, origin = G2.pt (0.0, 0.0), fontSizePt = 8.0,
+        spec = {sizeScale = VizScale.AreaLinear, domain = (1.0e20, 1.0e30), radiusRangePt = (3.0, 12.0),
+                values = [1.0e20, 1.0e30], title = SOME "Big", fillColor = Color.black, strokeColor = Color.black}
+      }
+      val binHuge = VizLegend.buildBinnedLegend {
+        book = book, theme = th, origin = G2.pt (0.0, 0.0), fontSizePt = 8.0,
+        spec = {breaks = Vector.fromList [~1.0e30, 0.0, 1.0e300],
+                colors = Vector.fromList [Color.fromRgb8 (40, 80, 160), Color.fromRgb8 (200, 80, 40)],
+                title = NONE, noDataColor = NONE, noDataLabel = NONE, precision = SOME 2}
+      }
+      fun hasFiniteBox (n : Draw.node) : bool =
+        case Draw.bounds n of
+          G2.Box b =>
+            Real.isFinite (#minX b) andalso Real.isFinite (#minY b)
+            andalso Real.isFinite (#maxX b) andalso Real.isFinite (#maxY b)
+        | G2.EmptyBox => false
+    in
+      check ("Long multi-byte UTF-8 legend label measures and builds cleanly",
+        #widthPt mUtf8 > 20.0 andalso hasFiniteBox nUtf8);
+      check ("Non-finite origins, radii, and degenerate colorbar rects emit Draw.Empty",
+        (case nBadOrig of Draw.Empty => true | _ => false)
+        andalso (case nBadMark of Draw.Empty => true | _ => false)
+        andalso (case #node nBadSz of Draw.Empty => true | _ => false)
+        andalso (case #node nBadBin of Draw.Empty => true | _ => false)
+        andalso (case nBadCb of Draw.Empty => true | _ => false)
+        andalso (case nZeroCb of Draw.Empty => true | _ => false));
+      check ("Extreme colorbar domains (1e-20, +/-1e308, inverted, thin) build finite bounds",
+        hasFiniteBox cbTiny andalso hasFiniteBox cbHuge andalso hasFiniteBox cbThin);
+      check ("Huge 1e30 / 1e300 values in size and binned legends format without Overflow",
+        #widthPt szHuge > 20.0 andalso hasFiniteBox (#node szHuge)
+        andalso #widthPt binHuge > 20.0 andalso hasFiniteBox (#node binHuge))
+    end
+
   val tests =
     Test.describe "viz/legend"
       [Test.it "discrete-colorbar-and-size-legend" testDiscreteColorbarAndSizeLegend,
-       Test.it "binned-legend" testBinnedLegend]
+       Test.it "binned-legend" testBinnedLegend,
+       Test.it "edge-cases-and-hardening" testEdgeCasesAndHardening]
 end
 
 structure VizLegendTestsMain =

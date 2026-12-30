@@ -34,7 +34,7 @@ struct
 
   type hier_key = string * string (* (lower roleName, lower hierName) *)
 
-  structure HierKeyOrd : ORD_KEY =
+  structure HierKeyOrd =
   struct
     type ord_key = hier_key
     fun compare ((r1, h1), (r2, h2)) =
@@ -91,7 +91,7 @@ struct
     levelDepth : int,
     expr : MdxAst.expr,
     solveOrder : int,
-    priority : int,         (* 3 = WithMember/CreateMember, 2 = SchemaCalc *)
+    priority : int,         (* 3 = WithMember, 2 = SchemaCalc/CreateMember *)
     formatString : string option,
     nonEmptyBehavior : string list,
     visible : bool,
@@ -574,6 +574,17 @@ struct
                 | NONE => trySingle (String.concatWith "," ks)))
     end
 
+  fun isRoleMemberAllowed (env : eval_env, slot : hier_slot, id : CubeDim.member_id) : bool =
+    case #roleOpt env of
+      NONE => true
+    | SOME r => CubeSecurity.isMemberAllowed (r, #hier slot, id)
+
+  fun wrapResolvedDimMember (env : eval_env, slot : hier_slot, mi : CubeDim.member_info) : mdx_val =
+    if isRoleMemberAllowed (env, slot, #id mi) then
+      ValMember (mkDimMember (slot, mi))
+    else
+      ValScalar (CubeVal.VError CubeVal.SecurityDenied)
+
   fun resolveInHierSlot (env : eval_env, slot : hier_slot, tailSegs : MdxAst.mun_segment list,
                          fullSegs : MdxAst.mun_segment list) : mdx_val option =
     let
@@ -591,24 +602,24 @@ struct
              SOME cm => SOME (ValMember (calcEntryToMember (env, cm)))
            | NONE =>
                (case CubeDim.memberByUniqueName (h, munStr) of
-                  SOME mi => SOME (ValMember (mkDimMember (slot, mi)))
+                  SOME mi => SOME (wrapResolvedDimMember (env, slot, mi))
                 | NONE =>
                     (case findLvl nm of
                        SOME li => SOME (ValLevel (#roleName slot, #hierName slot, li))
                      | NONE => NONE)))
       | [MdxAst.SegKey ks] =>
           (case CubeDim.memberByUniqueName (h, munStr) of
-             SOME mi => SOME (ValMember (mkDimMember (slot, mi)))
+             SOME mi => SOME (wrapResolvedDimMember (env, slot, mi))
            | NONE =>
-               Option.map (fn mi => ValMember (mkDimMember (slot, mi)))
+               Option.map (fn mi => wrapResolvedDimMember (env, slot, mi))
                  (resolveKeySegInHier (h, NONE, ks)))
       | [MdxAst.SegName lvlNm, MdxAst.SegKey ks] =>
           (case CubeDim.memberByUniqueName (h, munStr) of
-             SOME mi => SOME (ValMember (mkDimMember (slot, mi)))
+             SOME mi => SOME (wrapResolvedDimMember (env, slot, mi))
            | NONE =>
                let val dOpt = Option.map #depth (findLvl lvlNm)
                in
-                 Option.map (fn mi => ValMember (mkDimMember (slot, mi)))
+                 Option.map (fn mi => wrapResolvedDimMember (env, slot, mi))
                    (resolveKeySegInHier (h, dOpt, ks))
                end)
       | _ =>
@@ -616,7 +627,7 @@ struct
              SOME cm => SOME (ValMember (calcEntryToMember (env, cm)))
            | NONE =>
                (case CubeDim.memberByUniqueName (h, munStr) of
-                  SOME mi => SOME (ValMember (mkDimMember (slot, mi)))
+                  SOME mi => SOME (wrapResolvedDimMember (env, slot, mi))
                 | NONE => NONE))
     end
 
@@ -650,7 +661,11 @@ struct
               in
                 (* Check calculated measures first *)
                 case findCalcMemberByMun (env, segs) of
-                  SOME cm => SOME (ValMember (calcEntryToMember (env, cm)))
+                  SOME cm =>
+                    if #priority cm < 3 andalso not (isMeasureVisibleInEnv (env, #name cm)) then
+                      SOME (ValScalar (CubeVal.VError CubeVal.SecurityDenied))
+                    else
+                      SOME (ValMember (calcEntryToMember (env, cm)))
                 | NONE =>
                     (case StringMap.find (#measMap env, mLow) of
                        SOME (md, _) =>
@@ -718,14 +733,19 @@ struct
 
       fun tryUnqualified () : mdx_val option =
         case findCalcMemberByMun (env, segs) of
-          SOME cm => SOME (ValMember (calcEntryToMember (env, cm)))
+          SOME cm =>
+            if lowerAscii (#dimRole cm) = "measures"
+               andalso #priority cm < 3
+               andalso not (isMeasureVisibleInEnv (env, #name cm))
+            then SOME (ValScalar (CubeVal.VError CubeVal.SecurityDenied))
+            else SOME (ValMember (calcEntryToMember (env, cm)))
         | NONE =>
             let
               val munStr = MdxAst.munToString segs
               fun trySlots [] = NONE
                 | trySlots ((sl : hier_slot) :: rest) =
                     (case CubeDim.memberByUniqueName (#hier sl, munStr) of
-                       SOME mi => SOME (ValMember (mkDimMember (sl, mi)))
+                       SOME mi => SOME (wrapResolvedDimMember (env, sl, mi))
                      | NONE =>
                          (case segs of
                             [MdxAst.SegName nm] =>
@@ -745,7 +765,7 @@ struct
                                 case List.find (fn l => lowerAscii (#name l) = lLow) lvls of
                                   SOME _ =>
                                     (case CubeDim.memberByUniqueName (#hier sl, munStr) of
-                                       SOME mi => SOME (ValMember (mkDimMember (sl, mi)))
+                                       SOME mi => SOME (wrapResolvedDimMember (env, sl, mi))
                                      | NONE => trySlots rest)
                                 | NONE => trySlots rest
                               end
@@ -761,7 +781,7 @@ struct
                           SOME (md, _) =>
                             if isMeasureVisibleInEnv (env, #name md) then
                               SOME (ValMember (MeasMember {info = measureToMemberInfo (#name md, 0), isCalc = false}))
-                            else NONE
+                            else SOME (ValScalar (CubeVal.VError CubeVal.SecurityDenied))
                         | NONE => NONE)
                    | _ => NONE)
             end
@@ -809,7 +829,8 @@ struct
         if not includeCalc then []
         else
           List.mapPartial (fn (cm : calc_member_entry) =>
-            if lowerAscii (#dimRole cm) = "measures" andalso #visible cm then
+            if lowerAscii (#dimRole cm) = "measures" andalso #visible cm
+               andalso (#priority cm >= 3 orelse isMeasureVisibleInEnv (env, #name cm)) then
               SOME (calcEntryToMember (env, cm))
             else NONE) (#calcMembers env)
     in
@@ -889,7 +910,11 @@ struct
              NONE => NONE
            | SOME pid =>
                let val slot = getSlot (env, roleName, hierName)
-               in SOME (mkDimMember (slot, CubeDim.memberById (#hier slot, pid))) end)
+               in
+                 if isRoleMemberAllowed (env, slot, pid) then
+                   SOME (mkDimMember (slot, CubeDim.memberById (#hier slot, pid)))
+                 else NONE
+               end)
         else
           let
             val slot = getSlot (env, roleName, hierName)
@@ -897,7 +922,10 @@ struct
           in
             case CubeDim.parent (h, #id info) of
               NONE => NONE
-            | SOME pid => SOME (mkDimMember (slot, CubeDim.memberById (h, pid)))
+            | SOME pid =>
+                if isRoleMemberAllowed (env, slot, pid) then
+                  SOME (mkDimMember (slot, CubeDim.memberById (h, pid)))
+                else NONE
           end
 
   fun memberSiblings (env : eval_env, m : member_item) : member_item list =
@@ -929,7 +957,10 @@ struct
           in
             case CubeDim.lag (h, #id info, offset) of
               NONE => NONE
-            | SOME tid => SOME (mkDimMember (slot, CubeDim.memberById (h, tid)))
+            | SOME tid =>
+                if isRoleMemberAllowed (env, slot, tid) then
+                  SOME (mkDimMember (slot, CubeDim.memberById (h, tid)))
+                else NONE
           end
 
   (* ---- CrossJoin With Dialect Auto-Exists Pruning ---- *)
@@ -966,42 +997,65 @@ struct
         end
 
   fun crossJoinSets (env : eval_env, s1 : mdx_set, s2 : mdx_set) : mdx_set =
-    let
-      val n1 = List.length s1
-      val n2 = List.length s2
-      val prodInf = IntInf.* (IntInf.fromInt n1, IntInf.fromInt n2)
-      val maxS = IntInf.fromInt (#maxSetSize (#limits env))
-      val () =
-        if IntInf.> (prodInf, maxS) andalso #dialect env = CubeSchema.DialectMondrian3 then
-          raise EvalFail ("CrossJoin size " ^ IntInf.toString prodInf ^ " exceeds maxSetSize")
-        else ()
-      val acc = ref ([] : mdx_set)
-      val cnt = ref 0
-      val maxLimit = #maxSetSize (#limits env)
-      val () =
-        List.app (fn t1 =>
-          List.app (fn t2 =>
-            let val t = t1 @ t2
-            in
-              if tupleAutoExistsValid (env, t) then
-                (cnt := !cnt + 1;
-                 if !cnt > maxLimit then
-                   raise EvalFail ("CrossJoin result exceeds maxSetSize " ^ Int.toString maxLimit)
-                 else
-                   acc := t :: (!acc))
-              else ()
-            end) s2) s1
-    in
-      List.rev (!acc)
-    end
+    if List.null s1 orelse List.null s2 then []
+    else
+      let
+        val n1 = List.length s1
+        val n2 = List.length s2
+        val prodInf = IntInf.* (IntInf.fromInt n1, IntInf.fromInt n2)
+        val maxLimit = #maxSetSize (#limits env)
+        val maxS = IntInf.fromInt maxLimit
+        fun setsShareDimRole () : bool =
+          let
+            val r1 =
+              List.foldl (fn (t, st) =>
+                List.foldl (fn (DimMember {roleName, isCalc = false, ...}, s) =>
+                                 StringSet.add (s, lowerAscii roleName)
+                             | (_, s) => s) st t) StringSet.empty s1
+          in
+            List.exists (fn t =>
+              List.exists (fn DimMember {roleName, isCalc = false, ...} =>
+                                StringSet.member (r1, lowerAscii roleName)
+                            | _ => false) t) s2
+          end
+        val () =
+          if IntInf.> (prodInf, maxS) then
+            if #dialect env = CubeSchema.DialectMondrian3 orelse not (setsShareDimRole ()) then
+              raise EvalFail ("CrossJoin size " ^ IntInf.toString prodInf ^ " exceeds maxSetSize")
+            else ()
+          else ()
+        val maxStepsInf = IntInf.max (IntInf.* (maxS, IntInf.fromInt 16), IntInf.fromInt 500000)
+        val acc = ref ([] : mdx_set)
+        val cnt = ref 0
+        val steps = ref (IntInf.fromInt 0)
+        val () =
+          List.app (fn t1 =>
+            List.app (fn t2 =>
+              let
+                val st = IntInf.+ (!steps, IntInf.fromInt 1)
+                val () = steps := st
+                val () =
+                  if IntInf.> (st, maxStepsInf) then
+                    raise EvalFail ("CrossJoin candidate work exceeded maxSetSize budget")
+                  else ()
+                val t = t1 @ t2
+              in
+                if tupleAutoExistsValid (env, t) then
+                  (cnt := !cnt + 1;
+                   if !cnt > maxLimit then
+                     raise EvalFail ("CrossJoin result exceeds maxSetSize " ^ Int.toString maxLimit)
+                   else
+                     acc := t :: (!acc))
+                else ()
+              end) s2) s1
+      in
+        List.rev (!acc)
+      end
 
   (* ---- VisualTotals Annotation Helper ---- *)
 
   fun applyVisualTotals (env : eval_env, s : mdx_set, patOpt : string option) : mdx_set =
     let
-      (* Only applies to single-hierarchy or multi-hierarchy sets per hierarchy *)
-      val tuplesVec = Vector.fromList s
-      val n = Vector.length tuplesVec
       fun formatName (nm : string) : string =
         case patOpt of
           NONE => nm
@@ -1022,79 +1076,113 @@ struct
               loop 0
             end
 
-      fun annotateTuple (idx : int, t : mdx_tuple) : mdx_tuple =
-        case t of
-          [DimMember {roleName, hierName, info, isCalc, ...}] =>
-            if isCalc then t
-            else
+      val presentRef = ref (HierMap.empty : IntSet.set HierMap.map)
+      val infoMapRef = ref (HierMap.empty : (string * string * CubeDim.member_info) IntMap.map HierMap.map)
+      val () =
+        List.app (fn t =>
+          case t of
+            [DimMember {roleName, hierName, info, isCalc = false, ...}] =>
               let
-                val slot = getSlot (env, roleName, hierName)
-                val h = #hier slot
-                val myId = #id info
-                (* Collect all strict descendants of myId appearing in s *)
-                val descIds = CubeDim.descendants (h, myId, NONE)
-                val descSet = Vector.foldl (fn (d, st) => IntSet.add (st, d)) IntSet.empty descIds
-                val inSetDesc = ref ([] : member_item list)
-                val inSetDescIds = ref IntSet.empty
-                val () =
-                  Vector.appi (fn (j, tj) =>
-                    if j = idx then ()
-                    else
-                      case tj of
-                        [DimMember {roleName = r2, hierName = h2, info = i2, isCalc = false, ...}] =>
-                          if lowerAscii r2 = lowerAscii roleName
-                             andalso lowerAscii h2 = lowerAscii hierName
-                             andalso IntSet.member (descSet, #id i2)
-                             andalso not (IntSet.member (!inSetDescIds, #id i2))
-                          then
-                            (inSetDescIds := IntSet.add (!inSetDescIds, #id i2);
-                             inSetDesc := DimMember {roleName = r2, hierName = h2, info = i2, isCalc = false, visChildren = NONE} :: (!inSetDesc))
-                          else ()
-                      | _ => ()) tuplesVec
+                val hk = (lowerAscii roleName, lowerAscii hierName)
+                val id = #id info
+                val prevS = Option.getOpt (HierMap.find (!presentRef, hk), IntSet.empty)
+                val prevI = Option.getOpt (HierMap.find (!infoMapRef, hk), IntMap.empty)
               in
-                if List.null (!inSetDesc) then t
+                if IntSet.member (prevS, id) then ()
                 else
-                  (* Keep only maximal descendants in s (no intermediate ancestor in !inSetDescIds) *)
-                  let
-                    val directVisual =
-                      List.filter (fn item =>
-                        let
-                          val iid = #id (memberItemInfo item)
-                          val ancs = CubeDim.ancestors (h, iid)
-                          val hasIntermediate =
-                            List.exists (fn a =>
-                              a <> iid andalso a <> myId andalso IntSet.member (!inSetDescIds, a)) ancs
-                        in
-                          not hasIntermediate
-                        end) (List.rev (!inSetDesc))
-                    val newInfo : CubeDim.member_info = {
-                      id = #id info,
-                      dimName = #dimName info,
-                      hierName = #hierName info,
-                      levelName = #levelName info,
-                      levelDepth = #levelDepth info,
-                      name = formatName (#name info),
-                      uniqueName = #uniqueName info,
-                      key = #key info,
-                      parent = #parent info,
-                      unaryOp = #unaryOp info,
-                      isAll = #isAll info,
-                      isLeaf = #isLeaf info,
-                      properties = #properties info
-                    }
-                  in
-                    [DimMember {
-                      roleName = roleName,
-                      hierName = hierName,
-                      info = newInfo,
-                      isCalc = false,
-                      visChildren = SOME directVisual
-                    }]
-                  end
+                  (presentRef := HierMap.insert (!presentRef, hk, IntSet.add (prevS, id));
+                   infoMapRef := HierMap.insert (!infoMapRef, hk, IntMap.insert (prevI, id, (roleName, hierName, info))))
               end
-        | _ => t
+          | _ => ()) s
+
+      val visItemMapRef = ref (HierMap.empty : member_item IntMap.map HierMap.map)
+      val () =
+        HierMap.appi (fn (hk, presentSet) =>
+          let
+            val infoIm = Option.getOpt (HierMap.find (!infoMapRef, hk), IntMap.empty)
+            val itemsList = IntMap.foldri (fn (id, triple, acc) => (id, triple) :: acc) [] infoIm
+            val byDepthDesc =
+              ListSort.sort (fn ((id1, (_, _, i1)), (id2, (_, _, i2))) =>
+                case Int.compare (#levelDepth i2, #levelDepth i1) of
+                  EQUAL => Int.compare (id1, id2)
+                | ord => ord) itemsList
+            val directChildrenRef = ref (IntMap.empty : int list IntMap.map)
+            val () =
+              List.app (fn (id, (roleName, hierName, _)) =>
+                let
+                  val slot = getSlot (env, roleName, hierName)
+                  val h = #hier slot
+                  val ancs = CubeDim.ancestors (h, id)
+                  fun findNearest [] = NONE
+                    | findNearest (a :: rest) =
+                        if a <> id andalso IntSet.member (presentSet, a) then SOME a
+                        else findNearest rest
+                in
+                  case findNearest ancs of
+                    NONE => ()
+                  | SOME pid =>
+                      let val prev = Option.getOpt (IntMap.find (!directChildrenRef, pid), [])
+                      in directChildrenRef := IntMap.insert (!directChildrenRef, pid, id :: prev) end
+                end) byDepthDesc
+            val builtIm =
+              List.foldl (fn ((id, (roleName, hierName, info)), imAcc) =>
+                let
+                  val childIds = List.rev (Option.getOpt (IntMap.find (!directChildrenRef, id), []))
+                in
+                  case childIds of
+                    [] =>
+                      let
+                        val item = DimMember {
+                          roleName = roleName, hierName = hierName, info = info,
+                          isCalc = false, visChildren = NONE
+                        }
+                      in
+                        IntMap.insert (imAcc, id, item)
+                      end
+                  | cids =>
+                      let
+                        val childItems =
+                          List.mapPartial (fn cid => IntMap.find (imAcc, cid)) cids
+                        val newInfo : CubeDim.member_info = {
+                          id = #id info,
+                          dimName = #dimName info,
+                          hierName = #hierName info,
+                          levelName = #levelName info,
+                          levelDepth = #levelDepth info,
+                          name = formatName (#name info),
+                          uniqueName = #uniqueName info,
+                          key = #key info,
+                          parent = #parent info,
+                          unaryOp = #unaryOp info,
+                          isAll = #isAll info,
+                          isLeaf = #isLeaf info,
+                          properties = #properties info
+                        }
+                        val item = DimMember {
+                          roleName = roleName, hierName = hierName, info = newInfo,
+                          isCalc = false, visChildren = SOME childItems
+                        }
+                      in
+                        IntMap.insert (imAcc, id, item)
+                      end
+                end) IntMap.empty byDepthDesc
+          in
+            visItemMapRef := HierMap.insert (!visItemMapRef, hk, builtIm)
+          end) (!presentRef)
     in
-      List.tabulate (n, fn i => annotateTuple (i, Vector.sub (tuplesVec, i)))
+      List.map (fn t =>
+        case t of
+          [DimMember {roleName, hierName, info, isCalc = false, ...}] =>
+            let val hk = (lowerAscii roleName, lowerAscii hierName)
+            in
+              case HierMap.find (!visItemMapRef, hk) of
+                SOME im =>
+                  (case IntMap.find (im, #id info) of
+                     SOME item => [item]
+                   | NONE => t)
+              | NONE => t
+            end
+        | _ => t) s
     end
 
   (* ---- Hierarchize & Order Helpers ---- *)
@@ -1194,18 +1282,8 @@ struct
       if breakHier then
         List.map #1 (ListSort.sort (fn ((_, v1), (_, v2)) => cmpVal (v1, v2)) scored)
       else
-        (* Hierarchical order: group by parent chain of first hierarchy, sorting siblings at each level *)
+        (* Hierarchical order: preserve ancestor subtrees and sort siblings by evaluated value *)
         let
-          fun parentOfHead [] = NONE
-            | parentOfHead (DimMember {roleName, hierName, info, isCalc = false, ...} :: _) =
-                let val slot = getSlot (env, roleName, hierName)
-                in CubeDim.parent (#hier slot, #id info) end
-            | parentOfHead _ = NONE
-
-          fun idOfHead [] = ~1
-            | idOfHead (m :: _) = #id (memberItemInfo m)
-
-          (* Build map from (parentId, posInHier) -> value for hierarchical sorting *)
           fun ancIds (m : member_item) : int list =
             case m of
               MeasMember {info, ...} => [#id info]
@@ -1213,38 +1291,59 @@ struct
                 if isCalc then [1000000 + #id info]
                 else List.rev (CubeDim.ancestors (#hier (getSlot (env, roleName, hierName)), #id info))
 
-          val valById =
-            List.foldl (fn ((t, v), mp) => IntMap.insert (mp, idOfHead t, v)) IntMap.empty scored
+          val valByHierId =
+            List.foldl (fn ((t, v), mp) =>
+              case t of
+                [m] =>
+                  let
+                    val hk = memberItemHierKey m
+                    val id = if memberItemIsCalc m then 1000000 + #id (memberItemInfo m) else #id (memberItemInfo m)
+                    val prevIm = Option.getOpt (HierMap.find (mp, hk), IntMap.empty)
+                  in
+                    HierMap.insert (mp, hk, IntMap.insert (prevIm, id, v))
+                  end
+              | _ => mp) HierMap.empty scored
+
+          fun lookupAncVal (hk : hier_key, id : int) : CubeVal.cell_val option =
+            case HierMap.find (valByHierId, hk) of
+              NONE => NONE
+            | SOME im => IntMap.find (im, id)
 
           fun cmpHier ((t1, v1), (t2, v2)) : order =
-            case (t1, t2) of
-              (m1 :: r1, m2 :: r2) =>
-                let
-                  val a1 = ancIds m1
-                  val a2 = ancIds m2
-                  fun diverge ([], []) = cmpVal (v1, v2)
-                    | diverge ([], _ :: _) = LESS (* ancestor before descendant *)
-                    | diverge (_ :: _, []) = GREATER
-                    | diverge (x :: xs, y :: ys) =
-                        if x = y then diverge (xs, ys)
-                        else
-                          let
-                            val vx = Option.getOpt (IntMap.find (valById, x), v1)
-                            val vy = Option.getOpt (IntMap.find (valById, y), v2)
-                          in
-                            case cmpVal (vx, vy) of
-                              EQUAL => Int.compare (x, y)
-                            | ord => ord
-                          end
-                in
-                  case diverge (a1, a2) of
-                    EQUAL =>
-                      if List.null r1 andalso List.null r2 then EQUAL
-                      else cmpVal (v1, v2)
-                  | ord => ord
-                end
-            | _ => cmpVal (v1, v2)
-          val _ = parentOfHead
+            let
+              fun cmpTuples ([], []) = cmpVal (v1, v2)
+                | cmpTuples ([], _ :: _) = LESS
+                | cmpTuples (_ :: _, []) = GREATER
+                | cmpTuples (m1 :: r1, m2 :: r2) =
+                    let
+                      val hk1 = memberItemHierKey m1
+                      val hk2 = memberItemHierKey m2
+                      val a1 = ancIds m1
+                      val a2 = ancIds m2
+                      val atLeafTuple = List.null r1 andalso List.null r2
+                      fun diverge ([], []) = cmpTuples (r1, r2)
+                        | diverge ([], _ :: _) = LESS
+                        | diverge (_ :: _, []) = GREATER
+                        | diverge (x :: xs, y :: ys) =
+                            if x = y then diverge (xs, ys)
+                            else if List.null xs andalso List.null ys andalso atLeafTuple then
+                              (case cmpVal (v1, v2) of
+                                 EQUAL => Int.compare (x, y)
+                               | ord => ord)
+                            else if hk1 = hk2 then
+                              (case (lookupAncVal (hk1, x), lookupAncVal (hk1, y)) of
+                                 (SOME vx, SOME vy) =>
+                                   (case cmpVal (vx, vy) of
+                                      EQUAL => Int.compare (x, y)
+                                    | ord => ord)
+                               | _ => Int.compare (x, y))
+                            else Int.compare (x, y)
+                    in
+                      diverge (a1, a2)
+                    end
+            in
+              cmpTuples (t1, t2)
+            end
         in
           List.map #1 (ListSort.sort cmpHier scored)
         end
@@ -1373,18 +1472,25 @@ struct
              | "ALLMEMBERS" => ValSet (List.map (fn m => [m]) (allMeasureMembers (env, true)))
              | "DEFAULTMEMBER" =>
                  let
-                   val dm =
+                   val visibleDefaultOpt =
                      case #defaultMeasure (#schema env) of
-                       SOME nm => nm
-                     | NONE =>
-                         (case allMeasureMembers (env, false) of
-                            m :: _ => #name (memberItemInfo m)
-                          | [] => "")
+                       SOME nm =>
+                         if isMeasureVisibleInEnv (env, nm) then SOME nm else NONE
+                     | NONE => NONE
                  in
-                   ValMember (MeasMember {info = measureToMemberInfo (dm, 0), isCalc = false})
+                   case visibleDefaultOpt of
+                     SOME nm =>
+                       ValMember (MeasMember {info = measureToMemberInfo (nm, 0), isCalc = false})
+                   | NONE =>
+                       (case allMeasureMembers (env, false) of
+                          m :: _ => ValMember m
+                        | [] => ValScalar (CubeVal.VError CubeVal.SecurityDenied))
                  end
              | "CURRENTMEMBER" =>
-                 ValMember (MeasMember {info = measureToMemberInfo (#measName ctx, 0), isCalc = false})
+                 if isMeasureVisibleInEnv (env, #measName ctx) then
+                   ValMember (MeasMember {info = measureToMemberInfo (#measName ctx, 0), isCalc = false})
+                 else
+                   ValScalar (CubeVal.VError CubeVal.SecurityDenied)
              | "NAME" => ValScalar (CubeVal.VString "Measures")
              | "UNIQUENAME" => ValScalar (CubeVal.VString "[Measures]")
              | "CAPTION" => ValScalar (CubeVal.VString "Measures")
@@ -1396,7 +1502,7 @@ struct
                "MEMBERS" => ValSet (List.map (fn m => [m]) (allHierMembers (env, slot, false)))
              | "ALLMEMBERS" => ValSet (List.map (fn m => [m]) (allHierMembers (env, slot, true)))
              | "DEFAULTMEMBER" =>
-                 ValMember (mkDimMember (slot, CubeDim.memberById (#hier slot, #defaultId slot)))
+                 wrapResolvedDimMember (env, slot, CubeDim.memberById (#hier slot, #defaultId slot))
              | "CURRENTMEMBER" =>
                  ValMember (currentMemberForSlot (env, ctx, slot))
              | "NAME" => ValScalar (CubeVal.VString (#hierName slot))
@@ -1420,7 +1526,7 @@ struct
                         val mun = bracket (#roleName slot) ^ "." ^ bracket (#hierName slot) ^ "." ^ bracket propName
                       in
                         case CubeDim.memberByUniqueName (#hier slot, mun) of
-                          SOME mi => ValMember (mkDimMember (slot, mi))
+                          SOME mi => wrapResolvedDimMember (env, slot, mi)
                         | NONE => raise EvalFail ("Unknown hierarchy property: " ^ propName)
                       end))
       | ValLevel (roleName, hierName, li) =>
@@ -1549,6 +1655,7 @@ struct
            | "UNIQUENAME" => ValScalar (CubeVal.VString "")
            | "CAPTION" => ValScalar (CubeVal.VString "")
            | _ => ValScalar CubeVal.Empty)
+      | ValScalar (CubeVal.VError err) => ValScalar (CubeVal.VError err)
       | _ => raise EvalFail ("Cannot access property '" ^ propName ^ "' on scalar value")
     end
 
@@ -1572,8 +1679,11 @@ struct
           SOME n => n
         | NONE => raise EvalFail (methName ^ ": expected integer argument")
     in
-      case mUp of
-        "LAG" =>
+      case lhsVal of
+        ValScalar (CubeVal.VError err) => ValScalar (CubeVal.VError err)
+      | _ =>
+          (case mUp of
+             "LAG" =>
           let
             val n = case argExprs of [e] => evalIntArg e | _ => raise EvalFail "Lag expects 1 argument"
           in
@@ -1599,27 +1709,33 @@ struct
           end
       | "PROPERTIES" =>
           let
-            val pName =
+            val argVal =
               case argExprs of
-                [e] => CubeVal.toString ((#evalScalar env) ctx e)
+                [e] => (#evalScalar env) ctx e
               | _ => raise EvalFail "Properties expects 1 string argument"
-            val pUp = upperAscii pName
-            fun lookupProp (info : CubeDim.member_info) : CubeVal.cell_val =
-              case List.find (fn (pn, _) => upperAscii pn = pUp) (#properties info) of
-                SOME (_, pv) => pv
-              | NONE =>
-                  if pUp = "NAME" then CubeVal.VString (#name info)
-                  else if pUp = "UNIQUENAME" then CubeVal.VString (#uniqueName info)
-                  else if pUp = "CAPTION" then CubeVal.VString (#name info)
-                  else if pUp = "KEY" then cellValFromMemberKey (#key info)
-                  else if pUp = "LEVEL_NUMBER" then CubeVal.VInt64 (Int64.fromInt (#levelDepth info))
-                  else if pUp = "MEMBER_ORDINAL" then CubeVal.VInt64 (Int64.fromInt (#id info))
-                  else CubeVal.Empty
           in
-            case lhsVal of
-              ValMember m => ValScalar (lookupProp (memberItemInfo m))
-            | ValScalar CubeVal.Empty => ValScalar CubeVal.Empty
-            | _ => raise EvalFail "Properties target must be a member"
+            case argVal of
+              CubeVal.VError err => ValScalar (CubeVal.VError err)
+            | _ =>
+                let
+                  val pUp = upperAscii (CubeVal.toString argVal)
+                  fun lookupProp (info : CubeDim.member_info) : CubeVal.cell_val =
+                    case List.find (fn (pn, _) => upperAscii pn = pUp) (#properties info) of
+                      SOME (_, pv) => pv
+                    | NONE =>
+                        if pUp = "NAME" then CubeVal.VString (#name info)
+                        else if pUp = "UNIQUENAME" then CubeVal.VString (#uniqueName info)
+                        else if pUp = "CAPTION" then CubeVal.VString (#name info)
+                        else if pUp = "KEY" then cellValFromMemberKey (#key info)
+                        else if pUp = "LEVEL_NUMBER" then CubeVal.VInt64 (Int64.fromInt (#levelDepth info))
+                        else if pUp = "MEMBER_ORDINAL" then CubeVal.VInt64 (Int64.fromInt (#id info))
+                        else CubeVal.Empty
+                in
+                  case lhsVal of
+                    ValMember m => ValScalar (lookupProp (memberItemInfo m))
+                  | ValScalar CubeVal.Empty => ValScalar CubeVal.Empty
+                  | _ => raise EvalFail "Properties target must be a member"
+                end
           end
       | "ITEM" =>
           let
@@ -1664,7 +1780,7 @@ struct
           (case lhsVal of
              ValHierarchy slot => ValMember (currentMemberForSlot (env, ctx, slot))
            | _ => raise EvalFail "Current target must be a hierarchy")
-      | _ => raise EvalFail ("Unknown MDX method: " ^ methName)
+      | _ => raise EvalFail ("Unknown MDX method: " ^ methName))
     end
 
   (* ---- Unary & Binary Operators ---- *)
@@ -1818,6 +1934,8 @@ struct
             ValScalar (CubeVal.VBool (
               case (lv, rv) of
                 (ValMember m1, ValMember m2) => memberItemSame (m1, m2)
+              | (ValTuple [m1], ValMember m2) => memberItemSame (m1, m2)
+              | (ValMember m1, ValTuple [m2]) => memberItemSame (m1, m2)
               | (ValMember _, ValScalar CubeVal.Empty) => false
               | (ValScalar CubeVal.Empty, ValMember _) => false
               | (ValScalar CubeVal.Empty, ValScalar CubeVal.Empty) => true
@@ -1878,7 +1996,11 @@ struct
               | (_, CubeVal.VError e) => CubeVal.VError e
               | _ =>
                   (case mdxCompareVals (l, r) of
-                     NONE => CubeVal.VBool false
+                     NONE =>
+                       CubeVal.VBool (
+                         case opr of
+                           MdxAst.BinNe => true
+                         | _ => false)
                    | SOME ord =>
                        CubeVal.VBool (
                          case opr of
@@ -2147,35 +2269,49 @@ struct
             | _ => raise EvalFail (fnName ^ " expects 2 or 3 arguments")
           val s1 = evalSetArg s1E
           val s2 = evalSetArg s2E
-          val s2Members = List.concat s2
+          val s2Keys =
+            List.foldl (fn (tu, st) =>
+              List.foldl (fn (m, st') => StringSet.add (st', tupleCanonicalKey [m])) st tu)
+              StringSet.empty s2
           fun inS2 (m : member_item) : bool =
-            List.exists (fn m2 => memberItemSame (m, m2)) s2Members
-          fun drillTuple (tu : mdx_tuple) : mdx_tuple list =
+            StringSet.member (s2Keys, tupleCanonicalKey [m])
+          val maxLimit = #maxSetSize (#limits env)
+          val emittedRef = ref 0
+          fun bumpEmit () =
+            let val c = !emittedRef + 1
+            in
+              emittedRef := c;
+              if c > maxLimit then
+                raise EvalFail (fnName ^ " result exceeds maxSetSize " ^ Int.toString maxLimit)
+              else ()
+            end
+          fun replaceAt ([], _, _) = []
+            | replaceAt (x :: xs, 0, y) = y :: xs
+            | replaceAt (x :: xs, k, y) = x :: replaceAt (xs, k - 1, y)
+          fun drillTupleInto (tu : mdx_tuple, acc : mdx_tuple list) : mdx_tuple list =
             let
               fun findMatch ([], _) = NONE
                 | findMatch (m :: ms, idx) =
                     if inS2 m then SOME (idx, m) else findMatch (ms, idx + 1)
+              val () = bumpEmit ()
+              val acc1 = tu :: acc
             in
               case findMatch (tu, 0) of
-                NONE => [tu]
+                NONE => acc1
               | SOME (pos, m) =>
                   let
-                    fun replaceAt ([], _, _) = []
-                      | replaceAt (x :: xs, 0, y) = y :: xs
-                      | replaceAt (x :: xs, k, y) = x :: replaceAt (xs, k - 1, y)
                     val ch = memberChildren (env, m)
                     val chTuples = List.map (fn c => replaceAt (tu, pos, c)) ch
                   in
                     if recFlag andalso not (List.null chTuples) then
-                      tu :: List.concat (List.map drillTuple chTuples)
+                      List.foldl (fn (ct, a) => drillTupleInto (ct, a)) acc1 chTuples
                     else
-                      tu :: chTuples
+                      List.foldl (fn (ct, a) => (bumpEmit (); ct :: a)) acc1 chTuples
                   end
             end
         in
           if not isToggle then
-            let val out = List.concat (List.map drillTuple s1)
-            in checkSetLimit (#limits env, List.length out); ValSet out end
+            ValSet (List.rev (List.foldl (fn (tu, a) => drillTupleInto (tu, a)) [] s1))
           else
             (* ToggleDrillState *)
             let
@@ -2189,10 +2325,9 @@ struct
                         in findM (tu, 0) end
                     in
                       case matchOpt of
-                        NONE => loop (rest, tu :: acc)
+                        NONE => (bumpEmit (); loop (rest, tu :: acc))
                       | SOME (pos, m) =>
                           let
-                            val info = memberItemInfo m
                             val hk = memberItemHierKey m
                             fun isDescendantTuple (tu2 : mdx_tuple) : bool =
                               if pos >= List.length tu2 then false
@@ -2215,21 +2350,15 @@ struct
                             case rest of
                               nxt :: _ =>
                                 if isDescendantTuple nxt then
-                                  loop (dropDescs rest, tu :: acc)
+                                  (bumpEmit (); loop (dropDescs rest, tu :: acc))
                                 else
-                                  let
-                                    val expanded = drillTuple tu
-                                  in
-                                    loop (rest, List.rev expanded @ acc)
-                                  end
+                                  loop (rest, drillTupleInto (tu, acc))
                             | [] =>
-                                loop ([], List.rev (drillTuple tu) @ acc)
+                                loop ([], drillTupleInto (tu, acc))
                           end
                     end
-              val out = loop (s1, [])
             in
-              checkSetLimit (#limits env, List.length out);
-              ValSet out
+              ValSet (loop (s1, []))
             end
         end
 
@@ -2279,23 +2408,31 @@ struct
             case argExprs of
               [a, b] => (evalSetArg a, evalSetArg b)
             | _ => raise EvalFail "DrillupMember expects 2 arguments"
-          val s2Members = List.concat s2
+          val s2ByHier =
+            List.foldl (fn (tu, mp) =>
+              List.foldl (fn (m, mp') =>
+                case m of
+                  DimMember {roleName, hierName, info, isCalc = false, ...} =>
+                    let
+                      val hk = (lowerAscii roleName, lowerAscii hierName)
+                      val prev = Option.getOpt (HierMap.find (mp', hk), IntSet.empty)
+                    in
+                      HierMap.insert (mp', hk, IntSet.add (prev, #id info))
+                    end
+                | _ => mp') mp tu) HierMap.empty s2
           fun isDescendantOfAny (m : member_item) : bool =
             case m of
               DimMember {roleName, hierName, info, isCalc = false, ...} =>
-                let
-                  val sl = getSlot (env, roleName, hierName)
-                  val ancs = CubeDim.ancestors (#hier sl, #id info)
-                in
-                  List.exists (fn m2 =>
-                    case m2 of
-                      DimMember {roleName = r2, hierName = h2, info = i2, isCalc = false, ...} =>
-                        lowerAscii r2 = lowerAscii roleName
-                        andalso lowerAscii h2 = lowerAscii hierName
-                        andalso #id i2 <> #id info
-                        andalso List.exists (fn a => a = #id i2) ancs
-                    | _ => false) s2Members
-                end
+                (case HierMap.find (s2ByHier, (lowerAscii roleName, lowerAscii hierName)) of
+                   NONE => false
+                 | SOME targetIds =>
+                     let
+                       val sl = getSlot (env, roleName, hierName)
+                       val myId = #id info
+                       val ancs = CubeDim.ancestors (#hier sl, myId)
+                     in
+                       List.exists (fn a => a <> myId andalso IntSet.member (targetIds, a)) ancs
+                     end)
             | _ => false
         in
           ValSet (List.filter (fn tu => not (List.exists isDescendantOfAny tu)) s1)
@@ -2340,21 +2477,20 @@ struct
       | "NONEMPTYCROSSJOIN" =>
           let
             val nArgs = List.length argExprs
-            val _ = if nArgs < 2 then raise EvalFail "NonEmptyCrossJoin expects at least 2 arguments" else ()
+            val () = if nArgs < 2 then raise EvalFail "NonEmptyCrossJoin expects at least 2 arguments" else ()
             val lastE = List.last argExprs
-            val (joinExprs, filterExprs) =
+            val (setExprs, keepCountOpt) =
               case evalE lastE of
                 ValScalar v =>
                   (case CubeVal.toIntOpt v of
                      SOME k =>
                        if k >= 1 andalso k < nArgs then
-                         (List.take (argExprs, k), List.drop (argExprs, k))
-                       else (argExprs, [])
-                   | NONE => (argExprs, []))
-              | _ => (argExprs, [])
-            val _ = ignore filterExprs
+                         (List.take (argExprs, nArgs - 1), SOME k)
+                       else (argExprs, NONE)
+                   | NONE => (argExprs, NONE))
+              | _ => (argExprs, NONE)
             val sets = List.map (fn e =>
-              List.filter (fn t => not (List.exists memberItemIsCalc t)) (evalSetArg e)) joinExprs
+              List.filter (fn t => not (List.exists memberItemIsCalc t)) (evalSetArg e)) setExprs
             val joined =
               case sets of
                 s1 :: rest => List.foldl (fn (s2, acc) => crossJoinSets (env, acc, s2)) s1 rest
@@ -2362,8 +2498,27 @@ struct
             val nonEmp =
               List.filter (fn t =>
                 not (CubeVal.isEmpty ((#evalCtxCell env) (overlayTuple (env, ctx, t))))) joined
+            val finalSet =
+              case keepCountOpt of
+                NONE => nonEmp
+              | SOME k =>
+                  let
+                    val keepSets = List.take (sets, Int.min (k, List.length sets))
+                    val keepArity =
+                      List.foldl (fn (s, acc) =>
+                        case s of
+                          t :: _ => acc + List.length t
+                        | [] => acc) 0 keepSets
+                    val projected =
+                      List.map (fn t =>
+                        if keepArity <= 0 then []
+                        else if keepArity >= List.length t then t
+                        else List.take (t, keepArity)) nonEmp
+                  in
+                    dedupTuples projected
+                  end
           in
-            ValSet nonEmp
+            ValSet finalSet
           end
 
       | "FILTER" =>
@@ -2471,67 +2626,94 @@ struct
            | _ => raise EvalFail "Distinct expects 1 argument")
 
       | "GENERATE" =>
-          (case argExprs of
-             [sE, expr2] =>
-               let
-                 val s = evalSetArg sE
-                 val firstIsStr =
-                   case s of
-                     [] => false
-                   | t :: _ =>
-                       (case evalE expr2 of
-                          ValScalar (CubeVal.VString _) => true
-                        | _ => false)
-               in
-                 if firstIsStr then
-                   let
-                     val strs = List.map (fn t => CubeVal.toString (evalS expr2)) s
-                     val _ = strs
-                   in
-                     ValScalar (CubeVal.VString (String.concat (List.map (fn t =>
-                       CubeVal.toString ((#evalScalar env) (overlayTuple (env, ctx, t)) expr2)) s)))
-                   end
-                 else
-                   let
-                     val sets = List.map (fn t =>
-                       coerceSetOrRaise (env, overlayTuple (env, ctx, t), (#evalExpr env) (overlayTuple (env, ctx, t)) expr2)) s
-                     val out = dedupTuples (List.concat sets)
-                   in
-                     checkSetLimit (#limits env, List.length out);
-                     ValSet out
-                   end
-               end
-           | [sE, expr2, opt3] =>
-               let
-                 val s = evalSetArg sE
-                 val v3 = evalE opt3
-               in
-                 case opt3 of
-                   MdxAst.MunRef [MdxAst.SegName f] =>
-                     if upperAscii f = "ALL" then
-                       let
-                         val sets = List.map (fn t =>
-                           let val c' = overlayTuple (env, ctx, t)
-                           in coerceSetOrRaise (env, c', (#evalExpr env) c' expr2) end) s
-                         val out = List.concat sets
-                       in
-                         checkSetLimit (#limits env, List.length out);
-                         ValSet out
-                       end
-                     else raise EvalFail "Generate: unexpected 3rd argument"
-                 | _ =>
-                     let
-                       val delim =
-                         case v3 of
-                           ValScalar sv => CubeVal.toString sv
-                         | _ => ""
-                       val parts = List.map (fn t =>
-                         CubeVal.toString ((#evalScalar env) (overlayTuple (env, ctx, t)) expr2)) s
-                     in
-                       ValScalar (CubeVal.VString (String.concatWith delim parts))
-                     end
-               end
-           | _ => raise EvalFail "Generate expects 2 or 3 arguments")
+          let
+            val maxLimit = #maxSetSize (#limits env)
+            val maxStepsInf = IntInf.max (IntInf.* (IntInf.fromInt maxLimit, IntInf.fromInt 16), IntInf.fromInt 500000)
+            fun generateSet (s : mdx_set, expr2 : MdxAst.expr, allowDup : bool) : mdx_set =
+              let
+                val seenRef = ref StringSet.empty
+                val accRef = ref ([] : mdx_set)
+                val cntRef = ref 0
+                val stepsRef = ref (IntInf.fromInt 0)
+                val () =
+                  List.app (fn t =>
+                    let
+                      val c' = overlayTuple (env, ctx, t)
+                      val subSet = coerceSetOrRaise (env, c', (#evalExpr env) c' expr2)
+                    in
+                      List.app (fn subT =>
+                        let
+                          val st = IntInf.+ (!stepsRef, IntInf.fromInt 1)
+                          val () = stepsRef := st
+                          val () =
+                            if IntInf.> (st, maxStepsInf) then
+                              raise EvalFail "Generate exceeded maxSetSize work budget"
+                            else ()
+                        in
+                          if allowDup then
+                            (cntRef := !cntRef + 1;
+                             if !cntRef > maxLimit then
+                               raise EvalFail ("Generate result exceeds maxSetSize " ^ Int.toString maxLimit)
+                             else accRef := subT :: (!accRef))
+                          else
+                            let val k = tupleCanonicalKey subT
+                            in
+                              if StringSet.member (!seenRef, k) then ()
+                              else
+                                (seenRef := StringSet.add (!seenRef, k);
+                                 cntRef := !cntRef + 1;
+                                 if !cntRef > maxLimit then
+                                   raise EvalFail ("Generate result exceeds maxSetSize " ^ Int.toString maxLimit)
+                                 else accRef := subT :: (!accRef))
+                            end
+                        end) subSet
+                    end) s
+              in
+                List.rev (!accRef)
+              end
+          in
+            case argExprs of
+              [sE, expr2] =>
+                let
+                  val s = evalSetArg sE
+                  val firstIsStr =
+                    case s of
+                      [] => false
+                    | t :: _ =>
+                        (case (#evalExpr env) (overlayTuple (env, ctx, t)) expr2 of
+                           ValScalar (CubeVal.VString _) => true
+                         | _ => false)
+                in
+                  if firstIsStr then
+                    ValScalar (CubeVal.VString (String.concat (List.map (fn t =>
+                      CubeVal.toString ((#evalScalar env) (overlayTuple (env, ctx, t)) expr2)) s)))
+                  else
+                    ValSet (generateSet (s, expr2, false))
+                end
+            | [sE, expr2, opt3] =>
+                let
+                  val s = evalSetArg sE
+                in
+                  case opt3 of
+                    MdxAst.MunRef [MdxAst.SegName f] =>
+                      if upperAscii f = "ALL" then
+                        ValSet (generateSet (s, expr2, true))
+                      else raise EvalFail "Generate: unexpected 3rd argument"
+                  | _ =>
+                      let
+                        val v3 = evalE opt3
+                        val delim =
+                          case v3 of
+                            ValScalar sv => CubeVal.toString sv
+                          | _ => ""
+                        val parts = List.map (fn t =>
+                          CubeVal.toString ((#evalScalar env) (overlayTuple (env, ctx, t)) expr2)) s
+                      in
+                        ValScalar (CubeVal.VString (String.concatWith delim parts))
+                      end
+                end
+            | _ => raise EvalFail "Generate expects 2 or 3 arguments"
+          end
 
       | "EXTRACT" =>
           (case argExprs of
@@ -2760,7 +2942,10 @@ struct
                          else takeUntil (rest, next, t :: acc)
                        end
                in
-                 if pct <= 0.0 orelse List.null sorted then ValSet []
+                 if not (Real.isFinite pct) orelse pct <= 0.0
+                    orelse not (Real.isFinite total) orelse total <= 0.0
+                    orelse List.null sorted
+                 then ValSet []
                  else ValSet (takeUntil (sorted, 0.0, []))
                end
            | _ => raise EvalFail "TopPercent expects 3 arguments")
@@ -2790,7 +2975,10 @@ struct
                          else takeUntil (rest, next, t :: acc)
                        end
                in
-                 if pct <= 0.0 orelse List.null sorted then ValSet []
+                 if not (Real.isFinite pct) orelse pct <= 0.0
+                    orelse not (Real.isFinite total) orelse total <= 0.0
+                    orelse List.null sorted
+                 then ValSet []
                  else ValSet (takeUntil (sorted, 0.0, []))
                end
            | _ => raise EvalFail "BottomPercent expects 3 arguments")
@@ -2818,7 +3006,7 @@ struct
                          else takeUntil (rest, next, t :: acc)
                        end
                in
-                 if target <= 0.0 orelse List.null sorted then ValSet []
+                 if not (Real.isFinite target) orelse target <= 0.0 orelse List.null sorted then ValSet []
                  else ValSet (takeUntil (sorted, 0.0, []))
                end
            | _ => raise EvalFail "TopSum expects 3 arguments")
@@ -2846,7 +3034,7 @@ struct
                          else takeUntil (rest, next, t :: acc)
                        end
                in
-                 if target <= 0.0 orelse List.null sorted then ValSet []
+                 if not (Real.isFinite target) orelse target <= 0.0 orelse List.null sorted then ValSet []
                  else ValSet (takeUntil (sorted, 0.0, []))
                end
            | _ => raise EvalFail "BottomSum expects 3 arguments")
@@ -2918,13 +3106,22 @@ struct
                       case evalE lvlOrDistE of
                         ValLevel (_, _, li) =>
                           (case List.find (fn a => #levelDepth (CubeDim.memberById (h, a)) = #depth li) ancs of
-                             SOME aid => ValMember (mkDimMember (slot, CubeDim.memberById (h, aid)))
+                             SOME aid =>
+                               if isRoleMemberAllowed (env, slot, aid) then
+                                 ValMember (mkDimMember (slot, CubeDim.memberById (h, aid)))
+                               else ValScalar CubeVal.Empty
                            | NONE => ValScalar CubeVal.Empty)
                       | ValScalar v =>
                           (case CubeVal.toIntOpt v of
                              SOME dist =>
                                if dist < 0 orelse dist >= List.length ancs then ValScalar CubeVal.Empty
-                               else ValMember (mkDimMember (slot, CubeDim.memberById (h, List.nth (ancs, dist))))
+                               else
+                                 let val aid = List.nth (ancs, dist)
+                                 in
+                                   if isRoleMemberAllowed (env, slot, aid) then
+                                     ValMember (mkDimMember (slot, CubeDim.memberById (h, aid)))
+                                   else ValScalar CubeVal.Empty
+                                 end
                            | NONE => raise EvalFail "Ancestor: expected level or integer distance")
                       | _ => raise EvalFail "Ancestor: expected level or integer distance"
                     end
@@ -3002,7 +3199,10 @@ struct
                         | SOME path =>
                             (case walk (#id i2, path) of
                                NONE => ValScalar CubeVal.Empty
-                             | SOME tid => ValMember (mkDimMember (slot, CubeDim.memberById (h, tid))))
+                             | SOME tid =>
+                                 if isRoleMemberAllowed (env, slot, tid) then
+                                   ValMember (mkDimMember (slot, CubeDim.memberById (h, tid)))
+                                 else ValScalar CubeVal.Empty)
                       end
                 | _ => ValScalar CubeVal.Empty)
            | _ => raise EvalFail "Cousin expects 2 arguments")
@@ -3016,12 +3216,19 @@ struct
                       val info = memberItemInfo m
                       val th = #hier targetSlot
                       val depthOpt = SOME (#levelDepth info)
+                      fun finishOpt (opt : CubeDim.member_info option) : mdx_val =
+                        case opt of
+                          NONE => ValScalar CubeVal.Empty
+                        | SOME ti =>
+                            if isRoleMemberAllowed (env, targetSlot, #id ti) then
+                              ValMember (mkDimMember (targetSlot, ti))
+                            else ValScalar CubeVal.Empty
                     in
                       case CubeDim.memberByKey (th, depthOpt, #key info) of
-                        SOME ti => ValMember (mkDimMember (targetSlot, ti))
+                        SOME ti => finishOpt (SOME ti)
                       | NONE =>
                           (case CubeDim.memberByKey (th, NONE, #key info) of
-                             SOME ti => ValMember (mkDimMember (targetSlot, ti))
+                             SOME ti => finishOpt (SOME ti)
                            | NONE =>
                                let
                                  val nl = lowerAscii (#name info)
@@ -3033,9 +3240,7 @@ struct
                                      let val mi = Vector.sub (all, i)
                                      in if lowerAscii (#name mi) = nl then SOME mi else findN (i + 1) end
                                in
-                                 case findN 0 of
-                                   SOME ti => ValMember (mkDimMember (targetSlot, ti))
-                                 | NONE => ValScalar CubeVal.Empty
+                                 finishOpt (findN 0)
                                end)
                     end
                 | (SOME m, ValDimension (rn, _)) =>
@@ -3135,7 +3340,10 @@ struct
                          | _ => raise EvalFail "ParallelPeriod: expected level")
                 in
                   case CubeDim.parallelPeriod (h, ancD, lagN, #id info) of
-                    SOME tid => ValMember (mkDimMember (slot, CubeDim.memberById (h, tid)))
+                    SOME tid =>
+                      if isRoleMemberAllowed (env, slot, tid) then
+                        ValMember (mkDimMember (slot, CubeDim.memberById (h, tid)))
+                      else ValScalar CubeVal.Empty
                   | NONE => ValScalar CubeVal.Empty
                 end
             | _ => ValScalar CubeVal.Empty
@@ -3179,10 +3387,18 @@ struct
                          | ValScalar CubeVal.Empty => #levelDepth info + 1
                          | _ => raise EvalFail "OpeningPeriod: expected level")
                   val desc = CubeDim.descendants (h, #id info, SOME td)
+                  val len = Vector.length desc
+                  fun findFirst i =
+                    if i >= len then ValScalar CubeVal.Empty
+                    else
+                      let val id = Vector.sub (desc, i)
+                      in
+                        if isMemberVisibleInEnv (env, slot, id) then
+                          ValMember (mkDimMember (slot, CubeDim.memberById (h, id)))
+                        else findFirst (i + 1)
+                      end
                 in
-                  if Vector.length desc > 0 then
-                    ValMember (mkDimMember (slot, CubeDim.memberById (h, Vector.sub (desc, 0))))
-                  else ValScalar CubeVal.Empty
+                  findFirst 0
                 end
             | _ => ValScalar CubeVal.Empty
           end
@@ -3226,10 +3442,17 @@ struct
                          | _ => raise EvalFail "ClosingPeriod: expected level")
                   val desc = CubeDim.descendants (h, #id info, SOME td)
                   val len = Vector.length desc
+                  fun findLast i =
+                    if i < 0 then ValScalar CubeVal.Empty
+                    else
+                      let val id = Vector.sub (desc, i)
+                      in
+                        if isMemberVisibleInEnv (env, slot, id) then
+                          ValMember (mkDimMember (slot, CubeDim.memberById (h, id)))
+                        else findLast (i - 1)
+                      end
                 in
-                  if len > 0 then
-                    ValMember (mkDimMember (slot, CubeDim.memberById (h, Vector.sub (desc, len - 1))))
-                  else ValScalar CubeVal.Empty
+                  findLast (len - 1)
                 end
             | _ => ValScalar CubeVal.Empty
           end
@@ -3404,12 +3627,36 @@ struct
                 [sE] => (evalSetArg sE, NONE)
               | [sE, nE] => (evalSetArg sE, SOME nE)
               | _ => raise EvalFail "DistinctCount expects 1 or 2 arguments"
-            val vs = collectNumericValues (env, ctx, s, nOpt)
-            val uniq =
-              List.foldl (fn (v, acc) =>
-                if List.exists (fn u => CubeVal.equal (u, v)) acc then acc else v :: acc) [] vs
+            fun valDistinctKey (v : CubeVal.cell_val) : string option =
+              case v of
+                CubeVal.Empty => NONE
+              | CubeVal.VError e => raise EvalFail (CubeVal.errorTag e)
+              | CubeVal.VBool b => SOME (if b then "B:1" else "B:0")
+              | CubeVal.VString str => SOME ("S:" ^ str)
+              | CubeVal.VDate d => SOME ("D:" ^ CalendarFormat.toIsoDate d)
+              | CubeVal.VInt64 i => SOME ("N:" ^ Rational.toString (Rational.fromIntInf (Int64.toLarge i)))
+              | CubeVal.VRational q => SOME ("N:" ^ Rational.toString q)
+              | CubeVal.VReal r =>
+                  if Real.isNan r then NONE
+                  else
+                    (case Rational.fromRealExact r of
+                       SOME q => SOME ("N:" ^ Rational.toString q)
+                     | NONE => SOME ("R:" ^ Real.toString r))
+            val seen =
+              List.foldl (fn (t, st) =>
+                let
+                  val c' = overlayTuple (env, ctx, t)
+                  val v =
+                    case nOpt of
+                      SOME e => (#evalScalar env) c' e
+                    | NONE => (#evalCtxCell env) c'
+                in
+                  case valDistinctKey v of
+                    NONE => st
+                  | SOME k => StringSet.add (st, k)
+                end) StringSet.empty s
           in
-            ValScalar (CubeVal.VInt64 (Int64.fromInt (List.length uniq)))
+            ValScalar (CubeVal.VInt64 (Int64.fromInt (StringSet.size seen)))
           end
 
       | "MEDIAN" =>
@@ -3458,7 +3705,7 @@ struct
               else wrapStatsOp (fn () =>
                 let
                   val vSample = #variance (Stats.summarize (Vector.fromList rs))
-                  val vPop = vSample * Real.fromInt (n - 1) / Real.fromInt n
+                  val vPop = Real.max (0.0, vSample * Real.fromInt (n - 1) / Real.fromInt n)
                 in
                   CubeVal.VReal (Math.sqrt vPop)
                 end))
@@ -3511,7 +3758,7 @@ struct
                      case pOpt of
                        NONE => CubeVal.VError (CubeVal.TypeError "Percentile requires numeric percent")
                      | SOME p =>
-                         if p < 0.0 orelse p > 100.0 then
+                         if not (Real.isFinite p) orelse p < 0.0 orelse p > 100.0 then
                            CubeVal.VError (CubeVal.EvalError "Percentile must be in [0, 100]")
                          else
                            wrapStatsOp (fn () =>
@@ -3550,16 +3797,22 @@ struct
                     else
                       let
                         val tv = (#evalScalar env) (overlayTuple (env, ctx, targetT)) bE
-                        val betterCount =
-                          List.foldl (fn (t, acc) =>
-                            let val v = (#evalScalar env) (overlayTuple (env, ctx, t)) bE
-                            in
-                              case mdxCompareVals (v, tv) of
-                                SOME GREATER => acc + 1
-                              | _ => acc
-                            end) 0 s
                       in
-                        CubeVal.VInt64 (Int64.fromInt (1 + betterCount))
+                        case tv of
+                          CubeVal.VError err => CubeVal.VError err
+                        | _ =>
+                            let
+                              val betterCount =
+                                List.foldl (fn (t, acc) =>
+                                  let val v = (#evalScalar env) (overlayTuple (env, ctx, t)) bE
+                                  in
+                                    case mdxCompareVals (v, tv) of
+                                      SOME GREATER => acc + 1
+                                    | _ => acc
+                                  end) 0 s
+                            in
+                              CubeVal.VInt64 (Int64.fromInt (1 + betterCount))
+                            end
                       end
                   end)
           end
@@ -3643,7 +3896,8 @@ struct
                    case xValOpt of
                      NONE => CubeVal.Empty
                    | SOME xv =>
-                       if n < 2 then CubeVal.Empty
+                       if not (Real.isFinite xv) then CubeVal.VError CubeVal.Overflow
+                       else if n < 2 then CubeVal.Empty
                        else if n = 2 then
                          (case (xs, ys) of
                             ([x0, x1], [y0, y1]) =>
@@ -3673,7 +3927,9 @@ struct
                in
                  ValScalar (
                    if n < 3 then
-                     (if n = 2 then CubeVal.VReal 0.0 else CubeVal.Empty)
+                     (case xs of
+                        [x0, x1] => if Real.== (x0, x1) then CubeVal.Empty else CubeVal.VReal 0.0
+                      | _ => CubeVal.Empty)
                    else
                      wrapStatsOp (fn () =>
                        let val fit = Stats.ols (Vector.fromList xs, Vector.fromList ys)
@@ -3838,7 +4094,9 @@ struct
                    | CubeVal.VError err => CubeVal.VError err
                    | CubeVal.VInt64 i => (CubeVal.VInt64 (Int64.abs i) handle General.Overflow => CubeVal.VError CubeVal.Overflow)
                    | CubeVal.VRational q => CubeVal.VRational (Rational.abs q)
-                   | CubeVal.VReal r => CubeVal.VReal (Real.abs r)
+                   | CubeVal.VReal r =>
+                       if Real.isFinite r then CubeVal.VReal (Real.abs r)
+                       else CubeVal.VError CubeVal.Overflow
                    | _ => CubeVal.VError (CubeVal.TypeError "Abs expects numeric argument"))
                end
            | _ => raise EvalFail "Abs expects 1 argument")
@@ -3855,27 +4113,72 @@ struct
               case dEOpt of
                 NONE => 0
               | SOME dE => Option.getOpt (CubeVal.toIntOpt (evalS dE), 0)
+            fun pow10 (k : int) : IntInf.int =
+              let
+                fun go (base, exp, acc) =
+                  if exp <= 0 then acc
+                  else
+                    let
+                      val acc' = if exp mod 2 = 1 then IntInf.* (acc, base) else acc
+                    in
+                      go (IntInf.* (base, base), exp div 2, acc')
+                    end
+              in
+                go (IntInf.fromInt 10, k, IntInf.fromInt 1)
+              end
           in
             ValScalar (
               case v of
                 CubeVal.Empty => CubeVal.Empty
               | CubeVal.VError err => CubeVal.VError err
-              | CubeVal.VInt64 _ => v
+              | CubeVal.VInt64 i =>
+                  if digits >= 0 then v
+                  else if digits <= ~20 then CubeVal.VInt64 (Int64.fromInt 0)
+                  else
+                    let
+                      val scale = pow10 (~digits)
+                      val rInt = IntInf.* (Rational.round (Rational.make (Int64.toLarge i, scale)), scale)
+                    in
+                      CubeVal.VInt64 (Int64.fromLarge rInt)
+                      handle General.Overflow => CubeVal.VRational (Rational.fromIntInf rInt)
+                    end
               | CubeVal.VRational q =>
                   if digits = 0 then CubeVal.VRational (Rational.fromIntInf (Rational.round q))
+                  else if digits > 300 then CubeVal.VRational q
+                  else if digits < ~300 then CubeVal.VRational Rational.zero
+                  else if digits > 0 then
+                    let
+                      val scale = pow10 digits
+                      val rInt = Rational.round (Rational.* (q, Rational.fromIntInf scale))
+                    in
+                      CubeVal.VRational (Rational.make (rInt, scale))
+                    end
+                  else
+                    let
+                      val scale = pow10 (~digits)
+                      val rInt = Rational.round (Rational./ (q, Rational.fromIntInf scale))
+                    in
+                      CubeVal.VRational (Rational.fromIntInf (IntInf.* (rInt, scale)))
+                    end
+              | CubeVal.VReal r =>
+                  if not (Real.isFinite r) then CubeVal.VError CubeVal.Overflow
+                  else if digits = 0 then CubeVal.VReal (Real.realRound r)
+                  else if digits > 308 then CubeVal.VReal r
+                  else if digits < ~308 then CubeVal.VReal 0.0
                   else
                     let
                       val scale = Math.pow (10.0, Real.fromInt digits)
-                      val r = Rational.toReal q * scale
+                      val scaled = r * scale
                     in
-                      CubeVal.VReal (Real.realRound r / scale)
+                      if Real.isFinite scale andalso not (Real.== (scale, 0.0)) andalso Real.isFinite scaled then
+                        let val res = Real.realRound scaled / scale
+                        in
+                          if Real.isFinite res then CubeVal.VReal res
+                          else CubeVal.VError CubeVal.Overflow
+                        end
+                      else if digits > 0 then CubeVal.VReal r
+                      else CubeVal.VReal 0.0
                     end
-              | CubeVal.VReal r =>
-                  if not (Real.isFinite r) then v
-                  else if digits = 0 then CubeVal.VReal (Real.realRound r)
-                  else
-                    let val scale = Math.pow (10.0, Real.fromInt digits)
-                    in CubeVal.VReal (Real.realRound (r * scale) / scale) end
               | _ => CubeVal.VError (CubeVal.TypeError "Round expects numeric argument"))
           end
 
@@ -3912,7 +4215,9 @@ struct
                    | CubeVal.VError err => CubeVal.VError err
                    | CubeVal.VInt64 _ => v
                    | CubeVal.VRational q => CubeVal.VRational (Rational.fromIntInf (Rational.floor q))
-                   | CubeVal.VReal r => CubeVal.VReal (Real.realFloor r)
+                   | CubeVal.VReal r =>
+                       if Real.isFinite r then CubeVal.VReal (Real.realFloor r)
+                       else CubeVal.VError CubeVal.Overflow
                    | _ => CubeVal.VError (CubeVal.TypeError "Floor expects numeric argument"))
                end
            | _ => raise EvalFail "Floor expects 1 argument")
@@ -3928,7 +4233,9 @@ struct
                    | CubeVal.VError err => CubeVal.VError err
                    | CubeVal.VInt64 _ => v
                    | CubeVal.VRational q => CubeVal.VRational (Rational.fromIntInf (Rational.ceil q))
-                   | CubeVal.VReal r => CubeVal.VReal (Real.realCeil r)
+                   | CubeVal.VReal r =>
+                       if Real.isFinite r then CubeVal.VReal (Real.realCeil r)
+                       else CubeVal.VError CubeVal.Overflow
                    | _ => CubeVal.VError (CubeVal.TypeError "Ceiling expects numeric argument"))
                end
            | _ => raise EvalFail "Ceiling expects 1 argument")
@@ -3945,7 +4252,7 @@ struct
                    | _ =>
                        (case CubeVal.toRealOpt v of
                           SOME r =>
-                            if r < 0.0 then CubeVal.VError CubeVal.Overflow
+                            if not (Real.isFinite r) orelse r < 0.0 then CubeVal.VError CubeVal.Overflow
                             else CubeVal.VReal (Math.sqrt r)
                         | NONE => CubeVal.VError (CubeVal.TypeError "Sqrt expects numeric argument")))
                end
@@ -3963,7 +4270,7 @@ struct
                    | _ =>
                        (case CubeVal.toRealOpt v of
                           SOME r =>
-                            if r <= 0.0 then CubeVal.VError CubeVal.Overflow
+                            if not (Real.isFinite r) orelse r <= 0.0 then CubeVal.VError CubeVal.Overflow
                             else CubeVal.VReal (Math.ln r)
                         | NONE => CubeVal.VError (CubeVal.TypeError "Ln expects numeric argument")))
                end
@@ -3981,7 +4288,7 @@ struct
                    | _ =>
                        (case CubeVal.toRealOpt v of
                           SOME r =>
-                            if r <= 0.0 then CubeVal.VError CubeVal.Overflow
+                            if not (Real.isFinite r) orelse r <= 0.0 then CubeVal.VError CubeVal.Overflow
                             else CubeVal.VReal (Math.log10 r)
                         | NONE => CubeVal.VError (CubeVal.TypeError "Log10 expects numeric argument")))
                end

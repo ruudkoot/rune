@@ -11,8 +11,19 @@ struct
   fun str s =
     (TomlEmitter.validateUtf8 s; Toml.String s)
 
-  fun offsetDateTime dt = Toml.OffsetDateTime dt
-  fun localDateTime dt = Toml.LocalDateTime dt
+  fun offsetDateTime dt =
+    let
+      val _ = TomlDateTime.formatOffsetDateTime dt
+    in
+      Toml.OffsetDateTime dt
+    end
+
+  fun localDateTime dt =
+    let
+      val _ = TomlDateTime.formatLocalDateTime dt
+    in
+      Toml.LocalDateTime dt
+    end
 
   fun localDate d =
     let

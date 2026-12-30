@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode compress color icc exif image jpeg *)
+(* libraries: test/unit unicode compress color icc exif image jpeg io *)
 (* Security, malformed inputs, IFD cycle detection, 64-bit BigTIFF overflow
    guards, pre-allocation limits, decompression bomb caps, and truncation checks. *)
 structure TiffSecurityTests =
@@ -325,13 +325,203 @@ struct
       OS.FileSys.remove tiffBigFile handle _ => ()
     end
 
+  fun testAuditHardeningRegressions () =
+    let
+      (* 1. 48-byte SamplesPerPixel = 200,000,000 OOM bomb *)
+      val sppBomb = bytesOf [
+        0x49, 0x49, 42, 0, 8, 0, 0, 0,
+        4, 0,
+        (* 256 ImageWidth = 1 *) 0x00,0x01, 4,0, 1,0,0,0, 1,0,0,0,
+        (* 257 ImageLength = 1 *) 0x01,0x01, 4,0, 1,0,0,0, 1,0,0,0,
+        (* 262 Photometric = 1 *) 0x06,0x01, 3,0, 1,0,0,0, 1,0,0,0,
+        (* 277 SamplesPerPixel = 200000000 *) 0x15,0x01, 4,0, 1,0,0,0, 0x00,0xC2,0xEB,0x0B,
+        0, 0, 0, 0
+      ]
+
+      (* 2. Oversized scalar structural tag (ImageWidth count = 2000) -> LimitExceeded *)
+      val wideScalarOff = 8 + 2 + 12 + 4
+      val wideScalarTag = Word8Vector.concat [
+        bytesOf [
+          0x49, 0x49, 42, 0, 8, 0, 0, 0,
+          1, 0,
+          (* 256 ImageWidth, LONG, count=2000 *) 0x00,0x01, 4,0, 0xD0,0x07,0,0, wideScalarOff,0,0,0,
+          0, 0, 0, 0
+        ],
+        Word8Vector.tabulate (8000, fn _ => 0w0)
+      ]
+
+      (* 3. Duplicate structural tag amplification (2000 duplicate ColorMap tags pointing to same 1536B) *)
+      val nDup = 2000
+      val nEnt = 7 + nDup
+      val cmapOff = 8 + 2 + nEnt * 12 + 4
+      val pxOff = cmapOff + 1536
+      fun le16 x = [x mod 256, (x div 256) mod 256]
+      fun le32 x = [x mod 256, (x div 256) mod 256, (x div 65536) mod 256, (x div 16777216) mod 256]
+      fun entry (tag, ftype, cnt, v32) =
+        bytesOf (le16 tag @ le16 ftype @ le32 cnt @ le32 v32)
+      val dupCmapEntries =
+        List.tabulate (nDup, fn _ => entry (320, 3, 768, cmapOff))
+      val dupTiff = Word8Vector.concat (
+        [bytesOf ([0x49, 0x49, 42, 0, 8, 0, 0, 0] @ le16 nEnt),
+         entry (256, 4, 1, 1),
+         entry (257, 4, 1, 1),
+         entry (258, 3, 1, 8),
+         entry (259, 3, 1, 1),
+         entry (262, 3, 1, 3),
+         entry (273, 4, 1, pxOff),
+         entry (279, 4, 1, 1)]
+        @ dupCmapEntries
+        @ [bytesOf [0, 0, 0, 0],
+           Word8Vector.tabulate (1536, fn _ => 0w0),
+           bytesOf [0]])
+
+      (* 4. ExifIFD -> IFD0 cycle via TiffStream.openReader *)
+      val subIfdCycle = bytesOf [
+        0x49, 0x49, 42, 0, 8, 0, 0, 0,
+        6, 0,
+        0x00,0x01, 3,0, 1,0,0,0, 1,0,0,0,
+        0x01,0x01, 3,0, 1,0,0,0, 1,0,0,0,
+        0x02,0x01, 3,0, 1,0,0,0, 8,0,0,0,
+        0x06,0x01, 3,0, 1,0,0,0, 1,0,0,0,
+        0x11,0x01, 4,0, 1,0,0,0, 86,0,0,0,
+        0x69,0x87, 4,0, 1,0,0,0, 8,0,0,0,
+        0, 0, 0, 0,
+        0x42
+      ]
+      val cycPath = OS.FileSys.tmpName () ^ ".exifcyc.tif"
+      val outC = BinIO.openOut cycPath
+      val () = (BinIO.output (outC, subIfdCycle); BinIO.closeOut outC)
+               handle e => (BinIO.closeOut outC handle _ => (); raise e)
+
+      (* 5. Crafted YCbCr with extreme YCbCrCoefficients -> must NOT raise Overflow *)
+      val ycbcrExtreme = bytesOf [
+        0x49, 0x49, 42, 0, 8, 0, 0, 0,
+        10, 0,
+        (* 256 Width=2 *) 0x00,0x01, 3,0, 1,0,0,0, 2,0,0,0,
+        (* 257 Height=2 *) 0x01,0x01, 3,0, 1,0,0,0, 2,0,0,0,
+        (* 258 BPS=[8,8,8] at 134 *) 0x02,0x01, 3,0, 3,0,0,0, 134,0,0,0,
+        (* 259 Comp=1 *) 0x03,0x01, 3,0, 1,0,0,0, 1,0,0,0,
+        (* 262 Photo=6 *) 0x06,0x01, 3,0, 1,0,0,0, 6,0,0,0,
+        (* 273 StripOff=164 *) 0x11,0x01, 4,0, 1,0,0,0, 164,0,0,0,
+        (* 277 SPP=3 *) 0x15,0x01, 3,0, 1,0,0,0, 3,0,0,0,
+        (* 279 StripCnt=12 *) 0x17,0x01, 4,0, 1,0,0,0, 12,0,0,0,
+        (* 529 YCbCrCoeffs at 140 *) 0x11,0x02, 5,0, 3,0,0,0, 140,0,0,0,
+        (* 530 YCbCrSub=[1,1] *) 0x12,0x02, 3,0, 2,0,0,0, 1,0,1,0,
+        0, 0, 0, 0,
+        (* 134: BPS *) 8,0, 8,0, 8,0,
+        (* 140: Coeffs: (0xFFFFFFFF,1), (1,100000), (0xFFFFFFFF,1) *)
+        0xFF,0xFF,0xFF,0xFF, 1,0,0,0,
+        1,0,0,0, 0xA0,0x86,0x01,0x00,
+        0xFF,0xFF,0xFF,0xFF, 1,0,0,0,
+        (* 164: 4 pixels of Y=128,Cb=128,Cr=128 *)
+        128,128,128, 128,128,128, 128,128,128, 128,128,128
+      ]
+
+      (* 6. Crafted YCbCr with spp=1 / bpc=16 via TiffStream.readWindowBands -> TiffError, not Subscript *)
+      val ycbcrSpp1 = bytesOf [
+        0x49, 0x49, 42, 0, 8, 0, 0, 0,
+        8, 0,
+        0x00,0x01, 3,0, 1,0,0,0, 1,0,0,0,
+        0x01,0x01, 3,0, 1,0,0,0, 1,0,0,0,
+        0x02,0x01, 3,0, 1,0,0,0, 8,0,0,0,
+        0x03,0x01, 3,0, 1,0,0,0, 1,0,0,0,
+        0x06,0x01, 3,0, 1,0,0,0, 6,0,0,0,
+        0x11,0x01, 4,0, 1,0,0,0, 110,0,0,0,
+        0x15,0x01, 3,0, 1,0,0,0, 1,0,0,0,
+        0x17,0x01, 4,0, 1,0,0,0, 3,0,0,0,
+        0, 0, 0, 0,
+        128, 128, 128
+      ]
+      val ycbcrBpc16 = bytesOf [
+        0x49, 0x49, 42, 0, 8, 0, 0, 0,
+        8, 0,
+        0x00,0x01, 3,0, 1,0,0,0, 1,0,0,0,
+        0x01,0x01, 3,0, 1,0,0,0, 1,0,0,0,
+        0x02,0x01, 3,0, 3,0,0,0, 110,0,0,0,
+        0x03,0x01, 3,0, 1,0,0,0, 1,0,0,0,
+        0x06,0x01, 3,0, 1,0,0,0, 6,0,0,0,
+        0x11,0x01, 4,0, 1,0,0,0, 116,0,0,0,
+        0x15,0x01, 3,0, 1,0,0,0, 3,0,0,0,
+        0x17,0x01, 4,0, 1,0,0,0, 6,0,0,0,
+        0, 0, 0, 0,
+        16,0, 16,0, 16,0,
+        0,0, 0,0, 0,0
+      ]
+
+      (* 7. Crafted CCITT Group 4 with BitsPerSample = 8 -> UnsupportedBitDepth *)
+      val ccittBps8 = bytesOf [
+        0x49, 0x49, 42, 0, 8, 0, 0, 0,
+        7, 0,
+        0x00,0x01, 3,0, 1,0,0,0, 1,0,0,0,
+        0x01,0x01, 3,0, 1,0,0,0, 1,0,0,0,
+        0x02,0x01, 3,0, 1,0,0,0, 8,0,0,0,
+        0x03,0x01, 3,0, 1,0,0,0, 4,0,0,0,
+        0x06,0x01, 3,0, 1,0,0,0, 0,0,0,0,
+        0x11,0x01, 4,0, 1,0,0,0, 98,0,0,0,
+        0x17,0x01, 4,0, 1,0,0,0, 2,0,0,0,
+        0, 0, 0, 0,
+        0x00, 0x00
+      ]
+
+      val tinyGray = Image.fromBytes {
+        width = 1, height = 1, layout = Image.Gray8,
+        colorSpace = Image.SGray, alpha = Image.Opaque,
+        bytes = Word8Vector.fromList [0w42]
+      }
+      val badRawTag : Tiff.raw_tag = {
+        tag = 65000, fieldType = 4,
+        count = Option.getOpt (Int.maxInt, 1073741823),
+        bytes = Word8Vector.fromList [0w0, 0w0, 0w0, 0w0]
+      }
+      val ycbcrDec = Tiff.decode ycbcrExtreme
+      val dupDec = Tiff.decode dupTiff
+    in
+      expectErr ("48-byte SamplesPerPixel=200M bomb -> LimitExceeded (inspectHeaders)",
+        Tiff.LimitExceeded, fn () => Tiff.inspectHeaders sppBomb);
+      expectErr ("48-byte SamplesPerPixel=200M bomb -> LimitExceeded (decode)",
+        Tiff.LimitExceeded, fn () => Tiff.decode sppBomb);
+      expectErr ("oversized scalar structural tag count -> LimitExceeded",
+        Tiff.LimitExceeded, fn () => Tiff.inspectHeaders wideScalarTag);
+      check ("2000 duplicate ColorMap tags bounded & decode cleanly",
+        Image.width dupDec = 1 andalso Image.height dupDec = 1);
+      expectErr ("TiffStream.openReader catches ExifIFD->IFD0 cycle -> CyclicIfd",
+        Tiff.CyclicIfd, fn () => TiffStream.openReader Tiff.defaultLimits cycPath);
+      OS.FileSys.remove cycPath handle _ => ();
+      check ("extreme YCbCrCoefficients decodes cleanly without Overflow",
+        Image.width ycbcrDec = 2 andalso Image.height ycbcrDec = 2);
+      let
+        val r1 = TiffStream.openTiledReaderFromSource Tiff.defaultLimits (ByteSource.fromBytes ycbcrSpp1)
+        val () = expectErr ("readWindowBands YCbCr spp=1 -> InvalidIfd (not Subscript)",
+          Tiff.InvalidIfd,
+          fn () => TiffStream.readWindowBands (r1, 0, {x = 0, y = 0, width = 1, height = 1}))
+        val () = TiffStream.closeTiledReader r1
+        val r2 = TiffStream.openTiledReaderFromSource Tiff.defaultLimits (ByteSource.fromBytes ycbcrBpc16)
+        val () = expectErr ("readWindowBands YCbCr bpc=16 -> UnsupportedBitDepth (not Subscript)",
+          Tiff.UnsupportedBitDepth,
+          fn () => TiffStream.readWindowBands (r2, 0, {x = 0, y = 0, width = 1, height = 1}))
+        val () = TiffStream.closeTiledReader r2
+      in () end;
+      expectErr ("CCITT Group 4 with BitsPerSample=8 -> UnsupportedBitDepth",
+        Tiff.UnsupportedBitDepth, fn () => Tiff.decode ccittBps8);
+      expectErr ("huge raw_tag count in extraTags -> InvalidIfd (not Overflow)",
+        Tiff.InvalidIfd,
+        fn () => Tiff.encodeWith {
+          byteOrder = Tiff.LittleEndian, bigTiff = false,
+          compression = Tiff.Uncompressed, predictor = Tiff.PredNone,
+          storage = Tiff.Strips 1, jpegQuality = 85,
+          dpi = NONE, orientation = NONE, exif = NONE, icc = NONE,
+          extraTags = [badRawTag]
+        } tinyGray)
+    end
+
   val tests =
     Test.describe "tiff/security"
       [Test.it "invalid-headers-and-truncation" testInvalidHeadersAndTruncation,
        Test.it "cyclic-ifds-classic-bigtiff-subifd" testCyclicIfds,
        Test.it "bigtiff-64bit-overflow-guards" testBigTiff64BitOverflowGuards,
        Test.it "preallocation-limits-and-decompression-bombs" testPreAllocationLimitsAndBombs,
-       Test.it "missing-tags-and-unsupported-variants" testMissingTagsAndUnsupportedVariants]
+       Test.it "missing-tags-and-unsupported-variants" testMissingTagsAndUnsupportedVariants,
+       Test.it "audit-hardening-regressions" testAuditHardeningRegressions]
 end
 
 structure TiffSecurityTestsMain =

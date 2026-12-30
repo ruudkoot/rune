@@ -19,10 +19,10 @@ structure Zmtp :> ZMTP
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`Zmtp`](../str/Zmtp.md) | Zmtp: ZeroMQ's sockets over ZMTP 3.1 on `lib/net` (`Tcp`, `NetConn`, `NetLoop`, `NetDeadline`, `NetResolver`), supporting IPv4, IPv6, monotonic deadlines, and deterministic `SimNet` testing. | [lib/zmtp/zmtp.sml](../../../../lib/zmtp/zmtp.sml) |
+| [`Zmtp`](../str/Zmtp.md) | Zmtp: ZeroMQ's sockets over ZMTP 3.1 on `lib/net` (`NetDriver`, `NetDeadline`, `NetResolver`, `SockOpt`), supporting IPv4, IPv6, monotonic deadlines, byte-exact partial writes, strict NULL handshake validation, and deterministic `SimNet` testing. | [lib/zmtp/zmtp.sml](../../../../lib/zmtp/zmtp.sml) |
 
-ZeroMQ's sockets over ZMTP 3.1 with the NULL mechanism, on the Basis's
-TCP sockets: the kinds a Jupyter kernel and its clients use.
+ZeroMQ's sockets over ZMTP 3.1 with the NULL mechanism on `lib/net` TCP
+sockets: the kinds a Jupyter kernel and its clients use.
 
 A socket binds a port, where any number of peers connect, or connects
 to one. Nothing runs behind the program's back: [`wait`](#val-wait) reads and writes

@@ -80,6 +80,27 @@ struct
         check ("b < c", TomlDateTime.compareTemporal (b, c) = LESS);
         check ("c < d", TomlDateTime.compareTemporal (c, d) = LESS);
         check ("d > a", TomlDateTime.compareTemporal (d, a) = GREATER)
+      end),
+
+    Test.it "regression: invalid direct FixedOffset rejected on format and projection" (fn () =>
+      let
+        val okDt = TomlDateTime.parseOffsetDateTime TomlConfig.V1_1 "2020-01-01T00:00:00Z"
+        val badHi = {instant = #instant okDt, offset = TomlDateTime.FixedOffset 1440}
+        val badLo = {instant = #instant okDt, offset = TomlDateTime.FixedOffset ~1440}
+        val maxPos = TomlDateTime.parseOffsetDateTime TomlConfig.V1_1 "2020-01-01T00:00:00+23:59"
+        val maxNeg = TomlDateTime.parseOffsetDateTime TomlConfig.V1_1 "2020-01-01T00:00:00-23:59"
+      in
+        check ("FixedOffset 1440 rejected on format", raisesCat TomlPos.DateTimeError (fn () => TomlDateTime.formatOffsetDateTime badHi));
+        check ("FixedOffset ~1440 rejected on format", raisesCat TomlPos.DateTimeError (fn () => TomlDateTime.formatOffsetDateTime badLo));
+        check ("FixedOffset 1440 rejected on offsetToLocalPlain", raisesCat TomlPos.DateTimeError (fn () => TomlDateTime.offsetToLocalPlain badHi));
+        check ("+23:59 round-trip", TomlDateTime.formatOffsetDateTime maxPos = "2020-01-01T00:00:00+23:59");
+        check ("-23:59 round-trip", TomlDateTime.formatOffsetDateTime maxNeg = "2020-01-01T00:00:00-23:59");
+        check ("24:00:00 rejected", raisesCat TomlPos.DateTimeError (fn () => TomlDateTime.parseLocalTime TomlConfig.V1_1 "24:00:00"));
+        check ("TomlBuild.offsetDateTime eagerly validates offset",
+          raisesCat TomlPos.DateTimeError (fn () => TomlBuild.offsetDateTime badHi));
+        check ("TomlBuild.localDateTime eagerly validates year <= 9999",
+          raisesCat TomlPos.DateTimeError (fn () =>
+            TomlBuild.localDateTime (DateTime.makePlain (CivilDate.fromYmd {year = 10000, month = 1, day = 1}, TimeOfDay.midnight))))
       end)
   ]
 

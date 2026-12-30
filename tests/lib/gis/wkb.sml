@@ -165,7 +165,47 @@ struct
       raises ("wrong child geometry type inside MultiPoint", isCode E.InvalidWkb, fn () =>
         ignore (Wkb.decode (BB.toVector badMp)));
       raises ("deep GeometryCollection exceeds maxNestingDepth", isCode E.LimitExceeded, fn () =>
-        ignore (Wkb.decode (mkDeepGc 70)))
+        ignore (Wkb.decode (mkDeepGc 70)));
+      (* CircularString arc linearization enforcing maxCoords *)
+      let
+        val csBuf = BB.new 64
+        val _ = (
+          BB.pushByte (csBuf, 0wx01);
+          BB.pushU32LE (csBuf, 0w8);
+          BB.pushU32LE (csBuf, 0w3);
+          BB.pushF64LE (csBuf, 0.0); BB.pushF64LE (csBuf, 0.0);
+          BB.pushF64LE (csBuf, 1.0); BB.pushF64LE (csBuf, 1.0);
+          BB.pushF64LE (csBuf, 2.0); BB.pushF64LE (csBuf, 0.0)
+        )
+        val tinyLim : GisLimits.limits = {
+          maxCoords = 8, maxRings = 1, maxParts = 8, maxNestingDepth = 8,
+          maxInputBytes = IntInf.fromInt 4096, maxGridCells = 16, maxBufferSegments = 16, maxOverlayNodes = 16
+        }
+        (* CurvePolygon (type 10) with 2 rings against maxRings = 1 *)
+        val cpBuf = BB.new 128
+        fun pushRing () = (
+          BB.pushByte (cpBuf, 0wx01); BB.pushU32LE (cpBuf, 0w2); BB.pushU32LE (cpBuf, 0w4);
+          BB.pushF64LE (cpBuf, 0.0); BB.pushF64LE (cpBuf, 0.0);
+          BB.pushF64LE (cpBuf, 1.0); BB.pushF64LE (cpBuf, 0.0);
+          BB.pushF64LE (cpBuf, 1.0); BB.pushF64LE (cpBuf, 1.0);
+          BB.pushF64LE (cpBuf, 0.0); BB.pushF64LE (cpBuf, 0.0)
+        )
+        val _ = (
+          BB.pushByte (cpBuf, 0wx01); BB.pushU32LE (cpBuf, 0w10); BB.pushU32LE (cpBuf, 0w2);
+          pushRing (); pushRing ()
+        )
+        (* EWKB 3D MultiPoint emits EWKB child type 0x80000001 instead of ISO 1001 *)
+        val mp3d = G.withSrid (SOME 4326) (G.multiPoint (Vector.fromList [G.xyz (1.0, 2.0, 3.0)]))
+        val ewBytes = Wkb.encodeEwkb Wkb.LittleEndian mp3d
+        val childType = Binary.getU32LE (ewBytes, 14)
+      in
+        raises ("WKB CircularString linearization enforces maxCoords", isCode E.LimitExceeded, fn () =>
+          ignore (Wkb.decodeWith {limits = tinyLim, arcSegments = 16, arcTolerance = NONE} (BB.toVector csBuf)));
+        raises ("WKB CurvePolygon enforces maxRings", isCode E.LimitExceeded, fn () =>
+          ignore (Wkb.decodeWith {limits = tinyLim, arcSegments = 4, arcTolerance = NONE} (BB.toVector cpBuf)));
+        check ("EWKB 3D MultiPoint emits EWKB child type code 0x80000001",
+          childType = 0wx80000001 andalso G.equalsExact 0.0 (mp3d, Wkb.decode ewBytes))
+      end
     end
 
   val tests =

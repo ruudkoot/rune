@@ -111,6 +111,7 @@ struct
 
   type editor = {
     zipEd : ZipEditor.editor option,
+    origPkg : (package * bool) option,
     origMem : Word8Vector.vector StringMap.map,
     kind : OdfNs.doc_kind,
     version : OdfNs.odf_version,
@@ -122,45 +123,171 @@ struct
     closed : bool ref
   }
 
-  (* ---- Safe XML Parsing (with mandatory <!DOCTYPE> ban) ---- *)
+  (* ---- Safe XML Parsing (with mandatory <!DOCTYPE> ban before entity expansion) ---- *)
 
-  fun hasDoctypeDecl (bv : Word8Vector.vector) : bool =
-    let
-      val n = Int.min (Word8Vector.length bv, 4096)
-      val head = Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (bv, 0, SOME n)))
-    in
-      String.isSubstring "<!DOCTYPE" head orelse String.isSubstring "<!doctype" head
-    end
+  fun isDtdLimitCode (code : string) : bool =
+    String.isPrefix "LIMIT-ENTITY-" code
+    orelse String.isPrefix "LIMIT-EXPANDED-" code
+    orelse String.isPrefix "LIMIT-DTD-" code
 
   fun parseXmlSafe (opts : read_options, entryName : string, bv : Word8Vector.vector) : Xml.document =
     let
-      val () =
-        if #forbidDoctype opts andalso hasDoctypeDecl bv then
-          fail (ForbiddenDoctype entryName, SOME entryName, "<!DOCTYPE> forbidden in ODF XML entry '" ^ entryName ^ "'")
-        else ()
+      val baseCfg = #xmlConfig opts
+      val parseCfg =
+        if #forbidDoctype opts then
+          let
+            val l = XmlConfig.limitsOf baseCfg
+            val prologLim : XmlConfig.limits = {
+              maxInputBytes = #maxInputBytes l,
+              maxElementDepth = #maxElementDepth l,
+              maxEntityDepth = SOME 0,
+              maxEntityExpansions = SOME 0,
+              maxExpandedBytes = SOME 0,
+              maxAttributes = #maxAttributes l,
+              maxTokenBytes = #maxTokenBytes l,
+              maxDtdStates = SOME 0
+            }
+            val prologCfg =
+              XmlConfig.withReportDtd true
+                (XmlConfig.withResolver XmlConfig.Deny
+                  (XmlConfig.withLimits prologLim baseCfg))
+            val reader =
+              XmlStream.fromBytes prologCfg bv
+              handle XmlPos.XmlError e =>
+                fail (XmlError e, SOME entryName, XmlPos.formatError e)
+            fun scanProlog () =
+              case XmlStream.next reader of
+                NONE => ()
+              | SOME (XmlStream.Doctype _, _) =>
+                  fail (ForbiddenDoctype entryName, SOME entryName,
+                        "<!DOCTYPE> forbidden in ODF XML entry '" ^ entryName ^ "'")
+              | SOME (XmlStream.StartElement _, _) => ()
+              | SOME _ => scanProlog ()
+            val () =
+              scanProlog ()
+              handle e as OdfError _ => raise e
+                   | XmlPos.XmlError e =>
+                       if #category e = XmlPos.Limit andalso isDtdLimitCode (#code e) then
+                         fail (ForbiddenDoctype entryName, SOME entryName,
+                               "<!DOCTYPE> / DTD expansion forbidden in ODF XML entry '" ^ entryName ^ "'")
+                       else fail (XmlError e, SOME entryName, XmlPos.formatError e)
+          in
+            XmlConfig.withReportDtd true (XmlConfig.withResolver XmlConfig.Deny baseCfg)
+          end
+        else baseCfg
       val doc =
-        Xml.parseBytes (#xmlConfig opts) bv
+        Xml.parseBytes parseCfg bv
         handle XmlPos.XmlError e =>
           fail (XmlError e, SOME entryName, XmlPos.formatError e)
       val () =
-        if #forbidDoctype opts andalso isSome (#doctype doc) then
+        if #forbidDoctype opts andalso Option.isSome (#doctype doc) then
           fail (ForbiddenDoctype entryName, SOME entryName, "<!DOCTYPE> forbidden in ODF XML entry '" ^ entryName ^ "'")
         else ()
     in
       doc
     end
 
-  (* ---- Path Hygiene for Manifest Entries ---- *)
+  (* ---- Path Hygiene & Case-Collision Keys for ZIP / Manifest Entries ---- *)
+
+  fun hasDrivePrefix (seg : string) : bool =
+    String.size seg >= 2
+    andalso String.sub (seg, 1) = #":"
+    andalso Ascii.isAlpha (String.sub (seg, 0))
+
+  fun hasEncodedSlashOrBackslash (s : string) : bool =
+    let
+      val n = String.size s
+      fun lp i =
+        if i + 2 >= n then false
+        else if String.sub (s, i) = #"%" then
+          let
+            val c1 = Ascii.toLowerChar (String.sub (s, i + 1))
+            val c2 = Ascii.toLowerChar (String.sub (s, i + 2))
+          in
+            if (c1 = #"2" andalso c2 = #"f")
+               orelse (c1 = #"5" andalso c2 = #"c")
+               orelse (c1 = #"0" andalso c2 = #"0") then true
+            else lp (i + 1)
+          end
+        else lp (i + 1)
+    in lp 0 end
+
+  fun decodePercentSafe (s : string) : string =
+    let
+      val n = String.size s
+      fun lp (i, acc) =
+        if i >= n then String.concat (List.rev acc)
+        else if String.sub (s, i) = #"%" andalso i + 2 < n then
+          case (Ascii.hexVal (String.sub (s, i + 1)), Ascii.hexVal (String.sub (s, i + 2))) of
+            (SOME hi, SOME lo) => lp (i + 3, String.str (Char.chr (hi * 16 + lo)) :: acc)
+          | _ => lp (i + 1, "%" :: acc)
+        else lp (i + 1, String.str (String.sub (s, i)) :: acc)
+    in lp (0, []) end
+
+  fun percentDecodeStrict (s : string) : string option =
+    let
+      val n = String.size s
+      fun lp (i, acc) =
+        if i >= n then SOME (String.concat (List.rev acc))
+        else if String.sub (s, i) = #"%" then
+          if i + 2 >= n then NONE
+          else
+            case (Ascii.hexVal (String.sub (s, i + 1)), Ascii.hexVal (String.sub (s, i + 2))) of
+              (SOME hi, SOME lo) => lp (i + 3, String.str (Char.chr (hi * 16 + lo)) :: acc)
+            | _ => NONE
+        else lp (i + 1, String.str (String.sub (s, i)) :: acc)
+    in lp (0, []) end
+
+  fun checkPathClean (p : string) : bool =
+    let
+      val n = String.size p
+    in
+      if n = 0 orelse String.sub (p, 0) = #"/" orelse String.sub (p, 0) = #"\\" then false
+      else if CharVector.exists (fn c =>
+                let val b = Char.ord c
+                in b < 32 orelse b = 127 orelse c = #"\\" end) p then false
+      else
+        let
+          val trimmed = if String.sub (p, n - 1) = #"/" then String.substring (p, 0, n - 1) else p
+        in
+          if String.size trimmed = 0 then false
+          else
+            let val segs = String.fields (fn c => c = #"/") trimmed
+            in
+              not (List.exists (fn s => s = "" orelse s = "." orelse s = ".." orelse hasDrivePrefix s) segs)
+            end
+        end
+    end
 
   fun isSafeOdfPath (p : string) : bool =
     if p = "/" then true
-    else if size p = 0 orelse String.sub (p, 0) = #"/" orelse String.sub (p, 0) = #"\\" then false
+    else
+      not (hasEncodedSlashOrBackslash p)
+      andalso checkPathClean p
+      andalso checkPathClean (decodePercentSafe p)
+
+  fun collisionKey (p : string) : string =
+    if p = "/" then "/"
     else
       let
-        val segs = String.fields (fn c => c = #"/" orelse c = #"\\") p
+        val n = String.size p
+        val trimmed = if n > 0 andalso String.sub (p, n - 1) = #"/" then String.substring (p, 0, n - 1) else p
       in
-        not (List.exists (fn s => s = "..") segs)
+        Ascii.toLower trimmed
       end
+
+  fun parseStrictNonNegIntInf (attrName : string, raw : string) : IntInf.int =
+    let
+      val t = Ascii.trim raw
+      val n = String.size t
+    in
+      if n = 0 orelse n > 30 orelse not (CharVector.all Char.isDigit t) then
+        fail (CorruptManifest, SOME "META-INF/manifest.xml", "Invalid " ^ attrName ^ " value '" ^ raw ^ "'")
+      else
+        case IntInf.fromString t of
+          SOME v => v
+        | NONE => fail (CorruptManifest, SOME "META-INF/manifest.xml", "Invalid " ^ attrName ^ " value '" ^ raw ^ "'")
+    end
 
   (* ---- META-INF/manifest.xml Codec ---- *)
 
@@ -172,6 +299,8 @@ struct
         else fail (CorruptManifest, SOME "META-INF/manifest.xml", "Root element must be <manifest:manifest>")
       val rootVer = Option.mapPartial OdfNs.parseVersion (Xml.attrValQ (root, {uri = SOME OdfNs.nsManifest, localName = "version"}))
       val fileElems = Xml.findChildren (root, {uri = SOME OdfNs.nsManifest, localName = "file-entry"})
+      val seenExact = ref StringSet.empty
+      val seenKeys = ref StringSet.empty
       fun parseOne (fe : Xml.element) : manifest_entry =
         let
           val fullPath =
@@ -180,20 +309,33 @@ struct
                 if isSafeOdfPath p then p
                 else fail (SecurityLimitExceeded, SOME p, "Unsafe path traversal in manifest full-path '" ^ p ^ "'")
             | NONE => fail (CorruptManifest, SOME "META-INF/manifest.xml", "Missing manifest:full-path")
+          val cKey = collisionKey fullPath
+          val () =
+            if StringSet.member (!seenExact, fullPath) then
+              fail (CorruptManifest, SOME fullPath, "Duplicate manifest full-path '" ^ fullPath ^ "'")
+            else if StringSet.member (!seenKeys, cKey) then
+              fail (SecurityLimitExceeded, SOME fullPath, "Case-colliding manifest full-path '" ^ fullPath ^ "'")
+            else
+              (seenExact := StringSet.add (!seenExact, fullPath);
+               seenKeys := StringSet.add (!seenKeys, cKey))
           val mediaType = Option.getOpt (Xml.attrValQ (fe, {uri = SOME OdfNs.nsManifest, localName = "media-type"}), "")
           val ver =
             case Option.mapPartial OdfNs.parseVersion (Xml.attrValQ (fe, {uri = SOME OdfNs.nsManifest, localName = "version"})) of
               SOME v => SOME v
             | NONE => if fullPath = "/" then rootVer else NONE
-          val sz = Option.mapPartial IntInf.fromString (Xml.attrValQ (fe, {uri = SOME OdfNs.nsManifest, localName = "size"}))
+          val sz =
+            case Xml.attrValQ (fe, {uri = SOME OdfNs.nsManifest, localName = "size"}) of
+              NONE => NONE
+            | SOME s => SOME (parseStrictNonNegIntInf ("manifest:size", s))
           val pvm = Xml.attrValQ (fe, {uri = SOME OdfNs.nsManifest, localName = "preferred-view-mode"})
           val enc =
-            case Xml.findChild (fe, {uri = SOME OdfNs.nsManifest, localName = "encryption-data"}) of
-              NONE => NONE
-            | SOME ed =>
+            case Xml.findChildren (fe, {uri = SOME OdfNs.nsManifest, localName = "encryption-data"}) of
+              [] => NONE
+            | [ed] =>
                 SOME (OdfCrypto.parseEncryptionData {elem = ed, uncompressedSize = Option.getOpt (sz, IntInf.fromInt 0)}
                       handle OdfCrypto.CryptoError {kind, message} =>
                         fail (CryptoError kind, SOME fullPath, message))
+            | _ => fail (CorruptManifest, SOME fullPath, "Duplicate <manifest:encryption-data> on '" ^ fullPath ^ "'")
         in
           {fullPath = fullPath, mediaType = mediaType, version = ver,
            size = sz, preferredViewMode = pvm, encryption = enc}
@@ -245,10 +387,17 @@ struct
         andalso null (#extra e0)
         andalso not (#dataDescriptor (#flags e0))
         andalso #localHeaderOffset e0 = IntInf.fromInt 0
+        andalso IntInf.> (#uncompressedSize e0, IntInf.fromInt 0)
+        andalso #compressedSize e0 = #uncompressedSize e0
         andalso (case rawOpt of
                    NONE => true
                  | SOME bv =>
                      Word8Vector.length bv >= 38
+                     andalso Word8Vector.sub (bv, 0) = 0wx50 andalso Word8Vector.sub (bv, 1) = 0wx4B
+                     andalso Word8Vector.sub (bv, 2) = 0wx03 andalso Word8Vector.sub (bv, 3) = 0wx04
+                     andalso Word8.andb (Word8Vector.sub (bv, 6), 0wx08) = 0w0
+                     andalso Word8Vector.sub (bv, 8) = 0w0 andalso Word8Vector.sub (bv, 9) = 0w0
+                     andalso Word8Vector.sub (bv, 26) = 0w8 andalso Word8Vector.sub (bv, 27) = 0w0
                      andalso Word8Vector.sub (bv, 28) = 0w0 andalso Word8Vector.sub (bv, 29) = 0w0
                      andalso Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (bv, 30, SOME 8))) = "mimetype")
 
@@ -256,50 +405,104 @@ struct
     List.foldl (fn (e, m) => StringMap.insert (m, #fullPath e, e)) StringMap.empty es
 
   fun openZipArchive (opts : read_options, arch : Zip.archive, rawOpt : Word8Vector.vector option) : package =
-    let
-      val mimeOk = checkZipMimetypeRaw (rawOpt, arch)
-      val mfEntry =
-        case Zip.find (arch, "META-INF/manifest.xml") of
-          SOME e => e
-        | NONE => (Zip.close arch; fail (MissingManifest, SOME "META-INF/manifest.xml", "Missing META-INF/manifest.xml"))
-      val mfBytes =
-        Zip.readEntry (arch, mfEntry)
-        handle Zip.ZipError {kind, entry, message, ...} => (Zip.close arch; fail (ZipError kind, entry, message))
-      val mfDoc = parseXmlSafe (opts, "META-INF/manifest.xml", mfBytes)
-      val manifest = parseManifestXml mfDoc
-      val mfMap = indexManifest manifest
-      val mimeFromEntry =
-        case Zip.find (arch, "mimetype") of
-          SOME me => SOME (Ascii.trim (Byte.bytesToString (Zip.readEntry (arch, me))))
-        | NONE => NONE
-      val rootEntry = StringMap.find (mfMap, "/")
-      val mime =
-        case (mimeFromEntry, rootEntry) of
-          (SOME s, _) => s
-        | (NONE, SOME re) => #mediaType re
-        | (NONE, NONE) => ""
-      val version =
-        case rootEntry of
-          SOME {version = SOME v, ...} => v
-        | _ => OdfNs.V1_3
-    in
-      {
-        backing = ZipBacking {arch = arch, rawPrefixOpt = rawOpt, mimetypeOk = mimeOk},
-        isFlat = false,
-        readOpts = opts,
-        mime = mime,
-        kind = OdfNs.kindFromMimeType mime,
-        version = version,
-        manifest = manifest,
-        manifestByPath = mfMap,
-        closed = ref false
-      }
-    end
+    (let
+       val zipEntries = Zip.entries arch
+       (* Reject unsafe ZIP entry paths and case-insensitive collisions across all members *)
+       val _ =
+         List.foldl (fn (e : Zip.entry, seenKeys) =>
+           let val nm = #name e
+           in
+             if nm = "/" orelse not (isSafeOdfPath nm) then
+               fail (SecurityLimitExceeded, SOME nm, "Unsafe ZIP entry path '" ^ nm ^ "'")
+             else
+               let val ck = collisionKey nm
+               in
+                 if StringSet.member (seenKeys, ck) then
+                   fail (SecurityLimitExceeded, SOME nm, "Case-colliding ZIP entry path '" ^ nm ^ "'")
+                 else StringSet.add (seenKeys, ck)
+               end
+           end) StringSet.empty zipEntries
+
+       val mimeOk = checkZipMimetypeRaw (rawOpt, arch)
+       val mfEntry =
+         case Zip.find (arch, "META-INF/manifest.xml") of
+           SOME e => e
+         | NONE => fail (MissingManifest, SOME "META-INF/manifest.xml", "Missing META-INF/manifest.xml")
+       val mfBytes =
+         Zip.readEntry (arch, mfEntry)
+         handle Zip.ZipError {kind, entry, message, ...} => fail (ZipError kind, entry, message)
+       val mfDoc = parseXmlSafe (opts, "META-INF/manifest.xml", mfBytes)
+       val manifest = parseManifestXml mfDoc
+       val mfMap = indexManifest manifest
+
+       (* Guard total declared uncompressed size across encrypted manifest entries *)
+       val () =
+         case #maxTotalUncompressed (#zipLimits opts) of
+           NONE => ()
+         | SOME maxTot =>
+             let
+               val encTotal =
+                 List.foldl (fn (e : manifest_entry, acc) =>
+                   case (#encryption e, #size e) of
+                     (SOME _, SOME sz) => IntInf.+ (acc, sz)
+                   | _ => acc) (IntInf.fromInt 0) manifest
+             in
+               if IntInf.> (encTotal, maxTot) then
+                 fail (SecurityLimitExceeded, SOME "META-INF/manifest.xml",
+                       "Total declared encrypted entry size exceeds maxTotalUncompressed")
+               else ()
+             end
+
+       val mimeFromEntry =
+         case Zip.find (arch, "mimetype") of
+           SOME me =>
+             if IntInf.> (#uncompressedSize me, IntInf.fromInt 4096) then
+               fail (InvalidMimetypeEntry, SOME "mimetype", "mimetype entry exceeds 4096 bytes")
+             else
+               let
+                 val rawMime =
+                   Zip.readEntry (arch, me)
+                   handle Zip.ZipError {kind, entry, message, ...} => fail (ZipError kind, entry, message)
+                 val trimmed = Ascii.trim (Byte.bytesToString rawMime)
+               in
+                 if CharVector.exists (fn c => let val b = Char.ord c in b < 32 orelse b = 127 end) trimmed then
+                   fail (InvalidMimetypeEntry, SOME "mimetype", "mimetype entry contains control characters")
+                 else SOME trimmed
+               end
+         | NONE => NONE
+       val rootEntry = StringMap.find (mfMap, "/")
+       val mime =
+         case (mimeFromEntry, rootEntry) of
+           (SOME s, _) => s
+         | (NONE, SOME re) => #mediaType re
+         | (NONE, NONE) => ""
+       val version =
+         case rootEntry of
+           SOME {version = SOME v, ...} => v
+         | _ => OdfNs.V1_3
+     in
+       {
+         backing = ZipBacking {arch = arch, rawPrefixOpt = rawOpt, mimetypeOk = mimeOk},
+         isFlat = false,
+         readOpts = opts,
+         mime = mime,
+         kind = OdfNs.kindFromMimeType mime,
+         version = version,
+         manifest = manifest,
+         manifestByPath = mfMap,
+         closed = ref false
+       }
+     end)
+    handle ex => (Zip.close arch handle _ => (); raise ex)
 
   (* ---- Bidirectional Flat XML ODF (.fodt / .fods / .fodp / .fodg) ---- *)
 
-  fun fromFlatXml (doc : Xml.document) : package =
+  fun fromFlatXmlWith (opts : read_options) (doc : Xml.document) : package =
     let
+      val () =
+        if #forbidDoctype opts andalso Option.isSome (#doctype doc) then
+          fail (ForbiddenDoctype "<flat-odf>", SOME "<flat-odf>", "<!DOCTYPE> forbidden in Flat XML ODF")
+        else ()
       val root = #root doc
       val () =
         if #uri (#name root) = SOME OdfNs.nsOffice andalso #localName (#name root) = "document" then ()
@@ -358,7 +561,7 @@ struct
       {
         backing = MemBacking entries6,
         isFlat = true,
-        readOpts = defaultReadOptions,
+        readOpts = opts,
         mime = mime,
         kind = kind,
         version = ver,
@@ -367,6 +570,8 @@ struct
         closed = ref false
       }
     end
+
+  fun fromFlatXml (doc : Xml.document) : package = fromFlatXmlWith defaultReadOptions doc
 
   fun looksLikeXml (bv : Word8Vector.vector) : bool =
     let
@@ -381,7 +586,7 @@ struct
 
   fun openBytesWith (opts : read_options) (bv : Word8Vector.vector) : package =
     if looksLikeXml bv then
-      fromFlatXml (parseXmlSafe (opts, "<flat-odf>", bv))
+      fromFlatXmlWith opts (parseXmlSafe (opts, "<flat-odf>", bv))
     else
       let
         val dZip = Zip.defaultReadOptions
@@ -407,8 +612,12 @@ struct
       if looksLikeXml head then
         let
           val all =
-            FileIo.readBytes path
-            handle IO.Io {name, ...} => fail (IoError, SOME name, "Cannot open ODF file '" ^ name ^ "'")
+            (case #maxInputBytes (XmlConfig.limitsOf (#xmlConfig opts)) of
+               SOME maxB => FileIo.readBytesBounded (IntInf.fromInt maxB, path)
+             | NONE => FileIo.readBytes path)
+            handle FileIo.FileTooLarge {path = p, ...} =>
+                     fail (SecurityLimitExceeded, SOME p, "Flat XML ODF file exceeds maxInputBytes")
+                 | IO.Io {name, ...} => fail (IoError, SOME name, "Cannot open ODF file '" ^ name ^ "'")
         in openBytesWith opts all end
       else
         let
@@ -473,6 +682,12 @@ struct
            SOME bv => bv
          | NONE => fail (EntryNotFound path, SOME path, "ODF entry not found: '" ^ path ^ "'"))
 
+  fun minOptInf (a : IntInf.int option, b : IntInf.int option) : IntInf.int option =
+    case (a, b) of
+      (NONE, y) => y
+    | (x, NONE) => x
+    | (SOME x, SOME y) => SOME (if IntInf.< (x, y) then x else y)
+
   fun readEntryBytes (p : package, path : string) : Word8Vector.vector =
     let
       val raw = readEntryRaw (p, path)
@@ -482,8 +697,18 @@ struct
           (case #password (#readOpts p) of
              NONE => fail (PasswordRequired, SOME path, "Password required to decrypt ODF entry '" ^ path ^ "'")
            | SOME pw =>
-               OdfCrypto.decryptEntry (#decryptLimits (#readOpts p)) {password = pw, ciphertext = raw, meta = encMeta}
-               handle OdfCrypto.CryptoError {kind, message} => fail (CryptoError kind, SOME path, message))
+               let
+                 val dl = #decryptLimits (#readOpts p)
+                 val effLim : OdfCrypto.decrypt_limits = {
+                   maxPbkdf2Iterations = #maxPbkdf2Iterations dl,
+                   maxArgon2MemoryKiB = #maxArgon2MemoryKiB dl,
+                   maxArgon2Iterations = #maxArgon2Iterations dl,
+                   maxUncompressedBytes = minOptInf (#maxUncompressedBytes dl, #maxEntryUncompressed (#zipLimits (#readOpts p)))
+                 }
+               in
+                 OdfCrypto.decryptEntry effLim {password = pw, ciphertext = raw, meta = encMeta}
+                 handle OdfCrypto.CryptoError {kind, message} => fail (CryptoError kind, SOME path, message)
+               end)
       | _ => raw
     end
 
@@ -517,15 +742,66 @@ struct
         SOME (#fullPath e, #mediaType e)
       else NONE) (#manifest p)
 
+  fun isExcludedFromDocSig (path : string) : bool =
+    path = "mimetype"
+    orelse path = "/"
+    orelse path = OdfSig.documentSignaturesPath
+    orelse path = OdfSig.macroSignaturesPath
+    orelse String.isSuffix "/" path
+
   fun verifySignatures (p : package) : XmlDsig.verify_result list =
     if not (hasEntry (p, OdfSig.documentSignaturesPath)) then []
     else
       let
         val sigDoc = readEntryXml (p, OdfSig.documentSignaturesPath)
-        fun reader uri =
-          if hasEntry (p, uri) then SOME (readEntryBytes (p, uri)) else NONE
+        fun reader (path : string) : Word8Vector.vector option =
+          if path = "/" orelse not (isSafeOdfPath path)
+             orelse path = OdfSig.documentSignaturesPath
+             orelse path = OdfSig.macroSignaturesPath then NONE
+          else if hasEntry (p, path) then SOME (readEntryBytes (p, path))
+          else NONE
+        val rawResults = OdfSig.parseAndVerify {sigDoc = sigDoc, readEntry = reader}
+        val archiveFiles = List.filter (fn path => not (isExcludedFromDocSig path)) (listEntries p)
+        val manifestFiles =
+          List.mapPartial (fn e : manifest_entry =>
+            let val fp = #fullPath e
+            in if isExcludedFromDocSig fp then NONE else SOME fp end) (#manifest p)
+        val requiredFiles =
+          let
+            val s0 = StringSet.singleton "META-INF/manifest.xml"
+            val s1 = List.foldl (fn (fp, acc) => StringSet.add (acc, fp)) s0 archiveFiles
+            val s2 = List.foldl (fn (fp, acc) => StringSet.add (acc, fp)) s1 manifestFiles
+          in StringSet.toList s2 end
+        fun decodeSignedUri (u : string) : string =
+          Option.getOpt (percentDecodeStrict u, u)
+        fun checkCoverage (res : XmlDsig.verify_result) : XmlDsig.verify_result =
+          case #status res of
+            XmlDsig.Valid =>
+              let
+                val signedSet =
+                  List.foldl (fn (u, acc) => StringSet.add (acc, decodeSignedUri u))
+                    StringSet.empty (#signedUris res)
+                val uncoveredOpt =
+                  List.find (fn fp => not (StringSet.member (signedSet, fp))) requiredFiles
+                val missingFromPkgOpt =
+                  List.find (fn fp => not (hasEntry (p, fp))) manifestFiles
+              in
+                case (uncoveredOpt, missingFromPkgOpt) of
+                  (SOME missing, _) =>
+                    {signatureId = #signatureId res, algorithm = #algorithm res,
+                     signingTime = #signingTime res, xades = #xades res,
+                     signedUris = [], certificates = #certificates res,
+                     status = XmlDsig.SignatureInvalid ("ODF document signature does not cover package entry '" ^ missing ^ "'")}
+                | (NONE, SOME missing) =>
+                    {signatureId = #signatureId res, algorithm = #algorithm res,
+                     signingTime = #signingTime res, xades = #xades res,
+                     signedUris = [], certificates = #certificates res,
+                     status = XmlDsig.SignatureInvalid ("Manifest entry '" ^ missing ^ "' is missing from signed package")}
+                | (NONE, NONE) => res
+              end
+          | _ => res
       in
-        OdfSig.parseAndVerify {sigDoc = sigDoc, readEntry = reader}
+        List.map checkCoverage rawResults
       end
 
   fun mergeNamespacesUnique (nsLists : XmlStream.ns_decl list list) : XmlStream.ns_decl list =
@@ -609,6 +885,7 @@ struct
     in
       {
         zipEd = NONE,
+        origPkg = NONE,
         origMem = StringMap.empty,
         kind = kind,
         version = version,
@@ -621,7 +898,7 @@ struct
       }
     end
 
-  fun editPackage (p : package) : editor =
+  fun editPackageInternal (p : package, ownsPkg : bool) : editor =
     let
       val (zipEdOpt, mem) =
         case #backing p of
@@ -630,6 +907,7 @@ struct
     in
       {
         zipEd = zipEdOpt,
+        origPkg = SOME (p, ownsPkg),
         origMem = mem,
         kind = #kind p,
         version = #version p,
@@ -642,25 +920,34 @@ struct
       }
     end
 
+  fun editPackage (p : package) : editor = editPackageInternal (p, false)
+
   fun editBytes (bv : Word8Vector.vector) : editor =
     let val p = openBytes bv
-    in editPackage p end
+    in editPackageInternal (p, true) end
 
   fun editFile (path : string) : editor =
     let val p = openFile path
-    in editPackage p end
+    in editPackageInternal (p, true) end
 
   fun closeEditor (ed : editor) : unit =
     if !(#closed ed) then ()
     else
       (#closed ed := true;
-       case #zipEd ed of SOME ze => ZipEditor.close ze | NONE => ())
+       (case #zipEd ed of SOME ze => ZipEditor.close ze | NONE => ());
+       (case #origPkg ed of SOME (p, true) => close p | _ => ()))
 
   fun setEntryBytes (ed : editor) {path : string, mediaType : string, data : Word8Vector.vector} : unit =
     let
       val () =
         if not (isSafeOdfPath path) orelse path = "/" then
           fail (SecurityLimitExceeded, SOME path, "Invalid ODF entry path '" ^ path ^ "'")
+        else ()
+      val cKey = collisionKey path
+      val () =
+        if List.exists (fn existing => existing <> path andalso collisionKey existing = cKey)
+             (StringMap.keys (!(#manifestMap ed))) then
+          fail (SecurityLimitExceeded, SOME path, "Case-colliding ODF entry path '" ^ path ^ "'")
         else ()
       val entry : manifest_entry = {
         fullPath = path, mediaType = mediaType, version = NONE,
@@ -679,15 +966,17 @@ struct
                       data = Xml.writeBytes (#xmlWriteConfig defaultWriteOptions, Encoding.Utf8) doc}
 
   fun removeEntry (ed : editor) (path : string) : bool =
-    let
-      val existed =
-        StringMap.member (!(#manifestMap ed), path) orelse StringMap.member (!(#pendingWrites ed), path)
-    in
-      #pendingWrites ed := StringMap.remove (!(#pendingWrites ed), path);
-      #pendingRemoves ed := StringSet.add (!(#pendingRemoves ed), path);
-      #manifestMap ed := StringMap.remove (!(#manifestMap ed), path);
-      existed
-    end
+    if path = "/" then false
+    else
+      let
+        val existed =
+          StringMap.member (!(#manifestMap ed), path) orelse StringMap.member (!(#pendingWrites ed), path)
+      in
+        #pendingWrites ed := StringMap.remove (!(#pendingWrites ed), path);
+        #pendingRemoves ed := StringSet.add (!(#pendingRemoves ed), path);
+        #manifestMap ed := StringMap.remove (!(#manifestMap ed), path);
+        existed
+      end
 
   fun setMetadata (ed : editor) (meta : OdfMeta.metadata) : unit =
     setEntryXml ed {path = "meta.xml", mediaType = "text/xml", doc = OdfMeta.writeMeta (#version ed) meta}
@@ -716,18 +1005,104 @@ struct
       (* Always enforce entry-0 uncompressed mimetype at exact offset 30! *)
       val () = ZipEditor.prependStoredRaw zed {name = "mimetype", data = mimeBytes, dosTime = NONE}
 
+      val mfMap = ref (!(#manifestMap ed))
+
       (* Strip stale signatures on edit unless explicitly preserved or re-signing *)
       val () =
-        if #stripSignaturesOnEdit opts orelse isSome (!(#pendingSign ed)) then
+        if #stripSignaturesOnEdit opts orelse Option.isSome (!(#pendingSign ed)) then
           (ignore (ZipEditor.remove zed OdfSig.documentSignaturesPath);
-           #manifestMap ed := StringMap.remove (!(#manifestMap ed), OdfSig.documentSignaturesPath))
+           mfMap := StringMap.remove (!mfMap, OdfSig.documentSignaturesPath))
         else ()
 
       val () = StringSet.app (fn p => ignore (ZipEditor.remove zed p)) (!(#pendingRemoves ed))
 
-      val mfMap = ref (!(#manifestMap ed))
-      val writtenEntriesForSig = ref ([] : (string * Word8Vector.vector) list)
+      val entriesForSigMap = ref (StringMap.empty : Word8Vector.vector StringMap.map)
       val encIdx = ref 0
+
+      fun deriveEntryProfile (prof : OdfCrypto.encrypt_profile, path : string) : OdfCrypto.encrypt_profile =
+        let
+          val idx = !encIdx
+          val () = encIdx := idx + 1
+        in
+          case #rngSeed prof of
+            NONE => prof
+          | SOME s =>
+              let
+                val sBytes = Word8Vector.tabulate (8, fn i =>
+                  Word8.fromInt (Word64.toInt (Word64.andb (Word64.>> (s, Word.fromInt ((7 - i) * 8)), 0wxFF))))
+                val h = Sha256.digest (Word8Vector.concat [sBytes, Byte.stringToBytes (Int.toString idx ^ ":" ^ path)])
+                fun b i = Word64.fromInt (Word8.toInt (Word8Vector.sub (h, i)))
+                val s' =
+                  Word64.orb (Word64.<< (b 0, 0w56),
+                  Word64.orb (Word64.<< (b 1, 0w48),
+                  Word64.orb (Word64.<< (b 2, 0w40),
+                  Word64.orb (Word64.<< (b 3, 0w32),
+                  Word64.orb (Word64.<< (b 4, 0w24),
+                  Word64.orb (Word64.<< (b 5, 0w16),
+                  Word64.orb (Word64.<< (b 6, 0w8), b 7)))))))
+              in
+                {cipher = #cipher prof, kdf = #kdf prof, rngSeed = SOME s'}
+              end
+        end
+
+      fun encryptAndAdd (prof : OdfCrypto.encrypt_profile, pw : string, path : string, mt : string, rawData : Word8Vector.vector) : unit =
+        let
+          val entryProf = deriveEntryProfile (prof, path)
+          val {ciphertext, meta} =
+            OdfCrypto.encryptEntry entryProf {password = pw, plaintext = rawData}
+            handle OdfCrypto.CryptoError {kind, message} => fail (CryptoError kind, SOME path, message)
+          val h0 = Zip.makeEntryHeader path
+          val hStore : Zip.entry_header = {
+            name = #name h0, kind = #kind h0, method = SOME ZipFormat.Store,
+            deflateLevel = NONE, mtime = #mtime h0, dosTime = #dosTime h0,
+            unixMode = #unixMode h0, externalAttrs = #externalAttrs h0,
+            comment = #comment h0, extra = [], encryption = NONE
+          }
+          val mfE : manifest_entry = {
+            fullPath = path, mediaType = mt, version = NONE,
+            size = SOME (#uncompressedSize meta), preferredViewMode = NONE,
+            encryption = SOME meta
+          }
+        in
+          ignore (ZipEditor.remove zed path);
+          ZipEditor.addBytes zed (hStore, ciphertext);
+          mfMap := StringMap.insert (!mfMap, path, mfE)
+        end
+
+      (* Collect untouched surviving entries when full-package encryption or signing is requested *)
+      val () =
+        if Option.isSome (#encrypt opts) orelse Option.isSome (!(#pendingSign ed)) then
+          case #origPkg ed of
+            NONE => ()
+          | SOME (pkg, _) =>
+              List.app (fn path =>
+                if isExcludedFromDocSig path
+                   orelse path = "META-INF/manifest.xml"
+                   orelse StringSet.member (!(#pendingRemoves ed), path)
+                   orelse StringMap.member (!(#pendingWrites ed), path) then ()
+                else
+                  let
+                    val plainBytes = readEntryBytes (pkg, path)
+                    val () =
+                      if Option.isSome (!(#pendingSign ed)) then
+                        entriesForSigMap := StringMap.insert (!entriesForSigMap, path, plainBytes)
+                      else ()
+                  in
+                    case #encrypt opts of
+                      NONE => ()
+                    | SOME (prof, pw) =>
+                        if String.isPrefix "META-INF/" path then ()
+                        else
+                          let
+                            val mt =
+                              case StringMap.find (!mfMap, path) of
+                                SOME e => #mediaType e
+                              | NONE => "application/octet-stream"
+                          in
+                            encryptAndAdd (prof, pw, path, mt, plainBytes)
+                          end
+                  end) (listEntries pkg)
+        else ()
 
       val () =
         StringMap.appi (fn (path, (mt, rawData)) =>
@@ -735,55 +1110,19 @@ struct
           else
             let
               val () = ignore (ZipEditor.remove zed path)
-              val () = writtenEntriesForSig := (path, rawData) :: !writtenEntriesForSig
+              val () =
+                if not (isExcludedFromDocSig path) then
+                  entriesForSigMap := StringMap.insert (!entriesForSigMap, path, rawData)
+                else ()
             in
               case #encrypt opts of
                 NONE =>
                   ZipEditor.addBytes zed (Zip.makeEntryHeader path, rawData)
               | SOME (prof, pw) =>
-                  if String.isPrefix "META-INF/" path then
+                  if String.isPrefix "META-INF/" path orelse String.isSuffix "/" path then
                     ZipEditor.addBytes zed (Zip.makeEntryHeader path, rawData)
                   else
-                    let
-                      val idx = !encIdx
-                      val () = encIdx := idx + 1
-                      val entryProf =
-                        case #rngSeed prof of
-                          NONE => prof
-                        | SOME s =>
-                            let
-                              val sBytes = Word8Vector.tabulate (8, fn i =>
-                                Word8.fromInt (Word64.toInt (Word64.andb (Word64.>> (s, Word.fromInt ((7 - i) * 8)), 0wxFF))))
-                              val h = Sha256.digest (Word8Vector.concat [sBytes, Byte.stringToBytes (Int.toString idx ^ ":" ^ path)])
-                              fun b i = Word64.fromInt (Word8.toInt (Word8Vector.sub (h, i)))
-                              val s' =
-                                Word64.orb (Word64.<< (b 0, 0w56),
-                                Word64.orb (Word64.<< (b 1, 0w48),
-                                Word64.orb (Word64.<< (b 2, 0w40),
-                                Word64.orb (Word64.<< (b 3, 0w32),
-                                Word64.orb (Word64.<< (b 4, 0w24),
-                                Word64.orb (Word64.<< (b 5, 0w16),
-                                Word64.orb (Word64.<< (b 6, 0w8), b 7)))))))
-                            in
-                              {cipher = #cipher prof, kdf = #kdf prof, rngSeed = SOME s'}
-                            end
-                      val {ciphertext, meta} = OdfCrypto.encryptEntry entryProf {password = pw, plaintext = rawData}
-                      val h0 = Zip.makeEntryHeader path
-                      val hStore : Zip.entry_header = {
-                        name = #name h0, kind = #kind h0, method = SOME ZipFormat.Store,
-                        deflateLevel = NONE, mtime = #mtime h0, dosTime = #dosTime h0,
-                        unixMode = #unixMode h0, externalAttrs = #externalAttrs h0,
-                        comment = #comment h0, extra = [], encryption = NONE
-                      }
-                      val mfE : manifest_entry = {
-                        fullPath = path, mediaType = mt, version = NONE,
-                        size = SOME (#uncompressedSize meta), preferredViewMode = NONE,
-                        encryption = SOME meta
-                      }
-                    in
-                      ZipEditor.addBytes zed (hStore, ciphertext);
-                      mfMap := StringMap.insert (!mfMap, path, mfE)
-                    end
+                    encryptAndAdd (prof, pw, path, mt, rawData)
             end) (!(#pendingWrites ed))
 
       (* Write META-INF/manifest.xml *)
@@ -791,12 +1130,14 @@ struct
       val () = ignore (ZipEditor.remove zed "META-INF/manifest.xml")
       val () = ZipEditor.addBytes zed (Zip.makeEntryHeader "META-INF/manifest.xml", mfBytes)
 
-      (* Optional XMLDSig + XAdES-BES signing over all entries *)
+      (* Optional XMLDSig + XAdES-BES signing over all surviving package entries *)
       val () =
         case !(#pendingSign ed) of
           NONE => ()
         | SOME {algorithm, privateKey, certificateDer, signingTime, includeXades} =>
             let
+              val allSignedEntries =
+                ("META-INF/manifest.xml", mfBytes) :: StringMap.toList (!entriesForSigMap)
               val sigDoc = OdfSig.createDocumentSignatures {
                 version = #version ed,
                 algorithm = algorithm,
@@ -804,7 +1145,7 @@ struct
                 certificateDer = certificateDer,
                 signingTime = signingTime,
                 includeXades = includeXades,
-                entries = ("META-INF/manifest.xml", mfBytes) :: List.rev (!writtenEntriesForSig)
+                entries = allSignedEntries
               }
               val sigBytes = Xml.writeBytes (#xmlWriteConfig opts, Encoding.Utf8) sigDoc
             in

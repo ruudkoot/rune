@@ -170,8 +170,9 @@ val signWith : string * string * string list -> string
 `signWith (scheme, key, parts)` signs `parts` under `key` using the
 connection's `signature_scheme`.
 
-Supports `"hmac-sha256"`, `"hmac-sha512"`, `"hmac-sha384"`, and
-`"hmac-sha1"`.
+Supports `"hmac-sha256"`, `"hmac-sha512"`, `"hmac-sha384"`,
+`"hmac-sha224"`, `"hmac-sha1"`, `"hmac-md5"`, `"hmac-sha3-256"`,
+and `"hmac-sha3-512"`.
 
 **Raises** [`Connection`](#exn-connection) when `scheme` is unsupported.
 

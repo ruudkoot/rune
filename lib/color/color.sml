@@ -21,11 +21,10 @@ struct
   (* ---- Numeric helpers ---- *)
 
   fun finiteOr0 x =
-    if Real.isFinite x then x else 0.0
+    if not (Real.isFinite x) orelse Real.== (x, 0.0) then 0.0 else x
 
   fun clamp01 x =
-    if not (Real.isFinite x) then 0.0
-    else if x <= 0.0 then 0.0
+    if Real.isNan x orelse x <= 0.0 then 0.0
     else if x >= 1.0 then 1.0
     else x
 
@@ -33,10 +32,25 @@ struct
     if not (Real.isFinite x) orelse x <= 0.0 then 0.0 else x
 
   fun clampRange (lo, hi, x) =
-    if not (Real.isFinite x) then lo
-    else if x <= lo then lo
+    if Real.isNan x orelse x <= lo then lo
     else if x >= hi then hi
     else x
+
+  fun hypot2 (a : real, b : real) : real =
+    let
+      val aa = Real.abs a
+      val bb = Real.abs b
+      val mx = Real.max (aa, bb)
+    in
+      if not (Real.isFinite mx) orelse mx <= 0.0 then 0.0
+      else
+        let
+          val ra = aa / mx
+          val rb = bb / mx
+        in
+          mx * Math.sqrt (ra * ra + rb * rb)
+        end
+    end
 
   fun clampInt (lo, hi, n) =
     if n < lo then lo else if n > hi then hi else n
@@ -158,8 +172,9 @@ struct
       val d = mx - mn
       val l = 0.5 * (mx + mn)
       val s =
-        if d <= 0.0 orelse l <= 0.0 orelse l >= 1.0 then 0.0
-        else clamp01 (d / (1.0 - Real.abs (2.0 * l - 1.0)))
+        if d <= 0.0 then 0.0
+        else if mx + mn <= 1.0 then clamp01 (d / (mx + mn))
+        else clamp01 (d / ((1.0 - mx) + (1.0 - mn)))
       val h = rgbHue (r', g', b', mx, d)
     in
       {h = h, s = s, l = l, a = a}
@@ -169,10 +184,18 @@ struct
     let
       val w' = clampMin0 w
       val b' = clampMin0 b
+      val sum = w' + b'
     in
-      if w' + b' >= 1.0 then
-        let val gray = clamp01 (w' / (w' + b'))
-        in makeColor (gray, gray, gray, a) end
+      if not (Real.isFinite sum) orelse sum >= 1.0 then
+        let
+          val gray =
+            if Real.isFinite sum then clamp01 (w' / sum)
+            else
+              let val scale = Real.max (w', b')
+              in clamp01 ((w' / scale) / ((w' / scale) + (b' / scale))) end
+        in
+          makeColor (gray, gray, gray, a)
+        end
       else
         let
           val h' = normHue h
@@ -228,6 +251,61 @@ struct
      0.22897456406974875 * r + 0.6917385218365063  * g + 0.07928691409374498 * b,
      0.04511338185890263 * g + 1.0439443689009757  * b)
 
+  (* CSS Color 4 section 10.4 a98-rgb EOTF and linear -> XYZ D65. *)
+  fun a98CompToLinear c =
+    let
+      val v = finiteOr0 c
+      val av = Real.abs v
+    in
+      if av <= 0.0 then 0.0
+      else
+        let val p = Math.pow (av, 563.0 / 256.0)
+        in if v < 0.0 then ~p else p end
+    end
+
+  fun a98LinToXyzD65 (r, g, b) =
+    (0.5766690429101307   * r + 0.1855582379065463  * g + 0.18822864623499472 * b,
+     0.2973449752505361   * r + 0.6273635662554661  * g + 0.07529145849399789 * b,
+     0.027031361386412343 * r + 0.07068885253582723 * g + 0.9913375368376389  * b)
+
+  (* CSS Color 4 section 10.5 prophoto-rgb EOTF and linear -> XYZ D50. *)
+  fun proPhotoCompToLinear c =
+    let
+      val v = finiteOr0 c
+      val av = Real.abs v
+    in
+      if av <= 1.0 / 32.0 then v / 16.0
+      else
+        let val p = Math.pow (av, 1.8)
+        in if v < 0.0 then ~p else p end
+    end
+
+  fun proPhotoLinToXyzD50 (r, g, b) =
+    (0.7977604896723026  * r + 0.13518583717574031 * g + 0.031349349581524806 * b,
+     0.28807112822929337 * r + 0.7118432178101014  * g + 0.00008565396060525903 * b,
+     0.8251046025104602  * b)
+
+  (* CSS Color 4 section 10.6 rec2020 EOTF and linear -> XYZ D65. *)
+  val rec2020Alpha : real = 1.09929682680944
+  val rec2020Beta : real = 0.018053968510807
+  val rec2020Thresh : real = 4.5 * rec2020Beta
+
+  fun rec2020CompToLinear c =
+    let
+      val v = finiteOr0 c
+      val av = Real.abs v
+    in
+      if av < rec2020Thresh then v / 4.5
+      else
+        let val p = Math.pow ((av + rec2020Alpha - 1.0) / rec2020Alpha, 1.0 / 0.45)
+        in if v < 0.0 then ~p else p end
+    end
+
+  fun rec2020LinToXyzD65 (r, g, b) =
+    (0.6369580483012911 * r + 0.14461690358620838 * g + 0.16888097516417208 * b,
+     0.262700212011267  * r + 0.677998071518871   * g + 0.05930171646986195 * b,
+     0.028072693049087438 * g + 1.0609850577107909 * b)
+
   fun toXyzD65 (c : t) : xyz_d65 =
     let
       val {r, g, b, a} = toLinearRgb c
@@ -262,7 +340,7 @@ struct
   fun toLch (c : t) : lch =
     let
       val {l, a, b, alpha} = toLab c
-      val ch = Math.sqrt (a * a + b * b)
+      val ch = hypot2 (a, b)
       val h =
         if ch < 1e~7 then 0.0
         else normHue (Math.atan2 (b, a) * (180.0 / Math.pi))
@@ -298,7 +376,7 @@ struct
   fun toOklch (c : t) : oklch =
     let
       val {l, a, b, alpha} = toOklab c
-      val ch = Math.sqrt (a * a + b * b)
+      val ch = hypot2 (a, b)
       val h =
         if ch < 1e~7 then 0.0
         else normHue (Math.atan2 (b, a) * (180.0 / Math.pi))
@@ -822,6 +900,28 @@ struct
                                         srgbCompToLinear c2,
                                         srgbCompToLinear c3)
                      in SOME (fromXyzD65 {x = x, y = y, z = z, a = a}) end
+                 | "a98-rgb" =>
+                     let
+                       val (x, y, z) =
+                         a98LinToXyzD65 (a98CompToLinear c1,
+                                         a98CompToLinear c2,
+                                         a98CompToLinear c3)
+                     in SOME (fromXyzD65 {x = x, y = y, z = z, a = a}) end
+                 | "prophoto-rgb" =>
+                     let
+                       val (x50, y50, z50) =
+                         proPhotoLinToXyzD50 (proPhotoCompToLinear c1,
+                                              proPhotoCompToLinear c2,
+                                              proPhotoCompToLinear c3)
+                       val (x, y, z) = xyzD50ToD65 (x50, y50, z50)
+                     in SOME (fromXyzD65 {x = x, y = y, z = z, a = a}) end
+                 | "rec2020" =>
+                     let
+                       val (x, y, z) =
+                         rec2020LinToXyzD65 (rec2020CompToLinear c1,
+                                             rec2020CompToLinear c2,
+                                             rec2020CompToLinear c3)
+                     in SOME (fromXyzD65 {x = x, y = y, z = z, a = a}) end
                  | _ => NONE)
             | _ => NONE
           end
@@ -897,7 +997,10 @@ struct
     if not (Real.isFinite x) then "0"
     else
       let
-        val halfStep = 0.5 * Math.pow (10.0, Real.fromInt (~decimals))
+        val halfStep =
+          if decimals = 4 then 0.5e~4
+          else if decimals = 5 then 0.5e~5
+          else 0.5 * Math.pow (10.0, Real.fromInt (~decimals))
       in
         if Real.abs x < halfStep then "0"
         else

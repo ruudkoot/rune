@@ -262,13 +262,151 @@ struct
           end
       end
 
+  fun testAuditSecurityBombsAndWildcards () =
+    let
+      (* 1. <xs:group> Billion-Laughs DAG expansion bomb (2^24 particles) capped cleanly *)
+      fun mkGroupBomb () =
+        let
+          fun loop (0, acc) = String.concat (List.rev acc)
+            | loop (i, acc) =
+                let
+                  val prev = "g" ^ Int.toString (i - 1)
+                  val cur = "g" ^ Int.toString i
+                  val g =
+                    "<xs:group name=\"" ^ cur ^ "\"><xs:sequence>" ^
+                    "<xs:group ref=\"" ^ prev ^ "\"/><xs:group ref=\"" ^ prev ^ "\"/>" ^
+                    "</xs:sequence></xs:group>"
+                in
+                  loop (i - 1, g :: acc)
+                end
+        in
+          "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+          "  <xs:group name=\"g0\"><xs:sequence><xs:element name=\"a\"/></xs:sequence></xs:group>" ^
+          loop (24, []) ^
+          "  <xs:element name=\"r\"><xs:complexType><xs:group ref=\"g24\"/></xs:complexType></xs:element>" ^
+          "</xs:schema>"
+        end
+
+      (* 2. Huge maxOccurs / minOccurs overflow safety *)
+      val hugeMaxXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:element name=\"r\"><xs:complexType><xs:sequence>" ^
+        "    <xs:element name=\"a\" minOccurs=\"1\" maxOccurs=\"99999999999999999999999999\"/>" ^
+        "  </xs:sequence></xs:complexType></xs:element>" ^
+        "</xs:schema>"
+      val sHugeMax = Xsd.compileDocument Xsd.defaultConfig (Xml.parse hugeMaxXsd)
+
+      val hugeMinXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:element name=\"r\"><xs:complexType><xs:sequence>" ^
+        "    <xs:element name=\"a\" minOccurs=\"99999999999999999999999999\" maxOccurs=\"unbounded\"/>" ^
+        "  </xs:sequence></xs:complexType></xs:element>" ^
+        "</xs:schema>"
+
+      val hugeMinGtMaxXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:element name=\"r\"><xs:complexType><xs:sequence>" ^
+        "    <xs:element name=\"a\" minOccurs=\"1000000000000000000000\" maxOccurs=\"999999999999999999999\"/>" ^
+        "  </xs:sequence></xs:complexType></xs:element>" ^
+        "</xs:schema>"
+
+      (* 3. <xs:any namespace=""/> matches NO namespaces (not ##any!) *)
+      val emptyNsWildXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:element name=\"r\"><xs:complexType><xs:sequence>" ^
+        "    <xs:any namespace=\"\" minOccurs=\"0\" processContents=\"lax\"/>" ^
+        "  </xs:sequence></xs:complexType></xs:element>" ^
+        "</xs:schema>"
+      val sEmptyNsWild = Xsd.compileDocument Xsd.defaultConfig (Xml.parse emptyNsWildXsd)
+
+      (* 4. Wildcard union preserves notQName when other wildcard does not match its namespace *)
+      val wcUnionXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" xmlns:a=\"urn:a\" xmlns:b=\"urn:b\">" ^
+        "  <xs:complexType name=\"Base\">" ^
+        "    <xs:anyAttribute namespace=\"urn:a\" notQName=\"a:secret\" processContents=\"lax\"/>" ^
+        "  </xs:complexType>" ^
+        "  <xs:complexType name=\"Ext\"><xs:complexContent><xs:extension base=\"Base\">" ^
+        "    <xs:anyAttribute namespace=\"urn:b\" processContents=\"lax\"/>" ^
+        "  </xs:extension></xs:complexContent></xs:complexType>" ^
+        "  <xs:element name=\"r\" type=\"Ext\"/>" ^
+        "</xs:schema>"
+      val sWcUnion = Xsd.compileDocument Xsd.defaultConfig (Xml.parse wcUnionXsd)
+
+      (* 5. Empty <xs:sequence/> treated as empty for defaultOpenContent appliesToEmpty=false *)
+      val emptySeqOcXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:defaultOpenContent mode=\"interleave\" appliesToEmpty=\"false\">" ^
+        "    <xs:any processContents=\"lax\"/>" ^
+        "  </xs:defaultOpenContent>" ^
+        "  <xs:element name=\"e\"><xs:complexType><xs:sequence/></xs:complexType></xs:element>" ^
+        "</xs:schema>"
+      val sEmptySeqOc = Xsd.compileDocument Xsd.defaultConfig (Xml.parse emptySeqOcXsd)
+
+      (* 6. maxCounterStates cap enforced cleanly on nested counter split *)
+      val splitXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:element name=\"r\"><xs:complexType>" ^
+        "    <xs:sequence minOccurs=\"1\" maxOccurs=\"2\">" ^
+        "      <xs:element name=\"a\" minOccurs=\"1\" maxOccurs=\"2\"/>" ^
+        "    </xs:sequence>" ^
+        "  </xs:complexType></xs:element>" ^
+        "</xs:schema>"
+      val sSplitCap1 = Xsd.compileDocument (Xsd.withMaxCounterStates (SOME 1) Xsd.defaultConfig) (Xml.parse splitXsd)
+      val sSplitOk = Xsd.compileDocument Xsd.defaultConfig (Xml.parse splitXsd)
+
+      (* 7. Large <xs:all> (150 items) and optional <xs:sequence> (100 items) fast UPA + step *)
+      val allElems = String.concat (List.tabulate (150, fn i =>
+        "<xs:element name=\"e" ^ Int.toString i ^ "\" minOccurs=\"0\"/>"))
+      val bigAllXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:element name=\"r\"><xs:complexType><xs:all>" ^ allElems ^ "</xs:all></xs:complexType></xs:element>" ^
+        "</xs:schema>"
+      val sBigAll = Xsd.compileDocument Xsd.defaultConfig (Xml.parse bigAllXsd)
+      val seqElems = String.concat (List.tabulate (100, fn i =>
+        "<xs:element name=\"s" ^ Int.toString i ^ "\" minOccurs=\"0\"/>"))
+      val bigSeqXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:element name=\"r\"><xs:complexType><xs:sequence>" ^ seqElems ^ "</xs:sequence></xs:complexType></xs:element>" ^
+        "</xs:schema>"
+      val sBigSeq = Xsd.compileDocument Xsd.defaultConfig (Xml.parse bigSeqXsd)
+    in
+      expectSchemaErrorCode ("group DAG bomb rejected with particle limit", "cos-content-model-limit", fn () =>
+        Xsd.compileDocument Xsd.defaultConfig (Xml.parse (mkGroupBomb ())));
+      check ("huge maxOccurs validates safely without Overflow",
+        #valid (Xsd.validateDocument sHugeMax (Xml.parse "<r><a/><a/></r>")));
+      expectSchemaErrorCode ("huge minOccurs raises SchemaError instead of Overflow", "s4s-att-invalid-value", fn () =>
+        Xsd.compileDocument Xsd.defaultConfig (Xml.parse hugeMinXsd));
+      expectSchemaErrorCode ("huge minOccurs > maxOccurs raises p-props-correct.2.1", "p-props-correct.2.1", fn () =>
+        Xsd.compileDocument Xsd.defaultConfig (Xml.parse hugeMinGtMaxXsd));
+      check ("xs:any namespace=\"\" allows empty and rejects any element",
+        #valid (Xsd.validateDocument sEmptyNsWild (Xml.parse "<r/>")) andalso
+        not (#valid (Xsd.validateDocument sEmptyNsWild (Xml.parse "<r><x/></r>"))));
+      expectSchemaErrorCode ("xs:any notNamespace=\"\" rejected", "s4s-att-invalid-value", fn () =>
+        Xsd.compileDocument Xsd.defaultConfig (Xml.parse
+          "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:element name=\"r\"><xs:complexType><xs:sequence><xs:any notNamespace=\"\"/></xs:sequence></xs:complexType></xs:element></xs:schema>"));
+      check ("anyAttribute union keeps a:secret disallowed while allowing a:ok and b:ok",
+        #valid (Xsd.validateDocument sWcUnion (Xml.parse "<r xmlns:a=\"urn:a\" xmlns:b=\"urn:b\" a:ok=\"1\" b:ok=\"2\"/>")) andalso
+        not (#valid (Xsd.validateDocument sWcUnion (Xml.parse "<r xmlns:a=\"urn:a\" a:secret=\"1\"/>"))));
+      check ("empty <xs:sequence/> respects defaultOpenContent appliesToEmpty=false",
+        #valid (Xsd.validateDocument sEmptySeqOc (Xml.parse "<e/>")) andalso
+        not (#valid (Xsd.validateDocument sEmptySeqOc (Xml.parse "<e><extra/></e>"))));
+      check ("maxCounterStates=1 enforces state cap on counter split while default accepts",
+        not (#valid (Xsd.validateDocument sSplitCap1 (Xml.parse "<r><a/><a/></r>"))) andalso
+        #valid (Xsd.validateDocument sSplitOk (Xml.parse "<r><a/><a/><a/><a/></r>")));
+      check ("150-item <xs:all> and 100-item optional <xs:sequence> compile & validate fast",
+        #valid (Xsd.validateDocument sBigAll (Xml.parse "<r><e149/><e0/><e75/></r>")) andalso
+        #valid (Xsd.validateDocument sBigSeq (Xml.parse "<r><s0/><s50/><s99/></r>")) andalso
+        not (#valid (Xsd.validateDocument sBigSeq (Xml.parse "<r><s50/><s0/></r>"))))
+    end
+
   val tests =
     Test.describe "xsd/upa"
       [Test.it "counting-automata-maxOccurs-100000" testCountingAutomataMaxOccurs100000,
        Test.it "weakened-upa-and-edc" testWeakenedUpaAndEdc,
        Test.it "extended-all-and-openContent" testExtendedAllAndOpenContent,
        Test.it "negative-wildcards-notDefined" testNegativeWildcardsNotDefined,
-       Test.it "differential-python-xmlschema11" testDifferentialPythonXmlSchema11]
+       Test.it "differential-python-xmlschema11" testDifferentialPythonXmlSchema11,
+       Test.it "audit-security-bombs-and-wildcards" testAuditSecurityBombsAndWildcards]
 end
 
 structure XsdUpaTestsMain = Main (struct val name = "xsd/upa" val tests = XsdUpaTests.tests end)

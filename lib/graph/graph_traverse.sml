@@ -1499,8 +1499,8 @@ struct
             | NONE =>
                 (* Run Gutwenger-Mutzel SplitComponents on simple graph B' (k vertices, mSimple edges) *)
                 let
-                (* Edge tables can grow as virtual edges are created: max <= 3 * mSimple *)
-                val maxE = 3 * mSimple + 8
+                (* Edge tables can grow as virtual edges are created: max <= 4 * mSimple *)
+                val maxE = 4 * mSimple + 16
                 val eSrc = Array.array (maxE, 0)
                 val eDst = Array.array (maxE, 0)
                 val eIsTree = Array.array (maxE, false)
@@ -1636,12 +1636,9 @@ struct
                           if Array.sub (low2_1, v) >= Array.sub (num1, u) then 3 * Array.sub (low1_1, v)
                           else 3 * Array.sub (low1_1, v) + 2
                         else
-                          3 * Array.sub (low1_1, u) (* wait: for frond u -> v, phi = 3*num1[v] + 1 *)
-                      val phi' =
-                        if Array.sub (eIsTree, e) then phi
-                        else 3 * Array.sub (num1, v) + 1
+                          3 * Array.sub (num1, v) + 1
                     in
-                      Array.update (phiBuckets, phi', e :: Array.sub (phiBuckets, phi'));
+                      Array.update (phiBuckets, phi, e :: Array.sub (phiBuckets, phi));
                       fillPhi (e - 1)
                     end
                 val () = fillPhi (mSimple - 1)
@@ -1711,10 +1708,9 @@ struct
                     end
                 val () = drive2 ()
 
-                (* Recompute lowpt1, lowpt2, highpt in terms of `num` (1..k) *)
+                (* Recompute lowpt1, lowpt2, and incoming fronds in terms of `num` (1..k) *)
                 val low1 = Array.tabulate (k, fn u => Array.sub (num, u))
                 val low2 = Array.tabulate (k, fn u => Array.sub (num, u))
-                val highpt = Array.array (k, 0)
                 val inFronds = Array.array (k, ([] : int list))
 
                 fun updLow2 (u, cand) =
@@ -1742,10 +1738,7 @@ struct
                              val v = Array.sub (eDst, e)
                            in
                              updLow2 (u, Array.sub (num, v));
-                             Array.update (inFronds, v, e :: Array.sub (inFronds, v));
-                             if Array.sub (num, u) > Array.sub (highpt, v) then
-                               Array.update (highpt, v, Array.sub (num, u))
-                             else ()
+                             Array.update (inFronds, v, e :: Array.sub (inFronds, v))
                            end
                          else ();
                          scanFronds (e + 1))
@@ -1782,21 +1775,7 @@ struct
                   in (DynArray.sub (tH, i), DynArray.sub (tA, i), DynArray.sub (tB, i)) end
                 fun tPop () = (ignore (DynArray.pop tH); ignore (DynArray.pop tA); ignore (DynArray.pop tB))
 
-                (* Track which alive edges touch each vertex? We only need `firstEdge` when vDeg[w] = 2!
-                   Actually, when returning from w with vDeg[w] = 2, w's ONLY other alive edge in the entire
-                   graph is right below e=(v, w) on ESTACK (if it's a tree/frond from w's subtree), OR wait:
-                   what if w's other alive edge was a virtual edge pushed while inside w? Also right below e!
-                   What if w had a frond ENTERING w from a descendant, and w had degree 2? Not possible because
-                   w has parent v -> w and one outgoing edge w -> z! So w's other edge is ALWAYS right below e on ESTACK! *)
-                fun otherEndpoint (eid, u) =
-                  let
-                    val s = Array.sub (eSrc, eid)
-                    val d = Array.sub (eDst, eid)
-                  in
-                    if s = u then d else s
-                  end
-
-                fun makeVirtualEdge (u, v, compId) =
+                fun makeVirtualEdge (u, v) =
                   let
                     val vid = freshVirtId ()
                     val eid = !numE
@@ -1808,16 +1787,10 @@ struct
                     Array.update (eIsTree, eid, Array.sub (num, v) > Array.sub (num, u));
                     Array.update (eAlive, eid, true);
                     Array.update (eBagEdge, eid, BagVirt {id = vid, u = u, v = v, peerComp = pPeer});
+                    if Array.sub (num, u) > Array.sub (num, v) then
+                      Array.update (inFronds, v, eid :: Array.sub (inFronds, v))
+                    else ();
                     (eid, vid, pPeer)
-                  end
-
-                fun attachVirtualInBag (bagId, vid, u, v, peerCompId) =
-                  let
-                    val (kTag, es) = DynArray.sub (bags, bagId)
-                    val r = ref peerCompId
-                    val be = BagVirt {id = vid, u = u, v = v, peerComp = r}
-                  in
-                    DynArray.update (bags, bagId, (kTag, be :: es))
                   end
 
                 fun linkEdgesToBag (eidList : int list, bagId : int) : bag_edge list =
@@ -1843,7 +1816,7 @@ struct
                           val bagId = addBag (1, [])
                           val bes = linkEdgesToBag ([ev, topE], bagId)
                           val (_, prevEs) = DynArray.sub (bags, bagId)
-                          val (ev2, vid2, peerRef2) = makeVirtualEdge (u, v, bagId)
+                          val (ev2, vid2, peerRef2) = makeVirtualEdge (u, v)
                           val () = DynArray.update (bags, bagId, (1, BagVirt {id = vid2, u = u, v = v, peerComp = ref ~1} :: bes @ prevEs))
                           val () = ignore peerRef2
                         in
@@ -1863,7 +1836,7 @@ struct
                   let
                     val bagId = addBag (kindTag, [])
                     val bes = linkEdgesToBag (poppedEids, bagId)
-                    val (ev, vid, _) = makeVirtualEdge (u, v, bagId)
+                    val (ev, vid, _) = makeVirtualEdge (u, v)
                     val vEntry = BagVirt {id = vid, u = u, v = v, peerComp = ref ~1}
                   in
                     DynArray.update (bags, bagId, (kindTag, vEntry :: bes));
@@ -1896,6 +1869,34 @@ struct
                     go []
                   end
 
+                fun aliveHighpt v =
+                  List.foldl (fn (eid, acc) =>
+                    if Array.sub (eAlive, eid) then
+                      Int.max (acc, Array.sub (num, Array.sub (eSrc, eid)))
+                    else acc) 0 (Array.sub (inFronds, v))
+
+                fun enterTreeEdge (v, e) =
+                  if Array.sub (startsPath, e) then
+                    let
+                      val w = Array.sub (eDst, e)
+                      val wEnd = Array.sub (num, w) + Array.sub (nd, w) - 1
+                      val lw1 = Array.sub (low1, w)
+                      fun popGt (y, lastB, anyP) =
+                        if tEmpty () then (y, lastB, anyP)
+                        else
+                          let val (hh, aa, bb) = tTop ()
+                          in
+                            if aa > lw1 then (tPop (); popGt (Int.max (y, hh), bb, true))
+                            else (y, lastB, anyP)
+                          end
+                      val (y, lastB, anyP) = popGt (0, ~1, false)
+                    in
+                      if anyP then tPush (Int.max (y, wEnd), lw1, lastB)
+                      else tPush (wEnd, lw1, Array.sub (num, v));
+                      tPush (0, ~1, 0)
+                    end
+                  else ()
+
                 (* Iterative pathSearch frame stack:
                    (v, remaining adj[v], activeTreeEdgeOption) *)
                 val psNode = Array.array (k, 0)
@@ -1912,10 +1913,10 @@ struct
                     val w0 = Array.sub (eDst, e)
                     val wNum = Array.sub (num, w0)
                     val vNum = Array.sub (num, v)
-                    val () = DynArray.push (eStack, e)
+                    val () = checkParallelAndPush (e, v, w0)
 
-                    (* Type-2 loop *)
-                    fun type2Loop (curE, curW) =
+                    (* Type-2 loop (Gutwenger-Mutzel Alg 6, skipped at DFS root vNum = 1) *)
+                    fun type2Loop curW =
                       let
                         val degW = Array.sub (vDeg, curW)
                         val deg2Case =
@@ -1937,15 +1938,14 @@ struct
                             let
                               val eTop = dynPopInt eStack
                               val _ = dynPopInt eStack
-                              (* Check if TSTACK top has a = num[curW] -> pop it *)
                               val () =
                                 if not (tEmpty ()) then
                                   let val (_, ta, _) = tTop ()
                                   in if ta = Array.sub (num, curW) then tPop () else () end
                                 else ()
-                              val ev = createSplitBag (0, [eTop, eUnder], v, z)
+                              val _ = createSplitBag (0, [eTop, eUnder], v, z)
                             in
-                              type2Loop (ev, z)
+                              type2Loop z
                             end
                         | NONE =>
                             if not (tEmpty ()) then
@@ -1957,8 +1957,7 @@ struct
                                     val bNode = Array.sub (invNum, b)
                                   in
                                     if Array.sub (parent2, bNode) = v then
-                                      (* Trivial parallel pair if top 2 edges are both (v, bNode) *)
-                                      type2Loop (curE, curW)
+                                      type2Loop curW
                                     else
                                       let
                                         val popped = popEStackWhile (fn eid =>
@@ -1970,11 +1969,11 @@ struct
                                           end)
                                       in
                                         if length popped >= 2 then
-                                          let val ev = createSplitBag (2, popped, v, bNode)
-                                          in type2Loop (ev, bNode) end
+                                          (ignore (createSplitBag (2, popped, v, bNode));
+                                           type2Loop bNode)
                                         else
                                           (List.app (fn eid => DynArray.push (eStack, eid)) popped;
-                                           type2Loop (curE, curW))
+                                           type2Loop curW)
                                       end
                                   end
                                 else ()
@@ -1982,7 +1981,7 @@ struct
                             else ()
                       end
 
-                    val () = type2Loop (e, w0)
+                    val () = if vNum <> 1 then type2Loop w0 else ()
 
                     (* Type-1 check on original subtree w0 *)
                     val lw1 = Array.sub (low1, w0)
@@ -2018,36 +2017,18 @@ struct
                         in tPop (); if a = ~1 then () else popToEos () end
                     val () = if Array.sub (startsPath, e) then popToEos () else ()
 
-                    (* Pop any TSTACK entries invalidated by a side branch (startsPath) or Type-1 virtual edge *)
-                    val () =
-                      if Array.sub (startsPath, e) orelse isType1 then
-                        if not (tEmpty ()) then
-                          let
-                            val (_, aTop, _) = tTop ()
-                          in
-                            if aTop > lw1 then
-                              let
-                                val maxEnd = if isType1 then vNum else Int.max (vNum, wEnd)
-                                fun popGt (maxH, lastB, anyP) =
-                                  if tEmpty () then (maxH, lastB, anyP)
-                                  else
-                                    let val (hh, aa, bb) = tTop ()
-                                    in
-                                      if aa > lw1 then (tPop (); popGt (Int.max (maxH, hh), bb, true))
-                                      else (maxH, lastB, anyP)
-                                    end
-                                val (mh, lb, anyP) = popGt (maxEnd, vNum, false)
-                              in
-                                if anyP then tPush (mh, lw1, lb) else ()
-                              end
-                            else if isType1 then
-                              tPush (vNum, lw1, vNum)
-                            else ()
-                          end
-                        else if isType1 then
-                          tPush (vNum, lw1, vNum)
-                        else ()
-                      else ()
+                    (* Gutwenger-Mutzel Alg 6: prune top TSTACK triples invalidated by alive highpt(v) *)
+                    val ah = aliveHighpt v
+                    fun pruneTop () =
+                      if tEmpty () then ()
+                      else
+                        let val (hh, aa, bb) = tTop ()
+                        in
+                          if aa <> ~1 andalso aa <> vNum andalso bb <> vNum andalso ah > hh then
+                            (tPop (); pruneTop ())
+                          else ()
+                        end
+                    val () = pruneTop ()
                   in
                     ()
                   end
@@ -2057,70 +2038,25 @@ struct
                     val w = Array.sub (eDst, e)
                     val wNum = Array.sub (num, w)
                     val vNum = Array.sub (num, v)
-                    val () = checkParallelAndPush (e, v, w)
-                    fun popGt (maxH, lastB, anyPopped) =
-                      if tEmpty () then (maxH, lastB, anyPopped)
-                      else
-                        let val (hh, aa, bb) = tTop ()
+                    val () =
+                      if Array.sub (startsPath, e) then
+                        let
+                          fun popGt (y, lastB, anyPopped) =
+                            if tEmpty () then (y, lastB, anyPopped)
+                            else
+                              let val (hh, aa, bb) = tTop ()
+                              in
+                                if aa > wNum then (tPop (); popGt (Int.max (y, hh), bb, true))
+                                else (y, lastB, anyPopped)
+                              end
+                          val (y, lastB, anyPopped) = popGt (0, ~1, false)
                         in
-                          if aa > wNum then (tPop (); popGt (Int.max (maxH, hh), bb, true))
-                          else (maxH, lastB, anyPopped)
+                          if anyPopped then tPush (y, wNum, lastB)
+                          else tPush (vNum, wNum, vNum)
                         end
-                    val (maxH, lastB, anyPopped) = popGt (vNum, vNum, false)
+                      else ()
                   in
-                    if anyPopped then
-                      tPush (maxH, wNum, lastB)
-                    else
-                      tPush (vNum, wNum, vNum)
-                  end
-
-                fun aliveHighpt v =
-                  List.foldl (fn (eid, acc) =>
-                    if Array.sub (eAlive, eid) then
-                      Int.max (acc, Array.sub (num, Array.sub (eSrc, eid)))
-                    else acc) 0 (Array.sub (inFronds, v))
-
-                fun pruneHighpt v =
-                  let
-                    val vn = Array.sub (num, v)
-                    val ah = aliveHighpt v
-                  in
-                    if ah <= 0 then ()
-                    else
-                      let
-                        (* Scan above the nearest EOS and remove any (hh, aa, bb) with aa < vn < bb and ah > hh *)
-                        val len = DynArray.length tA
-                        fun findEos i =
-                          if i < 0 then 0
-                          else if DynArray.sub (tA, i) = ~1 then i + 1
-                          else findEos (i - 1)
-                        val startIdx = findEos (len - 1)
-                        fun compact (i, writeIdx) =
-                          if i >= len then writeIdx
-                          else
-                            let
-                              val hh = DynArray.sub (tH, i)
-                              val aa = DynArray.sub (tA, i)
-                              val bb = DynArray.sub (tB, i)
-                            in
-                              if aa < vn andalso vn < bb andalso ah > hh then
-                                compact (i + 1, writeIdx)
-                              else
-                                (if writeIdx <> i then
-                                   (DynArray.update (tH, writeIdx, hh);
-                                    DynArray.update (tA, writeIdx, aa);
-                                    DynArray.update (tB, writeIdx, bb))
-                                 else ();
-                                 compact (i + 1, writeIdx + 1))
-                            end
-                        val newLen = compact (startIdx, startIdx)
-                      in
-                        if newLen < len then
-                          (DynArray.truncate (tH, newLen);
-                           DynArray.truncate (tA, newLen);
-                           DynArray.truncate (tB, newLen))
-                        else ()
-                      end
+                    checkParallelAndPush (e, v, w)
                   end
 
                 fun drivePs () =
@@ -2138,15 +2074,15 @@ struct
                         else ()
                     in
                       case es of
-                        [] => (pruneHighpt v; psSp := top; drivePs ())
+                        [] => (psSp := top; drivePs ())
                       | e :: rest =>
                           (Array.update (psEdges, top, rest);
                            if Array.sub (eIsTree, e) then
                              let
+                               val () = enterTreeEdge (v, e)
                                val w = Array.sub (eDst, e)
                                val idx = !psSp
                              in
-                               if Array.sub (startsPath, e) then tPush (0, ~1, 0) else ();
                                Array.update (psActive, top, e);
                                Array.update (psNode, idx, w);
                                Array.update (psEdges, idx, Array.sub (adj, w));
@@ -2345,6 +2281,7 @@ struct
           val () = dissolveSmall 0
 
           (* Split any remaining degree-2 vertices in >=4-edge bags (e.g. DFS root 0) and factor parallel pairs *)
+          val incEdges = Array.array (k, ([] : bag_edge list))
           fun splitDeg2AndParallel () =
             let
               val changed = ref false
@@ -2354,12 +2291,11 @@ struct
                 else
                   let val (kTag, es) = DynArray.sub (bags, b)
                   in
-                    if length es >= 4 andalso classifyBag es <> 1 then
+                    if length es >= 4 andalso classifyBag es = 2 then
                       let
                         val st = !curStamp + 1
                         val () = curStamp := st
                         val touched = ref []
-                        val incEdges = Array.array (k, [])
                         val () = List.app (fn be =>
                           let
                             val (u, v) = case be of BagReal {u, v, ...} => (u, v) | BagVirt {u, v, ...} => (u, v)
@@ -2417,7 +2353,7 @@ struct
                   let
                     val (kTag, es) = DynArray.sub (bags, b)
                   in
-                    if length es >= 3 andalso classifyBag es <> 1 then
+                    if length es >= 3 andalso classifyBag es = 2 then
                       let
                         val keyed = List.map (fn be =>
                           let val (u, v) = case be of BagReal {u, v, ...} => (u, v) | BagVirt {u, v, ...} => (u, v)
@@ -2565,14 +2501,19 @@ struct
           (* Build final SPQR tree nodes: surviving S/P/R bags + 1 QNode leaf per real edge *)
           val bagToTreeIdx = Array.array (nb, ~1)
           val aliveBags = ref []
+          val aliveCnt = ref 0
           val () =
             let
               fun collect b =
                 if b >= nb then ()
                 else
                   (if DynArray.sub (bagAlive, b) then
-                     (Array.update (bagToTreeIdx, b, length (!aliveBags));
-                      aliveBags := b :: !aliveBags)
+                     let val idx = !aliveCnt
+                     in
+                       aliveCnt := idx + 1;
+                       Array.update (bagToTreeIdx, b, idx);
+                       aliveBags := b :: !aliveBags
+                     end
                    else ();
                    collect (b + 1))
             in
@@ -3264,7 +3205,7 @@ struct
                     val len = b2 - b1 + 1
                     val k = Array.sub (#stLogs tbl, len)
                     val base = k * #stStride tbl
-                    val step = IntInf.toInt (IntInf.<< (1, Word.fromInt k))
+                    val step = Word.toInt (Word.<< (0w1, Word.fromInt k))
                     val st = #stTable tbl
                     val midMin = minIdx (Array.sub (st, base + b1), Array.sub (st, base + b2 - step + 1))
                   in

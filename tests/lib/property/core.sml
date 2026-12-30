@@ -200,4 +200,89 @@ val () = check ("resource/released-after-each-case", fn () =>
     Check.passed r andalso !made = !released andalso !made >= 100
   end)
 
+(* ---- audit regressions: edge sizes, overflow, budget, replay, coverage ---- *)
+val () = check ("intRange/negative-and-minInt-size", fn () =>
+  List.all (fn x => ~10 <= x andalso x <= 10) (samples (Gen.intRange (~10, 10), 100, ~10))
+  andalso (case Int.minInt of
+             SOME lo => List.all (fn x => ~10 <= x andalso x <= 10) (samples (Gen.intRange (~10, 10), 50, lo))
+           | NONE => true))
+val () = check ("real/negative-and-maxInt-size", fn () =>
+  List.length (samples (Gen.real, 50, ~10)) = 50
+  andalso (case Int.maxInt of
+             SOME hi => List.length (samples (Gen.real, 50, hi)) = 50
+           | NONE => true))
+val () = check ("frequency/overflow-weights-and-empty", fn () =>
+  let
+    val hi = case Int.maxInt of SOME m => m | NONE => 1000000000
+    val xs = samples (Gen.frequency [(hi, Gen.return 1), (hi, Gen.return 2)], 200, 10)
+    val emptyOk = (ignore (Gen.frequency [(0, Gen.return 1), (~5, Gen.return 2)]); false) handle Empty => true
+  in
+    List.exists (fn x => x = 1) xs andalso List.exists (fn x => x = 2) xs andalso emptyOk
+  end)
+val () = check ("wordBits/validation-and-zero", fn () =>
+  ((ignore (Gen.wordBits ~1); false) handle Domain => true)
+  andalso List.all (fn w => w = 0w0) (samples (Gen.wordBits 0, 20, 10)))
+val () = check ("intInfRange/huge-offset-fast", fn () =>
+  let
+    val base = IntInf.<< (IntInf.fromInt 1, 0w10000)
+    val hi = IntInf.+ (base, IntInf.fromInt 20)
+    val xs = samples (Gen.intInfRange (base, hi), 50, 20)
+    val largeOk =
+      case LargeInt.maxInt of
+        NONE =>
+          let
+            val lb = IntInf.toLarge base
+            val lh = IntInf.toLarge hi
+            val ls = samples (Gen.largeRange (lb, lh), 50, 20)
+          in
+            List.all (fn x => LargeInt.<= (lb, x) andalso LargeInt.<= (x, lh)) ls
+          end
+      | SOME _ => true
+  in
+    List.all (fn x => IntInf.<= (base, x) andalso IntInf.<= (x, hi)) xs andalso largeOk
+  end)
+val () = check ("listOf/budget-guard-no-oom", fn () =>
+  let
+    val cfg : Check.config =
+      {seed = SOME 0w1, tests = 5, maxSize = 10, maxDiscards = 5, maxShrinks = 0, exhaustiveBelow = 0, smallScope = 0}
+    val g = Gen.listOf (Gen.return 2000000) (Gen.return ())
+  in
+    case Check.check cfg "too big" (Prop.forAllGen (g, fn _ => "[]") (fn _ => Prop.holds true)) of
+      Check.GaveUp _ => true
+    | _ => false
+  end)
+val () = check ("array2/negative-size-empty", fn () =>
+  Array2.dimensions (Gen.sample (#gen (Arb.array2 Arb.int)) 0w1 ~5) = (0, 0))
+val () = check ("check/negative-and-large-maxSize", fn () =>
+  let
+    val negCfg : Check.config =
+      {seed = SOME 0w1, tests = 20, maxSize = ~10, maxDiscards = 20, maxShrinks = 0, exhaustiveBelow = 0, smallScope = 0}
+    val bigCfg : Check.config =
+      {seed = SOME 0w1, tests = 100, maxSize = 100000000, maxDiscards = 20, maxShrinks = 0, exhaustiveBelow = 0, smallScope = 0}
+  in
+    Check.passed (Check.check negCfg "neg" (Prop.forAll Arb.int (fn _ => Prop.holds true)))
+    andalso Check.passed (Check.check bigCfg "big" (Prop.holds true))
+  end)
+val () = check ("replay/strict-token-validation", fn () =>
+  let
+    val p = Prop.holds true
+    val bad = [
+      "0000000000000001xyz:10",
+      "0000000000000001:10xyz",
+      "0000000000000001:~5",
+      "X1..2:10",
+      "FFFFFFFFFFFFFFFFF:10",
+      "0000000000000001:999999999999999999999999999",
+      "0000000000000001:"
+    ]
+  in
+    List.all (fn tok => not (isSome (Check.replay tok p))) bad
+    andalso (case Check.replay "X:10" p of
+               SOME {verdict = Prop.Pass, ...} => true
+             | _ => false)
+  end)
+val () = check ("cover/nan-threshold-fails", fn () =>
+  not (Check.passed (Check.check Check.default "nan cover"
+         (Prop.cover (0.0 / 0.0) true "nan" (Prop.holds true)))))
+
 val () = if !failed = 0 then () else OS.Process.exit OS.Process.failure

@@ -42,27 +42,47 @@ struct
   }
 
   val hardMaxSteps = 100000
+  val epsMach = 2.2204460492503131e~16
   val sqEps = 1.4901161193847656e~8
 
   fun vecAllFinite (v : real vector) : bool =
     Vector.all Real.isFinite v
 
+  fun rmsScaledGen (n : int, ratioFn : int -> real) : real =
+    if n = 0 then 0.0
+    else
+      let
+        fun findMax (i, mx) =
+          if i >= n then mx
+          else
+            let val r = Real.abs (ratioFn i)
+            in
+              if not (Real.isFinite r) then r
+              else findMax (i + 1, Real.max (mx, r))
+            end
+        val scale = findMax (0, 0.0)
+      in
+        if not (Real.isFinite scale) orelse Real.== (scale, 0.0) then scale
+        else
+          let
+            val inv = 1.0 / scale
+            fun sumSq (i, acc) =
+              if i >= n then acc
+              else
+                let val u = ratioFn i * inv
+                in sumSq (i + 1, acc + u * u) end
+          in
+            scale * Math.sqrt (sumSq (0, 0.0) / Real.fromInt n)
+          end
+      end
+
+  fun safeRatio (num : real, den : real) : real =
+    if Real.== (num, 0.0) then 0.0
+    else if den <= 0.0 then Real.posInf
+    else num / den
+
   fun vecRmsScaled (v : real vector, sc : real vector) : real =
-    let
-      val n = Vector.length v
-    in
-      if n = 0 then 0.0
-      else
-        let
-          fun loop (i, acc) =
-            if i >= n then acc
-            else
-              let val r = Vector.sub (v, i) / Vector.sub (sc, i)
-              in loop (i + 1, acc + r * r) end
-        in
-          Math.sqrt (loop (0, 0.0) / Real.fromInt n)
-        end
-    end
+    rmsScaledGen (Vector.length v, fn i => safeRatio (Vector.sub (v, i), Vector.sub (sc, i)))
 
   fun clamp (x : real, lo : real, hi : real) : real =
     if x < lo then lo else if x > hi then hi else x
@@ -312,16 +332,20 @@ struct
               let
                 val rem = Real.abs (t1 - t)
               in
-                if rem <= 1.0e~15 * Real.max (1.0, Real.max (Real.abs t0, Real.abs t1)) then
+                if Real.== (t, t1) orelse rem <= 4.0 * epsMach * Real.max (Real.abs t, Real.abs t1) then
                   buildDpSolution (Completed, steps, tsRev, ysRev, segsRev, dir, y0)
                 else if steps >= maxSteps then
                   buildDpSolution (StepLimitReached, steps, tsRev, ysRev, segsRev, dir, y0)
                 else
                   let
-                    val isFinal = hMag >= rem
-                    val curMag = if isFinal then rem else Real.min (hMag, maxH)
+                    val cappedMag = Real.min (hMag, maxH)
+                    val isFinal = cappedMag >= rem
+                    val curMag = if isFinal then rem else cappedMag
                     val h = if isFinal then (t1 - t) else dir * curMag
                   in
+                    if not isFinal andalso Real.== (t + h, t) then
+                      buildDpSolution (StepUnderflow, steps, tsRev, ysRev, segsRev, dir, y0)
+                    else
                     case tryStages (t, y, k1, h) of
                       NONE =>
                         let val nextMag = 0.25 * curMag
@@ -334,23 +358,16 @@ struct
                     | SOME (yNew, k3, k4, k5, k6, k7) =>
                         let
                           val errSum =
-                            let
-                              fun sLoop (i, acc) =
-                                if i >= dim then acc
-                                else
-                                  let
-                                    val ei = h * (dpE1 * Vector.sub (k1, i) + dpE3 * Vector.sub (k3, i)
-                                      + dpE4 * Vector.sub (k4, i) + dpE5 * Vector.sub (k5, i)
-                                      + dpE6 * Vector.sub (k6, i) + dpE7 * Vector.sub (k7, i))
-                                    val sc = atol + rtol * Real.max (Real.abs (Vector.sub (y, i)),
-                                                                     Real.abs (Vector.sub (yNew, i)))
-                                    val r = ei / sc
-                                  in
-                                    sLoop (i + 1, acc + r * r)
-                                  end
-                            in
-                              if dim = 0 then 0.0 else Math.sqrt (sLoop (0, 0.0) / Real.fromInt dim)
-                            end
+                            rmsScaledGen (dim, fn i =>
+                              let
+                                val ei = h * (dpE1 * Vector.sub (k1, i) + dpE3 * Vector.sub (k3, i)
+                                  + dpE4 * Vector.sub (k4, i) + dpE5 * Vector.sub (k5, i)
+                                  + dpE6 * Vector.sub (k6, i) + dpE7 * Vector.sub (k7, i))
+                                val sc = atol + rtol * Real.max (Real.abs (Vector.sub (y, i)),
+                                                                 Real.abs (Vector.sub (yNew, i)))
+                              in
+                                safeRatio (ei, sc)
+                              end)
                         in
                           if not (Real.isFinite errSum) then
                             let val nextMag = 0.25 * curMag
@@ -429,7 +446,7 @@ struct
       {status = st, stepsTaken = steps, ts = ts, ys = ys, eval = eval}
     end
 
-  fun computeJacobianAndT (rhs, t, y, f0, h, dim) =
+  fun computeJacobianAndT (rhs, t, t1, y, f0, h, dim) =
     let
       val jArr = Array.array (dim * dim, 0.0)
       fun fillCol j =
@@ -460,7 +477,12 @@ struct
       if not (fillCol 0) then NONE
       else
         let
-          val dt = sqEps * Real.max (Real.abs t, Real.max (Real.abs h, 1.0))
+          val dtMag0 = sqEps * Real.max (Real.abs t, Real.abs h)
+          val dtMag = if dtMag0 > 0.0 then dtMag0 else sqEps * 1.0e~12
+          val dt0 = if h >= 0.0 then dtMag else ~dtMag
+          val dt =
+            if (h >= 0.0 andalso t + dt0 > t1) orelse (h < 0.0 andalso t + dt0 < t1) then ~dt0
+            else dt0
         in
           case safeRhs (rhs, t + dt, y, dim) of
             NONE => NONE
@@ -664,22 +686,15 @@ struct
                                                 | SOME k3 =>
                                                     let
                                                       val errSum =
-                                                        let
-                                                          fun sLoop (i, acc) =
-                                                            if i >= dim then acc
-                                                            else
-                                                              let
-                                                                val ei = (h / 6.0) * (Vector.sub (k1, i)
-                                                                  - 2.0 * Vector.sub (k2, i) + Vector.sub (k3, i))
-                                                                val sc = atol + rtol * Real.max (Real.abs (Vector.sub (y, i)),
-                                                                                                 Real.abs (Vector.sub (yNew, i)))
-                                                                val r = ei / sc
-                                                              in
-                                                                sLoop (i + 1, acc + r * r)
-                                                              end
-                                                        in
-                                                          if dim = 0 then 0.0 else Math.sqrt (sLoop (0, 0.0) / Real.fromInt dim)
-                                                        end
+                                                        rmsScaledGen (dim, fn i =>
+                                                          let
+                                                            val ei = (h / 6.0) * (Vector.sub (k1, i)
+                                                              - 2.0 * Vector.sub (k2, i) + Vector.sub (k3, i))
+                                                            val sc = atol + rtol * Real.max (Real.abs (Vector.sub (y, i)),
+                                                                                             Real.abs (Vector.sub (yNew, i)))
+                                                          in
+                                                            safeRatio (ei, sc)
+                                                          end)
                                                     in
                                                       if Real.isFinite errSum then
                                                         SOME (yNew, f2, k1, k2, errSum)
@@ -696,7 +711,7 @@ struct
               let
                 val rem = Real.abs (t1 - t)
               in
-                if rem <= 1.0e~15 * Real.max (1.0, Real.max (Real.abs t0, Real.abs t1)) then
+                if Real.== (t, t1) orelse rem <= 4.0 * epsMach * Real.max (Real.abs t, Real.abs t1) then
                   buildRosSolution (Completed, steps, tsRev, ysRev, segsRev, dir, y0)
                 else if steps >= maxSteps then
                   buildRosSolution (StepLimitReached, steps, tsRev, ysRev, segsRev, dir, y0)
@@ -705,16 +720,20 @@ struct
                     val curMag0 = Real.min (Real.min (hMag, rem), maxH)
                     val h0 = if curMag0 >= rem then (t1 - t) else dir * curMag0
                   in
-                    case computeJacobianAndT (rhs, t, y, f0Cur, h0, dim) of
+                    case computeJacobianAndT (rhs, t, t1, y, f0Cur, h0, dim) of
                       NONE => buildRosSolution (StiffOrNonFinite, steps, tsRev, ysRev, segsRev, dir, y0)
                     | SOME (jArr, tVec) =>
                         let
                           fun attempt (cMag, rejFlag, badCount) =
                             let
-                              val isFinal = cMag >= rem
-                              val actualMag = if isFinal then rem else Real.min (cMag, maxH)
+                              val cappedMag = Real.min (cMag, maxH)
+                              val isFinal = cappedMag >= rem
+                              val actualMag = if isFinal then rem else cappedMag
                               val h = if isFinal then (t1 - t) else dir * actualMag
                             in
+                              if not isFinal andalso Real.== (t + h, t) then
+                                buildRosSolution (StepUnderflow, steps, tsRev, ysRev, segsRev, dir, y0)
+                              else
                               case tryRosStep (t, y, f0Cur, jArr, tVec, h) of
                                 NONE =>
                                   let val nextMag = 0.25 * actualMag
@@ -771,14 +790,27 @@ struct
   fun solveIvp (opts : options) {rhs, t0, t1, y0} : solution =
     let
       val maxSteps = Int.min (hardMaxSteps, #maxSteps opts)
-      val minStep = Real.max (0.0, #minStep opts)
+      val rtol = #rtol opts
+      val atol = #atol opts
+      val minStepRaw = #minStep opts
+      val badInitStep =
+        case #initialStep opts of
+          NONE => false
+        | SOME hs => not (Real.isFinite hs)
+      val optsValid =
+        Real.isFinite rtol andalso rtol >= 0.0
+        andalso Real.isFinite atol andalso atol >= 0.0
+        andalso (rtol > 0.0 orelse atol > 0.0)
+        andalso Real.isFinite minStepRaw
+        andalso not badInitStep
+      val minStep = if optsValid then Real.max (0.0, minStepRaw) else 0.0
       val span = Real.abs (t1 - t0)
       val maxH =
         case #maxStep opts of
           SOME m => if Real.isFinite m andalso m > 0.0 then m else span
         | NONE => Real.max (span, 1.0)
     in
-      if not (Real.isFinite t0) orelse not (Real.isFinite t1) orelse not (vecAllFinite y0) then
+      if not optsValid orelse not (Real.isFinite t0) orelse not (Real.isFinite t1) orelse not (vecAllFinite y0) then
         {status = StiffOrNonFinite,
          stepsTaken = 0,
          ts = Vector.fromList [t0],

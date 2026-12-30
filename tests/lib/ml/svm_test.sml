@@ -562,6 +562,130 @@ struct
         andalso Tensor.shape (#decisionFunction fOc x) = [150])
     end
 
+  fun testAuditRegressions () =
+    let
+      (* Asymmetric precomputed Gram matrix must be rejected across Svc/Svr/OneClassSvm *)
+      val asymK = Tensor.fromList TensorDtype.f64 ([4, 4], [
+        1.0, 0.5, 0.1, 0.0,
+        0.1, 1.0, 0.2, 0.0,
+        0.1, 0.2, 1.0, 0.3,
+        0.0, 0.0, 0.3, 1.0
+      ])
+      val y4Cls = Tensor.fromList TensorDtype.i64 ([4], List.map Int64.fromInt [0, 0, 1, 1])
+      val y4Reg = Tensor.fromList TensorDtype.f64 ([4], [1.0, 1.5, ~1.0, ~1.5])
+
+      (* Huge cacheSizeMb must not trigger Real.floor Overflow or OOM *)
+      val xSmall = Tensor.fromList TensorDtype.f64 ([6, 2], [
+        ~2.0, ~1.0, ~1.5, ~2.0, ~1.0, ~1.5,
+         2.0,  1.0,  1.5,  2.0,  1.0,  1.5
+      ])
+      val ySmall = Tensor.fromList TensorDtype.i64 ([6], List.map Int64.fromInt [0, 0, 0, 1, 1, 1])
+      val mNormCache = MlSvm.fitSvc {
+        c = 1.0, kernel = MlSvm.RbfKernel (SOME 0.5), tol = 1.0e~4, maxIter = 5000,
+        shrinking = true, cacheSizeMb = 10.0, probability = false, seed = 0w3
+      } (xSmall, ySmall)
+      val mHugeCache = MlSvm.fitSvc {
+        c = 1.0, kernel = MlSvm.RbfKernel (SOME 0.5), tol = 1.0e~4, maxIter = 5000,
+        shrinking = true, cacheSizeMb = 1.0e18, probability = false, seed = 0w3
+      } (xSmall, ySmall)
+
+      (* 4-class SVC with probability = true tests Wu-Lin-Weng iterative pairwise coupling *)
+      val {x = x4, y = y4, ...} = MlDataset.makeBlobs {
+        nSamples = 80, nFeatures = 4, centers = 4, clusterStd = 0.6, seed = 0w71
+      }
+      val m4Prob = MlSvm.fitSvc {
+        c = 2.0, kernel = MlSvm.RbfKernel NONE, tol = 1.0e~3, maxIter = 30000,
+        shrinking = true, cacheSizeMb = 20.0, probability = true, seed = 0w71
+      } (x4, y4)
+      val p4 = MlSvm.predictProbaSvc m4Prob x4
+      val rowSums4 = Tensor.sum {axes = SOME [1], keepdims = false} p4
+      val p4Rv = Tensor.toRealVector (Tensor.contiguous p4)
+      val p4InUnit =
+        let
+          val m = RealVector.length p4Rv
+          fun lp i =
+            if i >= m then true
+            else
+              let val v = RealVector.sub (p4Rv, i)
+              in Real.isFinite v andalso v >= 0.0 andalso v <= 1.0 andalso lp (i + 1) end
+        in lp 0 end
+      val probArgmax = Tensor.argmax {axis = SOME 1, keepdims = false} p4
+      val acc4Prob = MlMetrics.accuracy {yTrue = y4, yPred = probArgmax, sampleWeight = NONE}
+
+      (* L1-regularized L1-hinge primal solver on overlapping data *)
+      val {x = xOv, y = yOv, ...} = MlDataset.makeBlobs {
+        nSamples = 60, nFeatures = 4, centers = 2, clusterStd = 1.8, seed = 0w99
+      }
+      val mL1Primal = MlSvm.fitLinearSvc {
+        c = 1.0, loss = MlSvm.L1Hinge, penalty = MlSvm.PenaltyL1,
+        fitIntercept = true, tol = 1.0e~4, maxIter = 5000, seed = 0w99
+      } (MlMatrix.Dense xOv, yOv)
+      val decL1 = MlSvm.decisionFunctionLinearSvc mL1Primal (MlMatrix.Dense xOv)
+      val decL1Rv = Tensor.toRealVector (Tensor.contiguous decL1)
+      val decL1Finite =
+        let
+          fun lp i =
+            if i >= RealVector.length decL1Rv then true
+            else Real.isFinite (RealVector.sub (decL1Rv, i)) andalso lp (i + 1)
+        in lp 0 end
+    in
+      Expect.raises ("fitSvc rejects asymmetric PrecomputedKernel",
+        isMlErr MlError.InvalidInput,
+        fn () => MlSvm.fitSvc {
+          c = 1.0, kernel = MlSvm.PrecomputedKernel, tol = 1.0e~3, maxIter = 1000,
+          shrinking = true, cacheSizeMb = 10.0, probability = false, seed = 0w0
+        } (asymK, y4Cls));
+      Expect.raises ("fitSvr rejects asymmetric PrecomputedKernel",
+        isMlErr MlError.InvalidInput,
+        fn () => MlSvm.fitSvr {
+          c = 1.0, epsilon = 0.1, kernel = MlSvm.PrecomputedKernel, tol = 1.0e~3,
+          maxIter = 1000, shrinking = true, cacheSizeMb = 10.0
+        } (asymK, y4Reg));
+      Expect.raises ("fitOneClassSvm rejects asymmetric PrecomputedKernel",
+        isMlErr MlError.InvalidInput,
+        fn () => MlSvm.fitOneClassSvm {
+          nu = 0.5, kernel = MlSvm.PrecomputedKernel, tol = 1.0e~3,
+          maxIter = 1000, shrinking = true, cacheSizeMb = 10.0
+        } asymK);
+      check ("Huge cacheSizeMb = 1e18 avoids Overflow and matches normal cache",
+        Tensor.allClose {rtol = 1.0e~12, atol = 1.0e~12, equalNan = false}
+          (MlSvm.decisionFunctionSvc mNormCache xSmall,
+           MlSvm.decisionFunctionSvc mHugeCache xSmall));
+      check ("4-class Wu-Lin-Weng probabilities are in [0, 1], sum to 1, and achieve >= 95% acc",
+        Tensor.shape p4 = [80, 4]
+        andalso p4InUnit
+        andalso Tensor.allClose {rtol = 1.0e~10, atol = 1.0e~10, equalNan = false}
+          (rowSums4, Tensor.ones TensorDtype.f64 [80])
+        andalso acc4Prob >= 0.95);
+      Expect.raises ("PolyKernel rejects degree = 0",
+        isMlErr MlError.InvalidConfig,
+        fn () => MlSvm.fitSvc {
+          c = 1.0, kernel = MlSvm.PolyKernel {degree = 0, gamma = NONE, coef0 = 0.0},
+          tol = 1.0e~3, maxIter = 1000, shrinking = true, cacheSizeMb = 10.0,
+          probability = false, seed = 0w0
+        } (xSmall, ySmall));
+      Expect.raises ("RbfKernel rejects gamma <= 0",
+        isMlErr MlError.InvalidConfig,
+        fn () => MlSvm.fitSvc {
+          c = 1.0, kernel = MlSvm.RbfKernel (SOME 0.0),
+          tol = 1.0e~3, maxIter = 1000, shrinking = true, cacheSizeMb = 10.0,
+          probability = false, seed = 0w0
+        } (xSmall, ySmall));
+      Expect.raises ("RbfKernel rejects gamma = NaN",
+        isMlErr MlError.InvalidConfig,
+        fn () => MlSvm.fitSvc {
+          c = 1.0, kernel = MlSvm.RbfKernel (SOME nanVal),
+          tol = 1.0e~3, maxIter = 1000, shrinking = true, cacheSizeMb = 10.0,
+          probability = false, seed = 0w0
+        } (xSmall, ySmall));
+      check ("L1-hinge L1-penalty primal solver converges to finite scores on overlapping data",
+        decL1Finite andalso MlMetrics.accuracy {
+          yTrue = yOv,
+          yPred = MlSvm.predictLinearSvc mL1Primal (MlMatrix.Dense xOv),
+          sampleWeight = NONE
+        } >= 0.80)
+    end
+
   val tests =
     Test.describe "ml/svm"
       [Test.it "svc-binary-and-all-kernels" testSvcBinaryAndAllKernels,
@@ -571,7 +695,8 @@ struct
        Test.it "linear-svc-and-linear-svr-dense-sparse" testLinearSvcAndLinearSvrDenseSparse,
        Test.it "from-spec-round-trips-and-validation" testFromSpecRoundTripsAndValidation,
        Test.it "non-finite-and-invalid-inputs" testNonFiniteAndInvalidInputs,
-       Test.it "ml-pipe-adapters" testMlPipeAdapters]
+       Test.it "ml-pipe-adapters" testMlPipeAdapters,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure MlSvmTestsMain =

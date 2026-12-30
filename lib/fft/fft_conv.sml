@@ -974,45 +974,63 @@ struct
             else k
       val outLenInf = IntInf.+ (IntInf.* (IntInf.fromInt 2, IntInf.fromInt kMax), IntInf.fromInt 1)
       val outLen = checkElemLim (ctx, FftError.defaultLimits, outLenInf)
-      val fullCorr = correlate Full (x, y)
-      val cVec = Tensor.toRealVector fullCorr
-      val zeroOffset = ny - 1
-      val fullLen = nx + ny - 1
-      val scaleDenom =
+      fun scaledUnit (t : Tensor.f64) : Tensor.f64 * bool * bool =
+        let
+          val v = Tensor.toRealVector t
+          val len = RealVector.length v
+          fun findMax (i, mx, hasNonFin) =
+            if i >= len then (mx, hasNonFin)
+            else
+              let val u = RealVector.sub (v, i)
+              in
+                if not (Real.isFinite u) then (mx, true)
+                else findMax (i + 1, Real.max (mx, Real.abs u), hasNonFin)
+              end
+          val (mx, hasNonFin) = findMax (0, 0.0, false)
+        in
+          if hasNonFin then (t, false, true)
+          else if mx <= 0.0 then (t, true, false)
+          else
+            let
+              fun sumSqScaled (i, acc) =
+                if i >= len then acc
+                else
+                  let val r = RealVector.sub (v, i) / mx
+                  in sumSqScaled (i + 1, acc + r * r) end
+              val s = Math.sqrt (sumSqScaled (0, 0.0))
+              val unitVec = RealVector.tabulate (len, fn i => (RealVector.sub (v, i) / mx) / s)
+            in
+              (Tensor.fromRealVector ([len], unitVec), false, false)
+            end
+        end
+      val (useFullCorr, zeroNorm) =
         if normalize then
           let
-            fun sumSq v =
-              let
-                val len = RealVector.length v
-                fun lp (i, acc) =
-                  if i >= len then acc
-                  else
-                    let val u = RealVector.sub (v, i)
-                    in lp (i + 1, acc + u * u) end
-              in
-                lp (0, 0.0)
-              end
-            val ex = sumSq (Tensor.toRealVector x)
-            val ey = sumSq (Tensor.toRealVector y)
+            val (ux, xZero, xNonFin) = scaledUnit x
+            val (uy, yZero, yNonFin) = scaledUnit y
           in
-            Math.sqrt (ex * ey)
+            if xNonFin orelse yNonFin then (correlate Full (x, y), false)
+            else if xZero orelse yZero then (Tensor.zeros TensorDtype.f64 [nx + ny - 1], true)
+            else (correlate Full (ux, uy), false)
           end
-        else 1.0
+        else (correlate Full (x, y), false)
+      val cVec = Tensor.toRealVector useFullCorr
+      val zeroOffset = ny - 1
+      val fullLen = nx + ny - 1
       val lags =
         Tensor.fromVector TensorDtype.i64 ([outLen],
           Vector.tabulate (outLen, fn i => Int64.fromInt (i - kMax)))
       val values =
         Tensor.fromRealVector ([outLen],
           RealVector.tabulate (outLen, fn i =>
-            let
-              val lag = i - kMax
-              val idx = lag + zeroOffset
-              val v = if idx >= 0 andalso idx < fullLen then RealVector.sub (cVec, idx) else 0.0
-            in
-              if normalize then
-                if Real.== (scaleDenom, 0.0) then 0.0 else v / scaleDenom
-              else v
-            end))
+            if zeroNorm then 0.0
+            else
+              let
+                val lag = i - kMax
+                val idx = lag + zeroOffset
+              in
+                if idx >= 0 andalso idx < fullLen then RealVector.sub (cVec, idx) else 0.0
+              end))
     in
       {lags = lags, values = values}
     end
@@ -1080,8 +1098,13 @@ struct
           end
         else
           let
-            val targetRaw = Int.max (64, Int.min (65536, 4 * nh))
-            val targetMin = Int.max (targetRaw, nh)
+            val nhInf = IntInf.fromInt nh
+            val twoNhInf = IntInf.* (IntInf.fromInt 2, nhInf)
+            val fourNhInf = IntInf.* (IntInf.fromInt 4, nhInf)
+            val targetRawInf = IntInf.max (IntInf.fromInt 64,
+                                 IntInf.min (IntInf.fromInt 65536, fourNhInf))
+            val targetMinInf = IntInf.max (targetRawInf, twoNhInf)
+            val targetMin = checkElemLim (ctx, lim, targetMinInf)
             val l = FftPlan.nextFastLen targetMin
             val b = Int.min (nx, Int.max (1, l - nh + 1))
           in
@@ -1116,8 +1139,13 @@ struct
             end
           else
             let
-              val targetRaw = Int.max (64, Int.min (65536, 4 * nh))
-              val targetMin = Int.max (targetRaw, ov + 1)
+              val nhInf = IntInf.fromInt nh
+              val twoNhInf = IntInf.* (IntInf.fromInt 2, nhInf)
+              val fourNhInf = IntInf.* (IntInf.fromInt 4, nhInf)
+              val targetRawInf = IntInf.max (IntInf.fromInt 64,
+                                   IntInf.min (IntInf.fromInt 65536, fourNhInf))
+              val targetMinInf = IntInf.max (targetRawInf, twoNhInf)
+              val targetMin = checkElemLim (ctx, lim, targetMinInf)
               val l = FftPlan.nextFastLen targetMin
             in
               (l - ov, l)

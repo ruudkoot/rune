@@ -39,17 +39,62 @@ struct
       fun receive () =
         let
           val (n, info : NetDriver.received) = #recvMsg d (h, Word8ArraySlice.full buffer, deadline)
-          fun at i = if i < n then Word8.toInt (Word8Array.sub (buffer, i)) else ~1
-          val offset = if raw andalso not v6 then (at 0 mod 16) * 4 else 0
-          val t = at offset
-          val got = at (offset + 6) * 256 + at (offset + 7)
-          val gotId = at (offset + 4) * 256 + at (offset + 5)
+          fun at i = Word8.toInt (Word8Array.sub (buffer, i))
+          fun u16 i = at i * 256 + at (i + 1)
+          val offsetOpt =
+            if raw andalso not v6 then
+              if n < 20 then NONE
+              else
+                let val ihl = (at 0 mod 16) * 4
+                in if ihl < 20 orelse n - ihl < 8 then NONE else SOME ihl end
+            else if n < 8 then NONE
+            else SOME 0
         in
-          if t = replyType andalso got = seq andalso (not raw orelse gotId = id) then
-            {from = getOpt (SockAddr.addr (#source info), to), rtt = Time.- (NetDeadline.clock (), start),
-             hopLimit = #hopLimit info, sequence = seq}
-          else if t = unreachable then NetError.raiseKind (NetError.HostUnreachable, "echo", SOME (SockAddr.ip (to, 0)))
-          else receive ()
+          case offsetOpt of
+            NONE => receive ()
+          | SOME offset =>
+              let
+                val t = at offset
+                val code = at (offset + 1)
+                val gotId = u16 (offset + 4)
+                val got = u16 (offset + 6)
+                fun matchesQuoted () =
+                  let
+                    val qStart = offset + 8
+                  in
+                    if not raw then true
+                    else if v6 then
+                      (* Quoted IPv6 header (40 bytes) + 8 bytes of original ICMPv6 request *)
+                      n - qStart >= 48
+                      andalso at (qStart + 40) = requestType
+                      andalso u16 (qStart + 44) = id
+                      andalso u16 (qStart + 46) = seq
+                    else
+                      if n - qStart < 20 then false
+                      else
+                        let val qIhl = (at qStart mod 16) * 4
+                        in
+                          qIhl >= 20
+                          andalso n - qStart - qIhl >= 8
+                          andalso at (qStart + qIhl) = requestType
+                          andalso u16 (qStart + qIhl + 4) = id
+                          andalso u16 (qStart + qIhl + 6) = seq
+                        end
+                  end
+              in
+                if t = replyType andalso code = 0 andalso got = seq andalso (not raw orelse gotId = id) then
+                  let
+                    val now = NetDeadline.clock ()
+                    val rtt = if Time.< (now, start) then Time.zeroTime else Time.- (now, start)
+                  in
+                    {from = getOpt (SockAddr.addr (#source info), to), rtt = rtt,
+                     hopLimit = #hopLimit info, sequence = seq}
+                  end
+                else if t = unreachable andalso matchesQuoted () then
+                  let val kind = if code = 0 then NetError.NetworkUnreachable else NetError.HostUnreachable
+                  in NetError.raiseKind (kind, "echo", SOME (SockAddr.ip (to, 0))) end
+                else receive ()
+              end
         end
     in
       ((ignore (#sendTo d (h, SockAddr.ip (to, 0), Word8VectorSlice.full message, deadline));
@@ -58,14 +103,17 @@ struct
     end
 
   fun echo {to, payload, deadline} =
-    let
-      val d = NetDriver.current ()
-      val seq = (sequence := (!sequence + 1) mod 65536; !sequence)
-    in
-      case #icmpEcho d (to, payload, deadline) of
-        SOME {rtt, hopLimit, from} => {from = from, rtt = rtt, hopLimit = hopLimit, sequence = seq}
-      | NONE => bySocket (d, to, payload, deadline, seq)
-    end
+    if NetDeadline.expired deadline then
+      NetError.raiseKind (NetError.TimedOut, "echo", SOME (SockAddr.ip (to, 0)))
+    else
+      let
+        val d = NetDriver.current ()
+        val seq = (sequence := (!sequence + 1) mod 65536; !sequence)
+      in
+        case #icmpEcho d (to, payload, deadline) of
+          SOME {rtt, hopLimit, from} => {from = from, rtt = rtt, hopLimit = hopLimit, sequence = seq}
+        | NONE => bySocket (d, to, payload, deadline, seq)
+      end
 
   fun ping a =
     #rtt (echo {to = a, payload = Word8Vector.tabulate (56, fn i => Word8.fromInt i),

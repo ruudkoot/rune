@@ -39,7 +39,12 @@ struct
       NnError.argError (opName, "dropout must be in [0.0, 1.0)")
     else if not (Real.isFinite (#eps cfg)) orelse #eps cfg <= 0.0 then
       NnError.argError (opName, "eps must be finite and positive")
-    else ()
+    else
+      case #slidingWindow cfg of
+        NONE => ()
+      | SOME w =>
+          if w <= 0 then NnError.argError (opName, "slidingWindow must be positive")
+          else ()
 
   fun makeNorm (cfg : layer_config) : ('a, unit) NnLayer.module =
     case #normKind cfg of
@@ -181,7 +186,11 @@ struct
             val posOffset =
               case kvOpt of
                 NONE => 0
-              | SOME (kPrev, _) => List.nth (Tensor.shape kPrev, 2)
+              | SOME (kPrev, _) =>
+                  case Tensor.shape kPrev of
+                    [_, _, kl, _] => kl
+                  | _ => NnError.shapeError ("NnTransformer.transformerEncoderLayerModule",
+                           "KV-cache key must be 4-D [B, H_kv, L, D]")
             val (y, nextKv, ctx') =
               #apply blk (vt, kvOpt, ctx, {src = x, mask = NONE, posOffset = posOffset})
             val outState = if NnContext.isTrain ctx then NONE else nextKv

@@ -1,6 +1,8 @@
-(* Static HTML Living Standard conformance validator covering document structure,
-   content models, transparent models, forbidden descendants, attribute types,
-   duplicate IDs, obsolete features, and microsyntaxes.
+(* Static HTML Living Standard conformance validator.
+
+   Checks document structure, content models, transparent models, forbidden
+   descendants, attribute types, duplicate IDs, obsolete features, and
+   microsyntaxes.
 
    Area: XML and Web *)
 signature HTML_VALIDATE =

@@ -114,7 +114,7 @@ struct
     "lslash", "oslash", "oe", "germandbls", ".notdef", ".notdef", ".notdef", ".notdef"
   ]
 
-  (* ---- CFF INDEX parser ---- *)
+  (* ---- Zero-copy CFF INDEX parser ---- *)
 
   fun readOffset (v : Word8Vector.vector, pos : int, offSize : int) : int =
     case offSize of
@@ -124,8 +124,9 @@ struct
     | 4 => B.u32 (v, pos)
     | _ => fail (OpenType.CorruptTable, SOME pos, "invalid CFF offSize: " ^ Int.toString offSize)
 
-  fun parseIndex (v : Word8Vector.vector, off : int, isCff2 : bool) : Word8Vector.vector vector * int =
+  fun parseIndexRanges (v : Word8Vector.vector, off : int, isCff2 : bool) : (int * int) vector * int =
     let
+      val vLen = Word8Vector.length v
       val (count, hdrAfterCount) =
         if isCff2 then (B.u32 (v, off), off + 4)
         else (B.u16 (v, off), off + 2)
@@ -138,7 +139,11 @@ struct
                      fail (OpenType.CorruptTable, SOME hdrAfterCount, "invalid CFF INDEX offSize")
                    else ()
           val offsStart = hdrAfterCount + 1
-          val () = B.checkRange (v, offsStart, (count + 1) * offSize)
+          val avail = vLen - offsStart
+          val () =
+            if avail < offSize orelse count > (avail div offSize) - 1 then
+              fail (OpenType.TruncatedData, SOME offsStart, "truncated CFF INDEX offset array")
+            else ()
           val dataBase = offsStart + (count + 1) * offSize - 1
           val offs = Vector.tabulate (count + 1, fn i => readOffset (v, offsStart + i * offSize, offSize))
           val items = Vector.tabulate (count, fn i =>
@@ -146,12 +151,16 @@ struct
               val s = Vector.sub (offs, i)
               val e = Vector.sub (offs, i + 1)
             in
-              if e < s orelse s < 1 then
+              if e < s orelse s < 1 orelse s > vLen - dataBase orelse (e - s) > vLen - (dataBase + s) then
                 fail (OpenType.CorruptTable, SOME offsStart, "invalid CFF INDEX offsets")
               else
-                B.slice (v, dataBase + s, e - s)
+                (dataBase + s, e - s)
             end)
-          val nextOff = dataBase + Vector.sub (offs, count)
+          val lastOff = Vector.sub (offs, count)
+          val nextOff =
+            if lastOff < 1 orelse lastOff > vLen - dataBase then
+              fail (OpenType.TruncatedData, SOME offsStart, "CFF INDEX extends past end of table")
+            else dataBase + lastOff
         in
           (items, nextOff)
         end
@@ -162,7 +171,11 @@ struct
   datatype dict_val = DInt of int | DReal of real
 
   fun dictInt (DInt i) = i
-    | dictInt (DReal r) = Real.round r
+    | dictInt (DReal r) =
+        if not (Real.isFinite r) orelse r < ~1073741824.0 orelse r > 1073741823.0 then
+          fail (OpenType.CorruptTable, NONE, "CFF DICT numeric operand out of integer range")
+        else
+          Real.round r
 
   fun dictReal (DInt i) = Real.fromInt i
     | dictReal (DReal r) = r
@@ -195,48 +208,58 @@ struct
       (r, nextP)
     end
 
-  fun parseDict (v : Word8Vector.vector) : ((int * int) * dict_val list) list =
+  fun parseDictRange (v : Word8Vector.vector, startPos : int, len : int)
+      : ((int * int) * dict_val list) list =
     let
-      val len = Word8Vector.length v
+      val () = B.checkRange (v, startPos, len)
+      val endPos = startPos + len
       fun loop (pos, stack, acc) =
-        if pos >= len then List.rev acc
+        if pos >= endPos then List.rev acc
         else
           let val b0 = B.u8 (v, pos)
           in
             if b0 >= 32 andalso b0 <= 246 then
               loop (pos + 1, DInt (b0 - 139) :: stack, acc)
             else if b0 >= 247 andalso b0 <= 250 then
-              let val b1 = B.u8 (v, pos + 1)
-              in loop (pos + 2, DInt ((b0 - 247) * 256 + b1 + 108) :: stack, acc) end
+              if pos + 2 > endPos then fail (OpenType.TruncatedData, SOME pos, "truncated CFF DICT operand")
+              else
+                let val b1 = B.u8 (v, pos + 1)
+                in loop (pos + 2, DInt ((b0 - 247) * 256 + b1 + 108) :: stack, acc) end
             else if b0 >= 251 andalso b0 <= 254 then
-              let val b1 = B.u8 (v, pos + 1)
-              in loop (pos + 2, DInt (~(b0 - 251) * 256 - b1 - 108) :: stack, acc) end
+              if pos + 2 > endPos then fail (OpenType.TruncatedData, SOME pos, "truncated CFF DICT operand")
+              else
+                let val b1 = B.u8 (v, pos + 1)
+                in loop (pos + 2, DInt (~(b0 - 251) * 256 - b1 - 108) :: stack, acc) end
             else if b0 = 28 then
-              loop (pos + 3, DInt (B.i16 (v, pos + 1)) :: stack, acc)
+              if pos + 3 > endPos then fail (OpenType.TruncatedData, SOME pos, "truncated CFF DICT i16")
+              else loop (pos + 3, DInt (B.i16 (v, pos + 1)) :: stack, acc)
             else if b0 = 29 then
-              let
-                val hi = B.i16 (v, pos + 1)
-                val lo = B.u16 (v, pos + 3)
-                (* Keep within safe 30-bit int if possible, else real *)
-                val dv =
-                  if hi >= ~16384 andalso hi <= 16383 then DInt (hi * 65536 + lo)
-                  else DReal (Real.fromInt hi * 65536.0 + Real.fromInt lo)
-              in
-                loop (pos + 5, dv :: stack, acc)
-              end
+              if pos + 5 > endPos then fail (OpenType.TruncatedData, SOME pos, "truncated CFF DICT i32")
+              else
+                let
+                  val hi = B.i16 (v, pos + 1)
+                  val lo = B.u16 (v, pos + 3)
+                  val dv =
+                    if hi >= ~16384 andalso hi <= 16383 then DInt (hi * 65536 + lo)
+                    else DReal (Real.fromInt hi * 65536.0 + Real.fromInt lo)
+                in
+                  loop (pos + 5, dv :: stack, acc)
+                end
             else if b0 = 30 then
-              let val (r, np) = parseDictReal (v, pos + 1, len)
+              let val (r, np) = parseDictReal (v, pos + 1, endPos)
               in loop (np, DReal r :: stack, acc) end
             else if b0 = 12 then
-              let val b1 = B.u8 (v, pos + 1)
-              in loop (pos + 2, [], ((12, b1), List.rev stack) :: acc) end
+              if pos + 2 > endPos then fail (OpenType.TruncatedData, SOME pos, "truncated CFF DICT escape op")
+              else
+                let val b1 = B.u8 (v, pos + 1)
+                in loop (pos + 2, [], ((12, b1), List.rev stack) :: acc) end
             else if b0 <= 25 then
               loop (pos + 1, [], ((0, b0), List.rev stack) :: acc)
             else
               fail (OpenType.CorruptTable, SOME pos, "unexpected byte in CFF DICT: " ^ Int.toString b0)
           end
     in
-      loop (0, [], [])
+      loop (startPos, [], [])
     end
 
   fun dictFind (entries : ((int * int) * dict_val list) list, opKey : int * int) : dict_val list option =
@@ -244,12 +267,12 @@ struct
       [] => NONE
     | (k, vs) :: rest => if k = opKey then SOME vs else dictFind (rest, opKey)
 
-  (* ---- Parsed CFF structure ---- *)
+  (* ---- Parsed CFF structure (zero-copy INDEX ranges) ---- *)
 
   type private_info = {
     defaultWidthX : real,
     nominalWidthX : real,
-    localSubrs : Word8Vector.vector vector,
+    localSubrs : (int * int) vector,
     defaultVsIndex : int
   }
 
@@ -259,11 +282,12 @@ struct
     | FdRanges of (int * int * int) vector (* first, endExcl, fd *)
 
   type cff_font = {
+    bytes : Word8Vector.vector,
     isCff2 : bool,
     isCid : bool,
-    globalSubrs : Word8Vector.vector vector,
-    charStrings : Word8Vector.vector vector,
-    strings : string vector,
+    globalSubrs : (int * int) vector,
+    charStrings : (int * int) vector,
+    stringRanges : (int * int) vector,
     charset : int vector, (* SID/CID for GID 0..n-1; GID 0 = 0 *)
     privates : private_info vector,
     fdSelect : fd_select,
@@ -275,8 +299,7 @@ struct
       {defaultWidthX = 0.0, nominalWidthX = 0.0, localSubrs = Vector.fromList [], defaultVsIndex = 0}
     else
       let
-        val privBytes = B.slice (cff, privOff, privSize)
-        val entries = parseDict privBytes
+        val entries = parseDictRange (cff, privOff, privSize)
         val defW = case dictFind (entries, (0, 20)) of SOME (x :: _) => dictReal x | _ => 0.0
         val nomW = case dictFind (entries, (0, 21)) of SOME (x :: _) => dictReal x | _ => 0.0
         val vsi = case dictFind (entries, (0, 22)) of SOME (x :: _) => dictInt x | _ => 0
@@ -285,8 +308,8 @@ struct
             SOME (x :: _) =>
               let val rel = dictInt x
               in
-                if rel > 0 andalso privOff + rel < Word8Vector.length cff then
-                  #1 (parseIndex (cff, privOff + rel, isCff2))
+                if rel > 0 andalso rel < Word8Vector.length cff - privOff then
+                  #1 (parseIndexRanges (cff, privOff + rel, isCff2))
                 else Vector.fromList []
               end
           | _ => Vector.fromList []
@@ -295,10 +318,13 @@ struct
       end
 
   fun parseFdSelect (cff : Word8Vector.vector, off : int, nGlyphs : int) : fd_select =
-    let val fmt = B.u8 (cff, off)
+    let
+      val fmt = B.u8 (cff, off)
+      val cffLen = Word8Vector.length cff
     in
       if fmt = 0 then
-        FdFmt0 (Vector.tabulate (nGlyphs, fn i => B.u8 (cff, off + 1 + i)))
+        (B.checkRange (cff, off + 1, nGlyphs);
+         FdFmt0 (Vector.tabulate (nGlyphs, fn i => B.u8 (cff, off + 1 + i))))
       else if fmt = 3 then
         let
           val nRanges = B.u16 (cff, off + 1)
@@ -317,7 +343,11 @@ struct
       else if fmt = 4 then
         let
           val nRanges = B.u32 (cff, off + 1)
-          val () = B.checkRange (cff, off + 5, nRanges * 6 + 4)
+          val avail = cffLen - (off + 5)
+          val () =
+            if avail < 4 orelse nRanges > (avail - 4) div 6 then
+              fail (OpenType.TruncatedData, SOME off, "truncated CFF FDSelect format 4")
+            else ()
         in
           FdRanges (Vector.tabulate (nRanges, fn i =>
             let
@@ -398,6 +428,7 @@ struct
     else
       let
         (* CFF2 VariationStore starts with u16 length, then ItemVariationStore *)
+        val cffLen = Word8Vector.length cff
         val ivsOff = vstoreOff + 2
         val () = B.checkRange (cff, ivsOff, 8)
         val dataCount = B.u16 (cff, ivsOff + 6)
@@ -407,6 +438,8 @@ struct
           let val relOff = B.u32 (cff, ivsOff + 8 + i * 4)
           in
             if relOff = 0 then 0
+            else if relOff > cffLen - ivsOff - 6 then
+              fail (OpenType.TruncatedData, SOME ivsOff, "CFF2 VariationStore data offset out of bounds")
             else B.u16 (cff, ivsOff + relOff + 4) (* regionIndexCount *)
           end)
       end
@@ -420,12 +453,12 @@ struct
           val hdrSize = B.u8 (cff, 2)
           val topDictLen = B.u16 (cff, 3)
           val () = if maj <> 2 then fail (OpenType.InvalidHeader, SOME 0, "expected CFF2 major version 2") else ()
-          val topDict = parseDict (B.slice (cff, hdrSize, topDictLen))
-          val (globalSubrs, _) = parseIndex (cff, hdrSize + topDictLen, true)
+          val topDict = parseDictRange (cff, hdrSize, topDictLen)
+          val (globalSubrs, _) = parseIndexRanges (cff, hdrSize + topDictLen, true)
           val csOff = case dictFind (topDict, (0, 17)) of
                         SOME (x :: _) => dictInt x
                       | _ => fail (OpenType.CorruptTable, NONE, "CFF2 missing CharStrings offset")
-          val (charStrings, _) = parseIndex (cff, csOff, true)
+          val (charStrings, _) = parseIndexRanges (cff, csOff, true)
           val nGlyphs = Vector.length charStrings
           val vstoreRegions =
             case dictFind (topDict, (0, 24)) of
@@ -435,9 +468,9 @@ struct
             case dictFind (topDict, (12, 36)) of
               SOME (x :: _) =>
                 let
-                  val (fdArr, _) = parseIndex (cff, dictInt x, true)
-                  val privs = Vector.map (fn fdBytes =>
-                    let val fd = parseDict fdBytes
+                  val (fdArr, _) = parseIndexRanges (cff, dictInt x, true)
+                  val privs = Vector.map (fn (fdOff, fdLen) =>
+                    let val fd = parseDictRange (cff, fdOff, fdLen)
                     in
                       case dictFind (fd, (0, 18)) of
                         SOME (sz :: off :: _) => parsePrivate (cff, dictInt off, dictInt sz, true)
@@ -453,11 +486,12 @@ struct
             | _ => (Vector.fromList [parsePrivate (cff, 0, 0, true)], FdSingle 0)
         in
           {
+            bytes = cff,
             isCff2 = true,
             isCid = false,
             globalSubrs = globalSubrs,
             charStrings = charStrings,
-            strings = Vector.fromList [],
+            stringRanges = Vector.fromList [],
             charset = Vector.tabulate (nGlyphs, fn i => i),
             privates = privates,
             fdSelect = fdSel,
@@ -470,19 +504,19 @@ struct
           val maj = B.u8 (cff, 0)
           val hdrSize = B.u8 (cff, 2)
           val () = if maj <> 1 then fail (OpenType.InvalidHeader, SOME 0, "expected CFF major version 1") else ()
-          val (_, afterName) = parseIndex (cff, hdrSize, false)
-          val (topDictIdx, afterTop) = parseIndex (cff, afterName, false)
+          val (_, afterName) = parseIndexRanges (cff, hdrSize, false)
+          val (topDictIdx, afterTop) = parseIndexRanges (cff, afterName, false)
           val () = if Vector.length topDictIdx = 0 then
                      fail (OpenType.CorruptTable, SOME afterName, "empty CFF Top DICT INDEX")
                    else ()
-          val (strIdx, afterStr) = parseIndex (cff, afterTop, false)
-          val strings = Vector.map (fn b => B.bytesToString (b, 0, Word8Vector.length b)) strIdx
-          val (globalSubrs, _) = parseIndex (cff, afterStr, false)
-          val topDict = parseDict (Vector.sub (topDictIdx, 0))
+          val (strRanges, afterStr) = parseIndexRanges (cff, afterTop, false)
+          val (globalSubrs, _) = parseIndexRanges (cff, afterStr, false)
+          val (tdOff, tdLen) = Vector.sub (topDictIdx, 0)
+          val topDict = parseDictRange (cff, tdOff, tdLen)
           val csOff = case dictFind (topDict, (0, 17)) of
                         SOME (x :: _) => dictInt x
                       | _ => fail (OpenType.CorruptTable, NONE, "CFF missing CharStrings offset")
-          val (charStrings, _) = parseIndex (cff, csOff, false)
+          val (charStrings, _) = parseIndexRanges (cff, csOff, false)
           val nGlyphs = Vector.length charStrings
           val isCid = Option.isSome (dictFind (topDict, (12, 30)))
           val charsetOff = case dictFind (topDict, (0, 15)) of SOME (x :: _) => dictInt x | _ => 0
@@ -492,9 +526,9 @@ struct
               case dictFind (topDict, (12, 36)) of
                 SOME (x :: _) =>
                   let
-                    val (fdArr, _) = parseIndex (cff, dictInt x, false)
-                    val privs = Vector.map (fn fdBytes =>
-                      let val fd = parseDict fdBytes
+                    val (fdArr, _) = parseIndexRanges (cff, dictInt x, false)
+                    val privs = Vector.map (fn (fdOff, fdLen) =>
+                      let val fd = parseDictRange (cff, fdOff, fdLen)
                       in
                         case dictFind (fd, (0, 18)) of
                           SOME (sz :: off :: _) => parsePrivate (cff, dictInt off, dictInt sz, false)
@@ -519,11 +553,12 @@ struct
               end
         in
           {
+            bytes = cff,
             isCff2 = false,
             isCid = isCid,
             globalSubrs = globalSubrs,
             charStrings = charStrings,
-            strings = strings,
+            stringRanges = strRanges,
             charset = charset,
             privates = privates,
             fdSelect = fdSel,
@@ -537,7 +572,9 @@ struct
     else
       let val idx = sid - 391
       in
-        if idx < Vector.length (#strings font) then SOME (Vector.sub (#strings font, idx))
+        if idx < Vector.length (#stringRanges font) then
+          let val (off, len) = Vector.sub (#stringRanges font, idx)
+          in SOME (B.bytesToString (#bytes font, off, len)) end
         else NONE
       end
 
@@ -563,15 +600,37 @@ struct
   (* ---- Type 2 Charstring Interpreter (Adobe Tech Note #5177) ---- *)
 
   val maxSubrDepth = 64
+  val maxSeacDepth = 4
+  val maxCharstringOps = 200000
 
   fun subrBias (n : int) : int =
     if n < 1240 then 107
     else if n < 33900 then 1131
     else 32768
 
-  fun decodeGlyph (font : cff_font, gid : int) : G.segment list list =
-    wrapBin (fn () =>
+  fun safeTrunc (r : real) : int =
+    if not (Real.isFinite r) then
+      fail (OpenType.CorruptTable, NONE, "non-finite numeric operand in Type 2 charstring")
+    else if r < ~1073741824.0 orelse r > 1073741823.0 then
+      fail (OpenType.CorruptTable, NONE, "integer operand out of range in Type 2 charstring")
+    else
+      Real.trunc r
+
+  fun safeRound (r : real) : int =
+    if not (Real.isFinite r) then
+      fail (OpenType.CorruptTable, NONE, "non-finite numeric operand in Type 2 charstring")
+    else if r < ~1073741824.0 orelse r > 1073741823.0 then
+      fail (OpenType.CorruptTable, NONE, "integer operand out of range in Type 2 charstring")
+    else
+      Real.round r
+
+  fun decodeGlyphRec (font : cff_font, gid : int, seacDepth : int) : G.segment list list =
+    if seacDepth > maxSeacDepth then
+      fail (OpenType.RecursionLimitExceeded, NONE,
+            "CFF seac recursion exceeded limit of " ^ Int.toString maxSeacDepth)
+    else
       let
+        val csBytes = #bytes font
         val nGlyphs = Vector.length (#charStrings font)
         val () = if gid < 0 orelse gid >= nGlyphs then
                    fail (OpenType.CorruptTable, NONE, "CFF glyph ID out of range: " ^ Int.toString gid)
@@ -600,7 +659,12 @@ struct
         val curVsIndex = ref (#defaultVsIndex priv)
         val storage = Array.array (32, 0.0)
         val finished = ref false
+        val opsExecuted = ref 0
         val seacPending : (real * real * int * int) option ref = ref NONE
+
+        fun checkFinite (x : real) =
+          if Real.isFinite x then ()
+          else fail (OpenType.CorruptTable, NONE, "non-finite coordinate in Type 2 charstring")
 
         fun push (v : real) =
           if !sp >= 520 then
@@ -639,16 +703,25 @@ struct
               end
 
         fun moveTo (dx, dy) =
-          (closePath ();
-           cx := !cx + dx;
-           cy := !cy + dy;
-           startPt := SOME (!cx, !cy))
+          let
+            val nx = !cx + dx
+            val ny = !cy + dy
+            val () = (checkFinite nx; checkFinite ny)
+          in
+            closePath ();
+            cx := nx;
+            cy := ny;
+            startPt := SOME (nx, ny)
+          end
 
         fun lineTo (dx, dy) =
           let
             val p0 = G.pt (!cx, !cy)
-            val () = (cx := !cx + dx; cy := !cy + dy)
-            val p1 = G.pt (!cx, !cy)
+            val nx = !cx + dx
+            val ny = !cy + dy
+            val () = (checkFinite nx; checkFinite ny)
+            val () = (cx := nx; cy := ny)
+            val p1 = G.pt (nx, ny)
           in
             if Real.abs dx > 1.0e~9 orelse Real.abs dy > 1.0e~9 then
               curSegs := G.SegLine (p0, p1) :: !curSegs
@@ -661,6 +734,8 @@ struct
             val x1 = x0 + dx1 and y1 = y0 + dy1
             val x2 = x1 + dx2 and y2 = y1 + dy2
             val x3 = x2 + dx3 and y3 = y2 + dy3
+            val () = (checkFinite x1; checkFinite y1; checkFinite x2; checkFinite y2;
+                      checkFinite x3; checkFinite y3)
           in
             cx := x3; cy := y3;
             curSegs := G.SegCubic (G.pt (x0, y0), G.pt (x1, y1), G.pt (x2, y2), G.pt (x3, y3)) :: !curSegs
@@ -697,28 +772,37 @@ struct
             lp (args, startHoriz)
           end
 
-        fun exec (cs : Word8Vector.vector, depth : int) : unit =
+        fun exec ((csOff : int, csLen : int), depth : int) : unit =
           if depth > maxSubrDepth then
             fail (OpenType.RecursionLimitExceeded, NONE,
                   "CFF Type 2 charstring subroutine recursion exceeded limit of " ^ Int.toString maxSubrDepth)
           else
             let
-              val len = Word8Vector.length cs
+              val csEnd = csOff + csLen
               fun loop pos =
-                if !finished orelse pos >= len then ()
+                if !finished orelse pos >= csEnd then ()
+                else if !opsExecuted >= maxCharstringOps then
+                  fail (OpenType.RecursionLimitExceeded, SOME pos,
+                        "CFF Type 2 charstring exceeded operation limit of " ^ Int.toString maxCharstringOps)
                 else
-                  let val b0 = B.u8 (cs, pos)
+                  let
+                    val () = opsExecuted := !opsExecuted + 1
+                    val b0 = B.u8 (csBytes, pos)
                   in
                     if b0 >= 32 andalso b0 <= 246 then
                       (push (Real.fromInt (b0 - 139)); loop (pos + 1))
                     else if b0 >= 247 andalso b0 <= 250 then
-                      (push (Real.fromInt ((b0 - 247) * 256 + B.u8 (cs, pos + 1) + 108)); loop (pos + 2))
+                      if pos + 2 > csEnd then fail (OpenType.TruncatedData, SOME pos, "truncated charstring operand")
+                      else (push (Real.fromInt ((b0 - 247) * 256 + B.u8 (csBytes, pos + 1) + 108)); loop (pos + 2))
                     else if b0 >= 251 andalso b0 <= 254 then
-                      (push (Real.fromInt (~(b0 - 251) * 256 - B.u8 (cs, pos + 1) - 108)); loop (pos + 2))
+                      if pos + 2 > csEnd then fail (OpenType.TruncatedData, SOME pos, "truncated charstring operand")
+                      else (push (Real.fromInt (~(b0 - 251) * 256 - B.u8 (csBytes, pos + 1) - 108)); loop (pos + 2))
                     else if b0 = 28 then
-                      (push (Real.fromInt (B.i16 (cs, pos + 1))); loop (pos + 3))
+                      if pos + 3 > csEnd then fail (OpenType.TruncatedData, SOME pos, "truncated charstring i16")
+                      else (push (Real.fromInt (B.i16 (csBytes, pos + 1))); loop (pos + 3))
                     else if b0 = 255 then
-                      (push (B.fixed (cs, pos + 1)); loop (pos + 5))
+                      if pos + 5 > csEnd then fail (OpenType.TruncatedData, SOME pos, "truncated charstring fixed")
+                      else (push (B.fixed (csBytes, pos + 1)); loop (pos + 5))
                     else
                       case b0 of
                         1 => (* hstem *)
@@ -739,7 +823,10 @@ struct
                             val () = nStems := !nStems + (List.length a div 2)
                             val maskBytes = (!nStems + 7) div 8
                           in
-                            loop (pos + 1 + maskBytes)
+                            if maskBytes > csEnd - (pos + 1) then
+                              fail (OpenType.TruncatedData, SOME pos, "truncated CFF hintmask")
+                            else
+                              loop (pos + 1 + maskBytes)
                           end
                       | 20 => (* cntrmask *)
                           let
@@ -747,7 +834,10 @@ struct
                             val () = nStems := !nStems + (List.length a div 2)
                             val maskBytes = (!nStems + 7) div 8
                           in
-                            loop (pos + 1 + maskBytes)
+                            if maskBytes > csEnd - (pos + 1) then
+                              fail (OpenType.TruncatedData, SOME pos, "truncated CFF cntrmask")
+                            else
+                              loop (pos + 1 + maskBytes)
                           end
                       | 21 => (* rmoveto *)
                           (case consumeWidthIfMore (getArgs (), 2) of
@@ -830,7 +920,7 @@ struct
                           in lp (getArgs ()); loop (pos + 1) end
                       | 10 => (* callsubr *)
                           let
-                            val idx = Real.trunc (pop ()) + lBias
+                            val idx = safeTrunc (pop ()) + lBias
                           in
                             if idx < 0 orelse idx >= Vector.length localSubrs then
                               fail (OpenType.CorruptTable, SOME pos, "CFF local subr index out of range")
@@ -840,7 +930,7 @@ struct
                           end
                       | 29 => (* callgsubr *)
                           let
-                            val idx = Real.trunc (pop ()) + gBias
+                            val idx = safeTrunc (pop ()) + gBias
                           in
                             if idx < 0 orelse idx >= Vector.length globalSubrs then
                               fail (OpenType.CorruptTable, SOME pos, "CFF global subr index out of range")
@@ -859,124 +949,132 @@ struct
                             val () =
                               case args of
                                 [adx, ady, bchar, achar] =>
-                                  seacPending := SOME (adx, ady, Real.round bchar, Real.round achar)
+                                  (checkFinite adx; checkFinite ady;
+                                   seacPending := SOME (adx, ady, safeRound bchar, safeRound achar))
                               | _ => ()
                           in
                             closePath ();
                             finished := true
                           end
                       | 15 => (* CFF2 vsindex *)
-                          (curVsIndex := Real.trunc (pop ()); loop (pos + 1))
+                          (curVsIndex := safeTrunc (pop ()); loop (pos + 1))
                       | 16 => (* CFF2 blend (default instance: drop N*K deltas, keep N bases) *)
                           let
-                            val n = Real.trunc (pop ())
+                            val n = safeTrunc (pop ())
                             val k =
                               if !curVsIndex >= 0 andalso !curVsIndex < Vector.length (#vstoreRegions font) then
                                 Vector.sub (#vstoreRegions font, !curVsIndex)
                               else 0
-                            val dropCnt = n * k
-                            val () = sp := Int.max (0, !sp - dropCnt)
+                            val () =
+                              if n < 0 then
+                                fail (OpenType.CorruptTable, SOME pos, "negative CFF2 blend operand count")
+                              else if n = 0 orelse k <= 0 then ()
+                              else if n > !sp div k then sp := 0
+                              else sp := !sp - n * k
                           in
                             loop (pos + 1)
                           end
                       | 12 => (* 2-byte escape operator *)
-                          let val b1 = B.u8 (cs, pos + 1)
-                          in
-                            (case b1 of
-                               34 => (* hflex *)
-                                 (case getArgs () of
-                                    dx1 :: dx2 :: dy2 :: dx3 :: dx4 :: dx5 :: dx6 :: _ =>
-                                      (curveTo (dx1, 0.0, dx2, dy2, dx3, 0.0);
-                                       curveTo (dx4, 0.0, dx5, ~dy2, dx6, 0.0))
-                                  | _ => ())
-                             | 35 => (* flex *)
-                                 (case getArgs () of
-                                    dx1 :: dy1 :: dx2 :: dy2 :: dx3 :: dy3 ::
-                                    dx4 :: dy4 :: dx5 :: dy5 :: dx6 :: dy6 :: _ =>
-                                      (curveTo (dx1, dy1, dx2, dy2, dx3, dy3);
-                                       curveTo (dx4, dy4, dx5, dy5, dx6, dy6))
-                                  | _ => ())
-                             | 36 => (* hflex1 *)
-                                 (case getArgs () of
-                                    dx1 :: dy1 :: dx2 :: dy2 :: dx3 :: dx4 :: dx5 :: dy5 :: dx6 :: _ =>
-                                      (curveTo (dx1, dy1, dx2, dy2, dx3, 0.0);
-                                       curveTo (dx4, 0.0, dx5, dy5, dx6, ~(dy1 + dy2 + dy5)))
-                                  | _ => ())
-                             | 37 => (* flex1 *)
-                                 (case getArgs () of
-                                    dx1 :: dy1 :: dx2 :: dy2 :: dx3 :: dy3 ::
-                                    dx4 :: dy4 :: dx5 :: dy5 :: d6 :: _ =>
-                                      let
-                                        val sx = dx1 + dx2 + dx3 + dx4 + dx5
-                                        val sy = dy1 + dy2 + dy3 + dy4 + dy5
-                                        val (dx6, dy6) =
-                                          if Real.abs sx > Real.abs sy then (d6, ~sy) else (~sx, d6)
-                                      in
-                                        curveTo (dx1, dy1, dx2, dy2, dx3, dy3);
-                                        curveTo (dx4, dy4, dx5, dy5, dx6, dy6)
-                                      end
-                                  | _ => ())
-                             | 3 => (* and *)
-                                 let val b = pop () and a = pop ()
-                                 in push (if Real.!= (a, 0.0) andalso Real.!= (b, 0.0) then 1.0 else 0.0) end
-                             | 4 => (* or *)
-                                 let val b = pop () and a = pop ()
-                                 in push (if Real.!= (a, 0.0) orelse Real.!= (b, 0.0) then 1.0 else 0.0) end
-                             | 5 => (* not *)
-                                 let val a = pop ()
-                                 in push (if Real.== (a, 0.0) then 1.0 else 0.0) end
-                             | 9 => push (Real.abs (pop ())) (* abs *)
-                             | 10 => let val b = pop () and a = pop () in push (a + b) end (* add *)
-                             | 11 => let val b = pop () and a = pop () in push (a - b) end (* sub *)
-                             | 12 => let val b = pop () and a = pop () in push (if Real.== (b, 0.0) then 0.0 else a / b) end (* div *)
-                             | 14 => push (~(pop ())) (* neg *)
-                             | 15 => let val b = pop () and a = pop () in push (if Real.== (a, b) then 1.0 else 0.0) end (* eq *)
-                             | 18 => ignore (pop ()) (* drop *)
-                             | 20 => (* put *)
-                                 let val i = Real.trunc (pop ()) and v = pop ()
-                                 in if i >= 0 andalso i < 32 then Array.update (storage, i, v) else () end
-                             | 21 => (* get *)
-                                 let val i = Real.trunc (pop ())
-                                 in push (if i >= 0 andalso i < 32 then Array.sub (storage, i) else 0.0) end
-                             | 22 => (* ifelse *)
-                                 let val v2 = pop () and v1 = pop () and s2 = pop () and s1 = pop ()
-                                 in push (if v1 <= v2 then s1 else s2) end
-                             | 23 => push 0.5 (* random *)
-                             | 24 => let val b = pop () and a = pop () in push (a * b) end (* mul *)
-                             | 26 => let val a = pop () in push (if a <= 0.0 then 0.0 else Math.sqrt a) end (* sqrt *)
-                             | 27 => let val a = pop () in push a; push a end (* dup *)
-                             | 28 => let val b = pop () and a = pop () in push b; push a end (* exch *)
-                             | 29 => (* index *)
-                                 let
-                                   val i = Real.trunc (pop ())
-                                   val idx = Int.max (0, Int.min (!sp - 1, !sp - 1 - i))
-                                 in
-                                   if !sp > 0 then push (Array.sub (stack, idx)) else push 0.0
-                                 end
-                             | 30 => (* roll *)
-                                 let
-                                   val j = Real.trunc (pop ())
-                                   val n = Real.trunc (pop ())
-                                 in
-                                   if n > 1 andalso n <= !sp then
-                                     let
-                                       val base = !sp - n
-                                       val tmp = Vector.tabulate (n, fn k => Array.sub (stack, base + k))
-                                       val shift = ((j mod n) + n) mod n
-                                       fun cp k =
-                                         if k >= n then ()
-                                         else (Array.update (stack, base + ((k + shift) mod n), Vector.sub (tmp, k));
-                                               cp (k + 1))
-                                     in cp 0 end
-                                   else ()
-                                 end
-                             | _ => ());
-                            loop (pos + 2)
-                          end
+                          if pos + 2 > csEnd then
+                            fail (OpenType.TruncatedData, SOME pos, "truncated Type 2 escape operator")
+                          else
+                            let val b1 = B.u8 (csBytes, pos + 1)
+                            in
+                              (case b1 of
+                                 34 => (* hflex *)
+                                   (case getArgs () of
+                                      dx1 :: dx2 :: dy2 :: dx3 :: dx4 :: dx5 :: dx6 :: _ =>
+                                        (curveTo (dx1, 0.0, dx2, dy2, dx3, 0.0);
+                                         curveTo (dx4, 0.0, dx5, ~dy2, dx6, 0.0))
+                                    | _ => ())
+                               | 35 => (* flex *)
+                                   (case getArgs () of
+                                      dx1 :: dy1 :: dx2 :: dy2 :: dx3 :: dy3 ::
+                                      dx4 :: dy4 :: dx5 :: dy5 :: dx6 :: dy6 :: _ =>
+                                        (curveTo (dx1, dy1, dx2, dy2, dx3, dy3);
+                                         curveTo (dx4, dy4, dx5, dy5, dx6, dy6))
+                                    | _ => ())
+                               | 36 => (* hflex1 *)
+                                   (case getArgs () of
+                                      dx1 :: dy1 :: dx2 :: dy2 :: dx3 :: dx4 :: dx5 :: dy5 :: dx6 :: _ =>
+                                        (curveTo (dx1, dy1, dx2, dy2, dx3, 0.0);
+                                         curveTo (dx4, 0.0, dx5, dy5, dx6, ~(dy1 + dy2 + dy5)))
+                                    | _ => ())
+                               | 37 => (* flex1 *)
+                                   (case getArgs () of
+                                      dx1 :: dy1 :: dx2 :: dy2 :: dx3 :: dy3 ::
+                                      dx4 :: dy4 :: dx5 :: dy5 :: d6 :: _ =>
+                                        let
+                                          val sx = dx1 + dx2 + dx3 + dx4 + dx5
+                                          val sy = dy1 + dy2 + dy3 + dy4 + dy5
+                                          val (dx6, dy6) =
+                                            if Real.abs sx > Real.abs sy then (d6, ~sy) else (~sx, d6)
+                                        in
+                                          curveTo (dx1, dy1, dx2, dy2, dx3, dy3);
+                                          curveTo (dx4, dy4, dx5, dy5, dx6, dy6)
+                                        end
+                                    | _ => ())
+                               | 3 => (* and *)
+                                   let val b = pop () and a = pop ()
+                                   in push (if Real.!= (a, 0.0) andalso Real.!= (b, 0.0) then 1.0 else 0.0) end
+                               | 4 => (* or *)
+                                   let val b = pop () and a = pop ()
+                                   in push (if Real.!= (a, 0.0) orelse Real.!= (b, 0.0) then 1.0 else 0.0) end
+                               | 5 => (* not *)
+                                   let val a = pop ()
+                                   in push (if Real.== (a, 0.0) then 1.0 else 0.0) end
+                               | 9 => push (Real.abs (pop ())) (* abs *)
+                               | 10 => let val b = pop () and a = pop () in push (a + b) end (* add *)
+                               | 11 => let val b = pop () and a = pop () in push (a - b) end (* sub *)
+                               | 12 => let val b = pop () and a = pop () in push (if Real.== (b, 0.0) then 0.0 else a / b) end (* div *)
+                               | 14 => push (~(pop ())) (* neg *)
+                               | 15 => let val b = pop () and a = pop () in push (if Real.== (a, b) then 1.0 else 0.0) end (* eq *)
+                               | 18 => ignore (pop ()) (* drop *)
+                               | 20 => (* put *)
+                                   let val i = safeTrunc (pop ()) and v = pop ()
+                                   in if i >= 0 andalso i < 32 then Array.update (storage, i, v) else () end
+                               | 21 => (* get *)
+                                   let val i = safeTrunc (pop ())
+                                   in push (if i >= 0 andalso i < 32 then Array.sub (storage, i) else 0.0) end
+                               | 22 => (* ifelse *)
+                                   let val v2 = pop () and v1 = pop () and s2 = pop () and s1 = pop ()
+                                   in push (if v1 <= v2 then s1 else s2) end
+                               | 23 => push 0.5 (* random *)
+                               | 24 => let val b = pop () and a = pop () in push (a * b) end (* mul *)
+                               | 26 => let val a = pop () in push (if a <= 0.0 then 0.0 else Math.sqrt a) end (* sqrt *)
+                               | 27 => let val a = pop () in push a; push a end (* dup *)
+                               | 28 => let val b = pop () and a = pop () in push b; push a end (* exch *)
+                               | 29 => (* index *)
+                                   let
+                                     val i = safeTrunc (pop ())
+                                     val idx = Int.max (0, Int.min (!sp - 1, !sp - 1 - i))
+                                   in
+                                     if !sp > 0 then push (Array.sub (stack, idx)) else push 0.0
+                                   end
+                               | 30 => (* roll *)
+                                   let
+                                     val j = safeTrunc (pop ())
+                                     val n = safeTrunc (pop ())
+                                   in
+                                     if n > 1 andalso n <= !sp then
+                                       let
+                                         val base = !sp - n
+                                         val tmp = Vector.tabulate (n, fn k => Array.sub (stack, base + k))
+                                         val shift = ((j mod n) + n) mod n
+                                         fun cp k =
+                                           if k >= n then ()
+                                           else (Array.update (stack, base + ((k + shift) mod n), Vector.sub (tmp, k));
+                                                 cp (k + 1))
+                                       in cp 0 end
+                                     else ()
+                                   end
+                               | _ => ());
+                              loop (pos + 2)
+                            end
                       | _ => loop (pos + 1)
                   end
             in
-              loop 0
+              loop csOff
             end
 
         val () = exec (Vector.sub (#charStrings font, gid), 0)
@@ -990,7 +1088,7 @@ struct
               fun decodeComp code =
                 if code >= 0 andalso code < 256 then
                   case findGidByName (font, Vector.sub (stdEncoding, code)) of
-                    SOME cGid => if cGid <> gid then decodeGlyph (font, cGid) else []
+                    SOME cGid => decodeGlyphRec (font, cGid, seacDepth + 1)
                   | NONE => []
                 else []
               val bContours = decodeComp bCode
@@ -1000,7 +1098,10 @@ struct
             in
               ownContours @ bContours @ aContours
             end
-      end)
+      end
+
+  fun decodeGlyph (font : cff_font, gid : int) : G.segment list list =
+    wrapBin (fn () => decodeGlyphRec (font, gid, 0))
 
   (* ---- Type 2 Charstring & CFF 1.0 Compiler (authoring & subsetting) ---- *)
 
@@ -1050,8 +1151,13 @@ struct
       pack nibs
     end
 
-  fun putCsNum (b : B.buf, r : real) : real =
+  fun putCsNum (b : B.buf, r0 : real) : real =
     let
+      val r =
+        if not (Real.isFinite r0) then 0.0
+        else if r0 < ~32768.0 then ~32768.0
+        else if r0 > 32767.99998474121 then 32767.99998474121
+        else r0
       val ri = Real.round r
       val fr = Real.fromInt ri
     in
@@ -1071,7 +1177,8 @@ struct
         let
           val fl = Real.floor r
           val frac = Real.round ((r - Real.fromInt fl) * 65536.0)
-          val (hi, lo) = if frac >= 65536 then (fl + 1, frac - 65536) else (fl, frac)
+          val (hi0, lo) = if frac >= 65536 then (fl + 1, frac - 65536) else (fl, frac)
+          val hi = if hi0 > 32767 then 32767 else if hi0 < ~32768 then ~32768 else hi0
         in
           B.putU8 (b, 255);
           B.putI16 (b, hi);
@@ -1199,14 +1306,11 @@ struct
         end
     end
 
+  val stdSidMap : int StringMap.map =
+    Vector.foldli (fn (i, s, m) => StringMap.insert (m, s, i)) StringMap.empty cffStandardStrings
+
   fun findStdSid (name : string) : int option =
-    let
-      val n = Vector.length cffStandardStrings
-      fun lp i =
-        if i >= n then NONE
-        else if Vector.sub (cffStandardStrings, i) = name then SOME i
-        else lp (i + 1)
-    in lp 0 end
+    StringMap.find (stdSidMap, name)
 
   fun sanitizePsName (s : string) : string =
     let
@@ -1235,28 +1339,25 @@ struct
       val cleanName = sanitizePsName psName
       val nameIndex = encodeIndex [B.stringToBytes cleanName]
 
-      (* Build custom String INDEX and SIDs for glyphs 1..n-1 *)
+      (* Build custom String INDEX and SIDs for glyphs 1..n-1 in O(n log n) *)
       val customStrings : string list ref = ref []
+      val customMap : int StringMap.map ref = ref StringMap.empty
       val customCount = ref 0
       fun internString (s : string) : int =
         case findStdSid s of
           SOME sid => sid
         | NONE =>
-            let
-              fun find ([], _) = NONE
-                | find (x :: xs, idx) = if x = s then SOME idx else find (xs, idx - 1)
-            in
-              case find (!customStrings, !customCount - 1) of
-                SOME ci => 391 + ci
-              | NONE =>
-                  let
-                    val ci = !customCount
-                    val () = customStrings := s :: !customStrings
-                    val () = customCount := ci + 1
-                  in
-                    391 + ci
-                  end
-            end
+            (case StringMap.find (!customMap, s) of
+               SOME sid => sid
+             | NONE =>
+                 let
+                   val sid = 391 + !customCount
+                   val () = customStrings := s :: !customStrings
+                   val () = customMap := StringMap.insert (!customMap, s, sid)
+                   val () = customCount := !customCount + 1
+                 in
+                   sid
+                 end)
 
       val nonNotdef = case glyphs of [] => [] | _ :: rest => rest
       val sids = List.map (fn g => internString (#name g)) nonNotdef

@@ -831,7 +831,17 @@ struct
           else if vb > 0 then ExactZero
           else Trunc {valn = 0, coeffs = emptyVec ()}
         end
-    | (Trunc _, ExactConst _) => convol r (b, a)
+    | (Trunc {valn = va, coeffs = ca}, ExactConst cb) =>
+        let
+          val absA = va + Vector.length ca
+        in
+          if va <= 0 andalso 0 < absA then
+            let val p = #mul r (Vector.sub (ca, ~va), cb) in
+              if #isZero r p then ExactZero else ExactConst p
+            end
+          else if va > 0 then ExactZero
+          else Trunc {valn = 0, coeffs = emptyVec ()}
+        end
     | (Trunc {valn = va, coeffs = ca}, Trunc {valn = vb, coeffs = cb}) =>
         let
           val absA = va + Vector.length ca

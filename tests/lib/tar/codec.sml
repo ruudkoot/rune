@@ -87,7 +87,33 @@ struct
         in
           List.app (fn (p, exp) =>
             check (p, TarCodec.compressionName (TarCodec.compressionFromPath p) = exp)) cases
-        end)
+        end),
+
+      Test.it "zstd-max-dict-size-and-unix-z-input-cap" (fn () =>
+        let
+          (* Crafted Zstd frame header declaring 2^22 = 4 MiB window (windowDesc = 12 * 8 = 96) *)
+          val zst4M = Word8Vector.fromList [0wx28, 0wxB5, 0wx2F, 0wxFD, 0wx00, Word8.fromInt (12 * 8), 0w1, 0w0, 0w0]
+          val tightLim : TarCodec.decode_limits = {
+            maxStreamBytes = SOME (IntInf.fromInt 65536),
+            maxDictSize = 65536,
+            maxLz4BlockSize = 65536
+          }
+          val zstRej =
+            (ignore (TarCodec.decompressBytes {compression = TarCodec.Zstd Zstd.defaultEncodeOptions, limits = tightLim} zst4M); false)
+            handle Deflate.CompressError {code = "ZSTD-WINDOW-LIMIT", ...} => true
+          val () = check ("Zstd respects TarCodec maxDictSize cap", zstRej)
+
+          (* DecUnixZ enforces input cap BEFORE EOF to prevent OOM on unbounded .Z pipes *)
+          val decZ = TarCodec.newDecoder {
+            compression = TarCodec.UnixCompress,
+            limits = {maxStreamBytes = SOME (IntInf.fromInt 1024), maxDictSize = 65536, maxLz4BlockSize = 65536}
+          }
+          val bigChunk = Word8Vector.tabulate (80000, fn _ => 0w0)
+          val zInRej =
+            (ignore (TarCodec.decodeChunk (decZ, Word8VectorSlice.full bigChunk)); false)
+            handle Deflate.CompressError {code = "OUTPUT-LIMIT", ...} => true
+          val () = check ("DecUnixZ caps buffered input before EOF", zInRej)
+        in () end)
     ]
 end
 

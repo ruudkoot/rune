@@ -15,51 +15,63 @@ struct
     if DynArray.isEmpty heap then NONE
     else SOME (DynArray.sub (heap, 0))
 
-  fun siftUp (cmp, heap, i) =
-    if i <= 0 then ()
+  fun siftUp (cmp, heap, i, v) =
+    if i <= 0 then
+      DynArray.update (heap, 0, v)
     else
       let
         val p = (i - 1) div 2
-        val vi = DynArray.sub (heap, i)
         val vp = DynArray.sub (heap, p)
       in
-        if cmp (vi, vp) = LESS then
+        if cmp (v, vp) = LESS then
           (DynArray.update (heap, i, vp);
-           DynArray.update (heap, p, vi);
-           siftUp (cmp, heap, p))
-        else ()
+           siftUp (cmp, heap, p, v))
+        else
+          DynArray.update (heap, i, v)
       end
 
-  fun siftDown (cmp, heap, i, limit) =
-    let
-      val left = 2 * i + 1
-    in
-      if left >= limit then ()
-      else
-        let
-          val right = left + 1
-          val smallest =
-            if right < limit andalso cmp (DynArray.sub (heap, right), DynArray.sub (heap, left)) = LESS then
-              right
-            else
-              left
-          val vi = DynArray.sub (heap, i)
-          val vs = DynArray.sub (heap, smallest)
-        in
-          if cmp (vs, vi) = LESS then
-            (DynArray.update (heap, i, vs);
-             DynArray.update (heap, smallest, vi);
-             siftDown (cmp, heap, smallest, limit))
-          else ()
-        end
-    end
+  fun siftDown (cmp, heap, i, limit, v) =
+    if i >= limit div 2 then
+      DynArray.update (heap, i, v)
+    else
+      let
+        val left = 2 * i + 1
+        val vLeft = DynArray.sub (heap, left)
+        val (smallest, vs) =
+          if left < limit - 1 then
+            let
+              val right = left + 1
+              val vRight = DynArray.sub (heap, right)
+            in
+              if cmp (vRight, vLeft) = LESS then (right, vRight)
+              else (left, vLeft)
+            end
+          else
+            (left, vLeft)
+      in
+        if cmp (vs, v) = LESS then
+          (DynArray.update (heap, i, vs);
+           siftDown (cmp, heap, smallest, limit, v))
+        else
+          DynArray.update (heap, i, v)
+      end
 
   fun push ({cmp, heap} : 'a t, x) =
     let
       val i = DynArray.length heap
     in
       DynArray.push (heap, x);
-      siftUp (cmp, heap, i)
+      if i > 0 then
+        let
+          val p = (i - 1) div 2
+          val vp = DynArray.sub (heap, p)
+        in
+          if cmp (x, vp) = LESS then
+            (DynArray.update (heap, i, vp);
+             siftUp (cmp, heap, p, x))
+          else ()
+        end
+      else ()
     end
 
   fun pop ({cmp, heap} : 'a t) =
@@ -74,10 +86,7 @@ struct
             let
               val n = DynArray.length heap
             in
-              if n > 0 then
-                (DynArray.update (heap, 0, last);
-                 siftDown (cmp, heap, 0, n))
-              else ();
+              if n > 0 then siftDown (cmp, heap, 0, n, last) else ();
               SOME top
             end
       end
@@ -89,8 +98,7 @@ struct
       let
         val top = DynArray.sub (heap, 0)
       in
-        DynArray.update (heap, 0, x);
-        siftDown (cmp, heap, 0, DynArray.length heap);
+        siftDown (cmp, heap, 0, DynArray.length heap, x);
         SOME top
       end
 

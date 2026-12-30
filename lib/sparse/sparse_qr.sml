@@ -103,9 +103,7 @@ struct
             else ()
       val lim = #limits opts
     in
-      if #maxDim lim < 0 orelse #maxNnz lim < 0 orelse #maxFactorNnz lim < 0 then
-        E.fail (E.InvalidOption, "SparseQr: negative resource limit in options")
-      else ()
+      L.validate lim
     end
 
   fun hypot (a : real, b : real) : real =
@@ -685,7 +683,10 @@ struct
                   val ir = Array.sub (invRowPerm, r)
                 in
                   if ir <> ~1 then
-                    if Real.== (v, 0.0) then
+                    if not (Real.isFinite v) then
+                      E.fail (E.Breakdown,
+                        ("SparseQr.factorize: non-finite intermediate value at column " ^ Int.toString k))
+                    else if Real.== (v, 0.0) then
                       partLoop (i + 1, cCnt, uCnt, bestIdx, bestMag)
                     else
                       (Array.update (cIdxArr, cCnt, ir);
@@ -694,7 +695,10 @@ struct
                   else
                     let val av = Real.abs v
                     in
-                      if Real.== (av, 0.0) then
+                      if not (Real.isFinite av) then
+                        E.fail (E.Breakdown,
+                          ("SparseQr.factorize: non-finite intermediate value at column " ^ Int.toString k))
+                      else if Real.== (av, 0.0) then
                         partLoop (i + 1, cCnt, uCnt, bestIdx, bestMag)
                       else
                         (Array.update (uIdxArr, uCnt, r);
@@ -736,6 +740,11 @@ struct
                       let val ratio = Array.sub (uValArr, i) / bestMag
                       in normLoop (i + 1, ssq + ratio * ratio) end
                   val sigma = normLoop (0, 0.0)
+                  val () =
+                    if not (Real.isFinite sigma) then
+                      E.fail (E.Breakdown,
+                        ("SparseQr.factorize: Householder norm overflow at column " ^ Int.toString k))
+                    else ()
                   val () = Array.update (diagMagOfRow, rIdx, sigma)
 
                   val gamma =
@@ -747,6 +756,11 @@ struct
                       let
                         val g = if u0 >= 0.0 then ~sigma else sigma
                         val w0 = u0 - g
+                        val () =
+                          if not (Real.isFinite w0) orelse Real.== (w0, 0.0) then
+                            E.fail (E.Breakdown,
+                              ("SparseQr.factorize: Householder reflector breakdown at column " ^ Int.toString k))
+                          else ()
                         (* Move pivRow to slot 0 of uIdxArr/uValArr and sort tail [1 .. uCnt - 1] *)
                         val tmpI = Array.sub (uIdxArr, 0)
                         val tmpV = Array.sub (uValArr, 0)
@@ -1036,7 +1050,10 @@ struct
                   val ir = Array.sub (invRowPerm, r)
                 in
                   if ir <> ~1 then
-                    if Real.== (vr, 0.0) andalso Real.== (vi, 0.0) then
+                    if not (Real.isFinite vr andalso Real.isFinite vi) then
+                      E.fail (E.Breakdown,
+                        ("SparseQr.factorize: non-finite complex intermediate value at column " ^ Int.toString k))
+                    else if Real.== (vr, 0.0) andalso Real.== (vi, 0.0) then
                       partLoop (i + 1, cCnt, uCnt, bestIdx, bestMag)
                     else
                       (Array.update (cIdxArr, cCnt, ir);
@@ -1046,7 +1063,10 @@ struct
                   else
                     let val av = hypot (vr, vi)
                     in
-                      if Real.== (av, 0.0) then
+                      if not (Real.isFinite av) then
+                        E.fail (E.Breakdown,
+                          ("SparseQr.factorize: non-finite complex intermediate value at column " ^ Int.toString k))
+                      else if Real.== (av, 0.0) then
                         partLoop (i + 1, cCnt, uCnt, bestIdx, bestMag)
                       else
                         (Array.update (uIdxArr, uCnt, r);
@@ -1092,6 +1112,11 @@ struct
                         normLoop (i + 1, ssq + rr * rr + ri * ri)
                       end
                   val sigma = normLoop (0, 0.0)
+                  val () =
+                    if not (Real.isFinite sigma) then
+                      E.fail (E.Breakdown,
+                        ("SparseQr.factorize: complex Householder norm overflow at column " ^ Int.toString k))
+                    else ()
                   val () = Array.update (diagMagOfRow, rIdx, sigma)
 
                   val (gamR, gamI) =
@@ -1108,6 +1133,13 @@ struct
                         val gi = ~ (si * sigma)
                         val w0r = u0r - gr
                         val w0i = u0i - gi
+                        val () =
+                          if not (Real.isFinite w0r andalso Real.isFinite w0i)
+                             orelse (Real.== (w0r, 0.0) andalso Real.== (w0i, 0.0))
+                          then
+                            E.fail (E.Breakdown,
+                              ("SparseQr.factorize: complex Householder reflector breakdown at column " ^ Int.toString k))
+                          else ()
                         val tmpI = Array.sub (uIdxArr, 0)
                         val tmpR = Array.sub (uReArr, 0)
                         val tmpM = Array.sub (uImArr, 0)
@@ -1757,8 +1789,10 @@ struct
                           val diagPos = ce - 1
                           val diagVal = RealVector.sub (rRv, diagPos)
                           val () =
-                            if Real.== (diagVal, 0.0) then
-                              E.fail (E.SingularMatrix, "SparseQr.solve: zero diagonal in R")
+                            if not (Real.isFinite diagVal) orelse Real.== (diagVal, 0.0)
+                               orelse not (Real.isFinite (1.0 / diagVal))
+                            then
+                              E.fail (E.SingularMatrix, "SparseQr.solve: zero or subnormal diagonal in R")
                             else ()
                           val zk = RealArray.sub (work, r) / diagVal
                           val () = RealArray.update (zArr, k, zk)
@@ -1837,9 +1871,12 @@ struct
                           val diagPos = ce - 1
                           val dr = RealVector.sub (rRe, diagPos)
                           val di = RealVector.sub (rIm, diagPos)
+                          val dMag = hypot (dr, di)
                           val () =
-                            if Real.== (dr, 0.0) andalso Real.== (di, 0.0) then
-                              E.fail (E.SingularMatrix, "SparseQr.solve: zero diagonal in R")
+                            if not (Real.isFinite dMag) orelse Real.== (dMag, 0.0)
+                               orelse not (Real.isFinite (1.0 / dMag))
+                            then
+                              E.fail (E.SingularMatrix, "SparseQr.solve: zero or subnormal diagonal in R")
                             else ()
                           val (zkr, zki) = cDiv (RealArray.sub (wRe, r), RealArray.sub (wIm, r), dr, di)
                           val () = RealArray.update (zRe, k, zkr)
@@ -1929,7 +1966,18 @@ struct
           (* Factorize A^H P = Q R where A^H is n x m (n >= m), so R[0..m-1, 0..m-1] is upper triangular.
              Then A = P R^H Q^H, so x = Q [y; 0] with R_1^H y = P^T b is the minimum-norm solution. *)
           val ah = M.adjoint a
-          val symAH = analyze opts ah
+          val optsAH : options =
+            case #ordering opts of
+              O.UserPerm p =>
+                if Vector.length p = m then opts
+                else
+                  let
+                    val _ = O.computeOrder (O.UserPerm p) a
+                  in
+                    {ordering = O.Colamd, rankTol = #rankTol opts, limits = #limits opts}
+                  end
+            | _ => opts
+          val symAH = analyze optsAH ah
           val facAH = factorize (symAH, ah)
           val () =
             if #rankVal facAH < m then
@@ -1967,8 +2015,10 @@ struct
                           val diagPos = ce - 1
                           val diagVal = RealVector.sub (rRv, diagPos)
                           val () =
-                            if Real.== (diagVal, 0.0) then
-                              E.fail (E.SingularMatrix, "SparseQr.solveMinNorm: zero diagonal in R")
+                            if not (Real.isFinite diagVal) orelse Real.== (diagVal, 0.0)
+                               orelse not (Real.isFinite (1.0 / diagVal))
+                            then
+                              E.fail (E.SingularMatrix, "SparseQr.solveMinNorm: zero or subnormal diagonal in R")
                             else ()
                           fun dot (p, acc) =
                             if p >= diagPos then acc
@@ -2021,9 +2071,12 @@ struct
                           (* R^H has conjugate of R *)
                           val dr = RealVector.sub (rRe, diagPos)
                           val di = ~ (RealVector.sub (rIm, diagPos))
+                          val dMag = hypot (dr, di)
                           val () =
-                            if Real.== (dr, 0.0) andalso Real.== (di, 0.0) then
-                              E.fail (E.SingularMatrix, "SparseQr.solveMinNorm: zero diagonal in R")
+                            if not (Real.isFinite dMag) orelse Real.== (dMag, 0.0)
+                               orelse not (Real.isFinite (1.0 / dMag))
+                            then
+                              E.fail (E.SingularMatrix, "SparseQr.solveMinNorm: zero or subnormal diagonal in R")
                             else ()
                           fun dot (p, accR, accI) =
                             if p >= diagPos then (accR, accI)

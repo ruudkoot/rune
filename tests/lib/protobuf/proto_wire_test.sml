@@ -629,6 +629,145 @@ struct
                                ByteSource.fromBytes (Word8Vector.fromList [])))
     end
 
+  fun testAuditRegressions () =
+    let
+      val limGrp = withAllowGroups P.defaultLimits true
+
+      (* 1. zigzagDecode rejects negative input *)
+      val () = raisesCode ("zigzagDecode negative rejected", P.IntRangeOverflow,
+                 fn () => P.zigzagDecode (IntInf.fromInt ~1))
+
+      (* 2. Nested EndGroup field-number mismatch rejected in skipField and streamSkipField *)
+      val badNestedGrp = ByteBuf.new 32
+      val () = P.pushTag (badNestedGrp, one, P.StartGroup)
+      val () = P.pushTag (badNestedGrp, IntInf.fromInt 3, P.StartGroup)
+      val () = P.pushFieldVarint (badNestedGrp, IntInf.fromInt 4, IntInf.fromInt 10)
+      val () = P.pushTag (badNestedGrp, IntInf.fromInt 99, P.EndGroup) (* mismatch: expected 3 *)
+      val () = P.pushTag (badNestedGrp, one, P.EndGroup)
+      val badNestedVec = ByteBuf.toVector badNestedGrp
+
+      val () = raisesCode ("skipField rejects mismatched nested EndGroup", P.InvalidTag,
+                 fn () =>
+                   let val (_, wt, c1) = mustTag (limGrp, P.fromVector limGrp badNestedVec)
+                   in P.skipField (limGrp, 1, wt, c1) end)
+      val () = raisesCode ("streamSkipField rejects mismatched nested EndGroup", P.InvalidTag,
+                 fn () =>
+                   let
+                     val sc = P.openStream (limGrp, ByteSource.fromBytes badNestedVec)
+                     val (_, wt) = mustStreamTag sc
+                   in
+                     P.streamSkipField (sc, 1, wt)
+                   end)
+
+      (* 3. skipGroup / streamSkipGroup enforce outer EndGroup field number *)
+      val badOuterGrp = ByteBuf.new 16
+      val () = P.pushTag (badOuterGrp, one, P.StartGroup)
+      val () = P.pushFieldVarint (badOuterGrp, two, IntInf.fromInt 7)
+      val () = P.pushTag (badOuterGrp, IntInf.fromInt 5, P.EndGroup) (* mismatch: expected 1 *)
+      val badOuterVec = ByteBuf.toVector badOuterGrp
+
+      val () = raisesCode ("skipGroup rejects mismatched outer EndGroup", P.InvalidTag,
+                 fn () =>
+                   let val (fn1, _, c1) = mustTag (limGrp, P.fromVector limGrp badOuterVec)
+                   in P.skipGroup (limGrp, 1, fn1, c1) end)
+      val () = raisesCode ("streamSkipGroup rejects mismatched outer EndGroup", P.InvalidTag,
+                 fn () =>
+                   let
+                     val sc = P.openStream (limGrp, ByteSource.fromBytes badOuterVec)
+                     val (fn1, _) = mustStreamTag sc
+                   in
+                     P.streamSkipGroup (sc, 1, fn1)
+                   end)
+
+      val goodOuterGrp = ByteBuf.new 32
+      val () = P.pushTag (goodOuterGrp, IntInf.fromInt 7, P.StartGroup)
+      val () = P.pushFieldString (goodOuterGrp, IntInf.fromInt 8, "payload")
+      val () = P.pushTag (goodOuterGrp, IntInf.fromInt 7, P.EndGroup)
+      val () = P.pushFieldVarint (goodOuterGrp, IntInf.fromInt 9, IntInf.fromInt 42)
+      val goodOuterVec = ByteBuf.toVector goodOuterGrp
+
+      (* 4. Group at exact maxDepth containing scalar/bytes fields succeeds *)
+      val depth1Lim = mkLimits {
+        maxBytes = IntInf.fromInt 1024,
+        maxDepth = 1,
+        maxFieldBytes = IntInf.fromInt 128,
+        maxRepeated = 16,
+        allowGroups = true
+      }
+      val (fn7, wt7, cAfterTag7) = mustTag (depth1Lim, P.fromVector depth1Lim goodOuterVec)
+      val cAfterGrp = P.skipGroup (depth1Lim, 1, fn7, cAfterTag7)
+      val (fn9, wt9, cAfterTag9) = mustTag (depth1Lim, cAfterGrp)
+      val (v9, cDone) = P.readVarint cAfterTag9
+
+      val scD1 = P.openStream (depth1Lim, ByteSource.fromBytes goodOuterVec)
+      val (sfn7, _) = mustStreamTag scD1
+      val () = P.streamSkipGroup (scD1, 1, sfn7)
+      val (sfn9, swt9) = mustStreamTag scD1
+      val sv9 = P.streamReadVarint scD1
+
+      (* 5. 10-byte non-canonical zero varint, 2^63 boundary, and stream varint errors *)
+      val paddedZero10 = Word8Vector.fromList (List.tabulate (9, fn _ => 0wx80) @ [0wx00])
+      val twoPow63Vec = Word8Vector.fromList (List.tabulate (9, fn _ => 0wx80) @ [0wx01])
+      val twoPow63Minus1Vec = Word8Vector.fromList (List.tabulate (8, fn _ => 0wxFF) @ [0wx7F])
+      val (zCur, _) = P.readVarint (P.fromVector P.defaultLimits paddedZero10)
+      val (p63Cur, _) = P.readVarint (P.fromVector P.defaultLimits twoPow63Vec)
+      val (p63m1Cur, _) = P.readVarint (P.fromVector P.defaultLimits twoPow63Minus1Vec)
+      val zStr = P.streamReadVarint (P.openStream (P.defaultLimits, ByteSource.fromBytes paddedZero10))
+      val p63Str = P.streamReadVarint (P.openStream (P.defaultLimits, ByteSource.fromBytes twoPow63Vec))
+      val p63m1Str = P.streamReadVarint (P.openStream (P.defaultLimits, ByteSource.fromBytes twoPow63Minus1Vec))
+
+      val over10Stream = Word8Vector.fromList (List.tabulate (10, fn _ => 0wx80))
+      val ovf10Stream = Word8Vector.fromList (List.tabulate (9, fn _ => 0wxFF) @ [0wx02])
+
+      (* 6. IEEE-754 special float roundtrip (inf, -inf, -0.0, NaN) *)
+      val fBuf = ByteBuf.new 64
+      val posInf = Real.posInf
+      val negInf = Real.negInf
+      val nanVal = Real.posInf + Real.negInf
+      val () = P.pushFieldFloat32 (fBuf, one, posInf)
+      val () = P.pushFieldFloat32 (fBuf, two, negInf)
+      val () = P.pushFieldFloat32 (fBuf, IntInf.fromInt 3, nanVal)
+      val () = P.pushFieldFloat64 (fBuf, IntInf.fromInt 4, posInf)
+      val () = P.pushFieldFloat64 (fBuf, IntInf.fromInt 5, negInf)
+      val () = P.pushFieldFloat64 (fBuf, IntInf.fromInt 6, nanVal)
+      val fc0 = P.fromVector P.defaultLimits (ByteBuf.toVector fBuf)
+      val (_, _, fc1) = mustTag (P.defaultLimits, fc0)
+      val (rf1, fc1) = P.readFloat32 fc1
+      val (_, _, fc2) = mustTag (P.defaultLimits, fc1)
+      val (rf2, fc2) = P.readFloat32 fc2
+      val (_, _, fc3) = mustTag (P.defaultLimits, fc2)
+      val (rf3, fc3) = P.readFloat32 fc3
+      val (_, _, fc4) = mustTag (P.defaultLimits, fc3)
+      val (rf4, fc4) = P.readFloat64 fc4
+      val (_, _, fc5) = mustTag (P.defaultLimits, fc4)
+      val (rf5, fc5) = P.readFloat64 fc5
+      val (_, _, fc6) = mustTag (P.defaultLimits, fc5)
+      val (rf6, _) = P.readFloat64 fc6
+    in
+      check ("depth=maxDepth group with fields succeeds (cursor)",
+             fn7 = IntInf.fromInt 7 andalso wt7 = P.StartGroup
+             andalso fn9 = IntInf.fromInt 9 andalso wt9 = P.Varint
+             andalso v9 = IntInf.fromInt 42 andalso P.isEmpty cDone);
+      check ("depth=maxDepth group with fields succeeds (stream)",
+             sfn7 = IntInf.fromInt 7 andalso sfn9 = IntInf.fromInt 9
+             andalso swt9 = P.Varint andalso sv9 = IntInf.fromInt 42
+             andalso P.streamAtEnd scD1);
+      Expect.eq IntInf.toString ("10-byte padded 0 cursor", zero, fn () => zCur);
+      Expect.eq IntInf.toString ("2^63 cursor", pow2 0w63, fn () => p63Cur);
+      Expect.eq IntInf.toString ("2^63-1 cursor", IntInf.- (pow2 0w63, one), fn () => p63m1Cur);
+      Expect.eq IntInf.toString ("10-byte padded 0 stream", zero, fn () => zStr);
+      Expect.eq IntInf.toString ("2^63 stream", pow2 0w63, fn () => p63Str);
+      Expect.eq IntInf.toString ("2^63-1 stream", IntInf.- (pow2 0w63, one), fn () => p63m1Str);
+      raisesCode ("stream 10-byte cont-bit varint rejected", P.InvalidVarint,
+        fn () => P.streamReadVarint (P.openStream (P.defaultLimits, ByteSource.fromBytes over10Stream)));
+      raisesCode ("stream 10-byte overflow varint rejected", P.InvalidVarint,
+        fn () => P.streamReadVarint (P.openStream (P.defaultLimits, ByteSource.fromBytes ovf10Stream)));
+      check ("float32 special values",
+             Real.== (rf1, posInf) andalso Real.== (rf2, negInf) andalso Real.isNan rf3);
+      check ("float64 special values",
+             Real.== (rf4, posInf) andalso Real.== (rf5, negInf) andalso Real.isNan rf6)
+    end
+
   val tests =
     Test.describe "protobuf/proto_wire"
       [Test.it "limits-and-errors" testLimitsAndErrors,
@@ -638,7 +777,8 @@ struct
        Test.it "packed-repeated" testPackedRepeated,
        Test.it "groups-wire67-and-31bit-fieldnums" testGroupsWire67And31BitFieldNums,
        Test.it "streaming-bytesource" testStreamingByteSource,
-       Test.it "limit-bombs" testLimitBombs]
+       Test.it "limit-bombs" testLimitBombs,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure ProtoWireTestMain = Main (struct val name = "protobuf/proto_wire" val tests = ProtoWireTest.tests end)

@@ -349,13 +349,81 @@ struct
         singleXmlStr (out, "result") = "<outer><root badge=\"V3\"><n>3</n><n>2</n><n>1</n></root></outer>")
     end
 
+  fun testCompilerAndAvtHardening () =
+    let
+      (* Variable prefix boundary: $a must NOT falsely match $ab and raise XS0001 *)
+      val prefixPipe = XProc.compile XProc.defaultConfig (Xml.parse
+        ("<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+         "  <p:output port='result' pipe='result@s1'/>" ^
+         "  <p:variable name='a' select='string(/x)' pipe='result@s1'/>" ^
+         "  <p:variable name='ab' select=\"'ok'\"/>" ^
+         "  <p:identity name='s1'><p:with-input><p:inline><x>{$ab}</x></p:inline></p:with-input></p:identity>" ^
+         "</p:declare-step>"))
+      val prefixOut = XProc.run prefixPipe {inputs = [], options = []}
+
+      (* Compound step <p:output> referencing an in-scope variable depending on a later step is scheduled after both *)
+      val lateVarPipe = XProc.compile XProc.defaultConfig (Xml.parse
+        ("<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+         "  <p:output port='result' pipe='result@g'/>" ^
+         "  <p:variable name='late' select='string(/in)' pipe='result@prod'/>" ^
+         "  <p:group name='g'>" ^
+         "    <p:output port='result'><p:inline><out>{$late}</out></p:inline></p:output>" ^
+         "    <p:sink><p:with-input><p:empty/></p:with-input></p:sink>" ^
+         "  </p:group>" ^
+         "  <p:identity name='prod'><p:with-input><p:inline><in>bound-ok</in></p:inline></p:with-input></p:identity>" ^
+         "</p:declare-step>"))
+      val lateVarOut = XProc.run lateVarPipe {inputs = [], options = []}
+
+      (* p:system-property() rejects foreign-namespace property names *)
+      val sysPipe = XProc.compile XProc.defaultConfig (Xml.parse
+        ("<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc' xmlns:my='urn:my'>" ^
+         "  <p:output port='result'/>" ^
+         "  <p:identity><p:with-input><p:inline><sys p=\"{p:system-property('p:version')}\" m=\"{p:system-property('my:version')}\"/></p:inline></p:with-input></p:identity>" ^
+         "</p:declare-step>"))
+      val sysOut = XProc.run sysPipe {inputs = [], options = []}
+
+      (* exclude-inline-prefixes strips unused namespace declarations on <p:inline> *)
+      val exclPipe = XProc.compile XProc.defaultConfig (Xml.parse
+        ("<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc' xmlns:unused='urn:u' xmlns:used='urn:k'>" ^
+         "  <p:output port='result'/>" ^
+         "  <p:identity><p:with-input><p:inline exclude-inline-prefixes='unused'><used:doc xmlns:unused='urn:u' xmlns:used='urn:k'/></p:inline></p:with-input></p:identity>" ^
+         "</p:declare-step>"))
+      val exclStr = singleXmlStr (XProc.run exclPipe {inputs = [], options = []}, "result")
+    in
+      check ("variable prefix boundary ($a vs $ab) does not falsely cycle",
+        singleXmlStr (prefixOut, "result") = "<x>ok</x>");
+      check ("compound step <p:output> variable dependency scheduled before group",
+        singleXmlStr (lateVarOut, "result") = "<out>bound-ok</out>");
+      check ("p:system-property returns 3.0 for p:version and empty for foreign namespace",
+        singleXmlStr (sysOut, "result") = "<sys p=\"3.0\" m=\"\"/>");
+      check ("exclude-inline-prefixes strips unused namespace while keeping used one",
+        not (String.isSubstring "urn:u" exclStr) andalso String.isSubstring "urn:k" exclStr);
+      expectErrorCode ("unknown <p:with-input port='bogus'/> raises XS0010", "XS0010", fn () =>
+        XProc.compile XProc.defaultConfig (Xml.parse
+          ("<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+           "  <p:output port='result'/>" ^
+           "  <p:identity><p:with-input port='bogus'><p:inline><a/></p:inline></p:with-input></p:identity>" ^
+           "</p:declare-step>")));
+      expectErrorCode ("cyclic variable reference inside compound step <p:output> raises XS0001", "XS0001", fn () =>
+        XProc.compile XProc.defaultConfig (Xml.parse
+          ("<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+           "  <p:output port='result' pipe='result@g'/>" ^
+           "  <p:variable name='v' select='string(/out)' pipe='result@g'/>" ^
+           "  <p:group name='g'>" ^
+           "    <p:output port='result'><p:inline><out>{$v}</out></p:inline></p:output>" ^
+           "    <p:sink><p:with-input><p:empty/></p:with-input></p:sink>" ^
+           "  </p:group>" ^
+           "</p:declare-step>")))
+    end
+
   val tests =
     Test.describe "xproc/core"
       [Test.it "implicit-wiring-and-explicit-pipes" testImplicitWiringAndExplicitPipes,
        Test.it "cycle-detection-XS0001" testCycleDetectionXS0001,
        Test.it "options-variables-avts-tvts" testOptionsVariablesAvtsAndTvts,
        Test.it "multi-content-type-ports" testMultiContentTypePorts,
-       Test.it "user-subpipelines-and-library-import" testUserSubpipelinesAndLibraryImport]
+       Test.it "user-subpipelines-and-library-import" testUserSubpipelinesAndLibraryImport,
+       Test.it "compiler-and-avt-hardening" testCompilerAndAvtHardening]
 end
 
 structure XProcCoreTestsMain = Main (struct val name = "xproc/core" val tests = XProcCoreTests.tests end)

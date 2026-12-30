@@ -765,7 +765,7 @@ val openSource : read_options -> ByteSource.source -> archive
 val openVolumes : read_options -> ByteSource.source list -> archive
 ```
 
-`openVolumes opts srcs` opens an ordered multi-volume ARJ archive sequence (`[.arj, .a01, .a02, ...]`).
+`openVolumes opts srcs` opens an ordered multi-volume ARJ archive sequence (primary volume followed by continuations).
 
 ### <a name="val-openvolumefiles"></a>`openVolumeFiles`
 

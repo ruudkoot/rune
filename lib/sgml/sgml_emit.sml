@@ -72,16 +72,28 @@ struct
             SOME dn =>
               (CharBuf.pushString (buf, #mdo syn ^ "DOCTYPE " ^ dn);
                (case (#publicId doc, #systemId doc) of
-                  (SOME p, SOME s) => CharBuf.pushString (buf, " PUBLIC \"" ^ p ^ "\" \"" ^ s ^ "\"")
-                | (SOME p, NONE) => CharBuf.pushString (buf, " PUBLIC \"" ^ p ^ "\"")
-                | (NONE, SOME s) => CharBuf.pushString (buf, " SYSTEM \"" ^ s ^ "\"")
+                  (SOME p, SOME s) =>
+                    CharBuf.pushString (buf, " PUBLIC " ^ SgmlParser.escapeAttrVal (syn, p) ^
+                                             " " ^ SgmlParser.escapeAttrVal (syn, s))
+                | (SOME p, NONE) =>
+                    CharBuf.pushString (buf, " PUBLIC " ^ SgmlParser.escapeAttrVal (syn, p))
+                | (NONE, SOME s) =>
+                    CharBuf.pushString (buf, " SYSTEM " ^ SgmlParser.escapeAttrVal (syn, s))
                 | (NONE, NONE) => ());
                CharBuf.pushString (buf, #mdc syn ^ nl))
           | NONE => ()
         else ()
 
+      fun checkComment c =
+        if String.isSubstring (#com syn) c then
+          raise SgmlInput.mkError (SgmlPos.Serialization, "BAD-COMMENT",
+                                   "SGML comment cannot contain '" ^ #com syn ^ "'",
+                                   NONE, SgmlPos.start, [])
+        else ()
+
       fun emitPrologItem (T.PrologComment c) =
-            CharBuf.pushString (buf, #mdo syn ^ #com syn ^ c ^ #com syn ^ #mdc syn ^ nl)
+            (checkComment c;
+             CharBuf.pushString (buf, #mdo syn ^ #com syn ^ c ^ #com syn ^ #mdc syn ^ nl))
         | emitPrologItem (T.PrologPI p) =
             CharBuf.pushString (buf, #pio syn ^ p ^ #pic syn ^ nl)
 
@@ -111,7 +123,9 @@ struct
                   CharBuf.pushString (buf, SgmlParser.escapeText (syn, text))
             | T.ExternalData name => CharBuf.pushString (buf, #ero syn ^ name ^ #refc syn)
             | T.Subdoc {entityName, ...} => CharBuf.pushString (buf, #ero syn ^ entityName ^ #refc syn)
-            | T.Comment c => CharBuf.pushString (buf, #mdo syn ^ #com syn ^ c ^ #com syn ^ #mdc syn)
+            | T.Comment c =>
+                (checkComment c;
+                 CharBuf.pushString (buf, #mdo syn ^ #com syn ^ c ^ #com syn ^ #mdc syn))
             | T.PI p => CharBuf.pushString (buf, #pio syn ^ p ^ #pic syn)
           val () = List.app emitNode (#children e)
           val omitEnd =
@@ -138,8 +152,30 @@ struct
 
   (* ---- Mixed-content-safe Wadler-Lindig Pretty.doc rendering ---- *)
 
-  fun hasNonWsText (ns : T.node list) : bool =
-    List.exists (fn T.Text s => not (CharVector.all Ascii.isSpace s)
+  fun isDeclaredMixed (dtd : SgmlDtd.dtd, gi : string) : bool =
+    case SgmlDtd.lookupElement (dtd, gi) of
+      SOME {content = M.ModelSpec {model, ...}, ...} =>
+        let
+          fun hasPc p =
+            case p of
+              M.PcDataCp => true
+            | M.SeqCp ps => List.exists hasPc ps
+            | M.ChoiceCp ps => List.exists hasPc ps
+            | M.AndCp ps => List.exists hasPc ps
+            | M.OptCp q => hasPc q
+            | M.StarCp q => hasPc q
+            | M.PlusCp q => hasPc q
+            | _ => false
+        in hasPc model
+        end
+    | SOME {content = M.CDataSpec, ...} => true
+    | SOME {content = M.RCDataSpec, ...} => true
+    | _ => false
+
+  fun hasInlineText (ns : T.node list) : bool =
+    List.exists (fn T.Text s =>
+                      not (CharVector.all Ascii.isSpace s)
+                      orelse (String.size s > 0 andalso not (CharVector.exists (fn c => c = #"\n" orelse c = #"\r") s))
                   | T.Sdata _ => true
                   | T.ExternalData _ => true
                   | _ => false) ns
@@ -208,8 +244,8 @@ struct
           if isEmpty then docOpenTag e
           else if null kids then
             Pretty.concat [docOpenTag e, ann (TagRole, #etago syn ^ #gi e ^ #tagc syn)]
-          else if hasNonWsText kids then
-            (* Mixed content: never insert indentation newlines inside! *)
+          else if isDeclaredMixed (dtd, #gi e) orelse hasInlineText kids then
+            (* Mixed content: never insert indentation newlines or strip inline spaces! *)
             docElemInline e
           else
             let

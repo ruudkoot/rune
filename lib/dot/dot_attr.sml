@@ -330,6 +330,61 @@ struct
       bsearch (0, Vector.length x11Extra - 1)
     end
 
+  fun parseStrictInt (s : string) : int option =
+    let
+      val t = Ascii.trim s
+      val len = String.size t
+      fun allDigits i =
+        i < len andalso
+        let fun go j = j >= len orelse (Ascii.isDigit (String.sub (t, j)) andalso go (j + 1))
+        in go i end
+      val valid =
+        if len = 0 then false
+        else
+          let val c0 = String.sub (t, 0)
+          in if c0 = #"-" orelse c0 = #"+" then allDigits 1 else allDigits 0 end
+    in
+      if not valid then NONE
+      else (Int.fromString t handle Overflow => NONE)
+    end
+
+  fun parseStrictReal (s : string) : real option =
+    let
+      val t = Ascii.trim s
+      val len = String.size t
+      fun scanDigits i =
+        if i < len andalso Ascii.isDigit (String.sub (t, i)) then scanDigits (i + 1) else i
+      val valid =
+        if len = 0 then false
+        else
+          let
+            val i0 = if String.sub (t, 0) = #"-" orelse String.sub (t, 0) = #"+" then 1 else 0
+            val i1 = scanDigits i0
+            val hasInt = i1 > i0
+            val (i2, hasFrac) =
+              if i1 < len andalso String.sub (t, i1) = #"." then
+                let val j = scanDigits (i1 + 1) in (j, j > i1 + 1) end
+              else (i1, false)
+          in
+            if not (hasInt orelse hasFrac) then false
+            else if i2 = len then true
+            else if String.sub (t, i2) = #"e" orelse String.sub (t, i2) = #"E" then
+              let
+                val i3 =
+                  if i2 + 1 < len andalso (String.sub (t, i2 + 1) = #"-" orelse String.sub (t, i2 + 1) = #"+")
+                  then i2 + 2 else i2 + 1
+                val i4 = scanDigits i3
+              in i4 > i3 andalso i4 = len end
+            else false
+          end
+    in
+      if not valid then NONE
+      else
+        case (Real.fromString t handle Overflow => NONE) of
+          SOME v => if Real.isFinite v then SOME v else NONE
+        | NONE => NONE
+    end
+
   fun lookupX11Gray (name : string) : Color.t option =
     let
       val suffixOpt =
@@ -343,7 +398,7 @@ struct
         NONE => NONE
       | SOME "" => NONE
       | SOME suf =>
-          case Int.fromString suf of
+          case parseStrictInt suf of
             SOME pct =>
               if pct >= 0 andalso pct <= 100 andalso Int.toString pct = suf then
                 let val v = Real.round (Real.fromInt pct * 255.0 / 100.0)
@@ -690,11 +745,8 @@ struct
   fun parseHsv (s : string) : Color.t option =
     case splitTokens s of
       [hs, ss, vs] =>
-        (case (Real.fromString hs, Real.fromString ss, Real.fromString vs) of
-           (SOME h, SOME sat, SOME v) =>
-             if Real.isFinite h andalso Real.isFinite sat andalso Real.isFinite v then
-               SOME (hsvToColor (h, sat, v))
-             else NONE
+        (case (parseStrictReal hs, parseStrictReal ss, parseStrictReal vs) of
+           (SOME h, SOME sat, SOME v) => SOME (hsvToColor (h, sat, v))
          | _ => NONE)
     | _ => NONE
 
@@ -716,7 +768,7 @@ struct
                 if schL = "" orelse schL = "x11" then resolveX11 nm
                 else if schL = "svg" then Color.named (Ascii.toLower nm)
                 else
-                  case Int.fromString nm of
+                  case parseStrictInt nm of
                     SOME idx => resolveColorScheme schL idx
                   | NONE => NONE
               end
@@ -733,7 +785,7 @@ struct
                   if schL = "" orelse schL = "x11" then resolveX11 spec
                   else if schL = "svg" then Color.named (Ascii.toLower spec)
                   else
-                    case Int.fromString spec of
+                    case parseStrictInt spec of
                       SOME idx => resolveColorScheme schL idx
                     | NONE => resolveX11 spec
                 end
@@ -742,11 +794,16 @@ struct
 
   fun resolveColor schemeOpt spec =
     let
-      (* If color list like "red:blue", resolve primary color *)
+      (* If color list like "red;0.5:blue;0.5", resolve first non-empty entry's color *)
+      fun firstNonEmpty [] = spec
+        | firstNonEmpty (x :: xs) =
+            let val t = Ascii.trim x
+            in if t = "" then firstNonEmpty xs else t end
+      val entry = firstNonEmpty (String.fields (fn c => c = #":") spec)
       val primary =
-        case String.fields (fn c => c = #":") spec of
+        case String.fields (fn c => c = #";") entry of
           first :: _ => first
-        | [] => spec
+        | [] => entry
     in
       resolveInScheme schemeOpt primary
     end
@@ -754,8 +811,8 @@ struct
   (* ---- Geometry & basic value parsers ---- *)
 
   fun parseRealStrict (ctx, s) =
-    case Real.fromString (Ascii.trim s) of
-      SOME v => if Real.isFinite v then v else DotError.fail (DotError.AttrError, "non-finite real for " ^ ctx)
+    case parseStrictReal s of
+      SOME v => v
     | NONE => DotError.fail (DotError.AttrError, "invalid real for " ^ ctx ^ ": '" ^ s ^ "'")
 
   fun parsePos (s : string) : point2 option =
@@ -768,9 +825,8 @@ struct
     in
       case String.fields (fn c => c = #",") clean of
         [xs, ys] =>
-          (case (Real.fromString (Ascii.trim xs), Real.fromString (Ascii.trim ys)) of
-             (SOME x, SOME y) =>
-               if Real.isFinite x andalso Real.isFinite y then SOME {x = x, y = y} else NONE
+          (case (parseStrictReal xs, parseStrictReal ys) of
+             (SOME x, SOME y) => SOME {x = x, y = y}
            | _ => NONE)
       | _ => NONE
     end
@@ -778,25 +834,21 @@ struct
   fun parseRect (s : string) : rect option =
     case String.fields (fn c => c = #",") (Ascii.trim s) of
       [a, b, c, d] =>
-        (case (Real.fromString (Ascii.trim a), Real.fromString (Ascii.trim b),
-               Real.fromString (Ascii.trim c), Real.fromString (Ascii.trim d)) of
+        (case (parseStrictReal a, parseStrictReal b, parseStrictReal c, parseStrictReal d) of
            (SOME llx, SOME lly, SOME urx, SOME ury) =>
-             if Real.isFinite llx andalso Real.isFinite lly
-                andalso Real.isFinite urx andalso Real.isFinite ury
-             then SOME {llx = llx, lly = lly, urx = urx, ury = ury}
-             else NONE
+             SOME {llx = llx, lly = lly, urx = urx, ury = ury}
          | _ => NONE)
     | _ => NONE
 
   fun parseMargin (s : string) : (real * real) option =
     case String.fields (fn c => c = #",") (Ascii.trim s) of
       [xs] =>
-        (case Real.fromString (Ascii.trim xs) of
-           SOME x => if Real.isFinite x then SOME (x, x) else NONE
+        (case parseStrictReal xs of
+           SOME x => SOME (x, x)
          | NONE => NONE)
     | [xs, ys] =>
-        (case (Real.fromString (Ascii.trim xs), Real.fromString (Ascii.trim ys)) of
-           (SOME x, SOME y) => if Real.isFinite x andalso Real.isFinite y then SOME (x, y) else NONE
+        (case (parseStrictReal xs, parseStrictReal ys) of
+           (SOME x, SOME y) => SOME (x, y)
          | _ => NONE)
     | _ => NONE
 
@@ -948,21 +1000,40 @@ struct
   }
 
   fun mergeRaw (base : DotAst.attr list, delta : DotAst.attr list) : DotAst.attr list =
-    let
-      fun updateOne (a as {name, value = _}, acc) =
-        let
-          val k = Ascii.toLower (DotAst.idValue name)
-          fun rep ([], revAcc) = List.rev (a :: revAcc)
-            | rep ((x as {name = xn, ...}) :: xs, revAcc) =
-                if Ascii.toLower (DotAst.idValue xn) = k then
-                  List.revAppend (revAcc, a :: xs)
-                else rep (xs, x :: revAcc)
-        in
-          rep (acc, [])
-        end
-    in
-      List.foldl updateOne base delta
-    end
+    if List.null delta then base
+    else if List.length base + List.length delta <= 16 then
+      let
+        fun updateOne (a as {name, value = _}, acc) =
+          let
+            val k = Ascii.toLower (DotAst.idValue name)
+            fun rep ([], revAcc) = List.rev (a :: revAcc)
+              | rep ((x as {name = xn, ...}) :: xs, revAcc) =
+                  if Ascii.toLower (DotAst.idValue xn) = k then
+                    List.revAppend (revAcc, a :: xs)
+                  else rep (xs, x :: revAcc)
+          in
+            rep (acc, [])
+          end
+      in
+        List.foldl updateOne base delta
+      end
+    else
+      let
+        val tbl : DotAst.attr StringTable.table = StringTable.new (List.length base + List.length delta)
+        val order : string list ref = ref []
+        fun put (a as {name, value = _}) =
+          let val k = Ascii.toLower (DotAst.idValue name)
+          in
+            (case StringTable.find (tbl, k) of
+               SOME _ => ()
+             | NONE => order := k :: !order);
+            StringTable.insert (tbl, k, a)
+          end
+        val () = List.app put base
+        val () = List.app put delta
+      in
+        List.mapPartial (fn k => StringTable.find (tbl, k)) (List.rev (!order))
+      end
 
   fun mergeGraphAttrs (base : graph_attrs, delta : DotAst.attr list) : graph_attrs =
     let
@@ -1199,7 +1270,7 @@ struct
           SOME c => SOME c
         | NONE => DotError.fail (DotError.AttrError, "unknown color '" ^ v ^ "' for " ^ ctx)
       fun parseIntStrict (ctx, s) =
-        case Int.fromString (Ascii.trim s) of
+        case parseStrictInt s of
           SOME n => n
         | NONE => DotError.fail (DotError.AttrError, "invalid int for " ^ ctx ^ ": '" ^ s ^ "'")
       fun step ({name, value}, ea : edge_attrs) : edge_attrs =
@@ -1568,6 +1639,19 @@ struct
       String.concatWith " " parts
     end
 
+  fun fmtInt (n : int) : string =
+    String.translate (fn #"~" => "-" | c => String.str c) (Int.toString n)
+
+  fun fmtPair (x : real, y : real) : string = fmtReal x ^ "," ^ fmtReal y
+
+  fun overlapToStr OverlapTrue = "true"
+    | overlapToStr OverlapFalse = "false"
+    | overlapToStr OverlapScale = "scale"
+    | overlapToStr OverlapPrism = "prism"
+    | overlapToStr OverlapVoronoi = "voronoi"
+    | overlapToStr OverlapCompress = "compress"
+    | overlapToStr (OverlapCustom s) = s
+
   fun graphAttrsToAst (ga : graph_attrs) : DotAst.attr list =
     if not (List.null (#raw ga)) then #raw ga
     else
@@ -1578,17 +1662,24 @@ struct
         val a1 = add ("layout", Option.map DotAst.Ident (#layout ga), a0)
         val a2 = add ("rankdir", Option.map (fn r => DotAst.Ident (case r of RankTB => "TB" | RankBT => "BT" | RankLR => "LR" | RankRL => "RL")) (#rankdir ga), a1)
         val a3 = add ("splines", Option.map (fn s => DotAst.Ident (case s of SplinesNone => "none" | SplinesLine => "line" | SplinesPolyline => "polyline" | SplinesCurved => "curved" | SplinesOrtho => "ortho" | SplinesSpline => "true" | SplinesCompound => "compound")) (#splines ga), a2)
-        val a4 = add ("nodesep", Option.map (DotAst.Numeral o fmtReal) (#nodesep ga), a3)
-        val a5 = add ("ranksep", Option.map (DotAst.Numeral o fmtReal) (#ranksep ga), a4)
-        val a6 = add ("bgcolor", Option.map (DotAst.Quoted o Color.toHex) (#bgcolor ga), a5)
-        val a7 = add ("fontname", Option.map DotAst.Quoted (#fontname ga), a6)
-        val a8 = add ("fontsize", Option.map (DotAst.Numeral o fmtReal) (#fontsize ga), a7)
-        val a9 = add ("fontcolor", Option.map (DotAst.Quoted o Color.toHex) (#fontcolor ga), a8)
-        val a10 = add ("label", Option.map labelToId (#label ga), a9)
-        val a11 = add ("bb", Option.map (DotAst.Quoted o fmtRect) (#bb ga), a10)
-        val a12 = add ("compound", Option.map (fn b => DotAst.Ident (if b then "true" else "false")) (#compound ga), a11)
+        val a4 = add ("overlap", Option.map (DotAst.Ident o overlapToStr) (#overlap ga), a3)
+        val a5 = add ("nodesep", Option.map (DotAst.Numeral o fmtReal) (#nodesep ga), a4)
+        val a6 = add ("ranksep", Option.map (DotAst.Numeral o fmtReal) (#ranksep ga), a5)
+        val a7 = add ("sep", Option.map (DotAst.Quoted o fmtPair) (#sep ga), a6)
+        val a8 = add ("pad", Option.map (DotAst.Quoted o fmtPair) (#pad ga), a7)
+        val a9 = add ("margin", Option.map (DotAst.Quoted o fmtPair) (#margin ga), a8)
+        val a10 = add ("bgcolor", Option.map (DotAst.Quoted o Color.toHex) (#bgcolor ga), a9)
+        val a11 = add ("colorscheme", Option.map DotAst.Quoted (#colorscheme ga), a10)
+        val a12 = add ("fontname", Option.map DotAst.Quoted (#fontname ga), a11)
+        val a13 = add ("fontsize", Option.map (DotAst.Numeral o fmtReal) (#fontsize ga), a12)
+        val a14 = add ("fontcolor", Option.map (DotAst.Quoted o Color.toHex) (#fontcolor ga), a13)
+        val a15 = add ("label", Option.map labelToId (#label ga), a14)
+        val a16 = add ("bb", Option.map (DotAst.Quoted o fmtRect) (#bb ga), a15)
+        val a17 = add ("lp", Option.map (DotAst.Quoted o fmtPt) (#lp ga), a16)
+        val a18 = add ("compound", Option.map (fn b => DotAst.Ident (if b then "true" else "false")) (#compound ga), a17)
+        val a19 = add ("concentrate", Option.map (fn b => DotAst.Ident (if b then "true" else "false")) (#concentrate ga), a18)
       in
-        List.rev a12
+        List.rev a19
       end
 
   fun nodeAttrsToAst (na : node_attrs) : DotAst.attr list =
@@ -1606,14 +1697,20 @@ struct
         val a4 = add ("color", Option.map (DotAst.Quoted o Color.toHex) (#color na), a3)
         val a5 = add ("fillcolor", Option.map (DotAst.Quoted o Color.toHex) (#fillcolor na), a4)
         val a6 = add ("fontcolor", Option.map (DotAst.Quoted o Color.toHex) (#fontcolor na), a5)
-        val a7 = add ("fontname", Option.map DotAst.Quoted (#fontname na), a6)
-        val a8 = add ("fontsize", Option.map (DotAst.Numeral o fmtReal) (#fontsize na), a7)
-        val a9 = add ("pos", Option.map (DotAst.Quoted o fmtPt) (#pos na), a8)
-        val a10 = add ("width", Option.map (DotAst.Numeral o fmtReal) (#width na), a9)
-        val a11 = add ("height", Option.map (DotAst.Numeral o fmtReal) (#height na), a10)
-        val a12 = add ("penwidth", Option.map (DotAst.Numeral o fmtReal) (#penwidth na), a11)
+        val a7 = add ("colorscheme", Option.map DotAst.Quoted (#colorscheme na), a6)
+        val a8 = add ("fontname", Option.map DotAst.Quoted (#fontname na), a7)
+        val a9 = add ("fontsize", Option.map (DotAst.Numeral o fmtReal) (#fontsize na), a8)
+        val a10 = add ("pos", Option.map (DotAst.Quoted o fmtPt) (#pos na), a9)
+        val a11 = add ("width", Option.map (DotAst.Numeral o fmtReal) (#width na), a10)
+        val a12 = add ("height", Option.map (DotAst.Numeral o fmtReal) (#height na), a11)
+        val a13 = add ("margin", Option.map (DotAst.Quoted o fmtPair) (#margin na), a12)
+        val a14 = add ("penwidth", Option.map (DotAst.Numeral o fmtReal) (#penwidth na), a13)
+        val a15 = add ("group", Option.map DotAst.Quoted (#group na), a14)
+        val a16 =
+          if List.null (#rects na) then a15
+          else DotAst.attr ("rects", DotAst.Quoted (String.concatWith " " (List.map fmtRect (#rects na)))) :: a15
       in
-        List.rev a12
+        List.rev a16
       end
 
   fun edgeAttrsToAst (ea : edge_attrs) : DotAst.attr list =
@@ -1624,21 +1721,36 @@ struct
           | add (_, NONE, acc) = acc
         val a0 = []
         val a1 = add ("label", Option.map labelToId (#label ea), a0)
-        val a2 =
-          if List.null (#style ea) then a1
-          else DotAst.attr ("style", DotAst.Quoted (String.concatWith "," (List.map styleToStr (#style ea)))) :: a1
-        val a3 = add ("color", Option.map (DotAst.Quoted o Color.toHex) (#color ea), a2)
-        val a4 = add ("fontcolor", Option.map (DotAst.Quoted o Color.toHex) (#fontcolor ea), a3)
-        val a5 = add ("fontname", Option.map DotAst.Quoted (#fontname ea), a4)
-        val a6 = add ("fontsize", Option.map (DotAst.Numeral o fmtReal) (#fontsize ea), a5)
-        val a7 = add ("arrowhead", Option.map DotAst.Ident (#arrowhead ea), a6)
-        val a8 = add ("arrowtail", Option.map DotAst.Ident (#arrowtail ea), a7)
-        val a9 = add ("dir", Option.map (fn d => DotAst.Ident (case d of DirForward => "forward" | DirBack => "back" | DirBoth => "both" | DirNone => "none")) (#dir ea), a8)
-        val a10 = add ("penwidth", Option.map (DotAst.Numeral o fmtReal) (#penwidth ea), a9)
-        val a11 = add ("weight", Option.map (DotAst.Numeral o fmtReal) (#weight ea), a10)
-        val a12 = add ("pos", Option.map (DotAst.Quoted o fmtSpline) (#pos ea), a11)
+        val a2 = add ("headlabel", Option.map labelToId (#headlabel ea), a1)
+        val a3 = add ("taillabel", Option.map labelToId (#taillabel ea), a2)
+        val a4 = add ("xlabel", Option.map labelToId (#xlabel ea), a3)
+        val a5 =
+          if List.null (#style ea) then a4
+          else DotAst.attr ("style", DotAst.Quoted (String.concatWith "," (List.map styleToStr (#style ea)))) :: a4
+        val a6 = add ("color", Option.map (DotAst.Quoted o Color.toHex) (#color ea), a5)
+        val a7 = add ("fillcolor", Option.map (DotAst.Quoted o Color.toHex) (#fillcolor ea), a6)
+        val a8 = add ("fontcolor", Option.map (DotAst.Quoted o Color.toHex) (#fontcolor ea), a7)
+        val a9 = add ("colorscheme", Option.map DotAst.Quoted (#colorscheme ea), a8)
+        val a10 = add ("fontname", Option.map DotAst.Quoted (#fontname ea), a9)
+        val a11 = add ("fontsize", Option.map (DotAst.Numeral o fmtReal) (#fontsize ea), a10)
+        val a12 = add ("arrowhead", Option.map DotAst.Ident (#arrowhead ea), a11)
+        val a13 = add ("arrowtail", Option.map DotAst.Ident (#arrowtail ea), a12)
+        val a14 = add ("arrowsize", Option.map (DotAst.Numeral o fmtReal) (#arrowsize ea), a13)
+        val a15 = add ("dir", Option.map (fn d => DotAst.Ident (case d of DirForward => "forward" | DirBack => "back" | DirBoth => "both" | DirNone => "none")) (#dir ea), a14)
+        val a16 = add ("penwidth", Option.map (DotAst.Numeral o fmtReal) (#penwidth ea), a15)
+        val a17 = add ("constraint", Option.map (fn b => DotAst.Ident (if b then "true" else "false")) (#constraint ea), a16)
+        val a18 = add ("minlen", Option.map (DotAst.Numeral o fmtInt) (#minlen ea), a17)
+        val a19 = add ("weight", Option.map (DotAst.Numeral o fmtReal) (#weight ea), a18)
+        val a20 = add ("lhead", Option.map DotAst.Quoted (#lhead ea), a19)
+        val a21 = add ("ltail", Option.map DotAst.Quoted (#ltail ea), a20)
+        val a22 = add ("samehead", Option.map DotAst.Quoted (#samehead ea), a21)
+        val a23 = add ("sametail", Option.map DotAst.Quoted (#sametail ea), a22)
+        val a24 = add ("tailport", Option.map DotAst.Quoted (#tailport ea), a23)
+        val a25 = add ("headport", Option.map DotAst.Quoted (#headport ea), a24)
+        val a26 = add ("pos", Option.map (DotAst.Quoted o fmtSpline) (#pos ea), a25)
+        val a27 = add ("lp", Option.map (DotAst.Quoted o fmtPt) (#lp ea), a26)
       in
-        List.rev a12
+        List.rev a27
       end
 
   fun clusterAttrsToAst (ca : cluster_attrs) : DotAst.attr list =
@@ -1655,9 +1767,16 @@ struct
         val a3 = add ("color", Option.map (DotAst.Quoted o Color.toHex) (#color ca), a2)
         val a4 = add ("fillcolor", Option.map (DotAst.Quoted o Color.toHex) (#fillcolor ca), a3)
         val a5 = add ("bgcolor", Option.map (DotAst.Quoted o Color.toHex) (#bgcolor ca), a4)
-        val a6 = add ("bb", Option.map (DotAst.Quoted o fmtRect) (#bb ca), a5)
+        val a6 = add ("fontcolor", Option.map (DotAst.Quoted o Color.toHex) (#fontcolor ca), a5)
+        val a7 = add ("colorscheme", Option.map DotAst.Quoted (#colorscheme ca), a6)
+        val a8 = add ("fontname", Option.map DotAst.Quoted (#fontname ca), a7)
+        val a9 = add ("fontsize", Option.map (DotAst.Numeral o fmtReal) (#fontsize ca), a8)
+        val a10 = add ("bb", Option.map (DotAst.Quoted o fmtRect) (#bb ca), a9)
+        val a11 = add ("lp", Option.map (DotAst.Quoted o fmtPt) (#lp ca), a10)
+        val a12 = add ("pencolor", Option.map (DotAst.Quoted o Color.toHex) (#pencolor ca), a11)
+        val a13 = add ("penwidth", Option.map (DotAst.Numeral o fmtReal) (#penwidth ca), a12)
       in
-        List.rev a6
+        List.rev a13
       end
 
   fun expandLabel {label, nodeName, edgeName, graphName, tailName, headName} =

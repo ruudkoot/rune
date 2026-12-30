@@ -50,12 +50,12 @@ struct
       : SevenZipFormat.folder * Word8Vector.vector list =
     let
       val plainSz = IntInf.fromInt (Word8Vector.length plain)
-      fun maybeAes data =
+      fun maybeAes (data, extraSeed : Word64.word) =
         case #password opts of
           NONE => NONE
         | SOME pwd =>
             let
-              val sOpt = Option.map (fn s => Word64.+ (s, seedOff)) (#deterministicCryptoSeed opts)
+              val sOpt = Option.map (fn s => Word64.+ (Word64.+ (s, seedOff), extraSeed)) (#deterministicCryptoSeed opts)
               val ap = SevenZipCrypto.makeRandomProps {cyclesPower = #kdfCyclesPower opts, saltLen = 0, ivLen = 16, seed = sOpt}
               val ct = SevenZipCrypto.encrypt {password = pwd, props = ap, data = data}
               val c : SevenZipFormat.coder = {method = SevenZipFormat.Aes256Sha256, numInStreams = 1, numOutStreams = 1, properties = SevenZipCrypto.encodeProps ap}
@@ -70,15 +70,30 @@ struct
             val mainC : SevenZipFormat.coder = {method = mId, numInStreams = 1, numOutStreams = 1, properties = mProps}
             val mainSz = IntInf.fromInt (Word8Vector.length main)
           in
-            case maybeAes mainComp of
+            case maybeAes (mainComp, 0w17) of
               NONE =>
                 ({coders = [mainC, bcj2C], bindPairs = [{inIndex = 1, outIndex = 0}],
                   packedStreamIndices = [0, 2, 3, 4], unpackSizes = [mainSz, plainSz], unpackCrc = NONE},
                  [mainComp, call, jump, range])
-            | SOME (aesC, aesSz, mainEnc) =>
-                ({coders = [aesC, mainC, bcj2C], bindPairs = [{inIndex = 1, outIndex = 0}, {inIndex = 2, outIndex = 1}],
-                  packedStreamIndices = [0, 3, 4, 5], unpackSizes = [aesSz, mainSz, plainSz], unpackCrc = NONE},
-                 [mainEnc, call, jump, range])
+            | SOME (aesMain, aesMainSz, mainEnc) =>
+                let
+                  val (aesCall, callSz, callEnc) = Option.valOf (maybeAes (call, 0w18))
+                  val (aesJump, jumpSz, jumpEnc) = Option.valOf (maybeAes (jump, 0w19))
+                  val (aesRange, rangeSz, rangeEnc) = Option.valOf (maybeAes (range, 0w20))
+                in
+                  ({coders = [aesMain, mainC, aesCall, aesJump, aesRange, bcj2C],
+                    bindPairs = [
+                      {inIndex = 1, outIndex = 0},
+                      {inIndex = 5, outIndex = 1},
+                      {inIndex = 6, outIndex = 2},
+                      {inIndex = 7, outIndex = 3},
+                      {inIndex = 8, outIndex = 4}
+                    ],
+                    packedStreamIndices = [0, 2, 3, 4],
+                    unpackSizes = [aesMainSz, mainSz, callSz, jumpSz, rangeSz, plainSz],
+                    unpackCrc = NONE},
+                   [mainEnc, callEnc, jumpEnc, rangeEnc])
+                end
           end
       | _ =>
           let
@@ -92,7 +107,7 @@ struct
             val (mId, mProps, compBytes) = compressSingle (#method opts, filtered)
             val compC : SevenZipFormat.coder = {method = mId, numInStreams = 1, numOutStreams = 1, properties = mProps}
             val filtSz = IntInf.fromInt (Word8Vector.length filtered)
-            val aesOpt = maybeAes compBytes
+            val aesOpt = maybeAes (compBytes, 0w1)
             val (coders, unpackSizes, finalPacked) =
               case (aesOpt, fCoderOpt) of
                 (NONE, NONE) => ([compC], [plainSz], compBytes)
@@ -238,6 +253,20 @@ struct
         in () end
     end
 
+  fun shouldFlushBefore (w : writer, nextBytes : IntInf.int) : bool =
+    if null (!(#solidItemsRev w)) then false
+    else
+      case #solid (#opts w) of
+        SevenZip.SolidLimit {maxFiles, maxBytes} =>
+          let
+            val limF = Int.max (1, maxFiles)
+            val limB = if IntInf.<= (maxBytes, IntInf.fromInt 0) then IntInf.fromInt 1 else maxBytes
+          in
+            List.length (!(#solidItemsRev w)) >= limF orelse
+            IntInf.> (IntInf.+ (IntInf.fromInt (ByteBuf.length (#solidBuf w)), nextBytes), limB)
+          end
+      | _ => false
+
   fun shouldFlushAfter (w : writer) : bool =
     case #solid (#opts w) of
       SevenZip.NonSolid => true
@@ -247,10 +276,8 @@ struct
         List.length (!(#solidItemsRev w)) >= Int.max (1, maxFiles) orelse
         IntInf.>= (IntInf.fromInt (ByteBuf.length (#solidBuf w)), maxBytes)
 
-  fun addEntry (w : writer) (eh0 : SevenZip.entry_header, data : Word8Vector.vector) : unit =
+  fun addNormalizedEntry (w : writer, eh : SevenZip.entry_header, data : Word8Vector.vector, crcOpt : Word32.word option) : unit =
     let
-      val () = ensureReady w
-      val eh = normHeader (#opts w, eh0)
       val hasPayload = (#kind eh = SevenZipFormat.File orelse #kind eh = SevenZipFormat.Symlink) andalso Word8Vector.length data > 0
     in
       if not hasPayload then
@@ -262,12 +289,21 @@ struct
       else
         let
           val sz = IntInf.fromInt (Word8Vector.length data)
-          val crc = Crc32.compute data
+          val () = if shouldFlushBefore (w, sz) then flushSolidFolder w else ()
+          val crc = case crcOpt of SOME c => c | NONE => Crc32.compute data
         in
           ByteBuf.pushBytes (#solidBuf w, data);
           #solidItemsRev w := (eh, sz, crc) :: !(#solidItemsRev w);
           if shouldFlushAfter w then flushSolidFolder w else ()
         end
+    end
+
+  fun addEntry (w : writer) (eh0 : SevenZip.entry_header, data : Word8Vector.vector) : unit =
+    let
+      val () = ensureReady w
+      val eh = normHeader (#opts w, eh0)
+    in
+      addNormalizedEntry (w, eh, data, NONE)
     end
 
   fun addDirectory (w : writer) (name : string) =
@@ -301,17 +337,24 @@ struct
     else
       let
         val data = ByteBuf.toVector (#buf ew)
+        val crc = Crc32.finish (!(#crc ew))
         val () = ByteBuf.clear (#buf ew)
         val () = #closed ew := true
         val w = #parent ew
         val () = #entryOpen w := false
-      in addEntry w (#eh ew, data) end
+      in addNormalizedEntry (w, #eh ew, data, SOME crc) end
 
   fun copyRawFolder (w : writer) {archive : SevenZip.archive, folderIndex : int, entries : (SevenZip.entry * SevenZip.entry_header) list} : unit =
     let
       val () = ensureReady w
       val () = flushSolidFolder w
-      val fi = List.nth (SevenZip.folders archive, folderIndex)
+      val fi =
+        SevenZip.folderAt (archive, folderIndex)
+        handle Subscript => fail (SevenZip.CorruptFolder, NONE, "folderIndex out of bounds in copyRawFolder")
+      val () =
+        if List.length entries <> #numEntries fi then
+          fail (SevenZip.CorruptFolder, NONE, "copyRawFolder entry count disagrees with source folder")
+        else ()
       val () = SevenZip.streamRawFolder (archive, folderIndex, fn sl => writePackedSlice (w, sl))
       val () = List.app (fn sz => #packSizesRev w := sz :: !(#packSizesRev w)) (#packSizes fi)
       val () = #foldersRev w := #folder fi :: !(#foldersRev w)
@@ -414,91 +457,198 @@ struct
       in () end
 
   (* ===================================================================== *)
-  (* Single-Pass Solid Sequential Pull Reader                              *)
+  (* Lazy Single-Pass Solid Sequential Pull Reader (O(1 folder) memory)    *)
   (* ===================================================================== *)
 
   type stream_entry = {
     entry : SevenZip.entry,
-    data : Word8Vector.vector,
-    pos : int ref
+    loadData : unit -> Word8Vector.vector,
+    loaded : Word8Vector.vector option ref,
+    pos : int ref,
+    exhausted : bool ref
   }
 
   type reader = {
     arch : SevenZip.archive,
     ownsArch : bool,
-    queue : (SevenZip.entry * Word8Vector.vector) list ref,
+    closed : bool ref,
+    maxTotalOpt : IntInf.int option,
+    totalDecoded : IntInf.int ref,
+    queue : SevenZip.entry list ref,
+    curFolder : (int * (int * Word8Vector.vector) vector) option ref,
     entriesRead : int ref,
     foldersDecoded : int ref
   }
 
-  fun mkReader (arch : SevenZip.archive, owns : bool) : reader =
+  fun bsearchEntry (vec : (int * Word8Vector.vector) vector, targetIdx : int) : Word8Vector.vector =
     let
-      val itemsRev = ref ([] : (SevenZip.entry * Word8Vector.vector) list)
-      val seenFolders = Array.array (SevenZip.folderCount arch, false)
-      val () = SevenZip.streamAll (arch, fn _ => true, fn e =>
-        let
-          val () = case #folderIndex e of SOME fi => Array.update (seenFolders, fi, true) | NONE => ()
-          val buf = ByteBuf.new (Int.min (65536, IntInf.toInt (IntInf.min (#size e, IntInf.fromInt 65536))))
-        in
-          if #size e = IntInf.fromInt 0 then (itemsRev := (e, Word8Vector.fromList []) :: !itemsRev; fn _ => ())
-          else
-            let val rem = ref (IntInf.toInt (#size e))
-            in
-              fn sl =>
-                (ByteBuf.pushSlice (buf, sl);
-                 rem := !rem - Word8VectorSlice.length sl;
-                 if !rem <= 0 then itemsRev := (e, ByteBuf.toVector buf) :: !itemsRev else ())
-            end
-        end)
-      val decCnt = Array.foldl (fn (b, a) => if b then a + 1 else a) 0 seenFolders
+      fun go (lo, hi) =
+        if lo > hi then Word8Vector.fromList []
+        else
+          let
+            val mid = lo + (hi - lo) div 2
+            val (k, v) = Vector.sub (vec, mid)
+          in
+            if k = targetIdx then v
+            else if k < targetIdx then go (mid + 1, hi)
+            else go (lo, mid - 1)
+          end
+    in go (0, Vector.length vec - 1) end
+
+  fun mkReader (arch : SevenZip.archive, owns : bool, maxTotalOpt : IntInf.int option) : reader =
+    let
+      val nf = SevenZip.folderCount arch
+      val byFolder = Array.array (nf, [] : SevenZip.entry list)
+      val noFolder = ref ([] : SevenZip.entry list)
+      val () = List.app (fn e : SevenZip.entry =>
+        case #folderIndex e of
+          NONE => noFolder := e :: !noFolder
+        | SOME fi => Array.update (byFolder, fi, e :: Array.sub (byFolder, fi))) (SevenZip.entries arch)
+      fun collectFolders (fIdx, acc) =
+        if fIdx >= nf then acc
+        else collectFolders (fIdx + 1, List.foldl op:: acc (List.rev (Array.sub (byFolder, fIdx))))
+      val orderedRev = collectFolders (0, List.foldl op:: [] (List.rev (!noFolder)))
     in
-      {arch = arch, ownsArch = owns, queue = ref (List.rev (!itemsRev)),
-       entriesRead = ref 0, foldersDecoded = ref decCnt}
+      {arch = arch, ownsArch = owns, closed = ref false,
+       maxTotalOpt = maxTotalOpt, totalDecoded = ref (IntInf.fromInt 0),
+       queue = ref (List.rev orderedRev), curFolder = ref NONE,
+       entriesRead = ref 0, foldersDecoded = ref 0}
     end
 
-  fun newReader (arch : SevenZip.archive) : reader = mkReader (arch, false)
-  fun readFromBytes opts data = mkReader (SevenZip.openBytesWith opts data, true)
-  fun readFromFile opts path = mkReader (SevenZip.openFileWith opts path, true)
-  fun readFromSource opts src = mkReader (SevenZip.openSource opts src, false)
+  fun newReader (arch : SevenZip.archive) : reader = mkReader (arch, false, NONE)
+  fun readFromBytes opts data = mkReader (SevenZip.openBytesWith opts data, true, #maxTotalUncompressed (#limits opts))
+  fun readFromFile opts path = mkReader (SevenZip.openFileWith opts path, true, #maxTotalUncompressed (#limits opts))
+  fun readFromSource opts src = mkReader (SevenZip.openSource opts src, false, #maxTotalUncompressed (#limits opts))
   fun readFromInstream opts ins = readFromBytes opts (BinIO.inputAll ins)
+
+  fun loadFolderData (r : reader, fIdx : int, e : SevenZip.entry) : Word8Vector.vector =
+    case !(#curFolder r) of
+      SOME (cachedIdx, vec) =>
+        if cachedIdx = fIdx then bsearchEntry (vec, #index e)
+        else
+          let
+            val () = #curFolder r := NONE
+          in loadFolderData (r, fIdx, e) end
+    | NONE =>
+        let
+          val fi = SevenZip.folderAt (#arch r, fIdx)
+          val nextTot = IntInf.+ (!(#totalDecoded r), #unpackSize fi)
+          val () =
+            case #maxTotalOpt r of
+              SOME cap =>
+                if IntInf.> (nextTot, cap) then
+                  fail (SevenZip.OutputLimitExceeded, SOME (#name e),
+                        "SevenZipStream total decompressed bytes exceed maxTotalUncompressed")
+                else ()
+            | NONE => ()
+          val itemsRev = ref ([] : (int * Word8Vector.vector) list)
+          val () = SevenZip.streamAll (#arch r, fn x => #folderIndex x = SOME fIdx, fn x =>
+            if #size x = IntInf.fromInt 0 then
+              (itemsRev := (#index x, Word8Vector.fromList []) :: !itemsRev; fn _ => ())
+            else
+              let
+                val buf = ByteBuf.new (Int.min (65536, IntInf.toInt (IntInf.min (#size x, IntInf.fromInt 65536))))
+                val rem = ref (IntInf.toInt (#size x))
+              in
+                fn sl =>
+                  (ByteBuf.pushSlice (buf, sl);
+                   rem := !rem - Word8VectorSlice.length sl;
+                   if !rem <= 0 then itemsRev := (#index x, ByteBuf.toVector buf) :: !itemsRev else ())
+              end)
+          val vec = Vector.fromList (List.rev (!itemsRev))
+          val () = #totalDecoded r := nextTot
+          val () = #foldersDecoded r := !(#foldersDecoded r) + 1
+          val () = #curFolder r := SOME (fIdx, vec)
+        in
+          bsearchEntry (vec, #index e)
+        end
 
   fun nextEntry (r : reader) : stream_entry option =
     case !(#queue r) of
       [] => NONE
-    | (e, d) :: rest =>
-        (#queue r := rest;
-         #entriesRead r := !(#entriesRead r) + 1;
-         SOME {entry = e, data = d, pos = ref 0})
+    | e :: rest =>
+        let
+          val () = #queue r := rest
+          val () = #entriesRead r := !(#entriesRead r) + 1
+          val () =
+            case (!(#curFolder r), #folderIndex e) of
+              (SOME (cachedIdx, _), SOME fIdx) =>
+                if cachedIdx <> fIdx then #curFolder r := NONE else ()
+            | (SOME _, NONE) => #curFolder r := NONE
+            | _ => ()
+          fun loader () =
+            case #folderIndex e of
+              NONE => Word8Vector.fromList []
+            | SOME fIdx =>
+                if #size e = IntInf.fromInt 0 then
+                  (case #crc32 e of
+                     SOME want =>
+                       if want <> 0w0 then fail (SevenZip.ChecksumMismatch, SOME (#name e), "7z empty entry CRC-32 mismatch")
+                       else Word8Vector.fromList []
+                   | NONE => Word8Vector.fromList [])
+                else loadFolderData (r, fIdx, e)
+        in
+          SOME {entry = e, loadData = loader, loaded = ref NONE, pos = ref 0, exhausted = ref false}
+        end
 
   fun entryInfo (se : stream_entry) = #entry se
 
+  fun ensureLoaded (se : stream_entry) : Word8Vector.vector =
+    if !(#exhausted se) then Word8Vector.fromList []
+    else
+      case !(#loaded se) of
+        SOME v => v
+      | NONE =>
+          let val v = (#loadData se) ()
+          in #loaded se := SOME v; v end
+
   fun readChunk (se : stream_entry, maxBytes : int) : Word8Vector.vector =
-    let
-      val p = !(#pos se)
-      val n = Word8Vector.length (#data se)
-    in
-      if maxBytes <= 0 orelse p >= n then Word8Vector.fromList []
-      else
-        let val take = Int.min (maxBytes, n - p)
-        in #pos se := p + take; Word8VectorSlice.vector (Word8VectorSlice.slice (#data se, p, SOME take)) end
-    end
+    if maxBytes <= 0 orelse !(#exhausted se) then Word8Vector.fromList []
+    else
+      let
+        val data = ensureLoaded se
+        val p = !(#pos se)
+        val n = Word8Vector.length data
+      in
+        if p >= n then (#exhausted se := true; #loaded se := NONE; Word8Vector.fromList [])
+        else
+          let
+            val take = Int.min (maxBytes, n - p)
+            val out = Word8VectorSlice.vector (Word8VectorSlice.slice (data, p, SOME take))
+            val nextP = p + take
+          in
+            #pos se := nextP;
+            if nextP >= n then (#exhausted se := true; #loaded se := NONE) else ();
+            out
+          end
+      end
 
   fun readAll (se : stream_entry) =
-    let
-      val p = !(#pos se)
-      val n = Word8Vector.length (#data se)
-    in
-      #pos se := n;
-      if p = 0 then #data se
-      else if p >= n then Word8Vector.fromList []
-      else Word8VectorSlice.vector (Word8VectorSlice.slice (#data se, p, NONE))
-    end
+    if !(#exhausted se) then Word8Vector.fromList []
+    else
+      let
+        val data = ensureLoaded se
+        val p = !(#pos se)
+        val n = Word8Vector.length data
+      in
+        #pos se := n;
+        #exhausted se := true;
+        #loaded se := NONE;
+        if p = 0 then data
+        else if p >= n then Word8Vector.fromList []
+        else Word8VectorSlice.vector (Word8VectorSlice.slice (data, p, NONE))
+      end
 
-  fun skipEntry (se : stream_entry) = #pos se := Word8Vector.length (#data se)
+  fun skipEntry (se : stream_entry) =
+    (#exhausted se := true; #loaded se := NONE)
 
   fun finishReader (r : reader) : stream_summary =
     let
       val () = #queue r := []
-      val () = if #ownsArch r then SevenZip.close (#arch r) else ()
+      val () = #curFolder r := NONE
+      val () =
+        if #ownsArch r andalso not (!(#closed r)) then
+          (#closed r := true; SevenZip.close (#arch r))
+        else ()
     in {entriesRead = !(#entriesRead r), foldersDecoded = !(#foldersDecoded r)} end
 end

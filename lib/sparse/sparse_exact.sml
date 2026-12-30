@@ -12,6 +12,7 @@ struct
   structure E = SparseError
   structure L = SparseLimits
   structure M = SparseMat
+  structure S = SparseStorage
 
   type 'a lu_result = {
     rowPerm : int vector,
@@ -791,6 +792,7 @@ struct
                                      val rawList = Array.sub (rowBuckets, d)
                                      fun scanList ([], liveAcc, curBest) =
                                            (Array.update (rowBuckets, d, liveAcc);
+                                            if null liveAcc andalso d = !minBucket then minBucket := d + 1 else ();
                                             scanBuckets (d + 1, curBest))
                                        | scanList (r :: rs, liveAcc, curBest) =
                                            if Array.sub (rowElim, r) orelse Array.sub (rowDeg, r) <> d then
@@ -2146,7 +2148,7 @@ struct
                           end
                       end
                 in
-                  tryRound (0, Random.fromSeed seed)
+                  tryRound (0, st0)
                 end
             end
         in
@@ -2198,16 +2200,19 @@ struct
           if i >= n then st
           else
             let
-              fun pickCols (c, stC, acc) =
-                if c >= kPerRow then (acc, stC)
+              fun pickCols (c, tries, stC, acc) =
+                if c >= kPerRow orelse tries >= 4 * kPerRow then (acc, stC)
                 else
                   let
                     val (colIdx, st1) = Random.int (0, m - 1) stC
-                    val (v, st2) = randomFieldVal (dt, fOps, true, st1)
                   in
-                    pickCols (c + 1, st2, (colIdx, v) :: acc)
+                    if List.exists (fn (cc, _) => cc = colIdx) acc then
+                      pickCols (c, tries + 1, st1, acc)
+                    else
+                      let val (v, st2) = randomFieldVal (dt, fOps, true, st1)
+                      in pickCols (c + 1, tries + 1, st2, (colIdx, v) :: acc) end
                   end
-              val (rList, st') = pickCols (0, st, [])
+              val (rList, st') = pickCols (0, 0, st, [])
             in
               Array.update (rRows, i, rList);
               mkR (i + 1, st')
@@ -2486,9 +2491,11 @@ struct
       else
         let
           val (_, _, rows, _) = extractCleanCsr (dt, fOps, a)
-          val mBlk = blockSize
-          val nBlk = blockSize
+          val effBlk = Int.min (blockSize, n)
+          val mBlk = effBlk
+          val nBlk = effBlk
           val lSeq = (n + mBlk - 1) div mBlk + (n + nBlk - 1) div nBlk + 6
+          val _ = S.validateDenseBytes L.default D.f64 (2 * effBlk, effBlk * (lSeq + 1))
           val pivots : (int * 'a array) list ref = ref []
           val basisRev : 'a T.t list ref = ref []
           val basisCount = ref 0
@@ -3153,12 +3160,17 @@ struct
                   if i >= n then st
                   else
                     let
-                      fun pk (c, stC, acc) =
-                        if c >= kPer then (acc, stC)
+                      fun pk (c, tries, stC, acc) =
+                        if c >= kPer orelse tries >= 4 * kPer then (acc, stC)
                         else
                           let val (colIdx, st1) = Random.int (0, m - 1) stC
-                          in pk (c + 1, st1, colIdx :: acc) end
-                      val (cols, st') = pk (0, st, [])
+                          in
+                            if List.exists (fn x => x = colIdx) acc then
+                              pk (c, tries + 1, st1, acc)
+                            else
+                              pk (c + 1, tries + 1, st1, colIdx :: acc)
+                          end
+                      val (cols, st') = pk (0, 0, st, [])
                     in
                       Array.update (rRows, i, cols);
                       mkR (i + 1, st')
@@ -3276,15 +3288,7 @@ struct
                 fun evalBatch [] = ()
                   | evalBatch batch =
                       let
-                        val batchVec = Vector.fromList batch
-                        val nb = Vector.length batchVec
-                        val maxD = Vector.foldl (fn ((d, _), mx) => Int.max (d, mx)) 0 batchVec
-                        (* Evaluate batch via Horner: w_t = B * w_{t-1} + Y * M_t *)
-                        (* Note each column c in batchVec might have degree d_c <= maxD;
-                           pad lower-degree columns with leading 0s so all finish at t = d_c!
-                           Actually, evaluating per-degree group or padding trailing/leading:
-                           Even cleaner: group columns by degree d, OR for each column c at step t:
-                           column c starts at t = maxD - d_c! *)
+                        (* Group columns by degree and evaluate up to 64 columns simultaneously via Horner *)
                         fun evalColGroup ([]) = ()
                           | evalColGroup (grp as ((d0, _) :: _)) =
                               let
@@ -3428,21 +3432,23 @@ struct
         end
     end
 
-  val dixonSeedPrimes : IntInf.int list =
-    List.map IntInf.fromInt
+  val dixonSeedPrimes : IntInf.int vector =
+    Vector.fromList (List.map IntInf.fromInt
       [1073741789, 1073741783, 1073741741, 1073741723, 1073741719, 1073741717,
-       1073741689, 1073741671, 1073741663, 1073741651]
+       1073741689, 1073741671, 1073741663, 1073741651])
 
-  fun nextDixonPrime (idx : int) : IntInf.int =
-    if idx < List.length dixonSeedPrimes then
-      List.nth (dixonSeedPrimes, idx)
-    else
-      let
-        val start = IntInf.- (IntInf.fromInt 1073741651, IntInf.fromInt (2 * (idx - 9)))
-        fun search p = if isPrimeInf p then p else search (IntInf.- (p, intInfTwo))
-      in
-        search start
-      end
+  fun prevDixonPrime (prevP : IntInf.int) : IntInf.int =
+    let
+      val start0 = IntInf.- (prevP, intInfTwo)
+      val start = if IntInf.mod (start0, intInfTwo) = intInfZero then IntInf.- (start0, intInfOne) else start0
+      fun search p =
+        if IntInf.< (p, IntInf.fromInt 3) then
+          E.fail (E.LimitExceeded, "dixonSolve: exhausted candidate prime moduli")
+        else if isPrimeInf p then p
+        else search (IntInf.- (p, intInfTwo))
+    in
+      search start
+    end
 
   fun clearRowDenominators (m : int, n : int, qRows : (int * Rational.t) list array,
                             qBCols : Rational.t vector vector)
@@ -3549,9 +3555,14 @@ struct
           chk 0
         end
 
-      fun tryPrime (primeIdx : int) : Rational.t vector vector =
+      fun tryPrime (primeIdx : int, prevP : IntInf.int, verifiedNonsingular : bool, solveFailCount : int)
+          : Rational.t vector vector =
         let
-          val p = nextDixonPrime primeIdx
+          val p =
+            if primeIdx < Vector.length dixonSeedPrimes then
+              Vector.sub (dixonSeedPrimes, primeIdx)
+            else
+              prevDixonPrime prevP
           val pf = primeField p
           (* Build sparse matrix A mod p *)
           val modRows = Array.tabulate (n, fn i =>
@@ -3563,8 +3574,8 @@ struct
           val lu = markowitzLu aMod
         in
           if #rank lu < n then
-            if primeIdx >= 3 then
-              (* Verify exact singularity over Rational.t *)
+            if not verifiedNonsingular andalso primeIdx >= 3 then
+              (* Verify exact singularity over Rational.t once *)
               let
                 val qMat =
                   case qCheckMatOpt of
@@ -3581,10 +3592,10 @@ struct
                 if #rank qLu < n then
                   E.fail (E.SingularMatrix, "dixonSolve: matrix is singular")
                 else
-                  tryPrime (primeIdx + 1)
+                  tryPrime (primeIdx + 1, p, true, solveFailCount)
               end
             else
-              tryPrime (primeIdx + 1)
+              tryPrime (primeIdx + 1, p, verifiedNonsingular, solveFailCount)
           else
             let
               val fOpsP = requireExactField ("dixonSolve", pf)
@@ -3685,17 +3696,17 @@ struct
               case solveAllCols (0, []) of
                 SOME cols => cols
               | NONE =>
-                  if primeIdx >= 8 then
+                  if solveFailCount >= 8 then
                     E.fail (E.SingularMatrix, "dixonSolve: failed exact verification after prime retries")
                   else
-                    tryPrime (primeIdx + 1)
+                    tryPrime (primeIdx + 1, p, verifiedNonsingular, solveFailCount + 1)
             end
         end
     in
       if n = 0 orelse nCols = 0 then Vector.tabulate (nCols, fn _ => Vector.fromList [])
       else
         let val _ = maxFill
-        in tryPrime 0 end
+        in tryPrime (0, Vector.sub (dixonSeedPrimes, 0), false, 0) end
     end
 
   fun dixonSolve (a : M.q_t, b : T.q_t) : T.q_t =

@@ -15,17 +15,17 @@ back from the events it wrote. The levels `milestone`, `campaign` and
 | Signature |  |
 | --- | --- |
 | [`CLI`](sig/CLI.md) | The runner's command line (docs/plans/unit-testing.md, D19): |
-| [`COMPONENTS`](sig/COMPONENTS.md) | The components of a tree and the tests of each (docs/plans/testing/testing-time.md, D2 and M3; docs/testing.md, Components): a map from the tree's paths, by glob, to the component that owns each, and the tests' tags `component:NAME`, by which a change selects the tests of what it touched. |
-| [`COSTS`](sig/COSTS.md) | What a run cost, and which of its tests are slow (docs/plans/testing/testing-time.md, M2 and D10; docs/testing.md, What a run cost): from the events a run writes, its CPU and wall per suite, per component and per tag, its critical path, and the tests whose CPU breaks a limit. |
-| [`EXPECTATIONS`](sig/EXPECTATIONS.md) | What a suite expects of its tests in some ways (docs/plans/unit-testing.md, D16; docs/testing.md, Expectations): one format, and one meaning for each category, for every list of deviations and skips. |
-| [`LEVELS`](sig/LEVELS.md) | The levels of a tree's tests (docs/plans/testing/testing-time.md, D1, D4, D5 and M4; docs/testing.md, Levels): `milestone` within `campaign` within `nightly`, each a selection the runner makes by rule, and the budget of the first. |
+| [`COMPONENTS`](sig/COMPONENTS.md) | Component ownership map and dependency reachability for a source tree (docs/plans/testing/testing-time.md, D2 and M3; docs/testing.md, Components). |
+| [`COSTS`](sig/COSTS.md) | Cost breakdown, critical path, and CPU-limit checks over test run events (docs/plans/testing/testing-time.md, M2 and D10; docs/testing.md, What a run cost). |
+| [`EXPECTATIONS`](sig/EXPECTATIONS.md) | Uniform expectation, deviation, skip, and quarantine rules for test suites (docs/plans/unit-testing.md, D16; docs/testing.md, Expectations). |
+| [`LEVELS`](sig/LEVELS.md) | Rule-based test levels (`milestone`, `campaign`, `nightly`) and CPU budgeting (docs/plans/testing/testing-time.md, D1, D4, D5 and M4; docs/testing.md, Levels). |
 | [`REPORT`](sig/REPORT.md) | What a run says, to the reader it has (docs/plans/unit-testing.md, D14). |
-| [`REQUIREMENTS`](sig/REQUIREMENTS.md) | What a test needs of the machine (docs/plans/unit-testing.md, D18): a capability is a name, a probe and an install hint. A test names the capabilities it needs (`Test.requires`); the runner probes each once, and a test whose capability is missing is skipped with the hint, or fails in a run that must be complete, as the tier check is. |
-| [`RUN`](sig/RUN.md) | A run of tests that are commands (docs/plans/unit-testing.md, M3): each in a directory of its own of a fixed width under the run's directory, or in a directory it names; judged when it ends; its directory removed when it passed and kept when it did not; its wall time recorded in the history; and every outcome reported. |
-| [`SCHEDULER`](sig/SCHEDULER.md) | Which jobs to start (docs/plans/unit-testing.md, D12): the jobs of a run, what has ended and what is free decide it, so that it can be tested on a simulated clock. |
-| [`SHARDS`](sig/SHARDS.md) | The shards of a run (docs/plans/testing/testing-time.md, D8 and M9; docs/testing.md, CI): its tests split into parts that as many jobs run at once, each test in one part with the tests it waits for, the parts balanced by a cost that is the same in every job, so that each job computes the same parts and together they run every test once. |
-| [`SUPERVISOR`](sig/SUPERVISOR.md) | Running jobs as children (docs/plans/unit-testing.md, D9 and D11): one loop that starts what the scheduler admits, reaps what ended, ends what ran too long or wrote too much, and sleeps a little when nothing happened. There are no threads and no handlers of signals but the interrupt, so this loop is the runner. |
-| [`TEST_HISTORY`](sig/TEST_HISTORY.md) | What earlier runs found (docs/plans/unit-testing.md, D13): per test, the last wall times and verdicts and how often it flipped, in a table of tab-separated lines that each run rewrites. A fresh tree reads a seed instead, which only a run of every test may write, since a test missing from it would look cheap (HOL4's rule). |
+| [`REQUIREMENTS`](sig/REQUIREMENTS.md) | Machine capability probing and install hints for tests (docs/plans/unit-testing.md, D18). |
+| [`RUN`](sig/RUN.md) | Command-based test execution with isolated directories, verdicts, history, and retention (docs/plans/unit-testing.md, M3). |
+| [`SCHEDULER`](sig/SCHEDULER.md) | Critical-path job scheduler over CPUs, memory, pools, exclusion, and dependencies (docs/plans/unit-testing.md, D12). |
+| [`SHARDS`](sig/SHARDS.md) | Cost-balanced deterministic sharding for parallel CI jobs (docs/plans/testing/testing-time.md, D8 and M9; docs/testing.md, CI). |
+| [`SUPERVISOR`](sig/SUPERVISOR.md) | Child-process supervisor for test runs (docs/plans/unit-testing.md, D9 and D11). |
+| [`TEST_HISTORY`](sig/TEST_HISTORY.md) | Run history recording recent wall times, verdicts, and flip counts per test (docs/plans/unit-testing.md, D13). |
 
 ---
 

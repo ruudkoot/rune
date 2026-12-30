@@ -222,7 +222,7 @@ struct
         val ver = Binary.getU8 (bytes, 7)
         val _ = if ver <> 3 then failFmt ("unsupported PMTiles version: " ^ Int.toString ver) else ()
         fun u64 off = Binary.getU64LE (bytes, off)
-        fun degE7 off = Real.fromInt (Int32.toInt (Binary.getI32LE (bytes, off))) / 1.0e7
+        fun degE7 off = Real.fromLargeInt (Int32.toLarge (Binary.getI32LE (bytes, off))) / 1.0e7
       in
         {
           specVersion = ver,
@@ -258,7 +258,18 @@ struct
       val arr = Word8Array.array (headerSize, 0w0)
       val magic = Byte.stringToBytes "PMTiles"
       val () = Word8Array.copyVec {src = magic, dst = arr, di = 0}
-      fun toE7 deg = Int32.fromInt (Real.round (deg * 1.0e7))
+      fun toE7 deg =
+        if not (Real.isFinite deg) orelse deg < ~214.0 orelse deg > 214.0 then
+          failFmt "PMTiles header coordinate out of valid E7 range"
+        else
+          Int32.fromLarge (Real.toLargeInt IEEEReal.TO_NEAREST (deg * 1.0e7))
+      val _ =
+        if #minZoom h < 0 orelse #minZoom h > 29
+           orelse #maxZoom h < 0 orelse #maxZoom h > 29
+           orelse #centerZoom h < 0 orelse #centerZoom h > 29
+           orelse #minZoom h > #maxZoom h
+        then failFmt "PMTiles header zoom range invalid"
+        else ()
     in
       Binary.setU8 (arr, 7, 3);
       Binary.setU64LE (arr, 8, #rootDirOffset h);
@@ -308,7 +319,7 @@ struct
       val _ =
         if n < 0 orelse n > maxEnt then
           failLim ("PMTiles directory entry count exceeds limit: " ^ Int.toString n)
-        else if n * 4 > len - p0 then
+        else if IntInf.fromInt n * IntInf.fromInt 4 > IntInf.fromInt (len - p0) then
           failFmt "PMTiles directory payload smaller than minimum encoded entry size"
         else ()
       fun readDeltaIds (i, p, prev, acc) =
@@ -710,6 +721,12 @@ struct
 
   fun readTilePayload (lim, src, total, hdr : header, entry : dir_entry) : Word8Vector.vector =
     let
+      val _ =
+        if #tileDataOffset hdr < IntInf.fromInt headerSize then
+          failFmt "PMTiles tileDataOffset overlaps 127-byte header"
+        else if #offset entry + #length entry > #tileDataBytes hdr then
+          failFmt "PMTiles tile payload extends past tileDataBytes section"
+        else ()
       val absOff = #tileDataOffset hdr + #offset entry
       val len = checkRange (lim, total, "tile payload", absOff, #length entry)
       val raw = ByteSource.readExact (src, absOff, len)
@@ -719,6 +736,12 @@ struct
 
   fun readLeafEntries (lim, src, total, hdr : header, entry : dir_entry) : dir_entry vector =
     let
+      val _ =
+        if #leafDirsOffset hdr < IntInf.fromInt headerSize then
+          failFmt "PMTiles leafDirsOffset overlaps 127-byte header"
+        else if #offset entry + #length entry > #leafDirsBytes hdr then
+          failFmt "PMTiles leaf directory extends past leafDirsBytes section"
+        else ()
       val absOff = #leafDirsOffset hdr + #offset entry
       val len = checkRange (lim, total, "leaf directory", absOff, #length entry)
       val raw = ByteSource.readExact (src, absOff, len)
@@ -726,6 +749,8 @@ struct
     in
       decodeDirectory (lim, dec)
     end
+
+  val maxLeafDepth = 3
 
   fun getTile (Reader {lim, src, total, hdr, rootEntries, closed, ...}, xyz : TileGrid.tile) :
       Word8Vector.vector option =
@@ -743,22 +768,23 @@ struct
                 SOME (readTilePayload (lim, src, total, hdr, e))
               else NONE
             end
+        fun lookup (entries : dir_entry vector, depth : int, visitedOffs : IntInf.int list) :
+            Word8Vector.vector option =
+          case findDirEntry (entries, tid) of
+            NONE => NONE
+          | SOME e =>
+              if #runLength e = IntInf.fromInt 0 then
+                if depth >= maxLeafDepth then
+                  failFmt "PMTiles leaf directory nesting exceeds maximum depth"
+                else if List.exists (fn oPrev => oPrev = #offset e) visitedOffs then
+                  failFmt "PMTiles leaf directory cycle detected"
+                else
+                  let val leafEntries = readLeafEntries (lim, src, total, hdr, e) in
+                    lookup (leafEntries, depth + 1, #offset e :: visitedOffs)
+                  end
+              else matchRun e
       in
-        case findDirEntry (rootEntries, tid) of
-          NONE => NONE
-        | SOME e =>
-            if #runLength e = IntInf.fromInt 0 then
-              let
-                val leafEntries = readLeafEntries (lim, src, total, hdr, e)
-              in
-                case findDirEntry (leafEntries, tid) of
-                  NONE => NONE
-                | SOME le =>
-                    if #runLength le = IntInf.fromInt 0 then
-                      failFmt "PMTiles nested leaf directory cycle is invalid"
-                    else matchRun le
-              end
-            else matchRun e
+        lookup (rootEntries, 0, [])
       end
 
   fun getTileFromSource opts src xyz =
@@ -774,14 +800,16 @@ struct
       let
         val maxExpanded = IntInf.fromInt (#maxGridCells lim)
         val expanded = ref (IntInf.fromInt 0)
-        fun foldEntry (e : dir_entry, acc) =
+        fun foldEntry (depth : int, visitedOffs : IntInf.int list) (e : dir_entry, acc) =
           if #runLength e = IntInf.fromInt 0 then
-            let val leafEntries = readLeafEntries (lim, src, total, hdr, e) in
-              Vector.foldl (fn (le, a) =>
-                if #runLength le = IntInf.fromInt 0 then
-                  failFmt "PMTiles nested leaf directory cycle is invalid"
-                else foldLeafEntry (le, a)) acc leafEntries
-            end
+            if depth >= maxLeafDepth then
+              failFmt "PMTiles leaf directory nesting exceeds maximum depth"
+            else if List.exists (fn oPrev => oPrev = #offset e) visitedOffs then
+              failFmt "PMTiles leaf directory cycle detected"
+            else
+              let val leafEntries = readLeafEntries (lim, src, total, hdr, e) in
+                Vector.foldl (foldEntry (depth + 1, #offset e :: visitedOffs)) acc leafEntries
+              end
           else foldLeafEntry (e, acc)
         and foldLeafEntry (e : dir_entry, acc) =
           let
@@ -808,6 +836,6 @@ struct
             loop (IntInf.fromInt 0, acc)
           end
       in
-        Vector.foldl foldEntry init rootEntries
+        Vector.foldl (foldEntry (0, [])) init rootEntries
       end
 end

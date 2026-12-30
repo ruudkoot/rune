@@ -92,7 +92,7 @@
      "kind": "val",
      "name": "divide",
      "spec": "val divide : t * t -> t",
-     "doc": "`divide (z, w)` computes the complex quotient `z / w` using power-of-two scaled Smith division so operands near `1e200` do not spuriously overflow or underflow.\n\n**Example** `Real.abs (#re (Complex.divide (rect (3.0e200, 4.0e200), rect (1.0e200, 2.0e200))) - 2.2) < 1.0e~12`\n\n",
+     "doc": "`divide (z, w)` computes the complex quotient `z / w` via power-of-two scaled Smith division.\n\nOperands near `1e200` or `1e~200` do not spuriously overflow or underflow.\n\n**Example** `Real.abs (#re (Complex.divide (rect (3.0e200, 4.0e200), rect (1.0e200, 2.0e200))) - 2.2) < 1.0e~12`\n\n",
      "page": "sig/COMPLEX.md#val-divide"
     },
     {
@@ -383,7 +383,7 @@
    ]
   },
   "OPTIMIZE": {
-   "doc": "Zero-tensor 1D root-finding, bounded 1D scalar minimization, and multivariate\nnonlinear optimization over `real` and `real vector`, unified on `MathError.Error`.\n\n**Equivalents** SciPy `scipy.optimize` (`brentq`, `minimize_scalar`, `least_squares`,\n`minimize`); GSL `gsl_root` / `gsl_min` / `gsl_multimin`; R `uniroot`, `optimize`, `optim`.\n\n",
+   "doc": "1D root-finding, bounded 1D minimization, and multivariate nonlinear optimization.\n\nZero-tensor algorithms over `real` and `real vector`, unified on `MathError.Error`.\n\n**Equivalents** SciPy `scipy.optimize` (`brentq`, `minimize_scalar`, `least_squares`,\n`minimize`); GSL `gsl_root` / `gsl_min` / `gsl_multimin`; R `uniroot`, `optimize`, `optim`.\n\n",
    "page": "sig/OPTIMIZE.md",
    "members": [
     {
@@ -466,7 +466,7 @@
    ]
   },
   "SPECIAL": {
-   "doc": "Special mathematical functions: error functions, gamma/beta/polygamma families,\nregularized incomplete gamma and beta, Owen's T, Bessel J/I/K, and log-exp helpers.\n\n",
+   "doc": "Special mathematical functions: error, gamma/beta/polygamma, Bessel, and log-exp helpers.\n\nProvides Cody `erf`/`erfc`/`erfcx`, `logNdtr`, `erfinv`, `gamma`/`lgamma`/\n`clgamma`/`digamma`/`trigamma`/`polygamma`/`beta`/`lbeta`, regularized\nincomplete gamma and beta, Owen's `T`, Bessel `J`/`I`/`Ie`/`K`/`Ke`,\n`sinc`/`sincPi`, and overflow-safe log-exp utilities.\n\n",
    "page": "sig/SPECIAL.md",
    "members": [
     {
@@ -710,7 +710,7 @@
    ]
   },
   "SPLINE": {
-   "doc": "Piecewise cubic interpolants (natural, clamped, not-a-knot, Fritsch-Carlson\nmonotone PCHIP, Akima) and Cox-de Boor B-spline / natural cubic regression\nbasis evaluators shared by `lib/stats` (`StatsFormula`, `Gam`) and `lib/ml`\n(`MlPreproc`), unified on `MathError.Error`.\n\n**Equivalents** SciPy `scipy.interpolate` (`CubicSpline`, `PchipInterpolator`,\n`Akima1DInterpolator`, `BSpline.design_matrix`); R `splines::bs`, `splines::ns`.\n\n",
+   "doc": "Piecewise cubic interpolants and Cox-de Boor B-spline / natural cubic regression bases.\n\nProvides natural, clamped, not-a-knot, Fritsch-Carlson monotone PCHIP, and\nAkima cubic splines alongside B-spline and natural cubic regression bases\nshared by `lib/stats` (`StatsFormula`, `Gam`) and `lib/ml` (`MlPreproc`),\nunified on `MathError.Error`.\n\n**Equivalents** SciPy `scipy.interpolate` (`CubicSpline`, `PchipInterpolator`,\n`Akima1DInterpolator`, `BSpline.design_matrix`); R `splines::bs`, `splines::ns`.\n\n",
    "page": "sig/SPLINE.md",
    "members": [
     {
@@ -801,7 +801,7 @@
      "kind": "val",
      "name": "naturalCubicBasis",
      "spec": "val naturalCubicBasis : {\n  knots : real vector,\n  includeIntercept : bool\n} -> real -> real vector",
-     "doc": "`naturalCubicBasis {knots, includeIntercept} x` evaluates the R `splines::ns` natural cubic regression spline basis at `x` with linear boundary extrapolation.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `knots` has fewer than 2 strictly increasing entries or `x` is non-finite.\n\n**Example** `Vector.length (naturalCubicBasis {knots = Vector.fromList [0.0, 0.5, 1.0], includeIntercept = false} 0.25) = 2`\n\n**Equivalents** R `splines::ns`; Patsy `cr`.\n\n",
+     "doc": "`naturalCubicBasis {knots, includeIntercept} x` evaluates the R `splines::ns` natural cubic regression spline basis at `x`.\n\nExtrapolates linearly outside the boundary knots with zero second derivatives.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `knots` has fewer than 2 strictly increasing entries or `x` is non-finite.\n\n**Example** `Vector.length (naturalCubicBasis {knots = Vector.fromList [0.0, 0.5, 1.0], includeIntercept = false} 0.25) = 2`\n\n**Equivalents** R `splines::ns`; Patsy `cr`.\n\n",
      "page": "sig/SPLINE.md#val-naturalcubicbasis"
     }
    ]

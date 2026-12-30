@@ -98,15 +98,31 @@ struct
             (case Asn1.fromTlv cfg tlv of
                  Asn1.Integer k => T.VInt k
                | _ => fail (Asn1Pos.Tag, "E_X690_INT", "expected INTEGER"))
-        | P.TEnumerated {root, extensions, ...} =>
+        | P.TEnumerated {root, extensible, extensions} =>
             (case Asn1.fromTlv cfg tlv of
                  Asn1.Enumerated k =>
-                   let val nm = Option.map #name (List.find (fn n => #value n = k) (root @ extensions))
-                   in T.VEnum {name = nm, value = k} end
+                   (case List.find (fn n => #value n = k) (root @ extensions) of
+                        SOME n => T.VEnum {name = SOME (#name n), value = k}
+                      | NONE =>
+                          if extensible then T.VEnum {name = NONE, value = k}
+                          else fail (Asn1Pos.Constraint, "E_X690_ENUM_VAL",
+                                     "ENUMERATED value " ^ IntInf.toString k ^ " not in non-extensible schema"))
                | _ => fail (Asn1Pos.Tag, "E_X690_ENUM", "expected ENUMERATED"))
-        | P.TBitString _ =>
+        | P.TBitString {named} =>
             (case Asn1.fromTlv cfg tlv of
-                 Asn1.BitString bs => T.VBitString bs
+                 Asn1.BitString bs =>
+                   let
+                     val () =
+                       if (isDer cfg orelse isCer cfg) andalso not (null named) then
+                         let val bl = Asn1.bitLength bs
+                         in
+                           if bl > 0 andalso not (Asn1.getBit (bs, bl - 1)) then
+                             fail (Asn1Pos.Canonical, "E_DER_NAMEDBITS_TRAILZERO",
+                                   "DER/CER NamedBitList BIT STRING must strip trailing zero bits")
+                           else ()
+                         end
+                       else ()
+                   in T.VBitString bs end
                | _ => fail (Asn1Pos.Tag, "E_X690_BITSTR", "expected BIT STRING"))
         | P.TOctetString =>
             (case Asn1.fromTlv cfg tlv of
@@ -195,14 +211,19 @@ struct
                        val () =
                          if isDer cfg then
                            let
-                             fun chk [] = ()
-                               | chk [_] = ()
-                               | chk (a :: (rest as b :: _)) =
-                                   case Asn1Util.compareBytes (Asn1.encodeTlvDer a, Asn1.encodeTlvDer b) of
-                                       GREATER => fail (Asn1Pos.Canonical, "E_DER_SETOF_ORDER",
-                                                        "DER SET OF elements out of canonical byte order")
-                                     | _ => chk rest
-                           in chk children end
+                             fun chk ([], _) = ()
+                               | chk ([_], _) = ()
+                               | chk (a :: (rest as b :: _), prevOpt) =
+                                   let
+                                     val ea = case prevOpt of SOME e => e | NONE => Asn1.encodeTlvDer a
+                                     val eb = Asn1.encodeTlvDer b
+                                   in
+                                     case Asn1Util.compareBytes (ea, eb) of
+                                         GREATER => fail (Asn1Pos.Canonical, "E_DER_SETOF_ORDER",
+                                                          "DER SET OF elements out of canonical byte order")
+                                       | _ => chk (rest, SOME eb)
+                                   end
+                           in chk (children, NONE) end
                          else ()
                      in
                        T.VSetOf (List.map (fn ch => decodeTlv (cfg, schema, elemType, ch, [], NONE)) children)
@@ -240,14 +261,14 @@ struct
                                        let
                                          val fv = decodeTlv (cfg, schema, #typ c, t, accFieldsRev, NONE)
                                          val () =
-                                           if isDer cfg then
+                                           if isDer cfg orelse isCer cfg then
                                              case #defaultVal c of
                                                  SOME dv =>
                                                    let val defTv = T.schemaDefaultToTyped (schema, #typ c, dv)
                                                    in
                                                      if T.equal (fv, defTv) then
                                                        fail (Asn1Pos.Canonical, "E_DER_DEFAULT_PRESENT",
-                                                             "DER forbids explicitly encoding DEFAULT value for '" ^ #name c ^ "'")
+                                                             "DER/CER forbids explicitly encoding DEFAULT value for '" ^ #name c ^ "'")
                                                      else ()
                                                    end
                                                | NONE => ()
@@ -277,23 +298,40 @@ struct
                    else
                      let
                        val () =
-                         if isDer cfg then
+                         if isDer cfg orelse isCer cfg then
                            let
                              fun chkOrder [] = ()
                                | chkOrder [_] = ()
                                | chkOrder (a :: (rest as b :: _)) =
                                    case Asn1Tag.compareCanonical (tagOfTlv a, tagOfTlv b) of
                                        GREATER => fail (Asn1Pos.Canonical, "E_DER_SET_ORDER",
-                                                        "DER SET components not in canonical tag order")
-                                     | _ => chkOrder rest
+                                                        "DER/CER SET components not in canonical tag order")
+                                     | EQUAL => fail (Asn1Pos.Content, "E_SET_DUP_TAG",
+                                                      "duplicate component tag in SET")
+                                     | LESS => chkOrder rest
                            in chkOrder children end
                          else ()
                        fun matchAll ([], fldsRev, extsRev) = (List.rev fldsRev, List.rev extsRev)
                          | matchAll (t :: ts, fldsRev, extsRev) =
                              (case List.find (fn c => T.tagMatchesExpected (schema, #typ c, tagOfTlv t)) components of
                                   SOME c =>
-                                    let val fv = decodeTlv (cfg, schema, #typ c, t, fldsRev, NONE)
-                                    in matchAll (ts, (#name c, fv) :: fldsRev, extsRev) end
+                                    if List.exists (fn (nm, _) => nm = #name c) fldsRev then
+                                      fail (Asn1Pos.Content, "E_SET_DUP_COMP",
+                                            "duplicate SET component '" ^ #name c ^ "'")
+                                    else
+                                      let
+                                        val fv = decodeTlv (cfg, schema, #typ c, t, fldsRev, NONE)
+                                        val () =
+                                          if isDer cfg orelse isCer cfg then
+                                            case #defaultVal c of
+                                                SOME dv =>
+                                                  if T.equal (fv, T.schemaDefaultToTyped (schema, #typ c, dv)) then
+                                                    fail (Asn1Pos.Canonical, "E_DER_DEFAULT_PRESENT",
+                                                          "DER/CER forbids explicitly encoding DEFAULT value for SET component '" ^ #name c ^ "'")
+                                                  else ()
+                                              | NONE => ()
+                                          else ()
+                                      in matchAll (ts, (#name c, fv) :: fldsRev, extsRev) end
                                 | NONE =>
                                     if extensible then matchAll (ts, fldsRev, Asn1.encodeTlvWith cfg t :: extsRev)
                                     else fail (Asn1Pos.Tag, "E_X690_SET_EXTRA", "unexpected component tag in SET"))

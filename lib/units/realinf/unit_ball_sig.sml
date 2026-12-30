@@ -1,6 +1,6 @@
-(* Certified arbitrary-precision midpoint-radius ball (`RealBall.t`) and
-   demand-driven exact real (`RealInf.t`) physical quantities over
-   `lib/units`, `lib/rational`, and `lib/math/realinf`.
+(* Certified arbitrary-precision ball (`RealBall.t`) and exact real
+   (`RealInf.t`) physical quantities over `lib/units`, `lib/rational`, and
+   `lib/math/realinf`.
 
    Evaluates symbolic `(Rational.t * pi^p)` conversion factors at arbitrary
    bit precision using certified `RealConst.pi` enclosures and wraps CODATA

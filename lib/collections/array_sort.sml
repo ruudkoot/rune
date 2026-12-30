@@ -83,7 +83,7 @@ struct
             if i >= len then ()
             else
               let
-                val endIdx = Int.min (i + insertionCutoff, len)
+                val endIdx = if insertionCutoff > len - i then len else i + insertionCutoff
               in
                 insertionSortSlice (cmp, arr, lo + i, lo + endIdx);
                 sortBlocks endIdx
@@ -128,26 +128,22 @@ struct
     else
       let
         fun siftDown (root, limit) =
-          let
-            val left = 2 * root + 1
-          in
-            if left >= limit then
-              ()
-            else
-              let
-                val right = left + 1
-                val child =
-                  if right < limit
-                     andalso cmp (Array.sub (arr, base + left), Array.sub (arr, base + right)) = LESS
-                  then right
-                  else left
-              in
-                if cmp (Array.sub (arr, base + root), Array.sub (arr, base + child)) = LESS then
-                  (swap (arr, base + root, base + child); siftDown (child, limit))
-                else
-                  ()
-              end
-          end
+          if root >= limit div 2 then
+            ()
+          else
+            let
+              val left = 2 * root + 1
+              val child =
+                if left < limit - 1
+                   andalso cmp (Array.sub (arr, base + left), Array.sub (arr, base + left + 1)) = LESS
+                then left + 1
+                else left
+            in
+              if cmp (Array.sub (arr, base + root), Array.sub (arr, base + child)) = LESS then
+                (swap (arr, base + root, base + child); siftDown (child, limit))
+              else
+                ()
+            end
         fun build i =
           if i < 0 then ()
           else (siftDown (i, count); build (i - 1))

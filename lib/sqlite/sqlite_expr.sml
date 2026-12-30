@@ -196,11 +196,17 @@ struct
       SqliteValue.Null => SqliteValue.Null
     | other => boolToVal (not (SqliteValue.isTruthy other))
 
-  (* Pattern matching: ASCII + UTF-8 GLOB via lib/collections Glob.matchesUtf8 *)
+  (* Pattern matching: SQLite-exact O(n * m) linear-time LIKE and GLOB *)
   datatype like_part =
       LChar of int
     | LOne
     | LRun
+
+  datatype glob_part =
+      GChar of int
+    | GOne
+    | GRun
+    | GClass of bool * (int * int) list
 
   fun isAsciiStr (s : string) : bool =
     let
@@ -216,67 +222,51 @@ struct
   fun asciiLowerCp (cp : int) : int =
     if cp >= 65 andalso cp <= 90 then cp + 32 else cp
 
-  fun likeToGlob (pat : string, escOpt : string option) : string option =
-    let
-      val escCpOpt : int option =
-        case escOpt of
-          NONE => NONE
-        | SOME es =>
-            (case Utf8.explode es of
-               [cp] => SOME cp
-             | _ => raise ExprError "ESCAPE expression must be a single character")
-      val buf = CharBuf.new (String.size pat * 2)
-      fun pushLit cp =
-        if cp = 42 (* '*' *) then CharBuf.pushString (buf, "[*]")
-        else if cp = 63 (* '?' *) then CharBuf.pushString (buf, "[?]")
-        else if cp = 91 (* '[' *) then CharBuf.pushString (buf, "[[]")
-        else CharBuf.pushString (buf, Utf8.encode cp)
-      fun loop [] = SOME (CharBuf.toString buf)
-        | loop (cp :: rest) =
-            if escCpOpt = SOME cp then
-              case rest of
-                [] => NONE (* trailing escape never matches *)
-              | nextCp :: rest2 => (pushLit nextCp; loop rest2)
-            else if cp = 37 (* '%' *) then
-              (CharBuf.pushChar (buf, #"*"); loop rest)
-            else if cp = 95 (* '_' *) then
-              (CharBuf.pushChar (buf, #"?"); loop rest)
-            else
-              (pushLit cp; loop rest)
-    in
-      loop (Utf8.explode pat)
-    end
+  fun asciiStrToCps (s : string) : int vector =
+    Vector.tabulate (String.size s, fn i => Char.ord (String.sub (s, i)))
 
-  fun likeToParts (pat : string, escOpt : string option) : like_part vector option =
+  fun likeToParts (pat : string, escOpt : string option, asciiOnly : bool) : like_part vector option =
     let
       val escCpOpt : int option =
         case escOpt of
           NONE => NONE
         | SOME es =>
-            (case Utf8.explode es of
-               [cp] => SOME cp
-             | _ => raise ExprError "ESCAPE expression must be a single character")
+            if asciiOnly then
+              if String.size es = 1 then SOME (Char.ord (String.sub (es, 0)))
+              else raise ExprError "ESCAPE expression must be a single character"
+            else
+              (case Utf8.explode es of
+                 [cp] => SOME cp
+               | _ => raise ExprError "ESCAPE expression must be a single character")
+      fun pushRun (LRun :: rest) = LRun :: rest
+        | pushRun acc = LRun :: acc
       fun loop ([], acc) = SOME (Vector.fromList (List.rev acc))
         | loop (cp :: rest, acc) =
             if escCpOpt = SOME cp then
               case rest of
-                [] => NONE
+                [] => NONE (* trailing escape never matches *)
               | nextCp :: rest2 => loop (rest2, LChar nextCp :: acc)
             else if cp = 37 (* '%' *) then
-              loop (rest, LRun :: acc)
+              loop (rest, pushRun acc)
             else if cp = 95 (* '_' *) then
               loop (rest, LOne :: acc)
             else
               loop (rest, LChar cp :: acc)
+      val patCps =
+        if asciiOnly then
+          List.tabulate (String.size pat, fn i => Char.ord (String.sub (pat, i)))
+        else
+          Utf8.explode pat
     in
-      loop (Utf8.explode pat, [])
+      loop (patCps, [])
     end
 
-  fun matchLikePartsCi (ps : like_part vector, s : int vector) : bool =
+  fun matchLikeParts (ps : like_part vector, s : int vector, caseSensitive : bool) : bool =
     let
       val n = Vector.length ps
       val m = Vector.length s
-      fun one (LChar c, x) = asciiLowerCp c = asciiLowerCp x
+      fun one (LChar c, x) =
+            if caseSensitive then c = x else asciiLowerCp c = asciiLowerCp x
         | one (LOne, _) = true
         | one (LRun, _) = false
       fun allRuns k =
@@ -298,24 +288,104 @@ struct
   fun likeMatch {text : string, pattern : string, escape : string option, caseSensitive : bool} : bool =
     let
       val escAscii = case escape of NONE => true | SOME e => isAsciiStr e
+      val allAscii = isAsciiStr pattern andalso isAsciiStr text andalso escAscii
     in
-      if caseSensitive then
-        case likeToGlob (pattern, escape) of
-          NONE => false
-        | SOME gPat => Glob.matchesUtf8 (gPat, text)
-      else if isAsciiStr pattern andalso isAsciiStr text andalso escAscii then
-        case likeToGlob (pattern, escape) of
-          NONE => false
-        | SOME gPat => Glob.matchesCaseInsensitive (gPat, text)
-      else
-        case likeToParts (pattern, escape) of
-          NONE => false
-        | SOME parts =>
-            matchLikePartsCi (parts, Vector.fromList (Utf8.explode text))
+      case likeToParts (pattern, escape, allAscii) of
+        NONE => false
+      | SOME parts =>
+          let
+            val textCps = if allAscii then asciiStrToCps text else Vector.fromList (Utf8.explode text)
+          in
+            matchLikeParts (parts, textCps, caseSensitive)
+          end
+    end
+
+  fun compileGlobCps (g : int vector) : glob_part vector option =
+    let
+      val n = Vector.length g
+      fun parseClass (start : int) : ((int * int) list * int) option =
+        let
+          fun go (k, acc) =
+            if k >= n then NONE
+            else if Vector.sub (g, k) = 93 (* ']' *) andalso k > start then
+              SOME (List.rev acc, k + 1)
+            else if k + 2 < n andalso Vector.sub (g, k + 1) = 45 (* '-' *)
+                    andalso Vector.sub (g, k + 2) <> 93 then
+              go (k + 3, (Vector.sub (g, k), Vector.sub (g, k + 2)) :: acc)
+            else
+              let val cp = Vector.sub (g, k)
+              in go (k + 1, (cp, cp) :: acc)
+              end
+        in
+          go (start, [])
+        end
+      fun go (i, acc) =
+        if i >= n then SOME (Vector.fromList (List.rev acc))
+        else
+          let val cp = Vector.sub (g, i)
+          in
+            if cp = 42 (* '*' *) then
+              case acc of
+                GRun :: _ => go (i + 1, acc)
+              | _ => go (i + 1, GRun :: acc)
+            else if cp = 63 (* '?' *) then
+              go (i + 1, GOne :: acc)
+            else if cp = 91 (* '[' *) then
+              let
+                val neg = i + 1 < n andalso Vector.sub (g, i + 1) = 94 (* '^' *)
+                val start = if neg then i + 2 else i + 1
+              in
+                case parseClass start of
+                  SOME (ranges, nextI) => go (nextI, GClass (neg, ranges) :: acc)
+                | NONE => NONE
+              end
+            else
+              go (i + 1, GChar cp :: acc)
+          end
+    in
+      go (0, [])
+    end
+
+  fun matchGlobParts (ps : glob_part vector, s : int vector) : bool =
+    let
+      val n = Vector.length ps
+      val m = Vector.length s
+      fun inRanges x ranges =
+        List.exists (fn (a, b) => a <= x andalso x <= b) ranges
+      fun one (GChar c, x) = c = x
+        | one (GOne, _) = true
+        | one (GClass (neg, ranges), x) = neg <> inRanges x ranges
+        | one (GRun, _) = false
+      fun allRuns k =
+        k = n orelse (Vector.sub (ps, k) = GRun andalso allRuns (k + 1))
+      fun go (i, j, star) =
+        if j = m then allRuns i
+        else if i < n andalso one (Vector.sub (ps, i), Vector.sub (s, j)) then
+          go (i + 1, j + 1, star)
+        else if i < n andalso Vector.sub (ps, i) = GRun then
+          go (i + 1, j, SOME (i + 1, j))
+        else
+          case star of
+            SOME (si, sj) => go (si, sj + 1, SOME (si, sj + 1))
+          | NONE => false
+    in
+      go (0, 0, NONE)
     end
 
   fun globMatch {text : string, pattern : string} : bool =
-    Glob.matchesUtf8 (pattern, text)
+    let
+      val allAscii = isAsciiStr pattern andalso isAsciiStr text
+      val patCps = if allAscii then asciiStrToCps pattern else Vector.fromList (Utf8.explode pattern)
+    in
+      case compileGlobCps patCps of
+        NONE => false
+      | SOME parts =>
+          let
+            val textCps = if allAscii then asciiStrToCps text else Vector.fromList (Utf8.explode text)
+          in
+            matchGlobParts (parts, textCps)
+          end
+    end
 
   (* Basic JSON1 -> / ->> support for defaultHooks *)
   fun defaultJsonArrow (extractText : bool, lhs : SqliteValue.value, rhs : SqliteValue.value)
@@ -329,11 +399,26 @@ struct
           val jv =
             Json.decode jsonStr
             handle JsonPos.JsonError e => raise ExprError ("malformed JSON: " ^ #message e)
-          val segs = SqliteUtil.parseJsonArrowVal ExprError rhs
+          val segs =
+            SqliteUtil.parseJsonArrowVal ExprError rhs
+            handle Overflow => [SqliteUtil.IndexStep ~1]
         in
           case SqliteUtil.extractAtPath (jv, segs) of
             NONE => SqliteValue.Null
-          | SOME found => SqliteUtil.jsonToSqlArrow (extractText, found)
+          | SOME found =>
+              (SqliteUtil.jsonToSqlArrow (extractText, found)
+               handle Overflow =>
+                 case found of
+                   Json.Number s =>
+                     let
+                       val smlStr =
+                         String.translate (fn #"-" => "~" | #"+" => "" | #"e" => "E" | c => String.str c) s
+                     in
+                       case Real.fromString smlStr of
+                         SOME rv => if Real.isNan rv then SqliteValue.Null else SqliteValue.Real rv
+                       | NONE => SqliteValue.Null
+                     end
+                 | _ => SqliteValue.Null)
         end
 
   fun defaultCollation (name : string) : SqliteValue.collation =
@@ -383,10 +468,11 @@ struct
            (SqliteValue.Null, _) => SqliteValue.Null
          | (_, SqliteValue.Null) => a
          | _ => if SqliteValue.compare (a, b) = EQUAL then SqliteValue.Null else a)
-    | ("coalesce", xs) =>
-        (case List.find (fn v => not (SqliteValue.isNull v)) xs of
+    | ("coalesce", x :: y :: xs) =>
+        (case List.find (fn v => not (SqliteValue.isNull v)) (x :: y :: xs) of
            SOME v => normVal v
          | NONE => SqliteValue.Null)
+    | ("coalesce", _) => raise ExprError "wrong number of arguments to function coalesce()"
     | ("ifnull", [a, b]) =>
         if not (SqliteValue.isNull a) then normVal a else normVal b
     | ("iif", [c, t, f]) =>
@@ -420,51 +506,70 @@ struct
                else SqliteValue.Int (Int64.fromInt (#1 (Utf8.next (s, 0))))
              end)
     | ("substr", [v, startV]) =>
-        if SqliteValue.isNull v orelse SqliteValue.isNull startV then SqliteValue.Null
-        else
-          let
-            val cps = Vector.fromList (Utf8.explode (SqliteValue.toText v))
-            val n = Vector.length cps
-            val st0 = Int64.toInt (SqliteValue.toInt64 startV)
-            val st = if st0 > 0 then st0 - 1 else if st0 < 0 then Int.max (0, n + st0) else 0
-            val len = if st0 = 0 then Int.max (0, n - 1) else Int.max (0, n - st)
-            val effSt = if st0 = 0 then 0 else st
-            fun sliceCps (i, k, acc) =
-              if k <= 0 orelse i >= n then Utf8.implode (List.rev acc)
-              else sliceCps (i + 1, k - 1, Vector.sub (cps, i) :: acc)
-          in
-            SqliteValue.Text (sliceCps (effSt, len, []))
-          end
+        (case (normVal v, normVal startV) of
+           (SqliteValue.Null, _) => SqliteValue.Null
+         | (_, SqliteValue.Null) => SqliteValue.Null
+         | (SqliteValue.Blob b, _) =>
+             let
+               val n = Word8Vector.length b
+               val nInf = IntInf.fromInt n
+               val stInf = Int64.toLarge (SqliteValue.toInt64 startV)
+               val adj = if stInf < 0 then nInf + stInf + 1 else stInf
+               val lo = if adj <= 1 then 0 else if adj > nInf + 1 then n else IntInf.toInt (adj - 1)
+             in
+               if lo >= n then SqliteValue.Blob (Word8Vector.fromList [])
+               else SqliteValue.Blob (Word8Vector.tabulate (n - lo, fn i => Word8Vector.sub (b, lo + i)))
+             end
+         | (vv, _) =>
+             let
+               val cps = Vector.fromList (Utf8.explode (SqliteValue.toText vv))
+               val n = Vector.length cps
+               val nInf = IntInf.fromInt n
+               val stInf = Int64.toLarge (SqliteValue.toInt64 startV)
+               val adj = if stInf < 0 then nInf + stInf + 1 else stInf
+               val lo = if adj <= 1 then 0 else if adj > nInf + 1 then n else IntInf.toInt (adj - 1)
+               fun gather (i, acc) =
+                 if i >= n then Utf8.implode (List.rev acc)
+                 else gather (i + 1, Vector.sub (cps, i) :: acc)
+             in
+               SqliteValue.Text (if lo >= n then "" else gather (lo, []))
+             end)
     | ("substr", [v, startV, lenV]) =>
-        if SqliteValue.isNull v orelse SqliteValue.isNull startV orelse SqliteValue.isNull lenV then
-          SqliteValue.Null
-        else
-          let
-            val cps = Vector.fromList (Utf8.explode (SqliteValue.toText v))
-            val n = Vector.length cps
-            val st0 = Int64.toInt (SqliteValue.toInt64 startV)
-            val ln0 = Int64.toInt (SqliteValue.toInt64 lenV)
-            val (effSt, effLen) =
-              if ln0 >= 0 then
-                let
-                  val st = if st0 > 0 then st0 - 1 else if st0 < 0 then Int.max (0, n + st0) else 0
-                  val ln = if st0 = 0 then Int.max (0, ln0 - 1) else ln0
-                in (st, ln)
-                end
-              else
-                let
-                  val endPos = if st0 > 0 then st0 - 1 else if st0 < 0 then n + st0 else 0
-                  val rawSt = endPos + ln0
-                  val effS = Int.max (0, rawSt)
-                  val effE = Int.min (n, endPos)
-                in (effS, Int.max (0, effE - effS))
-                end
-            fun sliceCps (i, k, acc) =
-              if k <= 0 orelse i >= n then Utf8.implode (List.rev acc)
-              else sliceCps (i + 1, k - 1, Vector.sub (cps, i) :: acc)
-          in
-            SqliteValue.Text (sliceCps (effSt, effLen, []))
-          end
+        (case (normVal v, normVal startV, normVal lenV) of
+           (SqliteValue.Null, _, _) => SqliteValue.Null
+         | (_, SqliteValue.Null, _) => SqliteValue.Null
+         | (_, _, SqliteValue.Null) => SqliteValue.Null
+         | (SqliteValue.Blob b, _, _) =>
+             let
+               val n = Word8Vector.length b
+               val nInf = IntInf.fromInt n
+               val stInf = Int64.toLarge (SqliteValue.toInt64 startV)
+               val lnInf = Int64.toLarge (SqliteValue.toInt64 lenV)
+               val adj = if stInf < 0 then nInf + stInf + 1 else stInf
+               val (loInf, hiInf) = if lnInf >= 0 then (adj, adj + lnInf) else (adj + lnInf, adj)
+               val lo = if loInf <= 1 then 0 else if loInf > nInf + 1 then n else IntInf.toInt (loInf - 1)
+               val hi = if hiInf <= 1 then 0 else if hiInf > nInf + 1 then n else IntInf.toInt (hiInf - 1)
+             in
+               if hi <= lo then SqliteValue.Blob (Word8Vector.fromList [])
+               else SqliteValue.Blob (Word8Vector.tabulate (hi - lo, fn i => Word8Vector.sub (b, lo + i)))
+             end
+         | (vv, _, _) =>
+             let
+               val cps = Vector.fromList (Utf8.explode (SqliteValue.toText vv))
+               val n = Vector.length cps
+               val nInf = IntInf.fromInt n
+               val stInf = Int64.toLarge (SqliteValue.toInt64 startV)
+               val lnInf = Int64.toLarge (SqliteValue.toInt64 lenV)
+               val adj = if stInf < 0 then nInf + stInf + 1 else stInf
+               val (loInf, hiInf) = if lnInf >= 0 then (adj, adj + lnInf) else (adj + lnInf, adj)
+               val lo = if loInf <= 1 then 0 else if loInf > nInf + 1 then n else IntInf.toInt (loInf - 1)
+               val hi = if hiInf <= 1 then 0 else if hiInf > nInf + 1 then n else IntInf.toInt (hiInf - 1)
+               fun gather (i, acc) =
+                 if i >= hi then Utf8.implode (List.rev acc)
+                 else gather (i + 1, Vector.sub (cps, i) :: acc)
+             in
+               SqliteValue.Text (if hi <= lo then "" else gather (lo, []))
+             end)
     | ("min", xs) =>
         if List.null xs orelse List.exists SqliteValue.isNull xs then SqliteValue.Null
         else
@@ -489,37 +594,99 @@ struct
      evalJsonArrowWithSubtype = NONE,
      getLimits = NONE}
 
+  val minInt64Val : Int64.int =
+    case Int64.minInt of
+      SOME m => m
+    | NONE => ~9223372036854775808 : Int64.int
+  val maxInt64Val : Int64.int =
+    case Int64.maxInt of
+      SOME m => m
+    | NONE => 9223372036854775807 : Int64.int
+  val minInt64Inf : IntInf.int = Int64.toLarge minInt64Val
+  val maxInt64Inf : IntInf.int = Int64.toLarge maxInt64Val
+
   (* Cast semantics matching SQLite CAST(x AS type) *)
   fun castAsNumeric (v : SqliteValue.value) : SqliteValue.value =
-    case normVal v of
-      SqliteValue.Null => SqliteValue.Null
-    | SqliteValue.Int i => SqliteValue.Int i
-    | SqliteValue.Real r =>
+    let
+      val minI = ~9223372036854775808.0
+      val maxI = 9223372036854775808.0
+      fun realToNumeric (r : real) : SqliteValue.value =
+        if Real.isNan r then SqliteValue.Null
+        else if Real.isFinite r andalso r >= minI andalso r < maxI andalso Real.== (Real.realTrunc r, r) then
+          SqliteValue.Int (Int64.fromLarge (Real.toLargeInt IEEEReal.TO_ZERO r))
+        else SqliteValue.Real r
+      fun isSpace c =
+        c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"\012" orelse c = #"\011"
+      fun castText (s : string) : SqliteValue.value =
         let
-          val minI = ~9223372036854775808.0
-          val maxI = 9223372036854775808.0
+          val n = String.size s
+          fun skipWs i = if i < n andalso isSpace (String.sub (s, i)) then skipWs (i + 1) else i
+          fun takeDigs i = if i < n andalso Ascii.isDigit (String.sub (s, i)) then takeDigs (i + 1) else i
+          val i0 = skipWs 0
+          val (neg, i1) =
+            if i0 < n then
+              let val c = String.sub (s, i0)
+              in if c = #"-" then (true, i0 + 1)
+                 else if c = #"+" then (false, i0 + 1)
+                 else (false, i0)
+              end
+            else (false, i0)
+          val i2 = takeDigs i1
+          val (hasDot, fEnd, afterFrac) =
+            if i2 < n andalso String.sub (s, i2) = #"." then
+              let val fe = takeDigs (i2 + 1)
+              in (true, fe, fe) end
+            else (false, i2, i2)
+          val hasMant = (i2 > i1) orelse (fEnd > i2 + 1)
         in
-          if Real.isFinite r andalso r >= minI andalso r < maxI andalso Real.== (Real.realTrunc r, r) then
-            SqliteValue.Int (Int64.fromLarge (Real.toLargeInt IEEEReal.TO_ZERO r))
-          else SqliteValue.Real r
-        end
-    | SqliteValue.Text s =>
-        let
-          val r = SqliteValue.toReal (SqliteValue.Text s)
-          val i = SqliteValue.toInt64 (SqliteValue.Text s)
-          val minI = ~9223372036854775808.0
-          val maxI = 9223372036854775808.0
-        in
-          if Real.isFinite r andalso r >= minI andalso r < maxI andalso Real.== (Real.realTrunc r, r) then
+          if not hasMant then SqliteValue.Int (0 : Int64.int)
+          else
             let
-              (* Distinguish exact integer prefix vs out-of-range float text like 9223372036854775808 *)
-              val ri = Real.fromLargeInt (Int64.toLarge i)
+              val hasExp =
+                if afterFrac < n andalso (String.sub (s, afterFrac) = #"e" orelse String.sub (s, afterFrac) = #"E") then
+                  let
+                    val e0 = afterFrac + 1
+                    val e1 =
+                      if e0 < n andalso (String.sub (s, e0) = #"+" orelse String.sub (s, e0) = #"-")
+                      then e0 + 1 else e0
+                  in
+                    takeDigs e1 > e1
+                  end
+                else false
             in
-              if Real.== (ri, r) then SqliteValue.Int i else SqliteValue.Real r
+              if not hasDot andalso not hasExp then
+                let
+                  fun stripZeros j =
+                    if j + 1 < i2 andalso String.sub (s, j) = #"0" then stripZeros (j + 1)
+                    else j
+                  val zStart = stripZeros i1
+                  val sigLen = i2 - zStart
+                in
+                  if sigLen <= 19 then
+                    let
+                      val digs = String.substring (s, zStart, sigLen)
+                      val raw = if neg then "~" ^ digs else digs
+                    in
+                      case IntInf.fromString raw of
+                        SOME iv =>
+                          if iv >= minInt64Inf andalso iv <= maxInt64Inf then
+                            SqliteValue.Int (Int64.fromLarge iv)
+                          else realToNumeric (SqliteValue.toReal (SqliteValue.Text s))
+                      | NONE => realToNumeric (SqliteValue.toReal (SqliteValue.Text s))
+                    end
+                  else realToNumeric (SqliteValue.toReal (SqliteValue.Text s))
+                end
+              else realToNumeric (SqliteValue.toReal (SqliteValue.Text s))
             end
-          else SqliteValue.Real r
         end
-    | SqliteValue.Blob b => castAsNumeric (SqliteValue.Text (Byte.bytesToString b))
+    in
+      case normVal v of
+        SqliteValue.Null => SqliteValue.Null
+      | SqliteValue.Int i => SqliteValue.Int i
+      | SqliteValue.Real r => realToNumeric r
+      | SqliteValue.Text s => castText s
+      | SqliteValue.Blob b => castText (Byte.bytesToString b)
+    end
 
   fun evalCast (v : SqliteValue.value, typeName : string) : SqliteValue.value =
     case normVal v of
@@ -540,6 +707,7 @@ struct
     case e of
       SqliteSql.ECollate (_, c) => SOME c
     | SqliteSql.EColumn cr => resolveColCollation (env, cr)
+    | SqliteSql.EUnary (SqliteSql.OpPos, inner) => exprCollation (env, inner)
     | _ => NONE
 
   fun exprAffinity (env : env, e : SqliteSql.expr) : SqliteValue.affinity option =
@@ -568,10 +736,6 @@ struct
           (NONE, SOME a1)
         else if isNumericAffinity a2 andalso not (isNumericAffinity a1) then
           (SOME a2, NONE)
-        else if a1 = SqliteValue.AffinityBlob then
-          (SOME a2, NONE)
-        else if a2 = SqliteValue.AffinityBlob then
-          (NONE, SOME a1)
         else (NONE, NONE)
     | (NONE, NONE) => (NONE, NONE)
 
@@ -826,20 +990,34 @@ struct
               | NONE =>
                   (normVal (#evalJsonArrow hooks (true, evalSub l, evalSub r)), false))
          | _ =>
-             (case (l, r) of
-                (SqliteSql.ETuple ls, SqliteSql.ETuple rs) =>
-                  (compareTuples lims hooks env (opKind, ls, rs), false)
-              | (SqliteSql.ETuple _, _) => raise ExprError "row value misused"
-              | (_, SqliteSql.ETuple _) => raise ExprError "row value misused"
-              | _ =>
-                  let
-                    val coll = chooseCollation (hooks, env, l, r)
-                    val (a1, a2) = comparisonAffinities (exprAffinity (env, l), exprAffinity (env, r))
-                    val lv = applyOptAff (a1, evalSub l)
-                    val rv = applyOptAff (a2, evalSub r)
-                  in
-                    (compareScalarPair (coll, opKind, lv, rv), false)
-                  end))
+             let
+               fun evalSubqueryRow (q : SqliteSql.select_stmt, expectedN : int) : SqliteSql.expr list =
+                 case #evalSubquery hooks (q, env) of
+                   [] => List.tabulate (expectedN, fn _ => SqliteSql.ELiteral SqliteValue.Null)
+                 | r :: _ =>
+                     if List.length r <> expectedN then
+                       raise ExprError "subquery returns wrong number of columns"
+                     else List.map (fn v => SqliteSql.ELiteral (normVal v)) r
+             in
+               case (l, r) of
+                 (SqliteSql.ETuple ls, SqliteSql.ETuple rs) =>
+                   (compareTuples lims hooks env (opKind, ls, rs), false)
+               | (SqliteSql.ETuple ls, SqliteSql.ESubquery q) =>
+                   (compareTuples lims hooks env (opKind, ls, evalSubqueryRow (q, List.length ls)), false)
+               | (SqliteSql.ESubquery q, SqliteSql.ETuple rs) =>
+                   (compareTuples lims hooks env (opKind, evalSubqueryRow (q, List.length rs), rs), false)
+               | (SqliteSql.ETuple _, _) => raise ExprError "row value misused"
+               | (_, SqliteSql.ETuple _) => raise ExprError "row value misused"
+               | _ =>
+                   let
+                     val coll = chooseCollation (hooks, env, l, r)
+                     val (a1, a2) = comparisonAffinities (exprAffinity (env, l), exprAffinity (env, r))
+                     val lv = applyOptAff (a1, evalSub l)
+                     val rv = applyOptAff (a2, evalSub r)
+                   in
+                     (compareScalarPair (coll, opKind, lv, rv), false)
+                   end
+             end)
     | SqliteSql.EIsNull {value, negated} =>
         let
           val isN =
@@ -914,17 +1092,66 @@ struct
              end)
     | SqliteSql.EBetween {value, negated, low, high} =>
         let
-          val ge = evalSub (SqliteSql.EBinary (SqliteSql.OpGe, value, low))
-          val le = evalSub (SqliteSql.EBinary (SqliteSql.OpLe, value, high))
+          fun evalBoundCmp (opKind, lhsExpr, lhsValOpt, rhsExpr) =
+            case (lhsExpr, lhsValOpt, rhsExpr) of
+              (SqliteSql.ETuple ls, SOME (vals), SqliteSql.ETuple rs) =>
+                if List.length ls <> List.length rs then raise ExprError "row value misused"
+                else
+                  let
+                    fun loop (lxs, lvs, rxs) =
+                      case (lxs, lvs, rxs) of
+                        ([], [], []) =>
+                          boolToVal (opKind = SqliteSql.OpLe orelse opKind = SqliteSql.OpGe)
+                      | (lx :: lxr, lv :: lvr, rx :: rxr) =>
+                          let
+                            val coll = chooseCollation (hooks, env, lx, rx)
+                            val (a1, a2) = comparisonAffinities (exprAffinity (env, lx), exprAffinity (env, rx))
+                            val lv' = applyOptAff (a1, lv)
+                            val rv' = applyOptAff (a2, evalSub rx)
+                          in
+                            case (normVal lv', normVal rv') of
+                              (SqliteValue.Null, _) => SqliteValue.Null
+                            | (_, SqliteValue.Null) => SqliteValue.Null
+                            | (a, b) =>
+                                (case SqliteValue.compareWith coll (a, b) of
+                                   EQUAL => loop (lxr, lvr, rxr)
+                                 | LESS => boolToVal (opKind = SqliteSql.OpLe)
+                                 | GREATER => boolToVal (opKind = SqliteSql.OpGe))
+                          end
+                      | _ => SqliteValue.Null
+                  in
+                    loop (ls, vals, rs)
+                  end
+            | (SqliteSql.ETuple _, _, _) => raise ExprError "row value misused"
+            | (_, _, SqliteSql.ETuple _) => raise ExprError "row value misused"
+            | (_, SOME [lv0], _) =>
+                let
+                  val coll = chooseCollation (hooks, env, lhsExpr, rhsExpr)
+                  val (a1, a2) = comparisonAffinities (exprAffinity (env, lhsExpr), exprAffinity (env, rhsExpr))
+                  val lv' = applyOptAff (a1, lv0)
+                  val rv' = applyOptAff (a2, evalSub rhsExpr)
+                in
+                  compareScalarPair (coll, opKind, lv', rv')
+                end
+            | _ => SqliteValue.Null
+          val evaluatedLhs =
+            case value of
+              SqliteSql.ETuple ls => SOME (List.map evalSub ls)
+            | _ => SOME [normVal (evalSub value)]
+          val ge = evalBoundCmp (SqliteSql.OpGe, value, evaluatedLhs, low)
           val both =
             if not (SqliteValue.isNull ge) andalso not (SqliteValue.isTruthy ge) then
               SqliteValue.Int 0
-            else if not (SqliteValue.isNull le) andalso not (SqliteValue.isTruthy le) then
-              SqliteValue.Int 0
-            else if SqliteValue.isNull ge orelse SqliteValue.isNull le then
-              SqliteValue.Null
             else
-              SqliteValue.Int 1
+              let val le = evalBoundCmp (SqliteSql.OpLe, value, evaluatedLhs, high)
+              in
+                if not (SqliteValue.isNull le) andalso not (SqliteValue.isTruthy le) then
+                  SqliteValue.Int 0
+                else if SqliteValue.isNull ge orelse SqliteValue.isNull le then
+                  SqliteValue.Null
+                else
+                  SqliteValue.Int 1
+              end
         in
           (if negated then not3vl both else both, false)
         end
@@ -950,9 +1177,9 @@ struct
                        | (lx :: lxr, lv :: lvr, rx :: rxr) =>
                            let
                              val coll = chooseCollation (hooks, env, lx, rx)
-                             val (a1, a2) = comparisonAffinities (exprAffinity (env, lx), exprAffinity (env, rx))
-                             val lv' = applyOptAff (a1, lv)
-                             val rv' = applyOptAff (a2, evalSub rx)
+                             val lAff = exprAffinity (env, lx)
+                             val lv' = normVal lv
+                             val rv' = applyOptAff (lAff, evalSub rx)
                            in
                              case compareScalarPair (coll, SqliteSql.OpEq, lv', rv') of
                                SqliteValue.Int 0 => SqliteValue.Int 0
@@ -984,11 +1211,9 @@ struct
                    | it :: rest =>
                        let
                          val coll = chooseCollation (hooks, env, value, it)
-                         val (a1, a2) = comparisonAffinities (lAff, exprAffinity (env, it))
-                         val lv' = applyOptAff (a1, lv)
-                         val rv' = applyOptAff (a2, evalSub it)
+                         val rv' = applyOptAff (lAff, evalSub it)
                        in
-                         case compareScalarPair (coll, SqliteSql.OpEq, lv', rv') of
+                         case compareScalarPair (coll, SqliteSql.OpEq, lv, rv') of
                            SqliteValue.Int 1 => (boolToVal (not negated), false)
                          | SqliteValue.Null => loopItems (rest, true)
                          | _ => loopItems (rest, sawNull)
@@ -1169,19 +1394,42 @@ struct
             | NONE => ()
           val lowerName = Ascii.toLower name
         in
-          if lowerName = "coalesce" andalso not star andalso not (List.null args) then
-            let
-              fun loop [] = (SqliteValue.Null, false)
-                | loop (a :: rest) =
-                    let
-                      val (v, isJ) = evalTypedSub a
-                      val vn = normVal v
-                    in
-                      if not (SqliteValue.isNull vn) then (vn, isJ) else loop rest
-                    end
-            in
-              loop args
-            end
+          if lowerName = "coalesce" andalso not star then
+            if List.length args < 2 then
+              raise ExprError "wrong number of arguments to function coalesce()"
+            else
+              let
+                fun loop [] = (SqliteValue.Null, false)
+                  | loop (a :: rest) =
+                      let
+                        val (v, isJ) = evalTypedSub a
+                        val vn = normVal v
+                      in
+                        if not (SqliteValue.isNull vn) then (vn, isJ) else loop rest
+                      end
+              in
+                loop args
+              end
+          else if lowerName = "nullif" andalso not star andalso List.length args = 2 then
+            (case args of
+               [a0, a1] =>
+                 let
+                   val (v0, j0) = evalTypedSub a0
+                   val v0n = normVal v0
+                   val v1n = normVal (evalSub a1)
+                 in
+                   case (v0n, v1n) of
+                     (SqliteValue.Null, _) => (SqliteValue.Null, false)
+                   | (_, SqliteValue.Null) => (v0n, j0)
+                   | _ =>
+                       let val coll = chooseCollation (hooks, env, a0, a1)
+                       in
+                         if SqliteValue.compareWith coll (v0n, v1n) = EQUAL then
+                           (SqliteValue.Null, false)
+                         else (v0n, j0)
+                       end
+                 end
+             | _ => (SqliteValue.Null, false))
           else if lowerName = "ifnull" andalso not star then
             (case args of
                [a0, a1] =>

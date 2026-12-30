@@ -134,10 +134,12 @@ struct
     let
       val pa = Geom3d.diff3 (p, a)
       val ba = Geom3d.diff3 (b, a)
-      val baba = Geom3d.dot3 (ba, ba)
+      val len = Geom3d.norm3 ba
       val h =
-        if baba <= 0.0 then 0.0
-        else clamp (0.0, 1.0, Geom3d.dot3 (pa, ba) / baba)
+        if len <= 0.0 orelse not (Real.isFinite len) then 0.0
+        else
+          let val u = Geom3d.normalize3 ba
+          in clamp (0.0, 1.0, Geom3d.dot3 (pa, u) / len) end
       val d = Geom3d.subVec3 (pa, Geom3d.scale3 (h, ba))
     in
       Geom3d.norm3 d - radius
@@ -267,10 +269,23 @@ struct
         if n <= 1 orelse hi <= lo then (0, 0, 0.0)
         else
           let
-            val t = clamp (0.0, 1.0, (v - lo) / (hi - lo)) * Real.fromInt (n - 1)
-            val i0 = Int.min (Real.floor t, n - 2)
+            val span = hi - lo
+            val u =
+              if Real.isFinite span then clamp (0.0, 1.0, (v - lo) / span)
+              else
+                let val hs = hi * 0.5 - lo * 0.5
+                in
+                  if hs > 0.0 andalso Real.isFinite hs then
+                    clamp (0.0, 1.0, (v * 0.5 - lo * 0.5) / hs)
+                  else 0.0
+                end
+            val t = u * Real.fromInt (n - 1)
+            val i0 =
+              if not (Real.isFinite t) orelse t <= 0.0 then 0
+              else if t >= Real.fromInt (n - 2) then n - 2
+              else Int.min (Real.floor t, n - 2)
             val i1 = i0 + 1
-            val frac = t - Real.fromInt i0
+            val frac = clamp (0.0, 1.0, t - Real.fromInt i0)
           in
             (i0, i1, frac)
           end
@@ -494,6 +509,16 @@ struct
             val occ = Word8Array.array (nx * ny * nz, 0w0)
             val half = {dx = 0.5 * h, dy = 0.5 * h, dz = 0.5 * h}
             val invH = 1.0 / h
+            fun safeCellIdx (v : real, lo : real, lim : int) : int =
+              let
+                val t =
+                  if Real.isFinite invH then (v - lo) * invH
+                  else (v - lo) / h
+              in
+                if not (Real.isFinite t) orelse t <= 0.0 then 0
+                else if t >= Real.fromInt (lim - 1) then lim - 1
+                else Int.max (0, Int.min (lim - 1, Real.floor t))
+              end
 
             (* Surface voxelization via triangle AABB overlap *)
             val tCount = Mesh.triangleCount m
@@ -508,12 +533,12 @@ struct
                   val tMaxY = Real.max (#y p0, Real.max (#y p1, #y p2))
                   val tMinZ = Real.min (#z p0, Real.min (#z p1, #z p2))
                   val tMaxZ = Real.max (#z p0, Real.max (#z p1, #z p2))
-                  val ix0 = Int.max (0, Real.floor ((tMinX - minX) * invH))
-                  val ix1 = Int.min (nx - 1, Real.floor ((tMaxX - minX) * invH))
-                  val iy0 = Int.max (0, Real.floor ((tMinY - minY) * invH))
-                  val iy1 = Int.min (ny - 1, Real.floor ((tMaxY - minY) * invH))
-                  val iz0 = Int.max (0, Real.floor ((tMinZ - minZ) * invH))
-                  val iz1 = Int.min (nz - 1, Real.floor ((tMaxZ - minZ) * invH))
+                  val ix0 = safeCellIdx (tMinX, minX, nx)
+                  val ix1 = safeCellIdx (tMaxX, minX, nx)
+                  val iy0 = safeCellIdx (tMinY, minY, ny)
+                  val iy1 = safeCellIdx (tMaxY, minY, ny)
+                  val iz0 = safeCellIdx (tMinZ, minZ, nz)
+                  val iz1 = safeCellIdx (tMaxZ, minZ, nz)
                   fun loopZ iz =
                     if iz > iz1 then ()
                     else
@@ -574,9 +599,17 @@ struct
                           [] => n
                         | _ :: rest => countParity (rest, n + 1)
                       val nHits = countParity (hits, 0)
+                      val hitEps = 1.0e~7 * Real.max (h, maxT)
+                      fun hasCoincidentHits (hs : MeshBvh.ray_hit list) : bool =
+                        case hs of
+                          [] => false
+                        | [_] => false
+                        | h1 :: (rest as h2 :: _) =>
+                            if #t h2 - #t h1 <= hitEps then true
+                            else hasCoincidentHits rest
                     in
                       if nHits = 0 then ()
-                      else if nHits mod 2 = 0 then
+                      else if nHits mod 2 = 0 andalso not (hasCoincidentHits hits) then
                         let
                           fun walkZ (iz, inside, remHits : MeshBvh.ray_hit list) =
                             if iz >= nz then ()
@@ -809,91 +842,73 @@ struct
      For simplicity and exact symmetry, we evaluate Chernyaev's trilinear saddle directly
      for any separated pair of '-' components inside the cube. *)
 
-  fun trilinearTunnelZ (v0, v1, v2, v3, v4, v5, v6, v7, diag02) : bool =
-    (* Tests if a '-' tunnel connects across Z in [0, 1] for diagonal (0,2) or (1,3) *)
+  fun trilinearTunnelAxis (vals : real array, find : int -> int,
+                           (i0, i1, i2, i3, i4, i5, i6, i7) : int * int * int * int * int * int * int * int,
+                           diag02 : bool) : bool =
+    (* Tests if a '-' tunnel connects two DISTINCT '-' components across the local Z axis *)
     let
-      val (a0, b0, c0, d0, a1, b1, c1, d1) =
-        if diag02 then (v0, v1, v2, v3, v4, v5, v6, v7)
-        else (v1, v2, v3, v0, v5, v6, v7, v4)
-      (* a0 < 0, c1 < 0, and b0, d0, a1, c0, b1, d1 may vary.
-         Check overlap where a(z) < 0 and c(z) < 0 and b(z) > 0 and d(z) > 0 *)
-      fun rootZ (u0, u1) =
-        let val denom = u1 - u0
-        in if Real.abs denom <= 1.0e~30 then 0.5 else ~u0 / denom end
-      fun negInterval (u0, u1) =
-        if u0 < 0.0 andalso u1 < 0.0 then SOME (0.0, 1.0)
-        else if u0 >= 0.0 andalso u1 >= 0.0 then NONE
-        else if u0 < 0.0 then SOME (0.0, rootZ (u0, u1))
-        else SOME (rootZ (u0, u1), 1.0)
-      fun posInterval (u0, u1) = negInterval (~u0, ~u1)
-      fun isect (NONE, _) = NONE
-        | isect (_, NONE) = NONE
-        | isect (SOME (l1, r1), SOME (l2, r2)) =
-            let val lo = Real.max (l1, l2) val hi = Real.min (r1, r2)
-            in if lo < hi then SOME (lo, hi) else NONE end
-      val iv = isect (isect (negInterval (a0, a1), negInterval (c0, c1)),
-                      isect (posInterval (b0, b1), posInterval (d0, d1)))
+      val (ia0, ib0, ic0, id0, ia1, ib1, ic1, id1) =
+        if diag02 then (i0, i1, i2, i3, i4, i5, i6, i7)
+        else (i1, i2, i3, i0, i5, i6, i7, i4)
+      val a0 = Array.sub (vals, ia0) val b0 = Array.sub (vals, ib0)
+      val c0 = Array.sub (vals, ic0) val d0 = Array.sub (vals, id0)
+      val a1 = Array.sub (vals, ia1) val b1 = Array.sub (vals, ib1)
+      val c1 = Array.sub (vals, ic1) val d1 = Array.sub (vals, id1)
     in
-      case iv of
-        NONE => false
-      | SOME (lo, hi) =>
-          let
-            val da = a1 - a0 val db = b1 - b0 val dc = c1 - c0 val dd = d1 - d0
-            val qa = da * dc - db * dd
-            val qb = a0 * dc + c0 * da - b0 * dd - d0 * db
-            val qc = a0 * c0 - b0 * d0
-            fun checkZ z =
-              z > lo andalso z < hi andalso (qa * z * z + qb * z + qc > 0.0)
-            val mid = 0.5 * (lo + hi)
-          in
-            if qa < ~1.0e~30 then
-              let val zStar = clamp (lo, hi, ~qb / (2.0 * qa))
-              in checkZ zStar orelse checkZ mid end
-            else
-              checkZ lo orelse checkZ mid orelse checkZ hi
-          end
+      if not ((a0 < 0.0 orelse a1 < 0.0) andalso (c0 < 0.0 orelse c1 < 0.0)) then false
+      else
+        let
+          val va = if a0 < 0.0 then ia0 else ia1
+          val vc = if c0 < 0.0 then ic0 else ic1
+        in
+          if find va = find vc then false
+          else
+            let
+              fun rootZ (u0, u1) =
+                let val denom = u1 - u0
+                in if Real.abs denom <= 1.0e~30 then 0.5 else ~u0 / denom end
+              fun negInterval (u0, u1) =
+                if u0 < 0.0 andalso u1 < 0.0 then SOME (0.0, 1.0)
+                else if u0 >= 0.0 andalso u1 >= 0.0 then NONE
+                else if u0 < 0.0 then SOME (0.0, rootZ (u0, u1))
+                else SOME (rootZ (u0, u1), 1.0)
+              fun posInterval (u0, u1) = negInterval (~u0, ~u1)
+              fun isect (NONE, _) = NONE
+                | isect (_, NONE) = NONE
+                | isect (SOME (l1, r1), SOME (l2, r2)) =
+                    let val lo = Real.max (l1, l2) val hi = Real.min (r1, r2)
+                    in if lo < hi then SOME (lo, hi) else NONE end
+              val iv = isect (isect (negInterval (a0, a1), negInterval (c0, c1)),
+                              isect (posInterval (b0, b1), posInterval (d0, d1)))
+            in
+              case iv of
+                NONE => false
+              | SOME (lo, hi) =>
+                  let
+                    val da = a1 - a0 val db = b1 - b0 val dc = c1 - c0 val dd = d1 - d0
+                    val qa = da * dc - db * dd
+                    val qb = a0 * dc + c0 * da - b0 * dd - d0 * db
+                    val qc = a0 * c0 - b0 * d0
+                    fun evalQ z = qa * z * z + qb * z + qc
+                    val mid = 0.5 * (lo + hi)
+                  in
+                    if evalQ lo > 0.0 orelse evalQ hi > 0.0 orelse evalQ mid > 0.0 then true
+                    else if qa < 0.0 then
+                      let val zStar = ~qb / (2.0 * qa)
+                      in zStar > lo andalso zStar < hi andalso evalQ zStar > 0.0 end
+                    else false
+                  end
+            end
+        end
     end
 
-  fun testInteriorTunnel (vals : real array) : bool =
-    let
-      val v0 = Array.sub (vals, 0) val v1 = Array.sub (vals, 1)
-      val v2 = Array.sub (vals, 2) val v3 = Array.sub (vals, 3)
-      val v4 = Array.sub (vals, 4) val v5 = Array.sub (vals, 5)
-      val v6 = Array.sub (vals, 6) val v7 = Array.sub (vals, 7)
-    in
-      (* Check along all 3 axes for bilinear saddle tunnel *)
-      trilinearTunnelZ (v0, v1, v2, v3, v4, v5, v6, v7, true)
-      orelse trilinearTunnelZ (v0, v1, v2, v3, v4, v5, v6, v7, false)
-      orelse trilinearTunnelZ (v0, v4, v5, v1, v3, v7, v6, v2, true)
-      orelse trilinearTunnelZ (v0, v4, v5, v1, v3, v7, v6, v2, false)
-      orelse trilinearTunnelZ (v0, v3, v7, v4, v1, v2, v6, v5, true)
-      orelse trilinearTunnelZ (v0, v3, v7, v4, v1, v2, v6, v5, false)
-    end
-
-  fun testInteriorSaddleCross (vals : real array) : bool =
-    let
-      (* Also check midplane saddles for Case 10 (two opposite edges) & Case 7/13 *)
-      val v0 = Array.sub (vals, 0) val v1 = Array.sub (vals, 1)
-      val v2 = Array.sub (vals, 2) val v3 = Array.sub (vals, 3)
-      val v4 = Array.sub (vals, 4) val v5 = Array.sub (vals, 5)
-      val v6 = Array.sub (vals, 6) val v7 = Array.sub (vals, 7)
-      fun midNegConnected (a, b, c, d) =
-        a < 0.0 andalso c < 0.0 andalso b > 0.0 andalso d > 0.0 andalso (a * c - b * d > 0.0)
-      val mx00 = 0.5 * (v0 + v1) val mx10 = 0.5 * (v3 + v2)
-      val mx11 = 0.5 * (v7 + v6) val mx01 = 0.5 * (v4 + v5)
-      val my00 = 0.5 * (v0 + v3) val my10 = 0.5 * (v1 + v2)
-      val my11 = 0.5 * (v5 + v6) val my01 = 0.5 * (v4 + v7)
-      val mz00 = 0.5 * (v0 + v4) val mz10 = 0.5 * (v1 + v5)
-      val mz11 = 0.5 * (v2 + v6) val mz01 = 0.5 * (v3 + v7)
-    in
-      testInteriorTunnel vals
-      orelse midNegConnected (mx00, mx10, mx11, mx01)
-      orelse midNegConnected (mx10, mx11, mx01, mx00)
-      orelse midNegConnected (my00, my10, my11, my01)
-      orelse midNegConnected (my10, my11, my01, my00)
-      orelse midNegConnected (mz00, mz10, mz11, mz01)
-      orelse midNegConnected (mz10, mz11, mz01, mz00)
-    end
+  fun testInteriorTunnel (vals : real array, find : int -> int) : bool =
+    trilinearTunnelAxis (vals, find, (0, 1, 2, 3, 4, 5, 6, 7), true)
+    orelse trilinearTunnelAxis (vals, find, (0, 1, 2, 3, 4, 5, 6, 7), false)
+    orelse trilinearTunnelAxis (vals, find, (0, 4, 5, 1, 3, 7, 6, 2), true)
+    orelse trilinearTunnelAxis (vals, find, (0, 4, 5, 1, 3, 7, 6, 2), false)
+    orelse trilinearTunnelAxis (vals, find, (0, 3, 7, 4, 1, 2, 6, 5), true)
+    orelse trilinearTunnelAxis (vals, find, (0, 3, 7, 4, 1, 2, 6, 5), false)
 
   val cubeAdjacency : (int * int) list = [
     (0, 1), (1, 2), (2, 3), (3, 0),
@@ -918,6 +933,25 @@ struct
       if negCount = 0 orelse negCount = 8 then ()
       else
         let
+          (* Normalize cell corner values by maxAbs so saddle products never overflow/underflow *)
+          val maxAbsVal =
+            let
+              fun findMax (i, m) =
+                if i >= 8 then m
+                else findMax (i + 1, Real.max (m, Real.abs (Array.sub (cornerVals, i))))
+            in
+              findMax (0, 0.0)
+            end
+          val invScale = if maxAbsVal > 0.0 then 1.0 / maxAbsVal else 1.0
+          val useInvScale = Real.isFinite invScale andalso invScale > 0.0
+          val scaledVals = Array.tabulate (8, fn i =>
+            let val v = Array.sub (cornerVals, i)
+            in
+              if maxAbsVal <= 0.0 then v
+              else if useInvScale then v * invScale
+              else v / maxAbsVal
+            end)
+
           (* Count ambiguous faces to determine if Case 13 needs flip *)
           val negVals = Array.array (8, 0.0)
           val ambigNegCount = ref 0
@@ -925,17 +959,17 @@ struct
           val () =
             Vector.app (fn (c0, c1, c2, c3, _, _, _, _) =>
               let
-                val s0 = Array.sub (cornerVals, c0) < 0.0
-                val s1 = Array.sub (cornerVals, c1) < 0.0
-                val s2 = Array.sub (cornerVals, c2) < 0.0
-                val s3 = Array.sub (cornerVals, c3) < 0.0
+                val s0 = Array.sub (scaledVals, c0) < 0.0
+                val s1 = Array.sub (scaledVals, c1) < 0.0
+                val s2 = Array.sub (scaledVals, c2) < 0.0
+                val s3 = Array.sub (scaledVals, c3) < 0.0
               in
                 if s0 = s2 andalso s1 = s3 andalso s0 <> s1 then
                   let
-                    val v0 = Array.sub (cornerVals, c0)
-                    val v1 = Array.sub (cornerVals, c1)
-                    val v2 = Array.sub (cornerVals, c2)
-                    val v3 = Array.sub (cornerVals, c3)
+                    val v0 = Array.sub (scaledVals, c0)
+                    val v1 = Array.sub (scaledVals, c1)
+                    val v2 = Array.sub (scaledVals, c2)
+                    val v3 = Array.sub (scaledVals, c3)
                     val negProd = if s0 then v0 * v2 else v1 * v3
                     val posProd = if s0 then v1 * v3 else v0 * v2
                   in
@@ -956,7 +990,7 @@ struct
               fun fill i =
                 if i >= 8 then ()
                 else
-                  let val v = Array.sub (cornerVals, i)
+                  let val v = Array.sub (scaledVals, i)
                   in
                     Array.update (negVals, i, if complement then ~v else v);
                     fill (i + 1)
@@ -1096,8 +1130,8 @@ struct
                 emitTri (v 0, v 1, v 2)
               else if m = 4 then
                 let
-                  val d02 = Geom3d.normSq3 (Geom3d.diff3 (p 0, p 2))
-                  val d13 = Geom3d.normSq3 (Geom3d.diff3 (p 1, p 3))
+                  val d02 = Geom3d.dist3 (p 0, p 2)
+                  val d13 = Geom3d.dist3 (p 1, p 3)
                 in
                   if d02 <= d13 then (
                     emitTri (v 0, v 1, v 2);
@@ -1241,7 +1275,7 @@ struct
                     if score > bestScore then findBestJ (j + 1, j, score)
                     else findBestJ (j + 1, bestJ, bestScore)
                   end
-              val j0 = findBestJ (0, 0, ~1.0e30)
+              val j0 = findBestJ (0, 0, Real.negInf)
               fun aAt i = vidFn1 (Vector.sub (l1, i mod pLen))
               fun aPos i = posFn1 (Vector.sub (l1, i mod pLen))
               fun bAt j = vidFn2 (Vector.sub (r2, (j0 + j) mod qLen))
@@ -1255,8 +1289,8 @@ struct
                     val stepI =
                       if canI andalso canJ then
                         let
-                          val d1 = Geom3d.normSq3 (Geom3d.diff3 (aPos (i + 1), bPos j))
-                          val d2 = Geom3d.normSq3 (Geom3d.diff3 (aPos i, bPos (j + 1)))
+                          val d1 = Geom3d.dist3 (aPos (i + 1), bPos j)
+                          val d2 = Geom3d.dist3 (aPos i, bPos (j + 1))
                         in
                           d1 <= d2
                         end
@@ -1323,12 +1357,12 @@ struct
                   let
                     val m2 = Geom3d.lerp3 (pos (Vector.sub (l2, i)), pos (Vector.sub (l2, (i + 1) mod pLen)), 0.5)
                     val m3 = Geom3d.lerp3 (pos (Vector.sub (l3, j)), pos (Vector.sub (l3, (j + 1) mod qLen)), 0.5)
-                    val d = Geom3d.normSq3 (Geom3d.diff3 (m2, m3))
+                    val d = Geom3d.dist3 (m2, m3)
                   in
                     if d < bestD then bestEdgePair (i, j + 1, i, j, d)
                     else bestEdgePair (i, j + 1, bestI, bestJ, bestD)
                   end
-              val (i0, j0) = bestEdgePair (0, 0, 0, 0, 1.0e30)
+              val (i0, j0) = bestEdgePair (0, 0, 0, 0, Real.posInf)
               fun rot (v, k) =
                 let val n = Vector.length v
                 in Vector.tabulate (n, fn idx => Vector.sub (v, (idx + k) mod n)) end
@@ -1374,7 +1408,7 @@ struct
           val numComps = List.length grouped
           val totalCycles = List.length cycles
           val useInterior =
-            numComps >= 2 andalso totalCycles <= 3 andalso testInteriorSaddleCross negVals
+            numComps >= 2 andalso totalCycles <= 3 andalso testInteriorTunnel (negVals, find)
         in
           if useInterior then
             case cycles of
@@ -1397,6 +1431,22 @@ struct
         end
     end
 
+  fun safeIsoFrac (f0 : real, f1 : real) : real =
+    let
+      val diff = f0 - f1
+      val t =
+        if Real.isFinite diff andalso not (Real.== (diff, 0.0)) then f0 / diff
+        else
+          let val halfDiff = f0 * 0.5 - f1 * 0.5
+          in
+            if Real.isFinite halfDiff andalso not (Real.== (halfDiff, 0.0)) then
+              (f0 * 0.5) / halfDiff
+            else 0.5
+          end
+    in
+      if Real.isFinite t then clamp (1.0e~7, 1.0 - 1.0e~7, t) else 0.5
+    end
+
   fun marchScalarField (nx : int, ny : int, nz : int,
                         vPos : int * int * int -> Geom3d.point3,
                         vals : RealVector.vector,
@@ -1415,7 +1465,7 @@ struct
               MeshError.fail (MeshError.Degenerate, "IMPLICIT_NONFINITE_SDF",
                 "sdf_grid contains non-finite scalar value")
             else
-              let val s = if Real.== (d, 0.0) then 1.0e~12 else d
+              let val s = if Real.== (d, 0.0) then Real.minNormalPos else d
               in Array.update (shifted, i, s); initShifted (i + 1) end
           end
       val () = initShifted 0
@@ -1436,7 +1486,7 @@ struct
               0 => (edgeCacheX, ix + (nx - 1) * (iy + ny * iz))
             | 1 => (edgeCacheY, ix + nx * (iy + (ny - 1) * iz))
             | _ => (edgeCacheZ, ix + nx * (iy + ny * iz))
-          val t = clamp (1.0e~7, 1.0 - 1.0e~7, f0 / (f0 - f1))
+          val t = safeIsoFrac (f0, f1)
           val pt = Geom3d.lerp3 (p0, p1, t)
           val existing = Array.sub (cache, idx)
         in
@@ -1549,13 +1599,22 @@ struct
         if isFiniteVec3 origin andalso isFiniteVec3 ax andalso isFiniteVec3 ay andalso isFiniteVec3 az then ()
         else MeshError.fail (MeshError.Degenerate, "IMPLICIT_NONFINITE_AXES",
                "affine_sdf_grid origin and axes must be finite")
-      val det = Geom3d.det3x3 (
-        (#dx ax, #dx ay, #dx az),
-        (#dy ax, #dy ay, #dy az),
-        (#dz ax, #dz ay, #dz az)
+      val lx = Geom3d.norm3 ax
+      val ly = Geom3d.norm3 ay
+      val lz = Geom3d.norm3 az
+      val ux = Geom3d.normalize3 ax
+      val uy = Geom3d.normalize3 ay
+      val uz = Geom3d.normalize3 az
+      val unitDet = Geom3d.det3x3 (
+        (#dx ux, #dx uy, #dx uz),
+        (#dy ux, #dy uy, #dy uz),
+        (#dz ux, #dz uy, #dz uz)
       )
       val () =
-        if Real.isFinite det andalso Real.abs det > 1.0e~18 then ()
+        if lx > 0.0 andalso ly > 0.0 andalso lz > 0.0
+           andalso Real.isFinite lx andalso Real.isFinite ly andalso Real.isFinite lz
+           andalso Real.isFinite unitDet andalso Real.abs unitDet > 1.0e~12
+        then ()
         else MeshError.fail (MeshError.Degenerate, "IMPLICIT_SINGULAR_AXES",
                "affine_sdf_grid axes are singular or degenerate")
       val () =
@@ -1577,7 +1636,7 @@ struct
               z = #dz origin + fx * #dz ax + fy * #dz ay + fz * #dz az
             } end
         in
-          marchScalarField (nx, ny, nz, vPos, #values grid, isoLevel, det < 0.0)
+          marchScalarField (nx, ny, nz, vPos, #values grid, isoLevel, unitDet < 0.0)
         end
     end
 
@@ -1818,10 +1877,8 @@ struct
               val v1 = getCellVert c1
               val v2 = getCellVert c2
               val v3 = getCellVert c3
-              val d02 = Geom3d.normSq3 (Geom3d.diff3 (
-                Array.sub (cellVertPos, c0), Array.sub (cellVertPos, c2)))
-              val d13 = Geom3d.normSq3 (Geom3d.diff3 (
-                Array.sub (cellVertPos, c1), Array.sub (cellVertPos, c3)))
+              val d02 = Geom3d.dist3 (Array.sub (cellVertPos, c0), Array.sub (cellVertPos, c2))
+              val d13 = Geom3d.dist3 (Array.sub (cellVertPos, c1), Array.sub (cellVertPos, c3))
             in
               if d02 <= d13 then (
                 if flip then (
@@ -1933,7 +1990,7 @@ struct
       val total = nx * ny * nz
       val shifted = Array.tabulate (total, fn i =>
         let val d = RealVector.sub (vals, i) - isoLevel
-        in if Real.== (d, 0.0) then 1.0e~12 else d end)
+        in if Real.== (d, 0.0) then Real.minNormalPos else d end)
       fun refineEdge (p0, p1, f0, f1) =
         let
           fun bisect (lo, hi, sLo, iter) =
@@ -1949,9 +2006,11 @@ struct
                 else if (fm < 0.0) = sLo then bisect (mid, hi, sLo, iter + 1)
                 else bisect (lo, mid, sLo, iter + 1)
               end
-          val t0 = clamp (1.0e~7, 1.0 - 1.0e~7, f0 / (f0 - f1))
+          val t0 = safeIsoFrac (f0, f1)
+          val af0 = Real.abs f0
+          val af1 = Real.abs f1
         in
-          if Real.abs f0 < 1.0e~11 orelse Real.abs f1 < 1.0e~11 then
+          if af0 <= 1.0e~12 * af1 orelse af1 <= 1.0e~12 * af0 then
             Geom3d.lerp3 (p0, p1, t0)
           else
             bisect (0.0, 1.0, f0 < 0.0, 0)
@@ -1978,10 +2037,10 @@ struct
           if not (Real.isFinite d) then
             MeshError.fail (MeshError.Degenerate, "IMPLICIT_NONFINITE_SDF",
               "sdf_grid contains non-finite scalar value")
-          else if Real.== (d, 0.0) then 1.0e~12 else d
+          else if Real.== (d, 0.0) then Real.minNormalPos else d
         end)
       fun linearEdge (p0, p1, f0, f1) =
-        Geom3d.lerp3 (p0, p1, clamp (1.0e~7, 1.0 - 1.0e~7, f0 / (f0 - f1)))
+        Geom3d.lerp3 (p0, p1, safeIsoFrac (f0, f1))
       fun normalAt p = Geom3d.normalize3 (gradGrid (grid, p))
     in
       dualContouringImpl (#bounds grid, nx, ny, nz, isoLevel, svdThreshold, shifted, linearEdge, normalAt)

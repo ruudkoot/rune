@@ -787,7 +787,27 @@ struct
             locale = loc, pattern = CalendarFormat.compileCldr "yyyy-MM-dd HH:mm:ss",
             cache = tzCache, leapMode = DateTime.RejectLeapSecond, leapTable = iers,
             disambiguation = TimeZone.DisambiguateCompatible
-          } "2026-12-08 09:30:00"))
+          } "2026-12-08 09:30:00"));
+      let
+        val bombPat = CalendarFormat.compileCldr "VV-VV-VV-VV-VV-VV-VV-VV-VV-VV-VV-VV"
+        val bombText = "a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a!"
+        val adjPat = CalendarFormat.compileCldr "VVyyyy-MM-dd HH:mm:ss"
+        val parsedAdj = CalendarFormat.parseZoned {
+          locale = loc, pattern = adjPat, cache = tzCache,
+          leapMode = DateTime.RejectLeapSecond, leapTable = iers,
+          disambiguation = TimeZone.DisambiguateCompatible
+        } "UTC2026-12-08 09:30:00"
+      in
+        check ("ZoneId backtracking bomb halts at step budget and VVyyyy adjacent token parses cleanly",
+          raisesCalendarError (fn () =>
+            CalendarFormat.parseZoned {
+              locale = loc, pattern = bombPat, cache = tzCache,
+              leapMode = DateTime.RejectLeapSecond, leapTable = iers,
+              disambiguation = TimeZone.DisambiguateCompatible
+            } bombText)
+          andalso TimeZone.name (#zone parsedAdj) = "UTC"
+          andalso #instant parsedAdj = utcInst (2026, 12, 8, 9, 30, 0, 0))
+      end
     end
 
   (* 8. RFC 9110 §5.6.7 HTTP-date formatting and parsing (IMF-fixdate, RFC 850, asctime) *)
@@ -800,12 +820,22 @@ struct
       val p3 = CalendarFormat.fromHttpDate "Sun Nov  6 08:49:37 1994"
       val bad1 = CalendarFormat.fromHttpDate "Sun, 06 Nov 1994 08:49:37 UTC"
       val bad2 = CalendarFormat.fromHttpDate "not-a-date"
+      val hugeHttp = CharVector.tabulate (5000, fn _ => #" ") ^ "Sun, 06 Nov 1994 08:49:37 GMT"
+      val y0Inst = utcInst (0, 1, 1, 0, 0, 0, 0)
+      val y9999Inst = utcInst (9999, 12, 31, 23, 59, 59, 0)
+      val yNegInst = utcInst (~1, 12, 31, 23, 59, 59, 0)
+      val y10000Inst = utcInst (10000, 1, 1, 0, 0, 0, 0)
     in
       check ("RFC 9110 IMF-fixdate format", formatted = "Sun, 06 Nov 1994 08:49:37 GMT");
       check ("RFC 9110 fromHttpDate parses IMF-fixdate, RFC 850, and asctime",
              p1 = SOME inst andalso p2 = SOME inst andalso p3 = SOME inst);
-      check ("RFC 9110 fromHttpDate rejects non-GMT / malformed dates",
-             bad1 = NONE andalso bad2 = NONE)
+      check ("RFC 9110 fromHttpDate rejects non-GMT, malformed, and oversized headers",
+             bad1 = NONE andalso bad2 = NONE andalso CalendarFormat.fromHttpDate hugeHttp = NONE);
+      check ("RFC 9110 toHttpDate accepts 0000..9999 and rejects out-of-range years",
+             CalendarFormat.fromHttpDate (CalendarFormat.toHttpDate y0Inst) = SOME y0Inst
+             andalso CalendarFormat.fromHttpDate (CalendarFormat.toHttpDate y9999Inst) = SOME y9999Inst
+             andalso raisesCalendarError (fn () => CalendarFormat.toHttpDate yNegInst)
+             andalso raisesCalendarError (fn () => CalendarFormat.toHttpDate y10000Inst))
     end
 
   val tests =

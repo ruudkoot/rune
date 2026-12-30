@@ -257,7 +257,21 @@ struct
       val nh = BioSeq.ntHash {k = 5, canonical = true} kseq
       val nhRc = BioSeq.ntHash {k = 5, canonical = true} (BioSeq.reverseComplement kseq)
       val mins = BioSeq.minimizers {k = 5, w = 4, canonical = true} kseq
-      val syncs = BioSeq.openSyncmers {k = 7, s = 3, t = 2, canonical = true} kseq
+      val syncs = BioSeq.openSyncmers {k = 7, s = 3, t = 1, canonical = true} kseq
+      val syncsRc = BioSeq.openSyncmers {k = 7, s = 3, t = 1, canonical = true} (BioSeq.reverseComplement kseq)
+      val syncsT2 = BioSeq.openSyncmers {k = 7, s = 3, t = 2, canonical = true} kseq
+
+      (* Audit regressions: translateCodon ambiguity, NaN Phred, deque overflow, RC openSyncmers *)
+      val trCode28Trr = BioSeq.translate {code = BioSeq.geneticCode 28, toStop = true, cds = false}
+        (BioSeq.fromString BioSeq.Dna "TRRATG")
+      val homoA = BioSeq.fromString BioSeq.Dna "AAAAAAAAAAAAAAA"
+      val homoT = BioSeq.reverseComplement homoA
+      val homoMins = BioSeq.minimizers {k = 5, w = 4, canonical = true} homoA
+      val homoSyncA = BioSeq.openSyncmers {k = 7, s = 3, t = 0, canonical = true} homoA
+      val homoSyncT = BioSeq.openSyncmers {k = 7, s = 3, t = 0, canonical = true} homoT
+      val rcSyncSeq = BioSeq.fromString BioSeq.Dna "ACGTACGTAAAACCCCGGGGTTTTAACCGGTT"
+      val rcSyncFwd = BioSeq.openSyncmers {k = 7, s = 3, t = 2, canonical = true} rcSyncSeq
+      val rcSyncRev = BioSeq.openSyncmers {k = 7, s = 3, t = 2, canonical = true} (BioSeq.reverseComplement rcSyncSeq)
     in
       check ("BioSeq alphabets, lenient, slice, concat, RNA transcribe",
              BioSeq.alphabetOf dna = BioSeq.Dna
@@ -294,7 +308,8 @@ struct
              List.all (fn id => #id (BioSeq.geneticCodeInfo (BioSeq.geneticCode id)) = id) ncbiIds
              andalso BioSeq.toString trStd = "MRI**"
              andalso BioSeq.toString trMito = "M"
-             andalso BioSeq.toString trBactCds = "MK");
+             andalso BioSeq.toString trBactCds = "MK"
+             andalso BioSeq.toString trCode28Trr = "XM");
       check ("BioSeq findOrfs & composition",
              List.exists (fn o1 => #frame o1 = 3 andalso #hasStop o1 andalso BioSeq.toString (#protein o1) = "MGFWPI") orfs
              andalso #length comp = 10
@@ -307,7 +322,21 @@ struct
              andalso Vector.length nhRc = 16
              andalso #hash (Vector.sub (nh, 0)) = #hash (Vector.sub (nhRc, 15))
              andalso Vector.length mins > 0
-             andalso Vector.length syncs > 0);
+             andalso Vector.length syncs = 6
+             andalso Vector.length syncsRc = 6
+             andalso Vector.length syncsT2 = 0
+             andalso Vector.length homoMins > 0
+             andalso Vector.length homoSyncA = 9
+             andalso Vector.length homoSyncT = 9
+             andalso Vector.length rcSyncFwd = 4
+             andalso Vector.length rcSyncRev = 4);
+      Expect.raises ("BioSeq.translate cds rejects ambiguous NTG start codon",
+        isBioErrorKind BioError.Format,
+        fn () => BioSeq.translate {code = BioSeq.standardCode, toStop = false, cds = true}
+          (BioSeq.fromString BioSeq.Dna "NTGAAATAA"));
+      Expect.raises ("BioSeq.errorProbToPhred rejects NaN",
+        isBioErrorKind BioError.InvalidArgument,
+        fn () => BioSeq.errorProbToPhred (0.0 / 0.0));
       Expect.raises ("BioSeq rejects invalid DNA char",
         isBioErrorKind BioError.Alphabet,
         fn () => BioSeq.fromString BioSeq.Dna "ACGTZ");

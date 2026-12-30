@@ -103,7 +103,7 @@ struct
         orelse bt = A.GYearMonth orelse bt = A.GYear orelse bt = A.GMonthDay
         orelse bt = A.GDay orelse bt = A.GMonth
 
-  fun parseNonNegInt (s : string) : int option =
+  fun parseNonNegIntInf (s : string) : IntInf.int option =
     let
       val c = M.wsCollapse s
       val n = size c
@@ -111,7 +111,7 @@ struct
         i >= n orelse (Char.isDigit (String.sub (c, i)) andalso allDigits (i + 1))
     in
       if n = 0 orelse not (allDigits 0) then NONE
-      else Int.fromString c
+      else IntInf.fromString c
     end
 
   fun nsBindingsOf (ctx : datatype_context) : (string * string) list =
@@ -190,21 +190,21 @@ struct
         if not (supportsLength t) then
           Xsd.Err ("Parameter 'length' is not applicable to XSD datatype '" ^ typeName ^ "'")
         else
-          (case parseNonNegInt pval of
+          (case parseNonNegIntInf pval of
              SOME _ => Xsd.Ok ()
            | NONE => Xsd.Err ("Parameter 'length' requires a non-negative integer, got '" ^ pval ^ "'"))
     | "minLength" =>
         if not (supportsLength t) then
           Xsd.Err ("Parameter 'minLength' is not applicable to XSD datatype '" ^ typeName ^ "'")
         else
-          (case parseNonNegInt pval of
+          (case parseNonNegIntInf pval of
              SOME _ => Xsd.Ok ()
            | NONE => Xsd.Err ("Parameter 'minLength' requires a non-negative integer, got '" ^ pval ^ "'"))
     | "maxLength" =>
         if not (supportsLength t) then
           Xsd.Err ("Parameter 'maxLength' is not applicable to XSD datatype '" ^ typeName ^ "'")
         else
-          (case parseNonNegInt pval of
+          (case parseNonNegIntInf pval of
              SOME _ => Xsd.Ok ()
            | NONE => Xsd.Err ("Parameter 'maxLength' requires a non-negative integer, got '" ^ pval ^ "'"))
     | "minInclusive" => checkBoundParam (xsd1_0, t, typeName, pname, pval)
@@ -215,17 +215,23 @@ struct
         if not (supportsDigits t) then
           Xsd.Err ("Parameter 'totalDigits' is only applicable to decimal-derived datatypes, not '" ^ typeName ^ "'")
         else
-          (case parseNonNegInt pval of
+          (case parseNonNegIntInf pval of
              SOME n =>
-               if n >= 1 then Xsd.Ok ()
+               if IntInf.sign n > 0 then Xsd.Ok ()
                else Xsd.Err ("Parameter 'totalDigits' must be positive, got '" ^ pval ^ "'")
            | NONE => Xsd.Err ("Parameter 'totalDigits' requires a positive integer, got '" ^ pval ^ "'"))
     | "fractionDigits" =>
         if not (supportsDigits t) then
           Xsd.Err ("Parameter 'fractionDigits' is only applicable to decimal-derived datatypes, not '" ^ typeName ^ "'")
         else
-          (case parseNonNegInt pval of
-             SOME _ => Xsd.Ok ()
+          (case parseNonNegIntInf pval of
+             SOME n =>
+               (case t of
+                  TAtomic bt =>
+                    if A.isSubtypeOf (bt, A.Integer) andalso IntInf.sign n <> 0 then
+                      Xsd.Err ("Parameter 'fractionDigits' must be 0 for integer-derived datatype '" ^ typeName ^ "'")
+                    else Xsd.Ok ()
+                | TList _ => Xsd.Ok ())
            | NONE => Xsd.Err ("Parameter 'fractionDigits' requires a non-negative integer, got '" ^ pval ^ "'"))
     | "explicitTimezone" =>
         if xsd1_0 orelse not (supportsTimezone t) then
@@ -247,7 +253,17 @@ struct
       case t of
         TAtomic bt =>
           (case parseAtomic (xsd1_0, bt, emptyContext, M.wsCollapse pval) of
-             Xsd.Ok _ => Xsd.Ok ()
+             Xsd.Ok a =>
+               let
+                 val isNan =
+                   case #value a of
+                     A.AFloat f => Real32.isNan f
+                   | A.ADouble d => Real.isNan d
+                   | _ => false
+               in
+                 if isNan then Xsd.Err ("NaN is not a valid value for '" ^ pname ^ "'")
+                 else Xsd.Ok ()
+               end
            | Xsd.Err msg => Xsd.Err ("Invalid value '" ^ pval ^ "' for '" ^ pname ^ "': " ^ msg))
       | TList _ => Xsd.Err ("Parameter '" ^ pname ^ "' is not applicable to list datatype '" ^ typeName ^ "'")
 
@@ -267,7 +283,8 @@ struct
         end
 
   fun checkParamAgainstValue
-      (xsd1_0 : bool, t : xsd_type, normLex : string, atomOpt : A.atomic option, lenOpt : int option)
+      (xsd1_0 : bool, t : xsd_type, typeName : string, normLex : string,
+       atomOpt : A.atomic option, lenOpt : int option)
       (pname : string, pval : string) : (unit, string) Xsd.result =
     case pname of
       "pattern" =>
@@ -278,70 +295,122 @@ struct
          end
          handle Regex.RegexError {message, ...} => Xsd.Err message)
     | "length" =>
-        (case (lenOpt, parseNonNegInt pval) of
-           (SOME len, SOME req) =>
-             if len = req then Xsd.Ok ()
-             else Xsd.Err ("Length " ^ Int.toString len ^ " does not equal required length " ^ Int.toString req)
-         | _ => Xsd.Ok ())
+        if not (supportsLength t) then
+          Xsd.Err ("Parameter 'length' is not applicable to XSD datatype '" ^ typeName ^ "'")
+        else
+          (case parseNonNegIntInf pval of
+             NONE => Xsd.Err ("Parameter 'length' requires a non-negative integer, got '" ^ pval ^ "'")
+           | SOME req =>
+               (case lenOpt of
+                  SOME len =>
+                    if IntInf.fromInt len = req then Xsd.Ok ()
+                    else Xsd.Err ("Length " ^ Int.toString len ^ " does not equal required length " ^ IntInf.toString req)
+                | NONE => Xsd.Ok ()))
     | "minLength" =>
-        (case (lenOpt, parseNonNegInt pval) of
-           (SOME len, SOME mn) =>
-             if len >= mn then Xsd.Ok ()
-             else Xsd.Err ("Length " ^ Int.toString len ^ " is less than minLength " ^ Int.toString mn)
-         | _ => Xsd.Ok ())
+        if not (supportsLength t) then
+          Xsd.Err ("Parameter 'minLength' is not applicable to XSD datatype '" ^ typeName ^ "'")
+        else
+          (case parseNonNegIntInf pval of
+             NONE => Xsd.Err ("Parameter 'minLength' requires a non-negative integer, got '" ^ pval ^ "'")
+           | SOME mn =>
+               (case lenOpt of
+                  SOME len =>
+                    if IntInf.>= (IntInf.fromInt len, mn) then Xsd.Ok ()
+                    else Xsd.Err ("Length " ^ Int.toString len ^ " is less than minLength " ^ IntInf.toString mn)
+                | NONE => Xsd.Ok ()))
     | "maxLength" =>
-        (case (lenOpt, parseNonNegInt pval) of
-           (SOME len, SOME mx) =>
-             if len <= mx then Xsd.Ok ()
-             else Xsd.Err ("Length " ^ Int.toString len ^ " exceeds maxLength " ^ Int.toString mx)
-         | _ => Xsd.Ok ())
-    | "minInclusive" => checkBoundVal (xsd1_0, t, atomOpt, normLex, pval, "minInclusive", fn ord => ord = EQUAL orelse ord = GREATER)
-    | "minExclusive" => checkBoundVal (xsd1_0, t, atomOpt, normLex, pval, "minExclusive", fn ord => ord = GREATER)
-    | "maxInclusive" => checkBoundVal (xsd1_0, t, atomOpt, normLex, pval, "maxInclusive", fn ord => ord = EQUAL orelse ord = LESS)
-    | "maxExclusive" => checkBoundVal (xsd1_0, t, atomOpt, normLex, pval, "maxExclusive", fn ord => ord = LESS)
+        if not (supportsLength t) then
+          Xsd.Err ("Parameter 'maxLength' is not applicable to XSD datatype '" ^ typeName ^ "'")
+        else
+          (case parseNonNegIntInf pval of
+             NONE => Xsd.Err ("Parameter 'maxLength' requires a non-negative integer, got '" ^ pval ^ "'")
+           | SOME mx =>
+               (case lenOpt of
+                  SOME len =>
+                    if IntInf.<= (IntInf.fromInt len, mx) then Xsd.Ok ()
+                    else Xsd.Err ("Length " ^ Int.toString len ^ " exceeds maxLength " ^ IntInf.toString mx)
+                | NONE => Xsd.Ok ()))
+    | "minInclusive" => checkBoundVal (xsd1_0, t, typeName, atomOpt, normLex, pval, "minInclusive", fn ord => ord = EQUAL orelse ord = GREATER)
+    | "minExclusive" => checkBoundVal (xsd1_0, t, typeName, atomOpt, normLex, pval, "minExclusive", fn ord => ord = GREATER)
+    | "maxInclusive" => checkBoundVal (xsd1_0, t, typeName, atomOpt, normLex, pval, "maxInclusive", fn ord => ord = EQUAL orelse ord = LESS)
+    | "maxExclusive" => checkBoundVal (xsd1_0, t, typeName, atomOpt, normLex, pval, "maxExclusive", fn ord => ord = LESS)
     | "totalDigits" =>
-        (case (atomOpt, parseNonNegInt pval) of
-           (SOME a, SOME maxTot) =>
-             (case S.decimalDigitCounts a of
-                SOME (tot, _) =>
-                  if tot <= maxTot then Xsd.Ok ()
-                  else Xsd.Err ("Value '" ^ normLex ^ "' has " ^ Int.toString tot ^ " total digits (max " ^ Int.toString maxTot ^ ")")
-              | NONE => Xsd.Ok ())
-         | _ => Xsd.Ok ())
+        if not (supportsDigits t) then
+          Xsd.Err ("Parameter 'totalDigits' is only applicable to decimal-derived datatypes, not '" ^ typeName ^ "'")
+        else
+          (case parseNonNegIntInf pval of
+             NONE => Xsd.Err ("Parameter 'totalDigits' requires a positive integer, got '" ^ pval ^ "'")
+           | SOME maxTot =>
+               if IntInf.sign maxTot <= 0 then
+                 Xsd.Err ("Parameter 'totalDigits' must be positive, got '" ^ pval ^ "'")
+               else
+                 (case atomOpt of
+                    SOME a =>
+                      (case S.decimalDigitCounts a of
+                         SOME (tot, _) =>
+                           if IntInf.<= (IntInf.fromInt tot, maxTot) then Xsd.Ok ()
+                           else Xsd.Err ("Value '" ^ normLex ^ "' has " ^ Int.toString tot ^ " total digits (max " ^ IntInf.toString maxTot ^ ")")
+                       | NONE => Xsd.Ok ())
+                  | NONE => Xsd.Ok ()))
     | "fractionDigits" =>
-        (case (atomOpt, parseNonNegInt pval) of
-           (SOME a, SOME maxFrac) =>
-             (case S.decimalDigitCounts a of
-                SOME (_, frac) =>
-                  if frac <= maxFrac then Xsd.Ok ()
-                  else Xsd.Err ("Value '" ^ normLex ^ "' has " ^ Int.toString frac ^ " fraction digits (max " ^ Int.toString maxFrac ^ ")")
-              | NONE => Xsd.Ok ())
-         | _ => Xsd.Ok ())
+        if not (supportsDigits t) then
+          Xsd.Err ("Parameter 'fractionDigits' is only applicable to decimal-derived datatypes, not '" ^ typeName ^ "'")
+        else
+          (case parseNonNegIntInf pval of
+             NONE => Xsd.Err ("Parameter 'fractionDigits' requires a non-negative integer, got '" ^ pval ^ "'")
+           | SOME maxFrac =>
+               let
+                 val badIntFrac =
+                   case t of
+                     TAtomic bt => A.isSubtypeOf (bt, A.Integer) andalso IntInf.sign maxFrac <> 0
+                   | TList _ => false
+               in
+                 if badIntFrac then
+                   Xsd.Err ("Parameter 'fractionDigits' must be 0 for integer-derived datatype '" ^ typeName ^ "'")
+                 else
+                   case atomOpt of
+                     SOME a =>
+                       (case S.decimalDigitCounts a of
+                          SOME (_, frac) =>
+                            if IntInf.<= (IntInf.fromInt frac, maxFrac) then Xsd.Ok ()
+                            else Xsd.Err ("Value '" ^ normLex ^ "' has " ^ Int.toString frac ^ " fraction digits (max " ^ IntInf.toString maxFrac ^ ")")
+                        | NONE => Xsd.Ok ())
+                   | NONE => Xsd.Ok ()
+               end)
     | "explicitTimezone" =>
-        (case atomOpt of
-           SOME a =>
-             let val c = M.wsCollapse pval
-             in
-               case (c, S.tzOfAtomic a) of
-                 ("required", SOME NONE) => Xsd.Err ("Value '" ^ normLex ^ "' requires an explicit timezone")
-               | ("prohibited", SOME (SOME _)) => Xsd.Err ("Value '" ^ normLex ^ "' must not have an explicit timezone")
-               | _ => Xsd.Ok ()
-             end
-         | NONE => Xsd.Ok ())
+        if xsd1_0 orelse not (supportsTimezone t) then
+          Xsd.Err ("Parameter 'explicitTimezone' is not applicable to '" ^ typeName ^ "'")
+        else
+          let val c = M.wsCollapse pval
+          in
+            if c <> "required" andalso c <> "prohibited" andalso c <> "optional" then
+              Xsd.Err ("Invalid 'explicitTimezone' value '" ^ pval ^ "'")
+            else
+              case atomOpt of
+                SOME a =>
+                  (case (c, S.tzOfAtomic a) of
+                     ("required", SOME NONE) => Xsd.Err ("Value '" ^ normLex ^ "' requires an explicit timezone")
+                   | ("prohibited", SOME (SOME _)) => Xsd.Err ("Value '" ^ normLex ^ "' must not have an explicit timezone")
+                   | _ => Xsd.Ok ())
+              | NONE => Xsd.Ok ()
+          end
     | other => Xsd.Err ("Unknown XSD datatype parameter '" ^ other ^ "'")
 
-  and checkBoundVal (xsd1_0, t, atomOpt, normLex, pval, desc, okPred) : (unit, string) Xsd.result =
-    case (t, atomOpt) of
-      (TAtomic bt, SOME a) =>
-        (case parseAtomic (xsd1_0, bt, emptyContext, M.wsCollapse pval) of
-           Xsd.Err msg => Xsd.Err msg
-         | Xsd.Ok bAtom =>
-             (case S.xsdValueCompare (a, bAtom) of
-                SOME ord =>
-                  if okPred ord then Xsd.Ok ()
-                  else Xsd.Err ("Value '" ^ normLex ^ "' violates " ^ desc ^ " '" ^ pval ^ "'")
-              | NONE => Xsd.Err ("Value '" ^ normLex ^ "' is incomparable with " ^ desc ^ " '" ^ pval ^ "'")))
-    | _ => Xsd.Ok ()
+  and checkBoundVal (xsd1_0, t, typeName, atomOpt, normLex, pval, desc, okPred) : (unit, string) Xsd.result =
+    if not (supportsOrder t) then
+      Xsd.Err ("Parameter '" ^ desc ^ "' can only be applied to ordered datatypes, not '" ^ typeName ^ "'")
+    else
+      case (t, atomOpt) of
+        (TAtomic bt, SOME a) =>
+          (case parseAtomic (xsd1_0, bt, emptyContext, M.wsCollapse pval) of
+             Xsd.Err msg => Xsd.Err msg
+           | Xsd.Ok bAtom =>
+               (case S.xsdValueCompare (a, bAtom) of
+                  SOME ord =>
+                    if okPred ord then Xsd.Ok ()
+                    else Xsd.Err ("Value '" ^ normLex ^ "' violates " ^ desc ^ " '" ^ pval ^ "'")
+                | NONE => Xsd.Err ("Value '" ^ normLex ^ "' is incomparable with " ^ desc ^ " '" ^ pval ^ "'")))
+      | _ => Xsd.Ok ()
 
   fun validate {xsd1_0 : bool, typeName : string, params : (string * string) list, context : datatype_context}
                (lexical : string) : (unit, string) Xsd.result =
@@ -358,7 +427,7 @@ struct
                 val lenOpt = S.lengthOfAtomic (xsd1_0, atom, normLex)
                 fun checkAll [] = Xsd.Ok ()
                   | checkAll (p :: rest) =
-                      (case checkParamAgainstValue (xsd1_0, t, normLex, SOME atom, lenOpt) p of
+                      (case checkParamAgainstValue (xsd1_0, t, typeName, normLex, SOME atom, lenOpt) p of
                          Xsd.Ok () => checkAll rest
                        | err => err)
               in
@@ -387,7 +456,7 @@ struct
                     val lenOpt = SOME (List.length toks)
                     fun checkAll [] = Xsd.Ok ()
                       | checkAll (p :: rest) =
-                          (case checkParamAgainstValue (xsd1_0, t, collapsed, NONE, lenOpt) p of
+                          (case checkParamAgainstValue (xsd1_0, t, typeName, collapsed, NONE, lenOpt) p of
                              Xsd.Ok () => checkAll rest
                            | err => err)
                   in

@@ -123,7 +123,61 @@ struct
         end);
       Expect.raises ("block rejects duplicate names",
         isStatsErr StatsError.InvalidInput,
-        fn () => Bijector.block [("a", Bijector.identity 1), ("a", Bijector.exp 1)])
+        fn () => Bijector.block [("a", Bijector.identity 1), ("a", Bijector.exp 1)]);
+
+      (* Oracle logAbsDetJacobian values (verified against Python numerical Jacobians) *)
+      check ("Bijector exact oracle logAbsDetJacobian values",
+        approx (1.0e~12,
+          Bijector.logAbsDetJacobian bSb (Tensor.fromList TensorDtype.f64 ([3], [0.5, ~0.6, 0.8])),
+          ~5.9133205261593424)
+        andalso approx (1.0e~12,
+          Bijector.logAbsDetJacobian bCorr (Tensor.fromList TensorDtype.f64 ([3], [0.35, ~0.45, 0.25])),
+          ~0.4759574264077754)
+        andalso approx (1.0e~12,
+          Bijector.logAbsDetJacobian bInt (Tensor.fromList TensorDtype.f64 ([2], [~0.9, 1.3])),
+          ~0.1454488322619594)
+        andalso approx (1.0e~12,
+          Bijector.logAbsDetJacobian bCov (Tensor.fromList TensorDtype.f64 ([6], [0.2, ~0.3, 0.1, 0.4, ~0.2, ~0.1])),
+          0.2));
+
+      (* Extreme boundary precision round-trips (no cancellation near 0/1 or +-1) *)
+      let
+        val bInt01 = Bijector.interval (0.0, 1.0, 2)
+        val uIntExt = Tensor.fromList TensorDtype.f64 ([2], [10.0, ~25.0])
+        val uIntBack = Bijector.inverse bInt01 (Bijector.forward bInt01 uIntExt)
+        val bIntNeg = Bijector.interval (~100.0, 0.0, 1)
+        val uIntNeg = Tensor.fromList TensorDtype.f64 ([1], [25.0])
+        val uIntNegBack = Bijector.inverse bIntNeg (Bijector.forward bIntNeg uIntNeg)
+        val uInt25 = Tensor.fromList TensorDtype.f64 ([2], [25.0, ~25.0])
+        val uInt25Back = Bijector.inverse bInt01 (Bijector.forward bInt01 uInt25)
+        val uSbExt = Tensor.fromList TensorDtype.f64 ([3], [20.0, ~10.0, 15.0])
+        val uSbBack = Bijector.inverse bSb (Bijector.forward bSb uSbExt)
+        val uSbHuge = Tensor.fromList TensorDtype.f64 ([3], [40.0, ~20.0, 30.0])
+        val uSbHugeBack = Bijector.inverse bSb (Bijector.forward bSb uSbHuge)
+        val uCorrExt = Tensor.fromList TensorDtype.f64 ([3], [12.0, ~10.0, 8.0])
+        val uCorrBack = Bijector.inverse bCorr (Bijector.forward bCorr uCorrExt)
+      in
+        check ("Bijector extreme-boundary inverse o forward precision",
+          Tensor.allClose {rtol = 1.0e~10, atol = 1.0e~10, equalNan = false} (uIntExt, uIntBack)
+          andalso Tensor.allClose {rtol = 1.0e~12, atol = 1.0e~12, equalNan = false} (uIntNeg, uIntNegBack)
+          andalso Tensor.allClose {rtol = 1.0e~5, atol = 1.0e~5, equalNan = false} (uInt25, uInt25Back)
+          andalso Tensor.allClose {rtol = 1.0e~12, atol = 1.0e~12, equalNan = false} (uSbExt, uSbBack)
+          andalso Tensor.allClose {rtol = 1.0e~12, atol = 1.0e~12, equalNan = false} (uSbHuge, uSbHugeBack)
+          andalso Tensor.allClose {rtol = 1.0e~12, atol = 1.0e~12, equalNan = false} (uCorrExt, uCorrBack))
+      end;
+
+      Expect.raises ("interval rejects infinite width hi - lo",
+        isStatsErr StatsError.InvalidInput,
+        fn () => Bijector.interval (~1.0e308, 1.0e308, 1));
+      Expect.raises ("unitVector forwardVar rejects zero vector",
+        isStatsErr StatsError.InvalidInput,
+        fn () => Bijector.forwardVar bUnit (Autograd.const (Tensor.zeros TensorDtype.f64 [3])));
+      Expect.raises ("corrCholesky rejects oversized matrix pre-allocation",
+        isStatsErr StatsError.LimitExceeded,
+        fn () => Bijector.corrCholesky 2000);
+      Expect.raises ("choleskyCov rejects oversized matrix pre-allocation",
+        isStatsErr StatsError.LimitExceeded,
+        fn () => Bijector.choleskyCov 2000)
     end
 
   fun testLogProbAll26 () =
@@ -186,7 +240,70 @@ struct
       check ("All 26 LogProb functions GradCheck < 1e-7", allOk);
       Expect.raises ("halfNormal rejects negative x",
         isStatsErr StatsError.InvalidDistribution,
-        fn () => LogProb.halfNormal {sigma = sc 1.0} (sc ~0.1))
+        fn () => LogProb.halfNormal {sigma = sc 1.0} (sc ~0.1));
+
+      (* Oracle multivariate matrix log-densities (verified against SciPy) *)
+      let
+        val cholX2 = Tensor.fromList TensorDtype.f64 ([2, 2], [1.1, 0.0, ~0.2, 0.8])
+        val lpW = Tensor.item (Autograd.primal (
+          LogProb.wishartCholesky {df = 5.0, scaleChol = Autograd.const chol2} (Autograd.const cholX2)))
+        val lpIw = Tensor.item (Autograd.primal (
+          LogProb.invWishartCholesky {df = 5.0, scaleChol = Autograd.const chol2} (Autograd.const cholX2)))
+        val corrL3 = Bijector.forward (Bijector.corrCholesky 3)
+          (Tensor.fromList TensorDtype.f64 ([3], [0.35, ~0.45, 0.25]))
+        val lpLkj = Tensor.item (Autograd.primal (LogProb.lkjCholesky {eta = 2.0} (Autograd.const corrL3)))
+      in
+        check ("WishartCholesky, InvWishartCholesky, LkjCholesky exact oracle values",
+          approx (1.0e~11, lpW, ~4.6229018480211499)
+          andalso approx (1.0e~11, lpIw, ~3.0879479103456093)
+          andalso approx (1.0e~11, lpLkj, ~1.0534729386882740))
+      end;
+
+      (* Batch broadcasting regressions for multinomialLogit and mvNormal/mvStudentT *)
+      let
+        val rowL0 = Tensor.fromList TensorDtype.f64 ([3], [~0.3, 0.6, 0.1])
+        val rowL1 = Tensor.fromList TensorDtype.f64 ([3], [0.5, ~0.2, 0.4])
+        val rowL2 = Tensor.fromList TensorDtype.f64 ([3], [0.1, 0.1, ~0.5])
+        val batchLogits = Tensor.stack {axis = 0} [rowL0, rowL1, rowL2]
+        val lpMultiBatch = Tensor.item (Autograd.primal (
+          LogProb.multinomialLogit {logits = Autograd.const batchLogits} multiCnt))
+        val lpMultiSum =
+          Tensor.item (Autograd.primal (LogProb.multinomialLogit {logits = Autograd.const rowL0} multiCnt))
+          + Tensor.item (Autograd.primal (LogProb.multinomialLogit {logits = Autograd.const rowL1} multiCnt))
+          + Tensor.item (Autograd.primal (LogProb.multinomialLogit {logits = Autograd.const rowL2} multiCnt))
+
+        val m0 = Tensor.fromList TensorDtype.f64 ([2], [0.5, ~0.3])
+        val m1 = Tensor.fromList TensorDtype.f64 ([2], [~0.2, 0.4])
+        val m2 = Tensor.fromList TensorDtype.f64 ([2], [1.1, 0.2])
+        val batchMeans = Tensor.stack {axis = 0} [m0, m1, m2]
+        val lpMvnBatch1d = Tensor.item (Autograd.primal (
+          LogProb.mvNormalCholesky {mean = Autograd.const batchMeans, chol = Autograd.const chol2} (Autograd.const x2)))
+        val lpMvnBatch2d = Tensor.item (Autograd.primal (
+          LogProb.mvNormalCholesky {mean = Autograd.const batchMeans, chol = Autograd.const chol2}
+            (Autograd.const (Tensor.reshape (x2, [1, 2])))))
+        val lpMvnSum =
+          Tensor.item (Autograd.primal (LogProb.mvNormalCholesky {mean = Autograd.const m0, chol = Autograd.const chol2} (Autograd.const x2)))
+          + Tensor.item (Autograd.primal (LogProb.mvNormalCholesky {mean = Autograd.const m1, chol = Autograd.const chol2} (Autograd.const x2)))
+          + Tensor.item (Autograd.primal (LogProb.mvNormalCholesky {mean = Autograd.const m2, chol = Autograd.const chol2} (Autograd.const x2)))
+        val lpMvtBatch = Tensor.item (Autograd.primal (
+          LogProb.mvStudentTCholesky {df = sc 5.0, mean = Autograd.const batchMeans, chol = Autograd.const chol2} (Autograd.const x2)))
+        val lpMvtSum =
+          Tensor.item (Autograd.primal (LogProb.mvStudentTCholesky {df = sc 5.0, mean = Autograd.const m0, chol = Autograd.const chol2} (Autograd.const x2)))
+          + Tensor.item (Autograd.primal (LogProb.mvStudentTCholesky {df = sc 5.0, mean = Autograd.const m1, chol = Autograd.const chol2} (Autograd.const x2)))
+          + Tensor.item (Autograd.primal (LogProb.mvStudentTCholesky {df = sc 5.0, mean = Autograd.const m2, chol = Autograd.const chol2} (Autograd.const x2)))
+      in
+        check ("LogProb multinomialLogit and mvNormal/mvStudentT batch broadcasting",
+          approx (1.0e~12, lpMultiBatch, lpMultiSum)
+          andalso approx (1.0e~12, lpMvnBatch1d, lpMvnSum)
+          andalso approx (1.0e~12, lpMvnBatch2d, lpMvnSum)
+          andalso approx (1.0e~12, lpMvtBatch, lpMvtSum))
+      end;
+
+      Expect.raises ("categoricalLogit rejects out-of-range Int64.maxInt without Overflow",
+        isStatsErr StatsError.InvalidDistribution,
+        fn () => LogProb.categoricalLogit {
+          logits = Autograd.const (Tensor.fromList TensorDtype.f64 ([3], [0.1, 0.2, 0.3]))
+        } (Tensor.fromList TensorDtype.i64 ([1], [Option.valOf Int64.maxInt])))
     end
 
   fun testStatsFormula () =
@@ -315,7 +432,106 @@ struct
         fn () => StatsFormula.parseWithLimits tightLim bombTerms);
       Expect.raises ("Formula nesting depth bomb raises LimitExceeded",
         isStatsErr StatsError.LimitExceeded,
-        fn () => StatsFormula.parseWithLimits tightLim bombDepth)
+        fn () => StatsFormula.parseWithLimits tightLim bombDepth);
+
+      (* Audit regressions for StatsFormula *)
+      let
+        val fSci = StatsFormula.parse "y ~ I(1.e5 * x + 1.)"
+        val sciAstOk =
+          case StatsFormula.fixedTerms fSci of
+            [[StatsFormula.FactorIdent (_,
+                StatsFormula.ExprAdd (
+                  StatsFormula.ExprMul (StatsFormula.ExprConst c1, StatsFormula.ExprVar "x"),
+                  StatsFormula.ExprConst c2))]] =>
+              approx (1.0e~9, c1, 1.0e5) andalso approx (1.0e~12, c2, 1.0)
+          | _ => false
+        val fDotPrev = StatsFormula.parse "y ~ a + . - a"
+        val fZeroSubZero = StatsFormula.parse "y ~ 0 + x - 0"
+        val fGrpMixed = StatsFormula.parse "y ~ x + (1 + x + x | a:b/c)"
+        val grpMixedOk =
+          case StatsFormula.randomTerms fGrpMixed of
+            [StatsFormula.RandomTerm {intercept = true, slopes = ["x"], group = ["a:b", "c"], correlated = true}] => true
+          | _ => false
+        val fPowMulti = StatsFormula.parse "y ~ (a:b + c:d)^20"
+        val cTreatNonNum = StatsFormula.contrastMatrix (StatsFormula.ContrastTreatment (SOME "2nd")) 3
+        val cTreatIdx1 = StatsFormula.contrastMatrix (StatsFormula.ContrastTreatment (SOME "1")) 3
+        val cPoly10 = StatsFormula.contrastMatrix StatsFormula.ContrastPoly 10
+        val cPoly10Gram = Blas.gemm {
+          transA = Blas.Trans, transB = Blas.NoTrans,
+          alpha = 1.0, a = cPoly10, b = cPoly10, beta = 0.0, c = NONE
+        }
+        val cPoly10ColSums = Tensor.sum {axes = SOME [0], keepdims = false} cPoly10
+        val tinyX = Tensor.fromList TensorDtype.f64 ([5], [1.0e~13, 2.0e~13, 3.0e~13, 4.0e~13, 5.0e~13])
+        val polyTiny = StatsFormula.polyBasis {degree = 3, orthogonal = true} tinyX
+        val polyTinyGram = Blas.gemm {
+          transA = Blas.Trans, transB = Blas.NoTrans,
+          alpha = 1.0, a = polyTiny, b = polyTiny, beta = 0.0, c = NONE
+        }
+        val x20 = Tensor.tabulate TensorDtype.f64 ([20], fn [i] => Real.fromInt (i + 1) | _ => 0.0)
+        val polyHi = StatsFormula.polyBasis {degree = 8, orthogonal = true} x20
+        val polyHiGram = Blas.gemm {
+          transA = Blas.Trans, transB = Blas.NoTrans,
+          alpha = 1.0, a = polyHi, b = polyHi, beta = 0.0, c = NONE
+        }
+        val badLim : StatsLimits.t = {
+          maxSamples = #maxSamples StatsLimits.default,
+          maxFeatures = #maxFeatures StatsLimits.default,
+          maxGroups = #maxGroups StatsLimits.default,
+          maxChains = #maxChains StatsLimits.default,
+          maxDraws = #maxDraws StatsLimits.default,
+          maxTreeDepth = #maxTreeDepth StatsLimits.default,
+          maxFormulaDepth = 0,
+          maxFormulaTerms = #maxFormulaTerms StatsLimits.default,
+          maxLag = #maxLag StatsLimits.default,
+          maxOrder = #maxOrder StatsLimits.default,
+          maxIter = #maxIter StatsLimits.default,
+          maxExactStates = #maxExactStates StatsLimits.default,
+          maxBytes = #maxBytes StatsLimits.default,
+          maxJsonDepth = #maxJsonDepth StatsLimits.default
+        }
+      in
+        check ("StatsFormula numeric literals (1.e5, 1.), dot exclusion, -0, grouping, fixed-point ^",
+          sciAstOk
+          andalso StatsFormula.toString fDotPrev = "y ~ . - a"
+          andalso StatsFormula.hasIntercept fZeroSubZero
+          andalso grpMixedOk
+          andalso StatsFormula.fixedTermNames fPowMulti = ["a:b", "c:d", "a:b:c:d"]);
+        check ("StatsFormula contrasts & scale-invariant/high-degree orthogonal polyBasis",
+          approx (1.0e~12, Tensor.get (cTreatNonNum, [0, 0]), 0.0)
+          andalso approx (1.0e~12, Tensor.get (cTreatIdx1, [0, 0]), 1.0)
+          andalso approx (1.0e~12, Tensor.get (cTreatIdx1, [1, 0]), 0.0)
+          andalso approx (1.0e~12, Tensor.get (cTreatIdx1, [1, 1]), 0.0)
+          andalso approx (1.0e~12, Tensor.get (cDiff, [0, 0]), ~0.75)
+          andalso approx (1.0e~12, Tensor.get (cDiff, [1, 0]), 0.25)
+          andalso Tensor.allClose {rtol = 1.0e~11, atol = 1.0e~11, equalNan = false}
+            (cPoly10Gram, Tensor.identity TensorDtype.f64 9)
+          andalso Tensor.allClose {rtol = 1.0e~11, atol = 1.0e~11, equalNan = false}
+            (cPoly10ColSums, Tensor.zeros TensorDtype.f64 [9])
+          andalso Tensor.allClose {rtol = 1.0e~11, atol = 1.0e~11, equalNan = false}
+            (polyTinyGram, Tensor.identity TensorDtype.f64 3)
+          andalso Tensor.allClose {rtol = 1.0e~11, atol = 1.0e~11, equalNan = false}
+            (polyHiGram, Tensor.identity TensorDtype.f64 8));
+        Expect.raises ("Overflowing real literal in I(...) raises InvalidFormula",
+          isStatsErr StatsError.InvalidFormula,
+          fn () => StatsFormula.parse "y ~ I(1e999 * x)");
+        Expect.raises ("Dot in random-effect group raises InvalidFormula",
+          isStatsErr StatsError.InvalidFormula,
+          fn () => StatsFormula.parse "y ~ x + (1 | .)");
+        Expect.raises ("Nested dot in random-effect group raises InvalidFormula",
+          isStatsErr StatsError.InvalidFormula,
+          fn () => StatsFormula.parse "y ~ x + (1 | a/.)");
+        Expect.raises ("parseWithLimits validates non-positive limits",
+          isStatsErr StatsError.InvalidConfig,
+          fn () => StatsFormula.parseWithLimits badLim "y ~ x");
+        Expect.raises ("ContrastTreatment rejects overflowing numeric base index",
+          isStatsErr StatsError.InvalidInput,
+          fn () => StatsFormula.contrastMatrix
+            (StatsFormula.ContrastTreatment (SOME "99999999999999999999999999999")) 3);
+        Expect.raises ("Raw polyBasis rejects power overflow",
+          isStatsErr StatsError.NonFiniteInput,
+          fn () => StatsFormula.polyBasis {degree = 2, orthogonal = false}
+            (Tensor.fromList TensorDtype.f64 ([2], [1.0e200, 2.0e200])))
+      end
     end
 
   val tests =

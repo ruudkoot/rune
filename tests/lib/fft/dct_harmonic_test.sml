@@ -503,12 +503,55 @@ struct
         fn () => H.fhtOffset {dln = 0.0, mu = 0.0, initial = 0.0, bias = 0.0})
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. MdctKbd with large beta > 709 (previously overflowed Special.besselI0 to inf/inf=NaN) *)
+      val sigKbd = T.fromList D.f64 ([64], deterministicF64 (0w9201, 64))
+      val kbdFrames = Dct.mdctFrames (Dct.MdctKbd 800.0, 16) sigKbd
+      val kbdRecon = Dct.imdctFrames (Dct.MdctKbd 800.0, 16) kbdFrames
+      val kbdOk =
+        List.all Real.isFinite (T.toList kbdFrames)
+        andalso T.allClose {rtol = 1.0e~11, atol = 1.0e~11, equalNan = false} (kbdRecon, sigKbd)
+
+      (* 2. Odd-m MDCT/IMDCT 50% overlap TDAC across m = 3, 5, 7, 11 *)
+      val oddMdctOk =
+        List.all (fn m =>
+          let
+            val flen = 2 * m
+            val nSig = 4 * flen
+            val x = T.fromList D.f64 ([nSig], deterministicF64 (Word64.fromInt (9210 + m), nSig))
+            val recon = Dct.imdctFrames (Dct.MdctSine, flen) (Dct.mdctFrames (Dct.MdctSine, flen) x)
+          in
+            T.allClose {rtol = 1.0e~11, atol = 1.0e~11, equalNan = false} (recon, x)
+          end) [3, 5, 7, 11]
+
+      (* 3. CZT n=1, m=1 with a = 0 and w = SOME 0 (previously called Complex.ln 0) *)
+      val x1 = T.fromList D.c128 ([1], [C.rect (2.5, ~1.25)])
+      val pl1 = H.cztPlan {n = 1, m = SOME 1, w = SOME C.zero, a = C.zero, limits = E.defaultLimits}
+      val y1 = H.execCztPlan pl1 {axis = ~1} x1
+      val czt1Ok = T.allClose {rtol = 1.0e~13, atol = 1.0e~13, equalNan = false} (y1, x1)
+
+      (* 4. FFTLog fhtU0Special with huge negative integer xp=xm (previously overflowed Real.round) *)
+      val xFht = T.fromList D.f64 ([8], deterministicF64 (0w9220, 8))
+      val fhtHuge = H.fhtLog {
+        dln = 0.25, mu = ~1.0e20, offset = 0.0, bias = 0.0,
+        axis = ~1, limits = E.defaultLimits
+      } xFht
+      val fhtHugeOk = T.shape fhtHuge = [8] andalso List.all Real.isFinite (T.toList fhtHuge)
+    in
+      check ("MdctKbd beta=800 overflow-safe TDAC", kbdOk);
+      check ("Odd-m MDCT/IMDCT TDAC (m=3,5,7,11)", oddMdctOk);
+      check ("CZT n=1, m=1 with a=0 and w=0", czt1Ok);
+      check ("FFTLog huge negative integer mu without Real.round Overflow", fhtHugeOk)
+    end
+
   val tests =
     Test.describe "fft/dct-harmonic"
       [Test.it "all-8-dct-dst-norms-ortho-2d-f32" testAll8DctDstAndNorms,
        Test.it "mdct-imdct-50pct-tdac" testMdctTdac,
        Test.it "czt-and-zoom-fft" testCztAndZoomFft,
-       Test.it "dht-fwht-and-fftlog" testDhtFwhtAndFftLog]
+       Test.it "dht-fwht-and-fftlog" testDhtFwhtAndFftLog,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure FftDctHarmonicTestsMain =

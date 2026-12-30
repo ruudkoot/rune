@@ -309,6 +309,62 @@ struct
         Crs.registrySize reg = 10 andalso not (isSome (Crs.lookupEpsg reg 99999)));
       check ("loadAllWithOptions filters by authority",
         Crs.registrySize esriReg = 1 andalso isSome (Crs.lookupCode esriReg ("ESRI", 102003)));
+      check ("searchByName escapes SQL LIKE wildcard % literally",
+        List.null (ProjDb.searchByName (pdb, "%")));
+      check ("searchByName escapes SQL LIKE wildcard _ literally",
+        List.length (ProjDb.searchByName (pdb, "USA_Contiguous")) = 1
+        andalso List.null (ProjDb.searchByName (pdb, "USAXContiguous")));
+      let
+        val tinyLim : GisLimits.limits = {
+          maxCoords = 100, maxRings = 10, maxParts = 2, maxNestingDepth = 8,
+          maxInputBytes = IntInf.fromInt 65536, maxGridCells = 100,
+          maxBufferSegments = 100, maxOverlayNodes = 100
+        }
+        val tinyPdb = ProjDb.fromDbWithLimits tinyLim db
+      in
+        raises ("listCrs without explicit limit enforces GisLimits maxParts",
+          isCode E.LimitExceeded, fn () =>
+            ignore (ProjDb.listCrs (tinyPdb, {authority = NONE, includeDeprecated = false, limit = NONE})))
+      end;
+      ProjDb.close pdb;
+      Sqlite.close db
+    end
+
+  fun testHelmertUomConversion () =
+    let
+      val db = Sqlite.openMemory ()
+      val () = Sqlite.exec (db, String.concatWith "\n" [
+        "CREATE TABLE unit_of_measure (auth_name TEXT, code INTEGER, name TEXT, type TEXT, conv_factor REAL);",
+        "CREATE TABLE ellipsoid (auth_name TEXT, code INTEGER, name TEXT, semi_major_axis REAL, uom_auth_name TEXT, uom_code INTEGER, inv_flattening REAL, semi_minor_axis REAL);",
+        "CREATE TABLE geodetic_datum (auth_name TEXT, code INTEGER, name TEXT, ellipsoid_auth_name TEXT, ellipsoid_code INTEGER, prime_meridian_auth_name TEXT, prime_meridian_code INTEGER);",
+        "CREATE TABLE geodetic_crs (auth_name TEXT, code INTEGER, name TEXT, type TEXT, datum_auth_name TEXT, datum_code INTEGER, coordinate_system_auth_name TEXT, coordinate_system_code INTEGER, deprecated INTEGER DEFAULT 0);",
+        "CREATE TABLE projected_crs (auth_name TEXT, code INTEGER, name TEXT, geodetic_crs_auth_name TEXT, geodetic_crs_code INTEGER, conversion_auth_name TEXT, conversion_code INTEGER, coordinate_system_auth_name TEXT, coordinate_system_code INTEGER, deprecated INTEGER DEFAULT 0);",
+        "CREATE TABLE helmert_transformation (auth_name TEXT, code INTEGER, name TEXT, method_auth_name TEXT, method_code INTEGER, method_name TEXT, source_crs_auth_name TEXT, source_crs_code INTEGER, target_crs_auth_name TEXT, target_crs_code INTEGER, tx REAL, ty REAL, tz REAL, rx REAL, ry REAL, rz REAL, scale_difference REAL, translation_uom_auth_name TEXT, translation_uom_code INTEGER, rotation_uom_auth_name TEXT, rotation_uom_code INTEGER, scale_difference_uom_auth_name TEXT, scale_difference_uom_code INTEGER, deprecated INTEGER DEFAULT 0);",
+        "INSERT INTO unit_of_measure VALUES ('EPSG', 9001, 'metre', 'linear', 1.0);",
+        "INSERT INTO unit_of_measure VALUES ('EPSG', 1025, 'millimetre', 'linear', 0.001);",
+        "INSERT INTO unit_of_measure VALUES ('EPSG', 1031, 'milliarc-second', 'angular', 4.84813681109536e-9);",
+        "INSERT INTO unit_of_measure VALUES ('EPSG', 1028, 'parts per billion', 'scale', 1.0e-9);",
+        "INSERT INTO ellipsoid VALUES ('EPSG', 7019, 'GRS 1980', 6378137.0, 'EPSG', 9001, 298.257222101, NULL);",
+        "INSERT INTO geodetic_datum VALUES ('EPSG', 6258, 'ETRS89', 'EPSG', 7019, 'EPSG', 8901);",
+        "INSERT INTO geodetic_crs VALUES ('EPSG', 4258, 'ETRS89', 'geographic 2D', 'EPSG', 6258, 'EPSG', 6422, 0);",
+        (* 500 mm -> 0.5 m, 1000 mas -> 1.0 arcsec, 2500 ppb -> 2.5 ppm *)
+        "INSERT INTO helmert_transformation VALUES ('EPSG', 9901, 'ETRS89 mm/mas/ppb', 'EPSG', 9606, 'Position Vector', 'EPSG', 4258, 'EPSG', 4326, 500.0, -250.0, 100.0, 1000.0, -2000.0, 500.0, 2500.0, 'EPSG', 1025, 'EPSG', 1031, 'EPSG', 1028, 0);"
+      ])
+      val pdb = ProjDb.fromDb db
+      val crs = Option.valOf (ProjDb.loadEpsg (pdb, 4258))
+      val shift = #shift (Option.valOf (Crs.datum crs))
+    in
+      check ("Helmert mm/mas/ppb converted accurately to m/arcsec/ppm",
+        case shift of
+          Crs.Helmert7 {dx, dy, dz, rx, ry, rz, ds} =>
+            Real.abs (dx - 0.5) < 1.0e~9
+            andalso Real.abs (dy + 0.25) < 1.0e~9
+            andalso Real.abs (dz - 0.1) < 1.0e~9
+            andalso Real.abs (rx - 1.0) < 1.0e~6
+            andalso Real.abs (ry + 2.0) < 1.0e~6
+            andalso Real.abs (rz - 0.5) < 1.0e~6
+            andalso Real.abs (ds - 2.5) < 1.0e~9
+        | _ => false);
       ProjDb.close pdb;
       Sqlite.close db
     end
@@ -349,6 +405,7 @@ struct
   val tests =
     Test.describe "gis-sqlite-proj-db"
       [Test.it "queries-and-loading" testQueriesAndLoading,
+       Test.it "helmert-uom-conversion" testHelmertUomConversion,
        Test.it "inline-params-and-error-resistance" testInlineParamsAndErrorResistance]
 end
 

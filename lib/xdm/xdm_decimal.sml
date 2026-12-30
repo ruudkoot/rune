@@ -25,9 +25,8 @@ struct
   fun normalize (u : IntInf.int, s : int) : decimal =
     if IntInf.sign u = 0 then {unscaled = iZero, scale = 0}
     else if s < 0 then
-      if ~s > maxScale then raise DecimalOverflow
+      if s < ~maxScale then raise DecimalOverflow
       else {unscaled = IntInf.* (u, pow10 (~s)), scale = 0}
-    else if s > maxScale then raise DecimalOverflow
     else
       let
         fun stripChunk (v, sc) =
@@ -43,7 +42,8 @@ struct
         val (u1, s1) = stripChunk (u, s)
         val (u2, s2) = stripOne (u1, s1)
       in
-        {unscaled = u2, scale = s2}
+        if s2 > maxScale then raise DecimalOverflow
+        else {unscaled = u2, scale = s2}
       end
 
   val zero : decimal = {unscaled = iZero, scale = 0}
@@ -78,33 +78,51 @@ struct
               #"-" => (true, lo + 1)
             | #"+" => (false, lo + 1)
             | _ => (false, lo)
-          fun scanDigits (i, acc) =
-            if i < hi andalso isDigit (String.sub (s, i)) then
-              scanDigits (i + 1, String.sub (s, i) :: acc)
-            else (i, acc)
-          val (pos1, intRev) = scanDigits (pos0, [])
-          val (pos2, fracRev, sawDot) =
+          fun scanDigits i =
+            if i < hi andalso isDigit (String.sub (s, i)) then scanDigits (i + 1) else i
+          val pos1 = scanDigits pos0
+          val (fracStart, pos2) =
             if pos1 < hi andalso String.sub (s, pos1) = #"." then
-              let val (p2, fRev) = scanDigits (pos1 + 1, [])
-              in (p2, fRev, true) end
-            else (pos1, [], false)
-          val _ = sawDot
+              (pos1 + 1, scanDigits (pos1 + 1))
+            else (pos1, pos1)
+          val intLen = pos1 - pos0
+          val fracLen = pos2 - fracStart
         in
           if pos2 <> hi then NONE
-          else if null intRev andalso null fracRev then NONE
+          else if intLen = 0 andalso fracLen = 0 then NONE
           else
             let
-              val scale = List.length fracRev
-              val allChars = List.revAppend (intRev, List.rev fracRev)
-              val rawStr = String.implode allChars
+              fun skipZerosLeft (i, stop) =
+                if i < stop andalso String.sub (s, i) = #"0" then skipZerosLeft (i + 1, stop)
+                else i
+              fun skipZerosRight (loB, j) =
+                if j > loB andalso String.sub (s, j - 1) = #"0" then skipZerosRight (loB, j - 1)
+                else j
+              val intNzStart = skipZerosLeft (pos0, pos1)
+              val intNzLen = pos1 - intNzStart
+              val fracNzEnd = skipZerosRight (fracStart, pos2)
+              val scale = fracNzEnd - fracStart
             in
-              if scale > maxScale then raise DecimalOverflow
+              if intNzLen = 0 andalso scale = 0 then SOME zero
+              else if scale > maxScale then raise DecimalOverflow
               else
-                case IntInf.fromString rawStr of
-                  NONE => NONE
-                | SOME uMag =>
-                    let val u = if negSign then IntInf.~ uMag else uMag
-                    in SOME (normalize (u, scale)) end
+                let
+                  val rawDigits =
+                    if intNzLen > 0 then
+                      String.substring (s, intNzStart, intNzLen) ^
+                      String.substring (s, fracStart, scale)
+                    else
+                      let val fracNzStart = skipZerosLeft (fracStart, fracNzEnd)
+                      in String.substring (s, fracNzStart, fracNzEnd - fracNzStart) end
+                in
+                  if size rawDigits > maxScale then raise DecimalOverflow
+                  else
+                    case IntInf.fromString rawDigits of
+                      NONE => NONE
+                    | SOME uMag =>
+                        let val u = if negSign then IntInf.~ uMag else uMag
+                        in SOME {unscaled = u, scale = scale} end
+                end
             end
         end
     end
@@ -144,7 +162,21 @@ struct
         val s = IntInf.toString (IntInf.abs unscaled)
         val len = size s
         fun charToDigit c = Char.ord c - Char.ord #"0"
-        val digits = List.tabulate (len, fn i => charToDigit (String.sub (s, i)))
+        (* 800 significant digits + sticky digit exceeds worst-case IEEE 754 binary64 halfway length (768). *)
+        val maxKeep = 800
+        val digits =
+          if len <= maxKeep then
+            List.tabulate (len, fn i => charToDigit (String.sub (s, i)))
+          else
+            let
+              fun anyNonZero i =
+                if i >= len then false
+                else if String.sub (s, i) <> #"0" then true
+                else anyNonZero (i + 1)
+              val headDigits = List.tabulate (maxKeep, fn i => charToDigit (String.sub (s, i)))
+            in
+              if anyNonZero maxKeep then headDigits @ [1] else headDigits
+            end
       in
         {class = IEEEReal.NORMAL, sign = sign, digits = digits, exp = len - scale}
       end
@@ -220,6 +252,10 @@ struct
     if IntInf.sign ua = 0 orelse IntInf.sign ub = 0 then zero
     else normalize (IntInf.* (ua, ub), sa + sb)
 
+  fun digitCount (u : IntInf.int) : int =
+    if IntInf.sign u = 0 then 1
+    else size (IntInf.toString (IntInf.abs u))
+
   fun divWithPrecision (prec : int) ({unscaled = ua, scale = sa} : decimal,
                                      {unscaled = ub, scale = sb} : decimal) : decimal =
     if IntInf.sign ub = 0 then raise DivideByZero
@@ -229,23 +265,39 @@ struct
       let
         val (ua', ub') =
           if IntInf.sign ub < 0 then (IntInf.~ ua, IntInf.~ ub) else (ua, ub)
-        val k = sb - sa + prec
-        val (num, den) =
-          if k >= 0 then (IntInf.* (ua', pow10 k), ub')
-          else (ua', IntInf.* (ub', pow10 (~k)))
-        val (q, r) = IntInf.quotRem (num, den)
-        val twoAbsR = IntInf.* (iTwo, IntInf.abs r)
-        val qRounded =
-          case IntInf.compare (twoAbsR, den) of
-            LESS => q
-          | GREATER =>
-              if IntInf.sign num >= 0 then IntInf.+ (q, iOne) else IntInf.- (q, iOne)
-          | EQUAL =>
-              if IntInf.sign (IntInf.rem (q, iTwo)) = 0 then q
-              else if IntInf.sign num >= 0 then IntInf.+ (q, iOne) else IntInf.- (q, iOne)
+        val kInf = IntInf.+ (IntInf.- (IntInf.fromInt sb, IntInf.fromInt sa), IntInf.fromInt prec)
+        val maxSInf = IntInf.fromInt maxScale
       in
-        if prec >= 0 then normalize (qRounded, prec)
-        else normalize (IntInf.* (qRounded, pow10 (~prec)), 0)
+        if IntInf.< (kInf, IntInf.~ maxSInf) then
+          let
+            val magBound =
+              IntInf.+ (IntInf.- (IntInf.fromInt (digitCount ua'), IntInf.fromInt (digitCount ub')), kInf)
+          in
+            if IntInf.< (magBound, IntInf.fromInt ~2) then zero
+            else raise DecimalOverflow
+          end
+        else if IntInf.> (kInf, maxSInf) then raise DecimalOverflow
+        else
+          let
+            val k = IntInf.toInt kInf
+            val (num, den) =
+              if k >= 0 then (IntInf.* (ua', pow10 k), ub')
+              else (ua', IntInf.* (ub', pow10 (~k)))
+            val (q, r) = IntInf.quotRem (num, den)
+            val twoAbsR = IntInf.* (iTwo, IntInf.abs r)
+            val qRounded =
+              case IntInf.compare (twoAbsR, den) of
+                LESS => q
+              | GREATER =>
+                  if IntInf.sign num >= 0 then IntInf.+ (q, iOne) else IntInf.- (q, iOne)
+              | EQUAL =>
+                  if IntInf.sign (IntInf.rem (q, iTwo)) = 0 then q
+                  else if IntInf.sign num >= 0 then IntInf.+ (q, iOne) else IntInf.- (q, iOne)
+          in
+            if IntInf.sign qRounded = 0 then zero
+            else if prec >= 0 then normalize (qRounded, prec)
+            else normalize (IntInf.* (qRounded, pow10 (~prec)), 0)
+          end
       end
 
   fun idiv (a : decimal, b : decimal) : IntInf.int =
@@ -279,19 +331,16 @@ struct
         in IntInf.compare (ua, ub) end
     end
 
-  fun digitCount (u : IntInf.int) : int =
-    if IntInf.sign u = 0 then 1
-    else size (IntInf.toString (IntInf.abs u))
-
   fun roundWith (modeEven : bool) (d as {unscaled, scale} : decimal, prec : int) : decimal =
     if IntInf.sign unscaled = 0 then zero
     else
-      let val shift = scale - prec
+      let val shiftInf = IntInf.- (IntInf.fromInt scale, IntInf.fromInt prec)
       in
-        if shift <= 0 then d
-        else if shift > digitCount unscaled + 1 then zero
+        if IntInf.<= (shiftInf, iZero) then d
+        else if IntInf.> (shiftInf, IntInf.fromInt (digitCount unscaled + 1)) then zero
         else
           let
+            val shift = IntInf.toInt shiftInf
             val factor = pow10 shift
             val half = IntInf.quot (factor, iTwo)
             val (q, r) = IntInf.quotRem (unscaled, factor)
@@ -313,7 +362,8 @@ struct
                 else
                   if IntInf.compare (absR, half) = GREATER then IntInf.- (q, iOne) else q
           in
-            if prec >= 0 then normalize (qRounded, prec)
+            if IntInf.sign qRounded = 0 then zero
+            else if prec >= 0 then normalize (qRounded, prec)
             else normalize (IntInf.* (qRounded, pow10 (~prec)), 0)
           end
       end

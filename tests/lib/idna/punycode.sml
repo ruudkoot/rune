@@ -142,6 +142,52 @@ struct
                            fn () => Punycode.decode "00000a")
       val () = raisesKind ("output limit exceeded", Punycode.OutputLimitExceeded,
                            fn () => Punycode.decodeWithLimit 3 "bcher-kva")
+      val () = raisesKind ("leading delimiter '-' invalid", Punycode.InvalidDigit,
+                           fn () => Punycode.decode "-")
+      val () = raisesKind ("leading delimiter '-kva' invalid", Punycode.InvalidDigit,
+                           fn () => Punycode.decode "-kva")
+      val () = check ("double hyphen '--' decodes to '-'",
+                      Punycode.encode "-" = "--" andalso Punycode.decode "--" = "-")
+      val () = raisesKind ("surrogate U+D800 decode rejected", Punycode.NonScalarCodePoint,
+                           fn () => Punycode.decode "ib9b")
+      val () = raisesKind ("surrogate U+DFFF decode rejected", Punycode.NonScalarCodePoint,
+                           fn () => Punycode.decode "zy0c")
+      val () = raisesKind ("past max scalar U+110000 decode rejected", Punycode.NonScalarCodePoint,
+                           fn () => Punycode.decode "en32g")
+      val () = check ("exact max scalar U+10FFFF decodes from dn32g",
+                      Punycode.decodeCodes "dn32g" = [0x10FFFF])
+      val () = raisesKind ("exact 32-bit overflow on i (0x80000000)", Punycode.Overflow,
+                           fn () => Punycode.decode "x416146o")
+      val () = raisesKind ("exact 32-bit overflow on n+inc (i=0x7FFFFFFF)", Punycode.Overflow,
+                           fn () => Punycode.decode "w416146o")
+      val () = raisesKind ("below 32-bit overflow but non-scalar (n=0x7FFFFFFF)", Punycode.NonScalarCodePoint,
+                           fn () => Punycode.decode "8016146o")
+      val () = check ("zero/negative decodeCodesWithLimit on empty succeeds, non-empty fails",
+                      Punycode.decodeCodesWithLimit 0 "" = []
+                      andalso Punycode.decodeCodesWithLimit ~5 "" = [])
+      val () = raisesKind ("zero decodeCodesWithLimit rejects basic char", Punycode.OutputLimitExceeded,
+                           fn () => Punycode.decodeCodesWithLimit 0 "a-")
+      val () = raisesKind ("zero decodeCodesWithLimit rejects extended char", Punycode.OutputLimitExceeded,
+                           fn () => Punycode.decodeCodesWithLimit 0 "53h")
+      val () = check ("large O(n log n) Fenwick encode & AVL decode roundtrip (500 distinct scalars)",
+                      let
+                        val bigCps =
+                          List.tabulate (500, fn i =>
+                            if i mod 5 = 0 then 0x61 + (i mod 26)
+                            else 0x4E00 + ((i * 73) mod 1000))
+                        val enc = Punycode.encodeCodes bigCps
+                        val dec = Punycode.decodeCodes enc
+                      in
+                        String.size enc > 256 andalso dec = bigCps
+                      end)
+      val () = check ("large adversarial reverse-ordered encode & AVL pos=0 decode (500 scalars)",
+                      let
+                        val revCps = List.tabulate (500, fn i => 0x5200 - i)
+                        val enc = Punycode.encodeCodes revCps
+                        val dec = Punycode.decodeCodes enc
+                      in
+                        String.size enc > 256 andalso dec = revCps
+                      end)
       val () = check ("errorToString non-empty",
                       List.all (fn k => size (Punycode.errorToString k) > 0)
                         [Punycode.InvalidUtf8, Punycode.NonScalarCodePoint,

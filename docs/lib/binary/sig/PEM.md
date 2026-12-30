@@ -111,7 +111,7 @@ val decode : string -> block
 
 `decode s` parses the first PEM block in `s`.
 
-**Raises** [`PemError`](#exn-pemerror) if no valid PEM block is present.
+**Raises** [`PemError`](#exn-pemerror) if no valid PEM block is present or the block is malformed.
 
 ### <a name="val-decodeall"></a>`decodeAll`
 
@@ -121,6 +121,8 @@ val decodeAll : string -> block list
 
 `decodeAll s` parses every PEM block in `s` in document order.
 
+**Raises** [`PemError`](#exn-pemerror) if any PEM block is malformed.
+
 ### <a name="val-encode"></a>`encode`
 
 ```sml
@@ -128,6 +130,8 @@ val encode : block -> string
 ```
 
 `encode blk` encodes `blk` under [`defaultOptions`](#val-defaultoptions).
+
+**Raises** [`PemError`](#exn-pemerror) if the label or any header name or value is invalid.
 
 **Example** `#label (Pem.decode (Pem.encode {label = "TEST", headers = [], bytes = Byte.stringToBytes "ok"})) = "TEST"`
 
@@ -139,13 +143,17 @@ val encodeWith : encode_options -> block -> string
 
 `encodeWith opts blk` encodes `blk` under `opts`.
 
+**Raises** [`PemError`](#exn-pemerror) if the label or any header name or value is invalid.
+
 ### <a name="val-encodeall"></a>`encodeAll`
 
 ```sml
 val encodeAll : block list -> string
 ```
 
-`encodeAll blks` encodes a sequence of PEM blocks separated by newlines.
+`encodeAll blks` encodes a sequence of PEM blocks concatenated in document order.
+
+**Raises** [`PemError`](#exn-pemerror) if any block has an invalid label or header.
 
 ---
 

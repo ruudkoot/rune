@@ -323,7 +323,7 @@ struct
     | MdxAst.AxisPages => "PAGES"
     | MdxAst.AxisChapters => "CHAPTERS"
     | MdxAst.AxisSections => "SECTIONS"
-    | MdxAst.AxisNum n => "AXIS(" ^ Int.toString n ^ ")"
+    | MdxAst.AxisNum n => "AXIS(" ^ CubeUtil.intStr n ^ ")"
 
   fun memberToJson (m : CubeDim.member_info) : Json.value =
     Json.Object [

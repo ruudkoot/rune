@@ -14,6 +14,11 @@ struct
       NlpError.Error {category = NlpError.Format, ...} => true
     | _ => false
 
+  fun isNlpLimit (e : exn) : bool =
+    case e of
+      NlpError.Error {category = NlpError.LimitExceeded, ...} => true
+    | _ => false
+
   (* ---- 1. All 27 Column Witnesses ---- *)
   fun testColumnWitnesses () =
     let
@@ -335,12 +340,89 @@ struct
       raises ("relToTranscript rejects inverted timestamps", isNlpFormat, fn () => NlpRel.relToTranscript invertedSecRel)
     end
 
+  fun testHardeningRegressions () =
+    let
+      (* Empty 0-row relations with missing required columns or wrong types must still fail *)
+      val emptyMissingForm = Rel.empty [RelCol.any NlpRel.colSentId]
+      val emptyWrongFormType = Rel.empty [RelCol.any (RelCol.int "form")]
+      val emptyMissingText = Rel.empty [RelCol.any NlpRel.colStartSec, RelCol.any NlpRel.colEndSec]
+      val emptyValidDoc = NlpRel.tokensToRel (NlpDoc.empty "")
+      val emptyValidConllu = NlpRel.conlluToRel []
+      val emptyValidTr = NlpRel.transcriptToRel SpeechTranscript.empty
+
+      (* Partial byte span columns, negative token_id, huge gap bomb, malformed FEATS/DEPS *)
+      val partialSpanRel = Rel.fromColumns [
+        RelCol.fromList NlpRel.colForm ["hi"],
+        RelCol.fromList NlpRel.colStartByte [0]
+      ]
+      val badTokIdRel = Rel.fromColumns [
+        RelCol.fromList NlpRel.colForm ["hi"],
+        RelCol.fromList NlpRel.colTokenId [0]
+      ]
+      val gapBombRel = Rel.fromColumns [
+        RelCol.fromList NlpRel.colForm ["hi"],
+        RelCol.fromList NlpRel.colStartByte [1000000000],
+        RelCol.fromList NlpRel.colEndByte [1000000002]
+      ]
+      val badFeatsRel = Rel.fromColumns [
+        RelCol.fromList NlpRel.colForm ["cat"],
+        RelCol.fromList NlpRel.colFeats ["=Sing"]
+      ]
+      val badDepsRel = Rel.fromColumns [
+        RelCol.fromList NlpRel.colForm ["cat"],
+        RelCol.fromList (RelCol.string "deps") ["0:"]
+      ]
+
+      (* Multi-sentence doc: O(N) relToDoc + O(log S) entitiesToRel *)
+      val nSents = 50
+      val toksPerSent = 10
+      val totalToks = nSents * toksPerSent
+      val bigRel = Rel.fromColumns [
+        RelCol.tabulate NlpRel.colSentId totalToks (fn i => i div toksPerSent),
+        RelCol.tabulate NlpRel.colTokenId totalToks (fn i => (i mod toksPerSent) + 1),
+        RelCol.tabulate NlpRel.colForm totalToks (fn _ => "w")
+      ]
+      val bigDoc0 = NlpRel.relToDoc bigRel
+      val bigToks = NlpDoc.tokens bigDoc0
+      val bigEnts = Vector.tabulate (nSents, fn s =>
+        let
+          val tokIdx = s * toksPerSent + 2
+          val sp = #span (Vector.sub (bigToks, tokIdx))
+        in
+          {label = "ENT", startToken = tokIdx, endToken = tokIdx + 1, span = sp, score = 1.0}
+        end)
+      val bigDoc = NlpDoc.withEntities bigEnts bigDoc0
+      val bigEntRel = NlpRel.entitiesToRel bigDoc
+      val entSentIds = Rel.getCol NlpRel.colSentId bigEntRel
+    in
+      check ("valid empty relations round-trip cleanly",
+        Vector.length (NlpDoc.tokens (NlpRel.relToDoc emptyValidDoc)) = 0
+        andalso List.null (NlpRel.relToConllu emptyValidConllu)
+        andalso List.null (SpeechTranscript.segments (NlpRel.relToTranscript emptyValidTr)));
+      raises ("relToDoc rejects 0-row relation missing form", isNlpFormat, fn () => NlpRel.relToDoc emptyMissingForm);
+      raises ("relToDoc rejects 0-row relation with wrong form type", isNlpFormat, fn () => NlpRel.relToDoc emptyWrongFormType);
+      raises ("relToConllu rejects 0-row relation missing form", isNlpFormat, fn () => NlpRel.relToConllu emptyMissingForm);
+      raises ("relToTranscript rejects 0-row relation missing text", isNlpFormat, fn () => NlpRel.relToTranscript emptyMissingText);
+      raises ("relToDoc rejects start_byte without end_byte", isNlpFormat, fn () => NlpRel.relToDoc partialSpanRel);
+      raises ("relToDoc rejects token_id < 1", isNlpFormat, fn () => NlpRel.relToDoc badTokIdRel);
+      raises ("relToDoc rejects gigabyte byte-span padding bomb", isNlpLimit, fn () => NlpRel.relToDoc gapBombRel);
+      raises ("relToDoc rejects empty key in FEATS", isNlpFormat, fn () => NlpRel.relToDoc badFeatsRel);
+      raises ("relToConllu rejects empty deprel in DEPS", isNlpFormat, fn () => NlpRel.relToConllu badDepsRel);
+      check ("multi-sentence relToDoc and entitiesToRel binary search align sent_id accurately",
+        Vector.length (NlpDoc.sentences bigDoc) = nSents
+        andalso Vector.length entSentIds = nSents
+        andalso Vector.sub (entSentIds, 0) = 0
+        andalso Vector.sub (entSentIds, 25) = 25
+        andalso Vector.sub (entSentIds, nSents - 1) = nSents - 1)
+    end
+
   val tests =
     Test.describe "nlp/relation"
       [Test.it "column-witnesses" testColumnWitnesses,
        Test.it "doc-and-conllu-roundtrips" testDocAndConlluRoundTrips,
        Test.it "all-remaining-bridges" testAllRemainingBridges,
-       Test.it "relational-workflows-and-errors" testRelationalWorkflowsAndErrors]
+       Test.it "relational-workflows-and-errors" testRelationalWorkflowsAndErrors,
+       Test.it "hardening-regressions" testHardeningRegressions]
 end
 
 structure NlpRelMain = Main (struct val name = "nlp/relation" val tests = NlpRelTests.tests end)

@@ -445,7 +445,7 @@ struct
         List.exists (fn (_, _, ai) => ai) colPkTerms
 
       (* Resolve PK columns as (colIdx, sortOrder) list *)
-      val pkCols : (int * SqliteSql.sort_order) list =
+      val pkColsRaw : (int * SqliteSql.sort_order) list =
         case (colPkTerms, tblPkLists) of
           ([(idx, ord, _)], []) => [(idx, ord)]
         | ([], [terms]) =>
@@ -464,6 +464,18 @@ struct
                 end) terms
             end
         | _ => []
+
+      val pkCols : (int * SqliteSql.sort_order) list =
+        if withoutRowid then
+          let
+            fun dedup ([], acc) = List.rev acc
+              | dedup ((idx, ord) :: rest, acc) =
+                  if List.exists (fn (x, _) => x = idx) acc then dedup (rest, acc)
+                  else dedup (rest, (idx, ord) :: acc)
+          in
+            dedup (pkColsRaw, [])
+          end
+        else pkColsRaw
 
       val () =
         if withoutRowid andalso List.null pkCols then
@@ -484,13 +496,16 @@ struct
             else ()
           end) pkCols
 
+      val isTableLevelPk = List.null colPkTerms andalso not (List.null tblPkLists)
+
       val integerPkCol : int option =
         if not withoutRowid andalso List.length pkCols = 1 then
           let
             val (pkIdx, pkOrd) = List.hd pkCols
             val (_, (ty, _, _)) = Vector.sub (colEntryVec, pkIdx)
           in
-            if pkOrd = SqliteSql.Asc andalso Ascii.toUpper (Ascii.trim ty) = "INTEGER" then
+            if (pkOrd = SqliteSql.Asc orelse isTableLevelPk)
+               andalso Ascii.toUpper (Ascii.trim ty) = "INTEGER" then
               SOME pkIdx
             else NONE
           end
@@ -657,8 +672,21 @@ struct
           fun mkTblAutoIdx (terms : SqliteSql.order_term list, isPk : bool) : index_info =
             let
               val idxName = nextAutoName ()
-              val resolvedColsIdx =
+              val resolvedColsIdxRaw =
                 List.map (fn t => resolveOrderTerm (name, colNamesAndCollsVec, t)) terms
+              val resolvedColsIdx =
+                if isPk andalso withoutRowid then
+                  let
+                    fun dedup ([], acc) = List.rev acc
+                      | dedup ((ic : index_col_info) :: rest, acc) =
+                          if List.exists (fn (x : index_col_info) => #colIdx x = #colIdx ic) acc then
+                            dedup (rest, acc)
+                          else
+                            dedup (rest, ic :: acc)
+                  in
+                    dedup (resolvedColsIdxRaw, [])
+                  end
+                else resolvedColsIdxRaw
               val rp =
                 if isPk andalso withoutRowid then rootPage
                 else lookupAutoindexRoot (autoindexRoots, idxName)
@@ -805,7 +833,10 @@ struct
                         val rp : Word32.word =
                           case rpVal of
                             SqliteValue.Int n =>
-                              if n < 0 then 0w0 else Word32.fromLargeInt (Int64.toLarge n)
+                              if n < (0 : Int64.int) then 0w0
+                              else if n > (4294967295 : Int64.int) then
+                                raise SchemaError "corrupt rootpage in sqlite_schema"
+                              else Word32.fromLargeInt (Int64.toLarge n)
                           | SqliteValue.Null => 0w0
                           | _ => raise SchemaError "corrupt rootpage in sqlite_schema"
                         val sqlOpt : string option =
@@ -845,13 +876,18 @@ struct
       val autoIdxRows = List.filter (fn r => not (Option.isSome (#sql r))) indexRows
       val explicitIdxRows = List.filter (fn r => Option.isSome (#sql r)) indexRows
 
+      val autoRootsMap : (string * SqlitePager.page_no) list StringMap.map =
+        StringMap.map List.rev
+          (List.foldl (fn (r, m) =>
+            let
+              val tk = normName (#tblName r)
+              val prev = Option.getOpt (StringMap.find (m, tk), [])
+            in
+              StringMap.insert (m, tk, (#name r, #rootPage r) :: prev)
+            end) StringMap.empty autoIdxRows)
+
       fun autoRootsForTable (tName : string) : (string * SqlitePager.page_no) list =
-        let val tk = normName tName
-        in
-          List.foldr (fn (r, acc) =>
-            if normName (#tblName r) = tk then (#name r, #rootPage r) :: acc
-            else acc) [] autoIdxRows
-        end
+        Option.getOpt (StringMap.find (autoRootsMap, normName tName), [])
 
       (* Pass 1: Tables *)
       val (tMap0, iMap0) =
@@ -875,39 +911,50 @@ struct
               end) (StringMap.empty, StringMap.empty) tableRows
 
       (* Pass 2: Explicit Indexes *)
-      val (tMap1, iMap1) =
-        List.foldl (fn (r, (tm, im)) =>
+      val (extraIdxsRev, iMap1) =
+        List.foldl (fn (r, (em, im)) =>
           case #sql r of
-            NONE => (tm, im)
+            NONE => (em, im)
           | SOME sql =>
               let
                 val st = parseOneSchema sql
                 val tk = normName (#tblName r)
               in
-                case StringMap.find (tm, tk) of
-                  NONE => (tm, im)
+                case StringMap.find (tMap0, tk) of
+                  NONE => (em, im)
                 | SOME tbl =>
                     let
                       val ix = resolveIndexFromStmt
                         {stmt = st, rootPage = #rootPage r, sql = sql, table = tbl}
-                      val tbl' : table_info =
-                        {name = #name tbl,
-                         rootPage = #rootPage tbl,
-                         columns = #columns tbl,
-                         integerPkCol = #integerPkCol tbl,
-                         autoIncrement = #autoIncrement tbl,
-                         withoutRowid = #withoutRowid tbl,
-                         strict = #strict tbl,
-                         checkExprs = #checkExprs tbl,
-                         foreignKeys = #foreignKeys tbl,
-                         indexes = #indexes tbl @ [ix],
-                         virtualModule = #virtualModule tbl,
-                         sql = #sql tbl}
+                      val prev = Option.getOpt (StringMap.find (em, tk), [])
                     in
-                      (StringMap.insert (tm, tk, tbl'),
+                      (StringMap.insert (em, tk, ix :: prev),
                        StringMap.insert (im, normName (#name ix), ix))
                     end
-              end) (tMap0, iMap0) explicitIdxRows
+              end) (StringMap.empty, iMap0) explicitIdxRows
+
+      val tMap1 =
+        StringMap.foldli (fn (tk, revIdxs, tm) =>
+          case StringMap.find (tm, tk) of
+            NONE => tm
+          | SOME tbl =>
+              let
+                val tbl' : table_info =
+                  {name = #name tbl,
+                   rootPage = #rootPage tbl,
+                   columns = #columns tbl,
+                   integerPkCol = #integerPkCol tbl,
+                   autoIncrement = #autoIncrement tbl,
+                   withoutRowid = #withoutRowid tbl,
+                   strict = #strict tbl,
+                   checkExprs = #checkExprs tbl,
+                   foreignKeys = #foreignKeys tbl,
+                   indexes = #indexes tbl @ List.rev revIdxs,
+                   virtualModule = #virtualModule tbl,
+                   sql = #sql tbl}
+              in
+                StringMap.insert (tm, tk, tbl')
+              end) tMap0 extraIdxsRev
 
       (* Pass 3: Views *)
       val vMap =
@@ -923,7 +970,7 @@ struct
               end) StringMap.empty viewRows
 
       (* Pass 4: Triggers *)
-      val (trMap, trByTbl) =
+      val (trMap, trByTblRev) =
         List.foldl (fn (r, (trm, tbtm)) =>
           case #sql r of
             NONE => (trm, tbtm)
@@ -935,8 +982,9 @@ struct
                 val existing = Option.getOpt (StringMap.find (tbtm, tk), [])
               in
                 (StringMap.insert (trm, normName (#name trInfo), trInfo),
-                 StringMap.insert (tbtm, tk, existing @ [trInfo]))
+                 StringMap.insert (tbtm, tk, trInfo :: existing))
               end) (StringMap.empty, StringMap.empty) triggerRows
+      val trByTbl = StringMap.map List.rev trByTblRev
     in
       {cookie = cookie,
        tableMap = tMap1,
@@ -1052,7 +1100,12 @@ struct
 
   fun withoutRowidStorageOrder (tbl : table_info) : int list =
     let
-      val pkCols = List.map #1 (tablePrimaryKeyCols tbl)
+      val pkColsRaw = List.map #1 (tablePrimaryKeyCols tbl)
+      fun dedup ([], acc) = List.rev acc
+        | dedup (x :: xs, acc) =
+            if List.exists (fn y => y = x) acc then dedup (xs, acc)
+            else dedup (xs, x :: acc)
+      val pkCols = dedup (pkColsRaw, [])
       fun isInPk i = List.exists (fn p => p = i) pkCols
       fun restCols (cs, i, acc) =
         case cs of

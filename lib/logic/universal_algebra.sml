@@ -870,6 +870,7 @@ struct
                            else ();
                            if SymSet.member (colAllDiffSet, sym)
                               andalso n0 = resDom
+                              andalso not (#comm desc andalso SymSet.member (rowAllDiffSet, sym))
                            then
                              let
                                fun addCol b =
@@ -2394,13 +2395,16 @@ struct
     let
       val nInputs = Vector.length inputs
 
-      fun check (node : cc_proof) : Term.t * Term.t * Signature.sort_id =
+      fun check (node : cc_proof)
+            : Term.t * Term.t * Signature.sort_id * int * int * int * int =
         case node of
           CcRefl t =>
             let
               val s = validateGroundTerm (sig0, t, "UniversalAlgebra.verifyCcProof")
+              val d = Term.depth t
+              val sz = Term.size t
             in
-              (t, t, s)
+              (t, t, s, d, d, sz, sz)
             end
         | CcInput (idx, lhs, rhs) =>
             if idx < 0 orelse idx >= nInputs then
@@ -2423,52 +2427,70 @@ struct
                       raise Signature.LogicError
                         "UniversalAlgebra.verifyCcProof: input equation sorts differ"
                     else
-                      (lhs, rhs, sL)
+                      (lhs, rhs, sL, Term.depth lhs, Term.depth rhs, Term.size lhs, Term.size rhs)
                   end
               end
         | CcSym sub =>
             let
-              val (l, r, s) = check sub
+              val (l, r, s, dL, dR, szL, szR) = check sub
             in
-              (r, l, s)
+              (r, l, s, dR, dL, szR, szL)
             end
         | CcTrans (p1, p2) =>
             let
-              val (l1, r1, s1) = check p1
-              val (l2, r2, s2) = check p2
+              val (l1, r1, s1, dL1, _, szL1, _) = check p1
+              val (l2, r2, s2, _, dR2, _, szR2) = check p2
             in
               if s1 <> s2 orelse not (Term.equal (r1, l2)) then
                 raise Signature.LogicError
                   "UniversalAlgebra.verifyCcProof: transitivity middle terms do not match"
               else
-                (l1, r2, s1)
+                (l1, r2, s1, dL1, dR2, szL1, szR2)
             end
         | CcCong (sym, subPfs) =>
             let
               val info = Signature.symbolInfo (sig0, sym)
               val expSorts = #argSorts info
-              fun checkArgs ([], [], revL, revR) =
-                    (Term.App (sym, List.rev revL), Term.App (sym, List.rev revR), #resultSort info)
-                | checkArgs (sp :: sps, es :: ess, revL, revR) =
+              fun checkArgs ([], [], revL, revR, maxDL, maxDR, sumSzL, sumSzR) =
                     let
-                      val (l, r, s) = check sp
+                      val dL = if List.null revL then 0 else maxDL + 1
+                      val dR = if List.null revR then 0 else maxDR + 1
+                      val szL = sumSzL + 1
+                      val szR = sumSzR + 1
+                    in
+                      if dL > Term.maxTermDepth orelse dR > Term.maxTermDepth
+                         orelse szL > Term.maxTermNodes orelse szR > Term.maxTermNodes then
+                        raise Signature.LogicError
+                          "UniversalAlgebra.verifyCcProof: congruence term exceeds depth or node limit"
+                      else
+                        (Term.App (sym, List.rev revL), Term.App (sym, List.rev revR),
+                         #resultSort info, dL, dR, szL, szR)
+                    end
+                | checkArgs (sp :: sps, es :: ess, revL, revR, maxDL, maxDR, sumSzL, sumSzR) =
+                    let
+                      val (l, r, s, dL, dR, szL, szR) = check sp
                     in
                       if s <> es then
                         raise Signature.LogicError
                           ("UniversalAlgebra.verifyCcProof: congruence argument sort mismatch for \""
                            ^ #name info ^ "\"")
+                      else if sumSzL + szL > Term.maxTermNodes orelse sumSzR + szR > Term.maxTermNodes then
+                        raise Signature.LogicError
+                          "UniversalAlgebra.verifyCcProof: congruence term exceeds node limit"
                       else
-                        checkArgs (sps, ess, l :: revL, r :: revR)
+                        checkArgs (sps, ess, l :: revL, r :: revR,
+                                   Int.max (maxDL, dL), Int.max (maxDR, dR),
+                                   sumSzL + szL, sumSzR + szR)
                     end
                 | checkArgs _ =
                     raise Signature.LogicError
                       ("UniversalAlgebra.verifyCcProof: congruence arity mismatch for \""
                        ^ #name info ^ "\"")
             in
-              checkArgs (subPfs, expSorts, [], [])
+              checkArgs (subPfs, expSorts, [], [], 0, 0, 0, 0)
             end
 
-      val (lhs, rhs, _) = check pf
+      val (lhs, rhs, _, _, _, _, _) = check pf
       val () = Term.validate (sig0, lhs)
       val () = Term.validate (sig0, rhs)
     in
@@ -2511,13 +2533,16 @@ struct
              end)
           (Term.substToList sub)
 
-      fun check (node : birkhoff_proof) : Term.t * Term.t * Signature.sort_id =
+      fun check (node : birkhoff_proof)
+            : Term.t * Term.t * Signature.sort_id * int * int * int * int =
         case node of
           BRefl t =>
             let
               val s = Term.sortOf (sig0, t)
+              val d = Term.depth t
+              val sz = Term.size t
             in
-              (t, t, s)
+              (t, t, s, d, d, sz, sz)
             end
         | BAxiom (name, (lhs, rhs)) =>
             let
@@ -2541,61 +2566,79 @@ struct
                     raise Signature.LogicError
                       ("UniversalAlgebra.verifyBirkhoffProof: axiom \"" ^ name ^ "\" sorts differ")
                   else
-                    (lhs, rhs, sL)
+                    (lhs, rhs, sL, Term.depth lhs, Term.depth rhs, Term.size lhs, Term.size rhs)
                 end
             end
         | BSym sub =>
             let
-              val (l, r, s) = check sub
+              val (l, r, s, dL, dR, szL, szR) = check sub
             in
-              (r, l, s)
+              (r, l, s, dR, dL, szR, szL)
             end
         | BTrans (p1, p2) =>
             let
-              val (l1, r1, s1) = check p1
-              val (l2, r2, s2) = check p2
+              val (l1, r1, s1, dL1, _, szL1, _) = check p1
+              val (l2, r2, s2, _, dR2, _, szR2) = check p2
             in
               if s1 <> s2 orelse not (Term.equal (r1, l2)) then
                 raise Signature.LogicError
                   "UniversalAlgebra.verifyBirkhoffProof: transitivity middle terms do not match"
               else
-                (l1, r2, s1)
+                (l1, r2, s1, dL1, dR2, szL1, szR2)
             end
         | BCong (sym, subPfs) =>
             let
               val info = Signature.symbolInfo (sig0, sym)
               val expSorts = #argSorts info
-              fun checkArgs ([], [], revL, revR) =
-                    (Term.App (sym, List.rev revL), Term.App (sym, List.rev revR), #resultSort info)
-                | checkArgs (sp :: sps, es :: ess, revL, revR) =
+              fun checkArgs ([], [], revL, revR, maxDL, maxDR, sumSzL, sumSzR) =
                     let
-                      val (l, r, s) = check sp
+                      val dL = if List.null revL then 0 else maxDL + 1
+                      val dR = if List.null revR then 0 else maxDR + 1
+                      val szL = sumSzL + 1
+                      val szR = sumSzR + 1
+                    in
+                      if dL > Term.maxTermDepth orelse dR > Term.maxTermDepth
+                         orelse szL > Term.maxTermNodes orelse szR > Term.maxTermNodes then
+                        raise Signature.LogicError
+                          "UniversalAlgebra.verifyBirkhoffProof: congruence term exceeds depth or node limit"
+                      else
+                        (Term.App (sym, List.rev revL), Term.App (sym, List.rev revR),
+                         #resultSort info, dL, dR, szL, szR)
+                    end
+                | checkArgs (sp :: sps, es :: ess, revL, revR, maxDL, maxDR, sumSzL, sumSzR) =
+                    let
+                      val (l, r, s, dL, dR, szL, szR) = check sp
                     in
                       if s <> es then
                         raise Signature.LogicError
                           ("UniversalAlgebra.verifyBirkhoffProof: congruence argument sort mismatch for \""
                            ^ #name info ^ "\"")
+                      else if sumSzL + szL > Term.maxTermNodes orelse sumSzR + szR > Term.maxTermNodes then
+                        raise Signature.LogicError
+                          "UniversalAlgebra.verifyBirkhoffProof: congruence term exceeds node limit"
                       else
-                        checkArgs (sps, ess, l :: revL, r :: revR)
+                        checkArgs (sps, ess, l :: revL, r :: revR,
+                                   Int.max (maxDL, dL), Int.max (maxDR, dR),
+                                   sumSzL + szL, sumSzR + szR)
                     end
                 | checkArgs _ =
                     raise Signature.LogicError
                       ("UniversalAlgebra.verifyBirkhoffProof: congruence arity mismatch for \""
                        ^ #name info ^ "\"")
             in
-              checkArgs (subPfs, expSorts, [], [])
+              checkArgs (subPfs, expSorts, [], [], 0, 0, 0, 0)
             end
         | BSubst (sub, inner) =>
             let
               val () = validateSubst sub
-              val (l, r, s) = check inner
+              val (l, r, s, _, _, _, _) = check inner
               val l' = Term.applySubst (sub, l)
               val r' = Term.applySubst (sub, r)
             in
-              (l', r', s)
+              (l', r', s, Term.depth l', Term.depth r', Term.size l', Term.size r')
             end
 
-      val (lhs, rhs, _) = check pf
+      val (lhs, rhs, _, _, _, _, _) = check pf
       val () = Term.validate (sig0, lhs)
       val () = Term.validate (sig0, rhs)
     in

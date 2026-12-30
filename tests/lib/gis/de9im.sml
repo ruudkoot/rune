@@ -141,11 +141,63 @@ struct
         T.contains (gc, wkt "POINT (1 1)"))
     end
 
+  fun testSlantedAndEdgeCases () =
+    let
+      val t1 = wkt "POLYGON ((0.1 0.2, 7.3 3.1, 2.7 9.4, 0.1 0.2))"
+      val t2 = wkt "POLYGON ((0.1 0.2, 7.3 3.1, 4.9 -2.3, 0.1 0.2))"
+      val edgeLine = wkt "LINESTRING (0.1 0.2, 7.3 3.1)"
+      val sliver = wkt "POLYGON ((0 0, 10000 0, 10000 1, 0 1, 0 0))"
+      val chevron = wkt "POLYGON ((0 0, 10 10, 20 0, 20 0.01, 10 10.01, 0 0.01, 0 0))"
+      val vertPts = wkt "MULTIPOINT ((3 1), (3 5), (3 2))"
+      val mrr = T.minimumRotatedRectangle vertPts
+      val hTiny = T.hausdorffDistanceDensify
+        (wkt "LINESTRING (0 0, 1 0)", wkt "LINESTRING (0 1, 1 1)", 1.0e~300)
+      val nanVal = Real.posInf - Real.posInf
+      val nanLine = G.lineString (Vector.fromList [G.xy (nanVal, 0.0), G.xy (1.0, 0.0)])
+      val allNanLine = G.lineString (Vector.fromList [G.xy (nanVal, 0.0), G.xy (nanVal, 1.0)])
+      val degPoly = wkt "POLYGON ((0 0, 2 0, 1 0, 0 0))"
+    in
+      check ("slanted decimal polygon equals itself with exact DE-9IM 2FFF1FFF2",
+        T.equals (t1, t1) andalso T.relateToString (T.relate (t1, t1)) = "2FFF1FFF2");
+      check ("slanted decimal polygons touching along shared edge give FF2F11212",
+        T.touches (t1, t2) andalso T.relateToString (T.relate (t1, t2)) = "FF2F11212");
+      check ("slanted decimal boundary line is covered but not contained by polygon",
+        T.touches (t1, edgeLine) andalso T.covers (t1, edgeLine)
+        andalso not (T.contains (t1, edgeLine)));
+      check ("hausdorffDistanceDensify handles tiny frac without Overflow",
+        Real.isFinite hTiny andalso Real.abs (hTiny - 1.0) <= 1.0e~9);
+      check ("polylabel and pointOnSurface succeed on high-aspect sliver",
+        (case T.polylabel (0.01, sliver) of
+           SOME c => T.contains (sliver, G.point c)
+         | NONE => false)
+        andalso
+        (case T.pointOnSurface sliver of
+           SOME c => T.contains (sliver, G.point c)
+         | NONE => false));
+      check ("pointOnSurface returns strictly interior point on thin concave chevron",
+        case T.pointOnSurface chevron of
+          SOME c => T.contains (chevron, G.point c)
+        | NONE => false);
+      check ("minimumRotatedRectangle preserves vertical collinear LineString",
+        T.equals (mrr, wkt "LINESTRING (3 1, 3 5)"));
+      check ("frechetDistance filters non-finite coords to finite points",
+        Real.abs (T.frechetDistance (nanLine, wkt "LINESTRING (0 0, 1 0)") - 1.0) <= 1.0e~9);
+      raises ("frechetDistance rejects all-non-finite geometry",
+        isGisErr E.InvalidGeometry, fn () =>
+          T.frechetDistance (allNanLine, wkt "LINESTRING (0 0, 1 0)"));
+      raises ("lineLocatePoint rejects non-finite Point",
+        isGisErr E.InvalidGeometry, fn () =>
+          T.lineLocatePoint (wkt "LINESTRING (0 0, 2 0)", G.point (G.xy (nanVal, 0.0))));
+      check ("zero-area collapsed polygon is treated as empty in intersects",
+        not (T.intersects (degPoly, wkt "POINT (1 0)")))
+    end
+
   val tests =
     Test.describe "gis/de9im"
       [Test.it "matrices-and-patterns" testMatricesAndPatterns,
        Test.it "all-11-predicates" testAll11Predicates,
-       Test.it "geometry-collection" testGeometryCollection]
+       Test.it "geometry-collection" testGeometryCollection,
+       Test.it "slanted-and-edge-cases" testSlantedAndEdgeCases]
 end
 
 structure GisDe9imMain = Main (struct val name = "gis/de9im" val tests = GisDe9imTests.tests end)

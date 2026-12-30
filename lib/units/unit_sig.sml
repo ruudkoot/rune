@@ -1,6 +1,8 @@
-(* Physical unit values with exact symbolic `(Rational.t * pi^p)` and empirical
-   conversion factors, SI/IEC prefixes, compound unit terms, affine offset
-   scales, logarithmic scales, and UCUM special non-linear scale transforms.
+(* Physical unit values with exact symbolic and empirical conversion factors.
+
+   Supports `(Rational.t * pi^p)` and measured conversion factors, SI/IEC
+   prefixes, compound unit terms, affine offset scales, logarithmic scales,
+   and UCUM special non-linear scale transforms.
 
    Area: Science and engineering *)
 signature UNIT =
@@ -97,7 +99,7 @@ sig
   (* All 24 official 2022 SI decimal prefixes (`quecto` `10^-30` through `quetta` `10^30`). *)
   val siPrefixes : prefix list
 
-  (* All 8 official IEC 80000-13 binary prefixes (`kibi` `2^10` through `quebi` `2^80`). *)
+  (* All 8 official IEC 80000-13 binary prefixes (`kibi` `2^10` through `yobi` `2^80`). *)
   val iecPrefixes : prefix list
 
   (* `prefixFactor p` returns the exact `Rational.t` multiplier of prefix `p`. *)

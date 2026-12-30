@@ -447,6 +447,216 @@ struct
         outB54 = "<ok>798</ok>")
     end
 
+  fun testAuditHardeningAndConformance () =
+    let
+      val smallStepsRun =
+        Xslt.withLimits {maxSteps = SOME 200, maxCallDepth = SOME 64, maxRegexSteps = NONE} Xslt.defaultRun
+      val smallDepthRun =
+        Xslt.withLimits {maxSteps = SOME 100000, maxCallDepth = SOME 10, maxRegexSteps = NONE} Xslt.defaultRun
+
+      val xslLoop =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>" ^
+        "  <xsl:output method='text'/>" ^
+        "  <xsl:template match='/'><xsl:for-each select='1 to 10000'><xsl:value-of select='.'/></xsl:for-each></xsl:template>" ^
+        "</xsl:stylesheet>"
+
+      val xslCaughtDepth =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform' xmlns:xs='http://www.w3.org/2001/XMLSchema'>" ^
+        "  <xsl:output method='text'/>" ^
+        "  <xsl:template name='typed'><xsl:param name='n' as='xs:integer'/>BAD</xsl:template>" ^
+        "  <xsl:template match='/'>" ^
+        "    <xsl:text>OK:</xsl:text>" ^
+        "    <xsl:value-of select='count(for $i in 1 to 25 return $i)'/>" ^
+        "    <xsl:for-each select='1 to 25'>" ^
+        "      <xsl:try>" ^
+        "        <xsl:call-template name='typed'><xsl:with-param name='n' select=\"'not-an-int'\"/></xsl:call-template>" ^
+        "        <xsl:catch/>" ^
+        "      </xsl:try>" ^
+        "    </xsl:for-each>" ^
+        "  </xsl:template>" ^
+        "</xsl:stylesheet>"
+
+      val xslEvalHideGlobals =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>" ^
+        "  <xsl:variable name='secret' select='99'/>" ^
+        "  <xsl:template match='/'><xsl:evaluate xpath=\"'$secret'\"/></xsl:template>" ^
+        "</xsl:stylesheet>"
+
+      (* Cross-cycle import <-> include *)
+      val cycImpDoc = Xml.parse
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'><xsl:import href='urn:cyc:b.xsl'/></xsl:stylesheet>"
+      val cycIncBackDoc = Xml.parse
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'><xsl:include href='urn:cyc:a.xsl'/></xsl:stylesheet>"
+      val cycIncDoc = Xml.parse
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'><xsl:include href='urn:cyc:d.xsl'/></xsl:stylesheet>"
+      val cycImpBackDoc = Xml.parse
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'><xsl:import href='urn:cyc:c.xsl'/></xsl:stylesheet>"
+      fun cycResolver u =
+        case Uri.toString u of
+          "urn:cyc:a.xsl" => SOME cycImpDoc
+        | "urn:cyc:b.xsl" => SOME cycIncBackDoc
+        | "urn:cyc:c.xsl" => SOME cycIncDoc
+        | "urn:cyc:d.xsl" => SOME cycImpBackDoc
+        | _ => NONE
+      val cycCfg = Xslt.withImportResolver cycResolver Xslt.defaultCompile
+
+      val xslAttrSetCyc =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>" ^
+        "  <xsl:attribute-set name='s1' use-attribute-sets='s2'/>" ^
+        "  <xsl:attribute-set name='s2' use-attribute-sets='s1'/>" ^
+        "  <xsl:template match='/'><a/></xsl:template>" ^
+        "</xsl:stylesheet>"
+
+      val xslCharMapCyc =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>" ^
+        "  <xsl:character-map name='c1' use-character-maps='c2'/>" ^
+        "  <xsl:character-map name='c2' use-character-maps='c1'/>" ^
+        "  <xsl:template match='/'><a/></xsl:template>" ^
+        "</xsl:stylesheet>"
+
+      fun wrapTpl body =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>" ^
+        "  <xsl:output method='xml' omit-xml-declaration='yes'/>" ^
+        "  <xsl:template match='/'>" ^ body ^ "</xsl:template>" ^
+        "</xsl:stylesheet>"
+
+      val attrSynthXml =
+        runSimple (wrapTpl "<out><xsl:attribute name='k' namespace='urn:b'>v</xsl:attribute></out>", "<r/>")
+      val attrSynthParsed = Xml.parse attrSynthXml
+      val attrSynthOk =
+        case #attributes (#root attrSynthParsed) of
+          [a] => #uri (#name a) = SOME "urn:b" andalso #localName (#name a) = "k" andalso #value a = "v"
+        | _ => false
+
+      val xslCatchUnprefixed =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>" ^
+        "  <xsl:output method='text'/>" ^
+        "  <xsl:template match='/'>" ^
+        "    <xsl:try><xsl:value-of select='1 idiv 0'/><xsl:catch errors='FOAR0001'>CAUGHT</xsl:catch></xsl:try>" ^
+        "  </xsl:template>" ^
+        "</xsl:stylesheet>"
+
+      (* Patterns: ~Type union, parenthesized ~Type with predicate, descendant-or-self, depth limit *)
+      val xsResolve = fn "xs" => SOME "http://www.w3.org/2001/XMLSchema" | _ => NONE
+      val patUnionType = Xslt.compilePattern (xsResolve, "~xs:integer | ~xs:string")
+      val patPredType = Xslt.compilePattern (xsResolve, "(~xs:integer)[. > 0]")
+      val patDescSelf = Xslt.compilePattern (xsResolve, "a/descendant-or-self::a")
+      val descDoc = Xdm.fromDocument (Xml.parse "<r><a id='1'><a id='2'/></a></r>")
+      val intItemPos = Xdm.Atomic (XdmAtomic.parseLexical (XdmAtomic.Integer, "5"))
+      val intItemNeg = Xdm.Atomic (XdmAtomic.parseLexical (XdmAtomic.Integer, "-1"))
+      val strItem = Xdm.Atomic (XdmAtomic.parseLexical (XdmAtomic.String, "hi"))
+      val boolItem = Xdm.Atomic (XdmAtomic.parseLexical (XdmAtomic.Boolean, "true"))
+      val deepPat = String.concat (List.tabulate (150, fn _ => "(")) ^ "a" ^ String.concat (List.tabulate (150, fn _ => ")"))
+
+      (* xsl:number strict descendant from= behavior *)
+      val xslNumFrom =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>" ^
+        "  <xsl:output method='text'/>" ^
+        "  <xsl:template match='/'>" ^
+        "    <xsl:for-each select='//sec | //p'>[<xsl:value-of select='local-name()'/>:<xsl:number level='single' count='sec|p' from='sec'/>/<xsl:number level='any' count='sec|p' from='sec'/>]</xsl:for-each>" ^
+        "  </xsl:template>" ^
+        "</xsl:stylesheet>"
+
+      (* xsl:call-template preserves next-match *)
+      val xslCallPreservesNext =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>" ^
+        "  <xsl:output method='text'/>" ^
+        "  <xsl:template name='delegate'>D[<xsl:next-match/>]</xsl:template>" ^
+        "  <xsl:template match='x' priority='2'>HI(<xsl:call-template name='delegate'/>)</xsl:template>" ^
+        "  <xsl:template match='x' priority='1'>LO</xsl:template>" ^
+        "</xsl:stylesheet>"
+
+      (* 500-item key + non-positional predicate perf *)
+      val bigItemsXml =
+        "<r>" ^ String.concat (List.tabulate (500, fn i =>
+          "<item k='k" ^ Int.toString i ^ "'>" ^ Int.toString i ^ "</item>")) ^ "</r>"
+      val xslBigKey =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>" ^
+        "  <xsl:output method='text'/>" ^
+        "  <xsl:key name='byK' match='item' use='@k'/>" ^
+        "  <xsl:template match='/'><xsl:value-of select=\"key('byK', 'k250')\"/><xsl:text>:</xsl:text><xsl:apply-templates select='r/item'/></xsl:template>" ^
+        "  <xsl:template match=\"item[@k='k250']\"><xsl:value-of select='.'/></xsl:template>" ^
+        "  <xsl:template match='item'/>" ^
+        "</xsl:stylesheet>"
+    in
+      expectErrorCode ("maxSteps budget enforced in xsl:for-each", "FOER0000", fn () =>
+        runStr (Xslt.defaultCompile, smallStepsRun, xslLoop, SOME "<r/>"));
+      check ("callDepth does not leak when template param coercion fails inside xsl:try",
+        runStr (Xslt.defaultCompile, smallDepthRun, xslCaughtDepth, SOME "<r/>") = "OK:25");
+      expectErrorCode ("xsl:evaluate sandbox hides stylesheet globals", "XPST0008", fn () =>
+        runStr (Xslt.withAllowEvaluate true Xslt.defaultCompile, Xslt.defaultRun, xslEvalHideGlobals, SOME "<r/>"));
+      expectErrorCode ("import -> include cross-cycle raises XTSE0180", "XTSE0180", fn () =>
+        Xslt.compileStylesheet cycCfg (Xml.parse
+          "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'><xsl:import href='urn:cyc:a.xsl'/></xsl:stylesheet>"));
+      expectErrorCode ("include -> import cross-cycle raises XTSE0210", "XTSE0210", fn () =>
+        Xslt.compileStylesheet cycCfg (Xml.parse
+          "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'><xsl:include href='urn:cyc:c.xsl'/></xsl:stylesheet>"));
+      expectErrorCode ("cyclic xsl:attribute-set raises XTSE0720 at compile time", "XTSE0720", fn () =>
+        Xslt.compileStylesheet Xslt.defaultCompile (Xml.parse xslAttrSetCyc));
+      expectErrorCode ("cyclic xsl:character-map raises XTSE1600 at compile time", "XTSE1600", fn () =>
+        Xslt.compileStylesheet Xslt.defaultCompile (Xml.parse xslCharMapCyc));
+      expectErrorCode ("xsl:comment rejects '--' (XTDE0950)", "XTDE0950", fn () =>
+        runSimple (wrapTpl "<xsl:comment>bad--cmt</xsl:comment>", "<r/>"));
+      expectErrorCode ("xsl:comment rejects trailing '-' (XTDE0950)", "XTDE0950", fn () =>
+        runSimple (wrapTpl "<xsl:comment>bad-</xsl:comment>", "<r/>"));
+      expectErrorCode ("xsl:processing-instruction rejects '?>' (XTDE0960)", "XTDE0960", fn () =>
+        runSimple (wrapTpl "<xsl:processing-instruction name='pi'>bad?&gt;end</xsl:processing-instruction>", "<r/>"));
+      expectErrorCode ("xsl:namespace rejects prefix 'xmlns' (XTDE0920)", "XTDE0920", fn () =>
+        runSimple (wrapTpl "<a ><xsl:namespace name='xmlns' select=\"'urn:a'\"/></a>", "<r/>"));
+      expectErrorCode ("xsl:namespace rejects empty URI (XTDE0930)", "XTDE0930", fn () =>
+        runSimple (wrapTpl "<a><xsl:namespace name='p' select=\"''\"/></a>", "<r/>"));
+      expectErrorCode ("xsl:namespace rejects xmlns URI (XTDE0905)", "XTDE0905", fn () =>
+        runSimple (wrapTpl "<a><xsl:namespace name='p' select=\"'http://www.w3.org/2000/xmlns/'\"/></a>", "<r/>"));
+      expectErrorCode ("xsl:namespace rejects bad xml URI (XTDE0925)", "XTDE0925", fn () =>
+        runSimple (wrapTpl "<a><xsl:namespace name='xml' select=\"'urn:bad'\"/></a>", "<r/>"));
+      expectErrorCode ("xsl:element rejects xmlns prefix (XTDE0820)", "XTDE0820", fn () =>
+        runSimple (wrapTpl "<xsl:element name='xmlns:a'/>", "<r/>"));
+      expectErrorCode ("xsl:element rejects bad xml namespace (XTDE0835)", "XTDE0835", fn () =>
+        runSimple (wrapTpl "<xsl:element name='xml:a' namespace='urn:bad'/>", "<r/>"));
+      expectErrorCode ("xsl:attribute rejects name='xmlns' (XTDE0855)", "XTDE0855", fn () =>
+        runSimple (wrapTpl "<a><xsl:attribute name='xmlns'>urn:a</xsl:attribute></a>", "<r/>"));
+      expectErrorCode ("xsl:attribute rejects bad xml namespace (XTDE0865)", "XTDE0865", fn () =>
+        runSimple (wrapTpl "<a><xsl:attribute name='xml:lang' namespace='urn:bad'>en</xsl:attribute></a>", "<r/>"));
+      check ("unprefixed namespaced xsl:attribute synthesizes valid prefix declaration", attrSynthOk);
+      check ("xsl:catch unprefixed errors='FOAR0001' resolves in err namespace",
+        runSimple (xslCatchUnprefixed, "<r/>") = "CAUGHT");
+      check ("~Type union pattern matches integer and string but not boolean",
+        Xslt.matchPattern (XPath.defaultDynamic, patUnionType, intItemPos) andalso
+        Xslt.matchPattern (XPath.defaultDynamic, patUnionType, strItem) andalso
+        not (Xslt.matchPattern (XPath.defaultDynamic, patUnionType, boolItem)));
+      check ("parenthesized (~xs:integer)[. > 0] pattern",
+        Xslt.matchPattern (XPath.defaultDynamic, patPredType, intItemPos) andalso
+        not (Xslt.matchPattern (XPath.defaultDynamic, patPredType, intItemNeg)));
+      check ("a/descendant-or-self::a matches both outer and nested <a>",
+        List.length (Xslt.selectMatchingNodes (XPath.defaultDynamic, patDescSelf, descDoc)) = 2);
+      expectErrorCode ("deeply nested pattern rejected cleanly (XTSE0340)", "XTSE0340", fn () =>
+        Xslt.compilePattern (xsResolve, deepPat));
+      check ("xsl:number from='sec' counts only strict descendants of from",
+        runSimple (xslNumFrom, "<doc><sec><p/><p/></sec></doc>") = "[sec:/][p:1/1][p:2/2]");
+      expectErrorCode ("xsl:number value='NaN' raises XTDE0980", "XTDE0980", fn () =>
+        runSimple (wrapTpl "<xsl:number value=\"number('abc')\"/>", "<r/>"));
+      expectErrorCode ("xsl:number value='-1' raises XTDE0980", "XTDE0980", fn () =>
+        runSimple (wrapTpl "<xsl:number value='-1'/>", "<r/>"));
+      expectErrorCode ("xsl:number value='1.0e0 div 0.0e0' (INF) raises XTDE0980", "XTDE0980", fn () =>
+        runSimple (wrapTpl "<xsl:number value='1.0e0 div 0.0e0'/>", "<r/>"));
+      expectErrorCode ("invalid priority='NaN' raises XTSE0530", "XTSE0530", fn () =>
+        Xslt.compileStylesheet Xslt.defaultCompile (Xml.parse
+          "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'><xsl:template match='a' priority='NaN'/></xsl:stylesheet>"));
+      expectErrorCode ("scientific priority='1e5' raises XTSE0530", "XTSE0530", fn () =>
+        Xslt.compileStylesheet Xslt.defaultCompile (Xml.parse
+          "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'><xsl:template match='a' priority='1e5'/></xsl:stylesheet>"));
+      expectErrorCode ("duplicate xsl:param raises XTSE0580", "XTSE0580", fn () =>
+        Xslt.compileStylesheet Xslt.defaultCompile (Xml.parse
+          "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'><xsl:template name='t'><xsl:param name='x'/><xsl:param name='x'/></xsl:template></xsl:stylesheet>"));
+      expectErrorCode ("duplicate xsl:with-param raises XTSE0670", "XTSE0670", fn () =>
+        Xslt.compileStylesheet Xslt.defaultCompile (Xml.parse
+          "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'><xsl:template match='/'><xsl:call-template name='t'><xsl:with-param name='x' select='1'/><xsl:with-param name='x' select='2'/></xsl:call-template></xsl:template><xsl:template name='t'><xsl:param name='x'/></xsl:template></xsl:stylesheet>"));
+      check ("xsl:call-template preserves caller next-match state",
+        runSimple (xslCallPreservesNext, "<x/>") = "HI(D[LO])");
+      check ("500-item indexed key + fast non-positional predicate",
+        runSimple (xslBigKey, bigItemsXml) = "250:250")
+    end
+
   val tests =
     Test.describe "xslt/templates"
       [Test.it "patterns-and-priorities" testPatternsAndPriorities,
@@ -457,7 +667,8 @@ struct
        Test.it "evaluate-sandbox-and-stream" testEvaluateSandboxAndStream,
        Test.it "differential-xsltproc-and-saxon" testDifferentialXsltprocAndSaxon,
        Test.it "standalone-pattern-api" testStandalonePatternApi,
-       Test.it "b45-b54-regressions" testB45AndB54Regressions]
+       Test.it "b45-b54-regressions" testB45AndB54Regressions,
+       Test.it "audit-hardening-and-conformance" testAuditHardeningAndConformance]
 end
 
 structure XsltTemplatesTestsMain = Main (struct val name = "xslt/templates" val tests = XsltTemplatesTests.tests end)

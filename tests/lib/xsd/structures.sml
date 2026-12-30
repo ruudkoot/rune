@@ -320,6 +320,234 @@ struct
       check ("B54 overridden attribute use=required enforced", not (#valid missingReq))
     end
 
+  fun testAuditHardeningStructures () =
+    let
+      (* 1. Self & mutual <xs:override> cycles terminate cleanly without stack overflow *)
+      val selfOvSrc =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:override schemaLocation=\"self.xsd\">" ^
+        "    <xs:simpleType name=\"T\"><xs:restriction base=\"xs:string\"/></xs:simpleType>" ^
+        "  </xs:override>" ^
+        "  <xs:simpleType name=\"T\"><xs:restriction base=\"xs:int\"/></xs:simpleType>" ^
+        "  <xs:element name=\"r\" type=\"T\"/>" ^
+        "</xs:schema>"
+      val selfRes = makeMapResolver [("http://ex.org/self.xsd", selfOvSrc)]
+      val sSelf = Xsd.compileDocument (Xsd.withSchemaResolver selfRes Xsd.defaultConfig)
+                    (parseWithBase ("http://ex.org/self.xsd", selfOvSrc))
+
+      val mutA =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:override schemaLocation=\"b.xsd\">" ^
+        "    <xs:simpleType name=\"B\"><xs:restriction base=\"xs:string\"/></xs:simpleType>" ^
+        "  </xs:override>" ^
+        "  <xs:simpleType name=\"A\"><xs:restriction base=\"xs:int\"/></xs:simpleType>" ^
+        "  <xs:element name=\"r\" type=\"B\"/>" ^
+        "</xs:schema>"
+      val mutB =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:override schemaLocation=\"a.xsd\">" ^
+        "    <xs:simpleType name=\"A\"><xs:restriction base=\"xs:string\"/></xs:simpleType>" ^
+        "  </xs:override>" ^
+        "  <xs:simpleType name=\"B\"><xs:restriction base=\"xs:int\"/></xs:simpleType>" ^
+        "</xs:schema>"
+      val mutRes = makeMapResolver [("http://ex.org/a.xsd", mutA), ("http://ex.org/b.xsd", mutB)]
+      val sMut = Xsd.compileDocument (Xsd.withSchemaResolver mutRes Xsd.defaultConfig)
+                   (parseWithBase ("http://ex.org/a.xsd", mutA))
+
+      (* 2. Chained override precedence: outer override A beats inner override B *)
+      val chainC =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:simpleType name=\"T\"><xs:restriction base=\"xs:int\"/></xs:simpleType>" ^
+        "  <xs:element name=\"v\" type=\"T\"/>" ^
+        "</xs:schema>"
+      val chainB =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:override schemaLocation=\"c.xsd\">" ^
+        "    <xs:simpleType name=\"T\"><xs:restriction base=\"xs:string\"><xs:enumeration value=\"B\"/></xs:restriction></xs:simpleType>" ^
+        "  </xs:override>" ^
+        "</xs:schema>"
+      val chainA =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:override schemaLocation=\"b.xsd\">" ^
+        "    <xs:simpleType name=\"T\"><xs:restriction base=\"xs:string\"><xs:enumeration value=\"A\"/></xs:restriction></xs:simpleType>" ^
+        "  </xs:override>" ^
+        "</xs:schema>"
+      val chainRes = makeMapResolver [
+        ("http://ex.org/a.xsd", chainA),
+        ("http://ex.org/b.xsd", chainB),
+        ("http://ex.org/c.xsd", chainC)
+      ]
+      val sChain = Xsd.compileDocument (Xsd.withSchemaResolver chainRes Xsd.defaultConfig)
+                     (parseWithBase ("http://ex.org/a.xsd", chainA))
+
+      (* 3. Unbounded include chain DoS bounded by include depth cap *)
+      val chainIdx = ref 0
+      val infResolver : Uri.t -> Xml.document option = fn u =>
+        let
+          val k = !chainIdx + 1
+          val () = chainIdx := k
+          val nextName = "s" ^ Int.toString k ^ ".xsd"
+          val src =
+            "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+            "  <xs:include schemaLocation=\"" ^ nextName ^ "\"/>" ^
+            "</xs:schema>"
+        in
+          SOME (parseWithBase (Uri.toString u, src))
+        end
+      val infRoot =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:include schemaLocation=\"s0.xsd\"/>" ^
+        "</xs:schema>"
+
+      (* 4. Duplicate simpleType / complexType name rejected *)
+      val dupTypeXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:simpleType name=\"T\"><xs:restriction base=\"xs:int\"/></xs:simpleType>" ^
+        "  <xs:complexType name=\"T\"><xs:sequence/></xs:complexType>" ^
+        "</xs:schema>"
+
+      (* 5. Redefine complexType containing <xs:element ref="SameName"/> preserves element ref *)
+      val rdBase =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:element name=\"Item\" type=\"xs:string\"/>" ^
+        "  <xs:complexType name=\"Item\"><xs:sequence>" ^
+        "    <xs:element name=\"a\" type=\"xs:int\"/>" ^
+        "  </xs:sequence></xs:complexType>" ^
+        "  <xs:element name=\"box\" type=\"Item\"/>" ^
+        "</xs:schema>"
+      val rdMain =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:redefine schemaLocation=\"base.xsd\">" ^
+        "    <xs:complexType name=\"Item\"><xs:complexContent><xs:extension base=\"Item\">" ^
+        "      <xs:sequence><xs:element ref=\"Item\" minOccurs=\"0\"/></xs:sequence>" ^
+        "    </xs:extension></xs:complexContent></xs:complexType>" ^
+        "  </xs:redefine>" ^
+        "</xs:schema>"
+      val rdRes = makeMapResolver [("http://ex.org/base.xsd", rdBase)]
+      val sRd = Xsd.compileDocument (Xsd.withSchemaResolver rdRes Xsd.defaultConfig)
+                  (parseWithBase ("http://ex.org/main.xsd", rdMain))
+
+      (* 6. xsi:type on union types & complexType NOT subtype of anySimpleType *)
+      val unionXsiXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:simpleType name=\"IntOrStr\"><xs:union memberTypes=\"xs:int xs:string\"/></xs:simpleType>" ^
+        "  <xs:complexType name=\"CT\"><xs:sequence/></xs:complexType>" ^
+        "  <xs:element name=\"u\" type=\"IntOrStr\"/>" ^
+        "  <xs:element name=\"s\" type=\"xs:anySimpleType\"/>" ^
+        "</xs:schema>"
+      val sUnionXsi = Xsd.compileDocument Xsd.defaultConfig (Xml.parse unionXsiXsd)
+      val xsIntQ = {uri = SOME XdmAtomic.xsNamespace, localName = "int", prefix = SOME "xs"}
+      val xsAnySimpleQ = {uri = SOME XdmAtomic.xsNamespace, localName = "anySimpleType", prefix = SOME "xs"}
+      val ctQ = {uri = NONE, localName = "CT", prefix = NONE}
+      val unionQ = {uri = NONE, localName = "IntOrStr", prefix = NONE}
+
+      (* 7. ComplexType restriction adding anyAttribute / prohibiting required attr / mixed mismatch *)
+      val addAnyAttrXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:complexType name=\"B\"><xs:sequence/></xs:complexType>" ^
+        "  <xs:complexType name=\"R\"><xs:complexContent><xs:restriction base=\"B\">" ^
+        "    <xs:sequence/><xs:anyAttribute/>" ^
+        "  </xs:restriction></xs:complexContent></xs:complexType>" ^
+        "</xs:schema>"
+      val prohibReqXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:complexType name=\"B\"><xs:sequence/><xs:attribute name=\"a\" use=\"required\"/></xs:complexType>" ^
+        "  <xs:complexType name=\"R\"><xs:complexContent><xs:restriction base=\"B\">" ^
+        "    <xs:sequence/><xs:attribute name=\"a\" use=\"prohibited\"/>" ^
+        "  </xs:restriction></xs:complexContent></xs:complexType>" ^
+        "</xs:schema>"
+      val mixedMismatchXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:complexType name=\"B\"><xs:sequence><xs:element name=\"a\"/></xs:sequence></xs:complexType>" ^
+        "  <xs:complexType name=\"E\" mixed=\"true\"><xs:complexContent><xs:extension base=\"B\">" ^
+        "    <xs:sequence><xs:element name=\"b\"/></xs:sequence>" ^
+        "  </xs:extension></xs:complexContent></xs:complexType>" ^
+        "</xs:schema>"
+      val fixedElemOnlyXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:element name=\"e\" fixed=\"abc\"><xs:complexType>" ^
+        "    <xs:sequence><xs:element name=\"a\"/></xs:sequence>" ^
+        "  </xs:complexType></xs:element>" ^
+        "</xs:schema>"
+      val attrRefFixedConflictXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:attribute name=\"g\" type=\"xs:string\" fixed=\"X\"/>" ^
+        "  <xs:complexType name=\"C\"><xs:attribute ref=\"g\" fixed=\"Y\"/></xs:complexType>" ^
+        "</xs:schema>"
+
+      (* 8. Instance checks: xs:error+xsi:nil, mixed+fixed+child, unknown xsi:attr,
+            xsi:schemaLocation parity, schema-scoped QName fixed attribute *)
+      val instXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" xmlns:s=\"urn:qns\">" ^
+        "  <xs:element name=\"n\" type=\"xs:anyType\" nillable=\"true\"/>" ^
+        "  <xs:element name=\"m\" fixed=\"hello\"><xs:complexType mixed=\"true\">" ^
+        "    <xs:sequence><xs:element name=\"a\" minOccurs=\"0\"/></xs:sequence>" ^
+        "  </xs:complexType></xs:element>" ^
+        "  <xs:element name=\"q\"><xs:complexType>" ^
+        "    <xs:attribute name=\"ref\" type=\"xs:QName\" fixed=\"s:item\"/>" ^
+        "  </xs:complexType></xs:element>" ^
+        "  <xs:element name=\"plain\" type=\"xs:string\"/>" ^
+        "</xs:schema>"
+      val sInst = Xsd.compileDocument Xsd.defaultConfig (Xml.parse instXsd)
+    in
+      check ("self-override cycle compiles and terminates",
+        #valid (Xsd.validateDocument sSelf (Xml.parse "<r>42</r>")));
+      check ("mutual-override cycle compiles and terminates",
+        #valid (Xsd.validateDocument sMut (Xml.parse "<r>hello</r>")));
+      check ("chained override outer A wins over inner B",
+        #valid (Xsd.validateDocument sChain (Xml.parse "<v>A</v>")) andalso
+        not (#valid (Xsd.validateDocument sChain (Xml.parse "<v>B</v>"))));
+      expectSchemaError ("unbounded include chain stopped by depth limit", fn () =>
+        Xsd.compileDocument (Xsd.withSchemaResolver infResolver Xsd.defaultConfig)
+          (parseWithBase ("http://ex.org/root.xsd", infRoot)));
+      expectSchemaError ("duplicate simpleType/complexType name rejected", fn () =>
+        Xsd.compileDocument Xsd.defaultConfig (Xml.parse dupTypeXsd));
+      check ("redefine complexType preserves <xs:element ref> with same name",
+        #valid (Xsd.validateDocument sRd (Xml.parse "<box><a>1</a><Item>hi</Item></box>")));
+      check ("isSubtype: xs:int is subtype of union IntOrStr",
+        Xsd.isSubtype (sUnionXsi, xsIntQ, unionQ));
+      check ("isSubtype: complexType CT is NOT subtype of xs:anySimpleType",
+        not (Xsd.isSubtype (sUnionXsi, ctQ, xsAnySimpleQ)));
+      check ("xsi:type=xs:int accepted on union element",
+        #valid (Xsd.validateDocument sUnionXsi
+          (Xml.parse "<u xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" xsi:type=\"xs:int\">42</u>")));
+      check ("xsi:type=xs:decimal rejected on union(int,string)",
+        not (#valid (Xsd.validateDocument sUnionXsi
+          (Xml.parse "<u xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" xsi:type=\"xs:decimal\">1.5</u>"))));
+      check ("xsi:type=CT rejected on xs:anySimpleType element",
+        not (#valid (Xsd.validateDocument sUnionXsi
+          (Xml.parse "<s xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:type=\"CT\"/>"))));
+      expectSchemaError ("restriction adding anyAttribute rejected", fn () =>
+        Xsd.compileDocument Xsd.defaultConfig (Xml.parse addAnyAttrXsd));
+      expectSchemaError ("restriction prohibiting required attr rejected", fn () =>
+        Xsd.compileDocument Xsd.defaultConfig (Xml.parse prohibReqXsd));
+      expectSchemaError ("extension with mismatched mixed rejected", fn () =>
+        Xsd.compileDocument Xsd.defaultConfig (Xml.parse mixedMismatchXsd));
+      expectSchemaError ("fixed on element-only complexType rejected", fn () =>
+        Xsd.compileDocument Xsd.defaultConfig (Xml.parse fixedElemOnlyXsd));
+      expectSchemaError ("attribute ref conflicting fixed rejected", fn () =>
+        Xsd.compileDocument Xsd.defaultConfig (Xml.parse attrRefFixedConflictXsd));
+      check ("xs:error rejected even when xsi:nil=true",
+        not (#valid (Xsd.validateDocument sInst
+          (Xml.parse "<n xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" xsi:type=\"xs:error\" xsi:nil=\"true\"/>"))));
+      check ("mixed+fixed accepts matching text and empty, rejects child element",
+        #valid (Xsd.validateDocument sInst (Xml.parse "<m>hello</m>")) andalso
+        #valid (Xsd.validateDocument sInst (Xml.parse "<m/>")) andalso
+        not (#valid (Xsd.validateDocument sInst (Xml.parse "<m><a/></m>"))) andalso
+        not (#valid (Xsd.validateDocument sInst (Xml.parse "<m>hel<a/>lo</m>"))));
+      check ("unknown xsi:bogus attribute rejected on simple element",
+        not (#valid (Xsd.validateDocument sInst
+          (Xml.parse "<plain xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:bogus=\"1\">hi</plain>"))));
+      check ("xsi:schemaLocation odd token count rejected, even accepted",
+        not (#valid (Xsd.validateDocument sInst
+          (Xml.parse "<plain xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:schemaLocation=\"urn:a\">hi</plain>"))) andalso
+        #valid (Xsd.validateDocument sInst
+          (Xml.parse "<plain xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:schemaLocation=\"urn:a a.xsd\">hi</plain>")));
+      check ("schema-scoped QName fixed attr matches different instance prefix for same URI",
+        #valid (Xsd.validateDocument sInst (Xml.parse "<q xmlns:i=\"urn:qns\" ref=\"i:item\"/>")) andalso
+        not (#valid (Xsd.validateDocument sInst (Xml.parse "<q xmlns:i=\"urn:other\" ref=\"i:item\"/>"))))
+    end
+
   val tests =
     Test.describe "xsd/structures"
       [Test.it "include-and-chameleon" testIncludeAndChameleon,
@@ -329,7 +557,8 @@ struct
        Test.it "derivation-xsi-type-nil-block-final" testDerivationXsiTypeNilBlockFinal,
        Test.it "vc-conditional-inclusion" testVcConditionalInclusion,
        Test.it "differential-xmllint" testDifferentialXmllint,
-       Test.it "b54-large-attr-groups-extensions" testB54LargeAttrGroupsAndExtensions]
+       Test.it "b54-large-attr-groups-extensions" testB54LargeAttrGroupsAndExtensions,
+       Test.it "audit-hardening-structures" testAuditHardeningStructures]
 end
 
 structure XsdStructuresTestsMain = Main (struct val name = "xsd/structures" val tests = XsdStructuresTests.tests end)

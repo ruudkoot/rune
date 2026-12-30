@@ -123,16 +123,25 @@ struct
      checkNonNegFinite ("paddingPt", #paddingPt opts);
      checkNonNegFinite ("edgeOffsetPt", #edgeOffsetPt opts);
      checkNonNegFinite ("portOffsetPt", #portOffsetPt opts);
+     (case #maxWidthPt opts of
+        NONE => ()
+      | SOME w => checkPosFinite ("maxWidthPt", w));
      if #maxIterations opts < 0 then
        raiseInvalid "GraphLabel: maxIterations must be non-negative"
      else ())
 
-  fun normBox (b : G.box) : G.box = {
-    minX = Real.min (#minX b, #maxX b),
-    minY = Real.min (#minY b, #maxY b),
-    maxX = Real.max (#minX b, #maxX b),
-    maxY = Real.max (#minY b, #maxY b)
-  }
+  fun isFiniteBox (b : G.box) : bool =
+    Real.isFinite (#minX b) andalso Real.isFinite (#minY b)
+    andalso Real.isFinite (#maxX b) andalso Real.isFinite (#maxY b)
+
+  fun normBox (b : G.box) : G.box =
+    if not (isFiniteBox b) then {minX = 0.0, minY = 0.0, maxX = 0.0, maxY = 0.0}
+    else {
+      minX = Real.min (#minX b, #maxX b),
+      minY = Real.min (#minY b, #maxY b),
+      maxX = Real.max (#minX b, #maxX b),
+      maxY = Real.max (#minY b, #maxY b)
+    }
 
   fun themeForFont (tf : FontBook.typeface_pair, fontSizePt : real) : VizTheme.t =
     let val base = VizTheme.publication
@@ -181,13 +190,18 @@ struct
   fun sampleEdgeAt (segs : G.segment list, frac : real) : G.point * G.vec =
     let
       val lens = List.map (fn s =>
-        if G.isFiniteSegment s then Real.max (0.0, G.segmentLength s) else 0.0) segs
+        if G.isFiniteSegment s then
+          let val l = G.segmentLength s
+          in if Real.isFinite l andalso l >= 0.0 then l else 0.0 end
+        else 0.0) segs
       val tot = List.foldl op+ 0.0 lens
     in
-      if tot <= 1.0e~9 orelse List.null segs then
+      if not (Real.isFinite tot) orelse tot <= 1.0e~9 orelse List.null segs then
         case segs of
           [] => (G.origin, G.vec (1.0, 0.0))
-        | s :: _ => (G.segmentStart s, G.vec (1.0, 0.0))
+        | s :: _ =>
+            let val p0 = G.segmentStart s
+            in (if G.isFinitePoint p0 then p0 else G.origin, G.vec (1.0, 0.0)) end
       else
         let
           val target = Real.max (0.0, Real.min (tot, frac * tot))
@@ -196,9 +210,11 @@ struct
                 if target <= acc + l + 1.0e~9 orelse List.null ss then
                   let
                     val t = if l > 1.0e~9 then Real.max (0.0, Real.min (1.0, (target - acc) / l)) else 0.5
-                    val pt = G.evalSegment (s, t)
+                    val pt0 = G.evalSegment (s, t)
+                    val pt = if G.isFinitePoint pt0 then pt0 else G.origin
                     val tan0 = G.tangentAt (s, t)
-                    val tan = if G.norm tan0 > 1.0e~9 then G.normalize tan0 else G.vec (1.0, 0.0)
+                    val tanLen = G.norm tan0
+                    val tan = if Real.isFinite tanLen andalso tanLen > 1.0e~9 then G.normalize tan0 else G.vec (1.0, 0.0)
                   in
                     (pt, tan)
                   end
@@ -310,8 +326,10 @@ struct
             prefPenalty = 2.0 * Real.fromInt idx
           }
         end
+      fun build (_, [], acc) = List.rev acc
+        | build (i, c :: rest, acc) = build (i + 1, rest, candFor (i, c) :: acc)
     in
-      List.tabulate (List.length comps, fn i => candFor (i, List.nth (comps, i)))
+      build (0, comps, [])
     end
 
   fun portCandidates (pg : GraphGeom.port_geom, sz : G.size, portOff : real) : cand list =
@@ -415,22 +433,26 @@ struct
       val acc = ref ([] : (int * G.point * G.point * G.box) list)
       val () = Vector.appi (fn (ei, eg : GraphGeom.edge_geom) =>
         List.app (fn s =>
-          let
-            val pts = G.flattenSegment (1.0, s)
-            fun walk (a :: (rest as (b :: _))) =
-                  let
-                    val bx = {
-                      minX = Real.min (#x a, #x b), minY = Real.min (#y a, #y b),
-                      maxX = Real.max (#x a, #x b), maxY = Real.max (#y a, #y b)
-                    }
-                  in
-                    acc := (ei, a, b, bx) :: !acc;
-                    walk rest
-                  end
-              | walk _ = ()
-          in
-            walk pts
-          end) (#segments eg)) (#edges lay)
+          if not (G.isFiniteSegment s) then ()
+          else
+            let
+              val pts = G.flattenSegment (1.0, s)
+              fun walk (a :: (rest as (b :: _))) =
+                    if not (G.isFinitePoint a andalso G.isFinitePoint b) then walk rest
+                    else
+                      let
+                        val bx = {
+                          minX = Real.min (#x a, #x b), minY = Real.min (#y a, #y b),
+                          maxX = Real.max (#x a, #x b), maxY = Real.max (#y a, #y b)
+                        }
+                      in
+                        acc := (ei, a, b, bx) :: !acc;
+                        walk rest
+                      end
+                | walk _ = ()
+            in
+              walk pts
+            end) (#segments eg)) (#edges lay)
     in
       Vector.fromList (List.rev (!acc))
     end
@@ -439,7 +461,9 @@ struct
                          edgeSegs : (int * G.point * G.point * G.box) vector,
                          edgeRt : Geom2dSpatial.rtree,
                          pad : real, annealIters : int, seed : Word64.word) : int =
-    let
+    if Vector.length items = 0 then 0
+    else
+      let
       fun edgeCrossPenalty (bx : G.box) : real =
         let
           val qBox = G.padBox pad (normBox bx)
@@ -803,20 +827,31 @@ struct
             end) (#edges lay)
 
       val items = Vector.fromList (List.rev (!itemList))
+      val effMaxIters = Int.min (#maxIterations opts, #maxIterations (#limits opts))
       val (nodeBoxes, nodeRt) = buildNodeRtree lay
-      val edgeSegs = flattenEdgeSegs lay
-      val edgeRt = Geom2dSpatial.bulkLoadRtree
-        (Vector.tabulate (Vector.length edgeSegs, fn i => (i, #4 (Vector.sub (edgeSegs, i)))))
 
       val moved =
-        case #solver opts of
-          LabelGreedyProfit =>
-            solveWithVizLabel (items, nodeBoxes, edgeSegs, edgeRt, #paddingPt opts, 0, #seed opts)
-        | LabelAdjust =>
-            solveLabelAdjust (items, nodeBoxes, nodeRt, #paddingPt opts, #maxIterations opts)
-        | LabelAnnealing =>
-            solveWithVizLabel (items, nodeBoxes, edgeSegs, edgeRt, #paddingPt opts,
-                               Int.max (20, #maxIterations opts), #seed opts)
+        if Vector.length items = 0 then 0
+        else
+          case #solver opts of
+            LabelGreedyProfit =>
+              let
+                val edgeSegs = flattenEdgeSegs lay
+                val edgeRt = Geom2dSpatial.bulkLoadRtree
+                  (Vector.tabulate (Vector.length edgeSegs, fn i => (i, #4 (Vector.sub (edgeSegs, i)))))
+              in
+                solveWithVizLabel (items, nodeBoxes, edgeSegs, edgeRt, #paddingPt opts, 0, #seed opts)
+              end
+          | LabelAdjust =>
+              solveLabelAdjust (items, nodeBoxes, nodeRt, #paddingPt opts, effMaxIters)
+          | LabelAnnealing =>
+              let
+                val edgeSegs = flattenEdgeSegs lay
+                val edgeRt = Geom2dSpatial.bulkLoadRtree
+                  (Vector.tabulate (Vector.length edgeSegs, fn i => (i, #4 (Vector.sub (edgeSegs, i)))))
+              in
+                solveWithVizLabel (items, nodeBoxes, edgeSegs, edgeRt, #paddingPt opts, effMaxIters, #seed opts)
+              end
 
       val labelsOut = Vector.map (fn it : label_item =>
         let val cand = Vector.sub (#candidates it, !(#chosenIdx it))
@@ -854,30 +889,38 @@ struct
   fun resolveOverlaps (opts : options) (lay : GraphGeom.layout) : GraphGeom.layout =
     let
       val () = validateOptions opts
-      val nodeBoxes0 = Vector.map (fn ng : GraphGeom.node_geom => normBox (#box ng)) (#nodes lay)
+      val () = GraphVizLimits.checkNodes (#limits opts, Vector.length (#nodes lay))
+      val () = GraphVizLimits.checkEdges (#limits opts, Vector.length (#edges lay))
+      val effMaxIters = Int.min (#maxIterations opts, #maxIterations (#limits opts))
       val nodeMap = Vector.foldl (fn (ng : GraphGeom.node_geom, m) =>
         IntMap.insert (m, #node ng, ng)) IntMap.empty (#nodes lay)
       val (nodeBoxes, nodeRt) = buildNodeRtree lay
-      val edgeSegs = flattenEdgeSegs lay
-      val edgeRt = Geom2dSpatial.bulkLoadRtree
-        (Vector.tabulate (Vector.length edgeSegs, fn i => (i, #4 (Vector.sub (edgeSegs, i)))))
 
       val items = Vector.map (fn lg : GraphGeom.label_geom =>
         let
           val bx = normBox (#box lg)
           val sz = G.boxSize bx
+          val anc0 = #anchor lg
+          val anc = if G.isFinitePoint anc0 then anc0 else G.boxCenter bx
+          val safeAngle = if Real.isFinite (#angleRad lg) then #angleRad lg else 0.0
+          val safeFollow =
+            case #followPath lg of
+              SOME segs =>
+                if not (List.null segs) andalso List.all G.isFiniteSegment segs then SOME segs
+                else NONE
+            | NONE => NONE
           val movable =
             case #owner lg of
               GraphGeom.LabelCluster _ => false
             | GraphGeom.LabelNode u =>
                 (case IntMap.find (nodeMap, u) of
-                   SOME ng => not (G.containsPoint (normBox (#box ng), #anchor lg))
+                   SOME ng => not (G.containsPoint (normBox (#box ng), anc))
                  | NONE => true)
             | _ =>
-                (case #followPath lg of SOME _ => false | NONE => true)
+                (case safeFollow of SOME _ => false | NONE => true)
           val c0 : cand = {
-            box = bx, anchor = #anchor lg, angleRad = #angleRad lg,
-            followPath = #followPath lg, prefPenalty = 0.0
+            box = bx, anchor = anc, angleRad = safeAngle,
+            followPath = safeFollow, prefPenalty = 0.0
           }
           val extraCands =
             if not movable then [c0]
@@ -893,9 +936,9 @@ struct
               in
                 c0 :: List.map (fn (dx, dy, pen) => {
                   box = G.applyBox (G.translate (dx, dy), bx),
-                  anchor = G.pt (#x (#anchor lg) + dx, #y (#anchor lg) + dy),
-                  angleRad = #angleRad lg,
-                  followPath = #followPath lg,
+                  anchor = G.pt (#x anc + dx, #y anc + dy),
+                  angleRad = safeAngle,
+                  followPath = safeFollow,
                   prefPenalty = pen
                 }) deltas
               end
@@ -905,23 +948,36 @@ struct
             text = #text lg,
             size = sz,
             movable = movable,
-            primaryAnchor = #anchor lg,
+            primaryAnchor = anc,
             candidates = Vector.fromList extraCands,
             chosenIdx = ref 0,
             curBox = ref bx,
-            curAnchor = ref (#anchor lg)
+            curAnchor = ref anc
           }
         end) (#labels lay)
 
       val _ =
-        case #solver opts of
-          LabelGreedyProfit =>
-            solveWithVizLabel (items, nodeBoxes, edgeSegs, edgeRt, #paddingPt opts, 0, #seed opts)
-        | LabelAdjust =>
-            solveLabelAdjust (items, nodeBoxes, nodeRt, #paddingPt opts, #maxIterations opts)
-        | LabelAnnealing =>
-            solveWithVizLabel (items, nodeBoxes, edgeSegs, edgeRt, #paddingPt opts,
-                               Int.max (20, #maxIterations opts), #seed opts)
+        if Vector.length items = 0 then 0
+        else
+          case #solver opts of
+            LabelGreedyProfit =>
+              let
+                val edgeSegs = flattenEdgeSegs lay
+                val edgeRt = Geom2dSpatial.bulkLoadRtree
+                  (Vector.tabulate (Vector.length edgeSegs, fn i => (i, #4 (Vector.sub (edgeSegs, i)))))
+              in
+                solveWithVizLabel (items, nodeBoxes, edgeSegs, edgeRt, #paddingPt opts, 0, #seed opts)
+              end
+          | LabelAdjust =>
+              solveLabelAdjust (items, nodeBoxes, nodeRt, #paddingPt opts, effMaxIters)
+          | LabelAnnealing =>
+              let
+                val edgeSegs = flattenEdgeSegs lay
+                val edgeRt = Geom2dSpatial.bulkLoadRtree
+                  (Vector.tabulate (Vector.length edgeSegs, fn i => (i, #4 (Vector.sub (edgeSegs, i)))))
+              in
+                solveWithVizLabel (items, nodeBoxes, edgeSegs, edgeRt, #paddingPt opts, effMaxIters, #seed opts)
+              end
 
       val labelsOut = Vector.map (fn it : label_item =>
         let val cand = Vector.sub (#candidates it, !(#chosenIdx it))
@@ -950,13 +1006,15 @@ struct
     if #text label = "" then Draw.Empty
     else
       let
+        val safeFontSize =
+          if Real.isFinite fontSizePt andalso fontSizePt > 0.0 then fontSizePt else 10.0
         val para = layoutMixedPara {
-          book = book, typeface = typeface, fontSizePt = fontSizePt, maxWidthPt = NONE
+          book = book, typeface = typeface, fontSizePt = safeFontSize, maxWidthPt = NONE
         } (#text label)
         val rawNode =
           case #followPath label of
             SOME segs =>
-              if List.null segs then
+              if List.null segs orelse not (List.all G.isFiniteSegment segs) then
                 let
                   val bx = normBox (#box label)
                   val org = G.pt (0.5 * (#minX bx + #maxX bx) - 0.5 * #widthPt para,
@@ -981,14 +1039,17 @@ struct
                 val org = G.pt (cx - 0.5 * #widthPt para, cy - 0.5 * #heightPt para)
                 val pNode = Draw.Paragraph {origin = org, paragraph = para, paint = paint}
               in
-                if Real.abs (#angleRad label) <= 1.0e~5 then pNode
+                if not (Real.isFinite (#angleRad label)) orelse Real.abs (#angleRad label) <= 1.0e~5 then pNode
                 else
                   let val deg = #angleRad label * (180.0 / Math.pi)
                   in Draw.Transform (G.rotateAroundDeg (deg, cx, cy), pNode) end
               end
       in
         case haloColor of
-          SOME hc => VizText.haloNode {haloColor = hc, haloWidthPt = haloWidthPt, node = rawNode}
+          SOME hc =>
+            if Real.isFinite haloWidthPt andalso haloWidthPt > 0.0 then
+              VizText.haloNode {haloColor = hc, haloWidthPt = haloWidthPt, node = rawNode}
+            else rawNode
         | NONE => rawNode
       end
 end

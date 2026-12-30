@@ -373,15 +373,16 @@ struct
               #"-" => (true, 1)
             | #"+" => (false, 1)
             | _ => (false, 0)
-          fun loop (i, acc) =
+          (* Accumulate negatively so Int.minInt parses without Overflow. *)
+          fun loop (i, negAcc) =
             if i >= n then
               if i = start then NONE
-              else SOME (if neg then ~acc else acc)
+              else SOME (if neg then negAcc else ~negAcc)
             else
               let val c = String.sub (t, i)
               in
                 if c >= #"0" andalso c <= #"9" then
-                  loop (i + 1, acc * 10 + (Char.ord c - Char.ord #"0"))
+                  loop (i + 1, negAcc * 10 - (Char.ord c - Char.ord #"0"))
                 else NONE
               end
         in
@@ -1074,11 +1075,15 @@ struct
       }
     end
 
-  fun parseTextChild (allowUnns : bool) (n : Xml.node) : text_child =
+  datatype text_parse_step =
+      TextParseLeaf of text_child
+    | TextParseContainer of (text_child list -> text_child) * Xml.node list
+
+  fun parseTextChildStep (allowUnns : bool) (n : Xml.node) : text_parse_step =
     case n of
-      Xml.Text s => TextChars s
+      Xml.Text s => TextParseLeaf (TextChars s)
     | Xml.Element e =>
-        if not (isSvgElem allowUnns e) then TextRaw n
+        if not (isSvgElem allowUnns e) then TextParseLeaf (TextRaw n)
         else
           let
             val lname = #localName (#name e)
@@ -1093,16 +1098,18 @@ struct
                   val (dxOpt, a3) = takeBare ("dx", a2)
                   val (dyOpt, a4) = takeBare ("dy", a3)
                   val (rotOpt, a5) = takeBareParsed ("rotate", SvgNum.parseList, a4)
+                  val x = Option.getOpt (Option.map parseLengthList xOpt, [])
+                  val y = Option.getOpt (Option.map parseLengthList yOpt, [])
+                  val dx = Option.getOpt (Option.map parseLengthList dxOpt, [])
+                  val dy = Option.getOpt (Option.map parseLengthList dyOpt, [])
+                  val rot = Option.getOpt (rotOpt, [])
+                  val com = parseCommon a5
                 in
-                  TSpan {
-                    x = Option.getOpt (Option.map parseLengthList xOpt, []),
-                    y = Option.getOpt (Option.map parseLengthList yOpt, []),
-                    dx = Option.getOpt (Option.map parseLengthList dxOpt, []),
-                    dy = Option.getOpt (Option.map parseLengthList dyOpt, []),
-                    rotate = Option.getOpt (rotOpt, []),
-                    common = parseCommon a5,
-                    children = List.map (parseTextChild allowUnns) ch
-                  }
+                  TextParseContainer (fn kids =>
+                    TSpan {
+                      x = x, y = y, dx = dx, dy = dy, rotate = rot,
+                      common = com, children = kids
+                    }, ch)
                 end
             | "textPath" =>
                 let
@@ -1111,46 +1118,58 @@ struct
                   val pathOpt = Option.map parsePathStrict pathStr
                   val (startOff, a3) = takeBareParsed ("startOffset", parseSvgLength, a2)
                   val (side, a4) = takeBare ("side", a3)
+                  val com = parseCommon a4
                 in
-                  TextPath {
-                    href = href,
-                    path = pathOpt,
-                    startOffset = startOff,
-                    side = side,
-                    common = parseCommon a4,
-                    children = List.map (parseTextChild allowUnns) ch
-                  }
+                  TextParseContainer (fn kids =>
+                    TextPath {
+                      href = href, path = pathOpt, startOffset = startOff,
+                      side = side, common = com, children = kids
+                    }, ch)
                 end
             | "a" =>
                 let
                   val (href, a1) = takeHref attrs0
                   val (target, a2) = takeBare ("target", a1)
+                  val com = parseCommon a2
                 in
-                  TextAnchor {
-                    href = href,
-                    target = target,
-                    common = parseCommon a2,
-                    children = List.map (parseTextChild allowUnns) ch
-                  }
+                  TextParseContainer (fn kids =>
+                    TextAnchor {
+                      href = href, target = target, common = com, children = kids
+                    }, ch)
                 end
-            | _ => TextRaw n
+            | _ => TextParseLeaf (TextRaw n)
           end
-    | _ => TextRaw n
+    | _ => TextParseLeaf (TextRaw n)
 
-  fun parseChildNodes (allowUnns : bool) (ns : Xml.node list) : node list =
+  fun parseTextChildren (allowUnns : bool) (rootNodes : Xml.node list) : text_child list =
     let
-      fun go ([], acc) = List.rev acc
-        | go (Xml.Element e :: rest, acc) = go (rest, parseElement allowUnns e :: acc)
-        | go (Xml.Comment s :: rest, acc) = go (rest, Comment s :: acc)
-        | go (Xml.PI p :: rest, acc) = go (rest, PI p :: acc)
-        | go (Xml.Text _ :: rest, acc) = go (rest, acc)
-        | go (Xml.UnexpandedEntity _ :: rest, acc) = go (rest, acc)
+      fun step (pending : Xml.node list, accRev : text_child list,
+                stack : ((text_child list -> text_child) * Xml.node list * text_child list) list)
+          : text_child list =
+        case pending of
+          [] =>
+            let val built = List.rev accRev
+            in
+              case stack of
+                [] => built
+              | (finish, parentRest, parentAccRev) :: stackRest =>
+                  step (parentRest, finish built :: parentAccRev, stackRest)
+            end
+        | n :: rest =>
+            (case parseTextChildStep allowUnns n of
+               TextParseLeaf tc => step (rest, tc :: accRev, stack)
+             | TextParseContainer (finish, ch) =>
+                 step (ch, [], (finish, rest, accRev) :: stack))
     in
-      go (ns, [])
+      step (rootNodes, [], [])
     end
 
-  and parseElement (allowUnns : bool) (e : Xml.element) : node =
-    if not (isSvgElem allowUnns e) then RawElement e
+  datatype parse_step =
+      ParseLeaf of node
+    | ParseContainer of (node list -> node) * Xml.node list
+
+  fun parseElementStep (allowUnns : bool) (e : Xml.element) : parse_step =
+    if not (isSvgElem allowUnns e) then ParseLeaf (RawElement e)
     else
       let
         val lname = #localName (#name e)
@@ -1166,18 +1185,21 @@ struct
               val (h, a4) = takeBareParsed ("height", parseSvgLength, a3)
               val (vb, a5) = takeBareParsed ("viewBox", parseViewBox, a4)
               val (par, a6) = takeBareParsed ("preserveAspectRatio", parsePreserveAspectRatio, a5)
+              val com = parseCommon a6
             in
-              SvgEl {
-                x = x, y = y, width = w, height = h,
-                viewBox = vb, preserveAspectRatio = par,
-                common = parseCommon a6,
-                children = parseChildNodes allowUnns ch
-              }
+              ParseContainer (fn kids =>
+                SvgEl {
+                  x = x, y = y, width = w, height = h,
+                  viewBox = vb, preserveAspectRatio = par,
+                  common = com, children = kids
+                }, ch)
             end
         | "g" =>
-            Group {common = parseCommon attrs0, children = parseChildNodes allowUnns ch}
+            let val com = parseCommon attrs0
+            in ParseContainer (fn kids => Group {common = com, children = kids}, ch) end
         | "defs" =>
-            Defs {common = parseCommon attrs0, children = parseChildNodes allowUnns ch}
+            let val com = parseCommon attrs0
+            in ParseContainer (fn kids => Defs {common = com, children = kids}, ch) end
         | "symbol" =>
             let
               val (vb, a1) = takeBareParsed ("viewBox", parseViewBox, attrs0)
@@ -1186,13 +1208,14 @@ struct
               val (ry, a4) = takeBareParsed ("refY", parseRefCoord, a3)
               val (w, a5) = takeBareParsed ("width", parseSvgLength, a4)
               val (h, a6) = takeBareParsed ("height", parseSvgLength, a5)
+              val com = parseCommon a6
             in
-              Symbol {
-                viewBox = vb, preserveAspectRatio = par,
-                refX = rx, refY = ry, width = w, height = h,
-                common = parseCommon a6,
-                children = parseChildNodes allowUnns ch
-              }
+              ParseContainer (fn kids =>
+                Symbol {
+                  viewBox = vb, preserveAspectRatio = par,
+                  refX = rx, refY = ry, width = w, height = h,
+                  common = com, children = kids
+                }, ch)
             end
         | "use" =>
             let
@@ -1202,26 +1225,28 @@ struct
               val (w, a4) = takeBareParsed ("width", parseSvgLength, a3)
               val (h, a5) = takeBareParsed ("height", parseSvgLength, a4)
             in
-              Use {
+              ParseLeaf (Use {
                 href = Option.getOpt (hrefOpt, ""),
                 x = x, y = y, width = w, height = h,
                 common = parseCommon a5
-              }
+              })
             end
         | "switch" =>
-            Switch {common = parseCommon attrs0, children = parseChildNodes allowUnns ch}
+            let val com = parseCommon attrs0
+            in ParseContainer (fn kids => Switch {common = com, children = kids}, ch) end
         | "a" =>
             let
               val (href, a1) = takeHref attrs0
               val (target, a2) = takeBare ("target", a1)
               val (download, a3) = takeBare ("download", a2)
               val (rel, a4) = takeBare ("rel", a3)
+              val com = parseCommon a4
             in
-              Anchor {
-                href = href, target = target, download = download, rel = rel,
-                common = parseCommon a4,
-                children = parseChildNodes allowUnns ch
-              }
+              ParseContainer (fn kids =>
+                Anchor {
+                  href = href, target = target, download = download, rel = rel,
+                  common = com, children = kids
+                }, ch)
             end
         | "rect" =>
             let
@@ -1231,29 +1256,25 @@ struct
               val (hOpt, a4) = takeBareParsed ("height", parseSvgLength, a3)
               val (rx, a5) = takeBareParsed ("rx", parseSvgLength, a4)
               val (ry, a6) = takeBareParsed ("ry", parseSvgLength, a5)
-            in
-              Shape {
-                shape = Rect {
-                  x = x, y = y,
-                  width = Option.getOpt (wOpt, CssValue.ZeroLen),
-                  height = Option.getOpt (hOpt, CssValue.ZeroLen),
-                  rx = rx, ry = ry
-                },
-                common = parseCommon a6,
-                children = parseChildNodes allowUnns ch
+              val sh = Rect {
+                x = x, y = y,
+                width = Option.getOpt (wOpt, CssValue.ZeroLen),
+                height = Option.getOpt (hOpt, CssValue.ZeroLen),
+                rx = rx, ry = ry
               }
+              val com = parseCommon a6
+            in
+              ParseContainer (fn kids => Shape {shape = sh, common = com, children = kids}, ch)
             end
         | "circle" =>
             let
               val (cx, a1) = takeBareParsed ("cx", parseSvgLength, attrs0)
               val (cy, a2) = takeBareParsed ("cy", parseSvgLength, a1)
               val (rOpt, a3) = takeBareParsed ("r", parseSvgLength, a2)
+              val sh = Circle {cx = cx, cy = cy, r = Option.getOpt (rOpt, CssValue.ZeroLen)}
+              val com = parseCommon a3
             in
-              Shape {
-                shape = Circle {cx = cx, cy = cy, r = Option.getOpt (rOpt, CssValue.ZeroLen)},
-                common = parseCommon a3,
-                children = parseChildNodes allowUnns ch
-              }
+              ParseContainer (fn kids => Shape {shape = sh, common = com, children = kids}, ch)
             end
         | "ellipse" =>
             let
@@ -1261,16 +1282,14 @@ struct
               val (cy, a2) = takeBareParsed ("cy", parseSvgLength, a1)
               val (rxOpt, a3) = takeBareParsed ("rx", parseSvgLength, a2)
               val (ryOpt, a4) = takeBareParsed ("ry", parseSvgLength, a3)
-            in
-              Shape {
-                shape = Ellipse {
-                  cx = cx, cy = cy,
-                  rx = Option.getOpt (rxOpt, CssValue.ZeroLen),
-                  ry = Option.getOpt (ryOpt, CssValue.ZeroLen)
-                },
-                common = parseCommon a4,
-                children = parseChildNodes allowUnns ch
+              val sh = Ellipse {
+                cx = cx, cy = cy,
+                rx = Option.getOpt (rxOpt, CssValue.ZeroLen),
+                ry = Option.getOpt (ryOpt, CssValue.ZeroLen)
               }
+              val com = parseCommon a4
+            in
+              ParseContainer (fn kids => Shape {shape = sh, common = com, children = kids}, ch)
             end
         | "line" =>
             let
@@ -1278,32 +1297,26 @@ struct
               val (y1, a2) = takeBareParsed ("y1", parseSvgLength, a1)
               val (x2, a3) = takeBareParsed ("x2", parseSvgLength, a2)
               val (y2, a4) = takeBareParsed ("y2", parseSvgLength, a3)
+              val sh = Line {x1 = x1, y1 = y1, x2 = x2, y2 = y2}
+              val com = parseCommon a4
             in
-              Shape {
-                shape = Line {x1 = x1, y1 = y1, x2 = x2, y2 = y2},
-                common = parseCommon a4,
-                children = parseChildNodes allowUnns ch
-              }
+              ParseContainer (fn kids => Shape {shape = sh, common = com, children = kids}, ch)
             end
         | "polyline" =>
             let
               val (ptsOpt, a1) = takeBareParsed ("points", SvgNum.parsePointList, attrs0)
+              val sh = Polyline (Option.getOpt (ptsOpt, []))
+              val com = parseCommon a1
             in
-              Shape {
-                shape = Polyline (Option.getOpt (ptsOpt, [])),
-                common = parseCommon a1,
-                children = parseChildNodes allowUnns ch
-              }
+              ParseContainer (fn kids => Shape {shape = sh, common = com, children = kids}, ch)
             end
         | "polygon" =>
             let
               val (ptsOpt, a1) = takeBareParsed ("points", SvgNum.parsePointList, attrs0)
+              val sh = Polygon (Option.getOpt (ptsOpt, []))
+              val com = parseCommon a1
             in
-              Shape {
-                shape = Polygon (Option.getOpt (ptsOpt, [])),
-                common = parseCommon a1,
-                children = parseChildNodes allowUnns ch
-              }
+              ParseContainer (fn kids => Shape {shape = sh, common = com, children = kids}, ch)
             end
         | "path" =>
             let
@@ -1313,12 +1326,10 @@ struct
                   SOME s => parsePathStrict s
                 | NONE => []
               val (pl, a2) = takeBareParsed ("pathLength", SvgNum.parse, a1)
+              val sh = Path {d = d, pathLength = pl}
+              val com = parseCommon a2
             in
-              Shape {
-                shape = Path {d = d, pathLength = pl},
-                common = parseCommon a2,
-                children = parseChildNodes allowUnns ch
-              }
+              ParseContainer (fn kids => Shape {shape = sh, common = com, children = kids}, ch)
             end
         | "text" =>
             let
@@ -1329,7 +1340,7 @@ struct
               val (rotOpt, a5) = takeBareParsed ("rotate", SvgNum.parseList, a4)
               val (tlOpt, a6) = takeBareParsed ("textLength", parseSvgLength, a5)
             in
-              Text {
+              ParseLeaf (Text {
                 x = Option.getOpt (Option.map parseLengthList xOpt, []),
                 y = Option.getOpt (Option.map parseLengthList yOpt, []),
                 dx = Option.getOpt (Option.map parseLengthList dxOpt, []),
@@ -1337,8 +1348,8 @@ struct
                 rotate = Option.getOpt (rotOpt, []),
                 textLength = tlOpt,
                 common = parseCommon a6,
-                children = List.map (parseTextChild allowUnns) ch
-              }
+                children = parseTextChildren allowUnns ch
+              })
             end
         | "image" =>
             let
@@ -1349,10 +1360,10 @@ struct
               val (h, a5) = takeBareParsed ("height", parseSvgLength, a4)
               val (par, a6) = takeBareParsed ("preserveAspectRatio", parsePreserveAspectRatio, a5)
             in
-              Image {
+              ParseLeaf (Image {
                 href = href, x = x, y = y, width = w, height = h,
                 preserveAspectRatio = par, common = parseCommon a6
-              }
+              })
             end
         | "foreignObject" =>
             let
@@ -1361,11 +1372,11 @@ struct
               val (w, a3) = takeBareParsed ("width", parseSvgLength, a2)
               val (h, a4) = takeBareParsed ("height", parseSvgLength, a3)
             in
-              ForeignObject {
+              ParseLeaf (ForeignObject {
                 x = x, y = y, width = w, height = h,
                 common = parseCommon a4,
                 xmlChildren = ch
-              }
+              })
             end
         | "linearGradient" =>
             let
@@ -1379,13 +1390,13 @@ struct
               val (sm, a7) = takeBareParsed ("spreadMethod", parseSpreadMethod, a6)
               val (href, a8) = takeHref a7
             in
-              LinearGradient {
+              ParseLeaf (LinearGradient {
                 x1 = x1, y1 = y1, x2 = x2, y2 = y2,
                 gradientUnits = gu, gradientTransform = gt,
                 spreadMethod = sm, href = href,
                 common = parseCommon a8,
                 stops = parseStops allowUnns ch
-              }
+              })
             end
         | "radialGradient" =>
             let
@@ -1401,13 +1412,13 @@ struct
               val (sm, a9) = takeBareParsed ("spreadMethod", parseSpreadMethod, a8)
               val (href, a10) = takeHref a9
             in
-              RadialGradient {
+              ParseLeaf (RadialGradient {
                 cx = cx, cy = cy, r = r, fx = fx, fy = fy, fr = fr,
                 gradientUnits = gu, gradientTransform = gt,
                 spreadMethod = sm, href = href,
                 common = parseCommon a10,
                 stops = parseStops allowUnns ch
-              }
+              })
             end
         | "pattern" =>
             let
@@ -1422,25 +1433,24 @@ struct
               val (ptStr, a9) = takeBare ("patternTransform", a8)
               val pt = Option.getOpt (Option.map parseTransformStrict ptStr, [])
               val (href, a10) = takeHref a9
+              val com = parseCommon a10
             in
-              Pattern {
-                x = x, y = y, width = w, height = h,
-                viewBox = vb, preserveAspectRatio = par,
-                patternUnits = pu, patternContentUnits = pcu,
-                patternTransform = pt, href = href,
-                common = parseCommon a10,
-                children = parseChildNodes allowUnns ch
-              }
+              ParseContainer (fn kids =>
+                Pattern {
+                  x = x, y = y, width = w, height = h,
+                  viewBox = vb, preserveAspectRatio = par,
+                  patternUnits = pu, patternContentUnits = pcu,
+                  patternTransform = pt, href = href,
+                  common = com, children = kids
+                }, ch)
             end
         | "clipPath" =>
             let
               val (cpu, a1) = takeBareParsed ("clipPathUnits", parseCoordUnits, attrs0)
+              val com = parseCommon a1
             in
-              ClipPath {
-                clipPathUnits = cpu,
-                common = parseCommon a1,
-                children = parseChildNodes allowUnns ch
-              }
+              ParseContainer (fn kids =>
+                ClipPath {clipPathUnits = cpu, common = com, children = kids}, ch)
             end
         | "mask" =>
             let
@@ -1451,13 +1461,14 @@ struct
               val (mu, a5) = takeBareParsed ("maskUnits", parseCoordUnits, a4)
               val (mcu, a6) = takeBareParsed ("maskContentUnits", parseCoordUnits, a5)
               val (mt, a7) = takeBareParsed ("mask-type", parseMaskType, a6)
+              val com = parseCommon a7
             in
-              Mask {
-                x = x, y = y, width = w, height = h,
-                maskUnits = mu, maskContentUnits = mcu, maskType = mt,
-                common = parseCommon a7,
-                children = parseChildNodes allowUnns ch
-              }
+              ParseContainer (fn kids =>
+                Mask {
+                  x = x, y = y, width = w, height = h,
+                  maskUnits = mu, maskContentUnits = mcu, maskType = mt,
+                  common = com, children = kids
+                }, ch)
             end
         | "marker" =>
             let
@@ -1469,15 +1480,16 @@ struct
               val (mh, a6) = takeBareParsed ("markerHeight", parseSvgLength, a5)
               val (mu, a7) = takeBare ("markerUnits", a6)
               val (ori, a8) = takeBareParsed ("orient", parseMarkerOrient, a7)
+              val com = parseCommon a8
             in
-              Marker {
-                viewBox = vb, preserveAspectRatio = par,
-                refX = rx, refY = ry,
-                markerWidth = mw, markerHeight = mh,
-                markerUnits = mu, orient = ori,
-                common = parseCommon a8,
-                children = parseChildNodes allowUnns ch
-              }
+              ParseContainer (fn kids =>
+                Marker {
+                  viewBox = vb, preserveAspectRatio = par,
+                  refX = rx, refY = ry,
+                  markerWidth = mw, markerHeight = mh,
+                  markerUnits = mu, orient = ori,
+                  common = com, children = kids
+                }, ch)
             end
         | "filter" =>
             let
@@ -1488,12 +1500,12 @@ struct
               val (fu, a5) = takeBareParsed ("filterUnits", parseCoordUnits, a4)
               val (pu, a6) = takeBareParsed ("primitiveUnits", parseCoordUnits, a5)
             in
-              Filter {
+              ParseLeaf (Filter {
                 x = x, y = y, width = w, height = h,
                 filterUnits = fu, primitiveUnits = pu,
                 common = parseCommon a6,
                 primitives = parseFilterPrimitives allowUnns ch
-              }
+              })
             end
         | "style" =>
             let
@@ -1501,34 +1513,60 @@ struct
               val (cssType, a2) = takeBare ("type", a1)
               val rawText = collectElementText ch
             in
-              StyleSheet {
+              ParseLeaf (StyleSheet {
                 media = media,
                 cssType = cssType,
                 rawText = rawText,
                 sheet = CssSheet.parse rawText,
                 common = parseCommon a2
-              }
+              })
             end
         | "title" =>
-            Title {text = collectElementText ch, common = parseCommon attrs0}
+            ParseLeaf (Title {text = collectElementText ch, common = parseCommon attrs0})
         | "desc" =>
-            Desc {text = collectElementText ch, common = parseCommon attrs0}
+            ParseLeaf (Desc {text = collectElementText ch, common = parseCommon attrs0})
         | "metadata" =>
-            Metadata {xmlChildren = ch, common = parseCommon attrs0}
+            ParseLeaf (Metadata {xmlChildren = ch, common = parseCommon attrs0})
         | "view" =>
             let
               val (vb, a1) = takeBareParsed ("viewBox", parseViewBox, attrs0)
               val (par, a2) = takeBareParsed ("preserveAspectRatio", parsePreserveAspectRatio, a1)
             in
-              View {viewBox = vb, preserveAspectRatio = par, common = parseCommon a2}
+              ParseLeaf (View {viewBox = vb, preserveAspectRatio = par, common = parseCommon a2})
             end
-        | "animate" => Anim (parseAnimation (Animate, e))
-        | "set" => Anim (parseAnimation (SetAnim, e))
-        | "animateMotion" => Anim (parseAnimation (AnimateMotion, e))
-        | "animateTransform" => Anim (parseAnimation (AnimateTransform, e))
-        | "animateColor" => Anim (parseAnimation (AnimateColor, e))
-        | _ => RawElement e
+        | "animate" => ParseLeaf (Anim (parseAnimation (Animate, e)))
+        | "set" => ParseLeaf (Anim (parseAnimation (SetAnim, e)))
+        | "animateMotion" => ParseLeaf (Anim (parseAnimation (AnimateMotion, e)))
+        | "animateTransform" => ParseLeaf (Anim (parseAnimation (AnimateTransform, e)))
+        | "animateColor" => ParseLeaf (Anim (parseAnimation (AnimateColor, e)))
+        | _ => ParseLeaf (RawElement e)
       end
+
+  fun parseChildNodes (allowUnns : bool) (rootNodes : Xml.node list) : node list =
+    let
+      fun step (pending : Xml.node list, accRev : node list,
+                stack : ((node list -> node) * Xml.node list * node list) list) : node list =
+        case pending of
+          [] =>
+            let val built = List.rev accRev
+            in
+              case stack of
+                [] => built
+              | (finish, parentRest, parentAccRev) :: stackRest =>
+                  step (parentRest, finish built :: parentAccRev, stackRest)
+            end
+        | Xml.Element e :: rest =>
+            (case parseElementStep allowUnns e of
+               ParseLeaf nd => step (rest, nd :: accRev, stack)
+             | ParseContainer (finish, ch) =>
+                 step (ch, [], (finish, rest, accRev) :: stack))
+        | Xml.Comment s :: rest => step (rest, Comment s :: accRev, stack)
+        | Xml.PI p :: rest => step (rest, PI p :: accRev, stack)
+        | Xml.Text _ :: rest => step (rest, accRev, stack)
+        | Xml.UnexpandedEntity _ :: rest => step (rest, accRev, stack)
+    in
+      step (rootNodes, [], [])
+    end
 
   fun fromXml (pcfg : parse_config) (xmlDoc : Xml.document) : document =
     let
@@ -2126,7 +2164,11 @@ struct
       Xml.Element elem
     end
 
-  fun buildTextChild (wcfg : write_config, isSvg1_1 : bool) (tc : text_child) : Xml.node =
+  datatype text_build_step =
+      TextBuildLeaf of Xml.node
+    | TextBuildContainer of string * Xml.attribute list * text_child list
+
+  fun buildTextChildStep (wcfg : write_config, isSvg1_1 : bool) (tc : text_child) : text_build_step =
     let
       val prec = #precision wcfg
       val fmtLen = formatSvgLength prec
@@ -2135,34 +2177,62 @@ struct
       val fmtCommon = buildCommonAttrs (isSvg1_1, prec)
     in
       case tc of
-        TextChars s => Xml.Text s
+        TextChars s => TextBuildLeaf (Xml.Text s)
       | TSpan {x, y, dx, dy, rotate, common, children} =>
-          Xml.Element (mkSvgElem ("tspan",
+          TextBuildContainer ("tspan",
             listAttr ("x", fmtLenList, x)
             @ listAttr ("y", fmtLenList, y)
             @ listAttr ("dx", fmtLenList, dx)
             @ listAttr ("dy", fmtLenList, dy)
             @ listAttr ("rotate", fmtNumList, rotate)
             @ fmtCommon common,
-            List.map (buildTextChild (wcfg, isSvg1_1)) children))
+            children)
       | TextPath {href, path, startOffset, side, common, children} =>
-          Xml.Element (mkSvgElem ("textPath",
+          TextBuildContainer ("textPath",
             (case href of SOME h => [mkHrefAttr (isSvg1_1, h)] | NONE => [])
             @ optAttr ("path", formatPathWithCfg wcfg, path)
             @ optAttr ("startOffset", fmtLen, startOffset)
             @ optAttr ("side", fn s => s, side)
             @ fmtCommon common,
-            List.map (buildTextChild (wcfg, isSvg1_1)) children))
+            children)
       | TextAnchor {href, target, common, children} =>
-          Xml.Element (mkSvgElem ("a",
+          TextBuildContainer ("a",
             (case href of SOME h => [mkHrefAttr (isSvg1_1, h)] | NONE => [])
             @ optAttr ("target", fn s => s, target)
             @ fmtCommon common,
-            List.map (buildTextChild (wcfg, isSvg1_1)) children))
-      | TextRaw n => n
+            children)
+      | TextRaw n => TextBuildLeaf n
     end
 
-  fun buildNode (wcfg : write_config, isSvg1_1 : bool) (n : node) : Xml.node =
+  fun buildTextChildren (wcfg : write_config, isSvg1_1 : bool) (rootNodes : text_child list) : Xml.node list =
+    let
+      fun step (pending : text_child list, accRev : Xml.node list,
+                stack : (string * Xml.attribute list * text_child list * Xml.node list) list)
+          : Xml.node list =
+        case pending of
+          [] =>
+            let val built = List.rev accRev
+            in
+              case stack of
+                [] => built
+              | (tag, attrs, parentRest, parentAccRev) :: stackRest =>
+                  let val el = Xml.Element (mkSvgElem (tag, attrs, built))
+                  in step (parentRest, el :: parentAccRev, stackRest) end
+            end
+        | tc :: rest =>
+            (case buildTextChildStep (wcfg, isSvg1_1) tc of
+               TextBuildLeaf xnd => step (rest, xnd :: accRev, stack)
+             | TextBuildContainer (tag, attrs, kids) =>
+                 step (kids, [], (tag, attrs, rest, accRev) :: stack))
+    in
+      step (rootNodes, [], [])
+    end
+
+  datatype build_step =
+      BuildLeaf of Xml.node
+    | BuildContainer of string * Xml.attribute list * node list
+
+  fun buildNodeStep (wcfg : write_config, isSvg1_1 : bool) (n : node) : build_step =
     let
       val prec = #precision wcfg
       val fmtNum = SvgNum.formatWith prec
@@ -2170,11 +2240,10 @@ struct
       val fmtLenList = fn ls => String.concatWith " " (List.map fmtLen ls)
       val fmtNumList = fn rs => String.concatWith " " (List.map fmtNum rs)
       val fmtCommon = buildCommonAttrs (isSvg1_1, prec)
-      val buildKids = List.map (buildNode (wcfg, isSvg1_1))
     in
       case n of
         SvgEl {x, y, width, height, viewBox, preserveAspectRatio, common, children} =>
-          Xml.Element (mkSvgElem ("svg",
+          BuildContainer ("svg",
             optAttr ("x", fmtLen, x)
             @ optAttr ("y", fmtLen, y)
             @ optAttr ("width", fmtLen, width)
@@ -2182,13 +2251,13 @@ struct
             @ optAttr ("viewBox", formatViewBox prec, viewBox)
             @ optAttr ("preserveAspectRatio", formatPreserveAspectRatio, preserveAspectRatio)
             @ fmtCommon common,
-            buildKids children))
+            children)
       | Group {common, children} =>
-          Xml.Element (mkSvgElem ("g", fmtCommon common, buildKids children))
+          BuildContainer ("g", fmtCommon common, children)
       | Defs {common, children} =>
-          Xml.Element (mkSvgElem ("defs", fmtCommon common, buildKids children))
+          BuildContainer ("defs", fmtCommon common, children)
       | Symbol {viewBox, preserveAspectRatio, refX, refY, width, height, common, children} =>
-          Xml.Element (mkSvgElem ("symbol",
+          BuildContainer ("symbol",
             optAttr ("viewBox", formatViewBox prec, viewBox)
             @ optAttr ("preserveAspectRatio", formatPreserveAspectRatio, preserveAspectRatio)
             @ optAttr ("refX", formatRefCoord prec, refX)
@@ -2196,25 +2265,25 @@ struct
             @ optAttr ("width", fmtLen, width)
             @ optAttr ("height", fmtLen, height)
             @ fmtCommon common,
-            buildKids children))
+            children)
       | Use {href, x, y, width, height, common} =>
-          Xml.Element (mkSvgElem ("use",
+          BuildLeaf (Xml.Element (mkSvgElem ("use",
             (if href = "" then [] else [mkHrefAttr (isSvg1_1, href)])
             @ optAttr ("x", fmtLen, x)
             @ optAttr ("y", fmtLen, y)
             @ optAttr ("width", fmtLen, width)
             @ optAttr ("height", fmtLen, height)
-            @ fmtCommon common, []))
+            @ fmtCommon common, [])))
       | Switch {common, children} =>
-          Xml.Element (mkSvgElem ("switch", fmtCommon common, buildKids children))
+          BuildContainer ("switch", fmtCommon common, children)
       | Anchor {href, target, download, rel, common, children} =>
-          Xml.Element (mkSvgElem ("a",
+          BuildContainer ("a",
             (case href of SOME h => [mkHrefAttr (isSvg1_1, h)] | NONE => [])
             @ optAttr ("target", fn s => s, target)
             @ optAttr ("download", fn s => s, download)
             @ optAttr ("rel", fn s => s, rel)
             @ fmtCommon common,
-            buildKids children))
+            children)
       | Shape {shape, common, children} =>
           let
             val (tag, shapeAttrs) =
@@ -2251,10 +2320,10 @@ struct
                    [mkBareAttr ("d", formatPathWithCfg wcfg d)]
                    @ optAttr ("pathLength", fmtNum, pathLength))
           in
-            Xml.Element (mkSvgElem (tag, shapeAttrs @ fmtCommon common, buildKids children))
+            BuildContainer (tag, shapeAttrs @ fmtCommon common, children)
           end
       | Text {x, y, dx, dy, rotate, textLength, common, children} =>
-          Xml.Element (mkSvgElem ("text",
+          BuildLeaf (Xml.Element (mkSvgElem ("text",
             listAttr ("x", fmtLenList, x)
             @ listAttr ("y", fmtLenList, y)
             @ listAttr ("dx", fmtLenList, dx)
@@ -2262,26 +2331,26 @@ struct
             @ listAttr ("rotate", fmtNumList, rotate)
             @ optAttr ("textLength", fmtLen, textLength)
             @ fmtCommon common,
-            List.map (buildTextChild (wcfg, isSvg1_1)) children))
+            buildTextChildren (wcfg, isSvg1_1) children)))
       | Image {href, x, y, width, height, preserveAspectRatio, common} =>
-          Xml.Element (mkSvgElem ("image",
+          BuildLeaf (Xml.Element (mkSvgElem ("image",
             (case href of SOME h => [mkHrefAttr (isSvg1_1, h)] | NONE => [])
             @ optAttr ("x", fmtLen, x)
             @ optAttr ("y", fmtLen, y)
             @ optAttr ("width", fmtLen, width)
             @ optAttr ("height", fmtLen, height)
             @ optAttr ("preserveAspectRatio", formatPreserveAspectRatio, preserveAspectRatio)
-            @ fmtCommon common, []))
+            @ fmtCommon common, [])))
       | ForeignObject {x, y, width, height, common, xmlChildren} =>
-          Xml.Element (mkSvgElem ("foreignObject",
+          BuildLeaf (Xml.Element (mkSvgElem ("foreignObject",
             optAttr ("x", fmtLen, x)
             @ optAttr ("y", fmtLen, y)
             @ optAttr ("width", fmtLen, width)
             @ optAttr ("height", fmtLen, height)
             @ fmtCommon common,
-            xmlChildren))
+            xmlChildren)))
       | LinearGradient {x1, y1, x2, y2, gradientUnits, gradientTransform, spreadMethod, href, common, stops} =>
-          Xml.Element (mkSvgElem ("linearGradient",
+          BuildLeaf (Xml.Element (mkSvgElem ("linearGradient",
             optAttr ("x1", fmtLen, x1)
             @ optAttr ("y1", fmtLen, y1)
             @ optAttr ("x2", fmtLen, x2)
@@ -2291,9 +2360,9 @@ struct
             @ optAttr ("spreadMethod", formatSpreadMethod, spreadMethod)
             @ (case href of SOME h => [mkHrefAttr (isSvg1_1, h)] | NONE => [])
             @ fmtCommon common,
-            List.map (buildStop (isSvg1_1, prec)) stops))
+            List.map (buildStop (isSvg1_1, prec)) stops)))
       | RadialGradient {cx, cy, r, fx, fy, fr, gradientUnits, gradientTransform, spreadMethod, href, common, stops} =>
-          Xml.Element (mkSvgElem ("radialGradient",
+          BuildLeaf (Xml.Element (mkSvgElem ("radialGradient",
             optAttr ("cx", fmtLen, cx)
             @ optAttr ("cy", fmtLen, cy)
             @ optAttr ("r", fmtLen, r)
@@ -2305,9 +2374,9 @@ struct
             @ optAttr ("spreadMethod", formatSpreadMethod, spreadMethod)
             @ (case href of SOME h => [mkHrefAttr (isSvg1_1, h)] | NONE => [])
             @ fmtCommon common,
-            List.map (buildStop (isSvg1_1, prec)) stops))
+            List.map (buildStop (isSvg1_1, prec)) stops)))
       | Pattern {x, y, width, height, viewBox, preserveAspectRatio, patternUnits, patternContentUnits, patternTransform, href, common, children} =>
-          Xml.Element (mkSvgElem ("pattern",
+          BuildContainer ("pattern",
             optAttr ("x", fmtLen, x)
             @ optAttr ("y", fmtLen, y)
             @ optAttr ("width", fmtLen, width)
@@ -2319,14 +2388,14 @@ struct
             @ listAttr ("patternTransform", SvgTransform.toStringWith prec, patternTransform)
             @ (case href of SOME h => [mkHrefAttr (isSvg1_1, h)] | NONE => [])
             @ fmtCommon common,
-            buildKids children))
+            children)
       | ClipPath {clipPathUnits, common, children} =>
-          Xml.Element (mkSvgElem ("clipPath",
+          BuildContainer ("clipPath",
             optAttr ("clipPathUnits", formatCoordUnits, clipPathUnits)
             @ fmtCommon common,
-            buildKids children))
+            children)
       | Mask {x, y, width, height, maskUnits, maskContentUnits, maskType, common, children} =>
-          Xml.Element (mkSvgElem ("mask",
+          BuildContainer ("mask",
             optAttr ("x", fmtLen, x)
             @ optAttr ("y", fmtLen, y)
             @ optAttr ("width", fmtLen, width)
@@ -2335,9 +2404,9 @@ struct
             @ optAttr ("maskContentUnits", formatCoordUnits, maskContentUnits)
             @ optAttr ("mask-type", formatMaskType, maskType)
             @ fmtCommon common,
-            buildKids children))
+            children)
       | Marker {viewBox, preserveAspectRatio, refX, refY, markerWidth, markerHeight, markerUnits, orient, common, children} =>
-          Xml.Element (mkSvgElem ("marker",
+          BuildContainer ("marker",
             optAttr ("viewBox", formatViewBox prec, viewBox)
             @ optAttr ("preserveAspectRatio", formatPreserveAspectRatio, preserveAspectRatio)
             @ optAttr ("refX", formatRefCoord prec, refX)
@@ -2347,9 +2416,9 @@ struct
             @ optAttr ("markerUnits", fn s => s, markerUnits)
             @ optAttr ("orient", formatMarkerOrient prec, orient)
             @ fmtCommon common,
-            buildKids children))
+            children)
       | Filter {x, y, width, height, filterUnits, primitiveUnits, common, primitives} =>
-          Xml.Element (mkSvgElem ("filter",
+          BuildLeaf (Xml.Element (mkSvgElem ("filter",
             optAttr ("x", fmtLen, x)
             @ optAttr ("y", fmtLen, y)
             @ optAttr ("width", fmtLen, width)
@@ -2357,7 +2426,7 @@ struct
             @ optAttr ("filterUnits", formatCoordUnits, filterUnits)
             @ optAttr ("primitiveUnits", formatCoordUnits, primitiveUnits)
             @ fmtCommon common,
-            List.map (buildFilterPrimitive (isSvg1_1, prec)) primitives))
+            List.map (buildFilterPrimitive (isSvg1_1, prec)) primitives)))
       | StyleSheet {media, cssType, rawText, sheet, common} =>
           let
             val text =
@@ -2365,27 +2434,50 @@ struct
               else if List.null sheet then ""
               else CssSheet.toString sheet
           in
-            Xml.Element (mkSvgElem ("style",
+            BuildLeaf (Xml.Element (mkSvgElem ("style",
               optAttr ("media", fn s => s, media)
               @ optAttr ("type", fn s => s, cssType)
               @ fmtCommon common,
-              if text = "" then [] else [Xml.Text text]))
+              if text = "" then [] else [Xml.Text text])))
           end
       | Title {text, common} =>
-          Xml.Element (mkSvgElem ("title", fmtCommon common, if text = "" then [] else [Xml.Text text]))
+          BuildLeaf (Xml.Element (mkSvgElem ("title", fmtCommon common, if text = "" then [] else [Xml.Text text])))
       | Desc {text, common} =>
-          Xml.Element (mkSvgElem ("desc", fmtCommon common, if text = "" then [] else [Xml.Text text]))
+          BuildLeaf (Xml.Element (mkSvgElem ("desc", fmtCommon common, if text = "" then [] else [Xml.Text text])))
       | Metadata {xmlChildren, common} =>
-          Xml.Element (mkSvgElem ("metadata", fmtCommon common, xmlChildren))
+          BuildLeaf (Xml.Element (mkSvgElem ("metadata", fmtCommon common, xmlChildren)))
       | View {viewBox, preserveAspectRatio, common} =>
-          Xml.Element (mkSvgElem ("view",
+          BuildLeaf (Xml.Element (mkSvgElem ("view",
             optAttr ("viewBox", formatViewBox prec, viewBox)
             @ optAttr ("preserveAspectRatio", formatPreserveAspectRatio, preserveAspectRatio)
-            @ fmtCommon common, []))
-      | Anim anim => buildAnimation anim
-      | RawElement e => Xml.Element e
-      | Comment s => Xml.Comment s
-      | PI p => Xml.PI p
+            @ fmtCommon common, [])))
+      | Anim anim => BuildLeaf (buildAnimation anim)
+      | RawElement e => BuildLeaf (Xml.Element e)
+      | Comment s => BuildLeaf (Xml.Comment s)
+      | PI p => BuildLeaf (Xml.PI p)
+    end
+
+  fun buildNodes (wcfg : write_config, isSvg1_1 : bool) (rootNodes : node list) : Xml.node list =
+    let
+      fun step (pending : node list, accRev : Xml.node list,
+                stack : (string * Xml.attribute list * node list * Xml.node list) list) : Xml.node list =
+        case pending of
+          [] =>
+            let val built = List.rev accRev
+            in
+              case stack of
+                [] => built
+              | (tag, attrs, parentRest, parentAccRev) :: stackRest =>
+                  let val el = Xml.Element (mkSvgElem (tag, attrs, built))
+                  in step (parentRest, el :: parentAccRev, stackRest) end
+            end
+        | nd :: rest =>
+            (case buildNodeStep (wcfg, isSvg1_1) nd of
+               BuildLeaf xnd => step (rest, xnd :: accRev, stack)
+             | BuildContainer (tag, attrs, kids) =>
+                 step (kids, [], (tag, attrs, rest, accRev) :: stack))
+    in
+      step (rootNodes, [], [])
     end
 
   (* Scan emitted XML tree to track XLink usage and any unbound prefixed namespaces. *)
@@ -2414,23 +2506,25 @@ struct
           | _ => ()
         end
 
-      fun walkNode (bound : string list) (n : Xml.node) : unit =
-        case n of
-          Xml.Element e =>
-            let
-              val bound' =
-                List.foldl
-                  (fn ({prefix = SOME p, ...}, acc) => p :: acc | (_, acc) => acc)
-                  bound (#namespaces e)
-            in
-              noteQName bound' (#name e);
-              List.app (fn a => noteQName bound' (#name a)) (#attributes e);
-              List.app (walkNode bound') (#children e)
-            end
-        | _ => ()
+      fun walkStack [] = ()
+        | walkStack ((_, []) :: rest) = walkStack rest
+        | walkStack ((bound, n :: more) :: rest) =
+            (case n of
+               Xml.Element e =>
+                 let
+                   val bound' =
+                     List.foldl
+                       (fn ({prefix = SOME p, ...}, acc) => p :: acc | (_, acc) => acc)
+                       bound (#namespaces e)
+                   val () = noteQName bound' (#name e)
+                   val () = List.app (fn a => noteQName bound' (#name a)) (#attributes e)
+                 in
+                   walkStack ((bound', #children e) :: (bound, more) :: rest)
+                 end
+             | _ => walkStack ((bound, more) :: rest))
 
       val () = List.app (fn a => noteQName [] (#name a)) rootAttrs
-      val () = List.app (walkNode []) rootChildren
+      val () = walkStack [([], rootChildren)]
     in
       (!usesXlinkRef, List.rev (!neededRev))
     end
@@ -2465,7 +2559,11 @@ struct
 
   fun toXmlInner (wcfg : write_config) (doc : document) : Xml.document =
     let
-      val isSvg1_1 = (#profile wcfg = Svg1_1)
+      val isSvg1_1 =
+        case #profile wcfg of
+          Svg1_1 => true
+        | Svg2 => false
+        | Auto => (#profile doc = Svg1_1)
       val prec = #precision wcfg
       val fmtLen = formatSvgLength prec
       val r = #root doc
@@ -2478,7 +2576,7 @@ struct
         @ optAttr ("viewBox", formatViewBox prec, #viewBox r)
         @ optAttr ("preserveAspectRatio", formatPreserveAspectRatio, #preserveAspectRatio r)
         @ buildCommonAttrs (isSvg1_1, prec) (#common r)
-      val rootChildren = normalizeXmlChildren (List.map (buildNode (wcfg, isSvg1_1)) (#children r))
+      val rootChildren = normalizeXmlChildren (buildNodes (wcfg, isSvg1_1) (#children r))
       val (usesXlink, neededPrefixes) = collectNsUsage (rootAttrs, rootChildren)
       val rootNs = resolveRootNamespaces (#namespaces r, usesXlink, neededPrefixes)
       val rootElem : Xml.element = {
@@ -2599,64 +2697,98 @@ struct
           nsDocs @ attDocs
         end
 
-      fun elemDoc (preserveIn : bool, elem : Xml.element) : unit Pretty.doc =
+      fun elemDocRoot (rootElem : Xml.element) : unit Pretty.doc =
         let
-          val qstr = XmlName.qualifiedName (#name elem)
-          val preserve =
-            case xmlSpaceAttr (#attributes elem) of
-              SOME b => b
-            | NONE => preserveIn orelse isSvgTextPreserveElem elem
-          val attrs = renderAttrs elem
-          val openTagHead =
-            if List.null attrs then Pretty.text ("<" ^ qstr)
-            else Pretty.group (Pretty.concat [Pretty.text ("<" ^ qstr), Pretty.nest indentN (Pretty.concat attrs)])
-          val children = #children elem
-          val hasNonWsText =
-            List.exists
-              (fn Xml.Text s => not (isAllXmlSpace s)
-                | Xml.UnexpandedEntity _ => true
-                | _ => false)
-              children
-          val hasElementsOrNonText =
-            List.exists
-              (fn Xml.Element _ => true
-                | Xml.Comment _ => true
-                | Xml.PI _ => true
-                | _ => false)
-              children
-        in
-          if List.null children then
-            Pretty.concat [openTagHead, Pretty.text "/>"]
-          else if preserve orelse hasNonWsText orelse not hasElementsOrNonText then
+          datatype elem_step =
+              DocLeaf of unit Pretty.doc
+            | DocExpand of unit Pretty.doc * string * Xml.node list
+
+          fun inspectElem (elem : Xml.element) : elem_step =
             let
-              val inner = Xml.writeFragment fragCfg (#version doc) children
+              val qstr = XmlName.qualifiedName (#name elem)
+              val preserve =
+                case xmlSpaceAttr (#attributes elem) of
+                  SOME b => b
+                | NONE => isSvgTextPreserveElem elem
+              val attrs = renderAttrs elem
+              val openTagHead =
+                if List.null attrs then Pretty.text ("<" ^ qstr)
+                else Pretty.group (Pretty.concat [Pretty.text ("<" ^ qstr), Pretty.nest indentN (Pretty.concat attrs)])
+              val children = #children elem
+              val hasNonWsText =
+                List.exists
+                  (fn Xml.Text s => not (isAllXmlSpace s)
+                    | Xml.UnexpandedEntity _ => true
+                    | _ => false)
+                  children
+              val hasElementsOrNonText =
+                List.exists
+                  (fn Xml.Element _ => true
+                    | Xml.Comment _ => true
+                    | Xml.PI _ => true
+                    | _ => false)
+                  children
             in
-              Pretty.concat [openTagHead, Pretty.text (">" ^ inner ^ "</" ^ qstr ^ ">")]
-            end
-          else
-            let
-              val kept = List.filter (fn Xml.Text _ => false | _ => true) children
-            in
-              if List.null kept then
-                Pretty.concat [openTagHead, Pretty.text "/>"]
+              if List.null children then
+                DocLeaf (Pretty.concat [openTagHead, Pretty.text "/>"])
+              else if preserve orelse hasNonWsText orelse not hasElementsOrNonText then
+                let
+                  val inner = Xml.writeFragment fragCfg (#version doc) children
+                in
+                  DocLeaf (Pretty.concat [openTagHead, Pretty.text (">" ^ inner ^ "</" ^ qstr ^ ">")])
+                end
               else
                 let
-                  fun childDoc n =
-                    case n of
-                      Xml.Element ce => elemDoc (false, ce)
-                    | _ => Pretty.text (Xml.writeFragment fragCfg (#version doc) [n])
-                  val bodyDocs =
-                    List.map (fn c => Pretty.concat [Pretty.hardline, childDoc c]) kept
+                  val kept = List.filter (fn Xml.Text _ => false | _ => true) children
                 in
-                  Pretty.concat [
-                    openTagHead,
-                    Pretty.text ">",
-                    Pretty.nest indentN (Pretty.concat bodyDocs),
-                    Pretty.hardline,
-                    Pretty.text ("</" ^ qstr ^ ">")
-                  ]
+                  if List.null kept then
+                    DocLeaf (Pretty.concat [openTagHead, Pretty.text "/>"])
+                  else
+                    DocExpand (openTagHead, qstr, kept)
                 end
             end
+
+          fun step (pending : Xml.node list, accRev : unit Pretty.doc list,
+                    stack : (unit Pretty.doc * string * Xml.node list * unit Pretty.doc list) list)
+              : unit Pretty.doc =
+            case pending of
+              [] =>
+                let val bodyDocs = List.rev accRev
+                in
+                  case stack of
+                    [] => Pretty.empty
+                  | (openTagHead, qstr, parentRest, parentAccRev) :: stackRest =>
+                      let
+                        val elDoc = Pretty.concat [
+                          openTagHead,
+                          Pretty.text ">",
+                          Pretty.nest indentN (Pretty.concat bodyDocs),
+                          Pretty.hardline,
+                          Pretty.text ("</" ^ qstr ^ ">")
+                        ]
+                      in
+                        case stackRest of
+                          [] => elDoc
+                        | _ =>
+                            step (parentRest, Pretty.concat [Pretty.hardline, elDoc] :: parentAccRev, stackRest)
+                      end
+                end
+            | n :: rest =>
+                (case n of
+                   Xml.Element ce =>
+                     (case inspectElem ce of
+                        DocLeaf d =>
+                          step (rest, Pretty.concat [Pretty.hardline, d] :: accRev, stack)
+                      | DocExpand (openTagHead, qstr, kept) =>
+                          step (kept, [], (openTagHead, qstr, rest, accRev) :: stack))
+                 | _ =>
+                     let val d = Pretty.text (Xml.writeFragment fragCfg (#version doc) [n])
+                     in step (rest, Pretty.concat [Pretty.hardline, d] :: accRev, stack) end)
+        in
+          case inspectElem rootElem of
+            DocLeaf d => d
+          | DocExpand (openTagHead, qstr, kept) =>
+              step (kept, [], [(openTagHead, qstr, [], [])])
         end
 
       fun prologDoc item =
@@ -2671,14 +2803,15 @@ struct
       val () =
         if writeXmlDecl then push (Pretty.text "<?xml version=\"1.0\"?>") else ()
       val () = List.app (fn item => push (prologDoc item)) (#prolog doc)
-      val () = push (elemDoc (false, #root doc))
+      val () = push (elemDocRoot (#root doc))
       val () = List.app (fn item => push (prologDoc item)) (#epilog doc)
 
-      fun joinLines [] = Pretty.empty
-        | joinLines [d] = d
-        | joinLines (d :: rest) = Pretty.concat [d, Pretty.hardline, joinLines rest]
+      fun interleaveHardlines ([], accRev) = List.rev accRev
+        | interleaveHardlines ([d], accRev) = List.rev (d :: accRev)
+        | interleaveHardlines (d :: rest, accRev) =
+            interleaveHardlines (rest, Pretty.hardline :: d :: accRev)
     in
-      Pretty.render width (joinLines (List.rev (!partsRev)))
+      Pretty.render width (Pretty.concat (interleaveHardlines (List.rev (!partsRev), [])))
     end
 
   fun write (wcfg : write_config) (doc : document) : string =

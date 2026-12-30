@@ -1253,6 +1253,7 @@ struct
          ("bad-payload-frac", mutateBytes (rbBytes, [(21, 0wx11), (22, 0wx99)])),
          ("huge-db-pages", mutateBytes (rbBytes, u32Edits (28, 999999))),
          ("bad-encoding", mutateBytes (rbBytes, u32Edits (56, 99))),
+         ("bad-header-read-ver", mutateBytes (rbBytes, [(19, 0wx63)])),
          ("bad-page2-kind", mutateBytes (rbBytes, [(512, 0wx77)])),
          ("huge-cell-count", mutateBytes (rbBytes, u16Edits (515, 5000))),
          ("oob-cell-start", mutateBytes (rbBytes, u16Edits (517, 10))),
@@ -1260,6 +1261,16 @@ struct
          ("truncated-varint", mutateBytes (rbBytes,
            [(500, 0wx80), (501, 0wx80), (502, 0wx80), (503, 0wx80), (504, 0wx80)]
            @ u16Edits (520, 500))),
+         ("overflow-oom-bomb", mutateBytes (rbBytes,
+           u16Edits (515, 1) @ u16Edits (517, 200) @ u16Edits (520, 200)
+           @ [(512 + 200, 0wx83), (512 + 201, 0wxE4), (512 + 202, 0wxBB),
+              (512 + 203, 0wxDC), (512 + 204, 0wx27), (512 + 205, 0wx01)]
+           @ u32Edits (512 + 206 + 39, 3))),
+         ("btree-self-cycle", mutateBytes (rbBytes,
+           [(512, 0wx05)] @ u16Edits (515, 0) @ u16Edits (517, 512) @ u32Edits (520, 2))),
+         ("oob-interior-child", mutateBytes (rbBytes,
+           [(512, 0wx05)] @ u16Edits (515, 1) @ u16Edits (517, 400) @ u32Edits (520, 2)
+           @ u16Edits (524, 400) @ u32Edits (512 + 400, 999999) @ [(512 + 404, 0wx01)])),
          ("freeblock-self-cycle", mutateBytes (rbBytes,
            u16Edits (513, 250) @ u16Edits (512 + 250, 250) @ u16Edits (512 + 252, 8))),
          ("freelist-self-cycle", mutateBytes (rbBytes,

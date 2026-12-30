@@ -67,11 +67,8 @@ struct
   val int64Str = CubeUtil.int64Str
   val stripBrackets = CubeUtil.stripBrackets
   val eqCi = CubeUtil.eqCi
-  val parseSignedInt = CubeUtil.parseSignedInt
-  val parseSignedInt64 = CubeUtil.parseSignedInt64
   val parseBoolStr = CubeUtil.parseXmlBoolStr
   val formatRealXml = CubeXmlUtil.formatRealXml
-  val parseRealXml = CubeXmlUtil.parseRealXml
   val elLocalName = CubeXmlUtil.elLocalName
   val elLocalLower = CubeXmlUtil.elLocalLower
   val childElements = CubeXmlUtil.childElements
@@ -82,8 +79,161 @@ struct
   val findAttrUri = CubeXmlUtil.findAttrUri
   val rejectUnexpandedEntities = CubeXmlUtil.rejectUnexpandedEntities XmlaError
 
+  fun bracket (s : string) : string =
+    let
+      val n = String.size s
+      fun hasR i =
+        if i >= n then false
+        else if String.sub (s, i) = #"]" then true
+        else hasR (i + 1)
+    in
+      if not (hasR 0) then "[" ^ s ^ "]"
+      else "[" ^ String.translate (fn #"]" => "]]" | c => String.str c) s ^ "]"
+    end
+
+  fun parseXmlSignedDigits (s : string) : string option =
+    let
+      val t = trimAscii s
+      val n = String.size t
+    in
+      if n = 0 then NONE
+      else
+        let
+          val (neg, startIdx) =
+            case String.sub (t, 0) of
+              #"-" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+        in
+          if startIdx >= n then NONE
+          else
+            let
+              fun allDigits i =
+                if i >= n then true
+                else Char.isDigit (String.sub (t, i)) andalso allDigits (i + 1)
+            in
+              if not (allDigits startIdx) then NONE
+              else
+                let val mag = String.substring (t, startIdx, n - startIdx)
+                in SOME (if neg then "~" ^ mag else mag) end
+            end
+        end
+    end
+
+  fun parseSignedInt (s : string) : int option =
+    case parseXmlSignedDigits s of
+      NONE => NONE
+    | SOME smlStr => (Int.fromString smlStr handle General.Overflow => NONE)
+
+  fun parseSignedInt64 (s : string) : Int64.int option =
+    case parseXmlSignedDigits s of
+      NONE => NONE
+    | SOME smlStr => (Int64.fromString smlStr handle General.Overflow => NONE)
+
+  fun parseRealXml (s : string) : real option =
+    let
+      val t = trimAscii s
+      val n = String.size t
+    in
+      if n = 0 then NONE
+      else
+        case lowerAscii t of
+          "nan" => SOME (0.0 / 0.0)
+        | "inf" => SOME (1.0 / 0.0)
+        | "+inf" => SOME (1.0 / 0.0)
+        | "-inf" => SOME (~1.0 / 0.0)
+        | _ =>
+            let
+              val (neg, i0) =
+                case String.sub (t, 0) of
+                  #"-" => (true, 1)
+                | #"+" => (false, 1)
+                | _ => (false, 0)
+              fun scanDigs i =
+                if i < n andalso Char.isDigit (String.sub (t, i)) then scanDigs (i + 1)
+                else i
+              val i1 = scanDigs i0
+              val intCount = i1 - i0
+              val (hasDot, i2, fracCount) =
+                if i1 < n andalso String.sub (t, i1) = #"." then
+                  let val ia = scanDigs (i1 + 1)
+                  in (true, ia, ia - (i1 + 1)) end
+                else (false, i1, 0)
+            in
+              if intCount = 0 andalso fracCount = 0 then NONE
+              else
+                let
+                  val (expOk, i3) =
+                    if i2 < n andalso (String.sub (t, i2) = #"e" orelse String.sub (t, i2) = #"E") then
+                      let
+                        val ie0 = i2 + 1
+                        val ie1 =
+                          if ie0 < n andalso (String.sub (t, ie0) = #"+" orelse String.sub (t, ie0) = #"-") then
+                            ie0 + 1
+                          else ie0
+                        val ie2 = scanDigs ie1
+                      in
+                        (ie2 > ie1, ie2)
+                      end
+                    else (true, i2)
+                in
+                  if not expOk orelse i3 <> n then NONE
+                  else
+                    let
+                      val intPart = if intCount = 0 then "0" else String.substring (t, i0, intCount)
+                      val fracPart =
+                        if not hasDot then ""
+                        else if fracCount = 0 then ".0"
+                        else String.substring (t, i1, fracCount + 1)
+                      val expPart =
+                        if i2 < n then String.substring (t, i2, n - i2)
+                        else ""
+                      val norm = (if neg then "-" else "") ^ intPart ^ fracPart ^ expPart
+                    in
+                      Real.fromString norm
+                    end
+                end
+            end
+    end
+
+  fun sanitizeXmlText (s : string) : string =
+    let
+      val n = String.size s
+      val buf = CharBuf.new n
+      fun loop i =
+        if i >= n then CharBuf.toString buf
+        else
+          let val b = Char.ord (String.sub (s, i))
+          in
+            if b < 0x80 then
+              (if XmlName.isChar (XmlName.V1_0, b) then CharBuf.pushChar (buf, String.sub (s, i))
+               else CharBuf.pushChar (buf, #"?");
+               loop (i + 1))
+            else
+              case Utf8.decode (s, i) of
+                NONE => (CharBuf.pushChar (buf, #"?"); loop (i + 1))
+              | SOME (cp, w) =>
+                  (if XmlName.isChar (XmlName.V1_0, cp) then
+                     CharBuf.pushString (buf, String.substring (s, i, w))
+                   else CharBuf.pushChar (buf, #"?");
+                   loop (i + w))
+          end
+    in
+      loop 0
+    end
+
+  fun rejectDoctype (doc : Xml.document) : unit =
+    case #doctype doc of
+      SOME _ => raise XmlaError "DTD declarations are forbidden in SOAP/XMLA messages"
+    | NONE => ()
+
   fun parseXmlStrict (limits : CubeVal.limits) (xml : string) : Xml.document =
-    CubeXmlUtil.parseXmlWithLimits XmlaError limits "XMLA" xml
+    let
+      val doc = CubeXmlUtil.parseXmlWithLimits XmlaError limits "XMLA" xml
+      val () = rejectDoctype doc
+    in
+      doc
+    end
 
   (* ---- SOAP Request Parsing ---- *)
 
@@ -258,9 +408,15 @@ struct
                       (CharBuf.pushString (buf, hex4 cp);
                        loop (nextI, false))
                     else
-                      (CharBuf.pushString (buf, hex4 (cp div 65536));
-                       CharBuf.pushString (buf, hex4 (cp mod 65536));
-                       loop (nextI, false))
+                      let
+                        val u = cp - 0x10000
+                        val hi = 0xD800 + (u div 1024)
+                        val lo = 0xDC00 + (u mod 1024)
+                      in
+                        CharBuf.pushString (buf, hex4 hi);
+                        CharBuf.pushString (buf, hex4 lo);
+                        loop (nextI, false)
+                      end
                   end
           val () = loop (0, true)
           val res = CharBuf.toString buf
@@ -275,30 +431,51 @@ struct
       let
         val n = String.size s
         val buf = CharBuf.new n
+        fun hexAt i =
+          if i + 6 < n
+             andalso String.sub (s, i) = #"_"
+             andalso (String.sub (s, i + 1) = #"x" orelse String.sub (s, i + 1) = #"X")
+             andalso isHexDigit (String.sub (s, i + 2))
+             andalso isHexDigit (String.sub (s, i + 3))
+             andalso isHexDigit (String.sub (s, i + 4))
+             andalso isHexDigit (String.sub (s, i + 5))
+             andalso String.sub (s, i + 6) = #"_"
+          then
+            SOME (hexVal (String.sub (s, i + 2)) * 4096
+                  + hexVal (String.sub (s, i + 3)) * 256
+                  + hexVal (String.sub (s, i + 4)) * 16
+                  + hexVal (String.sub (s, i + 5)))
+          else NONE
         fun loop i =
           if i >= n then CharBuf.toString buf
-          else if i + 6 < n
-                  andalso String.sub (s, i) = #"_"
-                  andalso (String.sub (s, i + 1) = #"x" orelse String.sub (s, i + 1) = #"X")
-                  andalso isHexDigit (String.sub (s, i + 2))
-                  andalso isHexDigit (String.sub (s, i + 3))
-                  andalso isHexDigit (String.sub (s, i + 4))
-                  andalso isHexDigit (String.sub (s, i + 5))
-                  andalso String.sub (s, i + 6) = #"_"
-          then
-            let
-              val code =
-                hexVal (String.sub (s, i + 2)) * 4096
-                + hexVal (String.sub (s, i + 3)) * 256
-                + hexVal (String.sub (s, i + 4)) * 16
-                + hexVal (String.sub (s, i + 5))
-            in
-              if code = 0 then () else CharBuf.pushString (buf, Utf8.encode code);
-              loop (i + 7)
-            end
           else
-            (CharBuf.pushChar (buf, String.sub (s, i));
-             loop (i + 1))
+            case hexAt i of
+              SOME code =>
+                if code = 0 then loop (i + 7)
+                else if code >= 0xD800 andalso code <= 0xDBFF then
+                  (case hexAt (i + 7) of
+                     SOME lo =>
+                       if lo >= 0xDC00 andalso lo <= 0xDFFF then
+                         let val cp = 0x10000 + (code - 0xD800) * 1024 + (lo - 0xDC00)
+                         in
+                           CharBuf.pushString (buf, Utf8.encode cp);
+                           loop (i + 14)
+                         end
+                       else
+                         (CharBuf.pushString (buf, String.substring (s, i, 7));
+                          loop (i + 7))
+                   | NONE =>
+                       (CharBuf.pushString (buf, String.substring (s, i, 7));
+                        loop (i + 7)))
+                else if code >= 0xDC00 andalso code <= 0xDFFF then
+                  (CharBuf.pushString (buf, String.substring (s, i, 7));
+                   loop (i + 7))
+                else
+                  (CharBuf.pushString (buf, Utf8.encode code);
+                   loop (i + 7))
+            | NONE =>
+                (CharBuf.pushChar (buf, String.sub (s, i));
+                 loop (i + 1))
       in
         loop 0
       end
@@ -392,7 +569,7 @@ struct
               [XmlBuild.attr ("name", xmlNm),
                XmlBuild.attr ("type", xsdTy),
                XmlBuild.attr ("minOccurs", "0"),
-               #attr sqlNs ("field", origName),
+               #attr sqlNs ("field", sanitizeXmlText origName),
                #attr runeNs ("kind", runeTy)]
               []
           end) colPairs
@@ -419,7 +596,7 @@ struct
             List.mapPartial (fn (cd, xmlNm) =>
               case formatColCell (cd, i) of
                 NONE => NONE
-              | SOME s => SOME (#node rowsetNs xmlNm [] [XmlBuild.txt s])) colPairs
+              | SOME s => SOME (#node rowsetNs xmlNm [] [XmlBuild.txt (sanitizeXmlText s)])) colPairs
         in
           #node rowsetNs "row" [] fieldNodes
         end
@@ -438,6 +615,7 @@ struct
 
   fun rowSetToRel (doc : Xml.document) : Rel.t =
     let
+      val () = rejectDoctype doc
       val root = #root doc
       val () = rejectUnexpandedEntities root
       val () =
@@ -593,6 +771,11 @@ struct
               RelCol.fromOptList (RelCol.string origNm)
                 (mapRows (fn s => s))
         end
+      val () =
+        ignore (List.foldl (fn ((_, origNm, _), seen) =>
+          if StringSet.member (seen, origNm) then
+            raise XmlaError ("Duplicate RowSet column name '" ^ origNm ^ "'")
+          else StringSet.add (seen, origNm)) StringSet.empty colSpecs)
     in
       Rel.fromColumns (List.map buildColData colSpecs)
     end
@@ -697,7 +880,7 @@ struct
           (List.map buildHierInfo (#hierarchies ax))
 
       val slicerHierNames =
-        List.map (fn (m : CubeDim.member_info) => "[" ^ #dimName m ^ "].[" ^ #hierName m ^ "]") slicerMembers
+        List.map (fn (m : CubeDim.member_info) => bracket (#dimName m) ^ "." ^ bracket (#hierName m)) slicerMembers
 
       val slicerAxisInfoNode =
         #node mdNs "AxisInfo" [XmlBuild.attr ("name", "SlicerAxis")]
@@ -710,7 +893,7 @@ struct
         #node mdNs "OlapInfo" []
           [#node mdNs "CubeInfo" []
              [#node mdNs "Cube" []
-                [#node mdNs "CubeName" [] [XmlBuild.txt (CellSet.cubeName cs)]]],
+                [#node mdNs "CubeName" [] [XmlBuild.txt (sanitizeXmlText (CellSet.cubeName cs))]]],
            #node mdNs "AxesInfo" [] axisInfoNodes,
            #node mdNs "CellInfo" []
              [#node mdNs "Value" [XmlBuild.attr ("name", "VALUE")] [],
@@ -720,23 +903,23 @@ struct
 
       fun buildMemberNode (m : CubeDim.member_info) : Xml.node =
         let
-          val hier = "[" ^ #dimName m ^ "].[" ^ #hierName m ^ "]"
-          val lvl = hier ^ ".[" ^ #levelName m ^ "]"
+          val hier = sanitizeXmlText (bracket (#dimName m) ^ "." ^ bracket (#hierName m))
+          val lvl = sanitizeXmlText (hier ^ "." ^ bracket (#levelName m))
           val disp = if #isLeaf m then 0 else 65536
           val attrs =
             [XmlBuild.attr ("Hierarchy", hier),
              #attr runeNs ("id", intStr (#id m)),
-             #attr runeNs ("dimName", #dimName m),
-             #attr runeNs ("hierName", #hierName m),
-             #attr runeNs ("levelName", #levelName m),
+             #attr runeNs ("dimName", sanitizeXmlText (#dimName m)),
+             #attr runeNs ("hierName", sanitizeXmlText (#hierName m)),
+             #attr runeNs ("levelName", sanitizeXmlText (#levelName m)),
              #attr runeNs ("keyType", memberKeyTypeTag (#key m)),
-             #attr runeNs ("keyVal", CubeDim.memberKeyToString (#key m)),
+             #attr runeNs ("keyVal", sanitizeXmlText (CubeDim.memberKeyToString (#key m))),
              #attr runeNs ("isAll", if #isAll m then "true" else "false"),
              #attr runeNs ("isLeaf", if #isLeaf m then "true" else "false")]
         in
           #node mdNs "Member" attrs
-            [#node mdNs "UName" [] [XmlBuild.txt (#uniqueName m)],
-             #node mdNs "Caption" [] [XmlBuild.txt (#name m)],
+            [#node mdNs "UName" [] [XmlBuild.txt (sanitizeXmlText (#uniqueName m))],
+             #node mdNs "Caption" [] [XmlBuild.txt (sanitizeXmlText (#name m))],
              #node mdNs "LName" [] [XmlBuild.txt lvl],
              #node mdNs "LNum" [] [XmlBuild.txt (intStr (#levelDepth m))],
              #node mdNs "DisplayInfo" [] [XmlBuild.txt (intStr disp)]]
@@ -787,7 +970,7 @@ struct
                 | CubeVal.VBool b =>
                     [#node mdNs "Value" [#attr xsiNs ("type", "xsd:boolean")] [XmlBuild.txt (if b then "true" else "false")]]
                 | CubeVal.VString s =>
-                    [#node mdNs "Value" [#attr xsiNs ("type", "xsd:string")] [XmlBuild.txt s]]
+                    [#node mdNs "Value" [#attr xsiNs ("type", "xsd:string")] [XmlBuild.txt (sanitizeXmlText s)]]
                 | CubeVal.VDate d =>
                     [#node mdNs "Value" [#attr xsiNs ("type", "xsd:date")] [XmlBuild.txt (CalendarFormat.toIsoDate d)]]
                 | CubeVal.VError e =>
@@ -796,14 +979,14 @@ struct
                       [#node mdNs "Value"
                          [#attr xsiNs ("type", "rune:error"),
                           #attr runeNs ("errorKind", ek),
-                          #attr runeNs ("errorDetail", ed)]
-                         [XmlBuild.txt (CubeVal.errorTag e)]]
+                          #attr runeNs ("errorDetail", sanitizeXmlText ed)]
+                         [XmlBuild.txt (sanitizeXmlText (CubeVal.errorTag e))]]
                     end
-              val fmtNode = [#node mdNs "FmtValue" [] [XmlBuild.txt (#formatted c)]]
+              val fmtNode = [#node mdNs "FmtValue" [] [XmlBuild.txt (sanitizeXmlText (#formatted c))]]
               val fsNodes =
                 case #formatString c of
                   NONE => []
-                | SOME fs => [#node mdNs "FormatString" [] [XmlBuild.txt fs]]
+                | SOME fs => [#node mdNs "FormatString" [] [XmlBuild.txt (sanitizeXmlText fs)]]
               val soNodes =
                 if #solveOrder c = 0 then []
                 else [#node mdNs "SolveOrder" [] [XmlBuild.txt (intStr (#solveOrder c))]]
@@ -840,6 +1023,7 @@ struct
 
   fun mdDataSetToCellSet (doc : Xml.document) : CellSet.t =
     let
+      val () = rejectDoctype doc
       val root = #root doc
       val () = rejectUnexpandedEntities root
       val () =
@@ -1001,6 +1185,8 @@ struct
 
       val slicerRef = ref ([] : CubeDim.member_info list)
       val parsedAxesRev = ref ([] : CellSet.axis list)
+      val seenAxisOrdsRef = ref IntSet.empty
+      val maxAxisTuplesLim = #maxAxisTuples CubeVal.defaultLimits
 
       val () =
         List.app (fn axEl =>
@@ -1015,17 +1201,29 @@ struct
                else ())
             else
               let
+                val () =
+                  if Vector.length positions > maxAxisTuplesLim then
+                    raise XmlaError ("MDDataSet axis '" ^ axName ^ "' tuple count ("
+                                     ^ Int.toString (Vector.length positions)
+                                     ^ ") exceeds maxAxisTuples (" ^ Int.toString maxAxisTuplesLim ^ ")")
+                  else ()
                 val axId =
                   case parseAxisXmlName axName of
                     SOME id => id
                   | NONE => MdxAst.axisFromOrdinal (List.length (!parsedAxesRev))
+                val ord = MdxAst.axisOrdinal axId
+                val () =
+                  if IntSet.member (!seenAxisOrdsRef, ord) then
+                    raise XmlaError ("Duplicate MDDataSet axis ordinal " ^ Int.toString ord)
+                  else
+                    seenAxisOrdsRef := IntSet.add (!seenAxisOrdsRef, ord)
                 val hiers =
                   case StringMap.find (!axisInfoHiersRef, axLow) of
                     SOME hs => hs
                   | NONE =>
                       if Vector.length positions > 0 then
                         List.map (fn (m : CubeDim.member_info) =>
-                          "[" ^ #dimName m ^ "].[" ^ #hierName m ^ "]")
+                          bracket (#dimName m) ^ "." ^ bracket (#hierName m))
                           (#members (Vector.sub (positions, 0)))
                       else []
                 val ax : CellSet.axis = {
@@ -1049,6 +1247,12 @@ struct
 
       val expectedInf =
         Vector.foldl (fn (len, acc) => IntInf.* (acc, IntInf.fromInt len)) (IntInf.fromInt 1) axisLens
+      val maxCellsLim = #maxCells CubeVal.defaultLimits
+      val () =
+        if nAxes > 0 andalso IntInf.> (expectedInf, IntInf.fromInt maxCellsLim) then
+          raise XmlaError ("MDDataSet cell count " ^ IntInf.toString expectedInf
+                           ^ " exceeds maxCells (" ^ Int.toString maxCellsLim ^ ")")
+        else ()
       val expectedCount =
         (if nAxes = 0 then 1 else IntInf.toInt expectedInf)
         handle General.Overflow => raise XmlaError "MDDataSet cell count overflows int"
@@ -1318,6 +1522,11 @@ struct
     | CubeDim.Ragged => 1
     | CubeDim.ParentChild => 2
 
+  fun effectiveRole (c : Cube.t, roleOpt : CubeSecurity.role option) : CubeSecurity.role option =
+    case roleOpt of
+      SOME _ => roleOpt
+    | NONE => Cube.activeRole c
+
   fun canAccessCubeOpt (roleOpt : CubeSecurity.role option, cName : string) : bool =
     case roleOpt of
       NONE => true
@@ -1329,11 +1538,14 @@ struct
     | SOME r => CubeSecurity.canAccessMeasure (r, mName)
 
   fun accessibleCubes (cat : Cube.catalog, roleOpt : CubeSecurity.role option) : Cube.t list =
-    List.filter (fn c => canAccessCubeOpt (roleOpt, Cube.name c)) (Cube.catalogCubes cat)
+    List.filter (fn c => canAccessCubeOpt (effectiveRole (c, roleOpt), Cube.name c)) (Cube.catalogCubes cat)
 
   fun accessibleMeasures (c : Cube.t, roleOpt : CubeSecurity.role option) : CubeSchema.measure_def list =
-    List.filter (fn (m : CubeSchema.measure_def) =>
-      canAccessMeasOpt (roleOpt, #name m)) (CubeSchema.allMeasures (Cube.schema c))
+    let val rOpt = effectiveRole (c, roleOpt)
+    in
+      List.filter (fn (m : CubeSchema.measure_def) =>
+        canAccessMeasOpt (rOpt, #name m)) (CubeSchema.allMeasures (Cube.schema c))
+    end
 
   fun isMeasureCalcMember (cm : CubeSchema.calc_member_def) : bool =
     let
@@ -1352,10 +1564,13 @@ struct
     | [] => stripBrackets u
 
   fun accessibleCalcMeasures (c : Cube.t, roleOpt : CubeSecurity.role option) : CubeSchema.calc_member_def list =
-    List.filter (fn (cm : CubeSchema.calc_member_def) =>
-      isMeasureCalcMember cm
-      andalso canAccessMeasOpt (roleOpt, calcMemberLeafName (#uniqueName cm)))
-      (#calcMembers (Cube.schema c))
+    let val rOpt = effectiveRole (c, roleOpt)
+    in
+      List.filter (fn (cm : CubeSchema.calc_member_def) =>
+        isMeasureCalcMember cm
+        andalso canAccessMeasOpt (rOpt, calcMemberLeafName (#uniqueName cm)))
+        (#calcMembers (Cube.schema c))
+    end
 
   fun visibleHierMembers (roleOpt : CubeSecurity.role option, h : CubeDim.hierarchy) : CubeDim.member_info vector =
     let val allM = CubeDim.allMembers h
@@ -1497,16 +1712,18 @@ struct
     let
       val catName = Cube.catalogName cat
       val cubes = accessibleCubes (cat, roleOpt)
-      val drillEn = case roleOpt of NONE => true | SOME r => #drillthroughAllowed r
-      val writeEn = case roleOpt of NONE => true | SOME r => #writebackAllowed r
+      fun drillEnOf c =
+        case effectiveRole (c, roleOpt) of NONE => true | SOME r => #drillthroughAllowed r
+      fun writeEnOf c =
+        case effectiveRole (c, roleOpt) of NONE => true | SOME r => #writebackAllowed r
     in
       Rel.fromColumns [
         strColFromList ("CATALOG_NAME", List.map (fn _ => catName) cubes),
         strColFromList ("SCHEMA_NAME", List.map (fn _ => catName) cubes),
         strColFromList ("CUBE_NAME", List.map Cube.name cubes),
         strColFromList ("CUBE_TYPE", List.map (fn _ => "CUBE") cubes),
-        boolColFromList ("IS_DRILLTHROUGH_ENABLED", List.map (fn _ => drillEn) cubes),
-        boolColFromList ("IS_WRITE_ENABLED", List.map (fn _ => writeEn) cubes),
+        boolColFromList ("IS_DRILLTHROUGH_ENABLED", List.map drillEnOf cubes),
+        boolColFromList ("IS_WRITE_ENABLED", List.map writeEnOf cubes),
         boolColFromList ("IS_LINKABLE", List.map (fn _ => true) cubes),
         strColFromList ("DESCRIPTION", List.map (fn c => #description (Cube.schema c)) cubes),
         strColFromList ("LAST_SCHEMA_UPDATE", List.map (fn _ => "2026-01-01T00:00:00Z") cubes),
@@ -1553,19 +1770,22 @@ struct
         List.app (fn c =>
           let
             val cn = Cube.name c
-            val measCnt = List.length (accessibleMeasures (c, roleOpt)) + List.length (accessibleCalcMeasures (c, roleOpt))
+            val rEff = effectiveRole (c, roleOpt)
+            val measCnt = List.length (accessibleMeasures (c, rEff)) + List.length (accessibleCalcMeasures (c, rEff))
             val () = emit (cn, "Measures", "[Measures]", "Measures", 0, 2, measCnt, "[Measures].[Measures]", "Cube measures")
             val dims = Cube.dimensions c
-            val () =
-              List.app (fn (idx, d) =>
-                let
-                  val dn = CubeDim.dimName d
-                  val h = CubeDim.defaultHierarchy d
-                  val card = Vector.length (visibleHierMembers (roleOpt, h))
-                  val defH = "[" ^ dn ^ "].[" ^ CubeDim.hierName h ^ "]"
-                in
-                  emit (cn, dn, "[" ^ dn ^ "]", dn, idx + 1, dimTypeCode (c, d), card, defH, "")
-                end) (List.tabulate (List.length dims, fn i => (i, List.nth (dims, i))))
+            fun emitDims (_, []) = ()
+              | emitDims (idx, d :: rest) =
+                  let
+                    val dn = CubeDim.dimName d
+                    val h = CubeDim.defaultHierarchy d
+                    val card = Vector.length (visibleHierMembers (rEff, h))
+                    val defH = bracket dn ^ "." ^ bracket (CubeDim.hierName h)
+                  in
+                    emit (cn, dn, bracket dn, dn, idx + 1, dimTypeCode (c, d), card, defH, "");
+                    emitDims (idx + 1, rest)
+                  end
+            val () = emitDims (0, dims)
           in () end) cubes
     in
       Rel.fromColumns [
@@ -1631,17 +1851,18 @@ struct
         List.app (fn c =>
           let
             val cn = Cube.name c
-            val accM = accessibleMeasures (c, roleOpt)
-            val accCalcM = accessibleCalcMeasures (c, roleOpt)
+            val rEff = effectiveRole (c, roleOpt)
+            val accM = accessibleMeasures (c, rEff)
+            val accCalcM = accessibleCalcMeasures (c, rEff)
             val measCnt = List.length accM + List.length accCalcM
             val defMeasMun =
               case #defaultMeasure (Cube.schema c) of
                 SOME dm =>
-                  if canAccessMeasOpt (roleOpt, dm) then "[Measures].[" ^ dm ^ "]"
-                  else (case accM of m :: _ => "[Measures].[" ^ #name m ^ "]" | [] => "")
+                  if canAccessMeasOpt (rEff, dm) then "[Measures]." ^ bracket dm
+                  else (case accM of m :: _ => "[Measures]." ^ bracket (#name m) | [] => "")
               | NONE =>
                   (case accM of
-                     m :: _ => "[Measures].[" ^ #name m ^ "]"
+                     m :: _ => "[Measures]." ^ bracket (#name m)
                    | [] => (case accCalcM of cm :: _ => #uniqueName cm | [] => ""))
             val () = emit (cn, "[Measures]", "Measures", "[Measures].[Measures]", "Measures", 2, measCnt, defMeasMun, "", 0, 0)
             val ordRef = ref 1
@@ -1654,16 +1875,21 @@ struct
                   List.app (fn h =>
                     let
                       val hn = CubeDim.hierName h
-                      val card = Vector.length (visibleHierMembers (roleOpt, h))
-                      val defM = effectiveDefaultMemberMun (roleOpt, dn, h)
+                      val card = Vector.length (visibleHierMembers (rEff, h))
+                      val defM = effectiveDefaultMemberMun (rEff, dn, h)
                       val allM =
                         case CubeDim.allMember h of
-                          SOME a => #uniqueName a
+                          SOME a =>
+                            (case rEff of
+                               NONE => #uniqueName a
+                             | SOME r =>
+                                 if CubeSecurity.isMemberAllowed (r, h, #id a) then #uniqueName a
+                                 else "")
                         | NONE => ""
                       val ord = !ordRef
                     in
                       ordRef := ord + 1;
-                      emit (cn, "[" ^ dn ^ "]", hn, "[" ^ dn ^ "].[" ^ hn ^ "]", hn, dty, card, defM, allM,
+                      emit (cn, bracket dn, hn, bracket dn ^ "." ^ bracket hn, hn, dty, card, defM, allM,
                             hierStructureCode (CubeDim.hierKind h), ord)
                     end) (CubeDim.hierarchies d)
                 end) (Cube.dimensions c)
@@ -1727,7 +1953,8 @@ struct
         List.app (fn c =>
           let
             val cn = Cube.name c
-            val measCnt = List.length (accessibleMeasures (c, roleOpt)) + List.length (accessibleCalcMeasures (c, roleOpt))
+            val rEff = effectiveRole (c, roleOpt)
+            val measCnt = List.length (accessibleMeasures (c, rEff)) + List.length (accessibleCalcMeasures (c, rEff))
             val () = emit (cn, "[Measures]", "[Measures].[Measures]", "MeasuresLevel", "[Measures].[Measures].[MeasuresLevel]", 0, measCnt, 0)
             val () =
               List.app (fn d =>
@@ -1742,7 +1969,7 @@ struct
                         let
                           val isAllLvl = hasAll andalso #depth li = 0
                           val card =
-                            case roleOpt of
+                            case rEff of
                               NONE => #memberCount li
                             | SOME r =>
                                 let val ms = CubeDim.levelMembers (h, #depth li)
@@ -1750,7 +1977,7 @@ struct
                                   Vector.length (CubeSecurity.visibleMembers (r, h, Vector.map #id ms))
                                 end
                         in
-                          emit (cn, "[" ^ dn ^ "]", "[" ^ dn ^ "].[" ^ hn ^ "]",
+                          emit (cn, bracket dn, bracket dn ^ "." ^ bracket hn,
                                 #name li, #uniqueName li, #depth li, card,
                                 timeRoleLevelTypeCode (#timeRole li, isAllLvl))
                         end) (CubeDim.levels h)
@@ -1833,11 +2060,12 @@ struct
         List.app (fn c =>
           let
             val cn = Cube.name c
+            val rEff = effectiveRole (c, roleOpt)
             val () =
               if matchOpt (dimFilter, "[Measures]") andalso matchOpt (hierFilter, "[Measures].[Measures]") then
                 let
-                  val accM = accessibleMeasures (c, roleOpt)
-                  val accCalcM = accessibleCalcMeasures (c, roleOpt)
+                  val accM = accessibleMeasures (c, rEff)
+                  val accCalcM = accessibleCalcMeasures (c, rEff)
                   val ordRef = ref 0
                   val () =
                     List.app (fn (m : CubeSchema.measure_def) =>
@@ -1845,7 +2073,7 @@ struct
                       in
                         ordRef := ord + 1;
                         emit (cn, "[Measures]", "[Measures].[Measures]", "[Measures].[Measures].[MeasuresLevel]",
-                              0, ord, #name m, "[Measures].[" ^ #name m ^ "]", 3, #name m, 0, 0, "", 0, 0, #name m)
+                              0, ord, #name m, "[Measures]." ^ bracket (#name m), 3, #name m, 0, 0, "", 0, 0, #name m)
                       end) accM
                   val () =
                     List.app (fn (cm : CubeSchema.calc_member_def) =>
@@ -1864,35 +2092,44 @@ struct
               List.app (fn d =>
                 let
                   val dn = CubeDim.dimName d
-                  val dimU = "[" ^ dn ^ "]"
+                  val dimU = bracket dn
                 in
                   if not (matchOpt (dimFilter, dimU)) then ()
                   else
                     List.app (fn h =>
                       let
                         val hn = CubeDim.hierName h
-                        val hierU = dimU ^ ".[" ^ hn ^ "]"
+                        val hierU = dimU ^ "." ^ bracket hn
                       in
                         if not (matchOpt (hierFilter, hierU)) then ()
                         else
                           let
-                            val members = visibleHierMembers (roleOpt, h)
+                            val members = visibleHierMembers (rEff, h)
                           in
                             Vector.appi (fn (idx, mi : CubeDim.member_info) =>
                               let
-                                val lvlU = hierU ^ ".[" ^ #levelName mi ^ "]"
+                                val lvlU = hierU ^ "." ^ bracket (#levelName mi)
                                 val mType = if #isAll mi then 2 else 1
                                 val chIds = CubeDim.children (h, #id mi)
                                 val visChCnt =
-                                  case roleOpt of
+                                  case rEff of
                                     NONE => Vector.length chIds
                                   | SOME r => Vector.length (CubeSecurity.visibleMembers (r, h, chIds))
                                 val (pLvl, pU, pCnt) =
                                   case #parent mi of
                                     NONE => (0, "", 0)
                                   | SOME pid =>
-                                      let val pmi = CubeDim.memberById (h, pid)
-                                      in (#levelDepth pmi, #uniqueName pmi, 1) end
+                                      let
+                                        val parentVis =
+                                          case rEff of
+                                            NONE => true
+                                          | SOME r => CubeSecurity.isMemberAllowed (r, h, pid)
+                                      in
+                                        if not parentVis then (0, "", 0)
+                                        else
+                                          let val pmi = CubeDim.memberById (h, pid)
+                                          in (#levelDepth pmi, #uniqueName pmi, 1) end
+                                      end
                               in
                                 emit (cn, dimU, hierU, lvlU, #levelDepth mi, idx, #name mi, #uniqueName mi,
                                       mType, #name mi, visChCnt, pLvl, pU, pCnt, #levelDepth mi,
@@ -1962,12 +2199,13 @@ struct
         List.app (fn c =>
           let
             val cn = Cube.name c
+            val rEff = effectiveRole (c, roleOpt)
             val sch = Cube.schema c
             val () =
               List.app (fn (mg : CubeSchema.measure_group) =>
                 List.app (fn (m : CubeSchema.measure_def) =>
-                  if canAccessMeasOpt (roleOpt, #name m) then
-                    emit (cn, #name m, "[Measures].[" ^ #name m ^ "]",
+                  if canAccessMeasOpt (rEff, #name m) then
+                    emit (cn, #name m, "[Measures]." ^ bracket (#name m),
                           measureAggrCode (#aggKind m), precisionDataTypeCode (#precision m),
                           #visible m, Option.getOpt (#formatString m, ""), #name mg, #description m)
                   else ()) (#measures mg)) (#measureGroups sch)
@@ -1976,7 +2214,7 @@ struct
                 if isMeasureCalcMember cm then
                   let val nm = calcMemberLeafName (#uniqueName cm)
                   in
-                    if canAccessMeasOpt (roleOpt, nm) then
+                    if canAccessMeasOpt (rEff, nm) then
                       emit (cn, nm, #uniqueName cm, 127 (* MDMEASURE_AGGR_CALCULATED *),
                             5, #visible cm, Option.getOpt (#formatString cm, ""), "", "Calculated member")
                     else ()
@@ -2039,6 +2277,7 @@ struct
         List.app (fn c =>
           let
             val cn = Cube.name c
+            val rEff = effectiveRole (c, roleOpt)
             val () =
               List.app (fn (pn, dt, desc) =>
                 emit (cn, "", "", "", pn, 2 (* MDPROP_CELL *), dt, desc)) cellProps
@@ -2046,17 +2285,17 @@ struct
               List.app (fn d =>
                 let
                   val dn = CubeDim.dimName d
-                  val dimU = "[" ^ dn ^ "]"
+                  val dimU = bracket dn
                 in
                   List.app (fn h =>
                     let
                       val hn = CubeDim.hierName h
-                      val hierU = dimU ^ ".[" ^ hn ^ "]"
+                      val hierU = dimU ^ "." ^ bracket hn
                       val seenRef = ref StringSet.empty
-                      val members = visibleHierMembers (roleOpt, h)
+                      val members = visibleHierMembers (rEff, h)
                     in
                       Vector.app (fn (mi : CubeDim.member_info) =>
-                        let val lvlU = hierU ^ ".[" ^ #levelName mi ^ "]"
+                        let val lvlU = hierU ^ "." ^ bracket (#levelName mi)
                         in
                           List.app (fn (pNm, pVal) =>
                             let val key = lowerAscii lvlU ^ "\000" ^ lowerAscii pNm
@@ -2229,13 +2468,16 @@ struct
              | MdxAst.DrillthroughStmt {query, ...} => resolveSourceCubeName query
              | MdxAst.UpdateCubeStmt {cubeName, ...} => cubeName
            val cube0 = resolveCubeForExecute (cat, properties, stmtCube)
-           val () =
+           val cube =
              case roleOpt of
+               SOME _ => Cube.withRole roleOpt cube0
+             | NONE => cube0
+           val () =
+             case Cube.activeRole cube of
                NONE => ()
              | SOME r =>
-                 if CubeSecurity.canAccessCube (r, Cube.name cube0) then ()
-                 else raise XmlaError ("Role '" ^ #name r ^ "' denies access to cube '" ^ Cube.name cube0 ^ "'")
-           val cube = Cube.withRole roleOpt cube0
+                 if CubeSecurity.canAccessCube (r, Cube.name cube) then ()
+                 else raise XmlaError ("Role '" ^ #name r ^ "' denies access to cube '" ^ Cube.name cube ^ "'")
            (* Re-parse under cube-specific limits if tighter than defaultLimits *)
            val stmtChecked = MdxParse.parseWith (Cube.limits cube) statement
          in
@@ -2286,8 +2528,8 @@ struct
             end
         | FaultResp {faultCode, faultString} =>
             #node soapNs "Fault" []
-              [XmlBuild.node (XmlBuild.el "faultcode" [] [XmlBuild.txt faultCode]),
-               XmlBuild.node (XmlBuild.el "faultstring" [] [XmlBuild.txt faultString])]
+              [XmlBuild.node (XmlBuild.el "faultcode" [] [XmlBuild.txt (sanitizeXmlText faultCode)]),
+               XmlBuild.node (XmlBuild.el "faultstring" [] [XmlBuild.txt (sanitizeXmlText faultString)])]
       val envEl =
         #el soapNs "Envelope" [#decl soapNs]
           [#node soapNs "Body" [] [bodyContent]]
@@ -2313,5 +2555,7 @@ struct
       Xml.toString (encodeSoapResponseFor isDiscover resp)
     end
     handle XmlaError msg =>
-      encodeSoapResponseString (FaultResp {faultCode = "SOAP-ENV:Client", faultString = msg})
+             encodeSoapResponseString (FaultResp {faultCode = "SOAP-ENV:Client", faultString = msg})
+         | XmlPos.XmlError e =>
+             encodeSoapResponseString (FaultResp {faultCode = "SOAP-ENV:Server", faultString = XmlPos.formatError e})
 end

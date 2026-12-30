@@ -177,7 +177,15 @@ struct
        andalso SqliteValue.storageClass (SqliteValue.applyAffinity (SqliteValue.AffinityNumeric, SqliteValue.Text "1e2")) = SqliteValue.IntClass
        andalso SqliteValue.compare (SqliteValue.applyAffinity (SqliteValue.AffinityNumeric, SqliteValue.Text "1e2"), SqliteValue.Int 100) = EQUAL
        andalso SqliteValue.storageClass (SqliteValue.applyAffinity (SqliteValue.AffinityInteger, SqliteValue.Text "9223372036854775808")) = SqliteValue.RealClass
+       andalso SqliteValue.storageClass (SqliteValue.applyAffinity (SqliteValue.AffinityInteger, SqliteValue.Text "-9223372036854775809")) = SqliteValue.RealClass
+       andalso SqliteValue.storageClass (SqliteValue.applyAffinity (SqliteValue.AffinityNumeric, SqliteValue.Text "-9223372036854775809")) = SqliteValue.RealClass
+       andalso SqliteValue.storageClass (SqliteValue.applyAffinity (SqliteValue.AffinityInteger, SqliteValue.Real ~9223372036854775808.0)) = SqliteValue.RealClass
+       andalso SqliteValue.storageClass (SqliteValue.applyAffinity (SqliteValue.AffinityNumeric, SqliteValue.Real ~9223372036854774784.0)) = SqliteValue.IntClass
        andalso SqliteValue.compare (SqliteValue.applyAffinity (SqliteValue.AffinityInteger, SqliteValue.Text "-9223372036854775808"), SqliteValue.Int minI64) = EQUAL
+       andalso SqliteValue.compare (SqliteValue.applyAffinity (SqliteValue.AffinityInteger, SqliteValue.Text (CharVector.tabulate (5000, fn i => if i < 4998 then #"0" else if i = 4998 then #"4" else #"2"))), SqliteValue.Int 42) = EQUAL
+       andalso SqliteValue.storageClass (SqliteValue.applyAffinity (SqliteValue.AffinityInteger, SqliteValue.Text (CharVector.tabulate (5000, fn _ => #"9")))) = SqliteValue.RealClass
+       andalso SqliteValue.toInt64 (SqliteValue.Text (CharVector.tabulate (5000, fn _ => #"9"))) = maxI64
+       andalso SqliteValue.toInt64 (SqliteValue.Text ("-" ^ CharVector.tabulate (5000, fn _ => #"9"))) = minI64
        andalso SqliteValue.compare (SqliteValue.applyAffinity (SqliteValue.AffinityInteger, SqliteValue.Text "42abc"), SqliteValue.Text "42abc") = EQUAL
        andalso SqliteValue.storageClass (SqliteValue.applyAffinity (SqliteValue.AffinityReal, SqliteValue.Int 7)) = SqliteValue.RealClass
        andalso SqliteValue.compare (SqliteValue.applyAffinity (SqliteValue.AffinityText, SqliteValue.Int 99), SqliteValue.Text "99") = EQUAL
@@ -250,6 +258,7 @@ struct
       val badMagic = Word8Vector.tabulate (100, fn i => if i = 0 then 0wx58 else Word8Vector.sub (b4k, i))
       val badPs = Word8Vector.tabulate (100, fn i => if i = 16 then 0wx00 else if i = 17 then 0wx03 else Word8Vector.sub (b4k, i))
       val badFrac = Word8Vector.tabulate (100, fn i => if i = 21 then 0wx33 else Word8Vector.sub (b4k, i))
+      val badVer = Word8Vector.tabulate (100, fn i => if i = 19 then 0wx03 else Word8Vector.sub (b4k, i))
     in
       check ("dbHeader 4096 round-trip",
         Word8Vector.length b4k = 100
@@ -266,6 +275,7 @@ struct
       raisesFormat ("bad magic", fn () => SqliteFormat.decodeDbHeader badMagic);
       raisesFormat ("bad page size in bytes", fn () => SqliteFormat.decodeDbHeader badPs);
       raisesFormat ("bad payload fraction", fn () => SqliteFormat.decodeDbHeader badFrac);
+      raisesFormat ("bad read version", fn () => SqliteFormat.decodeDbHeader badVer);
       raisesFormat ("truncated header", fn () => SqliteFormat.decodeDbHeader (vecFromHex "001122"))
     end
 
@@ -403,6 +413,21 @@ struct
          cksum2 = 0w0}
       val wihBytes = SqliteFormat.encodeWalIndexHeader wih
       val wihDec = SqliteFormat.decodeWalIndexHeader (wihBytes, 0)
+      val emptyWih : SqliteFormat.wal_index_header =
+        {version = 0w3007000,
+         isInit = true,
+         bigEndCksum = false,
+         pageSize = 0,
+         mxFrame = 0w0,
+         nPage = 0w0,
+         frameCksum1 = 0w0,
+         frameCksum2 = 0w0,
+         salt1 = 0w0,
+         salt2 = 0w0,
+         cksum1 = 0w0,
+         cksum2 = 0w0}
+      val emptyWihBytes = SqliteFormat.encodeWalIndexHeader emptyWih
+      val emptyWihDec = SqliteFormat.decodeWalIndexHeader (emptyWihBytes, 0)
     in
       check ("pageHeader leaf 65536->0 round-trip",
         Word8Vector.length leafBytes = 8
@@ -410,6 +435,14 @@ struct
         andalso #cellCount leafDec = 3
         andalso #cellContentStart leafDec = 65536
         andalso #rightMostChild leafDec = NONE);
+      raisesFormat ("encodePageHeader rejects cellCount > 65535", fn () =>
+        SqliteFormat.encodePageHeader
+          {kind = SqliteFormat.LeafTable, firstFreeblock = 0, cellCount = 70000,
+           cellContentStart = 4096, fragmentedFreeBytes = 0, rightMostChild = NONE});
+      check ("walIndexHeader empty init round-trip",
+        case emptyWihDec of
+          NONE => false
+        | SOME d => #isInit d andalso #pageSize d = 0 andalso #mxFrame d = 0w0);
       check ("pageHeader interior round-trip",
         Word8Vector.length intBytes = 12
         andalso #kind intDec = SqliteFormat.InteriorIndex

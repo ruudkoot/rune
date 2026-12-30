@@ -164,13 +164,89 @@ struct
       check ("GraphRepl options restored", #maxNodes (GraphRepl.getPrintOptions ()) = #maxNodes saved)
     end
 
+  fun testCoreAuditRegressions () =
+    let
+      (* 1. GraphBuilder.contractEdge exception safety when merge raises *)
+      val b = GraphBuilder.new GraphCsr.Undirected
+      val u0 = GraphBuilder.addNode (b, "u0")
+      val u1 = GraphBuilder.addNode (b, "u1")
+      val u2 = GraphBuilder.addNode (b, "u2")
+      val e01 = GraphBuilder.addEdge (b, {src = u0, dst = u1, data = 1.0})
+      val _ = GraphBuilder.addEdge (b, {src = u1, dst = u2, data = 2.0})
+      val failedMerge =
+        (GraphBuilder.contractEdge (b, e01, fn _ => raise Fail "boom"); false)
+        handle Fail "boom" => true
+      (* 2. GraphBuilder.addEdges atomicity on bad endpoint mid-list *)
+      val badBatch =
+        raisesCode GraphError.InvalidNode (fn () =>
+          GraphBuilder.addEdges (b, [
+            {src = u0, dst = u2, data = 3.0},
+            {src = u0, dst = 999, data = 4.0}
+          ]))
+      (* 3. Graph.complement on directed and undirected graphs *)
+      val gDir = Graph.fromEdges Graph.Directed {
+        nodes = [0, 1, 2, 3],
+        edges = [(0, 1, 1), (1, 2, 1), (2, 3, 1)]
+      }
+      val cDir = Graph.complement 0 gDir
+      val gUnd = Graph.fromEdges Graph.Undirected {
+        nodes = [0, 1, 2, 3],
+        edges = [(0, 1, 1), (1, 2, 1)]
+      }
+      val cUnd = Graph.complement 0 gUnd
+      (* 4. Graph.lineGraph on directed sink star + undirected star *)
+      val sinkStar = Graph.fromEdges Graph.Directed {
+        nodes = [0, 1, 2, 3, 4],
+        edges = [(1, 0, 1), (2, 0, 1), (3, 0, 1), (4, 0, 1)]
+      }
+      val lgSink = Graph.lineGraph sinkStar
+      val uStar = Graph.fromEdges Graph.Undirected {
+        nodes = [0, 1, 2, 3, 4],
+        edges = [(0, 1, 1), (0, 2, 1), (0, 3, 1), (0, 4, 1)]
+      }
+      val lgUStar = Graph.lineGraph uStar
+      (* 5. Graph.cartesianProduct LimitExceeded on tight limits *)
+      val tinyLim : GraphLimits.limits = {
+        maxNodes = 6,
+        maxEdges = 6,
+        maxCrossings = 10,
+        maxIsoStates = 10,
+        exactBudget = {maxNodes = 10, maxSteps = 10, maxPivots = 10}
+      }
+      val gA0 = Graph.emptyWithLimits tinyLim Graph.Undirected
+      val (gA1, a0) = Graph.addNode (gA0, 0)
+      val (gA2, a1) = Graph.addNode (gA1, 1)
+      val (gA3, a2) = Graph.addNode (gA2, 2)
+      val (gA, _) = Graph.addEdge (gA3, {src = a0, dst = a1, data = 1})
+      val _ = a2
+      val prodExceeds =
+        raisesCode GraphError.LimitExceeded (fn () =>
+          Graph.cartesianProduct (gA, gA))
+    in
+      check ("contractEdge merge exception keeps builder intact",
+        failedMerge andalso GraphBuilder.nodeCount b = 3 andalso GraphBuilder.edgeCount b = 2
+        andalso GraphBuilder.nodeLabel (b, u0) = "u0" andalso GraphBuilder.nodeLabel (b, u1) = "u1");
+      check ("addEdges bad endpoint is atomic",
+        badBatch andalso GraphBuilder.edgeCount b = 2);
+      check ("directed complement edge count",
+        Graph.nodeCount cDir = 4 andalso Graph.edgeCount cDir = 9);
+      check ("undirected complement edge count",
+        Graph.nodeCount cUnd = 4 andalso Graph.edgeCount cUnd = 4);
+      check ("directed sink star lineGraph has 0 edges",
+        Graph.nodeCount lgSink = 4 andalso Graph.edgeCount lgSink = 0);
+      check ("undirected K_{1,4} lineGraph is K_4 (6 edges)",
+        Graph.nodeCount lgUStar = 4 andalso Graph.edgeCount lgUStar = 6);
+      check ("cartesianProduct respects maxNodes limit", prodExceeds)
+    end
+
   val tests =
     Test.describe "graph/core"
       [Test.it "error-and-limits" testErrorAndLimits,
        Test.it "directions-multi-loops" testGraphDirectionsMultiAndLoops,
        Test.it "mutations-and-algebra" testGraphMutationsAndAlgebra,
        Test.it "builder-freelist-freeze" testGraphBuilder,
-       Test.it "graph-repl" testGraphRepl]
+       Test.it "graph-repl" testGraphRepl,
+       Test.it "audit-regressions" testCoreAuditRegressions]
 end
 
 structure GraphCoreTestsMain =

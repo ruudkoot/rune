@@ -515,6 +515,233 @@ struct
         andalso Real32.isNan (List.nth (ang64NanList, 1)))
     end
 
+  fun testConstructorAndStructuralRegressions () =
+    let
+      val maxI = case Int.maxInt of SOME m => m | NONE => 1000000000
+      val minI = case Int.minInt of SOME m => m | NONE => ~1000000000
+      val nan = Real.posInf - Real.posInf
+      val g0 = Random.fromSeed 0wx1122334455667788
+
+      val arHuge = T.arange {start = ~1.0e308, stop = 1.0e308, step = 1.0e308}
+      val lsHuge = T.linspace {start = ~1.0e308, stop = 1.0e308, num = 3, endpoint = true}
+      val eyeMinK = T.eye D.i64 {rows = 2, cols = 2, k = minI}
+      val (ruHuge, _) = T.randUniform {low = ~1.0e308, high = 1.0e308} [10] g0
+
+      val s1 = T.scalar D.i64 (Int64.fromInt 1)
+      val s2 = T.scalar D.i64 (Int64.fromInt 2)
+      val vSc = T.vstack [s1, s2]
+      val hSc = T.hstack [s1, s2]
+
+      val v3 = T.arangeInt {start = 0, stop = 3, step = 1}
+      val chkMax = T.chunk {axis = 0, chunks = maxI} v3
+      val rollMax = T.roll {shifts = [maxI], axes = [0]} v3
+      val rollMin = T.roll {shifts = [minI], axes = [0]} v3
+
+      (* where' F64 fast path with broadcast & non-contiguous views *)
+      val condF = T.fromList D.bool ([2, 1], [true, false])
+      val xF = T.flip (T.fromList D.f64 ([1, 3], [1.0, 2.0, 3.0]), [1])
+      val yF = T.transpose (T.fromList D.f64 ([3, 2], [10.0, 40.0, 20.0, 50.0, 30.0, 60.0]))
+      val wF = T.where' (condF, xF, yF)
+    in
+      expectTensorErr ("arange huge element count raises LimitExceeded", E.LimitExceeded,
+        fn () => T.arange {start = 0.0, stop = 1.0e20, step = 1.0e~20});
+      check ("arange extreme finite span avoids stop-start overflow",
+        T.shape arHuge = [2] andalso realListEq (T.toList arHuge, [~1.0e308, 0.0]));
+      check ("linspace extreme span avoids stop-start overflow",
+        realListEq (T.toList lsHuge, [~1.0e308, 0.0, 1.0e308]));
+      check ("eye minInt offset produces zeros without Overflow",
+        T.toList eyeMinK = i64s [0, 0, 0, 0]);
+      expectTensorErr ("diag minInt offset raises LimitExceeded without Overflow", E.LimitExceeded,
+        fn () => T.diag (v3, minI));
+      check ("randUniform extreme span finite & in range",
+        List.all (fn x => Real.isFinite x andalso x >= ~1.0e308 andalso x <= 1.0e308) (T.toList ruHuge));
+      expectTensorErr ("kaimingUniform NaN negativeSlope raises NonFiniteInput", E.NonFiniteInput,
+        fn () => T.kaimingUniform {fanIn = 10, negativeSlope = nan} [4] g0);
+      check ("vstack / hstack promote 0-D scalars matching NumPy",
+        T.shape vSc = [2, 1] andalso T.toList vSc = i64s [1, 2]
+        andalso T.shape hSc = [2] andalso T.toList hSc = i64s [1, 2]);
+      check ("chunk with maxInt avoids overflow",
+        List.map T.toList chkMax = [i64s [0], i64s [1], i64s [2]]);
+      expectTensorErr ("tile overflow raises LimitExceeded", E.LimitExceeded,
+        fn () => T.tile (v3, [maxI]));
+      expectTensorErr ("repeat overflow raises LimitExceeded", E.LimitExceeded,
+        fn () => T.repeat {axis = SOME 0, repeats = maxI} v3);
+      expectTensorErr ("padConstant overflow raises LimitExceeded", E.LimitExceeded,
+        fn () => T.padConstant {widths = [(maxI, maxI)], value = Int64.fromInt 0} v3);
+      expectTensorErr ("roll validates axis even on empty tensor", E.InvalidAxis,
+        fn () => T.roll {shifts = [1], axes = [5]} (T.zeros D.f64 [0, 3]));
+      check ("roll extreme shifts avoid Int overflow",
+        T.shape rollMax = [3] andalso T.shape rollMin = [3]
+        andalso T.toList (T.sort {axis = 0, descending = false} rollMax) = i64s [0, 1, 2]
+        andalso T.toList (T.sort {axis = 0, descending = false} rollMin) = i64s [0, 1, 2]);
+      expectTensorErr ("take axis=SOME validates OOB index even when output is empty", E.OutOfBounds,
+        fn () => T.take {axis = SOME 1} (T.zeros D.f64 [0, 3], T.fromList D.i64 ([1], i64s [99])));
+      check ("where' F64 broadcast & non-contiguous fast path",
+        realListEq (T.toList wF, [3.0, 2.0, 1.0, 40.0, 50.0, 60.0]))
+    end
+
+  fun testNumericalAndUfuncRegressions () =
+    let
+      val nan = Real.posInf - Real.posInf
+      (* unaryViaReal on sliced F64 views (non-zero offset & shorter than backing store) *)
+      val base6 = T.fromList D.f64 ([6], [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+      val midSlice = T.slice (base6, [T.Range {start = SOME 1, stop = SOME 4, step = SOME 1}])
+      val sinSlice = T.sin midSlice
+      val expSlice = T.exp midSlice
+
+      (* asinh extreme inputs *)
+      val asinhOut = T.asinh (T.fromList D.f64 ([4], [1.0e200, ~1.0e200, Real.posInf, Real.negInf]))
+      val asinhExp = Math.ln 1.0e200 + Math.ln 2.0
+
+      (* log1p / expm1 boundary accuracy at 1.1e-4 *)
+      val xSmall = T.fromList D.f64 ([2], [1.1e~4, ~1.1e~4])
+      val l1pOut = T.toList (T.log1p xSmall)
+      val em1Out = T.toList (T.expm1 xSmall)
+
+      (* Complex tan / tanh / expm1 / log1p overflow & cancellation *)
+      val zTan = T.fromList D.c128 ([2], [{re = 1.0, im = 1000.0}, {re = 1.0, im = ~1000.0}])
+      val tanOut = T.toList (T.tan zTan)
+      val zTanh = T.fromList D.c128 ([2], [{re = Real.posInf, im = 1.0}, {re = Real.negInf, im = 1.0}])
+      val tanhOut = T.toList (T.tanh zTanh)
+      val zTiny = T.scalar D.c128 {re = 1.0e~12, im = 1.0e~12}
+      val cEm1 = T.item (T.expm1 zTiny)
+      val cL1p = T.item (T.log1p zTiny)
+
+      (* Floor remainder extreme scales & Inf *)
+      val remHuge = T.item (T.rem (T.scalar D.f64 1.0e300, T.scalar D.f64 1.0e~10))
+      val remInf = T.toList (T.rem (
+        T.fromList D.f64 ([4], [1.0, ~1.0, 1.0, ~1.0]),
+        T.fromList D.f64 ([4], [Real.posInf, Real.posInf, Real.negInf, Real.negInf])))
+
+      (* Modular integer pow & IntInf pow/shift limits *)
+      val exp12Inf = IntInf.pow (10, 12)
+      val u64Pow = T.item (T.pow (T.scalar D.u64 0w2, T.scalar D.u64 (Word64.fromLargeInt exp12Inf)))
+      val i64Pow = T.item (T.pow (T.scalar D.i64 (Int64.fromInt 3), T.scalar D.i64 (Int64.fromLarge exp12Inf)))
+      val infOnePow = T.item (T.pow (T.scalar D.intInf 1, T.scalar D.intInf exp12Inf))
+      val infShrPos = T.item (T.shiftR (T.scalar D.intInf 1000, T.scalar D.intInf (IntInf.fromInt 100000000)))
+      val infShrNeg = T.item (T.shiftR (T.scalar D.intInf ~1000, T.scalar D.intInf (IntInf.fromInt 100000000)))
+
+      (* Exact IntInf / I64 isClose & complex isInf *)
+      val hugeInf = IntInf.pow (10, 400)
+      val hugeInfCloseSame = T.item (T.isClose {rtol = 0.0, atol = 0.0, equalNan = false}
+                                       (T.scalar D.intInf hugeInf, T.scalar D.intInf hugeInf))
+      val hugeInfCloseDiff = T.item (T.isClose {rtol = 0.0, atol = 0.0, equalNan = false}
+                                       (T.scalar D.intInf hugeInf, T.scalar D.intInf (hugeInf + 1)))
+      val bigI64 = Int64.fromLarge (IntInf.pow (2, 53))
+      val i64CloseDiff = T.item (T.isClose {rtol = 0.0, atol = 0.0, equalNan = false}
+                                   (T.scalar D.i64 bigI64, T.scalar D.i64 (Int64.+ (bigI64, Int64.fromInt 1))))
+      val cInfNan = T.item (T.isInf (T.scalar D.c128 {re = Real.posInf, im = nan}))
+    in
+      check ("unaryViaReal respects non-zero offset & slice length on F64",
+        T.shape sinSlice = [3]
+        andalso listApprox (1.0e~14, T.toList sinSlice, [Math.sin 2.0, Math.sin 3.0, Math.sin 4.0])
+        andalso listApprox (1.0e~12, T.toList expSlice, [Math.exp 2.0, Math.exp 3.0, Math.exp 4.0]));
+      check ("asinh avoids overflow at 1e200 and preserves +/-Inf",
+        approx (1.0e~12, T.get (asinhOut, [0]), asinhExp)
+        andalso approx (1.0e~12, T.get (asinhOut, [1]), ~asinhExp)
+        andalso Real.== (T.get (asinhOut, [2]), Real.posInf)
+        andalso Real.== (T.get (asinhOut, [3]), Real.negInf));
+      check ("log1p / expm1 accurate past 1e-4 threshold",
+        approx (1.0e~18, List.nth (l1pOut, 0), 0.00010999395044363006)
+        andalso approx (1.0e~18, List.nth (l1pOut, 1), ~0.00011000605044370328)
+        andalso approx (1.0e~18, List.nth (em1Out, 0), 0.00011000605022183944)
+        andalso approx (1.0e~18, List.nth (em1Out, 1), ~0.00010999395022182724));
+      check ("complex tan(1 +/- 1000i) and tanh(+/-inf + 1i) avoid NaN",
+        approx (1.0e~14, #re (List.nth (tanOut, 0)), 0.0)
+        andalso approx (1.0e~14, #im (List.nth (tanOut, 0)), 1.0)
+        andalso approx (1.0e~14, #re (List.nth (tanOut, 1)), 0.0)
+        andalso approx (1.0e~14, #im (List.nth (tanOut, 1)), ~1.0)
+        andalso approx (1.0e~14, #re (List.nth (tanhOut, 0)), 1.0)
+        andalso approx (1.0e~14, #im (List.nth (tanhOut, 0)), 0.0)
+        andalso approx (1.0e~14, #re (List.nth (tanhOut, 1)), ~1.0)
+        andalso approx (1.0e~14, #im (List.nth (tanhOut, 1)), 0.0));
+      check ("complex expm1 / log1p small z cancellation-free",
+        approx (1.0e~24, #re cEm1, 1.0e~12)
+        andalso approx (1.0e~24, #im cEm1, 1.000000000001e~12)
+        andalso approx (1.0e~24, #re cL1p, 1.0e~12)
+        andalso approx (1.0e~24, #im cL1p, 9.99999999999e~13));
+      check ("rem handles 1e300 mod 1e-10 and +/-Inf divisor matching NumPy",
+        Real.isFinite remHuge andalso remHuge >= 0.0 andalso remHuge < 1.0e~10
+        andalso Real.== (List.nth (remInf, 0), 1.0)
+        andalso Real.== (List.nth (remInf, 1), Real.posInf)
+        andalso Real.== (List.nth (remInf, 2), Real.negInf)
+        andalso Real.== (List.nth (remInf, 3), ~1.0));
+      check ("fixed-width modular pow & IntInf huge shiftR/pow",
+        u64Pow = 0w0
+        andalso i64Pow <> Int64.fromInt 0
+        andalso infOnePow = 1
+        andalso infShrPos = 0
+        andalso infShrNeg = ~1);
+      expectTensorErr ("IntInf huge pow raises LimitExceeded", E.LimitExceeded,
+        fn () => T.pow (T.scalar D.intInf 2, T.scalar D.intInf (IntInf.fromInt 100000000)));
+      expectTensorErr ("IntInf huge shiftL raises LimitExceeded", E.LimitExceeded,
+        fn () => T.shiftL (T.scalar D.intInf 1, T.scalar D.intInf (IntInf.fromInt 100000000)));
+      check ("exact isClose on IntInf/I64 and complex isInf(inf + nan*j)",
+        hugeInfCloseSame andalso not hugeInfCloseDiff
+        andalso not i64CloseDiff
+        andalso cInfNan)
+    end
+
+  fun testReductionAndNormRegressions () =
+    let
+      val nan = Real.posInf - Real.posInf
+      val x3d = T.arangeInt {start = 0, stop = 24, step = 1}
+      val x234 = T.reshape (x3d, [2, 3, 4])
+      val f234 = T.cast D.f64 x234
+      val amx = T.argmax {axis = NONE, keepdims = true} x234
+      val amn = T.argmin {axis = NONE, keepdims = true} x234
+      val qKeep = T.quantile {q = 0.5, axis = NONE, keepdims = true} f234
+
+      (* quantile at endpoints with Inf *)
+      val qInf = T.fromList D.f64 ([2], [1.0, Real.posInf])
+      val q0 = T.item (T.quantile {q = 0.0, axis = NONE, keepdims = false} qInf)
+      val q1 = T.item (T.quantile {q = 1.0, axis = NONE, keepdims = false} qInf)
+
+      (* softmax / logSoftmax on empty axis and large offset *)
+      val emp20 = T.zeros D.f64 [2, 0]
+      val smEmp = T.softmax {axis = 1} emp20
+      val lsmEmp = T.logSoftmax {axis = 1} emp20
+      val bigLog = T.fromList D.f64 ([2], [1.0e15, 1.0e15 + 1.0])
+      val lsmBig = T.toList (T.logSoftmax {axis = 0} bigLog)
+      val expM1 = Math.exp ~1.0
+
+      (* cumsum Neumaier overflow from finite inputs *)
+      val csOv = T.toList (T.cumsum {axis = 0} (T.fromList D.f64 ([2], [1.0e308, 1.0e308])))
+
+      (* norm NaN propagation at index 0 & negative p with Inf *)
+      val nanFirst = T.fromList D.f64 ([2], [nan, 3.0])
+      val normKinds = [T.NormL2, T.NormFrobenius, T.NormL1, T.NormInf, T.NormNegInf,
+                       T.NormLp 3.0, T.NormLp Real.posInf, T.NormLp Real.negInf]
+      val normNegPInf = T.item (T.norm {kind = T.NormLp ~1.0, axes = NONE, keepdims = false}
+                                  (T.fromList D.f64 ([2], [Real.posInf, 2.0])))
+
+      (* nanSum / nanMean on complex with NaN *)
+      val cWithNan = T.fromList D.c128 ([2], [{re = 1.0, im = nan}, {re = 3.0, im = 4.0}])
+      val cNSum = T.item (T.nanSum {axes = NONE, keepdims = false} cWithNan)
+      val cNMean = T.item (T.nanMean {axes = NONE, keepdims = false} cWithNan)
+    in
+      check ("argmin / argmax / quantile axis=NONE keepdims=true preserves [1,1,1]",
+        T.shape amx = [1, 1, 1] andalso T.item amx = Int64.fromInt 23
+        andalso T.shape amn = [1, 1, 1] andalso T.item amn = Int64.fromInt 0
+        andalso T.shape qKeep = [1, 1, 1] andalso approx (1.0e~12, T.item qKeep, 11.5));
+      expectTensorErr ("quantile rejects complex dtype", E.UnsupportedDtype,
+        fn () => T.quantile {q = 0.5, axis = NONE, keepdims = false} cWithNan);
+      check ("quantile handles [1.0, +inf] endpoints without NaN",
+        Real.== (q0, 1.0) andalso Real.== (q1, Real.posInf));
+      check ("softmax / logSoftmax on empty [2, 0] and large-offset 1e15",
+        T.shape smEmp = [2, 0] andalso T.shape lsmEmp = [2, 0]
+        andalso listApprox (1.0e~12, lsmBig, [~1.0 - Math.ln (1.0 + expM1), ~(Math.ln (1.0 + expM1))]));
+      check ("cumsum overflow returns +Inf rather than NaN",
+        Real.== (List.nth (csOv, 0), 1.0e308) andalso Real.== (List.nth (csOv, 1), Real.posInf));
+      check ("norm propagates NaN at index 0 across all norm kinds",
+        List.all (fn k => Real.isNan (T.item (T.norm {kind = k, axes = NONE, keepdims = false} nanFirst))) normKinds);
+      check ("norm NormLp ~1.0 with +Inf entry = 2.0",
+        approx (1.0e~14, normNegPInf, 2.0));
+      check ("nanSum / nanMean ignore complex elements with NaN part",
+        Real.== (#re cNSum, 3.0) andalso Real.== (#im cNSum, 4.0)
+        andalso Real.== (#re cNMean, 3.0) andalso Real.== (#im cNMean, 4.0))
+    end
+
   val tests =
     Test.describe "tensor/ops"
       [Test.it "structural-and-padding" testStructuralAndPadding,
@@ -524,7 +751,10 @@ struct
        Test.it "elementwise-ufuncs-and-nan" testElementwiseUfuncsAndNanPropagation,
        Test.it "elementary-and-softmax" testElementaryAndSoftmax,
        Test.it "reductions-norms-and-sorting" testReductionsNormsAndSorting,
-       Test.it "complex128-realvector-and-angleC64" testComplex128RealVectorAndAngleC64]
+       Test.it "complex128-realvector-and-angleC64" testComplex128RealVectorAndAngleC64,
+       Test.it "constructor-and-structural-regressions" testConstructorAndStructuralRegressions,
+       Test.it "numerical-and-ufunc-regressions" testNumericalAndUfuncRegressions,
+       Test.it "reduction-and-norm-regressions" testReductionAndNormRegressions]
 end
 
 structure TensorOpsTestsMain =

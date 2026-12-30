@@ -35,11 +35,10 @@ struct
   fun movRR (a, d, s) = if d = s then () else emit (a, X.Mov (X.Q, R s, R d))
   val two31 : IntInf.int = IntInf.pow (2, 31)
   val two32 : IntInf.int = IntInf.pow (2, 32)
-  val two64 : IntInf.int = IntInf.pow (2, 64)
   fun movRI (a, d, n : IntInf.int) =
     if IntInf.>= (n, 0) andalso IntInf.< (n, two32) then emit (a, X.Mov (X.L, X.I (X.Int n), R d))
     else if IntInf.>= (n, IntInf.~ two31) andalso IntInf.< (n, two31) then emit (a, X.Mov (X.Q, X.I (X.Int n), R d))
-    else emit (a, X.MovAbs (if IntInf.< (n, 0) then IntInf.+ (n, two64) else n, d))
+    else emit (a, X.MovAbs (n, d))
   fun ld64 (a, d, b, k) = emit (a, X.Mov (X.Q, m (b, k), R d))
   fun ld32 (a, d, b, k) = emit (a, X.Mov (X.L, m (b, k), R d))
   fun ld32s (a, d, b, k) = emit (a, X.Movsx (X.L, X.Q, m (b, k), d))

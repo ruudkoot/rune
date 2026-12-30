@@ -482,11 +482,17 @@ struct
           if (E.setBra (e, E.getC e); E.eqS (e, "y")) then
             (E.setKet (e, E.getC e); E.sliceFrom (e, "Y"); E.setBool (e, 0, true); true)
           else false)));
-        ignore (E.doCmd (e, fn e => E.repeatCmd (e, fn e =>
-          if E.goTo (e, v) andalso E.inGrouping (e, v) andalso
-             (E.setBra (e, E.getC e); E.eqS (e, "y")) then
-            (E.setKet (e, E.getC e); E.sliceFrom (e, "Y"); E.setBool (e, 0, true); true)
-          else false)));
+        ignore (E.doCmd (e, fn e =>
+          let
+            fun loopY i =
+              if i + 1 >= E.getL e then true
+              else if v (E.charAt (e, i)) andalso E.charAt (e, i + 1) = 121 then
+                (E.setBra (e, i + 1); E.setKet (e, i + 2); E.sliceFrom (e, "Y");
+                 E.setBool (e, 0, true); loopY (i + 1))
+              else loopY (i + 1)
+          in
+            loopY 0
+          end));
         E.setInt (e, 0, l);
         E.setInt (e, 1, l);
         ignore (E.doCmd (e, fn e =>
@@ -675,7 +681,7 @@ struct
         E.toEnd e;
         consonantPair e;
         E.toEnd e;
-        ignore (E.doCmd (e, fn e =>
+        ignore (E.doCmdB (e, fn e =>
           (E.setKet (e, E.getC e);
            if E.eqSB (e, "st") then
              (E.setBra (e, E.getC e);
@@ -709,18 +715,6 @@ struct
     val v = E.inSet [97, 101, 105, 111, 117, 121, 0xE6, 0xF8, 0xE5]
     val sEnding = E.inSet [98, 99, 100, 102, 103, 104, 106, 108, 109, 110, 111, 112, 114, 116, 118, 121, 122]
 
-    val mainSuffixTrie = E.compileAmongB [
-      ("a", 1, NONE), ("e", 1, NONE), ("ede", 1, NONE), ("ande", 1, NONE),
-      ("ende", 1, NONE), ("ane", 1, NONE), ("ene", 1, NONE), ("hetene", 1, NONE),
-      ("erte", 1, NONE), ("en", 1, NONE), ("heten", 1, NONE), ("ar", 1, NONE),
-      ("er", 1, NONE), ("heter", 1, NONE), ("as", 1, NONE), ("es", 1, NONE),
-      ("edes", 1, NONE), ("endes", 1, NONE), ("enes", 1, NONE), ("hetenes", 1, NONE),
-      ("ens", 1, NONE), ("hetens", 1, NONE), ("ers", 1, NONE), ("ets", 1, NONE),
-      ("et", 1, NONE), ("het", 1, NONE), ("ast", 1, NONE),
-      ("s", 2, NONE),
-      ("ert", 3, NONE), ("et", 1, NONE)
-    ]
-
     val mainSuffixTrieNoDup = E.compileAmongB [
       ("a", 1, NONE), ("e", 1, NONE), ("ede", 1, NONE), ("ande", 1, NONE),
       ("ende", 1, NONE), ("ane", 1, NONE), ("ene", 1, NONE), ("hetene", 1, NONE),
@@ -746,7 +740,6 @@ struct
     fun norwegian (s : string) : string =
       let
         val e = E.newEnv (s, 2, 0, 0)
-        val _ = mainSuffixTrie
       in
         markNordicP1 (e, v);
         E.toEnd e;
@@ -986,7 +979,7 @@ struct
             | SOME 5 => if r2 e andalso E.getBool (e, 0) then E.sliceDel e else ()
             | _ => ());
            E.toEnd e;
-           ignore (E.doCmd (e, fn e =>
+           ignore (E.doCmdB (e, fn e =>
              if E.outGroupingB (e, vI) then
                let
                  val _ = E.setKet (e, E.getC e)
@@ -1051,11 +1044,9 @@ struct
       let
         val e = E.newEnv (s, 3, 0, 0)
       in
-        E.setC (e, 0);
-        ignore (E.repeatCmd (e, fn e =>
-          (E.setBra (e, E.getC e);
-           if E.eqS (e, "\195\159") then (E.setKet (e, E.getC e); E.sliceFrom (e, "ss"); true)
-           else E.hop (e, 1))));
+        E.rewriteAll (e, fn (arr, _, i) =>
+          let val cp = Array.sub (arr, i)
+          in if cp = 0xDF then (i + 1, [115, 115]) else (i + 1, [cp]) end);
         E.setC (e, 0);
         ignore (E.repeatCmd (e, fn e =>
           if E.goTo (e, v) then
@@ -1224,27 +1215,22 @@ struct
     fun yiddish (s : string) : string =
       let
         val e = E.newEnv (s, 0, 0, 0)
-        fun stripNiqqud i =
-          if i >= E.getL e then ()
-          else if isNiqqud (E.charAt (e, i)) then
-            (E.setBra (e, i); E.setKet (e, i + 1); E.sliceDel e; stripNiqqud i)
-          else stripNiqqud (i + 1)
       in
-        E.setC (e, 0);
-        ignore (E.repeatCmd (e, fn e =>
-          case E.amongSlice (e, ligTrie) of
-            SOME 1 => (E.sliceFrom (e, "\215\176"); true)
-          | SOME 2 => (E.sliceFrom (e, "\215\177"); true)
-          | SOME 3 => (E.sliceFrom (e, "\215\178"); true)
-          | SOME 4 => (E.sliceFrom (e, "\215\155"); true)
-          | SOME 5 => (E.sliceFrom (e, "\215\158"); true)
-          | SOME 6 => (E.sliceFrom (e, "\215\160"); true)
-          | SOME 7 => (E.sliceFrom (e, "\215\164"); true)
-          | SOME 8 => (E.sliceFrom (e, "\215\166"); true)
-          | SOME 9 => (E.sliceFrom (e, "\215\153\215\153"); true)
-          | SOME 10 => E.hop (e, 1)
-          | _ => false));
-        stripNiqqud 0;
+        E.rewriteTrie (e, ligTrie, fn code =>
+          case code of
+            1 => SOME [0x5F0]
+          | 2 => SOME [0x5F1]
+          | 3 => SOME [0x5F2]
+          | 4 => SOME [0x5DB]
+          | 5 => SOME [0x5DE]
+          | 6 => SOME [0x5E0]
+          | 7 => SOME [0x5E4]
+          | 8 => SOME [0x5E6]
+          | 9 => SOME [0x5D9, 0x5D9]
+          | _ => NONE);
+        E.rewriteAll (e, fn (arr, _, i) =>
+          let val cp = Array.sub (arr, i)
+          in if isNiqqud cp then (i + 1, []) else (i + 1, [cp]) end);
         if E.getL e > 3 then
           (E.setC (e, 0);
            ignore (E.doCmd (e, fn e =>

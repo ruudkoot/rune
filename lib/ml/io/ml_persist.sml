@@ -132,15 +132,22 @@ struct
       handle Overflow => MlError.fail (MlError.LimitExceeded, "integer entry overflows int"))
       (Tensor.toVector (Tensor.contiguous t))
 
-  fun findTensor (tbl : (string * DynTensor.t) list, name : string) : DynTensor.t =
-    case List.find (fn (k, _) => k = name) tbl of
-      SOME (_, t) => t
+  type tensor_table = DynTensor.t StringMap.map
+
+  fun buildTensorTable (tbl : (string * DynTensor.t) list) : tensor_table =
+    List.foldl (fn ((k, v), acc) =>
+      if StringMap.member (acc, k) then
+        MlError.fail (MlError.InvalidFormat, "duplicate tensor '" ^ k ^ "' in .rml payload")
+      else
+        StringMap.insert (acc, k, v)) StringMap.empty tbl
+
+  fun findTensor (tbl : tensor_table, name : string) : DynTensor.t =
+    case StringMap.find (tbl, name) of
+      SOME t => t
     | NONE => MlError.fail (MlError.InvalidFormat, "missing tensor '" ^ name ^ "' in .rml payload")
 
-  fun findOptTensor (tbl : (string * DynTensor.t) list, name : string) : DynTensor.t option =
-    case List.find (fn (k, _) => k = name) tbl of
-      SOME (_, t) => SOME t
-    | NONE => NONE
+  fun findOptTensor (tbl : tensor_table, name : string) : DynTensor.t option =
+    StringMap.find (tbl, name)
 
   fun getF64 (tbl, name) : Tensor.f64 =
     DynTensor.unpackExn TensorDtype.f64 (findTensor (tbl, name))
@@ -237,6 +244,31 @@ struct
 
   (* ---- Limit Checks Pre-Allocation ---- *)
 
+  fun validateLimits (lim : MlError.limits) : unit =
+    let
+      fun chkNonNeg (name : string, v : int) : unit =
+        if v < 0 then
+          MlError.fail (MlError.InvalidConfig, "MlLimits." ^ name ^ " cannot be negative")
+        else ()
+    in
+      chkNonNeg ("maxSamples", #maxSamples lim);
+      chkNonNeg ("maxFeatures", #maxFeatures lim);
+      chkNonNeg ("maxClasses", #maxClasses lim);
+      chkNonNeg ("maxTrees", #maxTrees lim);
+      chkNonNeg ("maxTreeDepth", #maxTreeDepth lim);
+      chkNonNeg ("maxNodes", #maxNodes lim);
+      chkNonNeg ("maxSupportVectors", #maxSupportVectors lim);
+      chkNonNeg ("maxBins", #maxBins lim);
+      chkNonNeg ("maxClusters", #maxClusters lim);
+      chkNonNeg ("maxComponents", #maxComponents lim);
+      chkNonNeg ("maxIter", #maxIter lim);
+      chkNonNeg ("maxJsonDepth", #maxJsonDepth lim);
+      chkNonNeg ("maxPmmlDepth", #maxPmmlDepth lim);
+      if IntInf.< (#maxBytes lim, IntInf.fromInt 0) then
+        MlError.fail (MlError.InvalidConfig, "MlLimits.maxBytes cannot be negative")
+      else ()
+    end
+
   fun checkIntLimit (label : string, v : int, maxV : int) : unit =
     if v < 0 then
       MlError.fail (MlError.InvalidFormat, label ^ " must be non-negative")
@@ -261,50 +293,155 @@ struct
 
   fun makeTensorLimits (lim : MlError.limits) : TensorError.limits =
     let
-      val maxHdr = IntInf.toInt (IntInf.max (IntInf.fromInt 0, IntInf.min (IntInf.fromInt 67108864, #maxBytes lim)))
-      val maxDim = Int.max (#maxSamples lim,
-                    Int.max (#maxFeatures lim,
-                      Int.max (#maxNodes lim,
-                        Int.max (#maxSupportVectors lim,
-                          Int.max (#maxClusters lim, #maxComponents lim)))))
-      val maxElems = IntInf.min (#maxBytes lim, IntInf.* (IntInf.fromInt maxDim, IntInf.fromInt 4096))
+      val maxBytesPos = IntInf.max (IntInf.fromInt 1, #maxBytes lim)
+      val maxHdr = IntInf.toInt (IntInf.max (IntInf.fromInt 1, IntInf.min (IntInf.fromInt 67108864, maxBytesPos)))
+      val maxLap = Int.max (1, #maxIter lim)
     in
       {
         maxRank = 8,
-        maxElements = IntInf.max (IntInf.fromInt 1, maxElems),
-        maxBytes = #maxBytes lim,
-        maxHeaderBytes = Int.max (64, maxHdr),
-        maxEntries = 256,
+        maxElements = maxBytesPos,
+        maxBytes = maxBytesPos,
+        maxHeaderBytes = maxHdr,
+        maxEntries = 1024,
         maxEinsumOperands = 8,
-        maxLapackIter = #maxIter lim
+        maxLapackIter = maxLap
       }
     end
 
-  fun checkEntryLimits (lim : MlError.limits, entries : TensorSafetensors.entry_info list) : unit =
+  fun checkEntryLimits (lim : MlError.limits, modelType : string, params : Json.value,
+                        entries : TensorSafetensors.entry_info list) : unit =
     let
       val maxDim = Int.max (#maxSamples lim,
                     Int.max (#maxFeatures lim,
-                      Int.max (#maxNodes lim,
-                        Int.max (#maxSupportVectors lim,
-                          Int.max (#maxClusters lim, #maxComponents lim)))))
+                      Int.max (#maxClasses lim,
+                        Int.max (#maxTrees lim,
+                          Int.max (#maxNodes lim,
+                            Int.max (#maxSupportVectors lim,
+                              Int.max (#maxClusters lim, #maxComponents lim)))))))
+      val isClassifier =
+        modelType = "LogisticRegression" orelse modelType = "RidgeClassifier"
+        orelse modelType = "SgdClassifier" orelse modelType = "LinearSvc"
+      val gmmCovTypeOpt =
+        if modelType = "Gmm" then
+          Option.mapPartial Json.toStringVal (Json.getField ("cov_type", params))
+        else NONE
       fun checkSpecific (name : string, shape : int list) : unit =
         case (name, shape) of
           ("tree_node_counts", [nt]) => checkIntLimit ("n_trees", nt, #maxTrees lim)
         | ("gbdt_node_counts", [nt]) => checkIntLimit ("n_trees", nt, #maxTrees lim)
         | ("itree_node_counts", [nt]) => checkIntLimit ("n_trees", nt, #maxTrees lim)
+        | ("itree_max_samples", [nt]) => checkIntLimit ("n_trees", nt, #maxTrees lim)
+        | ("estimator_weights", [nt]) => checkIntLimit ("n_trees", nt, #maxTrees lim)
         | ("tree_feature", [nn]) => checkIntLimit ("n_nodes", nn, #maxNodes lim)
+        | ("tree_threshold", [nn]) => checkIntLimit ("n_nodes", nn, #maxNodes lim)
+        | ("tree_left_child", [nn]) => checkIntLimit ("n_nodes", nn, #maxNodes lim)
+        | ("tree_right_child", [nn]) => checkIntLimit ("n_nodes", nn, #maxNodes lim)
+        | ("tree_impurity", [nn]) => checkIntLimit ("n_nodes", nn, #maxNodes lim)
+        | ("tree_n_samples", [nn]) => checkIntLimit ("n_nodes", nn, #maxNodes lim)
+        | ("tree_w_samples", [nn]) => checkIntLimit ("n_nodes", nn, #maxNodes lim)
+        | ("tree_value", [nn, c]) =>
+            (checkIntLimit ("n_nodes", nn, #maxNodes lim);
+             checkIntLimit ("tree_value cols", c, Int.max (1, #maxClasses lim)))
         | ("gbdt_feature", [nn]) => checkIntLimit ("n_nodes", nn, #maxNodes lim)
+        | ("gbdt_threshold", [nn]) => checkIntLimit ("n_nodes", nn, #maxNodes lim)
+        | ("gbdt_default_left", [nn]) => checkIntLimit ("n_nodes", nn, #maxNodes lim)
+        | ("gbdt_left_child", [nn]) => checkIntLimit ("n_nodes", nn, #maxNodes lim)
+        | ("gbdt_right_child", [nn]) => checkIntLimit ("n_nodes", nn, #maxNodes lim)
+        | ("gbdt_gain", [nn]) => checkIntLimit ("n_nodes", nn, #maxNodes lim)
+        | ("gbdt_cover", [nn]) => checkIntLimit ("n_nodes", nn, #maxNodes lim)
+        | ("gbdt_value", [nn]) => checkIntLimit ("n_nodes", nn, #maxNodes lim)
+        | ("gbdt_has_cat", [nn]) => checkIntLimit ("n_nodes", nn, #maxNodes lim)
+        | ("gbdt_cat_offsets", [nn1]) =>
+            if nn1 < 1 then MlError.fail (MlError.InvalidFormat, "gbdt_cat_offsets cannot be empty")
+            else checkIntLimit ("n_nodes", nn1 - 1, #maxNodes lim)
         | ("itree_feature", [nn]) => checkIntLimit ("n_nodes", nn, #maxNodes lim)
+        | ("itree_split_val", [nn]) => checkIntLimit ("n_nodes", nn, #maxNodes lim)
+        | ("itree_left_child", [nn]) => checkIntLimit ("n_nodes", nn, #maxNodes lim)
+        | ("itree_right_child", [nn]) => checkIntLimit ("n_nodes", nn, #maxNodes lim)
+        | ("itree_size", [nn]) => checkIntLimit ("n_nodes", nn, #maxNodes lim)
         | ("support_vectors", [sv, p]) =>
             (checkIntLimit ("n_support_vectors", sv, #maxSupportVectors lim);
              checkIntLimit ("n_features", p, #maxFeatures lim))
+        | ("support_idx", [sv]) => checkIntLimit ("n_support_vectors", sv, #maxSupportVectors lim)
+        | ("dual_coef", [r, sv]) =>
+            (checkIntLimit ("n_classes", r, #maxClasses lim);
+             checkIntLimit ("n_support_vectors", sv, #maxSupportVectors lim))
+        | ("dual_coef", [sv]) => checkIntLimit ("n_support_vectors", sv, #maxSupportVectors lim)
         | ("classes", [k]) => checkIntLimit ("n_classes", k, #maxClasses lim)
+        | ("n_support", [k]) => checkIntLimit ("n_classes", k, #maxClasses lim)
+        | ("log_priors", [k]) => checkIntLimit ("n_classes", k, #maxClasses lim)
+        | ("base_scores", [k]) => checkIntLimit ("n_classes", k, #maxClasses lim)
+        | ("feature_stats", [k, p]) =>
+            (checkIntLimit ("n_classes", k, #maxClasses lim);
+             checkIntLimit ("n_features", p, #maxFeatures lim))
+        | ("extra", [k, p]) =>
+            (checkIntLimit ("n_classes", k, #maxClasses lim);
+             checkIntLimit ("n_features", p, #maxFeatures lim))
+        | ("coef", [p]) => checkIntLimit ("n_features", p, #maxFeatures lim)
+        | ("coef", [r, p]) =>
+            (checkIntLimit ("n_features", p, #maxFeatures lim);
+             if isClassifier then checkIntLimit ("n_classes", r, #maxClasses lim) else ())
+        | ("mean", [p]) => checkIntLimit ("n_features", p, #maxFeatures lim)
+        | ("scale", [p]) => checkIntLimit ("n_features", p, #maxFeatures lim)
+        | ("min_offset", [p]) => checkIntLimit ("n_features", p, #maxFeatures lim)
+        | ("data_min", [p]) => checkIntLimit ("n_features", p, #maxFeatures lim)
+        | ("data_max", [p]) => checkIntLimit ("n_features", p, #maxFeatures lim)
+        | ("center", [p]) => checkIntLimit ("n_features", p, #maxFeatures lim)
+        | ("max_abs", [p]) => checkIntLimit ("n_features", p, #maxFeatures lim)
+        | ("quantiles", [_, p]) => checkIntLimit ("n_features", p, #maxFeatures lim)
+        | ("lambdas", [p]) => checkIntLimit ("n_features", p, #maxFeatures lim)
+        | ("statistics", [p]) => checkIntLimit ("n_features", p, #maxFeatures lim)
+        | ("cat_offsets", [p1]) =>
+            if p1 < 1 then MlError.fail (MlError.InvalidFormat, "cat_offsets cannot be empty")
+            else checkIntLimit ("n_features", p1 - 1, #maxFeatures lim)
+        | ("x_train", [n, p]) =>
+            (checkIntLimit ("n_samples", n, #maxSamples lim);
+             checkIntLimit ("n_features", p, #maxFeatures lim))
+        | ("cholesky_l", [n1, n2]) =>
+            (checkIntLimit ("n_samples", n1, #maxSamples lim);
+             checkIntLimit ("n_samples", n2, #maxSamples lim))
+        | ("alpha", [n]) =>
+            if modelType = "Gpr" then checkIntLimit ("n_samples", n, #maxSamples lim) else ()
+        | ("labels", [n]) => checkIntLimit ("n_samples", n, #maxSamples lim)
+        | ("support", [n]) => checkIntLimit ("n_samples", n, #maxSamples lim)
+        | ("x_thresholds", [n]) => checkIntLimit ("n_samples", n, #maxSamples lim)
+        | ("y_thresholds", [n]) => checkIntLimit ("n_samples", n, #maxSamples lim)
+        | ("location", [p]) => checkIntLimit ("n_features", p, #maxFeatures lim)
+        | ("covariance", [p1, p2]) =>
+            (checkIntLimit ("n_features", p1, #maxFeatures lim);
+             checkIntLimit ("n_features", p2, #maxFeatures lim))
+        | ("precision", [p1, p2]) =>
+            (checkIntLimit ("n_features", p1, #maxFeatures lim);
+             checkIntLimit ("n_features", p2, #maxFeatures lim))
         | ("centers", [k, p]) =>
             (checkIntLimit ("n_clusters", k, #maxClusters lim);
              checkIntLimit ("n_features", p, #maxFeatures lim))
+        | ("weights", [k]) =>
+            if modelType = "Gmm" then checkIntLimit ("n_components", k, #maxComponents lim) else ()
+        | ("means", [k, p]) =>
+            (checkIntLimit ("n_components", k, #maxComponents lim);
+             checkIntLimit ("n_features", p, #maxFeatures lim))
+        | ("covariances", [k, p1, p2]) =>
+            (checkIntLimit ("n_components", k, #maxComponents lim);
+             checkIntLimit ("n_features", p1, #maxFeatures lim);
+             checkIntLimit ("n_features", p2, #maxFeatures lim))
+        | ("covariances", [a, b]) =>
+            if modelType = "Gmm" then
+              if gmmCovTypeOpt = SOME "tied" then
+                (checkIntLimit ("n_features", a, #maxFeatures lim);
+                 checkIntLimit ("n_features", b, #maxFeatures lim))
+              else
+                (checkIntLimit ("n_components", a, #maxComponents lim);
+                 checkIntLimit ("n_features", b, #maxFeatures lim))
+            else ()
+        | ("covariances", [k]) =>
+            if modelType = "Gmm" then checkIntLimit ("n_components", k, #maxComponents lim) else ()
         | ("components", [k, p]) =>
             (checkIntLimit ("n_components", k, #maxComponents lim);
              checkIntLimit ("n_features", p, #maxFeatures lim))
+        | ("explained_variance", [k]) => checkIntLimit ("n_components", k, #maxComponents lim)
+        | ("explained_variance_ratio", [k]) => checkIntLimit ("n_components", k, #maxComponents lim)
+        | ("singular_values", [k]) => checkIntLimit ("n_components", k, #maxComponents lim)
         | _ => ()
     in
       List.app (fn e =>
@@ -329,8 +466,17 @@ struct
         if nTrees = 0 then 1
         else
           case Tensor.shape (#value (Vector.sub (trees, 0))) of
-            [_, c] => c
+            [_, c] =>
+              if c <= 0 then MlError.fail (MlError.InvalidFormat, "invalid cart_tree value columns")
+              else c
           | _ => MlError.fail (MlError.InvalidFormat, "invalid cart_tree value rank")
+      val () = Vector.app (fn t =>
+        case Tensor.shape (#value t) of
+          [r, c] =>
+            if r <> Vector.length (#feature t) orelse c <> valCols then
+              MlError.fail (MlError.ShapeMismatch, "inconsistent cart_tree value shape across forest")
+            else ()
+        | _ => MlError.fail (MlError.InvalidFormat, "invalid cart_tree value rank")) trees
       val featArr = Array.array (totalNodes, Int64.fromInt 0)
       val thrArr = RealArray.array (totalNodes, 0.0)
       val lcArr = Array.array (totalNodes, Int64.fromInt 0)
@@ -390,6 +536,7 @@ struct
       val () = checkIntLimit ("tree nodes", nn, #maxNodes lim)
       val () = if nn = 0 then MlError.fail (MlError.InvalidFormat, "empty cart_tree") else ()
       val state = Array.array (nn, 0)
+      val visited = ref 0
       fun dfs (u : int, depth : int) : unit =
         if u < 0 orelse u >= nn then
           MlError.fail (MlError.InvalidFormat, "cart_tree node index out of bounds")
@@ -403,18 +550,28 @@ struct
               let
                 val lc = Vector.sub (#leftChild t, u)
                 val rc = Vector.sub (#rightChild t, u)
+                val feat = Vector.sub (#feature t, u)
               in
                 Array.update (state, u, 1);
-                if lc <> ~1 then
-                  (dfs (lc, depth + 1); dfs (rc, depth + 1))
-                else ();
-                Array.update (state, u, 2)
+                if lc = ~1 andalso rc = ~1 then
+                  ()
+                else if lc = ~1 orelse rc = ~1 then
+                  MlError.fail (MlError.InvalidFormat, "cart_tree internal node has missing child")
+                else if feat < 0 then
+                  MlError.fail (MlError.InvalidFormat, "cart_tree internal node has negative feature")
+                else
+                  (dfs (lc, depth + 1); dfs (rc, depth + 1));
+                Array.update (state, u, 2);
+                visited := !visited + 1
               end
+      val () = dfs (0, 0)
     in
-      dfs (0, 0)
+      if !visited <> nn then
+        MlError.fail (MlError.InvalidFormat, "unreachable node in cart_tree")
+      else ()
     end
 
-  fun unpackCartTrees (lim : MlError.limits, tbl : (string * DynTensor.t) list) : MlTree.cart_tree vector =
+  fun unpackCartTrees (lim : MlError.limits, tbl : tensor_table) : MlTree.cart_tree vector =
     let
       val counts = tensorToIntVec (getI64 (tbl, "tree_node_counts"))
       val nTrees = Vector.length counts
@@ -429,12 +586,14 @@ struct
       val valT = Tensor.contiguous (getF64 (tbl, "tree_value"))
       val (valRows, valCols) =
         case Tensor.shape valT of
-          [r, c] => (r, c)
+          [r, c] =>
+            if c <= 0 then MlError.fail (MlError.ShapeMismatch, "tree_value columns must be > 0")
+            else (r, c)
         | _ => MlError.fail (MlError.ShapeMismatch, "tree_value must be 2-D")
       val valRv = Tensor.toRealVector valT
       val totalNodes = Vector.foldl (fn (c, acc) =>
         if c <= 0 then MlError.fail (MlError.InvalidFormat, "tree node count must be > 0")
-        else if acc + c > #maxNodes lim then
+        else if c > #maxNodes lim - acc then
           MlError.fail (MlError.LimitExceeded, "total tree nodes exceed maxNodes")
         else acc + c) 0 counts
       val () =
@@ -548,6 +707,7 @@ struct
       val () = checkIntLimit ("gbdt nodes", nn, #maxNodes lim)
       val () = if nn = 0 then MlError.fail (MlError.InvalidFormat, "empty gbdt_tree") else ()
       val state = Array.array (nn, 0)
+      val visited = ref 0
       fun dfs (u : int, depth : int) : unit =
         if u < 0 orelse u >= nn then
           MlError.fail (MlError.InvalidFormat, "gbdt_tree node index out of bounds")
@@ -558,19 +718,32 @@ struct
             1 => MlError.fail (MlError.InvalidFormat, "cycle detected in gbdt_tree")
           | 2 => MlError.fail (MlError.InvalidFormat, "shared DAG node in gbdt_tree")
           | _ =>
-              let val nd = Vector.sub (nodes, u)
+              let
+                val nd = Vector.sub (nodes, u)
+                val f = #feature nd
+                val lc = #leftChild nd
+                val rc = #rightChild nd
               in
                 Array.update (state, u, 1);
-                if #feature nd <> ~1 then
-                  (dfs (#leftChild nd, depth + 1); dfs (#rightChild nd, depth + 1))
-                else ();
-                Array.update (state, u, 2)
+                if f = ~1 then
+                  if lc <> ~1 orelse rc <> ~1 orelse Option.isSome (#catLeft nd) then
+                    MlError.fail (MlError.InvalidFormat, "gbdt_tree leaf node has child or category split")
+                  else ()
+                else if f < 0 orelse lc = ~1 orelse rc = ~1 then
+                  MlError.fail (MlError.InvalidFormat, "gbdt_tree internal node has invalid feature or child")
+                else
+                  (dfs (lc, depth + 1); dfs (rc, depth + 1));
+                Array.update (state, u, 2);
+                visited := !visited + 1
               end
+      val () = dfs (0, 0)
     in
-      dfs (0, 0)
+      if !visited <> nn then
+        MlError.fail (MlError.InvalidFormat, "unreachable node in gbdt_tree")
+      else ()
     end
 
-  fun unpackGbdtTrees (lim : MlError.limits, tbl : (string * DynTensor.t) list) : MlGbdt.gbdt_tree vector =
+  fun unpackGbdtTrees (lim : MlError.limits, tbl : tensor_table) : MlGbdt.gbdt_tree vector =
     let
       val counts = tensorToIntVec (getI64 (tbl, "gbdt_node_counts"))
       val nTrees = Vector.length counts
@@ -588,7 +761,7 @@ struct
       val catValsV = tensorToIntVec (getI64 (tbl, "gbdt_cat_values"))
       val totalNodes = Vector.foldl (fn (c, acc) =>
         if c <= 0 then MlError.fail (MlError.InvalidFormat, "gbdt node count must be > 0")
-        else if acc + c > #maxNodes lim then
+        else if c > #maxNodes lim - acc then
           MlError.fail (MlError.LimitExceeded, "total gbdt nodes exceed maxNodes")
         else acc + c) 0 counts
       val () =
@@ -600,6 +773,28 @@ struct
           MlError.fail (MlError.ShapeMismatch, "packed gbdt_tree array lengths mismatch")
         else ()
       val totalCats = Vector.length catValsV
+      val () =
+        if Vector.sub (catOffV, 0) <> 0 orelse Vector.sub (catOffV, totalNodes) <> totalCats then
+          MlError.fail (MlError.InvalidFormat, "gbdt_cat_offsets must span [0, totalCats]")
+        else
+          let
+            fun chkOff i =
+              if i >= totalNodes then ()
+              else
+                let
+                  val s = Vector.sub (catOffV, i)
+                  val e = Vector.sub (catOffV, i + 1)
+                  val hasC = Vector.sub (hasCatV, i) <> 0w0
+                in
+                  if s < 0 orelse e < s orelse e > totalCats then
+                    MlError.fail (MlError.InvalidFormat, "non-monotonic gbdt_cat_offsets")
+                  else if not hasC andalso s <> e then
+                    MlError.fail (MlError.InvalidFormat, "gbdt_cat_offsets non-empty span for non-categorical node")
+                  else chkOff (i + 1)
+                end
+          in
+            chkOff 0
+          end
       val offRef = ref 0
       val trees = Vector.tabulate (nTrees, fn tIdx =>
         let
@@ -690,7 +885,7 @@ struct
       ]
     end
 
-  fun unpackITrees (lim : MlError.limits, tbl : (string * DynTensor.t) list) : MlAnomaly.itree vector =
+  fun unpackITrees (lim : MlError.limits, tbl : tensor_table) : MlAnomaly.itree vector =
     let
       val counts = tensorToIntVec (getI64 (tbl, "itree_node_counts"))
       val maxSamps = tensorToIntVec (getI64 (tbl, "itree_max_samples"))
@@ -707,7 +902,7 @@ struct
       val szV = tensorToIntVec (getI64 (tbl, "itree_size"))
       val totalNodes = Vector.foldl (fn (c, acc) =>
         if c <= 0 then MlError.fail (MlError.InvalidFormat, "itree node count must be > 0")
-        else if acc + c > #maxNodes lim then
+        else if c > #maxNodes lim - acc then
           MlError.fail (MlError.LimitExceeded, "total itree nodes exceed maxNodes")
         else acc + c) 0 counts
       val () =
@@ -734,6 +929,7 @@ struct
               }
             end)
           val state = Array.array (nn, 0)
+          val visited = ref 0
           fun dfs (u, d) =
             if u < 0 orelse u >= nn then
               MlError.fail (MlError.InvalidFormat, "itree node index out of bounds")
@@ -744,13 +940,29 @@ struct
                 1 => MlError.fail (MlError.InvalidFormat, "cycle in itree")
               | 2 => MlError.fail (MlError.InvalidFormat, "shared DAG node in itree")
               | _ =>
-                  let val nd = Vector.sub (nodes, u)
+                  let
+                    val nd = Vector.sub (nodes, u)
+                    val f = #feature nd
+                    val lc = #leftChild nd
+                    val rc = #rightChild nd
                   in
                     Array.update (state, u, 1);
-                    if #feature nd <> ~1 then (dfs (#leftChild nd, d + 1); dfs (#rightChild nd, d + 1)) else ();
-                    Array.update (state, u, 2)
+                    if f = ~1 then
+                      if lc <> ~1 orelse rc <> ~1 then
+                        MlError.fail (MlError.InvalidFormat, "itree leaf node has child")
+                      else ()
+                    else if f < 0 orelse lc = ~1 orelse rc = ~1 then
+                      MlError.fail (MlError.InvalidFormat, "itree internal node has invalid feature or child")
+                    else
+                      (dfs (lc, d + 1); dfs (rc, d + 1));
+                    Array.update (state, u, 2);
+                    visited := !visited + 1
                   end
           val () = dfs (0, 0)
+          val () =
+            if !visited <> nn then
+              MlError.fail (MlError.InvalidFormat, "unreachable node in itree")
+            else ()
         in
           {maxSamples = Vector.sub (maxSamps, tIdx), nodes = nodes}
         end)
@@ -782,7 +994,7 @@ struct
       ]
     end
 
-  fun unpackTensorVec (lim : MlError.limits, prefix : string, tbl : (string * DynTensor.t) list) : Tensor.f64 vector =
+  fun unpackTensorVec (lim : MlError.limits, prefix : string, tbl : tensor_table) : Tensor.f64 vector =
     let
       val offs = tensorToIntVec (getI64 (tbl, prefix ^ "_offsets"))
       val vals = Tensor.toRealVector (Tensor.contiguous (getF64 (tbl, prefix ^ "_values")))
@@ -791,6 +1003,10 @@ struct
         if k <= 0 then MlError.fail (MlError.InvalidFormat, prefix ^ "_offsets empty")
         else checkIntLimit ("feature count", k, #maxFeatures lim)
       val total = RealVector.length vals
+      val () =
+        if Vector.sub (offs, 0) <> 0 orelse Vector.sub (offs, k) <> total then
+          MlError.fail (MlError.InvalidFormat, prefix ^ "_offsets must span [0, total]")
+        else ()
     in
       Vector.tabulate (k, fn j =>
         let
@@ -829,7 +1045,7 @@ struct
          ],
          [("kernel_gamma", optScalarF64 gamma), ("kernel_coef0", scalarF64 coef0)])
 
-  fun decodeSvmKernel (j : Json.value, tbl : (string * DynTensor.t) list) : MlSvm.kernel =
+  fun decodeSvmKernel (j : Json.value, tbl : tensor_table) : MlSvm.kernel =
     case reqString (j, "kind") of
       "linear" => MlSvm.LinearKernel
     | "precomputed" => MlSvm.PrecomputedKernel
@@ -854,7 +1070,7 @@ struct
     | SOME (lo, hi) =>
         (Json.String tag, [(tag, DynTensor.F64 (Tensor.fromList TensorDtype.f64 ([2], [lo, hi])))])
 
-  fun decodeBoundsOpt (j : Json.value, key : string, tbl : (string * DynTensor.t) list)
+  fun decodeBoundsOpt (j : Json.value, key : string, tbl : tensor_table)
       : (real * real) option =
     case reqField (j, key) of
       Json.Null => NONE
@@ -871,9 +1087,14 @@ struct
   fun encodeGpKernel (k : MlGp.gp_kernel) : Json.value * (string * DynTensor.t) list =
     let
       val cnt = ref 0
+      val tensorsRev = ref ([] : (string * DynTensor.t) list)
+      fun pushT (entry : string * DynTensor.t) : unit =
+        tensorsRev := entry :: !tensorsRev
+      fun pushTs (entries : (string * DynTensor.t) list) : unit =
+        List.app pushT entries
       fun nextTag pfx =
         let val n = !cnt in cnt := n + 1; pfx ^ "_" ^ Int.toString n end
-      fun go (kern : MlGp.gp_kernel) : Json.value * (string * DynTensor.t) list =
+      fun go (kern : MlGp.gp_kernel) : Json.value =
         case kern of
           MlGp.Rbf {lengthScale, bounds} =>
             let
@@ -881,8 +1102,9 @@ struct
               val bTag = nextTag "gp_b"
               val (bJson, bT) = encodeBoundsOpt (bounds, bTag)
             in
-              (Json.Object [("kind", Json.String "rbf"), ("ls", Json.String lsTag), ("bounds", bJson)],
-               (lsTag, DynTensor.F64 (Tensor.contiguous lengthScale)) :: bT)
+              pushT (lsTag, DynTensor.F64 (Tensor.contiguous lengthScale));
+              pushTs bT;
+              Json.Object [("kind", Json.String "rbf"), ("ls", Json.String lsTag), ("bounds", bJson)]
             end
         | MlGp.Matern {nu, lengthScale, bounds} =>
             let
@@ -891,21 +1113,23 @@ struct
               val bTag = nextTag "gp_b"
               val (bJson, bT) = encodeBoundsOpt (bounds, bTag)
             in
-              (Json.Object [
-                 ("kind", Json.String "matern"),
-                 ("nu", Json.String nuTag),
-                 ("ls", Json.String lsTag),
-                 ("bounds", bJson)
-               ],
-               (nuTag, scalarF64 nu) :: (lsTag, DynTensor.F64 (Tensor.contiguous lengthScale)) :: bT)
+              pushT (nuTag, scalarF64 nu);
+              pushT (lsTag, DynTensor.F64 (Tensor.contiguous lengthScale));
+              pushTs bT;
+              Json.Object [
+                ("kind", Json.String "matern"),
+                ("nu", Json.String nuTag),
+                ("ls", Json.String lsTag),
+                ("bounds", bJson)
+              ]
             end
         | MlGp.RationalQuadratic {lengthScale, alpha, bounds} =>
             let
               val lsTag = nextTag "gp_ls"
               val aTag = nextTag "gp_alpha"
-              val (bJson, bT) =
+              val bJson =
                 case bounds of
-                  NONE => (Json.Null, [])
+                  NONE => Json.Null
                 | SOME (b1, b2) =>
                     let
                       val t1 = nextTag "gp_b1"
@@ -913,30 +1137,34 @@ struct
                       val (j1, ts1) = encodeBoundsOpt (SOME b1, t1)
                       val (j2, ts2) = encodeBoundsOpt (SOME b2, t2)
                     in
-                      (Json.Array [j1, j2], ts1 @ ts2)
+                      pushTs ts1;
+                      pushTs ts2;
+                      Json.Array [j1, j2]
                     end
             in
-              (Json.Object [
-                 ("kind", Json.String "rq"),
-                 ("ls", Json.String lsTag),
-                 ("alpha", Json.String aTag),
-                 ("bounds", bJson)
-               ],
-               (lsTag, DynTensor.F64 (Tensor.contiguous lengthScale)) :: (aTag, scalarF64 alpha) :: bT)
+              pushT (lsTag, DynTensor.F64 (Tensor.contiguous lengthScale));
+              pushT (aTag, scalarF64 alpha);
+              Json.Object [
+                ("kind", Json.String "rq"),
+                ("ls", Json.String lsTag),
+                ("alpha", Json.String aTag),
+                ("bounds", bJson)
+              ]
             end
         | MlGp.ExpSineSquared {lengthScale, periodicity} =>
             let
               val lsTag = nextTag "gp_ls"
               val pTag = nextTag "gp_per"
             in
-              (Json.Object [("kind", Json.String "exp_sine_sq"), ("ls", Json.String lsTag), ("per", Json.String pTag)],
-               [(lsTag, scalarF64 lengthScale), (pTag, scalarF64 periodicity)])
+              pushT (lsTag, scalarF64 lengthScale);
+              pushT (pTag, scalarF64 periodicity);
+              Json.Object [("kind", Json.String "exp_sine_sq"), ("ls", Json.String lsTag), ("per", Json.String pTag)]
             end
         | MlGp.DotProduct {sigma0} =>
             let val sTag = nextTag "gp_sig0"
             in
-              (Json.Object [("kind", Json.String "dot"), ("sigma0", Json.String sTag)],
-               [(sTag, scalarF64 sigma0)])
+              pushT (sTag, scalarF64 sigma0);
+              Json.Object [("kind", Json.String "dot"), ("sigma0", Json.String sTag)]
             end
         | MlGp.White {noiseLevel, bounds} =>
             let
@@ -944,8 +1172,9 @@ struct
               val bTag = nextTag "gp_b"
               val (bJson, bT) = encodeBoundsOpt (bounds, bTag)
             in
-              (Json.Object [("kind", Json.String "white"), ("noise", Json.String nTag), ("bounds", bJson)],
-               (nTag, scalarF64 noiseLevel) :: bT)
+              pushT (nTag, scalarF64 noiseLevel);
+              pushTs bT;
+              Json.Object [("kind", Json.String "white"), ("noise", Json.String nTag), ("bounds", bJson)]
             end
         | MlGp.Constant {constantValue, bounds} =>
             let
@@ -953,28 +1182,30 @@ struct
               val bTag = nextTag "gp_b"
               val (bJson, bT) = encodeBoundsOpt (bounds, bTag)
             in
-              (Json.Object [("kind", Json.String "const"), ("val", Json.String cTag), ("bounds", bJson)],
-               (cTag, scalarF64 constantValue) :: bT)
+              pushT (cTag, scalarF64 constantValue);
+              pushTs bT;
+              Json.Object [("kind", Json.String "const"), ("val", Json.String cTag), ("bounds", bJson)]
             end
         | MlGp.Sum (a, b) =>
             let
-              val (ja, ta) = go a
-              val (jb, tb) = go b
+              val ja = go a
+              val jb = go b
             in
-              (Json.Object [("kind", Json.String "sum"), ("left", ja), ("right", jb)], ta @ tb)
+              Json.Object [("kind", Json.String "sum"), ("left", ja), ("right", jb)]
             end
         | MlGp.Product (a, b) =>
             let
-              val (ja, ta) = go a
-              val (jb, tb) = go b
+              val ja = go a
+              val jb = go b
             in
-              (Json.Object [("kind", Json.String "prod"), ("left", ja), ("right", jb)], ta @ tb)
+              Json.Object [("kind", Json.String "prod"), ("left", ja), ("right", jb)]
             end
+      val j = go k
     in
-      go k
+      (j, List.rev (!tensorsRev))
     end
 
-  fun decodeGpKernel (lim : MlError.limits, j : Json.value, tbl : (string * DynTensor.t) list) : MlGp.gp_kernel =
+  fun decodeGpKernel (lim : MlError.limits, j : Json.value, tbl : tensor_table) : MlGp.gp_kernel =
     let
       fun go (v : Json.value, depth : int) : MlGp.gp_kernel =
         if depth > #maxJsonDepth lim then
@@ -1051,7 +1282,7 @@ struct
     | MlGbdt.MultiSoftmax => (Json.Object [("kind", Json.String "multi_softmax")], [])
     | MlGbdt.LambdaRank => (Json.Object [("kind", Json.String "lambda_rank")], [])
 
-  fun jsonToGbdtLoss (j : Json.value, tbl : (string * DynTensor.t) list) : MlGbdt.loss_fn =
+  fun jsonToGbdtLoss (j : Json.value, tbl : tensor_table) : MlGbdt.loss_fn =
     case reqString (j, "kind") of
       "squared_error" => MlGbdt.SquaredError
     | "absolute_error" => MlGbdt.AbsoluteError
@@ -1077,6 +1308,80 @@ struct
     | "diag" => MlCluster.DiagCov
     | "spherical" => MlCluster.SphericalCov
     | _ => MlError.fail (MlError.InvalidFormat, "unknown GMM cov_type '" ^ s ^ "'")
+
+  fun findUnseenCategory (cat : Tensor.f64) : real =
+    let
+      val rv = Tensor.toRealVector (Tensor.contiguous cat)
+      val n = RealVector.length rv
+      fun contains (x : real) : bool =
+        let
+          fun lp i =
+            if i >= n then false
+            else if Real.== (RealVector.sub (rv, i), x) then true
+            else lp (i + 1)
+        in
+          lp 0
+        end
+    in
+      if n = 0 then 0.0
+      else
+        let
+          val lo = RealVector.sub (rv, 0)
+          val hi = RealVector.sub (rv, n - 1)
+          val cands = [hi + 1.0, hi * 2.0 + 1.0, lo - 1.0, lo * 2.0 - 1.0, 0.0, 1.0, ~1.0, 0.5]
+          fun tryList [] =
+                let
+                  fun tryGap i =
+                    if i >= n - 1 then 0.0
+                    else
+                      let
+                        val a = RealVector.sub (rv, i)
+                        val b = RealVector.sub (rv, i + 1)
+                        val mid = a * 0.5 + b * 0.5
+                      in
+                        if Real.isFinite mid andalso mid > a andalso mid < b then mid
+                        else tryGap (i + 1)
+                      end
+                in
+                  tryGap 0
+                end
+            | tryList (c :: cs) =
+                if Real.isFinite c andalso not (contains c) then c
+                else tryList cs
+        in
+          tryList cands
+        end
+    end
+
+  fun makeUnseenProbeRow (cats : Tensor.f64 vector) : Tensor.f64 =
+    let
+      val p = Vector.length cats
+      val rv = RealVector.tabulate (p, fn j =>
+        let val cj = Vector.sub (cats, j)
+        in
+          if j = 0 then findUnseenCategory cj
+          else Tensor.get (cj, [0])
+        end)
+    in
+      Tensor.fromRealVector ([1, p], rv)
+    end
+
+  fun detectOneHotHandleUnknown (mod0 : MlPreproc.one_hot_encoder, cats : Tensor.f64 vector) : string =
+    if Vector.length cats = 0 then "error"
+    else
+      ((ignore (MlPreproc.transformOneHotDense mod0 (makeUnseenProbeRow cats)); "ignore")
+       handle MlError.MlError _ => "error")
+
+  fun detectOrdinalUnknownPolicy (mod0 : MlPreproc.ordinal_encoder, cats : Tensor.f64 vector)
+      : string * real option =
+    if Vector.length cats = 0 then ("error", NONE)
+    else
+      ((let
+          val out = MlPreproc.transformOrdinalEncoder mod0 (makeUnseenProbeRow cats)
+        in
+          ("use_encoded_value", SOME (Tensor.get (out, [0, 0])))
+        end)
+       handle MlError.MlError _ => ("error", NONE))
 
   (* ---- Model -> (JSON params, SafeTensors entries) ---- *)
 
@@ -1281,20 +1586,27 @@ struct
     | OneHotEncoder mod0 =>
         let
           val cats = MlPreproc.oneHotCategories mod0
+          val handleUnk = detectOneHotHandleUnknown (mod0, cats)
         in
           ("OneHotEncoder",
            [("n_features", Json.int (Vector.length cats)),
-            ("handle_unknown", Json.String "error")],
+            ("handle_unknown", Json.String handleUnk)],
            packTensorVec ("cat", cats))
         end
     | OrdinalEncoder mod0 =>
         let
           val cats = MlPreproc.ordinalCategories mod0
+          val (handleUnk, unkValOpt) = detectOrdinalUnknownPolicy (mod0, cats)
+          val baseTs = packTensorVec ("cat", cats)
+          val ts =
+            case unkValOpt of
+              NONE => baseTs
+            | SOME _ => ("unknown_value", optScalarF64 unkValOpt) :: baseTs
         in
           ("OrdinalEncoder",
            [("n_features", Json.int (Vector.length cats)),
-            ("handle_unknown", Json.String "error")],
-           packTensorVec ("cat", cats))
+            ("handle_unknown", Json.String handleUnk)],
+           ts)
         end
     | SimpleImputer mod0 =>
         let
@@ -1646,7 +1958,7 @@ struct
   (* ---- Deserialization via from*Spec ---- *)
 
   fun reconstructModel (lim : MlError.limits, modelType : string, params : Json.value,
-                        tbl : (string * DynTensor.t) list) : model =
+                        tbl : tensor_table) : model =
     case modelType of
       "LinearRegression" =>
         LinearRegression (MlLinear.fromLinearRegSpec {
@@ -2002,7 +2314,8 @@ struct
         maxPatchCopyNodes = NONE
       }
     in
-      JsonConfig.withLimits jlim JsonConfig.default
+      JsonConfig.withDuplicateKeys JsonConfig.RejectDuplicate
+        (JsonConfig.withLimits jlim JsonConfig.default)
     end
 
   val bundleSpec : TensorBundle.format_spec = {
@@ -2023,6 +2336,13 @@ struct
       : {version : int, modelType : string, params : Json.value, metaLen : int, weightsLen : IntInf.int,
          stHdrOpt : TensorSafetensors.file_header option} =
     let
+      val () = validateLimits lim
+      val totalSize = ByteSource.size src
+      val () =
+        if IntInf.> (totalSize, #maxBytes lim) then
+          MlError.fail (MlError.LimitExceeded,
+            ".rml payload size " ^ IntInf.toString totalSize ^ " exceeds maxBytes")
+        else ()
       val tLim = makeTensorLimits lim
       val hdr =
         TensorBundle.inspectSource bundleSpec tLim src
@@ -2059,7 +2379,7 @@ struct
         if weightsLenInf = IntInf.fromInt 0 then NONE
         else
           let
-            val baseOff = IntInf.fromInt (headerFixedBytes + metaLen)
+            val baseOff = IntInf.+ (IntInf.fromInt headerFixedBytes, metaLenInf)
             val subSrc = ByteSource.fromReader {
               size = weightsLenInf,
               readAt = fn (off, n) =>
@@ -2077,7 +2397,7 @@ struct
             val stHdr =
               TensorSafetensors.inspectSource tLim subSrc
               handle ex as TensorError.TensorError _ => mapTensorErr ex
-            val () = checkEntryLimits (lim, #entries stHdr)
+            val () = checkEntryLimits (lim, modelType, params, #entries stHdr)
           in
             SOME stHdr
           end
@@ -2150,7 +2470,7 @@ struct
       val parsed = parseRmlHeaderAndMeta (lim, src)
       val wLenInf = #weightsLen parsed
       val tbl =
-        if wLenInf = IntInf.fromInt 0 then []
+        if wLenInf = IntInf.fromInt 0 then StringMap.empty
         else
           let
             val maxIntInf = case Int.maxInt of SOME m => IntInf.fromInt m | NONE => IntInf.fromInt 1073741823
@@ -2159,7 +2479,7 @@ struct
                 MlError.fail (MlError.LimitExceeded, ".rml weights section exceeds int range")
               else ()
             val wLen = IntInf.toInt wLenInf
-            val wOff = IntInf.fromInt (headerFixedBytes + #metaLen parsed)
+            val wOff = IntInf.+ (IntInf.fromInt headerFixedBytes, IntInf.fromInt (#metaLen parsed))
             val wBytes =
               ByteSource.readExact (src, wOff, wLen)
               handle IO.Io _ => MlError.fail (MlError.InvalidFormat, "truncated .rml tensor payload")
@@ -2168,7 +2488,7 @@ struct
               TensorSafetensors.decode tLim wBytes
               handle ex as TensorError.TensorError _ => mapTensorErr ex
           in
-            #tensors decoded
+            buildTensorTable (#tensors decoded)
           end
     in
       reconstructModel (lim, #modelType parsed, #params parsed, tbl)

@@ -709,6 +709,77 @@ struct
       check ("negative weight rejected by relevantCycles", negRejectedRel)
     end
 
+  fun testStructAuditRegressions () =
+    let
+      (* 1. lexBfs on dense G(30, 0.5) must not overflow class table *)
+      val (denseCsr, _) = GraphGen.erdosRenyiGnp {
+        direction = GraphCsr.Undirected, n = 30, p = 0.5, selfLoops = false
+      } (Random.fromSeed 0w1234)
+      val denseVw = GraphCsr.fullView denseCsr
+      val lexOrd = GraphStruct.lexBfs denseVw
+      val lexSorted = ListSort.sort Int.compare lexOrd
+      val _ = GraphStruct.chordalPeq denseVw
+
+      (* 2. relevantCycles on zero-weight triangle and (1, 1, 0) triangle *)
+      val zeroTri = GraphCsr.fromEdges {
+        direction = GraphCsr.Undirected,
+        nodeCount = 3,
+        edges = [
+          {src = 0, dst = 1, weight = 0.0, directed = false},
+          {src = 1, dst = 2, weight = 0.0, directed = false},
+          {src = 2, dst = 0, weight = 0.0, directed = false}
+        ]
+      }
+      val relZeroTri = GraphStruct.relevantCycles (GraphCsr.fullView zeroTri)
+
+      val mixZeroTri = GraphCsr.fromEdges {
+        direction = GraphCsr.Undirected,
+        nodeCount = 3,
+        edges = [
+          {src = 0, dst = 1, weight = 1.0, directed = false},
+          {src = 0, dst = 2, weight = 1.0, directed = false},
+          {src = 1, dst = 2, weight = 0.0, directed = false}
+        ]
+      }
+      val relMixTri = GraphStruct.relevantCycles (GraphCsr.fullView mixZeroTri)
+
+      (* 3. relevantCycles on tiny 1e-13 weights distinguishes light diagonal from 4-cycle *)
+      val tinyDia = GraphCsr.fromEdges {
+        direction = GraphCsr.Undirected,
+        nodeCount = 4,
+        edges = [
+          {src = 0, dst = 1, weight = 1.0e~13, directed = false},
+          {src = 1, dst = 2, weight = 1.0e~13, directed = false},
+          {src = 2, dst = 3, weight = 1.0e~13, directed = false},
+          {src = 3, dst = 0, weight = 1.0e~13, directed = false},
+          {src = 0, dst = 2, weight = 0.5e~13, directed = false}
+        ]
+      }
+      val relTinyDia = GraphStruct.relevantCycles (GraphCsr.fullView tinyDia)
+
+      (* 4. seriesParallel tree with self-loops *)
+      val treeLoops = GraphCsr.fromEdgesUnweighted {
+        direction = GraphCsr.Undirected,
+        nodeCount = 3,
+        edges = [(0, 1), (1, 2), (0, 0), (2, 2)]
+      }
+      val spLoops = GraphStruct.seriesParallel (GraphCsr.fullView treeLoops)
+    in
+      check ("lexBfs on dense G(30, 0.5) returns valid permutation without Subscript",
+        lexSorted = List.tabulate (30, fn i => i));
+      check ("relevantCycles finds zero-weight triangle",
+        #mcbRank relZeroTri = 1 andalso length (#cycles relZeroTri) = 1
+        andalso length (#nodes (hd (#cycles relZeroTri))) = 3);
+      check ("relevantCycles finds (1, 1, 0) triangle",
+        #mcbRank relMixTri = 1 andalso length (#cycles relMixTri) = 1
+        andalso length (#nodes (hd (#cycles relMixTri))) = 3);
+      check ("relevantCycles on tiny 1e-13 light-diagonal diamond excludes 4-cycle",
+        #mcbRank relTinyDia = 2
+        andalso List.map (fn c => length (#nodes c)) (#cycles relTinyDia) = [3, 3]);
+      check ("seriesParallel accepts tree with self-loops",
+        case spLoops of GraphStruct.SeriesParallel _ => true | _ => false)
+    end
+
   val tests =
     Test.describe "graph/struct"
       [Test.it "series-parallel-and-two-terminal" testSeriesParallel,
@@ -716,7 +787,8 @@ struct
        Test.it "vertex-coloring-and-vizing-edge-coloring" testColoringAndVizing,
        Test.it "maximal-cliques-cover-and-mis" testCliquesCoverAndMis,
        Test.it "large-scale-iterative" testLargeScaleIterative,
-       Test.it "minimum-cycle-basis-and-relevant-cycles" testCycleBasisAndRelevant]
+       Test.it "minimum-cycle-basis-and-relevant-cycles" testCycleBasisAndRelevant,
+       Test.it "audit-regressions" testStructAuditRegressions]
 end
 
 structure GraphStructTestsMain =

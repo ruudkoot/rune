@@ -182,6 +182,8 @@ struct
 
   (* ---- Recursive-descent calc/min/max/clamp parser ---- *)
 
+  val maxCalcDepth = 128
+
   fun splitTopCommas (cvs : CssSyntax.component_value list) : CssSyntax.component_value list list =
     let
       fun loop ([], curRev, accRev) = List.rev (List.rev curRev :: accRev)
@@ -192,50 +194,54 @@ struct
       loop (cvs, [], [])
     end
 
-  fun parseCalcExprAll (cvs : CssSyntax.component_value list) : calc_expr option =
-    case parseCalcSum (dropWs cvs) of
-      SOME (e, rest) =>
-        if List.null (dropWs rest) then SOME e else NONE
-    | NONE => NONE
+  fun parseCalcExprAll (depth : int, cvs : CssSyntax.component_value list) : calc_expr option =
+    if depth > maxCalcDepth then NONE
+    else
+      case parseCalcSum (depth, dropWs cvs) of
+        SOME (e, rest) =>
+          if List.null (dropWs rest) then SOME e else NONE
+      | NONE => NONE
 
-  and parseCalcSum (cvs : CssSyntax.component_value list)
+  and parseCalcSum (depth : int, cvs : CssSyntax.component_value list)
       : (calc_expr * CssSyntax.component_value list) option =
-    case parseCalcProd cvs of
+    case parseCalcProd (depth, cvs) of
       NONE => NONE
     | SOME (lhs, rest0) =>
         let
           fun loop (acc, ts) =
             case ts of
-              (* CSS Values 3/4 requires whitespace on both sides of binary + and -. *)
-              CssSyntax.Token CssSyntax.Whitespace :: CssSyntax.Token (CssSyntax.Delim #"+")
-                :: CssSyntax.Token CssSyntax.Whitespace :: after =>
-                (case parseCalcProd (dropWs after) of
-                   NONE => NONE
-                 | SOME (rhs, rest') => loop (CalcAdd (acc, rhs), rest'))
-            | CssSyntax.Token CssSyntax.Whitespace :: CssSyntax.Token (CssSyntax.Delim #"-")
-                :: CssSyntax.Token CssSyntax.Whitespace :: after =>
-                (case parseCalcProd (dropWs after) of
-                   NONE => NONE
-                 | SOME (rhs, rest') => loop (CalcSub (acc, rhs), rest'))
+              (* CSS Values 3/4 requires whitespace on both sides of binary + and -
+                 (allowing multiple consecutive whitespace tokens split by comments). *)
+              CssSyntax.Token CssSyntax.Whitespace :: ts1 =>
+                (case dropWs ts1 of
+                   CssSyntax.Token (CssSyntax.Delim #"+") :: CssSyntax.Token CssSyntax.Whitespace :: after =>
+                     (case parseCalcProd (depth, dropWs after) of
+                        NONE => NONE
+                      | SOME (rhs, rest') => loop (CalcAdd (acc, rhs), rest'))
+                 | CssSyntax.Token (CssSyntax.Delim #"-") :: CssSyntax.Token CssSyntax.Whitespace :: after =>
+                     (case parseCalcProd (depth, dropWs after) of
+                        NONE => NONE
+                      | SOME (rhs, rest') => loop (CalcSub (acc, rhs), rest'))
+                 | _ => SOME (acc, ts))
             | _ => SOME (acc, ts)
         in
           loop (lhs, rest0)
         end
 
-  and parseCalcProd (cvs : CssSyntax.component_value list)
+  and parseCalcProd (depth : int, cvs : CssSyntax.component_value list)
       : (calc_expr * CssSyntax.component_value list) option =
-    case parseCalcAtom (dropWs cvs) of
+    case parseCalcAtom (depth, dropWs cvs) of
       NONE => NONE
     | SOME (lhs, rest0) =>
         let
           fun loop (acc, ts) =
             case dropWs ts of
               CssSyntax.Token (CssSyntax.Delim #"*") :: after =>
-                (case parseCalcAtom (dropWs after) of
+                (case parseCalcAtom (depth, dropWs after) of
                    NONE => NONE
                  | SOME (rhs, rest') => loop (CalcMul (acc, rhs), rest'))
             | CssSyntax.Token (CssSyntax.Delim #"/") :: after =>
-                (case parseCalcAtom (dropWs after) of
+                (case parseCalcAtom (depth, dropWs after) of
                    NONE => NONE
                  | SOME (rhs, rest') => loop (CalcDiv (acc, rhs), rest'))
             | _ => SOME (acc, ts)
@@ -243,63 +249,67 @@ struct
           loop (lhs, rest0)
         end
 
-  and parseCalcAtom (cvs : CssSyntax.component_value list)
+  and parseCalcAtom (depth : int, cvs : CssSyntax.component_value list)
       : (calc_expr * CssSyntax.component_value list) option =
-    case cvs of
-      CssSyntax.Token (CssSyntax.Number {value, ...}) :: rest =>
-        if Real.isFinite value then SOME (CalcNum value, rest) else NONE
-    | CssSyntax.Token (CssSyntax.Percentage {value, ...}) :: rest =>
-        if Real.isFinite value then SOME (CalcLen (value, Percent), rest) else NONE
-    | CssSyntax.Token (CssSyntax.Dimension {value, unit, ...}) :: rest =>
-        if not (Real.isFinite value) then NONE
-        else
-          (case parseLengthUnit unit of
-             SOME lu => SOME (CalcLen (value, lu), rest)
-           | NONE =>
-               (case parseAngleUnit unit of
-                  SOME au => SOME (CalcAngle (value, au), rest)
-                | NONE => NONE))
-    | CssSyntax.ParenBlock inner :: rest =>
-        (case parseCalcExprAll inner of
-           SOME e => SOME (e, rest)
-         | NONE => NONE)
-    | CssSyntax.FunctionBlock {name, args} :: rest =>
-        (case parseMathFunction (name, args) of
-           SOME e => SOME (e, rest)
-         | NONE => NONE)
-    | _ => NONE
-
-  and parseMathFunction (name : string, args : CssSyntax.component_value list) : calc_expr option =
-    let
-      fun parseArgList xs =
-        let
-          fun go ([], accRev) = SOME (List.rev accRev)
-            | go (seg :: rest, accRev) =
-                (case parseCalcExprAll seg of
-                   NONE => NONE
-                 | SOME e => go (rest, e :: accRev))
-        in
-          case xs of
-            [] => NONE
-          | _ => go (xs, [])
-        end
-    in
-      case asciiLower name of
-        "calc" => parseCalcExprAll args
-      | "min" =>
-          (case parseArgList (splitTopCommas args) of
-             SOME (es as (_ :: _)) => SOME (CalcMin es)
-           | _ => NONE)
-      | "max" =>
-          (case parseArgList (splitTopCommas args) of
-             SOME (es as (_ :: _)) => SOME (CalcMax es)
-           | _ => NONE)
-      | "clamp" =>
-          (case parseArgList (splitTopCommas args) of
-             SOME [lo, v, hi] => SOME (CalcClamp (lo, v, hi))
-           | _ => NONE)
+    if depth > maxCalcDepth then NONE
+    else
+      case cvs of
+        CssSyntax.Token (CssSyntax.Number {value, ...}) :: rest =>
+          if Real.isFinite value then SOME (CalcNum value, rest) else NONE
+      | CssSyntax.Token (CssSyntax.Percentage {value, ...}) :: rest =>
+          if Real.isFinite value then SOME (CalcLen (value, Percent), rest) else NONE
+      | CssSyntax.Token (CssSyntax.Dimension {value, unit, ...}) :: rest =>
+          if not (Real.isFinite value) then NONE
+          else
+            (case parseLengthUnit unit of
+               SOME lu => SOME (CalcLen (value, lu), rest)
+             | NONE =>
+                 (case parseAngleUnit unit of
+                    SOME au => SOME (CalcAngle (value, au), rest)
+                  | NONE => NONE))
+      | CssSyntax.ParenBlock inner :: rest =>
+          (case parseCalcExprAll (depth + 1, inner) of
+             SOME e => SOME (e, rest)
+           | NONE => NONE)
+      | CssSyntax.FunctionBlock {name, args} :: rest =>
+          (case parseMathFunction (depth + 1, name, args) of
+             SOME e => SOME (e, rest)
+           | NONE => NONE)
       | _ => NONE
-    end
+
+  and parseMathFunction (depth : int, name : string, args : CssSyntax.component_value list) : calc_expr option =
+    if depth > maxCalcDepth then NONE
+    else
+      let
+        fun parseArgList xs =
+          let
+            fun go ([], accRev) = SOME (List.rev accRev)
+              | go (seg :: rest, accRev) =
+                  (case parseCalcExprAll (depth + 1, seg) of
+                     NONE => NONE
+                   | SOME e => go (rest, e :: accRev))
+          in
+            case xs of
+              [] => NONE
+            | _ => go (xs, [])
+          end
+      in
+        case asciiLower name of
+          "calc" => parseCalcExprAll (depth + 1, args)
+        | "min" =>
+            (case parseArgList (splitTopCommas args) of
+               SOME (es as (_ :: _)) => SOME (CalcMin es)
+             | _ => NONE)
+        | "max" =>
+            (case parseArgList (splitTopCommas args) of
+               SOME (es as (_ :: _)) => SOME (CalcMax es)
+             | _ => NONE)
+        | "clamp" =>
+            (case parseArgList (splitTopCommas args) of
+               SOME [lo, v, hi] => SOME (CalcClamp (lo, v, hi))
+             | _ => NONE)
+        | _ => NONE
+      end
 
   (* ---- Dimensional calc evaluation ---- *)
 
@@ -487,7 +497,7 @@ struct
         if not (Real.isFinite value) then NONE
         else Option.map (fn u => DimLen (value, u)) (parseLengthUnit unit)
     | [CssSyntax.FunctionBlock {name, args}] =>
-        (case parseMathFunction (name, args) of
+        (case parseMathFunction (0, name, args) of
            SOME e =>
              if inferCalcDim e = SOME DimLenKind then SOME (CalcLength e) else NONE
          | NONE => NONE)
@@ -552,7 +562,7 @@ struct
         if not (Real.isFinite value) then NONE
         else Option.map (fn u => angleUnitToDeg (value, u)) (parseAngleUnit unit)
     | [CssSyntax.FunctionBlock {name, args}] =>
-        (case parseMathFunction (name, args) of
+        (case parseMathFunction (0, name, args) of
            SOME e =>
              (case evalCalc defaultEnv e of
                 SOME (ValAngle deg) => if Real.isFinite deg then SOME deg else NONE
@@ -722,8 +732,12 @@ struct
                     val isW =
                       (case cv of
                          CssSyntax.Token (CssSyntax.Ident s) => isBorderWidthKw s
-                       | _ => false)
-                      orelse Option.isSome (parseLength [cv])
+                       | _ =>
+                           (case parseLength [cv] of
+                              SOME ZeroLen => true
+                            | SOME (DimLen (v, u)) => u <> Percent andalso v >= 0.0
+                            | SOME (CalcLength _) => true
+                            | NONE => false))
                     val isCol =
                       (case cv of
                          CssSyntax.Token (CssSyntax.Ident s) => asciiLower s = "currentcolor"
@@ -761,17 +775,24 @@ struct
     | "larger" => true
     | _ => false
 
+  fun isNonNegLengthCv (cv : CssSyntax.component_value) : bool =
+    case parseLength [cv] of
+      SOME ZeroLen => true
+    | SOME (DimLen (v, _)) => v >= 0.0
+    | SOME (CalcLength _) => true
+    | NONE => false
+
   fun isFontSizeCv (cv : CssSyntax.component_value) : bool =
     case cv of
       CssSyntax.Token (CssSyntax.Ident s) => isFontSizeKw s
-    | _ => Option.isSome (parseLength [cv])
+    | _ => isNonNegLengthCv cv
 
   fun isLineHeightCv (cv : CssSyntax.component_value) : bool =
     case cv of
       CssSyntax.Token (CssSyntax.Ident s) => asciiLower s = "normal"
     | CssSyntax.Token (CssSyntax.Number {value, ...}) =>
         Real.isFinite value andalso value >= 0.0
-    | _ => Option.isSome (parseLength [cv])
+    | _ => isNonNegLengthCv cv
 
   fun expandFont (decl : CssSyntax.declaration) : CssSyntax.declaration list =
     let
@@ -791,13 +812,18 @@ struct
           end
       | NONE =>
           let
+            fun usedSlots (stOpt, varOpt, wtOpt, normals) =
+              (if Option.isSome stOpt then 1 else 0)
+              + (if Option.isSome varOpt then 1 else 0)
+              + (if Option.isSome wtOpt then 1 else 0)
+              + normals
             fun scanPrefix (cvs, stOpt, varOpt, wtOpt, normals) =
               case dropWs cvs of
                 [] => NONE
               | cv :: rest =>
                   if isFontSizeCv cv then
                     SOME (stOpt, varOpt, wtOpt, cv, rest)
-                  else if normals >= 3 then NONE
+                  else if usedSlots (stOpt, varOpt, wtOpt, normals) >= 3 then NONE
                   else
                     (case cv of
                        CssSyntax.Token (CssSyntax.Ident s) =>
@@ -823,7 +849,8 @@ struct
                               else scanPrefix (rest, stOpt, varOpt, SOME [cv], normals)
                           | _ => NONE)
                      | CssSyntax.Token (CssSyntax.Number {value, ...}) =>
-                         if Option.isSome wtOpt orelse value < 1.0 orelse value > 1000.0
+                         if Option.isSome wtOpt orelse not (Real.isFinite value)
+                            orelse value < 1.0 orelse value > 1000.0
                          then NONE
                          else scanPrefix (rest, stOpt, varOpt, SOME [cv], normals)
                      | _ => NONE)

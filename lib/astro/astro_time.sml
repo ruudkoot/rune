@@ -535,8 +535,7 @@ struct
       val mjdDay = Real.round mjdFl handle Overflow =>
         outOfRange ("AstroTime.convert", "UTC MJD overflows int")
       val (dat0, dlod, dleap) = utcDayDriftAndLeap (#leapTable ctx, mjdDay)
-      val fd1 = fd0 * ((daySec + dleap) / daySec)
-      val fd2 = fd1 * ((daySec + dlod) / daySec)
+      val fd2 = fd0 * ((daySec + dlod + dleap) / daySec)
       val z1 = mjdFl + djm0
       val (dOff, dOffErr) = secondsToDaysPair dat0
       val (s1, s2) = addTwo ("AstroTime.convert", (z1, fd2), (dOff, dOffErr))
@@ -775,7 +774,7 @@ struct
               fun lerp (v0, v1) = v0 + alpha * (v1 - v0)
               val d0 = datAtDayFrac (leapTable, floorMjd m0, m0 - Real.realFloor m0)
               val d1 = datAtDayFrac (leapTable, floorMjd m1, m1 - Real.realFloor m1)
-              val dq = datAtDayFrac (leapTable, floorMjd mjdC, 0.0)
+              val dq = datAtDayFrac (leapTable, floorMjd mjdC, mjdC - Real.realFloor mjdC)
               val ut1Tai0 = #dut1Sec e0 - d0
               val ut1Tai1 = #dut1Sec e1 - d1
               val ut1MinusTai = lerp (ut1Tai0, ut1Tai1)
@@ -822,12 +821,51 @@ struct
   fun parseStrictReal (ctx, s) =
     let
       val t = trimStr s
+      val n = size t
+      fun isDig c = c >= #"0" andalso c <= #"9"
+      fun scanDigs i = if i < n andalso isDig (String.sub (t, i)) then scanDigs (i + 1) else i
     in
-      if t = "" then formatErr (ctx, "empty numeric field")
+      if n = 0 then formatErr (ctx, "empty numeric field")
       else
-        case Real.fromString t of
-          SOME r => if Real.isFinite r then r else formatErr (ctx, "non-finite numeric field: " ^ t)
-        | NONE => formatErr (ctx, "invalid numeric field: " ^ t)
+        let
+          val i0 =
+            let val c0 = String.sub (t, 0) in
+              if c0 = #"+" orelse c0 = #"-" orelse c0 = #"~" then 1 else 0
+            end
+          val i1 = scanDigs i0
+          val hasInt = i1 > i0
+          val (i2, hasDot, hasFrac) =
+            if i1 < n andalso String.sub (t, i1) = #"." then
+              let val j = scanDigs (i1 + 1) in (j, true, j > i1 + 1) end
+            else (i1, false, false)
+          val i3 =
+            if i2 < n andalso (let val c = String.sub (t, i2) in c = #"e" orelse c = #"E" orelse c = #"d" orelse c = #"D" end) then
+              let
+                val e0 = i2 + 1
+                val e1 =
+                  if e0 < n andalso (let val c = String.sub (t, e0) in c = #"+" orelse c = #"-" orelse c = #"~" end)
+                  then e0 + 1 else e0
+                val e2 = scanDigs e1
+              in
+                if e2 > e1 then e2 else ~1
+              end
+            else i2
+        in
+          if not (hasInt orelse hasFrac) orelse i3 <> n then
+            formatErr (ctx, "invalid numeric field: " ^ t)
+          else
+            let
+              val tFixedDot =
+                if hasDot andalso not hasFrac then
+                  String.substring (t, 0, i1 + 1) ^ "0" ^ String.extract (t, i1 + 1, NONE)
+                else t
+              val norm = String.map (fn #"-" => #"~" | #"d" => #"e" | #"D" => #"e" | c => c) tFixedDot
+            in
+              case Real.fromString norm of
+                SOME r => if Real.isFinite r then r else formatErr (ctx, "non-finite numeric field: " ^ t)
+              | NONE => formatErr (ctx, "invalid numeric field: " ^ t)
+            end
+        end
     end
 
   fun foldTextLines (ctx, lim : AstroLimits.t, text : string, onLine : string -> unit) : unit =
@@ -1002,7 +1040,7 @@ struct
                               let
                                 val tok3 = Vector.sub (vec, 3)
                               in
-                                case Int.fromString tok3 of
+                                case (Int.fromString tok3 handle Overflow => NONE) of
                                   SOME h => h >= 0 andalso h <= 23 andalso isDigitsOnly tok3
                                 | NONE => false
                               end
@@ -1261,7 +1299,7 @@ struct
                 val dt = deltaTSeconds year
                 val mjdDay = Real.round mjdFl
                   handle Overflow => outOfRange ("AstroTime.eopAt", "MJD overflows int")
-                val dat0 = datAtDayFrac (#leapTable ctx, mjdDay, 0.0)
+                val dat0 = datAtDayFrac (#leapTable ctx, mjdDay, fd)
                 val dut1 = ttMinusTaiSec + dat0 - dt
               in
                 {
@@ -1386,9 +1424,10 @@ struct
         then scanDigits (i + 1) else i
       val yEnd = scanDigits pos0
       val _ = if yEnd - pos0 < 4 then formatErr (ctx, "expected at least 4 year digits") else ()
-      val yearAbs = case Int.fromString (String.substring (s, pos0, yEnd - pos0)) of
-        SOME v => v
-      | NONE => formatErr (ctx, "year overflow")
+      val yearAbs =
+        case (Int.fromString (String.substring (s, pos0, yEnd - pos0)) handle Overflow => NONE) of
+          SOME v => v
+        | NONE => formatErr (ctx, "year overflow")
       val year = if yearNeg then ~yearAbs else yearAbs
       fun expectChar (i, ch) =
         if i >= n orelse String.sub (s, i) <> ch then
@@ -1448,21 +1487,37 @@ struct
             else formatErr (ctx, "trailing characters in ISO timestamp")
           end
       val second = Real.fromInt secInt + fracSec
-      val tm =
+      val localDate =
+        CivilDate.fromYmd {year = year, month = month, day = day}
+        handle CivilDate.CalendarError msg => formatErr (ctx, msg)
+      val _ =
+        if hour < 0 orelse hour > 23 then formatErr (ctx, "hour must be in 0..23")
+        else if minute < 0 orelse minute > 59 then formatErr (ctx, "minute must be in 0..59")
+        else ()
+    in
+      if tzOffsetSec = 0 then
         fromYmdHms (UTC, {
           year = year, month = month, day = day,
           hour = hour, minute = minute, second = second
         })
         handle AstroError.Error {code = AstroError.InvalidArgument, message, ...} =>
           formatErr (ctx, message)
-    in
-      if tzOffsetSec = 0 then tm
       else
         let
-          val (offD1, offD2) = secondsToDaysPair (Real.fromInt (~tzOffsetSec))
-          val (j1, j2) = addTwo (ctx, (#jd1 tm, #jd2 tm), (offD1, offD2))
+          val utcMinRaw = (hour * 60 + minute) - (tzOffsetSec div 60)
+          val dayDelta = Int.div (utcMinRaw, 1440)
+          val utcMin = Int.mod (utcMinRaw, 1440)
+          val utcDate =
+            CivilDate.addDays (localDate, dayDelta)
+            handle CivilDate.CalendarError msg => formatErr (ctx, msg)
+          val {year = uy, month = um, day = ud} = CivilDate.toYmd utcDate
         in
-          {scale = UTC, jd1 = j1, jd2 = j2}
+          fromYmdHms (UTC, {
+            year = uy, month = um, day = ud,
+            hour = utcMin div 60, minute = utcMin mod 60, second = second
+          })
+          handle AstroError.Error {code = AstroError.InvalidArgument, message, ...} =>
+            formatErr (ctx, message)
         end
     end
 
@@ -1547,7 +1602,7 @@ struct
         if DateTime.isLeapSecondUtc (DateTime.defaultIersLeapTable, date) then 1.0
         else 0.0
       val dayLen = daySec + dleap
-      val fd = (Real.fromInt nanos * 1.0e~9) / dayLen
+      val fd = Real.fromInt nanos / (dayLen * 1.0e9)
       val (j1, j2) = addTwo ("AstroTime.fromCalendarInstant", (Real.fromInt mjd, 0.0), (djm0, fd))
     in
       {scale = UTC, jd1 = j1, jd2 = j2}

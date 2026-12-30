@@ -127,14 +127,33 @@ struct
           | NONE => bytesWritten := next
         end
 
-      fun checkExisting (destPath : string, nm : string) : bool =
-        case ArchiveFs.checkExisting {
-               overwrite = #overwrite opts,
-               targetPath = destPath,
-               onError = mapExistingError nm
-             } of
-          ArchiveFs.Proceed => false
-        | ArchiveFs.Skip => true
+      fun checkEntryLimits (e : Arj.entry, nm : string) =
+        let
+          val () =
+            if #garbled (#flags e) andalso not (#allowEncrypted lims) then
+              fail (Arj.UnsupportedEncryption (ArjFormat.encryptionToCode (#encryption e)), SOME nm,
+                    "encrypted ARJ entries disallowed by extract limits")
+            else ()
+          val () =
+            case #maxEntryUncompressed lims of
+              SOME m =>
+                if IntInf.> (#uncompressedSize e, m) then
+                  fail (Arj.OutputLimitExceeded, SOME nm, "entry exceeds maxEntryUncompressed")
+                else ()
+            | NONE => ()
+          val () =
+            case #maxCompressionRatio lims of
+              SOME r =>
+                if IntInf.>= (#uncompressedSize e, #ratioMinBytes lims) then
+                  let val denom = if IntInf.<= (#compressedSize e, IntInf.fromInt 0) then IntInf.fromInt 1 else #compressedSize e
+                  in
+                    if IntInf.> (#uncompressedSize e, IntInf.* (denom, IntInf.fromInt r)) then
+                      fail (Arj.RatioLimitExceeded, SOME nm, "entry exceeds maxCompressionRatio")
+                    else ()
+                  end
+                else ()
+            | NONE => ()
+        in () end
 
       fun extractOne (e : Arj.entry) =
         let
@@ -232,6 +251,7 @@ struct
                       let
                         val () =
                           if null segs then fail (Arj.UnsafePath ArchivePath.EmptyPath, SOME nm, "empty file path") else ()
+                        val () = checkEntryLimits (e, nm)
                         val modeOpt = if #restorePermissions opts then #unixMode e else NONE
                         val mtimeOpt = if #restoreTimestamps opts then SOME (Arj.effectiveUtcTime e) else NONE
                         val res =
@@ -246,9 +266,21 @@ struct
                               let
                                 val writtenThis = ref (IntInf.fromInt 0)
                                 fun emit sl =
-                                  (checkTotalQuota (Word8VectorSlice.length sl, nm);
-                                   ByteSink.writeSlice (sink, sl);
-                                   writtenThis := IntInf.+ (!writtenThis, IntInf.fromInt (Word8VectorSlice.length sl)))
+                                  let
+                                    val n = Word8VectorSlice.length sl
+                                    val nextEntry = IntInf.+ (!writtenThis, IntInf.fromInt n)
+                                    val () =
+                                      case #maxEntryUncompressed lims of
+                                        SOME m =>
+                                          if IntInf.> (nextEntry, m) then
+                                            fail (Arj.OutputLimitExceeded, SOME nm, "extracted entry exceeds maxEntryUncompressed")
+                                          else ()
+                                      | NONE => ()
+                                  in
+                                    checkTotalQuota (n, nm);
+                                    ByteSink.writeSlice (sink, sl);
+                                    writtenThis := nextEntry
+                                  end
                                 val () =
                                   case #password opts of
                                     NONE => Arj.streamEntry (archive, e, emit)

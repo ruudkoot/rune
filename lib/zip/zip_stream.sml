@@ -175,6 +175,10 @@ struct
         IntInf.>= (compSize, sentinel32Inf) orelse
         IntInf.>= (relOffset, sentinel32Inf)
       val () = if needZ64 then #needZ64Archive w := true else ()
+      val filteredExtras =
+        if needZ64 then
+          List.filter (fn ZipFormat.ExtraZip64 _ => false | _ => true) cdExtras
+        else cdExtras
       val fullExtras =
         (if needZ64 then
            [ZipFormat.ExtraZip64 {
@@ -183,8 +187,19 @@ struct
               localHeaderOffset = if force64 orelse IntInf.>= (relOffset, sentinel32Inf) then SOME relOffset else NONE,
               diskStart = NONE
             }]
-         else []) @ cdExtras
-      val cdExtraBytes = ZipFormat.encodeExtraFields {isCentral = true, fields = fullExtras}
+         else []) @ filteredExtras
+      val cdExtraBytes =
+        ZipFormat.encodeExtraFields {isCentral = true, fields = fullExtras}
+        handle Size => fail (Zip.CorruptExtraField, NONE, NONE, "central extra field exceeds 65535 bytes")
+      val () =
+        if Word8Vector.length nameBytes > 65535 then
+          fail (Zip.CorruptHeader, NONE, NONE, "ZIP entry name exceeds 65535 bytes")
+        else if Word8Vector.length cdExtraBytes > 65535 then
+          fail (Zip.CorruptExtraField, NONE, NONE, "central extra field exceeds 65535 bytes")
+        else if Word8Vector.length commentBytes > 65535 then
+          fail (Zip.CorruptHeader, NONE, NONE, "ZIP entry comment exceeds 65535 bytes")
+        else ()
+      val cdVerNeeded = if needZ64 then Int.max (verNeeded, 45) else verNeeded
       val cdComp32 = if force64 orelse IntInf.>= (compSize, sentinel32Inf) then sentinel32 else Word32.fromLargeInt compSize
       val cdUncomp32 = if force64 orelse IntInf.>= (uncompSize, sentinel32Inf) then sentinel32 else Word32.fromLargeInt uncompSize
       val cdOff32 = if force64 orelse IntInf.>= (relOffset, sentinel32Inf) then sentinel32 else Word32.fromLargeInt relOffset
@@ -192,7 +207,7 @@ struct
     in
       ByteBuf.pushU32LE (cd, sigCd);
       ByteBuf.pushU16LE (cd, verMadeBy);
-      ByteBuf.pushU16LE (cd, verNeeded);
+      ByteBuf.pushU16LE (cd, cdVerNeeded);
       ByteBuf.pushU16LE (cd, flagsInt);
       ByteBuf.pushU16LE (cd, ZipFormat.methodToCode wireMethod);
       ByteBuf.pushU16LE (cd, dosTime);
@@ -221,13 +236,20 @@ struct
         else ()
       val relOffset = IntInf.- (ByteSink.position (#sink w), #baseOff w)
       val nameBytes = Byte.stringToBytes name
+      val sz = Word8Vector.length data
+      val szInf = IntInf.fromInt sz
+      val () =
+        if Word8Vector.length nameBytes > 65535 then
+          fail (Zip.CorruptHeader, SOME name, NONE, "ZIP entry name exceeds 65535 bytes")
+        else if IntInf.>= (szInf, sentinel32Inf) then
+          fail (Zip.SizeMismatch, SOME name, NONE, "addStoredRaw entry exceeds 32-bit size limit")
+        else ()
       val isAscii = CharVector.all (fn c => Char.ord c < 128) name
       val flagsInt = if isAscii then 0 else 0x0800
       val dosPlain = Option.getOpt (dosTime, ArchiveTime.dosEpoch)
       val {dosTime = dt16, dosDate = dd16} = ArchiveTime.encodeDosDateTime dosPlain
       val crc = Crc32.compute data
-      val sz = Word8Vector.length data
-      val sz32 = Word32.fromInt sz
+      val sz32 = Word32.fromLargeInt szInf
       val lfh = ByteBuf.new (30 + Word8Vector.length nameBytes)
       val () = (
         ByteBuf.pushU32LE (lfh, 0wx04034B50);
@@ -245,7 +267,6 @@ struct
       )
       val () = ByteSink.writeBytes (#sink w, ByteBuf.toVector lfh)
       val () = if sz > 0 then ByteSink.writeBytes (#sink w, data) else ()
-      val szInf = IntInf.fromInt sz
     in
       appendCdRecord (w, {
         verMadeBy = 20,
@@ -357,6 +378,11 @@ struct
           SOME ea => ea
         | NONE => ZipFormat.encodeUnixExternalAttrs {kind = #kind hdr, perms = perms}
 
+      val userExtras =
+        if useZ64Lfh then
+          List.filter (fn ZipFormat.ExtraZip64 _ => false | _ => true) (#extra hdr)
+        else #extra hdr
+
       val baseExtras =
         (case aesExtraOpt of SOME a => [a] | NONE => []) @
         (if #emitExtendedTimestamp opts andalso not (#reproducible opts) then
@@ -364,17 +390,27 @@ struct
              SOME t => [ZipFormat.ExtraExtendedTimestamp {mtime = SOME t, atime = NONE, ctime = NONE}]
            | NONE => []
          else []) @
-        #extra hdr
+        userExtras
 
       val lfhExtras =
-        (if useZ64Lfh andalso not useDd then
+        (if useZ64Lfh then
            [ZipFormat.ExtraZip64 {uncompressedSize = SOME 0, compressedSize = SOME 0,
                                   localHeaderOffset = NONE, diskStart = NONE}]
          else []) @ baseExtras
 
-      val lfhExtraBytes = ZipFormat.encodeExtraFields {isCentral = false, fields = lfhExtras}
+      val lfhExtraBytes =
+        ZipFormat.encodeExtraFields {isCentral = false, fields = lfhExtras}
+        handle Size => fail (Zip.CorruptExtraField, SOME name, NONE, "local extra field exceeds 65535 bytes")
       val nameBytes = Byte.stringToBytes name
       val commentBytes = Byte.stringToBytes (#comment hdr)
+      val () =
+        if Word8Vector.length nameBytes > 65535 then
+          fail (Zip.CorruptHeader, SOME name, NONE, "ZIP entry name exceeds 65535 bytes")
+        else if Word8Vector.length lfhExtraBytes > 65535 then
+          fail (Zip.CorruptExtraField, SOME name, NONE, "local extra field exceeds 65535 bytes")
+        else if Word8Vector.length commentBytes > 65535 then
+          fail (Zip.CorruptHeader, SOME name, NONE, "ZIP entry comment exceeds 65535 bytes")
+        else ()
 
       val lfh = ByteBuf.new (30 + Word8Vector.length nameBytes + Word8Vector.length lfhExtraBytes)
       val () = (
@@ -385,8 +421,8 @@ struct
         ByteBuf.pushU16LE (lfh, dosTime);
         ByteBuf.pushU16LE (lfh, dosDate);
         ByteBuf.pushU32LE (lfh, 0w0);
-        ByteBuf.pushU32LE (lfh, if useZ64Lfh andalso not useDd then sentinel32 else 0w0);
-        ByteBuf.pushU32LE (lfh, if useZ64Lfh andalso not useDd then sentinel32 else 0w0);
+        ByteBuf.pushU32LE (lfh, if useZ64Lfh then sentinel32 else 0w0);
+        ByteBuf.pushU32LE (lfh, if useZ64Lfh then sentinel32 else 0w0);
         ByteBuf.pushU16LE (lfh, Word8Vector.length nameBytes);
         ByteBuf.pushU16LE (lfh, Word8Vector.length lfhExtraBytes);
         ByteBuf.pushBytes (lfh, nameBytes);
@@ -603,19 +639,27 @@ struct
       val lfhPos = ByteSink.position sink
       val relOffset = IntInf.- (lfhPos, #baseOff w)
 
-      val (nameBytes, nameChanged) =
+      val (nameBytes0, nameChanged) =
         case #name override of
           SOME newName => (Byte.stringToBytes newName, true)
         | NONE => (#rawName e, false)
-      val (commentBytes, commentChanged) =
+      val (commentBytes0, commentChanged) =
         case #comment override of
           SOME newComm => (Byte.stringToBytes newComm, true)
         | NONE => (#rawComment e, false)
 
+      val {dosDate = oldDosDate, dosTime = oldDosTime} = ArchiveTime.encodeDosDateTime (#dosTime e)
       val {dosDate, dosTime} =
         case #mtime override of
           SOME inst => ArchiveTime.encodeDosDateTime (DateTime.instantToUtcPlain inst)
-        | NONE => ArchiveTime.encodeDosDateTime (#dosTime e)
+        | NONE => {dosDate = oldDosDate, dosTime = oldDosTime}
+      val () =
+        if #encryption e = ZipFormat.TraditionalZipCrypto
+           andalso #dataDescriptor (#flags e)
+           andalso ((dosTime div 256) mod 256) <> ((oldDosTime div 256) mod 256) then
+          fail (Zip.UnsupportedEncryption, SOME (#name e), NONE,
+                "cannot change dosTime check byte on bit-3 Traditional ZipCrypto entry without re-encrypting")
+        else ()
 
       val extAttrs =
         case #unixMode override of
@@ -648,13 +692,6 @@ struct
       val force64 = #forceZip64 (#opts w)
       val needZ64Lfh = force64 orelse IntInf.>= (uncompSize, sentinel32Inf) orelse IntInf.>= (compSize, sentinel32Inf)
 
-      val lfhExtras =
-        (if needZ64Lfh then
-           [ZipFormat.ExtraZip64 {uncompressedSize = SOME uncompSize, compressedSize = SOME compSize,
-                                  localHeaderOffset = NONE, diskStart = NONE}]
-         else []) @ keptExtras
-      val lfhExtraBytes = ZipFormat.encodeExtraFields {isCentral = false, fields = lfhExtras}
-
       val wireMethod =
         case #encryption e of
           ZipFormat.WinZipAe1 _ => ZipFormat.WinZipAes
@@ -668,25 +705,54 @@ struct
       val baseFlagsW =
         if clearDdBit then Word32.andb (#raw (#flags e), Word32.notb 0wx0008)
         else #raw (#flags e)
+      val needUtf8Bit =
+        (nameChanged andalso not (isPureAscii (Option.valOf (#name override)))) orelse
+        (commentChanged andalso not (isPureAscii (Option.valOf (#comment override))))
+      val utf8FlippedOn = needUtf8Bit andalso not (#utf8 (#flags e))
       val flagsW =
-        if (nameChanged andalso not (isPureAscii (Option.valOf (#name override)))) orelse
-           (commentChanged andalso not (isPureAscii (Option.valOf (#comment override)))) then
-          Word32.orb (baseFlagsW, 0wx0800)
+        if needUtf8Bit then Word32.orb (baseFlagsW, 0wx0800)
         else baseFlagsW
       val flagsInt = Word32.toInt flagsW
       val keepDd = Word32.andb (flagsW, 0wx0008) <> 0w0
+      val nameBytes =
+        if utf8FlippedOn andalso not nameChanged then Byte.stringToBytes (#name e)
+        else nameBytes0
+      val commentBytes =
+        if utf8FlippedOn andalso not commentChanged then Byte.stringToBytes (#comment e)
+        else commentBytes0
+
+      val lfhExtras =
+        (if needZ64Lfh then
+           [ZipFormat.ExtraZip64 {
+              uncompressedSize = SOME (if keepDd then IntInf.fromInt 0 else uncompSize),
+              compressedSize = SOME (if keepDd then IntInf.fromInt 0 else compSize),
+              localHeaderOffset = NONE, diskStart = NONE
+            }]
+         else []) @ keptExtras
+      val lfhExtraBytes =
+        ZipFormat.encodeExtraFields {isCentral = false, fields = lfhExtras}
+        handle Size => fail (Zip.CorruptExtraField, SOME (#name e), NONE, "local extra field exceeds 65535 bytes")
+      val () =
+        if Word8Vector.length nameBytes > 65535 then
+          fail (Zip.CorruptHeader, SOME (#name e), NONE, "ZIP entry name exceeds 65535 bytes")
+        else if Word8Vector.length lfhExtraBytes > 65535 then
+          fail (Zip.CorruptExtraField, SOME (#name e), NONE, "local extra field exceeds 65535 bytes")
+        else if Word8Vector.length commentBytes > 65535 then
+          fail (Zip.CorruptHeader, SOME (#name e), NONE, "ZIP entry comment exceeds 65535 bytes")
+        else ()
+      val lfhVerNeeded = if needZ64Lfh then Int.max (#versionNeeded e, 45) else #versionNeeded e
 
       val lfh = ByteBuf.new (30 + Word8Vector.length nameBytes + Word8Vector.length lfhExtraBytes)
       val () = (
         ByteBuf.pushU32LE (lfh, sigLfh);
-        ByteBuf.pushU16LE (lfh, #versionNeeded e);
+        ByteBuf.pushU16LE (lfh, lfhVerNeeded);
         ByteBuf.pushU16LE (lfh, flagsInt);
         ByteBuf.pushU16LE (lfh, ZipFormat.methodToCode wireMethod);
         ByteBuf.pushU16LE (lfh, dosTime);
         ByteBuf.pushU16LE (lfh, dosDate);
         ByteBuf.pushU32LE (lfh, if keepDd then 0w0 else #crc32 e);
-        ByteBuf.pushU32LE (lfh, if keepDd then 0w0 else if needZ64Lfh then sentinel32 else Word32.fromLargeInt compSize);
-        ByteBuf.pushU32LE (lfh, if keepDd then 0w0 else if needZ64Lfh then sentinel32 else Word32.fromLargeInt uncompSize);
+        ByteBuf.pushU32LE (lfh, if needZ64Lfh then sentinel32 else if keepDd then 0w0 else Word32.fromLargeInt compSize);
+        ByteBuf.pushU32LE (lfh, if needZ64Lfh then sentinel32 else if keepDd then 0w0 else Word32.fromLargeInt uncompSize);
         ByteBuf.pushU16LE (lfh, Word8Vector.length nameBytes);
         ByteBuf.pushU16LE (lfh, Word8Vector.length lfhExtraBytes);
         ByteBuf.pushBytes (lfh, nameBytes);
@@ -771,6 +837,10 @@ struct
           else ()
 
         val commBytes = Byte.stringToBytes (#comment opts)
+        val () =
+          if Word8Vector.length commBytes > 65535 then
+            fail (Zip.CorruptHeader, NONE, NONE, "ZIP archive comment exceeds 65535 bytes")
+          else ()
         val eocd = ByteBuf.new (22 + Word8Vector.length commBytes)
         val eocdEntries = if nEnt >= 65535 orelse #forceZip64 opts then 65535 else nEnt
         val eocdCdSize = if IntInf.>= (cdSize, sentinel32Inf) orelse #forceZip64 opts then sentinel32 else Word32.fromLargeInt cdSize
@@ -827,6 +897,9 @@ struct
     opts : Zip.read_options,
     pb : PullBuf.t,
     entriesSeen : seen_entry list ref,
+    seenNames : StringSet.set ref,
+    entryCount : int ref,
+    totalUncompRead : IntInf.int ref,
     atCd : bool ref,
     active : bool ref
   }
@@ -856,6 +929,9 @@ struct
          in if Word8Vector.length v = 0 then NONE else SOME (Word8VectorSlice.full v) end
      },
      entriesSeen = ref [],
+     seenNames = ref StringSet.empty,
+     entryCount = ref 0,
+     totalUncompRead = ref (IntInf.fromInt 0),
      atCd = ref false,
      active = ref false}
 
@@ -863,6 +939,9 @@ struct
     {opts = opts,
      pb = PullBuf.fromInstream {instream = ins, chunkSize = 16384, maxBytes = NONE},
      entriesSeen = ref [],
+     seenNames = ref StringSet.empty,
+     entryCount = ref 0,
+     totalUncompRead = ref (IntInf.fromInt 0),
      atCd = ref false,
      active = ref false}
 
@@ -870,6 +949,9 @@ struct
     {opts = opts,
      pb = PullBuf.fromBytes data,
      entriesSeen = ref [],
+     seenNames = ref StringSet.empty,
+     entryCount = ref 0,
+     totalUncompRead = ref (IntInf.fromInt 0),
      atCd = ref false,
      active = ref false}
 
@@ -883,14 +965,14 @@ struct
       handle PullBuf.UnexpectedEof _ =>
         fail (Zip.Truncated, NONE, SOME (PullBuf.totalRead (#pb r)), "truncated " ^ whereMsg)
 
+  fun peekBytes (r : reader, n : int) : Word8Vector.vector option =
+    if not (ensureAvail (r, n)) then NONE
+    else SOME (Word8Vector.tabulate (n, fn i => Option.valOf (PullBuf.peekByte (#pb r, i))))
+
   fun peekU32 (r : reader) : Word32.word option =
-    if not (ensureAvail (r, 4)) then NONE
-    else
-      let
-        val v = Word8Vector.tabulate (4, fn i => Option.valOf (PullBuf.peekByte (#pb r, i)))
-      in
-        SOME (Binary.getU32LE (v, 0))
-      end
+    case peekBytes (r, 4) of
+      NONE => NONE
+    | SOME v => SOME (Binary.getU32LE (v, 0))
 
   fun decodeLocalExtra (rawExtra : Word8Vector.vector, need64 : bool) =
     let
@@ -952,8 +1034,10 @@ struct
               val flags = ZipFormat.parseFlags flagsRaw
               val name =
                 if #utf8 flags then
-                  Encoding.decodeBytesWith (Encoding.Utf8, #utf8Mode (#opts r), rawName)
-                  handle Encoding.EncodingError _ => Encoding.decodeBytesWith (Encoding.Utf8, Encoding.Replace, rawName)
+                  (Encoding.decodeBytesWith (Encoding.Utf8, #utf8Mode (#opts r), rawName)
+                   handle Encoding.EncodingError {message, ...} =>
+                     fail (Zip.CorruptHeader, NONE, SOME (PullBuf.totalRead (#pb r)),
+                           "invalid UTF-8 in Local File Header name: " ^ message))
                 else
                   case upOpt of
                     SOME (crcExp, uName) =>
@@ -962,9 +1046,21 @@ struct
                   | NONE => Encoding.decodeBytesWith (#legacyEncoding (#opts r), Encoding.Replace, rawName)
 
               val uncompSize =
-                case z64Opt of SOME {uncompressedSize = SOME x, ...} => x | _ => Word32.toLargeInt uncomp32
+                case z64Opt of
+                  SOME {uncompressedSize = SOME x, ...} => x
+                | _ =>
+                    if uncomp32 = sentinel32 then
+                      fail (Zip.CorruptExtraField, SOME name, SOME (PullBuf.totalRead (#pb r)),
+                            "missing or truncated local ZIP64 uncompressed size extra field")
+                    else Word32.toLargeInt uncomp32
               val compSize =
-                case z64Opt of SOME {compressedSize = SOME x, ...} => x | _ => Word32.toLargeInt comp32
+                case z64Opt of
+                  SOME {compressedSize = SOME x, ...} => x
+                | _ =>
+                    if comp32 = sentinel32 then
+                      fail (Zip.CorruptExtraField, SOME name, SOME (PullBuf.totalRead (#pb r)),
+                            "missing or truncated local ZIP64 compressed size extra field")
+                    else Word32.toLargeInt comp32
               val dosTime = ArchiveTime.decodeDosDateTime {dosDate = dosDateRaw, dosTime = dosTimeRaw}
               val utcTime =
                 case ntfsOpt of
@@ -976,11 +1072,69 @@ struct
                   (SOME {aeVersion, strength, actualMethod}, 99) =>
                     (actualMethod,
                      if aeVersion = 1 then ZipFormat.WinZipAe1 strength else ZipFormat.WinZipAe2 strength)
+                | (NONE, 99) =>
+                    fail (Zip.CorruptExtraField, SOME name, SOME (PullBuf.totalRead (#pb r)),
+                          "WinZip AES method 99 missing 0x9901 extra field")
                 | _ =>
                     (ZipFormat.methodFromCode methRaw,
                      if #strongEncryption flags then ZipFormat.StrongEncryption
                      else if #encrypted flags then ZipFormat.TraditionalZipCrypto
                      else ZipFormat.NoEncryption)
+
+              (* Enforce Zip.limits on streamed entries *)
+              val nextCount = !(#entryCount r) + 1
+              val () =
+                case #maxEntries lims of
+                  SOME m =>
+                    if nextCount > m then
+                      fail (Zip.EntryLimitExceeded, SOME name, SOME (PullBuf.totalRead (#pb r)),
+                            "streamed entry count exceeds maxEntries limit")
+                    else ()
+                | NONE => ()
+              val () = #entryCount r := nextCount
+              val () =
+                if not (#allowDuplicateNames lims) then
+                  if StringSet.member (!(#seenNames r), name) then
+                    fail (Zip.DuplicateEntry, SOME name, SOME (PullBuf.totalRead (#pb r)),
+                          "duplicate entry name in stream: " ^ name)
+                  else #seenNames r := StringSet.add (!(#seenNames r), name)
+                else ()
+              val () =
+                if #iso21320Only lims then
+                  (if enc <> ZipFormat.NoEncryption then
+                     fail (Zip.Iso21320Violation, SOME name, SOME (PullBuf.totalRead (#pb r)),
+                           "ISO/IEC 21320-1 forbids encryption")
+                   else ();
+                   case method of
+                     ZipFormat.Store => ()
+                   | ZipFormat.Deflate => ()
+                   | _ => fail (Zip.Iso21320Violation, SOME name, SOME (PullBuf.totalRead (#pb r)),
+                                "ISO/IEC 21320-1 permits only Store and Deflate"))
+                else ()
+              val () =
+                if not (#dataDescriptor flags) then
+                  (case #maxEntryUncompressed lims of
+                     SOME m =>
+                       if IntInf.> (uncompSize, m) then
+                         fail (Zip.OutputLimitExceeded, SOME name, SOME (PullBuf.totalRead (#pb r)),
+                               "streamed entry size exceeds maxEntryUncompressed limit")
+                       else ()
+                   | NONE => ();
+                   case #maxTotalUncompressed lims of
+                     SOME m =>
+                       if IntInf.> (IntInf.+ (!(#totalUncompRead r), uncompSize), m) then
+                         fail (Zip.OutputLimitExceeded, SOME name, SOME (PullBuf.totalRead (#pb r)),
+                               "streamed total uncompressed size exceeds maxTotalUncompressed limit")
+                       else ()
+                   | NONE => ();
+                   ArchiveLimits.checkCompressionRatio {
+                     maxRatio = #maxCompressionRatio lims,
+                     ratioMinBytes = #ratioMinBytes lims,
+                     compressed = compSize,
+                     uncompressed = uncompSize,
+                     onExceeded = fn msg => fail (Zip.RatioLimitExceeded, SOME name, NONE, msg)
+                   })
+                else ()
 
               val info : local_entry_info = {
                 name = name,
@@ -1049,6 +1203,10 @@ struct
                  NONE => fail (Zip.PasswordRequired, SOME nm, NONE, "password required")
                | SOME pw =>
                    let
+                     val () =
+                       if not (#hasDataDescriptor info) andalso IntInf.< (#compressedSize info, 12) then
+                         fail (Zip.Truncated, SOME nm, NONE, "truncated Traditional ZipCrypto entry")
+                       else ()
                      val hdr12 = takeExact (r, 12, "ZipCrypto header")
                      val checkByte =
                        if #hasDataDescriptor info then
@@ -1067,6 +1225,10 @@ struct
                | SOME pw =>
                    let
                      val sLen = ZipCrypto.saltLength strength
+                     val () =
+                       if not (#hasDataDescriptor info) andalso IntInf.< (#compressedSize info, IntInf.fromInt (sLen + 12)) then
+                         fail (Zip.Truncated, SOME nm, NONE, "truncated WinZip AES entry")
+                       else ()
                      val salt = takeExact (r, sLen, "WinZip AES salt")
                      val pv = takeExact (r, 2, "WinZip AES pwdVerify")
                      val c = ZipCrypto.newAesDecryptor {password = pw, strength = strength, salt = salt, pwdVerify = pv}
@@ -1081,6 +1243,10 @@ struct
                | SOME pw =>
                    let
                      val sLen = ZipCrypto.saltLength strength
+                     val () =
+                       if not (#hasDataDescriptor info) andalso IntInf.< (#compressedSize info, IntInf.fromInt (sLen + 12)) then
+                         fail (Zip.Truncated, SOME nm, NONE, "truncated WinZip AES entry")
+                       else ()
                      val salt = takeExact (r, sLen, "WinZip AES salt")
                      val pv = takeExact (r, 2, "WinZip AES pwdVerify")
                      val c = ZipCrypto.newAesDecryptor {password = pw, strength = strength, salt = salt, pwdVerify = pv}
@@ -1188,17 +1354,48 @@ struct
       val (expCrc, expComp, expUncomp) =
         if #hasDataDescriptor info then
           let
-            (* Data Descriptor may optionally begin with PK\007\008 (0x08074B50) *)
+            fun isNextSig w =
+              w = sigLfh orelse w = sigCd orelse w = sigEocd orelse w = sigZ64Eocd
             val w0 =
               case peekU32 r of
                 SOME w => w
               | NONE => fail (Zip.Truncated, SOME nm, NONE, "truncated Data Descriptor")
-            val hasSig = (w0 = sigDataDesc)
-            val _ = if hasSig then ignore (takeExact (r, 4, "Data Descriptor signature")) else ()
-            (* Try 32-bit vs 64-bit Data Descriptor:
-               if ZIP64 entry OR 64-bit sizes match actualComp/actualUncomp, read 64-bit *)
-            val use64 =
+            val force64 =
               #isZ64 se orelse IntInf.>= (actualComp, sentinel32Inf) orelse IntInf.>= (actualUncomp, sentinel32Inf)
+            (* Disambiguate signatured vs signatureless DD (including the 1-in-2^32 case where
+               actualCrc = 0x08074B50) and 32-bit vs 64-bit DD by peeking ahead! *)
+            fun matchesAt (v : Word8Vector.vector, off : int, is64 : bool) : bool =
+              let
+                val ddLen = if is64 then 20 else 12
+              in
+                Word8Vector.length v >= off + ddLen + 4 andalso
+                let
+                  val c = if is64 then Binary.getU64LE (v, off + 4) else Word32.toLargeInt (Binary.getU32LE (v, off + 4))
+                  val u = if is64 then Binary.getU64LE (v, off + 12) else Word32.toLargeInt (Binary.getU32LE (v, off + 8))
+                  val nxt = Binary.getU32LE (v, off + ddLen)
+                in
+                  c = actualComp andalso u = actualUncomp andalso isNextSig nxt
+                end
+              end
+            val peeked =
+              let val avail = Int.min (28, PullBuf.ensure (#pb r, 28))
+              in Word8Vector.tabulate (avail, fn i => Option.valOf (PullBuf.peekByte (#pb r, i))) end
+            val (hasSig, use64) =
+              if w0 = sigDataDesc then
+                if force64 then
+                  if matchesAt (peeked, 4, true) then (true, true)
+                  else if w0 = actualCrc andalso matchesAt (peeked, 0, true) then (false, true)
+                  else (true, true)
+                else if matchesAt (peeked, 4, false) then (true, false)
+                else if matchesAt (peeked, 4, true) then (true, true)
+                else if w0 = actualCrc andalso matchesAt (peeked, 0, false) then (false, false)
+                else if w0 = actualCrc andalso matchesAt (peeked, 0, true) then (false, true)
+                else (true, false)
+              else if force64 then (false, true)
+              else if matchesAt (peeked, 0, false) then (false, false)
+              else if matchesAt (peeked, 0, true) then (false, true)
+              else (false, false)
+            val _ = if hasSig then ignore (takeExact (r, 4, "Data Descriptor signature")) else ()
           in
             if use64 then
               let
@@ -1273,6 +1470,8 @@ struct
             let
               val r = #r se
               val info = #info se
+              val lims = #limits (#opts r)
+              val nm = #name info
               val dec = Option.valOf (!(#decoderOpt se))
               val isAes =
                 case #encryption info of
@@ -1281,14 +1480,61 @@ struct
                 | _ => false
               val aesTagReserve = if isAes then 10 else 0
 
-              fun pumpUntilOut () =
+              fun accountOutput (out : Word8Vector.vector) : int =
+                let val outLen = Word8Vector.length out
+                in
+                  if outLen > 0 then
+                    let
+                      val nextEntryOut = IntInf.+ (!(#uncompRead se), IntInf.fromInt outLen)
+                      val nextTotalOut = IntInf.+ (!(#totalUncompRead r), IntInf.fromInt outLen)
+                      val () = #uncompRead se := nextEntryOut
+                      val () = #totalUncompRead r := nextTotalOut
+                      val () =
+                        case #maxEntryUncompressed lims of
+                          SOME m =>
+                            if IntInf.> (nextEntryOut, m) then
+                              fail (Zip.OutputLimitExceeded, SOME nm, NONE,
+                                    "streamed entry exceeds maxEntryUncompressed limit")
+                            else ()
+                        | NONE => ()
+                      val () =
+                        case #maxTotalUncompressed lims of
+                          SOME m =>
+                            if IntInf.> (nextTotalOut, m) then
+                              fail (Zip.OutputLimitExceeded, SOME nm, NONE,
+                                    "streamed total size exceeds maxTotalUncompressed limit")
+                            else ()
+                        | NONE => ()
+                      val () =
+                        ArchiveLimits.checkCompressionRatio {
+                          maxRatio = #maxCompressionRatio lims,
+                          ratioMinBytes = #ratioMinBytes lims,
+                          compressed = !(#compRead se),
+                          uncompressed = nextEntryOut,
+                          onExceeded = fn msg => fail (Zip.RatioLimitExceeded, SOME nm, NONE, msg)
+                        }
+                      val () =
+                        if not (#hasDataDescriptor info) andalso IntInf.> (nextEntryOut, #uncompressedSize info) then
+                          fail (Zip.SizeMismatch, SOME nm, NONE,
+                                "streamed decompressed size exceeds Local File Header uncompressed size")
+                        else ()
+                      val () = #crc se := Crc32.update (!(#crc se), out)
+                      val () = #pendingOut se := out
+                      val () = #pendingPos se := 0
+                    in
+                      outLen
+                    end
+                  else 0
+                end
+
+              fun pumpUntilOut (minNeed : int) =
                 if #hasDataDescriptor info then
                   (* Self-terminating stream: feed available bytes and rewind unconsumed *)
                   if #method info = ZipFormat.Store then
-                    fail (Zip.CorruptHeader, SOME (#name info), NONE,
+                    fail (Zip.CorruptHeader, SOME nm, NONE,
                           "streaming Store entry with Data Descriptor and unknown length is ambiguous")
-                  else if not (ensureAvail (r, 1)) then
-                    fail (Zip.Truncated, SOME (#name info), NONE, "unexpected EOF in streamed entry")
+                  else if not (ensureAvail (r, minNeed)) then
+                    fail (Zip.Truncated, SOME nm, NONE, "unexpected EOF in streamed entry")
                   else
                     let
                       val avail = Int.min (16384, PullBuf.available (#pb r))
@@ -1309,21 +1555,19 @@ struct
                       val advance = if isCipher then 1 else consumed
                       val _ = PullBuf.drop (#pb r, IntInf.fromInt advance)
                       val () = #compRead se := IntInf.+ (!(#compRead se), IntInf.fromInt advance)
-                      val outLen = Word8Vector.length out
-                      val () =
-                        if outLen > 0 then
-                          (#crc se := Crc32.update (!(#crc se), out);
-                           #uncompRead se := IntInf.+ (!(#uncompRead se), IntInf.fromInt outLen);
-                           #pendingOut se := out;
-                           #pendingPos se := 0)
-                        else ()
+                      val outLen = accountOutput out
                     in
                       if finished then
                         (finalizeStreamEntry se;
                          case servePending () of SOME v => v | NONE => Word8Vector.fromList [])
                       else if outLen > 0 then
                         Option.valOf (servePending ())
-                      else pumpUntilOut ()
+                      else if advance = 0 then
+                        (* Avoid infinite loop when decoder needs more buffered bytes or input is truncated *)
+                        if avail >= 16384 then
+                          fail (Zip.CorruptHeader, SOME nm, NONE, "stream decoder stalled without consuming input")
+                        else pumpUntilOut (avail + 1)
+                      else pumpUntilOut 1
                     end
                 else
                   (* Known compressed size from Local File Header *)
@@ -1344,21 +1588,14 @@ struct
                             NONE => rawChunk
                           | SOME c => ZipCrypto.processChunk (c, Word8VectorSlice.full rawChunk)
                         val {out, ...} = #feed dec (Word8VectorSlice.full compChunk)
-                        val outLen = Word8Vector.length out
-                        val () =
-                          if outLen > 0 then
-                            (#crc se := Crc32.update (!(#crc se), out);
-                             #uncompRead se := IntInf.+ (!(#uncompRead se), IntInf.fromInt outLen);
-                             #pendingOut se := out;
-                             #pendingPos se := 0)
-                          else ()
+                        val outLen = accountOutput out
                       in
                         if outLen > 0 then Option.valOf (servePending ())
-                        else pumpUntilOut ()
+                        else pumpUntilOut 1
                       end
                   end
             in
-              pumpUntilOut ()
+              pumpUntilOut 1
             end
       end
 
@@ -1398,6 +1635,8 @@ struct
       val seen = List.rev (!(#entriesSeen r))
       val expectedCount = List.length seen
 
+      val lims = #limits (#opts r)
+
       fun auditCd (remSeen : seen_entry list) : bool =
         case peekU32 r of
           NONE => fail (Zip.Truncated, NONE, SOME (PullBuf.totalRead (#pb r)), "unexpected EOF in Central Directory")
@@ -1411,25 +1650,49 @@ struct
                 val nameLen = Binary.getU16LE (hdr, 28)
                 val extraLen = Binary.getU16LE (hdr, 30)
                 val commLen = Binary.getU16LE (hdr, 32)
+                val () =
+                  if extraLen > #maxExtraBytes lims then
+                    fail (Zip.CorruptExtraField, NONE, SOME (PullBuf.totalRead (#pb r)),
+                          "CD extra field exceeds maxExtraBytes limit")
+                  else if commLen > #maxCommentBytes lims then
+                    fail (Zip.CorruptCentralDirectory, NONE, SOME (PullBuf.totalRead (#pb r)),
+                          "CD entry comment exceeds maxCommentBytes limit")
+                  else ()
                 val rawName = takeExact (r, nameLen, "CD name")
                 val rawExtra = takeExact (r, extraLen, "CD extra")
                 val _ = takeExact (r, commLen, "CD comment")
+                val needU64 = (uncomp32 = sentinel32)
+                val needC64 = (comp32 = sentinel32)
                 val fields = ZipFormat.parseExtraFields {
                   raw = rawExtra, isCentral = true,
-                  needUncomp64 = (uncomp32 = sentinel32),
-                  needComp64 = (comp32 = sentinel32),
+                  needUncomp64 = needU64,
+                  needComp64 = needC64,
                   needOffset64 = (Binary.getU32LE (hdr, 42) = sentinel32),
                   needDisk64 = (Binary.getU16LE (hdr, 34) = 0xFFFF)
                 }
                 val z64Opt = List.foldl (fn (ZipFormat.ExtraZip64 z, _) => SOME z | (_, a) => a) NONE fields
-                val uncomp = case z64Opt of SOME {uncompressedSize = SOME x, ...} => x | _ => Word32.toLargeInt uncomp32
-                val comp = case z64Opt of SOME {compressedSize = SOME x, ...} => x | _ => Word32.toLargeInt comp32
+                val uncomp =
+                  case z64Opt of
+                    SOME {uncompressedSize = SOME x, ...} => x
+                  | _ =>
+                      if needU64 then
+                        fail (Zip.CorruptExtraField, NONE, SOME (PullBuf.totalRead (#pb r)),
+                              "CD entry missing ZIP64 uncompressed size extra field")
+                      else Word32.toLargeInt uncomp32
+                val comp =
+                  case z64Opt of
+                    SOME {compressedSize = SOME x, ...} => x
+                  | _ =>
+                      if needC64 then
+                        fail (Zip.CorruptExtraField, NONE, SOME (PullBuf.totalRead (#pb r)),
+                              "CD entry missing ZIP64 compressed size extra field")
+                      else Word32.toLargeInt comp32
               in
                 case remSeen of
                   [] => fail (Zip.LocalCentralMismatch, NONE, SOME (PullBuf.totalRead (#pb r)),
                               "Central Directory has more entries than Local File Headers")
                 | exp :: rest =>
-                    if #checkLocalCentralConsistency (#limits (#opts r)) andalso
+                    if #checkLocalCentralConsistency lims andalso
                        (rawName <> #rawName exp orelse crc32 <> #crc32 exp orelse
                         comp <> #compSize exp orelse uncomp <> #uncompSize exp) then
                       fail (Zip.LocalCentralMismatch, SOME (#name exp), SOME (PullBuf.totalRead (#pb r)),
@@ -1437,7 +1700,7 @@ struct
                     else auditCd rest
               end
             else
-              (if not (null remSeen) andalso #checkLocalCentralConsistency (#limits (#opts r)) then
+              (if not (null remSeen) andalso #checkLocalCentralConsistency lims then
                  fail (Zip.LocalCentralMismatch, NONE, SOME (PullBuf.totalRead (#pb r)),
                        "Central Directory has fewer entries than streamed Local File Headers")
                else ();
@@ -1445,7 +1708,7 @@ struct
 
       val cdOk = auditCd seen
 
-      (* Consume optional ZIP64 EOCD + ZIP64 Locator *)
+      (* Consume optional ZIP64 EOCD + ZIP64 Locator safely without IntInf.toInt overflow or OOM *)
       val () =
         case peekU32 r of
           SOME s =>
@@ -1453,7 +1716,20 @@ struct
               let
                 val h12 = takeExact (r, 12, "ZIP64 EOCD")
                 val recSize = Binary.getU64LE (h12, 4)
-                val _ = takeExact (r, IntInf.toInt recSize, "ZIP64 EOCD body")
+                val maxRec = IntInf.fromInt (44 + #maxExtraBytes lims)
+                val () =
+                  if IntInf.< (recSize, 44) then
+                    fail (Zip.CorruptCentralDirectory, NONE, SOME (PullBuf.totalRead (#pb r)),
+                          "ZIP64 EOCD record size smaller than 44 bytes")
+                  else if IntInf.> (recSize, maxRec) then
+                    fail (Zip.CorruptCentralDirectory, NONE, SOME (PullBuf.totalRead (#pb r)),
+                          "ZIP64 EOCD record size exceeds limit")
+                  else ()
+                val dropped = PullBuf.drop (#pb r, recSize)
+                val () =
+                  if dropped <> recSize then
+                    fail (Zip.Truncated, NONE, SOME (PullBuf.totalRead (#pb r)), "truncated ZIP64 EOCD body")
+                  else ()
                 val _ =
                   case peekU32 r of
                     SOME s2 => if s2 = sigZ64Loc then ignore (takeExact (r, 20, "ZIP64 Locator")) else ()
@@ -1469,13 +1745,25 @@ struct
               let
                 val eocd = takeExact (r, 22, "EOCD")
                 val commLen = Binary.getU16LE (eocd, 20)
+                val () =
+                  if commLen > #maxCommentBytes lims then
+                    fail (Zip.CorruptCentralDirectory, NONE, SOME (PullBuf.totalRead (#pb r)),
+                          "archive comment exceeds maxCommentBytes limit")
+                  else ()
                 val rawComm = takeExact (r, commLen, "archive comment")
+                val () =
+                  if not (#allowTrailingBytes lims) andalso PullBuf.ensure (#pb r, 1) > 0 then
+                    fail (Zip.CorruptCentralDirectory, NONE, SOME (PullBuf.totalRead (#pb r)),
+                          "unexpected trailing bytes after ZIP EOCD")
+                  else ()
               in
                 if Utf8.isValid (Byte.bytesToString rawComm) then Byte.bytesToString rawComm
                 else Encoding.decodeBytesWith (#legacyEncoding (#opts r), Encoding.Replace, rawComm)
               end
-            else ""
-        | NONE => ""
+            else fail (Zip.CorruptCentralDirectory, NONE, SOME (PullBuf.totalRead (#pb r)),
+                       "expected ZIP End of Central Directory signature")
+        | NONE => fail (Zip.Truncated, NONE, SOME (PullBuf.totalRead (#pb r)),
+                        "missing ZIP End of Central Directory record")
     in
       {entriesRead = expectedCount, comment = commentStr, centralDirectoryVerified = cdOk}
     end

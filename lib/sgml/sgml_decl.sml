@@ -663,9 +663,15 @@ struct
       find (#general (#delims syn))
     end
 
-  fun inIntList (x : int, xs : int list) = List.exists (fn y => y = x) xs
+  fun inIntList (x : int, xs : int list) =
+    case xs of
+      [] => false
+    | y :: rest => x = y orelse inIntList (x, rest)
+
   fun inRanges (x : int, rs : code_range list) =
-    List.exists (fn (lo, hi) => x >= lo andalso x <= hi) rs
+    case rs of
+      [] => false
+    | (lo, hi) :: rest => (x >= lo andalso x <= hi) orelse inRanges (x, rest)
 
   fun isAsciiLetter cp =
     (cp >= 65 andalso cp <= 90) orelse (cp >= 97 andalso cp <= 122)
@@ -695,38 +701,67 @@ struct
     if not doFold then s
     else
       let
-        (* Pairwise LCNMSTRT->UCNMSTRT and LCNMCHAR->UCNMCHAR plus ASCII a-z -> A-Z *)
-        fun mapCp cp =
-          if cp >= 97 andalso cp <= 122 then cp - 32
-          else
-            let
-              fun lookup ([], _) = NONE
-                | lookup (_, []) = NONE
-                | lookup (l :: ls, u :: us) =
-                    if l = cp then SOME u else lookup (ls, us)
-            in
-              case lookup (#lcnmstrt nm, #ucnmstrt nm) of
-                SOME u => u
-              | NONE =>
-                  (case lookup (#lcnmchar nm, #ucnmchar nm) of
-                     SOME u => u
-                   | NONE => cp)
-            end
-        val buf = CharBuf.new (String.size s)
         val n = String.size s
-        fun loop i =
-          if i >= n then CharBuf.toString buf
+        val noExtraMap = null (#lcnmstrt nm) andalso
+                         (null (#lcnmchar nm) orelse #lcnmchar nm = #ucnmchar nm)
+        (* Fast path: pure ASCII with no lowercase ASCII letters and no custom fold table *)
+        fun checkAlreadyFolded i =
+          if i >= n then true
           else
-            let
-              val (cp, w) = Utf8.next (s, i)
-              val cp' = mapCp cp
+            let val b = Char.ord (String.sub (s, i))
             in
-              if cp' < 128 then CharBuf.pushChar (buf, Char.chr cp')
-              else CharBuf.pushString (buf, Utf8.encode cp');
-              loop (i + w)
+              if b >= 128 then false
+              else if b >= 97 andalso b <= 122 then false
+              else checkAlreadyFolded (i + 1)
             end
       in
-        loop 0
+        if noExtraMap andalso checkAlreadyFolded 0 then s
+        else
+          let
+            (* Pairwise LCNMSTRT->UCNMSTRT and LCNMCHAR->UCNMCHAR plus ASCII a-z -> A-Z *)
+            fun mapCp cp =
+              if cp >= 97 andalso cp <= 122 then cp - 32
+              else if noExtraMap then cp
+              else
+                let
+                  fun lookup ([], _) = NONE
+                    | lookup (_, []) = NONE
+                    | lookup (l :: ls, u :: us) =
+                        if l = cp then SOME u else lookup (ls, us)
+                in
+                  case lookup (#lcnmstrt nm, #ucnmstrt nm) of
+                    SOME u => u
+                  | NONE =>
+                      (case lookup (#lcnmchar nm, #ucnmchar nm) of
+                         SOME u => u
+                       | NONE => cp)
+                end
+            val buf = CharBuf.new n
+            fun loop i =
+              if i >= n then CharBuf.toString buf
+              else
+                let val b = Char.ord (String.sub (s, i))
+                in
+                  if b < 128 then
+                    let val cp' = mapCp b
+                    in
+                      if cp' < 128 then CharBuf.pushChar (buf, Char.chr cp')
+                      else CharBuf.pushString (buf, Utf8.encode cp');
+                      loop (i + 1)
+                    end
+                  else
+                    let
+                      val (cp, w) = Utf8.next (s, i)
+                      val cp' = mapCp cp
+                    in
+                      if cp' < 128 then CharBuf.pushChar (buf, Char.chr cp')
+                      else CharBuf.pushString (buf, Utf8.encode cp');
+                      loop (i + w)
+                    end
+                end
+          in
+            loop 0
+          end
       end
 
   fun foldGeneralName (syn : syntax) =
@@ -788,7 +823,11 @@ struct
       val buf = CharBuf.new n
       fun parseDec (i, acc) =
         if i < n andalso Ascii.isDigit (String.sub (s, i)) then
-          parseDec (i + 1, acc * 10 + (Char.ord (String.sub (s, i)) - 48))
+          let
+            val d = Char.ord (String.sub (s, i)) - 48
+            val next = if acc > 0x10FFFF then 0x110000 else acc * 10 + d
+          in parseDec (i + 1, next)
+          end
         else (acc, i)
       fun loop i =
         if i >= n then CharBuf.toString buf
@@ -896,10 +935,17 @@ struct
       loop (0, SgmlPos.start, [])
     end
 
+  fun isAllDigits s =
+    String.size s > 0 andalso CharVector.all Ascii.isDigit s
+
   fun parseIntToken (w, p) =
-    case Int.fromString w of
-      SOME v => if v >= 0 then v else declError (p, "NEG-INT", "expected non-negative integer, got " ^ w)
-    | NONE => declError (p, "BAD-INT", "expected integer, got " ^ w)
+    if not (isAllDigits w) then
+      declError (p, "BAD-INT", "expected non-negative integer, got " ^ w)
+    else
+      ((case Int.fromString w of
+          SOME v => if v >= 0 then v else declError (p, "NEG-INT", "expected non-negative integer, got " ^ w)
+        | NONE => declError (p, "BAD-INT", "expected integer, got " ^ w))
+       handle Overflow => declError (p, "INT-OVERFLOW", "integer overflow in SGML declaration: " ^ w))
 
   fun parseRangeOrInt (w, p) : code_range option =
     let
@@ -907,15 +953,18 @@ struct
     in
       case parts of
         [a] =>
-          (case Int.fromString a of
-             SOME v => if v >= 0 then SOME (v, v) else NONE
-           | NONE => NONE)
+          if isAllDigits a then SOME (let val v = parseIntToken (a, p) in (v, v) end)
+          else NONE
       | [a, b] =>
-          (case (Int.fromString a, Int.fromString b) of
-             (SOME lo, SOME hi) =>
-               if lo >= 0 andalso hi >= lo then SOME (lo, hi)
-               else declError (p, "BAD-RANGE", "invalid character range " ^ w)
-           | _ => NONE)
+          if isAllDigits a andalso isAllDigits b then
+            let
+              val lo = parseIntToken (a, p)
+              val hi = parseIntToken (b, p)
+            in
+              if hi >= lo then SOME (lo, hi)
+              else declError (p, "BAD-RANGE", "invalid character range " ^ w)
+            end
+          else NONE
       | _ => NONE
     end
 
@@ -975,10 +1024,9 @@ struct
       fun expectYesNoOptInt () : int option =
         if expectYesNo () then
           case peek () of
-            TWord (w, _) =>
-              (case Int.fromString w of
-                 SOME n => (ignore (bump ()); SOME n)
-               | NONE => SOME 1)
+            TWord (w, p) =>
+              if isAllDigits w then (ignore (bump ()); SOME (parseIntToken (w, p)))
+              else SOME 1
           | _ => SOME 1
         else NONE
 
@@ -1172,38 +1220,44 @@ struct
                        | NONE => (List.rev charsAcc, List.rev rangesAcc))
                   | _ => (List.rev charsAcc, List.rev rangesAcc)
 
-                fun readNaming (lstrt, ustrt, lchar, uchar, nsRanges, ncRanges, gFold, eFold) =
+                fun readNaming (lstrtR, ustrtR, lcharR, ucharR, nsRangesR, ncRangesR, gFold, eFold) =
                   case peekWordU () of
                     SOME "DELIM" =>
-                      {lcnmstrt = lstrt, ucnmstrt = ustrt,
-                       lcnmchar = lchar, ucnmchar = uchar,
-                       namestrtRanges = nsRanges, namecharRanges = ncRanges,
+                      {lcnmstrt = List.rev lstrtR, ucnmstrt = List.rev ustrtR,
+                       lcnmchar = List.rev lcharR, ucnmchar = List.rev ucharR,
+                       namestrtRanges = List.rev nsRangesR, namecharRanges = List.rev ncRangesR,
                        generalCaseFold = gFold, entityCaseFold = eFold}
                   | SOME "LCNMSTRT" =>
                       let val _ = bump (); val (cs, rs) = readNameItems ([], [])
-                      in readNaming (lstrt @ cs, ustrt, lchar, uchar, nsRanges @ rs, ncRanges, gFold, eFold)
+                      in readNaming (List.revAppend (cs, lstrtR), ustrtR, lcharR, ucharR,
+                                     List.revAppend (rs, nsRangesR), ncRangesR, gFold, eFold)
                       end
                   | SOME "UCNMSTRT" =>
                       let val _ = bump (); val (cs, rs) = readNameItems ([], [])
-                      in readNaming (lstrt, ustrt @ cs, lchar, uchar, nsRanges @ rs, ncRanges, gFold, eFold)
+                      in readNaming (lstrtR, List.revAppend (cs, ustrtR), lcharR, ucharR,
+                                     List.revAppend (rs, nsRangesR), ncRangesR, gFold, eFold)
                       end
                   | SOME "NAMESTRT" =>
                       let val _ = bump (); val (cs, rs) = readNameItems ([], [])
                           val extraR = List.map (fn c => (c, c)) cs
-                      in readNaming (lstrt, ustrt, lchar, uchar, nsRanges @ extraR @ rs, ncRanges, gFold, eFold)
+                      in readNaming (lstrtR, ustrtR, lcharR, ucharR,
+                                     List.revAppend (rs, List.revAppend (extraR, nsRangesR)), ncRangesR, gFold, eFold)
                       end
                   | SOME "LCNMCHAR" =>
                       let val _ = bump (); val (cs, rs) = readNameItems ([], [])
-                      in readNaming (lstrt, ustrt, lchar @ cs, uchar, nsRanges, ncRanges @ rs, gFold, eFold)
+                      in readNaming (lstrtR, ustrtR, List.revAppend (cs, lcharR), ucharR,
+                                     nsRangesR, List.revAppend (rs, ncRangesR), gFold, eFold)
                       end
                   | SOME "UCNMCHAR" =>
                       let val _ = bump (); val (cs, rs) = readNameItems ([], [])
-                      in readNaming (lstrt, ustrt, lchar, uchar @ cs, nsRanges, ncRanges @ rs, gFold, eFold)
+                      in readNaming (lstrtR, ustrtR, lcharR, List.revAppend (cs, ucharR),
+                                     nsRangesR, List.revAppend (rs, ncRangesR), gFold, eFold)
                       end
                   | SOME "NAMECHAR" =>
                       let val _ = bump (); val (cs, rs) = readNameItems ([], [])
                           val extraR = List.map (fn c => (c, c)) cs
-                      in readNaming (lstrt, ustrt, lchar, uchar, nsRanges, ncRanges @ extraR @ rs, gFold, eFold)
+                      in readNaming (lstrtR, ustrtR, lcharR, ucharR,
+                                     nsRangesR, List.revAppend (rs, List.revAppend (extraR, ncRangesR)), gFold, eFold)
                       end
                   | SOME "NAMECASE" =>
                       let
@@ -1212,15 +1266,15 @@ struct
                         val gf = expectYesNo ()
                         val _ = expectWord "ENTITY"
                         val ef = expectYesNo ()
-                      in readNaming (lstrt, ustrt, lchar, uchar, nsRanges, ncRanges, gf, ef)
+                      in readNaming (lstrtR, ustrtR, lcharR, ucharR, nsRangesR, ncRangesR, gf, ef)
                       end
-                  | SOME "ADDED" => (ignore (bump ()); readNaming (lstrt, ustrt, lchar, uchar, nsRanges, ncRanges, gFold, eFold))
-                  | SOME "UNSPECIFIED" => (ignore (bump ()); readNaming (lstrt, ustrt, lchar, uchar, nsRanges, ncRanges, gFold, eFold))
+                  | SOME "ADDED" => (ignore (bump ()); readNaming (lstrtR, ustrtR, lcharR, ucharR, nsRangesR, ncRangesR, gFold, eFold))
+                  | SOME "UNSPECIFIED" => (ignore (bump ()); readNaming (lstrtR, ustrtR, lcharR, ucharR, nsRangesR, ncRangesR, gFold, eFold))
                   | SOME kw => declError (SgmlPos.start, "NAMING", "unexpected keyword in NAMING: " ^ kw)
                   | NONE =>
-                      {lcnmstrt = lstrt, ucnmstrt = ustrt,
-                       lcnmchar = lchar, ucnmchar = uchar,
-                       namestrtRanges = nsRanges, namecharRanges = ncRanges,
+                      {lcnmstrt = List.rev lstrtR, ucnmstrt = List.rev ustrtR,
+                       lcnmchar = List.rev lcharR, ucnmchar = List.rev ucharR,
+                       namestrtRanges = List.rev nsRangesR, namecharRanges = List.rev ncRangesR,
                        generalCaseFold = gFold, entityCaseFold = eFold}
                 val namingVal = readNaming ([], [], [], [], [], [], true, false)
 
@@ -1605,8 +1659,15 @@ struct
   (* ---- Serializer (`toString`) ---- *)
 
   fun quoteLit s =
-    if CharVector.exists (fn c => c = #"\"") s then "'" ^ s ^ "'"
-    else "\"" ^ s ^ "\""
+    let
+      val hasD = CharVector.exists (fn c => c = #"\"") s
+      val hasS = CharVector.exists (fn c => c = #"'") s
+    in
+      if not hasD then "\"" ^ s ^ "\""
+      else if not hasS then "'" ^ s ^ "'"
+      else
+        "\"" ^ String.translate (fn #"\"" => "&#34;" | c => String.str c) s ^ "\""
+    end
 
   fun escapeDelimLit s =
     let

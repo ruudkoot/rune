@@ -55,7 +55,7 @@ struct
         case u32ToBoundedInt (Binary.getU32BE (bv, 8)) of
           NONE => NONE
         | SOME ihdrLen =>
-            if ihdrLen < 13 orelse n - 12 < ihdrLen then NONE
+            if ihdrLen <> 13 orelse n < 33 then NONE
             else
               case (u32ToBoundedInt (Binary.getU32BE (bv, 16)),
                     u32ToBoundedInt (Binary.getU32BE (bv, 20))) of

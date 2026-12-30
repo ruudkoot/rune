@@ -54,7 +54,7 @@ sig
     uncompressed : IntInf.int
   } -> bool
 
-  (* `checkEntryCount {maxEntries, count, onExceeded}` invokes `onExceeded` if `count` exceeds `maxEntries`. *)
+  (* `checkEntryCount {maxEntries, count, onExceeded}` invokes `onExceeded` if `count < 0` or `count` exceeds `maxEntries`. *)
   val checkEntryCount : {
     maxEntries : int option,
     count : int,

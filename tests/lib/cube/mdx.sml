@@ -612,20 +612,20 @@ struct
              andalso cellApprox (CellSet.valueAt (csStats, [6]), 4.0)    (* Count EXCLUDEEMPTY *)
              andalso cellApprox (CellSet.valueAt (csStats, [7]), 4.0)    (* DistinctCount *)
              andalso cellApprox (CellSet.valueAt (csStats, [8]), 550.0)  (* Median *)
-             andalso (case cellNumOpt (CellSet.valueAt (csStats, [9])) of SOME sd => sd > 200.0 andalso sd < 300.0 | NONE => false)
-             andalso (case cellNumOpt (CellSet.valueAt (csStats, [10])) of SOME sdp => sdp > 200.0 andalso sdp < 300.0 | NONE => false)
-             andalso (case cellNumOpt (CellSet.valueAt (csStats, [11])) of SOME vr => vr > 60000.0 | NONE => false)
-             andalso (case cellNumOpt (CellSet.valueAt (csStats, [12])) of SOME vrp => vrp > 40000.0 | NONE => false)
+             andalso cellApprox (CellSet.valueAt (csStats, [9]), 258.19888974716116)
+             andalso cellApprox (CellSet.valueAt (csStats, [10]), 223.60679774997897)
+             andalso cellApprox (CellSet.valueAt (csStats, [11]), 66666.66666666667)
+             andalso cellApprox (CellSet.valueAt (csStats, [12]), 50000.0)
              andalso cellApprox (CellSet.valueAt (csStats, [13]), 550.0) (* Percentile 50 *)
-             andalso (case CellSet.valueAt (csStats, [14]) of CubeVal.VInt64 rk => rk >= 1 andalso rk <= 4 | _ => false)
-             andalso (case cellNumOpt (CellSet.valueAt (csStats, [15])) of SOME sl => sl > 1.5 andalso sl < 2.5 | NONE => false)
-             andalso Option.isSome (cellNumOpt (CellSet.valueAt (csStats, [16]))) (* LinRegIntercept *)
-             andalso (case cellNumOpt (CellSet.valueAt (csStats, [17])) of SOME r2 => r2 > 0.9 andalso r2 <= 1.00001 | NONE => false)
-             andalso Option.isSome (cellNumOpt (CellSet.valueAt (csStats, [18]))) (* LinRegPoint *)
-             andalso Option.isSome (cellNumOpt (CellSet.valueAt (csStats, [19]))) (* LinRegVariance *)
-             andalso (case cellNumOpt (CellSet.valueAt (csStats, [20])) of SOME cr => cr > 0.95 andalso cr <= 1.00001 | NONE => false)
-             andalso Option.isSome (cellNumOpt (CellSet.valueAt (csStats, [21]))) (* Covariance *)
-             andalso Option.isSome (cellNumOpt (CellSet.valueAt (csStats, [22])))); (* CovarianceN *)
+             andalso CubeVal.equal (CellSet.valueAt (csStats, [14]), CubeVal.VInt64 (Int64.fromInt 2)) (* Rank of LA=650 is #2 *)
+             andalso cellApprox (CellSet.valueAt (csStats, [15]), 2.2320862396956245) (* LinRegSlope *)
+             andalso cellApprox (CellSet.valueAt (csStats, [16]), ~102.88522511097017) (* LinRegIntercept *)
+             andalso cellApprox (CellSet.valueAt (csStats, [17]), 0.982117945466075) (* LinRegR2 *)
+             andalso cellApprox (CellSet.valueAt (csStats, [18]), 566.7406467977172) (* LinRegPoint(300) *)
+             andalso cellApprox (CellSet.valueAt (csStats, [19]), 1788.2054533925148) (* LinRegVariance *)
+             andalso cellApprox (CellSet.valueAt (csStats, [20]), 0.9910186403222065) (* Correlation *)
+             andalso cellApprox (CellSet.valueAt (csStats, [21]), 22000.0) (* Covariance *)
+             andalso cellApprox (CellSet.valueAt (csStats, [22]), 29333.333333333332)); (* CovarianceN *)
 
       check ("Logical, numeric, string, metadata, Axis/Item/Value",
              cellApprox (CellSet.valueAt (csMisc, [0, 0]), 10.0)
@@ -724,13 +724,113 @@ struct
              andalso CubeVal.isEmpty (CellSet.valueAt (csOnDemandWhere, [2, 2])))
     end
 
+  fun testAuditMdxRegressions () =
+    let
+      val (c, _) = makeFixtureCube ()
+
+      (* 1. Strict numeric literals (Basis "1.e5" quirk, trailing dot, negative exponents) & PROPERTIES shorthand *)
+      val lit1 = evalScalarMdx (c, "", "1.e5 + 1. + 1.E-2 + .5e2", "")
+      val qPropShort = MdxParse.parseSelect "SELECT {[Measures].[Sales]} PROPERTIES [Geo].[Geo].[City] ON COLUMNS FROM [Sales]"
+      val _ = qPropShort
+
+      (* 2. Hierarchical Order DESC preserves parent subtrees while sorting siblings; BDESC breaks hierarchy *)
+      val csOrderHier =
+        Cube.executeMdx c
+          ("SELECT {[Measures].[Sales]} ON COLUMNS, "
+           ^ "Order({[Geo].[Geo].[USA].[NY].[NYC], [Geo].[Geo].[Canada].[ON].[TOR], [Geo].[Geo].[USA].[CA].[LA], [Geo].[Geo].[USA].[NY].[BUF]}, "
+           ^ "[Measures].[Sales], DESC) ON ROWS FROM [Sales]")
+      val csOrderBreak =
+        Cube.executeMdx c
+          ("SELECT {[Measures].[Sales]} ON COLUMNS, "
+           ^ "Order({[Geo].[Geo].[USA].[NY].[NYC], [Geo].[Geo].[Canada].[ON].[TOR], [Geo].[Geo].[USA].[CA].[LA], [Geo].[Geo].[USA].[NY].[BUF]}, "
+           ^ "[Measures].[Sales], BDESC) ON ROWS FROM [Sales]")
+      fun rowNames cs =
+        List.map (fn (p : CellSet.axis_pos) => #name (List.hd (#members p)))
+          (vecToList (#positions (CellSet.axisAt (cs, 1))))
+      val hierNames = rowNames csOrderHier
+      val breakNames = rowNames csOrderBreak
+      (* All 3 USA cities must be contiguous (not split by TOR), and within NY BUF (450) precedes NYC (250) *)
+      val usaContiguous =
+        (hierNames = ["TOR", "LA", "BUF", "NYC"])
+        orelse (hierNames = ["LA", "BUF", "NYC", "TOR"])
+        orelse (hierNames = ["BUF", "NYC", "LA", "TOR"])
+        orelse (hierNames = ["TOR", "BUF", "NYC", "LA"])
+
+      (* 3. NonEmptyCrossJoin with trailing projection count k = 1 *)
+      val csNecj1 =
+        Cube.executeMdx c
+          "SELECT {[Measures].[Sales]} ON COLUMNS, NonEmptyCrossJoin([Geo].[Geo].[Country].Members, {[Product].[ByCategory].[Bikes]}, 1) ON ROWS FROM [Sales]"
+      val necj1Rows = rowNames csNecj1
+
+      (* 4. Generate context-dependent string & DistinctCount over strings *)
+      val genStr = evalScalarMdx (c, "", "Generate({[Geo].[Geo].[USA].[NY].[NYC], [Geo].[Geo].[USA].[NY].[BUF]}, [Geo].[Geo].CurrentMember.Name)", "")
+      val distStates = evalScalarMdx (c, "", "DistinctCount([Geo].[Geo].[City].Members, [Geo].[Geo].CurrentMember.Parent.Name)", "")
+
+      (* 5. Multi-member single-hierarchy WHERE slicer sums NYC (250) + BUF (450) = 700 *)
+      val csMultiWhere =
+        Cube.executeMdx c
+          "SELECT {[Measures].[Sales]} ON COLUMNS FROM [Sales] WHERE {[Geo].[Geo].[USA].[NY].[NYC], [Geo].[Geo].[USA].[NY].[BUF]}"
+
+      (* 6. Numeric edge cases: Round negative digits / huge digits, Sqrt/Ln errors, TopPercent(0/neg), BinNe *)
+      val rNegDig = evalScalarMdx (c, "", "Round(1234, -2)", "")
+      val rHugeDig = evalScalarMdx (c, "", "Round(3.456, 500)", "")
+      val rSqrtNeg = evalScalarMdx (c, "", "Sqrt(-1)", "")
+      val rLnZero = evalScalarMdx (c, "", "Ln(0)", "")
+      val rTopPctZero = evalScalarMdx (c, "", "Count(TopPercent([Geo].[Geo].[City].Members, 0, [Measures].[Sales]))", "")
+      val rNeMixed = evalScalarMdx (c, "", "1 <> \"abc\"", "")
+
+      (* 7. Tight maxSetSize rejects CrossJoin & Generate cleanly *)
+      val limTiny : CubeVal.limits = {
+        maxCells = #maxCells CubeVal.defaultLimits,
+        maxAxisTuples = #maxAxisTuples CubeVal.defaultLimits,
+        maxRecursionDepth = #maxRecursionDepth CubeVal.defaultLimits,
+        maxSetSize = 3,
+        maxCuboidBytes = #maxCuboidBytes CubeVal.defaultLimits,
+        maxWritebackLeaves = #maxWritebackLeaves CubeVal.defaultLimits,
+        maxSchemaBytes = #maxSchemaBytes CubeVal.defaultLimits,
+        maxXmlDepth = #maxXmlDepth CubeVal.defaultLimits
+      }
+      val cTiny = Cube.withLimits limTiny c
+    in
+      check ("strict numeric literals (1.e5 + 1. + 1.E-2 + .5e2 = 100051.01)",
+             cellApprox (lit1, 100051.01));
+      Expect.raises ("negative MAXROWS rejected by MdxParse",
+        fn MdxParse.SyntaxError _ => true | _ => false,
+        fn () => ignore (MdxParse.parse "DRILLTHROUGH MAXROWS -1 SELECT {[Measures].[Sales]} ON COLUMNS FROM [Sales]"));
+      check ("hierarchical Order DESC keeps parent subtrees intact while BDESC sorts flat",
+             usaContiguous andalso breakNames = ["TOR", "LA", "BUF", "NYC"]);
+      check ("NonEmptyCrossJoin with count=1 filters by 2nd set and projects to 1st hierarchy (USA only has Bikes)",
+             necj1Rows = ["USA"]);
+      check ("Generate string evaluates per-tuple and DistinctCount counts distinct strings",
+             CubeVal.toString genStr = "NYCBUF"
+             andalso CubeVal.equal (distStates, CubeVal.VInt64 (Int64.fromInt 3)));
+      check ("multi-member WHERE slicer sums all included members (NYC+BUF = 700)",
+             cellApprox (CellSet.valueAt (csMultiWhere, [0]), 700.0));
+      check ("Round(-2/500), Sqrt(-1), Ln(0), TopPercent(0), and mixed <> edge cases",
+             CubeVal.equal (rNegDig, CubeVal.VInt64 (Int64.fromInt 1200))
+             andalso cellApprox (rHugeDig, 3.456)
+             andalso CubeVal.isError rSqrtNeg
+             andalso CubeVal.isError rLnZero
+             andalso CubeVal.equal (rTopPctZero, CubeVal.VInt64 (Int64.fromInt 0))
+             andalso CubeVal.toBoolOpt rNeMixed = SOME true);
+      Expect.raises ("DialectSsas CrossJoin over disjoint dims rejects > maxSetSize immediately",
+        fn Cube.CubeError _ => true | _ => false,
+        fn () => Cube.executeMdx cTiny
+                   "SELECT {[Measures].[Sales]} ON COLUMNS, CrossJoin([Geo].[Geo].[City].Members, [Product].[ByCategory].[Item].Members) ON ROWS FROM [Sales]");
+      Expect.raises ("Generate enforces incremental maxSetSize cap",
+        fn Cube.CubeError _ => true | _ => false,
+        fn () => Cube.executeMdx cTiny
+                   "SELECT {[Measures].[Sales]} ON COLUMNS, Generate([Geo].[Geo].[Country].Members, Descendants([Geo].[Geo].CurrentMember, [Geo].[Geo].[City])) ON ROWS FROM [Sales]")
+    end
+
   val tests =
     Test.describe "cube/mdx"
       [Test.it "MdxParse-MdxAst-roundtrip-precedence-and-limits" testParseAstRoundTripAndLimits,
        Test.it "CubeQuery-typed-DSL-parity" testCubeQueryParity,
        Test.it "MDX-set-algebra-and-hierarchy-navigation" testSetAndHierarchyFunctions,
        Test.it "MDX-time-intelligence-stats-and-scalar-functions" testTimeStatsAndScalarFunctions,
-       Test.it "DialectSsas-auto-exists-vs-DialectMondrian3" testDialectSsasVsMondrian3]
+       Test.it "DialectSsas-auto-exists-vs-DialectMondrian3" testDialectSsasVsMondrian3,
+       Test.it "audit-mdx-regressions" testAuditMdxRegressions]
 end
 
 structure CubeMdxMain = Main (struct val name = "cube/mdx" val tests = CubeMdxTest.tests end)

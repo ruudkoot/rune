@@ -86,13 +86,48 @@ struct
       msort xs
     end
 
+  val maxIntInf : IntInf.int =
+    case Int.maxInt of
+      SOME m => IntInf.fromInt m
+    | NONE => IntInf.fromInt 1073741823
+
+  fun sortStrings (xs : string list) : string list =
+    let
+      fun merge ([], ys) = ys
+        | merge (xs, []) = xs
+        | merge (x :: xs', y :: ys') =
+            if String.compare (x, y) <> GREATER then x :: merge (xs', y :: ys')
+            else y :: merge (x :: xs', ys')
+      fun msort [] = []
+        | msort [x] = [x]
+        | msort ys =
+            let val mid = List.length ys div 2
+            in merge (msort (List.take (ys, mid)), msort (List.drop (ys, mid))) end
+    in
+      msort xs
+    end
+
+  fun checkNoDuplicates (kind : string, names : string list) : unit =
+    let
+      val sorted = sortStrings names
+      fun scan (a :: (rest as b :: _)) =
+            if a = b then
+              TensorError.fail (TensorError.InvalidFormat,
+                "safetensors: duplicate " ^ kind ^ " '" ^ a ^ "'")
+            else scan rest
+        | scan _ = ()
+    in
+      scan sorted
+    end
+
   fun validateHeaderLen (lim : TensorError.limits, totalSize : IntInf.int, lenBytes : Word8Vector.vector) : int =
     let
+      val () = TensorLimits.validate lim
       val hdrLenInf = Binary.getU64LE (lenBytes, 0)
       val () =
         if IntInf.<= (hdrLenInf, IntInf.fromInt 0) then
           TensorError.fail (TensorError.InvalidFormat, "safetensors: header size must be positive")
-        else if IntInf.> (hdrLenInf, IntInf.fromInt (#maxHeaderBytes lim)) then
+        else if IntInf.> (hdrLenInf, IntInf.fromInt (#maxHeaderBytes lim)) orelse IntInf.> (hdrLenInf, maxIntInf) then
           TensorError.fail (TensorError.LimitExceeded,
             "safetensors: header size " ^ IntInf.toString hdrLenInf ^ " exceeds maxHeaderBytes "
             ^ Int.toString (#maxHeaderBytes lim))
@@ -106,18 +141,36 @@ struct
   fun parseAndValidateJson (lim : TensorError.limits, hdrLen : int, totalBytes : IntInf.int,
                             hdrBytes : Word8Vector.vector) : file_header =
     let
+      val defLim = JsonConfig.defaultLimits
+      val maxIn = Int.max (1, hdrLen)
+      val jlim : JsonConfig.limits = {
+        maxDepth = SOME 8,
+        maxStringBytes = SOME maxIn,
+        maxNumberBytes = #maxNumberBytes defLim,
+        maxArrayItems = SOME (Int.max (2, #maxRank lim)),
+        maxObjectMembers = #maxObjectMembers defLim,
+        maxInputBytes = SOME maxIn,
+        maxPatchCopyNodes = NONE
+      }
+      val jsonCfg =
+        JsonConfig.withDuplicateKeys JsonConfig.RejectDuplicate
+          (JsonConfig.withLimits jlim JsonConfig.default)
       val jsonVal =
-        Json.parseBytes JsonConfig.default hdrBytes
+        Json.parseBytes jsonCfg hdrBytes
         handle JsonPos.JsonError err =>
-          TensorError.fail (TensorError.InvalidFormat,
-            "safetensors: malformed JSON header: " ^ #message err)
+          if #category err = JsonPos.Limit then
+            TensorError.fail (TensorError.LimitExceeded,
+              "safetensors: JSON header limit exceeded: " ^ #message err)
+          else
+            TensorError.fail (TensorError.InvalidFormat,
+              "safetensors: malformed JSON header: " ^ #message err)
       val members =
         case Json.toObject jsonVal of
           SOME ms => ms
         | NONE => TensorError.fail (TensorError.InvalidFormat, "safetensors: top-level JSON must be an object")
 
-      val payloadAvail = IntInf.- (totalBytes, IntInf.fromInt (8 + hdrLen))
-      val maxIntInf = case Int.maxInt of SOME m => IntInf.fromInt m | NONE => IntInf.fromInt 1073741823
+      val headerTotalInf = IntInf.+ (IntInf.fromInt 8, IntInf.fromInt hdrLen)
+      val payloadAvail = IntInf.- (totalBytes, headerTotalInf)
 
       fun parseMetadata (v : Json.value) : (string * string) list =
         case Json.toObject v of
@@ -131,19 +184,28 @@ struct
 
       fun parseEntry (name : string, v : Json.value) : entry_info * IntInf.int =
         let
-          val _ =
+          val objMembers =
             case Json.toObject v of
-              SOME _ => ()
+              SOME ms => ms
             | NONE => TensorError.fail (TensorError.InvalidFormat,
                         "safetensors: tensor '" ^ name ^ "' descriptor must be an object")
+          fun extractFields ([], dtOpt, shpOpt, offOpt) = (dtOpt, shpOpt, offOpt)
+            | extractFields ((fk, fv) :: rest, dtOpt, shpOpt, offOpt) =
+                case fk of
+                  "dtype" => extractFields (rest, SOME fv, shpOpt, offOpt)
+                | "shape" => extractFields (rest, dtOpt, SOME fv, offOpt)
+                | "data_offsets" => extractFields (rest, dtOpt, shpOpt, SOME fv)
+                | _ => TensorError.fail (TensorError.InvalidFormat,
+                         "safetensors: tensor '" ^ name ^ "' has unexpected field '" ^ fk ^ "'")
+          val (dtValOpt, shpValOpt, offValOpt) = extractFields (objMembers, NONE, NONE, NONE)
           val dtypeStr =
-            case Option.mapPartial Json.toStringVal (Json.member ("dtype", v)) of
+            case Option.mapPartial Json.toStringVal dtValOpt of
               SOME s => s
             | NONE => TensorError.fail (TensorError.InvalidFormat,
                         "safetensors: tensor '" ^ name ^ "' missing string 'dtype'")
           val (dtId, itemSz) = parseDtypeStr dtypeStr
           val shapeVals =
-            case Option.mapPartial Json.toArray (Json.member ("shape", v)) of
+            case Option.mapPartial Json.toArray shpValOpt of
               SOME xs => xs
             | NONE => TensorError.fail (TensorError.InvalidFormat,
                         "safetensors: tensor '" ^ name ^ "' missing array 'shape'")
@@ -167,14 +229,16 @@ struct
                       "safetensors: tensor '" ^ name ^ "' dimension exceeds limits")
                   else IntInf.toInt d) shapeVals
           val numElems =
-            List.foldl (fn (d, acc) =>
-              let val p = IntInf.* (acc, IntInf.fromInt d)
-              in
-                if IntInf.> (p, #maxElements lim) then
-                  TensorError.fail (TensorError.LimitExceeded,
-                    "safetensors: tensor '" ^ name ^ "' element count exceeds maxElements")
-                else p
-              end) (IntInf.fromInt 1) shape
+            if List.exists (fn d => d = 0) shape then IntInf.fromInt 0
+            else
+              List.foldl (fn (d, acc) =>
+                let val p = IntInf.* (acc, IntInf.fromInt d)
+                in
+                  if IntInf.> (p, #maxElements lim) then
+                    TensorError.fail (TensorError.LimitExceeded,
+                      "safetensors: tensor '" ^ name ^ "' element count exceeds maxElements")
+                  else p
+                end) (IntInf.fromInt 1) shape
           val expectedBytes = IntInf.* (numElems, IntInf.fromInt itemSz)
           val () =
             if IntInf.> (expectedBytes, #maxBytes lim) then
@@ -182,7 +246,7 @@ struct
                 "safetensors: tensor '" ^ name ^ "' byte size exceeds maxBytes")
             else ()
           val (startOff, endOff) =
-            case Option.mapPartial Json.toArray (Json.member ("data_offsets", v)) of
+            case Option.mapPartial Json.toArray offValOpt of
               SOME [sVal, eVal] =>
                 (case (Json.toIntInf sVal, Json.toIntInf eVal) of
                    (SOME s, SOME e) => (s, e)
@@ -205,38 +269,30 @@ struct
           ({name = name, dtype = dtId, shape = shape, startOffset = startOff, endOffset = endOff}, numElems)
         end
 
-      fun walk ([], seenKeys, metaOpt, entriesAcc, totalElems) =
+      fun walk ([], metaOpt, entryCount, entriesAcc, totalElems) =
             (case metaOpt of NONE => [] | SOME m => m, List.rev entriesAcc, totalElems)
-        | walk ((k, v) :: rest, seenKeys, metaOpt, entriesAcc, totalElems) =
-            let
-              val () =
-                if List.exists (fn s => s = k) seenKeys then
-                  TensorError.fail (TensorError.InvalidFormat,
-                    "safetensors: duplicate header key '" ^ k ^ "'")
-                else ()
-            in
-              if k = "__metadata__" then
-                walk (rest, k :: seenKeys, SOME (parseMetadata v), entriesAcc, totalElems)
-              else
-                let
-                  val () =
-                    if List.length entriesAcc >= #maxEntries lim then
-                      TensorError.fail (TensorError.LimitExceeded,
-                        "safetensors: entry count exceeds maxEntries " ^ Int.toString (#maxEntries lim))
-                    else ()
-                  val (info, elems) = parseEntry (k, v)
-                  val totalElems' = IntInf.+ (totalElems, elems)
-                  val () =
-                    if IntInf.> (totalElems', #maxElements lim) then
-                      TensorError.fail (TensorError.LimitExceeded,
-                        "safetensors: cumulative element count exceeds maxElements")
-                    else ()
-                in
-                  walk (rest, k :: seenKeys, metaOpt, info :: entriesAcc, totalElems')
-                end
-            end
+        | walk ((k, v) :: rest, metaOpt, entryCount, entriesAcc, totalElems) =
+            if k = "__metadata__" then
+              walk (rest, SOME (parseMetadata v), entryCount, entriesAcc, totalElems)
+            else
+              let
+                val () =
+                  if entryCount >= #maxEntries lim then
+                    TensorError.fail (TensorError.LimitExceeded,
+                      "safetensors: entry count exceeds maxEntries " ^ Int.toString (#maxEntries lim))
+                  else ()
+                val (info, elems) = parseEntry (k, v)
+                val totalElems' = IntInf.+ (totalElems, elems)
+                val () =
+                  if IntInf.> (totalElems', #maxElements lim) then
+                    TensorError.fail (TensorError.LimitExceeded,
+                      "safetensors: cumulative element count exceeds maxElements")
+                  else ()
+              in
+                walk (rest, metaOpt, entryCount + 1, info :: entriesAcc, totalElems')
+              end
 
-      val (metadata, entries, _) = walk (members, [], NONE, [], IntInf.fromInt 0)
+      val (metadata, entries, _) = walk (members, NONE, 0, [], IntInf.fromInt 0)
       val sorted = sortEntriesByStart entries
 
       (* Verify contiguous, non-overlapping, gap-free spans covering [0, payloadAvail] *)
@@ -266,6 +322,7 @@ struct
 
   fun inspectHeader (lim : TensorError.limits) (bytes : Word8Vector.vector) : file_header =
     let
+      val () = TensorLimits.validate lim
       val len = Word8Vector.length bytes
       val () =
         if len < 8 then
@@ -280,6 +337,7 @@ struct
 
   fun inspectSourceAndOffset (lim : TensorError.limits) (src : ByteSource.source) : file_header * IntInf.int =
     let
+      val () = TensorLimits.validate lim
       val totalSize = ByteSource.size src
       val lenVec =
         ByteSource.readExact (src, IntInf.fromInt 0, 8)
@@ -290,7 +348,7 @@ struct
         handle IO.Io _ => TensorError.fail (TensorError.InvalidFormat, "safetensors: truncated JSON header")
       val hdr = parseAndValidateJson (lim, hdrLen, totalSize, hdrBytes)
     in
-      (hdr, IntInf.fromInt (8 + hdrLen))
+      (hdr, IntInf.+ (IntInf.fromInt 8, IntInf.fromInt hdrLen))
     end
 
   fun inspectSource (lim : TensorError.limits) (src : ByteSource.source) : file_header =
@@ -341,7 +399,13 @@ struct
       val tensors =
         List.map (fn e =>
           let
-            val nBytes = IntInf.toInt (IntInf.- (#endOffset e, #startOffset e))
+            val spanInf = IntInf.- (#endOffset e, #startOffset e)
+            val () =
+              if IntInf.> (spanInf, maxIntInf) then
+                TensorError.fail (TensorError.LimitExceeded,
+                  "safetensors: tensor '" ^ #name e ^ "' byte size exceeds int range")
+              else ()
+            val nBytes = IntInf.toInt spanInf
             val slice =
               if nBytes = 0 then Word8Vector.fromList []
               else
@@ -386,17 +450,15 @@ struct
 
   fun encode {metadata : (string * string) list, tensors : (string * DynTensor.t) list} : Word8Vector.vector =
     let
-      fun build ([], _, off, jsonAcc, payloadAcc) =
+      val () = checkNoDuplicates ("tensor name", List.map #1 tensors)
+      fun build ([], off, jsonAcc, payloadAcc) =
             (List.rev jsonAcc, List.rev payloadAcc, off)
-        | build ((nm, dyn) :: rest, seen, off, jsonAcc, payloadAcc) =
+        | build ((nm, dyn) :: rest, off, jsonAcc, payloadAcc) =
             let
               val () =
                 if nm = "__metadata__" then
                   TensorError.fail (TensorError.InvalidFormat,
                     "safetensors: '__metadata__' cannot be used as a tensor name")
-                else if List.exists (fn s => s = nm) seen then
-                  TensorError.fail (TensorError.InvalidFormat,
-                    "safetensors: duplicate tensor name '" ^ nm ^ "'")
                 else ()
               val dtStr = dtypeToStr (DynTensor.dtypeId dyn)
               val payload = dynCompactBytes dyn
@@ -408,21 +470,15 @@ struct
                 ("data_offsets", Json.Array [Json.intInf off, Json.intInf endOff])
               ]
             in
-              build (rest, nm :: seen, endOff, (nm, entryObj) :: jsonAcc, payload :: payloadAcc)
+              build (rest, endOff, (nm, entryObj) :: jsonAcc, payload :: payloadAcc)
             end
 
-      val (entryMembers, payloads, _) = build (tensors, [], IntInf.fromInt 0, [], [])
+      val (entryMembers, payloads, _) = build (tensors, IntInf.fromInt 0, [], [])
       val metaMember =
         if List.null metadata then []
         else
           let
-            fun checkMeta ([], _) = ()
-              | checkMeta ((k, _) :: rest, seen) =
-                  if List.exists (fn s => s = k) seen then
-                    TensorError.fail (TensorError.InvalidFormat,
-                      "safetensors: duplicate __metadata__ key '" ^ k ^ "'")
-                  else checkMeta (rest, k :: seen)
-            val () = checkMeta (metadata, [])
+            val () = checkNoDuplicates ("__metadata__ key", List.map #1 metadata)
           in
             [("__metadata__", Json.Object (List.map (fn (k, v) => (k, Json.String v)) metadata))]
           end

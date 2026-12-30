@@ -78,6 +78,10 @@ struct
       end
 
   fun computeGaussLegendre (wp : int, n : int) : (RealBall.t * RealBall.t) vector =
+    if Int.< (n, 1) then
+      MathError.raiseError (MathError.Domain, "BallQuadInternal.computeGaussLegendre",
+        "order n must be positive")
+    else
     let
       val glWp = Int.min (BigFloat.maxPrecBits, Int.+ (wp, Int.+ (Int.* (3, n), 48)))
       val halfN = Int.quot (n, 2)
@@ -116,12 +120,28 @@ struct
                 end
             end
           val xApprox = newton (0, x0)
-          val radCand = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 16))))
-          val xCand = RealBall.addError (xApprox, radCand)
           val (pMid, _) = legendrePAndDeriv (glWp, n, xApprox)
-          val (_, dpCand) = legendrePAndDeriv (glWp, n, xCand)
-          val radCert = realMagUpper (RealBall.divide glWp (pMid, dpCand))
-          val xGl = RealBall.addError (xApprox, radCert)
+          (* Rigorous interval Newton certification: require N(X) subseteq X (radCert <= radCand) *)
+          fun certifyRoot (tries, radCand) =
+            let
+              val xCand = RealBall.addError (xApprox, radCand)
+              val (_, dpCand) = legendrePAndDeriv (glWp, n, xCand)
+              val radCert = realMagUpper (RealBall.divide glWp (pMid, dpCand))
+            in
+              if Mag.isFinite radCert andalso Mag.compare (radCert, radCand) <> GREATER then
+                RealBall.addError (xApprox, radCert)
+              else if Int.>= (tries, 6) then
+                RealBall.indeterminate
+              else
+                let
+                  val nextRad =
+                    if Mag.isFinite radCert then Mag.mul2Exp (radCert, IntInf.fromInt 1)
+                    else Mag.mul2Exp (radCand, IntInf.fromInt 8)
+                in
+                  certifyRoot (Int.+ (tries, 1), nextRad)
+                end
+            end
+          val xGl = certifyRoot (0, Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 16)))))
           val xCert = RealBall.add wp (xGl, RealBall.zero)
           val (_, dpCert) = legendrePAndDeriv (glWp, n, xGl)
           val oneMinusX2 = RealBall.sub glWp (RealBall.one, RealBall.sqr glWp xGl)

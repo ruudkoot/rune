@@ -233,11 +233,104 @@ struct
         outStr = "<summary><n>20000</n><s1>140000</s1><s2>140000</s2></summary>")
     end
 
+  fun testStreamingHardeningAndConformance () =
+    let
+      fun wrapMode body =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>" ^
+        "  <xsl:mode streamable='yes'/>" ^ body ^
+        "</xsl:stylesheet>"
+
+      (* 1. Rooted path /stream/record inside non-root template is roaming (XTSE3430) *)
+      val () = expectXTSE3430 ("/stream/record inside non-root template is roaming",
+        wrapMode "<xsl:template match='record'><out><xsl:value-of select='/stream/record'/></out></xsl:template>")
+
+      (* 2. Simple map ! with consuming rhs over grounded or crawling lhs is roaming (XTSE3430) *)
+      val () = expectXTSE3430 ("(1, 2) ! count(current()/item) is roaming",
+        wrapMode "<xsl:template match='stream'><out><xsl:value-of select='(1, 2) ! count(current()/item)'/></out></xsl:template>")
+      val () = expectXTSE3430 ("let $s := . return (1, 2) ! count($s/item) is roaming",
+        wrapMode "<xsl:template match='stream'><out><xsl:value-of select='let $s := . return (1, 2) ! count($s/item)'/></out></xsl:template>")
+      val () = expectXTSE3430 ("//record ! count(item) is roaming",
+        wrapMode "<xsl:template match='stream'><out><xsl:value-of select='//record ! count(item)'/></out></xsl:template>")
+
+      (* 3. Streaming xsl:element preserves namespace declaration *)
+      val xslNsElem =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>" ^
+        "  <xsl:mode streamable='yes' on-no-match='shallow-skip'/>" ^
+        "  <xsl:template match='stream'>" ^
+        "    <xsl:element name='p:out' namespace='urn:p'><xsl:value-of select='count(record)'/></xsl:element>" ^
+        "  </xsl:template>" ^
+        "</xsl:stylesheet>"
+      val nsStreamOut = runStreamStr (xslNsElem, "<stream><record/><record/></stream>")
+      val nsParsed = Xml.parse nsStreamOut
+
+      (* 4. Streaming xsl:iterate sees live accumulator-before values *)
+      val xslIterAcc =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform' xmlns:xs='http://www.w3.org/2001/XMLSchema' exclude-result-prefixes='xs'>" ^
+        "  <xsl:mode streamable='yes' on-no-match='shallow-skip'/>" ^
+        "  <xsl:accumulator name='tot' as='xs:integer' initial-value='0' streamable='yes'>" ^
+        "    <xsl:accumulator-rule match='record' phase='start' select='$value + xs:integer(@amount)'/>" ^
+        "  </xsl:accumulator>" ^
+        "  <xsl:template match='stream'>" ^
+        "    <out>" ^
+        "      <xsl:iterate select='record'>" ^
+        "        <r acc=\"{accumulator-before('tot')}\"/>" ^
+        "      </xsl:iterate>" ^
+        "    </out>" ^
+        "  </xsl:template>" ^
+        "</xsl:stylesheet>"
+      val iterXml = "<stream><record amount='3'/><record amount='7'/><record amount='5'/></stream>"
+      val iterStream = runStreamStr (xslIterAcc, iterXml)
+      val iterGround = runGroundedStr (xslIterAcc, iterXml)
+
+      (* 5. Streaming sum/min/max preserve NaN instead of coercing to 0 *)
+      val xslNanAgg =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>" ^
+        "  <xsl:mode streamable='yes' on-no-match='shallow-skip'/>" ^
+        "  <xsl:template match='stream'>" ^
+        "    <out>" ^
+        "      <xsl:fork>" ^
+        "        <xsl:sequence><s><xsl:value-of select='sum(record/@v)'/></s></xsl:sequence>" ^
+        "        <xsl:sequence><mn><xsl:value-of select='min(record/@v)'/></mn></xsl:sequence>" ^
+        "        <xsl:sequence><mx><xsl:value-of select='max(record/@v)'/></mx></xsl:sequence>" ^
+        "      </xsl:fork>" ^
+        "    </out>" ^
+        "  </xsl:template>" ^
+        "</xsl:stylesheet>"
+      val nanOut = runStreamStr (xslNanAgg, "<stream><record v='10'/><record v='NaN'/><record v='20'/></stream>")
+
+      (* 6. transformStream enforces maxSteps limit *)
+      val ssLim = Xslt.compileStylesheet Xslt.defaultCompile (Xml.parse xslIterAcc)
+      val bigStreamXml = "<stream>" ^ String.concat (List.tabulate (100, fn _ => "<record amount='1'/>")) ^ "</stream>"
+      val limRun = Xslt.withLimits {maxSteps = SOME 50, maxCallDepth = SOME 64, maxRegexSteps = NONE} Xslt.defaultRun
+      val limCode =
+        (let
+           val reader = XmlStream.fromString XmlConfig.default bigStreamXml
+           val writer = XmlStream.writerToSink XmlStream.defaultWriteOptions (fn _ => ())
+         in
+           Xslt.transformStream limRun ssLim (reader, writer);
+           NONE
+         end)
+        handle Xslt.XsltError {code, ...} => SOME (#localName code)
+    in
+      check ("streaming xsl:element emits valid namespace declaration",
+        #uri (#name (#root nsParsed)) = SOME "urn:p" andalso
+        #localName (#name (#root nsParsed)) = "out" andalso
+        nsStreamOut = "<p:out xmlns:p=\"urn:p\">2</p:out>");
+      check ("streaming xsl:iterate sees live accumulator-before matching grounded run",
+        iterStream = "<out><r acc=\"3\"/><r acc=\"10\"/><r acc=\"15\"/></out>" andalso
+        iterStream = iterGround);
+      check ("streaming sum/min/max propagate NaN properly",
+        nanOut = "<out><s>NaN</s><mn>NaN</mn><mx>NaN</mx></out>");
+      check ("transformStream enforces maxSteps budget (FOER0000)",
+        limCode = SOME "FOER0000")
+    end
+
   val tests =
     Test.describe "xslt/streaming"
       [Test.it "static-xtse3430-rejections" testStaticXTSE3430Rejections,
        Test.it "streamable-mode-fork-accumulator-copy-snapshot" testStreamableModeForkAccumulatorAndCopySnapshot,
-       Test.it "bounded-memory-multi-megabyte-stream" testBoundedMemoryMultiMegabyteStream]
+       Test.it "bounded-memory-multi-megabyte-stream" testBoundedMemoryMultiMegabyteStream,
+       Test.it "streaming-hardening-and-conformance" testStreamingHardeningAndConformance]
 end
 
 structure XsltStreamingTestsMain = Main (struct val name = "xslt/streaming" val tests = XsltStreamingTests.tests end)

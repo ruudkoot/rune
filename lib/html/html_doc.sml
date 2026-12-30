@@ -146,6 +146,25 @@ struct
         else scanUnquotedEnd (s, i + 1, n)
       end
 
+  fun parseStrictNumRef (s : string, start : int, isHex : bool) : int option =
+    let
+      val n = size s
+      fun loop (i, acc) =
+        if i >= n then SOME acc
+        else
+          let val c = String.sub (s, i) in
+            if isHex then
+              case Ascii.hexVal c of
+                  SOME v => loop (i + 1, if acc > 0x10FFFF then acc else acc * 16 + v)
+                | NONE => NONE
+            else if Ascii.isDigit c then
+              loop (i + 1, if acc > 0x10FFFF then acc else acc * 10 + (Char.ord c - Char.ord #"0"))
+            else NONE
+          end
+    in
+      if start >= n then NONE else loop (start, 0)
+    end
+
   fun decodeAttrValue (s : string) : string =
     let
       val n = size s
@@ -160,15 +179,18 @@ struct
                    if size raw > 0 andalso String.sub (raw, 0) = #"#" then
                      let
                        val isHex = size raw > 1 andalso (String.sub (raw, 1) = #"x" orelse String.sub (raw, 1) = #"X")
-                       val numOpt =
-                         if isHex then StringCvt.scanString (Int.scan StringCvt.HEX) (String.extract (raw, 2, NONE))
-                         else StringCvt.scanString (Int.scan StringCvt.DEC) (String.extract (raw, 1, NONE))
+                       val numOpt = parseStrictNumRef (raw, if isHex then 2 else 1, isHex)
                      in
                        case numOpt of
                            SOME cp =>
-                             if cp > 0 andalso cp <= 0x10FFFF then
-                               (CharBuf.pushString (buf, Utf8.encode cp); loop (semi + 1))
-                             else (CharBuf.pushChar (buf, #"&"); loop (i + 1))
+                             let
+                               val finalCp =
+                                 if cp = 0 orelse cp > 0x10FFFF orelse HtmlInput.isSurrogate cp then 0xFFFD
+                                 else case HtmlTables.lookupWindows1252 cp of SOME r => r | NONE => cp
+                             in
+                               CharBuf.pushString (buf, Utf8.encode finalCp);
+                               loop (semi + 1)
+                             end
                          | NONE => (CharBuf.pushChar (buf, #"&"); loop (i + 1))
                      end
                    else
@@ -310,8 +332,14 @@ struct
       end
 
   fun isRawTextTag t =
-    t = "script" orelse t = "style" orelse t = "textarea" orelse t = "title" orelse
+    t = "script" orelse t = "style" orelse
     t = "xmp" orelse t = "iframe" orelse t = "noembed" orelse t = "noframes"
+
+  fun isRcdataTag t =
+    t = "textarea" orelse t = "title"
+
+  fun isScanRawOrRcdataTag t =
+    isRawTextTag t orelse isRcdataTag t
 
   (* Scan raw source `s` into a lossless sequence of contiguous CST nodes covering [0, size s). *)
   fun scanSource (s : string) : (int * int) * cst_elem option * (int * int) =
@@ -425,9 +453,18 @@ struct
             let
               val (stack1, topRev1) = pushLeaf (LeafText, textStart, pos, stack, topRev)
               val endPos =
-                case findSubFrom (s, pos + 4, n, "-->") of
-                    SOME k => k + 3
-                  | NONE => n
+                if pos + 4 < n andalso String.sub (s, pos + 4) = #">" then pos + 5
+                else if isPrefixAt (s, pos + 4, "->") then pos + 6
+                else
+                  let
+                    fun findCommentEnd k =
+                      if k >= n then n
+                      else if isPrefixAt (s, k, "-->") then k + 3
+                      else if isPrefixAt (s, k, "--!>") then k + 4
+                      else findCommentEnd (k + 1)
+                  in
+                    findCommentEnd (pos + 4)
+                  end
               val (stack2, topRev2) = pushLeaf (LeafComment, pos, endPos, stack1, topRev1)
             in
               scanLoop (endPos, endPos, stack2, topRev2)
@@ -486,7 +523,7 @@ struct
                               in
                                 scanLoop (np, np, stack2, topRev2)
                               end
-                            else if isRawTextTag lt then
+                            else if isScanRawOrRcdataTag lt then
                               let
                                 val closeStart = scanRawUntilClose (lt, np)
                                 val (rawEnd, closeOpt) =
@@ -590,69 +627,84 @@ struct
         SOME sp => sliceSpan (orig, sp)
       | NONE => " " ^ #rawName a ^ formatAttrValue (#quote a, #value a)
 
-  fun renderElem (orig : string, e : cst_elem) : string =
-    case #freshNode e of
-        SOME n => Html.writeNode Html.defaultWriteConfig n
-      | NONE =>
-          if not (#openDirty e) andalso not (#childrenDirty e) then
-            (case #origSpan e of
-                 SOME sp => sliceSpan (orig, sp)
-               | NONE => "<" ^ #rawTag e ^ ">")
-          else
-            let
-              val head =
-                if not (#openDirty e) then
-                  (case #headSpan e of
-                       SOME sp => sliceSpan (orig, sp)
-                     | NONE => "<" ^ #rawTag e ^ ">")
-                else
-                  let
-                    val pfx =
-                      case #tagPrefixSpan e of
-                          SOME sp => sliceSpan (orig, sp)
-                        | NONE => "<" ^ #rawTag e
-                    val attrsStr = String.concat (List.map (renderAttr orig) (#attrs e))
-                    val delim =
-                      case #tailDelimSpan e of
-                          SOME sp => sliceSpan (orig, sp)
-                        | NONE => ">"
-                  in
-                    pfx ^ attrsStr ^ delim
-                  end
-            in
-              if HtmlTables.isVoidElement (#lowerTag e) orelse #selfClosing e then
-                head
+  datatype render_task =
+      RNodes of cst_node list
+    | RString of string
+
+  fun renderElemInto (orig : string, buf : CharBuf.t, rootEl : cst_elem) : unit =
+    let
+      fun pushElem (e : cst_elem, rest : render_task list) : unit =
+        case #freshNode e of
+            SOME n =>
+              (CharBuf.pushString (buf, Html.writeNode Html.defaultWriteConfig n);
+               loop rest)
+          | NONE =>
+              if not (#openDirty e) andalso not (#childrenDirty e) then
+                (case #origSpan e of
+                     SOME sp => CharBuf.pushString (buf, sliceSpan (orig, sp))
+                   | NONE => (CharBuf.pushChar (buf, #"<"); CharBuf.pushString (buf, #rawTag e); CharBuf.pushChar (buf, #">"));
+                 loop rest)
               else
                 let
-                  val body = String.concat (List.map (fn c => renderNode (orig, c)) (#children e))
-                  val close =
-                    case #closeSpan e of
-                        SOME sp => sliceSpan (orig, sp)
-                      | NONE => "</" ^ #rawTag e ^ ">"
+                  val () =
+                    if not (#openDirty e) then
+                      (case #headSpan e of
+                           SOME sp => CharBuf.pushString (buf, sliceSpan (orig, sp))
+                         | NONE => (CharBuf.pushChar (buf, #"<"); CharBuf.pushString (buf, #rawTag e); CharBuf.pushChar (buf, #">")))
+                    else
+                      (case #tagPrefixSpan e of
+                           SOME sp => CharBuf.pushString (buf, sliceSpan (orig, sp))
+                         | NONE => (CharBuf.pushChar (buf, #"<"); CharBuf.pushString (buf, #rawTag e));
+                       List.app (fn a => CharBuf.pushString (buf, renderAttr orig a)) (#attrs e);
+                       case #tailDelimSpan e of
+                           SOME sp => CharBuf.pushString (buf, sliceSpan (orig, sp))
+                         | NONE => CharBuf.pushChar (buf, #">"))
                 in
-                  head ^ body ^ close
+                  if HtmlTables.isVoidElement (#lowerTag e) orelse #selfClosing e then
+                    loop rest
+                  else
+                    let
+                      val closeStr =
+                        case #closeSpan e of
+                            SOME sp => sliceSpan (orig, sp)
+                          | NONE => "</" ^ #rawTag e ^ ">"
+                    in
+                      loop (RNodes (#children e) :: RString closeStr :: rest)
+                    end
                 end
-            end
 
-  and renderNode (orig : string, n : cst_node) : string =
-    case n of
-        CstElem e => renderElem (orig, e)
-      | CstLeaf {span = SOME sp, freshText = NONE, ...} => sliceSpan (orig, sp)
-      | CstLeaf {freshText = SOME s, ...} => s
-      | CstLeaf _ => ""
+      and loop [] = ()
+        | loop (RString s :: rest) = (CharBuf.pushString (buf, s); loop rest)
+        | loop (RNodes [] :: rest) = loop rest
+        | loop (RNodes (n :: more) :: rest) =
+            let
+              val rest' = if List.null more then rest else RNodes more :: rest
+            in
+              case n of
+                  CstElem e => pushElem (e, rest')
+                | CstLeaf {span = SOME sp, freshText = NONE, ...} =>
+                    (CharBuf.pushString (buf, sliceSpan (orig, sp)); loop rest')
+                | CstLeaf {freshText = SOME s, ...} =>
+                    (CharBuf.pushString (buf, s); loop rest')
+                | CstLeaf _ => loop rest'
+            end
+    in
+      pushElem (rootEl, [])
+    end
 
   fun toString (d : doc) : string =
     if not (#dirty d) then #origSource d
     else
       let
-        val prolog = sliceSpan (#origSource d, #prologSpan d)
-        val body =
+        val buf = CharBuf.new (size (#origSource d) + 32)
+        val () = CharBuf.pushString (buf, sliceSpan (#origSource d, #prologSpan d))
+        val () =
           case #root d of
-              NONE => ""
-            | SOME r => renderElem (#origSource d, r)
-        val epilog = sliceSpan (#origSource d, #epilogSpan d)
+              NONE => ()
+            | SOME r => renderElemInto (#origSource d, buf, r)
+        val () = CharBuf.pushString (buf, sliceSpan (#origSource d, #epilogSpan d))
       in
-        prolog ^ body ^ epilog
+        CharBuf.toString buf
       end
 
   fun toBytes (d : doc) : Word8Vector.vector =
@@ -986,11 +1038,12 @@ struct
 
   fun mkFreshCstNode (n : Html.node) : cst_node =
     case n of
-        Html.Element _ =>
+        Html.Element el =>
           CstElem {
             origSpan = NONE, headSpan = NONE, tagPrefixSpan = NONE,
             tailDelimSpan = NONE, closeSpan = NONE,
-            rawTag = "", lowerTag = "", attrs = [], selfClosing = false,
+            rawTag = #tag el, lowerTag = asciiLower (#tag el),
+            attrs = [], selfClosing = false,
             openDirty = true, childrenDirty = true, children = [],
             freshNode = SOME n
           }
@@ -1022,9 +1075,16 @@ struct
         SOME r => r
       | NONE => docErr ("no-root-element", "HtmlDoc has no root element")
 
+  fun isValidAttrName (name : string) : bool =
+    String.size name > 0 andalso
+    CharVector.all (fn c =>
+      not (isWs (Char.ord c))
+      andalso c <> #"=" andalso c <> #">" andalso c <> #"<"
+      andalso c <> #"/" andalso c <> #"\"" andalso c <> #"'") name
+
   fun setAttr (d : doc, p : path, name : string, value : string) : doc =
     let
-      val () = if name = "" then docErr ("invalid-attr-name", "attribute name cannot be empty") else ()
+      val () = if not (isValidAttrName name) then docErr ("invalid-attr-name", "invalid attribute name: " ^ name) else ()
       val lname = asciiLower name
       val rootEl = requireRoot d
       fun editEl (e : cst_elem) : cst_elem =
@@ -1133,6 +1193,9 @@ struct
       val rootEl = requireRoot d
       fun editEl (e : cst_elem) : cst_elem =
         (checkNotVoid e;
+         if isRawTextTag (#lowerTag e) andalso String.isSubstring ("</" ^ #lowerTag e) (asciiLower text) then
+           docErr ("combinator-breakout", "Raw text content cannot contain '</" ^ #lowerTag e ^ "'")
+         else ();
          case #freshNode e of
              SOME (Html.Element el) =>
                let
@@ -1145,7 +1208,7 @@ struct
                    origSpan = #origSpan e, headSpan = #headSpan e,
                    tagPrefixSpan = #tagPrefixSpan e, tailDelimSpan = #tailDelimSpan e,
                    closeSpan = #closeSpan e, rawTag = #rawTag e, lowerTag = #lowerTag e,
-                   attrs = #attrs e, selfClosing = #selfClosing e,
+                   attrs = #attrs e, selfClosing = false,
                    openDirty = #openDirty e, childrenDirty = true,
                    children = #children e, freshNode = SOME (Html.Element el')
                  }
@@ -1153,13 +1216,15 @@ struct
            | _ =>
                let
                  val bodyText = if isRawTextTag (#lowerTag e) then text else escapeHtmlText text
+                 val wasSelfClosing = #selfClosing e
                in
                  {
                    origSpan = #origSpan e, headSpan = #headSpan e,
-                   tagPrefixSpan = #tagPrefixSpan e, tailDelimSpan = #tailDelimSpan e,
+                   tagPrefixSpan = #tagPrefixSpan e,
+                   tailDelimSpan = if wasSelfClosing then NONE else #tailDelimSpan e,
                    closeSpan = #closeSpan e, rawTag = #rawTag e, lowerTag = #lowerTag e,
                    attrs = #attrs e, selfClosing = false,
-                   openDirty = #openDirty e, childrenDirty = true,
+                   openDirty = #openDirty e orelse wasSelfClosing, childrenDirty = true,
                    children = [CstLeaf {span = NONE, freshText = SOME bodyText, kind = LeafFresh}],
                    freshNode = NONE
                  }
@@ -1175,15 +1240,39 @@ struct
       val rootEl = requireRoot d
       fun editEl (e : cst_elem) : cst_elem =
         (checkNotVoid e;
-         {
-           origSpan = #origSpan e, headSpan = #headSpan e,
-           tagPrefixSpan = #tagPrefixSpan e, tailDelimSpan = #tailDelimSpan e,
-           closeSpan = #closeSpan e, rawTag = #rawTag e, lowerTag = #lowerTag e,
-           attrs = #attrs e, selfClosing = false,
-           openDirty = #openDirty e, childrenDirty = true,
-           children = #children e @ [mkFreshCstNode node],
-           freshNode = #freshNode e
-         })
+         case #freshNode e of
+             SOME (Html.Element el) =>
+               let
+                 val el' : Html.element =
+                   case #templateContent el of
+                       SOME tc => {ns = #ns el, tag = #tag el, attributes = #attributes el,
+                                   children = #children el, templateContent = SOME (tc @ [node])}
+                     | NONE => {ns = #ns el, tag = #tag el, attributes = #attributes el,
+                                children = #children el @ [node], templateContent = NONE}
+               in
+                 {
+                   origSpan = #origSpan e, headSpan = #headSpan e,
+                   tagPrefixSpan = #tagPrefixSpan e, tailDelimSpan = #tailDelimSpan e,
+                   closeSpan = #closeSpan e, rawTag = #rawTag e, lowerTag = #lowerTag e,
+                   attrs = #attrs e, selfClosing = false,
+                   openDirty = #openDirty e, childrenDirty = true,
+                   children = #children e @ [mkFreshCstNode node],
+                   freshNode = SOME (Html.Element el')
+                 }
+               end
+           | _ =>
+               let val wasSelfClosing = #selfClosing e in
+                 {
+                   origSpan = #origSpan e, headSpan = #headSpan e,
+                   tagPrefixSpan = #tagPrefixSpan e,
+                   tailDelimSpan = if wasSelfClosing then NONE else #tailDelimSpan e,
+                   closeSpan = #closeSpan e, rawTag = #rawTag e, lowerTag = #lowerTag e,
+                   attrs = #attrs e, selfClosing = false,
+                   openDirty = #openDirty e orelse wasSelfClosing, childrenDirty = true,
+                   children = #children e @ [mkFreshCstNode node],
+                   freshNode = #freshNode e
+                 }
+               end)
     in
       case updateElemAtPath (rootEl, p, editEl) of
           NONE => docErr ("invalid-path", "Invalid HtmlDoc path")
@@ -1195,15 +1284,39 @@ struct
       val rootEl = requireRoot d
       fun editEl (e : cst_elem) : cst_elem =
         (checkNotVoid e;
-         {
-           origSpan = #origSpan e, headSpan = #headSpan e,
-           tagPrefixSpan = #tagPrefixSpan e, tailDelimSpan = #tailDelimSpan e,
-           closeSpan = #closeSpan e, rawTag = #rawTag e, lowerTag = #lowerTag e,
-           attrs = #attrs e, selfClosing = false,
-           openDirty = #openDirty e, childrenDirty = true,
-           children = mkFreshCstNode node :: #children e,
-           freshNode = #freshNode e
-         })
+         case #freshNode e of
+             SOME (Html.Element el) =>
+               let
+                 val el' : Html.element =
+                   case #templateContent el of
+                       SOME tc => {ns = #ns el, tag = #tag el, attributes = #attributes el,
+                                   children = #children el, templateContent = SOME (node :: tc)}
+                     | NONE => {ns = #ns el, tag = #tag el, attributes = #attributes el,
+                                children = node :: #children el, templateContent = NONE}
+               in
+                 {
+                   origSpan = #origSpan e, headSpan = #headSpan e,
+                   tagPrefixSpan = #tagPrefixSpan e, tailDelimSpan = #tailDelimSpan e,
+                   closeSpan = #closeSpan e, rawTag = #rawTag e, lowerTag = #lowerTag e,
+                   attrs = #attrs e, selfClosing = false,
+                   openDirty = #openDirty e, childrenDirty = true,
+                   children = mkFreshCstNode node :: #children e,
+                   freshNode = SOME (Html.Element el')
+                 }
+               end
+           | _ =>
+               let val wasSelfClosing = #selfClosing e in
+                 {
+                   origSpan = #origSpan e, headSpan = #headSpan e,
+                   tagPrefixSpan = #tagPrefixSpan e,
+                   tailDelimSpan = if wasSelfClosing then NONE else #tailDelimSpan e,
+                   closeSpan = #closeSpan e, rawTag = #rawTag e, lowerTag = #lowerTag e,
+                   attrs = #attrs e, selfClosing = false,
+                   openDirty = #openDirty e orelse wasSelfClosing, childrenDirty = true,
+                   children = mkFreshCstNode node :: #children e,
+                   freshNode = #freshNode e
+                 }
+               end)
     in
       case updateElemAtPath (rootEl, p, editEl) of
           NONE => docErr ("invalid-path", "Invalid HtmlDoc path")

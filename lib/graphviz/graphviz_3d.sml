@@ -293,11 +293,10 @@ struct
                           val dy = #y pi - #y pj
                           val dz = #z pi - #z pj
                           val d2 = dx * dx + dy * dy + dz * dz + soft2
-                          val d = Math.sqrt d2
-                          val f = k2 / d
-                          val fx = (dx / d) * f
-                          val fy = (dy / d) * f
-                          val fz = (dz / d) * f
+                          val scale = k2 / d2
+                          val fx = dx * scale
+                          val fy = dy * scale
+                          val fz = dz * scale
                         in
                           Array.update (dispX, i, Array.sub (dispX, i) + fx);
                           Array.update (dispY, i, Array.sub (dispY, i) + fy);
@@ -324,10 +323,10 @@ struct
                     val dy = #y pu - #y pv
                     val dz = #z pu - #z pv
                     val d = Math.sqrt (dx * dx + dy * dy + dz * dz + soft2)
-                    val f = (d * d) * invK
-                    val fx = (dx / d) * f
-                    val fy = (dy / d) * f
-                    val fz = (dz / d) * f
+                    val scale = d * invK
+                    val fx = dx * scale
+                    val fy = dy * scale
+                    val fz = dz * scale
                   in
                     Array.update (dispX, u, Array.sub (dispX, u) - fx);
                     Array.update (dispY, u, Array.sub (dispY, u) - fy);
@@ -347,9 +346,16 @@ struct
                     val dy = Array.sub (dispY, i) - 0.05 * (#y p)
                     val dz = Array.sub (dispZ, i) - 0.05 * (#z p)
                     val m = Math.sqrt (dx * dx + dy * dy + dz * dz)
-                    val s = if m <= 1.0e~12 then 0.0 else Real.min (m, t) / m
+                    val s =
+                      if not (Real.isFinite m) orelse m <= 1.0e~12 then 0.0
+                      else Real.min (m, t) / m
+                    val nx = #x p + dx * s
+                    val ny = #y p + dy * s
+                    val nz = #z p + dz * s
                   in
-                    Array.update (pts, i, G3.pt3 (#x p + dx * s, #y p + dy * s, #z p + dz * s));
+                    if Real.isFinite nx andalso Real.isFinite ny andalso Real.isFinite nz then
+                      Array.update (pts, i, G3.pt3 (nx, ny, nz))
+                    else ();
                     updatePos (i + 1)
                   end
               val () = updatePos 0
@@ -518,8 +524,17 @@ struct
               }))
               fun upd i =
                 if i >= n then ()
-                else (Array.update (pts, i, G3.pt3 (Vector.sub (rx, i), Vector.sub (ry, i), Vector.sub (rz, i)));
-                      upd (i + 1))
+                else
+                  let
+                    val nx = Vector.sub (rx, i)
+                    val ny = Vector.sub (ry, i)
+                    val nz = Vector.sub (rz, i)
+                  in
+                    if Real.isFinite nx andalso Real.isFinite ny andalso Real.isFinite nz then
+                      Array.update (pts, i, G3.pt3 (nx, ny, nz))
+                    else ();
+                    upd (i + 1)
+                  end
             in
               upd 0;
               sweep (sw + 1)
@@ -544,7 +559,8 @@ struct
           minRatio = 0.85,
           weighted = false
         }
-        val (_, csrs) = GraphCommunity.coarsen cOpts vw
+        val (hier, csrs) = GraphCommunity.coarsen cOpts vw
+        val levels = GraphHierarchy.coarseningLevels hier
         (* Coarsen returns [fine, ..., coarsest] or [coarsest]; build from coarsest. *)
         val chain = List.rev csrs
       in
@@ -558,17 +574,28 @@ struct
               val cEdges = List.tabulate (GraphCsr.edgeCount coarsest, fn e =>
                 GraphCsr.edgeEndpoints (coarsest, e))
               val cPts = initSeededPositions (nc, seed)
-              val () = runFr3d (nc, cEdges, cPts, Int.max (40, iters div 2), soft)
+              val coarseIters = if iters <= 0 then 0 else Int.min (iters, Int.max (1, iters div 2))
+              val () = runFr3d (nc, cEdges, cPts, coarseIters, soft)
               val pts = initSeededPositions (n, seed)
-              (* Prolongate coarse positions with small perturbation and refine *)
+              fun mapToCoarsest u =
+                List.foldl (fn (lvl, cur) =>
+                  let val f2c = #fineToCoarse lvl
+                  in
+                    if cur >= 0 andalso cur < Vector.length f2c then Vector.sub (f2c, cur)
+                    else cur
+                  end) u levels
+              (* Prolongate coarse positions via coarsening hierarchy with small perturbation and refine *)
               val () =
                 if nc > 0 then
                   Array.modifyi (fn (i, p) =>
-                    let val cp = Array.sub (cPts, i mod nc)
+                    let
+                      val ci0 = mapToCoarsest i
+                      val ci = if ci0 >= 0 andalso ci0 < nc then ci0 else i mod nc
+                      val cp = Array.sub (cPts, ci)
                     in G3.pt3 (#x cp + 0.08 * #x p, #y cp + 0.08 * #y p, #z cp + 0.08 * #z p) end) pts
                 else ()
             in
-              runFr3d (n, edges, pts, Int.max (40, iters), soft);
+              runFr3d (n, edges, pts, iters, soft);
               pts
             end
       end
@@ -647,11 +674,14 @@ struct
         if Real.isFinite w andalso w > 0.0 andalso Real.isFinite h andalso h > 0.0 then ()
         else raiseInvalid "GraphViz3d: sizePt must be positive and finite"
       val () =
-        if #iterations d >= 0 andalso #iterations d <= #maxIterations (#limits d) then ()
-        else raise GraphError.GraphError {
-          code = GraphError.LimitExceeded,
-          message = "GraphViz3d: iterations out of limits"
-        }
+        if #iterations d < 0 then
+          raiseInvalid "GraphViz3d: iterations must be non-negative"
+        else if #iterations d > #maxIterations (#limits d) then
+          raise GraphError.GraphError {
+            code = GraphError.LimitExceeded,
+            message = "GraphViz3d: iterations out of limits"
+          }
+        else ()
     in
       ()
     end
@@ -693,7 +723,9 @@ struct
               val nd = Graph.nodeLabel (g, uid)
               val rad =
                 case #nodeRadius d of
-                  SOME f => Real.max (1.0, f (uid, nd))
+                  SOME f =>
+                    let val r = f (uid, nd)
+                    in if Real.isFinite r then Real.max (1.0, r) else 5.0 end
                 | NONE => 5.0
             in
               {
@@ -746,18 +778,25 @@ struct
       val theme = #theme d
       val g = #graph d
       val camCfg = #camera d
-      val dist = if Real.isFinite (#distance camCfg) andalso #distance camCfg > 0.5 then #distance camCfg else 4.2
+      val dist =
+        if Real.isFinite (#distance camCfg) andalso #distance camCfg > 0.5 then
+          Real.min (1.0e6, #distance camCfg)
+        else 4.2
       val fovDeg = if Real.isFinite (#fovYDeg camCfg) andalso #fovYDeg camCfg > 5.0 andalso #fovYDeg camCfg < 150.0 then #fovYDeg camCfg else 42.0
+      val elevDeg =
+        if Real.isFinite (#elevationDeg camCfg) then
+          Real.max (~89.5, Real.min (89.5, #elevationDeg camCfg))
+        else 24.0
       val aspect = Real.max (0.1, vpW / Real.max (1.0, vpH))
       val camera = G3.orbitCamera {
         target = G3.origin3,
         distance = dist,
         azimuthDeg = if Real.isFinite (#azimuthDeg camCfg) then #azimuthDeg camCfg else 38.0,
-        elevationDeg = if Real.isFinite (#elevationDeg camCfg) then #elevationDeg camCfg else 24.0,
+        elevationDeg = elevDeg,
         projection = G3.Perspective {
           fovYRad = fovDeg * Math.pi / 180.0,
           aspect = aspect,
-          near = 0.2,
+          near = Real.max (0.2, dist * 1.0e~4),
           far = dist * 8.0 + 10.0
         }
       }
@@ -776,7 +815,9 @@ struct
             | _ => #edgeStroke theme
           val w =
             case (#edgeWidth d, infoOpt) of
-              (SOME f, SOME info) => Real.max (0.3, f (eid, #data info))
+              (SOME f, SOME info) =>
+                let val w0 = f (eid, #data info)
+                in if Real.isFinite w0 then Real.max (0.3, w0) else #edgeWidthPt theme end
             | _ => #edgeWidthPt theme
           val tid = allocHit (HitEdge3d eid)
         in
@@ -916,17 +957,19 @@ struct
     compileWithTags (book, d, ref 1)
 
   fun hitTest3d (comp : compiled3d, pt : G2.point, tolPt : real) : hit_target3d list =
-    let
-      val ids = Draw.hitTest (#scene comp, pt, tolPt)
-      val hitsVec = #hits comp
-      fun lookup id =
-        case BinarySearch.find (fn ((k, _), target) => Int.compare (k, target)) (hitsVec, id) of
-          SOME i => SOME (#2 (Vector.sub (hitsVec, i)))
-        | NONE => NONE
-    in
-      if Vector.length hitsVec = 0 then []
-      else List.mapPartial lookup ids
-    end
+    if not (G2.isFinitePoint pt) orelse not (Real.isFinite tolPt) orelse tolPt < 0.0 then []
+    else
+      let
+        val ids = Draw.hitTest (#scene comp, pt, tolPt)
+        val hitsVec = #hits comp
+        fun lookup id =
+          case BinarySearch.find (fn ((k, _), target) => Int.compare (k, target)) (hitsVec, id) of
+            SOME i => SOME (#2 (Vector.sub (hitsVec, i)))
+          | NONE => NONE
+      in
+        if Vector.length hitsVec = 0 then []
+        else List.mapPartial lookup ids
+      end
 
   exception Graph3dPanelPayload of compiled3d
 

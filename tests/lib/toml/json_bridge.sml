@@ -71,6 +71,27 @@ struct
         check ("tricky table preserved as table",
           someEq (Toml.getIn (["tricky", "type"], back), Toml.String "not-a-leaf")
           andalso someEq (Toml.getIn (["tricky", "value"], back), Toml.String "also-a-field"))
+      end),
+
+    Test.it "regression: strict fromTaggedJson and fromJson number validation" (fn () =>
+      let
+        fun tagObj (ty, v) = Json.Object [("type", Json.String ty), ("value", Json.String v)]
+        val intLikeFlt = Toml.fromTaggedJson (tagObj ("float", "0"))
+        val negZeroFlt = Toml.fromTaggedJson (tagObj ("float", "-0"))
+      in
+        check ("tagged float '0' accepted", Toml.equal (intLikeFlt, Toml.Float 0.0));
+        check ("tagged float '-0' preserves signBit",
+          case negZeroFlt of Toml.Float r => Real.== (r, 0.0) andalso Real.signBit r | _ => false);
+        check ("tagged int trailing junk rejected", raisesCat TomlPos.Syntax (fn () => Toml.fromTaggedJson (tagObj ("integer", "123abc"))));
+        check ("tagged int tilde rejected", raisesCat TomlPos.Syntax (fn () => Toml.fromTaggedJson (tagObj ("integer", "~5"))));
+        check ("tagged int -~5 rejected", raisesCat TomlPos.Syntax (fn () => Toml.fromTaggedJson (tagObj ("integer", "-~5"))));
+        check ("tagged int leading space rejected", raisesCat TomlPos.Syntax (fn () => Toml.fromTaggedJson (tagObj ("integer", " 42"))));
+        check ("tagged int empty rejected", raisesCat TomlPos.Syntax (fn () => Toml.fromTaggedJson (tagObj ("integer", ""))));
+        check ("tagged float bogus rejected (not NaN)", raisesCat TomlPos.Syntax (fn () => Toml.fromTaggedJson (tagObj ("float", "bogus"))));
+        check ("tagged float trailing junk rejected", raisesCat TomlPos.Syntax (fn () => Toml.fromTaggedJson (tagObj ("float", "1.5abc"))));
+        check ("tagged float tilde rejected", raisesCat TomlPos.Syntax (fn () => Toml.fromTaggedJson (tagObj ("float", "~1.5"))));
+        check ("fromJson bogus Json.Number rejected", raisesCat TomlPos.Serialization (fn () => Toml.fromJson Toml.RejectNull (Json.Number "bogus")));
+        check ("fromJson trailing junk Json.Number rejected", raisesCat TomlPos.Serialization (fn () => Toml.fromJson Toml.RejectNull (Json.Number "1.5abc")))
       end)
   ]
 

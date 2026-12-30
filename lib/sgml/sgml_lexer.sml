@@ -135,9 +135,14 @@ struct
       pn > 0 andalso i + pn <= sn andalso loop 0
     end
 
+  fun inInts (x : int, xs : int list) : bool =
+    case xs of
+      [] => false
+    | y :: rest => x = y orelse inInts (x, rest)
+
   fun isSChar (cs : compiled_syntax, cp : int) : bool =
     cp = #space cs orelse cp = #re cs orelse cp = #rs cs
-    orelse List.exists (fn x => x = cp) (#sepchars cs)
+    orelse inInts (cp, #sepchars cs)
 
   fun canonReserved (cs : compiled_syntax, word : string) : string =
     let val u = Ascii.toUpper word
@@ -182,7 +187,10 @@ struct
           fun loop (j, acc, count) =
             if j < n then
               case Ascii.hexVal (String.sub (s, j)) of
-                SOME d => loop (j + 1, acc * 16 + d, count + 1)
+                SOME d =>
+                  let val next = if acc > 0x10FFFF then 0x110000 else acc * 16 + d
+                  in loop (j + 1, next, count + 1)
+                  end
               | NONE => (acc, j, count)
             else (acc, j, count)
           val (v, j, cnt) = loop (i, 0, 0)
@@ -193,7 +201,11 @@ struct
         let
           fun loop (j, acc) =
             if j < n andalso Ascii.isDigit (String.sub (s, j)) then
-              loop (j + 1, acc * 10 + (Char.ord (String.sub (s, j)) - 48))
+              let
+                val d = Char.ord (String.sub (s, j)) - 48
+                val next = if acc > 0x10FFFF then 0x110000 else acc * 10 + d
+              in loop (j + 1, next)
+              end
             else (acc, j)
           val (v, j) = loop (i, 0)
         in SOME (v, skipRefc j)

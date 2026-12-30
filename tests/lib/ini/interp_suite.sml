@@ -66,6 +66,9 @@ struct
       val () = check ("extended bad syntax unclosed",
         raisesCat IniPos.InterpolationSyntax (fn () =>
           Ini.get (Ini.parseWith cfg "[s]\na = ${oops\n", Ini.sec "s", "a")))
+      val () = check ("extended bad syntax multiple colons",
+        raisesCat IniPos.InterpolationSyntax (fn () =>
+          Ini.get (Ini.parseWith cfg "[s]\na = ${x:y:z}\n", Ini.sec "s", "a")))
       (* Custom fallback hook *)
       val optsFb : IniInterp.options = {
         mode = IniConfig.ExtendedInterpolation,
@@ -112,6 +115,23 @@ struct
             "k" ^ Int.toString (i + 1) ^ " = %(k" ^ Int.toString i ^ ")s%(k" ^ Int.toString i ^ ")s\n"))
       val () = check ("exponential bomb capped by maxExpandedBytes",
         raisesCat IniPos.Limit (fn () => Ini.get (Ini.parseWith cfgBomb bomb, Ini.sec "s", "k10")))
+
+      (* Empty-string exponential CPU bomb (0 output bytes, 4^10 = 1,048,576 expansions) *)
+      val emptyBombBasic =
+        "[s]\nk0 =\n"
+        ^ String.concat (List.tabulate (10, fn i =>
+            let val prev = "%(k" ^ Int.toString i ^ ")s"
+            in "k" ^ Int.toString (i + 1) ^ " = " ^ prev ^ prev ^ prev ^ prev ^ "\n" end))
+      val () = check ("empty-string BasicInterpolation CPU bomb rejected",
+        raisesCat IniPos.Limit (fn () => Ini.get (Ini.parseWith IniConfig.python emptyBombBasic, Ini.sec "s", "k10")))
+
+      val emptyBombExt =
+        "[s]\nk0 =\n"
+        ^ String.concat (List.tabulate (10, fn i =>
+            let val prev = "${k" ^ Int.toString i ^ "}"
+            in "k" ^ Int.toString (i + 1) ^ " = " ^ prev ^ prev ^ prev ^ prev ^ "\n" end))
+      val () = check ("empty-string ExtendedInterpolation CPU bomb rejected",
+        raisesCat IniPos.Limit (fn () => Ini.get (Ini.parseWith cfgExt emptyBombExt, Ini.sec "s", "k10")))
     in
       ()
     end

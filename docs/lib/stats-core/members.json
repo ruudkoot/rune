@@ -175,7 +175,7 @@
    ]
   },
   "STATS_DESC": {
-   "doc": "Zero-tensor, zero-`LinAlg` descriptive statistics in `lib/stats/core`:\nHyndman-Fan R1..R9 quantiles, Tukey notched boxplots, histograms, 1D/2D KDE,\nECDF with DKW bands, Q-Q plots, correlation/covariance matrices over\n`RealVector.vector vector`, simple OLS/polynomial fits, and Cleveland LOESS.\n\n**Equivalents** R `stats` (`quantile`, `density`, `ecdf`, `cov`, `cor`, `loess`);\nNumPy `percentile`/`histogram`/`cov`; SciPy `scipy.stats`.\n\n",
+   "doc": "Descriptive statistics, quantiles, KDE, ECDF, Q-Q plots, OLS/polynomial fits,\nCleveland LOESS, and correlation/covariance matrices in `lib/stats/core`.\n\nZero-tensor and zero-`LinAlg` implementation providing Hyndman-Fan `R1`..`R9`\nquantiles, Tukey notched boxplots, histograms, 1D/2D KDE, ECDF with DKW\nbands, Q-Q plots, correlation and covariance matrices over\n`RealVector.vector vector`, simple OLS/polynomial fits, and Cleveland LOESS.\n\n**Equivalents** R `stats` (`quantile`, `density`, `ecdf`, `cov`, `cor`, `loess`);\nNumPy `percentile`/`histogram`/`cov`; SciPy `scipy.stats`.\n\n",
    "page": "sig/STATS_DESC.md",
    "members": [
     {
@@ -350,7 +350,7 @@
      "kind": "val",
      "name": "covMatrix",
      "spec": "val covMatrix : real vector vector -> RealVector.vector vector",
-     "doc": "`covMatrix series` computes the `p`\\-by-`p` unbiased (`n - 1` denominator) sample covariance matrix of `p` equal-length variable vectors `series`, each of length `n >= 2`.\n\nReturns a `p`\\-element vector of `p`\\-element row `RealVector.vector`s without requiring `Tensor` or `LinAlg`.\n\n**Raises** `StatsError.Error` with `StatsError.EmptyData`, `StatsError.ShapeMismatch`, `StatsError.InsufficientData`, or `StatsError.NonFiniteInput`.\n\n",
+     "doc": "`covMatrix series` computes the `p`\\-by-`p` unbiased (`n - 1` denominator) sample covariance matrix of `series`.\n\nRequires `p >= 1` equal-length variable vectors, each of length `n >= 2`.\nReturns a `p`\\-element vector of `p`\\-element row `RealVector.vector`s without requiring `Tensor` or `LinAlg`.\n\n**Raises** `StatsError.Error` with `StatsError.EmptyData`, `StatsError.ShapeMismatch`, `StatsError.InsufficientData`, or `StatsError.NonFiniteInput`.\n\n",
      "page": "sig/STATS_DESC.md#val-covmatrix"
     },
     {

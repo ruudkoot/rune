@@ -12,26 +12,36 @@ struct
     Substring.string
       (Substring.dropr isSpace (Substring.dropl isSpace (Substring.full s)))
 
-  fun stripTrailingCr (s : string) : string =
-    let val n = String.size s
-    in
-      if n > 0 andalso String.sub (s, n - 1) = #"\r" then
-        String.substring (s, 0, n - 1)
-      else s
-    end
+  fun stripUtf8Bom (s : string) : string =
+    if String.size s >= 3
+       andalso Char.ord (String.sub (s, 0)) = 239
+       andalso Char.ord (String.sub (s, 1)) = 187
+       andalso Char.ord (String.sub (s, 2)) = 191
+    then String.substring (s, 3, String.size s - 3)
+    else s
 
-  fun splitLines (s : string) : string list =
+  fun splitLines (s0 : string) : string list =
     let
+      val s = stripUtf8Bom s0
       val n = String.size s
       fun go (i, start, acc) =
         if i >= n then
           if start >= n then List.rev acc
-          else List.rev (stripTrailingCr (String.substring (s, start, n - start)) :: acc)
-        else if String.sub (s, i) = #"\n" then
-          let val ln = stripTrailingCr (String.substring (s, start, i - start))
-          in go (i + 1, i + 1, ln :: acc)
+          else List.rev (String.substring (s, start, n - start) :: acc)
+        else
+          let val c = String.sub (s, i)
+          in
+            if c = #"\n" then
+              go (i + 1, i + 1, String.substring (s, start, i - start) :: acc)
+            else if c = #"\r" then
+              let
+                val ln = String.substring (s, start, i - start)
+                val nextI = if i + 1 < n andalso String.sub (s, i + 1) = #"\n" then i + 2 else i + 1
+              in
+                go (nextI, nextI, ln :: acc)
+              end
+            else go (i + 1, start, acc)
           end
-        else go (i + 1, start, acc)
     in
       go (0, 0, [])
     end
@@ -81,27 +91,50 @@ struct
       padLeft (width, ascii)
     end
 
-  fun parseIntStrict (s : string, ctx : string) : int =
-    let val t = trim s
+  fun parseIntInfStrict (s : string, ctx : string) : IntInf.int =
+    let
+      val t = trim s
+      val n = String.size t
+      fun ok i =
+        if i >= n then true
+        else isDigit (String.sub (t, i)) andalso ok (i + 1)
     in
-      case Int.fromString t of
-        SOME v =>
-          let
-            val n = String.size t
-            val start =
-              if n > 0 andalso (String.sub (t, 0) = #"-" orelse String.sub (t, 0) = #"+"
-                                orelse String.sub (t, 0) = #"~") then 1
-              else 0
-            fun ok i =
-              if i >= n then true
-              else isDigit (String.sub (t, i)) andalso ok (i + 1)
-          in
-            if n > start andalso ok start then v
-            else ChemError.fail (ChemError.Format, "RXN-INT",
+      if n = 0 then
+        ChemError.fail (ChemError.Format, "RXN-INT", "empty integer in " ^ ctx)
+      else
+        let
+          val c0 = String.sub (t, 0)
+          val (isNeg, start) =
+            if c0 = #"-" then (true, 1)
+            else if c0 = #"+" then (false, 1)
+            else (false, 0)
+        in
+          if start >= n orelse not (ok start) then
+            ChemError.fail (ChemError.Format, "RXN-INT",
               "invalid integer '" ^ s ^ "' in " ^ ctx)
-          end
-      | NONE => ChemError.fail (ChemError.Format, "RXN-INT",
-          "invalid integer '" ^ s ^ "' in " ^ ctx)
+          else
+            let
+              val digits = if start = 0 then t else String.substring (t, start, n - start)
+              val smlStr = if isNeg then "~" ^ digits else digits
+            in
+              case IntInf.fromString smlStr of
+                SOME v => v
+              | NONE => ChemError.fail (ChemError.Format, "RXN-INT",
+                  "invalid integer '" ^ s ^ "' in " ^ ctx)
+            end
+        end
+    end
+
+  fun parseIntStrict (s : string, ctx : string) : int =
+    let
+      val v = parseIntInfStrict (s, ctx)
+      val minI = IntInf.fromInt (Option.getOpt (Int.minInt, ~1073741824))
+      val maxI = IntInf.fromInt (Option.getOpt (Int.maxInt, 1073741823))
+    in
+      if IntInf.< (v, minI) orelse IntInf.> (v, maxI) then
+        ChemError.fail (ChemError.LimitExceeded, "RXN-INT-RANGE",
+          "integer out of range in " ^ ctx)
+      else IntInf.toInt v
     end
 
   fun checkInputLimit (lim : ChemLimits.limits, s : string, code : string) : unit =
@@ -200,7 +233,7 @@ struct
   fun parseSmirksWith (lim : ChemLimits.limits) (raw : string) : ChemReaction.reaction =
     let
       val () = checkInputLimit (lim, raw, "RXN-SMIRKS-BYTES")
-      val t = trim raw
+      val t = trim (stripUtf8Bom raw)
       val n = String.size t
       val () =
         if n = 0 then
@@ -455,6 +488,7 @@ struct
       val rListRev = ref ([] : ChemMol.t list)
       val pListRev = ref ([] : ChemMol.t list)
       val aListRev = ref ([] : ChemMol.t list)
+      val compCount = ref 0
       val expectedCounts = ref (NONE : (int * int * int) option)
 
       fun joinContinuations ([], acc) = List.rev acc
@@ -463,21 +497,25 @@ struct
             in
               if String.isPrefix "M  V30 " t andalso String.isSuffix "-" t then
                 let
-                  val stem = String.substring (t, 0, String.size t - 1)
-                  fun gather ([], cur) = (cur, [])
-                    | gather (l2 :: rest2, cur) =
+                  val cb = CharBuf.new 128
+                  val () = CharBuf.pushString (cb, String.substring (t, 0, String.size t - 1))
+                  fun gather [] = (CharBuf.toString cb, [])
+                    | gather (l2 :: rest2) =
                         let val t2 = trim l2
                         in
                           if String.isPrefix "M  V30 " t2 then
                             let val body2 = String.substring (t2, 7, String.size t2 - 7)
                             in
                               if String.isSuffix "-" body2 then
-                                gather (rest2, cur ^ String.substring (body2, 0, String.size body2 - 1))
-                              else (cur ^ body2, rest2)
+                                (CharBuf.pushString (cb, String.substring (body2, 0, String.size body2 - 1));
+                                 gather rest2)
+                              else
+                                (CharBuf.pushString (cb, body2);
+                                 (CharBuf.toString cb, rest2))
                             end
-                          else (cur, l2 :: rest2)
+                          else (CharBuf.toString cb, l2 :: rest2)
                         end
-                  val (joined, rem) = gather (lns, stem)
+                  val (joined, rem) = gather lns
                 in
                   joinContinuations (rem, joined :: acc)
                 end
@@ -489,10 +527,16 @@ struct
 
       fun finishCtab () =
         let
+          val () =
+            if !compCount >= #maxAtoms lim then
+              ChemError.fail (ChemError.LimitExceeded, "RXN-MAX-COMPS",
+                "RXN V3000 component count exceeds limits")
+            else ()
           val m = parseV3000CtabBlock (lim, List.rev (!ctabLinesRev))
         in
           inCtab := false;
           ctabLinesRev := [];
+          compCount := !compCount + 1;
           case !secRef of
             ReactSec => rListRev := m :: !rListRev
           | ProdSec => pListRev := m :: !pListRev
@@ -519,17 +563,23 @@ struct
                 case (!secRef, toks) of
                   (Top, "COUNTS" :: nrS :: npS :: restS) =>
                     let
-                      val nr = parseIntStrict (nrS, "RXN V3000 reactants")
-                      val np = parseIntStrict (npS, "RXN V3000 products")
-                      val na =
+                      val nrInf = parseIntInfStrict (nrS, "RXN V3000 reactants")
+                      val npInf = parseIntInfStrict (npS, "RXN V3000 products")
+                      val naInf =
                         case restS of
-                          naS :: _ => parseIntStrict (naS, "RXN V3000 agents")
-                        | [] => 0
+                          naS :: _ => parseIntInfStrict (naS, "RXN V3000 agents")
+                        | [] => IntInf.fromInt 0
+                      val zero = IntInf.fromInt 0
+                      val totalInf = IntInf.+ (nrInf, IntInf.+ (npInf, naInf))
                     in
-                      if nr < 0 orelse np < 0 orelse na < 0 then
+                      if IntInf.< (nrInf, zero) orelse IntInf.< (npInf, zero) orelse IntInf.< (naInf, zero) then
                         ChemError.fail (ChemError.Format, "RXN-V30-NEG",
                           "negative counts in RXN V3000")
-                      else expectedCounts := SOME (nr, np, na)
+                      else if IntInf.> (totalInf, IntInf.fromInt (#maxAtoms lim)) then
+                        ChemError.fail (ChemError.LimitExceeded, "RXN-MAX-COMPS",
+                          "RXN V3000 component count exceeds limits")
+                      else
+                        expectedCounts := SOME (IntInf.toInt nrInf, IntInf.toInt npInf, IntInf.toInt naInf)
                     end
                 | (Top, ["BEGIN", "REACTANT"]) => secRef := ReactSec
                 | (Top, ["BEGIN", "PRODUCT"]) => secRef := ProdSec
@@ -759,9 +809,20 @@ struct
       val () = CharBuf.pushString (buf, "$RDFILE 1\n")
       val () = CharBuf.pushString (buf, "$DATM    2026-12-21\n")
       fun needsV3000 (rxn : ChemReaction.reaction) : bool =
-        List.exists (fn m =>
-          ChemMol.atomCount m > 999 orelse ChemMol.bondCount m > 999)
-          (ChemReaction.reactants rxn @ ChemReaction.agents rxn @ ChemReaction.products rxn)
+        let
+          val rs = ChemReaction.reactants rxn
+          val ags = ChemReaction.agents rxn
+          val ps = ChemReaction.products rxn
+        in
+          List.length rs > 999 orelse List.length ps > 999 orelse List.length ags > 999
+          orelse List.exists (fn m =>
+            ChemMol.atomCount m > 999
+            orelse ChemMol.bondCount m > 999
+            orelse not (List.null (ChemMol.stereoGroups m)))
+            (rs @ ags @ ps)
+        end
+      fun cleanKey k =
+        String.map (fn c => if c = #"\n" orelse c = #"\r" then #" " else c) k
       fun emitOne (idx, rxn) =
         let
           val rxnBlock =
@@ -772,7 +833,7 @@ struct
           List.app (fn (k, v) =>
             if k = "cxsmiles" then ()
             else
-              (CharBuf.pushString (buf, "$DTYPE " ^ k ^ "\n");
+              (CharBuf.pushString (buf, "$DTYPE " ^ cleanKey k ^ "\n");
                CharBuf.pushString (buf, "$DATUM " ^ v ^ "\n")))
             (ChemReaction.props rxn)
         end

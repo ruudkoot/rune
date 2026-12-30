@@ -103,6 +103,8 @@ val damerauLevenshtein : string * string -> int
 
 `damerauLevenshtein (a, b)` computes the true unrestricted Damerau-Levenshtein distance.
 
+**Raises** [`NlpError.Error`](../sig/NLP_ERROR.md#exn-error) with `LimitExceeded` if the DP matrix exceeds resource bounds.
+
 **Example** `NlpSimilarity.damerauLevenshtein ("ca", "abc") = 2`
 
 ### <a name="val-editalignment"></a>`editAlignment`
@@ -112,6 +114,8 @@ val editAlignment : string * string -> edit_op list
 ```
 
 `editAlignment (a, b)` returns an optimal sequence of [`edit_op`](#type-edit_op) edits transforming `a` into `b`.
+
+**Raises** [`NlpError.Error`](../sig/NLP_ERROR.md#exn-error) with `LimitExceeded` if the DP matrix exceeds resource bounds.
 
 **Example** `NlpSimilarity.editAlignment ("ab", "ba") = [NlpSimilarity.Transpose ("a", "b")]`
 
@@ -153,7 +157,8 @@ val jaroWinklerWith : {prefixScale : real, boostThreshold : real} -> string * st
 
 `jaroWinklerWith {prefixScale, boostThreshold} (a, b)` computes Jaro-Winkler similarity with custom parameters.
 
-**Raises** [`NlpError.Error`](../sig/NLP_ERROR.md#exn-error) with `Format` if `prefixScale < 0.0` or `prefixScale > 0.25`.
+**Raises** [`NlpError.Error`](../sig/NLP_ERROR.md#exn-error) with `Format` if `prefixScale` is outside `[0.0, 0.25]` or
+`boostThreshold` is NaN.
 
 | Field | Type | Description |
 | --- | --- | --- |

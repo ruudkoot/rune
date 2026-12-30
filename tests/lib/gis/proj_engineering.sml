@@ -125,9 +125,54 @@ struct
       checkRoundTrip ("cass", D.bessel1841, C.CassiniSoldner, pCass,
         [(13.6, 52.4), (13.4, 52.52), (14.1, 52.1)]);
       checkRoundTrip ("poly", D.wgs84, C.Polyconic, pPoly,
-        [(~54.0, 0.0), (~46.6, ~23.5), (~60.0, ~10.0)]);
+        [(~54.0, 0.0), (~46.6, ~23.5), (~60.0, ~10.0), (66.0, 60.0), (96.0, 75.0)]);
       checkRoundTrip ("eqdc", D.clarke1866, C.EquidistantConic, pLcc2,
         [(~96.0, 39.0), (~110.0, 35.0), (~75.0, 44.0)]);
+      (* Polar edge cases across Stereographic, ObliqueStereographic, tmerc, SOMERC, OMERC, Polyconic, LCC/Albers cylinder limit *)
+      let
+        val pSterePolar : C.proj_params = {
+          lat0Deg = 90.0, lon0Deg = 0.0, lat1Deg = 0.0, lat2Deg = 0.0,
+          k0 = 0.994, x0 = 2000000.0, y0 = 2000000.0, aziDeg = 0.0, rectifiedGridAngleDeg = 0.0,
+          heightMeters = 0.0, south = false, zone = NONE, noUoff = false, sweep = NONE
+        }
+        val (xStP, yStP) = P.forward (D.wgs84, C.Stereographic, pSterePolar) (30.0, 70.0)
+        val (xPsP, yPsP) = P.forward (D.wgs84, C.PolarStereographic, pSterePolar) (30.0, 70.0)
+        val (loStP, laStP) = P.inverseProj (D.wgs84, C.Stereographic, pSterePolar) (xStP, yStP)
+        val (xOsP, yOsP) = P.forward (D.wgs84, C.ObliqueStereographic, pSterePolar) (30.0, 70.0)
+        val (loOsP, laOsP) = P.inverseProj (D.wgs84, C.ObliqueStereographic, pSterePolar) (xOsP, yOsP)
+        val (xStAtPole, yStAtPole) = P.forward (D.wgs84, C.Stereographic, pStere) (10.0, 90.0)
+        val (_, laStAtPole) = P.inverseProj (D.wgs84, C.Stereographic, pStere) (xStAtPole, yStAtPole)
+        val (xTmPole, yTmPole) = P.forward (D.wgs84, C.TransverseMercator, pBase) (0.0, 90.0)
+        val (_, laTmPole) = P.inverseProj (D.wgs84, C.TransverseMercator, pBase) (xTmPole, yTmPole)
+        val (xOmPole, yOmPole) = P.forward (D.everest1830, C.ObliqueMercator, pOmercA) (102.25, 90.0)
+        val (_, laOmPole) = P.inverseProj (D.everest1830, C.ObliqueMercator, pOmercA) (xOmPole, yOmPole)
+        val (xPolyPole, yPolyPole) = P.forward (D.wgs84, C.Polyconic, pPoly) (~54.0, 90.0)
+        val (_, laPolyPole) = P.inverseProj (D.wgs84, C.Polyconic, pPoly) (xPolyPole, yPolyPole)
+        val pSymLcc : C.proj_params = {
+          lat0Deg = 15.0, lon0Deg = 10.0, lat1Deg = 30.0, lat2Deg = ~30.0,
+          k0 = 1.0, x0 = 500000.0, y0 = 200000.0, aziDeg = 0.0, rectifiedGridAngleDeg = 0.0,
+          heightMeters = 0.0, south = false, zone = NONE, noUoff = false, sweep = NONE
+        }
+        val (xLccSym, yLccSym) = P.forward (D.wgs84, C.LambertConformalConic, pSymLcc) (10.0, 15.0)
+        val (loLccSym, laLccSym) = P.inverseProj (D.wgs84, C.LambertConformalConic, pSymLcc) (xLccSym, yLccSym)
+        val (xAeaSym, yAeaSym) = P.forward (D.wgs84, C.AlbersEqualArea, pSymLcc) (10.0, 15.0)
+        val (loAeaSym, laAeaSym) = P.inverseProj (D.wgs84, C.AlbersEqualArea, pSymLcc) (xAeaSym, yAeaSym)
+      in
+        check ("Stereographic polar lat0=90 matches PolarStereographic and roundtrips",
+          approx (xStP, xPsP, 1.0e~6) andalso approx (yStP, yPsP, 1.0e~6)
+          andalso approx (loStP, 30.0, 1.0e~9) andalso approx (laStP, 70.0, 1.0e~9));
+        check ("ObliqueStereographic polar lat0=90 matches PolarStereographic and roundtrips",
+          approx (xOsP, xPsP, 1.0e~6) andalso approx (yOsP, yPsP, 1.0e~6)
+          andalso approx (loOsP, 30.0, 1.0e~9) andalso approx (laOsP, 70.0, 1.0e~9));
+        check ("Stereographic, tmerc, ObliqueMercator, and Polyconic handle pole lat=90 cleanly",
+          approx (laStAtPole, 90.0, 1.0e~8) andalso approx (laTmPole, 90.0, 1.0e~8)
+          andalso approx (laOmPole, 90.0, 1.0e~8) andalso approx (laPolyPole, 90.0, 1.0e~8));
+        check ("LCC and Albers degenerate cylinder lat1=-lat2 honor lat0 origin",
+          approx (xLccSym, 500000.0, 1.0e~6) andalso approx (yLccSym, 200000.0, 1.0e~6)
+          andalso approx (loLccSym, 10.0, 1.0e~9) andalso approx (laLccSym, 15.0, 1.0e~9)
+          andalso approx (xAeaSym, 500000.0, 1.0e~6) andalso approx (yAeaSym, 200000.0, 1.0e~6)
+          andalso approx (loAeaSym, 10.0, 1.0e~9) andalso approx (laAeaSym, 15.0, 1.0e~9))
+      end;
       ignore mkParams
     end
 
@@ -137,12 +182,16 @@ struct
       val tr3857 = P.create (C.crs84, C.webMercator)
       val sf = P.transformCoord tr3857 (G.xy (~122.4194, 37.7749))
       val corner = P.transformCoord tr3857 (G.xy (180.0, 85.05112877980659))
-      (* EPSG:28992 Amersfoort origin -> (155000, 463000) *)
+      (* EPSG:28992 Amersfoort origin -> (155000, 463000) and EPSG 7-2 point (6E, 53N) -> (196105.283, 557057.739) *)
       val c28992 = C.fromEpsg 28992
-      val (xRd, yRd) =
+      val (xRd, yRd, xRd72, yRd72) =
         case C.kind c28992 of
-          C.Projected pr => P.forward (#ellipsoid (#baseCrs pr), #method pr, #params pr) (5.38763888888889, 52.15616055555555)
-        | _ => (0.0, 0.0)
+          C.Projected pr =>
+            let
+              val (x0, y0) = P.forward (#ellipsoid (#baseCrs pr), #method pr, #params pr) (5.38763888888889, 52.15616055555555)
+              val (x1, y1) = P.forward (#ellipsoid (#baseCrs pr), #method pr, #params pr) (6.0, 53.0)
+            in (x0, y0, x1, y1) end
+        | _ => (0.0, 0.0, 0.0, 0.0)
       (* EPSG:2056 Swiss LV95 origin -> (2600000, 1200000) *)
       val c2056 = C.fromEpsg 2056
       val (xLv, yLv) =
@@ -180,8 +229,9 @@ struct
       check ("EPSG:3857 half-world bounds +-20037508.34 m",
         approx (#x corner, 20037508.342789244, 1.0e~4)
         andalso approx (#y corner, 20037508.342789244, 1.0e~4));
-      check ("EPSG:28992 RD New origin",
-        approx (xRd, 155000.0, 1.0e~6) andalso approx (yRd, 463000.0, 1.0e~6));
+      check ("EPSG:28992 RD New origin and EPSG 7-2 vector (6E, 53N)",
+        approx (xRd, 155000.0, 1.0e~6) andalso approx (yRd, 463000.0, 1.0e~6)
+        andalso approx (xRd72, 196105.283, 0.01) andalso approx (yRd72, 557057.739, 0.01));
       check ("EPSG:2056 LV95 origin",
         approx (xLv, 2600000.0, 1.0e~6) andalso approx (yLv, 1200000.0, 1.0e~6));
       check ("EPSG:5514 Krovak Prague coordinates and roundtrip",
@@ -201,6 +251,8 @@ struct
   fun testScaleTissotAndDensify () =
     let
       val sfMerc = P.scaleFactors (C.fromEpsg 3395) (15.0, 45.0)
+      val sfMercAnti = P.scaleFactors (C.fromEpsg 3395) (180.0, 0.0)
+      val tiMercAnti = P.tissotIndicatrix (C.fromEpsg 3395) (180.0, 0.0)
       val tiMerc = P.tissotIndicatrix (C.fromEpsg 3395) (15.0, 45.0)
       val sfUtm = P.scaleFactors (C.utmWgs84 (32, true)) (9.0, 48.0)
       val tiLaea = P.tissotIndicatrix (C.fromEpsg 3035) (15.0, 48.0)
@@ -221,6 +273,9 @@ struct
         andalso #angularDistortionRad sfMerc < 1.0e~5
         andalso approx (#semiMajor tiMerc, #semiMinor tiMerc, 1.0e~6)
         andalso #maxAngularDistortionDeg tiMerc < 1.0e~4);
+      check ("scaleFactors and tissotIndicatrix stay accurate at antimeridian lon=180",
+        approx (#h sfMercAnti, 1.0, 1.0e~5) andalso approx (#k sfMercAnti, 1.0, 1.0e~5)
+        andalso approx (#areaScale tiMercAnti, 1.0, 1.0e~5));
       check ("UTM central meridian scale = 0.9996 and 0 convergence",
         approx (#h sfUtm, 0.9996, 1.0e~5)
         andalso approx (#k sfUtm, 0.9996, 1.0e~5)
@@ -238,12 +293,26 @@ struct
     end
 
   fun testDomainErrors () =
-    (raises ("WebMercator rejects pole", isErr E.ProjectionDomain, fn () =>
-       P.forward (D.wgs84, C.WebMercator, C.defaultProjParams) (0.0, 90.0));
-     raises ("tmerc rejects >85 deg from CM", isErr E.ProjectionDomain, fn () =>
-       P.forward (D.wgs84, C.TransverseMercator, C.defaultProjParams) (88.0, 0.0));
-     raises ("Vertical CRS cannot transform to Geographic", isErr E.InvalidCrs, fn () =>
-       P.create (C.fromEpsg 3855, C.wgs84)))
+    let
+      val badK0 : C.proj_params = {
+        lat0Deg = 0.0, lon0Deg = 0.0, lat1Deg = 0.0, lat2Deg = 0.0,
+        k0 = 0.0, x0 = 0.0, y0 = 0.0, aziDeg = 0.0, rectifiedGridAngleDeg = 0.0,
+        heightMeters = 0.0, south = false, zone = NONE, noUoff = false, sweep = NONE
+      }
+      val tr = P.create (C.crs84, C.webMercator)
+      val line = G.lineString (Vector.fromList [G.xy (0.0, 0.0), G.xy (10.0, 10.0)])
+    in
+      raises ("WebMercator rejects pole", isErr E.ProjectionDomain, fn () =>
+        P.forward (D.wgs84, C.WebMercator, C.defaultProjParams) (0.0, 90.0));
+      raises ("tmerc rejects >85 deg from CM", isErr E.ProjectionDomain, fn () =>
+        P.forward (D.wgs84, C.TransverseMercator, C.defaultProjParams) (88.0, 0.0));
+      raises ("k0 <= 0 rejected with ProjectionDomain", isErr E.ProjectionDomain, fn () =>
+        P.forward (D.wgs84, C.Mercator, badK0) (0.0, 0.0));
+      raises ("transformGeomWith rejects non-positive densifyMaxErrorMeters", isErr E.InvalidInput, fn () =>
+        ignore (P.transformGeomWith {densifyMaxErrorMeters = SOME 0.0, maxSubdivisions = 4} tr line));
+      raises ("Vertical CRS cannot transform to Geographic", isErr E.InvalidCrs, fn () =>
+        P.create (C.fromEpsg 3855, C.wgs84))
+    end
 
   val tests =
     Test.describe "gis/proj-engineering"

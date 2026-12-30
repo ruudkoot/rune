@@ -522,13 +522,57 @@ struct
         fn () => F.rfftn {s = NONE, axes = NONE, norm = P.Backward, limits = tightLim} (T.zeros D.f64 [2, 2, 2]))
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. Recursive sub-scratch validation in checkScratchBuf *)
+      val p17 = P.planC128 17
+      val p22 = P.planC128 22
+      val p11 = P.planC128 11
+      val p64 = P.planC128 64
+      val sc22 = P.allocScratch p22
+      val sc64 = P.allocScratch p64
+      val buf17 = RealArray.array (34, 0.0)
+      val buf11 = RealArray.array (22, 0.0)
+      val buf22 = RealArray.array (44, 0.0)
+
+      (* 2. Mixed-radix Stockham radices 3,4,5,7,8 + primes (s=1 and s>1 stages) *)
+      val mixedNs = [21, 35, 40, 42, 56, 70, 84, 105, 120, 143, 168]
+      val mixedOk =
+        List.all (fn n =>
+          let
+            val xs = deterministicC128 (Word64.fromInt (9000 + n), n)
+            val tx = T.fromList D.c128 ([n], xs)
+            val yFwd = F.fft tx
+            val yInv = F.ifft yFwd
+          in
+            maxDiffC128 (yFwd, directDft (true, P.Backward, xs)) < 1.0e~10
+            andalso maxDiffC128 (yInv, xs) < 1.0e~10
+          end) mixedNs
+
+      (* 3. Multi-dimensional RFFT/IRFFT zero-copy array fiber path parity *)
+      val x3 = T.fromList D.f64 ([3, 5, 7], deterministicF64 (0w9100, 105))
+      val r3 = F.rfftn {s = NONE, axes = SOME [0, 1, 2], norm = P.Ortho, limits = E.defaultLimits} x3
+      val x3Back = F.irfftn {s = SOME [3, 5, 7], axes = SOME [0, 1, 2], norm = P.Ortho, limits = E.defaultLimits} r3
+    in
+      expectFftErr ("Rader plan rejects undersized sub-scratch from plan 22", E.ShapeMismatch,
+        fn () => P.execC128InPlace (p17, sc22) {forward = true, norm = P.Backward} buf17);
+      expectFftErr ("Rader plan rejects missing sub-scratch from SplitRadix plan 64", E.ShapeMismatch,
+        fn () => P.execC128InPlace (p11, sc64) {forward = true, norm = P.Backward} buf11);
+      expectFftErr ("Stockham prime-stage plan rejects missing sub-scratch from plan 64", E.ShapeMismatch,
+        fn () => P.execC128InPlace (p22, sc64) {forward = true, norm = P.Backward} buf22);
+      check ("Stockham radices 3,4,5,7,8 + composite primes parity", mixedOk);
+      check ("3-D RFFT/IRFFT odd lengths round-trip",
+        T.allClose {rtol = 1.0e~11, atol = 1.0e~11, equalNan = false} (x3Back, x3))
+    end
+
   val tests =
     Test.describe "fft/core-plan"
       [Test.it "error-and-backend" testFftErrorAndBackend,
        Test.it "fft-plan-unboxed-and-mut" testFftPlan,
        Test.it "1d-dft-rfft-hfft-parity" test1dDftParity,
        Test.it "nd-f32-c64-grids-shifts" testNdF32AndHelpers,
-       Test.it "validation-and-limits" testValidation]
+       Test.it "validation-and-limits" testValidation,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure FftCorePlanTestsMain =

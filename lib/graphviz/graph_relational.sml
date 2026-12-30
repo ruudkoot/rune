@@ -269,6 +269,11 @@ struct
      then GraphError.fail (GraphError.InvalidArgument, "GraphRelational: invalid defaultNodeSize")
      else ())
 
+  fun safeRealCompare (a : real, b : real) : order =
+    if Real.isNan a then (if Real.isNan b then EQUAL else GREATER)
+    else if Real.isNan b then LESS
+    else Real.compare (a, b)
+
   fun sanitizeWeight (w : real) : real =
     if Real.isFinite w andalso w > 0.0 then w else 1.0
 
@@ -318,7 +323,7 @@ struct
           OrderInput => List.tabulate (n, fn i => i)
         | OrderDegree =>
             ListSort.sort (fn (a, b) =>
-              case Real.compare (Array.sub (strength, b), Array.sub (strength, a)) of
+              case safeRealCompare (Array.sub (strength, b), Array.sub (strength, a)) of
                 EQUAL => Int.compare (a, b)
               | cmp => cmp) (List.tabulate (n, fn i => i))
         | OrderCustom keyFn =>
@@ -329,7 +334,7 @@ struct
                 val fa = if Real.isFinite ka then ka else 0.0
                 val fb = if Real.isFinite kb then kb else 0.0
               in
-                case Real.compare (fa, fb) of
+                case safeRealCompare (fa, fb) of
                   EQUAL => Int.compare (a, b)
                 | cmp => cmp
               end) (List.tabulate (n, fn i => i))
@@ -358,7 +363,7 @@ struct
                       | cmp => cmp
                     end
                   else
-                    case Real.compare (Array.sub (strength, b), Array.sub (strength, a)) of
+                    case safeRealCompare (Array.sub (strength, b), Array.sub (strength, a)) of
                       EQUAL => Int.compare (a, b)
                     | cmp => cmp
                 end) (List.tabulate (n, fn i => i))
@@ -387,76 +392,95 @@ struct
               Vector.foldr (op ::) [] ordVec
             end
         | OrderSpectral =>
-            if m = 0 orelse n = 2 then
-              ListSort.sort (fn (a, b) =>
-                case Real.compare (Array.sub (strength, b), Array.sub (strength, a)) of
-                  EQUAL => Int.compare (a, b)
-                | cmp => cmp) (List.tabulate (n, fn i => i))
-            else
-              let
-                val diagW = Array.array (n, 0.0)
-                val entriesRef = ref ([] : (int * int * real) list)
-                val () =
-                  let
-                    fun addE ei =
-                      if ei >= m then ()
-                      else
-                        let
-                          val (u, v) = GraphCsr.edgeEndpoints (csr, ei)
-                          val (eid, _) = Vector.sub (edgeVec, ei)
-                          val w = sanitizeWeight (edgeWeightFn eid)
-                        in
-                          if u <> v then
-                            (Array.update (diagW, u, Array.sub (diagW, u) + w);
-                             Array.update (diagW, v, Array.sub (diagW, v) + w);
-                             entriesRef := (u, v, ~w) :: (v, u, ~w) :: !entriesRef)
-                          else ();
-                          addE (ei + 1)
-                        end
-                  in
-                    addE 0
-                  end
-                val () =
-                  let
-                    fun addDiag i =
-                      if i >= n then ()
-                      else
-                        let val d = Array.sub (diagW, i)
-                        in
-                          entriesRef := (i, i, if d > 0.0 then d else 1.0) :: !entriesRef;
-                          addDiag (i + 1)
-                        end
-                  in
-                    addDiag 0
-                  end
-                val lap = SparseMat.fromTriplets TensorDtype.f64 {rows = n, cols = n, entries = !entriesRef}
-                val kReq = Int.min (2, n)
-                val eig = SparseEigen.eigsh {
-                  k = kReq, which = SparseEigen.SmallestAlg, tol = 1.0e~8,
-                  maxIter = Int.max (200, 4 * n), ncv = NONE,
-                  mode = SparseEigen.ModeRegular, seed = 0w17
-                } {a = lap, b = NONE}
-                val vecsTen = #vectors eig
-                val fiedler =
-                  if kReq >= 2 then
-                    Tensor.toVector (Tensor.contiguous (Tensor.slice (vecsTen, [Tensor.All, Tensor.Idx 1])))
-                  else
-                    Tensor.toVector (Tensor.contiguous (Tensor.slice (vecsTen, [Tensor.All, Tensor.Idx 0])))
-              in
+            let
+              fun degreeFallback () =
                 ListSort.sort (fn (a, b) =>
-                  let val fa = Vector.sub (fiedler, a)
-                      val fb = Vector.sub (fiedler, b)
-                  in
-                    case Real.compare (fa, fb) of
-                      EQUAL => Int.compare (a, b)
-                    | cmp => cmp
-                  end) (List.tabulate (n, fn i => i))
-              end
+                  case safeRealCompare (Array.sub (strength, b), Array.sub (strength, a)) of
+                    EQUAL => Int.compare (a, b)
+                  | cmp => cmp) (List.tabulate (n, fn i => i))
+            in
+              if m = 0 orelse n = 2 then degreeFallback ()
+              else
+                (let
+                   val diagW = Array.array (n, 0.0)
+                   val entriesRef = ref ([] : (int * int * real) list)
+                   val () =
+                     let
+                       fun addE ei =
+                         if ei >= m then ()
+                         else
+                           let
+                             val (u, v) = GraphCsr.edgeEndpoints (csr, ei)
+                             val (eid, _) = Vector.sub (edgeVec, ei)
+                             val w = sanitizeWeight (edgeWeightFn eid)
+                           in
+                             if u <> v then
+                               (Array.update (diagW, u, Array.sub (diagW, u) + w);
+                                Array.update (diagW, v, Array.sub (diagW, v) + w);
+                                entriesRef := (u, v, ~w) :: (v, u, ~w) :: !entriesRef)
+                             else ();
+                             addE (ei + 1)
+                           end
+                     in
+                       addE 0
+                     end
+                   val () =
+                     let
+                       fun addDiag i =
+                         if i >= n then ()
+                         else
+                           let val d = Array.sub (diagW, i)
+                           in
+                             entriesRef := (i, i, if d > 0.0 andalso Real.isFinite d then d else 1.0) :: !entriesRef;
+                             addDiag (i + 1)
+                           end
+                     in
+                       addDiag 0
+                     end
+                   val lap = SparseMat.fromTriplets TensorDtype.f64 {rows = n, cols = n, entries = !entriesRef}
+                   val kReq = Int.min (2, n)
+                   val eig = SparseEigen.eigsh {
+                     k = kReq, which = SparseEigen.SmallestAlg, tol = 1.0e~8,
+                     maxIter = Int.min (2000, Int.max (200, 4 * n)), ncv = NONE,
+                     mode = SparseEigen.ModeRegular, seed = 0w17
+                   } {a = lap, b = NONE}
+                   val vecsTen = #vectors eig
+                   val nCols =
+                     case Tensor.shape vecsTen of
+                       [_, c] => c
+                     | _ => 0
+                 in
+                   if nCols <= 0 then degreeFallback ()
+                   else
+                     let
+                       val colIdx = if nCols >= 2 then 1 else 0
+                       val fiedler = Tensor.toVector (Tensor.contiguous (Tensor.slice (vecsTen, [Tensor.All, Tensor.Idx colIdx])))
+                     in
+                       if Vector.length fiedler < n then degreeFallback ()
+                       else
+                         ListSort.sort (fn (a, b) =>
+                           let
+                             val fa0 = Vector.sub (fiedler, a)
+                             val fb0 = Vector.sub (fiedler, b)
+                             val fa = if Real.isFinite fa0 then fa0 else 0.0
+                             val fb = if Real.isFinite fb0 then fb0 else 0.0
+                           in
+                             case safeRealCompare (fa, fb) of
+                               EQUAL => Int.compare (a, b)
+                             | cmp => cmp
+                           end) (List.tabulate (n, fn i => i))
+                     end
+                 end
+                 handle _ => degreeFallback ())
+            end
     end
 
   fun seriate (ord : node_order) (g : ('n, 'e) Graph.t) : Graph.node_id list =
     let
       val n = Graph.nodeCount g
+      val m = Graph.edgeCount g
+      val () = GraphVizLimits.checkNodes (GraphVizLimits.defaultLimits, n)
+      val () = GraphVizLimits.checkEdges (GraphVizLimits.defaultLimits, m)
     in
       if n = 0 then []
       else
@@ -529,8 +553,8 @@ struct
       val () = GraphVizLimits.checkNodes (#limits opts, n)
       val () = GraphVizLimits.checkEdges (#limits opts, m)
       val () =
-        case #focusMode opts of
-          FocusEgo egoId =>
+        case (#mode opts, #focusMode opts) of
+          (FocusConcentric, FocusEgo egoId) =>
             if Graph.hasNode (g, egoId) then ()
             else GraphError.fail (GraphError.InvalidNode, "GraphRelational: missing FocusEgo node")
         | _ => ()
@@ -693,12 +717,17 @@ struct
                   val rInner = #chordRadiusPt opts
                   val rOuter = rInner + #chordThicknessPt opts
                   val ctr = G.pt (rOuter + 10.0, rOuter + 10.0)
-                  val gapRad = (#chordGapDeg opts) * Math.pi / 180.0
+                  val rawGapRad = (#chordGapDeg opts) * Math.pi / 180.0
+                  val gapRad = Real.min (rawGapRad, Math.pi / Real.fromInt (Int.max (1, n)))
                   val totGap = Real.fromInt n * gapRad
                   val availAngle = Real.max (0.2, 2.0 * Math.pi - totGap)
-                  val weights = Vector.tabulate (n, fn u =>
-                    if #proportionalSectors opts then Real.max (0.5, Array.sub (degW, u))
+                  val rawWeights = Vector.tabulate (n, fn u =>
+                    if #proportionalSectors opts then
+                      let val dw = Array.sub (degW, u)
+                      in if Real.isFinite dw andalso dw > 0.5 then dw else 0.5 end
                     else 1.0)
+                  val maxW = Vector.foldl Real.max 1.0 rawWeights
+                  val weights = Vector.map (fn w => w / maxW) rawWeights
                   val sumW = Vector.foldl op+ 0.0 weights
                   val secStart = Array.array (n, 0.0)
                   val secEnd = Array.array (n, 0.0)
@@ -708,7 +737,7 @@ struct
                       fun alloc ([], _) = ()
                         | alloc (u :: rest, curA) =
                             let
-                              val frac = Vector.sub (weights, u) / Real.max (1.0e~6, sumW)
+                              val frac = Vector.sub (weights, u) / Real.max (1.0e~12, sumW)
                               val span = availAngle * frac
                               val a0 = curA
                               val a1 = curA + span
@@ -762,30 +791,37 @@ struct
                       val su = nodeToDense src
                       val dv = nodeToDense dst
                       val w = Vector.sub (edgeW, ei)
-                      val totU = Real.max (1.0e~6, Array.sub (degW, su))
+                      val totU =
+                        let val d0 = Array.sub (degW, su)
+                        in if Real.isFinite d0 andalso d0 > 1.0e~12 then d0 else 1.0 end
                       val spanU = Array.sub (secEnd, su) - Array.sub (secStart, su)
-                      val du = spanU * (w / totU)
+                      val fracU = Real.min (1.0, w / totU)
+                      val du = spanU * fracU
                       val u0 = Array.sub (secCursor, su)
                       val u1 = Real.min (Array.sub (secEnd, su), u0 + du)
                       val () = Array.update (secCursor, su, u1)
-                      val (v0, v1) =
-                        if su = dv then (u0, u1)
+                      val (ru0, ru1, v0, v1) =
+                        if su = dv then
+                          let val uSplit = 0.5 * (u0 + u1)
+                          in (u0, uSplit, uSplit, u1) end
                         else
                           let
-                            val totV = Real.max (1.0e~6, Array.sub (degW, dv))
+                            val totV =
+                              let val d0 = Array.sub (degW, dv)
+                              in if Real.isFinite d0 andalso d0 > 1.0e~12 then d0 else 1.0 end
                             val spanV = Array.sub (secEnd, dv) - Array.sub (secStart, dv)
-                            val dvAng = spanV * (w / totV)
+                            val dvAng = spanV * Real.min (1.0, w / totV)
                             val s0 = Array.sub (secCursor, dv)
                             val s1 = Real.min (Array.sub (secEnd, dv), s0 + dvAng)
                             val () = Array.update (secCursor, dv, s1)
                           in
-                            (s0, s1)
+                            (u0, u1, s0, s1)
                           end
-                      val ribContours = chordRibbonContour (ctr, rInner, u0, u1, v0, v1)
+                      val ribContours = chordRibbonContour (ctr, rInner, ru0, ru1, v0, v1)
                       val () = ribbonsRev := {
                         edge = eid, src = src, dst = dst, weight = w, contours = ribContours
                       } :: !ribbonsRev
-                      val uMid = 0.5 * (u0 + u1)
+                      val uMid = 0.5 * (ru0 + ru1)
                       val vMid = 0.5 * (v0 + v1)
                       val p0 = G.pt (#x ctr + rInner * Math.cos uMid, #y ctr + rInner * Math.sin uMid)
                       val p1 = G.pt (#x ctr + rInner * Math.cos vMid, #y ctr + rInner * Math.sin vMid)
@@ -850,13 +886,13 @@ struct
                     | HiveByDegreeRole =>
                         let
                           val byDeg = ListSort.sort (fn (a, b) =>
-                            case Real.compare (Array.sub (degW, a), Array.sub (degW, b)) of
+                            case safeRealCompare (Array.sub (degW, a), Array.sub (degW, b)) of
                               EQUAL => Int.compare (a, b)
                             | cmp => cmp) (List.tabulate (n, fn i => i))
                           fun assign (idx, []) = ()
                             | assign (idx, u :: rest) =
-                                let val ax = (idx * kAxes) div Int.max (1, n)
-                                in Array.update (axisOf, u, Int.min (kAxes - 1, ax)); assign (idx + 1, rest) end
+                                let val ax = Real.floor (Real.fromInt idx * Real.fromInt kAxes / Real.fromInt (Int.max (1, n)))
+                                in Array.update (axisOf, u, Int.max (0, Int.min (kAxes - 1, ax))); assign (idx + 1, rest) end
                         in
                           assign (0, byDeg)
                         end
@@ -893,7 +929,7 @@ struct
                           let
                             val raw = Array.sub (axisLists, ax)
                             val sorted = ListSort.sort (fn (a, b) =>
-                              case Real.compare (Array.sub (metricVal, a), Array.sub (metricVal, b)) of
+                              case safeRealCompare (Array.sub (metricVal, a), Array.sub (metricVal, b)) of
                                 EQUAL => Int.compare (Array.sub (posInOrd, a), Array.sub (posInOrd, b))
                               | cmp => cmp) raw
                             val cnt = List.length sorted
@@ -1108,10 +1144,10 @@ struct
                             | _ =>
                                 Vector.tabulate (n, fn u => Array.sub (degW, u))
                           val ranked = ListSort.sort (fn (a, b) =>
-                            case Real.compare (Vector.sub (scores, b), Vector.sub (scores, a)) of
+                            case safeRealCompare (Vector.sub (scores, b), Vector.sub (scores, a)) of
                               EQUAL => Int.compare (a, b)
                             | cmp => cmp) (List.tabulate (n, fn i => i))
-                          val kRings = #focusRings opts
+                          val kRings = Int.min (#focusRings opts, Int.max (1, n))
                         in
                           case ranked of
                             [] => ()
@@ -1121,8 +1157,8 @@ struct
                                 val rem = List.length rest
                                 fun assign (idx, []) = ()
                                   | assign (idx, u :: tl) =
-                                      let val r = 1 + ((idx * kRings) div Int.max (1, rem))
-                                          val rClamped = Int.min (kRings, r)
+                                      let val r = 1 + Real.floor (Real.fromInt idx * Real.fromInt kRings / Real.fromInt (Int.max (1, rem)))
+                                          val rClamped = Int.max (1, Int.min (kRings, r))
                                       in
                                         Array.update (ringOf, u, rClamped);
                                         if rClamped > !maxRingRef then maxRingRef := rClamped else ();
@@ -1167,7 +1203,7 @@ struct
                           in
                             if k > 0 then
                               let
-                                (* Sort ring nodes by barycenter angle of inner-ring neighbors *)
+                                (* Precompute barycenter angle of inner-ring neighbors once per node *)
                                 fun baryAngle u =
                                   let
                                     val (sx, sy, cnt) = GraphCsr.viewFoldOut (fn (v, _, (ax, ay, c)) =>
@@ -1179,12 +1215,20 @@ struct
                                     if cnt > 0 then Math.atan2 (sy, sx)
                                     else Real.fromInt (Array.sub (posInOrd, u))
                                   end
-                                val sorted = ListSort.sort (fn (a, b) =>
-                                  if r = 0 then Int.compare (Array.sub (posInOrd, a), Array.sub (posInOrd, b))
+                                val sorted =
+                                  if r = 0 then
+                                    ListSort.sort (fn (a, b) =>
+                                      Int.compare (Array.sub (posInOrd, a), Array.sub (posInOrd, b))) nodesR
                                   else
-                                    case Real.compare (baryAngle a, baryAngle b) of
-                                      EQUAL => Int.compare (a, b)
-                                    | cmp => cmp) nodesR
+                                    let
+                                      val keyed = List.map (fn u => (u, baryAngle u)) nodesR
+                                      val sortedKeyed = ListSort.sort (fn ((a, ba), (b, bb)) =>
+                                        case safeRealCompare (ba, bb) of
+                                          EQUAL => Int.compare (a, b)
+                                        | cmp => cmp) keyed
+                                    in
+                                      List.map #1 sortedKeyed
+                                    end
                                 val sumDiam = List.foldl (fn (u, acc) =>
                                   let val s = Vector.sub (nodeSizes, u)
                                   in acc + Math.sqrt (#width s * #width s + #height s * #height s) + nodeSep end) 0.0 sorted
@@ -1268,20 +1312,65 @@ struct
             edges = Vector.fromList (!edgeGeomRef),
             labels = Vector.fromList []
           }
-          val lay =
+          val (shiftX, shiftY) =
             case #bounds layRaw of
-              G.EmptyBox => layRaw
+              G.EmptyBox => (0.0, 0.0)
             | G.Box b =>
-                if #minX b < 0.0 orelse #minY b < 0.0 then
-                  GraphGeom.translateLayout (~(#minX b), ~(#minY b)) layRaw
-                else layRaw
+                if #minX b < 0.0 orelse #minY b < 0.0 then (~(#minX b), ~(#minY b))
+                else (0.0, 0.0)
+          val hasShift = Real.abs shiftX > 1.0e~12 orelse Real.abs shiftY > 1.0e~12
+          val lay =
+            if hasShift then GraphGeom.translateLayout (shiftX, shiftY) layRaw
+            else layRaw
+          val shiftMat = G.translate (shiftX, shiftY)
+          fun shiftPt (p : G.point) : G.point = G.pt (#x p + shiftX, #y p + shiftY)
+          fun shiftSeg (s : G.segment) : G.segment =
+            case s of
+              G.SegLine (a, b) => G.SegLine (shiftPt a, shiftPt b)
+            | G.SegQuad (a, b, c) => G.SegQuad (shiftPt a, shiftPt b, shiftPt c)
+            | G.SegCubic (a, b, c, d) => G.SegCubic (shiftPt a, shiftPt b, shiftPt c, shiftPt d)
+            | G.SegArc a =>
+                G.SegArc {
+                  from = shiftPt (#from a), rx = #rx a, ry = #ry a,
+                  xAxisRotationDeg = #xAxisRotationDeg a,
+                  largeArc = #largeArc a, sweep = #sweep a, to = shiftPt (#to a)
+                }
+          val chordSectorsOut =
+            if not hasShift then !chordSectorsRef
+            else List.map (fn cs => {
+              node = #node cs,
+              center = shiftPt (#center cs),
+              innerRadius = #innerRadius cs,
+              outerRadius = #outerRadius cs,
+              startAngleRad = #startAngleRad cs,
+              endAngleRad = #endAngleRad cs,
+              totalWeight = #totalWeight cs
+            }) (!chordSectorsRef)
+          val chordRibbonsOut =
+            if not hasShift then !chordRibbonsRef
+            else List.map (fn cr => {
+              edge = #edge cr,
+              src = #src cr,
+              dst = #dst cr,
+              weight = #weight cr,
+              contours = List.map (List.map shiftSeg) (#contours cr)
+            }) (!chordRibbonsRef)
+          val matrixCellsOut =
+            if not hasShift then !matrixCellsRef
+            else List.map (fn mc => {
+              rowNode = #rowNode mc,
+              colNode = #colNode mc,
+              edge = #edge mc,
+              weight = #weight mc,
+              box = G.applyBox (shiftMat, #box mc)
+            }) (!matrixCellsRef)
         in
           {
             layout = lay,
             order = ordNids,
-            chordSectors = !chordSectorsRef,
-            chordRibbons = !chordRibbonsRef,
-            matrixCells = !matrixCellsRef,
+            chordSectors = chordSectorsOut,
+            chordRibbons = chordRibbonsOut,
+            matrixCells = matrixCellsOut,
             ringAssignments = ListSort.sort (fn ((a, _), (b, _)) => Int.compare (a, b)) (!ringsRef)
           }
         end

@@ -73,10 +73,12 @@ struct
       val parity = Word64.andb (w, 0w1)
       fun same c = Word64.orb (Word64.andb (c, Word64.notb 0w1), parity)
       val cs = List.concat (List.map (fn c => [c, same c]) (0w0 :: List.rev (halves (1, []))))
-      fun dedup ([], _) = []
-        | dedup (c :: rest, seen) = if List.exists (fn c' => c' = c) seen then dedup (rest, seen) else c :: dedup (rest, c :: seen)
+      fun dedup ([], _, acc) = List.rev acc
+        | dedup (c :: rest, seen, acc) =
+            if List.exists (fn c' => c' = c) seen then dedup (rest, seen, acc)
+            else dedup (rest, c :: seen, c :: acc)
     in
-      List.filter (fn c => c < w) (dedup (cs, []))
+      List.filter (fn c => c < w) (dedup (cs, [], []))
     end
 
   (* a real is simpler when it is finite before infinite before NaN, whole
@@ -85,14 +87,26 @@ struct
     if Real.isNan x then (3, 0.0, 0)
     else if not (Real.isFinite x) then (2, 0.0, if x > 0.0 then 0 else 1)
     else (if Real.== (x, Real.realTrunc x) then 0 else 1, Real.abs x, if Real.signBit x then 1 else 0)
-  fun realLess ((a, b, c) : int * real * int, (a', b', c') : int * real * int) : bool =
-    a < a' orelse (a = a' andalso (b < b' orelse (Real.== (b, b') andalso c < c')))
+  fun realKeyCompare ((a, b, c) : int * real * int, (a', b', c') : int * real * int) : order =
+    case Int.compare (a, a') of
+      EQUAL =>
+        (case Real.compare (b, b') of
+           EQUAL => Int.compare (c, c')
+         | ord => ord)
+    | ord => ord
+  fun realLess (k1, k2) : bool = realKeyCompare (k1, k2) = LESS
   fun simplerReals (w : Word64.word) : Word64.word list =
     let
       val x = S.realOf w
+      val kx = realKey x
       val cs = [0.0, 1.0, ~1.0, 0.5] @ (if Real.isFinite x then [Real.realTrunc x, Real.realRound x, x / 2.0, ~x] else [])
+      val ws = List.map S.bitsOf (List.filter (fn c => realLess (realKey c, kx)) cs)
+      fun dedup ([], _, acc) = List.rev acc
+        | dedup (c :: rest, seen, acc) =
+            if List.exists (fn c' => c' = c) seen then dedup (rest, seen, acc)
+            else dedup (rest, c :: seen, c :: acc)
     in
-      List.map S.bitsOf (List.filter (fn c => realLess (realKey c, realKey x)) cs)
+      dedup (ws, [], [])
     end
 
   fun candidates (n : S.node) : Word64.word list =
@@ -105,32 +119,59 @@ struct
   fun setWord (set : S.node list, a : Word64.word, w : Word64.word) : S.node list =
     List.map (fn n => if #address n = a then S.withWord (n, w) else n) set
 
+  fun kindRank (k : S.kind) : int =
+    case k of
+      S.BoolNode => 0
+    | S.MarkNode => 1
+    | S.ChoiceNode => 2
+    | S.LengthNode => 3
+    | S.CharNode => 4
+    | S.IntNode => 5
+    | S.WordNode => 6
+    | S.RealNode => 7
+
+  fun nodeCompare (n : S.node, n' : S.node) : order =
+    case Int.compare (kindRank (#kind n), kindRank (#kind n')) of
+      EQUAL =>
+        (case #kind n of
+           S.RealNode => realKeyCompare (realKey (S.realOf (#word n)), realKey (S.realOf (#word n')))
+         | _ => Word64.compare (#word n, #word n'))
+    | ord => ord
+
   (* a case is simpler than another when it reads fewer nodes, or as many and
-     its words are smaller where they first differ: an order with no endless
-     descent, so that shrinking ends, and one in which a step that only
-     draws a node anew never counts *)
+     its nodes are smaller where they first differ: a strict well-founded order
+     on finite node sequences, so that shrinking always ends, agrees with
+     `simplerReals` for real nodes, and never counts a step that only draws a
+     node anew *)
   fun simpler (s : S.source, s' : S.source) : bool =
     let
-      val (ws, ws') = (List.map #word (S.nodes s), List.map #word (S.nodes s'))
-      fun lex (w :: ws, w' :: ws') = w < w' orelse (w = w' andalso lex (ws, ws'))
+      val (ns, ns') = (S.nodes s, S.nodes s')
+      fun lex (n :: rest, n' :: rest') =
+            (case nodeCompare (n, n') of
+               LESS => true
+             | GREATER => false
+             | EQUAL => lex (rest, rest'))
         | lex _ = false
+      val (len, len') = (List.length ns, List.length ns')
     in
-      List.length ws < List.length ws' orelse (List.length ws = List.length ws' andalso lex (ws, ws'))
+      len < len' orelse (len = len' andalso lex (ns, ns'))
     end
 
   (* the set with the elements below base renumbered: element j to f j, or
      gone where f j is NONE *)
   fun renumbered (set : S.node list, base : Word64.word list, f : int -> int option) : S.node list =
     let
+      val baseLen = List.length base
       fun move (n : S.node) : S.node option =
-        if List.length (#path n) > List.length base andalso S.isPrefix (base, #path n) then
-          let val rest = List.drop (#path n, List.length base)
+        if List.length (#path n) > baseLen andalso S.isPrefix (base, #path n) then
+          let val rest = List.drop (#path n, baseLen)
           in
-            case f (Word64.toInt (hd rest)) of
-              NONE => NONE
-            | SOME j =>
-                let val path = base @ [Word64.fromInt j] @ tl rest
-                in SOME (S.withPath (n, path, S.addressOf path)) end
+            (case f (Word64.toInt (hd rest)) of
+               NONE => NONE
+             | SOME j =>
+                 let val path = base @ [Word64.fromInt j] @ tl rest
+                 in SOME (S.withPath (n, path, S.addressOf path)) end)
+            handle Overflow => SOME n
           end
         else SOME n
     in
@@ -160,11 +201,14 @@ struct
   fun elementsOf (set : S.node list, q : S.sequence) : int =
     let
       fun last base =
-        List.foldl (fn (n : S.node, m) =>
-                      if List.length (#path n) > List.length base andalso S.isPrefix (base, #path n)
-                      then Int.max (m, Word64.toInt (List.nth (#path n, List.length base)) + 1)
-                      else m)
-                   0 set
+        let val baseLen = List.length base
+        in
+          List.foldl (fn (n : S.node, m) =>
+                        if List.length (#path n) > baseLen andalso S.isPrefix (base, #path n) then
+                          (Int.max (m, Word64.toInt (List.nth (#path n, baseLen)) + 1) handle Overflow => m)
+                        else m)
+                     0 set
+        end
     in
       Int.max (last (#parts q), case #marks q of SOME m => last m | NONE => 0)
     end
@@ -218,7 +262,7 @@ struct
       val tooBig = ref 0
       fun upTo n = List.tabulate (Int.max (n, 0), fn i => i)
       fun distinctBy key xs =
-        List.foldl (fn (x, acc) => if List.exists (fn y => key y = key x) acc then acc else acc @ [x]) [] xs
+        List.rev (List.foldl (fn (x, acc) => if List.exists (fn y => key y = key x) acc then acc else x :: acc) [] xs)
 
       (* the case of the change, if it fails as s does and is simpler; a
          function made a constant need only be as simple, as the words it
@@ -272,14 +316,20 @@ struct
           val set = S.nodes s
           val qs = S.sequences s
         in
-          List.concat (List.map (fn outer =>
-            let val n = elementsOf (set, outer)
-            in
-              List.concat (List.map (fn i =>
-                List.map (fn j => fn () => case joined (set, qs, outer, i, j) of SOME set => [(set, #zeros s)] | NONE => [])
-                         (List.filter (fn j => j <> i) (upTo n)))
-                (upTo n))
-            end) qs)
+          if List.length qs <= 1 then []
+          else
+            List.concat (List.map (fn outer =>
+              let
+                val n = elementsOf (set, outer)
+                val innerIdx = List.filter (fn i => isSome (elementList (qs, outer, i))) (upTo n)
+              in
+                if List.length innerIdx < 2 then []
+                else
+                  List.concat (List.map (fn i =>
+                    List.map (fn j => fn () => case joined (set, qs, outer, i, j) of SOME set => [(set, #zeros s)] | NONE => [])
+                             (List.filter (fn j => j <> i) innerIdx))
+                    innerIdx)
+              end) qs)
         end
       fun lowerings (s : S.source) : (unit -> change list) list =
         let val set = S.nodes s
@@ -301,43 +351,87 @@ struct
         let
           val set = S.nodes s
           val ints = List.filter (fn n => #kind n = S.IntNode andalso #word n > 0w1) set
-          fun pairs [] = []
-            | pairs (n :: rest) = List.map (fn m => (n, m)) rest @ pairs rest
+          val pairCap = Int.max (maxRuns, 0)
+          fun pairs xs =
+            let
+              fun outer ([], _, acc) = List.rev acc
+                | outer (_, 0, acc) = List.rev acc
+                | outer (n :: rest, rem, acc) =
+                    let
+                      fun inner ([], r, a) = outer (rest, r, a)
+                        | inner (_, 0, a) = List.rev a
+                        | inner (m :: ms, r, a) = inner (ms, r - 1, (n, m) :: a)
+                    in
+                      inner (rest, rem, acc)
+                    end
+            in
+              outer (xs, pairCap, [])
+            end
+          val maxWord64 = Word64.notb 0w0
         in
           List.map (fn (n : S.node, m : S.node) => fn () =>
                       List.map (fn d => (setWord (setWord (set, #address n, Word64.- (#word n, d)), #address m, Word64.+ (#word m, d)),
                                          #zeros s))
-                               (List.filter (fn d => d > 0w0 andalso d <= #word n)
+                               (List.filter (fn d => d > 0w0 andalso d <= #word n andalso Word64.- (maxWord64, #word m) >= d)
                                             [Word64.andb (#word n, Word64.notb 0w1),
                                              Word64.andb (Word64.>> (#word n, 0w1), Word64.notb 0w1), 0w2]))
                    (pairs ints)
         end
       fun swaps (s : S.source) : (unit -> change list) list =
-        let val set = S.nodes s
-        in List.concat (List.map (fn q => List.map (fn i => fn () => [(swapped (set, q, i), #zeros s)])
-                                                   (upTo (elementsOf (set, q) - 1)))
-                                 (S.sequences s))
+        let
+          val set = S.nodes s
+          fun sameSubtree (base : Word64.word list, i : int, j : int) : bool =
+            let
+              val wi = Word64.fromInt i
+              val wj = Word64.fromInt j
+              val baseLen = List.length base
+              fun collect idx =
+                List.mapPartial (fn (n : S.node) =>
+                  if List.length (#path n) > baseLen andalso S.isPrefix (base, #path n) then
+                    case List.drop (#path n, baseLen) of
+                      k :: rest => if k = idx then SOME (rest, #kind n, #word n) else NONE
+                    | [] => NONE
+                  else NONE) set
+            in
+              collect wi = collect wj
+            end
+          fun sameElem (q : S.sequence, i : int) : bool =
+            sameSubtree (#parts q, i, i + 1)
+            andalso (case #marks q of NONE => true | SOME m => sameSubtree (m, i, i + 1))
+        in
+          List.concat (List.map (fn q =>
+            List.mapPartial (fn i =>
+              if sameElem (q, i) then NONE
+              else SOME (fn () => [(swapped (set, q, i), #zeros s)]))
+              (upTo (elementsOf (set, q) - 1)))
+            (S.sequences s))
         end
 
-      (* a sweep of a pass from site i: the case it ends with, and whether
-         it changed anything *)
-      fun sweep pass (st as (s, _), i, changed) =
-        case List.drop (pass s, i) handle Subscript => [] of
-          [] => (st, changed)
-        | site :: _ =>
-            let
-              fun try [] = NONE
-                | try (c :: cs) = case attempt s c of SOME st' => SOME st' | NONE => try cs
-            in
-              case try (site ()) of
-                SOME st' => sweep pass (st', i, true)
-              | NONE => if !runs >= maxRuns then (st, changed) else sweep pass (st, i + 1, changed)
-            end
+      (* a sweep of a pass from site i: caches `pass s` across non-shrinking
+         sites and recomputes only when `s` actually shrinks *)
+      fun sweep pass (st0, changed0) =
+        let
+          fun restart (st as (s, _), i, ch) =
+            let val sites = List.drop (pass s, i) handle Subscript => []
+            in walk (st, i, sites, ch) end
+          and walk (st, _, [], ch) = (st, ch)
+            | walk (st as (s, _), i, site :: rest, ch) =
+                let
+                  fun try [] = NONE
+                    | try (c :: cs) = case attempt s c of SOME st' => SOME st' | NONE => try cs
+                in
+                  case try (site ()) of
+                    SOME st' => restart (st', i, true)
+                  | NONE => if !runs >= maxRuns then (st, ch) else walk (st, i + 1, rest, ch)
+                end
+        in
+          restart (st0, 0, changed0)
+        end
       val passes = [deletions, constants, joins, lowerings, together, redistribute, swaps]
       fun round st =
         let
           val (st, changed) = List.foldl (fn (pass, (st, changed)) =>
-                                            let val (st, c) = sweep pass (st, 0, false) in (st, changed orelse c) end)
+                                            let val (st, c) = sweep pass (st, false) in (st, changed orelse c) end)
                                          (st, false) passes
         in
           if changed andalso !runs < maxRuns then round st else st
@@ -351,11 +445,13 @@ struct
   fun callsOf (s : S.source) : string list list =
     let
       val cs = S.calls s
-      val fs = List.foldl (fn ((f : S.position, _), fs) => if List.exists (fn f' => f' = #address f) fs then fs else fs @ [#address f])
-                          [] cs
+      val fs = List.rev (List.foldl (fn ((f : S.position, _), fs) =>
+                                       if List.exists (fn f' => f' = #address f) fs then fs else #address f :: fs)
+                                    [] cs)
       (* each call once: the sides of a law and its condition call copies of
          the function, which log the same calls *)
-      fun once xs = List.foldl (fn (x, acc) => if List.exists (fn y => y = x) acc then acc else acc @ [x]) [] xs
+      fun once xs =
+        List.rev (List.foldl (fn (x, acc) => if List.exists (fn y => y = x) acc then acc else x :: acc) [] xs)
     in
       List.map (fn f => once (List.map #2 (List.filter (fn (f' : S.position, _) => #address f' = f) cs))) fs
     end
@@ -375,8 +471,12 @@ struct
         | SOME c => if #bound n = 0w0 then c else Word64.min (#bound n, c)
       fun bump [] = NONE
         | bump ((n : S.node) :: earlier) =
-            if Word64.+ (#word n, 0w1) < top n then SOME (List.rev (S.withWord (n, Word64.+ (#word n, 0w1)) :: earlier))
-            else bump earlier
+            let val t = top n
+            in
+              if t > 0w0 andalso #word n < Word64.- (t, 0w1) then
+                SOME (List.rev (S.withWord (n, Word64.+ (#word n, 0w1)) :: earlier))
+              else bump earlier
+            end
     in
       bump (List.rev (S.nodes s))
     end
@@ -396,19 +496,36 @@ struct
 
   (* ---- runs ---- *)
 
+  fun addCover (m : (string * real * int) list, (l : string, pct : real, b : bool)) : (string * real * int) list =
+    let
+      fun go ([], acc) = List.rev ((l, pct, if b then 1 else 0) :: acc)
+        | go ((entry as (l', pct0, hits)) :: rest, acc) =
+            if l' = l then
+              let
+                val pct' =
+                  if Real.isNan pct0 orelse Real.isNan pct then 0.0 / 0.0
+                  else Real.max (pct0, pct)
+              in
+                List.revAppend (acc, (l', pct', if b then hits + 1 else hits) :: rest)
+              end
+            else go (rest, entry :: acc)
+    in
+      go (m, [])
+    end
+
+  fun addCovers (m : (string * real * int) list, cs : (string * real * bool) list) : (string * real * int) list =
+    List.foldl (fn (c, acc) => addCover (acc, c)) m cs
+
   (* the result of a run that passed: coverage that fell short of what was
      asked for is reported *)
   fun passedAfter (passed : int, discarded : int, exhaustive : bool, labels : (string * int) list,
-                   covers : (string * real * bool) list) : result =
+                   covers : (string * real * int) list) : result =
     let
-      val asked = List.foldl (fn ((l, pct, _), m) => if List.exists (fn (l', _) => l' = l) m then m else (l, pct) :: m)
-                             [] covers
       val short =
-        List.mapPartial (fn (l, pct) =>
-                           let val had = 100.0 * real (List.length (List.filter (fn (l', _, b) => l' = l andalso b) covers))
-                                         / real (Int.max (passed, 1))
-                           in if had < pct then SOME (l, pct, had) else NONE end)
-                        asked
+        List.mapPartial (fn (l, pct, hits) =>
+                           let val had = 100.0 * real hits / real (Int.max (passed, 1))
+                           in if Real.isNan pct orelse had < pct then SOME (l, pct, had) else NONE end)
+                        covers
     in
       Passed {tests = passed, discarded = discarded, exhaustive = exhaustive, labels = labels, short = short}
     end
@@ -417,7 +534,7 @@ struct
      or a stop before the last. *)
   datatype enumerated =
       Found of result
-    | Complete of int * int * (string * int) list * (string * real * bool) list
+    | Complete of int * int * (string * int) list * (string * real * int) list
     | Stopped
 
   (* The cases of p in order, at most limit of them. Exhaustive: every node
@@ -444,7 +561,7 @@ struct
                     val (passed, discarded, labels, covers) =
                       case v of
                         Prop.Pass => (passed + 1, discarded, List.foldl (fn (l, m) => count (m, l)) labels (#labels r),
-                                      #covers r @ covers)
+                                      addCovers (covers, #covers r))
                       | _ => (passed, discarded + 1, labels, covers)
                   in
                     case nextCase (s, cap) of
@@ -460,7 +577,13 @@ struct
             (p : Prop.prop) : result =
     let
       val seed = case seed of SOME s => s | NONE => Random.hashString name
-      fun sizeOf k = if tests <= 1 then maxSize else Int.min (k, tests - 1) * maxSize div (tests - 1)
+      val maxSz = Int.max (maxSize, 0)
+      fun sizeOf k =
+        if tests <= 1 then maxSz
+        else
+          Int.fromLarge
+            (LargeInt.div (LargeInt.* (LargeInt.fromInt (Int.min (k, tests - 1)), LargeInt.fromInt maxSz),
+                           LargeInt.fromInt (tests - 1)))
       fun loop (g, passed, discarded, labels, covers) =
         if passed >= tests then passedAfter (passed, discarded, false, labels, covers)
         else if discarded > maxDiscards then GaveUp {tests = passed, discarded = discarded}
@@ -476,7 +599,7 @@ struct
           in
             case #verdict r of
               Prop.Pass => loop (g, passed + 1, discarded, List.foldl (fn (l, m) => count (m, l)) labels (#labels r),
-                                  #covers r @ covers)
+                                 addCovers (covers, #covers r))
             | Prop.Discard => loop (g, passed, discarded + 1, labels, covers)
             | Prop.Fail {class, ...} =>
                 let
@@ -490,7 +613,7 @@ struct
           end
       fun random () = loop (Random.fromSeed seed, 0, 0, [], [])
     in
-      case if exhaustiveBelow > 0 then cases (p, maxSize, NONE, exhaustiveBelow, true) else Stopped of
+      case if exhaustiveBelow > 0 then cases (p, maxSz, NONE, exhaustiveBelow, true) else Stopped of
         Found r => r
       | Complete (passed, discarded, labels, covers) =>
           if passed = 0 andalso discarded > 0 then GaveUp {tests = 0, discarded = discarded}
@@ -498,7 +621,7 @@ struct
       | Stopped =>
           (* the small scope: the cases whose words are all below 3, the
              simplest first, before the random ones *)
-          case if smallScope > 0 then cases (p, maxSize, SOME 0w3, smallScope, false) else Stopped of
+          case if smallScope > 0 then cases (p, maxSz, SOME 0w3, smallScope, false) else Stopped of
             Found r => r
           | _ => random ()
     end
@@ -507,7 +630,7 @@ struct
      read, one run for each *)
   fun exhaustiveCase (p : Prop.prop) (words : Word64.word list, size : int) : Prop.result option =
     let
-      fun go (set, ws) =
+      fun go (set, len, ws) =
         let
           val s = S.new (0w0, size, set, [[]])
           val r = runCase p s
@@ -515,29 +638,47 @@ struct
           case ws of
             [] => SOME r
           | w :: rest =>
-              (case List.drop (S.nodes s, List.length set) of
-                 n :: _ => go (set @ [S.withWord (n, w)], rest)
+              (case List.drop (S.nodes s, len) of
+                 n :: _ => go (S.withWord (n, w) :: set, len + 1, rest)
                | [] => NONE)
               handle Subscript => NONE
         end
     in
-      go ([], words)
+      go ([], 0, words)
     end
+
+  fun parseHexWord64 (s : string) : Word64.word option =
+    if String.size s = 0 orelse not (CharVector.all Char.isHexDigit s) then NONE
+    else
+      (case Word64.scan StringCvt.HEX Substring.getc (Substring.full s) of
+         SOME (w, rest) => if Substring.isEmpty rest then SOME w else NONE
+       | NONE => NONE)
+      handle Overflow => NONE
+
+  fun parseNonNegInt (s : string) : int option =
+    if String.size s = 0 orelse not (CharVector.all Char.isDigit s) then NONE
+    else
+      (case Int.scan StringCvt.DEC Substring.getc (Substring.full s) of
+         SOME (n, rest) => if Substring.isEmpty rest andalso n >= 0 then SOME n else NONE
+       | NONE => NONE)
+      handle Overflow => NONE
 
   fun replay (t : string) (p : Prop.prop) : Prop.result option =
     case String.fields (fn c => c = #":") t of
       [s, n] =>
         if String.isPrefix "X" s then
           let
-            val ws = List.map (StringCvt.scanString (Word64.scan StringCvt.HEX))
-                              (List.filter (fn w => w <> "") (String.fields (fn c => c = #".") (String.extract (s, 1, NONE))))
+            val body = String.extract (s, 1, NONE)
+            val ws =
+              if body = "" then []
+              else List.map parseHexWord64 (String.fields (fn c => c = #".") body)
           in
-            case (List.all isSome ws, Int.fromString n) of
+            case (List.all isSome ws, parseNonNegInt n) of
               (true, SOME size) => exhaustiveCase p (List.map valOf ws, size)
             | _ => NONE
           end
         else
-          (case (StringCvt.scanString (Word64.scan StringCvt.HEX) s, Int.fromString n) of
+          (case (parseHexWord64 s, parseNonNegInt n) of
              (SOME seed, SOME size) =>
                let
                  val src = S.new (seed, size, [], [])
@@ -586,11 +727,14 @@ struct
 
   fun say (s : string) : unit = (TextIO.output (TextIO.stdOut, s); TextIO.flushOut TextIO.stdOut)
 
+  fun safeIntFromString (s : string) : int option =
+    Int.fromString s handle Overflow => NONE
+
   (* the deep mode (P11): 10000 cases for each seed from 1 to 1000, or to
      RUNE_PROPERTY_SEEDS, until one fails *)
   fun deep (name : string) (p : Prop.prop) : result =
     let
-      val seeds = case Option.mapPartial Int.fromString (OS.Process.getEnv "RUNE_PROPERTY_SEEDS") of
+      val seeds = case Option.mapPartial safeIntFromString (OS.Process.getEnv "RUNE_PROPERTY_SEEDS") of
                     SOME n => Int.max (n, 1)
                   | NONE => 1000
       fun go k =
@@ -628,7 +772,7 @@ struct
           NONE => []
         | SOME t =>
             List.mapPartial (fn w => case String.fields (fn c => c = #":") w of
-                                       [l, k] => Option.map (fn k => (l, k)) (Int.fromString k)
+                                       [l, k] => Option.map (fn k => (l, k)) (safeIntFromString k)
                                      | _ => NONE)
                             (String.tokens Char.isSpace t)
       val () = tracing := isSome (OS.Process.getEnv "RUNE_PROPERTY_CASES")

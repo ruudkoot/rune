@@ -585,6 +585,141 @@ struct
       ()
     end
 
+  fun testPagerAndBackupRegressions () =
+    let
+      (* 1. Savepoint + truncatePages preserves dirty pre-savepoint page *)
+      val (env, v) = SqliteVfs.simVfs (SqliteVfs.defaultSimConfig 0w707)
+      val path = "/sim/sp_trunc.db"
+      val p = SqlitePager.openPager (defaultCfg (v, path, SqlitePager.JournalDelete))
+      val ps = SqlitePager.pageSize p
+      val () = SqlitePager.beginWrite p
+      val _ = SqlitePager.allocatePage p
+      val _ = SqlitePager.allocatePage p
+      val _ = SqlitePager.allocatePage p
+      val () = SqlitePager.writePage (p, 0w1, makeHeaderPage (ps, 10))
+      val () = SqlitePager.writePage (p, 0w2, mkPage (ps, 2, 1))
+      val () = SqlitePager.writePage (p, 0w3, mkPage (ps, 3, 1))
+      val () = SqlitePager.commit p
+
+      (* Check versionValidFor and databaseSizePages stay synced on commit *)
+      val () = SqlitePager.beginRead p
+      val hCommit = SqlitePager.dbHeader p
+      val () = check ("commit syncs versionValidFor = fileChangeCounter",
+        #versionValidFor hCommit = #fileChangeCounter hCommit)
+      val () = check ("commit syncs databaseSizePages = pageCount",
+        #databaseSizePages hCommit = 0w3)
+      val () = SqlitePager.endRead p
+
+      val () = SqlitePager.beginWrite p
+      val p3DirtyPreSp = mkPage (ps, 3, 42)
+      val () = SqlitePager.writePage (p, 0w3, p3DirtyPreSp)
+      val sp = SqlitePager.savepoint p
+      val () = SqlitePager.truncatePages (p, 0w1)
+      val () = check ("truncated to 1 page inside savepoint", SqlitePager.pageCount p = 0w1)
+      val () = SqlitePager.rollbackToSavepoint (p, sp)
+      val () = check ("rollbackToSavepoint restored pageCount = 3", SqlitePager.pageCount p = 0w3)
+      val () = check ("rollbackToSavepoint restored dirty pre-savepoint page 3",
+        SqlitePager.getPage (p, 0w3) = p3DirtyPreSp)
+      val () = SqlitePager.releaseSavepoint (p, sp)
+      val () = SqlitePager.commit p
+
+      (* 2. Cache spill past origDbSizePages + savepoint rollback truncates disk file at commit *)
+      val () = SqlitePager.setCachePages (p, 2)
+      val () = SqlitePager.beginWrite p
+      val spSpill = SqlitePager.savepoint p
+      val pg4 = SqlitePager.allocatePage p
+      val pg5 = SqlitePager.allocatePage p
+      val pg6 = SqlitePager.allocatePage p
+      val () = SqlitePager.writePage (p, pg4, mkPage (ps, 4, 1))
+      val () = SqlitePager.writePage (p, pg5, mkPage (ps, 5, 1))
+      val () = SqlitePager.writePage (p, pg6, mkPage (ps, 6, 1))
+      val () = SqlitePager.rollbackToSavepoint (p, spSpill)
+      val () = SqlitePager.releaseSavepoint (p, spSpill)
+      val () = SqlitePager.commit p
+      val fChk = SqliteVfs.openFile (v, path, [SqliteVfs.ReadOnly])
+      val szAfterSpill = SqliteVfs.fileSize fChk
+      val () = SqliteVfs.closeFile fChk
+      val () = check ("commit truncates spilled trailing pages after savepoint rollback",
+        szAfterSpill = Position.fromInt (3 * ps))
+      val () = SqlitePager.closePager p
+
+      (* 3. Crafted hot journal with huge initialDbPages must NOT extend DB file *)
+      val jHuge = SqliteVfs.openFile (v, path ^ "-journal", [SqliteVfs.ReadWrite, SqliteVfs.Create, SqliteVfs.MainJournal])
+      val jHdrBytes = SqliteFormat.encodeJournalHeader
+        {pageCount = 0, nonce = 0w1, initialDbPages = 0wx7FFFFFFF,
+         sectorSize = 0w512, pageSize = Word32.fromInt ps}
+      val () = SqliteVfs.writeAt (jHuge, Position.fromInt 0, jHdrBytes)
+      val () = SqliteVfs.sync (jHuge, SqliteVfs.SyncFull)
+      val () = SqliteVfs.closeFile jHuge
+      val pRec = SqlitePager.openPager (defaultCfg (v, path, SqlitePager.JournalDelete))
+      val () = check ("crafted hot journal huge initialDbPages did not extend DB",
+        SqlitePager.pageCount pRec = 0w3)
+      val () = SqlitePager.closePager pRec
+
+      (* 4. beginRead failure on corrupt header must NOT leak LockShared *)
+      val badPath = "/sim/corrupt_hdr.db"
+      val bf = SqliteVfs.openFile (v, badPath, [SqliteVfs.ReadWrite, SqliteVfs.Create])
+      val badPg = Word8Vector.tabulate (512, fn i =>
+        if i < 16 then Word8.fromInt (Char.ord (String.sub (SqliteFormat.headerMagic, i)))
+        else 0w0)
+      val () = SqliteVfs.writeAt (bf, Position.fromInt 0, badPg)
+      val () = SqliteVfs.sync (bf, SqliteVfs.SyncFull)
+      val () = SqliteVfs.closeFile bf
+      val pBad = SqlitePager.openPager
+        {vfs = v, path = badPath, readOnly = false, create = false,
+         pageSize = 512, cachePages = 4, journalMode = SqlitePager.JournalDelete,
+         synchronous = SqlitePager.SyncFull, lockingMode = SqlitePager.LockingNormal,
+         walAutoCheckpoint = 0, busyTimeoutMs = 0}
+        handle SqlitePager.PagerError _ =>
+          (* openPager itself catches bad header; verify file has no leaked locks *)
+          let
+            val probe = SqliteVfs.openFile (v, badPath, [SqliteVfs.ReadWrite])
+            val gotEx = SqliteVfs.lock (probe, SqliteVfs.LockExclusive)
+            val () = SqliteVfs.closeFile probe
+          in
+            check ("failed openPager did not leak lock", gotEx);
+            SqlitePager.openPager (defaultCfg (v, path, SqlitePager.JournalDelete))
+          end
+      val () = SqlitePager.closePager pBad
+
+      (* 5. SqliteBackup: reject self-backup, handle Int.maxInt step, release lock on commit failure *)
+      val srcP = SqlitePager.openPager (defaultCfg (v, path, SqlitePager.JournalDelete))
+      val dstP = SqlitePager.openPager (defaultCfg (v, "/sim/bak_dst.db", SqlitePager.JournalDelete))
+      val () = expectPagerErr ("backup rejects self-backup src = dest",
+        fn _ => true,
+        fn () => SqliteBackup.init {dest = srcP, src = srcP})
+      val bMax = SqliteBackup.init {dest = dstP, src = srcP}
+      val stMax = SqliteBackup.step (bMax, Option.valOf Int.maxInt)
+      val () = check ("backup step(Int.maxInt) succeeds without Overflow",
+        case stMax of SqliteBackup.Done {pageCount} => pageCount = 3 | _ => false)
+      val () = SqliteBackup.finish bMax
+
+      (* Backup finish commit failure releases write lock on dest *)
+      val dstP2 = SqlitePager.openPager (defaultCfg (v, "/sim/bak_dst2.db", SqlitePager.JournalDelete))
+      val bFail = SqliteBackup.init {dest = dstP2, src = srcP}
+      val _ = SqliteBackup.step (bFail, ~1)
+      val stNow = SqliteVfs.simStats env
+      val () = SqliteVfs.simSetConfig (env,
+        {seed = 0w707, sectorSize = 512, failAfterWrites = NONE,
+         failAfterSyncs = SOME (#syncs stNow), ioErrorRatePpm = 0,
+         shortReadRatePpm = 0, enospcLimitBytes = NONE,
+         tearSectorOnCrash = false, reorderUnflushed = false})
+      val () = expectPagerErr ("backup finish surfaces IoFsync",
+        fn SqliteVfs.IoFsync => true | _ => false,
+        fn () => SqliteBackup.finish bFail)
+      val () = SqliteVfs.simSetConfig (env, SqliteVfs.defaultSimConfig 0w707)
+      val dstOther = SqlitePager.openPager (defaultCfg (v, "/sim/bak_dst2.db", SqlitePager.JournalDelete))
+      val () = SqlitePager.beginWrite dstOther
+      val () = SqlitePager.rollback dstOther
+      val () = check ("backup failed finish released write lock on dest", true)
+      val () = SqlitePager.closePager dstOther
+      val () = SqlitePager.closePager dstP2
+      val () = SqlitePager.closePager dstP
+      val () = SqlitePager.closePager srcP
+    in
+      ()
+    end
+
   val tests =
     Test.describe "sqlite-pager"
       [Test.it "backends-and-journal-modes" testBackends,
@@ -592,7 +727,8 @@ struct
        Test.it "hot-journal-recovery" testHotJournalRecovery,
        Test.it "lru-eviction-and-spill" testLruEvictionAndSpill,
        Test.it "lock-byte-page-skipping" testLockBytePageSkipping,
-       Test.it "concurrency-sync-and-exclusive" testConcurrencySyncAndExclusive]
+       Test.it "concurrency-sync-and-exclusive" testConcurrencySyncAndExclusive,
+       Test.it "pager-and-backup-regressions" testPagerAndBackupRegressions]
 end
 
 structure SqlitePagerMain = Main (struct val name = "sqlite-pager" val tests = SqlitePagerTest.tests end)

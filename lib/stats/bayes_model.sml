@@ -546,8 +546,9 @@ struct
                let
                  val expEta = A.exp eta
                  val lp0 = A.neg expEta
-                 val lp1 = A.ln (A.sub (one, A.exp lp0))
-                 val term = A.add (A.mul (yVar, lp1), A.mul (A.sub (one, yVar), lp0))
+                 val lp1 = A.ln (A.neg (A.expm1 lp0))
+                 val yPosMask = T.gt (y, T.full D.f64 (T.shape y, 0.5))
+                 val term = A.whereOp (yPosMask, lp1, lp0)
                in
                  A.sum {axes = NONE, keepdims = false} term
                end
@@ -627,11 +628,13 @@ struct
             val logPi = A.neg (A.softplus (A.neg ziLogit))
             val log1mPi = A.neg (A.softplus ziLogit)
             val expEta = A.exp eta
-            val zeroMask = T.eq (y, T.zerosLike y)
-            val yFact = T.map D.f64 (fn yi => Special.lgamma (yi + 1.0)) y
-            val poisLogPmf = A.sub (A.sub (A.mul (yVar, eta), expEta), A.const yFact)
+            val yClean = T.map D.f64 Real.realRound y
+            val yCleanVar = A.const yClean
+            val zeroMask = T.le (yClean, T.full D.f64 (T.shape y, 0.5))
+            val yFact = T.map D.f64 (fn yi => Special.lgamma (yi + 1.0)) yClean
+            val poisLogPmf = A.sub (A.sub (A.mul (yCleanVar, eta), expEta), A.const yFact)
             val logZeroCase = A.logsumexp {axes = SOME [0], keepdims = false}
-              (A.stack {axis = 0} [A.broadcastTo (logPi, A.shape yVar), A.add (log1mPi, poisLogPmf)])
+              (A.stack {axis = 0} [A.broadcastTo (logPi, A.shape yCleanVar), A.add (log1mPi, poisLogPmf)])
             val logPosCase = A.add (log1mPi, poisLogPmf)
             val ll = A.whereOp (zeroMask, logZeroCase, logPosCase)
           in
@@ -645,17 +648,16 @@ struct
             val priorTh = LogProb.halfNormal {sigma = psVar} theta
             val logPi = A.neg (A.softplus (A.neg ziLogit))
             val log1mPi = A.neg (A.softplus ziLogit)
-            val mu = A.exp eta
-            val logTh = A.ln theta
-            val logThPlusMu = A.ln (A.add (theta, mu))
-            val yFact = T.map D.f64 (fn yi => Special.lgamma (yi + 1.0)) y
+            val yClean = T.map D.f64 Real.realRound y
+            val yCleanVar = A.const yClean
+            val yFact = T.map D.f64 (fn yi => Special.lgamma (yi + 1.0)) yClean
+            val t = A.sub (eta, A.ln theta)
             val nbLogPmf = A.add (
-              A.sub (A.sub (A.lgamma (A.add (yVar, theta)), A.lgamma theta), A.const yFact),
-              A.add (A.mul (theta, A.sub (logTh, logThPlusMu)),
-                     A.mul (yVar, A.sub (eta, logThPlusMu))))
-            val zeroMask = T.eq (y, T.zerosLike y)
+              A.sub (A.sub (A.lgamma (A.add (yCleanVar, theta)), A.lgamma theta), A.const yFact),
+              A.sub (A.mul (yCleanVar, t), A.mul (A.add (yCleanVar, theta), A.softplus t)))
+            val zeroMask = T.le (yClean, T.full D.f64 (T.shape y, 0.5))
             val logZeroCase = A.logsumexp {axes = SOME [0], keepdims = false}
-              (A.stack {axis = 0} [A.broadcastTo (logPi, A.shape yVar), A.add (log1mPi, nbLogPmf)])
+              (A.stack {axis = 0} [A.broadcastTo (logPi, A.shape yCleanVar), A.add (log1mPi, nbLogPmf)])
             val logPosCase = A.add (log1mPi, nbLogPmf)
             val ll = A.whereOp (zeroMask, logZeroCase, logPosCase)
           in
@@ -697,18 +699,28 @@ struct
                    if yi > 0.5 then ~(Special.log1pexp (~zi)) else ~(Special.log1pexp zi)
                | ELProbit =>
                    if yi > 0.5 then Special.logNdtr zi else Special.logNdtr (~zi)
+               | ELCloglog =>
+                   if yi > 0.5 then
+                     if zi < ~40.0 then zi
+                     else if zi > 30.0 then 0.0
+                     else Special.log1mexp (Math.exp zi)
+                   else ~(Math.exp zi)
                | _ =>
-                   if yi > 0.5 then Math.ln mui else Math.ln (1.0 - mui))
+                   if yi > 0.5 then Math.ln mui else Special.log1p (~mui))
           | EFPoisson =>
-              let val lmu = case lnk of ELLog => zi | _ => Math.ln mui
-              in yi * lmu - mui - Special.lgamma (yi + 1.0) end
+              let
+                val yiInt = Real.realRound yi
+                val lmu = case lnk of ELLog => zi | _ => Math.ln mui
+              in yiInt * lmu - mui - Special.lgamma (yiInt + 1.0) end
           | EFNegBin thOpt =>
               let
+                val yiInt = Real.realRound yi
                 val th = case thOpt of SOME v => v | NONE => getScalar "theta"
                 val lmu = case lnk of ELLog => zi | _ => Math.ln mui
+                val t = lmu - Math.ln th
               in
-                Special.lgamma (yi + th) - Special.lgamma th - Special.lgamma (yi + 1.0)
-                + th * Math.ln (th / (th + mui)) + yi * (lmu - Math.ln (th + mui))
+                Special.lgamma (yiInt + th) - Special.lgamma th - Special.lgamma (yiInt + 1.0)
+                + yiInt * t - (yiInt + th) * Special.log1pexp t
               end
           | EFGamma =>
               let
@@ -731,16 +743,17 @@ struct
                 val a = mui * phi
                 val b = (1.0 - mui) * phi
               in
-                (a - 1.0) * Math.ln yi + (b - 1.0) * Math.ln (1.0 - yi) - Special.lbeta (a, b)
+                (a - 1.0) * Math.ln yi + (b - 1.0) * Special.log1p (~yi) - Special.lbeta (a, b)
               end
           | EFZip =>
               let
+                val yiInt = Real.realRound yi
                 val zil = getScalar "zi_logit"
                 val lpi = ~(Special.log1pexp (~zil))
                 val l1pi = ~(Special.log1pexp zil)
-                val pll = yi * zi - Math.exp zi - Special.lgamma (yi + 1.0)
+                val pll = yiInt * zi - Math.exp zi - Special.lgamma (yiInt + 1.0)
               in
-                if yi <= 0.5 then
+                if yiInt <= 0.5 then
                   let val a = lpi
                       val b = l1pi + pll
                       val m = Real.max (a, b)
@@ -749,15 +762,16 @@ struct
               end
           | EFZinb =>
               let
+                val yiInt = Real.realRound yi
                 val zil = getScalar "zi_logit"
                 val th = getScalar "theta"
                 val lpi = ~(Special.log1pexp (~zil))
                 val l1pi = ~(Special.log1pexp zil)
-                val mu = Math.exp zi
-                val nbll = Special.lgamma (yi + th) - Special.lgamma th - Special.lgamma (yi + 1.0)
-                           + th * Math.ln (th / (th + mu)) + yi * (zi - Math.ln (th + mu))
+                val t = zi - Math.ln th
+                val nbll = Special.lgamma (yiInt + th) - Special.lgamma th - Special.lgamma (yiInt + 1.0)
+                           + yiInt * t - (yiInt + th) * Special.log1pexp t
               in
-                if yi <= 0.5 then
+                if yiInt <= 0.5 then
                   let val a = lpi
                       val b = l1pi + nbll
                       val m = Real.max (a, b)

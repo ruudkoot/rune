@@ -121,12 +121,67 @@ struct
         c1 = 1 andalso c2 = 0)
     end
 
+  fun testBitCrossingsTriangleSiftingAndLimits () =
+    let
+      (* K6 has exactly C(6, 4) = 15 crossings on any circular order *)
+      val k6Edges = List.concat (List.tabulate (6, fn i =>
+        List.tabulate (6 - i - 1, fn d => (i, i + d + 1))))
+      val cK6 = GC.circularCrossings ([0, 1, 2, 3, 4, 5], k6Edges)
+      (* Parallel edges and self-loops in circularCrossings *)
+      val cMulti = GC.circularCrossings ([0, 1, 2, 3], [(0, 0), (0, 2), (0, 2), (1, 3)])
+
+      (* Triangulated outerplanar fan (many triangles exercising equal-rank inversion counting):
+         scrambled vertex labels so OrderInput has crossings, OrderSifting must strictly reduce to 0. *)
+      val triFan = Graph.fromEdges Graph.Undirected {
+        nodes = [0, 1, 2, 3, 4, 5, 6],
+        edges = [
+          (0, 4, ()), (4, 1, ()), (1, 5, ()), (5, 2, ()), (2, 6, ()), (6, 3, ()), (3, 0, ()),
+          (0, 1, ()), (0, 5, ()), (0, 2, ()), (0, 6, ())
+        ]
+      }
+      fun mkOpts (ord, lim) : GC.options = {
+        mode = GC.SingleCycle,
+        orderMethod = ord,
+        edgeRouting = GC.RouteStraight,
+        root = NONE,
+        nodeSepPt = 16.0, blockSepPt = 28.0, componentGapPt = 32.0,
+        minRadiusPt = 40.0, startAngleDeg = ~90.0, clockwise = true,
+        siftRounds = 8,
+        defaultNodeSize = {width = 20.0, height = 20.0},
+        defaultNodeShape = GraphShape.Circle,
+        nodeSize = fn _ => {width = 20.0, height = 20.0},
+        nodeShape = fn _ => GraphShape.Circle,
+        limits = lim
+      }
+      val rIn = GC.layoutWithResult (mkOpts (GC.OrderInput, GraphVizLimits.defaultLimits)) triFan
+      val rSift = GC.layoutWithResult (mkOpts (GC.OrderSifting, GraphVizLimits.defaultLimits)) triFan
+      val rBb = GC.layoutWithResult (mkOpts (GC.OrderBaurBrandes, GraphVizLimits.defaultLimits)) triFan
+
+      val badLim : GraphVizLimits.limits = {
+        maxNodes = 100, maxEdges = 100, maxDummyNodes = 100,
+        maxQuadtreeDepth = 32, maxCrossings = 100, maxIterations = 100,
+        minSoftening = 0.0
+      }
+      val badLimRejected =
+        (ignore (GC.layout (mkOpts (GC.OrderSifting, badLim)) triFan); false)
+        handle GraphError.GraphError {code = GraphError.InvalidArgument, ...} => true
+             | _ => false
+    in
+      check ("Fenwick-tree circularCrossings matches K6 = 15, parallel chords = 2, ignoring self-loops",
+        cK6 = 15 andalso cMulti = 2);
+      check ("circular sifting with triangles reduces scrambled outerplanar fan to 0 crossings",
+        #crossings rIn > 0 andalso #crossings rSift = 0 andalso #crossings rBb <= #crossings rIn);
+      check ("GraphCircular validates limits and rejects minSoftening = 0.0",
+        badLimRejected)
+    end
+
   val tests =
     Test.describe "graphviz/circular"
       [Test.it "empty-single-and-isolated" testEmptySingleAndIsolated,
        Test.it "single-cycle-crossing-minimization" testSingleCycleCrossingMinimization,
        Test.it "biconnected-circo-bc-tree" testBiconnectedCircoBcTree,
-       Test.it "chord-crossing-utility" testChordCrossingUtility]
+       Test.it "chord-crossing-utility" testChordCrossingUtility,
+       Test.it "bit-crossings-triangle-sifting-and-limits" testBitCrossingsTriangleSiftingAndLimits]
 end
 
 structure GraphCircularTestsMain =

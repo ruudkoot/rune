@@ -68,7 +68,7 @@ struct
         | SOME (TomlStream.Comment _, _) => nextNonComment ()
         | SOME pair => SOME pair
 
-      fun readValue (ev, sp) : value TomlTableState.node =
+      fun readValue (curDepth : int, (ev, sp)) : value TomlTableState.node =
         case ev of
           TomlStream.BoolVal x => TomlTableState.Scalar (Bool x)
         | TomlStream.IntVal {value, ...} => TomlTableState.Scalar (Int value)
@@ -80,17 +80,20 @@ struct
         | TomlStream.TemporalVal (TomlDateTime.LocalTime t) => TomlTableState.Scalar (LocalTime t)
         | TomlStream.ArrayStart =>
             let
+              val nextDepth = curDepth + 1
+              val () = TomlTableState.checkDepth (b, sp, nextDepth)
               fun arrLoop acc =
                 case nextNonComment () of
                   NONE => tomlErr (TomlPos.Syntax, "A001", "unterminated array")
                 | SOME (TomlStream.ArrayEnd, _) => TomlTableState.StaticArray (List.rev acc)
-                | SOME pair => arrLoop (readValue pair :: acc)
+                | SOME pair => arrLoop (readValue (nextDepth, pair) :: acc)
             in
               arrLoop []
             end
         | TomlStream.InlineTableStart =>
             let
-              val (tbl, sc) = TomlTableState.newInlineTable (b, sp)
+              val nextDepth = curDepth + 1
+              val (tbl, sc) = TomlTableState.newInlineTable (b, sp, nextDepth)
               fun inlineLoop () =
                 case nextNonComment () of
                   NONE => tomlErr (TomlPos.Syntax, "I001", "unterminated inline table")
@@ -101,7 +104,8 @@ struct
                        NONE => tomlErr (TomlPos.Syntax, "V001", "expected value in inline table")
                      | SOME vpair =>
                          let
-                           val vnd = readValue vpair
+                           val entryBaseDepth = #depth tbl + List.length ks - 1
+                           val vnd = readValue (entryBaseDepth, vpair)
                          in
                            TomlTableState.bindInTable (b, ksp, tbl, sc, List.map #name ks, vnd);
                            inlineLoop ()
@@ -129,7 +133,8 @@ struct
                NONE => tomlErr (TomlPos.Syntax, "V001", "expected value after '='")
              | SOME vpair =>
                  let
-                   val vnd = readValue vpair
+                   val baseDepth = TomlTableState.currentDepth b + List.length ks - 1
+                   val vnd = readValue (baseDepth, vpair)
                  in
                    TomlTableState.bindCurrent (b, sp, List.map #name ks, vnd);
                    topLoop ()
@@ -275,30 +280,7 @@ struct
                 | Array elems =>
                     List.app (fn elem =>
                       case elem of
-                        Table ekvs =>
-                          let
-                            val () = checkNoDupKeys ekvs
-                            val eord = maybeSort opts ekvs
-                            val edirects = List.filter isDirect eord
-                            val esections = List.filter (not o isDirect) eord
-                          in
-                            emitBlankIfNeeded ();
-                            CharBuf.pushString (buf, "[[" ^ TomlEmitter.formatDottedKey childPath ^ "]]" ^ nl);
-                            wroteAny := true;
-                            List.app (fn (ek, ev) =>
-                              CharBuf.pushString (buf, TomlEmitter.formatKey ek ^ " = " ^ encodeInlineVal opts ev ^ nl))
-                              edirects;
-                            List.app (fn (ek, ev) =>
-                              case ev of
-                                Table sub2 => emitTable (childPath @ [ek], sub2, false)
-                              | Array elems2 =>
-                                  (* Nested array of tables *)
-                                  List.app (fn subEl =>
-                                    case subEl of
-                                      Table skvs => emitTableAot (childPath @ [ek], skvs)
-                                    | _ => ()) elems2
-                              | _ => ()) esections
-                          end
+                        Table ekvs => emitTableAot (childPath, ekvs)
                       | _ => ()) elems
                 | _ => ()
               end) sections
@@ -373,6 +355,7 @@ struct
               (List.map docInline xs)
         | Table kvs =>
             let
+              val () = checkNoDupKeys kvs
               val ordered = maybeSort opts kvs
               val items =
                 List.map (fn (k, vv) =>
@@ -380,11 +363,23 @@ struct
                   ordered
             in
               if List.null items then ann (PunctRole, "{}")
-              else Pretty.sequence {opening = "{ ", closing = " }", separator = ","} items
+              else
+                case #version opts of
+                  TomlConfig.V1_1 =>
+                    Pretty.sequence {opening = "{ ", closing = " }", separator = ","} items
+                | TomlConfig.V1_0 =>
+                    let
+                      fun joinInline [] = []
+                        | joinInline [x] = [x]
+                        | joinInline (x :: xs) = x :: ann (PunctRole, ", ") :: joinInline xs
+                    in
+                      Pretty.concat (ann (PunctRole, "{ ") :: joinInline items @ [ann (PunctRole, " }")])
+                    end
             end
 
       fun docTable (path : string list, kvs : table, isAot : bool) : role Pretty.doc list =
         let
+          val () = checkNoDupKeys kvs
           val ordered = maybeSort opts kvs
           fun isDirect (_, vv) =
             case vv of
@@ -473,17 +468,39 @@ struct
     | Array xs => Json.Array (List.map toJsonStrict xs)
     | Table kvs => Json.Object (List.map (fn (k, vv) => (k, toJsonStrict vv)) kvs)
 
+  fun parseStrictIntInf (s : string) : IntInf.int option =
+    let
+      val n = String.size s
+      val (neg, i0) =
+        if n > 0 andalso String.sub (s, 0) = #"-" then (true, 1)
+        else if n > 0 andalso String.sub (s, 0) = #"+" then (false, 1)
+        else (false, 0)
+      val ten = IntInf.fromInt 10
+      fun loop (i, acc) =
+        if i >= n then SOME (if neg then ~acc else acc)
+        else
+          let val c = String.sub (s, i) in
+            if c >= #"0" andalso c <= #"9" then
+              loop (i + 1, acc * ten + IntInf.fromInt (Char.ord c - Char.ord #"0"))
+            else NONE
+          end
+    in
+      if i0 >= n then NONE else loop (i0, IntInf.fromInt 0)
+    end
+
   fun jsonNumberToToml (s : string) : value =
     let
       val isFloat =
         CharVector.exists (fn c => c = #"." orelse c = #"e" orelse c = #"E") s
     in
       if isFloat then
-        Float (TomlLexer.rawFloatToReal s)
+        case TomlLexer.parseStrictFloat s of
+          SOME r => Float r
+        | NONE => tomlErr (TomlPos.Serialization, "J009", "invalid JSON number literal: " ^ s)
       else
-        case Json.toIntInf (Json.Number s) of
+        case parseStrictIntInf s of
           SOME n => Int n
-        | NONE => Float (TomlLexer.rawFloatToReal s)
+        | NONE => tomlErr (TomlPos.Serialization, "J009", "invalid JSON number literal: " ^ s)
     end
 
   fun fromJson (policy : null_policy) (j : Json.value) : value =
@@ -539,24 +556,19 @@ struct
 
   fun decodeTaggedLeaf (ty : string, s : string) : value =
     case ty of
-      "string" => String s
+      "string" => (TomlEmitter.validateUtf8 s; String s)
     | "bool" =>
         if s = "true" then Bool true
         else if s = "false" then Bool false
         else tomlErr (TomlPos.Syntax, "J005", "invalid tagged bool: " ^ s)
     | "integer" =>
-        let
-          val neg = String.size s > 0 andalso String.sub (s, 0) = #"-"
-          val body =
-            if neg orelse (String.size s > 0 andalso String.sub (s, 0) = #"+") then
-              String.extract (s, 1, NONE)
-            else s
-        in
-          case IntInf.fromString body of
-            SOME mag => Int (if neg then ~mag else mag)
-          | NONE => tomlErr (TomlPos.Syntax, "J006", "invalid tagged integer: " ^ s)
-        end
-    | "float" => Float (TomlLexer.rawFloatToReal s)
+        (case parseStrictIntInf s of
+           SOME n => Int n
+         | NONE => tomlErr (TomlPos.Syntax, "J006", "invalid tagged integer: " ^ s))
+    | "float" =>
+        (case TomlLexer.parseStrictFloat s of
+           SOME r => Float r
+         | NONE => tomlErr (TomlPos.Syntax, "J010", "invalid tagged float: " ^ s))
     | "datetime" => OffsetDateTime (TomlDateTime.parseOffsetDateTime TomlConfig.V1_1 s)
     | "datetime-local" => LocalDateTime (TomlDateTime.parseLocalDateTime TomlConfig.V1_1 s)
     | "date-local" => LocalDate (TomlDateTime.parseLocalDate s)
@@ -575,7 +587,7 @@ struct
              if isLeafTag ty then decodeTaggedLeaf (ty, v)
              else tomlErr (TomlPos.Syntax, "J007", "unknown toml-test tag: " ^ ty)
          | _ =>
-             Table (List.map (fn (k, vv) => (k, fromTaggedJson vv)) kvs))
+             Table (List.map (fn (k, vv) => (TomlEmitter.validateUtf8 k; (k, fromTaggedJson vv))) kvs))
     | _ => tomlErr (TomlPos.Syntax, "J008", "unexpected bare primitive in tagged JSON")
 
   (* ---- Equality & total ordering ---- *)

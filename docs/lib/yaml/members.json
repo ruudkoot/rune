@@ -1680,7 +1680,7 @@
    ]
   },
   "YAML_POS": {
-   "doc": "Source positions, spans, and structured diagnostics for YAML lexing,\nparsing, schema resolution, path lookup, lossless editing, and emission.\n\nByte offsets use Rune's 63-bit `int` so streaming multi-gigabyte YAML\nstreams works without overflow or heap allocation. Line and column numbers\nare 1-based, with columns counted in Unicode scalar values.\n\n",
+   "doc": "Source positions, spans, and structured diagnostics for YAML lexing,\nparsing, schema resolution, path lookup, lossless editing, and emission.\n\nByte offsets use `IntInf.int` via `SourcePos.pos` so streaming multi-gigabyte\nYAML streams works without overflow. Line and column numbers are 1-based,\nwith columns counted in Unicode scalar values.\n\n",
    "page": "sig/YAML_POS.md",
    "members": [
     {
@@ -1756,7 +1756,7 @@
    ]
   },
   "YAML_SCHEMA": {
-   "doc": "YAML 1.2.2 standard schemas (Failsafe, JSON, Core), opt-in YAML 1.1 type\nrepository resolution, scalar/collection presentation styles, and safe\nplain-scalar quoting checks.\n\n",
+   "doc": "YAML 1.2.2 standard schemas (Failsafe, JSON, Core), opt-in YAML 1.1 types,\npresentation styles, and safe plain-scalar quoting checks.\n\n",
    "page": "sig/YAML_SCHEMA.md",
    "members": [
     {
@@ -1993,7 +1993,7 @@
    ]
   },
   "YAML_STREAM": {
-   "doc": "Bounded-memory YAML 1.2.2 / 1.1 streaming event parser, incremental push\ndecoder, symmetric streaming writer, and official `yaml-test-suite`\n`.event` format codec.\n\n",
+   "doc": "Bounded-memory YAML 1.2.2 / 1.1 streaming event parser, incremental push\ndecoder, streaming writer, and `yaml-test-suite` `.event` codec.\n\n",
    "page": "sig/YAML_STREAM.md",
    "members": [
     {

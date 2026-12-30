@@ -286,7 +286,8 @@ struct
             val q = #formalCharge at
           in
             if (z = 8 orelse z = 16 orelse z = 34 orelse z = 52) andalso q = 0 then aromCount
-            else if (z = 7 orelse z = 15 orelse z = 33) andalso q = 0 andalso (hSum > 0 orelse nonAromSum > 0) then aromCount
+            else if (z = 7 orelse z = 15 orelse z = 33) andalso q = 0
+                    andalso (hSum > 0 orelse nonAromSum > 0 orelse aromCount >= 3) then aromCount
             else if (z = 7 orelse z = 15 orelse z = 33) andalso q < 0 then aromCount
             else if (z = 6 orelse z = 14) andalso q <> 0 then aromCount
             else if z = 5 andalso q = 0 then aromCount
@@ -356,9 +357,9 @@ struct
     type builder = {
       atoms : atom DynArray.t,
       bonds : bond DynArray.t,
-      adjPairs : (atom_id list) DynArray.t,
+      adjPairs : IntSet.set DynArray.t,
       conformers : conformer list ref,
-      stereoGroups : stereo_group list ref,
+      stereoGroupsRev : stereo_group list ref,
       props : (string * string) list ref,
       title : string ref,
       sanitizeState : sanitize_state ref,
@@ -368,9 +369,9 @@ struct
     fun new () : builder = {
       atoms = DynArray.new (16, dummyAtom),
       bonds = DynArray.new (16, dummyBond),
-      adjPairs = DynArray.new (16, []),
+      adjPairs = DynArray.new (16, IntSet.empty),
       conformers = ref [],
-      stereoGroups = ref [],
+      stereoGroupsRev = ref [],
       props = ref [],
       title = ref "",
       sanitizeState = ref Unsanitized,
@@ -384,9 +385,10 @@ struct
           atoms = DynArray.fromVector (#atoms m),
           bonds = DynArray.fromVector (#bonds m),
           adjPairs = DynArray.fromVector (Vector.tabulate (n, fn u =>
-            List.map #1 (Vector.sub (#adj m, u)))),
+            List.foldl (fn ((nbr, _), s) => IntSet.add (s, nbr))
+              IntSet.empty (Vector.sub (#adj m, u)))),
           conformers = ref (#conformers m),
-          stereoGroups = ref (#stereoGroups m),
+          stereoGroupsRev = ref (List.rev (#stereoGroups m)),
           props = ref (#props m),
           title = ref (#title m),
           sanitizeState = ref (#sanitizeState m),
@@ -402,7 +404,7 @@ struct
         val id = DynArray.length (#atoms b)
       in
         DynArray.push (#atoms b, at);
-        DynArray.push (#adjPairs b, []);
+        DynArray.push (#adjPairs b, IntSet.empty);
         id
       end
 
@@ -418,7 +420,7 @@ struct
         else if u = v then
           ChemError.fail (ChemError.Format, "MOL-SELF-LOOP",
             "self-loop bond on atom " ^ Int.toString u)
-        else if List.exists (fn x => x = v) (DynArray.sub (#adjPairs b, u)) then
+        else if IntSet.member (DynArray.sub (#adjPairs b, u), v) then
           ChemError.fail (ChemError.Format, "MOL-DUP-BOND",
             "parallel bond already exists between " ^ Int.toString u ^ " and " ^ Int.toString v)
         else
@@ -426,8 +428,8 @@ struct
             val id = DynArray.length (#bonds b)
           in
             DynArray.push (#bonds b, bd);
-            DynArray.update (#adjPairs b, u, v :: DynArray.sub (#adjPairs b, u));
-            DynArray.update (#adjPairs b, v, u :: DynArray.sub (#adjPairs b, v));
+            DynArray.update (#adjPairs b, u, IntSet.add (DynArray.sub (#adjPairs b, u), v));
+            DynArray.update (#adjPairs b, v, IntSet.add (DynArray.sub (#adjPairs b, v), u));
             id
           end
       end
@@ -471,7 +473,7 @@ struct
       #conformers b := upsertConformer (!(#conformers b), c)
 
     fun addStereoGroup (b : builder, sg : stereo_group) : unit =
-      #stereoGroups b := !(#stereoGroups b) @ [sg]
+      #stereoGroupsRev b := sg :: !(#stereoGroupsRev b)
 
     fun setProp (b : builder, k : string, v : string) : unit =
       #props b := upsertProp (!(#props b), k, v)
@@ -504,7 +506,7 @@ struct
           sanitizeState = !(#sanitizeState b),
           ringInfo = !(#ringInfo b),
           conformers = !(#conformers b),
-          stereoGroups = !(#stereoGroups b),
+          stereoGroups = List.rev (!(#stereoGroupsRev b)),
           props = !(#props b),
           title = !(#title b)
         }
@@ -512,21 +514,29 @@ struct
   end
 
   fun orthoBasis (v : Geom3d.vec3) : Geom3d.vec3 * Geom3d.vec3 * Geom3d.vec3 =
-    let
-      val u = Geom3d.normalize3 v
-      val cand =
-        if Real.abs (#dx u) < 0.8 then Geom3d.unitX
-        else Geom3d.unitY
-      val w1 = Geom3d.normalize3 (Geom3d.cross3 (u, cand))
-      val w2 = Geom3d.normalize3 (Geom3d.cross3 (u, w1))
-    in
-      (u, w1, w2)
-    end
+    if Geom3d.norm3 v < 1.0e~9 then
+      (Geom3d.unitX, Geom3d.unitY, Geom3d.unitZ)
+    else
+      let
+        val u = Geom3d.normalize3 v
+        val cand =
+          if Real.abs (#dx u) < 0.8 then Geom3d.unitX
+          else Geom3d.unitY
+        val w1 = Geom3d.normalize3 (Geom3d.cross3 (u, cand))
+        val w2 = Geom3d.normalize3 (Geom3d.cross3 (u, w1))
+      in
+        (u, w1, w2)
+      end
 
   fun placeHPositions (is3d : bool, parentPos : Geom3d.point3, nbrDirs : Geom3d.vec3 list,
                        bondLen : real, count : int) : Geom3d.point3 list =
     let
-      fun ptFromDir d = Geom3d.add3 (parentPos, Geom3d.scale3 (bondLen, Geom3d.normalize3 d))
+      fun ptFromDir d =
+        let
+          val u = if Geom3d.norm3 d < 1.0e~9 then Geom3d.unitX else Geom3d.normalize3 d
+        in
+          Geom3d.add3 (parentPos, Geom3d.scale3 (bondLen, u))
+        end
       val dirs =
         if not is3d then
           let
@@ -575,18 +585,19 @@ struct
           | ([d0, d1], 1) =>
               let
                 val bis = Geom3d.negVec3 (Geom3d.addVec3 (Geom3d.normalize3 d0, Geom3d.normalize3 d1))
-                val dir = if Geom3d.norm3 bis < 1.0e~6 then
-                            Geom3d.cross3 (d0, Geom3d.unitZ)
-                          else bis
+                val dir = if Geom3d.norm3 bis < 1.0e~6 then #2 (orthoBasis d0) else bis
               in
                 [dir]
               end
           | ([d0, d1], _) =>
               let
                 val bis = Geom3d.negVec3 (Geom3d.addVec3 (Geom3d.normalize3 d0, Geom3d.normalize3 d1))
-                val bUnit = if Geom3d.norm3 bis < 1.0e~6 then Geom3d.unitX else Geom3d.normalize3 bis
+                val bUnit = if Geom3d.norm3 bis < 1.0e~6 then #2 (orthoBasis d0) else Geom3d.normalize3 bis
                 val perp = Geom3d.normalize3 (Geom3d.cross3 (d0, d1))
-                val pUnit = if Geom3d.norm3 perp < 1.0e~6 then Geom3d.unitZ else perp
+                val (_, w1, w2) = orthoBasis bUnit
+                val pUnit = if Geom3d.norm3 perp < 1.0e~6 then w1 else perp
+                val qRaw = Geom3d.cross3 (bUnit, pUnit)
+                val qUnit = if Geom3d.norm3 qRaw < 1.0e~6 then w2 else Geom3d.normalize3 qRaw
               in
                 if count = 2 then
                   [Geom3d.addVec3 (Geom3d.scale3 (0.577, bUnit), Geom3d.scale3 (0.816, pUnit)),
@@ -595,7 +606,8 @@ struct
                   List.tabulate (count, fn k =>
                     let val phi = 2.0 * Math.pi * Real.fromInt k / Real.fromInt count
                     in Geom3d.addVec3 (Geom3d.scale3 (0.5, bUnit),
-                                       Geom3d.scale3 (Math.cos phi, pUnit))
+                         Geom3d.addVec3 (Geom3d.scale3 (0.866 * Math.cos phi, pUnit),
+                                         Geom3d.scale3 (0.866 * Math.sin phi, qUnit)))
                     end)
               end
           | _ =>
@@ -829,6 +841,8 @@ struct
             if #atomicNum at = 1
                andalso #formalCharge at = 0
                andalso #radicals at = 0
+               andalso #explicitH at = 0
+               andalso #implicitH at = 0
                andalso not (keepIsotopes andalso isSome (#isotope at))
                andalso not (keepMapped andalso isSome (#atomMap at))
                andalso not (Array.sub (protectedByStereo, a))
@@ -841,7 +855,7 @@ struct
                 val chiralBlock =
                   keepChiral andalso (#stereo pAt <> AtomStereoNone orelse #dir bd <> DirNone)
               in
-                if #atomicNum pAt <> 1 andalso not chiralBlock then
+                if #atomicNum pAt <> 1 andalso #order bd = Single andalso not chiralBlock then
                   let
                     val () = Array.update (removeFlag, a, true)
                     val isUnsan = (#sanitizeState m = Unsanitized)
@@ -900,7 +914,7 @@ struct
             val oldA = DynArray.sub (newToOldAtomDyn, newIdx)
             val at = Vector.sub (#atoms m, oldA)
             val st' =
-              if Array.sub (addedExpH, oldA) + Array.sub (addedImpH, oldA) > 1 then
+              if #explicitH at + #implicitH at + Array.sub (addedExpH, oldA) + Array.sub (addedImpH, oldA) > 1 then
                 AtomStereoNone
               else if Array.sub (flipCount, oldA) mod 2 = 1 then
                 flipTetra (#stereo at)
@@ -936,15 +950,62 @@ struct
           in
             if u' >= 0 andalso v' >= 0 then
               let
-                val sa' =
+                fun findOtherKept (center, otherEnd, removedS) =
+                  let
+                    val cands = List.mapPartial (fn (nbr, _) =>
+                      if nbr <> otherEnd andalso nbr <> removedS then
+                        let val nn = Array.sub (oldToNewAtom, nbr)
+                        in if nn >= 0 then SOME nn else NONE
+                        end
+                      else NONE) (Vector.sub (#adj m, center))
+                  in
+                    case cands of
+                      [alt] => SOME alt
+                    | _ => NONE
+                  end
+                fun flipCisTrans StereoCis = StereoTrans
+                  | flipCisTrans StereoTrans = StereoCis
+                  | flipCisTrans StereoZ = StereoTrans
+                  | flipCisTrans StereoE = StereoCis
+                  | flipCisTrans st = st
+                val (st', cip', sa') =
                   case #stereoAtoms bd of
-                    NONE => NONE
+                    NONE => (#stereo bd, #cip bd, NONE)
                   | SOME (s1, s2) =>
                       let
-                        val ns1 = Array.sub (oldToNewAtom, s1)
-                        val ns2 = Array.sub (oldToNewAtom, s2)
+                        val uOld = #src bd
+                        val vOld = #dst bd
+                        val (s1', s2') =
+                          if s1 >= 0 andalso s1 < n andalso isSome (bondBetween (m, uOld, s1)) then (s1, s2)
+                          else if s2 >= 0 andalso s2 < n andalso isSome (bondBetween (m, uOld, s2)) then (s2, s1)
+                          else (s1, s2)
+                        val ns1 = if s1' >= 0 andalso s1' < n then Array.sub (oldToNewAtom, s1') else ~1
+                        val ns2 = if s2' >= 0 andalso s2' < n then Array.sub (oldToNewAtom, s2') else ~1
                       in
-                        if ns1 >= 0 andalso ns2 >= 0 then SOME (ns1, ns2) else NONE
+                        if ns1 >= 0 andalso ns2 >= 0 then
+                          (#stereo bd, #cip bd, SOME (ns1, ns2))
+                        else
+                          let
+                            val (r1Opt, f1) =
+                              if ns1 >= 0 then (SOME ns1, false)
+                              else (findOtherKept (uOld, vOld, s1'), true)
+                            val (r2Opt, f2) =
+                              if ns2 >= 0 then (SOME ns2, false)
+                              else (findOtherKept (vOld, uOld, s2'), true)
+                          in
+                            case (r1Opt, r2Opt) of
+                              (SOME a1, SOME a2) =>
+                                let
+                                  val flipped = (f1 <> f2)
+                                  val newSt = if flipped then flipCisTrans (#stereo bd) else #stereo bd
+                                in
+                                  (newSt, #cip bd, SOME (a1, a2))
+                                end
+                            | _ =>
+                                (if #stereo bd = StereoCis orelse #stereo bd = StereoTrans then
+                                   (BondStereoNone, NONE, NONE)
+                                 else (#stereo bd, #cip bd, NONE))
+                          end
                       end
                 val bd' = {
                   src = u',
@@ -952,8 +1013,8 @@ struct
                   order = #order bd,
                   aromatic = #aromatic bd,
                   conjugated = #conjugated bd,
-                  stereo = #stereo bd,
-                  cip = #cip bd,
+                  stereo = st',
+                  cip = cip',
                   dir = #dir bd,
                   stereoAtoms = sa'
                 }
@@ -1089,6 +1150,7 @@ struct
               val () = collectB (bCnt - 1)
 
               val globalToLocal = Array.array (n, 0)
+              val globalToLocalBond = Array.array (bCnt, ~1)
               fun buildComp c =
                 let
                   val atomsList = Array.sub (compAtoms, c)
@@ -1108,7 +1170,10 @@ struct
                         case #stereoAtoms bd of
                           NONE => NONE
                         | SOME (s1, s2) =>
-                            SOME (Array.sub (globalToLocal, s1), Array.sub (globalToLocal, s2))
+                            if s1 >= 0 andalso s1 < n andalso s2 >= 0 andalso s2 < n
+                               andalso Array.sub (compOf, s1) = c andalso Array.sub (compOf, s2) = c
+                            then SOME (Array.sub (globalToLocal, s1), Array.sub (globalToLocal, s2))
+                            else NONE
                       val bd' = {
                         src = Array.sub (globalToLocal, #src bd),
                         dst = Array.sub (globalToLocal, #dst bd),
@@ -1120,9 +1185,37 @@ struct
                         dir = #dir bd,
                         stereoAtoms = sa'
                       }
+                      val locB = Builder.addBond (bld, bd')
                     in
-                      ignore (Builder.addBond (bld, bd'))
+                      Array.update (globalToLocalBond, oldB, locB)
                     end) bondsList
+                  val () =
+                    case #ringInfo m of
+                      NONE => ()
+                    | SOME ri =>
+                        let
+                          fun cycleInComp {atoms, bonds = _} =
+                            case atoms of
+                              a0 :: _ => Array.sub (compOf, a0) = c
+                            | [] => false
+                          fun remapCycle {atoms, bonds} = {
+                            atoms = List.map (fn a => Array.sub (globalToLocal, a)) atoms,
+                            bonds = List.map (fn b => Array.sub (globalToLocalBond, b)) bonds
+                          }
+                          val sssr' = List.map remapCycle (List.filter cycleInComp (#sssr ri))
+                          val rel' = List.map remapCycle (List.filter cycleInComp (#relevantCycles ri))
+                          val aMem = Vector.fromList (List.map (fn oldA =>
+                            Vector.sub (#atomRingMembership ri, oldA)) atomsList)
+                          val bMem = Vector.fromList (List.map (fn oldB =>
+                            Vector.sub (#bondRingMembership ri, oldB)) bondsList)
+                        in
+                          Builder.setRingInfo (bld, SOME {
+                            sssr = sssr',
+                            relevantCycles = rel',
+                            atomRingMembership = aMem,
+                            bondRingMembership = bMem
+                          })
+                        end
                   val () =
                     List.app (fn sg =>
                       let
@@ -1176,7 +1269,13 @@ struct
           val () = Vector.app (fn bd => ignore (Builder.addBond (bld, bd))) (#bonds m1)
           val () = Vector.app (fn bd =>
             let
-              val sa' = Option.map (fn (s1, s2) => (s1 + n1, s2 + n1)) (#stereoAtoms bd)
+              val sa' =
+                case #stereoAtoms bd of
+                  NONE => NONE
+                | SOME (s1, s2) =>
+                    if s1 >= 0 andalso s1 < n2 andalso s2 >= 0 andalso s2 < n2 then
+                      SOME (s1 + n1, s2 + n1)
+                    else NONE
             in
               ignore (Builder.addBond (bld, {
                 src = #src bd + n1,
@@ -1190,6 +1289,32 @@ struct
                 stereoAtoms = sa'
               }))
             end) (#bonds m2)
+
+          val () =
+            case (#ringInfo m1, #ringInfo m2) of
+              (SOME ri1, SOME ri2) =>
+                let
+                  val b1 = bondCount m1
+                  val b2 = bondCount m2
+                  fun shiftCycle {atoms, bonds} = {
+                    atoms = List.map (fn a => a + n1) atoms,
+                    bonds = List.map (fn b => b + b1) bonds
+                  }
+                  val aMem = Vector.tabulate (n1 + n2, fn i =>
+                    if i < n1 then Vector.sub (#atomRingMembership ri1, i)
+                    else Vector.sub (#atomRingMembership ri2, i - n1))
+                  val bMem = Vector.tabulate (b1 + b2, fn i =>
+                    if i < b1 then Vector.sub (#bondRingMembership ri1, i)
+                    else Vector.sub (#bondRingMembership ri2, i - b1))
+                in
+                  Builder.setRingInfo (bld, SOME {
+                    sssr = #sssr ri1 @ List.map shiftCycle (#sssr ri2),
+                    relevantCycles = #relevantCycles ri1 @ List.map shiftCycle (#relevantCycles ri2),
+                    atomRingMembership = aMem,
+                    bondRingMembership = bMem
+                  })
+                end
+            | _ => ()
 
           val () = List.app (fn sg => Builder.addStereoGroup (bld, sg)) (#stereoGroups m1)
           val () = List.app (fn sg =>

@@ -125,10 +125,88 @@ struct
       check ("fromGraph roundtrip", Graph.nodeCount gRt = 4 andalso Graph.edgeCount gRt = 1)
     end
 
+  fun testAuditRegressions () =
+    let
+      fun raisesValidation f =
+        (ignore (f ()); false)
+        handle GraphIoError.GraphIoError {code = GraphIoError.ValidationError, ...} => true
+             | _ => false
+
+      (* 1. Negative edge weight roundtrip without SML tilde *)
+      val negXml =
+        "<gexf version=\"1.3\"><graph defaultedgetype=\"directed\">" ^
+        "<nodes><node id=\"a\"/><node id=\"b\"/></nodes>" ^
+        "<edges><edge source=\"a\" target=\"b\" weight=\"-2.5\"/></edges>" ^
+        "</graph></gexf>"
+      val negDoc = Gexf.decode negXml
+      val negEnc = Gexf.encode negDoc
+      val {graph = negG, ...} = Gexf.toGraph (Gexf.decode negEnc)
+
+      (* 2. 2-node parent cycle A -> B -> A rejected with ValidationError *)
+      val cyc2Xml =
+        "<gexf version=\"1.3\"><graph><nodes>" ^
+        "<node id=\"a\" pid=\"b\"/><node id=\"b\" pid=\"a\"/>" ^
+        "</nodes></graph></gexf>"
+
+      (* 3. 0-edge defaultedgetype="undirected" preserved *)
+      val emptyUndir =
+        Gexf.toGraph (Gexf.decode "<gexf version=\"1.3\"><graph defaultedgetype=\"undirected\"><nodes><node id=\"a\"/></nodes></graph></gexf>")
+
+      (* 4. Hierarchy roundtrip through fromGraph preserves cluster count *)
+      val hierXml =
+        "<gexf version=\"1.3\"><graph defaultedgetype=\"directed\"><nodes>" ^
+        "<node id=\"grp\"><nodes><node id=\"c1\"/><node id=\"c2\"/></nodes></node>" ^
+        "<node id=\"top\"/>" ^
+        "</nodes></graph></gexf>"
+      val {graph = hG, hierarchy = h0, ...} = Gexf.toGraph (Gexf.decode hierXml)
+      val hDoc = Gexf.fromGraph {meta = NONE, attributeSets = [], graph = hG, hierarchy = SOME h0}
+      val {hierarchy = hRt, ...} = Gexf.toGraph (Gexf.decode (Gexf.encode hDoc))
+
+      (* 5. fromDynamic preserves event spells & negative timestamps *)
+      val n0Pay : Gexf.node_payload = {gexfId = "n0", label = SOME "N0", attvalues = [], extensions = []}
+      val n1Pay : Gexf.node_payload = {gexfId = "n1", label = SOME "N1", attvalues = [], extensions = []}
+      val e0Pay : Gexf.edge_payload = {gexfId = SOME "e0", label = NONE, weight = 1.0, attvalues = [], extensions = []}
+      val dynEv = GraphDynamic.fromEvents (GraphCsr.Directed, [
+        GraphDynamic.AddNode {time = ~5.0, id = 0, data = n0Pay},
+        GraphDynamic.AddNode {time = 1.0, id = 1, data = n1Pay},
+        GraphDynamic.AddEdge {time = 2.0, id = 0, src = 0, dst = 1, data = e0Pay, directed = true},
+        GraphDynamic.DelEdge {time = 6.0, id = 0},
+        GraphDynamic.DelNode {time = 8.0, id = 1}
+      ])
+      val dynDoc = Gexf.fromDynamic {meta = NONE, attributeSets = [], dynamic = dynEv}
+      val dynXml = Gexf.encode dynDoc
+      val dynRt = Gexf.toDynamic (Gexf.decode dynXml)
+    in
+      check ("negative weight encodes with ASCII minus and roundtrips",
+        not (String.isSubstring "~" negEnc)
+        andalso approx (1.0e~12, #weight (Graph.edgeData (negG, 0)), ~2.5));
+      check ("2-node parent cycle rejected with ValidationError",
+        raisesValidation (fn () => Gexf.toGraph (Gexf.decode cyc2Xml)));
+      check ("0-edge undirected GEXF preserves Undirected",
+        Graph.direction (#graph emptyUndir) = GraphCsr.Undirected);
+      check ("fromGraph preserves 2-cluster hierarchy roundtrip",
+        GraphHierarchy.clusterCount h0 = 2 andalso GraphHierarchy.clusterCount hRt = 2);
+      check ("ISO date/dateTime validation and timezone offsets",
+        approx (1.0e~9, Gexf.parseTime Gexf.TimeDateTime "2025-01-01T12:00:00+02:00",
+                        Gexf.parseTime Gexf.TimeDateTime "2025-01-01T10:00:00Z")
+        andalso approx (1.0e~9, Gexf.parseTime Gexf.TimeDateTime "2025-01-01T10:00:00.5Z",
+                                Gexf.parseTime Gexf.TimeDateTime "2025-01-01T10:00:00Z" + 0.5)
+        andalso raisesValidation (fn () => Gexf.parseTime Gexf.TimeDate "2023-02-29")
+        andalso raisesValidation (fn () => Gexf.parseTime Gexf.TimeDate "2024-01-01junk")
+        andalso raisesValidation (fn () => Gexf.parseTime Gexf.TimeDateTime "2025-01-01T25:00:00Z")
+        andalso raisesValidation (fn () => Gexf.parseTime Gexf.TimeDouble "1.5xyz"));
+      check ("fromDynamic preserves event spells and negative start timestamp",
+        not (String.isSubstring "~" dynXml)
+        andalso Graph.nodeCount (GraphDynamic.snapshotAt ~2.0 dynRt) = 1
+        andalso Graph.edgeCount (GraphDynamic.snapshotAt 4.0 dynRt) = 1
+        andalso Graph.edgeCount (GraphDynamic.snapshotAt 7.0 dynRt) = 0)
+    end
+
   val tests =
     Test.describe "graphio/gexf"
       [Test.it "dynamic-spells-and-viz-extensions" testDynamicAndVizExtensions,
-       Test.it "hierarchy-and-iso-dates" testHierarchyAndIsoDates]
+       Test.it "hierarchy-and-iso-dates" testHierarchyAndIsoDates,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure GexfTestsMain =

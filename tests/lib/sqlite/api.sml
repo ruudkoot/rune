@@ -756,6 +756,161 @@ struct
       ()
     end
 
+  fun testAuditSliceCRegressions () =
+    Sqlite.withMemory (fn db =>
+      let
+        (* 1. Transactional DDL rollback (BEGIN + SAVEPOINT) *)
+        val () = Sqlite.exec (db, "BEGIN; CREATE TABLE tx_ddl(x INT); INSERT INTO tx_ddl VALUES (1); ROLLBACK;")
+        val () = expectSqliteErr ("rolled-back CREATE TABLE does not exist", Sqlite.ErrError, fn () =>
+          ignore (Sqlite.query (db, "SELECT * FROM tx_ddl", [])))
+        val () = Sqlite.exec (db, "SAVEPOINT sp_ddl; CREATE TABLE sp_t(x INT); ROLLBACK TO sp_ddl; RELEASE sp_ddl;")
+        val () = expectSqliteErr ("savepoint rolled-back CREATE TABLE does not exist", Sqlite.ErrError, fn () =>
+          ignore (Sqlite.query (db, "SELECT * FROM sp_t", [])))
+
+        (* 2. CREATE UNIQUE INDEX rejects existing duplicates *)
+        val () = Sqlite.exec (db, "CREATE TABLE dup_t(id INT, v TEXT); INSERT INTO dup_t VALUES (1, 'a'), (2, 'a');")
+        val () = expectSqliteErr ("CREATE UNIQUE INDEX fails on duplicate rows", Sqlite.ErrConstraint, fn () =>
+          Sqlite.exec (db, "CREATE UNIQUE INDEX uq_dup ON dup_t(v)"))
+
+        (* 3. CREATE TABLE/VIEW IF NOT EXISTS over existing INDEX fails *)
+        val () = Sqlite.exec (db, "CREATE INDEX idx_clash ON dup_t(id)")
+        val () = expectSqliteErr ("CREATE TABLE IF NOT EXISTS rejects index name clash", Sqlite.ErrError, fn () =>
+          Sqlite.exec (db, "CREATE TABLE IF NOT EXISTS idx_clash(x INT)"))
+        val () = expectSqliteErr ("CREATE VIEW IF NOT EXISTS rejects index name clash", Sqlite.ErrError, fn () =>
+          Sqlite.exec (db, "CREATE VIEW IF NOT EXISTS idx_clash AS SELECT 1"))
+        val () = Sqlite.exec (db, "CREATE TABLE IF NOT EXISTS dup_t(z INT)")
+
+        (* 4. ALTER TABLE RENAME rewrites SELECT old.* in views, and RENAME COLUMN preserves unrelated OLD/NEW *)
+        val () = Sqlite.exec (db, "CREATE TABLE r_src(a INT, b INT); INSERT INTO r_src VALUES (1, 2);")
+        val () = Sqlite.exec (db, "CREATE VIEW v_star AS SELECT r_src.* FROM r_src;")
+        val () = Sqlite.exec (db, "ALTER TABLE r_src RENAME TO r_dst;")
+        val vRow = Option.valOf (Sqlite.queryOne (db, "SELECT a, b FROM v_star", []))
+        val () = check ("ALTER TABLE RENAME rewrote view old.*",
+          Sqlite.colInt (vRow, 0) = 1 andalso Sqlite.colInt (vRow, 1) = 2)
+
+        val () = Sqlite.exec (db, "CREATE TABLE t_other(x INT); CREATE TABLE t_log(v INT);")
+        val () = Sqlite.exec (db, "CREATE TRIGGER tr_other AFTER INSERT ON t_other BEGIN INSERT INTO t_log VALUES (NEW.x); END;")
+        val () = Sqlite.exec (db, "CREATE TABLE t_ren(x INT);")
+        val () = Sqlite.exec (db, "ALTER TABLE t_ren RENAME COLUMN x TO y;")
+        val () = Sqlite.exec (db, "INSERT INTO t_other VALUES (55);")
+        val () = check ("RENAME COLUMN on t_ren did not corrupt NEW.x on t_other trigger",
+          Option.map (fn r => Sqlite.colInt (r, 0)) (Sqlite.queryOne (db, "SELECT v FROM t_log", [])) = SOME 55)
+
+        (* 5. WITHOUT ROWID DROP COLUMN with NOCASE PK collation *)
+        val () = Sqlite.exec (db, "CREATE TABLE wr_nc(k TEXT COLLATE NOCASE PRIMARY KEY, dropme INT, keep INT) WITHOUT ROWID;")
+        val () = Sqlite.exec (db, "INSERT INTO wr_nc VALUES ('AbC', 1, 10), ('def', 2, 20);")
+        val () = Sqlite.exec (db, "ALTER TABLE wr_nc DROP COLUMN dropme;")
+        val wrGot = Option.map (fn r => Sqlite.colInt (r, 0))
+          (Sqlite.queryOne (db, "SELECT keep FROM wr_nc WHERE k = 'abc'", []))
+        val () = check ("WITHOUT ROWID NOCASE PK intact after DROP COLUMN", wrGot = SOME 10)
+
+        (* 6. Authorizer SELECT * and SELECT t.* enforcement (AuthDeny and AuthIgnore) *)
+        val () = Sqlite.exec (db, "CREATE TABLE auth_star(pub INT, sec TEXT); INSERT INTO auth_star VALUES (7, 'hidden');")
+        val () = Sqlite.setAuthorizer (db, SOME (fn req =>
+          case (#action req, #arg2 req) of
+            (Sqlite.AuthRead, SOME "sec") => Sqlite.AuthDeny
+          | _ => Sqlite.AuthOk))
+        val () = expectSqliteErr ("SELECT * blocked when AuthDeny on column", Sqlite.ErrAuth, fn () =>
+          ignore (Sqlite.query (db, "SELECT * FROM auth_star", [])))
+        val () = expectSqliteErr ("SELECT t.* blocked when AuthDeny on column", Sqlite.ErrAuth, fn () =>
+          ignore (Sqlite.query (db, "SELECT a.* FROM auth_star a", [])))
+        val () = Sqlite.setAuthorizer (db, SOME (fn req =>
+          case (#action req, #arg2 req) of
+            (Sqlite.AuthRead, SOME "sec") => Sqlite.AuthIgnore
+          | _ => Sqlite.AuthOk))
+        val sRow1 = Option.valOf (Sqlite.queryOne (db, "SELECT * FROM auth_star", []))
+        val sRow2 = Option.valOf (Sqlite.queryOne (db, "SELECT a.* FROM auth_star a", []))
+        val () = check ("SELECT * AuthIgnore nullifies restricted column",
+          Sqlite.colInt (sRow1, 0) = 7 andalso SqliteValue.isNull (Sqlite.colValue (sRow1, 1)))
+        val () = check ("SELECT t.* AuthIgnore nullifies restricted column",
+          Sqlite.colInt (sRow2, 0) = 7 andalso SqliteValue.isNull (Sqlite.colValue (sRow2, 1)))
+        val () = Sqlite.setAuthorizer (db, NONE)
+
+        (* 7. Parameterized CREATE TABLE AS SELECT ? *)
+        val () = Sqlite.execParams (db, "CREATE TABLE ctas_p AS SELECT ? AS a, ? AS b",
+          [SqliteValue.Int 42, SqliteValue.Text "ok"])
+        val cpRow = Option.valOf (Sqlite.queryOne (db, "SELECT a, b FROM ctas_p", []))
+        val () = check ("CREATE TABLE AS SELECT with bound params",
+          Sqlite.colInt (cpRow, 0) = 42 andalso Sqlite.colText (cpRow, 1) = "ok")
+
+        (* 8. LIMIT / OFFSET datatype validation and TopN large LIMIT *)
+        val () = Sqlite.exec (db, "CREATE TABLE lim_t(id INTEGER PRIMARY KEY, v INT); INSERT INTO lim_t VALUES (-2, 1), (-1, 2), (1, 3), (2, 4);")
+        val () = expectSqliteErr ("LIMIT NULL raises ErrMismatch", Sqlite.ErrMismatch, fn () =>
+          ignore (Sqlite.query (db, "SELECT id FROM lim_t LIMIT NULL", [])))
+        val () = expectSqliteErr ("LIMIT 1.5 raises ErrMismatch", Sqlite.ErrMismatch, fn () =>
+          ignore (Sqlite.query (db, "SELECT id FROM lim_t LIMIT 1.5", [])))
+        val () = expectSqliteErr ("LIMIT 'abc' raises ErrMismatch", Sqlite.ErrMismatch, fn () =>
+          ignore (Sqlite.query (db, "SELECT id FROM lim_t LIMIT 'abc'", [])))
+        val limFloat = List.map (fn r => Sqlite.colInt (r, 0))
+          (Sqlite.query (db, "SELECT id FROM lim_t ORDER BY id LIMIT 2.0", []))
+        val () = check ("LIMIT 2.0 accepted", limFloat = [~2, ~1])
+        val limHuge = List.map (fn r => Sqlite.colInt (r, 0))
+          (Sqlite.query (db, "SELECT id FROM lim_t ORDER BY v DESC LIMIT 99999999", []))
+        val () = check ("TopN huge LIMIT returns all rows", limHuge = [2, 1, ~1, ~2])
+
+        (* 9. RowidRangeSeek float and text bounds *)
+        val rGe = List.map (fn r => Sqlite.colInt (r, 0))
+          (Sqlite.query (db, "SELECT id FROM lim_t WHERE id >= 1.5 ORDER BY id", []))
+        val rLeNeg = List.map (fn r => Sqlite.colInt (r, 0))
+          (Sqlite.query (db, "SELECT id FROM lim_t WHERE id <= -1.5 ORDER BY id", []))
+        val rLtPos = List.map (fn r => Sqlite.colInt (r, 0))
+          (Sqlite.query (db, "SELECT id FROM lim_t WHERE id < 1.5 ORDER BY id DESC", []))
+        val rLtTxt = List.map (fn r => Sqlite.colInt (r, 0))
+          (Sqlite.query (db, "SELECT id FROM lim_t WHERE id < 'abc' ORDER BY id", []))
+        val rGtTxt = List.map (fn r => Sqlite.colInt (r, 0))
+          (Sqlite.query (db, "SELECT id FROM lim_t WHERE id > 'abc'", []))
+        val () = check ("RowidRangeSeek >= 1.5 exact", rGe = [2])
+        val () = check ("RowidRangeSeek <= -1.5 exact", rLeNeg = [~2])
+        val () = check ("RowidRangeSeek < 1.5 DESC exact", rLtPos = [1, ~1, ~2])
+        val () = check ("RowidRangeSeek < 'abc' returns all int rowids", rLtTxt = [~2, ~1, 1, 2])
+        val () = check ("RowidRangeSeek > 'abc' returns empty", rGtTxt = [])
+
+        (* 10. Custom collation in DISTINCT, UNION, INTERSECT, EXCEPT, HashJoin, GROUP BY, MIN/MAX *)
+        val () = Sqlite.createCollation (db, "FOLD_FIRST", fn (a, b) =>
+          let
+            val fa = if String.size a = 0 then #"\000" else Char.toLower (String.sub (a, 0))
+            val fb = if String.size b = 0 then #"\000" else Char.toLower (String.sub (b, 0))
+          in
+            Char.compare (fa, fb)
+          end)
+        val () = Sqlite.exec (db,
+          "CREATE TABLE cc_a(k TEXT COLLATE FOLD_FIRST); " ^
+          "CREATE TABLE cc_b(k TEXT COLLATE FOLD_FIRST); " ^
+          "INSERT INTO cc_a VALUES ('apple'), ('Apricot'), ('banana'); " ^
+          "INSERT INTO cc_b VALUES ('Ant'), ('cherry');")
+        val distCnt = List.length (Sqlite.query (db, "SELECT DISTINCT k FROM cc_a", []))
+        val unionCnt = List.length (Sqlite.query (db, "SELECT k FROM cc_a UNION SELECT k FROM cc_b", []))
+        val interCnt = List.length (Sqlite.query (db, "SELECT k FROM cc_a INTERSECT SELECT k FROM cc_b", []))
+        val excCnt = List.length (Sqlite.query (db, "SELECT k FROM cc_a EXCEPT SELECT k FROM cc_b", []))
+        val joinCnt = List.length (Sqlite.query (db, "SELECT a.k, b.k FROM cc_a a JOIN cc_b b ON a.k = b.k", []))
+        val cdCnt = Sqlite.colInt (Option.valOf (Sqlite.queryOne (db, "SELECT COUNT(DISTINCT k) FROM cc_a", [])), 0)
+        val () = check ("custom collation DISTINCT = 2", distCnt = 2)
+        val () = check ("custom collation UNION = 3", unionCnt = 3)
+        val () = check ("custom collation INTERSECT = 1", interCnt = 1)
+        val () = check ("custom collation EXCEPT = 1", excCnt = 1)
+        val () = check ("custom collation JOIN = 2", joinCnt = 2)
+        val () = check ("custom collation COUNT(DISTINCT) = 2", cdCnt = 2)
+
+        (* 11. json_group_array(DISTINCT x) keeps NULL, and per-row group_concat separator *)
+        val () = Sqlite.exec (db, "CREATE TABLE gc_t(id INT, v TEXT, sep TEXT);")
+        val () = Sqlite.exec (db,
+          "INSERT INTO gc_t VALUES (1, 'a', '-'), (2, 'b', '|'), (3, 'c', NULL), (4, 'd', '/');")
+        val gcStr = Sqlite.colText (Option.valOf (Sqlite.queryOne (db, "SELECT group_concat(v, sep) FROM gc_t", [])), 0)
+        val () = check ("group_concat uses per-row separator", gcStr = "a|bc/d")
+        val jgaDist = Sqlite.colText (Option.valOf (Sqlite.queryOne (db,
+          "SELECT json_group_array(DISTINCT x) FROM (SELECT 1 AS x UNION ALL SELECT NULL UNION ALL SELECT NULL UNION ALL SELECT 2)", [])), 0)
+        val () = check ("json_group_array(DISTINCT x) preserves single null", jgaDist = "[1,null,2]")
+
+        (* 12. Nested subquery depth limit enforcement *)
+        val () = ignore (Sqlite.setLimit (db, Sqlite.LimitExprDepth, 15))
+        fun nestSub 0 = "1"
+          | nestSub n = "(SELECT " ^ nestSub (n - 1) ^ ")"
+        val () = expectSqliteErr ("deeply nested scalar subqueries hit LimitExprDepth", Sqlite.ErrError, fn () =>
+          ignore (Sqlite.query (db, "SELECT " ^ nestSub 20, [])))
+      in
+        ()
+      end)
+
   val tests =
     Test.describe "sqlite-api"
       [Test.it "raii-and-connection-lifecycle" testRaiiAndConnectionLifecycle,
@@ -764,7 +919,8 @@ struct
        Test.it "governance-hooks-and-limits" testGovernanceHooksAndLimits,
        Test.it "end-to-end-sql-integration" testEndToEndSqlIntegration,
        Test.it "online-backup-and-concurrent-restart" testOnlineBackupAndConcurrentRestart,
-       Test.it "gate2-regressions" testGate2Regressions]
+       Test.it "gate2-regressions" testGate2Regressions,
+       Test.it "audit-slice-c-regressions" testAuditSliceCRegressions]
 end
 
 structure SqliteApiMain = Main (struct val name = "sqlite-api" val tests = SqliteApiTest.tests end)

@@ -11,6 +11,7 @@ struct
     | DrivePrefix
     | ParentTraversal
     | ControlCharacter
+    | TrailingDotOrSpace
 
   datatype path_check =
       SafePath of string
@@ -18,6 +19,19 @@ struct
 
   fun normalizeSeparators (s : string) : string =
     String.map (fn #"\\" => #"/" | c => c) s
+
+  fun hasDrivePrefix (s : string) : bool =
+    String.size s >= 2
+    andalso String.sub (s, 1) = #":"
+    andalso Ascii.isAlpha (String.sub (s, 0))
+
+  fun hasTrailingDotOrSpace (seg : string) : bool =
+    let val k = String.size seg
+    in
+      k > 0 andalso
+      let val last = String.sub (seg, k - 1)
+      in last = #"." orelse last = #" " end
+    end
 
   fun validateSafePath (raw : string) : path_check =
     let
@@ -44,8 +58,7 @@ struct
                 val c0 = String.sub (norm, 0)
               in
                 if c0 = #"/" then UnsafePath AbsolutePath
-                else if n >= 2 andalso String.sub (norm, 1) = #":" andalso Ascii.isAlpha c0 then
-                  UnsafePath DrivePrefix
+                else if hasDrivePrefix norm then UnsafePath DrivePrefix
                 else
                   let
                     val isDir = String.isSuffix "/" norm
@@ -53,14 +66,18 @@ struct
                     fun checkParts ([], acc) =
                           let val clean = List.rev acc
                           in
-                            if null clean then UnsafePath EmptyPath
-                            else
-                              let val joined = String.concatWith "/" clean
-                              in SafePath (if isDir then joined ^ "/" else joined) end
+                            case clean of
+                              [] => UnsafePath EmptyPath
+                            | seg0 :: _ =>
+                                if hasDrivePrefix seg0 then UnsafePath DrivePrefix
+                                else
+                                  let val joined = String.concatWith "/" clean
+                                  in SafePath (if isDir then joined ^ "/" else joined) end
                           end
                       | checkParts (seg :: rest, acc) =
                           if seg = "" orelse seg = "." then checkParts (rest, acc)
                           else if seg = ".." then UnsafePath ParentTraversal
+                          else if hasTrailingDotOrSpace seg then UnsafePath TrailingDotOrSpace
                           else checkParts (rest, seg :: acc)
                   in
                     checkParts (parts, [])
@@ -88,8 +105,7 @@ struct
               val normT = normalizeSeparators linkTarget
               val c0 = String.sub (normT, 0)
             in
-              if c0 = #"/" then false
-              else if tn >= 2 andalso String.sub (normT, 1) = #":" andalso Ascii.isAlpha c0 then false
+              if c0 = #"/" orelse hasDrivePrefix normT then false
               else
                 case validateSafePath entryPath of
                   UnsafePath _ => false
@@ -101,16 +117,23 @@ struct
                           [] => []
                         | _ :: parentRev => parentRev
                       val tParts = String.fields (fn c => c = #"/") normT
-                      fun walk ([], _) = true
-                        | walk (seg :: rest, stack) =
-                            if seg = "" orelse seg = "." then walk (rest, stack)
+                      (* Disallow `..` after any named component (prevents symlink-chaining
+                         escapes like `s1 -> ../..`, `s2 -> s1/..`), trailing dots/spaces,
+                         and Windows drive prefixes after leading `.` / `..`. *)
+                      fun walk ([], _, _) = true
+                        | walk (seg :: rest, stack, descended) =
+                            if seg = "" orelse seg = "." then walk (rest, stack, descended)
                             else if seg = ".." then
-                              (case stack of
-                                 [] => false
-                               | _ :: up => walk (rest, up))
-                            else walk (rest, seg :: stack)
+                              if descended then false
+                              else
+                                (case stack of
+                                   [] => false
+                                 | _ :: up => walk (rest, up, false))
+                            else if hasTrailingDotOrSpace seg then false
+                            else if (not descended orelse null stack) andalso hasDrivePrefix seg then false
+                            else walk (rest, seg :: stack, true)
                     in
-                      walk (tParts, baseStack)
+                      walk (tParts, baseStack, false)
                     end
             end
         end
@@ -118,6 +141,17 @@ struct
 
   fun splitSegments (clean : string) : string list =
     List.filter (fn s => s <> "") (String.fields (fn c => c = #"/") clean)
+
+  fun collisionKey (path : string) : string =
+    let
+      val norm = normalizeSeparators path
+      val segs =
+        List.filter (fn s => s <> "" andalso s <> ".")
+          (String.fields (fn c => c = #"/") norm)
+      val lower = List.map Ascii.toLower segs
+    in
+      String.concatWith "/" lower
+    end
 
   fun filespecPosition (path : string) : int =
     let

@@ -20,7 +20,8 @@ struct
     aromatic : bool,
     atomMap : int option,
     stereo : ChemMol.atom_stereo,
-    ligOrder : int list
+    ligOrder : int list,
+    hasIncoming : bool
   }
 
   type tmpl_bond = {
@@ -266,6 +267,7 @@ struct
         hasH1 = false
       })
       val ligOrders : int list DynArray.t = DynArray.new (16, [])
+      val hasInFlags : bool DynArray.t = DynArray.new (16, false)
       val adjPairs : IntSet.set DynArray.t = DynArray.new (16, IntSet.empty)
       val bondList : (int * int * tbond_kind) DynArray.t =
         DynArray.new (16, (0, 0, TBImplicit))
@@ -276,7 +278,7 @@ struct
       fun appendLig (a : int, item : int) : unit =
         DynArray.update (ligOrders, a, DynArray.sub (ligOrders, a) @ [item])
 
-      fun addAtom info =
+      fun addAtom (info, hasIn : bool) =
         let val id = DynArray.length atomInfos
         in
           if id >= maxAtoms then
@@ -285,6 +287,7 @@ struct
           else
             (DynArray.push (atomInfos, info);
              DynArray.push (ligOrders, []);
+             DynArray.push (hasInFlags, hasIn);
              DynArray.push (adjPairs, IntSet.empty);
              id)
         end
@@ -330,7 +333,7 @@ struct
 
       fun findRecursiveEnd (idx : int) : int =
         let
-          fun scan (i, parenDepth, inBrk) =
+          fun scan (i, parenDepth, inBrk, brkStack) =
             if i >= nLen then
               ChemError.fail (ChemError.Syntax, "RXN-REC-UNCLOSED",
                 "unclosed '$(' in reaction template")
@@ -339,21 +342,24 @@ struct
               in
                 if inBrk then
                   if c = #"$" andalso i + 1 < nLen andalso String.sub (s, i + 1) = #"(" then
-                    scan (i + 2, parenDepth + 1, false)
+                    scan (i + 2, parenDepth + 1, false, true :: brkStack)
                   else if c = #"]" then
-                    scan (i + 1, parenDepth, false)
+                    scan (i + 1, parenDepth, false, brkStack)
                   else
-                    scan (i + 1, parenDepth, true)
+                    scan (i + 1, parenDepth, true, brkStack)
                 else
-                  if c = #"[" then scan (i + 1, parenDepth, true)
-                  else if c = #"(" then scan (i + 1, parenDepth + 1, false)
+                  if c = #"[" then scan (i + 1, parenDepth, true, brkStack)
+                  else if c = #"(" then scan (i + 1, parenDepth + 1, false, false :: brkStack)
                   else if c = #")" then
                     if parenDepth = 1 then i
-                    else scan (i + 1, parenDepth - 1, false)
-                  else scan (i + 1, parenDepth, false)
+                    else
+                      (case brkStack of
+                         wasInBrk :: rest => scan (i + 1, parenDepth - 1, wasInBrk, rest)
+                       | [] => scan (i + 1, parenDepth - 1, false, []))
+                  else scan (i + 1, parenDepth, false, brkStack)
               end
         in
-          scan (idx, 1, false)
+          scan (idx, 1, false, [])
         end
 
       fun parseBracketAtom (startIdx : int) =
@@ -535,11 +541,16 @@ struct
               end
 
           and parseAtomUnary i =
-            if i < nLen andalso String.sub (s, i) = #"!" then
-              let val (e, j) = parseAtomUnary (i + 1)
-              in (TANot e, j)
-              end
-            else parseAtomPrimary i
+            let
+              fun countNots (j, neg) =
+                if j < nLen andalso String.sub (s, j) = #"!" then
+                  countNots (j + 1, not neg)
+                else (j, neg)
+              val (j0, neg) = countNots (i, false)
+              val (e, j1) = parseAtomPrimary j0
+            in
+              if neg then (TANot e, j1) else (e, j1)
+            end
 
           and parseAtomAnd i =
             let
@@ -634,7 +645,9 @@ struct
               else (5, true, false, i + 1)
             else
               case c of
-                #"N" => (7, true, false, i + 1)
+                #"A" => (0, false, false, i + 1)
+              | #"a" => (6, false, true, i + 1)
+              | #"N" => (7, true, false, i + 1)
               | #"O" => (8, true, false, i + 1)
               | #"P" => (15, true, false, i + 1)
               | #"S" => (16, true, false, i + 1)
@@ -693,11 +706,16 @@ struct
                     "unexpected character '" ^ String.str c ^ "' in bond")
 
           and parseBondUnary i =
-            if i < nLen andalso String.sub (s, i) = #"!" then
-              let val (_, j) = parseBondUnary (i + 1)
-              in (TBImplicit, j)
-              end
-            else parseBondPrimary i
+            let
+              fun skipNots (j, sawNot) =
+                if j < nLen andalso String.sub (s, j) = #"!" then
+                  skipNots (j + 1, true)
+                else (j, sawNot)
+              val (j0, sawNot) = skipNots (i, false)
+              val (e, j1) = parseBondPrimary j0
+            in
+              if sawNot then (TBImplicit, j1) else (e, j1)
+            end
 
           and parseBondSeq i =
             let
@@ -806,17 +824,22 @@ struct
                          | SOME openEnt =>
                              let
                                val v = #atom openEnt
-                               val bk =
+                               val (bk, dirFromOpen) =
                                  case (#bondOpt openEnt, pendingBond) of
-                                   (NONE, NONE) => TBImplicit
-                                 | (SOME b, NONE) => b
-                                 | (NONE, SOME b) => b
-                                 | (SOME b1, SOME _) => b1
+                                   (NONE, NONE) => (TBImplicit, true)
+                                 | (SOME b, NONE) => (b, true)
+                                 | (NONE, SOME b) => (b, false)
+                                 | (SOME (TBDir d1), SOME (TBDir d2)) =>
+                                     if d1 = flipDir d2 then (TBDir d1, true)
+                                     else ChemError.fail (ChemError.Stereo, "RXN-RING-DIR",
+                                       "conflicting directional ring closure in template")
+                                 | (SOME b1, SOME _) => (b1, true)
                              in
                                ringMap := IntMap.remove (!ringMap, rNum);
                                slotToNbr := IntMap.insert (!slotToNbr, #slotId openEnt, u);
                                slotToNbr := IntMap.insert (!slotToNbr, slot, v);
-                               addBond (v, u, bk);
+                               if dirFromOpen then addBond (v, u, bk)
+                               else addBond (u, v, bk);
                                loop (nextI, SOME u, NONE)
                              end
                        end)
@@ -832,7 +855,7 @@ struct
                     val (info, nextI) =
                       if c = #"[" then parseBracketAtom (i + 1)
                       else parseOrganicAtom i
-                    val u = addAtom info
+                    val u = addAtom (info, Option.isSome currAtom)
                     val () =
                       case currAtom of
                         NONE => ()
@@ -968,7 +991,8 @@ struct
             aromatic = #aromatic info,
             atomMap = #atomMap info,
             stereo = #stereo info,
-            ligOrder = resLig
+            ligOrder = resLig,
+            hasIncoming = DynArray.sub (hasInFlags, a)
           }
         end)
 
@@ -1019,7 +1043,12 @@ struct
                     val molLigs = if List.length molNbrs = 3 then molNbrs @ [~1] else molNbrs
                     val tLigs0 = #ligOrder ta
                     val tLigs =
-                      if List.length tLigs0 = 3 andalso #explicitH ta = 0 then tLigs0 @ [~1]
+                      if List.length tLigs0 = 3 andalso #explicitH ta = 0 then
+                        (case tLigs0 of
+                           l0 :: restL =>
+                             if #hasIncoming ta then l0 :: ~1 :: restL
+                             else ~1 :: l0 :: restL
+                         | [] => [])
                       else tLigs0
                     val st' =
                       if List.length tLigs = 4 andalso List.length molLigs = 4
@@ -1069,27 +1098,52 @@ struct
       else
         let
           val visited = Array.array (n, false)
-          val treeEdges = Array.array (m, false)
+          val discTime = Array.array (n, ~1)
+          val clock = ref 0
+          val bondSeen = Array.array (m, false)
           val atomRingOpens = Array.array (n, [] : (int * ChemMol.bond) list)
           val atomRingCloses = Array.array (n, [] : (int * ChemMol.bond) list)
           val children = Array.array (n, [] : (int * int) list)
           val nextRing = ref 1
 
-          fun dfsTree u =
-            (Array.update (visited, u, true);
-             List.app (fn (v, b) =>
-               if not (Array.sub (visited, v)) then
-                 (Array.update (treeEdges, b, true);
-                  Array.update (children, u, (v, b) :: Array.sub (children, u));
-                  dfsTree v)
-               else if u < v andalso not (Array.sub (treeEdges, b)) then
-                 let val rNum = !nextRing
-                 in
-                   nextRing := rNum + 1;
-                   Array.update (atomRingOpens, u, (rNum, ChemMol.bond (mol, b)) :: Array.sub (atomRingOpens, u));
-                   Array.update (atomRingCloses, v, (rNum, ChemMol.bond (mol, b)) :: Array.sub (atomRingCloses, v))
-                 end
-               else ()) (ChemMol.neighbors (mol, u)))
+          fun dfsTree start =
+            let
+              val () = Array.update (visited, start, true)
+              val () = Array.update (discTime, start, !clock)
+              val () = clock := !clock + 1
+              val stk = ref [(start, ChemMol.neighbors (mol, start))]
+              fun step () =
+                case !stk of
+                  [] => ()
+                | (_, []) :: rest => (stk := rest; step ())
+                | (u, (v, b) :: nr) :: rest =>
+                    (stk := (u, nr) :: rest;
+                     if Array.sub (bondSeen, b) then step ()
+                     else if not (Array.sub (visited, v)) then
+                       (Array.update (bondSeen, b, true);
+                        Array.update (visited, v, true);
+                        Array.update (discTime, v, !clock);
+                        clock := !clock + 1;
+                        Array.update (children, u, (v, b) :: Array.sub (children, u));
+                        stk := (v, ChemMol.neighbors (mol, v)) :: !stk;
+                        step ())
+                     else
+                       let
+                         val rNum = !nextRing
+                         val () = nextRing := rNum + 1
+                         val () = Array.update (bondSeen, b, true)
+                         val bd = ChemMol.bond (mol, b)
+                         val (anc, desc) =
+                           if Array.sub (discTime, u) < Array.sub (discTime, v) then (u, v)
+                           else (v, u)
+                       in
+                         Array.update (atomRingOpens, anc, (rNum, bd) :: Array.sub (atomRingOpens, anc));
+                         Array.update (atomRingCloses, desc, (rNum, bd) :: Array.sub (atomRingCloses, desc));
+                         step ()
+                       end)
+            in
+              step ()
+            end
 
           val rootsRev = ref []
           fun walkAll a =
@@ -1106,12 +1160,20 @@ struct
               val at = ChemMol.atom (mol, a)
               val buf = CharBuf.new 16
               val () = CharBuf.pushChar (buf, #"[")
+              val () =
+                case #isotope at of
+                  SOME iso => CharBuf.pushString (buf, Int.toString iso)
+                | NONE => ()
               val z = #atomicNum at
               val () =
                 if z > 0 then CharBuf.pushString (buf, "#" ^ Int.toString z)
                 else CharBuf.pushChar (buf, #"*")
               val () =
                 if #aromatic at then CharBuf.pushString (buf, ";a") else ()
+              val () =
+                if #explicitH at > 0 then
+                  CharBuf.pushString (buf, ";H" ^ Int.toString (#explicitH at))
+                else ()
               val q = #formalCharge at
               val () =
                 if q > 0 then CharBuf.pushString (buf, ";+" ^ Int.toString q)
@@ -1133,11 +1195,14 @@ struct
                 ChemMol.Single => "-"
               | ChemMol.Double => "="
               | ChemMol.Triple => "#"
+              | ChemMol.Quadruple => "$"
               | ChemMol.BondAny => "~"
               | _ => "-"
 
           fun fmtRingNum r =
-            if r < 10 then Int.toString r else "%" ^ Int.toString r
+            if r < 10 then Int.toString r
+            else if r < 100 then "%" ^ Int.toString r
+            else "%(" ^ Int.toString r ^ ")"
 
           val out = CharBuf.new 128
           fun emitSubtree u =
@@ -1201,7 +1266,8 @@ struct
             aromatic = #aromatic at,
             atomMap = #atomMap at,
             stereo = #stereo at,
-            ligOrder = ligs
+            ligOrder = ligs,
+            hasIncoming = true
           }
         end)
       val tBonds = Vector.tabulate (m, fn b =>
@@ -1313,6 +1379,7 @@ struct
                    (rxn : reaction)
                    (inputMols : ChemMol.t list) : ChemMol.t list list =
     let
+      val () = ChemLimits.validate limits
       val () =
         if maxProducts < 0 then
           ChemError.fail (ChemError.Reaction, "RXN-MAX-PROD",
@@ -1337,6 +1404,15 @@ struct
             "expected " ^ Int.toString nR ^ " reactants, got "
             ^ Int.toString (List.length inputMols))
         else ()
+      val () =
+        List.app (fn m =>
+          if ChemMol.atomCount m > #maxAtoms limits then
+            ChemError.fail (ChemError.LimitExceeded, "RXN-INPUT-ATOMS",
+              "reactant atom count exceeds maxAtoms")
+          else if ChemMol.bondCount m > #maxBonds limits then
+            ChemError.fail (ChemError.LimitExceeded, "RXN-INPUT-BONDS",
+              "reactant bond count exceeds maxBonds")
+          else ()) inputMols
     in
       if maxProducts = 0 then []
       else
@@ -1347,7 +1423,19 @@ struct
           val rTmplVec = Vector.fromList rTemplates
           val pTmplVec = Vector.fromList pTemplates
 
-          (* Validate reactant atom-map uniqueness and match each template *)
+          (* Validate reactant atom-map uniqueness across all reactant templates *)
+          val allReactantMaps =
+            Vector.foldl (fn (rT, s) =>
+              Vector.foldl (fn (ta, acc) =>
+                case #atomMap ta of
+                  NONE => acc
+                | SOME am =>
+                    if IntSet.member (acc, am) then
+                      ChemError.fail (ChemError.Reaction, "RXN-DUP-MAP",
+                        "duplicate reactant atom map :" ^ Int.toString am)
+                    else IntSet.add (acc, am)) s (#atoms rT)) IntSet.empty rTmplVec
+
+          (* Match each reactant template *)
           val rMatchesList =
             List.tabulate (nR, fn rIdx =>
               let
@@ -1384,13 +1472,6 @@ struct
                 end
 
               (* Check that every mapped product atom exists in some reactant template *)
-              val allReactantMaps =
-                Vector.foldl (fn (rT, s) =>
-                  Vector.foldl (fn (ta, acc) =>
-                    case #atomMap ta of
-                      NONE => acc
-                    | SOME am => IntSet.add (acc, am)) s (#atoms rT)) IntSet.empty rTmplVec
-
               val () =
                 IntMap.appi (fn (am, _) =>
                   if not (IntSet.member (allReactantMaps, am)) then
@@ -1712,31 +1793,92 @@ struct
                              stereoAtoms = saOpt
                            })))
 
-                      (* 3a. Add bonds from product template pT *)
+                      (* 3a. Add bonds from product template pT, preserving reactant E/Z and dir when unchanged *)
+                      val prodAtomHasDir = Array.array (kp, false)
+                      val () =
+                        Vector.app (fn pb =>
+                          if #dir pb <> ChemMol.DirNone then
+                            (Array.update (prodAtomHasDir, #src pb, true);
+                             Array.update (prodAtomHasDir, #dst pb, true))
+                          else ()) pBonds
                       val () =
                         Vector.app (fn pb =>
                           let
                             val uNew = Array.sub (prodQToNew, #src pb)
                             val vNew = Array.sub (prodQToNew, #dst pb)
-                            val (ord, arom) =
-                              if #order pb <> ChemMol.BondAny then (#order pb, #aromatic pb)
-                              else
-                                case (DynArray.sub (newToOrigin, uNew),
-                                      DynArray.sub (newToOrigin, vNew)) of
-                                  ({fromTarget = SOME (r1, t1), ...},
-                                   {fromTarget = SOME (r2, t2), ...}) =>
-                                    if r1 = r2 then
-                                      (case ChemMol.bondBetween (Vector.sub (kekTargets, r1), t1, t2) of
-                                         SOME rb =>
-                                           let val bd = ChemMol.bond (Vector.sub (kekTargets, r1), rb)
-                                           in (#order bd, #aromatic bd)
-                                           end
-                                       | NONE => (ChemMol.Single, false))
-                                    else (ChemMol.Single, false)
-                                | _ => (ChemMol.Single, false)
+                            val origBondOpt =
+                              case (DynArray.sub (newToOrigin, uNew),
+                                    DynArray.sub (newToOrigin, vNew)) of
+                                ({fromTarget = SOME (r1, t1), ...},
+                                 {fromTarget = SOME (r2, t2), ...}) =>
+                                  if r1 = r2 then
+                                    (case ChemMol.bondBetween (Vector.sub (sanTargets, r1), t1, t2) of
+                                       SOME rb => SOME (r1, t1, rb)
+                                     | NONE => NONE)
+                                  else NONE
+                              | _ => NONE
+                            val (ord, arom, dir', st', sa') =
+                              case origBondOpt of
+                                NONE =>
+                                  let
+                                    val ord0 = if #order pb = ChemMol.BondAny then ChemMol.Single else #order pb
+                                  in
+                                    (ord0, #aromatic pb, #dir pb, ChemMol.BondStereoNone, NONE)
+                                  end
+                              | SOME (r1, t1, rb) =>
+                                  let
+                                    val sanBd = ChemMol.bond (Vector.sub (sanTargets, r1), rb)
+                                    val kekBd = ChemMol.bond (Vector.sub (kekTargets, r1), rb)
+                                    val (ord0, arom0) =
+                                      if #order pb = ChemMol.BondAny then
+                                        (#order kekBd, #aromatic kekBd)
+                                      else if #order pb = ChemMol.Aromatic
+                                              andalso #order sanBd = ChemMol.Aromatic then
+                                        let
+                                          val paU = Vector.sub (pAtoms, #src pb)
+                                          val paV = Vector.sub (pAtoms, #dst pb)
+                                          val rAtU = ChemMol.atom (Vector.sub (sanTargets, r1), #src sanBd)
+                                          val rAtV = ChemMol.atom (Vector.sub (sanTargets, r1), #dst sanBd)
+                                          val (origU, origV) =
+                                            if #src sanBd = t1 then (rAtU, rAtV) else (rAtV, rAtU)
+                                          fun atomUnchanged (pa, origAt) =
+                                            (not (#hasElement pa) orelse #atomicNum pa = #atomicNum origAt)
+                                            andalso (not (#hasCharge pa) orelse #formalCharge pa = #formalCharge origAt)
+                                            andalso (not (#hasExplicitH pa) orelse #explicitH pa = #explicitH origAt)
+                                        in
+                                          if atomUnchanged (paU, origU) andalso atomUnchanged (paV, origV) then
+                                            (#order kekBd, #aromatic kekBd)
+                                          else (#order pb, #aromatic pb)
+                                        end
+                                      else (#order pb, #aromatic pb)
+                                    val sameOrd =
+                                      #order pb = ChemMol.BondAny orelse #order pb = #order sanBd
+                                    val dir0 =
+                                      if #dir pb <> ChemMol.DirNone then #dir pb
+                                      else if sameOrd andalso #dir sanBd <> ChemMol.DirNone then
+                                        if #src sanBd = t1 then #dir sanBd
+                                        else flipDir (#dir sanBd)
+                                      else ChemMol.DirNone
+                                    val (st0, sa0) =
+                                      if ord0 = ChemMol.Double andalso #order sanBd = ChemMol.Double
+                                         andalso not (Array.sub (prodAtomHasDir, #src pb))
+                                         andalso not (Array.sub (prodAtomHasDir, #dst pb))
+                                      then
+                                        let val tMap = Array.sub (targetToNew, r1)
+                                        in
+                                          case #stereoAtoms sanBd of
+                                            NONE => (ChemMol.BondStereoNone, NONE)
+                                          | SOME (s1, s2) =>
+                                              (case (IntMap.find (tMap, s1), IntMap.find (tMap, s2)) of
+                                                 (SOME ns1, SOME ns2) => (#stereo sanBd, SOME (ns1, ns2))
+                                               | _ => (ChemMol.BondStereoNone, NONE))
+                                        end
+                                      else (ChemMol.BondStereoNone, NONE)
+                                  in
+                                    (ord0, arom0, dir0, st0, sa0)
+                                  end
                           in
-                            addUniqueBond (uNew, vNew, ord, arom, #dir pb,
-                              ChemMol.BondStereoNone, NONE)
+                            addUniqueBond (uNew, vNew, ord, arom, dir', st', sa')
                           end) pBonds
 
                       (* 3b. Add retained bonds from reactants *)
@@ -1792,6 +1934,30 @@ struct
                       val bldSt = ChemMol.Builder.fromMol molPre
                       val () =
                         let
+                          fun canHaveVirtual4th (aId : int) : bool =
+                            let
+                              val at = ChemMol.atom (molPre, aId)
+                              val z = #atomicNum at
+                              val q = #formalCharge at
+                              val multCnt =
+                                List.foldl (fn ((_, b), acc) =>
+                                  let val ord = #order (ChemMol.bond (molPre, b))
+                                  in
+                                    if ord = ChemMol.Double orelse ord = ChemMol.Triple
+                                       orelse ord = ChemMol.Quadruple orelse ord = ChemMol.Aromatic
+                                    then acc + 1 else acc
+                                  end) 0 (ChemMol.neighbors (molPre, aId))
+                            in
+                              if #aromatic at then false
+                              else if multCnt = 0 then true
+                              else (z = 16 orelse z = 34) andalso q = 0 andalso multCnt = 1
+                            end
+
+                          fun insertVirtualH (hasIn : bool, ligs : int list) : int list =
+                            case ligs of
+                              l0 :: restL => if hasIn then l0 :: ~1 :: restL else ~1 :: l0 :: restL
+                            | [] => []
+
                           fun resolveStereo newA =
                             if newA >= nNew then ()
                             else
@@ -1800,7 +1966,8 @@ struct
                                 val newNbrs = List.map #1 (ChemMol.neighbors (molPre, newA))
                                 val newAt = ChemMol.atom (molPre, newA)
                                 val newLigs =
-                                  if List.length newNbrs = 3 then newNbrs @ [~1]
+                                  if List.length newNbrs = 3 andalso canHaveVirtual4th newA then
+                                    newNbrs @ [~1]
                                   else newNbrs
 
                                 fun transferOld (rIdx, oldT, oldSt, rMatchedMapOpt) =
@@ -1877,7 +2044,7 @@ struct
                                               if List.length mappedPLigs0 = 3 andalso List.length newLigs = 4
                                                  andalso List.exists (fn x => x = ~1) newLigs
                                                  andalso not (List.exists (fn x => x = ~1) mappedPLigs0)
-                                              then mappedPLigs0 @ [~1]
+                                              then insertVirtualH (#hasIncoming pa, mappedPLigs0)
                                               else mappedPLigs0
                                           in
                                             if List.length mappedPLigs = 4 andalso List.length newLigs = 4 then
@@ -1887,24 +2054,74 @@ struct
                                               (* Partial product template with unmatched substituent *)
                                               if oldSt = ChemMol.TetraCW orelse oldSt = ChemMol.TetraCCW then
                                                 (case transferOld (rIdx, t, oldSt, NONE) of
-                                                   NONE => pSt
+                                                   NONE =>
+                                                     if List.length newLigs = 4 then pSt else ChemMol.AtomStereoNone
                                                  | SOME retSt =>
                                                      let
                                                        val rT = Vector.sub (rTmplVec, rIdx)
-                                                       val rStOpt =
+                                                       val rInfoOpt =
                                                          case IntMap.find (Array.sub (targetMatchInfo, rIdx), t) of
                                                            SOME (qr, _) =>
-                                                             let val rst = #stereo (Vector.sub (#atoms rT, qr))
-                                                             in if rst = ChemMol.TetraCW orelse rst = ChemMol.TetraCCW
-                                                                then SOME rst else NONE
+                                                             let
+                                                               val ra = Vector.sub (#atoms rT, qr)
+                                                               val rst = #stereo ra
+                                                             in
+                                                               if rst = ChemMol.TetraCW orelse rst = ChemMol.TetraCCW
+                                                               then SOME (rst, #ligOrder ra) else NONE
                                                              end
                                                          | NONE => NONE
                                                      in
-                                                       case rStOpt of
-                                                         SOME rSt => if rSt <> pSt then flipTetra retSt else retSt
+                                                       case rInfoOpt of
+                                                         SOME (rSt, rLigQ) =>
+                                                           let
+                                                             val mVec = Vector.sub (matchVecs, rIdx)
+                                                             val tMap = Array.sub (targetToNew, rIdx)
+                                                             val retainedP =
+                                                               List.foldl (fn (rq, s) =>
+                                                                 if rq < 0 then IntSet.add (s, ~1)
+                                                                 else
+                                                                   case IntMap.find (tMap, Vector.sub (mVec, rq)) of
+                                                                     SOME nx => IntSet.add (s, nx)
+                                                                   | NONE => s) IntSet.empty rLigQ
+                                                             val enteringP =
+                                                               List.filter (fn px => not (IntSet.member (retainedP, px)))
+                                                                 mappedPLigs
+                                                             fun mapRLig ([], _) = []
+                                                               | mapRLig (rq :: rs, remE) =
+                                                                   if rq < 0 then
+                                                                     if List.exists (fn px => px = ~1) mappedPLigs then
+                                                                       ~1 :: mapRLig (rs, remE)
+                                                                     else
+                                                                       (case remE of
+                                                                          e0 :: er => e0 :: mapRLig (rs, er)
+                                                                        | [] => ~99 :: mapRLig (rs, []))
+                                                                   else
+                                                                     (case IntMap.find (tMap, Vector.sub (mVec, rq)) of
+                                                                        SOME nx =>
+                                                                          if List.exists (fn px => px = nx) mappedPLigs then
+                                                                            nx :: mapRLig (rs, remE)
+                                                                          else
+                                                                            (case remE of
+                                                                               e0 :: er => e0 :: mapRLig (rs, er)
+                                                                             | [] => ~99 :: mapRLig (rs, []))
+                                                                      | NONE =>
+                                                                          (case remE of
+                                                                             e0 :: er => e0 :: mapRLig (rs, er)
+                                                                           | [] => ~99 :: mapRLig (rs, [])))
+                                                             val mappedRLigs = mapRLig (rLigQ, enteringP)
+                                                             val tmplPermFlip =
+                                                               List.length mappedRLigs >= 2
+                                                               andalso List.length mappedRLigs = List.length mappedPLigs
+                                                               andalso List.all (fn x => x >= ~1) mappedRLigs
+                                                               andalso parityIsOdd (mappedRLigs, mappedPLigs)
+                                                             val shouldFlip = (rSt <> pSt) <> tmplPermFlip
+                                                           in
+                                                             if shouldFlip then flipTetra retSt else retSt
+                                                           end
                                                        | NONE => retSt
                                                      end)
-                                              else pSt
+                                              else if List.length newLigs = 4 then pSt
+                                              else ChemMol.AtomStereoNone
                                           end
                                         else if oldSt = ChemMol.TetraCW orelse oldSt = ChemMol.TetraCCW then
                                           Option.getOpt (transferOld (rIdx, t, oldSt, NONE), ChemMol.AtomStereoNone)
@@ -1925,13 +2142,14 @@ struct
                                               if List.length mappedPLigs0 = 3 andalso List.length newLigs = 4
                                                  andalso List.exists (fn x => x = ~1) newLigs
                                                  andalso not (List.exists (fn x => x = ~1) mappedPLigs0)
-                                              then mappedPLigs0 @ [~1]
+                                              then insertVirtualH (#hasIncoming pa, mappedPLigs0)
                                               else mappedPLigs0
                                           in
                                             if List.length mappedPLigs = 4 andalso List.length newLigs = 4 then
                                               if parityIsOdd (mappedPLigs, newLigs) then flipTetra pSt
                                               else pSt
-                                            else pSt
+                                            else if List.length newLigs = 4 then pSt
+                                            else ChemMol.AtomStereoNone
                                           end
                                         else pSt
                                       end
@@ -2075,7 +2293,7 @@ struct
                 end
               else
                 let val q = Vector.sub (chargeVec, c)
-                in Rational.fromInt (sign * q)
+                in Rational.fromIntInf (IntInf.* (IntInf.fromInt sign, IntInf.fromInt q))
                 end
             end))
 
@@ -2145,7 +2363,7 @@ struct
             val z = #atomicNum at
           in
             if z > 0 then addZ (z, 1) else ();
-            if z <> 1 then addZ (1, #explicitH at + #implicitH at) else ();
+            addZ (1, #explicitH at + #implicitH at);
             loop (a + 1)
           end
     in

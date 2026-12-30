@@ -21,11 +21,25 @@ struct
 
   fun factInf (n : int) : IntInf.int =
     let
-      fun go (i, acc) =
-        if i > n then acc
-        else go (i + 1, IntInf.* (acc, IntInf.fromInt i))
+      fun prodRange (lo : int, hi : int) : IntInf.int =
+        if lo > hi then oneI
+        else if lo = hi then IntInf.fromInt lo
+        else if hi - lo <= 16 then
+          let
+            fun go (i, acc) =
+              if i > hi then acc
+              else go (i + 1, IntInf.* (acc, IntInf.fromInt i))
+          in
+            go (lo, oneI)
+          end
+        else
+          let
+            val mid = lo + (hi - lo) div 2
+          in
+            IntInf.* (prodRange (lo, mid), prodRange (mid + 1, hi))
+          end
     in
-      go (2, oneI)
+      prodRange (2, n)
     end
 
   fun identity (n : int) : t =
@@ -138,16 +152,30 @@ struct
       MathError.raiseError
         (MathError.Domain, "Perm.numToPerm",
          "degree must be >= 0, got " ^ Int.toString n)
+    else if IntInf.< (k, zeroI) then
+      MathError.raiseError
+        (MathError.Domain, "Perm.numToPerm",
+         "Lehmer index out of range [0, n!)")
+    else if n = 0 then
+      if k = zeroI then Vector.fromList []
+      else
+        MathError.raiseError
+          (MathError.Domain, "Perm.numToPerm",
+           "Lehmer index out of range [0, n!)")
+    else if n = 1 then
+      if k = zeroI then Vector.fromList [1]
+      else
+        MathError.raiseError
+          (MathError.Domain, "Perm.numToPerm",
+           "Lehmer index out of range [0, n!)")
     else
       let
         val lim = factInf n
       in
-        if IntInf.< (k, zeroI) orelse IntInf.>= (k, lim) then
+        if IntInf.>= (k, lim) then
           MathError.raiseError
             (MathError.Domain, "Perm.numToPerm",
              "Lehmer index out of range [0, n!)")
-        else if n = 0 then
-          Vector.fromList []
         else
           let
             val arr = Array.array (n, 0)

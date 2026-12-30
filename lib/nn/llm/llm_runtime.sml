@@ -36,6 +36,7 @@ struct
 
   fun isSafeRelPath (p : string) : bool =
     if p = "" then false
+    else if CharVector.exists (fn c => c = #"\000") p then false
     else if String.sub (p, 0) = #"/" orelse String.sub (p, 0) = #"\\" then false
     else if String.size p >= 2 andalso String.sub (p, 1) = #":" then false
     else
@@ -110,13 +111,104 @@ struct
     (case #ropeScaling cfg of NnAttention.Standard => true | _ => false)
     andalso Real.== (#partialRotaryFactor cfg, 1.0)
 
+  fun validateRuntimeConfig (opName : string, c : C.t) : unit =
+    let
+      val () =
+        if #vocabSize c <= 0 then NnError.argError (opName, "vocabSize must be positive")
+        else if #hiddenSize c <= 0 then NnError.argError (opName, "hiddenSize must be positive")
+        else if #intermediateSize c <= 0 then NnError.argError (opName, "intermediateSize must be positive")
+        else if #numLayers c <= 0 then NnError.argError (opName, "numLayers must be positive")
+        else if #numHeads c <= 0 then NnError.argError (opName, "numHeads must be positive")
+        else if #numKvHeads c <= 0 orelse #numHeads c mod #numKvHeads c <> 0 then
+          NnError.argError (opName, "numHeads must be positive and divisible by numKvHeads")
+        else if #headDim c <= 0 then NnError.argError (opName, "headDim must be positive")
+        else if #maxPositionEmbeddings c <= 0 then
+          NnError.argError (opName, "maxPositionEmbeddings must be positive")
+        else if not (Real.isFinite (#rmsNormEps c)) orelse #rmsNormEps c <= 0.0 then
+          NnError.argError (opName, "rmsNormEps must be finite and positive")
+        else if not (Real.isFinite (#ropeTheta c))
+                orelse (if #arch c = C.Gpt2 then #ropeTheta c <= 0.0 else #ropeTheta c <= 1.0) then
+          NnError.argError (opName, "ropeTheta must be finite and > 1.0")
+        else if not (Real.isFinite (#partialRotaryFactor c))
+                orelse #partialRotaryFactor c <= 0.0 orelse #partialRotaryFactor c > 1.0 then
+          NnError.argError (opName, "partialRotaryFactor must be in (0, 1]")
+        else if not (Real.isFinite (#embedScale c)) orelse #embedScale c <= 0.0 then
+          NnError.argError (opName, "embedScale must be finite and positive")
+        else if not (Real.isFinite (#normOffset c)) then
+          NnError.argError (opName, "normOffset must be finite")
+        else ()
+      val () =
+        case #ropeScaling c of
+          NnAttention.Standard => ()
+        | NnAttention.LinearPI f =>
+            if not (Real.isFinite f) orelse f <= 0.0 then
+              NnError.argError (opName, "LinearPI factor must be finite and positive")
+            else ()
+        | NnAttention.NtkAware a =>
+            if not (Real.isFinite a) orelse a <= 0.0 then
+              NnError.argError (opName, "NtkAware alpha must be finite and positive")
+            else ()
+        | NnAttention.YaRN {factor, origMaxPos, betaFast, betaSlow, mscale} =>
+            if not (Real.isFinite factor) orelse factor <= 0.0
+               orelse origMaxPos <= 0
+               orelse not (Real.isFinite betaFast) orelse betaFast <= 0.0
+               orelse not (Real.isFinite betaSlow) orelse betaSlow <= 0.0
+               orelse not (Real.isFinite mscale) orelse mscale <= 0.0 then
+              NnError.argError (opName, "invalid YaRN scaling parameters")
+            else ()
+        | NnAttention.Llama3 {factor, lowFreqFactor, highFreqFactor, origMaxPos} =>
+            if not (Real.isFinite factor) orelse factor <= 0.0
+               orelse origMaxPos <= 0
+               orelse not (Real.isFinite lowFreqFactor) orelse lowFreqFactor <= 0.0
+               orelse not (Real.isFinite highFreqFactor) orelse highFreqFactor <= lowFreqFactor then
+              NnError.argError (opName, "invalid Llama3 scaling parameters")
+            else ()
+      val () =
+        case #slidingWindow c of
+          NONE => ()
+        | SOME w => if w <= 0 then NnError.argError (opName, "slidingWindow must be positive") else ()
+      val () =
+        case #slidingWindowEvery c of
+          NONE => ()
+        | SOME p => if p <= 0 then NnError.argError (opName, "slidingWindowEvery must be positive") else ()
+      val () =
+        case #attnLogitSoftcap c of
+          NONE => ()
+        | SOME s =>
+            if not (Real.isFinite s) orelse s <= 0.0 then
+              NnError.argError (opName, "attnLogitSoftcap must be finite and positive")
+            else ()
+      val () =
+        case #finalLogitSoftcap c of
+          NONE => ()
+        | SOME s =>
+            if not (Real.isFinite s) orelse s <= 0.0 then
+              NnError.argError (opName, "finalLogitSoftcap must be finite and positive")
+            else ()
+      val () =
+        case #numExperts c of
+          NONE => ()
+        | SOME n => if n <= 0 then NnError.argError (opName, "numExperts must be positive") else ()
+      val () =
+        case (#numExpertsPerTok c, #numExperts c) of
+          (NONE, _) => ()
+        | (SOME k, NONE) => if k <= 0 then NnError.argError (opName, "numExpertsPerTok must be positive") else ()
+        | (SOME k, SOME n) =>
+            if k <= 0 orelse k > n then
+              NnError.argError (opName, "numExpertsPerTok must be in [1, numExperts]")
+            else ()
+    in
+      ()
+    end
+
   fun buildRopeTablesOpt (cfg : C.t) : rope_tables option =
-    if #arch cfg = C.Gpt2 orelse isStandardFullRope cfg then NONE
+    if #arch cfg = C.Gpt2 orelse isStandardFullRope cfg orelse #headDim cfg < 2 then NONE
     else
       let
         val hd = #headDim cfg
+        val maxEvenHd = (hd div 2) * 2
         val rotDim0 = Real.round (Real.fromInt hd * #partialRotaryFactor cfg)
-        val rotDim = Int.max (2, (rotDim0 div 2) * 2)
+        val rotDim = Int.min (maxEvenHd, Int.max (2, (rotDim0 div 2) * 2))
         val halfR = rotDim div 2
         val base = #ropeTheta cfg
         fun baseInvFreq (k, theta) =
@@ -142,8 +234,8 @@ struct
                 fun corrDim numRots =
                   Real.fromInt rotDim * Math.ln (Real.fromInt origMaxPos / (numRots * pi2))
                   / (2.0 * Math.ln base)
-                val low = Real.fromInt (Real.floor (corrDim betaFast))
-                val high = Real.fromInt (Real.ceil (corrDim betaSlow))
+                val low = Real.max (0.0, Real.realFloor (corrDim betaFast))
+                val high = Real.min (Real.fromInt (rotDim - 1), Real.realCeil (corrDim betaSlow))
                 fun ramp k =
                   let val x = (Real.fromInt k - low) / Real.max (0.001, high - low)
                   in Real.min (1.0, Real.max (0.0, x)) end
@@ -192,13 +284,17 @@ struct
         }
       end
 
-  fun mkModel (cfg : C.t, tokOpt : NnTokenizer.t option, tbl : Q.qtensor StringTable.table) : model =
-    {
-      cfg = cfg,
-      tok = tokOpt,
-      weights = tbl,
-      ropeTables = buildRopeTablesOpt cfg
-    }
+  fun mkModel (opName : string, cfg : C.t, tokOpt : NnTokenizer.t option, tbl : Q.qtensor StringTable.table) : model =
+    let
+      val () = validateRuntimeConfig (opName, cfg)
+    in
+      {
+        cfg = cfg,
+        tok = tokOpt,
+        weights = tbl,
+        ropeTables = buildRopeTablesOpt cfg
+      }
+    end
 
   (* ---- Model Loaders ---- *)
 
@@ -230,7 +326,7 @@ struct
         handle ex => (ByteSource.close src; raise ex)
       val () = ByteSource.close src
     in
-      mkModel (cfg, tokOpt, tbl)
+      mkModel (opName, cfg, tokOpt, tbl)
     end
 
   fun joinPath (dir : string, file : string) : string =
@@ -246,7 +342,13 @@ struct
     let
       val opName = "LlmRuntime.loadSafetensorsDir"
       val cfgPath = joinPath (dir, "config.json")
-      val cfg = C.fromHfFile cfgPath
+      val cfgText =
+        FileIo.readTextBounded (IntInf.fromInt (#maxHeaderBytes lim), cfgPath)
+        handle FileIo.FileTooLarge _ =>
+                 NnError.limitError (opName, "config.json exceeds maxHeaderBytes")
+             | IO.Io e =>
+                 NnError.ioError (opName, "cannot read '" ^ cfgPath ^ "': " ^ #name e)
+      val cfg = C.fromHfJson cfgText
       val tokPath = joinPath (dir, "tokenizer.json")
       val tokOpt =
         if fileExists tokPath then SOME (NnTokenizer.fromHfFile lim tokPath)
@@ -264,10 +366,22 @@ struct
                        NnError.limitError (opName, "model.safetensors.index.json exceeds maxHeaderBytes")
                    | IO.Io e =>
                        NnError.ioError (opName, "cannot read index: " ^ #name e)
+            val idxLim : JsonConfig.limits = {
+              maxDepth = SOME (#maxMetadataDepth lim),
+              maxStringBytes = SOME (#maxStringBytes lim),
+              maxNumberBytes = SOME 128,
+              maxArrayItems = SOME (#maxArrayLen lim),
+              maxObjectMembers = SOME (#maxEntries lim),
+              maxInputBytes = SOME (#maxHeaderBytes lim),
+              maxPatchCopyNodes = SOME (#maxEntries lim)
+            }
             val root =
-              Json.parse idxText
+              Json.parseWith (JsonConfig.withLimits idxLim JsonConfig.default) idxText
               handle JsonPos.JsonError err =>
-                NnError.formatError (opName, "malformed model.safetensors.index.json: " ^ #message err)
+                if #category err = JsonPos.Limit then
+                  NnError.limitError (opName, "model.safetensors.index.json exceeded limits: " ^ #message err)
+                else
+                  NnError.formatError (opName, "malformed model.safetensors.index.json: " ^ #message err)
             val wmap =
               case Option.mapPartial Json.toObject (Json.getField ("weight_map", root)) of
                 SOME ms => ms
@@ -303,6 +417,7 @@ struct
       val tbl = StringTable.new 64
       val tLim = NnLimits.toTensorLimits lim
       val totalEntries = ref 0
+      val totalBytes = ref (IntInf.fromInt 0)
       val () =
         List.app (fn fname =>
           let
@@ -323,11 +438,19 @@ struct
                if !totalEntries > #maxEntries lim then
                  NnError.limitError (opName, "total Safetensors entries exceed maxEntries")
                else
-                 let val qt = maybeTransposeGpt2Weight (cfg, name, dynToQTensor (opName, dt))
-                 in StringTable.insert (tbl, name, qt) end)) tensors
+                 let
+                   val qt = maybeTransposeGpt2Weight (cfg, name, dynToQTensor (opName, dt))
+                   val nextBytes = IntInf.+ (!totalBytes, IntInf.fromInt (Word8Vector.length (#bytes qt)))
+                 in
+                   if IntInf.> (nextBytes, #maxTensorBytes lim) then
+                     NnError.limitError (opName, "total Safetensors tensor bytes exceed maxTensorBytes")
+                   else
+                     (totalBytes := nextBytes;
+                      StringTable.insert (tbl, name, qt))
+                 end)) tensors
           end) shardFiles
     in
-      mkModel (cfg, tokOpt, tbl)
+      mkModel (opName, cfg, tokOpt, tbl)
     end
 
   fun fromWeightMap (cfg : C.t) (tokOpt : NnTokenizer.t option) (ws : (string * Q.qtensor) list) : model =
@@ -341,7 +464,7 @@ struct
           else
             StringTable.insert (tbl, name, qt)) ws
     in
-      mkModel (cfg, tokOpt, tbl)
+      mkModel (opName, cfg, tokOpt, tbl)
     end
 
   fun config (m : model) : C.t = #cfg m
@@ -610,6 +733,15 @@ struct
       val kv' = LlmKvCache.append layerIdx (kRot, vHF) kv
       val (kAllT, vAllT) = LlmKvCache.getLayer layerIdx kv'
       val totalLen = posOffset + seqLen
+      val () =
+        case Tensor.shape kAllT of
+          [_, kLen, _] =>
+            if kLen <> totalLen then
+              NnError.argError (opName,
+                "inconsistent KV cache length at layer " ^ iStr
+                ^ ": expected " ^ Int.toString totalLen ^ ", got " ^ Int.toString kLen)
+            else ()
+        | _ => NnError.shapeError (opName, "unexpected cached K shape")
 
       val winOpt =
         case #slidingWindowEvery cfg of
@@ -786,10 +918,21 @@ struct
     case #shape qt of
       [e, r, c] =>
         if e <> nExperts then NnError.shapeError (opName, "3-D expert count mismatch")
+        else if expIdx < 0 orelse expIdx >= e then
+          NnError.argError (opName, "expert index out of range")
         else
           let
-            val sliceBytes = r * Q.rowBytes (#qtype qt) c
-            val off = expIdx * sliceBytes
+            val rb = Q.rowBytes (#qtype qt) c
+            val sliceBytesInf = IntInf.* (IntInf.fromInt r, IntInf.fromInt rb)
+            val offInf = IntInf.* (IntInf.fromInt expIdx, sliceBytesInf)
+            val totalLenInf = IntInf.fromInt (Word8Vector.length (#bytes qt))
+            val () =
+              if IntInf.< (sliceBytesInf, IntInf.fromInt 0)
+                 orelse IntInf.> (IntInf.+ (offInf, sliceBytesInf), totalLenInf) then
+                NnError.formatError (opName, "3-D stacked expert weight payload truncated")
+              else ()
+            val sliceBytes = IntInf.toInt sliceBytesInf
+            val off = IntInf.toInt offInf
             val sl = Word8VectorSlice.vector (Word8VectorSlice.slice (#bytes qt, off, SOME sliceBytes))
           in
             {qtype = #qtype qt, shape = [r, c], bytes = sl}
@@ -848,12 +991,22 @@ struct
           (gW, uW, dW)
         end
 
+      fun cmpProbDesc ((e1 : int, a : real), (e2 : int, b : real)) : order =
+        case (Real.isNan a, Real.isNan b) of
+          (true, true) => Int.compare (e1, e2)
+        | (true, false) => GREATER
+        | (false, true) => LESS
+        | (false, false) =>
+            (case Real.compare (b, a) of
+               EQUAL => Int.compare (e1, e2)
+             | ord => ord)
+
       val tokRows =
         List.tabulate (seqLen, fn t =>
           let
             val rBase = t * nExperts
             val probsT = List.tabulate (nExperts, fn e => (e, RealVector.sub (probsVec, rBase + e)))
-            val sorted = ListSort.sort (fn ((_, a), (_, b)) => Real.compare (b, a)) probsT
+            val sorted = ListSort.sort cmpProbDesc probsT
             val chosen0 = List.take (sorted, Int.min (topK, nExperts))
             val chosen =
               if not (#normTopkProb cfg) then chosen0
@@ -914,14 +1067,25 @@ struct
   fun lookupRows (opName : string, qt : Q.qtensor, indices : int list,
                   vocabBound : int, hidden : int, errKind : string) : Tensor.f32 =
     let
+      val (rowsAvail, colsAvail) =
+        case #shape qt of
+          [r, c] => (r, c)
+        | _ => NnError.shapeError (opName, "expected 2-D embedding table [rows, hidden]")
+      val () =
+        if colsAvail <> hidden then
+          NnError.shapeError (opName,
+            "embedding hidden dim mismatch: expected " ^ Int.toString hidden
+            ^ ", got " ^ Int.toString colsAvail)
+        else ()
+      val effectiveBound = Int.min (vocabBound, rowsAvail)
       val () =
         List.app (fn idx =>
-          if idx < 0 orelse idx >= vocabBound then
+          if idx < 0 orelse idx >= effectiveBound then
             if errKind = "limit" then
               NnError.limitError (opName, "position " ^ Int.toString idx ^ " exceeds maxPositionEmbeddings")
             else
               NnError.argError (opName,
-                "token ID " ^ Int.toString idx ^ " out of bounds [0, " ^ Int.toString vocabBound ^ ")")
+                "token ID " ^ Int.toString idx ^ " out of bounds [0, " ^ Int.toString effectiveBound ^ ")")
           else ()) indices
       val seqLen = List.length indices
     in
@@ -984,13 +1148,21 @@ struct
       val seqLen = List.length tokenIds
       val () =
         if seqLen = 0 then NnError.argError (opName, "tokenIds must be non-empty")
+        else if LlmKvCache.numLayers kv <> #numLayers cfg
+                orelse LlmKvCache.numKvHeads kv <> #numKvHeads cfg
+                orelse LlmKvCache.headDim kv <> #headDim cfg then
+          NnError.shapeError (opName, "KV cache dimensions do not match model config")
         else ()
       val posOffset = LlmKvCache.seqLen kv
       val () =
-        if posOffset + seqLen > #maxPositionEmbeddings cfg then
+        if seqLen > #maxPositionEmbeddings cfg - posOffset then
           NnError.limitError (opName,
-            "context length " ^ Int.toString (posOffset + seqLen)
+            "context length " ^ IntInf.toString (IntInf.+ (IntInf.fromInt posOffset, IntInf.fromInt seqLen))
             ^ " exceeds maxPositionEmbeddings " ^ Int.toString (#maxPositionEmbeddings cfg))
+        else if seqLen > LlmKvCache.maxSeqLen kv - posOffset then
+          NnError.limitError (opName,
+            "context length " ^ IntInf.toString (IntInf.+ (IntInf.fromInt posOffset, IntInf.fromInt seqLen))
+            ^ " exceeds KV cache maxSeqLen " ^ Int.toString (LlmKvCache.maxSeqLen kv))
         else ()
 
       val x0 = embedTokens (cfg, m, tokenIds, posOffset)
@@ -1129,7 +1301,15 @@ struct
         else ()
       val cfg = #cfg m
       val promptLen = List.length prompt
-      val cacheCap = Int.min (#maxPositionEmbeddings cfg, promptLen + maxTokens)
+      val maxPos = #maxPositionEmbeddings cfg
+      val () =
+        if promptLen > maxPos then
+          NnError.limitError (opName,
+            "prompt length " ^ Int.toString promptLen
+            ^ " exceeds maxPositionEmbeddings " ^ Int.toString maxPos)
+        else ()
+      val cacheCap =
+        if maxTokens >= maxPos - promptLen then maxPos else promptLen + maxTokens
       val kv0 = newKvCache kvDtype cacheCap m
       val stopSet = List.revAppend (#eosTokenIds cfg, stopTokens)
       fun isStop tid = List.exists (fn s => s = tid) stopSet
@@ -1137,6 +1317,22 @@ struct
         case #mirostatV2 sampler of
           SOME {tau, ...} => SOME (ref (2.0 * tau))
         | NONE => NONE
+      val needPenalties =
+        #penaltyLastN sampler > 0
+        andalso (not (Real.== (#repetitionPenalty sampler, 1.0))
+                 orelse not (Real.== (#frequencyPenalty sampler, 0.0))
+                 orelse not (Real.== (#presencePenalty sampler, 0.0)))
+      val emptyHist = Vector.fromList []
+      fun recentHistVec (histRev : int list) : int vector =
+        if not needPenalties then emptyHist
+        else
+          let
+            fun takeN ([], _, acc) = acc
+              | takeN (_, 0, acc) = acc
+              | takeN (x :: xs, k, acc) = takeN (xs, k - 1, x :: acc)
+          in
+            Vector.fromList (takeN (histRev, #penaltyLastN sampler, []))
+          end
     in
       if maxTokens = 0 then
         {
@@ -1152,7 +1348,7 @@ struct
               (List.rev genAcc, rngCur)
             else
               let
-                val histVec = Vector.fromList (List.rev histRev)
+                val histVec = recentHistVec histRev
                 val (nextTok, rngNext) =
                   LlmSampler.sample sampler {
                     logits = logits,

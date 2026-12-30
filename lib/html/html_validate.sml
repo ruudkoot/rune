@@ -361,27 +361,59 @@ struct
     | FlowContent
     | PhrasingContent
 
-  (* ID set represented as sorted string list *)
-  type id_set = string list
+  (* ID set backed by persistent AVL set for O(log n) lookup and insertion. *)
+  type id_set = StringSet.set
 
   fun idSetMember (id : string, set : id_set) : bool =
-    List.exists (fn s => s = id) set
+    StringSet.member (set, id)
 
   fun idSetAdd (id : string, set : id_set) : id_set =
-    id :: set
+    StringSet.add (set, id)
 
-  (* Integer parsing helper *)
-  fun parseInteger s =
-    Int.fromString (trimWhitespace s)
+  (* WHATWG HTML section 2.3.4 integer microsyntax parsers (no SML `~`, no trailing junk, no Overflow). *)
+  fun parseInteger (s : string) : IntInf.int option =
+    let
+      val t = trimWhitespace s
+      val n = String.size t
+    in
+      if n = 0 then NONE
+      else
+        let
+          val (neg, start) =
+            if String.sub (t, 0) = #"-" then (true, 1)
+            else (false, 0)
+          fun loop (i, acc) =
+            if i >= n then SOME (if neg then IntInf.~ acc else acc)
+            else
+              let val c = String.sub (t, i) in
+                if Ascii.isDigit c then
+                  loop (i + 1, IntInf.+ (IntInf.* (acc, IntInf.fromInt 10), IntInf.fromInt (Char.ord c - Char.ord #"0")))
+                else NONE
+              end
+        in
+          if start >= n then NONE else loop (start, IntInf.fromInt 0)
+        end
+    end
 
-  fun parsePositiveInteger s =
-    case parseInteger s of
-        SOME i => if i > 0 then SOME i else NONE
-      | NONE => NONE
+  fun parseNonNegativeInteger (s : string) : IntInf.int option =
+    let
+      val t = trimWhitespace s
+      val n = String.size t
+      fun loop (i, acc) =
+        if i >= n then SOME acc
+        else
+          let val c = String.sub (t, i) in
+            if Ascii.isDigit c then
+              loop (i + 1, IntInf.+ (IntInf.* (acc, IntInf.fromInt 10), IntInf.fromInt (Char.ord c - Char.ord #"0")))
+            else NONE
+          end
+    in
+      if n = 0 then NONE else loop (0, IntInf.fromInt 0)
+    end
 
-  fun parseNonNegativeInteger s =
-    case parseInteger s of
-        SOME i => if i >= 0 then SOME i else NONE
+  fun parsePositiveInteger (s : string) : IntInf.int option =
+    case parseNonNegativeInteger s of
+        SOME i => if IntInf.> (i, IntInf.fromInt 0) then SOME i else NONE
       | NONE => NONE
 
   (* Helper to build child path *)
@@ -536,380 +568,428 @@ struct
       List.rev (!diags)
     end
 
-  (* Deep recursive validator for an element and its children *)
+  (* Iterative validator for an element subtree: O(N log N) time, O(1) call stack. *)
+  datatype val_task =
+      ValElem of {
+        path : string,
+        contextModel : context_model,
+        restrictions : restriction list,
+        idsRef : id_set ref,
+        elem : Html.element
+      }
+
   fun validateSubtree (opts : options)
-                      (path : string)
-                      (contextModel : context_model)
-                      (restrictions : restriction list)
-                      (idsRef : id_set ref)
-                      (elem : Html.element) : diagnostic list =
+                      (initPath : string)
+                      (initContextModel : context_model)
+                      (initRestrictions : restriction list)
+                      (initIdsRef : id_set ref)
+                      (initElem : Html.element) : diagnostic list =
     let
-      val tag = #tag elem
-      val lowerTag = lowerStr tag
-      val attrs = #attributes elem
-      val children = #children elem
-      val diags = ref ([] : diagnostic list)
+      val allDiagsRev = ref ([] : diagnostic list)
 
-      fun emit (sev, cat, code, msg) =
-        diags := {severity = sev, category = cat, code = code, path = path, element = SOME tag, message = msg} :: (!diags)
+      fun pushDiag (d : diagnostic) =
+        allDiagsRev := d :: (!allDiagsRev)
 
-      (* 1. Obsolete element check *)
-      val () =
-        if #checkObsolete opts andalso isObsoleteElement lowerTag then
-          emit (Warning, Obsolete, "obsolete-element", "Element <" ^ tag ^ "> is obsolete")
-        else ()
-
-      (* 2. Unique ID check *)
-      val () =
-        if #checkDuplicateIds opts then
-          case List.find (fn a => lowerStr (#localName a) = "id") attrs of
-              SOME a =>
-                let val idVal = #value a in
-                  if idVal <> "" then
-                    if idSetMember (idVal, !idsRef) then
-                      emit (Error, DuplicateId, "duplicate-id", "Duplicate element ID: \"" ^ idVal ^ "\"")
-                    else
-                      idsRef := idSetAdd (idVal, !idsRef)
-                  else ()
-                end
-            | NONE => ()
-        else ()
-
-      (* 3. Forbidden descendants check *)
-      val () =
-        if #checkContentModels opts then
-          List.app (fn r =>
-            case r of
-                NoAnchor =>
-                  if lowerTag = "a" then
-                    emit (Error, ContentModel, "forbidden-descendant",
-                          "<a> cannot be a descendant of <a>")
-                  else ()
-              | NoInteractive =>
-                  if isInteractiveElement (tag, attrs) then
-                    emit (Error, ContentModel, "forbidden-descendant",
-                          "<" ^ tag ^ "> cannot be a descendant of an interactive element")
-                  else ()
-              | NoLabel =>
-                  if lowerTag = "label" then
-                    emit (Error, ContentModel, "forbidden-descendant",
-                          "<label> cannot be a descendant of <label>")
-                  else ()
-              | NoHeaderFooter =>
-                  if lowerTag = "header" orelse lowerTag = "footer" then
-                    emit (Error, ContentModel, "forbidden-descendant",
-                          "<" ^ tag ^ "> cannot be a descendant of <header> or <footer>")
-                  else ()
-              | NoAddressRestricted =>
-                  if lowerTag = "address" orelse lowerTag = "header" orelse lowerTag = "footer"
-                     orelse isHeadingElement lowerTag orelse isSectioningElement lowerTag then
-                    emit (Error, ContentModel, "forbidden-descendant",
-                          "<" ^ tag ^ "> cannot be a descendant of <address>")
-                  else ()
-              | NoDfn =>
-                  if lowerTag = "dfn" then
-                    emit (Error, ContentModel, "forbidden-descendant",
-                          "<dfn> cannot be a descendant of <dfn>")
-                  else ()
-              | NoCaptionTable =>
-                  if lowerTag = "table" then
-                    emit (Error, ContentModel, "forbidden-descendant",
-                          "<table> cannot be a descendant of <caption>")
-                  else ()
-              | NoProgress =>
-                  if lowerTag = "progress" then
-                    emit (Error, ContentModel, "forbidden-descendant",
-                          "<progress> cannot be a descendant of <progress>")
-                  else ()
-              | NoMeter =>
-                  if lowerTag = "meter" then
-                    emit (Error, ContentModel, "forbidden-descendant",
-                          "<meter> cannot be a descendant of <meter>")
-                  else ()
-              | SelectChild => ()
-              | SelectButton => ()
-          ) restrictions
-        else ()
-
-      (* 3b. `selectedcontent` belongs in the button of a select *)
-      val () =
-        if #checkContentModels opts andalso lowerTag = "selectedcontent"
-           andalso not (List.exists (fn r => r = SelectButton) restrictions) then
-          emit (Error, ContentModel, "misplaced-selectedcontent",
-                "<selectedcontent> must be inside the <button> child of a <select>")
-        else ()
-
-      (* 4. Content model compliance with enclosing context *)
-      val () =
-        if #checkContentModels opts then
-          case contextModel of
-              PhrasingContent =>
-                if not (isPhrasingElement lowerTag) andalso not (isTransparentElement lowerTag) then
-                  emit (Error, ContentModel, "disallowed-child",
-                        "Element <" ^ tag ^ "> is not allowed in phrasing context")
-                else ()
-            | _ => ()
-        else ()
-
-      (* 5. Void element check: cannot have children *)
-      val () =
-        if #checkContentModels opts andalso isVoidElement lowerTag then
-          let
-            val hasBadChild = List.exists (fn node =>
-              case node of
-                  Html.Element _ => true
-                | Html.Text s => not (isAllWhitespace s)
-                | Html.Comment _ => false
-                | Html.ProcessingInstruction _ => false) children
-          in
-            if hasBadChild then
-              emit (Error, ContentModel, "void-element-children",
-                    "Void element <" ^ tag ^ "> must not contain children")
-            else ()
-          end
-        else ()
-
-      (* `checkListLike (name, first, allowed)`: the element children are an
-         optional leading `first` and then elements of `allowed`; text must
-         be whitespace. *)
-      fun checkListLike (name, first, allowed) =
-        let
-          fun go (_, []) = ()
-            | go (atStart, node :: rest) =
-                case node of
-                    Html.Element child =>
-                      let val ctag = lowerStr (#tag child) in
-                        if atStart andalso ctag = first then ()
-                        else if List.exists (fn t => t = ctag) allowed then ()
-                        else
-                          emit (Error, ContentModel, "disallowed-child",
-                                "<" ^ name ^ "> cannot contain <" ^ #tag child ^ ">"
-                                ^ (if ctag = first then " except as its first child" else ""));
-                        go (false, rest)
-                      end
-                  | Html.Text s =>
-                      (if isAllWhitespace s then ()
-                       else emit (Error, ContentModel, "disallowed-child",
-                                  "<" ^ name ^ "> cannot contain non-whitespace text");
-                       go (atStart, rest))
-                  | Html.Comment _ => go (atStart, rest)
-                  | Html.ProcessingInstruction _ => go (atStart, rest)
-        in
-          go (true, children)
-        end
-
-      (* 6. Specific container parent-child checks *)
-      val () =
-        if #checkContentModels opts then
-          case lowerTag of
-              "p" =>
-                List.app (fn node =>
-                  case node of
-                      Html.Element child =>
-                        let val ctag = lowerStr (#tag child) in
-                          if isFlowOnlyElement ctag then
-                            emit (Error, ContentModel, "disallowed-child",
-                                  "<p> element cannot contain <" ^ (#tag child) ^ ">")
-                          else ()
-                        end
-                    | _ => ()) children
-            | "ul" =>
-                List.app (fn node =>
-                  case node of
-                      Html.Element child =>
-                        let val ctag = lowerStr (#tag child) in
-                          if ctag <> "li" andalso ctag <> "script" andalso ctag <> "template" then
-                            emit (Error, ContentModel, "disallowed-child",
-                                  "<ul> can only contain <li>, <script>, or <template>")
-                          else ()
-                        end
-                    | Html.Text s =>
-                        if not (isAllWhitespace s) then
-                          emit (Error, ContentModel, "disallowed-child",
-                                "<ul> cannot contain non-whitespace text")
-                        else ()
-                    | _ => ()) children
-            | "ol" =>
-                List.app (fn node =>
-                  case node of
-                      Html.Element child =>
-                        let val ctag = lowerStr (#tag child) in
-                          if ctag <> "li" andalso ctag <> "script" andalso ctag <> "template" then
-                            emit (Error, ContentModel, "disallowed-child",
-                                  "<ol> can only contain <li>, <script>, or <template>")
-                          else ()
-                        end
-                    | Html.Text s =>
-                        if not (isAllWhitespace s) then
-                          emit (Error, ContentModel, "disallowed-child",
-                                "<ol> cannot contain non-whitespace text")
-                        else ()
-                    | _ => ()) children
-            | "dl" =>
-                List.app (fn node =>
-                  case node of
-                      Html.Element child =>
-                        let val ctag = lowerStr (#tag child) in
-                          if ctag <> "dt" andalso ctag <> "dd" andalso ctag <> "div"
-                             andalso ctag <> "script" andalso ctag <> "template" then
-                            emit (Error, ContentModel, "disallowed-child",
-                                  "<dl> can only contain <dt>, <dd>, <div>, <script>, or <template>")
-                          else ()
-                        end
-                    | _ => ()) children
-            | "table" =>
-                List.app (fn node =>
-                  case node of
-                      Html.Element child =>
-                        let val ctag = lowerStr (#tag child) in
-                          if ctag <> "caption" andalso ctag <> "colgroup" andalso ctag <> "thead"
-                             andalso ctag <> "tbody" andalso ctag <> "tr" andalso ctag <> "tfoot"
-                             andalso ctag <> "script" andalso ctag <> "template" then
-                            emit (Error, ContentModel, "disallowed-child",
-                                  "<table> cannot directly contain <" ^ (#tag child) ^ ">")
-                          else ()
-                        end
-                    | _ => ()) children
-            | "tr" =>
-                List.app (fn node =>
-                  case node of
-                      Html.Element child =>
-                        let val ctag = lowerStr (#tag child) in
-                          if ctag <> "th" andalso ctag <> "td" andalso ctag <> "script"
-                             andalso ctag <> "template" then
-                            emit (Error, ContentModel, "disallowed-child",
-                                  "<tr> can only contain <th>, <td>, <script>, or <template>")
-                          else ()
-                        end
-                    | _ => ()) children
-            | "select" =>
-                (* An optional leading button, then options, optgroups,
-                   hr, script-supporting elements, noscript and div. *)
-                checkListLike ("select", "button",
-                               ["option", "optgroup", "hr", "script", "template",
-                                "noscript", "div"])
-            | "optgroup" =>
-                checkListLike ("optgroup", "legend",
-                               ["option", "script", "template", "noscript", "div"])
-            | "option" =>
-                if List.exists (fn a => lowerStr (#localName a) = "label") attrs then
-                  List.app (fn node =>
-                    case node of
-                        Html.Element child =>
-                          emit (Error, ContentModel, "disallowed-child",
-                                "<option> with a label attribute cannot contain <"
-                                ^ #tag child ^ ">")
-                      | _ => ()) children
-                else
-                  List.app (fn node =>
-                    case node of
-                        Html.Element child =>
-                          let val ctag = lowerStr (#tag child) in
-                            if not (isPhrasingElement ctag) andalso ctag <> "div" then
-                              emit (Error, ContentModel, "disallowed-child",
-                                    "<option> can only contain phrasing content or <div>")
-                            else ()
-                          end
-                      | _ => ()) children
-            (* `selectedcontent`'s content model is nothing, but a parsed
-               DOM holds the clone of the selected option the parser put in
-               it, so its children are not checked. *)
-            | _ => ()
-        else ()
-
-      (* 7. Validate element's own attributes *)
-      val attrDiags = validateAttributes (opts, path, elem)
-
-      (* 8. Determine restrictions to propagate to children *)
-      val childRestrictions =
-        let
-          val base = restrictions
-          val r1 = if lowerTag = "a" then NoAnchor :: NoInteractive :: base else base
-          val r2 = if lowerTag = "button" then NoInteractive :: r1 else r1
-          val r3 = if lowerTag = "label" then NoLabel :: r2 else r2
-          val r4 = if lowerTag = "header" orelse lowerTag = "footer" then NoHeaderFooter :: r3 else r3
-          val r5 = if lowerTag = "address" then NoAddressRestricted :: r4 else r4
-          val r6 = if lowerTag = "dfn" then NoDfn :: r5 else r5
-          val r7 = if lowerTag = "caption" then NoCaptionTable :: r6 else r6
-          val r8 = if lowerTag = "progress" then NoProgress :: r7 else r7
-          val r9 = if lowerTag = "meter" then NoMeter :: r8 else r8
-          val inSelect = List.exists (fn r => r = SelectChild) base
-          val r10 = List.filter (fn r => r <> SelectChild) r9
-          val r11 = if lowerTag = "select" then SelectChild :: r10
-                    else if lowerTag = "button" andalso inSelect then SelectButton :: r10
-                    else r10
-        in
-          r11
-        end
-
-      (* 9. Determine context model for children *)
-      val nextContextModel =
-        if isTransparentElement lowerTag then
-          contextModel
-        else if lowerTag = "select" orelse lowerTag = "optgroup" orelse lowerTag = "option" then
-          AnyContent  (* checked by step 6 *)
-        else if lowerTag = "p" then
-          PhrasingContent
-        else if lowerTag = "button" orelse lowerTag = "h1" orelse lowerTag = "h2"
-                orelse lowerTag = "h3" orelse lowerTag = "h4" orelse lowerTag = "h5"
-                orelse lowerTag = "h6" orelse lowerTag = "dt" orelse lowerTag = "summary" then
-          PhrasingContent
-        else if isPhrasingElement lowerTag then
-          PhrasingContent
-        else
-          FlowContent
-
-      (* 10. Recurse into children *)
-      fun countSiblingTags (nodes, targetTag) =
-        List.foldl (fn (n, acc) =>
+      fun countTagMap (nodes : Html.node list) : int StringMap.map =
+        List.foldl (fn (n, m) =>
           case n of
-              Html.Element e => if lowerStr (#tag e) = targetTag then acc + 1 else acc
-            | _ => acc) 0 nodes
+              Html.Element e =>
+                let val t = lowerStr (#tag e) in
+                  StringMap.insertWith (op +) (m, t, 1)
+                end
+            | _ => m) StringMap.empty nodes
 
-      fun recurseChildren ([], _, _) = []
-        | recurseChildren (node :: rest, indexMap, siblingPos) =
-            case node of
-                Html.Element child =>
+      fun buildChildTasks (path : string, nextModel : context_model,
+                           childRes : restriction list, idsRef : id_set ref,
+                           children : Html.node list) : val_task list =
+        let
+          val totals = countTagMap children
+          fun go ([], _, accRev) = List.rev accRev
+            | go (Html.Element child :: rest, idxMap, accRev) =
+                let
+                  val ctag = lowerStr (#tag child)
+                  val count = Option.getOpt (StringMap.find (totals, ctag), 1)
+                  val curIdx = Option.getOpt (StringMap.find (idxMap, ctag), 0) + 1
+                  val nextIdxMap = StringMap.insert (idxMap, ctag, curIdx)
+                  val childPath = makeChildPath (path, #tag child, curIdx, count)
+                  val task = ValElem {
+                    path = childPath,
+                    contextModel = nextModel,
+                    restrictions = childRes,
+                    idsRef = idsRef,
+                    elem = child
+                  }
+                in
+                  go (rest, nextIdxMap, task :: accRev)
+                end
+            | go (_ :: rest, idxMap, accRev) = go (rest, idxMap, accRev)
+        in
+          go (children, StringMap.empty, [])
+        end
+
+      fun buildTemplateTasks (path : string, tchildren : Html.node list) : val_task list =
+        let
+          val templateIdsRef = ref StringSet.empty
+          val templatePath = path ^ " > #template"
+          fun go ([], accRev) = List.rev accRev
+            | go (Html.Element child :: rest, accRev) =
+                let
+                  val cpath = templatePath ^ " > " ^ lowerStr (#tag child)
+                  val task = ValElem {
+                    path = cpath,
+                    contextModel = FlowContent,
+                    restrictions = [],
+                    idsRef = templateIdsRef,
+                    elem = child
+                  }
+                in
+                  go (rest, task :: accRev)
+                end
+            | go (_ :: rest, accRev) = go (rest, accRev)
+        in
+          go (tchildren, [])
+        end
+
+      fun processOne (ValElem {path, contextModel, restrictions, idsRef, elem}) : val_task list =
+        let
+          val tag = #tag elem
+          val lowerTag = lowerStr tag
+          val attrs = #attributes elem
+          val children = #children elem
+
+          fun emit (sev, cat, code, msg) =
+            pushDiag {severity = sev, category = cat, code = code, path = path, element = SOME tag, message = msg}
+
+          (* Unique ID check applies across HTML, SVG, and MathML elements *)
+          val () =
+            if #checkDuplicateIds opts then
+              case List.find (fn a => lowerStr (#localName a) = "id") attrs of
+                  SOME a =>
+                    let val idVal = #value a in
+                      if idVal <> "" then
+                        if idSetMember (idVal, !idsRef) then
+                          emit (Error, DuplicateId, "duplicate-id", "Duplicate element ID: \"" ^ idVal ^ "\"")
+                        else
+                          idsRef := idSetAdd (idVal, !idsRef)
+                      else ()
+                    end
+                | NONE => ()
+            else ()
+        in
+          if #ns elem <> Html.HtmlNs then
+            (* Foreign SVG/MathML elements: do not apply HTML-only content model rules;
+               HTML descendants inside integration points are validated in FlowContent. *)
+            buildChildTasks (path, FlowContent, [], idsRef, children)
+          else
+            let
+              (* 1. Obsolete element check *)
+              val () =
+                if #checkObsolete opts andalso isObsoleteElement lowerTag then
+                  emit (Warning, Obsolete, "obsolete-element", "Element <" ^ tag ^ "> is obsolete")
+                else ()
+
+              (* 3. Forbidden descendants check *)
+              val () =
+                if #checkContentModels opts then
+                  List.app (fn r =>
+                    case r of
+                        NoAnchor =>
+                          if lowerTag = "a" then
+                            emit (Error, ContentModel, "forbidden-descendant",
+                                  "<a> cannot be a descendant of <a>")
+                          else ()
+                      | NoInteractive =>
+                          if isInteractiveElement (tag, attrs) then
+                            emit (Error, ContentModel, "forbidden-descendant",
+                                  "<" ^ tag ^ "> cannot be a descendant of an interactive element")
+                          else ()
+                      | NoLabel =>
+                          if lowerTag = "label" then
+                            emit (Error, ContentModel, "forbidden-descendant",
+                                  "<label> cannot be a descendant of <label>")
+                          else ()
+                      | NoHeaderFooter =>
+                          if lowerTag = "header" orelse lowerTag = "footer" then
+                            emit (Error, ContentModel, "forbidden-descendant",
+                                  "<" ^ tag ^ "> cannot be a descendant of <header> or <footer>")
+                          else ()
+                      | NoAddressRestricted =>
+                          if lowerTag = "address" orelse lowerTag = "header" orelse lowerTag = "footer"
+                             orelse isHeadingElement lowerTag orelse isSectioningElement lowerTag then
+                            emit (Error, ContentModel, "forbidden-descendant",
+                                  "<" ^ tag ^ "> cannot be a descendant of <address>")
+                          else ()
+                      | NoDfn =>
+                          if lowerTag = "dfn" then
+                            emit (Error, ContentModel, "forbidden-descendant",
+                                  "<dfn> cannot be a descendant of <dfn>")
+                          else ()
+                      | NoCaptionTable =>
+                          if lowerTag = "table" then
+                            emit (Error, ContentModel, "forbidden-descendant",
+                                  "<table> cannot be a descendant of <caption>")
+                          else ()
+                      | NoProgress =>
+                          if lowerTag = "progress" then
+                            emit (Error, ContentModel, "forbidden-descendant",
+                                  "<progress> cannot be a descendant of <progress>")
+                          else ()
+                      | NoMeter =>
+                          if lowerTag = "meter" then
+                            emit (Error, ContentModel, "forbidden-descendant",
+                                  "<meter> cannot be a descendant of <meter>")
+                          else ()
+                      | SelectChild => ()
+                      | SelectButton => ()
+                  ) restrictions
+                else ()
+
+              (* 3b. `selectedcontent` belongs in the button of a select *)
+              val () =
+                if #checkContentModels opts andalso lowerTag = "selectedcontent"
+                   andalso not (List.exists (fn r => r = SelectButton) restrictions) then
+                  emit (Error, ContentModel, "misplaced-selectedcontent",
+                        "<selectedcontent> must be inside the <button> child of a <select>")
+                else ()
+
+              (* 4. Content model compliance with enclosing context *)
+              val () =
+                if #checkContentModels opts then
+                  case contextModel of
+                      PhrasingContent =>
+                        if not (isPhrasingElement lowerTag) andalso not (isTransparentElement lowerTag) then
+                          emit (Error, ContentModel, "disallowed-child",
+                                "Element <" ^ tag ^ "> is not allowed in phrasing context")
+                        else ()
+                    | _ => ()
+                else ()
+
+              (* 5. Void element check: cannot have children *)
+              val () =
+                if #checkContentModels opts andalso isVoidElement lowerTag then
                   let
-                    val ctag = lowerStr (#tag child)
-                    val count = countSiblingTags (children, ctag)
-                    val currentIdx = case List.find (fn (t, _) => t = ctag) indexMap of
-                                         SOME (_, i) => i + 1
-                                       | NONE => 1
-                    val nextIndexMap = (ctag, currentIdx) :: List.filter (fn (t, _) => t <> ctag) indexMap
-                    val childPath = makeChildPath (path, #tag child, currentIdx, count)
-                    val childDiags = validateSubtree opts childPath nextContextModel childRestrictions idsRef child
-                  in
-                    childDiags @ recurseChildren (rest, nextIndexMap, siblingPos + 1)
-                  end
-              | _ => recurseChildren (rest, indexMap, siblingPos + 1)
-
-      val childDiags = recurseChildren (children, [], 1)
-
-      (* 11. Recurse into template content with an ISOLATED ID scope *)
-      val templateDiags =
-        case #templateContent elem of
-            SOME tchildren =>
-              let
-                val templateIdsRef = ref ([] : id_set)
-                val templatePath = path ^ " > #template"
-                fun recurseTemplate [] = []
-                  | recurseTemplate (node :: rest) =
+                    val hasBadChild = List.exists (fn node =>
                       case node of
-                          Html.Element child =>
-                            let
-                              val cpath = templatePath ^ " > " ^ lowerStr (#tag child)
-                              val d = validateSubtree opts cpath FlowContent [] templateIdsRef child
-                            in
-                              d @ recurseTemplate rest
-                            end
-                        | _ => recurseTemplate rest
-              in
-                recurseTemplate tchildren
-              end
-          | NONE => []
+                          Html.Element _ => true
+                        | Html.Text s => not (isAllWhitespace s)
+                        | Html.Comment _ => false
+                        | Html.ProcessingInstruction _ => false) children
+                  in
+                    if hasBadChild then
+                      emit (Error, ContentModel, "void-element-children",
+                            "Void element <" ^ tag ^ "> must not contain children")
+                    else ()
+                  end
+                else ()
+
+              fun checkListLike (name, first, allowed) =
+                let
+                  fun go (_, []) = ()
+                    | go (atStart, node :: rest) =
+                        case node of
+                            Html.Element child =>
+                              let val ctag = lowerStr (#tag child) in
+                                if atStart andalso ctag = first then ()
+                                else if List.exists (fn t => t = ctag) allowed then ()
+                                else
+                                  emit (Error, ContentModel, "disallowed-child",
+                                        "<" ^ name ^ "> cannot contain <" ^ #tag child ^ ">"
+                                        ^ (if ctag = first then " except as its first child" else ""));
+                                go (false, rest)
+                              end
+                          | Html.Text s =>
+                              (if isAllWhitespace s then ()
+                               else emit (Error, ContentModel, "disallowed-child",
+                                          "<" ^ name ^ "> cannot contain non-whitespace text");
+                               go (atStart, rest))
+                          | Html.Comment _ => go (atStart, rest)
+                          | Html.ProcessingInstruction _ => go (atStart, rest)
+                in
+                  go (true, children)
+                end
+
+              (* 6. Specific container parent-child checks *)
+              val () =
+                if #checkContentModels opts then
+                  case lowerTag of
+                      "p" =>
+                        List.app (fn node =>
+                          case node of
+                              Html.Element child =>
+                                let val ctag = lowerStr (#tag child) in
+                                  if #ns child = Html.HtmlNs andalso isFlowOnlyElement ctag then
+                                    emit (Error, ContentModel, "disallowed-child",
+                                          "<p> element cannot contain <" ^ (#tag child) ^ ">")
+                                  else ()
+                                end
+                            | _ => ()) children
+                    | "ul" =>
+                        List.app (fn node =>
+                          case node of
+                              Html.Element child =>
+                                let val ctag = lowerStr (#tag child) in
+                                  if ctag <> "li" andalso ctag <> "script" andalso ctag <> "template" then
+                                    emit (Error, ContentModel, "disallowed-child",
+                                          "<ul> can only contain <li>, <script>, or <template>")
+                                  else ()
+                                end
+                            | Html.Text s =>
+                                if not (isAllWhitespace s) then
+                                  emit (Error, ContentModel, "disallowed-child",
+                                        "<ul> cannot contain non-whitespace text")
+                                else ()
+                            | _ => ()) children
+                    | "ol" =>
+                        List.app (fn node =>
+                          case node of
+                              Html.Element child =>
+                                let val ctag = lowerStr (#tag child) in
+                                  if ctag <> "li" andalso ctag <> "script" andalso ctag <> "template" then
+                                    emit (Error, ContentModel, "disallowed-child",
+                                          "<ol> can only contain <li>, <script>, or <template>")
+                                  else ()
+                                end
+                            | Html.Text s =>
+                                if not (isAllWhitespace s) then
+                                  emit (Error, ContentModel, "disallowed-child",
+                                        "<ol> cannot contain non-whitespace text")
+                                else ()
+                            | _ => ()) children
+                    | "dl" =>
+                        List.app (fn node =>
+                          case node of
+                              Html.Element child =>
+                                let val ctag = lowerStr (#tag child) in
+                                  if ctag <> "dt" andalso ctag <> "dd" andalso ctag <> "div"
+                                     andalso ctag <> "script" andalso ctag <> "template" then
+                                    emit (Error, ContentModel, "disallowed-child",
+                                          "<dl> can only contain <dt>, <dd>, <div>, <script>, or <template>")
+                                  else ()
+                                end
+                            | _ => ()) children
+                    | "table" =>
+                        List.app (fn node =>
+                          case node of
+                              Html.Element child =>
+                                let val ctag = lowerStr (#tag child) in
+                                  if ctag <> "caption" andalso ctag <> "colgroup" andalso ctag <> "thead"
+                                     andalso ctag <> "tbody" andalso ctag <> "tr" andalso ctag <> "tfoot"
+                                     andalso ctag <> "script" andalso ctag <> "template" then
+                                    emit (Error, ContentModel, "disallowed-child",
+                                          "<table> cannot directly contain <" ^ (#tag child) ^ ">")
+                                  else ()
+                                end
+                            | _ => ()) children
+                    | "tr" =>
+                        List.app (fn node =>
+                          case node of
+                              Html.Element child =>
+                                let val ctag = lowerStr (#tag child) in
+                                  if ctag <> "th" andalso ctag <> "td" andalso ctag <> "script"
+                                     andalso ctag <> "template" then
+                                    emit (Error, ContentModel, "disallowed-child",
+                                          "<tr> can only contain <th>, <td>, <script>, or <template>")
+                                  else ()
+                                end
+                            | _ => ()) children
+                    | "select" =>
+                        checkListLike ("select", "button",
+                                       ["option", "optgroup", "hr", "script", "template",
+                                        "noscript", "div"])
+                    | "optgroup" =>
+                        checkListLike ("optgroup", "legend",
+                                       ["option", "script", "template", "noscript", "div"])
+                    | "option" =>
+                        if List.exists (fn a => lowerStr (#localName a) = "label") attrs then
+                          List.app (fn node =>
+                            case node of
+                                Html.Element child =>
+                                  emit (Error, ContentModel, "disallowed-child",
+                                        "<option> with a label attribute cannot contain <"
+                                        ^ #tag child ^ ">")
+                              | _ => ()) children
+                        else
+                          List.app (fn node =>
+                            case node of
+                                Html.Element child =>
+                                  let val ctag = lowerStr (#tag child) in
+                                    if #ns child = Html.HtmlNs andalso not (isPhrasingElement ctag) andalso ctag <> "div" then
+                                      emit (Error, ContentModel, "disallowed-child",
+                                            "<option> can only contain phrasing content or <div>")
+                                    else ()
+                                  end
+                              | _ => ()) children
+                    | _ => ()
+                else ()
+
+              (* 7. Validate element's own attributes *)
+              val () = List.app pushDiag (validateAttributes (opts, path, elem))
+
+              (* 8. Determine restrictions to propagate to children *)
+              val childRestrictions =
+                let
+                  val base = restrictions
+                  val r1 = if lowerTag = "a" then NoAnchor :: NoInteractive :: base else base
+                  val r2 = if lowerTag = "button" then NoInteractive :: r1 else r1
+                  val r3 = if lowerTag = "label" then NoLabel :: r2 else r2
+                  val r4 = if lowerTag = "header" orelse lowerTag = "footer" then NoHeaderFooter :: r3 else r3
+                  val r5 = if lowerTag = "address" then NoAddressRestricted :: r4 else r4
+                  val r6 = if lowerTag = "dfn" then NoDfn :: r5 else r5
+                  val r7 = if lowerTag = "caption" then NoCaptionTable :: r6 else r6
+                  val r8 = if lowerTag = "progress" then NoProgress :: r7 else r7
+                  val r9 = if lowerTag = "meter" then NoMeter :: r8 else r8
+                  val inSelect = List.exists (fn r => r = SelectChild) base
+                  val r10 = List.filter (fn r => r <> SelectChild) r9
+                  val r11 = if lowerTag = "select" then SelectChild :: r10
+                            else if lowerTag = "button" andalso inSelect then SelectButton :: r10
+                            else r10
+                in
+                  r11
+                end
+
+              (* 9. Determine context model for children *)
+              val nextContextModel =
+                if isTransparentElement lowerTag then
+                  contextModel
+                else if lowerTag = "select" orelse lowerTag = "optgroup" orelse lowerTag = "option" then
+                  AnyContent
+                else if lowerTag = "p" then
+                  PhrasingContent
+                else if lowerTag = "button" orelse lowerTag = "h1" orelse lowerTag = "h2"
+                        orelse lowerTag = "h3" orelse lowerTag = "h4" orelse lowerTag = "h5"
+                        orelse lowerTag = "h6" orelse lowerTag = "dt" orelse lowerTag = "summary" then
+                  PhrasingContent
+                else if isPhrasingElement lowerTag then
+                  PhrasingContent
+                else
+                  FlowContent
+
+              val childTasks = buildChildTasks (path, nextContextModel, childRestrictions, idsRef, children)
+              val templateTasks =
+                case #templateContent elem of
+                    SOME tchildren => buildTemplateTasks (path, tchildren)
+                  | NONE => []
+            in
+              childTasks @ templateTasks
+            end
+        end
+
+      fun loop [] = ()
+        | loop (task :: stack) =
+            let
+              val nextTasks = processOne task
+            in
+              loop (nextTasks @ stack)
+            end
     in
-      List.rev (!diags) @ attrDiags @ childDiags @ templateDiags
+      loop [ValElem {
+        path = initPath,
+        contextModel = initContextModel,
+        restrictions = initRestrictions,
+        idsRef = initIdsRef,
+        elem = initElem
+      }];
+      List.rev (!allDiagsRev)
     end
 
   (* Validate document structure (doctype, html, head, body, title) *)
@@ -1078,7 +1158,7 @@ struct
   fun validateWith (opts : options) (doc : Html.document) : diagnostic list =
     let
       val structDiags = validateDocumentStructure (opts, doc)
-      val idsRef = ref ([] : id_set)
+      val idsRef = ref StringSet.empty
       val treeDiags =
         case Html.rootElement doc of
             SOME root => validateSubtree opts (lowerStr (#tag root)) FlowContent [] idsRef root
@@ -1092,7 +1172,7 @@ struct
 
   fun validateElement (opts : options) (elem : Html.element) : diagnostic list =
     let
-      val idsRef = ref ([] : id_set)
+      val idsRef = ref StringSet.empty
       val path = lowerStr (#tag elem)
     in
       validateSubtree opts path FlowContent [] idsRef elem
@@ -1100,22 +1180,22 @@ struct
 
   fun validateFragment (opts : options) ({contextTag} : {contextTag : string}) (nodes : Html.node list) : diagnostic list =
     let
-      val idsRef = ref ([] : id_set)
+      val idsRef = ref StringSet.empty
       val path = lowerStr contextTag
       val cModel = if lowerStr contextTag = "p" orelse isPhrasingElement contextTag then PhrasingContent else FlowContent
-      fun valNodes [] = []
-        | valNodes (node :: rest) =
+      fun valNodes ([], accRev) = List.rev accRev
+        | valNodes (node :: rest, accRev) =
             case node of
                 Html.Element elem =>
                   let
                     val cpath = path ^ " > " ^ lowerStr (#tag elem)
                     val d = validateSubtree opts cpath cModel [] idsRef elem
                   in
-                    d @ valNodes rest
+                    valNodes (rest, List.revAppend (d, accRev))
                   end
-              | _ => valNodes rest
+              | _ => valNodes (rest, accRev)
     in
-      valNodes nodes
+      valNodes (nodes, [])
     end
 
   fun isValid (doc : Html.document) : bool =

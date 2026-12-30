@@ -209,10 +209,161 @@ struct
         andalso countNonBgPixels (imgLog, #background (#base PlotTheme.dark)) > 800)
     end
 
+  fun testLinearClippingLogRangeNanGapsAndSingularityBudget () =
+    let
+      val book = FontBook.default ()
+      val nan = 0.0 / 0.0
+
+      fun collectFills (n : Draw.node) : G2.segment list list =
+        case n of
+          Draw.Fill {contours, ...} => contours
+        | Draw.FillAndStroke {contours, ...} => contours
+        | Draw.Tagged {child, ...} => collectFills child
+        | Draw.Group ns => List.concat (List.map collectFills ns)
+        | Draw.Transform (_, c) => collectFills c
+        | Draw.Clip {child, ...} => collectFills child
+        | Draw.Opacity (_, c) => collectFills c
+        | _ => []
+
+      fun collectClippedFills (n : Draw.node) : G2.segment list list =
+        case n of
+          Draw.Clip {child, ...} => collectFills child
+        | Draw.Tagged {child, ...} => collectClippedFills child
+        | Draw.Group ns => List.concat (List.map collectClippedFills ns)
+        | Draw.Transform (_, c) => collectClippedFills c
+        | Draw.Opacity (_, c) => collectClippedFills c
+        | _ => []
+
+      fun collectStrokes (n : Draw.node) : G2.segment list list =
+        case n of
+          Draw.Stroke {contours, ...} => contours
+        | Draw.FillAndStroke {contours, ...} => contours
+        | Draw.Tagged {child, ...} => collectStrokes child
+        | Draw.Group ns => List.concat (List.map collectStrokes ns)
+        | Draw.Transform (_, c) => collectStrokes c
+        | Draw.Clip {child, ...} => collectStrokes child
+        | Draw.Opacity (_, c) => collectStrokes c
+        | _ => []
+
+      fun collectClippedStrokes (n : Draw.node) : G2.segment list list =
+        case n of
+          Draw.Clip {child, ...} => collectStrokes child
+        | Draw.Tagged {child, ...} => collectClippedStrokes child
+        | Draw.Group ns => List.concat (List.map collectClippedStrokes ns)
+        | Draw.Transform (_, c) => collectClippedStrokes c
+        | Draw.Opacity (_, c) => collectClippedStrokes c
+        | _ => []
+
+      (* 1. Steep clipped linear y = 100*x on [-5, 5]^2 must NOT vanish *)
+      val cfSteep = Plot.compile book (Plot.single (
+        Plot.withXLim (~5.0, 5.0) (
+          Plot.withYLim (~5.0, 5.0) (
+            Plot.plot2d [Plot.fun2d (fn x => 100.0 * x)]))))
+      val cSteep = collectCurveContours (#root (#scene cfSteep))
+      val segsSteep = List.foldl (fn (cs, a) => a + List.length cs) 0 cSteep
+
+      (* 2. Log10 Y-range on exp(10*x) over [0, 3] must not falsely pole-clip *)
+      val cfExpLog = Plot.compile book (Plot.single (
+        Plot.withYScale VizScale.Log10 (
+          Plot.withXLim (0.0, 3.0) (
+            Plot.plot2d [Plot.fun2d (fn x => Math.exp (10.0 * x))]))))
+      val pvExpLog = Vector.sub (#panels2d cfExpLog, 0)
+      val cExpLog = collectCurveContours (#root (#scene cfExpLog))
+
+      (* 3. Log10 Y-range on sin(x) (mixed positive/negative) stays strictly positive *)
+      val cfSinLog = Plot.compile book (Plot.single (
+        Plot.withYScale VizScale.Log10 (
+          Plot.withXLim (0.0, 6.0) (
+            Plot.plot2d [Plot.fun2d Math.sin]))))
+      val pvSinLog = Vector.sub (#panels2d cfSinLog, 0)
+      val cSinLog = collectCurveContours (#root (#scene cfSinLog))
+
+      (* 4. Left-edge singularity sin(1/(x+1)) must not starve right side x > 0.8 *)
+      val cfLeftSing = Plot.compile book (Plot.single (
+        Plot.withXLim (~1.0, 1.0) (
+          Plot.withYLim (~1.2, 1.2) (
+            Plot.plot2d [Plot.fun2d (fn x => Math.sin (1.0 / (x + 1.0)))]))))
+      val pvLeftSing = Vector.sub (#panels2d cfLeftSing, 0)
+      val cLeftSing = collectCurveContours (#root (#scene cfLeftSing))
+      val hasRightSample = List.exists (fn segs =>
+        List.exists (fn
+          G2.SegLine (_, b) =>
+            (case #screenToData pvLeftSing b of
+               SOME (x, _) => x > 0.8
+             | NONE => false)
+        | _ => false) segs) cLeftSing
+
+      (* 5. Tiny-scale function on [0, 6.28e-20] *)
+      val cfTinyFun = Plot.compile book (Plot.single (
+        Plot.withXLim (0.0, 6.28e~20) (
+          Plot.plot2d [Plot.fun2d (fn x => 1.0e~20 * Math.sin (1.0e20 * x))])))
+      val cTinyFun = collectCurveContours (#root (#scene cfTinyFun))
+
+      (* 6. NaN gaps split funBand2d, step, and ribbon cleanly into >= 2 pieces *)
+      val cfBandGap = Plot.compile book (Plot.single (
+        Plot.plot2d [
+          Plot.funBand2d ((~2.0, 2.0),
+            fn x => if Real.abs x < 0.35 then nan else x - 1.0,
+            fn x => if Real.abs x < 0.35 then nan else x + 1.0)
+        ]))
+      val bandFills = collectClippedFills (#root (#scene cfBandGap))
+
+      val cfStepGap = Plot.compile book (Plot.single (
+        Plot.plot2d [
+          Plot.step (Vector.fromList [
+            (0.0, 1.0), (1.0, 2.0), (2.0, nan), (3.0, 4.0), (4.0, 5.0)
+          ])
+        ]))
+      val stepStrokes = collectClippedStrokes (#root (#scene cfStepGap))
+
+      val cfRibGap = Plot.compile book (Plot.single (
+        Plot.plot2d [
+          Plot.ribbon (Vector.fromList [
+            {x = 0.0, yLo = 0.0, yHi = 1.0},
+            {x = 1.0, yLo = 0.5, yHi = 1.5},
+            {x = 2.0, yLo = nan, yHi = 2.0},
+            {x = 3.0, yLo = 1.0, yHi = 2.5},
+            {x = 4.0, yLo = 1.5, yHi = 3.0}
+          ])
+        ]))
+      val ribFills = collectClippedFills (#root (#scene cfRibGap))
+
+      (* 7. Non-linear abline on Log10-Log10 samples curve instead of straight chord *)
+      val cfAbLog = Plot.compile book (Plot.single (
+        Plot.withXScale VizScale.Log10 (
+          Plot.withYScale VizScale.Log10 (
+            Plot.withXLim (1.0, 100.0) (
+              Plot.withYLim (1.0, 300.0) (
+                Plot.plot2d [Plot.abline {intercept = 5.0, slope = 2.0}]))))))
+      val abStrokes = collectClippedStrokes (#root (#scene cfAbLog))
+      val abSegs = List.foldl (fn (cs, a) => a + List.length cs) 0 abStrokes
+    in
+      check ("Clipped steep linear function y = 100*x emits visible clipped segments",
+        segsSteep >= 1);
+      check ("Log10 Y-range on exp(10*x) preserves full exponential range without false pole clip",
+        #1 (#yLim pvExpLog) > 0.0 andalso #1 (#yLim pvExpLog) <= 1.05
+        andalso #2 (#yLim pvExpLog) >= 1.0e12
+        andalso not (List.null cExpLog));
+      check ("Log10 Y-range on sin(x) yields strictly positive bounds and non-empty branches",
+        #1 (#yLim pvSinLog) > 0.0 andalso #2 (#yLim pvSinLog) >= 0.9
+        andalso not (List.null cSinLog));
+      check ("Left-edge essential singularity sin(1/(x+1)) does not starve right half of domain",
+        hasRightSample);
+      check ("Tiny 1e-20 scale function samples without hitting precision floor",
+        not (List.null cTinyFun));
+      check ("funBand2d, step, and ribbon split into >= 2 disconnected contours across NaN gaps",
+        List.length bandFills >= 2
+        andalso List.length stepStrokes = 2
+        andalso List.length ribFills >= 2);
+      check ("abline on Log10-Log10 samples multiple curve segments accurately",
+        abSegs >= 4)
+    end
+
   val tests =
     Test.describe "plot/samplers-math"
       [Test.it "pole-and-discontinuity-splitting" testPoleAndDiscontinuitySplitting,
-       Test.it "parametric-polar-implicit-and-math-labels" testParametricPolarImplicitAndMathLabels]
+       Test.it "parametric-polar-implicit-and-math-labels" testParametricPolarImplicitAndMathLabels,
+       Test.it "linear-clipping-log-range-nan-gaps-and-singularity-budget" testLinearClippingLogRangeNanGapsAndSingularityBudget]
 end
 
 structure PlotSamplersMathTestsMain =

@@ -476,11 +476,122 @@ struct
         ()
       end)
 
+  fun testAuditSchemaExprPragma () =
+    Sqlite.withMemory (fn db =>
+      let
+        fun qVal (sql : string) : SqliteValue.value =
+          case Sqlite.queryOne (db, sql, []) of
+            SOME r => Sqlite.colValue (r, 0)
+          | NONE => raise Fail ("expected 1 row from: " ^ sql)
+        fun isInt (v : SqliteValue.value, want : Int64.int) : bool =
+          case v of SqliteValue.Int n => n = want | _ => false
+        fun repeatStr (s : string, n : int) : string =
+          let
+            fun go (0, acc) = String.concat acc
+              | go (k, acc) = go (k - 1, s :: acc)
+          in
+            go (n, [])
+          end
+
+        (* 1. Table-level PRIMARY KEY (id DESC) is a rowid alias; duplicate PK in WITHOUT ROWID *)
+        val () = Sqlite.exec (db, "CREATE TABLE t_pkd (id INTEGER, v TEXT, PRIMARY KEY (id DESC))")
+        val cat1 = Sqlite.schema db
+        val tblPkd = Option.valOf (SqliteSchema.findTable (cat1, "t_pkd"))
+        val () = check ("table-level PRIMARY KEY (id DESC) has integerPkCol=SOME 0 and no autoindex",
+          #integerPkCol tblPkd = SOME 0 andalso List.null (#indexes tblPkd))
+
+        val () = Sqlite.exec (db, "CREATE TABLE t_dup_pk (a INT, b INT, PRIMARY KEY(a, a)) WITHOUT ROWID")
+        val () = Sqlite.exec (db, "INSERT INTO t_dup_pk VALUES (10, 20), (30, 40)")
+        val () = check ("WITHOUT ROWID duplicate PK column round-trips",
+          isInt (qVal "SELECT b FROM t_dup_pk WHERE a = 30", 40))
+
+        (* 2. CAST(... AS NUMERIC) exact 64-bit integers and scientific/prefix numeric strings *)
+        val () = check ("CAST AS NUMERIC exact 64-bit ints & scientific notation",
+          isInt (qVal "SELECT CAST('9223372036854775807' AS NUMERIC)", 9223372036854775807) andalso
+          isInt (qVal "SELECT CAST('9223372036854775806' AS NUMERIC)", 9223372036854775806) andalso
+          isInt (qVal "SELECT CAST('1e5' AS NUMERIC)", 100000) andalso
+          isInt (qVal "SELECT CAST('123.0abc' AS NUMERIC)", 123) andalso
+          isInt (qVal "SELECT CAST('1e2abc' AS NUMERIC)", 100))
+
+        (* 3. Comparison affinity: TEXT vs BLOB column applies NO affinity *)
+        val () = Sqlite.exec (db, "CREATE TABLE t_txt (c TEXT); CREATE TABLE t_blb (c BLOB)")
+        val () = Sqlite.exec (db, "INSERT INTO t_txt VALUES ('1'); INSERT INTO t_blb VALUES (1)")
+        val () = check ("TEXT col = BLOB col holding Int 1 yields 0",
+          isInt (qVal "SELECT t_txt.c = t_blb.c FROM t_txt, t_blb", 0))
+
+        (* 4. IN list affinity direction: LHS affinity applies to RHS, never RHS to LHS *)
+        val () = Sqlite.exec (db, "CREATE TABLE t_in (a INT); INSERT INTO t_in VALUES (1)")
+        val () = check ("'1' IN (int_col) is 0 while int_col IN ('1') is 1",
+          isInt (qVal "SELECT '1' IN (a) FROM t_in", 0) andalso
+          isInt (qVal "SELECT a IN ('1') FROM t_in", 1))
+
+        (* 5. Unary + preserves column collation *)
+        val () = Sqlite.exec (db, "CREATE TABLE t_nc (s TEXT COLLATE NOCASE); INSERT INTO t_nc VALUES ('a')")
+        val () = check ("(+nocase_col) = 'A' preserves NOCASE collation",
+          isInt (qVal "SELECT (+s) = 'A' FROM t_nc", 1))
+
+        (* 6. Row-value multi-column subquery comparisons *)
+        val () = check ("multi-column row-value subquery comparisons",
+          isInt (qVal "SELECT (1, 2) = (SELECT 1, 2)", 1) andalso
+          isInt (qVal "SELECT (1, 2) < (SELECT 1, 3)", 1) andalso
+          SqliteValue.isNull (qVal "SELECT (1, 2) = (SELECT 1, 2 WHERE 0)"))
+
+        (* 7. IS NULL / BETWEEN precedence, nullif collation, coalesce arity *)
+        val () = check ("IS NULL / BETWEEN precedence and nullif COLLATE",
+          isInt (qVal "SELECT 1 IS NULL + 1", 0) andalso
+          isInt (qVal "SELECT 1 IS NOT NULL + 1", 1) andalso
+          isInt (qVal "SELECT 1 IS NULL || 'a'", 0) andalso
+          isInt (qVal "SELECT 1 BETWEEN 0 = 0 AND 2", 1) andalso
+          isInt (qVal "SELECT 1 BETWEEN NOT 0 AND 2", 1) andalso
+          SqliteValue.isNull (qVal "SELECT nullif('a' COLLATE NOCASE, 'A')"))
+        val coal1Err =
+          (ignore (qVal "SELECT coalesce(5)"); false)
+          handle Sqlite.SqliteError _ => true
+        val () = check ("coalesce(5) with 1 arg raises SqliteError", coal1Err)
+
+        (* 8. GLOB exact character-class semantics & linear-time LIKE ReDoS resistance *)
+        val longA = repeatStr ("a", 400)
+        val evilPat = repeatStr ("%_", 40) ^ "%b"
+        val () = check ("GLOB [!a], unclosed [, [a-], [^]] and LIKE ReDoS immunity",
+          isInt (qVal "SELECT '!' GLOB '[!a]'", 1) andalso
+          isInt (qVal "SELECT 'a' GLOB '[!a]'", 1) andalso
+          isInt (qVal "SELECT 'b' GLOB '[!a]'", 0) andalso
+          isInt (qVal "SELECT '[' GLOB '['", 0) andalso
+          isInt (qVal "SELECT '[]' GLOB '[]'", 0) andalso
+          isInt (qVal "SELECT '-' GLOB '[a-]'", 1) andalso
+          isInt (qVal "SELECT ']' GLOB '[^]]'", 0) andalso
+          isInt (qVal "SELECT 'a' GLOB '[^]]'", 1) andalso
+          isInt (qVal ("SELECT '" ^ longA ^ "' LIKE '" ^ evilPat ^ "'"), 0))
+
+        (* 9. PRAGMA integer sign/overflow and query_only hardening *)
+        val () = Sqlite.exec (db, "PRAGMA cache_size = '-2000'")
+        val () = check ("PRAGMA cache_size = '-2000' parses negative string",
+          isInt (qVal "PRAGMA cache_size", ~2000))
+        val () = Sqlite.exec (db, "PRAGMA user_version = 5000000000")
+        val () = Sqlite.exec (db, "PRAGMA application_id = 5000000000")
+        val () = check ("PRAGMA user_version/application_id > Int32.maxInt stores 0 without Overflow",
+          isInt (qVal "PRAGMA user_version", 0) andalso
+          isInt (qVal "PRAGMA application_id", 0))
+        val pragmaOvfErr =
+          (Sqlite.exec (db, "PRAGMA cache_size = '999999999999999999999999'"); false)
+          handle Sqlite.SqliteError _ => true
+        val () = check ("PRAGMA cache_size overflow string raises SqliteError", pragmaOvfErr)
+        val roEncErr =
+          Sqlite.withMemory (fn roDb =>
+            (Sqlite.exec (roDb, "PRAGMA query_only = ON");
+             (Sqlite.exec (roDb, "PRAGMA encoding = 'UTF-16'"); false)
+             handle Sqlite.SqliteError _ => true))
+        val () = check ("PRAGMA encoding respects query_only on fresh DB", roEncErr)
+      in
+        ()
+      end)
+
   val tests =
     Test.describe "sqlite-ddl-expr"
       [Test.it "catalog-resolution" testCatalogResolution,
        Test.it "python-pragma-parity" testPythonPragmaParity,
-       Test.it "e2e-generated-and-hidden" testEndToEndGeneratedAndHidden]
+       Test.it "e2e-generated-and-hidden" testEndToEndGeneratedAndHidden,
+       Test.it "audit-schema-expr-pragma" testAuditSchemaExprPragma]
 end
 
 structure SqliteDdlExprMain = Main (struct val name = "sqlite-ddl-expr" val tests = SqliteDdlExprTest.tests end)

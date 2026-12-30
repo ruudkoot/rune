@@ -344,13 +344,27 @@ struct
       failBio (BioError.Io, "WRITER_CLOSED", "FASTA writer is closed", NONE, NONE)
     else
       let
+        val id = #id item
+        val () =
+          if id = "" orelse CharVector.exists Ascii.isSpace id then
+            failBio (BioError.InvalidArgument, "INVALID_FASTA_ID",
+                     "FASTA record id must be non-empty and contain no whitespace", NONE, NONE)
+          else ()
+        val () =
+          case #description item of
+            NONE => ()
+          | SOME d =>
+              if CharVector.exists (fn c => c = #"\n" orelse c = #"\r") d then
+                failBio (BioError.InvalidArgument, "INVALID_FASTA_DESC",
+                         "FASTA record description must not contain newlines", NONE, NONE)
+              else ()
         val sink = #sink w
         val hdr =
           case #description item of
-            NONE => ">" ^ #id item ^ "\n"
+            NONE => ">" ^ id ^ "\n"
           | SOME d =>
-              if d = "" then ">" ^ #id item ^ "\n"
-              else ">" ^ #id item ^ " " ^ d ^ "\n"
+              if d = "" then ">" ^ id ^ "\n"
+              else ">" ^ id ^ " " ^ d ^ "\n"
         val () = ByteSink.writeString (sink, hdr)
         val seqBytes = BioSeq.toBytes (#seq item)
         val len = Word8Vector.length seqBytes
@@ -419,9 +433,23 @@ struct
     let
       val sz = ByteSource.size src
       val take = IntInf.toInt (IntInf.min (IntInf.fromInt 64, sz))
-      val prefix =
+      val prefix0 =
         if take = 0 then Word8Vector.fromList []
         else ByteSource.readExact (src, IntInf.fromInt 0, take)
+      val prefix =
+        if take >= 12
+           andalso Word8Vector.sub (prefix0, 0) = 0wx1F
+           andalso Word8Vector.sub (prefix0, 1) = 0wx8B
+           andalso Word8Vector.sub (prefix0, 2) = 0wx08
+           andalso ((Word8.toInt (Word8Vector.sub (prefix0, 3)) div 4) mod 2) = 1 then
+          let
+            val xlen = Binary.getU16LE (prefix0, 10)
+            val need = IntInf.toInt (IntInf.min (sz, IntInf.fromInt (12 + xlen)))
+          in
+            if need > take then ByteSource.readExact (src, IntInf.fromInt 0, need)
+            else prefix0
+          end
+        else prefix0
     in
       BioBgzf.sniffKind prefix
     end
@@ -488,7 +516,15 @@ struct
       val hdrBuf =
         case maxLineOpt of
           NONE => CharBuf.new 128
-        | SOME m => CharBuf.newBounded {initial = Int.min (128, m + 1), maxLen = m + 1}
+        | SOME m =>
+            let
+              val cap =
+                case Int.maxInt of
+                  SOME maxI => if m >= maxI then maxI else m + 1
+                | NONE => m + 1
+            in
+              CharBuf.newBounded {initial = Int.min (128, cap), maxLen = cap}
+            end
       val lineContentBytes = ref 0
       val lineTotalBytes = ref 0
       val pendingCr = ref false
@@ -626,7 +662,8 @@ struct
                 lineContentBytes := !lineContentBytes + 1)
              else ();
              if c = #"\r" then
-               pendingCr := true
+               (pendingCr := true;
+                hdrIdDone := true)
              else
                (lineContentBytes := !lineContentBytes + 1;
                 checkLineCap (!lineContentBytes, !lineNo, !byteOff);
@@ -762,7 +799,7 @@ struct
             val lb = #lineBases entry
             val lby = #lineBytes entry
             val () =
-              if lb <= 0 orelse lby < lb then
+              if lb <= 0 orelse lby < lb orelse lby - lb > 2 then
                 failBio (BioError.Index, "INVALID_FAI_ENTRY",
                          "invalid .fai entry lineBases/lineBytes for '" ^ chrom ^ "'",
                          NONE, SOME (#offset entry))
@@ -778,11 +815,28 @@ struct
             val byteStart = IntInf.+ (#offset entry, IntInf.+ (IntInf.* (startLine, lbyInf), startCol))
             val byteLast = IntInf.+ (#offset entry, IntInf.+ (IntInf.* (endLine, lbyInf), endCol))
             val rawLenInf = IntInf.+ (IntInf.- (byteLast, byteStart), IntInf.fromInt 1)
-            val outBuf = ByteBuf.new reqBases
+            val outBuf = ByteBuf.newBounded {initial = reqBases, maxBytes = reqBases}
+            fun pushBaseByte (b : Word8.word) : unit =
+              if b <> 0wx0A andalso b <> 0wx0D then
+                ByteBuf.pushByte (outBuf, b)
+                handle ByteBuf.CapacityExceeded =>
+                  failBio (BioError.Format, "FAI_FETCH_LENGTH_MISMATCH",
+                           "more non-EOL bytes than expected (" ^ Int.toString reqBases ^
+                           ") for " ^ BioCoord.formatRegion region,
+                           NONE, SOME byteStart)
+              else ()
             val () =
               case #backend idx of
                 IdxPlain src =>
                   let
+                    val srcSz = ByteSource.size src handle exn => wrapExn exn
+                    val () =
+                      if IntInf.< (byteStart, IntInf.fromInt 0) orelse
+                         IntInf.> (IntInf.+ (byteStart, rawLenInf), srcSz) then
+                        failBio (BioError.Format, "FAI_FETCH_TRUNCATED",
+                                 "indexed FASTA slice extends past EOF for " ^ BioCoord.formatRegion region,
+                                 NONE, SOME byteStart)
+                      else ()
                     fun readLoop (off : IntInf.int, rem : IntInf.int) : unit =
                       if IntInf.<= (rem, IntInf.fromInt 0) then ()
                       else
@@ -794,13 +848,7 @@ struct
                           val n = Word8Vector.length chunk
                           fun filterPush i =
                             if i >= n then ()
-                            else
-                              let val b = Word8Vector.sub (chunk, i) in
-                                if b <> 0wx0A andalso b <> 0wx0D then
-                                  ByteBuf.pushByte (outBuf, b)
-                                else ();
-                                filterPush (i + 1)
-                              end
+                            else (pushBaseByte (Word8Vector.sub (chunk, i)); filterPush (i + 1))
                         in
                           filterPush 0;
                           readLoop (IntInf.+ (off, IntInf.fromInt take),
@@ -828,13 +876,7 @@ struct
                           val n = Word8Vector.length chunk
                           fun filterPush i =
                             if i >= n then ()
-                            else
-                              let val b = Word8Vector.sub (chunk, i) in
-                                if b <> 0wx0A andalso b <> 0wx0D then
-                                  ByteBuf.pushByte (outBuf, b)
-                                else ();
-                                filterPush (i + 1)
-                              end
+                            else (pushBaseByte (Word8Vector.sub (chunk, i)); filterPush (i + 1))
                         in
                           filterPush 0;
                           readLoop (IntInf.- (rem, IntInf.fromInt take))
@@ -850,7 +892,9 @@ struct
                          NONE, SOME byteStart)
               else ()
             val rawSeq =
-              BioSeq.fromBytes alpha (ByteBuf.toVector outBuf)
+              (case #mode (#cfg idx) of
+                 BioError.Strict => BioSeq.fromBytes alpha (ByteBuf.toVector outBuf)
+               | BioError.Lenient => BioSeq.fromStringLenient alpha (Byte.bytesToString (ByteBuf.toVector outBuf)))
               handle exn => wrapExn exn
           in
             case strand of

@@ -42,7 +42,7 @@ struct
        [Compiler.PrettyString "..."])
 
   fun intToAscii (n : int) : string =
-    if n < 0 then "-" ^ Int.toString (~n)
+    if n < 0 then "-" ^ IntInf.toString (IntInf.~ (IntInf.fromInt n))
     else Int.toString n
 
   fun intInfToAscii (x : IntInf.int) : string =

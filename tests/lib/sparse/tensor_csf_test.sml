@@ -462,6 +462,92 @@ struct
       check ("QuickCheck CSF round-trip and MTTKRP parity", Check.passed res)
     end
 
+  fun testAuditTensorTnsRegressions () =
+    let
+      (* 1. SparseTns strict float & complex parsing (1.e5, 1., .5) and rejection of garbage *)
+      val tnsFloats = Byte.stringToBytes "1 1 1.e5\n1 2 1.\n2 1 .5\n"
+      val stF = STNS.readSource SL.default D.f64 {shape = NONE} (ByteSource.fromBytes tnsFloats)
+      val tnsCplx = Byte.stringToBytes "1 1 1.e2+2.e1j\n1 2 (1.e5,2.)\n"
+      val stC = STNS.readSource SL.default D.c128 {shape = NONE} (ByteSource.fromBytes tnsCplx)
+      val badTnsReal = ["1 1 1.5abc\n", "1 1 +-1.5\n", "1 1 ~1.5\n", "1 1 .\n"]
+      val badTnsCplx = ["1 1 1+2+3j\n"]
+
+      (* 2. SparseTns fixed-width integer range validation (no silent wrapping) *)
+      val tns200 = Byte.stringToBytes "1 1 200\n"
+      val tnsNeg1 = Byte.stringToBytes "1 1 -1\n"
+      val tns300 = Byte.stringToBytes "1 1 300\n"
+      val tnsHugeI = Byte.stringToBytes "1 1 999999999999999999999\n"
+
+      (* 3. SparseTensor.slice with extreme Int.minInt / Int.maxInt step *)
+      val bigPos = case Int.maxInt of SOME m => m | NONE => 1073741823
+      val bigNeg = case Int.minInt of SOME m => m | NONE => ~1073741824
+      val v4 = ST.fromEntries D.f64 {shape = [4], entries = [([0], 10.0), ([3], 40.0)]}
+      val slBigPos = ST.slice (v4, [T.Range {start = NONE, stop = NONE, step = SOME bigPos}])
+      val slBigNeg = ST.slice (v4, [T.Range {start = NONE, stop = NONE, step = SOME bigNeg}])
+
+      (* 4. SparseTensor.normFro on overflowing C128 returns +Inf, not NaN *)
+      val stC128Big = ST.fromEntries D.c128 {
+        shape = [2, 2],
+        entries = [([0, 0], {re = 1.5e308, im = 1.5e308})]
+      }
+      val nfBig = ST.normFro stC128Big
+
+      (* 5. SparseTensor.mttkrp dense output limit guard on empty huge-mode tensor *)
+      val hugeEmpty = ST.empty D.f64 [50000000, 2]
+      val fac1 = T.ones D.f64 [2, 10]
+      val fac0Dummy = T.zeros D.f64 [0, 10]
+
+      (* 6. Rank-0 CSF, rank-1 ttm, outer & inner product contractions *)
+      val s0 = ST.fromEntries D.f64 {shape = [], entries = [([], 9.0)]}
+      val s0Csf = ST.toCsf [] s0
+      val u1 = T.fromList D.f64 ([2, 4], [1.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, ~1.0])
+      val ttm1d = ST.ttm {mode = 0} (v4, u1)
+      val outerSp = ST.contract {axesA = [], axesB = []} (v4, v4)
+      val innerSp = ST.contract {axesA = [0], axesB = [0]} (v4, v4)
+      val innerDen = ST.contractDense {axesA = [0], axesB = [0]} (v4, T.fromList D.f64 ([4], [2.0, 0.0, 0.0, 3.0]))
+    in
+      check ("SparseTns parses 1.e5, 1., .5 and complex 1.e2+2.e1j / (1.e5,2.)",
+        approx (1.0e~9, ST.sub (stF, [0, 0]), 100000.0)
+        andalso approx (1.0e~12, ST.sub (stF, [0, 1]), 1.0)
+        andalso approx (1.0e~12, ST.sub (stF, [1, 0]), 0.5)
+        andalso c128Approx (1.0e~9, ST.sub (stC, [0, 0]), {re = 100.0, im = 20.0})
+        andalso c128Approx (1.0e~9, ST.sub (stC, [0, 1]), {re = 100000.0, im = 2.0}));
+      List.app (fn txt =>
+        expectSparseErr ("SparseTns rejects malformed real token", E.InvalidFormat,
+          fn () => STNS.readSource SL.default D.f64 {shape = NONE}
+            (ByteSource.fromBytes (Byte.stringToBytes txt)))) badTnsReal;
+      List.app (fn txt =>
+        expectSparseErr ("SparseTns rejects malformed complex token", E.InvalidFormat,
+          fn () => STNS.readSource SL.default D.c128 {shape = NONE}
+            (ByteSource.fromBytes (Byte.stringToBytes txt)))) badTnsCplx;
+      expectSparseErr ("SparseTns I8 rejects 200", E.InvalidFormat,
+        fn () => STNS.readSource SL.default D.i8 {shape = NONE} (ByteSource.fromBytes tns200));
+      expectSparseErr ("SparseTns U8 rejects -1", E.InvalidFormat,
+        fn () => STNS.readSource SL.default D.u8 {shape = NONE} (ByteSource.fromBytes tnsNeg1));
+      expectSparseErr ("SparseTns U8 rejects 300", E.InvalidFormat,
+        fn () => STNS.readSource SL.default D.u8 {shape = NONE} (ByteSource.fromBytes tns300));
+      expectSparseErr ("SparseTns I64 rejects >2^63", E.InvalidFormat,
+        fn () => STNS.readSource SL.default D.i64 {shape = NONE} (ByteSource.fromBytes tnsHugeI));
+      check ("SparseTensor.slice with extreme Int.maxInt/Int.minInt step",
+        ST.shape slBigPos = [1] andalso Real.== (ST.sub (slBigPos, [0]), 10.0)
+        andalso ST.shape slBigNeg = [1] andalso Real.== (ST.sub (slBigNeg, [0]), 40.0));
+      check ("SparseTensor.normFro overflowing C128 returns +Inf not NaN",
+        not (Real.isNan nfBig) andalso Real.== (nfBig, Real.posInf));
+      expectSparseErr ("SparseTensor.mttkrp rejects huge dense output pre-allocation", E.LimitExceeded,
+        fn () => ST.mttkrp {mode = 0} (hugeEmpty, [fac0Dummy, fac1]));
+      check ("Rank-0 CSF, rank-1 ttm, outer/inner contractions",
+        ST.format s0Csf = ST.Csf [] andalso Real.== (ST.sub (s0Csf, []), 9.0)
+        andalso ST.shape ttm1d = [2]
+        andalso approx (1.0e~12, ST.sub (ttm1d, [0]), 90.0)
+        andalso approx (1.0e~12, ST.sub (ttm1d, [1]), ~40.0)
+        andalso ST.shape outerSp = [4, 4]
+        andalso approx (1.0e~12, ST.sub (outerSp, [0, 3]), 400.0)
+        andalso ST.shape innerSp = []
+        andalso approx (1.0e~12, ST.sub (innerSp, []), 1700.0)
+        andalso T.shape innerDen = []
+        andalso approx (1.0e~12, T.get (innerDen, []), 140.0))
+    end
+
   val tests =
     Test.describe "sparse/tensor_csf"
       [Test.it "ranks-and-formats-round-trip" testRanksAndFormatsRoundTrip,
@@ -469,6 +555,7 @@ struct
        Test.it "slice-permute-unfold-fold" testSlicePermuteUnfoldFold,
        Test.it "algebra-ttv-ttm-mttkrp-contract" testAlgebraTtvTtmMttkrpContract,
        Test.it "sparse-tns-streaming" testSparseTnsStreaming,
+       Test.it "audit-tensor-tns-regressions" testAuditTensorTnsRegressions,
        Test.it "csf-and-mttkrp-property" testCsfAndMttkrpProperty]
 end
 

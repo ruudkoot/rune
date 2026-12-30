@@ -108,6 +108,36 @@ struct
     | byteOrder _ = Binary.LittleEndian
 
   val maxU32 : Word32.word = 0wxFFFFFFFF
+  val zeroInf : IntInf.int = IntInf.fromInt 0
+  val maxU32Inf : IntInf.int = IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w32), IntInf.fromInt 1)
+  val twoPow64Inf : IntInf.int = IntInf.<< (IntInf.fromInt 1, 0w64)
+
+  fun validateLimits (lim : limits) : unit =
+    if #maxFileBytes lim < 0 then
+      fail (LimitExceeded, NONE, "maxFileBytes must be non-negative")
+    else if #maxChunkBytes lim < 0 then
+      fail (LimitExceeded, NONE, "maxChunkBytes must be non-negative")
+    else if #maxChunks lim < 0 then
+      fail (LimitExceeded, NONE, "maxChunks must be non-negative")
+    else if #maxDepth lim < 0 then
+      fail (LimitExceeded, NONE, "maxDepth must be non-negative")
+    else ()
+
+  fun isContainerTag (tag : string) : bool =
+    tag = "LIST" orelse tag = "RIFF" orelse tag = "RIFX" orelse tag = "RF64" orelse tag = "BW64"
+
+  fun containerOrder (parentOrd : Binary.order, tag : string) : Binary.order =
+    case tag of
+      "RIFX" => Binary.BigEndian
+    | "RIFF" => Binary.LittleEndian
+    | "RF64" => Binary.LittleEndian
+    | "BW64" => Binary.LittleEndian
+    | _ => parentOrd
+
+  fun checkU64Inf (label : string, x : IntInf.int) : unit =
+    if IntInf.< (x, zeroInf) orelse IntInf.>= (x, twoPow64Inf) then
+      fail (InvalidDs64, NONE, label ^ " out of unsigned 64-bit range")
+    else ()
 
   fun subVec (v, s, len) =
     if len <= 0 then Word8Vector.fromList []
@@ -130,7 +160,7 @@ struct
           SOME k => k
         | NONE => fail (InvalidDs64, SOME 24, "ds64 table count overflow")
       val () =
-        if tblCnt > 4096 orelse 28 + tblCnt * 12 > n then
+        if tblCnt > 4096 orelse tblCnt > (n - 28) div 12 then
           fail (InvalidDs64, SOME 28, "ds64 table exceeds chunk length")
         else ()
       val tbl =
@@ -143,14 +173,26 @@ struct
 
   fun encodeDs64 ({riffSize, dataSize, sampleCount, table} : ds64) : raw_chunk =
     let
-      val buf = ByteBuf.new (28 + length table * 12)
+      val tblLen = length table
+      val () = (
+        checkU64Inf ("ds64 riffSize", riffSize);
+        checkU64Inf ("ds64 dataSize", dataSize);
+        checkU64Inf ("ds64 sampleCount", sampleCount);
+        if tblLen > 4096 then
+          fail (InvalidDs64, NONE, "ds64 table exceeds 4096 entries")
+        else ()
+      )
+      val buf = ByteBuf.new (28 + tblLen * 12)
       val () = (
         ByteBuf.pushU64LE (buf, riffSize);
         ByteBuf.pushU64LE (buf, dataSize);
         ByteBuf.pushU64LE (buf, sampleCount);
-        ByteBuf.pushU32LE (buf, Word32.fromInt (length table));
+        ByteBuf.pushU32LE (buf, Word32.fromInt tblLen);
         List.app (fn (tag, sz) =>
-          (checkFourcc tag; ByteBuf.pushString (buf, tag); ByteBuf.pushU64LE (buf, sz))) table
+          (checkFourcc tag;
+           checkU64Inf ("ds64 table size for '" ^ tag ^ "'", sz);
+           ByteBuf.pushString (buf, tag);
+           ByteBuf.pushU64LE (buf, sz))) table
       )
     in {fourcc = "ds64", data = ByteBuf.toVector buf} end
 
@@ -177,10 +219,12 @@ struct
             let
               val cTag = Binary.fourcc (v, 12)
               val () = if cTag <> "ds64" then fail (InvalidDs64, SOME 12, "RF64 first chunk must be ds64, got '" ^ cTag ^ "'") else ()
+              val cSzInf = Word32.toLargeInt (Binary.getU32LE (v, 16))
               val cSz =
-                case Binary.u32ToInt (Binary.getU32LE (v, 16)) of
-                  SOME k => if 20 + k > n then fail (TruncatedData, SOME 16, "truncated ds64 chunk") else k
-                | NONE => fail (InvalidDs64, SOME 16, "ds64 chunk size overflow")
+                if IntInf.> (cSzInf, IntInf.fromInt (n - 20)) then
+                  fail (TruncatedData, SOME 16, "truncated ds64 chunk")
+                else
+                  IntInf.toInt cSzInf
               val d = parseDs64 (subVec (v, 20, cSz))
               val effSize = if rawSizeW = maxU32 then #riffSize d else Word32.toLargeInt rawSizeW
             in {kind = Rf64, formType = formType, declaredSize = effSize, ds64 = SOME d} end
@@ -200,13 +244,90 @@ struct
               SOME (_, s) => s
             | NONE => Word32.toLargeInt rawW
 
+  fun validateContainers
+      (lim : limits, v : Word8Vector.vector, countRef : int ref,
+       initStack : (int * int * Binary.order * int) list) : unit =
+    let
+      val strict = #mode lim = Strict
+      val maxC = #maxChunks lim
+      val maxFInf = IntInf.fromInt (#maxFileBytes lim)
+      val maxD = #maxDepth lim
+      fun processStack [] = ()
+        | processStack ((startOff, endOff, ord, depth) :: restStack) =
+            if depth > maxD then
+              fail (LimitExceeded, SOME startOff,
+                "RIFF/LIST nesting depth " ^ Int.toString depth
+                ^ " exceeds maxDepth " ^ Int.toString maxD)
+            else if endOff - startOff < 4 then
+              if strict then
+                fail (TruncatedData, SOME startOff, "nested RIFF/LIST container payload shorter than 4 bytes")
+              else
+                processStack restStack
+            else
+              let
+                fun scanSub (off, pending) =
+                  if off >= endOff then processStack pending
+                  else if endOff - off < 8 then
+                    if strict then
+                      fail (TruncatedData, SOME off, "truncated nested RIFF/LIST sub-chunk header")
+                    else
+                      processStack pending
+                  else if !countRef >= maxC then
+                    fail (LimitExceeded, SOME off, "RIFF chunk count exceeds maxChunks")
+                  else
+                    let
+                      val () = countRef := !countRef + 1
+                      val tag = Binary.fourcc (v, off)
+                      val szInf = Word32.toLargeInt (Binary.getU32 ord (v, off + 4))
+                      val () =
+                        if IntInf.> (szInf, maxFInf) then
+                          fail (LimitExceeded, SOME (off + 4),
+                            "nested RIFF chunk '" ^ tag ^ "' size exceeds maxFileBytes")
+                        else ()
+                      val sz = IntInf.toInt szInf
+                      val bodyOff = off + 8
+                      val rem = endOff - bodyOff
+                      val () =
+                        if strict andalso sz > rem then
+                          fail (TruncatedData, SOME (off + 4),
+                            "nested RIFF chunk '" ^ tag ^ "' extends past container end")
+                        else ()
+                      val avail = Int.min (sz, Int.max (0, rem))
+                      val nextOff =
+                        if sz mod 2 = 1 then
+                          if bodyOff + avail < endOff then bodyOff + avail + 1
+                          else if strict andalso bodyOff + sz = endOff then
+                            fail (InvalidChunk, SOME (bodyOff + avail),
+                              "missing alignment pad byte after odd-sized nested chunk '" ^ tag ^ "'")
+                          else bodyOff + avail
+                        else bodyOff + avail
+                      val pending' =
+                        if isContainerTag tag then
+                          (bodyOff, bodyOff + avail, containerOrder (ord, tag), depth + 1) :: pending
+                        else
+                          pending
+                    in
+                      scanSub (nextOff, pending')
+                    end
+              in
+                scanSub (startOff + 4, restStack)
+              end
+    in
+      processStack initStack
+    end
+
   fun scanChunks (lim : limits) (v : Word8Vector.vector) : header_info * chunk_view list =
     let
+      val () = validateLimits lim
       val n = Word8Vector.length v
       val () = if n > #maxFileBytes lim then fail (LimitExceeded, SOME 0, "RIFF input exceeds maxFileBytes") else ()
       val hdr = inspectHeader v
       val ord = byteOrder (#kind hdr)
       val strict = #mode lim = Strict
+      val () =
+        if strict andalso IntInf.< (#declaredSize hdr, IntInf.fromInt 4) then
+          fail (InvalidHeader, SOME 4, "RIFF container declared size smaller than 4-byte form type")
+        else ()
       val declEnd64 = IntInf.+ (IntInf.fromInt 8, #declaredSize hdr)
       val n64 = IntInf.fromInt n
       val () =
@@ -218,23 +339,26 @@ struct
           IntInf.toInt declEnd64
         else n
       val maxC = #maxChunks lim
+      val maxFInf = IntInf.fromInt (#maxFileBytes lim)
+      val countRef = ref 0
 
-      fun walk (off, cnt, acc) =
+      fun walk (off, acc) =
         if off >= stop then List.rev acc
-        else if off + 8 > stop then
+        else if stop - off < 8 then
           if strict then fail (TruncatedData, SOME off, "truncated RIFF chunk header")
           else List.rev acc
-        else if cnt >= maxC then
+        else if !countRef >= maxC then
           fail (LimitExceeded, SOME off, "RIFF chunk count exceeds maxChunks")
         else
           let
+            val () = countRef := !countRef + 1
             val tag = Binary.fourcc (v, off)
             val rawW = Binary.getU32 ord (v, off + 4)
             val sz64 = lookupDs64Size (#ds64 hdr, tag, rawW)
             val bodyOff = off + 8
             val rem = stop - bodyOff
             val szIntOpt =
-              if IntInf.<= (sz64, IntInf.fromInt (#maxFileBytes lim)) then SOME (IntInf.toInt sz64)
+              if IntInf.<= (sz64, maxFInf) then SOME (IntInf.toInt sz64)
               else NONE
             val () =
               case szIntOpt of
@@ -253,12 +377,16 @@ struct
                   fail (InvalidChunk, SOME (bodyOff + avail), "missing alignment pad byte after odd-sized chunk '" ^ tag ^ "'")
                 else bodyOff + avail
               else bodyOff + avail
+            val () =
+              if isContainerTag tag then
+                validateContainers (lim, v, countRef, [(bodyOff, bodyOff + avail, containerOrder (ord, tag), 1)])
+              else ()
             val view : chunk_view = {fourcc = tag, offset = bodyOff, length = avail, size64 = sz64}
           in
-            walk (nextOff, cnt + 1, view :: acc)
+            walk (nextOff, view :: acc)
           end
 
-      val views = walk (12, 0, [])
+      val views = walk (12, [])
     in
       (hdr, views)
     end
@@ -269,7 +397,7 @@ struct
       val maxCB = #maxChunkBytes lim
       val chunks =
         List.mapPartial (fn {fourcc, offset, length, ...} =>
-          if #kind hdr = Rf64 andalso fourcc = "ds64" then NONE
+          if #kind hdr = Rf64 andalso offset = 20 andalso fourcc = "ds64" then NONE
           else if length > maxCB then
             fail (LimitExceeded, SOME offset, "RIFF chunk '" ^ fourcc ^ "' exceeds maxChunkBytes")
           else SOME {fourcc = fourcc, data = subVec (v, offset, length)}) views
@@ -281,6 +409,10 @@ struct
     let
       val () = checkFourcc fourcc
       val len = Word8Vector.length data
+      val () =
+        if IntInf.> (IntInf.fromInt len, maxU32Inf) then
+          fail (LimitExceeded, NONE, "RIFF chunk '" ^ fourcc ^ "' exceeds 32-bit size limit")
+        else ()
     in
       ByteBuf.pushString (buf, fourcc);
       ByteBuf.pushU32 ord (buf, Word32.fromInt len);
@@ -311,12 +443,12 @@ struct
               val d0 =
                 case ds64 of
                   SOME d => d
-                | NONE => {riffSize = IntInf.fromInt 0, dataSize = IntInf.fromInt 0, sampleCount = IntInf.fromInt 0, table = []}
+                | NONE => {riffSize = zeroInf, dataSize = zeroInf, sampleCount = zeroInf, table = []}
               val pos = ByteBuf.length buf + 8
               val () = pushChunk ord (buf, encodeDs64 d0)
             in SOME (pos, d0) end
         | _ => NONE
-      val dataSizeRef = ref (IntInf.fromInt 0)
+      val dataSizeRef = ref zeroInf
       val () = List.app (fn c =>
         (if #fourcc c = "data" then dataSizeRef := IntInf.fromInt (Word8Vector.length (#data c)) else ();
          pushChunk ord (buf, c))) chunks
@@ -325,38 +457,56 @@ struct
         case ds64OffOpt of
           SOME (pos, d0) =>
             let
-              val effRiff = if IntInf.> (#riffSize d0, IntInf.fromInt 0) then #riffSize d0 else IntInf.fromInt totalPayload
-              val effData = if IntInf.> (#dataSize d0, IntInf.fromInt 0) then #dataSize d0 else !dataSizeRef
+              val effRiff = if IntInf.> (#riffSize d0, zeroInf) then #riffSize d0 else IntInf.fromInt totalPayload
+              val effData = if IntInf.> (#dataSize d0, zeroInf) then #dataSize d0 else !dataSizeRef
             in
               ByteBuf.setU32LE (buf, 4, maxU32);
               ByteBuf.setU64LE (buf, pos, effRiff);
               ByteBuf.setU64LE (buf, pos + 8, effData)
             end
         | NONE =>
-            case ord of
-              Binary.LittleEndian => ByteBuf.setU32LE (buf, 4, Word32.fromInt totalPayload)
-            | Binary.BigEndian => ByteBuf.setU32BE (buf, 4, Word32.fromInt totalPayload)
+            let
+              val () =
+                if IntInf.> (IntInf.fromInt totalPayload, maxU32Inf) then
+                  fail (LimitExceeded, NONE, "RIFF32/RIFX32 container exceeds 32-bit size limit")
+                else ()
+            in
+              case ord of
+                Binary.LittleEndian => ByteBuf.setU32LE (buf, 4, Word32.fromInt totalPayload)
+              | Binary.BigEndian => ByteBuf.setU32BE (buf, 4, Word32.fromInt totalPayload)
+            end
     in
       ByteBuf.toVector buf
     end
 
   fun parseListChunks (lim : limits) (ord : Binary.order) (v : Word8Vector.vector) : string * raw_chunk list =
     let
+      val () = validateLimits lim
+      val () =
+        if #maxDepth lim < 1 then
+          fail (LimitExceeded, SOME 0, "LIST nesting depth 1 exceeds maxDepth 0")
+        else ()
       val n = Word8Vector.length v
+      val () =
+        if n > #maxFileBytes lim then
+          fail (LimitExceeded, SOME 0, "LIST payload exceeds maxFileBytes")
+        else ()
       val () = if n < 4 then fail (TruncatedData, SOME 0, "LIST payload shorter than 4 bytes") else ()
       val ltype = Binary.fourcc (v, 0)
       val strict = #mode lim = Strict
       val maxC = #maxChunks lim
       val maxCB = #maxChunkBytes lim
-      fun lp (off, cnt, acc) =
+      val countRef = ref 0
+      fun lp (off, acc) =
         if off >= n then List.rev acc
-        else if off + 8 > n then
+        else if n - off < 8 then
           if strict then fail (TruncatedData, SOME off, "truncated LIST sub-chunk header")
           else List.rev acc
-        else if cnt >= maxC then
+        else if !countRef >= maxC then
           fail (LimitExceeded, SOME off, "LIST sub-chunk count exceeds maxChunks")
         else
           let
+            val () = countRef := !countRef + 1
             val tag = Binary.fourcc (v, off)
             val sz =
               case Binary.u32ToInt (Binary.getU32 ord (v, off + 4)) of
@@ -368,9 +518,19 @@ struct
             val rem = n - bodyOff
             val () = if strict andalso sz > rem then fail (TruncatedData, SOME (off + 4), "truncated LIST sub-chunk '" ^ tag ^ "'") else ()
             val avail = Int.min (sz, Int.max (0, rem))
-            val pad = if sz mod 2 = 1 andalso bodyOff + avail < n then 1 else 0
-          in lp (bodyOff + avail + pad, cnt + 1, {fourcc = tag, data = subVec (v, bodyOff, avail)} :: acc) end
-    in (ltype, lp (4, 0, [])) end
+            val nextOff =
+              if sz mod 2 = 1 then
+                if bodyOff + avail < n then bodyOff + avail + 1
+                else if strict andalso bodyOff + sz = n then
+                  fail (InvalidChunk, SOME (bodyOff + avail), "missing alignment pad byte after odd-sized LIST sub-chunk '" ^ tag ^ "'")
+                else bodyOff + avail
+              else bodyOff + avail
+            val () =
+              if isContainerTag tag then
+                validateContainers (lim, v, countRef, [(bodyOff, bodyOff + avail, containerOrder (ord, tag), 2)])
+              else ()
+          in lp (nextOff, {fourcc = tag, data = subVec (v, bodyOff, avail)} :: acc) end
+    in (ltype, lp (4, [])) end
 
   fun encodeListChunk (ord : Binary.order) (listType : string, subChunks : raw_chunk list) : raw_chunk =
     let
@@ -378,6 +538,10 @@ struct
       val buf = ByteBuf.new 128
       val () = ByteBuf.pushString (buf, listType)
       val () = List.app (fn c => pushChunk ord (buf, c)) subChunks
+      val () =
+        if IntInf.> (IntInf.fromInt (ByteBuf.length buf), maxU32Inf) then
+          fail (LimitExceeded, NONE, "LIST chunk payload exceeds 32-bit size limit")
+        else ()
     in {fourcc = "LIST", data = ByteBuf.toVector buf} end
 
   fun decodeTextBytes (raw : Word8Vector.vector) : string =
@@ -396,30 +560,53 @@ struct
     let
       val (ltype, subs) = parseListChunks defaultLimits Binary.LittleEndian v
       val () = if ltype <> "INFO" then fail (InvalidChunk, SOME 0, "expected LIST type 'INFO', got '" ^ ltype ^ "'") else ()
-      fun add ({fourcc, data} : raw_chunk, i : info) : info =
+      val name = ref (NONE : string option)
+      val artist = ref (NONE : string option)
+      val product = ref (NONE : string option)
+      val created = ref (NONE : string option)
+      val comment = ref (NONE : string option)
+      val genre = ref (NONE : string option)
+      val software = ref (NONE : string option)
+      val copyright = ref (NONE : string option)
+      val engineer = ref (NONE : string option)
+      val technician = ref (NONE : string option)
+      val source = ref (NONE : string option)
+      val subject = ref (NONE : string option)
+      val keywords = ref (NONE : string option)
+      val medium = ref (NONE : string option)
+      val track = ref (NONE : string option)
+      val commissioned = ref (NONE : string option)
+      val extraRev = ref ([] : (string * string) list)
+      val () = List.app (fn {fourcc, data} =>
         let val s = decodeTextBytes data
         in
           case fourcc of
-            "INAM" => {name = SOME s, artist = #artist i, product = #product i, created = #created i, comment = #comment i, genre = #genre i, software = #software i, copyright = #copyright i, engineer = #engineer i, technician = #technician i, source = #source i, subject = #subject i, keywords = #keywords i, medium = #medium i, track = #track i, commissioned = #commissioned i, extra = #extra i}
-          | "IART" => {name = #name i, artist = SOME s, product = #product i, created = #created i, comment = #comment i, genre = #genre i, software = #software i, copyright = #copyright i, engineer = #engineer i, technician = #technician i, source = #source i, subject = #subject i, keywords = #keywords i, medium = #medium i, track = #track i, commissioned = #commissioned i, extra = #extra i}
-          | "IPRD" => {name = #name i, artist = #artist i, product = SOME s, created = #created i, comment = #comment i, genre = #genre i, software = #software i, copyright = #copyright i, engineer = #engineer i, technician = #technician i, source = #source i, subject = #subject i, keywords = #keywords i, medium = #medium i, track = #track i, commissioned = #commissioned i, extra = #extra i}
-          | "ICRD" => {name = #name i, artist = #artist i, product = #product i, created = SOME s, comment = #comment i, genre = #genre i, software = #software i, copyright = #copyright i, engineer = #engineer i, technician = #technician i, source = #source i, subject = #subject i, keywords = #keywords i, medium = #medium i, track = #track i, commissioned = #commissioned i, extra = #extra i}
-          | "ICMT" => {name = #name i, artist = #artist i, product = #product i, created = #created i, comment = SOME s, genre = #genre i, software = #software i, copyright = #copyright i, engineer = #engineer i, technician = #technician i, source = #source i, subject = #subject i, keywords = #keywords i, medium = #medium i, track = #track i, commissioned = #commissioned i, extra = #extra i}
-          | "IGNR" => {name = #name i, artist = #artist i, product = #product i, created = #created i, comment = #comment i, genre = SOME s, software = #software i, copyright = #copyright i, engineer = #engineer i, technician = #technician i, source = #source i, subject = #subject i, keywords = #keywords i, medium = #medium i, track = #track i, commissioned = #commissioned i, extra = #extra i}
-          | "ISFT" => {name = #name i, artist = #artist i, product = #product i, created = #created i, comment = #comment i, genre = #genre i, software = SOME s, copyright = #copyright i, engineer = #engineer i, technician = #technician i, source = #source i, subject = #subject i, keywords = #keywords i, medium = #medium i, track = #track i, commissioned = #commissioned i, extra = #extra i}
-          | "ICOP" => {name = #name i, artist = #artist i, product = #product i, created = #created i, comment = #comment i, genre = #genre i, software = #software i, copyright = SOME s, engineer = #engineer i, technician = #technician i, source = #source i, subject = #subject i, keywords = #keywords i, medium = #medium i, track = #track i, commissioned = #commissioned i, extra = #extra i}
-          | "IENG" => {name = #name i, artist = #artist i, product = #product i, created = #created i, comment = #comment i, genre = #genre i, software = #software i, copyright = #copyright i, engineer = SOME s, technician = #technician i, source = #source i, subject = #subject i, keywords = #keywords i, medium = #medium i, track = #track i, commissioned = #commissioned i, extra = #extra i}
-          | "ITCH" => {name = #name i, artist = #artist i, product = #product i, created = #created i, comment = #comment i, genre = #genre i, software = #software i, copyright = #copyright i, engineer = #engineer i, technician = SOME s, source = #source i, subject = #subject i, keywords = #keywords i, medium = #medium i, track = #track i, commissioned = #commissioned i, extra = #extra i}
-          | "ISRC" => {name = #name i, artist = #artist i, product = #product i, created = #created i, comment = #comment i, genre = #genre i, software = #software i, copyright = #copyright i, engineer = #engineer i, technician = #technician i, source = SOME s, subject = #subject i, keywords = #keywords i, medium = #medium i, track = #track i, commissioned = #commissioned i, extra = #extra i}
-          | "ISBJ" => {name = #name i, artist = #artist i, product = #product i, created = #created i, comment = #comment i, genre = #genre i, software = #software i, copyright = #copyright i, engineer = #engineer i, technician = #technician i, source = #source i, subject = SOME s, keywords = #keywords i, medium = #medium i, track = #track i, commissioned = #commissioned i, extra = #extra i}
-          | "IKEY" => {name = #name i, artist = #artist i, product = #product i, created = #created i, comment = #comment i, genre = #genre i, software = #software i, copyright = #copyright i, engineer = #engineer i, technician = #technician i, source = #source i, subject = #subject i, keywords = SOME s, medium = #medium i, track = #track i, commissioned = #commissioned i, extra = #extra i}
-          | "IMED" => {name = #name i, artist = #artist i, product = #product i, created = #created i, comment = #comment i, genre = #genre i, software = #software i, copyright = #copyright i, engineer = #engineer i, technician = #technician i, source = #source i, subject = #subject i, keywords = #keywords i, medium = SOME s, track = #track i, commissioned = #commissioned i, extra = #extra i}
-          | "ITRK" => {name = #name i, artist = #artist i, product = #product i, created = #created i, comment = #comment i, genre = #genre i, software = #software i, copyright = #copyright i, engineer = #engineer i, technician = #technician i, source = #source i, subject = #subject i, keywords = #keywords i, medium = #medium i, track = SOME s, commissioned = #commissioned i, extra = #extra i}
-          | "IPRT" => {name = #name i, artist = #artist i, product = #product i, created = #created i, comment = #comment i, genre = #genre i, software = #software i, copyright = #copyright i, engineer = #engineer i, technician = #technician i, source = #source i, subject = #subject i, keywords = #keywords i, medium = #medium i, track = SOME s, commissioned = #commissioned i, extra = #extra i}
-          | "ICMS" => {name = #name i, artist = #artist i, product = #product i, created = #created i, comment = #comment i, genre = #genre i, software = #software i, copyright = #copyright i, engineer = #engineer i, technician = #technician i, source = #source i, subject = #subject i, keywords = #keywords i, medium = #medium i, track = #track i, commissioned = SOME s, extra = #extra i}
-          | _ => {name = #name i, artist = #artist i, product = #product i, created = #created i, comment = #comment i, genre = #genre i, software = #software i, copyright = #copyright i, engineer = #engineer i, technician = #technician i, source = #source i, subject = #subject i, keywords = #keywords i, medium = #medium i, track = #track i, commissioned = #commissioned i, extra = #extra i @ [(fourcc, s)]}
-        end
-    in List.foldl add emptyInfo subs end
+            "INAM" => name := SOME s
+          | "IART" => artist := SOME s
+          | "IPRD" => product := SOME s
+          | "ICRD" => created := SOME s
+          | "ICMT" => comment := SOME s
+          | "IGNR" => genre := SOME s
+          | "ISFT" => software := SOME s
+          | "ICOP" => copyright := SOME s
+          | "IENG" => engineer := SOME s
+          | "ITCH" => technician := SOME s
+          | "ISRC" => source := SOME s
+          | "ISBJ" => subject := SOME s
+          | "IKEY" => keywords := SOME s
+          | "IMED" => medium := SOME s
+          | "ITRK" => track := SOME s
+          | "IPRT" => track := SOME s
+          | "ICMS" => commissioned := SOME s
+          | _ => extraRev := (fourcc, s) :: !extraRev
+        end) subs
+    in
+      {name = !name, artist = !artist, product = !product, created = !created,
+       comment = !comment, genre = !genre, software = !software, copyright = !copyright,
+       engineer = !engineer, technician = !technician, source = !source, subject = !subject,
+       keywords = !keywords, medium = !medium, track = !track, commissioned = !commissioned,
+       extra = List.rev (!extraRev)}
+    end
 
   fun encodeInfo (i : info) : raw_chunk option =
     let

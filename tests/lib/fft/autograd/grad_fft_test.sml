@@ -296,13 +296,36 @@ struct
           in lossF64 (T.ones D.f64 [16]) recM end,
         xW)
 
-      (* 2nd-order checks on DCT, STFT, fftConvolve, Wavelet *)
+      (* 2nd-order checks on DCT, STFT (including Constant c padding), fftConvolve, Wavelet *)
       val () = chk2nd ("2nd-order dct", optsSec128, fn v => lossF64 w5 (GF.dct v), x5)
       val () = chk2nd ("2nd-order stft", optsSec128, fn v => lossC128 (wSt, cSt) (GF.stft sOpts v), xAudio)
+      val sOptsConst : Stft.stft_opts = {
+        nFft = 8, hopLength = 4, winLength = NONE,
+        window = SpectralWindow.Hann, windowSym = SpectralWindow.Periodic,
+        center = true, padMode = Stft.Constant 3.5, onesided = true,
+        limits = E.defaultLimits
+      }
+      val () = chk1stF64 ("stft Constant 3.5 padding",
+        fn v => lossC128 (wSt, cSt) (GF.stft sOptsConst v), xAudio)
+      val () = chk2nd ("2nd-order stft Constant 3.5 padding", optsSec128,
+        fn v => lossC128 (wSt, cSt) (GF.stft sOptsConst v), xAudio)
       val () = chk2nd ("2nd-order fftConvolve", optsSec128,
         fn v => lossF64 wConv (GF.fftConvolve FftConv.Full (v, A.const ker1)), sig1)
       val () = chk2nd ("2nd-order wavedec", optsSec128,
         fn v => lossF64 (T.ones D.f64 [16]) (GF.waverec wOptsMr (GF.wavedec wOptsM v)), xW)
+      val tightLim : E.limits = {
+        maxElements = IntInf.fromInt 10,
+        maxPlanBytes = IntInf.fromInt 1024,
+        maxRank = 2,
+        maxNufftGrid = IntInf.fromInt 16,
+        maxSegments = 4,
+        maxWaveletLevel = 2
+      }
+      val () =
+        Expect.raises ("GradFft.wavedec enforces maxElements without redundant Wavelet.wavedec",
+          fn E.FftError {code = E.LimitExceeded, ...} => true | _ => false,
+          fn () => GF.wavedec {wavelet = Wavelet.Haar, mode = Wavelet.Periodic,
+                               level = SOME 2, limits = tightLim} (A.const xW))
     in
       ()
     end

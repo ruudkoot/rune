@@ -163,91 +163,241 @@ struct
        SOME m => if IntInf.< (m, 0) then fail ("INVALID-LIMIT", "negative maxWindowBytes limit", 0) else ()
      | NONE => ())
 
-  (* ---- Decode One Zstandard Frame ---- *)
+  type stats = {
+    totalIn : IntInf.int,
+    totalOut : IntInf.int,
+    finished : bool
+  }
 
-  fun decodeOneFrame (vec : Word8Vector.vector, startOff : int, stopOff : int,
-                      opts : decode_options, totalOut : IntInf.int ref,
-                      emit : Word8Vector.vector -> unit) : int =
+  fun clampOff (n : IntInf.int) : int =
+    if IntInf.< (n, 0) then 0
+    else
+      case Int.maxInt of
+        SOME m => if IntInf.> (n, IntInf.fromInt m) then m else IntInf.toInt n
+      | NONE => IntInf.toInt n
+
+  (* ---- Lazy-Allocation Ring Window (avoids 128 MiB upfront pre-allocation bombs) ---- *)
+
+  type lazy_win = {
+    maxCap : int,
+    buf : Word8Array.array ref,
+    pos : int ref,
+    filled : int ref
+  }
+
+  fun newLazyWin (maxCap : int) : lazy_win =
     let
-      (* Skip any leading skippable frames *)
-      fun skipLeading off =
-        if off + 4 > stopOff then
-          fail ("TRUNCATED", "truncated Zstd magic", off)
-        else
-          let val m = Binary.getU32LE (vec, off)
-          in
-            if isSkippableMagic m then
-              if off + 8 > stopOff then fail ("TRUNCATED", "truncated Zstd skippable frame", off)
-              else
-                let
-                  val skipLen = Word32.toLargeInt (Binary.getU32LE (vec, off + 4))
-                  val rem = IntInf.fromInt (stopOff - (off + 8))
-                in
-                  if IntInf.> (skipLen, rem) then
-                    fail ("TRUNCATED", "truncated Zstd skippable frame payload", off + 8)
-                  else
-                    let val nextOff = off + 8 + IntInf.toInt skipLen
-                    in
-                      if nextOff >= stopOff then nextOff
-                      else skipLeading nextOff
-                    end
-                end
-            else off
-          end
-
-      val frameOff = skipLeading startOff
+      val cap = Int.max (1, maxCap)
+      val initCap = Int.min (cap, 4096)
     in
-      if frameOff >= stopOff then frameOff
-      else
+      {maxCap = cap,
+       buf = ref (Word8Array.array (initCap, 0w0)),
+       pos = ref 0,
+       filled = ref 0}
+    end
+
+  fun winPushByte (w : lazy_win, b : Word8.word) : unit =
+    let
+      val arr0 = !(#buf w)
+      val cap0 = Word8Array.length arr0
+      val p = !(#pos w)
+      val maxCap = #maxCap w
+    in
+      if p = cap0 andalso cap0 < maxCap then
         let
-          val (hdr, pos0) = parseFrameHeader (vec, frameOff, stopOff)
+          val newCap =
+            if cap0 > maxCap div 2 then maxCap
+            else Int.min (maxCap, Int.max (cap0 * 2, 4096))
+          val nextArr = Word8Array.array (newCap, 0w0)
+          val () = Word8Array.copy {src = arr0, dst = nextArr, di = 0}
+        in
+          #buf w := nextArr;
+          Word8Array.update (nextArr, p, b);
+          let val p' = p + 1
+          in
+            #pos w := (if p' >= newCap andalso newCap = maxCap then 0 else p');
+            #filled w := p'
+          end
+        end
+      else
+        (Word8Array.update (arr0, p, b);
+         let val p' = p + 1
+         in
+           if p' >= cap0 andalso cap0 = maxCap then #pos w := 0
+           else #pos w := p';
+           if !(#filled w) < maxCap then #filled w := !(#filled w) + 1 else ()
+         end)
+    end
+
+  fun winGetByte (w : lazy_win, dist : int) : Word8.word =
+    let
+      val arr = !(#buf w)
+      val idx = !(#pos w) - dist
+      val idx' = if idx < 0 then idx + Word8Array.length arr else idx
+    in
+      Word8Array.sub (arr, idx')
+    end
+
+  (* ---- Streaming Byte-Oriented Zstandard Frame & Block Decoder ---- *)
+
+  type active_frame = {
+    hdr : frame_header,
+    win : lazy_win,
+    maxBlockAllowed : int,
+    frameOut : IntInf.int ref,
+    xxh : Xxh64.state ref option,
+    prevHuff : ZstdFse.huff_dtable option ref,
+    prevLlTab : ZstdFse.fse_dtable option ref,
+    prevOfTab : ZstdFse.fse_dtable option ref,
+    prevMlTab : ZstdFse.fse_dtable option ref,
+    rep1 : int ref,
+    rep2 : int ref,
+    rep3 : int ref
+  }
+
+  datatype inf_phase =
+      BetweenFrames of {sawAnyFrame : bool}
+    | Magic of {sawAnyFrame : bool}
+    | SkipLen
+    | SkipBody of {rem : IntInf.int}
+    | FrameHdrHead
+    | FrameHdrRest of {needTotal : int}
+    | BlockHdr of active_frame
+    | BlockRaw of {fr : active_frame, lastBlock : bool, rem : int}
+    | BlockRle of {fr : active_frame, lastBlock : bool, blockSize : int}
+    | BlockComp of {fr : active_frame, lastBlock : bool, dataLen : int, buf : ByteBuf.t}
+    | FrameCrc of active_frame
+    | Finished
+    | Failed of {code : string, message : string, byteOffset : int}
+
+  type inflater = {
+    opts : decode_options,
+    totalIn : IntInf.int ref,
+    totalOut : IntInf.int ref,
+    phase : inf_phase ref,
+    smallBuf : Word8Array.array,
+    smallLen : int ref
+  }
+
+  fun newInflater (opts : decode_options) : inflater =
+    (validateDecodeOpts opts;
+     {opts = opts,
+      totalIn = ref (IntInf.fromInt 0),
+      totalOut = ref (IntInf.fromInt 0),
+      phase = ref (BetweenFrames {sawAnyFrame = false}),
+      smallBuf = Word8Array.array (20, 0w0),
+      smallLen = ref 0})
+
+  fun inflaterStats (inf : inflater) : stats =
+    {totalIn = !(#totalIn inf),
+     totalOut = !(#totalOut inf),
+     finished =
+       case !(#phase inf) of
+         Finished => true
+       | BetweenFrames {sawAnyFrame} => sawAnyFrame andalso #multiFrame (#opts inf)
+       | _ => false}
+
+  fun inflateInto (inf : inflater, sl : Word8VectorSlice.slice, emit : Word8VectorSlice.slice -> unit) =
+    let
+      val (vec, baseOff, sliceLen) = Word8VectorSlice.base sl
+      val stopOff = baseOff + sliceLen
+      val opts = #opts inf
+      val totalIn = #totalIn inf
+      val totalOut = #totalOut inf
+      val phase = #phase inf
+      val smallBuf = #smallBuf inf
+      val smallLen = #smallLen inf
+
+      fun curOff () = clampOff (!totalIn)
+
+      fun failInf (code, msg, off) =
+        (phase := Failed {code = code, message = msg, byteOffset = off};
+         fail (code, msg, off))
+
+      fun checkFrameOut (fr : active_frame, addN : int, errOff : int) =
+        let
+          val nextTotal = IntInf.+ (!totalOut, IntInf.fromInt addN)
+          val () =
+            case #maxOutput opts of
+              NONE => ()
+            | SOME lim =>
+                if IntInf.> (nextTotal, lim) then
+                  failInf ("OUTPUT-LIMIT", "Zstd decompressed output exceeds maxOutput limit", errOff)
+                else ()
+          val () =
+            case #contentSize (#hdr fr) of
+              NONE => ()
+            | SOME cs =>
+                if IntInf.> (IntInf.+ (!(#frameOut fr), IntInf.fromInt addN), cs) then
+                  failInf ("ZSTD-SIZE", "Zstd decoded bytes exceed Frame_Content_Size", errOff)
+                else ()
+        in
+          ()
+        end
+
+      fun emitSliceBytes (fr : active_frame, outSl : Word8VectorSlice.slice, errOff : int) =
+        let
+          val (ov, oBase, n) = Word8VectorSlice.base outSl
+          val () = checkFrameOut (fr, n, errOff)
+          val () =
+            case #xxh fr of
+              SOME st => st := Xxh64.updateSlice (!st, outSl)
+            | NONE => ()
+          val win = #win fr
+          fun push i =
+            if i >= n then ()
+            else (winPushByte (win, Word8Vector.sub (ov, oBase + i)); push (i + 1))
+          val () = push 0
+          val () = totalOut := IntInf.+ (!totalOut, IntInf.fromInt n)
+          val () = #frameOut fr := IntInf.+ (!(#frameOut fr), IntInf.fromInt n)
+        in
+          if n > 0 then emit outSl else ()
+        end
+
+      fun initActiveFrame (hdr : frame_header, frameOff : int) : active_frame =
+        let
           val () =
             case #dictId hdr of
               NONE => ()
             | SOME d =>
-                if d <> 0w0 then fail ("ZSTD-DICT", "Zstd external dictionary required", frameOff)
+                if d <> 0w0 then failInf ("ZSTD-DICT", "Zstd external dictionary required", frameOff)
                 else ()
           val () =
-            case (#maxWindowBytes opts) of
+            case #maxWindowBytes opts of
               NONE => ()
             | SOME lim =>
                 if IntInf.> (#windowSize hdr, lim) then
-                  fail ("ZSTD-WINDOW-LIMIT", "Zstd frame windowSize exceeds maxWindowBytes", frameOff)
+                  failInf ("ZSTD-WINDOW-LIMIT", "Zstd frame windowSize exceeds maxWindowBytes", frameOff)
                 else ()
           val () =
             case (#contentSize hdr, #maxOutput opts) of
               (SOME cs, SOME lim) =>
                 if IntInf.> (IntInf.+ (!totalOut, cs), lim) then
-                  fail ("OUTPUT-LIMIT", "Zstd Frame_Content_Size exceeds maxOutput limit", frameOff)
+                  failInf ("OUTPUT-LIMIT", "Zstd Frame_Content_Size exceeds maxOutput limit", frameOff)
                 else ()
             | _ => ()
 
           val winCap =
             let
-              val ws = #windowSize hdr
-              val eff =
+              val eff0 = #windowSize hdr
+              val eff1 =
                 case #contentSize hdr of
-                  SOME cs => if IntInf.< (cs, ws) then cs else ws
-                | NONE => ws
-              val maxAlloc = IntInf.fromInt 134217728
-              val capped = IntInf.min (eff, maxAlloc)
+                  SOME cs => if IntInf.< (cs, eff0) then cs else eff0
+                | NONE => eff0
+              val eff2 =
+                case #maxOutput opts of
+                  SOME lim =>
+                    let val rem = IntInf.- (lim, !totalOut)
+                    in if IntInf.< (rem, eff1) then IntInf.max (IntInf.fromInt 0, rem) else eff1 end
+                | NONE => eff1
+              val maxArrInf = IntInf.fromInt Word8Array.maxLen
+              val () =
+                if IntInf.> (eff2, maxArrInf) then
+                  failInf ("ZSTD-WINDOW-LIMIT", "Zstd frame windowSize exceeds array limit", frameOff)
+                else ()
             in
-              Int.max (1024, IntInf.toInt capped)
+              Int.max (1, IntInf.toInt eff2)
             end
-          val win = Word8Array.array (winCap, 0w0)
-          val winPos = ref 0
-          val winFilled = ref 0
-          val frameOut = ref (0 : IntInf.int)
-          val xxh = if #hasChecksum hdr then SOME (ref (Xxh64.init 0w0)) else NONE
-
-          (* Persistent per-frame state across compressed blocks *)
-          val prevHuff : ZstdFse.huff_dtable option ref = ref NONE
-          val prevLlTab : ZstdFse.fse_dtable option ref = ref NONE
-          val prevOfTab : ZstdFse.fse_dtable option ref = ref NONE
-          val prevMlTab : ZstdFse.fse_dtable option ref = ref NONE
-          val rep1 = ref 1
-          val rep2 = ref 4
-          val rep3 = ref 8
 
           val maxBlockAllowed =
             let val ws = #windowSize hdr
@@ -256,171 +406,143 @@ struct
                 IntInf.toInt ws
               else maxBlockSize
             end
+        in
+          {hdr = hdr,
+           win = newLazyWin winCap,
+           maxBlockAllowed = maxBlockAllowed,
+           frameOut = ref (IntInf.fromInt 0),
+           xxh = if #hasChecksum hdr then SOME (ref (Xxh64.init 0w0)) else NONE,
+           prevHuff = ref NONE,
+           prevLlTab = ref NONE,
+           prevOfTab = ref NONE,
+           prevMlTab = ref NONE,
+           rep1 = ref 1,
+           rep2 = ref 4,
+           rep3 = ref 8}
+        end
 
-          fun checkOut (addN : int, errOff : int) =
-            let
-              val nextTotal = IntInf.+ (!totalOut, IntInf.fromInt addN)
-              val () =
-                case #maxOutput opts of
-                  NONE => ()
-                | SOME lim =>
-                    if IntInf.> (nextTotal, lim) then
-                      fail ("OUTPUT-LIMIT", "Zstd decompressed output exceeds maxOutput limit", errOff)
-                    else ()
-              val () =
-                case #contentSize hdr of
-                  NONE => ()
-                | SOME cs =>
-                    if IntInf.> (IntInf.+ (!frameOut, IntInf.fromInt addN), cs) then
-                      fail ("ZSTD-SIZE", "Zstd decoded bytes exceed Frame_Content_Size", errOff)
-                    else ()
-            in
-              ()
-            end
+      fun decodeCompressedBlock (fr : active_frame, blkVec : Word8Vector.vector, errOff : int) : unit =
+        let
+          val blkStop = Word8Vector.length blkVec
+          val maxBlk = #maxBlockAllowed fr
+          val win = #win fr
 
-          fun emitBlockBytes (v : Word8Vector.vector, errOff : int) =
-            let
-              val n = Word8Vector.length v
-              val () = checkOut (n, errOff)
-              val () =
-                case xxh of
-                  SOME st => st := Xxh64.updateSlice (!st, Word8VectorSlice.full v)
-                | NONE => ()
-              fun pushToWin i =
-                if i >= n then ()
-                else
-                  let val wp = !winPos
-                  in
-                    Word8Array.update (win, wp, Word8Vector.sub (v, i));
-                    winPos := (if wp + 1 >= winCap then 0 else wp + 1);
-                    if !winFilled < winCap then winFilled := !winFilled + 1 else ();
-                    pushToWin (i + 1)
-                  end
-              val () = pushToWin 0
-              val () = totalOut := IntInf.+ (!totalOut, IntInf.fromInt n)
-              val () = frameOut := IntInf.+ (!frameOut, IntInf.fromInt n)
-            in
-              if n > 0 then emit v else ()
-            end
-
-          fun decodeLiterals (blkOff : int, blkStop : int) : Word8Array.array * int * int =
+          fun decodeLiterals (blkOff : int) : Word8Array.array * int * int =
             if blkOff >= blkStop then
-              fail ("TRUNCATED", "truncated Zstd Literals_Section_Header", blkOff)
+              failInf ("TRUNCATED", "truncated Zstd Literals_Section_Header", errOff)
             else
               let
-                val b0 = Word8.toInt (Word8Vector.sub (vec, blkOff))
+                val b0 = Word8.toInt (Word8Vector.sub (blkVec, blkOff))
                 val litType = b0 mod 4
                 val sizeFmt = (b0 div 4) mod 4
               in
                 if litType = 0 orelse litType = 1 then
-                  (* Raw_Literals_Block (0) or RLE_Literals_Block (1) *)
                   let
                     val (regenSize, hdrLen) =
                       if sizeFmt = 0 orelse sizeFmt = 2 then
                         (b0 div 8, 1)
                       else if sizeFmt = 1 then
-                        if blkOff + 2 > blkStop then fail ("TRUNCATED", "truncated Zstd literals header", blkOff)
+                        if blkOff + 2 > blkStop then failInf ("TRUNCATED", "truncated Zstd literals header", errOff)
                         else
-                          let val b1 = Word8.toInt (Word8Vector.sub (vec, blkOff + 1))
+                          let val b1 = Word8.toInt (Word8Vector.sub (blkVec, blkOff + 1))
                           in ((b0 div 16) + b1 * 16, 2) end
                       else
-                        if blkOff + 3 > blkStop then fail ("TRUNCATED", "truncated Zstd literals header", blkOff)
+                        if blkOff + 3 > blkStop then failInf ("TRUNCATED", "truncated Zstd literals header", errOff)
                         else
                           let
-                            val b1 = Word8.toInt (Word8Vector.sub (vec, blkOff + 1))
-                            val b2 = Word8.toInt (Word8Vector.sub (vec, blkOff + 2))
+                            val b1 = Word8.toInt (Word8Vector.sub (blkVec, blkOff + 1))
+                            val b2 = Word8.toInt (Word8Vector.sub (blkVec, blkOff + 2))
                           in ((b0 div 16) + b1 * 16 + b2 * 4096, 3) end
                     val () =
-                      if regenSize > maxBlockSize then
-                        fail ("ZSTD-BLOCK", "Zstd literals regenerated size exceeds 128 KiB", blkOff)
+                      if regenSize > maxBlk then
+                        failInf ("ZSTD-BLOCK", "Zstd literals regenerated size exceeds block maximum", errOff)
                       else ()
                     val dataStart = blkOff + hdrLen
                   in
                     if litType = 0 then
                       if dataStart + regenSize > blkStop then
-                        fail ("TRUNCATED", "truncated Zstd Raw_Literals_Block", dataStart)
+                        failInf ("TRUNCATED", "truncated Zstd Raw_Literals_Block", errOff)
                       else
-                        let val arr = Word8Array.tabulate (regenSize, fn i => Word8Vector.sub (vec, dataStart + i))
+                        let val arr = Word8Array.tabulate (regenSize, fn i => Word8Vector.sub (blkVec, dataStart + i))
                         in (arr, regenSize, dataStart + regenSize) end
                     else
                       if dataStart + 1 > blkStop then
-                        fail ("TRUNCATED", "truncated Zstd RLE_Literals_Block", dataStart)
+                        failInf ("TRUNCATED", "truncated Zstd RLE_Literals_Block", errOff)
                       else
                         let
-                          val fillByte = Word8Vector.sub (vec, dataStart)
+                          val fillByte = Word8Vector.sub (blkVec, dataStart)
                           val arr = Word8Array.array (regenSize, fillByte)
                         in (arr, regenSize, dataStart + 1) end
                   end
                 else
-                  (* Compressed_Literals_Block (2) or Treeless_Literals_Block (3) *)
                   let
                     val (fourStreams, regenSize, compSize, hdrLen) =
                       case sizeFmt of
                         0 =>
-                          if blkOff + 3 > blkStop then fail ("TRUNCATED", "truncated Zstd compressed literals header", blkOff)
+                          if blkOff + 3 > blkStop then failInf ("TRUNCATED", "truncated Zstd compressed literals header", errOff)
                           else
                             let
-                              val v = Binary.getU24LE (vec, blkOff)
+                              val v = Binary.getU24LE (blkVec, blkOff)
                               val rs = (v div 16) mod 1024
                               val cs = (v div 16384) mod 1024
                             in (false, rs, cs, 3) end
                       | 1 =>
-                          if blkOff + 3 > blkStop then fail ("TRUNCATED", "truncated Zstd compressed literals header", blkOff)
+                          if blkOff + 3 > blkStop then failInf ("TRUNCATED", "truncated Zstd compressed literals header", errOff)
                           else
                             let
-                              val v = Binary.getU24LE (vec, blkOff)
+                              val v = Binary.getU24LE (blkVec, blkOff)
                               val rs = (v div 16) mod 1024
                               val cs = (v div 16384) mod 1024
                             in (true, rs, cs, 3) end
                       | 2 =>
-                          if blkOff + 4 > blkStop then fail ("TRUNCATED", "truncated Zstd compressed literals header", blkOff)
+                          if blkOff + 4 > blkStop then failInf ("TRUNCATED", "truncated Zstd compressed literals header", errOff)
                           else
                             let
-                              val v = Binary.getU32LE (vec, blkOff)
+                              val v = Binary.getU32LE (blkVec, blkOff)
                               val rs = Word32.toInt (Word32.andb (Word32.>> (v, 0w4), 0wx3FFF))
                               val cs = Word32.toInt (Word32.andb (Word32.>> (v, 0w18), 0wx3FFF))
                             in (true, rs, cs, 4) end
                       | _ =>
-                          if blkOff + 5 > blkStop then fail ("TRUNCATED", "truncated Zstd compressed literals header", blkOff)
+                          if blkOff + 5 > blkStop then failInf ("TRUNCATED", "truncated Zstd compressed literals header", errOff)
                           else
                             let
-                              val v0 = Word64.fromLarge (Word32.toLarge (Binary.getU32LE (vec, blkOff)))
-                              val b4 = Word64.fromInt (Word8.toInt (Word8Vector.sub (vec, blkOff + 4)))
+                              val v0 = Word64.fromLarge (Word32.toLarge (Binary.getU32LE (blkVec, blkOff)))
+                              val b4 = Word64.fromInt (Word8.toInt (Word8Vector.sub (blkVec, blkOff + 4)))
                               val v = Word64.orb (v0, Word64.<< (b4, 0w32))
                               val rs = Word64.toInt (Word64.andb (Word64.>> (v, 0w4), 0wx3FFFF))
                               val cs = Word64.toInt (Word64.andb (Word64.>> (v, 0w22), 0wx3FFFF))
                             in (true, rs, cs, 5) end
                     val () =
-                      if regenSize > maxBlockSize then
-                        fail ("ZSTD-BLOCK", "Zstd compressed literals exceed 128 KiB", blkOff)
+                      if regenSize > maxBlk then
+                        failInf ("ZSTD-BLOCK", "Zstd compressed literals exceed block maximum", errOff)
                       else ()
                     val payloadStart = blkOff + hdrLen
                     val payloadStop = payloadStart + compSize
                     val () =
                       if payloadStop > blkStop then
-                        fail ("TRUNCATED", "truncated Zstd compressed literals payload", payloadStart)
+                        failInf ("TRUNCATED", "truncated Zstd compressed literals payload", errOff)
                       else ()
                     val (huffTab, streamStart) =
                       if litType = 2 then
-                        let val (ht, used) = ZstdFse.readHuffTable (vec, payloadStart, payloadStop)
-                        in prevHuff := SOME ht; (ht, payloadStart + used) end
+                        let val (ht, used) = ZstdFse.readHuffTable (blkVec, payloadStart, payloadStop)
+                        in #prevHuff fr := SOME ht; (ht, payloadStart + used) end
                       else
-                        case !prevHuff of
+                        case !(#prevHuff fr) of
                           SOME ht => (ht, payloadStart)
-                        | NONE => fail ("ZSTD-HUFFMAN", "Treeless_Literals_Block without prior Huffman table", blkOff)
+                        | NONE => failInf ("ZSTD-HUFFMAN", "Treeless_Literals_Block without prior Huffman table", errOff)
                     val dst = Word8Array.array (regenSize, 0w0)
                     val () =
                       if not fourStreams then
-                        ZstdFse.decodeHuffStream (huffTab, vec, streamStart, payloadStop - streamStart, dst, 0, regenSize)
+                        ZstdFse.decodeHuffStream (huffTab, blkVec, streamStart, payloadStop - streamStart, dst, 0, regenSize)
                       else
                         let
                           val () =
                             if streamStart + 6 > payloadStop then
-                              fail ("TRUNCATED", "truncated Zstd 4-stream Huffman jump table", streamStart)
+                              failInf ("TRUNCATED", "truncated Zstd 4-stream Huffman jump table", errOff)
                             else ()
-                          val c1 = Binary.getU16LE (vec, streamStart)
-                          val c2 = Binary.getU16LE (vec, streamStart + 2)
-                          val c3 = Binary.getU16LE (vec, streamStart + 4)
+                          val c1 = Binary.getU16LE (blkVec, streamStart)
+                          val c2 = Binary.getU16LE (blkVec, streamStart + 2)
+                          val c3 = Binary.getU16LE (blkVec, streamStart + 4)
                           val s1Off = streamStart + 6
                           val s2Off = s1Off + c1
                           val s3Off = s2Off + c2
@@ -428,347 +550,596 @@ struct
                           val c4 = payloadStop - s4Off
                           val () =
                             if s4Off > payloadStop orelse c4 <= 0 then
-                              fail ("ZSTD-HUFFMAN", "invalid Zstd 4-stream Huffman jump table", streamStart)
+                              failInf ("ZSTD-HUFFMAN", "invalid Zstd 4-stream Huffman jump table", errOff)
                             else ()
                           val rChunk = (regenSize + 3) div 4
                           val r4 = regenSize - 3 * rChunk
                           val () =
                             if r4 < 0 then
-                              fail ("ZSTD-HUFFMAN", "invalid Zstd 4-stream regenerated size", blkOff)
+                              failInf ("ZSTD-HUFFMAN", "invalid Zstd 4-stream regenerated size", errOff)
                             else ()
                         in
-                          ZstdFse.decodeHuffStream (huffTab, vec, s1Off, c1, dst, 0, rChunk);
-                          ZstdFse.decodeHuffStream (huffTab, vec, s2Off, c2, dst, rChunk, rChunk);
-                          ZstdFse.decodeHuffStream (huffTab, vec, s3Off, c3, dst, 2 * rChunk, rChunk);
-                          ZstdFse.decodeHuffStream (huffTab, vec, s4Off, c4, dst, 3 * rChunk, r4)
+                          ZstdFse.decodeHuffStream (huffTab, blkVec, s1Off, c1, dst, 0, rChunk);
+                          ZstdFse.decodeHuffStream (huffTab, blkVec, s2Off, c2, dst, rChunk, rChunk);
+                          ZstdFse.decodeHuffStream (huffTab, blkVec, s3Off, c3, dst, 2 * rChunk, rChunk);
+                          ZstdFse.decodeHuffStream (huffTab, blkVec, s4Off, c4, dst, 3 * rChunk, r4)
                         end
                   in
                     (dst, regenSize, payloadStop)
                   end
               end
 
-          fun decodeCompressedBlock (blkOff : int, blkStop : int) : unit =
+          val (lits, litLen, seqOff) = decodeLiterals 0
+          val () =
+            if seqOff >= blkStop then
+              failInf ("TRUNCATED", "truncated Zstd Sequences_Section_Header", errOff)
+            else ()
+          val b0 = Word8.toInt (Word8Vector.sub (blkVec, seqOff))
+          val (numSeq, afterCnt) =
+            if b0 = 0 then (0, seqOff + 1)
+            else if b0 < 128 then (b0, seqOff + 1)
+            else if b0 < 255 then
+              if seqOff + 2 > blkStop then failInf ("TRUNCATED", "truncated Zstd sequence count", errOff)
+              else ((b0 - 128) * 256 + Word8.toInt (Word8Vector.sub (blkVec, seqOff + 1)), seqOff + 2)
+            else
+              if seqOff + 3 > blkStop then failInf ("TRUNCATED", "truncated Zstd sequence count", errOff)
+              else (Binary.getU16LE (blkVec, seqOff + 1) + 0x7F00, seqOff + 3)
+        in
+          if numSeq = 0 then
+            if afterCnt <> blkStop then
+              failInf ("ZSTD-BLOCK", "trailing bytes in zero-sequence Zstd block", errOff)
+            else
+              emitSliceBytes (fr, Word8VectorSlice.full (Word8Array.vector lits), errOff)
+          else
             let
-              val (lits, litLen, seqOff) = decodeLiterals (blkOff, blkStop)
               val () =
-                if seqOff >= blkStop then
-                  fail ("TRUNCATED", "truncated Zstd Sequences_Section_Header", seqOff)
+                if afterCnt >= blkStop then
+                  failInf ("TRUNCATED", "truncated Zstd Symbol_Compression_Modes", errOff)
                 else ()
-              val b0 = Word8.toInt (Word8Vector.sub (vec, seqOff))
-              val (numSeq, afterCnt) =
-                if b0 = 0 then (0, seqOff + 1)
-                else if b0 < 128 then (b0, seqOff + 1)
-                else if b0 < 255 then
-                  if seqOff + 2 > blkStop then fail ("TRUNCATED", "truncated Zstd sequence count", seqOff)
-                  else ((b0 - 128) * 256 + Word8.toInt (Word8Vector.sub (vec, seqOff + 1)), seqOff + 2)
-                else
-                  if seqOff + 3 > blkStop then fail ("TRUNCATED", "truncated Zstd sequence count", seqOff)
-                  else (Binary.getU16LE (vec, seqOff + 1) + 0x7F00, seqOff + 3)
-            in
-              if numSeq = 0 then
-                emitBlockBytes (Word8Array.vector lits, blkOff)
-              else
-                let
-                  val () =
-                    if afterCnt >= blkStop then
-                      fail ("TRUNCATED", "truncated Zstd Symbol_Compression_Modes", afterCnt)
-                    else ()
-                  val modes = Word8.toInt (Word8Vector.sub (vec, afterCnt))
-                  val llMode = (modes div 64) mod 4
-                  val ofMode = (modes div 16) mod 4
-                  val mlMode = (modes div 4) mod 4
-                  val resModes = modes mod 4
-                  val () =
-                    if resModes <> 0 then
-                      fail ("ZSTD-BLOCK", "Zstd Symbol_Compression_Modes reserved bits non-zero", afterCnt)
-                    else ()
-                  val cur = ref (afterCnt + 1)
+              val modes = Word8.toInt (Word8Vector.sub (blkVec, afterCnt))
+              val llMode = (modes div 64) mod 4
+              val ofMode = (modes div 16) mod 4
+              val mlMode = (modes div 4) mod 4
+              val resModes = modes mod 4
+              val () =
+                if resModes <> 0 then
+                  failInf ("ZSTD-BLOCK", "Zstd Symbol_Compression_Modes reserved bits non-zero", errOff)
+                else ()
+              val cur = ref (afterCnt + 1)
 
-                  fun selectTable (mode, defaultTab, prevRef, maxSym, maxAcc) =
-                    case mode of
-                      0 => (prevRef := SOME defaultTab; defaultTab)
-                    | 1 =>
-                        if !cur >= blkStop then fail ("TRUNCATED", "truncated Zstd RLE FSE symbol", !cur)
-                        else
-                          let
-                            val s = Word8.toInt (Word8Vector.sub (vec, !cur))
-                            val () = cur := !cur + 1
-                            val () =
-                              if s > maxSym then fail ("ZSTD-FSE", "RLE FSE symbol out of range", !cur)
-                              else ()
-                            val t = ZstdFse.buildRleDTable s
-                          in
-                            prevRef := SOME t; t
-                          end
-                    | 2 =>
-                        let
-                          val (t, used) = ZstdFse.readFseTable (vec, !cur, blkStop, maxSym, maxAcc)
-                        in
-                          cur := !cur + used;
-                          prevRef := SOME t;
-                          t
-                        end
-                    | _ =>
-                        (case !prevRef of
-                           SOME t => t
-                         | NONE => fail ("ZSTD-FSE", "Repeat_Mode FSE table without prior table", !cur))
-
-                  val llTab = selectTable (llMode, ZstdFse.defaultLlDTable, prevLlTab, 35, 9)
-                  val ofTab = selectTable (ofMode, ZstdFse.defaultOfDTable, prevOfTab, 31, 8)
-                  val mlTab = selectTable (mlMode, ZstdFse.defaultMlDTable, prevMlTab, 52, 9)
-
-                  val rb = ZstdFse.openRevBits (vec, !cur, blkStop - !cur)
-                  val llState = ref (ZstdFse.revReadBits (rb, #accLog llTab))
-                  val ofState = ref (ZstdFse.revReadBits (rb, #accLog ofTab))
-                  val mlState = ref (ZstdFse.revReadBits (rb, #accLog mlTab))
-
-                  val blkOut = ByteBuf.new (Int.max (256, litLen * 2))
-                  val litPos = ref 0
-
-                  fun pushOutByte (b : Word8.word) =
-                    let val wp = !winPos
-                    in
-                      Word8Array.update (win, wp, b);
-                      winPos := (if wp + 1 >= winCap then 0 else wp + 1);
-                      if !winFilled < winCap then winFilled := !winFilled + 1 else ();
-                      ByteBuf.pushByte (blkOut, b)
-                    end
-
-                  fun getWinByte (dist : int) : Word8.word =
-                    let
-                      val idx = !winPos - dist
-                      val idx' = if idx < 0 then idx + winCap else idx
-                    in
-                      Word8Array.sub (win, idx')
-                    end
-
-                  val blkWritten = ref 0
-                  fun checkBlkAdd (n : int) =
-                    let
-                      val nextBlk = !blkWritten + n
-                    in
-                      if nextBlk > maxBlockSize then
-                        fail ("ZSTD-BLOCK", "Zstd block output exceeds 128 KiB", blkOff)
-                      else ();
-                      checkOut (n, blkOff);
-                      blkWritten := nextBlk;
-                      totalOut := IntInf.+ (!totalOut, IntInf.fromInt n);
-                      frameOut := IntInf.+ (!frameOut, IntInf.fromInt n)
-                    end
-
-                  fun execSeq i =
-                    if i >= numSeq then ()
+              fun selectTable (mode, defaultTab, prevRef, maxSym, maxAcc) =
+                case mode of
+                  0 => (prevRef := SOME defaultTab; defaultTab)
+                | 1 =>
+                    if !cur >= blkStop then failInf ("TRUNCATED", "truncated Zstd RLE FSE symbol", errOff)
                     else
                       let
-                        val llSym = Vector.sub (#symbol llTab, !llState)
-                        val ofSym = Vector.sub (#symbol ofTab, !ofState)
-                        val mlSym = Vector.sub (#symbol mlTab, !mlState)
-
-                        (* RFC 8878 section 3.1.1.3.2.1.2: extra bits read in order OF, ML, LL *)
-                        val ofExtra = ZstdFse.revReadBits (rb, ofSym)
-                        val ofVal = ZstdFse.pow2 ofSym + ofExtra
-                        val mlExtra = ZstdFse.revReadBits (rb, Vector.sub (ZstdFse.mlBits, mlSym))
-                        val ml = Vector.sub (ZstdFse.mlBase, mlSym) + mlExtra
-                        val llExtra = ZstdFse.revReadBits (rb, Vector.sub (ZstdFse.llBits, llSym))
-                        val ll = Vector.sub (ZstdFse.llBase, llSym) + llExtra
-
-                        (* Update FSE states for next sequence in order LL, ML, OF *)
+                        val s = Word8.toInt (Word8Vector.sub (blkVec, !cur))
+                        val () = cur := !cur + 1
                         val () =
-                          if i + 1 < numSeq then
-                            let
-                              val nbLl = Vector.sub (#nbBits llTab, !llState)
-                              val () = llState := Vector.sub (#baseline llTab, !llState) + ZstdFse.revReadBits (rb, nbLl)
-                              val nbMl = Vector.sub (#nbBits mlTab, !mlState)
-                              val () = mlState := Vector.sub (#baseline mlTab, !mlState) + ZstdFse.revReadBits (rb, nbMl)
-                              val nbOf = Vector.sub (#nbBits ofTab, !ofState)
-                              val () = ofState := Vector.sub (#baseline ofTab, !ofState) + ZstdFse.revReadBits (rb, nbOf)
-                            in () end
+                          if s > maxSym then failInf ("ZSTD-FSE", "RLE FSE symbol out of range", errOff)
                           else ()
-
-                        (* Resolve repeat offsets per RFC 8878 section 3.1.1.5 *)
-                        val offset =
-                          if ofVal > 3 then
-                            let val d = ofVal - 3
-                            in rep3 := !rep2; rep2 := !rep1; rep1 := d; d end
-                          else if ll > 0 then
-                            case ofVal of
-                              1 => !rep1
-                            | 2 => let val d = !rep2 in rep2 := !rep1; rep1 := d; d end
-                            | _ => let val d = !rep3 in rep3 := !rep2; rep2 := !rep1; rep1 := d; d end
-                          else
-                            case ofVal of
-                              1 => let val d = !rep2 in rep2 := !rep1; rep1 := d; d end
-                            | 2 => let val d = !rep3 in rep3 := !rep2; rep2 := !rep1; rep1 := d; d end
-                            | _ =>
-                                let val d = !rep1 - 1
-                                in
-                                  if d <= 0 then fail ("ZSTD-OFFSET", "Zstd repeat offset became <= 0", blkOff)
-                                  else (rep3 := !rep2; rep2 := !rep1; rep1 := d; d)
-                                end
-
-                        val () =
-                          if !litPos + ll > litLen then
-                            fail ("ZSTD-BLOCK", "Zstd sequence literals exceed literals buffer", blkOff)
-                          else ()
-                        val () = checkBlkAdd ll
-                        fun copyLits 0 = ()
-                          | copyLits k =
-                              (pushOutByte (Word8Array.sub (lits, !litPos));
-                               litPos := !litPos + 1;
-                               copyLits (k - 1))
-                        val () = copyLits ll
-
-                        val () =
-                          if offset <= 0 orelse offset > !winFilled then
-                            fail ("ZSTD-OFFSET", "Zstd match offset exceeds history window", blkOff)
-                          else ()
-                        val () = checkBlkAdd ml
-                        fun copyMatch 0 = ()
-                          | copyMatch k = (pushOutByte (getWinByte offset); copyMatch (k - 1))
-                        val () = copyMatch ml
+                        val t = ZstdFse.buildRleDTable s
                       in
-                        execSeq (i + 1)
+                        prevRef := SOME t; t
                       end
+                | 2 =>
+                    let val (t, used) = ZstdFse.readFseTable (blkVec, !cur, blkStop, maxSym, maxAcc)
+                    in cur := !cur + used; prevRef := SOME t; t end
+                | _ =>
+                    (case !prevRef of
+                       SOME t => t
+                     | NONE => failInf ("ZSTD-FSE", "Repeat_Mode FSE table without prior table", errOff))
 
-                  val () = execSeq 0
-                  val () =
-                    if ZstdFse.revBitsRemaining rb <> 0 then
-                      fail ("ZSTD-STREAM", "trailing unread bits in Zstd sequences stream", blkOff)
-                    else ()
-                  val remLits = litLen - !litPos
-                  val () =
-                    if remLits > 0 then
-                      let
-                        val () = checkBlkAdd remLits
-                        fun copyTail 0 = ()
-                          | copyTail k =
-                              (pushOutByte (Word8Array.sub (lits, !litPos));
-                               litPos := !litPos + 1;
-                               copyTail (k - 1))
-                      in copyTail remLits end
-                    else ()
-                  val outVec = ByteBuf.toVector blkOut
-                  val () =
-                    case xxh of
-                      SOME st => st := Xxh64.updateSlice (!st, Word8VectorSlice.full outVec)
-                    | NONE => ()
+              val llTab = selectTable (llMode, ZstdFse.defaultLlDTable, #prevLlTab fr, 35, 9)
+              val ofTab = selectTable (ofMode, ZstdFse.defaultOfDTable, #prevOfTab fr, 31, 8)
+              val mlTab = selectTable (mlMode, ZstdFse.defaultMlDTable, #prevMlTab fr, 52, 9)
+
+              val rb = ZstdFse.openRevBits (blkVec, !cur, blkStop - !cur)
+              val llState = ref (ZstdFse.revReadBits (rb, #accLog llTab))
+              val ofState = ref (ZstdFse.revReadBits (rb, #accLog ofTab))
+              val mlState = ref (ZstdFse.revReadBits (rb, #accLog mlTab))
+
+              val blkOut = ByteBuf.new (Int.max (256, litLen * 2))
+              val litPos = ref 0
+              val blkWritten = ref 0
+              val rep1 = #rep1 fr
+              val rep2 = #rep2 fr
+              val rep3 = #rep3 fr
+
+              (* Pre-compute per-block integer caps for zero-IntInf inner sequence loop *)
+              val outLimBlk =
+                case #maxOutput opts of
+                  NONE => maxBlk
+                | SOME lim =>
+                    let val rem = IntInf.- (lim, !totalOut)
+                    in
+                      if IntInf.<= (rem, IntInf.fromInt 0) then 0
+                      else if IntInf.< (rem, IntInf.fromInt maxBlk) then IntInf.toInt rem
+                      else maxBlk
+                    end
+              val csLimBlk =
+                case #contentSize (#hdr fr) of
+                  NONE => maxBlk
+                | SOME cs =>
+                    let val rem = IntInf.- (cs, !(#frameOut fr))
+                    in
+                      if IntInf.<= (rem, IntInf.fromInt 0) then 0
+                      else if IntInf.< (rem, IntInf.fromInt maxBlk) then IntInf.toInt rem
+                      else maxBlk
+                    end
+
+              fun checkBlkAdd (n : int) =
+                let val nextBlk = !blkWritten + n
                 in
-                  if Word8Vector.length outVec > 0 then emit outVec else ()
+                  if nextBlk > maxBlk then
+                    failInf ("ZSTD-BLOCK", "Zstd block output exceeds block maximum", errOff)
+                  else if nextBlk > outLimBlk then
+                    failInf ("OUTPUT-LIMIT", "Zstd decompressed output exceeds maxOutput limit", errOff)
+                  else if nextBlk > csLimBlk then
+                    failInf ("ZSTD-SIZE", "Zstd decoded bytes exceed Frame_Content_Size", errOff)
+                  else
+                    blkWritten := nextBlk
                 end
-            end
 
-          fun decodeBlocks pos =
-            if pos + 3 > stopOff then
-              fail ("TRUNCATED", "truncated Zstd block header", pos)
-            else
-              let
-                val bh = Binary.getU24LE (vec, pos)
-                val lastBlock = (bh mod 2) = 1
-                val blockType = (bh div 2) mod 4
-                val blockSize = bh div 8
-                val dataOff = pos + 3
-                val nextPos =
-                  case blockType of
-                    0 => (* Raw_Block *)
-                      if blockSize > maxBlockAllowed then
-                        fail ("ZSTD-BLOCK", "Zstd Raw_Block exceeds window/128 KiB limit", pos)
-                      else if dataOff + blockSize > stopOff then
-                        fail ("TRUNCATED", "truncated Zstd Raw_Block", dataOff)
-                      else
-                        let val v = Word8VectorSlice.vector (Word8VectorSlice.slice (vec, dataOff, SOME blockSize))
-                        in emitBlockBytes (v, pos); dataOff + blockSize end
-                  | 1 => (* RLE_Block *)
-                      if blockSize > maxBlockAllowed then
-                        fail ("ZSTD-BLOCK", "Zstd RLE_Block exceeds window/128 KiB limit", pos)
-                      else if dataOff + 1 > stopOff then
-                        fail ("TRUNCATED", "truncated Zstd RLE_Block", dataOff)
-                      else
-                        let
-                          val () = checkOut (blockSize, pos)
-                          val b = Word8Vector.sub (vec, dataOff)
-                          val v = Word8Vector.tabulate (blockSize, fn _ => b)
-                        in emitBlockBytes (v, pos); dataOff + 1 end
-                  | 2 => (* Compressed_Block *)
-                      if blockSize > maxBlockAllowed then
-                        fail ("ZSTD-BLOCK", "Zstd Compressed_Block exceeds limit", pos)
-                      else if dataOff + blockSize > stopOff then
-                        fail ("TRUNCATED", "truncated Zstd Compressed_Block", dataOff)
-                      else
-                        (decodeCompressedBlock (dataOff, dataOff + blockSize);
-                         dataOff + blockSize)
-                  | _ => fail ("ZSTD-BLOCK", "reserved Zstd Block_Type 3", pos)
-              in
-                if lastBlock then nextPos else decodeBlocks nextPos
-              end
+              fun pushOutByte (b : Word8.word) =
+                (winPushByte (win, b);
+                 ByteBuf.pushByte (blkOut, b))
 
-          val afterBlocks = decodeBlocks pos0
-          val () =
-            case #contentSize hdr of
-              NONE => ()
-            | SOME cs =>
-                if !frameOut <> cs then
-                  fail ("ZSTD-SIZE", "Zstd frame output size disagrees with Frame_Content_Size", afterBlocks)
-                else ()
-          val endOff =
-            case xxh of
-              NONE => afterBlocks
-            | SOME st =>
-                if afterBlocks + 4 > stopOff then
-                  fail ("TRUNCATED", "truncated Zstd XXH64 checksum trailer", afterBlocks)
+              fun execSeq i =
+                if i >= numSeq then ()
                 else
                   let
-                    val expected = Binary.getU32LE (vec, afterBlocks)
-                    val actual = Word32.fromLarge (Word64.toLarge (Word64.andb (Xxh64.finish (!st), Word64.fromLarge (Word32.toLarge 0wxFFFFFFFF))))
+                    val llSym = Vector.sub (#symbol llTab, !llState)
+                    val ofSym = Vector.sub (#symbol ofTab, !ofState)
+                    val mlSym = Vector.sub (#symbol mlTab, !mlState)
+
+                    (* RFC 8878 section 3.1.1.3.2.1.2: extra bits read in order OF, ML, LL *)
+                    val ofExtraW = ZstdFse.revReadBitsW64 (rb, ofSym)
+                    val ofValW = Word64.+ (Word64.<< (0w1, Word.fromInt ofSym), ofExtraW)
+                    val mlExtra = ZstdFse.revReadBits (rb, Vector.sub (ZstdFse.mlBits, mlSym))
+                    val ml = Vector.sub (ZstdFse.mlBase, mlSym) + mlExtra
+                    val llExtra = ZstdFse.revReadBits (rb, Vector.sub (ZstdFse.llBits, llSym))
+                    val ll = Vector.sub (ZstdFse.llBase, llSym) + llExtra
+
+                    (* Update FSE states for next sequence in order LL, ML, OF *)
+                    val () =
+                      if i + 1 < numSeq then
+                        let
+                          val nbLl = Vector.sub (#nbBits llTab, !llState)
+                          val () = llState := Vector.sub (#baseline llTab, !llState) + ZstdFse.revReadBits (rb, nbLl)
+                          val nbMl = Vector.sub (#nbBits mlTab, !mlState)
+                          val () = mlState := Vector.sub (#baseline mlTab, !mlState) + ZstdFse.revReadBits (rb, nbMl)
+                          val nbOf = Vector.sub (#nbBits ofTab, !ofState)
+                          val () = ofState := Vector.sub (#baseline ofTab, !ofState) + ZstdFse.revReadBits (rb, nbOf)
+                        in () end
+                      else ()
+
+                    val () =
+                      if !litPos + ll > litLen then
+                        failInf ("ZSTD-BLOCK", "Zstd sequence literals exceed literals buffer", errOff)
+                      else ()
+                    val () = checkBlkAdd ll
+                    fun copyLits 0 = ()
+                      | copyLits k =
+                          (pushOutByte (Word8Array.sub (lits, !litPos));
+                           litPos := !litPos + 1;
+                           copyLits (k - 1))
+                    val () = copyLits ll
+
+                    (* Resolve repeat offsets per RFC 8878 section 3.1.1.5 using Word64 to prevent overflow *)
+                    val filledNow = !(#filled win)
+                    val offset =
+                      if Word64.> (ofValW, 0w3) then
+                        let val dW = Word64.- (ofValW, 0w3)
+                        in
+                          if Word64.> (dW, Word64.fromInt filledNow) then
+                            failInf ("ZSTD-OFFSET", "Zstd match offset exceeds history window", errOff)
+                          else
+                            let val d = Word64.toInt dW
+                            in rep3 := !rep2; rep2 := !rep1; rep1 := d; d end
+                        end
+                      else
+                        let
+                          val ov = Word64.toInt ofValW
+                          val d =
+                            if ll > 0 then
+                              case ov of
+                                1 => !rep1
+                              | 2 => let val x = !rep2 in rep2 := !rep1; rep1 := x; x end
+                              | _ => let val x = !rep3 in rep3 := !rep2; rep2 := !rep1; rep1 := x; x end
+                            else
+                              case ov of
+                                1 => let val x = !rep2 in rep2 := !rep1; rep1 := x; x end
+                              | 2 => let val x = !rep3 in rep3 := !rep2; rep2 := !rep1; rep1 := x; x end
+                              | _ =>
+                                  let val x = !rep1 - 1
+                                  in
+                                    if x <= 0 then failInf ("ZSTD-OFFSET", "Zstd repeat offset became <= 0", errOff)
+                                    else (rep3 := !rep2; rep2 := !rep1; rep1 := x; x)
+                                  end
+                        in
+                          if d <= 0 orelse d > filledNow then
+                            failInf ("ZSTD-OFFSET", "Zstd match offset exceeds history window", errOff)
+                          else d
+                        end
+
+                    val () = checkBlkAdd ml
+                    fun copyMatch 0 = ()
+                      | copyMatch k = (pushOutByte (winGetByte (win, offset)); copyMatch (k - 1))
+                    val () = copyMatch ml
                   in
-                    if actual <> expected then
-                      fail ("ZSTD-CHECKSUM", "Zstd XXH64 content checksum mismatch", afterBlocks)
-                    else afterBlocks + 4
+                    execSeq (i + 1)
                   end
-        in
-          endOff
+
+              val () = execSeq 0
+              val () =
+                if ZstdFse.revBitsRemaining rb <> 0 then
+                  failInf ("ZSTD-STREAM", "trailing unread bits in Zstd sequences stream", errOff)
+                else ()
+              val remLits = litLen - !litPos
+              val () =
+                if remLits > 0 then
+                  let
+                    val () = checkBlkAdd remLits
+                    fun copyTail 0 = ()
+                      | copyTail k =
+                          (pushOutByte (Word8Array.sub (lits, !litPos));
+                           litPos := !litPos + 1;
+                           copyTail (k - 1))
+                  in copyTail remLits end
+                else ()
+              val outVec = ByteBuf.toVector blkOut
+              val outN = Word8Vector.length outVec
+              val () = totalOut := IntInf.+ (!totalOut, IntInf.fromInt outN)
+              val () = #frameOut fr := IntInf.+ (!(#frameOut fr), IntInf.fromInt outN)
+              val () =
+                case #xxh fr of
+                  SOME st => st := Xxh64.updateSlice (!st, Word8VectorSlice.full outVec)
+                | NONE => ()
+            in
+              if outN > 0 then emit (Word8VectorSlice.full outVec) else ()
+            end
         end
+        handle Deflate.CompressError {code, message, byteOffset} =>
+          failInf (code, message, byteOffset)
+
+      fun finishBlocks (fr : active_frame) : unit =
+        let
+          val () =
+            case #contentSize (#hdr fr) of
+              NONE => ()
+            | SOME cs =>
+                if !(#frameOut fr) <> cs then
+                  failInf ("ZSTD-SIZE", "Zstd frame output size disagrees with Frame_Content_Size", curOff ())
+                else ()
+        in
+          case #xxh fr of
+            SOME _ => (smallLen := 0; phase := FrameCrc fr)
+          | NONE =>
+              if #multiFrame opts then phase := BetweenFrames {sawAnyFrame = true}
+              else phase := Finished
+        end
+
+      fun step i =
+        case !phase of
+          Failed {code, message, byteOffset} => fail (code, message, byteOffset)
+        | Finished => i
+        | _ =>
+          if i >= stopOff then i
+          else
+            case !phase of
+              Failed {code, message, byteOffset} => fail (code, message, byteOffset)
+            | Finished => i
+            | BetweenFrames {sawAnyFrame} =>
+                (smallLen := 0;
+                 phase := Magic {sawAnyFrame = sawAnyFrame};
+                 step i)
+            | Magic {sawAnyFrame = _} =>
+                let
+                  val b = Word8Vector.sub (vec, i)
+                  val bl = !smallLen
+                  val () = Word8Array.update (smallBuf, bl, b)
+                  val () = smallLen := bl + 1
+                  val () = totalIn := IntInf.+ (!totalIn, IntInf.fromInt 1)
+                in
+                  if bl + 1 = 4 then
+                    let val m = Binary.getU32LEArr (smallBuf, 0)
+                    in
+                      if m = zstdMagic then
+                        (phase := FrameHdrHead; step (i + 1))
+                      else if isSkippableMagic m then
+                        (smallLen := 0; phase := SkipLen; step (i + 1))
+                      else
+                        failInf ("ZSTD-MAGIC", "invalid Zstd frame magic", Int.max (0, curOff () - 4))
+                    end
+                  else step (i + 1)
+                end
+            | SkipLen =>
+                let
+                  val b = Word8Vector.sub (vec, i)
+                  val bl = !smallLen
+                  val () = Word8Array.update (smallBuf, bl, b)
+                  val () = smallLen := bl + 1
+                  val () = totalIn := IntInf.+ (!totalIn, IntInf.fromInt 1)
+                in
+                  if bl + 1 = 4 then
+                    let val slen = Word32.toLargeInt (Binary.getU32LEArr (smallBuf, 0))
+                    in
+                      if slen = IntInf.fromInt 0 then
+                        phase := BetweenFrames {sawAnyFrame = true}
+                      else
+                        phase := SkipBody {rem = slen};
+                      step (i + 1)
+                    end
+                  else step (i + 1)
+                end
+            | SkipBody {rem} =>
+                let
+                  val avail = IntInf.fromInt (stopOff - i)
+                  val take = if IntInf.< (rem, avail) then IntInf.toInt rem else stopOff - i
+                  val rem' = IntInf.- (rem, IntInf.fromInt take)
+                in
+                  totalIn := IntInf.+ (!totalIn, IntInf.fromInt take);
+                  if rem' = IntInf.fromInt 0 then
+                    phase := BetweenFrames {sawAnyFrame = true}
+                  else
+                    phase := SkipBody {rem = rem'};
+                  step (i + take)
+                end
+            | FrameHdrHead =>
+                let
+                  val b = Word8Vector.sub (vec, i)
+                  val fhd = Word8.toInt b
+                  val () = Word8Array.update (smallBuf, 4, b)
+                  val () = smallLen := 5
+                  val () = totalIn := IntInf.+ (!totalIn, IntInf.fromInt 1)
+                  val fcsFlag = fhd div 64
+                  val singleSegment = ((fhd div 32) mod 2) = 1
+                  val reserved = ((fhd div 8) mod 2) = 1
+                  val dictIdFlag = fhd mod 4
+                  val () =
+                    if reserved then
+                      failInf ("ZSTD-HEADER", "Zstd frame header reserved bit is set", Int.max (0, curOff () - 1))
+                    else ()
+                  val wdBytes = if singleSegment then 0 else 1
+                  val didBytes =
+                    case dictIdFlag of 0 => 0 | 1 => 1 | 2 => 2 | _ => 4
+                  val fcsBytes =
+                    case (fcsFlag, singleSegment) of
+                      (0, false) => 0
+                    | (0, true) => 1
+                    | (1, _) => 2
+                    | (2, _) => 4
+                    | _ => 8
+                  val needTotal = 5 + wdBytes + didBytes + fcsBytes
+                in
+                  if needTotal = 5 then
+                    let
+                      val hdrVec = Word8ArraySlice.vector (Word8ArraySlice.slice (smallBuf, 0, SOME 5))
+                      val (hdr, _) =
+                        parseFrameHeader (hdrVec, 0, 5)
+                        handle Deflate.CompressError {code, message, byteOffset} =>
+                          failInf (code, message, Int.max (0, curOff () - 5 + byteOffset))
+                      val fr = initActiveFrame (hdr, Int.max (0, curOff () - 5))
+                    in
+                      smallLen := 0;
+                      phase := BlockHdr fr;
+                      step (i + 1)
+                    end
+                  else
+                    (phase := FrameHdrRest {needTotal = needTotal};
+                     step (i + 1))
+                end
+            | FrameHdrRest {needTotal} =>
+                let
+                  val b = Word8Vector.sub (vec, i)
+                  val bl = !smallLen
+                  val () = Word8Array.update (smallBuf, bl, b)
+                  val () = smallLen := bl + 1
+                  val () = totalIn := IntInf.+ (!totalIn, IntInf.fromInt 1)
+                in
+                  if bl + 1 = needTotal then
+                    let
+                      val hdrVec = Word8ArraySlice.vector (Word8ArraySlice.slice (smallBuf, 0, SOME needTotal))
+                      val frameOff = Int.max (0, curOff () - needTotal)
+                      val (hdr, _) =
+                        parseFrameHeader (hdrVec, 0, needTotal)
+                        handle Deflate.CompressError {code, message, byteOffset} =>
+                          failInf (code, message, frameOff + byteOffset)
+                      val fr = initActiveFrame (hdr, frameOff)
+                    in
+                      smallLen := 0;
+                      phase := BlockHdr fr;
+                      step (i + 1)
+                    end
+                  else step (i + 1)
+                end
+            | BlockHdr fr =>
+                let
+                  val b = Word8Vector.sub (vec, i)
+                  val bl = !smallLen
+                  val () = Word8Array.update (smallBuf, bl, b)
+                  val () = smallLen := bl + 1
+                  val () = totalIn := IntInf.+ (!totalIn, IntInf.fromInt 1)
+                in
+                  if bl + 1 = 3 then
+                    let
+                      val bh = Word8.toInt (Word8Array.sub (smallBuf, 0))
+                               + Word8.toInt (Word8Array.sub (smallBuf, 1)) * 256
+                               + Word8.toInt (Word8Array.sub (smallBuf, 2)) * 65536
+                      val lastBlock = (bh mod 2) = 1
+                      val blockType = (bh div 2) mod 4
+                      val blockSize = bh div 8
+                      val blkHdrOff = Int.max (0, curOff () - 3)
+                    in
+                      case blockType of
+                        0 => (* Raw_Block *)
+                          if blockSize > #maxBlockAllowed fr then
+                            failInf ("ZSTD-BLOCK", "Zstd Raw_Block exceeds window/128 KiB limit", blkHdrOff)
+                          else
+                            let val () = checkFrameOut (fr, blockSize, blkHdrOff)
+                            in
+                              if blockSize = 0 then
+                                (if lastBlock then finishBlocks fr
+                                 else (smallLen := 0; phase := BlockHdr fr);
+                                 step (i + 1))
+                              else
+                                (phase := BlockRaw {fr = fr, lastBlock = lastBlock, rem = blockSize};
+                                 step (i + 1))
+                            end
+                      | 1 => (* RLE_Block *)
+                          if blockSize > #maxBlockAllowed fr then
+                            failInf ("ZSTD-BLOCK", "Zstd RLE_Block exceeds window/128 KiB limit", blkHdrOff)
+                          else
+                            let val () = checkFrameOut (fr, blockSize, blkHdrOff)
+                            in
+                              phase := BlockRle {fr = fr, lastBlock = lastBlock, blockSize = blockSize};
+                              step (i + 1)
+                            end
+                      | 2 => (* Compressed_Block *)
+                          if blockSize > #maxBlockAllowed fr then
+                            failInf ("ZSTD-BLOCK", "Zstd Compressed_Block exceeds limit", blkHdrOff)
+                          else if blockSize = 0 then
+                            failInf ("ZSTD-BLOCK", "empty Zstd Compressed_Block", blkHdrOff)
+                          else
+                            let val initCap = Int.min (blockSize, Int.max (64, stopOff - i - 1))
+                            in
+                              phase := BlockComp {
+                                fr = fr, lastBlock = lastBlock, dataLen = blockSize,
+                                buf = ByteBuf.new initCap
+                              };
+                              step (i + 1)
+                            end
+                      | _ => failInf ("ZSTD-BLOCK", "reserved Zstd Block_Type 3", blkHdrOff)
+                    end
+                  else step (i + 1)
+                end
+            | BlockRaw {fr, lastBlock, rem} =>
+                let
+                  val take = Int.min (rem, stopOff - i)
+                  val sub = Word8VectorSlice.slice (vec, i, SOME take)
+                  val () = emitSliceBytes (fr, sub, curOff ())
+                  val () = totalIn := IntInf.+ (!totalIn, IntInf.fromInt take)
+                  val rem' = rem - take
+                in
+                  if rem' = 0 then
+                    (if lastBlock then finishBlocks fr
+                     else (smallLen := 0; phase := BlockHdr fr);
+                     step (i + take))
+                  else
+                    (phase := BlockRaw {fr = fr, lastBlock = lastBlock, rem = rem'};
+                     step (i + take))
+                end
+            | BlockRle {fr, lastBlock, blockSize} =>
+                let
+                  val b = Word8Vector.sub (vec, i)
+                  val () = totalIn := IntInf.+ (!totalIn, IntInf.fromInt 1)
+                  val v = Word8Vector.tabulate (blockSize, fn _ => b)
+                  val () = emitSliceBytes (fr, Word8VectorSlice.full v, Int.max (0, curOff () - 1))
+                in
+                  if lastBlock then finishBlocks fr
+                  else (smallLen := 0; phase := BlockHdr fr);
+                  step (i + 1)
+                end
+            | BlockComp {fr, lastBlock, dataLen, buf} =>
+                let
+                  val cur = ByteBuf.length buf
+                  val take = Int.min (dataLen - cur, stopOff - i)
+                  val () = ByteBuf.pushSlice (buf, Word8VectorSlice.slice (vec, i, SOME take))
+                  val () = totalIn := IntInf.+ (!totalIn, IntInf.fromInt take)
+                in
+                  if cur + take = dataLen then
+                    let
+                      val blkVec = ByteBuf.toVector buf
+                      val () = decodeCompressedBlock (fr, blkVec, Int.max (0, curOff () - dataLen))
+                    in
+                      if lastBlock then finishBlocks fr
+                      else (smallLen := 0; phase := BlockHdr fr);
+                      step (i + take)
+                    end
+                  else step (i + take)
+                end
+            | FrameCrc fr =>
+                let
+                  val b = Word8Vector.sub (vec, i)
+                  val bl = !smallLen
+                  val () = Word8Array.update (smallBuf, bl, b)
+                  val () = smallLen := bl + 1
+                  val () = totalIn := IntInf.+ (!totalIn, IntInf.fromInt 1)
+                in
+                  if bl + 1 = 4 then
+                    let
+                      val expected = Binary.getU32LEArr (smallBuf, 0)
+                      val actual =
+                        case #xxh fr of
+                          SOME st => Word32.fromLarge (Word64.toLarge (Word64.andb (Xxh64.finish (!st), Word64.fromLarge (Word32.toLarge 0wxFFFFFFFF))))
+                        | NONE => 0w0
+                    in
+                      if actual <> expected then
+                        failInf ("ZSTD-CHECKSUM", "Zstd XXH64 content checksum mismatch", Int.max (0, curOff () - 4))
+                      else
+                        (if #multiFrame opts then phase := BetweenFrames {sawAnyFrame = true}
+                         else phase := Finished;
+                         step (i + 1))
+                    end
+                  else step (i + 1)
+                end
+
+      val endPos = step baseOff
+      val finished =
+        case !phase of
+          Finished => true
+        | BetweenFrames {sawAnyFrame} => sawAnyFrame andalso #multiFrame opts
+        | _ => false
+    in
+      {consumed = endPos - baseOff, finished = finished}
     end
 
-  fun decompressSlice (opts : decode_options) (sl : Word8VectorSlice.slice) =
+  fun inflateChunk (inf : inflater, sl : Word8VectorSlice.slice) =
     let
-      val () = validateDecodeOpts opts
-      val (srcVec, baseOff, len) = Word8VectorSlice.base sl
-      val totalOut = ref (0 : IntInf.int)
       val chunks = ref ([] : Word8Vector.vector list)
-      val endOff =
-        decodeOneFrame (srcVec, baseOff, baseOff + len, opts, totalOut,
-          fn v => chunks := v :: !chunks)
-      val data =
+      fun emit s = if Word8VectorSlice.length s > 0 then chunks := Word8VectorSlice.vector s :: !chunks else ()
+      val {consumed, finished} = inflateInto (inf, sl, emit)
+      val out =
         case !chunks of
           [] => Word8Vector.fromList []
         | [only] => only
         | xs => Word8Vector.concat (List.rev xs)
     in
-      {data = data, consumed = endOff - baseOff}
+      {out = out, consumed = consumed, finished = finished}
+    end
+
+  fun finishInflate (inf : inflater) : unit =
+    case !(#phase inf) of
+      Finished => ()
+    | BetweenFrames {sawAnyFrame} =>
+        if sawAnyFrame then #phase inf := Finished
+        else fail ("TRUNCATED", "empty Zstd stream", 0)
+    | Failed {code, message, byteOffset} => fail (code, message, byteOffset)
+    | _ => fail ("TRUNCATED", "truncated Zstd frame", clampOff (!(#totalIn inf)))
+
+  fun decompressSlice (opts : decode_options) (sl : Word8VectorSlice.slice) =
+    let
+      val singleOpts : decode_options = {
+        maxOutput = #maxOutput opts,
+        maxWindowBytes = #maxWindowBytes opts,
+        multiFrame = false
+      }
+      val inf = newInflater singleOpts
+      val {out, consumed, ...} = inflateChunk (inf, sl)
+      val () = finishInflate inf
+    in
+      {data = out, consumed = consumed}
     end
 
   fun decompressWith (opts : decode_options) (data : Word8Vector.vector) : Word8Vector.vector =
     let
-      val () = validateDecodeOpts opts
-      val totalLen = Word8Vector.length data
-      val () =
-        if totalLen < 4 then fail ("TRUNCATED", "truncated Zstd input", 0)
-        else ()
-      val totalOut = ref (0 : IntInf.int)
-      val chunks = ref ([] : Word8Vector.vector list)
-      fun emit v = chunks := v :: !chunks
-      fun loop off =
-        let val nextOff = decodeOneFrame (data, off, totalLen, opts, totalOut, emit)
-        in
-          if not (#multiFrame opts) orelse nextOff >= totalLen then ()
-          else loop nextOff
-        end
-      val () = loop 0
+      val inf = newInflater opts
+      val {out, ...} = inflateChunk (inf, Word8VectorSlice.full data)
+      val () = finishInflate inf
     in
-      case !chunks of
-        [] => Word8Vector.fromList []
-      | [only] => only
-      | xs => Word8Vector.concat (List.rev xs)
+      out
     end
 
   fun decompress (data : Word8Vector.vector) : Word8Vector.vector =
@@ -1234,114 +1605,7 @@ struct
   fun compress (level : Deflate.level) (data : Word8Vector.vector) : Word8Vector.vector =
     compressWith {level = level, checksum = true, windowLog = 18} data
 
-  (* ---- Streaming Zstandard Inflater & Deflater ---- *)
-
-  type stats = {
-    totalIn : IntInf.int,
-    totalOut : IntInf.int,
-    finished : bool
-  }
-
-  type inflater = {
-    opts : decode_options,
-    inBuf : ByteBuf.t,
-    inOff : int ref,
-    totalIn : IntInf.int ref,
-    totalOut : IntInf.int ref,
-    framesDecoded : int ref,
-    finished : bool ref
-  }
-
-  fun newInflater (opts : decode_options) : inflater =
-    (validateDecodeOpts opts;
-     {opts = opts,
-      inBuf = ByteBuf.new 4096,
-      inOff = ref 0,
-      totalIn = ref 0,
-      totalOut = ref 0,
-      framesDecoded = ref 0,
-      finished = ref false})
-
-  fun inflaterStats (inf : inflater) : stats =
-    {totalIn = !(#totalIn inf),
-     totalOut = !(#totalOut inf),
-     finished = !(#finished inf)}
-
-  fun inflateInto (inf : inflater, sl : Word8VectorSlice.slice, emit : Word8VectorSlice.slice -> unit) =
-    if !(#finished inf) then
-      {consumed = 0, finished = true}
-    else
-      let
-        val sliceLen = Word8VectorSlice.length sl
-        val () = ByteBuf.pushSlice (#inBuf inf, sl)
-        val full = ByteBuf.toVector (#inBuf inf)
-        val total = Word8Vector.length full
-        val chunks = ref ([] : Word8Vector.vector list)
-        fun emitBuf v = if Word8Vector.length v > 0 then chunks := v :: !chunks else ()
-
-        fun loop off =
-          if off >= total then (off, false)
-          else
-            let
-              val savedOut = !(#totalOut inf)
-              val savedChunks = !chunks
-              val res =
-                (SOME (decodeOneFrame (full, off, total, #opts inf, #totalOut inf, emitBuf)))
-                handle Deflate.CompressError {code = "TRUNCATED", ...} =>
-                  (#totalOut inf := savedOut; chunks := savedChunks; NONE)
-            in
-              case res of
-                NONE => (off, false)
-              | SOME endOff =>
-                  (#framesDecoded inf := !(#framesDecoded inf) + 1;
-                   if not (#multiFrame (#opts inf)) then (endOff, true)
-                   else loop endOff)
-            end
-
-        val (endOff, doneSingle) = loop (!(#inOff inf))
-        val () = List.app (fn v => emit (Word8VectorSlice.full v)) (List.rev (!chunks))
-      in
-        if doneSingle then
-          let
-            val unused = total - endOff
-            val consumed = Int.max (0, sliceLen - unused)
-          in
-            #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt consumed);
-            #finished inf := true;
-            {consumed = consumed, finished = true}
-          end
-        else
-          let
-            val () =
-              if endOff >= total then (ByteBuf.clear (#inBuf inf); #inOff inf := 0)
-              else #inOff inf := endOff
-            val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt sliceLen)
-          in
-            {consumed = sliceLen, finished = false}
-          end
-      end
-
-  fun inflateChunk (inf : inflater, sl : Word8VectorSlice.slice) =
-    let
-      val chunks = ref ([] : Word8Vector.vector list)
-      fun emit s = if Word8VectorSlice.length s > 0 then chunks := Word8VectorSlice.vector s :: !chunks else ()
-      val {consumed, finished} = inflateInto (inf, sl, emit)
-      val out =
-        case !chunks of
-          [] => Word8Vector.fromList []
-        | [only] => only
-        | xs => Word8Vector.concat (List.rev xs)
-    in
-      {out = out, consumed = consumed, finished = finished}
-    end
-
-  fun finishInflate (inf : inflater) : unit =
-    if !(#finished inf) then ()
-    else if #multiFrame (#opts inf) andalso ByteBuf.length (#inBuf inf) = !(#inOff inf)
-            andalso !(#framesDecoded inf) > 0 then
-      #finished inf := true
-    else
-      fail ("TRUNCATED", "truncated Zstd frame", ByteBuf.length (#inBuf inf))
+  (* ---- Streaming Zstandard Deflater ---- *)
 
   type deflater = {
     opts : encode_options,

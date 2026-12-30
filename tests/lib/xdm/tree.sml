@@ -186,11 +186,60 @@ struct
         #localName (Xdm.typeName copiedChild) = "untyped")
     end
 
+  fun testBaseAndDeepTree () =
+    let
+      (* Schemeless relative xml:base without document baseUri *)
+      val relBaseDoc = Xdm.fromDocument (Xml.parse "<doc xml:base=\"sub/\"><child xml:base=\"page.xml#frag\"/></doc>")
+      val relRoot = List.hd (Xdm.children relBaseDoc)
+      val relChild = List.hd (Xdm.children relRoot)
+
+      (* Document baseUri with fragment stripped *)
+      val fragCfg = XmlConfig.withBaseUri (SOME "https://example.org/a/doc.xml#top") XmlConfig.default
+      val fragDoc = Xdm.fromDocument (Xml.parseWith fragCfg "<r/>")
+
+      (* Deeply nested 3000-level tree: fromDocument, copySubtree, toXmlDocument *)
+      fun mkDeep (0, acc) = acc
+        | mkDeep (k, acc) =
+            mkDeep (k - 1, Xml.Element {
+              name = {uri = NONE, localName = "n", prefix = NONE},
+              namespaces = [],
+              attributes = [],
+              children = [acc]
+            })
+      val deepRoot =
+        case mkDeep (3000, Xml.Text "leaf") of
+          Xml.Element e => e
+        | _ => raise Domain
+      val deepXmlDoc : Xml.document = {
+        version = XmlName.V1_0,
+        encoding = NONE,
+        standalone = NONE,
+        baseUri = NONE,
+        prolog = [],
+        doctype = NONE,
+        root = deepRoot,
+        epilog = []
+      }
+      val deepXdm = Xdm.fromDocument deepXmlDoc
+      val deepCopy = Xdm.copySubtree deepXdm
+      val deepBack = Xdm.toXmlDocument deepCopy
+    in
+      check ("schemeless stacked xml:base resolves sub/ + page.xml#frag -> sub/page.xml",
+        Option.map Uri.toString (Xdm.baseUri relChild) = SOME "sub/page.xml");
+      check ("doc baseUri strips fragment",
+        Option.map Uri.toString (Xdm.documentUri fragDoc) = SOME "https://example.org/a/doc.xml");
+      check ("3000-level deep tree fromDocument/copySubtree/toXmlDocument without stack overflow",
+        Xdm.stringValue deepXdm = "leaf" andalso
+        Xdm.stringValue deepCopy = "leaf" andalso
+        #localName (#name (#root deepBack)) = "n")
+    end
+
   val tests =
     Test.describe "xdm/tree"
       [Test.it "axes-and-order" testAxesAndOrder,
        Test.it "stream-spans-base-dtd" testStreamSpansBaseAndDtd,
-       Test.it "constructive-and-psvi" testConstructiveAndPsvi]
+       Test.it "constructive-and-psvi" testConstructiveAndPsvi,
+       Test.it "base-and-deep-tree" testBaseAndDeepTree]
 end
 
 structure XdmTreeTestsMain = Main (struct val name = "xdm/tree" val tests = XdmTreeTests.tests end)

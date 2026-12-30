@@ -47,7 +47,7 @@ struct
   val maxFmtDigits : int = 100000
 
   val log10Two60 : IntInf.int =
-    case IntInf.fromString "347129943857452383" of
+    case IntInf.fromString "347063955532709821" of
       SOME v => v
     | NONE => raise Fail "RealInf: bad log10Two60"
 
@@ -340,6 +340,41 @@ struct
       if Int.>= (lo, hi) then "" else String.substring (s, lo, Int.- (hi, lo))
     end
 
+  fun parseDigitsBase10 (s : string, start : int, stop : int) : IntInf.int option =
+    let
+      fun allDigits i =
+        if Int.>= (i, stop) then true
+        else if Char.isDigit (String.sub (s, i)) then allDigits (Int.+ (i, 1))
+        else false
+      fun parseRange (lo, hi) =
+        let val len = Int.- (hi, lo)
+        in
+          if Int.<= (len, 32) then
+            let
+              fun loop (i, acc) =
+                if Int.>= (i, hi) then acc
+                else
+                  let val d = Int.- (Char.ord (String.sub (s, i)), Char.ord #"0")
+                  in loop (Int.+ (i, 1), IntInf.+ (IntInf.* (acc, z10), IntInf.fromInt d)) end
+            in
+              loop (lo, z0)
+            end
+          else
+            let
+              val mid = Int.+ (lo, Int.quot (len, 2))
+              val hiVal = parseRange (lo, mid)
+              val loVal = parseRange (mid, hi)
+            in
+              if IntInf.compare (hiVal, z0) = EQUAL then loVal
+              else IntInf.+ (IntInf.* (hiVal, IntInf.pow (z10, Int.- (hi, mid))), loVal)
+            end
+        end
+    in
+      if Int.>= (start, stop) then SOME z0
+      else if not (allDigits start) then NONE
+      else SOME (parseRange (start, stop))
+    end
+
   fun parseSignedDigits (s : string, start : int, stop : int) : (bool * IntInf.int) option =
     if Int.>= (start, stop) then NONE
     else
@@ -353,18 +388,43 @@ struct
       in
         if Int.>= (pos, stop) then NONE
         else
+          case parseDigitsBase10 (s, pos, stop) of
+            SOME v => SOME (isNeg, v)
+          | NONE => NONE
+      end
+
+  fun parseDecExpBounded (s : string, start : int, stop : int) : IntInf.int option =
+    if Int.>= (start, stop) then NONE
+    else
+      let
+        val (isNeg, pos) =
+          case String.sub (s, start) of
+            #"-" => (true, Int.+ (start, 1))
+          | #"~" => (true, Int.+ (start, 1))
+          | #"+" => (false, Int.+ (start, 1))
+          | _ => (false, start)
+        fun allDigits i =
+          if Int.>= (i, stop) then true
+          else if Char.isDigit (String.sub (s, i)) then allDigits (Int.+ (i, 1))
+          else false
+        fun skipZeros i =
+          if Int.< (i, stop) andalso String.sub (s, i) = #"0" then skipZeros (Int.+ (i, 1))
+          else i
+      in
+        if Int.>= (pos, stop) orelse not (allDigits pos) then NONE
+        else
           let
-            fun scan (i, acc) =
-              if Int.>= (i, stop) then SOME (isNeg, acc)
-              else
-                let val c = String.sub (s, i)
-                in
-                  if Char.isDigit c then
-                    scan (Int.+ (i, 1), IntInf.+ (IntInf.* (acc, z10), IntInf.fromInt (Int.- (Char.ord c, Char.ord #"0"))))
-                  else NONE
-                end
+            val nz = skipZeros pos
+            val sigLen = Int.- (stop, nz)
           in
-            scan (pos, z0)
+            if sigLen = 0 then SOME z0
+            else if Int.> (sigLen, 12) then NONE
+            else
+              case parseDigitsBase10 (s, nz, stop) of
+                SOME ev =>
+                  if IntInf.compare (ev, BigFloat.maxExpBits) = GREATER then NONE
+                  else SOME (if isNeg then IntInf.~ ev else ev)
+              | NONE => NONE
           end
       end
 
@@ -387,10 +447,7 @@ struct
             else findE (Int.+ (i, 1))
           val eIdx = findE pos
           val expOpt =
-            if Int.< (eIdx, len) then
-              (case parseSignedDigits (s, Int.+ (eIdx, 1), len) of
-                 SOME (eNeg, ev) => SOME (if eNeg then IntInf.~ ev else ev)
-               | NONE => NONE)
+            if Int.< (eIdx, len) then parseDecExpBounded (s, Int.+ (eIdx, 1), len)
             else SOME z0
         in
           case expOpt of
@@ -403,21 +460,12 @@ struct
                     if Int.>= (i, eIdx) then NONE
                     else if String.sub (s, i) = #"." then SOME i
                     else findDot (Int.+ (i, 1))
-                  fun scanDigits (i, stop, acc) =
-                    if Int.>= (i, stop) then SOME acc
-                    else
-                      let val c = String.sub (s, i)
-                      in
-                        if Char.isDigit c then
-                          scanDigits (Int.+ (i, 1), stop, IntInf.+ (IntInf.* (acc, z10), IntInf.fromInt (Int.- (Char.ord c, Char.ord #"0"))))
-                        else NONE
-                      end
                 in
                   case findDot pos of
                     NONE =>
                       if Int.>= (pos, eIdx) then NONE
                       else
-                        (case scanDigits (pos, eIdx, z0) of
+                        (case parseDigitsBase10 (s, pos, eIdx) of
                            NONE => NONE
                          | SOME m0 =>
                              let val m = if isNeg then IntInf.~ m0 else m0
@@ -444,10 +492,12 @@ struct
                       in
                         if Int.+ (intDigits, fracDigits) = 0 then NONE
                         else
-                          case (scanDigits (pos, dIdx, z0), scanDigits (Int.+ (dIdx, 1), eIdx, z0)) of
+                          case (parseDigitsBase10 (s, pos, dIdx), parseDigitsBase10 (s, Int.+ (dIdx, 1), eIdx)) of
                             (SOME hi, SOME lo) =>
                               let
-                                val m0 = IntInf.+ (IntInf.* (hi, IntInf.pow (z10, fracDigits)), lo)
+                                val m0 =
+                                  if IntInf.compare (hi, z0) = EQUAL then lo
+                                  else IntInf.+ (IntInf.* (hi, IntInf.pow (z10, fracDigits)), lo)
                                 val m = if isNeg then IntInf.~ m0 else m0
                                 val effE10 = IntInf.- (e10, IntInf.fromInt fracDigits)
                               in
@@ -1002,7 +1052,8 @@ struct
             let
               val xb = evalNode (SOME maxBits) p x
             in
-              if RealBall.isFinite xb andalso RealBall.isNonzero xb then
+              if RealBall.isZero xb then FmtExact "0"
+              else if RealBall.isFinite xb andalso RealBall.isNonzero xb then
                 let
                   val wp = Int.min (BigFloat.maxPrecBits,
                              Int.max (Int.+ (p, 48), Int.+ (BigFloat.bitLength (RealBall.mid xb), 64)))
@@ -1713,9 +1764,13 @@ struct
     mkBinary (fn wp => fn (l, b) => SpecialBall.gegenbauerC wp (n, l, b)) (lambda, x)
 
   fun ellipticK (m : t) : t =
-    mkUnary (fn wp => fn b => ComplexBall.re (SpecialBall.ellipticK wp (ComplexBall.fromRealBall b))) m
+    mkUnary (fn wp => fn b =>
+      if RealBall.lt (b, RealBall.one) <> RealBall.SurelyTrue then RealBall.indeterminate
+      else ComplexBall.re (SpecialBall.ellipticK wp (ComplexBall.fromRealBall b))) m
   fun ellipticE (m : t) : t =
-    mkUnary (fn wp => fn b => ComplexBall.re (SpecialBall.ellipticE wp (ComplexBall.fromRealBall b))) m
+    mkUnary (fn wp => fn b =>
+      if RealBall.le (b, RealBall.one) <> RealBall.SurelyTrue then RealBall.indeterminate
+      else ComplexBall.re (SpecialBall.ellipticE wp (ComplexBall.fromRealBall b))) m
   fun lambertW (branch : int, x : t) : t =
     mkUnary (fn wp => fn b => SpecialBall.lambertWReal wp (branch, b)) x
 

@@ -152,21 +152,30 @@ struct
         in G.unionBBox (acc, bb') end) bEdges (#labels lay)
     end
 
+  fun isFinitePt3 (p : G3.point3) : bool =
+    Real.isFinite (#x p) andalso Real.isFinite (#y p) andalso Real.isFinite (#z p)
+
   fun computeBounds3d (lay : layout3d) : G3.bbox3 =
     let
       val bNodes = Vector.foldl (fn (ng : node_geom3d, acc) =>
         let
           val p = #pos ng
-          val r = if Real.isFinite (#radius ng) andalso #radius ng > 0.0 then #radius ng else 0.0
-          val nb = G3.padBBox3 r (G3.pointBox3 p)
         in
-          G3.unionBox3 (acc, nb)
+          if isFinitePt3 p then
+            let
+              val r = if Real.isFinite (#radius ng) andalso #radius ng > 0.0 then #radius ng else 0.0
+              val nb = G3.padBBox3 r (G3.pointBox3 p)
+            in
+              G3.unionBox3 (acc, nb)
+            end
+          else acc
         end) G3.EmptyBox3 (#nodes lay)
       val bEdges = Vector.foldl (fn (eg : edge_geom3d, acc) =>
-        List.foldl (fn (p, a) => G3.expandBox3 (a, p)) acc (#points eg)) bNodes (#edges lay)
+        List.foldl (fn (p, a) =>
+          if isFinitePt3 p then G3.expandBox3 (a, p) else a) acc (#points eg)) bNodes (#edges lay)
     in
       Vector.foldl (fn (lg : label_geom3d, acc) =>
-        G3.expandBox3 (acc, #pos lg)) bEdges (#labels lay)
+        if isFinitePt3 (#pos lg) then G3.expandBox3 (acc, #pos lg) else acc) bEdges (#labels lay)
     end
 
   fun dimsFromBBox (bb : G.bbox) : real * real =
@@ -277,101 +286,108 @@ struct
     transformLayout (G.translate (dx, dy)) lay
 
   fun fitToBox (targetBox : G.box, {marginPt, preserveAspect}) (lay : layout) : layout =
-    let
-      val tb = {
-        minX = Real.min (#minX targetBox, #maxX targetBox),
-        minY = Real.min (#minY targetBox, #maxY targetBox),
-        maxX = Real.max (#minX targetBox, #maxX targetBox),
-        maxY = Real.max (#minY targetBox, #maxY targetBox)
-      }
-      val tw = Real.max (0.0, #maxX tb - #minX tb)
-      val th = Real.max (0.0, #maxY tb - #minY tb)
-      val m = if Real.isFinite marginPt andalso marginPt > 0.0 then marginPt else 0.0
-      val inner = G.padBox (~m) tb
-      val iw = Real.max (1.0e~6, #maxX inner - #minX inner)
-      val ih = Real.max (1.0e~6, #maxY inner - #minY inner)
-    in
-      case #bounds lay of
-        G.EmptyBox =>
-          {
-            widthPt = tw,
-            heightPt = th,
-            nodes = #nodes lay,
-            ports = #ports lay,
-            clusters = #clusters lay,
-            edges = #edges lay,
-            labels = #labels lay,
-            bounds = G.EmptyBox
-          }
-      | G.Box sb =>
-          let
-            val sw = #maxX sb - #minX sb
-            val sh = #maxY sb - #minY sb
-            val mat =
-              if sw <= 1.0e~9 andalso sh <= 1.0e~9 then
-                let
-                  val sc = G.boxCenter sb
-                  val tc = G.boxCenter inner
-                in
-                  G.translate (#x tc - #x sc, #y tc - #y sc)
-                end
-              else
-                let
-                  val swSafe = if sw <= 1.0e~9 then 1.0 else sw
-                  val shSafe = if sh <= 1.0e~9 then 1.0 else sh
-                  val vb = {minX = #minX sb, minY = #minY sb,
-                            maxX = #minX sb + swSafe, maxY = #minY sb + shSafe}
-                in
-                  if preserveAspect then
-                    G.viewBoxMatrix {
-                      viewBox = vb,
-                      viewport = inner,
-                      align = G.XMidYMid,
-                      meetOrSlice = G.Meet
-                    }
-                  else
-                    G.viewBoxMatrix {
-                      viewBox = vb,
-                      viewport = inner,
-                      align = G.AlignNone,
-                      meetOrSlice = G.Meet
-                    }
-                end
-            val fitted = transformLayout mat lay
-          in
+    if not (Real.isFinite (#minX targetBox) andalso Real.isFinite (#minY targetBox)
+            andalso Real.isFinite (#maxX targetBox) andalso Real.isFinite (#maxY targetBox)) then
+      lay
+    else
+      let
+        val tb = {
+          minX = Real.min (#minX targetBox, #maxX targetBox),
+          minY = Real.min (#minY targetBox, #maxY targetBox),
+          maxX = Real.max (#minX targetBox, #maxX targetBox),
+          maxY = Real.max (#minY targetBox, #maxY targetBox)
+        }
+        val tw = Real.max (0.0, #maxX tb - #minX tb)
+        val th = Real.max (0.0, #maxY tb - #minY tb)
+        val m = if Real.isFinite marginPt andalso marginPt > 0.0 then marginPt else 0.0
+        val inner = G.padBox (~m) tb
+      in
+        case #bounds lay of
+          G.EmptyBox =>
             {
               widthPt = tw,
               heightPt = th,
-              nodes = #nodes fitted,
-              ports = #ports fitted,
-              clusters = #clusters fitted,
-              edges = #edges fitted,
-              labels = #labels fitted,
-              bounds = #bounds fitted
+              nodes = #nodes lay,
+              ports = #ports lay,
+              clusters = #clusters lay,
+              edges = #edges lay,
+              labels = #labels lay,
+              bounds = G.EmptyBox
             }
-          end
-    end
+        | G.Box sb =>
+            let
+              val sw = #maxX sb - #minX sb
+              val sh = #maxY sb - #minY sb
+              val mat =
+                if sw <= 1.0e~9 andalso sh <= 1.0e~9 then
+                  let
+                    val sc = G.boxCenter sb
+                    val tc = G.boxCenter inner
+                  in
+                    G.translate (#x tc - #x sc, #y tc - #y sc)
+                  end
+                else
+                  let
+                    val (vbMinX, vbMaxX) =
+                      if sw <= 1.0e~9 then (#minX sb - 0.5, #minX sb + 0.5)
+                      else (#minX sb, #maxX sb)
+                    val (vbMinY, vbMaxY) =
+                      if sh <= 1.0e~9 then (#minY sb - 0.5, #minY sb + 0.5)
+                      else (#minY sb, #maxY sb)
+                    val vb = {minX = vbMinX, minY = vbMinY, maxX = vbMaxX, maxY = vbMaxY}
+                  in
+                    if preserveAspect then
+                      G.viewBoxMatrix {
+                        viewBox = vb,
+                        viewport = inner,
+                        align = G.XMidYMid,
+                        meetOrSlice = G.Meet
+                      }
+                    else
+                      G.viewBoxMatrix {
+                        viewBox = vb,
+                        viewport = inner,
+                        align = G.AlignNone,
+                        meetOrSlice = G.Meet
+                      }
+                  end
+              val fitted = transformLayout mat lay
+            in
+              {
+                widthPt = tw,
+                heightPt = th,
+                nodes = #nodes fitted,
+                ports = #ports fitted,
+                clusters = #clusters fitted,
+                edges = #edges fitted,
+                labels = #labels fitted,
+                bounds = #bounds fitted
+              }
+            end
+      end
 
   fun transformLayout3d (m : G3.mat4) (lay : layout3d) : layout3d =
-    let
-      val nodes' = Vector.map (fn ng : node_geom3d => {
-        node = #node ng,
-        pos = G3.transformPoint4 (m, #pos ng),
-        radius = #radius ng,
-        shape = #shape ng
-      }) (#nodes lay)
-      val edges' = Vector.map (fn eg : edge_geom3d => {
-        edge = #edge eg,
-        points = List.map (fn p => G3.transformPoint4 (m, p)) (#points eg)
-      }) (#edges lay)
-      val labels' = Vector.map (fn lg : label_geom3d => {
-        owner = #owner lg,
-        text = #text lg,
-        pos = G3.transformPoint4 (m, #pos lg)
-      }) (#labels lay)
-    in
-      makeLayout3d {nodes = nodes', edges = edges', labels = labels'}
-    end
+    if not (Vector.all Real.isFinite (G3.toCols4 m)) then lay
+    else
+      let
+        val nodes' = Vector.map (fn ng : node_geom3d => {
+          node = #node ng,
+          pos = G3.transformPoint4 (m, #pos ng),
+          radius = #radius ng,
+          shape = #shape ng
+        }) (#nodes lay)
+        val edges' = Vector.map (fn eg : edge_geom3d => {
+          edge = #edge eg,
+          points = List.map (fn p => G3.transformPoint4 (m, p)) (#points eg)
+        }) (#edges lay)
+        val labels' = Vector.map (fn lg : label_geom3d => {
+          owner = #owner lg,
+          text = #text lg,
+          pos = G3.transformPoint4 (m, #pos lg)
+        }) (#labels lay)
+      in
+        makeLayout3d {nodes = nodes', edges = edges', labels = labels'}
+      end
 
   fun findNode (lay : layout, u : Graph.node_id) : node_geom option =
     Vector.find (fn ng : node_geom => #node ng = u) (#nodes lay)
@@ -421,11 +437,28 @@ struct
     | optEq eq (SOME a, SOME b) = eq (a, b)
     | optEq _ _ = false
 
+  fun shapeSame (s1 : GraphShape.t, s2 : GraphShape.t) : bool =
+    case (s1, s2) of
+      (GraphShape.Polygon p1, GraphShape.Polygon p2) =>
+        #sides p1 = #sides p2
+        andalso #peripheries p1 = #peripheries p2
+        andalso realSame (#skew p1, #skew p2)
+        andalso realSame (#distortion p1, #distortion p2)
+        andalso realSame (#orientationDeg p1, #orientationDeg p2)
+    | (GraphShape.CustomContours c1, GraphShape.CustomContours c2) =>
+        listEq (listEq segSame) (c1, c2)
+    | (GraphShape.CustomDraw d1, GraphShape.CustomDraw d2) =>
+        boxSame (#bounds d1, #bounds d2)
+        andalso listEq (listEq segSame) (#contours d1, #contours d2)
+    | (GraphShape.CustomContours _, GraphShape.CustomDraw _) => false
+    | (GraphShape.CustomDraw _, GraphShape.CustomContours _) => false
+    | _ => GraphShape.toName s1 = GraphShape.toName s2
+
   fun nodeSame (a : node_geom, b : node_geom) : bool =
     #node a = #node b
     andalso boxSame (#box a, #box b)
     andalso ptSame (#center a, #center b)
-    andalso GraphShape.toName (#shape a) = GraphShape.toName (#shape b)
+    andalso shapeSame (#shape a, #shape b)
 
   fun portSame (a : port_geom, b : port_geom) : bool =
     #node a = #node b andalso #port a = #port b andalso #side a = #side b
@@ -490,18 +523,46 @@ struct
       EQUAL => (case Int.compare (id1, id2) of EQUAL => String.compare (s1, s2) | ord => ord)
     | ord => ord
 
+  fun cmpLabelKey (((k1, id1, s1), t1), ((k2, id2, s2), t2)) =
+    case cmpOwnerKey ((k1, id1, s1), (k2, id2, s2)) of
+      EQUAL => String.compare (t1, t2)
+    | ord => ord
+
+  fun clusterItemBBox (c : cluster_geom) : G.bbox =
+    let
+      val bb = boxToBBox (#box c)
+    in
+      case #labelPos c of
+        SOME p => if G.isFinitePoint p then G.expandBBox (bb, p) else bb
+      | NONE => bb
+    end
+
+  fun labelItemBBox (l : label_geom) : G.bbox =
+    let
+      val b0 = boxToBBox (#box l)
+      val b1 = if G.isFinitePoint (#anchor l) then G.expandBBox (b0, #anchor l) else b0
+    in
+      case #followPath l of
+        NONE => b1
+      | SOME segs =>
+          List.foldl (fn (seg, acc) =>
+            if G.isFiniteSegment seg then G.unionBBox (acc, G.Box (G.segmentBounds seg))
+            else acc) b1 segs
+    end
+
   fun layoutDiff (l1 : layout, l2 : layout) : G.bbox =
     let
       val b1 = diffIndexed (fn n : node_geom => #node n, Int.compare, nodeSame,
                             fn n => boxToBBox (#box n), #nodes l1, #nodes l2, G.EmptyBox)
       val b2 = diffIndexed (fn p : port_geom => (#node p, #port p), cmpPortKey, portSame,
-                            fn p => G.pointBBox (#pos p), #ports l1, #ports l2, b1)
+                            fn p => if G.isFinitePoint (#pos p) then G.pointBBox (#pos p) else G.EmptyBox,
+                            #ports l1, #ports l2, b1)
       val b3 = diffIndexed (fn c : cluster_geom => #cluster c, Int.compare, clusterSame,
-                            fn c => boxToBBox (#box c), #clusters l1, #clusters l2, b2)
+                            clusterItemBBox, #clusters l1, #clusters l2, b2)
       val b4 = diffIndexed (fn e : edge_geom => #edge e, Int.compare, edgeSame,
                             edgeBBox, #edges l1, #edges l2, b3)
     in
-      diffIndexed (fn l : label_geom => ownerKey (#owner l), cmpOwnerKey, labelSame,
-                   fn l => boxToBBox (#box l), #labels l1, #labels l2, b4)
+      diffIndexed (fn l : label_geom => (ownerKey (#owner l), #text l), cmpLabelKey, labelSame,
+                   labelItemBBox, #labels l1, #labels l2, b4)
     end
 end

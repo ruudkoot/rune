@@ -239,13 +239,64 @@ struct
         ignore (S.loopFromPoints (Vector.fromList [S.fromLonLatDeg (0.0, 0.0), S.fromLonLatDeg (1.0, 0.0)])))
     end
 
+  fun testWideLoopsCapsAndUnionRegressions () =
+    let
+      (* Spherical lune with antipodal opposite vertices (0,0) and (180,0): exact area = 2*pi/3 *)
+      val lune = S.loopFromPoints (Vector.fromList [
+        S.fromLonLatDeg (0.0, 0.0),
+        S.fromLonLatDeg (90.0, ~30.0),
+        S.fromLonLatDeg (180.0, 0.0),
+        S.fromLonLatDeg (90.0, 30.0)
+      ])
+      (* Non-polar C-shaped equatorial belt spanning 350 deg across the antimeridian *)
+      val wideBelt = S.loopFromPoints (Vector.fromList [
+        S.fromLonLatDeg (~100.0, ~5.0),
+        S.fromLonLatDeg (0.0, ~5.0),
+        S.fromLonLatDeg (100.0, ~5.0),
+        S.fromLonLatDeg (150.0, ~5.0),
+        S.fromLonLatDeg (~110.0, ~5.0),
+        S.fromLonLatDeg (~110.0, 5.0),
+        S.fromLonLatDeg (150.0, 5.0),
+        S.fromLonLatDeg (100.0, 5.0),
+        S.fromLonLatDeg (0.0, 5.0),
+        S.fromLonLatDeg (~100.0, 5.0)
+      ])
+      (* Two longitude intervals overlapping at both ends -> full 360 deg circle *)
+      val rA = S.rectFromDeg {loLon = ~120.0, loLat = ~10.0, hiLon = 120.0, hiLat = 10.0}
+      val rB = S.rectFromDeg {loLon = 90.0, loLat = ~10.0, hiLon = ~90.0, hiLat = 10.0}
+      val uFull = S.rectUnion (rA, rB)
+      (* Wide rect whose farthest point from rectCenter is on the boundary meridian at interior lat ~ -16 deg *)
+      val wideRect = S.rectFromDeg {loLon = ~150.0, loLat = ~70.0, hiLon = 150.0, hiLat = 80.0}
+      val wideCap = S.rectGetCapBound wideRect
+    in
+      check ("lune with antipodal opposite vertices has exact area 2*pi/3",
+        approx (S.loopAreaSteradians lune, 2.0 * Math.pi / 3.0, 1.0e~12));
+      check ("wide 350-deg non-polar loop rectBound and PIP include antimeridian and exclude gap",
+        S.loopContainsPoint (wideBelt, S.fromLonLatDeg (180.0, 0.0))
+        andalso S.loopContainsPoint (wideBelt, S.fromLonLatDeg (0.0, 0.0))
+        andalso not (S.loopContainsPoint (wideBelt, S.fromLonLatDeg (~105.0, 0.0)))
+        andalso not (S.loopContainsPoint (wideBelt, S.fromLonLatDeg (0.0, 90.0))));
+      check ("double-ended overlapping rectUnion produces full 360-deg longitude band",
+        S.rectContains (uFull, S.fromLonLatDeg (0.0, 0.0))
+        andalso S.rectContains (uFull, S.fromLonLatDeg (180.0, 0.0))
+        andalso approx (S.rectAreaSteradians uFull,
+                        2.0 * Math.pi * (Math.sin (10.0 * Math.pi / 180.0) - Math.sin (~10.0 * Math.pi / 180.0)),
+                        1.0e~12));
+      check ("rectGetCapBound encloses interior meridian extremum on wide rect",
+        S.capContains (wideCap, S.fromLonLatDeg (150.0, ~16.0))
+        andalso S.capContains (wideCap, S.fromLonLatDeg (~150.0, ~16.0))
+        andalso S.capContains (wideCap, S.fromLonLatDeg (0.0, 80.0))
+        andalso S.capContains (wideCap, S.fromLonLatDeg (0.0, ~70.0)))
+    end
+
   val tests =
     Test.describe "gis/sphere-predicates"
       [Test.it "points-and-vectors" testPointsAndVectors,
        Test.it "s2-sign-sos" testS2Sign,
        Test.it "edge-crossings-and-distances" testEdgeCrossingsAndDistances,
        Test.it "caps-and-rects" testCapsAndRects,
-       Test.it "loops" testLoops]
+       Test.it "loops" testLoops,
+       Test.it "wide-loops-caps-and-union-regressions" testWideLoopsCapsAndUnionRegressions]
 end
 
 structure GisSpherePredicatesMain =

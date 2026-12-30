@@ -21,9 +21,11 @@ structure HtmlSanitize :> HTML_SANITIZE
 | --- | --- | --- |
 | [`HtmlSanitize`](../str/HtmlSanitize.md) |  | [lib/html/html\_sanitize.sml](../../../../lib/html/html_sanitize.sml) |
 
-Allowlist-based HTML sanitizer implementing safe rich-text filtering,
-DOM-based subtree dropping vs tag unwrapping, control-character URL stripping,
-and mXSS re-serialization protection.
+Allowlist-based HTML XSS sanitizer with composable policies.
+
+Operates directly on parsed DOM trees with dangerous subtree dropping,
+benign tag unwrapping, URL scheme and `srcset` validation, and mXSS-safe
+serialization.
 
 ## Interface
 

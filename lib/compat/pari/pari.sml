@@ -62,12 +62,45 @@ struct
         PG.GInt n => n
       | _ => argErr (oper, "expected t_INT")
 
+  fun intInfToSmall (oper : string) (n : IntInf.int) : int =
+    IntInf.toInt n handle Overflow => argErr (oper, "integer out of small int range")
+
   fun asSmallInt (oper : string) (g : PG.gen) : int =
+    intInfToSmall oper (asInt oper g)
+
+  fun checkPrec (c : PG.ctx, oper : string, bits : int) : int =
     let
-      val n = asInt oper g
+      val () = MathBudget.checkBits (#budget c, "Pari." ^ oper, bits)
     in
-      IntInf.toInt n handle Overflow => argErr (oper, "integer out of small int range")
+      bits
     end
+
+  fun checkRectMat (oper : string) (m : 'a vector vector) : int * int =
+    let
+      val nr = Vector.length m
+    in
+      if nr = 0 then (0, 0)
+      else
+        let
+          val nc = Vector.length (Vector.sub (m, 0))
+          fun chk i =
+            if i >= nr then ()
+            else if Vector.length (Vector.sub (m, i)) <> nc then
+              argErr (oper, "ragged matrix row lengths")
+            else chk (i + 1)
+          val () = chk 1
+        in
+          (nr, nc)
+        end
+    end
+
+  fun isVecLike (g : PG.gen) : bool =
+    case g of
+        PG.GVec _ => true
+      | PG.GCol _ => true
+      | PG.GList _ => true
+      | PG.GVecSmall _ => true
+      | _ => false
 
   fun asBoolFlag (oper : string) (g : PG.gen) : bool =
     case g of
@@ -242,7 +275,7 @@ struct
                   if p = IntInf.fromInt ~1 then
                     loop (i + 1, if e mod 2 = 1 then ~sgn else sgn, acc)
                   else if p = zeroI then
-                    loop (i + 1, 0, [])
+                    {sign = 0, factors = [], provenance = MathError.Proven}
                   else
                     loop (i + 1, sgn, (p, e) :: acc)
                 end
@@ -268,13 +301,12 @@ struct
     case g of
         PG.GMat m =>
           let
+            val (nr, nc) = checkRectMat oper m
             val cols = Vector.map (Vector.map (asInt oper)) m
-            val nr = Vector.length cols
           in
             if nr = 0 then {index = oneI, hnfCols = cols}
             else
               let
-                val nc = Vector.length (Vector.sub (cols, 0))
                 val idx =
                   if nr = nc then IntInf.abs (IntMat.det (IntMat.fromRows cols))
                   else oneI
@@ -399,7 +431,7 @@ struct
     | HModPr of Nf.t * Nf.prime_ideal * Nf.modpr * FiniteField.field
     | HQuadClassUnit of QuadField.class_unit
     | HSUnit of Bnf.t * Nf.prime_ideal list * Bnf.sunit_data
-    | HRnfNormCtx of Rnf.norm_ctx * Nf.t * Nf.elt PolyCtx.poly
+    | HRnfNormCtx of Rnf.norm_ctx * Nf.t * Nf.elt PolyCtx.poly * Rnf.t option ref
     | HAssocAlg of AssocAlg.t
     | HCsAlg of CsAlg.t
     | HCsElt of CsAlg.t * CsAlg.elt
@@ -517,6 +549,7 @@ struct
                  PG.GPol (vn, _) => vn
                | PG.GVec v2 =>
                    if Vector.length v2 >= 7 then nfVarOf (Vector.sub (v2, 6))
+                   else if Vector.length v >= 7 then nfVarOf (Vector.sub (v, 6))
                    else "x"
                | _ => "x")
           else "x"
@@ -585,9 +618,8 @@ struct
         | PG.GFrac r => Ideal.hnf (k, [Nf.algToBasis (k, RatPoly.const r)])
         | PG.GMat m =>
             let
-              val nr = Vector.length m
+              val (nr, nc) = checkRectMat oper m
               val _ = if nr <> n then argErr (oper, "ideal matrix row count does not match field degree") else ()
-              val nc = if nr = 0 then 0 else Vector.length (Vector.sub (m, 0))
               val gens = List.tabulate (nc, fn j =>
                 Nf.fromCoords (Vector.tabulate (n, fn i =>
                   asRat oper (Vector.sub (Vector.sub (m, i), j)))))
@@ -617,12 +649,21 @@ struct
     in
       case g of
           PG.GVec v =>
-            if Vector.length v = 2 andalso not (isPridGen g) then
+            if Vector.length v = 2 andalso not (isPridGen g) andalso isVecLike (Vector.sub (v, 1)) then
               let
                 val idl = genToIdeal oper k (Vector.sub (v, 0))
                 val archSrc = asVec oper (Vector.sub (v, 1))
+                val alen = Vector.length archSrc
+                val () =
+                  if alen = 0 orelse alen = r1 then ()
+                  else argErr (oper, "archimedean modulus vector length must be 0 or r1")
                 val arch = Vector.tabulate (r1, fn i =>
-                  if i < Vector.length archSrc then asInt oper (Vector.sub (archSrc, i)) <> zeroI
+                  if i < alen then
+                    let val bit = asInt oper (Vector.sub (archSrc, i)) in
+                      if bit = zeroI then false
+                      else if bit = oneI then true
+                      else argErr (oper, "archimedean modulus entry must be 0 or 1")
+                    end
                   else false)
               in
                 (idl, arch)
@@ -696,7 +737,7 @@ struct
       ], HBid (k, modl, bid))
     end
 
-  fun wrapBnf (b : Bnf.t) : PG.gen =
+  fun wrapBnfVar (vname : string, b : Bnf.t) : PG.gen =
     let
       val nf = Bnf.nf b
       val {group = grp, gens = clGens} = Bnf.classGroup b
@@ -709,13 +750,16 @@ struct
     in
       wrapVec ([
         emptyV, emptyV, emptyV, emptyV, emptyV, emptyV,
-        wrapNf nf,
+        wrapNfVar (vname, nf),
         PG.GVec (Vector.fromList [clgpGen, regGen, emptyV, tuGen, fuGen]),
         fuGen
       ], HBnf b)
     end
 
-  fun wrapBnr (r : Bnr.t, gensOpt : Ideal.t list option) : PG.gen =
+  fun wrapBnf (b : Bnf.t) : PG.gen =
+    wrapBnfVar ("x", b)
+
+  fun wrapBnrVar (vname : string, r : Bnr.t, gensOpt : Ideal.t list option) : PG.gen =
     let
       val b = Bnr.bnf r
       val k = Bnf.nf b
@@ -731,13 +775,16 @@ struct
                     ])
     in
       wrapVec ([
-        wrapBnf b,
+        wrapBnfVar (vname, b),
         wrapBid (k, modl, bid),
         PG.GVec (Vector.fromList []),
         PG.GVec (Vector.fromList []),
         clgpGen
       ], HBnr (r, gensOpt))
     end
+
+  fun wrapBnr (r : Bnr.t, gensOpt : Ideal.t list option) : PG.gen =
+    wrapBnrVar ("x", r, gensOpt)
 
   fun wrapRnf (r : Rnf.t, relPoly : Nf.elt PolyCtx.poly) : PG.gen =
     let
@@ -786,12 +833,32 @@ struct
     case unwrapOpt g of
         SOME (HBid x) => x
       | SOME (HBnr (r, _)) =>
-          let
-            val k = Bnf.nf (Bnr.bnf r)
-            val m = Bnr.modulus r
-          in
-            (k, m, Ideal.star (k, m))
-          end
+          (case g of
+               PG.GVec v =>
+                 if Vector.length v >= 2 then
+                   (case unwrapOpt (Vector.sub (v, 1)) of
+                        SOME (HBid x) => x
+                      | _ =>
+                          let
+                            val k = Bnf.nf (Bnr.bnf r)
+                            val m = Bnr.modulus r
+                          in
+                            (k, m, Ideal.star (k, m))
+                          end)
+                 else
+                   let
+                     val k = Bnf.nf (Bnr.bnf r)
+                     val m = Bnr.modulus r
+                   in
+                     (k, m, Ideal.star (k, m))
+                   end
+             | _ =>
+                 let
+                   val k = Bnf.nf (Bnr.bnf r)
+                   val m = Bnr.modulus r
+                 in
+                   (k, m, Ideal.star (k, m))
+                 end)
       | _ => argErr (oper, "expected bid (or bnr)")
 
   fun unwrapRnf (oper : string) (g : PG.gen) : Rnf.t =
@@ -1078,7 +1145,7 @@ struct
       PG.GVec (Vector.fromList [cballToGen eta1, cballToGen eta2])
     end
 
-  fun m_tate (_ : PG.ctx) (x : PG.gen) : PG.gen =
+  fun m_tate (c : PG.ctx) (x : PG.gen) : PG.gen =
     case unwrapOpt x of
         SOME (HEllPadic (f, rp, _, w)) =>
           let
@@ -1087,118 +1154,125 @@ struct
             val pZero = Padic.zero (f, rp)
             val pOne = Padic.fromInt (f, oneI, rp)
             val jInv = #j inv
-            val (qEst, u2Est) =
+            val () =
               if Padic.isZero jInv orelse Padic.valuation jInv >= 0 then
-                (pZero, pZero)
+                argErr ("m_tate", "curve does not have multiplicative reduction (v_p(j) >= 0)")
+              else ()
+            val invJ = Padic.inv (f, jInv)
+            val vq = ~(Padic.valuation jInv)
+            val maxK = Int.max (1, (rp + vq - 1) div vq + 2)
+            val () = MathBudget.checkSeriesTerms (#budget c, "Pari.m_tate", maxK)
+            fun sigmaPow (k : int, e : int) : IntInf.int =
+              let
+                fun loop d acc =
+                  if d * d > k then acc
+                  else if k mod d = 0 then
+                    let
+                      val d1 = IntInf.pow (IntInf.fromInt d, e)
+                      val d2 = if d * d = k then zeroI else IntInf.pow (IntInf.fromInt (k div d), e)
+                    in
+                      loop (d + 1) (acc + d1 + d2)
+                    end
+                  else loop (d + 1) acc
+              in
+                loop 1 zeroI
+              end
+            val sig1 = Vector.tabulate (maxK + 1, fn k => if k = 0 then zeroI else sigmaPow (k, 1))
+            val sig3 = Vector.tabulate (maxK + 1, fn k => if k = 0 then zeroI else sigmaPow (k, 3))
+            val sig5 = Vector.tabulate (maxK + 1, fn k => if k = 0 then zeroI else sigmaPow (k, 5))
+            fun pow24 z =
+              let
+                val z2 = Padic.mul (f, z, z)
+                val z3 = Padic.mul (f, z2, z)
+                val z6 = Padic.mul (f, z3, z3)
+                val z12 = Padic.mul (f, z6, z6)
+              in
+                Padic.mul (f, z12, z12)
+              end
+            (* Evaluate Delta_0(q) = prod_{k=1..maxK} (1 - q^k)^24, E_4(q), q*E_4'(q), E_2(q) *)
+            fun evalData (q : Padic.t) =
+              let
+                fun loop k qk prodD s2 s4 s4d =
+                  if k > maxK orelse Padic.isZero qk then (prodD, s2, s4, s4d)
+                  else
+                    let
+                      val oneMinus = Padic.sub (f, pOne, qk)
+                      val prodD' = Padic.mul (f, prodD, pow24 oneMinus)
+                      val c1 = Padic.fromInt (f, Vector.sub (sig1, k), rp)
+                      val c3 = Padic.fromInt (f, Vector.sub (sig3, k), rp)
+                      val kInt = Padic.fromInt (f, IntInf.fromInt k, rp)
+                      val s2' = Padic.add (f, s2, Padic.mul (f, c1, qk))
+                      val term3 = Padic.mul (f, c3, qk)
+                      val s4' = Padic.add (f, s4, term3)
+                      val s4d' = Padic.add (f, s4d, Padic.mul (f, kInt, term3))
+                    in
+                      loop (k + 1) (Padic.mul (f, qk, q)) prodD' s2' s4' s4d'
+                    end
+                val (prodD, s2, s4, s4d) = loop 1 q pOne pZero pZero pZero
+                val p24 = Padic.fromInt (f, IntInf.fromInt 24, rp)
+                val p240 = Padic.fromInt (f, IntInf.fromInt 240, rp)
+                val p3 = Padic.fromInt (f, threeI, rp)
+                val e2 = Padic.sub (f, pOne, Padic.mul (f, p24, s2))
+                val e4 = Padic.add (f, pOne, Padic.mul (f, p240, s4))
+                val qDe4 = Padic.mul (f, p240, s4d)
+                val e4_3 = Padic.mul (f, e4, Padic.mul (f, e4, e4))
+                fun pdiv (a, b) = Padic.mul (f, a, Padic.inv (f, b))
+                val gq = pdiv (prodD, e4_3)
+                val fq = Padic.mul (f, q, gq)
+                val logRatio = Padic.sub (f, e2, Padic.mul (f, p3, pdiv (qDe4, e4)))
+                val dfq = Padic.mul (f, gq, logRatio)
+              in
+                (e4, fq, dfq)
+              end
+            fun pdiv (a, b) = Padic.mul (f, a, Padic.inv (f, b))
+            fun newton step q =
+              if step >= 24 then q
               else
                 let
-                  val invJ = Padic.inv (f, jInv)
-                  val vq = ~(Padic.valuation jInv)
-                  val maxK = Int.max (1, (rp + vq - 1) div vq + 2)
-                  fun sigmaPow (k : int, e : int) : IntInf.int =
-                    let
-                      fun loop d acc =
-                        if d * d > k then acc
-                        else if k mod d = 0 then
-                          let
-                            val d1 = IntInf.pow (IntInf.fromInt d, e)
-                            val d2 = if d * d = k then zeroI else IntInf.pow (IntInf.fromInt (k div d), e)
-                          in
-                            loop (d + 1) (acc + d1 + d2)
-                          end
-                        else loop (d + 1) acc
-                    in
-                      loop 1 zeroI
-                    end
-                  val sig1 = Vector.tabulate (maxK + 1, fn k => if k = 0 then zeroI else sigmaPow (k, 1))
-                  val sig3 = Vector.tabulate (maxK + 1, fn k => if k = 0 then zeroI else sigmaPow (k, 3))
-                  val sig5 = Vector.tabulate (maxK + 1, fn k => if k = 0 then zeroI else sigmaPow (k, 5))
-                  fun pow24 z =
-                    let
-                      val z2 = Padic.mul (f, z, z)
-                      val z3 = Padic.mul (f, z2, z)
-                      val z6 = Padic.mul (f, z3, z3)
-                      val z12 = Padic.mul (f, z6, z6)
-                    in
-                      Padic.mul (f, z12, z12)
-                    end
-                  (* Evaluate Delta_0(q) = prod_{k=1..maxK} (1 - q^k)^24, E_4(q), q*E_4'(q), E_2(q) *)
-                  fun evalData (q : Padic.t) =
-                    let
-                      fun loop k qk prodD s2 s4 s4d =
-                        if k > maxK orelse Padic.isZero qk then (prodD, s2, s4, s4d)
-                        else
-                          let
-                            val oneMinus = Padic.sub (f, pOne, qk)
-                            val prodD' = Padic.mul (f, prodD, pow24 oneMinus)
-                            val c1 = Padic.fromInt (f, Vector.sub (sig1, k), rp)
-                            val c3 = Padic.fromInt (f, Vector.sub (sig3, k), rp)
-                            val kInt = Padic.fromInt (f, IntInf.fromInt k, rp)
-                            val s2' = Padic.add (f, s2, Padic.mul (f, c1, qk))
-                            val term3 = Padic.mul (f, c3, qk)
-                            val s4' = Padic.add (f, s4, term3)
-                            val s4d' = Padic.add (f, s4d, Padic.mul (f, kInt, term3))
-                          in
-                            loop (k + 1) (Padic.mul (f, qk, q)) prodD' s2' s4' s4d'
-                          end
-                      val (prodD, s2, s4, s4d) = loop 1 q pOne pZero pZero pZero
-                      val p24 = Padic.fromInt (f, IntInf.fromInt 24, rp)
-                      val p240 = Padic.fromInt (f, IntInf.fromInt 240, rp)
-                      val p3 = Padic.fromInt (f, threeI, rp)
-                      val e2 = Padic.sub (f, pOne, Padic.mul (f, p24, s2))
-                      val e4 = Padic.add (f, pOne, Padic.mul (f, p240, s4))
-                      val qDe4 = Padic.mul (f, p240, s4d)
-                      val e4_3 = Padic.mul (f, e4, Padic.mul (f, e4, e4))
-                      fun pdiv (a, b) = Padic.mul (f, a, Padic.inv (f, b))
-                      val gq = pdiv (prodD, e4_3)
-                      val fq = Padic.mul (f, q, gq)
-                      val logRatio = Padic.sub (f, e2, Padic.mul (f, p3, pdiv (qDe4, e4)))
-                      val dfq = Padic.mul (f, gq, logRatio)
-                    in
-                      (e4, fq, dfq)
-                    end
-                  fun pdiv (a, b) = Padic.mul (f, a, Padic.inv (f, b))
-                  fun newton step q =
-                    if step >= 12 then q
-                    else
-                      let
-                        val (_, fq, dfq) = evalData q
-                        val diff = Padic.sub (f, fq, invJ)
-                      in
-                        if Padic.isZero diff orelse Padic.isZero dfq then q
-                        else
-                          let val qNext = Padic.sub (f, q, pdiv (diff, dfq))
-                          in if Padic.isZero (Padic.sub (f, qNext, q)) then qNext else newton (step + 1) qNext end
-                      end
-                  val q = newton 0 invJ
-                  fun evalE6 q =
-                    let
-                      fun loop k qk acc =
-                        if k > maxK orelse Padic.isZero qk then acc
-                        else loop (k + 1) (Padic.mul (f, qk, q))
-                               (Padic.add (f, acc, Padic.mul (f, Padic.fromInt (f, Vector.sub (sig5, k), rp), qk)))
-                      val s6 = loop 1 q pZero
-                      val p504 = Padic.fromInt (f, IntInf.fromInt 504, rp)
-                    in
-                      Padic.sub (f, pOne, Padic.mul (f, p504, s6))
-                    end
-                  val (e4, _, _) = evalData q
-                  val e6 = evalE6 q
-                  val c4 = #c4 inv
-                  val c6 = #c6 inv
-                  val u2 =
-                    if Padic.isZero c6 orelse Padic.isZero e4 then pZero
-                    else Padic.neg (f, pdiv (Padic.mul (f, c4, e6), Padic.mul (f, c6, e4)))
+                  val (_, fq, dfq) = evalData q
+                  val diff = Padic.sub (f, fq, invJ)
                 in
-                  (q, u2)
+                  if Padic.isZero diff orelse Padic.isZero dfq then q
+                  else
+                    let val qNext = Padic.sub (f, q, pdiv (diff, dfq))
+                    in if Padic.isZero (Padic.sub (f, qNext, q)) then qNext else newton (step + 1) qNext end
                 end
-            val uEst =
-              if Padic.isZero u2Est then pZero
-              else (case Padic.sqrtOpt (f, u2Est) of SOME s => s | NONE => pZero)
+            val qEst = newton 0 invJ
+            fun evalE6 q =
+              let
+                fun loop k qk acc =
+                  if k > maxK orelse Padic.isZero qk then acc
+                  else loop (k + 1) (Padic.mul (f, qk, q))
+                         (Padic.add (f, acc, Padic.mul (f, Padic.fromInt (f, Vector.sub (sig5, k), rp), qk)))
+                val s6 = loop 1 q pZero
+                val p504 = Padic.fromInt (f, IntInf.fromInt 504, rp)
+              in
+                Padic.sub (f, pOne, Padic.mul (f, p504, s6))
+              end
+            val (e4, _, _) = evalData qEst
+            val e6 = evalE6 qEst
+            val c4 = #c4 inv
+            val c6 = #c6 inv
+            val u2Est =
+              if Padic.isZero c6 orelse Padic.isZero e4 then pZero
+              else Padic.neg (f, pdiv (Padic.mul (f, c4, e6), Padic.mul (f, c6, e4)))
+            val uGen =
+              if Padic.isZero u2Est then PG.GPadic (f, pZero)
+              else
+                case Padic.sqrtOpt (f, u2Est) of
+                    SOME s => PG.GPadic (f, s)
+                  | NONE =>
+                      PG.GPolMod
+                        ("x",
+                         PG.GPol ("x", Vector.fromList [PG.GInt zeroI, PG.GInt oneI]),
+                         PG.GPol ("x", Vector.fromList [
+                           PG.GPadic (f, Padic.neg (f, u2Est)),
+                           PG.GInt zeroI,
+                           PG.GInt oneI]))
           in
             PG.GVec (Vector.fromList [
               PG.GPadic (f, u2Est),
-              PG.GPadic (f, uEst),
+              uGen,
               PG.GPadic (f, qEst)
             ])
           end
@@ -1227,8 +1301,8 @@ struct
   fun m_nf (_ : PG.ctx) (x : PG.gen) : PG.gen =
     case unwrapOpt x of
         SOME (HNf _) => x
-      | SOME (HBnf b) => wrapNf (Bnf.nf b)
-      | SOME (HBnr (r, _)) => wrapNf (Bnf.nf (Bnr.bnf r))
+      | SOME (HBnf b) => wrapNfVar (nfVarOf x, Bnf.nf b)
+      | SOME (HBnr (r, _)) => wrapNfVar (nfVarOf x, Bnf.nf (Bnr.bnf r))
       | SOME (HRnf r) => wrapNf (Rnf.baseNf r)
       | SOME (HBid (k, _, _)) => wrapNf k
       | SOME (HCsAlg al) => wrapNf (CsAlg.centerNf al)
@@ -1238,7 +1312,7 @@ struct
   fun m_bnf (_ : PG.ctx) (x : PG.gen) : PG.gen =
     case unwrapOpt x of
         SOME (HBnf _) => x
-      | SOME (HBnr (r, _)) => wrapBnf (Bnr.bnf r)
+      | SOME (HBnr (r, _)) => wrapBnfVar (nfVarOf x, Bnr.bnf r)
       | SOME (HGChar (_, b, _)) => wrapBnf b
       | _ => argErr ("m_bnf", "object has no .bnf member")
 
@@ -1246,12 +1320,25 @@ struct
     case unwrapOpt x of
         SOME (HBid _) => x
       | SOME (HBnr (r, _)) =>
-          let
-            val k = Bnf.nf (Bnr.bnf r)
-            val m = Bnr.modulus r
-          in
-            wrapBid (k, m, Ideal.star (k, m))
-          end
+          (case x of
+               PG.GVec v =>
+                 if Vector.length v >= 2 andalso
+                    (case unwrapOpt (Vector.sub (v, 1)) of SOME (HBid _) => true | _ => false)
+                 then Vector.sub (v, 1)
+                 else
+                   let
+                     val k = Bnf.nf (Bnr.bnf r)
+                     val m = Bnr.modulus r
+                   in
+                     wrapBid (k, m, Ideal.star (k, m))
+                   end
+             | _ =>
+                 let
+                   val k = Bnf.nf (Bnr.bnf r)
+                   val m = Bnr.modulus r
+                 in
+                   wrapBid (k, m, Ideal.star (k, m))
+                 end)
       | _ => argErr ("m_bid", "object has no .bid member")
 
   fun m_no (c : PG.ctx) (x : PG.gen) : PG.gen =
@@ -1462,33 +1549,44 @@ struct
       | _ => argErr ("m_index", "object has no .index member")
 
   fun m_zk (_ : PG.ctx) (x : PG.gen) : PG.gen =
-    case unwrapOpt x of
-        SOME (HNf k) => PG.GVec (Vector.map (fn p => ratPolyToGen ("x", p)) (Nf.zk k))
-      | SOME (HBnf b) => PG.GVec (Vector.map (fn p => ratPolyToGen ("x", p)) (Nf.zk (Bnf.nf b)))
-      | SOME (HBnr (r, _)) => PG.GVec (Vector.map (fn p => ratPolyToGen ("x", p)) (Nf.zk (Bnf.nf (Bnr.bnf r))))
-      | _ => argErr ("m_zk", "object has no .zk member")
+    let
+      val vn = nfVarOf x
+    in
+      case unwrapOpt x of
+          SOME (HNf k) => PG.GVec (Vector.map (fn p => ratPolyToGen (vn, p)) (Nf.zk k))
+        | SOME (HBnf b) => PG.GVec (Vector.map (fn p => ratPolyToGen (vn, p)) (Nf.zk (Bnf.nf b)))
+        | SOME (HBnr (r, _)) => PG.GVec (Vector.map (fn p => ratPolyToGen (vn, p)) (Nf.zk (Bnf.nf (Bnr.bnf r))))
+        | _ => argErr ("m_zk", "object has no .zk member")
+    end
 
   fun m_roots (c : PG.ctx) (x : PG.gen) : PG.gen =
-    case unwrapOpt x of
-        SOME (HNf k) => PG.GVec (Vector.map cballToGen (Nf.roots k))
-      | SOME (HBnf b) => PG.GVec (Vector.map cballToGen (Nf.roots (Bnf.nf b)))
-      | SOME (HBnr (r, _)) => PG.GVec (Vector.map cballToGen (Nf.roots (Bnf.nf (Bnr.bnf r))))
-      | SOME (HEllQ e) =>
-          let
-            val p = #bitPrec c
-            val w = qWeierstrassToC p (Ell.modelQ e)
-            val inv = Ell.invariantsCtx (cFieldCtx p) w
-            (* 4x^3 + b2 x^2 + 2 b4 x + b6 *)
-            val poly = PG.GPol ("x", Vector.fromList [
-              cballToGen (#b6 inv),
-              cballToGen (ComplexBall.scale p (RealBall.fromInt 2, #b4 inv)),
-              cballToGen (#b2 inv),
-              PG.GInt fourI
-            ])
-          in
-            PP.polroots c [poly]
-          end
-      | _ => argErr ("m_roots", "object has no .roots member")
+    let
+      fun ellCRoots (w : ComplexBall.t Ell.weierstrass) : PG.gen =
+        let
+          val p = #bitPrec c
+          val inv = Ell.invariantsCtx (cFieldCtx p) w
+          (* 4x^3 + b2 x^2 + 2 b4 x + b6 *)
+          val poly = PG.GPol ("x", Vector.fromList [
+            cballToGen (#b6 inv),
+            cballToGen (ComplexBall.scale p (RealBall.fromInt 2, #b4 inv)),
+            cballToGen (#b2 inv),
+            PG.GInt fourI
+          ])
+        in
+          PP.polroots c [poly]
+        end
+    in
+      case unwrapOpt x of
+          SOME (HNf k) => PG.GVec (Vector.map cballToGen (Nf.roots k))
+        | SOME (HBnf b) => PG.GVec (Vector.map cballToGen (Nf.roots (Bnf.nf b)))
+        | SOME (HBnr (r, _)) => PG.GVec (Vector.map cballToGen (Nf.roots (Bnf.nf (Bnr.bnf r))))
+        | SOME (HEllQ e) => ellCRoots (qWeierstrassToC (#bitPrec c) (Ell.modelQ e))
+        | SOME (HEllC (_, w)) => ellCRoots w
+        | _ =>
+            (case rawVecToEllQ c "m_roots" x of
+                 SOME e => ellCRoots (qWeierstrassToC (#bitPrec c) (Ell.modelQ e))
+               | NONE => argErr ("m_roots", "object has no .roots member"))
+    end
 
   fun m_t2 (_ : PG.ctx) (x : PG.gen) : PG.gen =
     case unwrapOpt x of
@@ -1678,7 +1776,7 @@ struct
     case g of
         PG.GInt idx =>
           let
-            val i = IntInf.toInt idx handle Overflow => argErr (oper, "place index overflow")
+            val i = intInfToSmall oper idx
             val (r1, _) = Nf.sign k
           in
             if i >= 1 andalso i <= r1 then CsAlg.RealPlace (i - 1)
@@ -1699,34 +1797,80 @@ struct
         CsAlg.FinitePlace pr => pridToGen pr
       | CsAlg.RealPlace i => PG.GInt (IntInf.fromInt (i + 1))
 
-  fun nfOrRatQ (oper : string) (g : PG.gen) : Nf.t =
+  fun nfOrRatQ (c : PG.ctx) (oper : string) (g : PG.gen) : Nf.t =
     case unwrapOpt g of
         SOME (HNf k) => k
       | SOME (HBnf b) => Bnf.nf b
       | SOME (HBnr (r, _)) => Bnf.nf (Bnr.bnf r)
       | _ =>
           (case g of
-               PG.GInt _ => Nf.init {poly = IntPoly.fromCoeffs (Vector.fromList [IntInf.fromInt ~1, oneI]), prec = 128, partialMaxOrder = false}
-             | PG.GPol _ => Nf.init {poly = #2 (genToIntPoly oper g), prec = 128, partialMaxOrder = false}
+               PG.GInt n =>
+                 if n = oneI then
+                   Nf.init {poly = IntPoly.fromCoeffs (Vector.fromList [IntInf.fromInt ~1, oneI]),
+                            prec = #bitPrec c, partialMaxOrder = false}
+                 else argErr (oper, "expected number field or polynomial")
+             | PG.GPol _ => Nf.init {poly = #2 (genToIntPoly oper g), prec = #bitPrec c, partialMaxOrder = false}
              | _ => argErr (oper, "expected number field or polynomial"))
 
-  fun genToPermList (oper : string) (g : PG.gen) : Perm.t list =
+  fun genToPermList (c : PG.ctx) (oper : string) (g : PG.gen) : Perm.t list =
     case unwrapOpt g of
         SOME (HGalois (gal, _)) => Galois.group gal
       | _ =>
           (case g of
                PG.GInt n =>
                  let
-                   val m = IntInf.toInt n handle Overflow => argErr (oper, "group size overflow")
+                   val m = intInfToSmall oper n
+                   val () = if m < 1 then argErr (oper, "expected positive cyclic group order") else ()
+                   val () = MathBudget.checkMatrixDim (#budget c, "Pari." ^ oper, m, m)
                    val p = Perm.fromImages (Vector.tabulate (m, fn i => ((i + 1) mod m) + 1))
                    fun pows (k, cur, acc) =
                      if k >= m then List.rev acc
                      else pows (k + 1, Perm.compose (cur, p), cur :: acc)
                  in
-                   if m < 1 then argErr (oper, "expected positive cyclic group order")
-                   else pows (0, Perm.identity m, [])
+                   pows (0, Perm.identity m, [])
                  end
              | _ => List.map (genToPerm oper) (asVecList oper g))
+
+  fun csLeftMulMat (al : CsAlg.t, x : CsAlg.elt) : RatMat.t =
+    let
+      val dimQ = Nf.degree (CsAlg.centerNf al) * CsAlg.degree al * CsAlg.degree al
+      val cols = Vector.tabulate (dimQ, fn j =>
+        let
+          val ej = CsAlg.basisToAlg (al, Vector.tabulate (dimQ, fn i =>
+            if i = j then Rational.one else Rational.zero))
+        in
+          CsAlg.algToBasis (al, CsAlg.mul (al, x, ej))
+        end)
+    in
+      RatMat.fromRows (Vector.tabulate (dimQ, fn i =>
+        Vector.tabulate (dimQ, fn j => Vector.sub (Vector.sub (cols, j), i))))
+    end
+
+  fun csRightMulMat (al : CsAlg.t, y : CsAlg.elt) : RatMat.t =
+    let
+      val dimQ = Nf.degree (CsAlg.centerNf al) * CsAlg.degree al * CsAlg.degree al
+      val cols = Vector.tabulate (dimQ, fn j =>
+        let
+          val ej = CsAlg.basisToAlg (al, Vector.tabulate (dimQ, fn i =>
+            if i = j then Rational.one else Rational.zero))
+        in
+          CsAlg.algToBasis (al, CsAlg.mul (al, ej, y))
+        end)
+    in
+      RatMat.fromRows (Vector.tabulate (dimQ, fn i =>
+        Vector.tabulate (dimQ, fn j => Vector.sub (Vector.sub (cols, j), i))))
+    end
+
+  fun rnfRelPoly (r : Rnf.t) : Nf.elt PolyCtx.poly =
+    let
+      val k = Rnf.baseNf r
+      val d = Nf.degree (Rnf.absNf r) div Nf.degree k
+      val yd = Vector.tabulate (d + 1, fn i => if i = d then Nf.one k else Nf.zero k)
+      val rem = Rnf.basisToAlg (r, Rnf.algToBasis (r, yd))
+      val rCtx = #ring (Nf.fieldCtx k)
+    in
+      PolyCtx.sub rCtx (yd, rem)
+    end
 
   fun algtableinit (_ : PG.ctx) (xs : args) : PG.gen =
     let
@@ -1750,7 +1894,7 @@ struct
           | [k, pl, _] => (k, pl, true)
           | [k, pl, _, gfl] => (k, pl, asInt "alginit" gfl = zeroI)
           | _ => argErr ("alginit", "expected (nf, pl, [v], [flag])")
-      val k = nfOrRatQ "alginit" gk
+      val k = nfOrRatQ c "alginit" gk
       val plVec = asVec "alginit" gpl
       val nPl = Vector.length plVec
     in
@@ -1765,17 +1909,41 @@ struct
         case Vector.sub (plVec, 0) of
             PG.GInt dGen =>
               let
-                val d = IntInf.toInt dGen handle Overflow => argErr ("alginit", "degree overflow")
-                val hfList = List.map (fn item =>
-                  let
-                    val iv = asVec "alginit" item
-                    val _ = if Vector.length iv <> 2 then argErr ("alginit", "expected [pr, h] pair") else ()
-                    val pr = genToPrid "alginit" k (Vector.sub (iv, 0))
-                    val h = asSmallInt "alginit" (Vector.sub (iv, 1))
-                  in
-                    (pr, h)
-                  end) (asVecList "alginit" (Vector.sub (plVec, 1)))
-                val hiVec = Vector.map (asSmallInt "alginit") (asVec "alginit" (Vector.sub (plVec, 2)))
+                val d = intInfToSmall "alginit" dGen
+                fun parseHasseNum (g : PG.gen) : int =
+                  case g of
+                      PG.GInt n => intInfToSmall "alginit" n
+                    | PG.GFrac r =>
+                        let val scaled = Rational.* (r, Rational.fromInt d) in
+                          if Rational.isInt scaled then intInfToSmall "alginit" (Rational.num scaled)
+                          else argErr ("alginit", "Hasse invariant denominator does not divide degree")
+                        end
+                    | _ => argErr ("alginit", "expected integer or rational Hasse invariant")
+                val hfRaw = asVec "alginit" (Vector.sub (plVec, 1))
+                val hfList =
+                  if Vector.length hfRaw = 2
+                     andalso isVecLike (Vector.sub (hfRaw, 0))
+                     andalso isVecLike (Vector.sub (hfRaw, 1))
+                     andalso not (isPridGen (Vector.sub (hfRaw, 0))) then
+                    let
+                      val prsV = asVecList "alginit" (Vector.sub (hfRaw, 0))
+                      val hsV = asVecList "alginit" (Vector.sub (hfRaw, 1))
+                      val zipped = ListPair.zipEq (prsV, hsV)
+                        handle UnequalLengths => argErr ("alginit", "alghassef primes/values length mismatch")
+                    in
+                      List.map (fn (prG, hG) => (genToPrid "alginit" k prG, parseHasseNum hG)) zipped
+                    end
+                  else
+                    List.map (fn item =>
+                      let
+                        val iv = asVec "alginit" item
+                        val _ = if Vector.length iv <> 2 then argErr ("alginit", "expected [pr, h] pair") else ()
+                        val pr = genToPrid "alginit" k (Vector.sub (iv, 0))
+                        val h = parseHasseNum (Vector.sub (iv, 1))
+                      in
+                        (pr, h)
+                      end) (asVecList "alginit" (Vector.sub (plVec, 1)))
+                val hiVec = Vector.map parseHasseNum (asVec "alginit" (Vector.sub (plVec, 2)))
               in
                 wrapCsAlg (CsAlg.initFromHasse {
                   center = k, degree = d, finiteHasse = hfList, realHasse = hiVec, maxOrder = maxOrd
@@ -1920,15 +2088,28 @@ struct
                  SOME z => assocEltToGen z
                | NONE => MathError.raiseError (MathError.DivByZero, "Pari.algdivl", "element is not left-divisible"))
         | SOME (HCsAlg al) =>
-            (case CsAlg.invOpt (al, csEltFromGen "algdivl" al gx) of
-                 SOME ix =>
-                   let
-                     val keepAlg = isCsAlgEltGen gx orelse isCsAlgEltGen gy
-                     val z = CsAlg.mul (al, ix, csEltFromGen "algdivl" al gy)
-                   in
-                     csEltResultGen (al, keepAlg, z)
-                   end
-               | NONE => MathError.raiseError (MathError.DivByZero, "Pari.algdivl", "element is not invertible"))
+            let
+              val keepAlg = isCsAlgEltGen gx orelse isCsAlgEltGen gy
+              val ex = csEltFromGen "algdivl" al gx
+              val ey = csEltFromGen "algdivl" al gy
+            in
+              case CsAlg.invOpt (al, ex) of
+                  SOME ix => csEltResultGen (al, keepAlg, CsAlg.mul (al, ix, ey))
+                | NONE =>
+                    let
+                      val lx = csLeftMulMat (al, ex)
+                      val rhs = RatMat.fromRows (Vector.map (fn r => Vector.fromList [r]) (CsAlg.algToBasis (al, ey)))
+                    in
+                      case RatMat.inverseImage (lx, rhs) of
+                          SOME sol =>
+                            let
+                              val cs = Vector.tabulate (RatMat.rows sol, fn i => RatMat.sub (sol, i, 0))
+                            in
+                              csEltResultGen (al, keepAlg, CsAlg.basisToAlg (al, cs))
+                            end
+                        | NONE => MathError.raiseError (MathError.DivByZero, "Pari.algdivl", "element is not left-divisible")
+                    end
+            end
         | _ => argErr ("algdivl", "expected algebra")
     end
 
@@ -1940,7 +2121,20 @@ struct
           SOME (HAssocAlg al) =>
             boolToGen (Option.isSome (AssocAlg.isDivL (al, assocEltFromGen "algisdivl" al gx, assocEltFromGen "algisdivl" al gy)))
         | SOME (HCsAlg al) =>
-            boolToGen (Option.isSome (CsAlg.invOpt (al, csEltFromGen "algisdivl" al gx)))
+            let
+              val ex = csEltFromGen "algisdivl" al gx
+              val ey = csEltFromGen "algisdivl" al gy
+            in
+              case CsAlg.invOpt (al, ex) of
+                  SOME _ => PG.GInt oneI
+                | NONE =>
+                    let
+                      val lx = csLeftMulMat (al, ex)
+                      val rhs = RatMat.fromRows (Vector.map (fn r => Vector.fromList [r]) (CsAlg.algToBasis (al, ey)))
+                    in
+                      boolToGen (Option.isSome (RatMat.inverseImage (lx, rhs)))
+                    end
+            end
         | _ => argErr ("algisdivl", "expected algebra")
     end
 
@@ -1954,25 +2148,58 @@ struct
                  SOME z => assocEltToGen z
                | NONE => MathError.raiseError (MathError.DivByZero, "Pari.algdivr", "element is not right-divisible"))
         | SOME (HCsAlg al) =>
-            (case CsAlg.invOpt (al, csEltFromGen "algdivr" al gy) of
-                 SOME iy =>
-                   let
-                     val keepAlg = isCsAlgEltGen gx orelse isCsAlgEltGen gy
-                     val z = CsAlg.mul (al, csEltFromGen "algdivr" al gx, iy)
-                   in
-                     csEltResultGen (al, keepAlg, z)
-                   end
-               | NONE => MathError.raiseError (MathError.DivByZero, "Pari.algdivr", "element is not invertible"))
+            let
+              val keepAlg = isCsAlgEltGen gx orelse isCsAlgEltGen gy
+              val ex = csEltFromGen "algdivr" al gx
+              val ey = csEltFromGen "algdivr" al gy
+            in
+              case CsAlg.invOpt (al, ey) of
+                  SOME iy => csEltResultGen (al, keepAlg, CsAlg.mul (al, ex, iy))
+                | NONE =>
+                    let
+                      val ry = csRightMulMat (al, ey)
+                      val rhs = RatMat.fromRows (Vector.map (fn r => Vector.fromList [r]) (CsAlg.algToBasis (al, ex)))
+                    in
+                      case RatMat.inverseImage (ry, rhs) of
+                          SOME sol =>
+                            let
+                              val cs = Vector.tabulate (RatMat.rows sol, fn i => RatMat.sub (sol, i, 0))
+                            in
+                              csEltResultGen (al, keepAlg, CsAlg.basisToAlg (al, cs))
+                            end
+                        | NONE => MathError.raiseError (MathError.DivByZero, "Pari.algdivr", "element is not right-divisible")
+                    end
+            end
         | _ => argErr ("algdivr", "expected algebra")
     end
 
   fun algpoleval (_ : PG.ctx) (xs : args) : PG.gen =
     let
       val (gal, gpol, gx) = expect3 "algpoleval" xs
-      val al = unwrapAssocAlg "algpoleval" gal
-      val (_, rp) = genToRatPoly "algpoleval" gpol
     in
-      assocEltToGen (AssocAlg.polEval (al, rp, assocEltFromGen "algpoleval" al gx))
+      case unwrapOpt gal of
+          SOME (HAssocAlg al) =>
+            let val (_, rp) = genToRatPoly "algpoleval" gpol
+            in assocEltToGen (AssocAlg.polEval (al, rp, assocEltFromGen "algpoleval" al gx)) end
+        | SOME (HCsAlg al) =>
+            let
+              val k = CsAlg.centerNf al
+              val (_, kPoly) = genToNfEltPoly "algpoleval" k gpol
+              val x = csEltFromGen "algpoleval" al gx
+              val deg = Vector.length kPoly - 1
+              fun horner i acc =
+                if i < 0 then acc
+                else
+                  let
+                    val ci = CsAlg.eltFromNf (al, Vector.sub (kPoly, i))
+                  in
+                    horner (i - 1) (CsAlg.add (al, CsAlg.mul (al, acc, x), ci))
+                  end
+              val res = horner deg (CsAlg.zero al)
+            in
+              csEltResultGen (al, isCsAlgEltGen gx, res)
+            end
+        | _ => argErr ("algpoleval", "expected algebra")
     end
 
   fun algdim (_ : PG.ctx) (xs : args) : PG.gen =
@@ -2025,66 +2252,109 @@ struct
 
   fun algtomatrix (_ : PG.ctx) (xs : args) : PG.gen =
     let
-      val (gal, gx, rightMul) =
+      val (gal, gx, absOpt) =
         case xs of
-            [a, x] => (a, x, false)
-          | [a, x, gabs] => (a, x, asBoolFlag "algtomatrix" gabs)
-          | _ => argErr ("algtomatrix", "expected (al, x, [flag])")
-      val al = unwrapAssocAlg "algtomatrix" gal
+            [a, x] => (a, x, NONE)
+          | [a, x, gabs] => (a, x, SOME (asBoolFlag "algtomatrix" gabs))
+          | _ => argErr ("algtomatrix", "expected (al, x, [abs])")
     in
-      ratMatToGen (AssocAlg.toMatrix (al, assocEltFromGen "algtomatrix" al gx, rightMul))
+      case unwrapOpt gal of
+          SOME (HAssocAlg al) =>
+            ratMatToGen (AssocAlg.toMatrix (al, assocEltFromGen "algtomatrix" al gx, false))
+        | SOME (HCsAlg al) =>
+            let
+              val elt = csEltFromGen "algtomatrix" al gx
+              val wantAbs = case absOpt of SOME b => b | NONE => true
+            in
+              if wantAbs then ratMatToGen (csLeftMulMat (al, elt))
+              else
+                case CsAlg.split al of
+                    SOME splitFn =>
+                      let
+                        val k = CsAlg.centerNf al
+                        val m = splitFn elt
+                      in
+                        PG.GMat (Vector.map (Vector.map (fn e => nfEltToPolMod (k, e))) m)
+                      end
+                  | NONE => ratMatToGen (csLeftMulMat (al, elt))
+            end
+        | _ => argErr ("algtomatrix", "expected algebra")
     end
 
   fun algcharpoly (_ : PG.ctx) (xs : args) : PG.gen =
     let
-      val (gal, gx, vname) =
+      val (gal, gx, vname, absFlag) =
         case xs of
-            [a, x] => (a, x, "x")
-          | [a, x, gv] => (a, x, optVarName "x" gv)
-          | _ => argErr ("algcharpoly", "expected (al, x, [v])")
+            [a, x] => (a, x, "x", false)
+          | [a, x, gv] => (a, x, optVarName "x" gv, false)
+          | [a, x, gv, gabs] => (a, x, optVarName "x" gv, asBoolFlag "algcharpoly" gabs)
+          | _ => argErr ("algcharpoly", "expected (al, x, [v], [abs])")
     in
       case unwrapOpt gal of
           SOME (HAssocAlg al) =>
             ratPolyToGen (vname, AssocAlg.charPoly (al, assocEltFromGen "algcharpoly" al gx))
         | SOME (HCsAlg al) =>
             let
-              val k = CsAlg.centerNf al
-              val cp = CsAlg.charPoly (al, csEltFromGen "algcharpoly" al gx)
+              val elt = csEltFromGen "algcharpoly" al gx
             in
-              PG.GPol (vname, Vector.map (fn e => nfEltToPolMod (k, e)) cp)
+              if absFlag then
+                ratPolyToGen (vname, RatMat.charPoly (csLeftMulMat (al, elt)))
+              else
+                let
+                  val k = CsAlg.centerNf al
+                  val cp = CsAlg.charPoly (al, elt)
+                in
+                  PG.GPol (vname, Vector.map (fn e => nfEltToPolMod (k, e)) cp)
+                end
             end
         | _ => argErr ("algcharpoly", "expected algebra")
     end
 
   fun algnorm (_ : PG.ctx) (xs : args) : PG.gen =
     let
-      val (gal, gx) =
+      val (gal, gx, absFlag) =
         case xs of
-            [a, x] => (a, x)
-          | [a, x, _] => (a, x)
+            [a, x] => (a, x, false)
+          | [a, x, gabs] => (a, x, asBoolFlag "algnorm" gabs)
           | _ => argErr ("algnorm", "expected (al, x, [abs])")
     in
       case unwrapOpt gal of
           SOME (HAssocAlg al) =>
             ratToGen (AssocAlg.norm (al, assocEltFromGen "algnorm" al gx))
         | SOME (HCsAlg al) =>
-            nfEltToPolMod (CsAlg.centerNf al, CsAlg.norm (al, csEltFromGen "algnorm" al gx))
+            let
+              val k = CsAlg.centerNf al
+              val nrd = CsAlg.norm (al, csEltFromGen "algnorm" al gx)
+            in
+              if absFlag then
+                ratToGen (Rational.pow (Nf.eltNorm (k, nrd), CsAlg.degree al))
+              else
+                nfEltToPolMod (k, nrd)
+            end
         | _ => argErr ("algnorm", "expected algebra")
     end
 
   fun algtrace (_ : PG.ctx) (xs : args) : PG.gen =
     let
-      val (gal, gx) =
+      val (gal, gx, absFlag) =
         case xs of
-            [a, x] => (a, x)
-          | [a, x, _] => (a, x)
+            [a, x] => (a, x, false)
+          | [a, x, gabs] => (a, x, asBoolFlag "algtrace" gabs)
           | _ => argErr ("algtrace", "expected (al, x, [abs])")
     in
       case unwrapOpt gal of
           SOME (HAssocAlg al) =>
             ratToGen (AssocAlg.trace (al, assocEltFromGen "algtrace" al gx))
         | SOME (HCsAlg al) =>
-            nfEltToPolMod (CsAlg.centerNf al, CsAlg.trace (al, csEltFromGen "algtrace" al gx))
+            let
+              val k = CsAlg.centerNf al
+              val trd = CsAlg.trace (al, csEltFromGen "algtrace" al gx)
+            in
+              if absFlag then
+                ratToGen (Rational.* (Rational.fromInt (CsAlg.degree al), Nf.eltTrace (k, trd)))
+              else
+                nfEltToPolMod (k, trd)
+            end
         | _ => argErr ("algtrace", "expected algebra")
     end
 
@@ -2099,10 +2369,53 @@ struct
   fun algrandom (c : PG.ctx) (xs : args) : PG.gen =
     let
       val (gal, gb) = expect2 "algrandom" xs
-      val al = unwrapAssocAlg "algrandom" gal
-      val (elt, _) = AssocAlg.random (#rng c, al, asInt "algrandom" gb)
+      val b = asInt "algrandom" gb
+      val () = if b < zeroI then argErr ("algrandom", "bound must be >= 0") else ()
     in
-      assocEltToGen elt
+      case unwrapOpt gal of
+          SOME (HAssocAlg al) =>
+            let val (elt, _) = AssocAlg.random (#rng c, al, b)
+            in assocEltToGen elt end
+        | SOME (HCsAlg al) =>
+            let
+              val dimQ = Nf.degree (CsAlg.centerNf al) * CsAlg.degree al * CsAlg.degree al
+              val span = twoI * b + oneI
+              val w64Max = IntInf.pow (twoI, 64)
+              fun drawBelow (lim : IntInf.int, rng : Random.gen) : IntInf.int * Random.gen =
+                if lim < w64Max then
+                  let val (w, r') = Random.below (Word64.fromLargeInt lim) rng
+                  in (Word64.toLargeInt w, r') end
+                else
+                  let
+                    val bl = MathBits.bitLength (lim - oneI)
+                    fun sample r0 =
+                      let
+                        fun build (rem, acc, g0) =
+                          if rem <= 0 then (acc, g0)
+                          else
+                            let
+                              val chunk = Int.min (62, rem)
+                              val (w, g1) = Random.below (Word64.<< (0w1, Word.fromInt chunk)) g0
+                              val acc' = acc * IntInf.pow (twoI, chunk) + Word64.toLargeInt w
+                            in
+                              build (rem - chunk, acc', g1)
+                            end
+                        val (v, gNext) = build (bl, zeroI, r0)
+                      in
+                        if v < lim then (v, gNext) else sample gNext
+                      end
+                  in
+                    sample rng
+                  end
+              fun genCoords (i, rng, acc) =
+                if i >= dimQ then Vector.fromList (List.rev acc)
+                else
+                  let val (v, r') = drawBelow (span, rng)
+                  in genCoords (i + 1, r', PG.GInt (v - b) :: acc) end
+            in
+              PG.GCol (genCoords (0, #rng c, []))
+            end
+        | _ => argErr ("algrandom", "expected algebra")
     end
 
   fun algisassociative (_ : PG.ctx) (xs : args) : PG.gen =
@@ -2242,7 +2555,7 @@ struct
         | NONE => PG.GInt zeroI
     end
 
-  fun alggroup (_ : PG.ctx) (xs : args) : PG.gen =
+  fun alggroup (c : PG.ctx) (xs : args) : PG.gen =
     let
       val (ggrp, gpOpt) =
         case xs of
@@ -2252,10 +2565,10 @@ struct
               in (grp, if p = zeroI then NONE else SOME p) end
           | _ => argErr ("alggroup", "expected (G, [p])")
     in
-      wrapAssocAlg (AssocAlg.groupAlg (genToPermList "alggroup" ggrp, gpOpt))
+      wrapAssocAlg (AssocAlg.groupAlg (genToPermList c "alggroup" ggrp, gpOpt))
     end
 
-  fun alggroupcenter (_ : PG.ctx) (xs : args) : PG.gen =
+  fun alggroupcenter (c : PG.ctx) (xs : args) : PG.gen =
     let
       val (ggrp, gpOpt) =
         case xs of
@@ -2265,7 +2578,7 @@ struct
               in (grp, if p = zeroI then NONE else SOME p) end
           | _ => argErr ("alggroupcenter", "expected (G, [p])")
     in
-      wrapAssocAlg (AssocAlg.groupCenter (genToPermList "alggroupcenter" ggrp, gpOpt))
+      wrapAssocAlg (AssocAlg.groupCenter (genToPermList c "alggroupcenter" ggrp, gpOpt))
     end
 
   fun algdegree (_ : PG.ctx) (xs : args) : PG.gen =
@@ -2379,12 +2692,16 @@ struct
       PG.GVec (Vector.fromList [PG.GVec (Vector.map intMatToGen iMats), PG.GInt den])
     end
 
-  fun algnewprec (_ : PG.ctx) (xs : args) : PG.gen =
+  fun algnewprec (c : PG.ctx) (xs : args) : PG.gen =
     let
-      val (gal, gp) = expect2 "algnewprec" xs
+      val (gal, bits) =
+        case xs of
+            [a] => (a, #bitPrec c)
+          | [a, gp] => (a, checkPrec (c, "algnewprec", asSmallInt "algnewprec" gp))
+          | _ => argErr ("algnewprec", "expected (al, [prec])")
       val al = unwrapCsAlg "algnewprec" gal
     in
-      wrapCsAlg (CsAlg.newPrec (al, asSmallInt "algnewprec" gp))
+      wrapCsAlg (CsAlg.newPrec (al, bits))
     end
 
   fun alghasse (_ : PG.ctx) (xs : args) : PG.gen =
@@ -2485,7 +2802,7 @@ struct
       val (rnf, autP, bEl) = CsAlg.splittingData al
     in
       PG.GVec (Vector.fromList [
-        wrapRnf (rnf, CsAlg.aut al),
+        wrapRnf (rnf, rnfRelPoly rnf),
         nfEltPolyToGen ("y", k, autP),
         nfEltToPolMod (k, bEl)
       ])
@@ -2496,7 +2813,7 @@ struct
       val al = unwrapCsAlg "algsplittingfield" (expect1 "algsplittingfield" xs)
       val (rnf, _, _) = CsAlg.splittingData al
     in
-      wrapRnf (rnf, CsAlg.aut al)
+      wrapRnf (rnf, rnfRelPoly rnf)
     end
 
   fun algskolemnoether (c : PG.ctx) (xs : args) : PG.gen =
@@ -2567,17 +2884,27 @@ struct
       val al = unwrapCsAlg "algmodprlift" gal
       val (_, pr, mp) = unwrapCsModPr "algmodprlift" gmp
       val ff = FiniteField.init (#p pr, #f pr)
+      val p = #p pr
+      val modP = FiniteField.modulusPoly ff
       fun toFF (g : PG.gen) : FiniteField.elt =
         case g of
-            PG.GFfElt (_, e) => e
+            PG.GFfElt (f2, e) =>
+              if FiniteField.prime f2 = p andalso FiniteField.modulusPoly f2 = modP then e
+              else argErr ("algmodprlift", "finite field mismatch")
           | PG.GInt n => FiniteField.ofInt (ff, n)
-          | PG.GIntMod (_, e) => FiniteField.ofInt (ff, Zn.lift e)
+          | PG.GIntMod (r, e) =>
+              if Zn.modulus r = p then FiniteField.ofInt (ff, Zn.lift e)
+              else argErr ("algmodprlift", "modulus mismatch")
           | _ => argErr ("algmodprlift", "expected finite field matrix entry")
     in
       case gm of
           PG.GMat rows =>
-            let val elt = CsAlg.modPrLift (al, Vector.map (Vector.map toFF) rows, mp)
-            in PG.GCol (Vector.map ratToGen (CsAlg.algToBasis (al, elt))) end
+            let
+              val _ = checkRectMat "algmodprlift" rows
+              val elt = CsAlg.modPrLift (al, Vector.map (Vector.map toFF) rows, mp)
+            in
+              PG.GCol (Vector.map ratToGen (CsAlg.algToBasis (al, elt)))
+            end
         | _ => argErr ("algmodprlift", "expected matrix")
     end
 
@@ -2682,27 +3009,46 @@ struct
 
   fun nfinit (c : PG.ctx) (xs : args) : PG.gen =
     let
-      val (gp, partial) =
+      val (gp, flag) =
         case xs of
-            [p] => (p, false)
-          | [p, gfl] => (p, asInt "nfinit" gfl <> zeroI)
+            [p] => (p, zeroI)
+          | [p, gfl] => (p, asInt "nfinit" gfl)
           | _ => argErr ("nfinit", "expected (P) or (P, flag)")
-      val (vname, poly) =
+      val (vname, poly0, partial) =
         case gp of
             PG.GVec v =>
-              if Vector.length v >= 1 then genToIntPoly "nfinit" (Vector.sub (v, 0))
+              if Vector.length v >= 1 then
+                let val (vn, p) = genToIntPoly "nfinit" (Vector.sub (v, 0))
+                in (vn, p, Vector.length v >= 2) end
               else argErr ("nfinit", "empty nfinit vector")
-          | _ => genToIntPoly "nfinit" gp
+          | _ =>
+              let val (vn, p) = genToIntPoly "nfinit" gp
+              in (vn, p, false) end
+      val wantEmb = IntInf.andb (flag, oneI) <> zeroI
+      val wantRed = IntInf.andb (flag, twoI) <> zeroI
+      val (poly, emb) =
+        if wantRed then Nf.polRedBest poly0
+        else (poly0, RatPoly.x)
+      val nfGen = wrapNfVar (vname, Nf.init {poly = poly, prec = #bitPrec c, partialMaxOrder = partial})
     in
-      wrapNfVar (vname, Nf.init {poly = poly, prec = #bitPrec c, partialMaxOrder = partial})
+      if wantEmb then
+        PG.GVec (Vector.fromList [
+          nfGen,
+          PG.GPolMod (vname, ratPolyToGen (vname, emb), intPolyToGen (vname, poly))
+        ])
+      else nfGen
     end
 
   fun nfbasis (_ : PG.ctx) (xs : args) : PG.gen =
     let
+      val vname =
+        case xs of
+            gp :: _ => #1 (genToIntPoly "nfbasis" gp)
+          | [] => "x"
       val (poly, maxPOpt) = parseMaxPrimeOpt "nfbasis" xs
       val bs = Nf.basis {poly = poly, maxPrimeOpt = maxPOpt}
     in
-      PG.GVec (Vector.map (fn p => ratPolyToGen ("x", p)) bs)
+      PG.GVec (Vector.map (fn p => ratPolyToGen (vname, p)) bs)
     end
 
   fun nfdisc (_ : PG.ctx) (xs : args) : PG.gen =
@@ -2731,15 +3077,19 @@ struct
     let val k = unwrapNf "nfcertify" (expect1 "nfcertify" xs)
     in PG.GVec (Vector.fromList (List.map PG.GInt (Nf.certify k))) end
 
-  fun nfnewprec (_ : PG.ctx) (xs : args) : PG.gen =
+  fun nfnewprec (c : PG.ctx) (xs : args) : PG.gen =
     let
-      val (gk, gp) = expect2 "nfnewprec" xs
-      val bits = asSmallInt "nfnewprec" gp
+      val (gk, bits) =
+        case xs of
+            [k] => (k, #bitPrec c)
+          | [k, gp] => (k, checkPrec (c, "nfnewprec", asSmallInt "nfnewprec" gp))
+          | _ => argErr ("nfnewprec", "expected (nf, [prec])")
+      val vname = nfVarOf gk
     in
       case unwrapOpt gk of
-          SOME (HNf k) => wrapNf (Nf.newPrec (k, bits))
-        | SOME (HBnf b) => wrapNf (Nf.newPrec (Bnf.nf b, bits))
-        | SOME (HBnr (r, _)) => wrapNfVar (nfVarOf gk, Nf.newPrec (Bnf.nf (Bnr.bnf r), bits))
+          SOME (HNf k) => wrapNfVar (vname, Nf.newPrec (k, bits))
+        | SOME (HBnf b) => wrapNfVar (vname, Nf.newPrec (Bnf.nf b, bits))
+        | SOME (HBnr (r, _)) => wrapNfVar (vname, Nf.newPrec (Bnf.nf (Bnr.bnf r), bits))
         | _ => argErr ("nfnewprec", "expected nf")
     end
 
@@ -2768,8 +3118,8 @@ struct
       case gm of
           PG.GMat rows =>
             let
-              val rMat = Vector.map (Vector.map (ratPolyFromGen "matalgtobasis")) rows
-              val bMat = Nf.matAlgToBasis (k, rMat)
+              val _ = checkRectMat "matalgtobasis" rows
+              val bMat = Vector.map (Vector.map (genToNfElt "matalgtobasis" k)) rows
             in
               PG.GMat (Vector.map (Vector.map nfEltToCol) bMat)
             end
@@ -2780,15 +3130,15 @@ struct
     let
       val (gk, gm) = expect2 "matbasistoalg" xs
       val k = unwrapNf "matbasistoalg" gk
+      val vname = nfVarOf gk
     in
       case gm of
           PG.GMat rows =>
             let
+              val _ = checkRectMat "matbasistoalg" rows
               val bMat = Vector.map (Vector.map (genToNfElt "matbasistoalg" k)) rows
-              val aMat = Nf.matBasisToAlg (k, bMat)
-              val polG = intPolyToGen ("x", Nf.pol k)
             in
-              PG.GMat (Vector.map (Vector.map (fn rp => PG.GPolMod ("x", ratPolyToGen ("x", rp), polG))) aMat)
+              PG.GMat (Vector.map (Vector.map (fn e => nfEltToPolModVar (vname, k, e))) bMat)
             end
         | _ => argErr ("matbasistoalg", "expected matrix")
     end
@@ -2856,10 +3206,21 @@ struct
     let
       val (gk, gx, gidl) = expect3 "nfeltreduce" xs
       val k = unwrapNf "nfeltreduce" gk
+      val elt = genToNfElt "nfeltreduce" k gx
       val idl = genToIdeal "nfeltreduce" k gidl
-      val (m, _) = Ideal.toMatrix idl
+      val (m, d) = Ideal.toMatrix idl
     in
-      nfEltToCol (Nf.eltReduce (k, genToNfElt "nfeltreduce" k gx, m))
+      if d = oneI then
+        nfEltToCol (Nf.eltReduce (k, elt, m))
+      else
+        let
+          val dRat = Rational.fromIntInf d
+          val scaled = Nf.fromCoords (Vector.map (fn r => Rational.* (r, dRat)) (Nf.toCoords elt))
+          val redScaled = Nf.eltReduce (k, scaled, m)
+          val res = Nf.fromCoords (Vector.map (fn r => Rational./ (r, dRat)) (Nf.toCoords redScaled))
+        in
+          nfEltToCol res
+        end
     end
 
   fun nfeltnorm (_ : PG.ctx) (xs : args) : PG.gen =
@@ -2880,60 +3241,100 @@ struct
 
   fun nfeltembed (c : PG.ctx) (xs : args) : PG.gen =
     let
-      val (gk, gx, idxOpt) =
+      val (gk, gx, plOpt) =
         case xs of
             [k, x] => (k, x, NONE)
-          | [k, x, gi] => (k, x, SOME (asSmallInt "nfeltembed" gi))
+          | [k, x, gi] => (k, x, SOME gi)
           | _ => argErr ("nfeltembed", "expected (nf, x, [k])")
       val k = unwrapNf "nfeltembed" gk
       val embs = Nf.eltEmbed (#bitPrec c) (k, genToNfElt "nfeltembed" k gx)
+      fun atIdx (idx : int) : PG.gen =
+        if idx >= 1 andalso idx <= Vector.length embs then cballToGen (Vector.sub (embs, idx - 1))
+        else argErr ("nfeltembed", "embedding index out of range")
     in
-      case idxOpt of
+      case plOpt of
           NONE => PG.GVec (Vector.map cballToGen embs)
-        | SOME idx =>
-            if idx >= 1 andalso idx <= Vector.length embs then cballToGen (Vector.sub (embs, idx - 1))
-            else argErr ("nfeltembed", "embedding index out of range")
+        | SOME (PG.GInt i) => atIdx (intInfToSmall "nfeltembed" i)
+        | SOME gpl =>
+            if isEmptyOrZeroOpt gpl then PG.GVec (Vector.map cballToGen embs)
+            else PG.GVec (Vector.map (fn item => atIdx (asSmallInt "nfeltembed" item)) (asVec "nfeltembed" gpl))
+    end
+
+  fun expandConjVec (k : Nf.t, embs : ComplexBall.t vector) : PG.gen vector =
+    let
+      val (r1, r2) = Nf.sign k
+      fun build i acc =
+        if i < r1 then build (i + 1) (cballToGen (Vector.sub (embs, i)) :: acc)
+        else if i < r1 + r2 then
+          let val z = Vector.sub (embs, i)
+          in build (i + 1) (cballToGen z :: cballToGen (ComplexBall.conj z) :: acc) end
+        else Vector.fromList (List.rev acc)
+    in
+      build 0 []
     end
 
   fun conjvec (c : PG.ctx) (xs : args) : PG.gen =
     let
-      val (gx, precOpt) =
+      val (gx, arg2Opt) =
         case xs of
             [x] => (x, NONE)
-          | [x, p] => (x, SOME p)
+          | [x, g2] => (x, SOME g2)
           | _ => argErr ("conjvec", "expected (x) or (x, prec)")
-      val p = case precOpt of SOME (PG.GInt b) => IntInf.toInt b | _ => #bitPrec c
+      fun effPrec () =
+        case arg2Opt of
+            SOME (PG.GInt b) => checkPrec (c, "conjvec", intInfToSmall "conjvec" b)
+          | SOME _ => argErr ("conjvec", "expected integer precision")
+          | NONE => #bitPrec c
     in
       case gx of
           PG.GPolMod (_, num, modP) =>
             let
+              val p = effPrec ()
               val (_, ip) = genToIntPoly "conjvec" modP
               val k = Nf.init {poly = ip, prec = p, partialMaxOrder = false}
               val elt = genToNfElt "conjvec" k num
             in
-              PG.GCol (Vector.map cballToGen (Nf.eltEmbed p (k, elt)))
+              PG.GCol (expandConjVec (k, Nf.eltEmbed p (k, elt)))
             end
         | PG.GQuad (pol, a, b) =>
             let
               val (_, ip) = genToIntPoly "conjvec" pol
-              val k = Nf.init {poly = ip, prec = p, partialMaxOrder = false}
-              val elt = Nf.algToBasis (k, RatPoly.fromCoeffs (Vector.fromList [asRat "conjvec" a, asRat "conjvec" b]))
+              val qa = asRat "conjvec" a
+              val qb = asRat "conjvec" b
             in
-              PG.GCol (Vector.map cballToGen (Nf.eltEmbed p (k, elt)))
+              if not (Option.isSome arg2Opt) andalso IntPoly.degree ip = 2 andalso IntPoly.coeff (ip, 2) = oneI then
+                let
+                  val t = Rational.fromIntInf (IntInf.~ (IntPoly.coeff (ip, 1)))
+                  val conjA = Rational.+ (qa, Rational.* (qb, t))
+                  val conjB = Rational.~ qb
+                in
+                  PG.GCol (Vector.fromList [
+                    gx,
+                    PG.GQuad (pol, ratToGen conjA, ratToGen conjB)
+                  ])
+                end
+              else
+                let
+                  val p = effPrec ()
+                  val k = Nf.init {poly = ip, prec = p, partialMaxOrder = false}
+                  val elt = Nf.algToBasis (k, RatPoly.fromCoeffs (Vector.fromList [qa, qb]))
+                in
+                  PG.GCol (expandConjVec (k, Nf.eltEmbed p (k, elt)))
+                end
             end
         | PG.GInt _ => PG.GCol (Vector.fromList [PG.GReal (PG.toRealBall (c, gx))])
         | PG.GFrac _ => PG.GCol (Vector.fromList [PG.GReal (PG.toRealBall (c, gx))])
         | PG.GReal _ => PG.GCol (Vector.fromList [gx])
         | PG.GComplex _ => PG.GCol (Vector.fromList [gx])
         | PG.GVec v =>
-            (case precOpt of
+            (case arg2Opt of
                  SOME g2 =>
                    (case unwrapOpt gx of
                         SOME _ => nfeltembed c [gx, g2]
-                      | NONE => PG.GVec (Vector.map (fn item => conjvec c [item]) v))
+                      | NONE => PG.GVec (Vector.map (fn item => conjvec c [item, g2]) v))
                | NONE => PG.GVec (Vector.map (fn item => conjvec c [item]) v))
         | _ =>
-            (case precOpt of
+            (case arg2Opt of
                  SOME g2 => nfeltembed c [gx, g2]
                | NONE => argErr ("conjvec", "expected t_POLMOD, t_QUAD, or [nf, x]"))
     end
@@ -2943,17 +3344,21 @@ struct
       val (gk, gx, plOpt) =
         case xs of
             [k, x] => (k, x, NONE)
-          | [k, x, gi] => (k, x, SOME (asSmallInt "nfeltsign" gi))
+          | [k, x, gi] => (k, x, SOME gi)
           | _ => argErr ("nfeltsign", "expected (nf, x, [pl])")
       val k = unwrapNf "nfeltsign" gk
       val sgns = Nf.eltSign (k, genToNfElt "nfeltsign" k gx)
+      fun atIdx (idx : int) : PG.gen =
+        if idx >= 1 andalso idx <= Vector.length sgns then
+          PG.GInt (IntInf.fromInt (Vector.sub (sgns, idx - 1)))
+        else argErr ("nfeltsign", "real place index out of range")
     in
       case plOpt of
           NONE => PG.GVec (Vector.map (PG.GInt o IntInf.fromInt) sgns)
-        | SOME idx =>
-            if idx >= 1 andalso idx <= Vector.length sgns then
-              PG.GInt (IntInf.fromInt (Vector.sub (sgns, idx - 1)))
-            else argErr ("nfeltsign", "real place index out of range")
+        | SOME (PG.GInt i) => atIdx (intInfToSmall "nfeltsign" i)
+        | SOME gpl =>
+            if isEmptyOrZeroOpt gpl then PG.GVec (Vector.map (PG.GInt o IntInf.fromInt) sgns)
+            else PG.GVec (Vector.map (fn item => atIdx (asSmallInt "nfeltsign" item)) (asVec "nfeltsign" gpl))
     end
 
   fun nfeltval (_ : PG.ctx) (xs : args) : PG.gen =
@@ -3033,11 +3438,17 @@ struct
       val (gk, gx, gpr) = expect3 "nfmodprlift" xs
       val k = unwrapNf "nfmodprlift" gk
       val (_, mp, ff) = resolveModPr "nfmodprlift" k gpr
+      val p = FiniteField.prime ff
+      val modP = FiniteField.modulusPoly ff
       val ffElt =
         case gx of
-            PG.GFfElt (_, e) => e
+            PG.GFfElt (f2, e) =>
+              if FiniteField.prime f2 = p andalso FiniteField.modulusPoly f2 = modP then e
+              else argErr ("nfmodprlift", "finite field mismatch")
           | PG.GInt n => FiniteField.ofInt (ff, n)
-          | PG.GIntMod (_, e) => FiniteField.ofInt (ff, Zn.lift e)
+          | PG.GIntMod (r, e) =>
+              if Zn.modulus r = p then FiniteField.ofInt (ff, Zn.lift e)
+              else argErr ("nfmodprlift", "modulus mismatch")
           | PG.GPol (_, cs) => FiniteField.fromCoeffs (ff, Vector.map (asInt "nfmodprlift") cs)
           | _ => argErr ("nfmodprlift", "expected finite field element")
     in
@@ -3088,7 +3499,9 @@ struct
       val (_, mp, _) = resolveModPr "nfkermodpr" k gpr
       val mat =
         case gm of
-            PG.GMat rows => Vector.map (Vector.map (genToNfElt "nfkermodpr" k)) rows
+            PG.GMat rows =>
+              let val _ = checkRectMat "nfkermodpr" rows
+              in Vector.map (Vector.map (genToNfElt "nfkermodpr" k)) rows end
           | _ => argErr ("nfkermodpr", "expected matrix")
       val ker = Nf.kerModPr (k, mat, mp)
     in
@@ -3102,7 +3515,9 @@ struct
       val (_, mp, _) = resolveModPr "nfsolvemodpr" k gpr
       val mat =
         case ga of
-            PG.GMat rows => Vector.map (Vector.map (genToNfElt "nfsolvemodpr" k)) rows
+            PG.GMat rows =>
+              let val _ = checkRectMat "nfsolvemodpr" rows
+              in Vector.map (Vector.map (genToNfElt "nfsolvemodpr" k)) rows end
           | _ => argErr ("nfsolvemodpr", "expected matrix")
       val rhs = Vector.map (genToNfElt "nfsolvemodpr" k) (asVec "nfsolvemodpr" gb)
     in
@@ -3115,23 +3530,24 @@ struct
     let
       val (gk, gp) = expect2 "nffactor" xs
       val k = unwrapNf "nffactor" gk
+      val kVar = nfVarOf gk
       val (v, p) = genToNfEltPoly "nffactor" k gp
       val (_, facs) = Nf.factorPoly (k, p)
       val rows = Vector.fromList (List.map (fn (f, m) =>
-        Vector.fromList [PG.GPol (v, Vector.map (fn e => nfEltToPolMod (k, e)) f), PG.GInt (IntInf.fromInt m)]) facs)
+        Vector.fromList [PG.GPol (v, Vector.map (fn e => nfEltToPolModVar (kVar, k, e)) f), PG.GInt (IntInf.fromInt m)]) facs)
     in
       PG.GMat rows
     end
 
-  fun factornf (_ : PG.ctx) (xs : args) : PG.gen =
+  fun factornf (c : PG.ctx) (xs : args) : PG.gen =
     let
       val (gp, gt) = expect2 "factornf" xs
-      val (_, tp) = genToIntPoly "factornf" gt
-      val k = Nf.init {poly = tp, prec = 128, partialMaxOrder = false}
+      val (tVar, tp) = genToIntPoly "factornf" gt
+      val k = Nf.init {poly = tp, prec = #bitPrec c, partialMaxOrder = false}
       val (v, p) = genToNfEltPoly "factornf" k gp
       val (_, facs) = Nf.factorPoly (k, p)
       val rows = Vector.fromList (List.map (fn (f, m) =>
-        Vector.fromList [PG.GPol (v, Vector.map (fn e => nfEltToPolMod (k, e)) f), PG.GInt (IntInf.fromInt m)]) facs)
+        Vector.fromList [PG.GPol (v, Vector.map (fn e => nfEltToPolModVar (tVar, k, e)) f), PG.GInt (IntInf.fromInt m)]) facs)
     in
       PG.GMat rows
     end
@@ -3184,9 +3600,10 @@ struct
     let
       val (gk, gp) = expect2 "nfroots" xs
       val k = unwrapNf "nfroots" gk
+      val kVar = nfVarOf gk
       val (_, p) = genToNfEltPoly "nfroots" k gp
     in
-      PG.GVec (Vector.fromList (List.map (fn e => nfEltToPolMod (k, e)) (Nf.rootsPoly (k, p))))
+      PG.GVec (Vector.fromList (List.map (fn e => nfEltToPolModVar (kVar, k, e)) (Nf.rootsPoly (k, p))))
     end
 
   fun nfpolsturm (_ : PG.ctx) (xs : args) : PG.gen =
@@ -3195,13 +3612,15 @@ struct
         case xs of
             [k, p] => (k, p, NONE)
           | [k, p, gr] =>
-              let val rv = asVec "nfpolsturm" gr
-              in
-                if Vector.length rv = 2 then
-                  (k, p, SOME (asRat "nfpolsturm" (Vector.sub (rv, 0)),
-                               asRat "nfpolsturm" (Vector.sub (rv, 1))))
-                else (k, p, NONE)
-              end
+              if isEmptyOrZeroOpt gr then (k, p, NONE)
+              else
+                let val rv = asVec "nfpolsturm" gr
+                in
+                  if Vector.length rv = 2 then
+                    (k, p, SOME (asRat "nfpolsturm" (Vector.sub (rv, 0)),
+                                 asRat "nfpolsturm" (Vector.sub (rv, 1))))
+                  else argErr ("nfpolsturm", "expected interval [a, b]")
+                end
           | _ => argErr ("nfpolsturm", "expected (nf, P, [ab])")
       val k = unwrapNf "nfpolsturm" gk
       val (_, p) = genToNfEltPoly "nfpolsturm" k gp
@@ -3219,13 +3638,56 @@ struct
       val k = unwrapNf "nfhilbert" gk
       val a = genToNfElt "nfhilbert" k ga
       val b = genToNfElt "nfhilbert" k gb
-      val prOpt =
-        case gplOpt of
-            NONE => NONE
-          | SOME (PG.GInt _) => NONE
-          | SOME gpr => SOME (genToPrid "nfhilbert" k gpr)
+      val () =
+        if a = Nf.zero k orelse b = Nf.zero k then
+          MathError.raiseError (MathError.Domain, "Pari.nfhilbert", "arguments must be nonzero")
+        else ()
     in
-      PG.GInt (IntInf.fromInt (Nf.hilbert (k, a, b, prOpt)))
+      case gplOpt of
+          SOME (PG.GInt idxI) =>
+            let
+              val idx = intInfToSmall "nfhilbert" idxI
+              val (r1, _) = Nf.sign k
+              val () =
+                if idx < 1 orelse idx > r1 then
+                  argErr ("nfhilbert", "real place index out of range")
+                else ()
+              val sa = Nf.eltSign (k, a)
+              val sb = Nf.eltSign (k, b)
+              val s = if Vector.sub (sa, idx - 1) < 0 andalso Vector.sub (sb, idx - 1) < 0 then ~1 else 1
+            in
+              PG.GInt (IntInf.fromInt s)
+            end
+        | SOME gpr =>
+            PG.GInt (IntInf.fromInt (Nf.hilbert (k, a, b, SOME (genToPrid "nfhilbert" k gpr))))
+        | NONE =>
+            let
+              (* Global Hasse-Minkowski solubility: +1 iff every real and finite local symbol is +1. *)
+              val (r1, _) = Nf.sign k
+              val sa = Nf.eltSign (k, a)
+              val sb = Nf.eltSign (k, b)
+              fun realFail i =
+                if i >= r1 then false
+                else if Vector.sub (sa, i) < 0 andalso Vector.sub (sb, i) < 0 then true
+                else realFail (i + 1)
+            in
+              if realFail 0 then PG.GInt (IntInf.fromInt ~1)
+              else
+                let
+                  val prs2 = Ideal.primeDec (k, twoI, NONE)
+                  val prsA = List.map #1 (Ideal.factor (k, Ideal.hnf (k, [a])))
+                  val prsB = List.map #1 (Ideal.factor (k, Ideal.hnf (k, [b])))
+                  fun dedup ([], acc) = List.rev acc
+                    | dedup (pr :: rest, acc) =
+                        if List.exists (fn q => #p q = #p pr andalso #gen q = #gen pr) acc then
+                          dedup (rest, acc)
+                        else dedup (rest, pr :: acc)
+                  val allPrs = dedup (prs2 @ prsA @ prsB, [])
+                  val ok = List.all (fn pr => Nf.hilbert (k, a, b, SOME pr) = 1) allPrs
+                in
+                  PG.GInt (IntInf.fromInt (if ok then 1 else ~1))
+                end
+            end
     end
 
   fun nfislocalpower (_ : PG.ctx) (xs : args) : PG.gen =
@@ -3262,51 +3724,75 @@ struct
             [x, t] => (x, t, IntInf.fromInt 1000000)
           | [x, t, gb] => (x, t, asInt "bestapprnf" gb)
           | _ => argErr ("bestapprnf", "expected (x, T, [B])")
-      val k = nfOrRatQ "bestapprnf" gt
+      val k = nfOrRatQ c "bestapprnf" gt
       val z = PG.toComplexBall (c, gx)
       val elt = Nf.bestApprNf (#bitPrec c) (k, z, bound)
     in
-      nfEltToPolMod (k, elt)
+      nfEltToPolModVar (nfVarOf gt, k, elt)
     end
 
-  fun nfisisom (_ : PG.ctx) (xs : args) : PG.gen =
+  fun nfisisom (c : PG.ctx) (xs : args) : PG.gen =
     let
       val (g1, g2) = expect2 "nfisisom" xs
-      val k1 = nfOrRatQ "nfisisom" g1
-      val k2 = nfOrRatQ "nfisisom" g2
+      val k1 = nfOrRatQ c "nfisisom" g1
+      val k2 = nfOrRatQ c "nfisisom" g2
     in
       case Nf.isIsom (k1, k2) of
           [] => PG.GInt zeroI
         | xs => PG.GVec (Vector.fromList (List.map (fn p => ratPolyToGen ("x", p)) xs))
     end
 
-  fun nfisincl (_ : PG.ctx) (xs : args) : PG.gen =
-    let
-      val (g1, g2) =
-        case xs of
-            [a, b] => (a, b)
-          | [a, b, _] => (a, b)
-          | _ => argErr ("nfisincl", "expected (nf1, nf2, [flag])")
-      val k1 = nfOrRatQ "nfisincl" g1
-      val k2 = nfOrRatQ "nfisincl" g2
-    in
-      case Nf.isIncl (k1, k2) of
-          [] => PG.GInt zeroI
-        | xs => PG.GVec (Vector.fromList (List.map (fn p => ratPolyToGen ("x", p)) xs))
-    end
-
-  fun nfcompositum (_ : PG.ctx) (xs : args) : PG.gen =
+  fun nfisincl (c : PG.ctx) (xs : args) : PG.gen =
     let
       val (g1, g2, flag) =
         case xs of
-            [a, b] => (a, b, 0)
-          | [a, b, gf] => (a, b, asSmallInt "nfcompositum" gf)
-          | _ => argErr ("nfcompositum", "expected (nf1, nf2, [flag])")
-      val p1 = Nf.pol (nfOrRatQ "nfcompositum" g1)
-      val p2 = Nf.pol (nfOrRatQ "nfcompositum" g2)
-      val cs = Nf.compositum (p1, p2)
+            [a, b] => (a, b, zeroI)
+          | [a, b, gf] => (a, b, asInt "nfisincl" gf)
+          | _ => argErr ("nfisincl", "expected (nf1, nf2, [flag])")
+      val k1 = nfOrRatQ c "nfisincl" g1
+      val k2 = nfOrRatQ c "nfisincl" g2
+      val single = IntInf.andb (flag, oneI) <> zeroI
     in
-      if flag = 0 then
+      case Nf.isIncl (k1, k2) of
+          [] => PG.GInt zeroI
+        | x :: rest =>
+            if single then ratPolyToGen ("x", x)
+            else PG.GVec (Vector.fromList (List.map (fn p => ratPolyToGen ("x", p)) (x :: rest)))
+    end
+
+  fun nfcompositum (c : PG.ctx) (xs : args) : PG.gen =
+    let
+      val (p1, p2, flag) =
+        case xs of
+            [a, b] => (Nf.pol (nfOrRatQ c "nfcompositum" a), Nf.pol (nfOrRatQ c "nfcompositum" b), zeroI)
+          | [a, b, c3] =>
+              (case c3 of
+                   PG.GInt fl => (Nf.pol (nfOrRatQ c "nfcompositum" a), Nf.pol (nfOrRatQ c "nfcompositum" b), fl)
+                 | _ =>
+                     let
+                       val k = nfOrRatQ c "nfcompositum" a
+                     in
+                       if Nf.degree k = 1 then
+                         (#2 (genToIntPoly "nfcompositum" b), #2 (genToIntPoly "nfcompositum" c3), zeroI)
+                       else
+                         MathError.raiseError (MathError.Unsupported, "Pari.nfcompositum",
+                           "relative compositum over non-Q base field is not supported")
+                     end)
+          | [a, b, c3, gf] =>
+              let
+                val k = nfOrRatQ c "nfcompositum" a
+              in
+                if Nf.degree k = 1 then
+                  (#2 (genToIntPoly "nfcompositum" b), #2 (genToIntPoly "nfcompositum" c3), asInt "nfcompositum" gf)
+                else
+                  MathError.raiseError (MathError.Unsupported, "Pari.nfcompositum",
+                    "relative compositum over non-Q base field is not supported")
+              end
+          | _ => argErr ("nfcompositum", "expected (nf, P, Q, [flag]) or (nf1, nf2, [flag])")
+      val cs = Nf.compositum (p1, p2)
+      val detailed = IntInf.andb (flag, oneI) <> zeroI
+    in
+      if not detailed then
         PG.GVec (Vector.fromList (List.map (fn r => intPolyToGen ("x", #poly r)) cs))
       else
         PG.GVec (Vector.fromList (List.map (fn r =>
@@ -3322,14 +3808,15 @@ struct
     let
       val (g1, g2, flag) =
         case xs of
-            [a, b] => (a, b, 0)
-          | [a, b, gf] => (a, b, asSmallInt "polcompositum" gf)
+            [a, b] => (a, b, zeroI)
+          | [a, b, gf] => (a, b, asInt "polcompositum" gf)
           | _ => argErr ("polcompositum", "expected (P, Q, [flag])")
       val (_, p1) = genToIntPoly "polcompositum" g1
       val (_, p2) = genToIntPoly "polcompositum" g2
       val cs = Nf.compositum (p1, p2)
+      val detailed = IntInf.andb (flag, oneI) <> zeroI
     in
-      if flag = 0 then
+      if not detailed then
         PG.GVec (Vector.fromList (List.map (fn r => intPolyToGen ("x", #poly r)) cs))
       else
         PG.GVec (Vector.fromList (List.map (fn r =>
@@ -3353,41 +3840,41 @@ struct
       intPolyToGen (v, Nf.splittingField (p, dOpt))
     end
 
-  fun nfsubfields (_ : PG.ctx) (xs : args) : PG.gen =
+  fun nfsubfields (c : PG.ctx) (xs : args) : PG.gen =
     let
       val (gk, dOpt) =
         case xs of
             [k] => (k, NONE)
           | [k, gd] => (k, SOME (asSmallInt "nfsubfields" gd))
           | _ => argErr ("nfsubfields", "expected (nf, [d])")
-      val k = nfOrRatQ "nfsubfields" gk
+      val k = nfOrRatQ c "nfsubfields" gk
     in
       PG.GVec (Vector.fromList (List.map (fn (p, emb) =>
         PG.GVec (Vector.fromList [intPolyToGen ("x", p), ratPolyToGen ("x", emb)])) (Nf.subfields (k, dOpt))))
     end
 
-  fun nfsubfieldsmax (_ : PG.ctx) (xs : args) : PG.gen =
+  fun nfsubfieldsmax (c : PG.ctx) (xs : args) : PG.gen =
     let
       val gk = case xs of [k] => k | [k, _] => k | _ => argErr ("nfsubfieldsmax", "expected (nf, [d])")
-      val k = nfOrRatQ "nfsubfieldsmax" gk
+      val k = nfOrRatQ c "nfsubfieldsmax" gk
     in
       PG.GVec (Vector.fromList (List.map (fn (p, emb) =>
         PG.GVec (Vector.fromList [intPolyToGen ("x", p), ratPolyToGen ("x", emb)])) (Nf.subfieldsMax k)))
     end
 
-  fun nfsubfieldscm (_ : PG.ctx) (xs : args) : PG.gen =
+  fun nfsubfieldscm (c : PG.ctx) (xs : args) : PG.gen =
     let
-      val k = nfOrRatQ "nfsubfieldscm" (expect1 "nfsubfieldscm" xs)
+      val k = nfOrRatQ c "nfsubfieldscm" (expect1 "nfsubfieldscm" xs)
     in
       case Nf.subfieldsCm k of
           NONE => PG.GInt zeroI
         | SOME (p, emb) => PG.GVec (Vector.fromList [intPolyToGen ("x", p), ratPolyToGen ("x", emb)])
     end
 
-  fun nfgaloisconj (_ : PG.ctx) (xs : args) : PG.gen =
+  fun nfgaloisconj (c : PG.ctx) (xs : args) : PG.gen =
     let
       val gk = case xs of [k] => k | [k, _] => k | [k, _, _] => k | _ => argErr ("nfgaloisconj", "expected (nf, [flag], [d])")
-      val k = nfOrRatQ "nfgaloisconj" gk
+      val k = nfOrRatQ c "nfgaloisconj" gk
     in
       PG.GVec (Vector.fromList (List.map (fn p => ratPolyToGen ("x", p)) (Nf.galoisConj k)))
     end
@@ -3428,9 +3915,23 @@ struct
               let val (v, a) = genToRatPoly "modreverse" ga
               in (a, ratPolyFromGen "modreverse" gt, v) end
           | _ => argErr ("modreverse", "expected (Mod(a, T)) or (a, T)")
+      val n = RatPoly.degree modPoly
+      val () =
+        if n <= 0 then argErr ("modreverse", "modulus polynomial must have degree >= 1")
+        else ()
       val rev = Nf.modReverse (aPoly, modPoly)
+      val aRed = #2 (RatPoly.divRem (aPoly, modPoly))
+      fun mulByX (p : RatPoly.t) : RatPoly.t =
+        #2 (RatPoly.divRem (RatPoly.mul (p, RatPoly.x), modPoly))
+      fun buildCols (j, cur, acc) =
+        if j >= n then Vector.fromList (List.rev acc)
+        else buildCols (j + 1, mulByX cur, Vector.tabulate (n, fn i => RatPoly.coeff (cur, i)) :: acc)
+      val cols = buildCols (0, aRed, [])
+      val mulMat = RatMat.fromRows (Vector.tabulate (n, fn i =>
+        Vector.tabulate (n, fn j => Vector.sub (Vector.sub (cols, j), i))))
+      val revMod = RatMat.charPoly mulMat
     in
-      PG.GPolMod (vname, ratPolyToGen (vname, rev), ratPolyToGen (vname, modPoly))
+      PG.GPolMod (vname, ratPolyToGen (vname, rev), ratPolyToGen (vname, revMod))
     end
 
   fun polred (_ : PG.ctx) (xs : args) : PG.gen =
@@ -3561,14 +4062,16 @@ struct
 
   fun idealmul (_ : PG.ctx) (xs : args) : PG.gen =
     let
-      val (gk, g1, g2) =
+      val (gk, g1, g2, flag) =
         case xs of
-            [k, a, b] => (k, a, b)
-          | [k, a, b, _] => (k, a, b)
+            [k, a, b] => (k, a, b, zeroI)
+          | [k, a, b, gf] => (k, a, b, asInt "idealmul" gf)
           | _ => argErr ("idealmul", "expected (nf, x, y, [flag])")
       val k = unwrapNf "idealmul" gk
+      val prod = Ideal.mul (k, genToIdeal "idealmul" k g1, genToIdeal "idealmul" k g2)
     in
-      idealToGen (Ideal.mul (k, genToIdeal "idealmul" k g1, genToIdeal "idealmul" k g2))
+      if flag <> zeroI then idealToGen (#1 (Ideal.red (k, prod, NONE)))
+      else idealToGen prod
     end
 
   fun idealdiv (_ : PG.ctx) (xs : args) : PG.gen =
@@ -3593,14 +4096,16 @@ struct
 
   fun idealpow (_ : PG.ctx) (xs : args) : PG.gen =
     let
-      val (gk, g1, gn) =
+      val (gk, g1, gn, flag) =
         case xs of
-            [k, a, n] => (k, a, n)
-          | [k, a, n, _] => (k, a, n)
+            [k, a, n] => (k, a, n, zeroI)
+          | [k, a, n, gf] => (k, a, n, asInt "idealpow" gf)
           | _ => argErr ("idealpow", "expected (nf, x, n, [flag])")
       val k = unwrapNf "idealpow" gk
+      val res = Ideal.pow (k, genToIdeal "idealpow" k g1, asInt "idealpow" gn)
     in
-      idealToGen (Ideal.pow (k, genToIdeal "idealpow" k g1, asInt "idealpow" gn))
+      if flag <> zeroI then idealToGen (#1 (Ideal.red (k, res, NONE)))
+      else idealToGen res
     end
 
   fun idealintersect (_ : PG.ctx) (xs : args) : PG.gen =
@@ -3835,8 +4340,10 @@ struct
                 val idl = genToIdeal "idealred" k (Vector.sub (v, 0))
                 val alpha = genToNfElt "idealred" k (Vector.sub (v, 1))
                 val (redIdl, fac) = Ideal.red (k, idl, wOpt)
+                (* GP contract: J_red = J / (beta / alpha) = (alpha / beta) * J,
+                   while Ideal.red returns redIdl = fac * J, so beta = alpha / fac. *)
               in
-                PG.GVec (Vector.fromList [idealToGen redIdl, nfEltToCol (Nf.eltMul (k, alpha, fac))])
+                PG.GVec (Vector.fromList [idealToGen redIdl, nfEltToCol (Nf.eltDiv (k, alpha, fac))])
               end
             else
               let val (redIdl, _) = Ideal.red (k, genToIdeal "idealred" k gx, wOpt)
@@ -3860,15 +4367,19 @@ struct
 
   fun idealstar (_ : PG.ctx) (xs : args) : PG.gen =
     let
-      val (gk, gmod) =
+      val (gk, gmod, flag) =
         case xs of
-            [k, m] => (k, m)
-          | [k, m, _] => (k, m)
+            [k, m] => (k, m, oneI)
+          | [k, m, gf] => (k, m, asInt "idealstar" gf)
           | _ => argErr ("idealstar", "expected (nf, mod, [flag])")
       val k = unwrapNf "idealstar" gk
       val modl = genToModulus "idealstar" k gmod
+      val bid = Ideal.star (k, modl)
     in
-      wrapBid (k, modl, Ideal.star (k, modl))
+      if flag = zeroI then
+        abGroupToGen (Ideal.bidGroup bid, List.map nfEltToCol (Ideal.bidGens bid))
+      else
+        wrapBid (k, modl, bid)
     end
 
   fun ideallog (_ : PG.ctx) (xs : args) : PG.gen =
@@ -3918,18 +4429,35 @@ struct
         PG.GVec (Vector.fromList (List.map permToGen sub))) grps))
     end
 
-  fun ideallist (_ : PG.ctx) (xs : args) : PG.gen =
+  fun ideallist (c : PG.ctx) (xs : args) : PG.gen =
     let
-      val (gk, gb) =
+      val (gk, gb, flag) =
         case xs of
-            [k, b] => (k, b)
-          | [k, b, _] => (k, b)
+            [k, b] => (k, b, IntInf.fromInt 4)
+          | [k, b, gf] => (k, b, asInt "ideallist" gf)
           | _ => argErr ("ideallist", "expected (nf, bound, [flag])")
       val k = unwrapNf "ideallist" gk
-      val vec = Ideal.list (k, asSmallInt "ideallist" gb)
+      val bound = asSmallInt "ideallist" gb
+      val () =
+        if bound < 0 then argErr ("ideallist", "bound must be >= 0")
+        else if bound > #maxIters (#budget c) then
+          MathError.raiseError (MathError.Budget, "Pari.ideallist", "bound exceeds iteration budget")
+        else ()
+      val vec = Ideal.list (k, bound)
+      val idealsOnly = IntInf.andb (flag, IntInf.fromInt 4) <> zeroI
     in
-      PG.GVec (Vector.map (fn idls =>
-        PG.GVec (Vector.fromList (List.map idealToGen idls))) vec)
+      if idealsOnly then
+        PG.GVec (Vector.map (fn idls =>
+          PG.GVec (Vector.fromList (List.map idealToGen idls))) vec)
+      else
+        let
+          val (r1, _) = Nf.sign k
+          val emptyArch = Vector.tabulate (r1, fn _ => false)
+        in
+          PG.GVec (Vector.map (fn idls =>
+            PG.GVec (Vector.fromList (List.map (fn idl =>
+              wrapBid (k, (idl, emptyArch), Ideal.star (k, (idl, emptyArch)))) idls))) vec)
+        end
     end
 
   fun ideallistarch (_ : PG.ctx) (xs : args) : PG.gen =
@@ -3966,21 +4494,28 @@ struct
             [p] => (p, NONE)
           | [p, _] => (p, NONE)
           | [p, _, gt] =>
-              let val tv = asVec "bnfinit" gt
-              in
-                if Vector.length tv >= 2 then
-                  let
-                    val c1 = RealBall.toReal (PG.toRealBall (c, Vector.sub (tv, 0)))
-                    val c2 = RealBall.toReal (PG.toRealBall (c, Vector.sub (tv, 1)))
-                  in
-                    (p, SOME {c1 = c1, c2 = c2})
-                  end
-                else (p, NONE)
-              end
+              if isEmptyOrZeroOpt gt then (p, NONE)
+              else
+                let val tv = asVec "bnfinit" gt
+                in
+                  if Vector.length tv >= 2 then
+                    let
+                      val c1 = RealBall.toReal (PG.toRealBall (c, Vector.sub (tv, 0)))
+                      val c2 = RealBall.toReal (PG.toRealBall (c, Vector.sub (tv, 1)))
+                      val () =
+                        if not (Real.isFinite c1) orelse not (Real.isFinite c2)
+                           orelse c1 <= 0.0 orelse c2 <= 0.0 then
+                          argErr ("bnfinit", "tech parameters [c1, c2] must be finite and positive")
+                        else ()
+                    in
+                      (p, SOME {c1 = c1, c2 = c2})
+                    end
+                  else argErr ("bnfinit", "tech parameter must be [c1, c2, ...]")
+                end
           | _ => argErr ("bnfinit", "expected (P, [flag], [tech])")
-      val (_, poly) = genToIntPoly "bnfinit" gp
+      val (vname, poly) = genToIntPoly "bnfinit" gp
     in
-      wrapBnf (Bnf.init {poly = poly, prec = #bitPrec c, tech = techOpt})
+      wrapBnfVar (vname, Bnf.init {poly = poly, prec = #bitPrec c, tech = techOpt})
     end
 
   fun bnfcertify (_ : PG.ctx) (xs : args) : PG.gen =
@@ -3995,8 +4530,8 @@ struct
     let
       val (gb, gx, flag) =
         case xs of
-            [b, x] => (b, x, 1)
-          | [b, x, gf] => (b, x, asSmallInt "bnfisprincipal" gf)
+            [b, x] => (b, x, oneI)
+          | [b, x, gf] => (b, x, asInt "bnfisprincipal" gf)
           | _ => argErr ("bnfisprincipal", "expected (bnf, x, [flag])")
       val b = unwrapBnf "bnfisprincipal" gb
       val k = Bnf.nf b
@@ -4004,7 +4539,7 @@ struct
       val {classCoords, generator} = Bnf.isPrincipal (b, idl)
       val coordsCol = PG.GCol (Vector.fromList (List.map PG.GInt classCoords))
     in
-      if flag = 0 then coordsCol
+      if IntInf.andb (flag, oneI) = zeroI then coordsCol
       else
         let
           val genElt =
@@ -4036,7 +4571,7 @@ struct
       wrapVec ([PG.GVec (Vector.fromList (List.map pridToGen prs))], HSUnit (b, prs, su))
     end
 
-  fun bnfunits (_ : PG.ctx) (xs : args) : PG.gen =
+  fun bnfunits (c : PG.ctx) (xs : args) : PG.gen =
     case xs of
         [gb] =>
           let
@@ -4046,7 +4581,7 @@ struct
           in
             PG.GVec (Vector.fromList (List.map nfEltToCol (fus @ [zeta])))
           end
-      | [gb, gs] => bnfsunit PG.defaultCtx [gb, gs]
+      | [gb, gs] => bnfsunit c [gb, gs]
       | _ => argErr ("bnfunits", "expected (bnf, [S])")
 
   fun bnfisunit (_ : PG.ctx) (xs : args) : PG.gen =
@@ -4221,27 +4756,31 @@ struct
       PG.GQuad (intPolyToGen (vname, QuadField.poly d), PG.GInt zeroI, PG.GInt oneI)
     end
 
-  fun quadUnitCoords (d : IntInf.int) : IntInf.int * IntInf.int =
+  fun quadUnitCoords (c : PG.ctx, d : IntInf.int) : IntInf.int * IntInf.int =
     let
       val _ = QuadField.unit d
+      val maxIters = #maxIters (#budget c)
       val sD = #1 (MathBits.sqrtInt d)
       val b0 = IntInf.andb (d, oneI)
-      fun loop (pk, qk, pPrev, qPrev, pCur, qCur) =
-        let
-          val ak = IntInf.quot (IntInf.+ (pk, sD), qk)
-          val pNext = IntInf.- (IntInf.* (ak, qk), pk)
-          val qNext = IntInf.quot (IntInf.- (d, IntInf.* (pNext, pNext)), qk)
-          val pConv = IntInf.+ (IntInf.* (ak, pCur), pPrev)
-          val qConv = IntInf.+ (IntInf.* (ak, qCur), qPrev)
-        in
-          if qNext = twoI then (IntInf.- (pConv, IntInf.* (qConv, b0)), qConv)
-          else loop (pNext, qNext, pCur, qCur, pConv, qConv)
-        end
+      fun loop (iter, pk, qk, pPrev, qPrev, pCur, qCur) =
+        if iter >= maxIters then
+          MathError.raiseError (MathError.Budget, "Pari.quadunit", "continued fraction exceeded iteration budget")
+        else
+          let
+            val ak = IntInf.quot (IntInf.+ (pk, sD), qk)
+            val pNext = IntInf.- (IntInf.* (ak, qk), pk)
+            val qNext = IntInf.quot (IntInf.- (d, IntInf.* (pNext, pNext)), qk)
+            val pConv = IntInf.+ (IntInf.* (ak, pCur), pPrev)
+            val qConv = IntInf.+ (IntInf.* (ak, qCur), qPrev)
+          in
+            if qNext = twoI then (IntInf.- (pConv, IntInf.* (qConv, b0)), qConv)
+            else loop (iter + 1, pNext, qNext, pCur, qCur, pConv, qConv)
+          end
     in
-      loop (b0, twoI, zeroI, oneI, oneI, zeroI)
+      loop (0, b0, twoI, zeroI, oneI, oneI, zeroI)
     end
 
-  fun quadunit (_ : PG.ctx) (xs : args) : PG.gen =
+  fun quadunit (c : PG.ctx) (xs : args) : PG.gen =
     let
       val (gd, vname) =
         case xs of
@@ -4249,7 +4788,7 @@ struct
           | [d, gv] => (d, optVarName "w" gv)
           | _ => argErr ("quadunit", "expected (D, [v])")
       val d = asInt "quadunit" gd
-      val (a, b) = quadUnitCoords d
+      val (a, b) = quadUnitCoords (c, d)
     in
       PG.GQuad (intPolyToGen (vname, QuadField.poly d), PG.GInt a, PG.GInt b)
     end
@@ -4317,25 +4856,38 @@ struct
           val cycVec = Vector.fromList cyc
           val fNorm = Rational.num (Ideal.norm (k, fIdl))
           val slots : Ideal.t option array = Array.array (m, NONE)
+          val filledRef = ref 0
           val seen : (Ideal.t * IntInf.int list) list ref = ref []
-          fun filledCount () =
-            let
-              fun loop i acc =
-                if i >= m then acc
-                else loop (i + 1) (if Option.isSome (Array.sub (slots, i)) then acc + 1 else acc)
-            in
-              loop 0 0
-            end
-          fun unitIdx (cs : IntInf.int list) : int option =
+          fun singleNzIdx (cs : IntInf.int list) : (int * IntInf.int) option =
             let
               fun loop [] _ found = found
                 | loop (c :: rest) i found =
                     if c = zeroI then loop rest (i + 1) found
-                    else if c = oneI andalso not (Option.isSome found) then loop rest (i + 1) (SOME i)
+                    else if not (Option.isSome found) then loop rest (i + 1) (SOME (i, c))
                     else NONE
             in
               loop cs 0 NONE
             end
+          fun tryFill (idl : Ideal.t, coords : IntInf.int list) : unit =
+            case singleNzIdx coords of
+                SOME (idx, c) =>
+                  if not (Option.isSome (Array.sub (slots, idx))) then
+                    let
+                      val di = Vector.sub (cycVec, idx)
+                      val {g, u, ...} = FactorInt.gcdExt (c, di)
+                    in
+                      if g = oneI then
+                        let
+                          val invC = IntInf.mod (u, di)
+                          val genIdl = if invC = oneI then idl else Ideal.pow (k, idl, invC)
+                        in
+                          Array.update (slots, idx, SOME genIdl);
+                          filledRef := !filledRef + 1
+                        end
+                      else ()
+                    end
+                  else ()
+              | NONE => ()
           fun checkIdeal idl =
             let
               val {coords, ...} = Bnr.isPrincipal (r, idl)
@@ -4343,23 +4895,18 @@ struct
             in
               if not allZero then
                 (seen := (idl, coords) :: !seen;
-                 case unitIdx coords of
-                     SOME idx =>
-                       if not (Option.isSome (Array.sub (slots, idx))) then
-                         Array.update (slots, idx, SOME idl)
-                       else ()
-                   | NONE => ())
+                 tryFill (idl, coords))
               else ()
             end
           fun scanPrimes pInt =
-            if filledCount () = m orelse pInt > 800 then ()
+            if !filledRef = m orelse pInt > 800 then ()
             else
               let
                 val p = IntInf.fromInt pInt
                 val () =
                   if Prime.isPrime p andalso fNorm mod p <> zeroI then
                     List.app (fn pr =>
-                      if filledCount () < m then checkIdeal (Ideal.fromPrime (k, pr)) else ())
+                      if !filledRef < m then checkIdeal (Ideal.fromPrime (k, pr)) else ())
                       (Ideal.primeDec (k, p, NONE))
                   else ()
               in
@@ -4367,7 +4914,7 @@ struct
               end
           val () = scanPrimes 2
           val () =
-            if filledCount () < m then
+            if !filledRef < m then
               let
                 val pool = !seen
                 fun addCoords (c1, c2) =
@@ -4381,16 +4928,20 @@ struct
                   end
                 fun tryPairs [] = ()
                   | tryPairs ((i1, c1) :: rest) =
-                      if filledCount () = m then ()
+                      if !filledRef = m then ()
                       else
                         (List.app (fn (i2, c2) =>
-                           if filledCount () < m then
-                             (case unitIdx (addCoords (c1, c2)) of
-                                  SOME idx =>
-                                    if not (Option.isSome (Array.sub (slots, idx))) then
-                                      Array.update (slots, idx, SOME (Ideal.mul (k, i1, i2)))
-                                    else ()
-                                | NONE => ())
+                           if !filledRef < m then
+                             let
+                               val cs = addCoords (c1, c2)
+                             in
+                               case singleNzIdx cs of
+                                   SOME (idx, _) =>
+                                     if not (Option.isSome (Array.sub (slots, idx))) then
+                                       tryFill (Ideal.mul (k, i1, i2), cs)
+                                     else ()
+                                 | NONE => ()
+                             end
                            else ()) pool;
                          tryPairs rest)
               in
@@ -4418,12 +4969,57 @@ struct
       val r = Bnr.init (b, modl, fl)
       val gensOpt = if fl then SOME (bnrComputeGens r) else NONE
     in
-      wrapBnr (r, gensOpt)
+      wrapBnrVar (nfVarOf gb, r, gensOpt)
     end
 
   fun optSubgroup (oper : string) (g : PG.gen) : AbelianGroup.subgroup option =
     if isEmptyOrZeroOpt g then NONE
     else SOME (genToSubgroup oper g)
+
+  fun trivSubgroupOf (grp : AbelianGroup.t) : AbelianGroup.subgroup =
+    let
+      val cyc = Vector.fromList (AbelianGroup.cyc grp)
+      val rk = Vector.length cyc
+    in
+      {index = AbelianGroup.order grp,
+       hnfCols = Vector.tabulate (rk, fn j =>
+         Vector.tabulate (rk, fn i => if i = j then Vector.sub (cyc, i) else zeroI))}
+    end
+
+  fun parseBnrSubFlag (oper : string) (xs : args) : string * Bnr.t * AbelianGroup.subgroup option * IntInf.int =
+    case xs of
+        [gr] => (nfVarOf gr, unwrapBnr oper gr, NONE, zeroI)
+      | [g1, g2] =>
+          (case unwrapOpt g1 of
+               SOME (HBnr (r, _)) => (nfVarOf g1, r, optSubgroup oper g2, zeroI)
+             | _ =>
+                 let
+                   val b = unwrapBnf oper g1
+                   val modl = genToModulus oper (Bnf.nf b) g2
+                 in
+                   (nfVarOf g1, Bnr.init (b, modl, false), NONE, zeroI)
+                 end)
+      | [g1, g2, g3] =>
+          (case unwrapOpt g1 of
+               SOME (HBnr (r, _)) => (nfVarOf g1, r, optSubgroup oper g2, asInt oper g3)
+             | _ =>
+                 let
+                   val b = unwrapBnf oper g1
+                   val modl = genToModulus oper (Bnf.nf b) g2
+                 in
+                   (nfVarOf g1, Bnr.init (b, modl, false), optSubgroup oper g3, zeroI)
+                 end)
+      | [g1, g2, g3, g4] =>
+          (case unwrapOpt g1 of
+               SOME (HBnr (r, _)) => (nfVarOf g1, r, optSubgroup oper g2, asInt oper g4)
+             | _ =>
+                 let
+                   val b = unwrapBnf oper g1
+                   val modl = genToModulus oper (Bnf.nf b) g2
+                 in
+                   (nfVarOf g1, Bnr.init (b, modl, false), optSubgroup oper g3, asInt oper g4)
+                 end)
+      | _ => argErr (oper, "expected (bnr, [sub], [flag]) or (bnf, mod, [sub], [flag])")
 
   fun bnrclassno (_ : PG.ctx) (xs : args) : PG.gen =
     case xs of
@@ -4501,14 +5097,75 @@ struct
 
   fun bnrconductor (_ : PG.ctx) (xs : args) : PG.gen =
     let
-      val (r, subOpt) =
-        case xs of
-            [gr] => (unwrapBnr "bnrconductor" gr, NONE)
-          | [gr, gs] => (unwrapBnr "bnrconductor" gr, optSubgroup "bnrconductor" gs)
-          | [gr, gs, _] => (unwrapBnr "bnrconductor" gr, optSubgroup "bnrconductor" gs)
-          | _ => argErr ("bnrconductor", "expected (bnr, [sub], [flag])")
+      val (vname, r, subOpt, flag) = parseBnrSubFlag "bnrconductor" xs
+      val cond = Bnr.conductor (r, subOpt)
     in
-      modulusToGen (Bnr.conductor (r, subOpt))
+      if flag = zeroI then modulusToGen cond
+      else if flag = oneI orelse flag = twoI then
+        let
+          val b = Bnr.bnf r
+          val rc = Bnr.init (b, cond, false)
+          val gc = Bnr.group rc
+          val cycC = Vector.fromList (AbelianGroup.cyc gc)
+          val r2 = Vector.length cycC
+          val subC =
+            case subOpt of
+                NONE => trivSubgroupOf gc
+              | SOME sub =>
+                  if r2 = 0 then {index = oneI, hnfCols = Vector.fromList []}
+                  else
+                    let
+                      val proj = Bnr.map (r, rc)
+                      val r1 = IntMat.cols proj
+                      val sCols = #hnfCols sub
+                      val mCols = Vector.length sCols
+                      val () =
+                        if Vector.exists (fn col => Vector.length col <> r1) sCols then
+                          argErr ("bnrconductor", "subgroup rank mismatch")
+                        else ()
+                      val imgCols = Vector.tabulate (mCols, fn j =>
+                        let val col = Vector.sub (sCols, j)
+                        in Vector.tabulate (r2, fn i =>
+                             let
+                               fun dot k acc =
+                                 if k >= r1 then acc
+                                 else dot (k + 1) (acc + IntMat.sub (proj, i, k) * Vector.sub (col, k))
+                             in
+                               dot 0 zeroI
+                             end)
+                        end)
+                      val allCols = Vector.tabulate (mCols + r2, fn j =>
+                        if j < mCols then Vector.sub (imgCols, j)
+                        else
+                          let val idx = j - mCols
+                          in Vector.tabulate (r2, fn i => if i = idx then Vector.sub (cycC, i) else zeroI) end)
+                      val h = IntMat.hnf (IntMat.fromCols allCols)
+                      val hCols = Vector.tabulate (r2, fn j =>
+                        Vector.tabulate (r2, fn i => IntMat.sub (h, i, j)))
+                      fun prodDiag i acc =
+                        if i >= r2 then acc
+                        else prodDiag (i + 1) (acc * IntInf.abs (IntMat.sub (h, i, i)))
+                    in
+                      {index = prodDiag 0 oneI, hnfCols = hCols}
+                    end
+        in
+          if flag = oneI then
+            PG.GVec (Vector.fromList [
+              modulusToGen cond,
+              PG.GVec (Vector.fromList [
+                PG.GInt (AbelianGroup.order gc),
+                PG.GVec (Vector.fromList (List.map PG.GInt (AbelianGroup.cyc gc)))
+              ]),
+              subgroupToGen subC
+            ])
+          else
+            PG.GVec (Vector.fromList [
+              modulusToGen cond,
+              wrapBnrVar (vname, rc, NONE),
+              subgroupToGen subC
+            ])
+        end
+      else argErr ("bnrconductor", "flag must be 0, 1, or 2")
     end
 
   fun bnrconductorofchar (_ : PG.ctx) (xs : args) : PG.gen =
@@ -4522,26 +5179,45 @@ struct
 
   fun bnrisconductor (_ : PG.ctx) (xs : args) : PG.gen =
     let
-      val (r, subOpt) =
-        case xs of
-            [gr] => (unwrapBnr "bnrisconductor" gr, NONE)
-          | [gr, gs] => (unwrapBnr "bnrisconductor" gr, optSubgroup "bnrisconductor" gs)
-          | _ => argErr ("bnrisconductor", "expected (bnr, [sub])")
+      val (_, r, subOpt, _) = parseBnrSubFlag "bnrisconductor" xs
     in
       boolToGen (Bnr.isConductor (r, subOpt))
     end
 
   fun bnrdisc (_ : PG.ctx) (xs : args) : PG.gen =
     let
-      val (r, subOpt) =
-        case xs of
-            [gr] => (unwrapBnr "bnrdisc" gr, NONE)
-          | [gr, gs] => (unwrapBnr "bnrdisc" gr, optSubgroup "bnrdisc" gs)
-          | [gr, gs, _] => (unwrapBnr "bnrdisc" gr, optSubgroup "bnrdisc" gs)
-          | _ => argErr ("bnrdisc", "expected (bnr, [sub], [flag])")
-      val {degree, r1, absDisc} = Bnr.disc (r, subOpt)
+      val (_, r, subOpt, flag) = parseBnrSubFlag "bnrdisc" xs
+      val checkCond = IntInf.andb (flag, twoI) <> zeroI
+      val relFlag = IntInf.andb (flag, oneI) <> zeroI
     in
-      PG.GVec (Vector.fromList [PG.GInt degree, PG.GInt (IntInf.fromInt r1), PG.GInt absDisc])
+      if checkCond andalso not (Bnr.isConductor (r, subOpt)) then PG.GInt zeroI
+      else
+        let
+          val {degree, r1, absDisc} = Bnr.disc (r, subOpt)
+        in
+          if not relFlag then
+            PG.GVec (Vector.fromList [PG.GInt degree, PG.GInt (IntInf.fromInt r1), PG.GInt absDisc])
+          else
+            let
+              val k = Bnf.nf (Bnr.bnf r)
+              val relDeg = IntInf.quot (degree, IntInf.fromInt (Nf.degree k))
+              val relDegInt = intInfToSmall "bnrdisc" relDeg
+              val unramReal = if relDegInt > 0 then r1 div relDegInt else 0
+              val subEff =
+                case subOpt of
+                    SOME s => s
+                  | NONE => trivSubgroupOf (Bnr.group r)
+              val chars = Bnr.charList (r, subEff, NONE)
+              val relDisc = List.foldl (fn (chi, acc) =>
+                Ideal.mul (k, acc, #1 (Bnr.conductorOfChar (r, chi)))) (Ideal.fromInt (k, oneI)) chars
+            in
+              PG.GVec (Vector.fromList [
+                PG.GInt relDeg,
+                PG.GInt (IntInf.fromInt unramReal),
+                idealToGen relDisc
+              ])
+            end
+        end
     end
 
   fun bnrdisclist (_ : PG.ctx) (xs : args) : PG.gen =
@@ -4746,13 +5422,13 @@ struct
                     orders = Vector.foldr (fn (x, acc) => asSmallInt oper x :: acc) [] os}
                | _ =>
                    let val gs = Vector.foldr (fn (x, acc) => genToPerm oper x :: acc) [] v
-                   in {gens = gs, orders = List.map (IntInf.toInt o Perm.order) gs} end)
+                   in {gens = gs, orders = List.map (intInfToSmall oper o Perm.order) gs} end)
           else
             let val gs = Vector.foldr (fn (x, acc) => genToPerm oper x :: acc) [] v
-            in {gens = gs, orders = List.map (IntInf.toInt o Perm.order) gs} end
+            in {gens = gs, orders = List.map (intInfToSmall oper o Perm.order) gs} end
       | PG.GVecSmall _ =>
           let val p = genToPerm oper g
-          in {gens = [p], orders = [IntInf.toInt (Perm.order p)]} end
+          in {gens = [p], orders = [intInfToSmall oper (Perm.order p)]} end
       | _ => argErr (oper, "expected Galois subgroup [gens, orders]")
 
   fun galoisinit (_ : PG.ctx) (xs : args) : PG.gen =
@@ -4844,9 +5520,85 @@ struct
     let val (gal, _) = unwrapGalois "galoisorder" (expect1 "galoisorder" xs)
     in PG.GInt (IntInf.fromInt (Galois.order gal)) end
 
+  fun abelianGaloisCyc (gal : Galois.t) : IntInf.int list =
+    let
+      val perms = Galois.group gal
+      val n = List.length perms
+    in
+      if n <= 1 then []
+      else
+        let
+          val orders = List.map Perm.order perms
+          val {factors, ...} = FactorInt.factorInt (IntInf.fromInt n)
+          fun exactLogP (p : IntInf.int, m : int) : int =
+            let
+              fun go (cur, acc) =
+                if cur <= oneI then acc
+                else go (IntInf.quot (cur, p), acc + 1)
+            in
+              go (IntInf.fromInt m, 0)
+            end
+          fun countDiv (bound : IntInf.int) : int =
+            List.foldl (fn (ord, acc) =>
+              if IntInf.rem (bound, ord) = zeroI then acc + 1 else acc) 0 orders
+          fun powI (b : IntInf.int, e : int) : IntInf.int =
+            let
+              fun go (k, acc) = if k <= 0 then acc else go (k - 1, acc * b)
+            in
+              go (e, oneI)
+            end
+          fun forPrime ((p, e), acc) =
+            let
+              val logs = Array.array (e + 1, 0)
+              fun fill j =
+                if j > e then ()
+                else
+                  (Array.update (logs, j, exactLogP (p, countDiv (powI (p, j))));
+                   fill (j + 1))
+              val () = fill 1
+              fun aOf j =
+                if j < 1 orelse j > e then 0
+                else Array.sub (logs, j) - Array.sub (logs, j - 1)
+              fun collect (j, out) =
+                if j < 1 then out
+                else
+                  let
+                    val mult = aOf j - aOf (j + 1)
+                    val pj = powI (p, j)
+                    fun addM (k, o2) = if k <= 0 then o2 else addM (k - 1, pj :: o2)
+                  in
+                    collect (j - 1, addM (mult, out))
+                  end
+            in
+              collect (e, acc)
+            end
+          val pPowers = List.foldl forPrime [] factors
+        in
+          AbelianGroup.cyc (AbelianGroup.fromCyc pPowers)
+        end
+    end
+
   fun galoisisabelian (_ : PG.ctx) (xs : args) : PG.gen =
-    let val (gal, _) = unwrapGalois "galoisisabelian" (expect1 "galoisisabelian" xs)
-    in boolToGen (Galois.isAbelian gal) end
+    let
+      val (ggal, flag) =
+        case xs of
+            [g] => (g, 0)
+          | [g, gf] => (g, asSmallInt "galoisisabelian" gf)
+          | _ => argErr ("galoisisabelian", "expected (gal, [flag])")
+      val (gal, _) = unwrapGalois "galoisisabelian" ggal
+    in
+      if not (Galois.isAbelian gal) then PG.GInt zeroI
+      else if flag = 1 then PG.GInt oneI
+      else if flag = 2 then
+        PG.GVec (Vector.fromList (List.map PG.GInt (abelianGaloisCyc gal)))
+      else if flag = 0 then
+        let val cyc = abelianGaloisCyc gal
+        in
+          if List.null cyc then PG.GMat (Vector.fromList [])
+          else intMatToGen (IntMat.diagonal (Vector.fromList cyc))
+        end
+      else argErr ("galoisisabelian", "flag must be 0, 1, or 2")
+    end
 
   fun galoisisnormal (_ : PG.ctx) (xs : args) : PG.gen =
     let
@@ -4951,6 +5703,44 @@ struct
       ratPolyToGen ("x", Galois.permToPol (gal, p))
     end
 
+  fun znResiduesToSubgroup (oper : string) (zn : ZnStar.group) (elems : IntInf.int list) : AbelianGroup.subgroup =
+    let
+      val n = ZnStar.modulus zn
+      val cyc = Vector.fromList (AbelianGroup.cyc (ZnStar.abelianGroup zn))
+      val rk = Vector.length cyc
+      val () = List.app (fn a =>
+        if FactorInt.gcd (a, n) <> oneI then
+          argErr (oper, "subgroup generator must be coprime to modulus")
+        else ()) elems
+    in
+      if rk = 0 then {index = oneI, hnfCols = Vector.fromList []}
+      else
+        let
+          val basisChars = Vector.tabulate (rk, fn i =>
+            ZnStar.charFromVec (zn, List.tabulate (rk, fn j => if j = i then oneI else zeroI)))
+          fun elemCol (a : IntInf.int) : IntInf.int vector =
+            Vector.tabulate (rk, fn i =>
+              let
+                val di = Vector.sub (cyc, i)
+                val r = ZnStar.charEvalRat (zn, Vector.sub (basisChars, i), a)
+                val q = Rational.* (r, Rational.fromIntInf di)
+              in
+                IntInf.mod (Rational.num q, di)
+              end)
+          val genCols = List.map elemCol elems
+          val relCols = List.tabulate (rk, fn j =>
+            Vector.tabulate (rk, fn i => if i = j then Vector.sub (cyc, i) else zeroI))
+          val h = IntMat.hnf (IntMat.fromCols (Vector.fromList (genCols @ relCols)))
+          val hCols = Vector.tabulate (rk, fn j =>
+            Vector.tabulate (rk, fn i => IntMat.sub (h, i, j)))
+          fun prodDiag i acc =
+            if i >= rk then acc
+            else prodDiag (i + 1) (acc * IntInf.abs (IntMat.sub (h, i, i)))
+        in
+          {index = prodDiag 0 oneI, hnfCols = hCols}
+        end
+    end
+
   fun galoissubcyclo (_ : PG.ctx) (xs : args) : PG.gen =
     let
       val (gn, gH, vname) =
@@ -4964,7 +5754,22 @@ struct
             PG.GZnStar g => g
           | PG.GInt m => ZnStar.init m
           | _ => argErr ("galoissubcyclo", "expected znstar or integer conductor")
-      val sub = genToSubgroup "galoissubcyclo" gH
+      fun parseResGen (g : PG.gen) : IntInf.int =
+        case g of
+            PG.GInt a => a
+          | PG.GIntMod (r, e) =>
+              if Zn.modulus r = ZnStar.modulus zn then Zn.lift e
+              else argErr ("galoissubcyclo", "IntMod modulus mismatch")
+          | _ => argErr ("galoissubcyclo", "expected integer or IntMod subgroup generator")
+      val sub =
+        case gH of
+            PG.GMat _ => genToSubgroup "galoissubcyclo" gH
+          | PG.GInt a => znResiduesToSubgroup "galoissubcyclo" zn [a]
+          | PG.GIntMod _ => znResiduesToSubgroup "galoissubcyclo" zn [parseResGen gH]
+          | _ =>
+              if isVecLike gH then
+                znResiduesToSubgroup "galoissubcyclo" zn (List.map parseResGen (asVecList "galoissubcyclo" gH))
+              else argErr ("galoissubcyclo", "expected HNF matrix, integer, or vector of generators for H")
     in
       intPolyToGen (vname, Galois.subcyclo (zn, sub))
     end
@@ -5021,12 +5826,16 @@ struct
       wrapGChar (GChar.init (#bitPrec c) (b, modl), b, modl)
     end
 
-  fun gcharnewprec (_ : PG.ctx) (xs : args) : PG.gen =
+  fun gcharnewprec (c : PG.ctx) (xs : args) : PG.gen =
     let
-      val (ggc, gp) = expect2 "gcharnewprec" xs
+      val (ggc, bits) =
+        case xs of
+            [gc] => (gc, #bitPrec c)
+          | [gc, gp] => (gc, checkPrec (c, "gcharnewprec", asSmallInt "gcharnewprec" gp))
+          | _ => argErr ("gcharnewprec", "expected (gc, [prec])")
       val (gc, b, modl) = unwrapGChar "gcharnewprec" ggc
     in
-      wrapGChar (GChar.newPrec (gc, asSmallInt "gcharnewprec" gp), b, modl)
+      wrapGChar (GChar.newPrec (gc, bits), b, modl)
     end
 
   fun gchareval (c : PG.ctx) (xs : args) : PG.gen =
@@ -5248,13 +6057,15 @@ struct
         case gdOpt of
             NONE => (oneI, IntInf.fromInt 1000)
           | SOME gd =>
-              (case gd of
-                   PG.GInt d => (oneI, IntInf.abs d)
-                 | PG.GVec v =>
-                     if Vector.length v = 2 then
-                       (asInt "nflist" (Vector.sub (v, 0)), asInt "nflist" (Vector.sub (v, 1)))
-                     else (oneI, IntInf.fromInt 1000)
-                 | _ => (oneI, IntInf.fromInt 1000))
+              if isEmptyOrZeroOpt gd then (oneI, IntInf.fromInt 1000)
+              else
+                (case gd of
+                     PG.GInt d => (oneI, IntInf.abs d)
+                   | PG.GVec v =>
+                       if Vector.length v = 2 then
+                         (asInt "nflist" (Vector.sub (v, 0)), asInt "nflist" (Vector.sub (v, 1)))
+                       else argErr ("nflist", "expected discriminant bound D or [Dmin, Dmax]")
+                   | _ => argErr ("nflist", "expected discriminant bound D or [Dmin, Dmax]"))
       val onlyR =
         if flag = 1 then SOME true
         else if flag = ~1 then SOME false
@@ -5306,7 +6117,9 @@ struct
       val _ = if Vector.length v <> 2 then argErr (oper, "expected pseudo-matrix [mat, ideals]") else ()
       val mat =
         case Vector.sub (v, 0) of
-            PG.GMat rows => Vector.map (Vector.map (genToNfElt oper k)) rows
+            PG.GMat rows =>
+              let val _ = checkRectMat oper rows
+              in Vector.map (Vector.map (genToNfElt oper k)) rows end
           | _ => argErr (oper, "expected matrix in pseudo-matrix")
       val idls = Vector.map (genToIdeal oper k) (asVec oper (Vector.sub (v, 1)))
     in
@@ -5496,21 +6309,23 @@ struct
 
   fun rnfdedekind (_ : PG.ctx) (xs : args) : PG.gen =
     let
-      val (gk, gp, gpr) =
+      val (gk, gp, gpr, flag) =
         case xs of
-            [k, p, pr] => (k, p, pr)
-          | [k, p, pr, _] => (k, p, pr)
+            [k, p, pr] => (k, p, pr, zeroI)
+          | [k, p, pr, gf] => (k, p, pr, asInt "rnfdedekind" gf)
           | _ => argErr ("rnfdedekind", "expected (nf, P, pr, [flag])")
       val k = unwrapNf "rnfdedekind" gk
       val (_, relP) = genToNfEltPoly "rnfdedekind" k gp
       val pr = genToPrid "rnfdedekind" k gpr
       val {isMaximal, factor, valDisc} = Rnf.dedekind (k, relP, pr)
     in
-      PG.GVec (Vector.fromList [
-        boolToGen isMaximal,
-        nfEltPolyToGen ("y", k, factor),
-        PG.GInt (IntInf.fromInt valDisc)
-      ])
+      if flag <> zeroI then boolToGen isMaximal
+      else
+        PG.GVec (Vector.fromList [
+          boolToGen isMaximal,
+          nfEltPolyToGen ("y", k, factor),
+          PG.GInt (IntInf.fromInt valDisc)
+        ])
     end
 
   fun rnfisabelian (_ : PG.ctx) (xs : args) : PG.gen =
@@ -5524,18 +6339,36 @@ struct
 
   fun rnfconductor (_ : PG.ctx) (xs : args) : PG.gen =
     let
-      val (gb, gp) =
+      val (gb, gp, flag) =
         case xs of
-            [b, p] => (b, p)
-          | [b, p, _] => (b, p)
+            [b, p] => (b, p, zeroI)
+          | [b, p, gf] => (b, p, asInt "rnfconductor" gf)
           | _ => argErr ("rnfconductor", "expected (bnf, pol, [flag])")
       val b = unwrapBnf "rnfconductor" gb
-      val (_, relP) = genToNfEltPoly "rnfconductor" (Bnf.nf b) gp
+      val k = Bnf.nf b
+      val (_, relP) = genToNfEltPoly "rnfconductor" k gp
     in
       case Rnf.conductor (b, relP) of
           NONE => PG.GInt zeroI
         | SOME {modulus, normSubgroup} =>
-            PG.GVec (Vector.fromList [modulusToGen modulus, subgroupToGen normSubgroup])
+            if flag = twoI then
+              let
+                val fac = Ideal.factor (k, #1 modulus)
+                val facMat = PG.GMat (Vector.fromList (List.map (fn (pr, e) =>
+                  Vector.fromList [pridToGen pr, PG.GInt (IntInf.fromInt e)]) fac))
+              in
+                PG.GVec (Vector.fromList [modulusToGen modulus, facMat])
+              end
+            else
+              let
+                val bnr = Bnr.init (b, modulus, false)
+              in
+                PG.GVec (Vector.fromList [
+                  modulusToGen modulus,
+                  wrapBnrVar (nfVarOf gb, bnr, NONE),
+                  subgroupToGen normSubgroup
+                ])
+              end
     end
 
   fun rnfislocalcyclo (_ : PG.ctx) (xs : args) : PG.gen =
@@ -5543,44 +6376,66 @@ struct
 
   fun rnfkummer (_ : PG.ctx) (xs : args) : PG.gen =
     let
-      val (gb, gm, gsub) =
-        case xs of
-            [b, m, s] => (b, m, s)
-          | [b, m, s, _] => (b, m, s)
-          | _ => argErr ("rnfkummer", "expected (bnr, sub, [d]) or (bnf, mod, sub)")
+      fun fromBnr (r : Bnr.t, subOpt : AbelianGroup.subgroup option) =
+        let
+          val b = Bnr.bnf r
+          val k = Bnf.nf b
+          val sub = case subOpt of SOME s => s | NONE => trivSubgroupOf (Bnr.group r)
+        in
+          nfEltPolyToGen ("y", k, Rnf.kummer (b, Bnr.modulus r, sub))
+        end
     in
-      case unwrapOpt gb of
-          SOME (HBnr (r, _)) =>
-            let
-              val b = Bnr.bnf r
-              val k = Bnf.nf b
-              val p = Rnf.kummer (b, Bnr.modulus r, genToSubgroup "rnfkummer" gm)
-            in
-              nfEltPolyToGen ("y", k, p)
-            end
-        | _ =>
-            let
-              val b = unwrapBnf "rnfkummer" gb
-              val k = Bnf.nf b
-              val modl = genToModulus "rnfkummer" k gm
-              val p = Rnf.kummer (b, modl, genToSubgroup "rnfkummer" gsub)
-            in
-              nfEltPolyToGen ("y", k, p)
-            end
+      case xs of
+          [gr] => fromBnr (unwrapBnr "rnfkummer" gr, NONE)
+        | [gr, gs] => fromBnr (unwrapBnr "rnfkummer" gr, optSubgroup "rnfkummer" gs)
+        | [g1, g2, g3] =>
+            (case unwrapOpt g1 of
+                 SOME (HBnr (r, _)) => fromBnr (r, optSubgroup "rnfkummer" g2)
+               | _ =>
+                   let
+                     val b = unwrapBnf "rnfkummer" g1
+                     val k = Bnf.nf b
+                     val modl = genToModulus "rnfkummer" k g2
+                     val sub = genToSubgroup "rnfkummer" g3
+                   in
+                     nfEltPolyToGen ("y", k, Rnf.kummer (b, modl, sub))
+                   end)
+        | [g1, g2, g3, _] =>
+            (case unwrapOpt g1 of
+                 SOME (HBnr (r, _)) => fromBnr (r, optSubgroup "rnfkummer" g2)
+               | _ =>
+                   let
+                     val b = unwrapBnf "rnfkummer" g1
+                     val k = Bnf.nf b
+                     val modl = genToModulus "rnfkummer" k g2
+                     val sub = genToSubgroup "rnfkummer" g3
+                   in
+                     nfEltPolyToGen ("y", k, Rnf.kummer (b, modl, sub))
+                   end)
+        | _ => argErr ("rnfkummer", "expected (bnr, [sub], [d]) or (bnf, mod, sub)")
     end
 
   fun rnfnormgroup (_ : PG.ctx) (xs : args) : PG.gen =
     let
-      val (g1, g2, g3) = expect3 "rnfnormgroup" xs
       val (b, modl, relP) =
-        case unwrapOpt g1 of
-            SOME (HBnr (r, _)) =>
-              let val b0 = Bnr.bnf r
-              in (b0, Bnr.modulus r, #2 (genToNfEltPoly "rnfnormgroup" (Bnf.nf b0) g2)) end
-          | _ =>
-              let val b0 = unwrapBnf "rnfnormgroup" g1
-                  val k = Bnf.nf b0
-              in (b0, genToModulus "rnfnormgroup" k g2, #2 (genToNfEltPoly "rnfnormgroup" k g3)) end
+        case xs of
+            [gr, gp] =>
+              let
+                val r = unwrapBnr "rnfnormgroup" gr
+                val b0 = Bnr.bnf r
+              in
+                (b0, Bnr.modulus r, #2 (genToNfEltPoly "rnfnormgroup" (Bnf.nf b0) gp))
+              end
+          | [g1, g2, g3] =>
+              (case unwrapOpt g1 of
+                   SOME (HBnr (r, _)) =>
+                     let val b0 = Bnr.bnf r
+                     in (b0, Bnr.modulus r, #2 (genToNfEltPoly "rnfnormgroup" (Bnf.nf b0) g2)) end
+                 | _ =>
+                     let val b0 = unwrapBnf "rnfnormgroup" g1
+                         val k = Bnf.nf b0
+                     in (b0, genToModulus "rnfnormgroup" k g2, #2 (genToNfEltPoly "rnfnormgroup" k g3)) end)
+          | _ => argErr ("rnfnormgroup", "expected (bnr, pol) or (bnf, mod, pol)")
     in
       subgroupToGen (Rnf.normGroup (b, modl, relP))
     end
@@ -5596,7 +6451,7 @@ struct
       val (_, relP) = genToNfEltPoly "rnfisnorminit" k gp
       val ctx = Rnf.isNormInit (k, relP, flag)
     in
-      wrapVec ([wrapNf k, nfEltPolyToGen ("y", k, relP)], HRnfNormCtx (ctx, k, relP))
+      wrapVec ([wrapNf k, nfEltPolyToGen ("y", k, relP)], HRnfNormCtx (ctx, k, relP, ref NONE))
     end
 
   fun rnfisnorm (_ : PG.ctx) (xs : args) : PG.gen =
@@ -5606,11 +6461,16 @@ struct
             [t, a] => (t, a)
           | [t, a, _] => (t, a)
           | _ => argErr ("rnfisnorm", "expected (T, a, [flag])")
-      val (nctx, k, relP) =
+      val (nctx, k, relP, rnfCache) =
         case unwrapOpt gT of
             SOME (HRnfNormCtx x) => x
           | _ => argErr ("rnfisnorm", "expected handle from rnfisnorminit")
-      val r = Rnf.init (k, relP)
+      val r =
+        case !rnfCache of
+            SOME r0 => r0
+          | NONE =>
+              let val r0 = Rnf.init (k, relP)
+              in rnfCache := SOME r0; r0 end
       val (sol, obs) = Rnf.isNorm (nctx, genToNfElt "rnfisnorm" k ga)
     in
       PG.GVec (Vector.fromList [relEltToGen (r, sol), nfEltToCol obs])
@@ -5866,16 +6726,23 @@ struct
 
   fun genToFfElt (oper : string) (f : FiniteField.field) (g : PG.gen) : FiniteField.elt =
     case g of
-        PG.GFfElt (_, e) => e
+        PG.GFfElt (f2, e) =>
+          if FiniteField.prime f2 = FiniteField.prime f
+             andalso FiniteField.modulusPoly f2 = FiniteField.modulusPoly f then e
+          else argErr (oper, "finite field mismatch")
       | PG.GInt n => FiniteField.ofInt (f, n)
       | PG.GFrac q => ratToFiniteField oper f q
-      | PG.GIntMod (_, e) => FiniteField.ofInt (f, Zn.lift e)
+      | PG.GIntMod (r, e) =>
+          if Zn.modulus r = FiniteField.prime f then FiniteField.ofInt (f, Zn.lift e)
+          else argErr (oper, "modulus mismatch")
       | PG.GPol (_, cs) => FiniteField.fromCoeffs (f, Vector.map (asInt oper) cs)
       | _ => argErr (oper, "expected finite field element")
 
   fun genToPadicElt (oper : string) (f : Padic.field) (rp : int) (g : PG.gen) : Padic.t =
     case g of
-        PG.GPadic (_, e) => e
+        PG.GPadic (f2, e) =>
+          if Padic.prime f2 = Padic.prime f then e
+          else argErr (oper, "p-adic prime mismatch")
       | PG.GInt n => Padic.fromInt (f, n, rp)
       | PG.GFrac q => Padic.fromRat (f, q, rp)
       | _ => argErr (oper, "expected p-adic element")
@@ -5909,13 +6776,17 @@ struct
 
   fun ellinit (c : PG.ctx) (xs : args) : PG.gen =
     let
-      val (gx, domOpt, precOpt) =
+      val (gx, domOpt0, precOpt) =
         case xs of
             [x] => (x, NONE, NONE)
           | [x, d] => (x, SOME d, NONE)
           | [x, d, p] => (x, SOME d, SOME (asSmallInt "ellinit" p))
           | _ => argErr ("ellinit", "expected (x, [D], [prec])")
-      val prec = case precOpt of SOME p => p | NONE => #bitPrec c
+      val domOpt =
+        case domOpt0 of
+            SOME (PG.GVec v) => if Vector.length v = 0 then NONE else domOpt0
+          | _ => domOpt0
+      val prec = checkPrec (c, "ellinit", case precOpt of SOME p => p | NONE => #bitPrec c)
       fun initVecWithDom (v : PG.gen vector) : PG.gen =
         let
           fun hasFf () = Vector.exists (fn PG.GFfElt _ => true | _ => false) v
@@ -5947,6 +6818,7 @@ struct
                 let
                   val rp0 = if Padic.isZero e then Int.max (1, Padic.valuation e) else Int.max (1, Padic.relPrec e)
                   val rp = Int.max (#seriesPrec c, rp0 + 6)
+                  val () = MathBudget.checkSeriesTerms (#budget c, "Pari.ellinit", rp)
                   val w = weierstrassFromVec "ellinit" (genToPadicElt "ellinit" f rp) (Padic.zero (f, rp)) v
                 in
                   wrapEllPadic (f, rp, Ell.initPadic (f, w, rp), w)
@@ -5957,6 +6829,18 @@ struct
             | SOME (PG.GComplex _) =>
                 let val w = weierstrassFromVec "ellinit" (fn z => PG.toComplexBall (c, z)) ComplexBall.zero v
                 in wrapEllC (prec, Ell.initC prec w, w) end
+            | SOME (PG.GInt n) =>
+                if n = oneI then
+                  let val w = weierstrassFromVec "ellinit" (asRat "ellinit") Rational.zero v
+                  in wrapEllQ (Ell.initQ {model = w, prec = prec}) end
+                else if IntInf.>= (n, twoI) andalso Prime.isPrime n then
+                  let
+                    val f = FiniteField.init (n, 1)
+                    val w = weierstrassFromVec "ellinit" (genToFfElt "ellinit" f) (FiniteField.zero f) v
+                  in
+                    wrapEllFf (f, Ell.initFf (f, w), w)
+                  end
+                else argErr ("ellinit", "domain integer must be 1 (Q) or a prime p (F_p)")
             | SOME d =>
                 (case unwrapOpt d of
                      SOME (HNf k) =>
@@ -5970,10 +6854,7 @@ struct
                        let val k = Bnf.nf (Bnr.bnf r)
                            val w = weierstrassFromVec "ellinit" (genToNfElt "ellinit" k) (Nf.zero k) v
                        in wrapEllNf (k, Ell.initNf (k, w), w) end
-                   | _ =>
-                       let val pEff = case d of PG.GInt n => if n > oneI then IntInf.toInt n else prec | _ => prec
-                           val w = weierstrassFromVec "ellinit" (asRat "ellinit") Rational.zero v
-                       in wrapEllQ (Ell.initQ {model = w, prec = pEff}) end)
+                   | _ => argErr ("ellinit", "unsupported elliptic curve domain"))
             | NONE =>
                 if hasFf () then
                   let
@@ -5993,6 +6874,7 @@ struct
                 else if hasPadic () then
                   let
                     val (f, rp) = Option.valOf (findPadic ())
+                    val () = MathBudget.checkSeriesTerms (#budget c, "Pari.ellinit", rp)
                     val w = weierstrassFromVec "ellinit" (genToPadicElt "ellinit" f rp) (Padic.zero (f, rp)) v
                   in
                     wrapEllPadic (f, rp, Ell.initPadic (f, w, rp), w)
@@ -6046,10 +6928,22 @@ struct
           PG.GFfElt (f, j) =>
             let val w = Ell.fromJCtx (FiniteField.fieldCtx f) j
             in wrapEllFf (f, Ell.initFf (f, w), w) end
+        | PG.GIntMod (r, e) =>
+            let
+              val f = FiniteField.init (Zn.modulus r, 1)
+              val j = FiniteField.ofInt (f, Zn.lift e)
+              val w = Ell.fromJCtx (FiniteField.fieldCtx f) j
+            in
+              wrapEllFf (f, Ell.initFf (f, w), w)
+            end
         | PG.GPadic (f, j) =>
-            let val rp = Padic.relPrec j
-                val w = Ell.fromJCtx (#field (Padic.valuedFieldCtx (f, rp))) j
-            in wrapEllPadic (f, rp, Ell.initPadic (f, w, rp), w) end
+            let
+              val rp = if Padic.isZero j then Int.max (1, Padic.valuation j) else Int.max (1, Padic.relPrec j)
+              val () = MathBudget.checkSeriesTerms (#budget c, "Pari.ellfromj", rp)
+              val w = Ell.fromJCtx (#field (Padic.valuedFieldCtx (f, rp))) j
+            in
+              wrapEllPadic (f, rp, Ell.initPadic (f, w, rp), w)
+            end
         | PG.GReal _ =>
             let val prec = #bitPrec c
                 val w = Ell.fromJCtx (cFieldCtx prec) (PG.toComplexBall (c, gj))
@@ -6069,13 +6963,15 @@ struct
         case xs of
             [eq] => (eq, NONE)
           | [eq, gpt] =>
-              let val pv = asVec "ellfromeqn" gpt
-              in
-                if Vector.length pv = 2 then
-                  (eq, SOME (asRat "ellfromeqn" (Vector.sub (pv, 0)),
-                             asRat "ellfromeqn" (Vector.sub (pv, 1))))
-                else (eq, NONE)
-              end
+              if isEmptyOrZeroOpt gpt then (eq, NONE)
+              else
+                let val pv = asVec "ellfromeqn" gpt
+                in
+                  if Vector.length pv = 2 then
+                    (eq, SOME (asRat "ellfromeqn" (Vector.sub (pv, 0)),
+                               asRat "ellfromeqn" (Vector.sub (pv, 1))))
+                  else argErr ("ellfromeqn", "expected point [x, y]")
+                end
           | _ => argErr ("ellfromeqn", "expected (P, [pt])")
       val coeffs = Vector.map (asRat "ellfromeqn") (asVec "ellfromeqn" geq)
       val w = Ell.fromEqn (coeffs, ptOpt)
@@ -6193,10 +7089,97 @@ struct
   fun ellordinate (c : PG.ctx) (xs : args) : PG.gen =
     let
       val (ge, gx) = expect2 "ellordinate" xs
-      val e = unwrapEllQ c "ellordinate" ge
-      val ys = Ell.ordinateQ (e, asRat "ellordinate" gx)
     in
-      PG.GVec (Vector.fromList (List.map ratToGen ys))
+      case unwrapOpt ge of
+          SOME (HEllQ e) =>
+            PG.GVec (Vector.fromList (List.map ratToGen (Ell.ordinateQ (e, asRat "ellordinate" gx))))
+        | SOME (HEllFf (f, _, w)) =>
+            let
+              val x = genToFfElt "ellordinate" f gx
+              val x2 = FiniteField.mul (f, x, x)
+              val x3 = FiniteField.mul (f, x2, x)
+              val b = FiniteField.add (f, FiniteField.mul (f, #a1 w, x), #a3 w)
+              val rhs = FiniteField.add (f, x3,
+                FiniteField.add (f, FiniteField.mul (f, #a2 w, x2),
+                  FiniteField.add (f, FiniteField.mul (f, #a4 w, x), #a6 w)))
+              val poly = Vector.fromList [FiniteField.neg (f, rhs), b, FiniteField.one f]
+              val roots = PolyCtx.rootsFiniteField (FiniteField.finiteFieldCtx f) poly
+            in
+              PG.GVec (Vector.fromList (List.map (fn (r, _) => PG.GFfElt (f, r)) roots))
+            end
+        | SOME (HEllNf (k, _, w)) =>
+            let
+              val x = genToNfElt "ellordinate" k gx
+              val x2 = Nf.eltMul (k, x, x)
+              val x3 = Nf.eltMul (k, x2, x)
+              val b = Nf.eltAdd (k, Nf.eltMul (k, #a1 w, x), #a3 w)
+              val rhs = Nf.eltAdd (k, x3,
+                Nf.eltAdd (k, Nf.eltMul (k, #a2 w, x2),
+                  Nf.eltAdd (k, Nf.eltMul (k, #a4 w, x), #a6 w)))
+              val poly = Vector.fromList [Nf.eltSub (k, Nf.zero k, rhs), b, Nf.one k]
+              val ys = Nf.rootsPoly (k, poly)
+            in
+              PG.GVec (Vector.fromList (List.map nfEltToCol ys))
+            end
+        | SOME (HEllC (_, w)) =>
+            let
+              val prec = #bitPrec c
+              val x = PG.toComplexBall (c, gx)
+              val x2 = ComplexBall.mul prec (x, x)
+              val x3 = ComplexBall.mul prec (x2, x)
+              val b = ComplexBall.add prec (ComplexBall.mul prec (#a1 w, x), #a3 w)
+              val rhs = ComplexBall.add prec (x3,
+                ComplexBall.add prec (ComplexBall.mul prec (#a2 w, x2),
+                  ComplexBall.add prec (ComplexBall.mul prec (#a4 w, x), #a6 w)))
+              val disc = ComplexBall.add prec (ComplexBall.mul prec (b, b),
+                ComplexBall.mul prec (ComplexBall.fromInt 4, rhs))
+              val sq = ComplexBall.sqrt prec disc
+              val twoC = ComplexBall.fromInt 2
+              val negB = ComplexBall.neg b
+              val y1 = ComplexBall.divide prec (ComplexBall.add prec (negB, sq), twoC)
+              val y2 = ComplexBall.divide prec (ComplexBall.sub prec (negB, sq), twoC)
+            in
+              PG.GVec (Vector.fromList [cballToGen y1, cballToGen y2])
+            end
+        | SOME (HEllPadic (f, rp, _, w)) =>
+            let
+              val x = genToPadicElt "ellordinate" f rp gx
+              val x2 = Padic.mul (f, x, x)
+              val x3 = Padic.mul (f, x2, x)
+              val b = Padic.add (f, Padic.mul (f, #a1 w, x), #a3 w)
+              val rhs = Padic.add (f, x3,
+                Padic.add (f, Padic.mul (f, #a2 w, x2),
+                  Padic.add (f, Padic.mul (f, #a4 w, x), #a6 w)))
+            in
+              if Padic.prime f <> twoI then
+                let
+                  val twoP = Padic.fromInt (f, twoI, rp)
+                  val fourP = Padic.fromInt (f, IntInf.fromInt 4, rp)
+                  val disc = Padic.add (f, Padic.mul (f, b, b), Padic.mul (f, fourP, rhs))
+                  val negB = Padic.neg (f, b)
+                in
+                  if Padic.isZero disc then
+                    PG.GVec (Vector.fromList [PG.GPadic (f, Padic.divF (f, negB, twoP))])
+                  else
+                    (case Padic.sqrtOpt (f, disc) of
+                         NONE => PG.GVec (Vector.fromList [])
+                       | SOME sq =>
+                           PG.GVec (Vector.fromList [
+                             PG.GPadic (f, Padic.divF (f, Padic.add (f, negB, sq), twoP)),
+                             PG.GPadic (f, Padic.divF (f, Padic.sub (f, negB, sq), twoP))
+                           ]))
+                end
+              else if Padic.isZero b then
+                (case Padic.sqrtOpt (f, rhs) of
+                     NONE => PG.GVec (Vector.fromList [])
+                   | SOME sq => PG.GVec (Vector.fromList [PG.GPadic (f, sq), PG.GPadic (f, Padic.neg (f, sq))]))
+              else
+                MathError.raiseError (MathError.Unsupported, "Pari.ellordinate",
+                  "ellordinate over Q_2 with nonzero linear term is not supported")
+            end
+        | _ =>
+            let val e = unwrapEllQ c "ellordinate" ge
+            in PG.GVec (Vector.fromList (List.map ratToGen (Ell.ordinateQ (e, asRat "ellordinate" gx)))) end
     end
 
   fun elladd (c : PG.ctx) (xs : args) : PG.gen =
@@ -6719,7 +7702,12 @@ struct
       val (ge, pOpt) =
         case xs of
             [e] => (e, NONE)
-          | [e, gp] => (e, if isEmptyOrZeroOpt gp then NONE else SOME (asInt "ellrootno" gp))
+          | [e, gp] =>
+              (case gp of
+                   PG.GVec v =>
+                     if Vector.length v = 0 then (e, NONE)
+                     else argErr ("ellrootno", "expected prime p or 0")
+                 | _ => (e, SOME (asInt "ellrootno" gp)))
           | _ => argErr ("ellrootno", "expected (E, [p])")
     in
       PG.GInt (IntInf.fromInt (Ell.rootNo (unwrapEllQ c "ellrootno" ge, pOpt)))
@@ -6780,7 +7768,12 @@ struct
               (case unwrapOpt e of
                    SOME (HEllFf _) => (e, NONE, asSmallInt "ellgroup" g2)
                  | _ => (e, SOME (asInt "ellgroup" g2), 0))
-          | [e, gp, gf] => (e, SOME (asInt "ellgroup" gp), asSmallInt "ellgroup" gf)
+          | [e, gp, gf] =>
+              (case unwrapOpt e of
+                   SOME (HEllFf _) =>
+                     if isEmptyOrZeroOpt gp then (e, NONE, asSmallInt "ellgroup" gf)
+                     else (e, SOME (asInt "ellgroup" gp), asSmallInt "ellgroup" gf)
+                 | _ => (e, SOME (asInt "ellgroup" gp), asSmallInt "ellgroup" gf))
           | _ => argErr ("ellgroup", "expected (E, [p], [flag])")
       val (f, eFf) =
         case (unwrapOpt ge, pOpt) of
@@ -6792,12 +7785,10 @@ struct
       val {group = grp, gens} = Ell.groupFf (SOME (MathTables.seaHook (#dataCfg c)), eFf)
       val cycG = PG.GVec (Vector.fromList (List.map PG.GInt (AbelianGroup.cyc grp)))
     in
-      if flag = 1 then
-        PG.GVec (Vector.fromList [
-          cycG,
-          PG.GVec (Vector.fromList (List.map (ellPointToGen (fn u => PG.GFfElt (f, u))) gens))
-        ])
-      else cycG
+      if flag = 0 then cycG
+      else if flag = 1 then
+        abGroupToGen (grp, List.map (ellPointToGen (fn u => PG.GFfElt (f, u))) gens)
+      else argErr ("ellgroup", "flag must be 0 or 1")
     end
 
   fun ellcharpoly (c : PG.ctx) (xs : args) : PG.gen =
@@ -6895,14 +7886,18 @@ struct
 
   fun ellsigma (c : PG.ctx) (xs : args) : PG.gen =
     let
-      val (ge, gz) =
+      val (ge, gz, flag) =
         case xs of
-            [e, z] => (e, z)
-          | [e, z, _] => (e, z)
+            [e, z] => (e, z, 0)
+          | [e, z, gf] => (e, z, asSmallInt "ellsigma" gf)
           | _ => argErr ("ellsigma", "expected (E, z, [flag])")
       val ec = unwrapEllC c "ellsigma" ge
+      val prec = #bitPrec c
+      val sigVal = Ell.sigma prec (ec, PG.toComplexBall (c, gz))
     in
-      cballToGen (Ell.sigma (#bitPrec c) (ec, PG.toComplexBall (c, gz)))
+      if flag = 0 then cballToGen sigVal
+      else if flag = 1 then cballToGen (ComplexElem.ln prec sigVal)
+      else argErr ("ellsigma", "flag must be 0 or 1")
     end
 
   fun ellj (c : PG.ctx) (xs : args) : PG.gen =
@@ -7027,18 +8022,38 @@ struct
     end
 
   fun elllseries (c : PG.ctx) (xs : args) : PG.gen =
-    let
-      val e = unwrapEllQ c "elllseries" (expect1 "elllseries" xs)
-      val spec = Ell.lSeriesSpec e
-      val box = {
-        center = RealBall.one,
-        halfWidth = RealBall.one,
-        tMax = RealBall.fromInt 20,
-        derivOrder = 0
-      }
-    in
-      PG.GLData (LSeries.init (#bitPrec c) (spec, box))
-    end
+    case xs of
+        [ge] =>
+          let
+            val e = unwrapEllQ c "elllseries" ge
+            val spec = Ell.lSeriesSpec e
+            val box = {
+              center = RealBall.one,
+              halfWidth = RealBall.one,
+              tMax = RealBall.fromInt 20,
+              derivOrder = 0
+            }
+          in
+            PG.GLData (LSeries.init (#bitPrec c) (spec, box))
+          end
+      | [ge, gs] =>
+          let
+            val prec = #bitPrec c
+            val e = unwrapEllQ c "elllseries" ge
+            val s = PG.toComplexBall (c, gs)
+            val spec = Ell.lSeriesSpec e
+            val box = {
+              center = ComplexBall.re s,
+              halfWidth = RealBall.one,
+              tMax = RealBall.add prec (RealBall.abs (ComplexBall.im s), RealBall.fromInt 2),
+              derivOrder = 0
+            }
+            val ld = LSeries.init prec (spec, box)
+          in
+            cballToGen (#value (LSeries.eval prec (ld, s, 0)))
+          end
+      | [ge, gs, _] => elllseries c [ge, gs]
+      | _ => argErr ("elllseries", "expected (E) or (E, s, [A])")
 
   fun ellL1 (c : PG.ctx) (xs : args) : PG.gen =
     let
@@ -7125,7 +8140,12 @@ struct
 
   fun ell2cover (c : PG.ctx) (xs : args) : PG.gen =
     let
-      val (gq, ge) = expect2 "ell2cover" xs
+      val (g1, g2) = expect2 "ell2cover" xs
+      val (gq, ge) =
+        case (g1, g2) of
+            (PG.GPol _, _) => (g1, g2)
+          | (_, PG.GPol _) => (g2, g1)
+          | _ => (g1, g2)
       val (_, ip) = genToIntPoly "ell2cover" gq
       val e = unwrapEllQ c "ell2cover" ge
     in
@@ -7243,51 +8263,89 @@ struct
       PG.GPadic (f, Ell.padicRegulator (e, p, asSmallInt "ellpadicregulator" gn, pts))
     end
 
+  fun parsePadicTwistDiscOpt (oper : string) (gd : PG.gen) : IntInf.int option =
+    case gd of
+        PG.GVec v =>
+          if Vector.length v = 0 then NONE
+          else argErr (oper, "expected integer twist discriminant D")
+      | _ =>
+          let val dv = asInt oper gd
+          in if dv = oneI then NONE else SOME dv end
+
   fun ellpadicL (c : PG.ctx) (xs : args) : PG.gen =
     let
-      val (ge, gp, gn, gs, gdOpt) =
+      val (ge, gp, gn, s, r, dOpt) =
         case xs of
-            [e, p, n] => (e, p, n, 0, NONE)
-          | [e, p, n, s] => (e, p, n, asSmallInt "ellpadicL" s, NONE)
-          | [e, p, n, s, d] =>
-              let val dv = asInt "ellpadicL" d
-              in (e, p, n, asSmallInt "ellpadicL" s, if dv = zeroI then NONE else SOME dv) end
-          | _ => argErr ("ellpadicL", "expected (E, p, n, [s], [D])")
+            [e, p, n] => (e, p, n, 0, 0, NONE)
+          | [e, p, n, gs] => (e, p, n, asSmallInt "ellpadicL" gs, 0, NONE)
+          | [e, p, n, gs, gr] => (e, p, n, asSmallInt "ellpadicL" gs, asSmallInt "ellpadicL" gr, NONE)
+          | [e, p, n, gs, gr, gd] =>
+              (e, p, n, asSmallInt "ellpadicL" gs, asSmallInt "ellpadicL" gr,
+               parsePadicTwistDiscOpt "ellpadicL" gd)
+          | _ => argErr ("ellpadicL", "expected (E, p, n, [s], [r], [D])")
       val e = unwrapEllQ c "ellpadicL" ge
       val p = asInt "ellpadicL" gp
+      val nPrec = asSmallInt "ellpadicL" gn
       val f = Padic.makeField p
     in
-      PG.GPadic (f, ModSym.ellPadicL (e, p, asSmallInt "ellpadicL" gn, gs, gdOpt))
+      if s = 0 then
+        PG.GPadic (f, ModSym.ellPadicL (e, p, nPrec, r, dOpt))
+      else
+        let
+          val dTwist = case dOpt of NONE => oneI | SOME d => d
+          val () =
+            if r < 0 then
+              MathError.raiseError (MathError.Domain, "Pari.ellpadicL", "derivative order r must be >= 0")
+            else if not (Prime.isPrime p) then
+              MathError.raiseError (MathError.NotPrime, "Pari.ellpadicL", "p must be prime")
+            else if nPrec < 1 then
+              MathError.raiseError (MathError.Precision, "Pari.ellpadicL", "precision n must be >= 1")
+            else if dTwist = zeroI orelse IntInf.mod (dTwist, p) = zeroI then
+              MathError.raiseError (MathError.Domain, "Pari.ellpadicL", "twist discriminant cannot be divisible by p")
+            else if dTwist <> oneI andalso QuadField.disc (Rational.fromIntInf dTwist) <> dTwist then
+              MathError.raiseError (MathError.Domain, "Pari.ellpadicL", "twist discriminant must be fundamental")
+            else ()
+          val (eMin, _) = Ell.minimalModel e
+          val signBase = if IntInf.< (dTwist, zeroI) then ~1 else 1
+          val signNeed = if s mod 2 = 0 then signBase else ~signBase
+          val (m, phi) = ModSym.fromEll (eMin, signNeed)
+          val ctx = ModSym.padicInit (m, p, nPrec, NONE)
+          val pm = ModSym.padicMoments (ctx, phi, if dTwist = oneI then NONE else SOME dTwist)
+        in
+          PG.GPadic (f, ModSym.padicL (pm, SOME s, r))
+        end
     end
 
   fun ellpadiclambdamu (c : PG.ctx) (xs : args) : PG.gen =
     let
-      val (ge, gp, gdOpt) =
+      val (ge, gp, dOpt, iPow) =
         case xs of
-            [e, p] => (e, p, NONE)
-          | [e, p, d] =>
-              let val dv = asInt "ellpadiclambdamu" d
-              in (e, p, if dv = zeroI then NONE else SOME dv) end
-          | _ => argErr ("ellpadiclambdamu", "expected (E, p, [D])")
+            [e, p] => (e, p, NONE, 0)
+          | [e, p, d] => (e, p, parsePadicTwistDiscOpt "ellpadiclambdamu" d, 0)
+          | [e, p, d, gi] => (e, p, parsePadicTwistDiscOpt "ellpadiclambdamu" d, asSmallInt "ellpadiclambdamu" gi)
+          | _ => argErr ("ellpadiclambdamu", "expected (E, p, [D], [i])")
+      val () =
+        if iPow <> 0 then
+          MathError.raiseError (MathError.Unsupported, "Pari.ellpadiclambdamu",
+            "nonzero Teichmuller twist i is not supported")
+        else ()
       val e = unwrapEllQ c "ellpadiclambdamu" ge
-      val (lam, mu) = ModSym.ellPadicLambdaMu (e, asInt "ellpadiclambdamu" gp, gdOpt)
+      val (lam, mu) = ModSym.ellPadicLambdaMu (e, asInt "ellpadiclambdamu" gp, dOpt)
     in
       PG.GVec (Vector.fromList [PG.GInt (IntInf.fromInt lam), PG.GInt (IntInf.fromInt mu)])
     end
 
   fun ellpadicbsd (c : PG.ctx) (xs : args) : PG.gen =
     let
-      val (ge, gp, gn, gdOpt) =
+      val (ge, gp, gn, dOpt) =
         case xs of
             [e, p, n] => (e, p, n, NONE)
-          | [e, p, n, d] =>
-              let val dv = asInt "ellpadicbsd" d
-              in (e, p, n, if dv = zeroI then NONE else SOME dv) end
+          | [e, p, n, d] => (e, p, n, parsePadicTwistDiscOpt "ellpadicbsd" d)
           | _ => argErr ("ellpadicbsd", "expected (E, p, n, [D])")
       val e = unwrapEllQ c "ellpadicbsd" ge
       val p = asInt "ellpadicbsd" gp
       val f = Padic.makeField p
-      val {rank, leadingTerm} = ModSym.ellPadicBsd (e, p, asSmallInt "ellpadicbsd" gn, gdOpt)
+      val {rank, leadingTerm} = ModSym.ellPadicBsd (e, p, asSmallInt "ellpadicbsd" gn, dOpt)
     in
       PG.GVec (Vector.fromList [PG.GInt (IntInf.fromInt rank), PG.GPadic (f, leadingTerm)])
     end
@@ -7352,7 +8410,7 @@ struct
       val entries =
         case expect1 "ellsearch" xs of
             PG.GStr pat => EllDb.searchByName (SOME (MathTables.ellHook (#dataCfg c)), pat)
-          | PG.GInt n => EllDb.searchByConductor (SOME (MathTables.ellHook (#dataCfg c)), IntInf.toInt n handle Overflow => argErr ("ellsearch", "conductor overflow"))
+          | PG.GInt n => EllDb.searchByConductor (SOME (MathTables.ellHook (#dataCfg c)), intInfToSmall "ellsearch" n)
           | _ => argErr ("ellsearch", "expected name string or integer conductor")
       fun entryToGen (entry : EllDb.entry) : PG.gen =
         let val w = #model entry
@@ -7591,81 +8649,82 @@ struct
 
   fun hyperellcharpoly (_ : PG.ctx) (xs : args) : PG.gen =
     let
-      fun modPrimeFromPoly (oper : string) (cs : PG.gen vector) : (IntInf.int * Rational.t vector) option =
+      fun findPrimeIn (oper : string) (cs : PG.gen vector) (pInit : IntInf.int option) : IntInf.int option =
         let
           val n = Vector.length cs
-          fun findPrime i =
-            if i >= n then NONE
+          fun checkP (pFound, pOpt) =
+            case pOpt of
+                NONE => SOME pFound
+              | SOME p0 =>
+                  if pFound = p0 then SOME p0
+                  else argErr (oper, "inconsistent prime moduli in curve coefficients")
+          fun loop (i, pOpt) =
+            if i >= n then pOpt
             else
               case Vector.sub (cs, i) of
-                  PG.GIntMod (r, _) => SOME (Zn.modulus r)
+                  PG.GIntMod (r, _) => loop (i + 1, checkP (Zn.modulus r, pOpt))
                 | PG.GFfElt (ff, _) =>
-                    if FiniteField.degree ff = 1 then SOME (FiniteField.prime ff)
+                    if FiniteField.degree ff = 1 then loop (i + 1, checkP (FiniteField.prime ff, pOpt))
                     else argErr (oper, "extension field F_q not supported in hyperellcharpoly 1-arg")
-                | _ => findPrime (i + 1)
-          fun liftCoeff g =
-            case g of
-                PG.GInt k => Rational.fromIntInf k
-              | PG.GFrac r => r
-              | PG.GIntMod (_, z) => Rational.fromIntInf (Zn.lift z)
-              | PG.GFfElt (ff, e) =>
-                  let val csE = FiniteField.toCoeffs (ff, e)
-                  in
-                    if Vector.length csE = 0 then Rational.zero
-                    else Rational.fromIntInf (Vector.sub (csE, 0))
-                  end
-              | _ => argErr (oper, "expected finite-field or integer polynomial coefficient")
+                | _ => loop (i + 1, pOpt)
         in
-          case findPrime 0 of
-              NONE => NONE
-            | SOME p => SOME (p, Vector.map liftCoeff cs)
+          loop (0, pInit)
         end
+      fun liftCoeff (oper : string) (g : PG.gen) : Rational.t =
+        case g of
+            PG.GInt k => Rational.fromIntInf k
+          | PG.GFrac r => r
+          | PG.GIntMod (_, z) => Rational.fromIntInf (Zn.lift z)
+          | PG.GFfElt (ff, e) =>
+              let val csE = FiniteField.toCoeffs (ff, e)
+              in
+                if Vector.length csE = 0 then Rational.zero
+                else Rational.fromIntInf (Vector.sub (csE, 0))
+              end
+          | _ => argErr (oper, "expected finite-field or integer polynomial coefficient")
+      fun polyCoeffsOf (g : PG.gen) : PG.gen vector =
+        case g of
+            PG.GPol (_, cs) => cs
+          | _ => if isZeroGen g then Vector.fromList [] else Vector.fromList [g]
     in
       case xs of
           [gc] =>
             let
-              val (pOpt, fPoly) =
+              val (p0, fPoly) =
                 case gc of
                     PG.GPol (_, cs) =>
-                      (case modPrimeFromPoly "hyperellcharpoly" cs of
+                      (case findPrimeIn "hyperellcharpoly" cs NONE of
                            NONE => argErr ("hyperellcharpoly", "1-arg requires finite-field curve coefficients")
-                         | SOME (p, rcs) =>
-                             (p, {p = rcs, q = Vector.fromList []}))
+                         | SOME p =>
+                             let
+                               val rcs = PolyCtx.normalize (#ring RingCtx.ratFieldCtx) (Vector.map (liftCoeff "hyperellcharpoly") cs)
+                             in
+                               (p, {p = rcs, q = Vector.fromList []})
+                             end)
                   | PG.GVec v =>
                       if Vector.length v = 2 then
                         let
-                          val pCs = case Vector.sub (v, 0) of PG.GPol (_, cs) => cs
-                                                            | g => Vector.fromList [g]
-                          val qCs = case Vector.sub (v, 1) of PG.GPol (_, cs) => cs
-                                                            | g => if isZeroGen g then Vector.fromList [] else Vector.fromList [g]
-                          val p0 =
-                            case modPrimeFromPoly "hyperellcharpoly" pCs of
-                                SOME (pr, _) => pr
-                              | NONE =>
-                                  (case modPrimeFromPoly "hyperellcharpoly" qCs of
-                                       SOME (pr, _) => pr
-                                     | NONE => argErr ("hyperellcharpoly", "1-arg requires finite-field coefficients"))
-                          fun liftC g =
-                            case g of
-                                PG.GInt k => Rational.fromIntInf k
-                              | PG.GFrac r => r
-                              | PG.GIntMod (_, z) => Rational.fromIntInf (Zn.lift z)
-                              | PG.GFfElt (ff, e) =>
-                                  let val csE = FiniteField.toCoeffs (ff, e)
-                                  in if Vector.length csE = 0 then Rational.zero else Rational.fromIntInf (Vector.sub (csE, 0)) end
-                              | _ => argErr ("hyperellcharpoly", "expected finite-field coefficient")
-                          val pRat = PolyCtx.normalize (#ring RingCtx.ratFieldCtx) (Vector.map liftC pCs)
-                          val qRat = PolyCtx.normalize (#ring RingCtx.ratFieldCtx) (Vector.map liftC qCs)
-                          val q2 = PolyCtx.mul (#ring RingCtx.ratFieldCtx) (qRat, qRat)
-                          val pScaled = Vector.map (fn c => Rational.* (Rational.fromInt 4, c)) pRat
+                          val pCs = polyCoeffsOf (Vector.sub (v, 0))
+                          val qCs = polyCoeffsOf (Vector.sub (v, 1))
+                          val pOpt1 = findPrimeIn "hyperellcharpoly" pCs NONE
+                          val pOpt2 = findPrimeIn "hyperellcharpoly" qCs pOpt1
+                          val p =
+                            case pOpt2 of
+                                SOME pr => pr
+                              | NONE => argErr ("hyperellcharpoly", "1-arg requires finite-field coefficients")
+                          val pRat = PolyCtx.normalize (#ring RingCtx.ratFieldCtx) (Vector.map (liftCoeff "hyperellcharpoly") pCs)
+                          val qRat = PolyCtx.normalize (#ring RingCtx.ratFieldCtx) (Vector.map (liftCoeff "hyperellcharpoly") qCs)
                         in
-                          (p0, {p = PolyCtx.add (#ring RingCtx.ratFieldCtx) (pScaled, q2),
-                                q = Vector.fromList []})
+                          (p, {p = pRat, q = qRat})
                         end
                       else argErr ("hyperellcharpoly", "expected P or [P, Q]")
                   | _ => argErr ("hyperellcharpoly", "expected (P, [p])")
+              val () =
+                if not (Prime.isPrime p0) then
+                  MathError.raiseError (MathError.NotPrime, "Pari.hyperellcharpoly", "modulus must be prime")
+                else ()
             in
-              intPolyToGen ("x", Hyperell.charPoly (fPoly, pOpt))
+              intPolyToGen ("x", Hyperell.charPoly (fPoly, p0))
             end
         | [gc, gp] =>
             let val cur = genToHyperellQ "hyperellcharpoly" gc
@@ -7686,7 +8745,7 @@ struct
       val (gc, prec) =
         case xs of
             [cur] => (cur, #bitPrec c)
-          | [cur, gp] => (cur, asSmallInt "hyperellperiods" gp)
+          | [cur, gp] => (cur, checkPrec (c, "hyperellperiods", asSmallInt "hyperellperiods" gp))
           | _ => argErr ("hyperellperiods", "expected (H, [prec])")
       val curQ = genToHyperellQ "hyperellperiods" gc
       val curC : ComplexBall.t Hyperell.curve = {
@@ -7736,36 +8795,103 @@ struct
       | 5 => ModForm.DihedralWeight1
       | _ => argErr (oper, "invalid modular form space code (expected 0..5)")
 
+  fun mfKindToInt (kind : ModForm.subspace_kind) : int =
+    case kind of
+        ModForm.NewCuspidal => 0
+      | ModForm.Cuspidal => 1
+      | ModForm.OldCuspidal => 2
+      | ModForm.Eisenstein => 3
+      | ModForm.FullSpace => 4
+      | ModForm.DihedralWeight1 => 5
+
   fun trivNebentypus (n : int) : ZnStar.group * ZnStar.dchar =
-    let val g = ZnStar.init (IntInf.fromInt n)
-    in (g, ZnStar.conreyChar (g, oneI)) end
+    let
+      val () = if n < 1 then argErr ("nebentypus", "level must be >= 1") else ()
+      val g = ZnStar.init (IntInf.fromInt n)
+    in
+      (g, ZnStar.conreyChar (g, oneI))
+    end
+
+  fun quadDirichletChar (disc : IntInf.int) : ZnStar.group * ZnStar.dchar =
+    let
+      val f = IntInf.abs disc
+      val g = ZnStar.init f
+      val gens = ZnStar.gens g
+      val cycs = AbelianGroup.cyc (ZnStar.abelianGroup g)
+      val exps = ListPair.map (fn (gi, cy) =>
+        if ArithFn.kronecker (disc, gi) < 0 then IntInf.quot (cy, twoI) else zeroI) (gens, cycs)
+    in
+      (g, ZnStar.charFromVec (g, exps))
+    end
+
+  fun parseDirichletChar (oper : string) (gchi : PG.gen) : ZnStar.group * ZnStar.dchar =
+    case gchi of
+        PG.GInt m =>
+          if m = zeroI then argErr (oper, "Dirichlet character discriminant cannot be 0")
+          else
+            let val disc = QuadField.disc (Rational.fromIntInf m)
+            in
+              if disc = oneI then trivNebentypus 1
+              else quadDirichletChar disc
+            end
+      | PG.GIntMod (r, e) =>
+          let
+            val g = ZnStar.init (Zn.modulus r)
+            val chi = ZnStar.conreyChar (g, Zn.lift e)
+          in
+            ZnStar.charToPrimitive (g, chi)
+          end
+      | PG.GVec v =>
+          if Vector.length v = 2 then
+            (case Vector.sub (v, 0) of
+                 PG.GZnStar grp =>
+                   let
+                     val chi =
+                       case Vector.sub (v, 1) of
+                           PG.GInt m => ZnStar.conreyChar (grp, m)
+                         | gvec => ZnStar.charFromVec (grp, List.map (asInt oper) (asVecList oper gvec))
+                   in
+                     ZnStar.charToPrimitive (grp, chi)
+                   end
+               | _ => argErr (oper, "expected [znstar, chi] character"))
+          else argErr (oper, "expected [znstar, chi] character")
+      | _ => argErr (oper, "expected Dirichlet character")
 
   fun parseNebentypus (oper : string) (n : int) (gchi : PG.gen) : ZnStar.group * ZnStar.dchar =
     let
+      val () = if n < 1 then argErr (oper, "level must be >= 1") else ()
       val nInf = IntInf.fromInt n
     in
       case gchi of
           PG.GInt m =>
-            if m = zeroI orelse m = oneI then trivNebentypus n
-            else if #gcd RingCtx.intEuclideanCtx (IntInf.abs m, nInf) = oneI andalso m > zeroI then
-              let val g = ZnStar.init nInf
-              in (g, ZnStar.conreyChar (g, m)) end
+            if m = zeroI then argErr (oper, "nebentypus discriminant cannot be 0")
+            else if m = oneI then trivNebentypus n
             else
-              let
-                val g = ZnStar.init nInf
-                val gens = ZnStar.gens g
-                val exps = List.map (fn gi =>
-                  let val kVal = ArithFn.kronecker (m, gi)
-                  in if kVal < 0 then oneI else zeroI end) gens
-                val cycs = AbelianGroup.cyc (ZnStar.abelianGroup g)
-                val scaled = ListPair.map (fn (e, cy) =>
-                  if e = zeroI then zeroI else IntInf.quot (cy, twoI)) (exps, cycs)
+              let val disc = QuadField.disc (Rational.fromIntInf m)
               in
-                (g, ZnStar.charFromVec (g, scaled))
+                if disc = oneI then trivNebentypus n
+                else
+                  let val f = IntInf.abs disc
+                  in
+                    if IntInf.rem (nInf, f) <> zeroI then
+                      argErr (oper, "character conductor does not divide level")
+                    else
+                      let val (g0, chi0) = quadDirichletChar disc
+                      in if f = nInf then (g0, chi0) else ZnStar.charInduce (g0, chi0, nInf) end
+                  end
               end
         | PG.GIntMod (r, e) =>
-            let val g = ZnStar.init (Zn.modulus r)
-            in (g, ZnStar.conreyChar (g, Zn.lift e)) end
+            let
+              val m = Zn.modulus r
+              val g0 = ZnStar.init m
+              val (gp, cp) = ZnStar.charToPrimitive (g0, ZnStar.conreyChar (g0, Zn.lift e))
+              val f = ZnStar.modulus gp
+            in
+              if IntInf.rem (nInf, f) <> zeroI then
+                argErr (oper, "character conductor does not divide level")
+              else if f = nInf then (gp, cp)
+              else ZnStar.charInduce (gp, cp, nInf)
+            end
         | PG.GVec v =>
             if Vector.length v = 2 then
               (case Vector.sub (v, 0) of
@@ -7775,8 +8901,13 @@ struct
                          case Vector.sub (v, 1) of
                              PG.GInt m => ZnStar.conreyChar (grp, m)
                            | gvec => ZnStar.charFromVec (grp, List.map (asInt oper) (asVecList oper gvec))
+                       val (gp, cp) = ZnStar.charToPrimitive (grp, chi)
+                       val f = ZnStar.modulus gp
                      in
-                       (grp, chi)
+                       if IntInf.rem (nInf, f) <> zeroI then
+                         argErr (oper, "character conductor does not divide level")
+                       else if f = nInf then (gp, cp)
+                       else ZnStar.charInduce (gp, cp, nInf)
                      end
                  | _ => argErr (oper, "expected [znstar, chi] character"))
             else argErr (oper, "expected [znstar, chi] character")
@@ -7843,26 +8974,40 @@ struct
       in PG.GPolMod ("t", ratPolyToGen ("t", p), intPolyToGen ("t", fieldPoly)) end
 
   fun mfdim (_ : PG.ctx) (xs : args) : PG.gen =
-    let
-      val (gp, kind) =
-        case xs of
-            [p] => (p, ModForm.FullSpace)
-          | [p, gs] => (p, mfKindFromInt "mfdim" (asSmallInt "mfdim" gs))
-          | _ => argErr ("mfdim", "expected (NK, [space])")
-    in
-      PG.GInt (IntInf.fromInt (ModForm.dim (parseMfParams "mfdim" gp, kind)))
-    end
+    case xs of
+        [gp] =>
+          (case unwrapOpt gp of
+               SOME (HModFormSpace (_, p, kind)) => PG.GInt (IntInf.fromInt (ModForm.dim (p, kind)))
+             | _ => PG.GInt (IntInf.fromInt (ModForm.dim (parseMfParams "mfdim" gp, ModForm.FullSpace))))
+      | [gp, gs] =>
+          let
+            val kind = mfKindFromInt "mfdim" (asSmallInt "mfdim" gs)
+            val p =
+              case unwrapOpt gp of
+                  SOME (HModFormSpace (_, prms, _)) => prms
+                | _ => parseMfParams "mfdim" gp
+          in
+            PG.GInt (IntInf.fromInt (ModForm.dim (p, kind)))
+          end
+      | _ => argErr ("mfdim", "expected (NK, [space]) or (mf)")
 
   fun mfsturm (_ : PG.ctx) (xs : args) : PG.gen =
-    let
-      val (gp, kind) =
-        case xs of
-            [p] => (p, ModForm.FullSpace)
-          | [p, gs] => (p, mfKindFromInt "mfsturm" (asSmallInt "mfsturm" gs))
-          | _ => argErr ("mfsturm", "expected (NK, [space])")
-    in
-      PG.GInt (IntInf.fromInt (ModForm.sturm (parseMfParams "mfsturm" gp, kind)))
-    end
+    case xs of
+        [gp] =>
+          (case unwrapOpt gp of
+               SOME (HModFormSpace (_, p, kind)) => PG.GInt (IntInf.fromInt (ModForm.sturm (p, kind)))
+             | _ => PG.GInt (IntInf.fromInt (ModForm.sturm (parseMfParams "mfsturm" gp, ModForm.FullSpace))))
+      | [gp, gs] =>
+          let
+            val kind = mfKindFromInt "mfsturm" (asSmallInt "mfsturm" gs)
+            val p =
+              case unwrapOpt gp of
+                  SOME (HModFormSpace (_, prms, _)) => prms
+                | _ => parseMfParams "mfsturm" gp
+          in
+            PG.GInt (IntInf.fromInt (ModForm.sturm (p, kind)))
+          end
+      | _ => argErr ("mfsturm", "expected (NK, [space]) or (mf)")
 
   fun mfinit (_ : PG.ctx) (xs : args) : PG.gen =
     let
@@ -7877,16 +9022,27 @@ struct
     end
 
   fun mfspace (_ : PG.ctx) (xs : args) : PG.gen =
-    let
-      val (gp, kind) =
-        case xs of
-            [p] => (p, ModForm.FullSpace)
-          | [p, gs] => (p, mfKindFromInt "mfspace" (asSmallInt "mfspace" gs))
-          | _ => argErr ("mfspace", "expected (NK, [space])")
-      val p = parseMfParams "mfspace" gp
-    in
-      wrapMfSpace (ModForm.spaceOf (p, kind), p, kind)
-    end
+    case xs of
+        [g] =>
+          (case unwrapOpt g of
+               SOME (HModFormSpace (_, _, kind)) => PG.GInt (IntInf.fromInt (mfKindToInt kind))
+             | _ =>
+                 let val p = parseMfParams "mfspace" g
+                 in wrapMfSpace (ModForm.spaceOf (p, ModForm.FullSpace), p, ModForm.FullSpace) end)
+      | [g1, g2] =>
+          (case (unwrapOpt g1, unwrapOpt g2) of
+               (SOME (HModFormSpace (sp, _, kind)), SOME (HModForm f)) =>
+                 (case ModForm.toBasis (sp, f) of
+                      SOME _ => PG.GInt (IntInf.fromInt (mfKindToInt kind))
+                    | NONE => PG.GInt (IntInf.fromInt ~1))
+             | _ =>
+                 let
+                   val kind = mfKindFromInt "mfspace" (asSmallInt "mfspace" g2)
+                   val p = parseMfParams "mfspace" g1
+                 in
+                   wrapMfSpace (ModForm.spaceOf (p, kind), p, kind)
+                 end)
+      | _ => argErr ("mfspace", "expected (mf, [f]) or (NK, [space])")
 
   fun mfbasis (_ : PG.ctx) (xs : args) : PG.gen =
     let
@@ -7998,7 +9154,21 @@ struct
       val psiOpt =
         case xs of
             [] => NONE
-          | [g] => if isEmptyOrZeroOpt g then NONE else SOME (parseNebentypus "mfTheta" 4 g)
+          | [g] =>
+              (case g of
+                   PG.GVec v =>
+                     if Vector.length v = 0 then NONE
+                     else
+                       let val (gp, cp) = parseDirichletChar "mfTheta" g
+                       in if ZnStar.modulus gp = oneI then NONE else SOME (gp, cp) end
+                 | PG.GInt m =>
+                     if m = oneI then NONE
+                     else
+                       let val (gp, cp) = parseDirichletChar "mfTheta" g
+                       in if ZnStar.modulus gp = oneI then NONE else SOME (gp, cp) end
+                 | _ =>
+                     let val (gp, cp) = parseDirichletChar "mfTheta" g
+                     in if ZnStar.modulus gp = oneI then NONE else SOME (gp, cp) end)
           | _ => argErr ("mfTheta", "expected ([psi])")
     in
       wrapMfForm (ModForm.theta psiOpt)
@@ -8006,14 +9176,15 @@ struct
 
   fun mfeisenstein (_ : PG.ctx) (xs : args) : PG.gen =
     let
-      val (gk, g1, g2Opt) =
+      val (gk, g1Opt, g2Opt) =
         case xs of
-            [k, c1] => (k, c1, NONE)
-          | [k, c1, c2] => (k, c1, SOME c2)
-          | _ => argErr ("mfeisenstein", "expected (k, chi1, [chi2])")
+            [k] => (k, NONE, NONE)
+          | [k, c1] => (k, SOME c1, NONE)
+          | [k, c1, c2] => (k, SOME c1, SOME c2)
+          | _ => argErr ("mfeisenstein", "expected (k, [chi1], [chi2])")
       val k = asSmallInt "mfeisenstein" gk
-      val chi1 = parseNebentypus "mfeisenstein" 1 g1
-      val chi2 = case g2Opt of SOME c2 => parseNebentypus "mfeisenstein" 1 c2 | NONE => trivNebentypus 1
+      val chi1 = case g1Opt of SOME c1 => parseDirichletChar "mfeisenstein" c1 | NONE => trivNebentypus 1
+      val chi2 = case g2Opt of SOME c2 => parseDirichletChar "mfeisenstein" c2 | NONE => trivNebentypus 1
     in
       wrapMfForm (ModForm.eisenstein (k, chi1, chi2))
     end
@@ -8036,10 +9207,12 @@ struct
       val pairs =
         if nc = 2 then
           List.tabulate (nr, fn i =>
-            (IntInf.toInt (IntMat.sub (m, i, 0)), IntInf.toInt (IntMat.sub (m, i, 1))))
+            (intInfToSmall "mffrometaquo" (IntMat.sub (m, i, 0)),
+             intInfToSmall "mffrometaquo" (IntMat.sub (m, i, 1))))
         else if nr = 2 then
           List.tabulate (nc, fn j =>
-            (IntInf.toInt (IntMat.sub (m, 0, j)), IntInf.toInt (IntMat.sub (m, 1, j))))
+            (intInfToSmall "mffrometaquo" (IntMat.sub (m, 0, j)),
+             intInfToSmall "mffrometaquo" (IntMat.sub (m, 1, j))))
         else argErr ("mffrometaquo", "expected 2-column or 2-row eta-quotient matrix")
     in
       wrapMfForm (ModForm.fromEtaQuo pairs)
@@ -8183,7 +9356,11 @@ struct
 
   fun mftocoset (_ : PG.ctx) (xs : args) : PG.gen =
     let
-      val (gl, gm) = expect2 "mftocoset" xs
+      val (gl, gm) =
+        case xs of
+            [n, m] => (n, m)
+          | [n, m, _] => (n, m)
+          | _ => argErr ("mftocoset", "expected (N, M, [Lcosets])")
       val (gam, idx) = ModForm.toCoset (asSmallInt "mftocoset" gl, genToSl2 "mftocoset" gm)
     in
       PG.GVec (Vector.fromList [sl2ToGen gam, PG.GInt (IntInf.fromInt (idx + 1))])
@@ -8561,7 +9738,12 @@ struct
     PG.GInt (IntInf.fromInt (ModSym.getSign (unwrapMsSpace "msgetsign" (expect1 "msgetsign" xs))))
 
   fun msdim (_ : PG.ctx) (xs : args) : PG.gen =
-    PG.GInt (IntInf.fromInt (ModSym.dim (unwrapMsSpace "msdim" (expect1 "msdim" xs))))
+    let val g = expect1 "msdim" xs
+    in
+      case unwrapOpt g of
+          SOME (HModSymSub (m, sub)) => PG.GInt (IntInf.fromInt (IntMat.cols (ModSym.lattice (m, sub))))
+        | _ => PG.GInt (IntInf.fromInt (ModSym.dim (unwrapMsSpace "msdim" g)))
+    end
 
   fun mscuspidal (_ : PG.ctx) (xs : args) : PG.gen =
     let
@@ -8601,7 +9783,7 @@ struct
     let
       val lvl =
         case expect1 "msfarey" xs of
-            PG.GInt n => (IntInf.toInt n handle Overflow => argErr ("msfarey", "level overflow"))
+            PG.GInt n => intInfToSmall "msfarey" n
           | g => ModSym.getLevel (unwrapMsSpace "msfarey" g)
     in
       fareyPolyToGen (ModSym.farey lvl)
@@ -8611,7 +9793,7 @@ struct
     let
       val lvl =
         case expect1 "mspolygon" xs of
-            PG.GInt n => (IntInf.toInt n handle Overflow => argErr ("mspolygon", "level overflow"))
+            PG.GInt n => intInfToSmall "mspolygon" n
           | g => ModSym.getLevel (unwrapMsSpace "mspolygon" g)
     in
       fareyPolyToGen (ModSym.polygon lvl)
@@ -8695,13 +9877,26 @@ struct
     end
 
   fun mslattice (_ : PG.ctx) (xs : args) : PG.gen =
-    let
-      val (gm, gh) = expect2 "mslattice" xs
-      val (m, sub) = unwrapMsSub "mslattice" gh
-      val _ = unwrapMsSpace "mslattice" gm
-    in
-      intMatToGen (ModSym.lattice (m, sub))
-    end
+    case xs of
+        [gm] =>
+          (case unwrapOpt gm of
+               SOME (HModSymSub (m, sub)) => intMatToGen (ModSym.lattice (m, sub))
+             | SOME (HModSymSpace m) => intMatToGen (IntMat.identity (ModSym.dim m))
+             | _ => argErr ("mslattice", "expected modular symbol space or subspace"))
+      | [gm, gh] =>
+          let
+            val m0 = unwrapMsSpace "mslattice" gm
+            val (m, sub) = unwrapMsSub "mslattice" gh
+            val () =
+              if ModSym.getLevel m <> ModSym.getLevel m0
+                 orelse ModSym.getWeight m <> ModSym.getWeight m0
+                 orelse ModSym.getSign m <> ModSym.getSign m0 then
+                argErr ("mslattice", "subspace does not belong to modular symbol space")
+              else ()
+          in
+            intMatToGen (ModSym.lattice (m, sub))
+          end
+      | _ => argErr ("mslattice", "expected (M, [H])")
 
   fun msqexpansion (c : PG.ctx) (xs : args) : PG.gen =
     let
@@ -8789,10 +9984,7 @@ struct
                     | NONE =>
                         (case findEigConstraints (vec, true) of
                              SOME cs => ModSym.fromHecke (m, cs)
-                           | NONE =>
-                               (case ModSym.split (m, NONE, NONE) of
-                                    s0 :: _ => s0
-                                  | [] => argErr ("msqexpansion", "cannot extract modular form from projH")))
+                           | NONE => argErr ("msqexpansion", "vector is not a Hecke eigenvector"))
               end
       val coeffs = ModSym.qExpansion (m, sub, bTerms)
       val cGens = Vector.map (fn p =>
@@ -8859,13 +10051,15 @@ struct
         case xs of
             [m, s] => (m, s, NONE)
           | [m, s, gp] =>
-              let val pv = asVec "mseval" gp
-              in
-                if Vector.length pv = 2 then
-                  (m, s, SOME (genToCusp "mseval" (Vector.sub (pv, 0)),
-                               genToCusp "mseval" (Vector.sub (pv, 1))))
-                else (m, s, NONE)
-              end
+              if isEmptyOrZeroOpt gp then (m, s, NONE)
+              else
+                let val pv = asVec "mseval" gp
+                in
+                  if Vector.length pv = 2 then
+                    (m, s, SOME (genToCusp "mseval" (Vector.sub (pv, 0)),
+                                 genToCusp "mseval" (Vector.sub (pv, 1))))
+                  else argErr ("mseval", "expected path [a, b]")
+                end
           | _ => argErr ("mseval", "expected (M, s, [path])")
       val m = unwrapMsSpace "mseval" gm
       val (_, sym) = unwrapMsSym "mseval" gs
@@ -8936,9 +10130,7 @@ struct
       val (gmp, gs, dOpt) =
         case xs of
             [mp, s] => (mp, s, NONE)
-          | [mp, s, gd] =>
-              let val d = asInt "mspadicmoments" gd
-              in (mp, s, if d = zeroI then NONE else SOME d) end
+          | [mp, s, gd] => (mp, s, parsePadicTwistDiscOpt "mspadicmoments" gd)
           | _ => argErr ("mspadicmoments", "expected (Mp, x, [D])")
       val (pctx, p, rp) = unwrapMsPadicCtx "mspadicmoments" gmp
       val sym =
@@ -9079,23 +10271,34 @@ struct
     in wrapHgm (Hgm.twist (unwrapHgm "hgmtwist" gh, asInt "hgmtwist" gd)) end
 
   fun hgmbydegree (_ : PG.ctx) (xs : args) : PG.gen =
-    case xs of
-        [gd] =>
-          let
-            val deg = asSmallInt "hgmbydegree" gd
-            val nW = Int.max (0, deg)
-          in
-            PG.GVec (Vector.tabulate (nW, fn w =>
-              PG.GVec (Vector.fromList (List.map wrapHgm (Hgm.byDegree (deg, SOME w))))))
-          end
-      | [gd, gw] =>
-          let
-            val deg = asSmallInt "hgmbydegree" gd
-            val hs = Hgm.byDegree (deg, SOME (asSmallInt "hgmbydegree" gw))
-          in
-            PG.GVec (Vector.fromList (List.map wrapHgm hs))
-          end
-      | _ => argErr ("hgmbydegree", "expected (deg, [w])")
+    let
+      fun checkDeg (deg : int) : unit =
+        if deg < 0 then argErr ("hgmbydegree", "degree must be >= 0")
+        else if deg > 32 then
+          MathError.raiseError (MathError.Budget, "Pari.hgmbydegree", "degree exceeds enumeration budget (32)")
+        else ()
+    in
+      case xs of
+          [gd] =>
+            let
+              val deg = asSmallInt "hgmbydegree" gd
+              val () = checkDeg deg
+            in
+              if deg = 0 then PG.GVec (Vector.fromList [])
+              else
+                PG.GVec (Vector.tabulate (deg, fn w =>
+                  PG.GVec (Vector.fromList (List.map wrapHgm (Hgm.byDegree (deg, SOME w))))))
+            end
+        | [gd, gw] =>
+            let
+              val deg = asSmallInt "hgmbydegree" gd
+              val () = checkDeg deg
+              val hs = Hgm.byDegree (deg, SOME (asSmallInt "hgmbydegree" gw))
+            in
+              PG.GVec (Vector.fromList (List.map wrapHgm hs))
+            end
+        | _ => argErr ("hgmbydegree", "expected (deg, [w])")
+    end
 
   fun hgmcoef (_ : PG.ctx) (xs : args) : PG.gen =
     let
@@ -9143,22 +10346,28 @@ struct
     case g of
         PG.GLData l => LSeries.specOf l
       | PG.GInt d =>
-          if d = oneI then LFun.toSpec (LFun.riemannZeta ())
+          if d = zeroI then argErr (oper, "Dirichlet character discriminant cannot be 0")
           else
             let
-              val absD = IntInf.abs d
-              val isOdd = if d < zeroI then 1 else 0
-              fun dirAn _ n =
-                Vector.tabulate (n, fn i =>
-                  ComplexBall.fromInt (ArithFn.kronecker (d, IntInf.fromInt (i + 1))))
+              val disc = QuadField.disc (Rational.fromIntInf d)
             in
-              {an = dirAn,
-               dualAn = NONE,
-               gammaShifts = [ComplexBall.fromInt isOdd],
-               weight = 1,
-               conductor = RealBall.fromIntInf absD,
-               rootNumber = SOME ComplexBall.one,
-               poles = []}
+              if disc = oneI then LFun.toSpec (LFun.riemannZeta ())
+              else
+                let
+                  val absD = IntInf.abs disc
+                  val isOdd = if disc < zeroI then 1 else 0
+                  fun dirAn _ n =
+                    Vector.tabulate (n, fn i =>
+                      ComplexBall.fromInt (ArithFn.kronecker (disc, IntInf.fromInt (i + 1))))
+                in
+                  {an = dirAn,
+                   dualAn = NONE,
+                   gammaShifts = [ComplexBall.fromInt isOdd],
+                   weight = 1,
+                   conductor = RealBall.fromIntInf absD,
+                   rootNumber = SOME ComplexBall.one,
+                   poles = []}
+                end
             end
       | PG.GVec v =>
           if Vector.length v = 2 then
@@ -9190,13 +10399,22 @@ struct
               val anClosure = asClosure oper (Vector.sub (v, 0))
               val (vOff, dualOpt) =
                 if Vector.length v >= 6 then
-                  (1, if isZeroGen (Vector.sub (v, 1)) then NONE
-                      else let val df = asClosure oper (Vector.sub (v, 1))
-                           in SOME (fn pr => fn n =>
-                                let val c2 = PG.withBitPrec (c, pr)
-                                    val res = df (c2, [PG.GInt (IntInf.fromInt n)])
-                                in Vector.map (fn x => PG.toComplexBall (c2, x)) (asVec oper res) end)
-                           end)
+                  let
+                    val dGen = Vector.sub (v, 1)
+                    val dOpt =
+                      case dGen of
+                          PG.GInt k =>
+                            if k = zeroI orelse k = oneI then NONE
+                            else argErr (oper, "expected 0, 1, or dual closure in L-function vector")
+                        | PG.GClosure df =>
+                            SOME (fn pr => fn n =>
+                              let val c2 = PG.withBitPrec (c, pr)
+                                  val res = df (c2, [PG.GInt (IntInf.fromInt n)])
+                              in Vector.map (fn x => PG.toComplexBall (c2, x)) (asVec oper res) end)
+                        | _ => argErr (oper, "expected 0, 1, or dual closure in L-function vector")
+                  in
+                    (1, dOpt)
+                  end
                 else (0, NONE)
               val vIdx = 1 + vOff
               val gammaVec = List.map (fn x => PG.toComplexBall (c, x)) (asVecList oper (Vector.sub (v, vIdx)))
@@ -9206,6 +10424,33 @@ struct
                 if Vector.length v > vIdx + 3 andalso not (isZeroGen (Vector.sub (v, vIdx + 3))) then
                   SOME (PG.toComplexBall (c, Vector.sub (v, vIdx + 3)))
                 else NONE
+              val poles : LSeries.polar_part list =
+                if vOff = 1 andalso Vector.length v >= 7 then
+                  let val gPoles = Vector.sub (v, 6)
+                  in
+                    if isEmptyOrZeroOpt gPoles then []
+                    else
+                      case gPoles of
+                          PG.GVec pv =>
+                            Vector.foldr (fn (entry, acc) =>
+                              let val ev = asVec oper entry
+                              in
+                                if Vector.length ev = 2 then
+                                  let
+                                    val pole = PG.toComplexBall (c, Vector.sub (ev, 0))
+                                    val rGen = Vector.sub (ev, 1)
+                                    val pp =
+                                      if isVecLike rGen then
+                                        List.map (fn x => PG.toComplexBall (c, x)) (asVecList oper rGen)
+                                      else [PG.toComplexBall (c, rGen)]
+                                  in
+                                    {pole = pole, principalPart = pp} :: acc
+                                  end
+                                else argErr (oper, "expected [pole, residue] entry in poles vector")
+                              end) [] pv
+                        | _ => [{pole = ComplexBall.fromInt wt, principalPart = [PG.toComplexBall (c, gPoles)]}]
+                  end
+                else []
               fun anFn pr n =
                 let
                   val c2 = PG.withBitPrec (c, pr)
@@ -9220,7 +10465,7 @@ struct
                weight = wt,
                conductor = cond,
                rootNumber = epsOpt,
-               poles = []}
+               poles = poles}
             end
           else argErr (oper, "expected L-function")
       | _ => argErr (oper, "expected L-function")
@@ -9274,7 +10519,12 @@ struct
                halfWidth = RealBall.zero,
                tMax = PG.toRealBall (c, Vector.sub (v, 1)),
                derivOrder = dOrd}
-            else argErr (oper, "expected [center, halfWidth, tMax] or [center, tMax]")
+            else if Vector.length v = 1 then
+              {center = RealBall.fromRational p (Rational.make (IntInf.fromInt weight, twoI)),
+               halfWidth = RealBall.zero,
+               tMax = PG.toRealBall (c, Vector.sub (v, 0)),
+               derivOrder = dOrd}
+            else argErr (oper, "expected [center, halfWidth, tMax], [center, tMax], or [tMax]")
         | _ =>
             {center = RealBall.fromRational p (Rational.make (IntInf.fromInt weight, twoI)),
              halfWidth = RealBall.zero,
@@ -9321,16 +10571,17 @@ struct
 
   fun lfunmf (_ : PG.ctx) (xs : args) : PG.gen =
     case xs of
-        [gf] =>
-          let
-            val f = unwrapMfForm "lfunmf" gf
-            val (p, _) = ModForm.params f
-          in
-            wrapLFun (LFun.fromMf (ModForm.spaceOf (p, ModForm.NewCuspidal), f))
-          end
+        [g] =>
+          (case unwrapOpt g of
+               SOME (HModFormSpace (sp, _, _)) =>
+                 PG.GVec (Vector.fromList (List.map (fn f => wrapLFun (LFun.fromMf (sp, f))) (ModForm.eigenBasis sp)))
+             | SOME (HModForm f) =>
+                 let val (p, _) = ModForm.params f
+                 in wrapLFun (LFun.fromMf (ModForm.spaceOf (p, ModForm.NewCuspidal), f)) end
+             | _ => argErr ("lfunmf", "expected modular form space or modular form"))
       | [gs, gf] =>
           wrapLFun (LFun.fromMf (unwrapMfSpace "lfunmf" gs, unwrapMfForm "lfunmf" gf))
-      | _ => argErr ("lfunmf", "expected ([mf], F)")
+      | _ => argErr ("lfunmf", "expected ([mf], [F])")
 
   fun lfunetaquo (_ : PG.ctx) (xs : args) : PG.gen =
     let
@@ -9339,9 +10590,13 @@ struct
       val nc = IntMat.cols m
       val pairs =
         if nc = 2 then
-          List.tabulate (nr, fn i => (IntInf.toInt (IntMat.sub (m, i, 0)), IntInf.toInt (IntMat.sub (m, i, 1))))
+          List.tabulate (nr, fn i =>
+            (intInfToSmall "lfunetaquo" (IntMat.sub (m, i, 0)),
+             intInfToSmall "lfunetaquo" (IntMat.sub (m, i, 1))))
         else if nr = 2 then
-          List.tabulate (nc, fn j => (IntInf.toInt (IntMat.sub (m, 0, j)), IntInf.toInt (IntMat.sub (m, 1, j))))
+          List.tabulate (nc, fn j =>
+            (intInfToSmall "lfunetaquo" (IntMat.sub (m, 0, j)),
+             intInfToSmall "lfunetaquo" (IntMat.sub (m, 1, j))))
         else argErr ("lfunetaquo", "expected 2-col or 2-row eta-quotient matrix")
     in
       wrapLFun (LFun.fromEtaQuo pairs)
@@ -9360,46 +10615,57 @@ struct
             [k, gal, rho] => (k, gal, rho, 1)
           | [k, gal, rho, gn] => (k, gal, rho, asSmallInt "lfunartin" gn)
           | _ => argErr ("lfunartin", "expected (nf, gal, rho, [n])")
+      val () = if ord < 1 then argErr ("lfunartin", "cyclotomic order n must be >= 1") else ()
       val k = unwrapNf "lfunartin" gk
       val (gal, _) = unwrapGalois "lfunartin" ggal
       val elems = asVecList "lfunartin" grho
+      val prec = #bitPrec c
+      val zeta =
+        if ord <= 1 then ComplexBall.one
+        else
+          let val ang = RealBall.divide prec (RealBall.fromInt 2, RealBall.fromInt ord)
+          in ComplexElem.expPiI prec (ComplexBall.fromRealBall ang) end
+      fun evalCharGen (g : PG.gen) : ComplexBall.t =
+        case g of
+            PG.GPol (_, cs) =>
+              let
+                val n = Vector.length cs
+                fun horner i acc =
+                  if i < 0 then acc
+                  else
+                    let val ci = PG.toComplexBall (c, Vector.sub (cs, i))
+                    in horner (i - 1) (ComplexBall.add prec (ComplexBall.mul prec (acc, zeta), ci)) end
+              in
+                horner (n - 1) ComplexBall.zero
+              end
+          | _ => PG.toComplexBall (c, g)
+      fun evalComplexMat (g : PG.gen) : BallLinAlg.complex_mat =
+        case g of
+            PG.GMat rows =>
+              let
+                val (nr, nc) = checkRectMat "lfunartin" rows
+                val () = MathBudget.checkMatrixDim (#budget c, "Pari.lfunartin", nr, nc)
+              in
+                BallLinAlg.complexFromRows (Vector.map (Vector.map evalCharGen) rows)
+              end
+          | _ => argErr ("lfunartin", "expected matrix in representation")
       val mats =
         case elems of
-            PG.GMat _ :: _ => List.map (genToComplexMat c "lfunartin") elems
+            PG.GMat _ :: _ => List.map evalComplexMat elems
           | _ =>
               let
-                val prec = #bitPrec c
                 val ct = Galois.charTable prec gal
                 val classes = #conjClasses ct
                 val nClasses = List.length classes
                 val _ =
                   if List.length elems = nClasses then ()
                   else argErr ("lfunartin", "character vector length must match number of conjugacy classes")
-                val zeta =
-                  if ord <= 1 then ComplexBall.one
-                  else
-                    let val ang = RealBall.divide prec (RealBall.fromInt 2, RealBall.fromInt ord)
-                    in ComplexElem.expPiI prec (ComplexBall.fromRealBall ang) end
-                fun evalCharGen (g : PG.gen) : ComplexBall.t =
-                  case g of
-                      PG.GPol (_, cs) =>
-                        let
-                          val n = Vector.length cs
-                          fun horner i acc =
-                            if i < 0 then acc
-                            else
-                              let val ci = PG.toComplexBall (c, Vector.sub (cs, i))
-                              in horner (i - 1) (ComplexBall.add prec (ComplexBall.mul prec (acc, zeta), ci)) end
-                        in
-                          horner (n - 1) ComplexBall.zero
-                        end
-                    | _ => PG.toComplexBall (c, g)
                 val classVals = Vector.fromList (List.map evalCharGen elems)
                 fun isIdPerm (p : Perm.t) : bool =
                   let
                     val imgs = Perm.toImages p
                     val m = Vector.length imgs
-                    fun ok i = i >= m orelse (Vector.sub (imgs, i) = i andalso ok (i + 1))
+                    fun ok i = i >= m orelse (Vector.sub (imgs, i) = i + 1 andalso ok (i + 1))
                   in
                     ok 0
                   end
@@ -9421,7 +10687,12 @@ struct
                   end
                 val dim =
                   case RealBall.roundInt (ComplexBall.re (Vector.sub (classVals, idIdx))) of
-                      SOME d => Int.max (1, IntInf.toInt d)
+                      SOME d =>
+                        let val di = intInfToSmall "lfunartin" d
+                        in
+                          if di < 1 then argErr ("lfunartin", "character dimension at identity must be >= 1")
+                          else (MathBudget.checkMatrixDim (#budget c, "Pari.lfunartin", di, di); di)
+                        end
                     | NONE => argErr ("lfunartin", "character dimension at identity must be a positive integer")
                 fun diagMat (tr : ComplexBall.t) : BallLinAlg.complex_mat =
                   BallLinAlg.complexFromLists (List.tabulate (dim, fn i =>
@@ -9461,14 +10732,16 @@ struct
         case xs of
             [l] => (l, NONE)
           | [l, gs] =>
-              (case gs of
-                   PG.GInt b => (l, SOME (oneI, b))
-                 | PG.GVec v =>
-                     if Vector.length v = 2 then
-                       (l, SOME (asInt "lfunconductor" (Vector.sub (v, 0)),
-                                 asInt "lfunconductor" (Vector.sub (v, 1))))
-                     else (l, NONE)
-                 | _ => (l, NONE))
+              if isEmptyOrZeroOpt gs then (l, NONE)
+              else
+                (case gs of
+                     PG.GInt b => (l, SOME (oneI, b))
+                   | PG.GVec v =>
+                       if Vector.length v = 2 then
+                         (l, SOME (asInt "lfunconductor" (Vector.sub (v, 0)),
+                                   asInt "lfunconductor" (Vector.sub (v, 1))))
+                       else argErr ("lfunconductor", "expected bound B or interval [a, b]")
+                   | _ => argErr ("lfunconductor", "expected bound B or interval [a, b]"))
           | _ => argErr ("lfunconductor", "expected (L, [set])")
       val l = genToLFun c "lfunconductor" gl
     in
@@ -9508,10 +10781,12 @@ struct
               let
                 val lfun = genToLFun c "mffromlfun" l
                 val {conductor, weight, ...} = LFun.params lfun
-                val n =
+                val nv =
                   case RealBall.roundInt conductor of
-                      SOME nv => IntInf.toInt nv
-                    | NONE => IntInf.toInt (BigFloat.roundInt (RealBall.mid conductor))
+                      SOME v => v
+                    | NONE => BigFloat.roundInt (RealBall.mid conductor)
+                val n = intInfToSmall "mffromlfun" nv
+                val () = if n < 1 then argErr ("mffromlfun", "L-function conductor must be >= 1") else ()
                 val p = {level = n, weight = Rational.fromInt weight, nebentypus = trivNebentypus n}
               in
                 (lfun, ModForm.init (p, ModForm.NewCuspidal))
@@ -9535,21 +10810,7 @@ struct
     let
       val (gl, gchi) = expect2 "lfuntwist" xs
       val l = genToLFun c "lfuntwist" gl
-      val (grp, chi) =
-        case gchi of
-            PG.GInt d =>
-              let
-                val n = IntInf.abs d
-                val g = ZnStar.init n
-                val gens = ZnStar.gens g
-                val exps = List.map (fn gi => if ArithFn.kronecker (d, gi) < 0 then oneI else zeroI) gens
-                val cycs = AbelianGroup.cyc (ZnStar.abelianGroup g)
-                val scaled = ListPair.map (fn (e, cy) =>
-                  if e = zeroI then zeroI else IntInf.quot (cy, twoI)) (exps, cycs)
-              in
-                (g, ZnStar.charFromVec (g, scaled))
-              end
-          | _ => parseNebentypus "lfuntwist" 1 gchi
+      val (grp, chi) = parseDirichletChar "lfuntwist" gchi
     in
       wrapLFun (LFun.twist (l, grp, chi))
     end
@@ -9558,6 +10819,10 @@ struct
     let
       val (gl, gp) = expect2 "lfuneuler" xs
       val p = asInt "lfuneuler" gp
+      val () =
+        if not (Prime.isPrime p) then
+          MathError.raiseError (MathError.NotPrime, "Pari.lfuneuler", "p must be prime")
+        else ()
       val prec = #bitPrec c
     in
       case unwrapOpt gl of
@@ -9577,10 +10842,25 @@ struct
               val l = genToLFun c "lfuneuler" gl
               val spec = LFun.toSpec l
               val d = Int.max (1, List.length (#gammaShifts spec))
-              val pInt = IntInf.toInt p handle Overflow => argErr ("lfuneuler", "prime too large")
+              val maxCap = IntInf.fromInt 65536
+              fun powInfCapped (b : IntInf.int, k : int, acc : IntInf.int) : IntInf.int =
+                if k <= 0 then acc
+                else
+                  let val next = acc * b in
+                    if IntInf.> (next, maxCap) then
+                      MathError.raiseError (MathError.Budget, "Pari.lfuneuler",
+                        "p^degree exceeds Euler factor coefficient budget (65536)")
+                    else powInfCapped (b, k - 1, next)
+                  end
+              val maxNInf = powInfCapped (p, d, oneI)
+              val maxN = intInfToSmall "lfuneuler" maxNInf
+              val pInt = intInfToSmall "lfuneuler" p
               fun powInt (b, k, acc) = if k <= 0 then acc else powInt (b, k - 1, acc * b)
-              val maxN = powInt (pInt, d, 1)
               val anVec = (#an spec) prec maxN
+              val () =
+                if Vector.length anVec < maxN then
+                  argErr ("lfuneuler", "L-function returned too few Dirichlet coefficients")
+                else ()
               (* 1 / L_p(T) = 1 + sum_{k=1}^d a_{p^k} T^k mod T^{d+1} *)
               val sCoeffs = Vector.tabulate (d + 1, fn k =>
                 if k = 0 then ComplexBall.one
@@ -9673,8 +10953,11 @@ struct
                       val tMax =
                         case gh of
                             PG.GVec v =>
-                              if Vector.length v = 2 then PG.toRealBall (c, Vector.sub (v, 1))
-                              else RealBall.fromInt 20
+                              if Vector.length v = 2 then
+                                RealBall.max (#bitPrec c)
+                                  (RealBall.abs (PG.toRealBall (c, Vector.sub (v, 0))),
+                                   RealBall.abs (PG.toRealBall (c, Vector.sub (v, 1))))
+                              else argErr ("lfunzeros", "expected height h or interval [a, b]")
                           | _ => PG.toRealBall (c, gh)
                       val box : LSeries.domain_box = {
                         center = RealBall.fromRational (#bitPrec c) (Rational.make (IntInf.fromInt (#weight spec), twoI)),

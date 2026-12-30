@@ -149,12 +149,91 @@ struct
       check ("warnings do not make isValid false", SvgValidate.isValid Svg.Svg2 dLegacy)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. Cycles through clipPath, mask, filter/feImage, pattern fill, marker, textPath *)
+      val dClipCycle =
+        Svg.parse "<svg xmlns=\"http://www.w3.org/2000/svg\"><defs><clipPath id=\"c1\"><rect clip-path=\"url(#c1)\" width=\"10\" height=\"10\"/></clipPath></defs></svg>"
+      val dMaskCycle =
+        Svg.parse "<svg xmlns=\"http://www.w3.org/2000/svg\"><defs><mask id=\"m1\"><rect mask=\"url(#m2)\" width=\"10\" height=\"10\"/></mask><mask id=\"m2\"><rect mask=\"url(#m1)\" width=\"10\" height=\"10\"/></mask></defs></svg>"
+      val dFilterCycle =
+        Svg.parse "<svg xmlns=\"http://www.w3.org/2000/svg\"><defs><filter id=\"f1\"><feImage href=\"#g1\"/></filter></defs><g id=\"g1\" filter=\"url(#f1)\"><rect width=\"10\" height=\"10\"/></g></svg>"
+      val dPatFillCycle =
+        Svg.parse "<svg xmlns=\"http://www.w3.org/2000/svg\"><defs><pattern id=\"p1\" width=\"10\" height=\"10\"><rect fill=\"url(#p1)\" width=\"10\" height=\"10\"/></pattern></defs></svg>"
+      val dMarkerCycle =
+        Svg.parse "<svg xmlns=\"http://www.w3.org/2000/svg\"><defs><marker id=\"mk1\"><path marker-end=\"url(#mk1)\" d=\"M 0 0 L 10 10\"/></marker></defs></svg>"
+      val dTextPathCycle =
+        Svg.parse "<svg xmlns=\"http://www.w3.org/2000/svg\"><text id=\"t1\"><textPath href=\"#t1\">hi</textPath></text></svg>"
+
+      (* 2. Benign nested <defs> inside filtered <g> has NO false positive *)
+      val dBenignDefs =
+        Svg.parse (String.concat [
+          "<svg xmlns=\"http://www.w3.org/2000/svg\" id=\"root\">",
+          "<g id=\"panel\" filter=\"url(#f1)\">",
+          "<defs><filter id=\"f1\"><feGaussianBlur stdDeviation=\"2\"/></filter></defs>",
+          "<rect width=\"10\" height=\"10\"/>",
+          "</g>",
+          "</svg>"
+        ])
+
+      (* 3. Negative viewBox width/height flagged as Error SVG-VIEWBOX; 0 width/height valid *)
+      val dNegRootVb =
+        Svg.parse "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 -10 20\"/>"
+      val dNegSymVb =
+        Svg.parse "<svg xmlns=\"http://www.w3.org/2000/svg\"><defs><symbol id=\"s1\" viewBox=\"0 0 10 -5\"/></defs></svg>"
+      val dZeroVb =
+        Svg.parse "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 0 20\"><defs><symbol id=\"s1\" viewBox=\"0 0 10 0\"/></defs></svg>"
+
+      (* 4. 1600-deep <g> tree validates iteratively and detects deep cycle *)
+      fun buildDeepG (0, acc) = acc
+        | buildDeepG (k, acc) =
+            buildDeepG (k - 1, Svg.Group {common = Svg.emptyCommon, children = [acc]})
+      val deepOk =
+        SvgBuild.doc {width = 20.0, height = 20.0} [
+          buildDeepG (1600, SvgBuild.rect [SvgBuild.id "leaf"] {x = 0.0, y = 0.0, width = 5.0, height = 5.0})
+        ]
+      val deepCycle =
+        SvgBuild.doc {width = 20.0, height = 20.0} [
+          SvgBuild.g [SvgBuild.id "outer"] [
+            buildDeepG (1600, SvgBuild.use [] {href = "#outer", x = 0.0, y = 0.0})
+          ]
+        ]
+    in
+      check ("clipPath self-cycle triggers SVG-REF-CYCLE",
+             hasDiag (SvgValidate.Error, "SVG-REF-CYCLE", SvgValidate.validate Svg.Svg2 dClipCycle));
+      check ("mask mutual cycle triggers SVG-REF-CYCLE",
+             hasDiag (SvgValidate.Error, "SVG-REF-CYCLE", SvgValidate.validate Svg.Svg2 dMaskCycle));
+      check ("filter/feImage mutual cycle triggers SVG-REF-CYCLE",
+             hasDiag (SvgValidate.Error, "SVG-REF-CYCLE", SvgValidate.validate Svg.Svg2 dFilterCycle));
+      check ("pattern fill self-cycle triggers SVG-REF-CYCLE",
+             hasDiag (SvgValidate.Error, "SVG-REF-CYCLE", SvgValidate.validate Svg.Svg2 dPatFillCycle));
+      check ("marker self-cycle triggers SVG-REF-CYCLE",
+             hasDiag (SvgValidate.Error, "SVG-REF-CYCLE", SvgValidate.validate Svg.Svg2 dMarkerCycle));
+      check ("textPath self-cycle triggers SVG-REF-CYCLE",
+             hasDiag (SvgValidate.Error, "SVG-REF-CYCLE", SvgValidate.validate Svg.Svg2 dTextPathCycle));
+      check ("benign nested <defs> inside filtered <g> has no false cycle",
+             SvgValidate.isValid Svg.Svg2 dBenignDefs);
+      check ("negative root viewBox width triggers SVG-VIEWBOX Error",
+             hasDiag (SvgValidate.Error, "SVG-VIEWBOX", SvgValidate.validate Svg.Svg2 dNegRootVb)
+             andalso not (SvgValidate.isValid Svg.Svg2 dNegRootVb));
+      check ("negative symbol viewBox height triggers SVG-VIEWBOX Error",
+             hasDiag (SvgValidate.Error, "SVG-VIEWBOX", SvgValidate.validate Svg.Svg2 dNegSymVb)
+             andalso not (SvgValidate.isValid Svg.Svg2 dNegSymVb));
+      check ("zero viewBox width/height remains valid per SVG spec",
+             SvgValidate.isValid Svg.Svg2 dZeroVb);
+      check ("1600-deep valid <g> tree validates cleanly",
+             SvgValidate.isValid Svg.Svg2 deepOk);
+      check ("1600-deep cyclic <g> -> <use> triggers SVG-REF-CYCLE",
+             hasDiag (SvgValidate.Error, "SVG-REF-CYCLE", SvgValidate.validate Svg.Svg2 deepCycle))
+    end
+
   val tests =
     Test.describe "svg/validate"
       [Test.it "duplicate-id-and-dangling-ref" testDuplicateIdAndDanglingRef,
        Test.it "cycles-and-clippath-content-model" testCyclesAndClipPathContentModel,
        Test.it "svg11-profile-checks" testSvg11ProfileChecks,
-       Test.it "svg2-profile-warnings" testSvg2ProfileWarnings]
+       Test.it "svg2-profile-warnings" testSvg2ProfileWarnings,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure SvgValidateTestsMain = Main (struct val name = "svg/validate" val tests = SvgValidateTests.tests end)

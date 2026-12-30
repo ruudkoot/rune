@@ -51,30 +51,38 @@ struct
             end
         val () = countChars 0
 
-        fun getBuckets (findEnds : bool) : int array =
+        (* Single reusable bucket-cursor array per recursion level. *)
+        val bkt = Array.array (kAlpha, 0)
+
+        fun fillBucketStarts () : unit =
           let
-            val bkt = Array.array (kAlpha, 0)
             fun loop (c, sum) =
               if c >= kAlpha then ()
               else
                 let val cnt = Array.sub (bktCnt, c) in
-                  if findEnds then
-                    let val sum' = sum + cnt in
-                      Array.update (bkt, c, sum' - 1);
-                      loop (c + 1, sum')
-                    end
-                  else
-                    (Array.update (bkt, c, sum);
-                     loop (c + 1, sum + cnt))
+                  Array.update (bkt, c, sum);
+                  loop (c + 1, sum + cnt)
                 end
           in
-            loop (0, 0);
-            bkt
+            loop (0, 0)
+          end
+
+        fun fillBucketEnds () : unit =
+          let
+            fun loop (c, sum) =
+              if c >= kAlpha then ()
+              else
+                let val sum' = sum + Array.sub (bktCnt, c) in
+                  Array.update (bkt, c, sum' - 1);
+                  loop (c + 1, sum')
+                end
+          in
+            loop (0, 0)
           end
 
         fun induceSort (sa : int array) : unit =
           let
-            val bktL = getBuckets false
+            val () = fillBucketStarts ()
             fun passL i =
               if i >= n then ()
               else
@@ -82,16 +90,16 @@ struct
                   if j >= 0 andalso not (Array.sub (isS, j)) then
                     let
                       val c = Vector.sub (t, j)
-                      val pos = Array.sub (bktL, c)
+                      val pos = Array.sub (bkt, c)
                     in
                       Array.update (sa, pos, j);
-                      Array.update (bktL, c, pos + 1);
+                      Array.update (bkt, c, pos + 1);
                       passL (i + 1)
                     end
                   else passL (i + 1)
                 end
             val () = passL 0
-            val bktS = getBuckets true
+            val () = fillBucketEnds ()
             fun passS i =
               if i < 0 then ()
               else
@@ -99,10 +107,10 @@ struct
                   if j >= 0 andalso Array.sub (isS, j) then
                     let
                       val c = Vector.sub (t, j)
-                      val pos = Array.sub (bktS, c)
+                      val pos = Array.sub (bkt, c)
                     in
                       Array.update (sa, pos, j);
-                      Array.update (bktS, c, pos - 1);
+                      Array.update (bkt, c, pos - 1);
                       passS (i - 1)
                     end
                   else passS (i - 1)
@@ -112,17 +120,17 @@ struct
           end
 
         val sa = Array.array (n, ~1)
-        val bktInit = getBuckets true
+        val () = fillBucketEnds ()
         fun placeLms i =
           if i >= n then ()
           else
             (if isLms i then
                let
                  val c = Vector.sub (t, i)
-                 val pos = Array.sub (bktInit, c)
+                 val pos = Array.sub (bkt, c)
                in
                  Array.update (sa, pos, i);
-                 Array.update (bktInit, c, pos - 1)
+                 Array.update (bkt, c, pos - 1)
                end
              else ();
              placeLms (i + 1))
@@ -148,48 +156,46 @@ struct
           end
 
         val lmsNames = Array.array (n, ~1)
-        fun nameLoop (i, prev, curName) =
-          if i >= n then curName + 1
+        fun nameLoop (i, prev, curName, count) =
+          if i >= n then (curName + 1, count)
           else
             let val pos = Array.sub (sa, i) in
               if isLms pos then
                 if prev < 0 then
                   (Array.update (lmsNames, pos, 0);
-                   nameLoop (i + 1, pos, 0))
+                   nameLoop (i + 1, pos, 0, count + 1))
                 else if lmsEqual (prev, pos) then
                   (Array.update (lmsNames, pos, curName);
-                   nameLoop (i + 1, pos, curName))
+                   nameLoop (i + 1, pos, curName, count + 1))
                 else
                   let val nextName = curName + 1 in
                     Array.update (lmsNames, pos, nextName);
-                    nameLoop (i + 1, pos, nextName)
+                    nameLoop (i + 1, pos, nextName, count + 1)
                   end
-              else nameLoop (i + 1, prev, curName)
+              else nameLoop (i + 1, prev, curName, count)
             end
-        val k1 = nameLoop (0, ~1, ~1)
+        val (k1, n1) = nameLoop (0, ~1, ~1, 0)
 
-        val lmsPosList = DynArray.new (Int.max (4, n div 4), 0)
-        val s1List = DynArray.new (Int.max (4, n div 4), 0)
-        fun collectLms i =
+        val lmsPos = Array.array (n1, 0)
+        val s1Arr = Array.array (n1, 0)
+        fun collectLms (i, w) =
           if i >= n then ()
+          else if isLms i then
+            (Array.update (lmsPos, w, i);
+             Array.update (s1Arr, w, Array.sub (lmsNames, i));
+             collectLms (i + 1, w + 1))
           else
-            (if isLms i then
-               (DynArray.push (lmsPosList, i);
-                DynArray.push (s1List, Array.sub (lmsNames, i)))
-             else ();
-             collectLms (i + 1))
-        val () = collectLms 1
+            collectLms (i + 1, w)
+        val () = collectLms (1, 0)
 
-        val n1 = DynArray.length s1List
-        val s1 = DynArray.toVector s1List
         val sa1 =
-          if k1 < n1 then saisCore (s1, n1, k1)
+          if k1 < n1 then saisCore (Array.vector s1Arr, n1, k1)
           else
             let
               val arr = Array.array (n1, 0)
               fun fill j =
                 if j >= n1 then ()
-                else (Array.update (arr, Vector.sub (s1, j), j); fill (j + 1))
+                else (Array.update (arr, Array.sub (s1Arr, j), j); fill (j + 1))
             in
               fill 0;
               arr
@@ -200,18 +206,18 @@ struct
           else (Array.update (sa, i, ~1); resetSa (i + 1))
         val () = resetSa 0
 
-        val bktFinal = getBuckets true
+        val () = fillBucketEnds ()
         fun placeSorted j =
           if j < 0 then ()
           else
             let
               val lmsIdx = Array.sub (sa1, j)
-              val pos = DynArray.sub (lmsPosList, lmsIdx)
+              val pos = Array.sub (lmsPos, lmsIdx)
               val c = Vector.sub (t, pos)
-              val slot = Array.sub (bktFinal, c)
+              val slot = Array.sub (bkt, c)
             in
               Array.update (sa, slot, pos);
-              Array.update (bktFinal, c, slot - 1);
+              Array.update (bkt, c, slot - 1);
               placeSorted (j - 1)
             end
         val () = placeSorted (n1 - 1)
@@ -260,12 +266,50 @@ struct
         end
     end
 
-  fun lcpArrayBytes (bytes : Word8Vector.vector, saVec : int vector) : int vector =
+  fun kasaiString (s : string, saVec : int vector) : int vector =
+    let
+      val n = String.size s
+    in
+      if n = 0 then Vector.fromList []
+      else
+        let
+          val rankArr = Array.array (n, 0)
+          fun buildRank r =
+            if r >= n then ()
+            else (Array.update (rankArr, Vector.sub (saVec, r), r); buildRank (r + 1))
+          val () = buildRank 0
+          val lcpArr = Array.array (n, 0)
+          fun kasai (i, k) =
+            if i >= n then ()
+            else
+              let val r = Array.sub (rankArr, i) in
+                if r = 0 then kasai (i + 1, 0)
+                else
+                  let
+                    val j = Vector.sub (saVec, r - 1)
+                    fun extend k' =
+                      if i + k' < n andalso j + k' < n andalso
+                         String.sub (s, i + k') = String.sub (s, j + k')
+                      then extend (k' + 1)
+                      else k'
+                    val k' = extend k
+                  in
+                    Array.update (lcpArr, r, k');
+                    kasai (i + 1, if k' > 0 then k' - 1 else 0)
+                  end
+              end
+          val () = kasai (0, 0)
+        in
+          Array.vector lcpArr
+        end
+    end
+
+  fun kasaiBytesCore (bytes : Word8Vector.vector, saVec : int vector, validate : bool) : int vector =
     let
       val n = Word8Vector.length bytes
       val m = Vector.length saVec
     in
-      if m <> n then raise Size
+      if validate andalso m <> n then raise Size
       else if n = 0 then Vector.fromList []
       else
         let
@@ -274,7 +318,7 @@ struct
             if r >= n then ()
             else
               let val p = Vector.sub (saVec, r) in
-                if p < 0 orelse p >= n orelse Array.sub (rankArr, p) >= 0 then
+                if validate andalso (p < 0 orelse p >= n orelse Array.sub (rankArr, p) >= 0) then
                   raise Domain
                 else
                   (Array.update (rankArr, p, r); buildRank (r + 1))
@@ -306,6 +350,9 @@ struct
         end
     end
 
+  fun lcpArrayBytes (bytes : Word8Vector.vector, saVec : int vector) : int vector =
+    kasaiBytesCore (bytes, saVec, true)
+
   (* ---- Suffix Array Constructors & Accessors ---- *)
 
   fun buildInt (syms : int vector) : t =
@@ -323,27 +370,35 @@ struct
             Vector.foldl (fn (x, (lo, hi)) => (Int.min (lo, x), Int.max (hi, x)))
               (s0, s0)
               syms
-          val (normSyms, kAlpha) =
-            if minVal >= 0 andalso (maxVal <= 255 orelse (maxVal <= 65535 andalso maxVal <= n)) then
-              (Vector.tabulate (n + 1, fn i => if i = n then 0 else Vector.sub (syms, i) + 1),
-               maxVal + 2)
-            else
-              let
-                val uniq = VectorSort.sortUnique Int.compare syms
-                val uLen = Vector.length uniq
-                fun rankOf x =
-                  case BinarySearch.find Int.compare (uniq, x) of
-                    SOME r => r + 1
-                  | NONE => 1
-              in
-                (Vector.tabulate (n + 1, fn i => if i = n then 0 else rankOf (Vector.sub (syms, i))),
-                 uLen + 1)
-              end
-          val fullSa = saisCore (normSyms, n + 1, kAlpha)
-          val saVec = Vector.tabulate (n, fn i => Array.sub (fullSa, i + 1))
-          val lcpVec = kasaiInt (syms, saVec)
         in
-          {n = n, saVec = saVec, lcpVec = lcpVec}
+          if minVal = maxVal then
+            {n = n,
+             saVec = Vector.tabulate (n, fn i => n - 1 - i),
+             lcpVec = Vector.tabulate (n, fn i => i)}
+          else
+            let
+              val (normSyms, kAlpha) =
+                if minVal >= 0 andalso (maxVal <= 255 orelse (maxVal <= 65535 andalso maxVal <= n)) then
+                  (Vector.tabulate (n + 1, fn i => if i = n then 0 else Vector.sub (syms, i) + 1),
+                   maxVal + 2)
+                else
+                  let
+                    val uniq = VectorSort.sortUnique Int.compare syms
+                    val uLen = Vector.length uniq
+                    fun rankOf x =
+                      case BinarySearch.find Int.compare (uniq, x) of
+                        SOME r => r + 1
+                      | NONE => 1
+                  in
+                    (Vector.tabulate (n + 1, fn i => if i = n then 0 else rankOf (Vector.sub (syms, i))),
+                     uLen + 1)
+                  end
+              val fullSa = saisCore (normSyms, n + 1, kAlpha)
+              val saVec = Vector.tabulate (n, fn i => Array.sub (fullSa, i + 1))
+              val lcpVec = kasaiInt (syms, saVec)
+            in
+              {n = n, saVec = saVec, lcpVec = lcpVec}
+            end
         end
     end
 
@@ -374,14 +429,31 @@ struct
       else
         let
           val saVec = suffixArrayBytes bytes
-          val lcpVec = lcpArrayBytes (bytes, saVec)
+          val lcpVec = kasaiBytesCore (bytes, saVec, false)
         in
           {n = n, saVec = saVec, lcpVec = lcpVec}
         end
     end
 
   fun buildString (s : string) : t =
-    buildBytes (Word8Vector.tabulate (String.size s, fn i => Word8.fromInt (Char.ord (String.sub (s, i)))))
+    let
+      val n = String.size s
+    in
+      if n = 0 then
+        {n = 0, saVec = Vector.fromList [], lcpVec = Vector.fromList []}
+      else if n = 1 then
+        {n = 1, saVec = Vector.fromList [0], lcpVec = Vector.fromList [0]}
+      else
+        let
+          val t = Vector.tabulate (n + 1, fn i =>
+            if i = n then 0 else Char.ord (String.sub (s, i)) + 1)
+          val fullSa = saisCore (t, n + 1, 257)
+          val saVec = Vector.tabulate (n, fn i => Array.sub (fullSa, i + 1))
+          val lcpVec = kasaiString (s, saVec)
+        in
+          {n = n, saVec = saVec, lcpVec = lcpVec}
+        end
+    end
 
   fun buildUtf8 (s : string) : t =
     buildInt (Vector.fromList (Utf8.explode s))
@@ -444,39 +516,44 @@ struct
       else
         let
           val p = smallestPeriod bytes
-          val rep = n div p
-          val dbl = Vector.tabulate (2 * p + 1, fn i =>
-            if i = 2 * p then 0
-            else Word8.toInt (Word8Vector.sub (bytes, i mod p)) + 1)
-          val sa = saisCore (dbl, 2 * p + 1, 257)
-          val out = Word8Array.array (n, 0w0)
-          val outPos = ref 0
-          val prim = ref ~1
-          fun scan i =
-            if i > 2 * p then ()
-            else
-              let val start = Array.sub (sa, i) in
-                if start < p then
-                  let
-                    val prevByte = Word8Vector.sub (bytes, (start + p - 1) mod p)
-                    fun emit r =
-                      if r >= rep then ()
-                      else
-                        let val idx = !outPos in
-                          if start = 0 andalso !prim < 0 then prim := idx else ();
-                          Word8Array.update (out, idx, prevByte);
-                          outPos := idx + 1;
-                          emit (r + 1)
-                        end
-                  in
-                    emit 0;
-                    scan (i + 1)
-                  end
-                else scan (i + 1)
-              end
-          val () = scan 1
         in
-          {bwt = Word8Array.vector out, primaryIndex = !prim}
+          if p = 1 then {bwt = bytes, primaryIndex = 0}
+          else
+            let
+              val rep = n div p
+              val dbl = Vector.tabulate (2 * p + 1, fn i =>
+                if i = 2 * p then 0
+                else Word8.toInt (Word8Vector.sub (bytes, if i < p then i else i - p)) + 1)
+              val sa = saisCore (dbl, 2 * p + 1, 257)
+              val out = Word8Array.array (n, 0w0)
+              val outPos = ref 0
+              val prim = ref ~1
+              fun scan i =
+                if i > 2 * p then ()
+                else
+                  let val start = Array.sub (sa, i) in
+                    if start < p then
+                      let
+                        val prevByte = Word8Vector.sub (bytes, if start = 0 then p - 1 else start - 1)
+                        fun emit r =
+                          if r >= rep then ()
+                          else
+                            let val idx = !outPos in
+                              if start = 0 andalso !prim < 0 then prim := idx else ();
+                              Word8Array.update (out, idx, prevByte);
+                              outPos := idx + 1;
+                              emit (r + 1)
+                            end
+                      in
+                        emit 0;
+                        scan (i + 1)
+                      end
+                    else scan (i + 1)
+                  end
+              val () = scan 1
+            in
+              {bwt = Word8Array.vector out, primaryIndex = !prim}
+            end
         end
     end
 

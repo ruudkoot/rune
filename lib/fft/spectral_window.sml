@@ -114,21 +114,7 @@ struct
     else if z < ~700.0 then 1.0
     else 1.0 / (Math.exp z + 1.0)
 
-  fun besselI0Ratio (arg : real, beta : real) : real =
-    let
-      val aArg = Real.abs arg
-      val aBeta = Real.abs beta
-      val diff = aArg - aBeta
-    in
-      if aBeta < 700.0 andalso aArg < 700.0 then
-        Special.besselI0 arg / Special.besselI0 beta
-      else if diff < ~745.0 then
-        0.0
-      else if diff > 709.0 then
-        Real.posInf
-      else
-        (Special.besselIe (0.0, aArg) / Special.besselIe (0.0, aBeta)) * Math.exp diff
-    end
+  val besselI0Ratio = FftUtil.besselI0Ratio
 
   val neumaierSum = FftUtil.neumaierSum
 
@@ -172,10 +158,21 @@ struct
 
   fun dolphChebyshevWindow (lim : FftError.limits, n : int, mExt : int, at : real) : Tensor.f64 =
     let
+      val ctx = "SpectralWindow.window"
       val order = Real.fromInt (mExt - 1)
       val absAt = Real.abs at
       val target = Math.pow (10.0, absAt / 20.0)
+      val () =
+        if not (Real.isFinite target) then
+          FftError.fail (FftError.InvalidArgument, ctx,
+            "DolphChebyshev attenuation exceeds finite floating-point range")
+        else ()
       val beta = coshReal (acoshReal target / order)
+      val () =
+        if not (Real.isFinite beta) then
+          FftError.fail (FftError.InvalidArgument, ctx,
+            "DolphChebyshev parameter overflows floating-point range")
+        else ()
       val mReal = Real.fromInt mExt
       val isOdd = (mExt mod 2) = 1
       val negSign = if isOdd then 1.0 else ~1.0
@@ -242,16 +239,37 @@ struct
           end
       fun findMax (i, mx) =
         if i >= mExt then mx
-        else findMax (i + 1, Real.max (mx, RealArray.sub (wFull, i)))
-      val wMax = findMax (0, RealArray.sub (wFull, 0))
+        else
+          let val v = RealArray.sub (wFull, i)
+          in
+            if not (Real.isFinite v) then
+              FftError.fail (FftError.InvalidArgument, ctx,
+                "DolphChebyshev window evaluation overflowed for requested attenuation")
+            else findMax (i + 1, Real.max (mx, v))
+          end
+      val w0 = RealArray.sub (wFull, 0)
+      val () =
+        if not (Real.isFinite w0) then
+          FftError.fail (FftError.InvalidArgument, ctx,
+            "DolphChebyshev window evaluation overflowed for requested attenuation")
+        else ()
+      val wMax = findMax (1, w0)
+      val () =
+        if not (Real.isFinite wMax) orelse wMax <= 0.0 then
+          FftError.fail (FftError.InvalidArgument, ctx,
+            "DolphChebyshev window evaluation overflowed for requested attenuation")
+        else ()
     in
       makeVec (n, fn i => RealArray.sub (wFull, i) / wMax)
     end
 
   fun taylorWindow (n : int, mExt : int, nbar : int, sll : real, doNorm : bool) : Tensor.f64 =
     let
-      val bigB = Math.pow (10.0, sll / 20.0)
-      val bigA = acoshReal bigB / Math.pi
+      val bigA =
+        if sll > 300.0 then
+          (Math.ln 2.0 + (sll / 20.0) * Math.ln 10.0) / Math.pi
+        else
+          acoshReal (Math.pow (10.0, sll / 20.0)) / Math.pi
       val bigA2 = bigA * bigA
       val nbarR = Real.fromInt nbar
       val s2 = (nbarR * nbarR) / (bigA2 + (nbarR - 0.5) * (nbarR - 0.5))
@@ -688,7 +706,7 @@ struct
                 val () =
                   if t + 1 < mExt then
                     let
-                      val e = 0.5 * Real.fromInt ((t + 1) * (mExt - 1 - t))
+                      val e = 0.5 * Real.fromInt (t + 1) * Real.fromInt (mExt - 1 - t)
                     in
                       RealArray.update (tArr, t * mExt + (t + 1), e);
                       RealArray.update (tArr, (t + 1) * mExt + t, e)

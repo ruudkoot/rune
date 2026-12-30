@@ -147,7 +147,7 @@
      "kind": "val",
      "name": "fromReader",
      "spec": "val fromReader : {\n  size : IntInf.int,\n  readAt : IntInf.int * int -> Word8Vector.vector,\n  close : unit -> unit\n} -> source",
-     "doc": "`fromReader {size, readAt, close}` wraps a custom random-access reader.\n\n",
+     "doc": "`fromReader {size, readAt, close}` wraps a custom random-access reader.\n\n**Raises** `Subscript` if `size < 0`.\n\n",
      "page": "sig/BYTE_SOURCE.md#val-fromreader"
     },
     {
@@ -237,7 +237,7 @@
      "kind": "val",
      "name": "readTextBounded",
      "spec": "val readTextBounded : IntInf.int * string -> string",
-     "doc": "`readTextBounded (maxBytes, path)` reads `path` as a `string` capped at `maxBytes` bytes.\n\n**Raises** `FileTooLarge` if `path` exceeds `maxBytes`.\n\n",
+     "doc": "`readTextBounded (maxBytes, path)` reads `path` as a `string` capped at `maxBytes` bytes.\n\n**Raises** `FileTooLarge` if `path` exceeds `maxBytes`.\n\n**Raises** `Domain` if `maxBytes < 0`.\n\n",
      "page": "sig/FILE_IO.md#val-readtextbounded"
     },
     {
@@ -390,7 +390,7 @@
      "kind": "val",
      "name": "peekByte",
      "spec": "val peekByte : t * int -> Word8.word option",
-     "doc": "`peekByte (pb, i)` peeks at buffered byte `i` (`0`\\-based), pulling chunks if needed, or `NONE` at EOF.\n\n",
+     "doc": "`peekByte (pb, i)` peeks at buffered byte `i` (`0`\\-based), pulling chunks if needed, or `NONE` at EOF.\n\n**Raises** `Subscript` if `i < 0`.\n\n",
      "page": "sig/PULL_BUF.md#val-peekbyte"
     },
     {
@@ -404,14 +404,14 @@
      "kind": "val",
      "name": "takeUpTo",
      "spec": "val takeUpTo : t * int -> Word8Vector.vector",
-     "doc": "`takeUpTo (pb, n)` consumes and returns up to `n` bytes (`0` bytes only at EOF).\n\n",
+     "doc": "`takeUpTo (pb, n)` consumes and returns up to `n` bytes (`0` bytes only at EOF).\n\n**Raises** `Domain` if `n < 0`.\n\n",
      "page": "sig/PULL_BUF.md#val-takeupto"
     },
     {
      "kind": "val",
      "name": "drop",
      "spec": "val drop : t * IntInf.int -> IntInf.int",
-     "doc": "`drop (pb, n)` skips up to `n` bytes and returns the number of bytes actually skipped.\n\n",
+     "doc": "`drop (pb, n)` skips up to `n` bytes and returns the number of bytes actually skipped.\n\n**Raises** `Domain` if `n < 0`.\n\n",
      "page": "sig/PULL_BUF.md#val-drop"
     }
    ]

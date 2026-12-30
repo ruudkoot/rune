@@ -41,14 +41,26 @@ struct
     end
 
   fun roundScaled (x : real, scale : real) : IntInf.int =
-    Real.toLargeInt IEEEReal.TO_NEAREST (x * scale)
+    let
+      val scaled = x * scale
+    in
+      if not (Real.isFinite scaled) orelse Real.abs scaled > 4.5e18 then
+        GisError.fail (GisError.InvalidGeometry, "coordinate exceeds polyline 64-bit scaled range")
+      else
+        (Real.toLargeInt IEEEReal.TO_NEAREST scaled
+         handle Overflow =>
+           GisError.fail (GisError.InvalidGeometry, "coordinate exceeds polyline scaled range")
+              | Domain =>
+           GisError.fail (GisError.InvalidGeometry, "non-finite coordinate in Polyline.encode"))
+    end
 
   fun encodeWithPrecision (p : int) (coords : G.coord vector) : string =
     let
       val _ = checkPrecision p
       val scale = pow10Real p
       val n = Vector.length coords
-      val buf = CharBuf.new (Int.max (16, n * 6))
+      val initCap = if n > 10922 then 65536 else Int.max (16, n * 6)
+      val buf = CharBuf.new initCap
       fun loop (i, prevLat, prevLon) =
         if i >= n then CharBuf.toString buf
         else
@@ -84,6 +96,8 @@ struct
             if code < 0 orelse code > 63 then
               GisError.failDetail (GisError.FormatError,
                 "invalid character in polyline string", "offset " ^ Int.toString i)
+            else if shift = 60 andalso code >= 16 then
+              GisError.fail (GisError.FormatError, "polyline varint exceeds 64-bit range")
             else
               let
                 val chunk = IntInf.fromInt (code mod 32)
@@ -122,7 +136,12 @@ struct
             val (dLon, i2) = decodeDelta (s, len, i1)
             val lat = latAcc + dLat
             val lon = lonAcc + dLon
-            val c = G.xy (Real.fromLargeInt lon / scale, Real.fromLargeInt lat / scale)
+            val x = Real.fromLargeInt lon / scale
+            val y = Real.fromLargeInt lat / scale
+            val _ =
+              if Real.isFinite x andalso Real.isFinite y then ()
+              else GisError.fail (GisError.FormatError, "polyline accumulated coordinate overflow")
+            val c = G.xy (x, y)
           in
             loop (i2, lat, lon, count + 1, c :: revPts)
           end

@@ -194,7 +194,9 @@ struct
 
   fun linearToPq (y : real) : real =
     let
-      val yn = clamp01 (finiteOr0 y * pqInvPeakScale)
+      val yn =
+        if Real.isNan y orelse y <= 0.0 then 0.0
+        else clamp01 (y * pqInvPeakScale)
     in
       if yn <= 0.0 then 0.0
       else

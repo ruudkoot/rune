@@ -86,14 +86,162 @@ struct
   (* what GNU as makes of the same prologue's .seh_ directives, but the
      places in it: push rbp; push r12; sub rsp, 232; movups [rsp+64], xmm6 *)
   fun testUnwind () =
-    Expect.that ("the last step first, padded to a multiple of four",
-                 P.encodeUnwindInfo [P.Push 5, P.Push 12, P.Allocate 232, P.SaveXmm (6, 64)]
-                 = bytes [1, 0, 6, 0,  0, 0x68, 4, 0,  0, 0x01, 29, 0,  0, 0xC0,  0, 0x50])
+    let
+      fun raisesBinfmt (what, f) = Expect.raises (what, fn BinfmtError.Error _ => true | _ => false, f)
+    in
+      Expect.that ("the last step first, padded to a multiple of four",
+                   P.encodeUnwindInfo [P.Push 5, P.Push 12, P.Allocate 232, P.SaveXmm (6, 64)]
+                   = bytes [1, 0, 6, 0,  0, 0x68, 4, 0,  0, 0x01, 29, 0,  0, 0xC0,  0, 0x50]);
+      Expect.that ("Allocate 0 emits empty unwind codes",
+                   P.encodeUnwindInfo [P.Allocate 0] = bytes [1, 0, 0, 0]);
+      Expect.that ("Allocate 600000 uses UWOP_ALLOC_LARGE OpInfo=1 (32-bit unscaled)",
+                   P.encodeUnwindInfo [P.Allocate 600000]
+                   = bytes [1, 0, 3, 0,  0, 0x11, 0xC0, 0x27, 0x09, 0x00,  0, 0]);
+      Expect.that ("SaveXmm (6, 2000000) uses UWOP_SAVE_XMM128_FAR",
+                   P.encodeUnwindInfo [P.SaveXmm (6, 2000000)]
+                   = bytes [1, 0, 3, 0,  0, 0x69, 0x80, 0x84, 0x1E, 0x00,  0, 0]);
+      raisesBinfmt ("Push 16 rejected", fn () => P.encodeUnwindInfo [P.Push 16]);
+      raisesBinfmt ("Allocate 4 (not multiple of 8) rejected", fn () => P.encodeUnwindInfo [P.Allocate 4]);
+      raisesBinfmt ("Allocate ~8 rejected", fn () => P.encodeUnwindInfo [P.Allocate ~8]);
+      raisesBinfmt ("SaveXmm (0, 8) (not multiple of 16) rejected", fn () => P.encodeUnwindInfo [P.SaveXmm (0, 8)])
+    end
+
+  fun testCoffFixesAndValidation () =
+    let
+      fun raisesBinfmt (what, f) = Expect.raises (what, fn BinfmtError.Error _ => true | _ => false, f)
+      (* 1. encodeCoff with section name > 8 bytes roundtrips through COFF string table *)
+      val coffLong = P.encodeCoff {
+        arch = BinfmtArch.X86_64,
+        sections = [
+          {name = ".text", characteristics = code, data = bytes [0xC3, 0x90, 0x90, 0x90]},
+          {name = ".debug_line_long", characteristics = P.scnMemRead, data = bytes [1, 2, 3, 4]}
+        ],
+        symbols = [{name = "long_coff_symbol_name", value = 0w0, sectionName = SOME ".debug_line_long", isFunction = false, isExternal = true}],
+        relocations = []
+      }
+      val parsedLong = parse coffLong
+      (* 2. encodeObject replaces pre-existing alignment bits instead of ORing them *)
+      val preAligned = Word32.orb (code, 0wx00800000) (* 128-byte align bit set *)
+      val objRealigned = P.encodeObject {
+        arch = BinfmtArch.X86_64, file = "",
+        sections = [{name = ".text", characteristics = preAligned, align = 16, contents = P.Bytes (bytes [0xC3])}],
+        symbols = [], relocations = []
+      }
+      val parsedRealigned = parse objRealigned
+    in
+      Expect.that ("encodeCoff preserves section names longer than 8 bytes",
+                   List.exists (fn s : P.section => #name s = ".debug_line_long") (#sections parsedLong)
+                   andalso List.exists (fn s : P.symbol => #name s = "long_coff_symbol_name" andalso #sectionNumber s = 2) (#symbols parsedLong));
+      Expect.that ("encodeObject clears prior alignment bits before setting align",
+                   P.sectionAlign (#characteristics (hd (#sections parsedRealigned))) = 16);
+      raisesBinfmt ("encodeObject rejects OOB reloc section index", fn () =>
+        P.encodeObject {arch = BinfmtArch.X86_64, file = "", sections = [], symbols = [],
+                        relocations = [(0, [{offset = 0, rawType = 4, target = P.ToSection 0, addend = I 0}])]});
+      raisesBinfmt ("encodeObject rejects OOB reloc byte offset", fn () =>
+        P.encodeObject {arch = BinfmtArch.X86_64, file = "",
+                        sections = [{name = ".text", characteristics = code, align = 16, contents = P.Bytes (bytes [0x90, 0x90])}],
+                        symbols = [],
+                        relocations = [(0, [{offset = 0, rawType = 4, target = P.ToSection 0, addend = I 0}])]});
+      raisesBinfmt ("encodeObject rejects OOB symbol section index", fn () =>
+        P.encodeObject {arch = BinfmtArch.X86_64, file = "", sections = [], relocations = [],
+                        symbols = [{name = "bad", place = P.InSection 0, value = 0, function = false, external = true}]})
+    end
+
+  fun testUntrustedPeAndRva () =
+    let
+      fun raisesBinfmt (what, f) = Expect.raises (what, fn BinfmtError.Error _ => true | _ => false, f)
+      (* 1. isPe with e_lfanew = 0x3FFFFFFF must not overflow 31-bit int *)
+      val lfaMax =
+        let val b = ByteBuf.new 64
+        in ByteBuf.pushString (b, "MZ"); ByteBuf.pushZeros (b, 58); ByteBuf.pushU32LE (b, 0wx3FFFFFFF); ByteBuf.toVector b end
+      (* 2. Truncated PE optional header (optSz = 24) must raise BinfmtError, not Subscript *)
+      val truncOptPe =
+        let val b = ByteBuf.new 128
+        in
+          ByteBuf.pushString (b, "MZ"); ByteBuf.pushZeros (b, 58); ByteBuf.pushU32LE (b, 0w64);
+          ByteBuf.pushString (b, "PE\000\000");
+          ByteBuf.pushU16LE (b, 0x8664); ByteBuf.pushU16LE (b, 0);
+          ByteBuf.pushU32LE (b, 0w0); ByteBuf.pushU32LE (b, 0w0); ByteBuf.pushU32LE (b, 0w0);
+          ByteBuf.pushU16LE (b, 24); ByteBuf.pushU16LE (b, 0);
+          ByteBuf.pushU16LE (b, 0x20B); ByteBuf.pushZeros (b, 22);
+          ByteBuf.toVector b
+        end
+      (* 3. Forged COFF NumberOfSymbols = 0xFFFFFFFF must raise LimitExceeded *)
+      val forgedSyms =
+        let val b = ByteBuf.new 20
+        in
+          ByteBuf.pushU16LE (b, 0x8664); ByteBuf.pushU16LE (b, 0); ByteBuf.pushU32LE (b, 0w0);
+          ByteBuf.pushU32LE (b, 0w20); ByteBuf.pushU32LE (b, 0wxFFFFFFFF);
+          ByteBuf.pushU16LE (b, 0); ByteBuf.pushU16LE (b, 0);
+          ByteBuf.toVector b
+        end
+      (* 4. COFF section name "/~10" must not index before string table *)
+      val negSecName =
+        let val b = ByteBuf.new 128
+        in
+          ByteBuf.pushU16LE (b, 0x8664); ByteBuf.pushU16LE (b, 1); ByteBuf.pushU32LE (b, 0w0);
+          ByteBuf.pushU32LE (b, 0w60); ByteBuf.pushU32LE (b, 0w1);
+          ByteBuf.pushU16LE (b, 0); ByteBuf.pushU16LE (b, 0);
+          (* Section header with name "/~10" *)
+          ByteBuf.pushString (b, "/~10\000\000\000\000");
+          ByteBuf.pushZeros (b, 32);
+          (* 1 dummy symbol (18 bytes) + string table (4-byte size) *)
+          ByteBuf.pushZeros (b, 18);
+          ByteBuf.pushU32LE (b, 0w4);
+          ByteBuf.toVector b
+        end
+      val parsedNeg = parse negSecName
+      (* 5. RVA near 0xFFFFF000 must not wrap around in rvaToOffset *)
+      val wrapPe =
+        let val b = ByteBuf.new 512
+        in
+          ByteBuf.pushString (b, "MZ"); ByteBuf.pushZeros (b, 58); ByteBuf.pushU32LE (b, 0w64);
+          ByteBuf.pushString (b, "PE\000\000");
+          ByteBuf.pushU16LE (b, 0x8664); ByteBuf.pushU16LE (b, 1);
+          ByteBuf.pushU32LE (b, 0w0); ByteBuf.pushU32LE (b, 0w0); ByteBuf.pushU32LE (b, 0w0);
+          ByteBuf.pushU16LE (b, 112); ByteBuf.pushU16LE (b, 0x22);
+          (* Minimal 112-byte PE32+ optional header *)
+          ByteBuf.pushU16LE (b, 0x20B); ByteBuf.pushZeros (b, 106); ByteBuf.pushU32LE (b, 0w0);
+          (* Section header: VA = 0xFFFFF000, VSize = 0x2000, RawSize = 0x200, RawPtr = 0x100 *)
+          ByteBuf.pushString (b, ".wrap\000\000\000");
+          ByteBuf.pushU32LE (b, 0wx2000); ByteBuf.pushU32LE (b, 0wxFFFFF000);
+          ByteBuf.pushU32LE (b, 0wx200); ByteBuf.pushU32LE (b, 0wx100);
+          ByteBuf.pushZeros (b, 12);
+          ByteBuf.pushU32LE (b, code);
+          ByteBuf.pushZeros (b, 512 - ByteBuf.length b);
+          ByteBuf.toVector b
+        end
+      val parsedWrap = parse wrapPe
+      (* 6. computePeChecksum on PE with optSz = 0 does not skip unrelated bytes *)
+      val noOptPe =
+        let val b = ByteBuf.new 128
+        in
+          ByteBuf.pushString (b, "MZ"); ByteBuf.pushZeros (b, 58); ByteBuf.pushU32LE (b, 0w64);
+          ByteBuf.pushString (b, "PE\000\000");
+          ByteBuf.pushU16LE (b, 0x8664); ByteBuf.pushU16LE (b, 0);
+          ByteBuf.pushZeros (b, 16);
+          ByteBuf.pushZeros (b, 40);
+          ByteBuf.toVector b
+        end
+    in
+      Expect.that ("isPe with e_lfanew = 0x3FFFFFFF returns false safely", not (P.isPe lfaMax));
+      raisesBinfmt ("truncated PE optional header fails BinfmtError", fn () => parse truncOptPe);
+      raisesBinfmt ("forged COFF NumberOfSymbols = 0xFFFFFFFF fails LimitExceeded", fn () => parse forgedSyms);
+      Expect.that ("COFF section name '/~10' stays literal and does not underflow",
+                   #name (hd (#sections parsedNeg)) = "/~10");
+      Expect.that ("rvaToOffset handles VA near 0xFFFFF000 without 32-bit wraparound",
+                   P.rvaToOffset (parsedWrap, 0wx00000100) = NONE
+                   andalso P.rvaToOffset (parsedWrap, 0wxFFFFF100) = SOME 0x200);
+      Expect.that ("computePeChecksum safe on optSz = 0 PE",
+                   P.computePeChecksum noOptPe <> 0w0)
+    end
 
   val tests =
     Test.describe "binfmt/pe_core"
       [Test.it "object" testObject, Test.it "many-relocations" testManyRelocations, Test.it "image" testImage,
-       Test.it "base-relocations" testBaseRelocations, Test.it "unwind" testUnwind]
+       Test.it "base-relocations" testBaseRelocations, Test.it "unwind" testUnwind,
+       Test.it "coff-fixes-and-validation" testCoffFixesAndValidation,
+       Test.it "untrusted-pe-and-rva" testUntrustedPeAndRva]
 end
 
 structure BinfmtPeCoreMain = Main (struct val name = "binfmt/pe_core" val tests = BinfmtPeCoreTests.tests end)

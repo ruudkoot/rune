@@ -920,44 +920,9 @@ struct
                       val byStop = #byStop bk
                       val byStart = #byStart bk
                       val n = Vector.length byStart
-                      (* Left: non-empty intervals with stop <= qs, or points with stop <= qs (if qs < qe) or < qs (if qs = qe) *)
-                      val leftEnd =
-                        if qs = qe then
-                          BinarySearch.lowerBound (fn (e, k) => Int64.compare (spanStop (#region e), k)) (byStop, qs)
-                        else
-                          BinarySearch.upperBound (fn (e, k) => Int64.compare (spanStop (#region e), k)) (byStop, qs)
-                      (* Also check if qs = qe and there are non-empty intervals ending at qs (they don't overlap [qs, qs)!) *)
-                      fun findBestLeftIdx i =
-                        if i < 0 then NONE
-                        else
-                          let val e = Vector.sub (byStop, i) in
-                            if not (BioCoord.spanOverlaps (spanA, BioCoord.regionSpan (#region e))) then
-                              SOME (Int64.- (qs, spanStop (#region e)), spanStop (#region e))
-                            else findBestLeftIdx (i - 1)
-                          end
-                      val leftBest =
-                        if qs = qe then
-                          let
-                            val up = BinarySearch.upperBound (fn (e, k) => Int64.compare (spanStop (#region e), k)) (byStop, qs)
-                          in
-                            findBestLeftIdx (up - 1)
-                          end
-                        else findBestLeftIdx (leftEnd - 1)
-                      (* Right: non-overlapping entries starting >= qe *)
-                      val rightStart =
-                        BinarySearch.lowerBound (fn (e, k) => Int64.compare (spanStart (#region e), k)) (byStart, qe)
-                      fun findBestRightIdx i =
-                        if i >= n then NONE
-                        else
-                          let val e = Vector.sub (byStart, i) in
-                            if not (BioCoord.spanOverlaps (spanA, BioCoord.regionSpan (#region e))) then
-                              SOME (Int64.- (spanStart (#region e), qe), spanStart (#region e))
-                            else findBestRightIdx (i + 1)
-                          end
-                      val rightBest = findBestRightIdx rightStart
                       (* Zero-distance non-overlapping hits:
                          - If qs < qe: any point [p, p) inside [qs, qe]
-                         - If qs = qe: any non-empty interval spanning qs (start <= qs < stop or start < qs <= stop) *)
+                         - If qs = qe: any non-empty interval spanning qs (start <= qs <= stop) *)
                       val zeroNonOverlapsRef = ref ([] : 'b entry list)
                       val () =
                         if qs < qe then
@@ -974,6 +939,50 @@ struct
                               else ())
                           end
                       val zeroNonOverlaps = !zeroNonOverlapsRef
+                      (* Left: non-overlapping entries with stop <= qs (if qs < qe) or stop < qs (if qs = qe and no non-empty touches qs) *)
+                      val leftBest =
+                        if qs = qe then
+                          if not (null zeroNonOverlaps) then NONE
+                          else
+                            let
+                              val idxL = BinarySearch.lowerBound (fn (e, k) => Int64.compare (spanStop (#region e), k)) (byStop, qs) - 1
+                            in
+                              if idxL < 0 then NONE
+                              else
+                                let val st = spanStop (#region (Vector.sub (byStop, idxL)))
+                                in SOME (Int64.- (qs, st), st) end
+                            end
+                        else
+                          let
+                            val idxL = BinarySearch.upperBound (fn (e, k) => Int64.compare (spanStop (#region e), k)) (byStop, qs) - 1
+                          in
+                            if idxL < 0 then NONE
+                            else
+                              let val st = spanStop (#region (Vector.sub (byStop, idxL)))
+                              in SOME (Int64.- (qs, st), st) end
+                          end
+                      (* Right: non-overlapping entries starting >= qe (if qs < qe) or > qe (if qs = qe and no non-empty touches qe) *)
+                      val rightBest =
+                        if qs = qe then
+                          if not (null zeroNonOverlaps) then NONE
+                          else
+                            let
+                              val idxR = BinarySearch.upperBound (fn (e, k) => Int64.compare (spanStart (#region e), k)) (byStart, qe)
+                            in
+                              if idxR >= n then NONE
+                              else
+                                let val st = spanStart (#region (Vector.sub (byStart, idxR)))
+                                in SOME (Int64.- (st, qe), st) end
+                            end
+                        else
+                          let
+                            val idxR = BinarySearch.lowerBound (fn (e, k) => Int64.compare (spanStart (#region e), k)) (byStart, qe)
+                          in
+                            if idxR >= n then NONE
+                            else
+                              let val st = spanStart (#region (Vector.sub (byStart, idxR)))
+                              in SOME (Int64.- (st, qe), st) end
+                          end
                       val minDOpt =
                         if not (null zeroNonOverlaps) then SOME zero64
                         else
@@ -998,24 +1007,6 @@ struct
                                   if dr = minD then collectAtStart (bk, tStart, SOME spanA) else []
                               | NONE => []
                             val extraZero = if minD = zero64 then zeroNonOverlaps else []
-                            val allRaw = extraZero @ leftHits @ rightHits
-                            (* Deduplicate identical entry occurrences if a hit appeared in both extraZero and left/right *)
-                            val sortedVec = VectorSort.sort compareEntryRegion (Vector.fromList allRaw)
-                            val lenV = Vector.length sortedVec
-                            fun dedup (i, prevOpt, out) =
-                              if i >= lenV then List.rev out
-                              else
-                                let val e = Vector.sub (sortedVec, i) in
-                                  case prevOpt of
-                                    SOME p =>
-                                      if BioCoord.compareRegion (#region p, #region e) = EQUAL then
-                                        (* Keep both if distinct entries? Wait: a single entry could match both extraZero and leftHits if start/stop equals qs *)
-                                        dedup (i + 1, SOME e, e :: out)
-                                      else dedup (i + 1, SOME e, e :: out)
-                                  | NONE => dedup (i + 1, SOME e, e :: out)
-                                end
-                            (* Actually prevent duplicate collection cleanly by guarding extraZero vs left/right *)
-                            val _ = dedup
                             val combined =
                               if minD = zero64 then
                                 let
@@ -1152,26 +1143,33 @@ struct
 
   fun jaccard {strandAware : bool} (a : BioCoord.region list, b : BioCoord.region list) : jaccard_stats =
     let
-      val ma = merge {maxDistance = zero64, strandAware = strandAware}
-                 (List.filter (fn r => not (BioCoord.isEmptySpan (BioCoord.regionSpan r))) a)
-      val mb = merge {maxDistance = zero64, strandAware = strandAware}
-                 (List.filter (fn r => not (BioCoord.isEmptySpan (BioCoord.regionSpan r))) b)
-      fun sumLen (r, acc) = IntInf.+ (acc, Int64.toLarge (BioCoord.regionLength r))
-      val sumA = List.foldl sumLen (IntInf.fromInt 0) ma
-      val sumB = List.foldl sumLen (IntInf.fromInt 0) mb
+      val maRaw = merge {maxDistance = zero64, strandAware = strandAware}
+                    (List.filter (fn r => not (BioCoord.isEmptySpan (BioCoord.regionSpan r))) a)
+      val mbRaw = merge {maxDistance = zero64, strandAware = strandAware}
+                    (List.filter (fn r => not (BioCoord.isEmptySpan (BioCoord.regionSpan r))) b)
+      fun rankStrand BioCoord.Plus = 0
+        | rankStrand BioCoord.Minus = 1
+        | rankStrand BioCoord.Unstranded = 2
       fun cmpGroupKey (ra : BioCoord.region, rb : BioCoord.region) : order =
         case String.compare (BioCoord.regionChrom ra, BioCoord.regionChrom rb) of
           EQUAL =>
             if strandAware then
-              let
-                fun rank BioCoord.Plus = 0
-                  | rank BioCoord.Minus = 1
-                  | rank BioCoord.Unstranded = 2
-              in
-                Int.compare (rank (BioCoord.regionStrand ra), rank (BioCoord.regionStrand rb))
-              end
+              Int.compare (rankStrand (BioCoord.regionStrand ra), rankStrand (BioCoord.regionStrand rb))
             else EQUAL
         | ord => ord
+      fun cmpForSweep (ra : BioCoord.region, rb : BioCoord.region) : order =
+        case cmpGroupKey (ra, rb) of
+          EQUAL => BioCoord.compareSpan (BioCoord.regionSpan ra, BioCoord.regionSpan rb)
+        | ord => ord
+      val ma =
+        if strandAware then Vector.foldr (op ::) [] (VectorSort.sort cmpForSweep (Vector.fromList maRaw))
+        else maRaw
+      val mb =
+        if strandAware then Vector.foldr (op ::) [] (VectorSort.sort cmpForSweep (Vector.fromList mbRaw))
+        else mbRaw
+      fun sumLen (r, acc) = IntInf.+ (acc, Int64.toLarge (BioCoord.regionLength r))
+      val sumA = List.foldl sumLen (IntInf.fromInt 0) ma
+      val sumB = List.foldl sumLen (IntInf.fromInt 0) mb
       fun sweep ([], _, interSum, interCnt) = (interSum, interCnt)
         | sweep (_, [], interSum, interCnt) = (interSum, interCnt)
         | sweep (ra :: ras, rb :: rbs, interSum, interCnt) =

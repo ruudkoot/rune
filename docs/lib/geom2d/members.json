@@ -616,7 +616,7 @@
      "kind": "val",
      "name": "delaunay",
      "spec": "val delaunay : Geom2d.point vector -> {\n  points : Geom2d.point vector,\n  triangles : (int * int * int) vector,\n  edges : (int * int) vector\n}",
-     "doc": "`delaunay pts` computes the Bowyer-Watson Delaunay triangulation of `pts`.\n\nDeduplicates coincident points into `points` and returns empty `triangles` when\nfewer than three non-collinear points exist.\n\n**Example** `Vector.length (#triangles (delaunay (Vector.fromList [Geom2d.pt (0.0, 0.0), Geom2d.pt (1.0, 0.0), Geom2d.pt (1.0, 1.0), Geom2d.pt (0.0, 1.0)]))) = 2`\n\n",
+     "doc": "`delaunay pts` computes the exact sweep-hull Delaunay triangulation of `pts`.\n\nDeduplicates coincident points into `points` and returns empty `triangles` when\nfewer than three non-collinear points exist.\n\n**Example** `Vector.length (#triangles (delaunay (Vector.fromList [Geom2d.pt (0.0, 0.0), Geom2d.pt (1.0, 0.0), Geom2d.pt (1.0, 1.0), Geom2d.pt (0.0, 1.0)]))) = 2`\n\n",
      "page": "sig/GEOM2D_MESH.md#val-delaunay"
     },
     {

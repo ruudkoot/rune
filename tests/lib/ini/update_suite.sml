@@ -204,6 +204,142 @@ struct
         andalso String.isSubstring "b400 = 400" batchStr)
     end
 
+  fun testAuditCstAndCursorRegressions () =
+    let
+      fun raisesAnyIni (f : unit -> 'a) : bool =
+        (ignore (f ()); false)
+        handle IniPos.IniError _ => true
+
+      (* 1. CST injection defenses *)
+      val d0 = IniDoc.parse "[a]\nx = 1\n"
+      val () = check ("IniDoc.set rejects newline in key",
+        raisesAnyIni (fn () => IniDoc.set (d0, Ini.sec "a", "k = 1\n[evil]\nadmin", "1")))
+      val () = check ("IniDoc.set rejects raw newline in Standard value",
+        raisesAnyIni (fn () => IniDoc.set (d0, Ini.sec "a", "x", "1\n[evil]\nadmin=true")))
+      val () = check ("IniDoc.setRaw rejects newline injection in Standard",
+        raisesAnyIni (fn () => IniDoc.setRaw (d0, Ini.sec "a", "x", "1\n[evil]\nadmin=true")))
+      val () = check ("IniDoc.setInlineComment rejects newline",
+        raisesAnyIni (fn () => IniDoc.setInlineComment (d0, IniPath.parse "a.x", SOME "ok\n[evil]")))
+      val () = check ("IniDoc.renameSection rejects renaming to Root",
+        raisesAnyIni (fn () => IniDoc.renameSection (d0, Ini.sec "a", Ini.Root)))
+      val () = check ("IniDoc.ensureSection rejects Root when allowRootKeys=false",
+        raisesAnyIni (fn () => IniDoc.ensureSection (IniDoc.parseWith IniConfig.python "[a]\nx = 1\n", Ini.Root)))
+      val dCrHdr = IniDoc.setHeaderComment (d0, IniPath.section (Ini.sec "a"), SOME "line1\r[evil]")
+      val () = check ("IniDoc.setHeaderComment splits bare CR safely",
+        not (IniDoc.exists (dCrHdr, IniPath.section (Ini.sec "evil"))))
+
+      (* 2. renameKey and commentOutKey preserve multi-line continuations *)
+      val pyMl =
+        "[options]\n"
+        ^ "install_requires =\n"
+        ^ "    click >= 8.0\n"
+        ^ "    rich >= 13.0\n"
+        ^ "other = 1\n"
+      val dPy0 = IniDoc.parseWith IniConfig.python pyMl
+      val dPyRen = IniDoc.renameKey (dPy0, Ini.sec "options", "install_requires", "deps")
+      val () = check ("renameKey preserves Python multiline indentation verbatim",
+        IniDoc.toString dPyRen =
+          "[options]\n"
+          ^ "deps =\n"
+          ^ "    click >= 8.0\n"
+          ^ "    rich >= 13.0\n"
+          ^ "other = 1\n")
+      val dPyCom = IniDoc.commentOutKey (dPy0, Ini.sec "options", "install_requires")
+      val () = check ("commentOutKey comments out ALL lines of Python multiline entry",
+        IniDoc.get (dPyCom, IniPath.parse "options.install_requires") = NONE
+        andalso IniDoc.get (dPyCom, IniPath.parse "options.other") = SOME "1")
+
+      (* 3. uncommentKey with [DEFAULT] inheritance & quote preservation *)
+      val pyDefSrc =
+        "[DEFAULT]\n"
+        ^ "timeout = 30\n"
+        ^ "[app]\n"
+        ^ "# timeout = 15\n"
+        ^ "name = demo\n"
+      val dPyDef0 = IniDoc.parseWith IniConfig.python pyDefSrc
+      val dPyDef1 = IniDoc.uncommentKey (dPyDef0, Ini.sec "app", "timeout", SOME "60")
+      val () = check ("uncommentKey ignores DEFAULT inheritance and uncomments in place",
+        IniDoc.toString dPyDef1 =
+          "[DEFAULT]\n"
+          ^ "timeout = 30\n"
+          ^ "[app]\n"
+          ^ "timeout = 60\n"
+          ^ "name = demo\n")
+
+      val phpQ = "[PHP]\n; title = \"Old\"\n"
+      val dPhpQ1 = IniDoc.uncommentKey (IniDoc.parseWith IniConfig.php phpQ, Ini.sec "PHP", "title", SOME "New")
+      val () = check ("uncommentKey preserves original quotes when updating value",
+        IniDoc.toString dPhpQ1 = "[PHP]\ntitle = \"New\"\n")
+
+      (* 4. Standard RawValue does not add spurious quotes when overwriting quoted-looking literal *)
+      val dRaw0 = IniDoc.parse "[s]\nmsg = \"hello\"\n"
+      val dRaw1 = IniDoc.set (dRaw0, Ini.sec "s", "msg", "world")
+      val () = check ("RawValue set does not add spurious quotes",
+        IniDoc.toString dRaw1 = "[s]\nmsg = world\n"
+        andalso IniDoc.get (dRaw1, IniPath.parse "s.msg") = SOME "world")
+
+      (* 5. Inserting into [a] does not steal [b]'s header comment *)
+      val twoSecs =
+        "[a]\n"
+        ^ "x = 1\n"
+        ^ "\n"
+        ^ "# Section B docs\n"
+        ^ "[b]\n"
+        ^ "y = 2\n"
+      val dIns = IniDoc.set (IniDoc.parse twoSecs, Ini.sec "a", "z", "3")
+      val () = check ("insert into [a] stays before blank line and [b] header comment",
+        IniDoc.toString dIns =
+          "[a]\n"
+          ^ "x = 1\n"
+          ^ "z = 3\n"
+          ^ "\n"
+          ^ "# Section B docs\n"
+          ^ "[b]\n"
+          ^ "y = 2\n")
+
+      (* 6. IndexTarget comment getters & setters target exact occurrence *)
+      val multiGit =
+        "[remote \"origin\"]\n"
+        ^ "\tfetch = r1  # first\n"
+        ^ "\tfetch = r2  # second\n"
+      val dMg0 = IniDoc.parseWith IniConfig.git multiGit
+      val p1 = IniPath.parse "remote.\"origin\".fetch[1]"
+      val () = check ("inlineComment honors IndexTarget [1]",
+        IniDoc.inlineComment (dMg0, p1) = SOME "second")
+      val dMg1 = IniDoc.setInlineComment (dMg0, p1, SOME "updated2")
+      val () = check ("setInlineComment updates IndexTarget [1] only",
+        IniDoc.inlineComment (dMg1, IniPath.parse "remote.\"origin\".fetch[0]") = SOME "first"
+        andalso IniDoc.inlineComment (dMg1, p1) = SOME "updated2")
+
+      (* 7. Split-section IniCursor occurrence & path accuracy + negative downKeyAt *)
+      val splitGit =
+        "[core]\n"
+        ^ "\tx = first\n"
+        ^ "[user]\n"
+        ^ "\tname = Alice\n"
+        ^ "[core]\n"
+        ^ "\tx = second\n"
+      val dSplit = IniDoc.parseWith IniConfig.git splitGit
+      val cCore1 = valOf (IniCursor.firstChild (IniCursor.fromDoc dSplit))
+      val cUser = valOf (IniCursor.nextSibling cCore1)
+      val cCore2 = valOf (IniCursor.nextSibling cUser)
+      val cX2 = valOf (IniCursor.downKeyAt (cCore2, "x", ~1))
+      val () = check ("split-section cursor occurrence is global across blocks",
+        IniCursor.currentFocus cX2 = IniCursor.FocusEntry {
+          section = Ini.sec "core", key = "x", occurrence = 1, value = SOME "second"
+        }
+        andalso IniDoc.get (dSplit, IniCursor.path cX2) = SOME "second")
+
+      (* 8. Indented Python key set with multiline value indents deeper than key *)
+      val indPy = "[s]\n  k = one\n  next = keep\n"
+      val dIndPy = IniDoc.set (IniDoc.parseWith IniConfig.python indPy, Ini.sec "s", "k", "line1\nline2")
+      val () = check ("indented Python key multiline set round-trips cleanly",
+        IniDoc.get (dIndPy, IniPath.parse "s.k") = SOME "line1\nline2"
+        andalso IniDoc.get (dIndPy, IniPath.parse "s.next") = SOME "keep")
+    in
+      ()
+    end
+
   val suite =
     Test.describe "ini/update" [
       Test.it "gitconfig_minimal_diff" testGitconfigMinimalDiff,
@@ -211,7 +347,8 @@ struct
       Test.it "windows_utf16le_crlf" testWindowsUtf16LeAndCrlfPreservation,
       Test.it "setup_cfg_and_structural_ops" testSetupCfgDesktopSystemdAndStructuralOps,
       Test.it "atomic_update_file" testAtomicUpdateFile,
-      Test.it "b31_occurrence_and_cursor_batch" testB31CursorOccurrenceAndBatchEdits
+      Test.it "b31_occurrence_and_cursor_batch" testB31CursorOccurrenceAndBatchEdits,
+      Test.it "audit_cst_and_cursor_regressions" testAuditCstAndCursorRegressions
     ]
 end
 

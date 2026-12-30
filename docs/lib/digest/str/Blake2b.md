@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`BLAKE2`](../sig/BLAKE2.md) |
 | Status | required |
-| Members | 13 |
+| Members | 14 |
 | Tests | not listed |
 | Source | [lib/digest/blake2.sml](../../../../lib/digest/blake2.sml) |
 
@@ -39,6 +39,7 @@ What each means is on [`BLAKE2`](../sig/BLAKE2.md); the types are this structure
 | val | [`update`](../sig/BLAKE2.md#val-update) | `context * Word8Vector.vector -> context` |
 | val | [`updateSlice`](../sig/BLAKE2.md#val-updateslice) | `context * Word8VectorSlice.slice -> context` |
 | val | [`updateString`](../sig/BLAKE2.md#val-updatestring) | `context * string -> context` |
+| val | [`verify`](../sig/BLAKE2.md#val-verify) | `{data : Word8Vector.vector, key : Word8Vector.vector, outLen : int, tag : Word8Vector.vector} -> bool` |
 
 ---
 

@@ -17,9 +17,7 @@ structure UnitsRepl :> UNITS_REPL
 ```
 
 Display-only REPL configuration and automatic [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter)
-hooks for [`Dimension.t`](../sig/DIMENSION.md#type-t), [`Unit.t`](../sig/UNIT.md#type-t), [`Quantity.t`](../sig/QUANTITY_POLY.md#type-t), [`Quantity.point`](../sig/QUANTITY_POLY.md#val-point),
-[`ExactQuantity.t`](../sig/QUANTITY_POLY.md#type-t), [`UncertainQuantity.t`](../sig/UNCERTAIN_QUANTITY.md#type-t), and [`QuantityVec.t`](../sig/QUANTITY_VEC.md#type-t), activated
-upon `rune-repl --library units` or `:load units`.
+hooks for core `lib/units` types.
 
 ## Members
 

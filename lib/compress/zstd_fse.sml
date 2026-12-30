@@ -501,8 +501,8 @@ struct
       go ()
     end
 
-  fun revReadBits (rb : rev_bits, n : int) : int =
-    if n = 0 then 0
+  fun revReadBitsW64 (rb : rev_bits, n : int) : Word64.word =
+    if n = 0 then 0w0
     else
       let
         val () = revRefill (rb, n)
@@ -514,7 +514,7 @@ struct
           let
             val shift = Word.fromInt (bc - n)
             val mask = Word64.- (Word64.<< (0w1, Word.fromInt n), 0w1)
-            val v = Word64.toInt (Word64.andb (Word64.>> (!(#bitBuf rb), shift), mask))
+            val v = Word64.andb (Word64.>> (!(#bitBuf rb), shift), mask)
             val rem = bc - n
           in
             #bitCount rb := rem;
@@ -525,6 +525,9 @@ struct
             v
           end
       end
+
+  fun revReadBits (rb : rev_bits, n : int) : int =
+    Word64.toInt (revReadBitsW64 (rb, n))
 
   fun revPeekPadded (rb : rev_bits, n : int) : int =
     let

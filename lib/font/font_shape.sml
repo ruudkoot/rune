@@ -112,18 +112,28 @@ struct
       val n = Vector.length cps
       val jts = Vector.tabulate (n, fn i => Script.joiningType (Vector.sub (cps, i)))
       val forms = Array.array (n, 0)
+      val prevNt = Array.array (n, Script.JoinU)
+      val nextNt = Array.array (n, Script.JoinU)
       fun joinsLeft jt = jt = Script.JoinL orelse jt = Script.JoinD orelse jt = Script.JoinC
       fun joinsRight jt = jt = Script.JoinR orelse jt = Script.JoinD orelse jt = Script.JoinC
-      fun prevNonTrans i =
-        if i < 0 then Script.JoinU
+      fun fillPrev (i, cur) =
+        if i >= n then ()
         else
-          let val jt = Vector.sub (jts, i)
-          in if jt = Script.JoinT then prevNonTrans (i - 1) else jt end
-      fun nextNonTrans i =
-        if i >= n then Script.JoinU
+          let
+            val () = Array.update (prevNt, i, cur)
+            val jt = Vector.sub (jts, i)
+            val nextCur = if jt = Script.JoinT then cur else jt
+          in fillPrev (i + 1, nextCur) end
+      fun fillNext (i, cur) =
+        if i < 0 then ()
         else
-          let val jt = Vector.sub (jts, i)
-          in if jt = Script.JoinT then nextNonTrans (i + 1) else jt end
+          let
+            val () = Array.update (nextNt, i, cur)
+            val jt = Vector.sub (jts, i)
+            val nextCur = if jt = Script.JoinT then cur else jt
+          in fillNext (i - 1, nextCur) end
+      val () = fillPrev (0, Script.JoinU)
+      val () = fillNext (n - 1, Script.JoinU)
       fun assign i =
         if i >= n then ()
         else
@@ -132,8 +142,8 @@ struct
           in
             if jt = Script.JoinR orelse jt = Script.JoinL orelse jt = Script.JoinD then
               let
-                val pJt = prevNonTrans (i - 1)
-                val nJt = nextNonTrans (i + 1)
+                val pJt = Array.sub (prevNt, i)
+                val nJt = Array.sub (nextNt, i)
                 val connPrev = joinsLeft pJt andalso joinsRight jt
                 val connNext = joinsLeft jt andalso joinsRight nJt
                 val form =
@@ -180,23 +190,28 @@ struct
   fun matchesFormMask (reqForm : int, g : buf_glyph) : bool =
     reqForm = 0 orelse #arabForm g = reqForm
 
-  (* Next/prev non-skipped index in vector *)
-  fun nextActive (buf : buf_glyph vector, gdef : Ot.gdef_info, lkFlag : int,
+  (* Zero-copy GID view over either an immutable vector or mutable array *)
+  type gid_view = {len : int, gidAt : int -> int}
+
+  (* Next/prev non-skipped index in view *)
+  fun nextActive (view : gid_view, gdef : Ot.gdef_info, lkFlag : int,
                   mfs : int option, startIdx : int) : int option =
     let
-      val n = Vector.length buf
+      val n = #len view
+      val gidAt = #gidAt view
       fun lp i =
         if i >= n then NONE
-        else if shouldSkip (gdef, lkFlag, mfs, #gid (Vector.sub (buf, i))) then lp (i + 1)
+        else if shouldSkip (gdef, lkFlag, mfs, gidAt i) then lp (i + 1)
         else SOME i
     in lp startIdx end
 
-  fun prevActive (buf : buf_glyph vector, gdef : Ot.gdef_info, lkFlag : int,
+  fun prevActive (view : gid_view, gdef : Ot.gdef_info, lkFlag : int,
                   mfs : int option, startIdx : int) : int option =
     let
+      val gidAt = #gidAt view
       fun lp i =
         if i < 0 then NONE
-        else if shouldSkip (gdef, lkFlag, mfs, #gid (Vector.sub (buf, i))) then lp (i - 1)
+        else if shouldSkip (gdef, lkFlag, mfs, gidAt i) then lp (i - 1)
         else SOME i
     in lp startIdx end
 
@@ -211,54 +226,57 @@ struct
   (* ---- Context / ChainingContext matching helpers (shared by GSUB 5/6 and GPOS 7/8) ---- *)
 
   (* Match input sequence of length `cnt` starting at `pos` (where pos already matched first element).
-     Returns `SOME matchedIndices` (vector of indices in buf for positions 0..cnt-1) if all match. *)
-  fun matchForward (buf : buf_glyph vector, gdef : Ot.gdef_info, lkFlag : int,
+     Returns `SOME matchedIndices` (list of indices in view for positions 0..cnt-1) if all match. *)
+  fun matchForward (view : gid_view, gdef : Ot.gdef_info, lkFlag : int,
                     mfs : int option, startPos : int, preds : (int -> bool) list)
       : int list option =
     let
+      val gidAt = #gidAt view
       fun lp (_, [], acc) = SOME (List.rev acc)
         | lp (cur, p :: ps, acc) =
-            case nextActive (buf, gdef, lkFlag, mfs, cur) of
+            case nextActive (view, gdef, lkFlag, mfs, cur) of
               NONE => NONE
             | SOME idx =>
-                if p (#gid (Vector.sub (buf, idx))) then lp (idx + 1, ps, idx :: acc)
+                if p (gidAt idx) then lp (idx + 1, ps, idx :: acc)
                 else NONE
     in
       lp (startPos + 1, preds, [startPos])
     end
 
-  fun matchLookahead (buf : buf_glyph vector, gdef : Ot.gdef_info, lkFlag : int,
+  fun matchLookahead (view : gid_view, gdef : Ot.gdef_info, lkFlag : int,
                       mfs : int option, afterIdx : int, preds : (int -> bool) list) : bool =
     let
+      val gidAt = #gidAt view
       fun lp (_, []) = true
         | lp (cur, p :: ps) =
-            case nextActive (buf, gdef, lkFlag, mfs, cur) of
+            case nextActive (view, gdef, lkFlag, mfs, cur) of
               NONE => false
             | SOME idx =>
-                if p (#gid (Vector.sub (buf, idx))) then lp (idx + 1, ps)
+                if p (gidAt idx) then lp (idx + 1, ps)
                 else false
     in lp (afterIdx + 1, preds) end
 
   (* Backtrack sequences in OpenType are ordered in reverse (closest preceding glyph first). *)
-  fun matchBacktrack (buf : buf_glyph vector, gdef : Ot.gdef_info, lkFlag : int,
+  fun matchBacktrack (view : gid_view, gdef : Ot.gdef_info, lkFlag : int,
                       mfs : int option, beforeIdx : int, preds : (int -> bool) list) : bool =
     let
+      val gidAt = #gidAt view
       fun lp (_, []) = true
         | lp (cur, p :: ps) =
-            case prevActive (buf, gdef, lkFlag, mfs, cur) of
+            case prevActive (view, gdef, lkFlag, mfs, cur) of
               NONE => false
             | SOME idx =>
-                if p (#gid (Vector.sub (buf, idx))) then lp (idx - 1, ps)
+                if p (gidAt idx) then lp (idx - 1, ps)
                 else false
     in lp (beforeIdx - 1, preds) end
 
   (* Parse Context (Types 5/7) subtable match -> SOME (matchedPositions, (seqIdx, lookupIdx) list) *)
-  fun matchContextSubtable (tbl : Word8Vector.vector, stOff : int, buf : buf_glyph vector,
+  fun matchContextSubtable (tbl : Word8Vector.vector, stOff : int, buf : gid_view,
                             pos : int, gdef : Ot.gdef_info, lkFlag : int, mfs : int option)
       : (int list * (int * int) list) option =
     let
       val len = Word8Vector.length tbl
-      val g0 = #gid (Vector.sub (buf, pos))
+      val g0 = #gidAt buf pos
       fun readSeqLookups (off, cnt) =
         if off + cnt * 4 > len then []
         else List.tabulate (cnt, fn k => (Ot.u16 (tbl, off + k * 4), Ot.u16 (tbl, off + k * 4 + 2)))
@@ -395,12 +413,12 @@ struct
     end
 
   (* Parse ChainingContext (Types 6/8) subtable match -> SOME (matchedPositions, (seqIdx, lookupIdx) list) *)
-  fun matchChainingSubtable (tbl : Word8Vector.vector, stOff : int, buf : buf_glyph vector,
+  fun matchChainingSubtable (tbl : Word8Vector.vector, stOff : int, buf : gid_view,
                              pos : int, gdef : Ot.gdef_info, lkFlag : int, mfs : int option)
       : (int list * (int * int) list) option =
     let
       val len = Word8Vector.length tbl
-      val g0 = #gid (Vector.sub (buf, pos))
+      val g0 = #gidAt buf pos
       fun readSeqLookups (off, cnt) =
         if off + cnt * 4 > len then []
         else List.tabulate (cnt, fn k => (Ot.u16 (tbl, off + k * 4), Ot.u16 (tbl, off + k * 4 + 2)))
@@ -618,383 +636,544 @@ struct
 
   (* ---- GSUB engine (Lookups 1..8) ---- *)
 
-  fun spliceVec (v : buf_glyph vector, pos : int, delCount : int, insertList : buf_glyph list)
-      : buf_glyph vector =
+  (* Mutable resizable glyph buffer for O(1) in-place 1->1 GSUB updates *)
+  type gbuf = {arr : buf_glyph array ref, len : int ref}
+
+  val dummyGlyph : buf_glyph = mkBufGlyph (0, NONE, 0, 0)
+
+  fun gbufFromVector (v : buf_glyph vector) : gbuf =
     let
       val n = Vector.length v
-      val insLen = List.length insertList
-      val after = pos + delCount
-      val newLen = n - delCount + insLen
-      val insVec = Vector.fromList insertList
+      val cap = Int.max (16, n)
+      val arr = Array.tabulate (cap, fn i => if i < n then Vector.sub (v, i) else dummyGlyph)
     in
-      Vector.tabulate (newLen, fn i =>
-        if i < pos then Vector.sub (v, i)
-        else if i < pos + insLen then Vector.sub (insVec, i - pos)
-        else Vector.sub (v, after + (i - pos - insLen)))
+      {arr = ref arr, len = ref n}
+    end
+
+  fun gbufToVector (gb : gbuf) : buf_glyph vector =
+    let
+      val a = !(#arr gb)
+      val n = !(#len gb)
+    in
+      Vector.tabulate (n, fn i => Array.sub (a, i))
+    end
+
+  fun gbufLen (gb : gbuf) : int = !(#len gb)
+  fun gbufSub (gb : gbuf, i : int) : buf_glyph = Array.sub (!(#arr gb), i)
+  fun gbufSet (gb : gbuf, i : int, g : buf_glyph) : unit = Array.update (!(#arr gb), i, g)
+
+  fun gbufView (gb : gbuf) : gid_view =
+    {len = !(#len gb), gidAt = fn i => #gid (Array.sub (!(#arr gb), i))}
+
+  fun gbufSplice (gb : gbuf, pos : int, delCount : int, insertList : buf_glyph list) : unit =
+    case (delCount, insertList) of
+      (1, [rep]) => gbufSet (gb, pos, rep)
+    | _ =>
+        let
+          val oldA = !(#arr gb)
+          val n = !(#len gb)
+          val insLen = List.length insertList
+          val after = pos + delCount
+          val newLen = n - delCount + insLen
+          val tailLen = n - after
+          val curCap = Array.length oldA
+          val dstA =
+            if newLen <= curCap then oldA
+            else
+              let
+                val newCap = Int.max (newLen, curCap * 2)
+                val na = Array.array (newCap, dummyGlyph)
+                fun copyPre i =
+                  if i >= pos then ()
+                  else (Array.update (na, i, Array.sub (oldA, i)); copyPre (i + 1))
+                val () = copyPre 0
+                val () = #arr gb := na
+              in na end
+          val () =
+            if newLen > curCap then
+              let
+                fun copyTail k =
+                  if k >= tailLen then ()
+                  else (Array.update (dstA, pos + insLen + k, Array.sub (oldA, after + k));
+                        copyTail (k + 1))
+              in copyTail 0 end
+            else if insLen > delCount then
+              let
+                fun shiftRight k =
+                  if k < 0 then ()
+                  else (Array.update (dstA, pos + insLen + k, Array.sub (dstA, after + k));
+                        shiftRight (k - 1))
+              in shiftRight (tailLen - 1) end
+            else if insLen < delCount then
+              let
+                fun shiftLeft k =
+                  if k >= tailLen then ()
+                  else (Array.update (dstA, pos + insLen + k, Array.sub (dstA, after + k));
+                        shiftLeft (k + 1))
+              in shiftLeft 0 end
+            else ()
+          fun writeIns (_, []) = ()
+            | writeIns (k, x :: xs) = (Array.update (dstA, pos + k, x); writeIns (k + 1, xs))
+          val () = writeIns (0, insertList)
+          val () = #len gb := newLen
+        in () end
+
+  fun matchMultipleSubtable (gsub : Word8Vector.vector, stOff : int, cur : buf_glyph,
+                             curTotalLen : int, maxOutLen : int) : buf_glyph list option =
+    let val len = Word8Vector.length gsub
+    in
+      if stOff <= 0 orelse stOff + 6 > len then NONE
+      else
+        let
+          val fmt = Ot.u16 (gsub, stOff)
+          val covOff = stOff + Ot.u16 (gsub, stOff + 2)
+          val seqCnt = Ot.u16 (gsub, stOff + 4)
+        in
+          if fmt <> 1 then NONE
+          else
+            case Ot.lookupCoverage (gsub, covOff, #gid cur) of
+              NONE => NONE
+            | SOME covIdx =>
+                if covIdx >= seqCnt orelse stOff + 6 + covIdx * 2 + 2 > len then NONE
+                else
+                  let val seqOff = stOff + Ot.u16 (gsub, stOff + 6 + covIdx * 2)
+                  in
+                    if seqOff + 2 > len then NONE
+                    else
+                      let val gCnt = Ot.u16 (gsub, seqOff)
+                      in
+                        if gCnt <= 0 orelse seqOff + 2 + gCnt * 2 > len
+                           orelse curTotalLen - 1 + gCnt > maxOutLen then NONE
+                        else
+                          SOME (List.tabulate (gCnt, fn k =>
+                            {gid = Ot.u16 (gsub, seqOff + 2 + k * 2),
+                             cp = if k = 0 then #cp cur else NONE,
+                             cluster = #cluster cur,
+                             arabForm = #arabForm cur,
+                             ligId = 0, ligComp = 0,
+                             xAdv = 0, yAdv = 0, xOff = 0, yOff = 0}))
+                      end
+                  end
+        end
+    end
+
+  fun matchLigatureSubtable (gsub : Word8Vector.vector, stOff : int, view : gid_view,
+                             glyphAt : int -> buf_glyph, gdef : Ot.gdef_info,
+                             lkFlag : int, mfs : int option, nextLigId : int ref,
+                             pos : int) : (int * buf_glyph list) option =
+    let
+      val len = Word8Vector.length gsub
+      val cur = glyphAt pos
+    in
+      if stOff <= 0 orelse stOff + 6 > len then NONE
+      else
+        let
+          val fmt = Ot.u16 (gsub, stOff)
+          val covOff = stOff + Ot.u16 (gsub, stOff + 2)
+          val lsCnt = Ot.u16 (gsub, stOff + 4)
+        in
+          if fmt <> 1 then NONE
+          else
+            case Ot.lookupCoverage (gsub, covOff, #gid cur) of
+              NONE => NONE
+            | SOME covIdx =>
+                if covIdx >= lsCnt orelse stOff + 6 + covIdx * 2 + 2 > len then NONE
+                else
+                  let val lsOff = stOff + Ot.u16 (gsub, stOff + 6 + covIdx * 2)
+                  in
+                    if lsOff + 2 > len then NONE
+                    else
+                      let
+                        val ligCnt = Ot.u16 (gsub, lsOff)
+                        fun tryLig i =
+                          if i >= ligCnt orelse lsOff + 2 + i * 2 + 2 > len then NONE
+                          else
+                            let val ligOff = lsOff + Ot.u16 (gsub, lsOff + 2 + i * 2)
+                            in
+                              if ligOff + 4 > len then tryLig (i + 1)
+                              else
+                                let
+                                  val ligGlyph = Ot.u16 (gsub, ligOff)
+                                  val compCnt = Ot.u16 (gsub, ligOff + 2)
+                                in
+                                  if compCnt < 1 orelse ligOff + 4 + (compCnt - 1) * 2 > len then
+                                    tryLig (i + 1)
+                                  else
+                                    let
+                                      val preds = List.tabulate (compCnt - 1, fn k =>
+                                        let val w = Ot.u16 (gsub, ligOff + 4 + k * 2)
+                                        in fn g => g = w end)
+                                    in
+                                      case matchForward (view, gdef, lkFlag, mfs, pos, preds) of
+                                        NONE => tryLig (i + 1)
+                                      | SOME compIdxs =>
+                                          let
+                                            val lid = !nextLigId + 1
+                                            val () = nextLigId := lid
+                                            val lastIdx = List.foldl Int.max pos compIdxs
+                                            val minCluster =
+                                              List.foldl (fn (idx, m) =>
+                                                Int.min (m, #cluster (glyphAt idx)))
+                                                (#cluster cur) compIdxs
+                                            fun compNumOf idx =
+                                              let
+                                                fun go ([], k) = k
+                                                  | go (c :: cr, k) =
+                                                      if idx <= c then k else go (cr, k + 1)
+                                              in go (compIdxs, 0) end
+                                            fun isComp idx = List.exists (fn c => c = idx) compIdxs
+                                            fun collectMarks (k, acc) =
+                                              if k > lastIdx then List.rev acc
+                                              else if isComp k then collectMarks (k + 1, acc)
+                                              else
+                                                let val g = glyphAt k
+                                                in
+                                                  collectMarks (k + 1,
+                                                    {gid = #gid g, cp = #cp g, cluster = minCluster,
+                                                     arabForm = #arabForm g, ligId = lid,
+                                                     ligComp = Int.max (1, compNumOf k),
+                                                     xAdv = #xAdv g, yAdv = #yAdv g,
+                                                     xOff = #xOff g, yOff = #yOff g} :: acc)
+                                                end
+                                            val ligRec = {
+                                              gid = ligGlyph, cp = #cp cur, cluster = minCluster,
+                                              arabForm = #arabForm cur, ligId = lid, ligComp = 0,
+                                              xAdv = 0, yAdv = 0, xOff = 0, yOff = 0
+                                            }
+                                            val marks = collectMarks (pos + 1, [])
+                                          in
+                                            SOME (lastIdx, ligRec :: marks)
+                                          end
+                                    end
+                                end
+                            end
+                      in tryLig 0 end
+                  end
+        end
     end
 
   fun applyGsubAt (gsub : Word8Vector.vector, llOff : int, gdef : Ot.gdef_info,
-                   nextLigId : int ref, maxOutLen : int, depth : int,
-                   lkIdx : int, featArg : int, reqForm : int,
-                   buf : buf_glyph vector, pos : int) : (buf_glyph vector * int) option =
-    if depth >= maxRecursionDepth orelse pos < 0 orelse pos >= Vector.length buf then NONE
+                   nextLigId : int ref, maxOutLen : int, nestedBudget : int ref,
+                   depth : int, lkIdx : int, featArg : int, reqForm : int,
+                   gb : gbuf, pos : int) : int option =
+    if depth >= maxRecursionDepth orelse pos < 0 orelse pos >= gbufLen gb then NONE
+    else if depth > 0 andalso !nestedBudget <= 0 then NONE
     else
-      case readLookupHeader (gsub, llOff, lkIdx) of
-        NONE => NONE
-      | SOME (lkType, lkFlag, subOffs, mfs) =>
-          let
-            val cur = Vector.sub (buf, pos)
-            val len = Word8Vector.length gsub
-          in
-            if shouldSkip (gdef, lkFlag, mfs, #gid cur) orelse not (matchesFormMask (reqForm, cur)) then
-              NONE
-            else
-              let
-                fun trySub (t : int, stOff : int) : (buf_glyph vector * int) option =
-                  if stOff <= 0 orelse stOff + 4 > len then NONE
-                  else if t = 7 then
-                    (* ExtensionSubst *)
-                    (case OpenTypeLayout.readExtensionSubtable (gsub, stOff) of
-                       SOME {lookupType = extType, subtableOffset} =>
-                         if extType = 7 then NONE else trySub (extType, subtableOffset)
-                     | NONE => NONE)
-                  else if t = 1 then
-                    (* SingleSubst *)
-                    if stOff + 6 > len then NONE
-                    else
-                      let
-                        val fmt = Ot.u16 (gsub, stOff)
-                        val covOff = stOff + Ot.u16 (gsub, stOff + 2)
-                      in
-                        case Ot.lookupCoverage (gsub, covOff, #gid cur) of
-                          NONE => NONE
-                        | SOME covIdx =>
-                            let
-                              val newGidOpt =
-                                if fmt = 1 then
-                                  let val d = Ot.i16 (gsub, stOff + 4)
-                                  in SOME (Word.toInt (Word.andb (Word.fromInt (#gid cur + d), 0wxFFFF))) end
-                                else if fmt = 2 then
-                                  let val cnt = Ot.u16 (gsub, stOff + 4)
-                                  in
-                                    if covIdx < cnt andalso stOff + 6 + covIdx * 2 + 2 <= len then
-                                      SOME (Ot.u16 (gsub, stOff + 6 + covIdx * 2))
-                                    else NONE
-                                  end
-                                else NONE
-                            in
-                              case newGidOpt of
-                                NONE => NONE
-                              | SOME ng =>
-                                  let
-                                    val rep = {
-                                      gid = ng, cp = #cp cur, cluster = #cluster cur,
-                                      arabForm = #arabForm cur, ligId = #ligId cur, ligComp = #ligComp cur,
-                                      xAdv = #xAdv cur, yAdv = #yAdv cur, xOff = #xOff cur, yOff = #yOff cur
-                                    }
-                                  in SOME (spliceVec (buf, pos, 1, [rep]), pos + 1) end
-                            end
-                      end
-                  else if t = 2 then
-                    (* MultipleSubst *)
-                    if stOff + 6 > len then NONE
-                    else
-                      let
-                        val fmt = Ot.u16 (gsub, stOff)
-                        val covOff = stOff + Ot.u16 (gsub, stOff + 2)
-                        val seqCnt = Ot.u16 (gsub, stOff + 4)
-                      in
-                        if fmt <> 1 then NONE
-                        else
-                          case Ot.lookupCoverage (gsub, covOff, #gid cur) of
-                            NONE => NONE
-                          | SOME covIdx =>
-                              if covIdx >= seqCnt orelse stOff + 6 + covIdx * 2 + 2 > len then NONE
-                              else
-                                let val seqOff = stOff + Ot.u16 (gsub, stOff + 6 + covIdx * 2)
-                                in
-                                  if seqOff + 2 > len then NONE
-                                  else
-                                    let val gCnt = Ot.u16 (gsub, seqOff)
-                                    in
-                                      if seqOff + 2 + gCnt * 2 > len
-                                         orelse Vector.length buf - 1 + gCnt > maxOutLen then NONE
-                                      else
-                                        let
-                                          val reps = List.tabulate (gCnt, fn k =>
-                                            {gid = Ot.u16 (gsub, seqOff + 2 + k * 2),
-                                             cp = if k = 0 then #cp cur else NONE,
-                                             cluster = #cluster cur,
-                                             arabForm = #arabForm cur,
-                                             ligId = 0, ligComp = 0,
-                                             xAdv = 0, yAdv = 0, xOff = 0, yOff = 0})
-                                        in
-                                          SOME (spliceVec (buf, pos, 1, reps), pos + gCnt)
-                                        end
-                                    end
-                                end
-                      end
-                  else if t = 3 then
-                    (* AlternateSubst: feature value is 1-based (1 -> alt[0], 2 -> alt[1]) *)
-                    if stOff + 6 > len then NONE
-                    else
-                      let
-                        val fmt = Ot.u16 (gsub, stOff)
-                        val covOff = stOff + Ot.u16 (gsub, stOff + 2)
-                        val asCnt = Ot.u16 (gsub, stOff + 4)
-                      in
-                        if fmt <> 1 then NONE
-                        else
-                          case Ot.lookupCoverage (gsub, covOff, #gid cur) of
-                            NONE => NONE
-                          | SOME covIdx =>
-                              if covIdx >= asCnt orelse stOff + 6 + covIdx * 2 + 2 > len then NONE
-                              else
-                                let val asOff = stOff + Ot.u16 (gsub, stOff + 6 + covIdx * 2)
-                                in
-                                  if asOff + 2 > len then NONE
-                                  else
-                                    let val gCnt = Ot.u16 (gsub, asOff)
-                                    in
-                                      if gCnt <= 0 orelse asOff + 2 + gCnt * 2 > len then NONE
-                                      else
-                                        let
-                                          val pickIdx = Int.max (0, Int.min (gCnt - 1, featArg - 1))
-                                          val ng = Ot.u16 (gsub, asOff + 2 + pickIdx * 2)
-                                          val rep = {
-                                            gid = ng, cp = #cp cur, cluster = #cluster cur,
-                                            arabForm = #arabForm cur, ligId = #ligId cur, ligComp = #ligComp cur,
-                                            xAdv = #xAdv cur, yAdv = #yAdv cur, xOff = #xOff cur, yOff = #yOff cur
-                                          }
-                                        in SOME (spliceVec (buf, pos, 1, [rep]), pos + 1) end
-                                    end
-                                end
-                      end
-                  else if t = 4 then
-                    (* LigatureSubst *)
-                    if stOff + 6 > len then NONE
-                    else
-                      let
-                        val fmt = Ot.u16 (gsub, stOff)
-                        val covOff = stOff + Ot.u16 (gsub, stOff + 2)
-                        val lsCnt = Ot.u16 (gsub, stOff + 4)
-                      in
-                        if fmt <> 1 then NONE
-                        else
-                          case Ot.lookupCoverage (gsub, covOff, #gid cur) of
-                            NONE => NONE
-                          | SOME covIdx =>
-                              if covIdx >= lsCnt orelse stOff + 6 + covIdx * 2 + 2 > len then NONE
-                              else
-                                let val lsOff = stOff + Ot.u16 (gsub, stOff + 6 + covIdx * 2)
-                                in
-                                  if lsOff + 2 > len then NONE
-                                  else
-                                    let
-                                      val ligCnt = Ot.u16 (gsub, lsOff)
-                                      fun tryLig i =
-                                        if i >= ligCnt orelse lsOff + 2 + i * 2 + 2 > len then NONE
-                                        else
-                                          let val ligOff = lsOff + Ot.u16 (gsub, lsOff + 2 + i * 2)
-                                          in
-                                            if ligOff + 4 > len then tryLig (i + 1)
-                                            else
-                                              let
-                                                val ligGlyph = Ot.u16 (gsub, ligOff)
-                                                val compCnt = Ot.u16 (gsub, ligOff + 2)
-                                              in
-                                                if compCnt < 1 orelse ligOff + 4 + (compCnt - 1) * 2 > len then
-                                                  tryLig (i + 1)
-                                                else
-                                                  let
-                                                    val preds = List.tabulate (compCnt - 1, fn k =>
-                                                      let val w = Ot.u16 (gsub, ligOff + 4 + k * 2)
-                                                      in fn g => g = w end)
-                                                  in
-                                                    case matchForward (buf, gdef, lkFlag, mfs, pos, preds) of
-                                                      NONE => tryLig (i + 1)
-                                                    | SOME compIdxs =>
-                                                        (* Keep skipped marks between components, attach to ligature *)
-                                                        let
-                                                          val lid = !nextLigId + 1
-                                                          val () = nextLigId := lid
-                                                          val lastIdx = List.foldl Int.max pos compIdxs
-                                                          val minCluster =
-                                                            List.foldl (fn (idx, m) =>
-                                                              Int.min (m, #cluster (Vector.sub (buf, idx))))
-                                                              (#cluster cur) compIdxs
-                                                          fun compNumOf idx =
-                                                            let
-                                                              fun go ([], k) = k
-                                                                | go (c :: cr, k) =
-                                                                    if idx <= c then k else go (cr, k + 1)
-                                                            in go (compIdxs, 0) end
-                                                          fun isComp idx = List.exists (fn c => c = idx) compIdxs
-                                                          fun collectMarks (k, acc) =
-                                                            if k > lastIdx then List.rev acc
-                                                            else if isComp k then collectMarks (k + 1, acc)
-                                                            else
-                                                              let val g = Vector.sub (buf, k)
-                                                              in
-                                                                collectMarks (k + 1,
-                                                                  {gid = #gid g, cp = #cp g, cluster = minCluster,
-                                                                   arabForm = #arabForm g, ligId = lid,
-                                                                   ligComp = Int.max (1, compNumOf k),
-                                                                   xAdv = #xAdv g, yAdv = #yAdv g,
-                                                                   xOff = #xOff g, yOff = #yOff g} :: acc)
-                                                              end
-                                                          val ligRec = {
-                                                            gid = ligGlyph, cp = #cp cur, cluster = minCluster,
-                                                            arabForm = #arabForm cur, ligId = lid, ligComp = 0,
-                                                            xAdv = 0, yAdv = 0, xOff = 0, yOff = 0
-                                                          }
-                                                          val marks = collectMarks (pos + 1, [])
-                                                          val delSpan = lastIdx - pos + 1
-                                                          val newBuf = spliceVec (buf, pos, delSpan, ligRec :: marks)
-                                                        in
-                                                          SOME (newBuf, pos + 1 + List.length marks)
-                                                        end
-                                                  end
-                                              end
-                                          end
-                                    in tryLig 0 end
-                                end
-                      end
-                  else if t = 5 orelse t = 6 then
-                    (* ContextSubst (5) / ChainingContextSubst (6) *)
-                    let
-                      val mRes =
-                        if t = 5 then matchContextSubtable (gsub, stOff, buf, pos, gdef, lkFlag, mfs)
-                        else matchChainingSubtable (gsub, stOff, buf, pos, gdef, lkFlag, mfs)
-                    in
-                      case mRes of
-                        NONE => NONE
-                      | SOME (matchedIdxs, seqLookups) =>
-                          let
-                            val idxArr = Array.fromList matchedIdxs
-                            val nMatched = Array.length idxArr
-                            fun runNested ([], curBuf) = (curBuf, Array.sub (idxArr, nMatched - 1) + 1)
-                              | runNested ((sIdx, subLk) :: rest, curBuf) =
-                                  if sIdx < 0 orelse sIdx >= nMatched then runNested (rest, curBuf)
-                                  else
-                                    let val targetPos = Array.sub (idxArr, sIdx)
-                                    in
-                                      case applyGsubAt (gsub, llOff, gdef, nextLigId, maxOutLen,
-                                                        depth + 1, subLk, featArg, 0, curBuf, targetPos) of
-                                        NONE => runNested (rest, curBuf)
-                                      | SOME (newBuf, _) =>
-                                          let
-                                            val delta = Vector.length newBuf - Vector.length curBuf
-                                            fun shift k =
-                                              if k >= nMatched then ()
-                                              else
-                                                (Array.update (idxArr, k, Array.sub (idxArr, k) + delta);
-                                                 shift (k + 1))
-                                            val () = if delta <> 0 then shift (sIdx + 1) else ()
-                                          in
-                                            runNested (rest, newBuf)
-                                          end
-                                    end
-                          in
-                            SOME (runNested (seqLookups, buf))
-                          end
-                    end
-                  else if t = 8 then
-                    (* ReverseChainingSingleSubst *)
-                    if stOff + 6 > len then NONE
-                    else
-                      let
-                        val fmt = Ot.u16 (gsub, stOff)
-                        val covOff = stOff + Ot.u16 (gsub, stOff + 2)
-                      in
-                        if fmt <> 1 then NONE
-                        else
+      let
+        val () = if depth > 0 then nestedBudget := !nestedBudget - 1 else ()
+      in
+        case readLookupHeader (gsub, llOff, lkIdx) of
+          NONE => NONE
+        | SOME (lkType, lkFlag, subOffs, mfs) =>
+            let
+              val cur = gbufSub (gb, pos)
+              val len = Word8Vector.length gsub
+            in
+              if shouldSkip (gdef, lkFlag, mfs, #gid cur) orelse not (matchesFormMask (reqForm, cur)) then
+                NONE
+              else
+                let
+                  fun trySub (t : int, stOff : int) : int option =
+                    if stOff <= 0 orelse stOff + 4 > len then NONE
+                    else if t = 7 then
+                      (* ExtensionSubst *)
+                      (case OpenTypeLayout.readExtensionSubtable (gsub, stOff) of
+                         SOME {lookupType = extType, subtableOffset} =>
+                           if extType = 7 then NONE else trySub (extType, subtableOffset)
+                       | NONE => NONE)
+                    else if t = 1 then
+                      (* SingleSubst *)
+                      if stOff + 6 > len then NONE
+                      else
+                        let
+                          val fmt = Ot.u16 (gsub, stOff)
+                          val covOff = stOff + Ot.u16 (gsub, stOff + 2)
+                        in
                           case Ot.lookupCoverage (gsub, covOff, #gid cur) of
                             NONE => NONE
                           | SOME covIdx =>
                               let
-                                val bCnt = Ot.u16 (gsub, stOff + 4)
-                                val laOff = stOff + 6 + bCnt * 2
+                                val newGidOpt =
+                                  if fmt = 1 then
+                                    let val d = Ot.i16 (gsub, stOff + 4)
+                                    in SOME (Word.toInt (Word.andb (Word.fromInt (#gid cur + d), 0wxFFFF))) end
+                                  else if fmt = 2 then
+                                    let val cnt = Ot.u16 (gsub, stOff + 4)
+                                    in
+                                      if covIdx < cnt andalso stOff + 6 + covIdx * 2 + 2 <= len then
+                                        SOME (Ot.u16 (gsub, stOff + 6 + covIdx * 2))
+                                      else NONE
+                                    end
+                                  else NONE
                               in
-                                if laOff + 2 > len then NONE
+                                case newGidOpt of
+                                  NONE => NONE
+                                | SOME ng =>
+                                    let
+                                      val rep = {
+                                        gid = ng, cp = #cp cur, cluster = #cluster cur,
+                                        arabForm = #arabForm cur, ligId = #ligId cur, ligComp = #ligComp cur,
+                                        xAdv = #xAdv cur, yAdv = #yAdv cur, xOff = #xOff cur, yOff = #yOff cur
+                                      }
+                                    in gbufSet (gb, pos, rep); SOME (pos + 1) end
+                              end
+                        end
+                    else if t = 2 then
+                      (* MultipleSubst *)
+                      (case matchMultipleSubtable (gsub, stOff, cur, gbufLen gb, maxOutLen) of
+                         NONE => NONE
+                       | SOME reps =>
+                           (gbufSplice (gb, pos, 1, reps);
+                            SOME (pos + List.length reps)))
+                    else if t = 3 then
+                      (* AlternateSubst: feature value is 1-based (1 -> alt[0], 2 -> alt[1]) *)
+                      if stOff + 6 > len then NONE
+                      else
+                        let
+                          val fmt = Ot.u16 (gsub, stOff)
+                          val covOff = stOff + Ot.u16 (gsub, stOff + 2)
+                          val asCnt = Ot.u16 (gsub, stOff + 4)
+                        in
+                          if fmt <> 1 then NONE
+                          else
+                            case Ot.lookupCoverage (gsub, covOff, #gid cur) of
+                              NONE => NONE
+                            | SOME covIdx =>
+                                if covIdx >= asCnt orelse stOff + 6 + covIdx * 2 + 2 > len then NONE
                                 else
-                                  let
-                                    val laCnt = Ot.u16 (gsub, laOff)
-                                    val subOff = laOff + 2 + laCnt * 2
+                                  let val asOff = stOff + Ot.u16 (gsub, stOff + 6 + covIdx * 2)
                                   in
-                                    if subOff + 2 > len then NONE
+                                    if asOff + 2 > len then NONE
                                     else
-                                      let val sCnt = Ot.u16 (gsub, subOff)
+                                      let val gCnt = Ot.u16 (gsub, asOff)
                                       in
-                                        if covIdx >= sCnt orelse subOff + 2 + covIdx * 2 + 2 > len then NONE
+                                        if gCnt <= 0 orelse asOff + 2 + gCnt * 2 > len then NONE
                                         else
                                           let
-                                            val bPreds = List.tabulate (bCnt, fn k =>
-                                              let val cOff = stOff + Ot.u16 (gsub, stOff + 6 + k * 2)
-                                              in fn g => Option.isSome (Ot.lookupCoverage (gsub, cOff, g)) end)
-                                            val laPreds = List.tabulate (laCnt, fn k =>
-                                              let val cOff = stOff + Ot.u16 (gsub, laOff + 2 + k * 2)
-                                              in fn g => Option.isSome (Ot.lookupCoverage (gsub, cOff, g)) end)
-                                          in
-                                            if matchBacktrack (buf, gdef, lkFlag, mfs, pos, bPreds)
-                                               andalso matchLookahead (buf, gdef, lkFlag, mfs, pos, laPreds)
-                                            then
-                                              let
-                                                val ng = Ot.u16 (gsub, subOff + 2 + covIdx * 2)
-                                                val rep = {
-                                                  gid = ng, cp = #cp cur, cluster = #cluster cur,
-                                                  arabForm = #arabForm cur, ligId = #ligId cur, ligComp = #ligComp cur,
-                                                  xAdv = #xAdv cur, yAdv = #yAdv cur, xOff = #xOff cur, yOff = #yOff cur
-                                                }
-                                              in SOME (spliceVec (buf, pos, 1, [rep]), pos - 1) end
-                                            else NONE
-                                          end
+                                            val pickIdx = Int.max (0, Int.min (gCnt - 1, featArg - 1))
+                                            val ng = Ot.u16 (gsub, asOff + 2 + pickIdx * 2)
+                                            val rep = {
+                                              gid = ng, cp = #cp cur, cluster = #cluster cur,
+                                              arabForm = #arabForm cur, ligId = #ligId cur, ligComp = #ligComp cur,
+                                              xAdv = #xAdv cur, yAdv = #yAdv cur, xOff = #xOff cur, yOff = #yOff cur
+                                            }
+                                          in gbufSet (gb, pos, rep); SOME (pos + 1) end
                                       end
                                   end
-                              end
+                        end
+                    else if t = 4 then
+                      (* LigatureSubst *)
+                      (case matchLigatureSubtable (gsub, stOff, gbufView gb, fn k => gbufSub (gb, k),
+                                                   gdef, lkFlag, mfs, nextLigId, pos) of
+                         NONE => NONE
+                       | SOME (lastIdx, repl) =>
+                           let val delSpan = lastIdx - pos + 1
+                           in
+                             gbufSplice (gb, pos, delSpan, repl);
+                             SOME (pos + List.length repl)
+                           end)
+                    else if t = 5 orelse t = 6 then
+                      (* ContextSubst (5) / ChainingContextSubst (6) *)
+                      let
+                        val view = gbufView gb
+                        val mRes =
+                          if t = 5 then matchContextSubtable (gsub, stOff, view, pos, gdef, lkFlag, mfs)
+                          else matchChainingSubtable (gsub, stOff, view, pos, gdef, lkFlag, mfs)
+                      in
+                        case mRes of
+                          NONE => NONE
+                        | SOME (matchedIdxs, seqLookups) =>
+                            let
+                              val idxArr = Array.fromList matchedIdxs
+                              val nMatched = Array.length idxArr
+                              fun runNested [] = Array.sub (idxArr, nMatched - 1) + 1
+                                | runNested ((sIdx, subLk) :: rest) =
+                                    if sIdx < 0 orelse sIdx >= nMatched then runNested rest
+                                    else
+                                      let
+                                        val targetPos = Array.sub (idxArr, sIdx)
+                                        val prevLen = gbufLen gb
+                                      in
+                                        case applyGsubAt (gsub, llOff, gdef, nextLigId, maxOutLen,
+                                                          nestedBudget, depth + 1, subLk, featArg, 0,
+                                                          gb, targetPos) of
+                                          NONE => runNested rest
+                                        | SOME _ =>
+                                            let
+                                              val delta = gbufLen gb - prevLen
+                                              fun shift k =
+                                                if k >= nMatched then ()
+                                                else
+                                                  (Array.update (idxArr, k, Array.sub (idxArr, k) + delta);
+                                                   shift (k + 1))
+                                              val () = if delta <> 0 then shift (sIdx + 1) else ()
+                                            in
+                                              runNested rest
+                                            end
+                                      end
+                            in
+                              SOME (runNested seqLookups)
+                            end
                       end
-                  else NONE
+                    else if t = 8 then
+                      (* ReverseChainingSingleSubst *)
+                      if stOff + 6 > len then NONE
+                      else
+                        let
+                          val fmt = Ot.u16 (gsub, stOff)
+                          val covOff = stOff + Ot.u16 (gsub, stOff + 2)
+                        in
+                          if fmt <> 1 then NONE
+                          else
+                            case Ot.lookupCoverage (gsub, covOff, #gid cur) of
+                              NONE => NONE
+                            | SOME covIdx =>
+                                let
+                                  val bCnt = Ot.u16 (gsub, stOff + 4)
+                                  val laOff = stOff + 6 + bCnt * 2
+                                in
+                                  if laOff + 2 > len then NONE
+                                  else
+                                    let
+                                      val laCnt = Ot.u16 (gsub, laOff)
+                                      val subOff = laOff + 2 + laCnt * 2
+                                    in
+                                      if subOff + 2 > len then NONE
+                                      else
+                                        let val sCnt = Ot.u16 (gsub, subOff)
+                                        in
+                                          if covIdx >= sCnt orelse subOff + 2 + covIdx * 2 + 2 > len then NONE
+                                          else
+                                            let
+                                              val view = gbufView gb
+                                              val bPreds = List.tabulate (bCnt, fn k =>
+                                                let val cOff = stOff + Ot.u16 (gsub, stOff + 6 + k * 2)
+                                                in fn g => Option.isSome (Ot.lookupCoverage (gsub, cOff, g)) end)
+                                              val laPreds = List.tabulate (laCnt, fn k =>
+                                                let val cOff = stOff + Ot.u16 (gsub, laOff + 2 + k * 2)
+                                                in fn g => Option.isSome (Ot.lookupCoverage (gsub, cOff, g)) end)
+                                            in
+                                              if matchBacktrack (view, gdef, lkFlag, mfs, pos, bPreds)
+                                                 andalso matchLookahead (view, gdef, lkFlag, mfs, pos, laPreds)
+                                              then
+                                                let
+                                                  val ng = Ot.u16 (gsub, subOff + 2 + covIdx * 2)
+                                                  val rep = {
+                                                    gid = ng, cp = #cp cur, cluster = #cluster cur,
+                                                    arabForm = #arabForm cur, ligId = #ligId cur, ligComp = #ligComp cur,
+                                                    xAdv = #xAdv cur, yAdv = #yAdv cur, xOff = #xOff cur, yOff = #yOff cur
+                                                  }
+                                                in gbufSet (gb, pos, rep); SOME (pos - 1) end
+                                              else NONE
+                                            end
+                                        end
+                                    end
+                                end
+                        end
+                    else NONE
 
-                fun tryAll [] = NONE
-                  | tryAll (stOff :: rest) =
-                      case trySub (lkType, stOff) of
-                        SOME r => SOME r
-                      | NONE => tryAll rest
-              in
-                tryAll subOffs
-              end
-          end
+                  fun tryAll [] = NONE
+                    | tryAll (stOff :: rest) =
+                        case trySub (lkType, stOff) of
+                          SOME r => SOME r
+                        | NONE => tryAll rest
+                in
+                  tryAll subOffs
+                end
+            end
+      end
 
-  fun isReverseGsubLookup (gsub : Word8Vector.vector, llOff : int, lkIdx : int) : bool =
-    case readLookupHeader (gsub, llOff, lkIdx) of
-      NONE => false
-    | SOME (8, _, _, _) => true
-    | SOME (7, _, stOff :: _, _) =>
-        stOff > 0 andalso stOff + 4 <= Word8Vector.length gsub andalso Ot.u16 (gsub, stOff + 2) = 8
-    | _ => false
+  fun resolveGsubSubtables (gsub : Word8Vector.vector, lkType : int, subOffs : int list)
+      : (int * int) list =
+    if lkType <> 7 then List.map (fn off => (lkType, off)) subOffs
+    else
+      List.mapPartial (fn stOff =>
+        case OpenTypeLayout.readExtensionSubtable (gsub, stOff) of
+          SOME {lookupType = extType, subtableOffset} =>
+            if extType = 7 then NONE else SOME (extType, subtableOffset)
+        | NONE => NONE) subOffs
 
   fun applyGsubLookup (gsub : Word8Vector.vector, llOff : int, gdef : Ot.gdef_info,
-                       nextLigId : int ref, maxOutLen : int,
+                       nextLigId : int ref, maxOutLen : int, nestedBudget : int ref,
                        lkIdx : int, featArg : int, reqForm : int,
                        buf : buf_glyph vector) : buf_glyph vector =
-    if isReverseGsubLookup (gsub, llOff, lkIdx) then
-      let
-        fun revScan (curBuf, i) =
-          if i < 0 then curBuf
+    case readLookupHeader (gsub, llOff, lkIdx) of
+      NONE => buf
+    | SOME (lkType, lkFlag, subOffs, mfs) =>
+        let
+          val resolved = resolveGsubSubtables (gsub, lkType, subOffs)
+          val allStreamable =
+            not (List.null resolved)
+            andalso List.all (fn (t, _) => t = 2 orelse t = 4) resolved
+          val isRev =
+            case resolved of
+              (8, _) :: _ => true
+            | _ => false
+        in
+          if allStreamable then
+            (* Strictly O(n) streaming pass for top-level MultipleSubst / LigatureSubst *)
+            let
+              val n = Vector.length buf
+              val view : gid_view = {len = n, gidAt = fn i => #gid (Vector.sub (buf, i))}
+              fun glyphAt i = Vector.sub (buf, i)
+              fun loop (i, outLen, outRev) =
+                if i >= n then Vector.fromList (List.rev outRev)
+                else
+                  let
+                    val cur = Vector.sub (buf, i)
+                  in
+                    if shouldSkip (gdef, lkFlag, mfs, #gid cur) orelse not (matchesFormMask (reqForm, cur)) then
+                      loop (i + 1, outLen + 1, cur :: outRev)
+                    else
+                      let
+                        val curTotal = outLen + (n - i)
+                        fun trySubs [] = loop (i + 1, outLen + 1, cur :: outRev)
+                          | trySubs ((2, stOff) :: rest) =
+                              (case matchMultipleSubtable (gsub, stOff, cur, curTotal, maxOutLen) of
+                                 NONE => trySubs rest
+                               | SOME reps =>
+                                   loop (i + 1, outLen + List.length reps, List.revAppend (reps, outRev)))
+                          | trySubs ((4, stOff) :: rest) =
+                              (case matchLigatureSubtable (gsub, stOff, view, glyphAt,
+                                                           gdef, lkFlag, mfs, nextLigId, i) of
+                                 NONE => trySubs rest
+                               | SOME (lastIdx, repl) =>
+                                   loop (lastIdx + 1, outLen + List.length repl, List.revAppend (repl, outRev)))
+                          | trySubs (_ :: rest) = trySubs rest
+                      in
+                        trySubs resolved
+                      end
+                  end
+            in
+              loop (0, 0, [])
+            end
           else
-            case applyGsubAt (gsub, llOff, gdef, nextLigId, maxOutLen, 0, lkIdx, featArg, reqForm, curBuf, i) of
-              SOME (nb, _) => revScan (nb, i - 1)
-            | NONE => revScan (curBuf, i - 1)
-      in revScan (buf, Vector.length buf - 1) end
-    else
-      let
-        fun fwdScan (curBuf, i) =
-          if i >= Vector.length curBuf then curBuf
-          else
-            case applyGsubAt (gsub, llOff, gdef, nextLigId, maxOutLen, 0, lkIdx, featArg, reqForm, curBuf, i) of
-              SOME (nb, nextI) => fwdScan (nb, Int.max (i + 1, nextI))
-            | NONE => fwdScan (curBuf, i + 1)
-      in fwdScan (buf, 0) end
+            let
+              val gb = gbufFromVector buf
+              val () =
+                if isRev then
+                  let
+                    fun revScan i =
+                      if i < 0 then ()
+                      else
+                        (ignore (applyGsubAt (gsub, llOff, gdef, nextLigId, maxOutLen,
+                                              nestedBudget, 0, lkIdx, featArg, reqForm, gb, i));
+                         revScan (i - 1))
+                  in revScan (gbufLen gb - 1) end
+                else
+                  let
+                    fun fwdScan i =
+                      if i >= gbufLen gb then ()
+                      else
+                        case applyGsubAt (gsub, llOff, gdef, nextLigId, maxOutLen,
+                                          nestedBudget, 0, lkIdx, featArg, reqForm, gb, i) of
+                          SOME nextI => fwdScan (Int.max (i + 1, nextI))
+                        | NONE => fwdScan (i + 1)
+                  in fwdScan 0 end
+            in
+              gbufToVector gb
+            end
+        end
 
   (* ---- GPOS engine (Lookups 1..9) ---- *)
 
@@ -1044,352 +1223,364 @@ struct
     in lp (lo, 0) end
 
   fun applyGposAt (gpos : Word8Vector.vector, llOff : int, gdef : Ot.gdef_info,
-                   isRtl : bool, depth : int, lkIdx : int, arr : buf_glyph array, pos : int) : int option =
+                   isRtl : bool, nestedBudget : int ref, depth : int,
+                   lkIdx : int, arr : buf_glyph array, view : gid_view, pos : int) : int option =
     if depth >= maxRecursionDepth orelse pos < 0 orelse pos >= Array.length arr then NONE
+    else if depth > 0 andalso !nestedBudget <= 0 then NONE
     else
-      case readLookupHeader (gpos, llOff, lkIdx) of
-        NONE => NONE
-      | SOME (lkType, lkFlag, subOffs, mfs) =>
-          let
-            val n = Array.length arr
-            val cur = Array.sub (arr, pos)
-            val len = Word8Vector.length gpos
-            val bufVec = Array.vector arr
-          in
-            if shouldSkip (gdef, lkFlag, mfs, #gid cur) then NONE
-            else
-              let
-                fun trySub (t : int, stOff : int) : int option =
-                  if stOff <= 0 orelse stOff + 4 > len then NONE
-                  else if t = 9 then
-                    (* ExtensionPos *)
-                    (case OpenTypeLayout.readExtensionSubtable (gpos, stOff) of
-                       SOME {lookupType = extType, subtableOffset} =>
-                         if extType = 9 then NONE else trySub (extType, subtableOffset)
-                     | NONE => NONE)
-                  else if t = 1 then
-                    (* SinglePos *)
-                    if stOff + 6 > len then NONE
-                    else
-                      let
-                        val fmt = Ot.u16 (gpos, stOff)
-                        val covOff = stOff + Ot.u16 (gpos, stOff + 2)
-                        val vf = Ot.u16 (gpos, stOff + 4)
-                      in
-                        case Ot.lookupCoverage (gpos, covOff, #gid cur) of
-                          NONE => NONE
-                        | SOME covIdx =>
-                            if fmt = 1 then
-                              let val vr = OpenTypeLayout.readValueRecord (gpos, stOff + 6, vf)
-                              in addValueRecord (arr, pos, vr); SOME (pos + 1) end
-                            else if fmt = 2 then
-                              let
-                                val cnt = Ot.u16 (gpos, stOff + 6)
-                                val vrSz = valueRecordSize vf
-                              in
-                                if covIdx < cnt andalso stOff + 8 + covIdx * vrSz + vrSz <= len then
-                                  let val vr = OpenTypeLayout.readValueRecord (gpos, stOff + 8 + covIdx * vrSz, vf)
-                                  in addValueRecord (arr, pos, vr); SOME (pos + 1) end
-                                else NONE
-                              end
-                            else NONE
-                      end
-                  else if t = 2 then
-                    (* PairPos (delegated to OpenTypeLayout.queryPairPosSubtable) *)
-                    (case nextActive (bufVec, gdef, lkFlag, mfs, pos + 1) of
-                       NONE => NONE
-                     | SOME pos2 =>
-                         let val g2 = #gid (Array.sub (arr, pos2))
-                         in
-                           case OpenTypeLayout.queryPairPosSubtable (gpos, stOff, #gid cur, g2) of
-                             NONE => NONE
-                           | SOME {value1, value2, hasSecond} =>
-                               (addValueRecord (arr, pos, value1);
-                                addValueRecord (arr, pos2, value2);
-                                SOME (if hasSecond then pos2 + 1 else pos2))
-                         end)
-                  else if t = 3 then
-                    (* CursiveAttachment *)
-                    if stOff + 6 > len then NONE
-                    else
-                      (case nextActive (bufVec, gdef, lkFlag, mfs, pos + 1) of
+      let
+        val () = if depth > 0 then nestedBudget := !nestedBudget - 1 else ()
+      in
+        case readLookupHeader (gpos, llOff, lkIdx) of
+          NONE => NONE
+        | SOME (lkType, lkFlag, subOffs, mfs) =>
+            let
+              val cur = Array.sub (arr, pos)
+              val len = Word8Vector.length gpos
+            in
+              if shouldSkip (gdef, lkFlag, mfs, #gid cur) then NONE
+              else
+                let
+                  fun trySub (t : int, stOff : int) : int option =
+                    if stOff <= 0 orelse stOff + 4 > len then NONE
+                    else if t = 9 then
+                      (* ExtensionPos *)
+                      (case OpenTypeLayout.readExtensionSubtable (gpos, stOff) of
+                         SOME {lookupType = extType, subtableOffset} =>
+                           if extType = 9 then NONE else trySub (extType, subtableOffset)
+                       | NONE => NONE)
+                    else if t = 1 then
+                      (* SinglePos *)
+                      if stOff + 6 > len then NONE
+                      else
+                        let
+                          val fmt = Ot.u16 (gpos, stOff)
+                          val covOff = stOff + Ot.u16 (gpos, stOff + 2)
+                          val vf = Ot.u16 (gpos, stOff + 4)
+                        in
+                          case Ot.lookupCoverage (gpos, covOff, #gid cur) of
+                            NONE => NONE
+                          | SOME covIdx =>
+                              if fmt = 1 then
+                                let val vr = OpenTypeLayout.readValueRecord (gpos, stOff + 6, vf)
+                                in addValueRecord (arr, pos, vr); SOME (pos + 1) end
+                              else if fmt = 2 then
+                                let
+                                  val cnt = Ot.u16 (gpos, stOff + 6)
+                                  val vrSz = valueRecordSize vf
+                                in
+                                  if covIdx < cnt andalso stOff + 8 + covIdx * vrSz + vrSz <= len then
+                                    let val vr = OpenTypeLayout.readValueRecord (gpos, stOff + 8 + covIdx * vrSz, vf)
+                                    in addValueRecord (arr, pos, vr); SOME (pos + 1) end
+                                  else NONE
+                                end
+                              else NONE
+                        end
+                    else if t = 2 then
+                      (* PairPos (delegated to OpenTypeLayout.queryPairPosSubtable) *)
+                      (case nextActive (view, gdef, lkFlag, mfs, pos + 1) of
                          NONE => NONE
                        | SOME pos2 =>
-                           let
-                             val covOff = stOff + Ot.u16 (gpos, stOff + 2)
-                             val ecCnt = Ot.u16 (gpos, stOff + 4)
+                           let val g2 = #gid (Array.sub (arr, pos2))
                            in
-                             case (Ot.lookupCoverage (gpos, covOff, #gid cur),
-                                   Ot.lookupCoverage (gpos, covOff, #gid (Array.sub (arr, pos2)))) of
-                               (SOME c1, SOME c2) =>
-                                 if c1 >= ecCnt orelse c2 >= ecCnt
-                                    orelse stOff + 6 + Int.max (c1, c2) * 4 + 4 > len then NONE
-                                 else
-                                   let
-                                     val exitRel = Ot.u16 (gpos, stOff + 6 + c1 * 4 + 2)
-                                     val entryRel = Ot.u16 (gpos, stOff + 6 + c2 * 4)
-                                   in
-                                     if exitRel = 0 orelse entryRel = 0 then NONE
-                                     else
-                                       case (readAnchor (gpos, stOff + exitRel),
-                                             readAnchor (gpos, stOff + entryRel)) of
-                                         (SOME (ex, ey), SOME (nx, ny)) =>
-                                           let
-                                             val rtlFlag = Word.andb (Word.fromInt lkFlag, 0wx0001) <> 0w0
-                                             val dy = ey - ny
-                                           in
-                                             if rtlFlag then
-                                               addPos (arr, pos, 0, #yOff (Array.sub (arr, pos2)) - dy,
-                                                       ex - #xAdv cur, 0)
-                                             else
-                                               (addPos (arr, pos, 0, 0, ex - #xAdv cur, 0);
-                                                addPos (arr, pos2, ~nx, #yOff cur + dy, 0, 0));
-                                             SOME pos2
-                                           end
-                                       | _ => NONE
-                                   end
-                             | _ => NONE
-                           end)
-                  else if t = 4 then
-                    (* MarkToBase *)
-                    if stOff + 12 > len then NONE
-                    else
-                      let
-                        val mCovOff = stOff + Ot.u16 (gpos, stOff + 2)
-                        val bCovOff = stOff + Ot.u16 (gpos, stOff + 4)
-                        val clsCnt = Ot.u16 (gpos, stOff + 6)
-                        val maOff = stOff + Ot.u16 (gpos, stOff + 8)
-                        val baOff = stOff + Ot.u16 (gpos, stOff + 10)
-                      in
-                        case Ot.lookupCoverage (gpos, mCovOff, #gid cur) of
-                          NONE => NONE
-                        | SOME mCovIdx =>
-                            let
-                              fun findBase k =
-                                if k < 0 then NONE
-                                else
-                                  let val cls = Ot.gdefGlyphClass (gdef, #gid (Array.sub (arr, k)))
-                                  in if cls = 3 then findBase (k - 1) else SOME k end
-                            in
-                              case findBase (pos - 1) of
-                                NONE => NONE
-                              | SOME bPos =>
-                                  let val bg = Array.sub (arr, bPos)
-                                  in
-                                    case (Ot.lookupCoverage (gpos, bCovOff, #gid bg),
-                                          readMarkEntry (gpos, maOff, mCovIdx)) of
-                                      (SOME bCovIdx, SOME (mCls, (mx, my))) =>
-                                        if baOff + 2 > len orelse mCls >= clsCnt then NONE
-                                        else
-                                          let
-                                            val bCnt = Ot.u16 (gpos, baOff)
-                                            val aOffPtr = baOff + 2 + (bCovIdx * clsCnt + mCls) * 2
-                                          in
-                                            if bCovIdx >= bCnt orelse aOffPtr + 2 > len then NONE
-                                            else
-                                              let val aRel = Ot.u16 (gpos, aOffPtr)
-                                              in
-                                                if aRel = 0 then NONE
-                                                else
-                                                  case readAnchor (gpos, baOff + aRel) of
-                                                    NONE => NONE
-                                                  | SOME (bx, by) =>
-                                                      let
-                                                        val advAdj = if isRtl then 0 else sumAdvances (arr, bPos, pos)
-                                                        val dx = #xOff bg + bx - mx - advAdj
-                                                        val dy = #yOff bg + by - my
-                                                        val g = Array.sub (arr, pos)
-                                                      in
-                                                        Array.update (arr, pos, {
-                                                          gid = #gid g, cp = #cp g, cluster = #cluster g,
-                                                          arabForm = #arabForm g, ligId = #ligId g, ligComp = #ligComp g,
-                                                          xAdv = #xAdv g, yAdv = #yAdv g, xOff = dx, yOff = dy
-                                                        });
-                                                        SOME (pos + 1)
-                                                      end
-                                              end
-                                          end
-                                    | _ => NONE
-                                  end
-                            end
-                      end
-                  else if t = 5 then
-                    (* MarkToLigature *)
-                    if stOff + 12 > len then NONE
-                    else
-                      let
-                        val mCovOff = stOff + Ot.u16 (gpos, stOff + 2)
-                        val lCovOff = stOff + Ot.u16 (gpos, stOff + 4)
-                        val clsCnt = Ot.u16 (gpos, stOff + 6)
-                        val maOff = stOff + Ot.u16 (gpos, stOff + 8)
-                        val laOff = stOff + Ot.u16 (gpos, stOff + 10)
-                      in
-                        case Ot.lookupCoverage (gpos, mCovOff, #gid cur) of
-                          NONE => NONE
-                        | SOME mCovIdx =>
-                            let
-                              fun findLig k =
-                                if k < 0 then NONE
-                                else
-                                  let val cls = Ot.gdefGlyphClass (gdef, #gid (Array.sub (arr, k)))
-                                  in if cls = 3 then findLig (k - 1) else SOME k end
-                            in
-                              case findLig (pos - 1) of
-                                NONE => NONE
-                              | SOME lPos =>
-                                  let val lg = Array.sub (arr, lPos)
-                                  in
-                                    case (Ot.lookupCoverage (gpos, lCovOff, #gid lg),
-                                          readMarkEntry (gpos, maOff, mCovIdx)) of
-                                      (SOME lCovIdx, SOME (mCls, (mx, my))) =>
-                                        if laOff + 2 > len orelse mCls >= clsCnt then NONE
-                                        else
-                                          let val lCnt = Ot.u16 (gpos, laOff)
-                                          in
-                                            if lCovIdx >= lCnt orelse laOff + 2 + lCovIdx * 2 + 2 > len then NONE
-                                            else
-                                              let val attOff = laOff + Ot.u16 (gpos, laOff + 2 + lCovIdx * 2)
-                                              in
-                                                if attOff + 2 > len then NONE
-                                                else
-                                                  let
-                                                    val compCnt = Ot.u16 (gpos, attOff)
-                                                    val compIdx =
-                                                      if #ligId cur > 0 andalso #ligId cur = #ligId lg andalso #ligComp cur > 0
-                                                      then Int.min (compCnt - 1, #ligComp cur - 1)
-                                                      else compCnt - 1
-                                                    val aOffPtr = attOff + 2 + (compIdx * clsCnt + mCls) * 2
-                                                  in
-                                                    if compIdx < 0 orelse aOffPtr + 2 > len then NONE
-                                                    else
-                                                      let val aRel = Ot.u16 (gpos, aOffPtr)
-                                                      in
-                                                        if aRel = 0 then NONE
-                                                        else
-                                                          case readAnchor (gpos, attOff + aRel) of
-                                                            NONE => NONE
-                                                          | SOME (lx, ly) =>
-                                                              let
-                                                                val advAdj = if isRtl then 0 else sumAdvances (arr, lPos, pos)
-                                                                val dx = #xOff lg + lx - mx - advAdj
-                                                                val dy = #yOff lg + ly - my
-                                                                val g = Array.sub (arr, pos)
-                                                              in
-                                                                Array.update (arr, pos, {
-                                                                  gid = #gid g, cp = #cp g, cluster = #cluster g,
-                                                                  arabForm = #arabForm g, ligId = #ligId g, ligComp = #ligComp g,
-                                                                  xAdv = #xAdv g, yAdv = #yAdv g, xOff = dx, yOff = dy
-                                                                });
-                                                                SOME (pos + 1)
-                                                              end
-                                                      end
-                                                  end
-                                              end
-                                          end
-                                    | _ => NONE
-                                  end
-                            end
-                      end
-                  else if t = 6 then
-                    (* MarkToMark *)
-                    if stOff + 12 > len then NONE
-                    else
-                      let
-                        val m1CovOff = stOff + Ot.u16 (gpos, stOff + 2)
-                        val m2CovOff = stOff + Ot.u16 (gpos, stOff + 4)
-                        val clsCnt = Ot.u16 (gpos, stOff + 6)
-                        val m1aOff = stOff + Ot.u16 (gpos, stOff + 8)
-                        val m2aOff = stOff + Ot.u16 (gpos, stOff + 10)
-                      in
-                        case Ot.lookupCoverage (gpos, m1CovOff, #gid cur) of
-                          NONE => NONE
-                        | SOME m1CovIdx =>
-                            (case prevActive (bufVec, gdef, lkFlag, mfs, pos - 1) of
+                             case OpenTypeLayout.queryPairPosSubtable (gpos, stOff, #gid cur, g2) of
                                NONE => NONE
-                             | SOME m2Pos =>
-                                 let val m2g = Array.sub (arr, m2Pos)
-                                 in
-                                   case (Ot.lookupCoverage (gpos, m2CovOff, #gid m2g),
-                                         readMarkEntry (gpos, m1aOff, m1CovIdx)) of
-                                     (SOME m2CovIdx, SOME (m1Cls, (mx, my))) =>
-                                       if m2aOff + 2 > len orelse m1Cls >= clsCnt then NONE
+                             | SOME {value1, value2, hasSecond} =>
+                                 (addValueRecord (arr, pos, value1);
+                                  addValueRecord (arr, pos2, value2);
+                                  SOME (if hasSecond then pos2 + 1 else pos2))
+                           end)
+                    else if t = 3 then
+                      (* CursiveAttachment *)
+                      if stOff + 6 > len then NONE
+                      else
+                        (case nextActive (view, gdef, lkFlag, mfs, pos + 1) of
+                           NONE => NONE
+                         | SOME pos2 =>
+                             let
+                               val covOff = stOff + Ot.u16 (gpos, stOff + 2)
+                               val ecCnt = Ot.u16 (gpos, stOff + 4)
+                             in
+                               case (Ot.lookupCoverage (gpos, covOff, #gid cur),
+                                     Ot.lookupCoverage (gpos, covOff, #gid (Array.sub (arr, pos2)))) of
+                                 (SOME c1, SOME c2) =>
+                                   if c1 >= ecCnt orelse c2 >= ecCnt
+                                      orelse stOff + 6 + Int.max (c1, c2) * 4 + 4 > len then NONE
+                                   else
+                                     let
+                                       val exitRel = Ot.u16 (gpos, stOff + 6 + c1 * 4 + 2)
+                                       val entryRel = Ot.u16 (gpos, stOff + 6 + c2 * 4)
+                                     in
+                                       if exitRel = 0 orelse entryRel = 0 then NONE
                                        else
-                                         let
-                                           val m2Cnt = Ot.u16 (gpos, m2aOff)
-                                           val aOffPtr = m2aOff + 2 + (m2CovIdx * clsCnt + m1Cls) * 2
-                                         in
-                                           if m2CovIdx >= m2Cnt orelse aOffPtr + 2 > len then NONE
-                                           else
-                                             let val aRel = Ot.u16 (gpos, aOffPtr)
+                                         case (readAnchor (gpos, stOff + exitRel),
+                                               readAnchor (gpos, stOff + entryRel)) of
+                                           (SOME (ex, ey), SOME (nx, ny)) =>
+                                             let
+                                               val rtlFlag = Word.andb (Word.fromInt lkFlag, 0wx0001) <> 0w0
+                                               val dy = ey - ny
                                              in
-                                               if aRel = 0 then NONE
+                                               if rtlFlag then
+                                                 addPos (arr, pos, 0, #yOff (Array.sub (arr, pos2)) - dy,
+                                                         ex - #xAdv cur, 0)
                                                else
-                                                 case readAnchor (gpos, m2aOff + aRel) of
-                                                   NONE => NONE
-                                                 | SOME (bx, by) =>
-                                                     let
-                                                       val advAdj = if isRtl then 0 else sumAdvances (arr, m2Pos, pos)
-                                                       val dx = #xOff m2g + bx - mx - advAdj
-                                                       val dy = #yOff m2g + by - my
-                                                       val g = Array.sub (arr, pos)
-                                                     in
-                                                       Array.update (arr, pos, {
-                                                         gid = #gid g, cp = #cp g, cluster = #cluster g,
-                                                         arabForm = #arabForm g, ligId = #ligId g, ligComp = #ligComp g,
-                                                         xAdv = #xAdv g, yAdv = #yAdv g, xOff = dx, yOff = dy
-                                                       });
-                                                       SOME (pos + 1)
-                                                     end
+                                                 (addPos (arr, pos, 0, 0, ex - #xAdv cur, 0);
+                                                  addPos (arr, pos2, ~nx, #yOff cur + dy, 0, 0));
+                                               SOME pos2
                                              end
-                                         end
-                                   | _ => NONE
-                                 end)
+                                         | _ => NONE
+                                     end
+                               | _ => NONE
+                             end)
+                    else if t = 4 then
+                      (* MarkToBase *)
+                      if stOff + 12 > len then NONE
+                      else
+                        let
+                          val mCovOff = stOff + Ot.u16 (gpos, stOff + 2)
+                          val bCovOff = stOff + Ot.u16 (gpos, stOff + 4)
+                          val clsCnt = Ot.u16 (gpos, stOff + 6)
+                          val maOff = stOff + Ot.u16 (gpos, stOff + 8)
+                          val baOff = stOff + Ot.u16 (gpos, stOff + 10)
+                        in
+                          case Ot.lookupCoverage (gpos, mCovOff, #gid cur) of
+                            NONE => NONE
+                          | SOME mCovIdx =>
+                              let
+                                fun findBase k =
+                                  if k < 0 then NONE
+                                  else
+                                    let val cls = Ot.gdefGlyphClass (gdef, #gid (Array.sub (arr, k)))
+                                    in if cls = 3 then findBase (k - 1) else SOME k end
+                              in
+                                case findBase (pos - 1) of
+                                  NONE => NONE
+                                | SOME bPos =>
+                                    let val bg = Array.sub (arr, bPos)
+                                    in
+                                      case (Ot.lookupCoverage (gpos, bCovOff, #gid bg),
+                                            readMarkEntry (gpos, maOff, mCovIdx)) of
+                                        (SOME bCovIdx, SOME (mCls, (mx, my))) =>
+                                          if baOff + 2 > len orelse mCls >= clsCnt then NONE
+                                          else
+                                            let
+                                              val bCnt = Ot.u16 (gpos, baOff)
+                                              val aOffPtr = baOff + 2 + (bCovIdx * clsCnt + mCls) * 2
+                                            in
+                                              if bCovIdx >= bCnt orelse aOffPtr + 2 > len then NONE
+                                              else
+                                                let val aRel = Ot.u16 (gpos, aOffPtr)
+                                                in
+                                                  if aRel = 0 then NONE
+                                                  else
+                                                    case readAnchor (gpos, baOff + aRel) of
+                                                      NONE => NONE
+                                                    | SOME (bx, by) =>
+                                                        let
+                                                          val advAdj =
+                                                            if isRtl then ~(sumAdvances (arr, bPos + 1, pos + 1))
+                                                            else sumAdvances (arr, bPos, pos)
+                                                          val dx = #xOff bg + bx - mx - advAdj
+                                                          val dy = #yOff bg + by - my
+                                                          val g = Array.sub (arr, pos)
+                                                        in
+                                                          Array.update (arr, pos, {
+                                                            gid = #gid g, cp = #cp g, cluster = #cluster g,
+                                                            arabForm = #arabForm g, ligId = #ligId g, ligComp = #ligComp g,
+                                                            xAdv = #xAdv g, yAdv = #yAdv g, xOff = dx, yOff = dy
+                                                          });
+                                                          SOME (pos + 1)
+                                                        end
+                                                end
+                                            end
+                                      | _ => NONE
+                                    end
+                              end
+                        end
+                    else if t = 5 then
+                      (* MarkToLigature *)
+                      if stOff + 12 > len then NONE
+                      else
+                        let
+                          val mCovOff = stOff + Ot.u16 (gpos, stOff + 2)
+                          val lCovOff = stOff + Ot.u16 (gpos, stOff + 4)
+                          val clsCnt = Ot.u16 (gpos, stOff + 6)
+                          val maOff = stOff + Ot.u16 (gpos, stOff + 8)
+                          val laOff = stOff + Ot.u16 (gpos, stOff + 10)
+                        in
+                          case Ot.lookupCoverage (gpos, mCovOff, #gid cur) of
+                            NONE => NONE
+                          | SOME mCovIdx =>
+                              let
+                                fun findLig k =
+                                  if k < 0 then NONE
+                                  else
+                                    let val cls = Ot.gdefGlyphClass (gdef, #gid (Array.sub (arr, k)))
+                                    in if cls = 3 then findLig (k - 1) else SOME k end
+                              in
+                                case findLig (pos - 1) of
+                                  NONE => NONE
+                                | SOME lPos =>
+                                    let val lg = Array.sub (arr, lPos)
+                                    in
+                                      case (Ot.lookupCoverage (gpos, lCovOff, #gid lg),
+                                            readMarkEntry (gpos, maOff, mCovIdx)) of
+                                        (SOME lCovIdx, SOME (mCls, (mx, my))) =>
+                                          if laOff + 2 > len orelse mCls >= clsCnt then NONE
+                                          else
+                                            let val lCnt = Ot.u16 (gpos, laOff)
+                                            in
+                                              if lCovIdx >= lCnt orelse laOff + 2 + lCovIdx * 2 + 2 > len then NONE
+                                              else
+                                                let val attOff = laOff + Ot.u16 (gpos, laOff + 2 + lCovIdx * 2)
+                                                in
+                                                  if attOff + 2 > len then NONE
+                                                  else
+                                                    let
+                                                      val compCnt = Ot.u16 (gpos, attOff)
+                                                      val compIdx =
+                                                        if #ligId cur > 0 andalso #ligId cur = #ligId lg andalso #ligComp cur > 0
+                                                        then Int.min (compCnt - 1, #ligComp cur - 1)
+                                                        else compCnt - 1
+                                                      val aOffPtr = attOff + 2 + (compIdx * clsCnt + mCls) * 2
+                                                    in
+                                                      if compIdx < 0 orelse aOffPtr + 2 > len then NONE
+                                                      else
+                                                        let val aRel = Ot.u16 (gpos, aOffPtr)
+                                                        in
+                                                          if aRel = 0 then NONE
+                                                          else
+                                                            case readAnchor (gpos, attOff + aRel) of
+                                                              NONE => NONE
+                                                            | SOME (lx, ly) =>
+                                                                let
+                                                                  val advAdj =
+                                                                    if isRtl then ~(sumAdvances (arr, lPos + 1, pos + 1))
+                                                                    else sumAdvances (arr, lPos, pos)
+                                                                  val dx = #xOff lg + lx - mx - advAdj
+                                                                  val dy = #yOff lg + ly - my
+                                                                  val g = Array.sub (arr, pos)
+                                                                in
+                                                                  Array.update (arr, pos, {
+                                                                    gid = #gid g, cp = #cp g, cluster = #cluster g,
+                                                                    arabForm = #arabForm g, ligId = #ligId g, ligComp = #ligComp g,
+                                                                    xAdv = #xAdv g, yAdv = #yAdv g, xOff = dx, yOff = dy
+                                                                  });
+                                                                  SOME (pos + 1)
+                                                                end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                      | _ => NONE
+                                    end
+                              end
+                        end
+                    else if t = 6 then
+                      (* MarkToMark *)
+                      if stOff + 12 > len then NONE
+                      else
+                        let
+                          val m1CovOff = stOff + Ot.u16 (gpos, stOff + 2)
+                          val m2CovOff = stOff + Ot.u16 (gpos, stOff + 4)
+                          val clsCnt = Ot.u16 (gpos, stOff + 6)
+                          val m1aOff = stOff + Ot.u16 (gpos, stOff + 8)
+                          val m2aOff = stOff + Ot.u16 (gpos, stOff + 10)
+                        in
+                          case Ot.lookupCoverage (gpos, m1CovOff, #gid cur) of
+                            NONE => NONE
+                          | SOME m1CovIdx =>
+                              (case prevActive (view, gdef, lkFlag, mfs, pos - 1) of
+                                 NONE => NONE
+                               | SOME m2Pos =>
+                                   let val m2g = Array.sub (arr, m2Pos)
+                                   in
+                                     case (Ot.lookupCoverage (gpos, m2CovOff, #gid m2g),
+                                           readMarkEntry (gpos, m1aOff, m1CovIdx)) of
+                                       (SOME m2CovIdx, SOME (m1Cls, (mx, my))) =>
+                                         if m2aOff + 2 > len orelse m1Cls >= clsCnt then NONE
+                                         else
+                                           let
+                                             val m2Cnt = Ot.u16 (gpos, m2aOff)
+                                             val aOffPtr = m2aOff + 2 + (m2CovIdx * clsCnt + m1Cls) * 2
+                                           in
+                                             if m2CovIdx >= m2Cnt orelse aOffPtr + 2 > len then NONE
+                                             else
+                                               let val aRel = Ot.u16 (gpos, aOffPtr)
+                                               in
+                                                 if aRel = 0 then NONE
+                                                 else
+                                                   case readAnchor (gpos, m2aOff + aRel) of
+                                                     NONE => NONE
+                                                   | SOME (bx, by) =>
+                                                       let
+                                                         val advAdj =
+                                                           if isRtl then ~(sumAdvances (arr, m2Pos + 1, pos + 1))
+                                                           else sumAdvances (arr, m2Pos, pos)
+                                                         val dx = #xOff m2g + bx - mx - advAdj
+                                                         val dy = #yOff m2g + by - my
+                                                         val g = Array.sub (arr, pos)
+                                                       in
+                                                         Array.update (arr, pos, {
+                                                           gid = #gid g, cp = #cp g, cluster = #cluster g,
+                                                           arabForm = #arabForm g, ligId = #ligId g, ligComp = #ligComp g,
+                                                           xAdv = #xAdv g, yAdv = #yAdv g, xOff = dx, yOff = dy
+                                                         });
+                                                         SOME (pos + 1)
+                                                       end
+                                               end
+                                           end
+                                     | _ => NONE
+                                   end)
+                        end
+                    else if t = 7 orelse t = 8 then
+                      (* ContextPos (7) / ChainingContextPos (8) *)
+                      let
+                        val mRes =
+                          if t = 7 then matchContextSubtable (gpos, stOff, view, pos, gdef, lkFlag, mfs)
+                          else matchChainingSubtable (gpos, stOff, view, pos, gdef, lkFlag, mfs)
+                      in
+                        case mRes of
+                          NONE => NONE
+                        | SOME (matchedIdxs, seqLookups) =>
+                            let
+                              val idxVec = Vector.fromList matchedIdxs
+                              val nMatched = Vector.length idxVec
+                              fun runNested [] = ()
+                                | runNested ((sIdx, subLk) :: rest) =
+                                    (if sIdx >= 0 andalso sIdx < nMatched then
+                                       ignore (applyGposAt (gpos, llOff, gdef, isRtl, nestedBudget,
+                                                            depth + 1, subLk, arr, view,
+                                                            Vector.sub (idxVec, sIdx)))
+                                     else ();
+                                     runNested rest)
+                              val () = runNested seqLookups
+                            in
+                              SOME (Vector.sub (idxVec, nMatched - 1) + 1)
+                            end
                       end
-                  else if t = 7 orelse t = 8 then
-                    (* ContextPos (7) / ChainingContextPos (8) *)
-                    let
-                      val mRes =
-                        if t = 7 then matchContextSubtable (gpos, stOff, bufVec, pos, gdef, lkFlag, mfs)
-                        else matchChainingSubtable (gpos, stOff, bufVec, pos, gdef, lkFlag, mfs)
-                    in
-                      case mRes of
-                        NONE => NONE
-                      | SOME (matchedIdxs, seqLookups) =>
-                          let
-                            val idxVec = Vector.fromList matchedIdxs
-                            val nMatched = Vector.length idxVec
-                            fun runNested [] = ()
-                              | runNested ((sIdx, subLk) :: rest) =
-                                  (if sIdx >= 0 andalso sIdx < nMatched then
-                                     ignore (applyGposAt (gpos, llOff, gdef, isRtl, depth + 1, subLk,
-                                                          arr, Vector.sub (idxVec, sIdx)))
-                                   else ();
-                                   runNested rest)
-                            val () = runNested seqLookups
-                          in
-                            SOME (Vector.sub (idxVec, nMatched - 1) + 1)
-                          end
-                    end
-                  else NONE
+                    else NONE
 
-                fun tryAll [] = NONE
-                  | tryAll (stOff :: rest) =
-                      case trySub (lkType, stOff) of
-                        SOME r => SOME r
-                      | NONE => tryAll rest
-              in
-                tryAll subOffs
-              end
-          end
+                  fun tryAll [] = NONE
+                    | tryAll (stOff :: rest) =
+                        case trySub (lkType, stOff) of
+                          SOME r => SOME r
+                        | NONE => tryAll rest
+                in
+                  tryAll subOffs
+                end
+            end
+      end
 
   fun applyGposLookup (gpos : Word8Vector.vector, llOff : int, gdef : Ot.gdef_info,
-                       isRtl : bool, lkIdx : int, arr : buf_glyph array) : unit =
+                       isRtl : bool, nestedBudget : int ref, lkIdx : int,
+                       arr : buf_glyph array, view : gid_view) : unit =
     let
       val n = Array.length arr
       fun scan i =
         if i >= n then ()
         else
-          case applyGposAt (gpos, llOff, gdef, isRtl, 0, lkIdx, arr, i) of
+          case applyGposAt (gpos, llOff, gdef, isRtl, nestedBudget, 0, lkIdx, arr, view, i) of
             SOME nextI => scan (Int.max (i + 1, nextI))
           | NONE => scan (i + 1)
     in scan 0 end
@@ -1401,12 +1592,13 @@ struct
 
   fun shapeSegment (font : OpenType.font, opts : shape_options,
                     items : (int * int) list) : shaped_glyph list =
-    if List.null items then []
+    if List.null items orelse not (Real.isFinite (#sizePt opts)) orelse #sizePt opts <= 0.0 then []
     else
       let
         val m = OpenType.metrics font
         val upm = Real.fromInt (Int.max (1, #unitsPerEm m))
-        val scale = #sizePt opts / upm
+        val safeSizePt = #sizePt opts
+        val scale = safeSizePt / upm
         val gdef = Ot.readGdef font
         val scriptTags = otScriptTags (#script opts)
         val isArab = List.exists (fn s => s = "arab") scriptTags
@@ -1448,6 +1640,7 @@ struct
 
         val nextLigId = ref 0
         val maxOutLen = Int.max (64, Vector.length initBuf * 8)
+        val gsubNestedBudget = ref (Int.max (4096, Vector.length initBuf * 32))
 
         (* 1. Apply GSUB lookups in LookupList order *)
         val afterGsub : buf_glyph vector =
@@ -1474,16 +1667,25 @@ struct
                   val allGsub =
                     let
                       val taggedGlob = List.map (fn (li, fv) => (li, fv, 0)) globLookups
-                      fun ins (x as (i1, _, _), []) = [x]
-                        | ins (x as (i1, _, _), (y as (i2, _, _)) :: ys) =
-                            if i1 < i2 then x :: y :: ys
-                            else y :: ins (x, ys)
+                      val sorted =
+                        ListSort.sort (fn ((i1, _, m1), (i2, _, m2)) =>
+                          case Int.compare (i1, i2) of
+                            EQUAL => Int.compare (m2, m1) (* prefer masked Arabic entry over 0 *)
+                          | ord => ord) (arabLookups @ taggedGlob)
+                      fun dedup ([], acc) = List.rev acc
+                        | dedup ((x as (i1, _, m1)) :: rest, acc) =
+                            (case acc of
+                               (i0, _, m0) :: _ =>
+                                 if i1 = i0 andalso (m1 = m0 orelse m1 = 0) then dedup (rest, acc)
+                                 else dedup (rest, x :: acc)
+                             | [] => dedup (rest, [x]))
                     in
-                      List.foldl ins [] (arabLookups @ taggedGlob)
+                      dedup (sorted, [])
                     end
                 in
                   List.foldl (fn ((lkIdx, fv, mask), b) =>
-                    applyGsubLookup (gsub, llOff, gdef, nextLigId, maxOutLen, lkIdx, fv, mask, b))
+                    applyGsubLookup (gsub, llOff, gdef, nextLigId, maxOutLen,
+                                     gsubNestedBudget, lkIdx, fv, mask, b))
                     initBuf allGsub
                 end
 
@@ -1502,6 +1704,8 @@ struct
             end)
 
         (* 3. Apply GPOS lookups in LookupList order (or legacy kern fallback) *)
+        val gposView : gid_view = {len = nOut, gidAt = fn i => #gid (Array.sub (posArr, i))}
+        val gposNestedBudget = ref (Int.max (4096, nOut * 32))
         val appliedGposKern = ref false
         val () =
           case OpenType.rawTable (font, "GPOS") of
@@ -1518,7 +1722,8 @@ struct
                   val () = if not (List.null kernOnly) then appliedGposKern := true else ()
                 in
                   List.app (fn (lkIdx, _) =>
-                    applyGposLookup (gpos, llOff, gdef, isRtl, lkIdx, posArr)) gposLookups
+                    applyGposLookup (gpos, llOff, gdef, isRtl, gposNestedBudget,
+                                     lkIdx, posArr, gposView)) gposLookups
                 end
 
         val () =
@@ -1551,7 +1756,7 @@ struct
           glyphId = #gid g,
           codepoint = #cp g,
           cluster = #cluster g,
-          sizePt = #sizePt opts,
+          sizePt = safeSizePt,
           xAdvancePt = Real.fromInt (#xAdv g) * scale,
           yAdvancePt = Real.fromInt (#yAdv g) * scale,
           xOffsetPt = Real.fromInt (#xOff g) * scale,
@@ -1561,29 +1766,44 @@ struct
 
   (* ---- Public shapeRun with per-codepoint font fallback segmentation ---- *)
 
+  fun headChecksum (f : OpenType.font) : (Word8.word * Word8.word * Word8.word * Word8.word) option =
+    case OpenType.rawTable (f, "head") of
+      SOME v =>
+        if Word8Vector.length v >= 12 then
+          SOME (Word8Vector.sub (v, 8), Word8Vector.sub (v, 9),
+                Word8Vector.sub (v, 10), Word8Vector.sub (v, 11))
+        else NONE
+    | NONE => NONE
+
   fun sameFont (f1 : OpenType.font, f2 : OpenType.font) : bool =
     OpenType.familyName f1 = OpenType.familyName f2
     andalso OpenType.styleName f1 = OpenType.styleName f2
     andalso OpenType.postScriptName f1 = OpenType.postScriptName f2
     andalso OpenType.glyphCount f1 = OpenType.glyphCount f2
+    andalso headChecksum f1 = headChecksum f2
 
   fun shapeRun (book : FontBook.t, query : FontBook.query, opts : shape_options, text : string)
       : shaped_glyph list =
     let
       val n = String.size text
     in
-      if n = 0 then []
+      if n = 0 orelse not (Real.isFinite (#sizePt opts)) orelse #sizePt opts <= 0.0 then []
       else
         let
           val primary = FontBook.resolveOptical (book, query, #sizePt opts)
+          val isRtl = (#dir opts = FontBidi.Rtl)
           fun decode (i, acc) =
             if i >= n then List.rev acc
             else
               let
                 val (cp, len) = Utf8.next (text, i)
+                val lookupCp =
+                  if isRtl then
+                    (case FontBidi.mirrorCodepoint cp of SOME mp => mp | NONE => cp)
+                  else cp
                 val f =
-                  if Option.isSome (OpenType.glyphId (primary, cp)) then primary
-                  else FontBook.resolveForCodepoint (book, query, cp)
+                  if Option.isSome (OpenType.glyphId (primary, lookupCp)) then primary
+                  else FontBook.resolveForCodepoint (book, query, lookupCp)
               in
                 decode (i + len, (f, cp, i) :: acc)
               end
@@ -1604,7 +1824,7 @@ struct
           val segments = group (decoded, NONE, [])
           val shapedSegs = List.map (fn (f, xs) => shapeSegment (f, opts, xs)) segments
         in
-          if #dir opts = FontBidi.Rtl then List.concat (List.rev shapedSegs)
+          if isRtl then List.concat (List.rev shapedSegs)
           else List.concat shapedSegs
         end
     end
@@ -1612,16 +1832,18 @@ struct
   (* ---- Outlines and measurement ---- *)
 
   fun glyphOutlinePt (g : shaped_glyph) : G.segment list list =
-    let
-      val m = OpenType.metrics (#font g)
-      val upm = Real.fromInt (Int.max (1, #unitsPerEm m))
-      val s = #sizePt g / upm
-      val mat = G.scale (s, s)
-      val out = OpenTypeOutline.glyphOutline (#font g, #glyphId g)
-    in
-      List.map (List.map (fn seg => G.transformSegment (mat, seg))) (#contours out)
-    end
-    handle OpenType.OpenTypeError _ => []
+    if not (Real.isFinite (#sizePt g)) orelse #sizePt g <= 0.0 then []
+    else
+      let
+        val m = OpenType.metrics (#font g)
+        val upm = Real.fromInt (Int.max (1, #unitsPerEm m))
+        val s = #sizePt g / upm
+        val mat = G.scale (s, s)
+        val out = OpenTypeOutline.glyphOutline (#font g, #glyphId g)
+      in
+        List.map (List.map (fn seg => G.transformSegment (mat, seg))) (#contours out)
+      end
+      handle OpenType.OpenTypeError _ => []
 
   fun measureRun (glyphs : shaped_glyph list) : run_metrics =
     let
@@ -1629,19 +1851,21 @@ struct
         let
           val m = OpenType.metrics (#font g)
           val upm = Real.fromInt (Int.max (1, #unitsPerEm m))
-          val s = #sizePt g / upm
+          val s = if Real.isFinite (#sizePt g) andalso #sizePt g > 0.0 then #sizePt g / upm else 0.0
           val asc = Real.fromInt (#ascender m) * s
           val desc = Real.abs (Real.fromInt (#descender m)) * s
           val gx = penX + #xOffsetPt g
           val gy = penY + #yOffsetPt g
           val gbb =
-            let
-              val out = OpenTypeOutline.glyphOutline (#font g, #glyphId g)
-              val mat = G.mul (G.translate (gx, gy), G.scale (s, s))
-            in
-              G.applyBBox (mat, #bbox out)
-            end
-            handle OpenType.OpenTypeError _ => G.EmptyBox
+            if s <= 0.0 then G.EmptyBox
+            else
+              let
+                val out = OpenTypeOutline.glyphOutline (#font g, #glyphId g)
+                val mat = G.mul (G.translate (gx, gy), G.scale (s, s))
+              in
+                G.applyBBox (mat, #bbox out)
+              end
+              handle OpenType.OpenTypeError _ => G.EmptyBox
         in
           (penX + #xAdvancePt g,
            penY + #yAdvancePt g,

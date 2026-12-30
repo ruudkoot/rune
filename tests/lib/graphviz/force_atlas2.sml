@@ -209,11 +209,49 @@ struct
         andalso G.dist (nodeCenter (layCoin, 1), nodeCenter (layCoin, 2)) > 5.0)
     end
 
+  fun testExtremeWeightsAndMultiCoincident () =
+    let
+      val g = mkComplete 6
+      val extremeFa : GF.force_atlas2_options = {
+        scalingRatio = 30.0, gravity = 1.0, strongGravity = false,
+        linLog = false, dissuadeHubs = false, edgeWeightInfluence = 500.0,
+        preventOverlap = false, nodePaddingPt = 4.0,
+        barnesHut = true, barnesHutTheta = 0.8, jitterTolerance = 1.0, speedRatio = 1.0
+      }
+      val optsExtreme = makeFaOpts (extremeFa, 20, fn _ => {width = 20.0, height = 20.0},
+        fn _ => SOME 100.0, NONE, [])
+      val layExtreme = GF.layout optsExtreme g
+
+      (* 6 nodes all at (0, 0), with 2 pinned at (0, 0) and 4 unpinned:
+         after 1 step, all 4 unpinned nodes must be strictly separated from each other and from (0, 0). *)
+      val coinAll = SOME (List.tabulate (6, fn i => (i, G.origin)))
+      val optsMultiCoin = makeFaOpts (GF.defaultForceAtlas2, 1, fn _ => {width = 20.0, height = 20.0},
+        fn _ => NONE, coinAll, [(0, G.origin), (1, G.origin)])
+      val layStep1 = GF.snapshot (GF.step (GF.init optsMultiCoin g))
+      val unpinnedDistinct =
+        let
+          val us = [2, 3, 4, 5]
+          fun allPairs [] = true
+            | allPairs (a :: rest) =
+                List.all (fn b => G.dist (nodeCenter (layStep1, a), nodeCenter (layStep1, b)) > 1.0e~6) rest
+                andalso allPairs rest
+        in allPairs us end
+    in
+      check ("ForceAtlas2 clamps extreme edgeWeight^edgeWeightInfluence without NaN/Inf",
+        allFiniteLayout layExtreme);
+      check ("separateCoincident separates all 4 unpinned nodes sharing (0, 0) with 2 pinned nodes in 1 step",
+        allFiniteLayout layStep1
+        andalso Real.== (#x (nodeCenter (layStep1, 0)), 0.0)
+        andalso Real.== (#y (nodeCenter (layStep1, 1)), 0.0)
+        andalso unpinnedDistinct)
+    end
+
   val tests =
     Test.describe "graphviz/force-atlas2"
       [Test.it "linlog-dissuade-hubs-and-edge-weights" testLinLogDissuadeHubsAndEdgeWeights,
        Test.it "gravity-and-strong-gravity" testGravityAndStrongGravity,
-       Test.it "prevent-overlap-and-steppable-bit-identity" testPreventOverlapAndSteppableBitIdentity]
+       Test.it "prevent-overlap-and-steppable-bit-identity" testPreventOverlapAndSteppableBitIdentity,
+       Test.it "extreme-weights-and-multi-coincident" testExtremeWeightsAndMultiCoincident]
 end
 
 structure GraphForceAtlas2TestsMain =

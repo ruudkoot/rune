@@ -539,13 +539,266 @@ struct
                                  [SOME 0.04, SOME 0.04, SOME 0.05]))
     end
 
+  fun testOptimizerAndExprRegressions () =
+    let
+      val cA = RelCol.int "a"
+      val cB = RelCol.int "b"
+      val cC = RelCol.int "c"
+      val cX = RelCol.real "x"
+      val cOut = RelCol.real "out"
+      val cBy = RelCol.int "by"
+      val cOrd = RelCol.int "ord"
+      val unoptCfg : RelPlan.opt_config = {
+        pruneProjections = false,
+        pushPredicates = false,
+        fuseFilters = false,
+        pushToBackends = false,
+        latticeRollup = false,
+        autoCyclicWcoj = false
+      }
+
+      (* 1. Filter pushdown across Rename (single rename and column swap) *)
+      val rRenBase =
+        Rel.fromColumns [RelCol.fromList cA [1, 2, 3, 4],
+                         RelCol.fromList cB [40, 30, 20, 10]]
+      val qRenSingle =
+        Rel.select (RelExpr.gt (RelExpr.col cC, RelExpr.litInt 2))
+          (Rel.renameCols [("a", "c")] rRenBase)
+      val qRenSwap =
+        Rel.select (RelExpr.andb (RelExpr.gt (RelExpr.col cA, RelExpr.litInt 15),
+                                  RelExpr.lt (RelExpr.col cB, RelExpr.litInt 4)))
+          (Rel.renameCols [("a", "b"), ("b", "a")] rRenBase)
+      val () = (
+        check ("select over renameCols opt == unopt",
+               relToSortedRowStrings (Rel.materialize qRenSingle)
+               = relToSortedRowStrings (Rel.materializeWith unoptCfg qRenSingle));
+        check ("select over renameCols single values",
+               Rel.nrows (Rel.materialize qRenSingle) = 2);
+        check ("select over column swap opt == unopt",
+               relToSortedRowStrings (Rel.materialize qRenSwap)
+               = relToSortedRowStrings (Rel.materializeWith unoptCfg qRenSwap));
+        check ("select over column swap row count = 3",
+               Rel.nrows (Rel.materialize qRenSwap) = 3)
+      )
+
+      (* 2. DropCols & Rename/WithCols under pruneProjections (must preserve order, FDs, and not crash) *)
+      val rDrop =
+        Rel.fromColumns [RelCol.fromList cA [1, 2],
+                         RelCol.fromList cB [10, 20],
+                         RelCol.fromList cC [100, 200]]
+      val rDropKeyed =
+        Rel.fromColumnsWithKey [RelCol.any cB]
+          [RelCol.fromList cA [1, 2],
+           RelCol.fromList cB [10, 20],
+           RelCol.fromList cC [100, 200]]
+      val qDrop = Rel.dropCols ["c"] rDrop
+      val qDropWithColsKeyed =
+        Rel.dropCols ["c"]
+          (Rel.withCol (cA, RelExpr.mulInt (RelExpr.col cB, RelExpr.litInt 2)) rDropKeyed)
+      val qDropWithColsKeyless =
+        Rel.dropCols ["c"]
+          (Rel.withCols
+             [RelPlan.colAssign cA (RelExpr.mulInt (RelExpr.col cB, RelExpr.litInt 3)),
+              RelPlan.colAssign cC (RelExpr.mulInt (RelExpr.col cB, RelExpr.litInt 2))]
+             rDrop)
+      val qPruneRenameUnused =
+        Rel.project [RelCol.any cB] (Rel.renameCols [("a", "c")] rRenBase)
+      val qPruneRenameSwap =
+        Rel.project [RelCol.any cA] (Rel.renameCols [("a", "b"), ("b", "a")] rRenBase)
+      val qPruneWithColsOverlap =
+        Rel.project [RelCol.any cB, RelCol.any cC]
+          (Rel.withCols
+             [RelPlan.colAssign cA (RelExpr.mulInt (RelExpr.col cB, RelExpr.litInt 2)),
+              RelPlan.colAssign cC (RelExpr.addInt (RelExpr.col cA, RelExpr.litInt 1))]
+             rDrop)
+      val rFdCtoB =
+        Rel.fromColumnsRaw {
+          columns = [RelCol.fromList cA [1, 2],
+                     RelCol.fromList cB [10, 20],
+                     RelCol.fromList cC [100, 200]],
+          fds = FdSet.fromList [{lhs = FdSet.setFromList ["c"], rhs = FdSet.setFromList ["b"]}],
+          rejectNaN = false
+        }
+      val qPruneWithColsFd =
+        Rel.project [RelCol.any cC]
+          (Rel.withCol (cA, RelExpr.mulInt (RelExpr.col cB, RelExpr.litInt 2)) rFdCtoB)
+      val () = (
+        check ("dropCols opt == unopt",
+               relToSortedRowStrings (Rel.materialize qDrop)
+               = relToSortedRowStrings (Rel.materializeWith unoptCfg qDrop));
+        check ("dropCols over keyed withCol preserves order and values",
+               Rel.colNames (Rel.materialize qDropWithColsKeyed) = ["a", "b"]
+               andalso relToSortedRowStrings (Rel.materialize qDropWithColsKeyed)
+                       = relToSortedRowStrings (Rel.materializeWith unoptCfg qDropWithColsKeyed));
+        check ("dropCols over keyless withCols preserves order after Scan pruning",
+               Rel.colNames (Rel.materialize qDropWithColsKeyless) = ["a", "b"]
+               andalso relToSortedRowStrings (Rel.materialize qDropWithColsKeyless)
+                       = relToSortedRowStrings (Rel.materializeWith unoptCfg qDropWithColsKeyless));
+        check ("project pruning renamed column opt == unopt",
+               relToSortedRowStrings (Rel.materialize qPruneRenameUnused)
+               = relToSortedRowStrings (Rel.materializeWith unoptCfg qPruneRenameUnused));
+        check ("project pruning half of column swap opt == unopt",
+               relToSortedRowStrings (Rel.materialize qPruneRenameSwap)
+               = relToSortedRowStrings (Rel.materializeWith unoptCfg qPruneRenameSwap));
+        check ("project over withCols preserves FDs when dropped target is read by kept item",
+               relToSortedRowStrings (Rel.materialize qPruneWithColsOverlap)
+               = relToSortedRowStrings (Rel.materializeWith unoptCfg qPruneWithColsOverlap));
+        check ("project over withCols preserves FDs when input scan has non-empty FDs",
+               relToSortedRowStrings (Rel.materialize qPruneWithColsFd)
+               = relToSortedRowStrings (Rel.materializeWith unoptCfg qPruneWithColsFd))
+      )
+
+      (* 3. Project(dropKeys=false) over ProjectDroppingKeys(dropKeys=true) on keyless relation *)
+      val rDup =
+        Rel.fromColumns [RelCol.fromList cA [1, 1, 1],
+                         RelCol.fromList cB [10, 20, 20]]
+      val qProjFusion =
+        Rel.project [RelCol.any cA] (Rel.projectDroppingKeys [RelCol.any cA, RelCol.any cB] rDup)
+      val () =
+        check ("project over projectDroppingKeys preserves row count opt == unopt (2 rows)",
+               Rel.nrows (Rel.materialize qProjFusion) = 2
+               andalso relToSortedRowStrings (Rel.materialize qProjFusion)
+                       = relToSortedRowStrings (Rel.materializeWith unoptCfg qProjFusion))
+
+      (* 4. CrossJoinWithSuffix intra-side suffix collision raises SchemaError *)
+      val rLeftColl =
+        Rel.fromColumns [RelCol.fromList cA [1],
+                         RelCol.fromList (RelCol.int "a_l") [2]]
+      val rRightColl = Rel.fromColumns [RelCol.fromList cA [3]]
+      val () =
+        Expect.raises ("crossJoinWithSuffix intra-side collision raises SchemaError",
+          fn Rel.SchemaError _ => true | _ => false,
+          fn () => Rel.materialize (Rel.crossJoinWithSuffix {leftSuffix = "_l", rightSuffix = "_r"} (rLeftColl, rRightColl)))
+
+      (* 5. ThetaJoin empty input validates columns + chunked execution matches naive *)
+      val rEmptyA = Rel.empty [RelCol.any cA]
+      val rNonEmptyB = Rel.fromColumns [RelCol.fromList cB [1, 2, 3]]
+      val () =
+        Expect.raises ("thetaJoin empty input still validates missing column",
+          fn Rel.ColumnNotFound _ => true | _ => false,
+          fn () =>
+            Rel.materialize
+              (Rel.thetaJoin (RelExpr.eq (RelExpr.col cC, RelExpr.litInt 1)) (rEmptyA, rNonEmptyB)))
+      val rL30 = Rel.fromColumns [RelCol.tabulate cA 30 (fn i => i)]
+      val rR20 = Rel.fromColumns [RelCol.tabulate cB 20 (fn i => i * 2)]
+      val qTheta = Rel.thetaJoin (RelExpr.eq (RelExpr.col cA, RelExpr.col cB)) (rL30, rR20)
+      val () =
+        check ("chunked thetaJoin produces 15 exact matches",
+               Rel.nrows (Rel.materialize qTheta) = 15)
+
+      (* 6. Divide with |S| > 8 (hash-set path) *)
+      val sDiv = Rel.fromColumns [RelCol.tabulate cB 12 (fn i => i)]
+      val rDiv =
+        Rel.fromColumns
+          [RelCol.fromList cA (List.tabulate (12, fn _ => 1) @ List.tabulate (11, fn _ => 2) @ List.tabulate (12, fn _ => 3)),
+           RelCol.fromList cB (List.tabulate (12, fn i => i) @ List.tabulate (11, fn i => i) @ List.tabulate (12, fn i => i))]
+      val divRes = Rel.orderBy [RelExpr.Order.asc cA] (Rel.divide (rDiv, sDiv))
+      val () =
+        check ("divide with |S|=12 selects only complete quotients [1, 3]",
+               vecToList (Rel.orderedGetCol cA divRes) = [1, 3])
+
+      (* 7. RelExpr.isIn with > 8 items (binary-search path) and empty list *)
+      val bigSet = List.tabulate (25, fn i => i * 3)
+      val rIn = Rel.fromColumns [RelCol.fromOptList cA [SOME 0, SOME 4, SOME 9, NONE, SOME 72, SOME 75]]
+      val qInBig = Rel.select (RelExpr.isIn (RelExpr.col cA, bigSet)) rIn
+      val qInEmpty = Rel.select (RelExpr.isIn (RelExpr.col cA, [])) rIn
+      val () = (
+        check ("isIn >8 items matches [0, 9, 72]",
+               vecToList (Rel.orderedGetCol cA (Rel.orderBy [RelExpr.Order.asc cA] qInBig)) = [0, 9, 72]);
+        check ("isIn empty list yields 0 rows", Rel.nrows qInEmpty = 0)
+      )
+
+      (* 8. DAG-shared expression O(1) depth/deps/isPushable (no 2^30 blowup) *)
+      val dagExpr =
+        let
+          fun build (0, e) = e
+            | build (k, e) = build (k - 1, RelExpr.add (e, e))
+        in
+          build (30, RelExpr.col cX)
+        end
+      val () =
+        check ("DAG expression depth/deps/isPushable run in O(1)",
+               RelExpr.isPushable dagExpr
+               andalso FdSet.setEqual (RelExpr.deps dagExpr, FdSet.setFromList ["x"]))
+
+      (* 9. IEEE-754 NaN/Inf in Agg.std, Agg.median, Agg.quantile, and SWAG Win.rolling / rollingRange *)
+      val nanVal = 0.0 / 0.0
+      val rNanStd = Rel.fromColumns [RelCol.fromList cX [1.0, nanVal, 3.0]]
+      val stdNan = Vector.sub (Rel.getCol cOut (Rel.aggAll [RelExpr.Agg.std (cOut, cX)] rNanStd), 0)
+      val rInfMed = Rel.fromColumns [RelCol.fromList cX [Real.posInf, Real.posInf]]
+      val medInf = Vector.sub (Rel.getCol cOut (Rel.aggAll [RelExpr.Agg.median (cOut, cX)] rInfMed), 0)
+      val rHugeQ = Rel.fromColumns [RelCol.fromList cX [~1.0E308, 1.0E308]]
+      val medHuge = Vector.sub (Rel.getCol cOut (Rel.aggAll [RelExpr.Agg.median (cOut, cX)] rHugeQ), 0)
+      val () = (
+        check ("Agg.std preserves NaN (does not return 0.0)", Real.isNan stdNan);
+        check ("Agg.median of [+inf, +inf] is +inf (not NaN)",
+               Real.== (medInf, Real.posInf));
+        check ("Agg.median of [~1e308, 1e308] avoids diff overflow",
+               Real.isFinite medHuge andalso Real.abs medHuge <= 1.0E295)
+      )
+
+      (* SWAG rolling window: +inf enters and leaves without poisoning subsequent finite windows *)
+      val rSwag =
+        Rel.fromColumns
+          [RelCol.fromList cOrd [1, 2, 3, 4, 5],
+           RelCol.fromList cX   [10.0, Real.posInf, 20.0, 30.0, 40.0]]
+      val wSwag =
+        Rel.window [] [RelExpr.Order.asc cOrd]
+          [RelExpr.Win.rolling {out = cOut, src = cX, windowSize = 2, minPeriods = 2, aggOp = RelExpr.RollStd}]
+          rSwag
+      val swagStds = vecToList (Rel.orderedGetColOpt cOut wSwag)
+      val () =
+        check ("SWAG RollStd yields NaN while +inf in window, then recovers exact finite std",
+               case swagStds of
+                 [NONE, SOME s1, SOME s2, SOME s3, SOME s4] =>
+                   Real.isNan s1 andalso Real.isNan s2
+                   andalso approx (s3, Math.sqrt 50.0) andalso approx (s4, Math.sqrt 50.0)
+               | _ => false)
+
+      (* rollingRange with NULL `by` in the middle of an ordered sequence *)
+      val rRangeNull =
+        Rel.orderBy [RelExpr.Order.asc cOrd]
+          (Rel.fromColumns
+             [RelCol.fromList cOrd [1, 2, 3],
+              RelCol.fromOptList cBy [SOME 10, NONE, SOME 12],
+              RelCol.fromList cX [100.0, 200.0, 300.0]])
+      val wRangeNull =
+        Rel.windowOrdered []
+          [RelExpr.Win.rollingRange {out = cOut, src = cX, by = cBy,
+                                     inWindow = fn (lo, cur) => cur - lo <= 5,
+                                     aggOp = RelExpr.RollSum}]
+          rRangeNull
+      val () =
+        check ("rollingRange skips middle NULL `by` without dropping prior non-null rows",
+               optListEqBy approx
+                 (vecToList (Rel.orderedGetColOpt cOut wRangeNull),
+                  [SOME 100.0, NONE, SOME 400.0]))
+
+      (* 10. Negative limit raises ExecError & orderBy is stable on ties *)
+      val () =
+        Expect.raises ("negative limit raises ExecError",
+          fn Rel.ExecError _ => true | _ => false,
+          fn () => Rel.materialize (Rel.limit ~1 rDrop))
+      val rTie =
+        Rel.fromColumns
+          [RelCol.fromList cA [1, 1, 1, 1, 1],
+           RelCol.fromList cB [10, 20, 30, 40, 50]]
+      val oTie = Rel.orderBy [RelExpr.Order.asc cA] rTie
+      val () =
+        check ("orderBy is stable on tied keys",
+               vecToList (Rel.orderedGetCol cB oTie) = [10, 20, 30, 40, 50])
+    in
+      ()
+    end
+
   val tests =
     Test.describe "relation/olap"
       [Test.it "groupingSets-rollup-cube-and-lattice" testGroupingSetsRollupCube,
        Test.it "pivot-7-modes-and-melt" testPivotAndMelt,
        Test.it "explode-describe-sample" testExplodeDescribeSample,
        Test.it "orderBy-and-window-all-15-ops" testOrderByAndWindowAll15Ops,
-       Test.it "asofJoin-directions-tolerance-kinds" testAsofJoin]
+       Test.it "asofJoin-directions-tolerance-kinds" testAsofJoin,
+       Test.it "optimizer-and-expr-regressions" testOptimizerAndExprRegressions]
 end
 
 structure RelationOlapMain = Main (struct val name = "relation/olap" val tests = RelationOlapTest.tests end)

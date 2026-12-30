@@ -418,6 +418,93 @@ struct
              andalso not (String.isSubstring "xmlns:xlink=" out11NoLink))
     end
 
+  fun auditRegressions () =
+    let
+      (* 1. write_config profile = Svg.Auto honors #profile doc = Svg1_1 *)
+      val d11 =
+        Svg.parse "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" version=\"1.1\"><use xlink:href=\"#a\"/></svg>"
+      val wcfgAuto : Svg.write_config = {
+        profile = Svg.Auto,
+        precision = 4,
+        writeXmlDecl = false,
+        pretty = false,
+        prettyWidth = 80,
+        compactPaths = false,
+        gzipLevel = Deflate.Default
+      }
+      val outAuto11 = Svg.write wcfgAuto d11
+      val d2 = Svg.parse "<svg xmlns=\"http://www.w3.org/2000/svg\"><use href=\"#a\"/></svg>"
+      val outAuto2 = Svg.write wcfgAuto d2
+
+      (* 2. Int.minInt parses cleanly in tabindex without Overflow *)
+      val minIntAscii =
+        case Int.minInt of
+          SOME m =>
+            let val s = Int.toString m
+            in
+              if String.size s > 0 andalso String.sub (s, 0) = #"~" then
+                "-" ^ String.extract (s, 1, NONE)
+              else s
+            end
+        | NONE => "-2147483648"
+      val dMinTab =
+        Svg.parse ("<svg xmlns=\"http://www.w3.org/2000/svg\"><rect tabindex=\"" ^ minIntAscii ^ "\" width=\"5\" height=\"5\"/></svg>")
+      val parsedTab =
+        case #children (#root dMinTab) of
+          [Svg.Shape {common, ...}] => #tabindex common
+        | _ => NONE
+
+      (* 3. 1600-deep <g> tree stack-safe in toXml, fromXml, and pretty *)
+      fun buildDeepG (0, acc) = acc
+        | buildDeepG (k, acc) =
+            buildDeepG (k - 1, Svg.Group {common = Svg.emptyCommon, children = [acc]})
+      val leaf = Svg.Shape {
+        shape = Svg.Rect {
+          x = NONE, y = NONE,
+          width = CssValue.DimLen (10.0, CssValue.Px),
+          height = CssValue.DimLen (5.0, CssValue.Px),
+          rx = NONE, ry = NONE
+        },
+        common = Svg.emptyCommon,
+        children = []
+      }
+      val deepDoc : Svg.document = {
+        profile = Svg.Svg2,
+        baseUri = NONE,
+        prolog = [],
+        root = {
+          width = NONE, height = NONE, viewBox = NONE, preserveAspectRatio = NONE,
+          namespaces = [], common = Svg.emptyCommon,
+          children = [buildDeepG (1600, leaf)]
+        },
+        epilog = []
+      }
+      val deepXml = Svg.toXml Svg.defaultWriteConfig deepDoc
+      val deepRt = Svg.fromXml Svg.defaultParseConfig deepXml
+      val deepPretty = Svg.pretty 80 deepRt
+      fun countDepth (n, acc) =
+        case n of
+          Svg.Group {children = [ch], ...} => countDepth (ch, acc + 1)
+        | _ => acc
+      val rtDepth =
+        case #children (#root deepRt) of
+          [top] => countDepth (top, 0)
+        | _ => ~1
+    in
+      check ("write profile=Auto emits SVG 1.1 for Svg1_1 doc",
+             String.isSubstring "version=\"1.1\"" outAuto11
+             andalso String.isSubstring "xlink:href=\"#a\"" outAuto11);
+      check ("write profile=Auto emits SVG 2 for Svg2 doc",
+             not (String.isSubstring "version=\"1.1\"" outAuto2)
+             andalso String.isSubstring "href=\"#a\"" outAuto2);
+      check ("Int.minInt parses in tabindex without Overflow",
+             case Int.minInt of
+               SOME m => parsedTab = SOME m
+             | NONE => isSome parsedTab);
+      check ("1600-deep <g> tree round-trips via toXml/fromXml and pretty-prints",
+             rtDepth = 1600 andalso String.isSubstring "<rect" deepPretty)
+    end
+
   val tests =
     Test.describe "svg/dom"
       [Test.it "root-validation-and-profiles" rootValidationAndProfiles,
@@ -425,7 +512,8 @@ struct
        Test.it "text-and-pretty-whitespace" textAndPrettyWhitespace,
        Test.it "gradients-patterns-masks-markers-structure" gradientsPatternsMasksMarkersAndStructure,
        Test.it "all-17-filters-and-smil-animations" all17FiltersAndSmilAnimations,
-       Test.it "href-precedence-lossless-vendor-and-svg11" hrefPrecedenceLosslessVendorAndSvg11]
+       Test.it "href-precedence-lossless-vendor-and-svg11" hrefPrecedenceLosslessVendorAndSvg11,
+       Test.it "audit-regressions" auditRegressions]
 end
 
 structure SvgDomTestsMain = Main (struct val name = "svg/dom" val tests = SvgDomTests.tests end)

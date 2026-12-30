@@ -254,11 +254,76 @@ struct
       refused ("2 GiB of zeros", "2 GiB in memory or more", [("a.o", start ([zeroed ".bss", zeroed ".bss$a", zeroed ".jit"], []))])
     end
 
+  fun testEdgeCases () =
+    let
+      (* .pdata with 16-byte alignment after 1 entry (12 bytes) *)
+      val p1 = start ([sec (".pdata", readOnly, 4, bytes (List.tabulate (12, fn _ => 0)))], [],
+                      [(1, [relS (0, ADDR32NB, 0, 0), relS (4, ADDR32NB, 0, 1), relS (8, ADDR32NB, 0, 0)])])
+      val p2 = object ([sec (".text", code, 16, bytes [0xC3]),
+                        sec (".pdata", readOnly, 16, bytes (List.tabulate (12, fn _ => 0)))],
+                       [global ("other", 0, 0)],
+                       [(1, [relS (0, ADDR32NB, 0, 0), relS (4, ADDR32NB, 0, 1), relS (8, ADDR32NB, 0, 0)])])
+      val (_, pp, pst) = linked [("p1.o", p1), ("p2.o", p2)]
+      (* .ctors with 16-byte alignment must not leave a null gap after -1 *)
+      val c16 = start ([sec (".ctors", writable, 16, bytes (List.tabulate (8, fn _ => 0))),
+                        sec (".data", writable, 8, bytes (List.tabulate (8, fn _ => 0)))],
+                       [undefined "__CTOR_LIST__"],
+                       [(1, [relS (0, ADDR64, 0, 0)]), (2, [rel (0, ADDR64, 1)])])
+      val (_, cp, _) = linked [("c16.o", c16)]
+      val crdata = section (".rdata", cp)
+      val cbase = #imageBase (optional cp)
+      val cat = IntInf.toInt (IntInf.- (IntInf.- (Binary.getU64LE (#data (section (".data", cp)), 0), cbase), rva crdata))
+      (* SECREL and SECTION to a symbol at the exact end of .text *)
+      val endSym = start ([sec (".data", writable, 8, bytes [0, 0, 0, 0, 0, 0, 0, 0])],
+                          [local' ("text_end", 0, 1)],
+                          [(1, [rel (0, SECREL, 1), rel (4, SECTION, 1)])])
+      val (_, ep, _) = linked [("end.o", endSym)]
+      val edata = #data (section (".data", ep))
+      (* REL32 positive overflow past 2^31 - 1 *)
+      val maxS32 = IntInf.- (IntInf.pow (I 2, 31), I 1)
+      val relOvf = object ([sec (".text", code, 16, bytes [0xE8, 0, 0, 0, 0, 0xC3]),
+                            sec (".data", writable, 8, bytes [0, 0, 0, 0])],
+                           [global ("start", 0, 0)],
+                           [(0, [{offset = 1, rawType = REL32, target = P.ToSection 1, addend = maxS32}])])
+      (* chained forward-referenced Associative COMDAT sections: 0 -> 1 -> 2 (dropped) *)
+      val chained =
+        let
+          val cflag = Word32.orb (readOnly, P.scnLnkComdat)
+          val v = object ([{name = ".rdata$a", characteristics = cflag, align = 4, contents = P.Bytes (bytes [1, 2, 3, 4])},
+                           {name = ".rdata$b", characteristics = cflag, align = 4, contents = P.Bytes (bytes [5, 6, 7, 8])},
+                           {name = ".rdata$.refptr.X", characteristics = cflag, align = 8, contents = P.Bytes (bytes [9])}],
+                          [global (".refptr.X", 2, 0)], [])
+          val p = P.parse BinfmtLimits.strict v
+          val base = #pointerToSymbolTable (#coff p)
+          val a0 = base + 18 * 3
+          val a1 = base + 18 * 5
+          val a2 = base + 18 * 7
+        in
+          Word8Vector.mapi (fn (i, b) =>
+                              if i = a0 + 12 then 0w2 else if i = a0 + 14 then 0w5
+                              else if i = a1 + 12 then 0w3 else if i = a1 + 14 then 0w5
+                              else if i = a2 + 14 then 0w2
+                              else b) v
+        end
+      val (_, _, chSt) = linked [("start.o", start ([], [], [])), ("a.o", comdat (2, 7)), ("b.o", chained)]
+    in
+      Expect.that ("16-byte aligned .pdata joins contiguously",
+                   #unwindEntries pst = 2 andalso List.length (#runtimeFunctions pp) = 2);
+      Expect.that ("16-byte aligned .ctors has no null gap after sentinel",
+                   Binary.getI64LE (#data crdata, cat) = I ~1
+                   andalso Binary.getU64LE (#data crdata, cat + 8) = IntInf.+ (cbase, rva (section (".text", cp)))
+                   andalso Binary.getU64LE (#data crdata, cat + 16) = I 0);
+      Expect.that ("SECREL and SECTION to end-of-section symbol succeed",
+                   Binary.getU32LE (edata, 0) = 0w1 andalso Binary.getU16LE (edata, 4) = 1);
+      refused ("REL32 positive overflow past 2^31 - 1 refused", "does not reach", [("ovf.o", relOvf)]);
+      Expect.that ("chained forward Associative COMDAT sections all dropped", #dropped chSt = 3)
+    end
+
   val tests =
     Test.describe "link/pe_link"
       [Test.it "link" testLink, Test.it "order" testOrder, Test.it "comdat" testComdat, Test.it "lists" testLists, Test.it "weak" testWeak,
        Test.it "debug" testDebug, Test.it "symbols" testSymbols, Test.it "zeros" testZeros, Test.it "refused" testRefused, Test.it "table" testTable,
-       Test.it "sizes" testSizes]
+       Test.it "sizes" testSizes, Test.it "edge cases" testEdgeCases]
 end
 
 structure PeLinkMain = Main (struct val name = "link/pe_link" val tests = PeLinkTests.tests end)

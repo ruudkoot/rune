@@ -22,10 +22,10 @@ traversals, and symlink-jail escapes.
 
 | Signature |  |
 | --- | --- |
-| [`ZIP`](sig/ZIP.md) | Safe-by-default random-access ZIP archive reader, validator, inspector, and one-shot creator (PKWARE APPNOTE.TXT 6.3.10, ZIP64, ISO/IEC 21320-1, Store / Deflate / Deflate64 / BZip2 / LZMA / Zstd). |
-| [`ZIP_CRYPTO`](sig/ZIP_CRYPTO.md) | ZIP entry encryption and decryption: Traditional PKWARE ZipCrypto (APPNOTE section 6.1) and WinZip AE-1 / AE-2 (AES-128/192/256-CTR + PBKDF2-HMAC-SHA1 + constant-time HMAC-SHA1-80 authentication). |
+| [`ZIP`](sig/ZIP.md) | Safe-by-default random-access ZIP reader, validator, and one-shot creator. |
+| [`ZIP_CRYPTO`](sig/ZIP_CRYPTO.md) | ZIP entry encryption and decryption: Traditional ZipCrypto and WinZip AES. |
 | [`ZIP_EDITOR`](sig/ZIP_EDITOR.md) | Surgical lossless ZIP archive updater. |
-| [`ZIP_FORMAT`](sig/ZIP_FORMAT.md) | PKWARE APPNOTE.TXT 6.3.10 wire-format types, structured extra fields, MS-DOS / Info-ZIP / NTFS `lib/calendar` timestamp codecs, POSIX/DOS file attributes, and Zip-Slip path hygiene. |
+| [`ZIP_FORMAT`](sig/ZIP_FORMAT.md) | PKWARE APPNOTE 6.3.10 wire-format types, extra fields, and file attributes. |
 | [`ZIP_FS`](sig/ZIP_FS.md) | Safe filesystem extraction and deterministic directory archiving for `lib/zip`. |
 | [`ZIP_STREAM`](sig/ZIP_STREAM.md) | Constant-memory sequential ZIP streaming writer and pull-based reader. |
 

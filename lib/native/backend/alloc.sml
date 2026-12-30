@@ -23,17 +23,30 @@ struct
                       copy : {from : int, slot : int} -> 'env -> unit}
 
   (* ---- sets of vregs as rising lists ---- *)
-  fun sunion (a as x :: xs, b as y :: ys) =
-        if x < y then x :: sunion (xs, b) else if y < x then y :: sunion (a, ys) else x :: sunion (xs, ys)
-    | sunion ([], b) = b
-    | sunion (a, []) = a
-  fun sdiff (a as x :: xs, b as y :: ys) =
-        if x < y then x :: sdiff (xs, b) else if y < x then sdiff (a, ys) else sdiff (xs, ys)
-    | sdiff (a, _) = a
+  fun sunion (a, b) =
+    let
+      fun go (a as x :: xs, b as y :: ys, acc) =
+            if x < y then go (xs, b, x :: acc)
+            else if y < x then go (a, ys, y :: acc)
+            else go (xs, ys, x :: acc)
+        | go ([], b, acc) = List.revAppend (acc, b)
+        | go (a, [], acc) = List.revAppend (acc, a)
+    in go (a, b, []) end
+  fun sdiff (a, b) =
+    let
+      fun go (a as x :: xs, b as y :: ys, acc) =
+            if x < y then go (xs, b, x :: acc)
+            else if y < x then go (a, ys, acc)
+            else go (xs, ys, acc)
+        | go (a, [], acc) = List.revAppend (acc, a)
+        | go ([], _, acc) = List.rev acc
+    in go (a, b, []) end
   fun sortU l =
-    let fun dedup (x :: (r as y :: _)) = if x = y then dedup r else x :: dedup r
-          | dedup l = l
-    in dedup (msort (fn (a, b) => a < b) l) end
+    let
+      fun dedup (x :: (r as y :: _), acc) = if x = y then dedup (r, acc) else dedup (r, x :: acc)
+        | dedup ([x], acc) = List.rev (x :: acc)
+        | dedup ([], acc) = List.rev acc
+    in dedup (msort (fn (a, b) => a < b) l, []) end
   fun same (x :: xs, y :: ys) = x = y andalso same (xs, ys) | same ([], []) = true | same _ = false
 
   (* ---- blocks: from item 0, a label or the item after an exit, to an exit
@@ -265,17 +278,25 @@ struct
      Each item keeps the index of the selection's item it serves (orig);
      rpos the index of that item in the result, rfirst and rlast the first
      and last item made for it. *)
-  fun rewrite (target : 'env target, its : 'env item vector, spilled : int -> int option, reuse : bool) =
+  fun rewrite (target : 'env target, its : 'env item vector, handlerLabs : int list, spilled : int -> int option, reuse : bool) =
     let
       val out = ref [] val count = ref 0
       fun emit it = (out := it :: !out; count := !count + 1)
       val n = Vector.length its
       val rpos = Array.array (n, 0) val rfirst = Array.array (n, 0) val rlast = Array.array (n, 0)
       val preds = ref (IntMap.empty : int IntMap.map)
-      fun inc l = preds := IntMap.insert (!preds, l, 1 + (case IntMap.find (!preds, l) of SOME k => k | NONE => 0))
+      val minPred = ref (IntMap.empty : int IntMap.map)
+      val maxPred = ref (IntMap.empty : int IntMap.map)
+      fun addPred (l, p) =
+        (preds := IntMap.insert (!preds, l, 1 + (case IntMap.find (!preds, l) of SOME k => k | NONE => 0));
+         minPred := IntMap.insert (!minPred, l, case IntMap.find (!minPred, l) of SOME k => Int.min (k, p) | NONE => p);
+         maxPred := IntMap.insert (!maxPred, l, case IntMap.find (!maxPred, l) of SOME k => Int.max (k, p) | NONE => p))
+      val handlerSet = List.foldl (fn (l, m) => IntMap.insert (m, l, ())) IntMap.empty handlerLabs
+      (* handlers can be entered on any raise with registers clobbered *)
+      val () = List.app (fn l => (addPred (l, ~1); addPred (l, ~1))) handlerLabs
       fun isExit i = case Vector.sub (its, i) of Op {exit = true, ...} => true | _ => false
-      val () = Vector.appi (fn (_, Op {exit = true, targets, ...}) => List.app inc targets
-                             | (i, Lab l) => if i > 0 andalso not (isExit (i - 1)) then inc l else ()
+      val () = Vector.appi (fn (i, Op {exit = true, targets, ...}) => List.app (fn l => addPred (l, i)) targets
+                             | (i, Lab l) => if i > 0 andalso not (isExit (i - 1)) then addPred (l, i - 1) else ()
                              | _ => ()) its
       fun npreds l = case IntMap.find (!preds, l) of SOME k => k | NONE => 0
       val labAt = labelIndex its
@@ -288,6 +309,27 @@ struct
                                     go (k - 1))
                in go (n - 1) end
       fun callBetween (i, j) = Array.sub (nextCall, i + 1) < j
+      (* Carrying a reload across (i, j) extends its temporary's linear range
+         over every item in (i, j), and liveAcross keeps every rewrite temporary
+         as a GC root at a sync. Only carry when no handler and no jump from
+         outside [i, j) can enter an intervening block, so the register already
+         holds the carried value on every path through (i, j). *)
+      fun safeCarry (i, j) =
+        j > i andalso j - i <= 256 andalso not (callBetween (i, j))
+        andalso
+        let
+          fun ok m =
+            if m >= j then true
+            else
+              case Vector.sub (its, m) of
+                Lab l' =>
+                  not (IntMap.member (handlerSet, l'))
+                  andalso (npreds l' = 0
+                           orelse (valOf (IntMap.find (!minPred, l')) >= i
+                                   andalso valOf (IntMap.find (!maxPred, l')) < j))
+                  andalso ok (m + 1)
+              | _ => ok (m + 1)
+        in ok (i + 1) end
       val carried = ref (IntMap.empty : (int * int) list IntMap.map)
       val avail : (int * int) list ref = ref []
       fun without (a, v) = List.filter (fn (w, _) => w <> v) a
@@ -319,6 +361,9 @@ struct
                             case spilled u of
                               NONE => SOME u
                             | SOME s =>
+                                case List.find (fn (w, _) => w = u) (!usub') of
+                                  SOME (_, t) => if t <= ~2 then NONE else SOME t
+                                | NONE =>
                                 case List.find (fn (w, _) => w = u) (!avail) of
                                   SOME (_, t) => (usub' := (u, t) :: !usub'; SOME t)
                                 | NONE =>
@@ -345,11 +390,13 @@ struct
                 else defs
               val () =
                 if exit then
-                  let val a = List.foldl (fn (d, a) => without (a, d)) (!avail) defs
-                  in List.app (fn l => case IntMap.find (labAt, l) of
-                                         SOME j => if j > i andalso npreds l = 1 andalso not (callBetween (i, j))
-                                                   then carried := IntMap.insert (!carried, l, a) else ()
-                                       | NONE => ()) targets;
+                  let val a = if clobAll then [] else List.foldl (fn (d, a) => without (a, d)) (!avail) defs
+                  in if not (List.null a) then
+                       List.app (fn l => case IntMap.find (labAt, l) of
+                                           SOME j => if npreds l = 1 andalso safeCarry (i, j)
+                                                     then carried := IntMap.insert (!carried, l, a) else ()
+                                         | NONE => ()) targets
+                     else ();
                      avail := []
                   end
                 else if clobAll then avail := []
@@ -442,7 +489,7 @@ struct
         let
           val () = if k > 20 then unsup "allocation does not converge" else ()
           val () = nv := nv0
-          val {items = its, rpos, rfirst, rlast} = rewrite (target, its0, spilledOrig, reuse)
+          val {items = its, rpos, rfirst, rlast} = rewrite (target, its0, handlerLabs, spilledOrig, reuse)
           val nvr = !nv
           val n = Vector.length its
           val start = Array.array (nvr, ~1) val stop = Array.array (nvr, ~1)

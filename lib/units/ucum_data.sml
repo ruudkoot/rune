@@ -238,7 +238,7 @@ struct
     ex1 ("enzyme unit", "U", "U", true, "1", "60000000", dCatal, ""),
     meas ("unified atomic mass unit", "u", "AMU", true, 1.66053906892e~27, 5.2e~37, dMass, ""),
     ex1 ("astronomical unit", "AU", "ASU", false, "149597870700", "1", dLen, ""),
-    ex1 ("parsec", "pc", "PRS", true, "96939420213600000", "1", dLen, ""),
+    ex ("parsec", "pc", "PRS", true, "96939420213600000", "1", ~1, dLen, ""),
 
     (* ---- Time & Calendar Units ---- *)
     ex1 ("minute", "min", "MIN", false, "60", "1", dTime, ""),
@@ -288,7 +288,7 @@ struct
     ex1 ("maxwell", "Mx", "MX", true, "1", "100000000", dFlux, ""),
     ex1 ("gauss", "G", "GS", true, "1", "10000", dBField, ""),
     ex ("oersted", "Oe", "OE", true, "250", "1", ~1, dHField, ""),
-    ex1 ("gilbert", "Gb", "GB", true, "10", "1", dCur, ""),
+    ex ("gilbert", "Gb", "GB", true, "5", "2", ~1, dCur, ""),
     ex1 ("stathm", "stat", "STAT", false, "1", "1", dOne, ""),
     ex1 ("calorie (IT)", "cal_[15]", "CAL_[15]", true, "41855", "10000", dEnergy, "Energy"),
     ex1 ("calorie (20 C)", "cal_[20]", "CAL_[20]", true, "41819", "10000", dEnergy, "Energy"),
@@ -302,7 +302,7 @@ struct
     ex1 ("diopter", "[diop]", "[DIOP]", false, "1", "1", dWave, ""),
     ex1 ("Charriere", "[Ch]", "[CH]", false, "1", "3000", dLen, ""),
     ex1 ("drop", "[drp]", "[DRP]", false, "1", "20000000", dVol, ""),
-    ex1 ("metabolic equivalent", "[MET]", "[MET]", false, "35", "10", dPower, ""),
+    ex1 ("metabolic equivalent", "[MET]", "[MET]", false, "7", "120000000", [("L", 3, 1), ("M", ~1, 1), ("T", ~1, 1)], ""),
     ex1 ("carats (metric)", "[car_m]", "[CAR_M]", false, "2", "10000", dMass, ""),
     ex1 ("carats of gold alloys", "[car_Au]", "[CAR_AU]", false, "1", "24", dOne, ""),
     ex1 ("jansky", "Jy", "JY", true, "1", "100000000000000000000000000", [("M", 1, 1), ("T", ~2, 1)], ""),
@@ -318,7 +318,7 @@ struct
     ex1 ("centimeter of water", "cm[H2O]", "CM[H2O]", false, "980665", "10000", dPress, ""),
     ex1 ("torr", "Torr", "TORR", false, "101325", "760", dPress, ""),
     ex1 ("peripheral vascular resistance unit", "[PRU]", "[PRU]", false, "133322000", "1", [("M", 1, 1), ("L", ~4, 1), ("T", ~1, 1)], ""),
-    ex1 ("Wood unit", "[wood'U]", "[WOOD'U]", false, "8000000000", "1", [("M", 1, 1), ("L", ~4, 1), ("T", ~1, 1)], ""),
+    ex1 ("Wood unit", "[wood'U]", "[WOOD'U]", false, "7999320", "1", [("M", 1, 1), ("L", ~4, 1), ("T", ~1, 1)], ""),
 
     (* ---- International / Imperial / US Customary Length & Area ---- *)
     ex1 ("inch", "[in_i]", "[IN_I]", false, "254", "10000", dLen, ""),
@@ -337,7 +337,7 @@ struct
     ex1 ("board foot", "[bf_i]", "[BF_I]", false, "2359737216", "1000000000000", dVol, ""),
     ex1 ("cord (int)", "[cr_i]", "[CR_I]", false, "3624556363776", "1000000000000", dVol, ""),
     ex1 ("mil (int)", "[mil_i]", "[MIL_I]", false, "254", "10000000", dLen, ""),
-    ex1 ("circular mil", "[cml_i]", "[CML_I]", false, "16129", "100000000000000", dArea, ""),
+    ex ("circular mil", "[cml_i]", "[CML_I]", false, "16129", "100000000000000", 1, dArea, ""),
     ex1 ("hand", "[hd_i]", "[HD_I]", false, "1016", "10000", dLen, ""),
 
     (* ---- US Survey Length & Area ---- *)
@@ -375,7 +375,7 @@ struct
     ex1 ("British gill", "[gil_br]", "[GIL_BR]", false, "1420653125", "10000000000000", dVol, ""),
     ex1 ("British fluid ounce", "[foz_br]", "[FOZ_BR]", false, "284130625", "10000000000000", dVol, ""),
     ex1 ("British fluid dram", "[fdr_br]", "[FDR_BR]", false, "35516328125", "10000000000000000", dVol, ""),
-    ex1 ("British minim", "[min_br]", "[MIN_BR]", false, "591938802083", "10000000000000000000", dVol, ""),
+    ex1 ("British minim", "[min_br]", "[MIN_BR]", false, "454609", "7680000000000", dVol, ""),
 
     (* ---- US Liquid & Dry Volume ---- *)
     ex1 ("Queen Anne's wine gallon", "[gal_us]", "[GAL_US]", false, "3785411784", "1000000000000", dVol, ""),
@@ -384,7 +384,7 @@ struct
     ex1 ("US pint", "[pt_us]", "[PT_US]", false, "473176473", "1000000000000", dVol, ""),
     ex1 ("US gill", "[gil_us]", "[GIL_US]", false, "11829411825", "100000000000000", dVol, ""),
     ex1 ("US fluid ounce", "[foz_us]", "[FOZ_US]", false, "295735295625", "10000000000000000", dVol, ""),
-    ex1 ("US fluid dram", "[fdr_us]", "[FDR_US]", false, "36966911953125", "1000000000000000000", dVol, ""),
+    ex1 ("US fluid dram", "[fdr_us]", "[FDR_US]", false, "36966911953125", "10000000000000000000", dVol, ""),
     ex1 ("US minim", "[min_us]", "[MIN_US]", false, "61611519921875", "1000000000000000000000", dVol, ""),
     ex1 ("cord (US)", "[crd_us]", "[CRD_US]", false, "3624556363776", "1000000000000", dVol, ""),
     ex1 ("US dry bushel", "[bu_us]", "[BU_US]", false, "3523907016688", "100000000000000", dVol, ""),
@@ -414,8 +414,8 @@ struct
     ex1 ("troy pound", "[lb_tr]", "[LB_TR]", false, "3732417216", "10000000000", dMass, ""),
     ex1 ("apothecaries scruple", "[sc_ap]", "[SC_AP]", false, "12959782", "10000000000", dMass, ""),
     ex1 ("apothecaries dram", "[dr_ap]", "[DR_AP]", false, "38879346", "10000000000", dMass, ""),
-    ex1 ("apothecaries ounce", "[oz_ap]", "[OZ_TR]", false, "311034768", "10000000000", dMass, ""),
-    ex1 ("apothecaries pound", "[lb_ap]", "[LB_TR]", false, "3732417216", "10000000000", dMass, ""),
+    ex1 ("apothecaries ounce", "[oz_ap]", "[OZ_AP]", false, "311034768", "10000000000", dMass, ""),
+    ex1 ("apothecaries pound", "[lb_ap]", "[LB_AP]", false, "3732417216", "10000000000", dMass, ""),
     ex1 ("metric ounce", "[oz_m]", "[OZ_M]", false, "28", "1000", dMass, ""),
 
     (* ---- US/Imperial Force, Energy, Power, Pressure, Temperature ---- *)
@@ -430,7 +430,7 @@ struct
     ex1 ("British thermal unit (mean)", "[Btu_m]", "[BTU_M]", false, "105587", "100", dEnergy, "Energy"),
     ex1 ("British thermal unit (WO)", "[Btu_WO]", "[BTU_WO]", false, "10545", "10", dEnergy, "Energy"),
     ex1 ("horsepower", "[HP]", "[HP]", false, "74569987158227022", "100000000000000", dPower, ""),
-    ex1 ("circle (full turn)", "[degR]", "[DEGR]", false, "5", "9", dTemp, ""),
+    ex1 ("degree Rankine", "[degR]", "[DEGR]", false, "5", "9", dTemp, ""),
     ex1 ("degree Rankine", "degR", "DEGR", false, "5", "9", dTemp, ""),
     ex1 ("calorie per gram", "cal/g_alt", "CAL/G_ALT", false, "4184", "1", [("L", 2, 1), ("T", ~2, 1)], ""),
 
@@ -473,8 +473,8 @@ struct
 
     (* ---- Arbitrary Units (UCUM isArbitrary="yes") ---- *)
     arb ("arbitrary unit", "[arb'U]", "[ARB'U]"),
+    arb ("international unit (secondary)", "[iU]", "[IU]"),
     arb ("international unit", "[IU]", "[IU]"),
-    arb ("international unit (secondary)", "[iU]", "[iU_CI]"),
     arb ("United States Pharmacopeia unit", "[USP'U]", "[USP'U]"),
     arb ("IgG antiphospholipid unit", "[GPL'U]", "[GPL'U]"),
     arb ("IgM antiphospholipid unit", "[MPL'U]", "[MPL'U]"),
@@ -494,7 +494,7 @@ struct
     arb ("Kunkel unit", "[knk'U]", "[KNK'U]"),
     arb ("Bethesda unit", "[beth'U]", "[BETH'U]"),
     arb ("ELISA unit", "[EL.U]", "[EL.U]"),
-    arb (" tuberculin unit", "[tb'U]", "[TB'U]"),
+    arb ("tuberculin unit", "[tb'U]", "[TB'U]"),
     arb ("high power field", "[HPF]", "[HPF]"),
     arb ("low power field", "[LPF]", "[LPF]"),
     arb ("index of reactivity", "[IR]", "[IR]"),
@@ -504,6 +504,6 @@ struct
     arb ("limit of flocculation unit", "[Lf]", "[LF]"),
     arb ("D-antigen unit", "[D'ag'U]", "[D'AG'U]"),
     arb ("fibrinogen equivalent unit", "[FEU]", "[FEU]"),
-    arb ("Hounesfield unit", "[hnsf'U]", "[HNSF'U]")
+    arb ("Hounsfield unit", "[hnsf'U]", "[HNSF'U]")
   ]
 end

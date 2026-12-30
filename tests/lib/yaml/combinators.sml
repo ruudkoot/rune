@@ -103,7 +103,66 @@ struct
         check ("negative index [-1]",
           case YamlPath.get (YamlPath.parseDot ".\"a/b\".\"c~d\"[-1].name", v) of
             SOME (Yaml.String "second") => true
+          | _ => false);
+        check ("toDot recursive + key is ..name", YamlPath.toDot rp = "..name");
+        check ("toDot/parseDot roundtrip with \\r",
+          YamlPath.equal (YamlPath.parseDot (YamlPath.toDot (YamlPath.fromSegments [YamlPath.Key "a\rb"])),
+                          YamlPath.fromSegments [YamlPath.Key "a\rb"]));
+        check ("RFC 6901 /- targets literal '-' key in map",
+          case YamlPath.get (YamlPath.parseJsonPointer "/-", Yaml.Map [(Yaml.String "-", Yaml.Int (IntInf.fromInt 9))]) of
+            SOME (Yaml.Int i) => i = IntInf.fromInt 9
           | _ => false)
+      end),
+
+    Test.it "anchor redefinition, deep alias chain bomb, 30-level billion laughs, large map O(n log n)" (fn () =>
+      let
+        (* Anchor redefinition must bind lexical definition-time value, not latest binding *)
+        val redef = Yaml.parse "a: &x [1, 2]\nb: &y [*x, *x]\nc: &x [3, 4]\nd: *y\n"
+        val nonCyc = Yaml.parse "a: &x 1\nb: &y [*x]\nc: &x [*y]\n"
+        val innerRedef = Yaml.parse "c: &a [1, &a 2, *a]\nd: *a\n"
+        (* 30-level binary Billion Laughs (> 2^30 expanded nodes) rejected in O(N) *)
+        val bomb30 =
+          "a0: &a0 [1, 2]\n"
+          ^ String.concat (List.tabulate (30, fn i =>
+              "a" ^ Int.toString (i + 1) ^ ": &a" ^ Int.toString (i + 1)
+              ^ " [*a" ^ Int.toString i ^ ", *a" ^ Int.toString i ^ "]\n"))
+        (* Deep alias chain (depth 300 > maxDepth 256) rejected immediately *)
+        val deepAlias =
+          "a0: &a0 [1]\n"
+          ^ String.concat (List.tabulate (300, fn i =>
+              "a" ^ Int.toString (i + 1) ^ ": &a" ^ Int.toString (i + 1)
+              ^ " [*a" ^ Int.toString i ^ "]\n"))
+        (* 3,000-entry block mapping tests O(n log n) duplicate-key handling *)
+        val bigMapSrc =
+          String.concat (List.tabulate (3000, fn i => "k" ^ Int.toString i ^ ": " ^ Int.toString i ^ "\n"))
+        val bigMap = Yaml.parse bigMapSrc
+        (* Yaml.toDoc complex non-empty key round-trip *)
+        val complexKeyVal = Yaml.Map [
+          (Yaml.Seq [Yaml.String "x", Yaml.String "y"], Yaml.Int (IntInf.fromInt 7)),
+          (Yaml.String "empty_bin", Yaml.Bytes (Word8Vector.fromList []))
+        ]
+        val prettyComplex = Yaml.pretty 80 complexKeyVal
+        val reparsedComplex = Yaml.parseWith YamlConfig.compat11 prettyComplex
+      in
+        check ("d preserves old *x = [1, 2]",
+          case Yaml.getField ("d", redef) of
+            SOME v => Yaml.equal (v, Yaml.Seq [Yaml.Seq [Yaml.Int (IntInf.fromInt 1), Yaml.Int (IntInf.fromInt 2)],
+                                               Yaml.Seq [Yaml.Int (IntInf.fromInt 1), Yaml.Int (IntInf.fromInt 2)]])
+          | NONE => false);
+        check ("acyclic anchor redefinition does not false-cycle",
+          case Yaml.getField ("c", nonCyc) of
+            SOME v => Yaml.equal (v, Yaml.Seq [Yaml.Seq [Yaml.Int (IntInf.fromInt 1)]])
+          | NONE => false);
+        check ("inner anchor redefinition wins in stream order",
+          case Yaml.getField ("d", innerRedef) of SOME (Yaml.Int i) => i = IntInf.fromInt 2 | _ => false);
+        check ("30-level billion laughs rejected with Limit",
+          raisesCat YamlPos.Limit (fn () => Yaml.parse bomb30));
+        check ("300-deep alias chain rejected with Limit",
+          raisesCat YamlPos.Limit (fn () => Yaml.parse deepAlias));
+        check ("3,000-key map parsed cleanly", List.length (Yaml.keys bigMap) = 3000);
+        check ("pretty complex key & empty binary roundtrip", Yaml.equal (reparsedComplex, complexKeyVal));
+        check ("YamlBuild.nTagged rejects angle brackets",
+          raisesCat YamlPos.Tag (fn () => YamlBuild.nTagged ("!bad<tag>", YamlBuild.nPlain "x")))
       end)
   ]
 end

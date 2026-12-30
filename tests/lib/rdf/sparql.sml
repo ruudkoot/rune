@@ -141,11 +141,114 @@ struct
       end
     end
 
+  fun testSparqlSemanticsAndHardening () =
+    let
+      val dsEmpty = RdfGraph.emptyDataset
+      fun ask ds q =
+        case RdfSparql.query RdfSparql.defaultOptions ds q of
+          RdfSparql.AskResult b => b
+        | _ => false
+
+      (* 1. IEEE 754 NaN equality & 3-valued IN / NOT IN *)
+      val nanEqFalse = not (ask dsEmpty "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> ASK { FILTER(\"NaN\"^^xsd:double = \"NaN\"^^xsd:double) }")
+      val nanNeqTrue = ask dsEmpty "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> ASK { FILTER(\"NaN\"^^xsd:double != \"NaN\"^^xsd:double) }"
+      val nanSameTerm = ask dsEmpty "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> ASK { FILTER(sameTerm(\"NaN\"^^xsd:double, \"NaN\"^^xsd:double)) }"
+      val inTrueWithErr = ask dsEmpty "ASK { FILTER(1 IN (1/0, 1)) }"
+      val inErr = not (ask dsEmpty "ASK { FILTER(1 IN (1/0, 2)) }")
+      val notInErr = not (ask dsEmpty "ASK { FILTER(1 NOT IN (1/0, 2)) }")
+      val notInFalse = not (ask dsEmpty "ASK { FILTER(1 NOT IN (1/0, 1)) }")
+
+      (* 2. ORDER BY total ordering: unbound < Blank < IRI < Literal *)
+      val ordDs = RdfTurtle.parseTriG RdfTurtle.defaultParseOptions
+        "PREFIX ex: <http://ex/> ex:a ex:v \"lit\" . ex:b ex:v <http://ex/iri> . ex:c ex:v _:bn ."
+      val ordRes = RdfSparql.query RdfSparql.defaultOptions ordDs
+        "PREFIX ex: <http://ex/> SELECT ?v WHERE { ?s ex:v ?v } ORDER BY ?v"
+      val ordOk =
+        case ordRes of
+          RdfSparql.SelectResult {rows = [r1, r2, r3], ...} =>
+            (case (List.find (fn (k, _) => k = "v") r1,
+                   List.find (fn (k, _) => k = "v") r2,
+                   List.find (fn (k, _) => k = "v") r3) of
+               (SOME (_, v1), SOME (_, v2), SOME (_, v3)) =>
+                 RdfTerm.isBlank v1 andalso RdfTerm.isIri v2 andalso RdfTerm.isLiteral v3
+             | _ => false)
+        | _ => false
+
+      (* 3. AVG([]) = 0, SUM("abc") = unbound, COALESCE(SUM(?x), 0), CEIL/FLOOR negative decimal & double INF *)
+      val avgEmptyOk =
+        case RdfSparql.query RdfSparql.defaultOptions dsEmpty "SELECT (AVG(?x) AS ?a) WHERE { ?s <http://ex/p> ?x }" of
+          RdfSparql.SelectResult {rows = [r], ...} => List.exists (fn (k, v) => k = "a" andalso v = RdfTerm.intLit (IntInf.fromInt 0)) r
+        | _ => false
+      val sumBadOk =
+        case RdfSparql.query RdfSparql.defaultOptions dsEmpty "SELECT (COALESCE(SUM(?x), 99) AS ?s) WHERE { VALUES ?x { \"abc\" } }" of
+          RdfSparql.SelectResult {rows = [r], ...} => List.exists (fn (k, v) => k = "s" andalso v = RdfTerm.intLit (IntInf.fromInt 99)) r
+        | _ => false
+      val mathNegOk =
+        case RdfSparql.query RdfSparql.defaultOptions dsEmpty
+               "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> SELECT (CEIL(-1.5) AS ?c) (FLOOR(-1.5) AS ?f) (CEIL(\"INF\"^^xsd:double) AS ?ci) WHERE {}" of
+          RdfSparql.SelectResult {rows = [r], ...} =>
+            List.exists (fn (k, v) => k = "c" andalso RdfTerm.lexicalForm v = "-1") r
+            andalso List.exists (fn (k, v) => k = "f" andalso RdfTerm.lexicalForm v = "-2") r
+            andalso List.exists (fn (k, v) => k = "ci" andalso RdfTerm.lexicalForm v = "INF") r
+        | _ => false
+
+      (* 4. FILTER before BGP & cyclic property path + / * *)
+      val cycDs = RdfTurtle.parseTriG RdfTurtle.defaultParseOptions
+        "PREFIX ex: <http://ex/> ex:a ex:p ex:b . ex:b ex:p ex:a . ex:a ex:n 10 ."
+      val filterBeforeBgp = ask cycDs "PREFIX ex: <http://ex/> ASK { FILTER(?n > 5) ex:a ex:n ?n }"
+      val cycPathRes = RdfSparql.query RdfSparql.defaultOptions cycDs
+        "PREFIX ex: <http://ex/> SELECT ?x WHERE { ex:a ex:p+ ?x }"
+      val cycPathOk = case cycPathRes of RdfSparql.SelectResult {rows, ...} => length rows = 2 | _ => false
+
+      (* 5. DELETE WHERE { GRAPH <g> { ... } } deletes from named graph *)
+      val updDs0 = RdfSparql.executeUpdate RdfSparql.defaultOptions dsEmpty
+        "PREFIX ex: <http://ex/> INSERT DATA { GRAPH ex:g1 { ex:s ex:p 1 } }"
+      val updDs1 = RdfSparql.executeUpdate RdfSparql.defaultOptions updDs0
+        "PREFIX ex: <http://ex/> DELETE WHERE { GRAPH ex:g1 { ex:s ex:p ?v } }"
+      val delGraphOk = RdfGraph.quadCount updDs1 = 0
+
+      (* 6. DoS limits: VALUES Cartesian bomb & deep brace nesting *)
+      val tightOpts : RdfSparql.eval_options = {
+        baseIri = NONE, nowUtc = NONE, serviceExecutor = NONE,
+        limits = {
+          maxTriples = 1000, maxInputBytes = 65536, maxNestingDepth = 16,
+          maxLiteralBytes = 4096, maxIriBytes = 1024, maxBlankNodes = 500,
+          maxCanonWork = 1000, maxJsonLdContextDepth = 8,
+          maxReasonIterations = 32, maxInferredTriples = 1000,
+          maxSparqlSteps = 50000, maxSparqlResultRows = 50, maxShaclDepth = 16
+        }
+      }
+      val valuesBomb =
+        "SELECT * WHERE { VALUES ?a { 1 2 3 4 5 6 7 8 9 10 } VALUES ?b { 1 2 3 4 5 6 7 8 9 10 } }"
+      val valuesLimited =
+        (ignore (RdfSparql.query tightOpts dsEmpty valuesBomb); false)
+        handle RdfError.Error {kind = RdfError.LimitExceeded, ...} => true | _ => false
+      val deepQ =
+        "ASK " ^ String.concat (List.tabulate (30, fn _ => "{ "))
+        ^ "FILTER(true)"
+        ^ String.concat (List.tabulate (30, fn _ => " }"))
+      val deepLimited =
+        (ignore (RdfSparql.parseQuery tightOpts deepQ); false)
+        handle RdfError.Error {kind = RdfError.LimitExceeded, ...} => true | _ => false
+    in
+      check ("SPARQL NaN=/!= and 3-valued IN/NOT IN semantics",
+             nanEqFalse andalso nanNeqTrue andalso nanSameTerm
+             andalso inTrueWithErr andalso inErr andalso notInErr andalso notInFalse);
+      check ("SPARQL ORDER BY orders Blank < IRI < Literal", ordOk);
+      check ("SPARQL AVG([])=0, SUM(non-num)=error, COALESCE(SUM), and CEIL/FLOOR negative & INF",
+             avgEmptyOk andalso sumBadOk andalso mathNegOk);
+      check ("SPARQL group-wide FILTER scoping, cyclic path +, and DELETE WHERE GRAPH",
+             filterBeforeBgp andalso cycPathOk andalso delGraphOk);
+      check ("SPARQL enforces maxSparqlResultRows on VALUES Cartesian bomb and maxNestingDepth",
+             valuesLimited andalso deepLimited)
+    end
+
   val tests =
     Test.describe "rdf/sparql"
       [Test.it "query-paths-aggregates-and-results" testSparqlQueryPathsAggregatesAndResults,
        Test.it "sparql-update" testSparqlUpdate,
-       Test.it "decimal-and-unicode" testSparqlDecimalAndUnicode]
+       Test.it "decimal-and-unicode" testSparqlDecimalAndUnicode,
+       Test.it "semantics-and-hardening" testSparqlSemanticsAndHardening]
 end
 
 structure RdfSparqlMain = Main (struct val name = "rdf/sparql" val tests = RdfSparqlTests.tests end)

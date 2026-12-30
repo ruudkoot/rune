@@ -1,6 +1,7 @@
-(* Strict ITU-T X.690 `UTCTime`, `GeneralizedTime`, and ITU-T X.680:2008+
-   `TIME`, `DATE`, `TIME-OF-DAY`, `DATE-TIME`, and `DURATION` codecs bridged
-   directly to `lib/calendar`.
+(* Strict ITU-T X.690 and X.680:2008+ ASN.1 temporal codecs over `lib/calendar`.
+
+   Covers `UTCTime`, `GeneralizedTime`, `TIME`, `DATE`, `TIME-OF-DAY`,
+   `DATE-TIME`, and `DURATION` values bridged directly to `lib/calendar`.
 
    Area: Data formats *)
 signature ASN1_TIME =

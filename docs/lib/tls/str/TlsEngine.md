@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`TLS_ENGINE`](../sig/TLS_ENGINE.md) |
 | Status | required |
-| Members | 21 |
+| Members | 22 |
 | Tests | not listed |
 | Source | [lib/tls/tls\_engine.sml](../../../../lib/tls/tls_engine.sml) |
 
@@ -30,6 +30,7 @@ What each means is on [`TLS_ENGINE`](../sig/TLS_ENGINE.md); the types are this s
 | val | [`connectionInfo`](../sig/TLS_ENGINE.md#val-connectioninfo) | `engine -> {alpnProtocol : string option, cipherSuite : TlsTypes.cipher_suite, earlyDataAccepted : bool, extendedMasterSecret : bool, keyUpdates : int, namedGroup : TlsTypes.named_group option, ocspResponse : Word8Vector.vector option, ocspStatus : X509Ocsp.cert_status option, peerCertificates : {extensions : {critical : bool, oid : Asn1Oid.oid, parsed : X509Ext.ext_value, rawValue : Word8Vector.vector} list, issuer : {rawDer : Word8Vector.vector option, rdns : {oid : Asn1Oid.oid, tag : PkiName.string_tag, value : string} list list}, notAfter : DateTime.instant, notBefore : DateTime.instant, publicKey : PkiKey.public_key, rawDer : Word8Vector.vector, rawSpkiDer : Word8Vector.vector, serialNumber : IntInf.int, signatureAlgorithm : PkiAlg.sig_alg, signatureBytes : Word8Vector.vector, subject : {rawDer : Word8Vector.vector option, rdns : {oid : Asn1Oid.oid, tag : PkiName.string_tag, value : string} list list}, tbsDer : Word8Vector.vector, version : int} list, resumed : bool, sctList : Word8Vector.vector option, serverName : string option, validScts : int, verifiedChain : {extensions : {critical : bool, oid : Asn1Oid.oid, parsed : X509Ext.ext_value, rawValue : Word8Vector.vector} list, issuer : {rawDer : Word8Vector.vector option, rdns : {oid : Asn1Oid.oid, tag : PkiName.string_tag, value : string} list list}, notAfter : DateTime.instant, notBefore : DateTime.instant, publicKey : PkiKey.public_key, rawDer : Word8Vector.vector, rawSpkiDer : Word8Vector.vector, serialNumber : IntInf.int, signatureAlgorithm : PkiAlg.sig_alg, signatureBytes : Word8Vector.vector, subject : {rawDer : Word8Vector.vector option, rdns : {oid : Asn1Oid.oid, tag : PkiName.string_tag, value : string} list list}, tbsDer : Word8Vector.vector, version : int} list, version : TlsTypes.version} option` |
 | val | [`exportKeyingMaterial`](../sig/TLS_ENGINE.md#val-exportkeyingmaterial) | `engine * {context : Word8Vector.vector option, label : string, length : int} -> Word8Vector.vector` |
 | val | [`feedWire`](../sig/TLS_ENGINE.md#val-feedwire) | `engine * Word8VectorSlice.slice -> unit` |
+| val | [`hasPartialData`](../sig/TLS_ENGINE.md#val-haspartialdata) | `engine -> bool` |
 | val | [`hasWireOut`](../sig/TLS_ENGINE.md#val-haswireout) | `engine -> bool` |
 | val | [`isClosed`](../sig/TLS_ENGINE.md#val-isclosed) | `engine -> bool` |
 | val | [`isEstablished`](../sig/TLS_ENGINE.md#val-isestablished) | `engine -> bool` |

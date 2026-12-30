@@ -243,12 +243,15 @@ struct
         end
     end
 
+  fun sameSign (a : real, b : real) : bool =
+    (a > 0.0 andalso b > 0.0) orelse (a < 0.0 andalso b < 0.0)
+
   fun pchipEndSlope (h0, h1, d0, d1) =
     let
       val raw = ((2.0 * h0 + h1) * d0 - h0 * d1) / (h0 + h1)
     in
-      if raw * d0 <= 0.0 then 0.0
-      else if d0 * d1 <= 0.0 andalso Real.abs raw > 3.0 * Real.abs d0 then
+      if not (sameSign (raw, d0)) then 0.0
+      else if not (sameSign (d0, d1)) andalso Real.abs raw > 3.0 * Real.abs d0 then
         3.0 * d0
       else
         raw
@@ -275,7 +278,7 @@ struct
                 val dPrev = Vector.sub (ds, i - 1)
                 val dCur = Vector.sub (ds, i)
                 val mi =
-                  if dPrev * dCur <= 0.0 then 0.0
+                  if not (sameSign (dPrev, dCur)) then 0.0
                   else
                     let
                       val hPrev = Vector.sub (hs, i - 1)
@@ -387,6 +390,11 @@ struct
       val hs = Vector.tabulate (n - 1, fn i => Vector.sub (xs, i + 1) - Vector.sub (xs, i))
       val ds = Vector.tabulate (n - 1, fn i =>
         (Vector.sub (ys, i + 1) - Vector.sub (ys, i)) / Vector.sub (hs, i))
+      val () =
+        if Vector.all Real.isFinite hs andalso Vector.all Real.isFinite ds then ()
+        else
+          MathError.raiseError (MathError.Domain, "Spline.fit",
+            "knot spacing or secant slope overflowed")
     in
       case k of
         NaturalCubic => fitNatural (xs, ys, hs, ds)
@@ -788,17 +796,22 @@ struct
         end
       fun stepCol (colArr : RealArray.array, otherOpt : RealArray.array option, startRow : int) =
         let
-          fun normSqLoop (i, acc) =
-            if i >= nSub then acc
-            else
-              let val x = RealArray.sub (colArr, i)
-              in normSqLoop (i + 1, acc + x * x) end
-          val nrm = Math.sqrt (normSqLoop (startRow, 0.0))
+          fun maxAbsLoop (i, mx) =
+            if i >= nSub then mx
+            else maxAbsLoop (i + 1, Real.max (mx, Real.abs (RealArray.sub (colArr, i))))
+          val scale = maxAbsLoop (startRow, 0.0)
         in
-          if nrm <= 1.0e~300 then ()
+          if not (Real.isFinite scale) orelse Real.== (scale, 0.0) then ()
           else
             let
-              val x0 = RealArray.sub (colArr, startRow)
+              val invScale = 1.0 / scale
+              fun normSqLoop (i, acc) =
+                if i >= nSub then acc
+                else
+                  let val u = RealArray.sub (colArr, i) * invScale
+                  in normSqLoop (i + 1, acc + u * u) end
+              val nrm = Math.sqrt (normSqLoop (startRow, 0.0))
+              val x0 = RealArray.sub (colArr, startRow) * invScale
               val sgn = if x0 >= 0.0 then nrm else ~nrm
               val v = RealArray.array (nSub, 0.0)
               val v0 = x0 + sgn
@@ -806,8 +819,8 @@ struct
               fun copyTail (i, tailSq) =
                 if i >= nSub then tailSq
                 else
-                  let val xi = RealArray.sub (colArr, i)
-                  in RealArray.update (v, i, xi); copyTail (i + 1, tailSq + xi * xi) end
+                  let val ui = RealArray.sub (colArr, i) * invScale
+                  in RealArray.update (v, i, ui); copyTail (i + 1, tailSq + ui * ui) end
               val vNormSq = v0 * v0 + copyTail (startRow + 1, 0.0)
             in
               if vNormSq <= 1.0e~300 then ()

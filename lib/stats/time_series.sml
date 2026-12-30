@@ -48,7 +48,10 @@ struct
     aic : real,
     aicc : real,
     bic : real,
-    converged : bool
+    converged : bool,
+    rDim : int,
+    forecastState : RealVector.vector,
+    forecastCov : RealVector.vector
   }
 
   datatype ets_error =
@@ -200,7 +203,7 @@ struct
     qBar : RealVector.vector,
     correlations : RealVector.vector, (* [n * k * k] *)
     covariances : RealVector.vector,  (* [n * k * k] *)
-    lastQ : RealVector.vector,
+    lastQs : RealVector.vector vector,
     lastZ : RealVector.vector vector,
     logLik : real,
     aic : real,
@@ -674,10 +677,16 @@ struct
         end
     end
 
-  fun runAdfAtLag (yVec : RealVector.vector, n : int, lag : int, trend : trend_spec)
-      : {tStat : real, nObs : int, aic : real, seGamma : real, resid : RealVector.vector, sigma2 : real} =
+  fun runAdfAtLag (yVec : RealVector.vector, n : int, lag : int, trend : trend_spec,
+                   startIdxOpt : int option)
+      : {tStat : real, nObs : int, aic : real, seGamma : real, resid : RealVector.vector,
+         sigma2 : real, sDf : real} =
     let
-      val rows = n - 1 - lag
+      val startT =
+        case startIdxOpt of
+          NONE => lag + 1
+        | SOME s => Int.max (lag + 1, s)
+      val rows = n - startT
       val nDet =
         case trend of
           TrendNone => 0
@@ -694,7 +703,7 @@ struct
         if r >= rows then ()
         else
           let
-            val t = lag + 1 + r
+            val t = startT + r
             val off = r * cols
             val dy = RealVector.sub (yVec, t) - RealVector.sub (yVec, t - 1)
             val () = RealArray.update (dyArr, r, dy)
@@ -729,10 +738,12 @@ struct
           StatsError.fail (StatsError.SingularMatrix, "adfTest: degenerate series with zero regression SE")
         else gamma / seGamma
       val sigma2 = rss / Real.fromInt rows
+      val sDf = Math.sqrt (Real.max (1.0e~300, rss / Real.fromInt (rows - cols)))
       val ll = ~0.5 * Real.fromInt rows * (lnTwoPi + Math.ln (Real.max (1.0e~300, sigma2)) + 1.0)
       val aic = ~2.0 * ll + 2.0 * Real.fromInt cols
     in
-      {tStat = tStat, nObs = rows, aic = aic, seGamma = seGamma, resid = resid, sigma2 = sigma2}
+      {tStat = tStat, nObs = rows, aic = aic, seGamma = seGamma, resid = resid,
+       sigma2 = sigma2, sDf = sDf}
     end
 
   fun adfTest {maxLag, trend} y =
@@ -744,26 +755,33 @@ struct
             SOME k =>
               if k < 0 orelse k > #maxLag lim then
                 StatsError.fail (StatsError.InvalidConfig, "adfTest: invalid maxLag")
-              else (k, runAdfAtLag (yVec, n, k, trend))
+              else (k, runAdfAtLag (yVec, n, k, trend, NONE))
           | NONE =>
               let
+                val nDet =
+                  case trend of
+                    TrendNone => 0
+                  | TrendConst => 1
+                  | TrendConstTrend => 2
                 val schwert = Real.floor (12.0 * Math.pow (Real.fromInt n / 100.0, 0.25))
-                val pMax = Int.max (0, Int.min (schwert, (n - 5) div 2))
-                (* Evaluate AIC on common sample? statsmodels uses per-lag AIC or common sample;
-                   using common sample or standard per-lag AIC over 0..pMax *)
-                fun search (k, bestK, bestAic, bestRes) =
-                  if k > pMax then (bestK, bestRes)
+                val pMax = Int.max (0, Int.min (schwert, (n - 4 - nDet) div 2))
+                (* Evaluate AIC on a common sample t = pMax+1 .. n-1 for scale-invariant lag selection,
+                   then re-estimate final regression at bestK on full available sample t = bestK+1 .. n-1. *)
+                val commonStart = SOME (pMax + 1)
+                fun search (k, bestK, bestAic) =
+                  if k > pMax then bestK
                   else
                     let
-                      val r = runAdfAtLag (yVec, n, k, trend)
+                      val r = runAdfAtLag (yVec, n, k, trend, commonStart)
                     in
-                      if #aic r < bestAic then search (k + 1, k, #aic r, r)
-                      else search (k + 1, bestK, bestAic, bestRes)
+                      if #aic r < bestAic then search (k + 1, k, #aic r)
+                      else search (k + 1, bestK, bestAic)
                     end
-                    handle StatsError.Error _ => (bestK, bestRes)
-                val r0 = runAdfAtLag (yVec, n, 0, trend)
+                    handle StatsError.Error _ => bestK
+                val r0 = runAdfAtLag (yVec, n, 0, trend, commonStart)
+                val bestK = search (1, 0, #aic r0)
               in
-                search (1, 0, #aic r0, r0)
+                (bestK, runAdfAtLag (yVec, n, bestK, trend, NONE))
               end
         val (c1, c5, c10) = mackinnonCrit (trend, #nObs res)
         val pVal = mackinnonPValue (trend, #tStat res)
@@ -844,7 +862,7 @@ struct
         val sumSqS = sumS2 (0, 0.0, 0.0)
         val lrv = neweyWestLrv (resid, usedLag)
         val () =
-          if lrv <= 1.0e~18 orelse not (Real.isFinite lrv) then
+          if lrv <= 1.0e~300 orelse not (Real.isFinite lrv) then
             StatsError.fail (StatsError.InvalidInput, "kpssTest: long-run variance is zero")
           else ()
         val nf = Real.fromInt n
@@ -883,16 +901,17 @@ struct
               else l
           | NONE =>
               Int.max (0, Int.min (n - 2, Real.floor (4.0 * Math.pow (Real.fromInt n / 100.0, 0.25))))
-        val res = runAdfAtLag (yVec, n, 0, trend)
+        val res = runAdfAtLag (yVec, n, 0, trend, NONE)
         val tObs = #nObs res
         val resid = #resid res
         val sig2 = #sigma2 res
-        val lam2 = Real.max (1.0e~18, neweyWestLrv (resid, usedLag))
+        val sDf = #sDf res
+        val lam2 = Real.max (1.0e~300, neweyWestLrv (resid, usedLag))
         val lam = Math.sqrt lam2
-        val sigV = Math.sqrt (Real.max (1.0e~18, sig2))
+        val sigV = Math.sqrt (Real.max (1.0e~300, sig2))
         val zTau =
           (sigV / lam) * (#tStat res) -
-          0.5 * ((lam2 - sig2) / lam) * (Real.fromInt tObs * (#seGamma res) / sigV)
+          0.5 * ((lam2 - sig2) / lam) * (Real.fromInt tObs * (#seGamma res) / sDf)
         val (c1, c5, c10) = mackinnonCrit (trend, tObs)
         val pVal = mackinnonPValue (trend, zTau)
       in
@@ -930,9 +949,13 @@ struct
         (* Model A (TrendConst): intercept break DU_t;
            Model B (TrendNone): trend break DT_t;
            Model C (TrendConstTrend): both DU_t and DT_t *)
-        fun fitBreak (tb : int, k : int) : {tStat : real, aic : real} =
+        fun fitBreak (tb : int, k : int, startIdxOpt : int option) : {tStat : real, aic : real} =
           let
-            val rows = n - 1 - k
+            val startT =
+              case startIdxOpt of
+                NONE => k + 1
+              | SOME s => Int.max (k + 1, s)
+            val rows = n - startT
             val nBreak =
               case trend of
                 TrendConstTrend => 2
@@ -948,7 +971,7 @@ struct
               if r >= rows then ()
               else
                 let
-                  val t = k + 1 + r
+                  val t = startT + r
                   val off = r * cols
                   val dy = RealVector.sub (yVec, t) - RealVector.sub (yVec, t - 1)
                   val du = if t > tb then 1.0 else 0.0
@@ -990,20 +1013,23 @@ struct
 
         fun bestLagForBreak (tb : int) : int * real =
           case maxLag of
-            SOME k => (k, #tStat (fitBreak (tb, k)))
+            SOME k => (k, #tStat (fitBreak (tb, k, NONE)))
           | NONE =>
               let
-                fun loop (k, bK, bAic, bT) =
-                  if k > pMax then (bK, bT)
+                val commonStart = SOME (pMax + 1)
+                fun loop (k, bK, bAic) =
+                  if k > pMax then bK
                   else
-                    let val {tStat, aic} = fitBreak (tb, k)
+                    let val {aic, ...} = fitBreak (tb, k, commonStart)
                     in
-                      if aic < bAic then loop (k + 1, k, aic, tStat)
-                      else loop (k + 1, bK, bAic, bT)
+                      if aic < bAic then loop (k + 1, k, aic)
+                      else loop (k + 1, bK, bAic)
                     end
-                val {tStat = t0, aic = a0} = fitBreak (tb, 0)
+                    handle StatsError.Error _ => bK
+                val {aic = a0, ...} = fitBreak (tb, 0, commonStart)
+                val bestK = loop (1, 0, a0)
               in
-                loop (1, 0, a0, t0)
+                (bestK, #tStat (fitBreak (tb, bestK, NONE)))
               end
 
         fun scanBreaks (tb, bestStat, bestIdx, bestLag) =
@@ -1276,7 +1302,7 @@ struct
       val dRight = Real.abs (xTarget - Real.fromInt rightIdx)
       val rawMaxD = Real.max (dLeft, dRight)
       val dMax =
-        if q > m andalso m > 0 then rawMaxD * (Real.fromInt q / Real.fromInt m)
+        if q > m andalso m > 0 then rawMaxD + Real.fromInt ((q - m) div 2)
         else rawMaxD
     in
       if dMax <= 0.0 then RealVector.sub (y, leftIdx)
@@ -1440,13 +1466,23 @@ struct
           if k >= inner then ()
           else (runInnerStep (); innerLoop (k + 1))
 
+        val yScale = RealVector.foldl (fn (v, m) => Real.max (m, Real.abs v)) 0.0 yVec
+        val hZeroTol = Real.max (1.0e~300, 1.0e~12 * yScale)
+
         fun updateRobustWeights () : unit =
           let
             val absRes = RealVector.tabulate (n, fn i =>
               Real.abs (RealVector.sub (yVec, i) - RealArray.sub (trendArr, i) - RealArray.sub (seasArr, i)))
             val h = 6.0 * medianRealVec absRes
           in
-            if h <= 1.0e~15 then ()
+            if h <= hZeroTol then
+              let
+                fun reset i =
+                  if i >= n then ()
+                  else (RealArray.update (wtArr, i, 1.0); reset (i + 1))
+              in
+                reset 0
+              end
             else
               let
                 fun upd i =
@@ -2048,7 +2084,8 @@ struct
   (* Build Harvey-Gardner-Phillips state-space & evaluate exact Kalman log-likelihood via StateSpace.kalmanFilter *)
   fun evalArmaKalman (w : RealVector.vector, arFull : RealVector.vector, maFull : RealVector.vector,
                       enforceStationary : bool)
-      : {logLik : real, sigma2 : real, innovations : RealVector.vector, fVars : RealVector.vector} =
+      : {logLik : real, sigma2 : real, innovations : RealVector.vector, fVars : RealVector.vector,
+         rDim : int, forecastState : RealVector.vector, forecastCov : RealVector.vector} =
     let
       val n = RealVector.length w
       val pStar = RealVector.length arFull
@@ -2061,7 +2098,10 @@ struct
           val ll = ~0.5 * Real.fromInt n * (lnTwoPi + Math.ln sig2 + 1.0)
         in
           {logLik = ll, sigma2 = sig2, innovations = w,
-           fVars = RealVector.tabulate (n, fn _ => 1.0)}
+           fVars = RealVector.tabulate (n, fn _ => 1.0),
+           rDim = 0,
+           forecastState = RealVector.tabulate (0, fn _ => 0.0),
+           forecastCov = RealVector.tabulate (0, fn _ => 0.0)}
         end
       else
         let
@@ -2137,7 +2177,10 @@ struct
           val sig2 = Real.max (1.0e~18, sumQuad / Real.fromInt nCalc)
           val ll = ~0.5 * (Real.fromInt nCalc * (lnTwoPi + Math.ln sig2 + 1.0) + sumLogF)
         in
-          {logLik = ll, sigma2 = sig2, innovations = vVec, fVars = fVec}
+          {logLik = ll, sigma2 = sig2, innovations = vVec, fVars = fVec,
+           rDim = rDim,
+           forecastState = T.toRealVector (#forecastState kf),
+           forecastCov = T.toRealVector (#forecastCov kf)}
         end
     end
 
@@ -2580,12 +2623,16 @@ struct
         val wOpt = computeW (trVal, exVec)
         val arFull = expandArPoly (ar, sar, sEff)
         val maFull = expandMaPoly (ma, sma, sEff)
-        val (ll, sig2, innov) =
+        val (ll, sig2, innov, rDimFit, fcStateFit, fcCovFit) =
           if fastSelect then
-            (evalArmaCss (wOpt, arFull, maFull), 1.0, RealVector.tabulate (0, fn _ => 0.0))
+            (evalArmaCss (wOpt, arFull, maFull), 1.0,
+             RealVector.tabulate (0, fn _ => 0.0), 0,
+             RealVector.tabulate (0, fn _ => 0.0),
+             RealVector.tabulate (0, fn _ => 0.0))
           else
             let val finalRes = evalArmaKalman (wOpt, arFull, maFull, enforceStationarity)
-            in (#logLik finalRes, #sigma2 finalRes, #innovations finalRes) end
+            in (#logLik finalRes, #sigma2 finalRes, #innovations finalRes,
+                #rDim finalRes, #forecastState finalRes, #forecastCov finalRes) end
 
         (* Build constrained parameter vector and compute finite-difference Hessian SEs
            in constrained parameter coordinates *)
@@ -2714,7 +2761,10 @@ struct
           aic = aic,
           aicc = aicc,
           bic = bic,
-          converged = converged
+          converged = converged,
+          rDim = rDimFit,
+          forecastState = fcStateFit,
+          forecastCov = fcCovFit
         }
       end)
 
@@ -3034,35 +3084,39 @@ struct
                 in RealVector.sub (#yOrig fit, t) - dotEx (0, 0.0) end)
           | _ => #yOrig fit
 
-        val etaDiff = applyDifferencing (etaOrig, d, sd, sEff)
-        val nEff = #nEff fit
-        val resid = #residuals fit
-
-        (* Forecast stationary differenced w_{nEff + h} *)
-        val wHistory = RealArray.array (nEff + horizon, 0.0)
-        fun cpW i =
-          if i >= nEff then ()
-          else (RealArray.update (wHistory, i, RealVector.sub (etaDiff, i)); cpW (i + 1))
-        val () = cpW 0
-        fun fcW h =
-          if h >= horizon then ()
-          else
+        (* Exact Kalman state-space MMSE forecast of stationary differenced w_{nEff + h} *)
+        val rDim = #rDim fit
+        val wFc =
+          if rDim > 0 then
             let
-              val t = nEff + h
-              fun sumAr (i, acc) =
-                if i > pStar then acc
-                else sumAr (i + 1, acc + RealVector.sub (arFull, i - 1) * (RealArray.sub (wHistory, t - i) - trVal))
-              fun sumMa (j, acc) =
-                if j > qStar then acc
+              val aCur = RealArray.tabulate (rDim, fn i => RealVector.sub (#forecastState fit, i))
+              val out = RealArray.array (horizon, 0.0)
+              fun stepA h =
+                if h >= horizon then ()
                 else
-                  let val eps = if t - j < nEff then RealVector.sub (resid, t - j) else 0.0
-                  in sumMa (j + 1, acc + RealVector.sub (maFull, j - 1) * eps) end
+                  let
+                    val a0 = RealArray.sub (aCur, 0)
+                    val () = RealArray.update (out, h, trVal + a0)
+                    fun upd i =
+                      if i >= rDim then ()
+                      else
+                        let
+                          val arTerm = if i < pStar then RealVector.sub (arFull, i) * a0 else 0.0
+                          val shiftTerm = if i + 1 < rDim then RealArray.sub (aCur, i + 1) else 0.0
+                        in
+                          RealArray.update (aCur, i, arTerm + shiftTerm);
+                          upd (i + 1)
+                        end
+                  in
+                    upd 0;
+                    stepA (h + 1)
+                  end
+              val () = stepA 0
             in
-              RealArray.update (wHistory, t, trVal + sumAr (1, 0.0) + sumMa (1, 0.0));
-              fcW (h + 1)
+              RealArray.vector out
             end
-        val () = fcW 0
-        val wFc = RealVector.tabulate (horizon, fn h => RealArray.sub (wHistory, nEff + h))
+          else
+            RealVector.tabulate (horizon, fn _ => trVal)
 
         (* Invert differencing (1 - B)^d (1 - B^s)^D *)
         fun unDiffOnce (origHist : RealVector.vector, diffFc : RealVector.vector, lag : int) : RealVector.vector =
@@ -3159,17 +3213,99 @@ struct
         val () = compPsi 0
         val sig2 = #sigma2 fit
         val seArr = RealArray.array (horizon, 0.0)
-        fun compSe (h, cumPsi2) =
-          if h >= horizon then ()
+        val () =
+          if rDim > 0 then
+            let
+              (* Exact finite-sample forecast-error variance from Kalman state covariance P_0:
+                 Var(u_h) = sigma2 * (w_h^T P_0 w_h + sum_{k=0}^{h-1} psi_k^2),
+                 where w_h = (1 - B)^{-d} (1 - B^s)^{-D} [(T^T)^h e_0] *)
+              val p0Vec = #forecastCov fit
+              val wArr = RealArray.array (horizon * rDim, 0.0)
+              val () = RealArray.update (wArr, 0, 1.0)
+              fun fillZPow h =
+                if h >= horizon then ()
+                else
+                  let
+                    val prevOff = (h - 1) * rDim
+                    val curOff = h * rDim
+                    fun dotAr (i, acc) =
+                      if i >= pStar then acc
+                      else dotAr (i + 1, acc + RealVector.sub (arFull, i) * RealArray.sub (wArr, prevOff + i))
+                    val () = RealArray.update (wArr, curOff, dotAr (0, 0.0))
+                    fun shift j =
+                      if j >= rDim then ()
+                      else (RealArray.update (wArr, curOff + j, RealArray.sub (wArr, prevOff + j - 1)); shift (j + 1))
+                  in
+                    shift 1;
+                    fillZPow (h + 1)
+                  end
+              val () = fillZPow 1
+              fun undiffW (0, _) = ()
+                | undiffW (k, lag) =
+                    let
+                      fun loopH h =
+                        if h >= horizon then ()
+                        else
+                          let
+                            val dstOff = h * rDim
+                            val srcOff = (h - lag) * rDim
+                            fun addJ j =
+                              if j >= rDim then ()
+                              else (
+                                RealArray.update (wArr, dstOff + j,
+                                  RealArray.sub (wArr, dstOff + j) + RealArray.sub (wArr, srcOff + j));
+                                addJ (j + 1)
+                              )
+                          in
+                            addJ 0;
+                            loopH (h + 1)
+                          end
+                    in
+                      loopH lag;
+                      undiffW (k - 1, lag)
+                    end
+              val () = if sd > 0 andalso sEff >= 2 then undiffW (sd, sEff) else ()
+              val () = if d > 0 then undiffW (d, 1) else ()
+              fun compSeExact (h, cumPsi2) =
+                if h >= horizon then ()
+                else
+                  let
+                    val wOff = h * rDim
+                    fun quadI (i, accI) =
+                      if i >= rDim then accI
+                      else
+                        let
+                          val wi = RealArray.sub (wArr, wOff + i)
+                          fun quadJ (j, accJ) =
+                            if j >= rDim then accJ
+                            else quadJ (j + 1, accJ + RealVector.sub (p0Vec, i * rDim + j) * RealArray.sub (wArr, wOff + j))
+                        in
+                          quadI (i + 1, accI + wi * quadJ (0, 0.0))
+                        end
+                    val varUnit = Real.max (0.0, quadI (0, 0.0) + cumPsi2)
+                    val ph = RealArray.sub (psi, h)
+                  in
+                    RealArray.update (seArr, h, Math.sqrt (sig2 * varUnit));
+                    compSeExact (h + 1, cumPsi2 + ph * ph)
+                  end
+            in
+              compSeExact (0, 0.0)
+            end
           else
             let
-              val ph = RealArray.sub (psi, h)
-              val c' = cumPsi2 + ph * ph
+              fun compSe (h, cumPsi2) =
+                if h >= horizon then ()
+                else
+                  let
+                    val ph = RealArray.sub (psi, h)
+                    val c' = cumPsi2 + ph * ph
+                  in
+                    RealArray.update (seArr, h, Math.sqrt (sig2 * c'));
+                    compSe (h + 1, c')
+                  end
             in
-              RealArray.update (seArr, h, Math.sqrt (sig2 * c'));
-              compSe (h + 1, c')
+              compSe (0, 0.0)
             end
-        val () = compSe (0, 0.0)
         val seVec = RealArray.vector seArr
         val z = Dist.quantile stdNormal (1.0 - 0.5 * alpha)
         val loVec = RealVector.tabulate (horizon, fn h => RealVector.sub (meanFc, h) - z * RealVector.sub (seVec, h))
@@ -3283,6 +3419,7 @@ struct
                 (EtsAdd, EtsSeasNone) => lPlusB + alpha * e
               | (EtsAdd, EtsSeasAdd) => lPlusB + alpha * e
               | (EtsAdd, EtsSeasMul) => lPlusB + alpha * e / (if Real.abs stM > 1.0e~12 then stM else 1.0e~12)
+              | (EtsMul, EtsSeasAdd) => lPlusB + alpha * mu * e
               | (EtsMul, _) => lPlusB * (1.0 + alpha * e)
             val bNew =
               case tr of
@@ -3294,6 +3431,7 @@ struct
                       case (err, seas) of
                         (EtsAdd, EtsSeasMul) => beta * e / (if Real.abs stM > 1.0e~12 then stM else 1.0e~12)
                       | (EtsAdd, _) => beta * e
+                      | (EtsMul, EtsSeasAdd) => beta * mu * e
                       | (EtsMul, _) => beta * lPlusB * e
                   in bBase + bCorr end
             val sNew =
@@ -3547,7 +3685,7 @@ struct
                 (* Skip unstable additive-error + multiplicative-seasonal combinations *)
                 if e = EtsAdd andalso s = EtsSeasMul andalso (error = NONE orelse seasonal = NONE) then NONE
                 else SOME (e, t, s)) seasCands) trCands)) errCands)
-        val maxItersCand = if List.length candidates > 1 then 25 else 60
+        val maxItersCand = if List.length candidates > 1 then 25 else 150
         val best =
           List.foldl (fn ((e, t, s), acc) =>
             let
@@ -3562,7 +3700,7 @@ struct
         case best of
           SOME f =>
             if List.length candidates > 1 then
-              fitSingleEts (yVec, #error f, #trend f, #seasonal f, period, 60)
+              fitSingleEts (yVec, #error f, #trend f, #seasonal f, period, 150)
             else f
         | NONE => StatsError.fail (StatsError.ConvergenceFailure, "fitEts: no candidate ETS model succeeded")
       end)
@@ -3619,7 +3757,7 @@ struct
             (* Exact closed-form additive state-space variance *)
             let
               val arr = RealArray.array (horizon, 0.0)
-              fun fillSe (h, cumC, pPow) =
+              fun fillSe (h, cumC) =
                 if h >= horizon then ()
                 else
                   let
@@ -3632,12 +3770,11 @@ struct
                     val seasHit =
                       if #seasonal fit = EtsSeasAdd andalso h1 mod m = 0 then gm else 0.0
                     val cj = a + bt * phiH + seasHit
-                    val nextC = if h = 0 then 1.0 else cumC + cj * cj
                   in
                     RealArray.update (arr, h, Math.sqrt (sig2 * (if h = 0 then 1.0 else 1.0 + cumC)));
-                    fillSe (h + 1, (if h = 0 then 0.0 else cumC) + cj * cj, pPow * ph)
+                    fillSe (h + 1, (if h = 0 then 0.0 else cumC) + cj * cj)
                   end
-              val () = fillSe (0, 0.0, ph)
+              val () = fillSe (0, 0.0)
             in
               RealArray.vector arr
             end
@@ -3680,6 +3817,7 @@ struct
                             case (#error fit, #seasonal fit) of
                               (EtsAdd, EtsSeasMul) => lPlusB + a * e / (if Real.abs stM > 1.0e~12 then stM else 1.0e~12)
                             | (EtsAdd, _) => lPlusB + a * e
+                            | (EtsMul, EtsSeasAdd) => lPlusB + a * mu * e
                             | (EtsMul, _) => lPlusB * (1.0 + a * e)
                           val bN =
                             case #trend fit of
@@ -3691,6 +3829,7 @@ struct
                                     case (#error fit, #seasonal fit) of
                                       (EtsAdd, EtsSeasMul) => bt * e / (if Real.abs stM > 1.0e~12 then stM else 1.0e~12)
                                     | (EtsAdd, _) => bt * e
+                                    | (EtsMul, EtsSeasAdd) => bt * mu * e
                                     | (EtsMul, _) => bt * lPlusB * e
                                 in bBase + bCorr end
                           val sN =
@@ -4181,7 +4320,7 @@ struct
             val {logabsdet = ldBTen, ...} = L.slogdet bTen
             val ldB = T.item ldBTen
             val bInv = L.inv bTen
-            val mMat = B.matmul (B.matmul (T.transpose bInv, sigTen), bInv)
+            val mMat = B.matmul (B.matmul (bInv, sigTen), T.transpose bInv)
             val trM = T.item (T.trace {offset = 0, axis1 = 0, axis2 = 1} mMat)
             val ll = ~0.5 * nf * (Real.fromInt k * lnTwoPi + 2.0 * ldB + trM)
           in
@@ -4304,7 +4443,17 @@ struct
                       historySize = 10, gradTol = 1.0e~6, stepTol = 1.0e~9, maxIter = 200
                     }
                   in T.toRealVector (#params opt) end
-              val (aTen, bTen) = buildAB thetaOpt
+              val (aTen, bRaw) = buildAB thetaOpt
+              val bRawVec = T.toRealVector bRaw
+              val bNormVec = RealVector.tabulate (k * k, fn idx =>
+                let
+                  val j = idx mod k
+                  val diagJ = RealVector.sub (bRawVec, j * k + j)
+                  val sgn = if diagJ < 0.0 then ~1.0 else 1.0
+                in
+                  sgn * RealVector.sub (bRawVec, idx)
+                end)
+              val bTen = T.fromRealVector ([k, k], bNormVec)
               val impactTen = L.solve (aTen, bTen)
               val ll = ~(negLl thetaOpt)
             in
@@ -5203,6 +5352,54 @@ struct
           cLog - 0.5 * Math.pow (Real.abs (z / lg), nu)
         end
 
+  (* Exact APARCH moment E[(|Z| - gamma * Z)^delta] under unit-variance innovation distribution *)
+  fun aparchKappa (dist : garch_dist, delta : real, gamma : real, nu : real, lam : real) : real =
+    let
+      val symFac = 0.5 * (Math.pow (Real.max (0.0, 1.0 - gamma), delta) +
+                          Math.pow (Real.max (0.0, 1.0 + gamma), delta))
+      fun quadKappa () =
+        let
+          val nPts = 120
+          val uLo = ~3.5
+          val uHi = 3.5
+          val du = (uHi - uLo) / Real.fromInt nPts
+          fun loop (i, acc) =
+            if i >= nPts then acc
+            else
+              let
+                val u = uLo + (Real.fromInt i + 0.5) * du
+                val z = 4.0 * Math.sinh u
+                val dz = 4.0 * Math.cosh u * du
+                val base = Real.max (0.0, Real.abs z - gamma * z)
+                val v = Math.pow (base, delta)
+                val p = Math.exp (innovLogPdf (dist, z, nu, lam))
+              in
+                loop (i + 1, acc + v * p * dz)
+              end
+        in
+          Real.max (1.0e~12, loop (0, 0.0))
+        end
+    in
+      case dist of
+        InnovNormal =>
+          symFac * Math.exp (0.5 * delta * Math.ln 2.0 + Special.lgamma (0.5 * (delta + 1.0)) - 0.5 * Math.ln pi)
+      | InnovStudentT =>
+          if delta < nu - 1.0e~4 then
+            symFac * Math.exp (0.5 * delta * Math.ln (nu - 2.0)
+                               + Special.lgamma (0.5 * (delta + 1.0))
+                               + Special.lgamma (0.5 * (nu - delta))
+                               - 0.5 * Math.ln pi - Special.lgamma (0.5 * nu))
+          else quadKappa ()
+      | InnovGed =>
+          let
+            val lg = Math.sqrt (Math.pow (2.0, ~2.0 / nu) * Math.exp (Special.lgamma (1.0 / nu) - Special.lgamma (3.0 / nu)))
+          in
+            symFac * Math.exp (delta * Math.ln lg + (delta / nu) * Math.ln 2.0
+                               + Special.lgamma ((delta + 1.0) / nu) - Special.lgamma (1.0 / nu))
+          end
+      | InnovSkewT => quadKappa ()
+    end
+
   fun fitGarch {model, dist, p, q, meanOrder, includeMean} y =
     translateBoundary (fn () =>
       let
@@ -5290,13 +5487,18 @@ struct
             val () = compEps 0
             val epsVec = RealArray.vector epsArr
             val e0Var = varVec (epsVec, 0)
-            val initVar = Real.max (1.0e~12, e0Var)
+            val varFloor = Real.max (1.0e~300, 1.0e~24 * yVar0)
+            val initVar = Real.max (varFloor, e0Var)
             val hArr = RealArray.array (n, initVar)
             val sigArr = RealArray.array (n, Math.sqrt initVar)
             val zArr = RealArray.array (n, 0.0)
             val llArr = RealArray.array (n, 0.0)
             val logHInit = Math.ln initVar
             val eAbsZ = if model = Egarch then expectedAbsZ (dist, nu, lam) else 0.0
+            val aparchKaps =
+              if model = Aparch then
+                RealVector.tabulate (q, fn i => aparchKappa (dist, delta, RealVector.sub (gamma, i), nu, lam))
+              else RealVector.tabulate (0, fn _ => 1.0)
 
             fun step (t, llAcc) =
               if t >= n then llAcc
@@ -5316,24 +5518,28 @@ struct
                             else
                               let val hPrev = if t - j - 1 >= 0 then RealArray.sub (hArr, t - j - 1) else initVar
                               in sB (j + 1, acc + RealVector.sub (beta, j) * hPrev) end
-                        in Real.max (1.0e~12, omega + sA (0, 0.0) + sB (0, 0.0)) end
+                        in Real.max (varFloor, omega + sA (0, 0.0) + sB (0, 0.0)) end
                     | GjrGarch =>
                         let
                           fun sA (i, acc) =
                             if i >= q then acc
                             else
                               let
-                                val e = if t - i - 1 >= 0 then RealVector.sub (epsVec, t - i - 1) else 0.0
-                                val e2 = if t - i - 1 >= 0 then e * e else initVar
-                                val ind = if e < 0.0 then 1.0 else 0.0
-                                val coeff = RealVector.sub (alpha, i) + ind * RealVector.sub (gamma, i)
-                              in sA (i + 1, acc + coeff * e2) end
+                                val term =
+                                  if t - i - 1 >= 0 then
+                                    let
+                                      val e = RealVector.sub (epsVec, t - i - 1)
+                                      val ind = if e < 0.0 then 1.0 else 0.0
+                                    in (RealVector.sub (alpha, i) + ind * RealVector.sub (gamma, i)) * e * e end
+                                  else
+                                    (RealVector.sub (alpha, i) + 0.5 * RealVector.sub (gamma, i)) * initVar
+                              in sA (i + 1, acc + term) end
                           fun sB (j, acc) =
                             if j >= p then acc
                             else
                               let val hPrev = if t - j - 1 >= 0 then RealArray.sub (hArr, t - j - 1) else initVar
                               in sB (j + 1, acc + RealVector.sub (beta, j) * hPrev) end
-                        in Real.max (1.0e~12, omega + sA (0, 0.0) + sB (0, 0.0)) end
+                        in Real.max (varFloor, omega + sA (0, 0.0) + sB (0, 0.0)) end
                     | Egarch =>
                         let
                           fun sA (i, acc) =
@@ -5349,11 +5555,13 @@ struct
                             else
                               let val lhPrev = if t - j - 1 >= 0 then Math.ln (RealArray.sub (hArr, t - j - 1)) else logHInit
                               in sB (j + 1, acc + RealVector.sub (beta, j) * lhPrev) end
-                          val logH = Real.max (~30.0, Real.min (30.0, omega + sA (0, 0.0) + sB (0, 0.0)))
+                          val logH = Real.max (~60.0, Real.min (60.0, omega + sA (0, 0.0) + sB (0, 0.0)))
                         in Math.exp logH end
                     | Aparch =>
                         let
                           val hDelInit = Math.pow (initVar, 0.5 * delta)
+                          val hDelFloor = Math.pow (varFloor, 0.5 * delta)
+                          val epsFloor = Math.sqrt varFloor
                           fun sA (i, acc) =
                             if i >= q then acc
                             else
@@ -5363,8 +5571,8 @@ struct
                                     let
                                       val e = RealVector.sub (epsVec, t - i - 1)
                                       val g = RealVector.sub (gamma, i)
-                                    in RealVector.sub (alpha, i) * Math.pow (Real.max (1.0e~12, Real.abs e - g * e), delta) end
-                                  else RealVector.sub (alpha, i) * hDelInit
+                                    in RealVector.sub (alpha, i) * Math.pow (Real.max (epsFloor, Real.abs e - g * e), delta) end
+                                  else RealVector.sub (alpha, i) * RealVector.sub (aparchKaps, i) * hDelInit
                               in sA (i + 1, acc + term) end
                           fun sB (j, acc) =
                             if j >= p then acc
@@ -5372,7 +5580,7 @@ struct
                               let
                                 val hPrevD = if t - j - 1 >= 0 then Math.pow (RealArray.sub (hArr, t - j - 1), 0.5 * delta) else hDelInit
                               in sB (j + 1, acc + RealVector.sub (beta, j) * hPrevD) end
-                          val hDelta = Real.max (1.0e~12, omega + sA (0, 0.0) + sB (0, 0.0))
+                          val hDelta = Real.max (hDelFloor, omega + sA (0, 0.0) + sB (0, 0.0))
                         in Math.pow (hDelta, 2.0 / delta) end
                   val sigV = Math.sqrt ht
                   val zt = RealVector.sub (epsVec, t) / sigV
@@ -5398,6 +5606,16 @@ struct
         (* Softmax / stick-breaking unconstrained <-> constrained GARCH transform *)
         fun unpackUnconstrained (u : RealVector.vector) =
           let
+            val distOff = nMean + nVol
+            val (nu, lam) =
+              case dist of
+                InnovNormal => (100.0, 0.0)
+              | InnovStudentT => (2.05 + 97.95 * Special.expit (RealVector.sub (u, distOff)), 0.0)
+              | InnovSkewT =>
+                  let val nV = 2.05 + 97.95 * Special.expit (RealVector.sub (u, distOff))
+                      val lV = 0.98 * Math.tanh (RealVector.sub (u, distOff + 1))
+                  in (nV, lV) end
+              | InnovGed => (0.25 + 4.75 * Special.expit (RealVector.sub (u, distOff)), 0.0)
             val idx = ref 0
             fun next () = let val v = RealVector.sub (u, !idx) in idx := !idx + 1; v end
             fun take k = RealVector.tabulate (k, fn _ => next ())
@@ -5407,7 +5625,7 @@ struct
               case model of
                 Garch =>
                   let
-                    val om = Math.exp (Real.max (~25.0, Real.min (15.0, next ())))
+                    val om = Math.exp (Real.max (~50.0, Real.min (30.0, next ())))
                     val uAB = take (q + p)
                     (* Softmax over q + p + 1 slack for sum(alpha) + sum(beta) < 0.999 *)
                     val maxU = RealVector.foldl Real.max 0.0 uAB
@@ -5419,12 +5637,11 @@ struct
                   in (om, a, RealVector.tabulate (0, fn _ => 0.0), b, 2.0) end
               | GjrGarch =>
                   let
-                    val om = Math.exp (Real.max (~25.0, Real.min (15.0, next ())))
+                    val om = Math.exp (Real.max (~50.0, Real.min (30.0, next ())))
                     val uA = take q
                     val uG = take q
                     val uB = take p
                     (* Stick-break total persistence sum(a + 0.5*g) + sum(b) < 0.998 *)
-                    val nS = 2 * q + p
                     val maxU = Real.max (0.0,
                       RealVector.foldl Real.max (RealVector.foldl Real.max (RealVector.foldl Real.max ~1.0e9 uA) uG) uB)
                     val expA = RealVector.map (fn x => Math.exp (Real.min (30.0, x - maxU))) uA
@@ -5437,11 +5654,10 @@ struct
                     val a = RealVector.map (fn e => e * scale) expA
                     val g = RealVector.map (fn e => e * scale) expG
                     val b = RealVector.map (fn e => e * scale) expB
-                    val _ = nS
                   in (om, a, g, b, 2.0) end
               | Egarch =>
                   let
-                    val om = Real.max (~20.0, Real.min (20.0, next ()))
+                    val om = Real.max (~40.0, Real.min (40.0, next ()))
                     val a = take q
                     val g = take q
                     val uB = take p
@@ -5452,30 +5668,25 @@ struct
                   in (om, a, g, b, 2.0) end
               | Aparch =>
                   let
-                    val om = Math.exp (Real.max (~25.0, Real.min (15.0, next ())))
+                    val om = Math.exp (Real.max (~50.0, Real.min (30.0, next ())))
                     val uA = take q
                     val uG = take q
                     val uB = take p
                     val del = 0.2 + 3.8 * Special.expit (next ())
+                    val g = RealVector.map (fn x => 0.999 * Math.tanh x) uG
+                    val kaps = RealVector.tabulate (q, fn i => aparchKappa (dist, del, RealVector.sub (g, i), nu, lam))
                     val maxU = Real.max (0.0,
                       RealVector.foldl Real.max (RealVector.foldl Real.max ~1.0e9 uA) uB)
                     val expA = RealVector.map (fn x => Math.exp (Real.min (30.0, x - maxU))) uA
                     val expB = RealVector.map (fn x => Math.exp (Real.min (30.0, x - maxU))) uB
-                    val sumE = RealVector.foldl (op +) 0.0 expA + RealVector.foldl (op +) 0.0 expB + Math.exp (~maxU)
+                    val sumAK =
+                      let fun s (i, acc) = if i >= q then acc else s (i + 1, acc + RealVector.sub (expA, i) * RealVector.sub (kaps, i))
+                      in s (0, 0.0) end
+                    val sumE = sumAK + RealVector.foldl (op +) 0.0 expB + Math.exp (~maxU)
                     val scale = 0.998 / sumE
                     val a = RealVector.map (fn e => e * scale) expA
                     val b = RealVector.map (fn e => e * scale) expB
-                    val g = RealVector.map (fn x => 0.999 * Math.tanh x) uG
                   in (om, a, g, b, del) end
-            val (nu, lam) =
-              case dist of
-                InnovNormal => (100.0, 0.0)
-              | InnovStudentT => (2.05 + 97.95 * Special.expit (next ()), 0.0)
-              | InnovSkewT =>
-                  let val nV = 2.05 + 97.95 * Special.expit (next ())
-                      val lV = 0.98 * Math.tanh (next ())
-                  in (nV, lV) end
-              | InnovGed => (0.25 + 4.75 * Special.expit (next ()), 0.0)
           in
             {mu = mu, ar = ar, omega = omega, alpha = alpha, gamma = gamma,
              beta = beta, delta = delta, nu = nu, lam = lam}
@@ -5486,21 +5697,21 @@ struct
           List.tabulate (meanOrder, fn i => RealVector.sub (arInit, i)) @
           (case model of
             Garch =>
-              [Math.ln (Real.max (1.0e~8, 0.05 * yVar0))] @
+              [Math.ln (Real.max (1.0e~20, 0.05 * yVar0))] @
               List.tabulate (q, fn _ => Math.ln (0.08 / Real.fromInt q) - Math.ln 0.12) @
               List.tabulate (p, fn _ => Math.ln (0.80 / Real.fromInt (Int.max (1, p))) - Math.ln 0.12)
           | GjrGarch =>
-              [Math.ln (Real.max (1.0e~8, 0.05 * yVar0))] @
+              [Math.ln (Real.max (1.0e~20, 0.05 * yVar0))] @
               List.tabulate (q, fn _ => ~0.3) @
               List.tabulate (q, fn _ => ~0.5) @
               List.tabulate (p, fn _ => 1.5)
           | Egarch =>
-              [0.05 * Math.ln (Real.max (1.0e~8, yVar0))] @
+              [0.05 * Math.ln (Real.max (1.0e~20, yVar0))] @
               List.tabulate (q, fn _ => 0.12) @
               List.tabulate (q, fn _ => ~0.05) @
               List.tabulate (p, fn _ => 1.5)
           | Aparch =>
-              [Math.ln (Real.max (1.0e~8, 0.05 * yVar0))] @
+              [Math.ln (Real.max (1.0e~20, 0.05 * yVar0))] @
               List.tabulate (q, fn _ => ~0.3) @
               List.tabulate (q, fn _ => 0.2) @
               List.tabulate (p, fn _ => 1.5) @
@@ -5629,7 +5840,7 @@ struct
             val f0 = ~(#totalLl finalEval)
             val hStep = RealVector.tabulate (k, fn i =>
               let val vi = RealVector.sub (paramVals, i)
-              in 1.0e~5 * Real.max (1.0e~2, Real.abs vi) end)
+              in if Real.abs vi > 1.0e~12 then 1.0e~5 * Real.abs vi else 1.0e~7 end)
             val hessArr = RealArray.array (k * k, 0.0)
             val opgArr = RealArray.array (k * k, 0.0)
             val gradPerObs = Array.tabulate (k, fn _ => RealVector.tabulate (n, fn _ => 0.0))
@@ -5722,7 +5933,16 @@ struct
               0.5 * RealVector.foldl (op +) 0.0 (#gamma pOpt) +
               RealVector.foldl (op +) 0.0 (#beta pOpt)
           | Egarch => RealVector.foldl (op +) 0.0 (#beta pOpt)
-          | Aparch => RealVector.foldl (op +) 0.0 (#alpha pOpt) + RealVector.foldl (op +) 0.0 (#beta pOpt)
+          | Aparch =>
+              let
+                fun sumAK (i, acc) =
+                  if i >= q then acc
+                  else
+                    let val ki = aparchKappa (dist, #delta pOpt, RealVector.sub (#gamma pOpt, i), #nu pOpt, #lam pOpt)
+                    in sumAK (i + 1, acc + RealVector.sub (#alpha pOpt, i) * ki) end
+              in
+                sumAK (0, 0.0) + RealVector.foldl (op +) 0.0 (#beta pOpt)
+              end
 
         val ll = #totalLl finalEval
         val nf = Real.fromInt n
@@ -5853,6 +6073,15 @@ struct
           | _ => #alpha fit
         val del = #delta fit
         val omega = #omega fit
+        val nuEff = Option.getOpt (#shapeNu fit, 100.0)
+        val lamEff = Option.getOpt (#skewLam fit, 0.0)
+        val varFloor = Real.max (1.0e~300, 1.0e~24 * RealArray.sub (hArr, n - 1))
+        val hDelFloor = Math.pow (varFloor, 0.5 * del)
+        val epsFloor = Math.sqrt varFloor
+        val aparchKaps =
+          if #model fit = Aparch then
+            RealVector.tabulate (q, fn i => aparchKappa (#dist fit, del, RealVector.sub (#gamma fit, i), nuEff, lamEff))
+          else RealVector.tabulate (0, fn _ => 1.0)
         fun fcVar h =
           if h >= horizon then ()
           else
@@ -5868,13 +6097,13 @@ struct
                         else if t - i - 1 < n then
                           let
                             val z = RealVector.sub (#stdResiduals fit, t - i - 1)
-                            val ez = expectedAbsZ (#dist fit, Option.getOpt (#shapeNu fit, 100.0), Option.getOpt (#skewLam fit, 0.0))
+                            val ez = expectedAbsZ (#dist fit, nuEff, lamEff)
                           in sA (i + 1, acc + RealVector.sub (#alpha fit, i) * (Real.abs z - ez) + RealVector.sub (#gamma fit, i) * z) end
                         else acc
                       fun sB (j, acc) =
                         if j >= p then acc
                         else sB (j + 1, acc + RealVector.sub (#beta fit, j) * Math.ln (RealArray.sub (hArr, t - j - 1)))
-                    in Math.exp (Real.max (~30.0, Real.min (30.0, omega + sA (0, 0.0) + sB (0, 0.0)))) end
+                    in Math.exp (Real.max (~60.0, Real.min (60.0, omega + sA (0, 0.0) + sB (0, 0.0)))) end
                 | Aparch =>
                     let
                       fun sA (i, acc) =
@@ -5883,12 +6112,12 @@ struct
                           let
                             val e = RealArray.sub (eArr, t - i - 1)
                             val g = RealVector.sub (#gamma fit, i)
-                          in sA (i + 1, acc + RealVector.sub (#alpha fit, i) * Math.pow (Real.max (1.0e~12, Real.abs e - g * e), del)) end
-                        else sA (i + 1, acc + RealVector.sub (#alpha fit, i) * Math.pow (RealArray.sub (hArr, t - i - 1), 0.5 * del))
+                          in sA (i + 1, acc + RealVector.sub (#alpha fit, i) * Math.pow (Real.max (epsFloor, Real.abs e - g * e), del)) end
+                        else sA (i + 1, acc + RealVector.sub (#alpha fit, i) * RealVector.sub (aparchKaps, i) * Math.pow (RealArray.sub (hArr, t - i - 1), 0.5 * del))
                       fun sB (j, acc) =
                         if j >= p then acc
                         else sB (j + 1, acc + RealVector.sub (#beta fit, j) * Math.pow (RealArray.sub (hArr, t - j - 1), 0.5 * del))
-                    in Math.pow (Real.max (1.0e~12, omega + sA (0, 0.0) + sB (0, 0.0)), 2.0 / del) end
+                    in Math.pow (Real.max (hDelFloor, omega + sA (0, 0.0) + sB (0, 0.0)), 2.0 / del) end
                 | _ =>
                     let
                       fun sA (i, acc) =
@@ -5905,7 +6134,7 @@ struct
                       fun sB (j, acc) =
                         if j >= p then acc
                         else sB (j + 1, acc + RealVector.sub (#beta fit, j) * RealArray.sub (hArr, t - j - 1))
-                    in Real.max (1.0e~12, omega + sA (0, 0.0) + sB (0, 0.0)) end
+                    in Real.max (varFloor, omega + sA (0, 0.0) + sB (0, 0.0)) end
             in
               RealArray.update (hArr, t, ht);
               fcVar (h + 1)
@@ -5954,7 +6183,6 @@ struct
 
         fun unpackDcc (u : RealVector.vector) =
           let
-            val m = dccA + dccB
             val maxU = Real.max (0.0, RealVector.foldl Real.max ~1.0e9 u)
             val exps = RealVector.map (fn x => Math.exp (Real.min (30.0, x - maxU))) u
             val sumE = RealVector.foldl (op +) (Math.exp (~maxU)) exps
@@ -5964,7 +6192,8 @@ struct
           in (aVec, bVec) end
 
         fun evalDcc (aVec : RealVector.vector, bVec : RealVector.vector)
-            : {ll : real, corrAll : RealVector.vector, covAll : RealVector.vector, lastQ : RealVector.vector} =
+            : {ll : real, corrAll : RealVector.vector, covAll : RealVector.vector,
+               lastQs : RealVector.vector vector} =
           let
             val sumAB = RealVector.foldl (op +) 0.0 aVec + RealVector.foldl (op +) 0.0 bVec
             val c0 = 1.0 - sumAB
@@ -6101,7 +6330,8 @@ struct
               ll = totDccLl,
               corrAll = RealArray.vector corrArr,
               covAll = RealArray.vector covArr,
-              lastQ = Array.sub (qHistory, n - 1)
+              lastQs = Vector.tabulate (Int.min (n, Int.max (1, Int.max (dccA, dccB))),
+                fn idx => Array.sub (qHistory, n - 1 - idx))
             }
           end
 
@@ -6162,7 +6392,7 @@ struct
           qBar = qBarVec,
           correlations = #corrAll res,
           covariances = #covAll res,
-          lastQ = #lastQ res,
+          lastQs = #lastQs res,
           lastZ = lastZ,
           logLik = totalLl,
           aic = aic,
@@ -6203,6 +6433,11 @@ struct
         val sumAB = RealVector.foldl (op +) 0.0 aVec + RealVector.foldl (op +) 0.0 bVec
         val c0 = 1.0 - sumAB
         val qBar = #qBar fit
+        val lastQs = #lastQs fit
+        fun getPastQ (lagFromEnd : int) : RealVector.vector =
+          if lagFromEnd >= 0 andalso lagFromEnd < Vector.length lastQs then
+            Vector.sub (lastQs, lagFromEnd)
+          else qBar
         val qHist = Array.array (horizon, qBar)
         val corrOut = RealArray.array (horizon * k * k, 0.0)
         val covOut = RealArray.array (horizon * k * k, 0.0)
@@ -6234,7 +6469,7 @@ struct
                       let
                         val qPrev =
                           if h - i - 1 >= 0 then Array.sub (qHist, h - i - 1)
-                          else #lastQ fit
+                          else getPastQ lagFromEnd
                         fun upd idx =
                           if idx >= k * k then ()
                           else (
@@ -6251,7 +6486,7 @@ struct
                     val bj = RealVector.sub (bVec, j)
                     val qPrev =
                       if h - j - 1 >= 0 then Array.sub (qHist, h - j - 1)
-                      else #lastQ fit
+                      else getPastQ (j - h)
                     fun upd idx =
                       if idx >= k * k then ()
                       else (

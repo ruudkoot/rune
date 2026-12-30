@@ -366,6 +366,62 @@ struct
                     if not d then ()
                     else GraphError.fail (GraphError.InvalidArgument, "directed edge in Undirected CSR")) dv
               | Mixed => ()
+      (* Verify that CSR adjacency (outPtr/outDst/outEdge) is consistent with edgeSrc/edgeDst. *)
+      val edgeSeen = Array.array (m, 0)
+      fun checkRow u =
+        if u >= n then ()
+        else
+          let
+            val lo = Vector.sub (outPtr, u)
+            val hi = Vector.sub (outPtr, u + 1)
+            fun scan k =
+              if k >= hi then ()
+              else
+                let
+                  val v = Vector.sub (outDst, k)
+                  val e = Vector.sub (outEdge, k)
+                  val su = Vector.sub (edgeSrc, e)
+                  val dv = Vector.sub (edgeDst, e)
+                  val isD = edgeDirectedAt (dir, edgeDirected, e)
+                  val seen = Array.sub (edgeSeen, e)
+                in
+                  if u = su andalso v = dv then
+                    if seen mod 2 = 1 then
+                      GraphError.fail (GraphError.InvalidArgument,
+                        "duplicate CSR adjacency entry for edge")
+                    else
+                      Array.update (edgeSeen, e, seen + 1)
+                  else if not isD andalso su <> dv andalso u = dv andalso v = su then
+                    if seen >= 2 then
+                      GraphError.fail (GraphError.InvalidArgument,
+                        "duplicate reverse CSR adjacency entry for edge")
+                    else
+                      Array.update (edgeSeen, e, seen + 2)
+                  else
+                    GraphError.fail (GraphError.InvalidArgument,
+                      "outDst/outEdge inconsistent with edgeSrc/edgeDst");
+                  scan (k + 1)
+                end
+          in
+            scan lo;
+            checkRow (u + 1)
+          end
+      val () = checkRow 0
+      fun checkCoverage e =
+        if e >= m then ()
+        else
+          let
+            val su = Vector.sub (edgeSrc, e)
+            val dv = Vector.sub (edgeDst, e)
+            val isD = edgeDirectedAt (dir, edgeDirected, e)
+            val expected = if isD orelse su = dv then 1 else 3
+          in
+            if Array.sub (edgeSeen, e) <> expected then
+              GraphError.fail (GraphError.InvalidArgument,
+                "CSR adjacency missing edge entry")
+            else checkCoverage (e + 1)
+          end
+      val () = checkCoverage 0
       val (multi, selfLoops) = computeFlags (n, outPtr, outDst, edgeSrc, edgeDst)
     in
       {
@@ -919,8 +975,16 @@ struct
           end
       val () = collectEdges 0
       val m' = DynArray.length srcDyn
+      val defLim = GraphLimits.defaultLimits
+      val matLim : GraphLimits.limits = {
+        maxNodes = Int.max (#maxNodes defLim, n'),
+        maxEdges = Int.max (#maxEdges defLim, m'),
+        maxCrossings = #maxCrossings defLim,
+        maxIsoStates = #maxIsoStates defLim,
+        exactBudget = #exactBudget defLim
+      }
     in
-      buildCsrFromArrays (GraphLimits.defaultLimits, newDir, n', m',
+      buildCsrFromArrays (matLim, newDir, n', m',
         DynArray.toVector srcDyn,
         DynArray.toVector dstDyn,
         if keepW then SOME (DynArray.toVector wDyn) else NONE,

@@ -499,7 +499,41 @@ struct
 
   (* ---- sfnt & TTC parsing ---- *)
 
-  fun parseSfntAt (bytes : Word8Vector.vector, dirOff : int) : font =
+  val maxTtcFaces = 1024
+
+  fun makeSliceCache (bytes : Word8Vector.vector) : int * int -> Word8Vector.vector =
+    let
+      val fileLen = Word8Vector.length bytes
+      val maxCopied =
+        let val cap = 268435456 (* 256 MiB hard safety cap *)
+        in if fileLen >= cap div 4 then cap else Int.max (65536, fileLen * 4) end
+      val cache : (int * Word8Vector.vector) list IntMap.map ref = ref IntMap.empty
+      val copied = ref 0
+    in
+      fn (tOff, tLen) =>
+        let
+          val () = B.checkRange (bytes, tOff, tLen)
+          val bucket = case IntMap.find (!cache, tOff) of SOME bs => bs | NONE => []
+        in
+          case List.find (fn (l, _) => l = tLen) bucket of
+            SOME (_, v) => v
+          | NONE =>
+              if tLen > maxCopied - !copied then
+                B.fail (B.InvalidTableDirectory, SOME tOff,
+                        "overlapping sfnt/TTC table payloads exceed memory amplification limit")
+              else
+                let
+                  val v = B.slice (bytes, tOff, tLen)
+                  val () = copied := !copied + tLen
+                  val () = cache := IntMap.insert (!cache, tOff, (tLen, v) :: bucket)
+                in
+                  v
+                end
+        end
+    end
+
+  fun parseSfntAtWith (bytes : Word8Vector.vector, dirOff : int,
+                       getSlice : int * int -> Word8Vector.vector) : font =
     let
       val () = B.checkRange (bytes, dirOff, 12)
       val sfntVer = B.u32w (bytes, dirOff)
@@ -520,8 +554,7 @@ struct
             val t = B.tag (bytes, rOff)
             val tOff = B.u32 (bytes, rOff + 8)
             val tLen = B.u32 (bytes, rOff + 12)
-            val () = B.checkRange (bytes, tOff, tLen)
-            val payload = B.slice (bytes, tOff, tLen)
+            val payload = getSlice (tOff, tLen)
           in
             readRecs (i + 1, setTable (acc, t, payload))
           end
@@ -531,13 +564,15 @@ struct
     end
 
   fun parse (bytes : Word8Vector.vector) : font =
-    wrapBin (fn () => parseSfntAt (bytes, 0))
+    wrapBin (fn () => parseSfntAtWith (bytes, 0, makeSliceCache bytes))
 
   fun parseCollection (bytes : Word8Vector.vector) : font vector =
     wrapBin (fn () =>
       let
+        val len = Word8Vector.length bytes
         val () = B.checkRange (bytes, 0, 4)
         val magic = B.u32w (bytes, 0)
+        val getSlice = makeSliceCache bytes
       in
         if magic = B.sfntTtcf then
           let
@@ -550,15 +585,30 @@ struct
             val () =
               if numFonts <= 0 then
                 B.fail (B.InvalidHeader, SOME 8, "TTC numFonts must be > 0")
-              else
-                B.checkRange (bytes, 12, numFonts * 4)
+              else if numFonts > maxTtcFaces then
+                B.fail (B.InvalidHeader, SOME 8,
+                        "TTC numFonts exceeds safety limit of " ^ Int.toString maxTtcFaces)
+              else if numFonts > (len - 12) div 4 then
+                B.fail (B.TruncatedData, SOME 12, "TTC offset table truncated")
+              else ()
+            val seenOffs : IntSet.set ref = ref IntSet.empty
+            val faceOffs =
+              Vector.tabulate (numFonts, fn i =>
+                let
+                  val off = B.u32 (bytes, 12 + i * 4)
+                  val () =
+                    if IntSet.member (!seenOffs, off) then
+                      B.fail (B.InvalidHeader, SOME (12 + i * 4), "duplicate TTC face offset")
+                    else
+                      seenOffs := IntSet.add (!seenOffs, off)
+                in
+                  off
+                end)
           in
-            Vector.tabulate (numFonts, fn i =>
-              let val off = B.u32 (bytes, 12 + i * 4)
-              in parseSfntAt (bytes, off) end)
+            Vector.map (fn off => parseSfntAtWith (bytes, off, getSlice)) faceOffs
           end
         else
-          Vector.fromList [parseSfntAt (bytes, 0)]
+          Vector.fromList [parseSfntAtWith (bytes, 0, getSlice)]
       end)
 
   (* ---- sfnt & TTC serialization ---- *)
@@ -900,6 +950,10 @@ struct
       val sorted = B.sortBy cmpRec recs
       val count = List.length sorted
       val storageOff = 6 + count * 12
+      val () =
+        if count > 65535 orelse storageOff > 65535 then
+          B.fail (B.CorruptTable, NONE, "name table record count exceeds 16-bit format 0 limit")
+        else ()
       val strPool = B.newBuf 128
       val encoded =
         List.map (fn r =>
@@ -909,9 +963,14 @@ struct
               else if #platformId r = 1 andalso #encodingId r = 0 then B.encodeMacRoman (#text r)
               else B.stringToBytes (#text r)
             val off = B.bufLen strPool
+            val slen = Word8Vector.length bytes
+            val () =
+              if slen > 65535 orelse off > 65535 then
+                B.fail (B.CorruptTable, NONE, "name table string pool exceeds 16-bit offset limit")
+              else ()
             val () = B.putBytes (strPool, bytes)
           in
-            (r, Word8Vector.length bytes, off)
+            (r, slen, off)
           end) sorted
       val strBytes = B.toVector strPool
       val b = B.newBuf (storageOff + Word8Vector.length strBytes)
@@ -932,7 +991,7 @@ struct
     end
 
   fun withNames (f : font, recs : name_record list) : font =
-    withRawTable (f, "name", encodeNameTable recs)
+    wrapBin (fn () => withRawTable (f, "name", encodeNameTable recs))
 
   fun withCmapEntries (f : font, entries : (int * int) list) : font =
     wrapBin (fn () => withRawTable (f, "cmap", OtCmap.encode entries))

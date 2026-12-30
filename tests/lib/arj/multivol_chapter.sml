@@ -90,12 +90,75 @@ struct
       val () = check ("deleteChapter removed ch2-only b.txt", Arj.find (aDel, "b.txt") = NONE)
       val () = check ("deleteChapter kept a.txt", Option.isSome (Arj.find (aDel, "a.txt")))
       val () = Arj.close aDel
+
+      (* Deleting chapter 1 from a 2-chapter archive updates firstChapter of spanning entries to 2 *)
+      val edDel1 = ArjEditor.openBytes c2
+      val () = ArjEditor.deleteChapter edDel1 1
+      val cOnly2 = ArjEditor.commitToBytes Arj.defaultWriteOptions edDel1
+      val () = ArjEditor.close edDel1
+      val aOnly2 = Arj.openBytes cOnly2
+      val aEntry = Option.valOf (Arj.find (aOnly2, "a.txt"))
+      val () = check ("deleteChapter 1 shifts spanning entry firstChapter to 2", #firstChapter aEntry = 2)
+      val () = Arj.close aOnly2
+    in () end
+
+  fun testMixedMethodMultiVolAndCrossChunkText () =
+    let
+      (* First 18000 bytes compressible (Method 1) + 400 bytes random tail (falls back to Store on final fragment!) *)
+      val prefixComp = Word8Vector.tabulate (18000, fn i => Word8.fromInt (65 + (i mod 4)))
+      val tailRand = mkPrng (400, 0wx99887766)
+      val mixed = Word8Vector.concat [prefixComp, tailRand]
+      val vols = Arj.createVolumes Arj.defaultWriteOptions {
+        maxVolumeBytes = IntInf.fromInt 10000,
+        specs = [{header = Arj.makeEntryHeader "mixed.bin", data = mixed}]
+      }
+      val arch = Arj.openVolumes Arj.defaultReadOptions (List.map ByteSource.fromBytes vols)
+      val e = Arj.entryAt (arch, 0)
+      val got = Arj.readEntry (arch, e)
+      val () = check ("mixed-method multi-volume entry spans >= 2 fragments", List.length (#fragments e) >= 2)
+      val () = check ("mixed-method multi-volume entry decompresses bit-exact", got = mixed)
+      val () = Arj.close arch
+
+      (* Encrypted multi-volume roundtrip *)
+      val encOpts : Arj.write_options = {
+        archiveName = "encmv.arj", comment = "", defaultMethod = ArjFormat.CompressedMost,
+        fallbackToStore = true, hostOs = ArjFormat.Unix, encoding = Encoding.Cp437,
+        ansiCodepage = false, emitR9Timestamps = false, prefix = Word8Vector.fromList [],
+        reproducible = false, fixedTime = NONE, sortEntries = false,
+        encryption = SOME (ArjFormat.Gost40, "mvpass"), passwordModifier = SOME 0wx33,
+        protectionFactor = NONE, maxStreamBufferBytes = 1048576
+      }
+      val encVols = Arj.createVolumes encOpts {
+        maxVolumeBytes = IntInf.fromInt 10000,
+        specs = [{header = Arj.makeEntryHeader "secret.bin", data = mixed}]
+      }
+      val encArch = Arj.openVolumes Arj.defaultReadOptions (List.map ByteSource.fromBytes encVols)
+      val gotEnc = Arj.readEntryWithPassword (encArch, Arj.entryAt (encArch, 0), "mvpass")
+      val () = check ("encrypted multi-volume roundtrip bit-exact", gotEnc = mixed)
+      val () = Arj.close encArch
+
+      (* Cross-chunk CRLF->LF normalization with \r at byte 8191 and \n at byte 8192 *)
+      val chunkHead = CharVector.tabulate (8191, fn _ => #"A")
+      val textPayload = chunkHead ^ "\r\nTAIL\r\nEND\r"
+      val expectedNorm = chunkHead ^ "\nTAIL\nEND\r"
+      val textHdr : Arj.entry_header = {
+        name = "boundary.txt", fileType = ArjFormat.Text, method = SOME ArjFormat.Store,
+        mtime = NONE, atime = NONE, ctime = NONE, dosTime = NONE, fileMode = NONE,
+        comment = "", extendedHeaders = [], firstChapter = 0, lastChapter = 0,
+        encryption = NONE, passwordModifier = NONE
+      }
+      val textArj = Arj.createBytes Arj.defaultWriteOptions [{header = textHdr, data = Byte.stringToBytes textPayload}]
+      val aTxt = Arj.openBytes textArj
+      val gotTxt = Arj.readEntryText (aTxt, Arj.entryAt (aTxt, 0))
+      val () = check ("cross-chunk CRLF->LF preserves trailing CR and strips boundary CRLF", gotTxt = expectedNorm)
+      val () = Arj.close aTxt
     in () end
 
   val tests =
     Test.describe "arj/multivol_chapter" [
       Test.it "multi-volume-roundtrip" testMultiVolumeRoundTrip,
-      Test.it "chapter-archives" testChapterArchives
+      Test.it "chapter-archives" testChapterArchives,
+      Test.it "mixed-method-multivol-and-cross-chunk-text" testMixedMethodMultiVolAndCrossChunkText
     ]
 end
 

@@ -51,17 +51,32 @@ struct
   }
 
   fun validateConfig (opName : string, cfg : config) : unit =
-    if not (Real.isFinite (#temperature cfg)) then
-      NnError.argError (opName, "temperature must be finite")
-    else if not (Real.isFinite (#topP cfg)) orelse #topP cfg <= 0.0 orelse #topP cfg > 1.0 then
-      NnError.argError (opName, "topP must be in (0, 1]")
-    else if not (Real.isFinite (#minP cfg)) orelse #minP cfg < 0.0 orelse #minP cfg > 1.0 then
-      NnError.argError (opName, "minP must be in [0, 1]")
-    else if not (Real.isFinite (#typicalP cfg)) orelse #typicalP cfg <= 0.0 orelse #typicalP cfg > 1.0 then
-      NnError.argError (opName, "typicalP must be in (0, 1]")
-    else if not (Real.isFinite (#repetitionPenalty cfg)) orelse #repetitionPenalty cfg <= 0.0 then
-      NnError.argError (opName, "repetitionPenalty must be positive")
-    else ()
+    let
+      val () =
+        if not (Real.isFinite (#temperature cfg)) then
+          NnError.argError (opName, "temperature must be finite")
+        else if not (Real.isFinite (#topP cfg)) orelse #topP cfg <= 0.0 orelse #topP cfg > 1.0 then
+          NnError.argError (opName, "topP must be in (0, 1]")
+        else if not (Real.isFinite (#minP cfg)) orelse #minP cfg < 0.0 orelse #minP cfg > 1.0 then
+          NnError.argError (opName, "minP must be in [0, 1]")
+        else if not (Real.isFinite (#typicalP cfg)) orelse #typicalP cfg <= 0.0 orelse #typicalP cfg > 1.0 then
+          NnError.argError (opName, "typicalP must be in (0, 1]")
+        else if not (Real.isFinite (#repetitionPenalty cfg)) orelse #repetitionPenalty cfg <= 0.0 then
+          NnError.argError (opName, "repetitionPenalty must be positive")
+        else if not (Real.isFinite (#frequencyPenalty cfg)) then
+          NnError.argError (opName, "frequencyPenalty must be finite")
+        else if not (Real.isFinite (#presencePenalty cfg)) then
+          NnError.argError (opName, "presencePenalty must be finite")
+        else ()
+    in
+      case #mirostatV2 cfg of
+        NONE => ()
+      | SOME {tau, eta} =>
+          if not (Real.isFinite tau) orelse tau < 0.0
+             orelse not (Real.isFinite eta) orelse eta <= 0.0 then
+            NnError.argError (opName, "mirostatV2 requires finite tau >= 0 and eta > 0")
+          else ()
+    end
 
   fun extractVocabSize (opName : string, logits : Tensor.f32) : int =
     case Tensor.shape logits of
@@ -131,11 +146,15 @@ struct
       val rawBytes = Tensor.toCompactBytes logits
       val scores = Array.tabulate (vocabSize, fn i => BinaryFloat.getF32LE (rawBytes, i * 4))
 
-      (* 1. Apply logit biases *)
+      (* 1. Apply logit biases (including -inf token bans) *)
       val () =
         List.app (fn (tid, bias) =>
-          if tid >= 0 andalso tid < vocabSize andalso Real.isFinite bias then
-            Array.update (scores, tid, Array.sub (scores, tid) + bias)
+          if tid >= 0 andalso tid < vocabSize andalso not (Real.isNan bias) then
+            if Real.== (bias, Real.negInf) then
+              Array.update (scores, tid, Real.negInf)
+            else if Real.isFinite bias then
+              Array.update (scores, tid, Array.sub (scores, tid) + bias)
+            else ()
           else ()) (#logitBias cfg)
 
       (* 2. Apply grammar mask *)
@@ -286,8 +305,6 @@ struct
             if #typicalP cfg >= 1.0 orelse List.length probsTopP <= 1 then probsTopP
             else
               let
-                val ln2Inv = 1.0
-                val _ = ln2Inv
                 val entropy =
                   List.foldl (fn ((_, p), h) =>
                     if p > 0.0 then h - p * Math.ln p else h) 0.0 probsTopP
@@ -295,8 +312,23 @@ struct
                   List.map (fn (id, p) =>
                     let val info = if p > 0.0 then ~(Math.ln p) else 1e30
                     in ((id, p), Real.abs (info - entropy)) end) probsTopP
-                val sortedTyp =
-                  ListSort.sort (fn ((_, d1), (_, d2)) => Real.compare (d1, d2)) withShift
+                fun cmpShift (((id1, p1), d1), ((id2, p2), d2)) =
+                  let
+                    val c1 =
+                      case (Real.isNan d1, Real.isNan d2) of
+                        (true, true) => EQUAL
+                      | (true, false) => GREATER
+                      | (false, true) => LESS
+                      | (false, false) => Real.compare (d1, d2)
+                  in
+                    case c1 of
+                      EQUAL =>
+                        (case Real.compare (p2, p1) of
+                           EQUAL => Int.compare (id1, id2)
+                         | c2 => c2)
+                    | _ => c1
+                  end
+                val sortedTyp = ListSort.sort cmpShift withShift
                 val cutoff = #typicalP cfg
                 fun takeTyp ([], _, acc) = List.rev acc
                   | takeTyp ((pair, _) :: rest, cum, acc) =
@@ -318,14 +350,25 @@ struct
           | SOME {tau, eta} =>
               let
                 val muRef = case mirostatState of SOME r => r | NONE => ref (2.0 * tau)
-                val mu = !muRef
+                val mu0 = !muRef
+                val mu = if Real.isFinite mu0 then mu0 else 2.0 * tau
                 val ln2 = Math.ln 2.0
                 val filtered =
                   List.filter (fn (_, p) =>
                     p > 0.0 andalso (~(Math.ln p) / ln2) <= mu) probsTypical
+                fun pickBestProb [] = []
+                  | pickBestProb (first :: rest) =
+                      let
+                        val (bestId, _) =
+                          List.foldl (fn ((id, p), (bId, bP)) =>
+                            if p > bP orelse (Real.== (p, bP) andalso id < bId) then (id, p)
+                            else (bId, bP)) first rest
+                      in
+                        [(bestId, 1.0)]
+                      end
                 val active =
                   case filtered of
-                    [] => (case probsTypical of [] => [] | x :: _ => [x])
+                    [] => pickBestProb probsTypical
                   | _ => renormalize filtered
                 val (chosen, rng') = drawCategorical (active, rng)
                 val pChosen =

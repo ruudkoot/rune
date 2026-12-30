@@ -64,7 +64,7 @@
      "kind": "val",
      "name": "signWith",
      "spec": "val signWith : string * string * string list -> string",
-     "doc": "`signWith (scheme, key, parts)` signs `parts` under `key` using the\nconnection's `signature_scheme`.\n\nSupports `\"hmac-sha256\"`, `\"hmac-sha512\"`, `\"hmac-sha384\"`, and\n`\"hmac-sha1\"`.\n\n**Raises** `Connection` when `scheme` is unsupported.\n\n",
+     "doc": "`signWith (scheme, key, parts)` signs `parts` under `key` using the\nconnection's `signature_scheme`.\n\nSupports `\"hmac-sha256\"`, `\"hmac-sha512\"`, `\"hmac-sha384\"`,\n`\"hmac-sha224\"`, `\"hmac-sha1\"`, `\"hmac-md5\"`, `\"hmac-sha3-256\"`,\nand `\"hmac-sha3-512\"`.\n\n**Raises** `Connection` when `scheme` is unsupported.\n\n",
      "page": "sig/JUPYTER.md#val-signwith"
     },
     {

@@ -32,6 +32,8 @@ struct
     hasConversionInlineParams : bool,
     hasHelmert : bool,
     hasHelmertRates : bool,
+    hasHelmertUoms : bool,
+    hasHelmertRateUoms : bool,
     hasVerticalCrs : bool,
     hasCompoundCrs : bool
   }
@@ -39,8 +41,25 @@ struct
   fun failFmt msg = E.fail (E.FormatError, msg)
   fun failFmtDet (msg, det) = E.failDetail (E.FormatError, msg, det)
 
+  fun quoteIdent (s : string) : string =
+    let
+      val _ =
+        if s = "" orelse CharVector.exists (fn c => c = #"\000") s then
+          failFmt "invalid SQL identifier"
+        else ()
+      val buf = CharBuf.new (String.size s + 4)
+      val () = CharBuf.pushChar (buf, #"\"")
+      val () = CharVector.app (fn c =>
+        if c = #"\"" then CharBuf.pushString (buf, "\"\"")
+        else CharBuf.pushChar (buf, c)) s
+      val () = CharBuf.pushChar (buf, #"\"")
+    in
+      CharBuf.toString buf
+    end
+
   val pi = Math.pi
   val radToDeg = 180.0 / pi
+  val arcsecRad = pi / (180.0 * 3600.0)
 
   fun tableExists (conn : Sqlite.db, name : string) : bool =
     let val cat = Sqlite.schema conn
@@ -53,7 +72,7 @@ struct
     if not (tableExists (conn, tbl)) then false
     else
       List.exists (fn r => Ascii.eqIgnoreCase (Sqlite.colText (r, 1), col))
-        (Sqlite.query (conn, "PRAGMA table_info(\"" ^ tbl ^ "\")", []))
+        (Sqlite.query (conn, "PRAGMA table_info(" ^ quoteIdent tbl ^ ")", []))
 
   fun wrapConn (lim : GisLimits.limits, conn : Sqlite.db, ownsConn : bool) : t =
     let
@@ -74,6 +93,20 @@ struct
        hasConversionInlineParams = tableHasColumn (conn, "conversion", "param_1_name"),
        hasHelmert = tableExists (conn, "helmert_transformation"),
        hasHelmertRates = tableHasColumn (conn, "helmert_transformation", "rate_tx"),
+       hasHelmertUoms =
+         tableHasColumn (conn, "helmert_transformation", "translation_uom_auth_name")
+         andalso tableHasColumn (conn, "helmert_transformation", "translation_uom_code")
+         andalso tableHasColumn (conn, "helmert_transformation", "rotation_uom_auth_name")
+         andalso tableHasColumn (conn, "helmert_transformation", "rotation_uom_code")
+         andalso tableHasColumn (conn, "helmert_transformation", "scale_difference_uom_auth_name")
+         andalso tableHasColumn (conn, "helmert_transformation", "scale_difference_uom_code"),
+       hasHelmertRateUoms =
+         tableHasColumn (conn, "helmert_transformation", "rate_translation_uom_auth_name")
+         andalso tableHasColumn (conn, "helmert_transformation", "rate_translation_uom_code")
+         andalso tableHasColumn (conn, "helmert_transformation", "rate_rotation_uom_auth_name")
+         andalso tableHasColumn (conn, "helmert_transformation", "rate_rotation_uom_code")
+         andalso tableHasColumn (conn, "helmert_transformation", "rate_scale_difference_uom_auth_name")
+         andalso tableHasColumn (conn, "helmert_transformation", "rate_scale_difference_uom_code"),
        hasVerticalCrs = tableExists (conn, "vertical_crs"),
        hasCompoundCrs = tableExists (conn, "compound_crs")}
     end
@@ -162,6 +195,10 @@ struct
           val uCode = Sqlite.colOpt Sqlite.colInt (r, 3)
           val u = loadUnit (p, uAuth, uCode, Crs.metre)
           val aMeters = aRaw * (#toBaseFactor u)
+          val _ =
+            if not (Real.isFinite aMeters) orelse aMeters <= 0.0 then
+              E.failDetail (E.InvalidCrs, "invalid ellipsoid semi_major_axis in proj.db", ename)
+            else ()
           val invFOpt = Sqlite.colOpt Sqlite.colReal (r, 4)
           val bOpt = Sqlite.colOpt Sqlite.colReal (r, 5)
           val invF =
@@ -172,9 +209,15 @@ struct
                   SOME bRaw =>
                     let
                       val bMeters = bRaw * (#toBaseFactor u)
+                      val _ =
+                        if not (Real.isFinite bMeters) orelse bMeters <= 0.0 then
+                          E.failDetail (E.InvalidCrs, "invalid ellipsoid semi_minor_axis in proj.db", ename)
+                        else ()
                       val diff = aMeters - bMeters
                     in
                       if Real.abs diff <= 1.0e~12 * aMeters then 0.0
+                      else if diff < 0.0 then
+                        E.failDetail (E.InvalidCrs, "ellipsoid semi_minor_axis exceeds semi_major_axis", ename)
                       else aMeters / diff
                     end
                 | NONE => 0.0
@@ -287,16 +330,39 @@ struct
 
   fun nonZero r = Real.isFinite r andalso Real.abs r > 1.0e~15
 
+  val defaultArcsecUnit : Crs.crs_unit =
+    Crs.customUnit {name = "arc-second", kind = Crs.Angular, toBaseFactor = arcsecRad, epsg = SOME 9104}
+
+  val defaultPpmUnit : Crs.crs_unit =
+    Crs.customUnit {name = "parts per million", kind = Crs.Scale, toBaseFactor = 1.0e~6, epsg = SOME 9202}
+
+  val defaultUnityUnit : Crs.crs_unit =
+    Crs.customUnit {name = "unity", kind = Crs.Scale, toBaseFactor = 1.0, epsg = SOME 9201}
+
   fun lookupHelmertShift (p : t, crsAuth : string, crsCode : int) : Crs.datum_shift =
     if not (#hasHelmert p) then Crs.NoShift
     else
       let
-        val colsSql =
+        val baseCols = "method_code, method_name, tx, ty, tz, rx, ry, rz, scale_difference"
+        val rateCols =
           if #hasHelmertRates p then
-            "method_code, method_name, tx, ty, tz, rx, ry, rz, scale_difference, " ^
-            "rate_tx, rate_ty, rate_tz, rate_rx, rate_ry, rate_rz, rate_scale_difference, epoch"
-          else
-            "method_code, method_name, tx, ty, tz, rx, ry, rz, scale_difference"
+            ", rate_tx, rate_ty, rate_tz, rate_rx, rate_ry, rate_rz, rate_scale_difference, epoch"
+          else ""
+        val uomStart = if #hasHelmertRates p then 17 else 9
+        val uomCols =
+          if #hasHelmertUoms p then
+            ", translation_uom_auth_name, translation_uom_code" ^
+            ", rotation_uom_auth_name, rotation_uom_code" ^
+            ", scale_difference_uom_auth_name, scale_difference_uom_code"
+          else ""
+        val rateUomStart = uomStart + (if #hasHelmertUoms p then 6 else 0)
+        val rateUomCols =
+          if #hasHelmertRates p andalso #hasHelmertRateUoms p then
+            ", rate_translation_uom_auth_name, rate_translation_uom_code" ^
+            ", rate_rotation_uom_auth_name, rate_rotation_uom_code" ^
+            ", rate_scale_difference_uom_auth_name, rate_scale_difference_uom_code"
+          else ""
+        val colsSql = baseCols ^ rateCols ^ uomCols ^ rateUomCols
         fun queryDir (srcA, srcC, dstA, dstC) =
           Sqlite.queryOne (#conn p,
             "SELECT " ^ colsSql ^ " FROM helmert_transformation " ^
@@ -321,25 +387,52 @@ struct
               val mCode = Option.getOpt (Sqlite.colOpt Sqlite.colInt (r, 0), 0)
               val mName = Ascii.toLower (Option.getOpt (Sqlite.colOpt Sqlite.colText (r, 1), ""))
               val isCoordFrame =
-                mCode = 9607 orelse mCode = 1032 orelse String.isSubstring "coordinate frame" mName
+                mCode = 9607 orelse mCode = 1032 orelse mCode = 1054 orelse mCode = 1057
+                orelse String.isSubstring "coordinate frame" mName
               val rotSign = if isCoordFrame then ~signFlip else signFlip
-              val dx = signFlip * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 2), 0.0)
-              val dy = signFlip * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 3), 0.0)
-              val dz = signFlip * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 4), 0.0)
-              val rx = rotSign * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 5), 0.0)
-              val ry = rotSign * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 6), 0.0)
-              val rz = rotSign * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 7), 0.0)
-              val ds = signFlip * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 8), 0.0)
+              val (tScale, rScale, sScale) =
+                if #hasHelmertUoms p then
+                  let
+                    val tu = loadUnit (p, Sqlite.colOpt Sqlite.colText (r, uomStart),
+                                          Sqlite.colOpt Sqlite.colInt (r, uomStart + 1), Crs.metre)
+                    val ru = loadUnit (p, Sqlite.colOpt Sqlite.colText (r, uomStart + 2),
+                                          Sqlite.colOpt Sqlite.colInt (r, uomStart + 3), defaultArcsecUnit)
+                    val su = loadUnit (p, Sqlite.colOpt Sqlite.colText (r, uomStart + 4),
+                                          Sqlite.colOpt Sqlite.colInt (r, uomStart + 5), defaultPpmUnit)
+                  in
+                    (#toBaseFactor tu, #toBaseFactor ru / arcsecRad, #toBaseFactor su * 1.0e6)
+                  end
+                else (1.0, 1.0, 1.0)
+              val dx = signFlip * tScale * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 2), 0.0)
+              val dy = signFlip * tScale * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 3), 0.0)
+              val dz = signFlip * tScale * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 4), 0.0)
+              val rx = rotSign * rScale * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 5), 0.0)
+              val ry = rotSign * rScale * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 6), 0.0)
+              val rz = rotSign * rScale * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 7), 0.0)
+              val ds = signFlip * sScale * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 8), 0.0)
             in
               if #hasHelmertRates p then
                 let
-                  val ddx = signFlip * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 9), 0.0)
-                  val ddy = signFlip * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 10), 0.0)
-                  val ddz = signFlip * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 11), 0.0)
-                  val drx = rotSign * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 12), 0.0)
-                  val dry = rotSign * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 13), 0.0)
-                  val drz = rotSign * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 14), 0.0)
-                  val dds = signFlip * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 15), 0.0)
+                  val (rtScale, rrScale, rsScale) =
+                    if #hasHelmertRateUoms p then
+                      let
+                        val tu = loadUnit (p, Sqlite.colOpt Sqlite.colText (r, rateUomStart),
+                                              Sqlite.colOpt Sqlite.colInt (r, rateUomStart + 1), Crs.metre)
+                        val ru = loadUnit (p, Sqlite.colOpt Sqlite.colText (r, rateUomStart + 2),
+                                              Sqlite.colOpt Sqlite.colInt (r, rateUomStart + 3), defaultArcsecUnit)
+                        val su = loadUnit (p, Sqlite.colOpt Sqlite.colText (r, rateUomStart + 4),
+                                              Sqlite.colOpt Sqlite.colInt (r, rateUomStart + 5), defaultPpmUnit)
+                      in
+                        (#toBaseFactor tu, #toBaseFactor ru / arcsecRad, #toBaseFactor su * 1.0e6)
+                      end
+                    else (1.0, 1.0, 1.0)
+                  val ddx = signFlip * rtScale * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 9), 0.0)
+                  val ddy = signFlip * rtScale * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 10), 0.0)
+                  val ddz = signFlip * rtScale * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 11), 0.0)
+                  val drx = rotSign * rrScale * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 12), 0.0)
+                  val dry = rotSign * rrScale * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 13), 0.0)
+                  val drz = rotSign * rrScale * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 14), 0.0)
+                  val dds = signFlip * rsScale * Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 15), 0.0)
                   val epoch = Option.getOpt (Sqlite.colOpt Sqlite.colReal (r, 16), 2000.0)
                 in
                   if nonZero ddx orelse nonZero ddy orelse nonZero ddz
@@ -470,8 +563,15 @@ struct
           fun toMeters (v, ua, uc) =
             let val u = loadUnit (p, ua, uc, Crs.metre)
             in v * (#toBaseFactor u) end
+          fun toScale (v, ua, uc) =
+            let val u = loadUnit (p, ua, uc, defaultUnityUnit)
+            in v * (#toBaseFactor u) end
           fun applyParam ((pname, pval, ua, uc), pr : Crs.proj_params) : Crs.proj_params =
-            let val k = Ascii.toLower (Ascii.trim pname)
+            let
+              val _ =
+                if Real.isFinite pval then ()
+                else E.failDetail (E.InvalidCrs, "non-finite projection parameter in proj.db", pname)
+              val k = Ascii.toLower (Ascii.trim pname)
             in
               if k = "latitude of natural origin"
                  orelse k = "latitude of false origin"
@@ -513,7 +613,7 @@ struct
                       orelse k = "scale factor on initial line"
                       orelse k = "scale factor at projection centre" then
                 {lat0Deg = #lat0Deg pr, lon0Deg = #lon0Deg pr,
-                 lat1Deg = #lat1Deg pr, lat2Deg = #lat2Deg pr, k0 = pval,
+                 lat1Deg = #lat1Deg pr, lat2Deg = #lat2Deg pr, k0 = toScale (pval, ua, uc),
                  x0 = #x0 pr, y0 = #y0 pr, aziDeg = #aziDeg pr,
                  rectifiedGridAngleDeg = #rectifiedGridAngleDeg pr,
                  heightMeters = #heightMeters pr, south = #south pr, zone = #zone pr,
@@ -728,16 +828,29 @@ struct
     deprecated = Sqlite.colInt (r, 4) <> 0
   }
 
-  fun fallbackUnionSql () : string =
-    "SELECT auth_name, code, name, type, COALESCE(deprecated, 0) AS deprecated FROM geodetic_crs " ^
-    "UNION ALL " ^
-    "SELECT auth_name, code, name, 'projected' AS type, COALESCE(deprecated, 0) AS deprecated FROM projected_crs"
+  fun fallbackUnionSql (p : t) : string =
+    let
+      val base = [
+        "SELECT auth_name, code, name, type, COALESCE(deprecated, 0) AS deprecated FROM geodetic_crs",
+        "SELECT auth_name, code, name, 'projected' AS type, COALESCE(deprecated, 0) AS deprecated FROM projected_crs"
+      ]
+      val withV =
+        if #hasVerticalCrs p then
+          base @ ["SELECT auth_name, code, name, 'vertical' AS type, COALESCE(deprecated, 0) AS deprecated FROM vertical_crs"]
+        else base
+      val withC =
+        if #hasCompoundCrs p then
+          withV @ ["SELECT auth_name, code, name, 'compound' AS type, COALESCE(deprecated, 0) AS deprecated FROM compound_crs"]
+        else withV
+    in
+      String.concatWith " UNION ALL " withC
+    end
 
   fun catalogSourceSql (p : t) : string =
     if #hasCrsView p then
       "SELECT auth_name, code, name, type, COALESCE(deprecated, 0) AS deprecated FROM crs_view"
     else
-      fallbackUnionSql ()
+      fallbackUnionSql p
 
   fun listAuthorities (p : t) : authority_summary list =
     let
@@ -780,16 +893,39 @@ struct
       val sql =
         "SELECT auth_name, code, name, type, deprecated FROM (" ^ catalogSourceSql p ^ ") AS c" ^
         whereSql ^ " ORDER BY auth_name, code" ^ limitSql
+      val st = Sqlite.prepare (#conn p, sql)
+      val () = Sqlite.bindAll (st, List.rev (!params))
+      val (rowsRev, _) =
+        Sqlite.fold (fn (r, (acc, cnt)) =>
+          let
+            val next = cnt + 1
+            val _ = L.checkParts (#lim p, next)
+          in
+            (decodeRecordRow r :: acc, next)
+          end) ([], 0) st
+        handle ex => (Sqlite.finalize st handle _ => (); raise ex)
+      val () = Sqlite.finalize st
     in
-      List.map decodeRecordRow (Sqlite.query (#conn p, sql, List.rev (!params)))
+      List.rev rowsRev
+    end
+
+  fun escapeLike (s : string) : string =
+    let
+      val buf = CharBuf.new (String.size s + 8)
+      val () = CharVector.app (fn c =>
+        if c = #"%" orelse c = #"_" orelse c = #"\\" then
+          (CharBuf.pushChar (buf, #"\\"); CharBuf.pushChar (buf, c))
+        else CharBuf.pushChar (buf, c)) s
+    in
+      CharBuf.toString buf
     end
 
   fun searchByName (p : t, substr : string) : crs_record list =
     let
-      val pat = "%" ^ Ascii.toLower substr ^ "%"
+      val pat = "%" ^ escapeLike (Ascii.toLower substr) ^ "%"
       val sql =
         "SELECT auth_name, code, name, type, deprecated FROM (" ^ catalogSourceSql p ^ ") AS c " ^
-        "WHERE deprecated = 0 AND lower(name) LIKE ? " ^
+        "WHERE deprecated = 0 AND lower(name) LIKE ? ESCAPE '\\' " ^
         "ORDER BY auth_name, code LIMIT " ^ Int.toString (#maxParts (#lim p))
     in
       List.map decodeRecordRow (Sqlite.query (#conn p, sql, [SqliteValue.Text pat]))
@@ -808,6 +944,7 @@ struct
         | SOME [] => conds := "1 = 0" :: !conds
         | SOME auths =>
             let
+              val _ = L.checkParts (#lim p, List.length auths)
               val qs = String.concatWith ", " (List.map (fn _ => "upper(?)") auths)
             in
               conds := ("upper(auth_name) IN (" ^ qs ^ ")") :: !conds;
@@ -820,18 +957,23 @@ struct
       val sql =
         "SELECT auth_name, code FROM (" ^ catalogSourceSql p ^ ") AS c" ^
         whereSql ^ " ORDER BY auth_name, code"
-      val rows = Sqlite.query (#conn p, sql, List.rev (!params))
-      val _ = L.checkParts (#lim p, List.length rows)
+      val st = Sqlite.prepare (#conn p, sql)
+      val () = Sqlite.bindAll (st, List.rev (!params))
+      val (pairsRev, _) =
+        Sqlite.fold (fn (r, (acc, cnt)) =>
+          let
+            val next = cnt + 1
+            val _ = L.checkParts (#lim p, next)
+          in
+            ((Sqlite.colText (r, 0), Sqlite.colInt (r, 1)) :: acc, next)
+          end) ([], 0) st
+        handle ex => (Sqlite.finalize st handle _ => (); raise ex)
+      val () = Sqlite.finalize st
     in
-      List.foldl (fn (r, accReg) =>
-        let
-          val auth = Sqlite.colText (r, 0)
-          val code = Sqlite.colInt (r, 1)
-        in
-          case loadCrs (p, auth, code) of
-            SOME crs => Crs.register (crs, accReg)
-          | NONE => accReg
-        end) reg rows
+      List.foldl (fn ((auth, code), accReg) =>
+        case loadCrs (p, auth, code) of
+          SOME crs => Crs.register (crs, accReg)
+        | NONE => accReg) reg (List.rev pairsRev)
     end
 
   fun loadAllIntoRegistry (p : t, reg : Crs.registry) : Crs.registry =

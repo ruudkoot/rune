@@ -36,6 +36,8 @@ struct
       val () =
         if ra < 2 then
           TensorError.fail (TensorError.ShapeMismatch, opName ^ ": matrix a must have rank >= 2")
+        else if rb < 1 then
+          TensorError.fail (TensorError.ShapeMismatch, opName ^ ": rhs b must have rank >= 1")
         else ()
       val sa = I.shape a
       val m = List.nth (sa, ra - 2)
@@ -144,11 +146,9 @@ struct
       if bCount = 0 orelse n = 0 then Tensor.zeros dt (bShp @ [n, n])
       else
         let
-          val eyeN = Tensor.identity dt n
           val (isC, a64, aC128) = C.upcastFloatOrComplex a3
           val eye64 = Tensor.identity TensorDtype.f64 n
           val eyeC = Tensor.identity TensorDtype.c128 n
-          val _ = eyeN
           fun runOne idx =
             if isC then Tensor.cast dt (C.solve2DC128 (I.slice (aC128, [I.Idx idx]), eyeC))
             else Tensor.cast dt (C.solve2DF64 (I.slice (a64, [I.Idx idx]), eye64))
@@ -382,7 +382,9 @@ struct
       val (vecMode, bShp, bCount, n, nrhs, a3, b3) = solvePrepareB ("solveTriangular", a, b)
       val blasUp = case up of Upper => Blas.Upper | Lower => Blas.Lower
       val blasDiag = if unitDiag then Blas.UnitDiag else Blas.NonUnit
-      val rops = case D.ringOps dt of SOME r => r | NONE => TensorError.fail (TensorError.UnsupportedDtype, "solveTriangular")
+      val fops = case D.fieldOps dt of SOME f => f | NONE => TensorError.fail (TensorError.UnsupportedDtype, "solveTriangular")
+      val rops = #ring fops
+      val isZero = #isZero fops
       val outTail = if vecMode then [n] else [n, nrhs]
     in
       if bCount = 0 then Tensor.zeros dt (bShp @ outTail)
@@ -395,9 +397,8 @@ struct
               val () =
                 if not unitDiag then
                   let
-                    val aC = Tensor.cast TensorDtype.c128 aSlice
                     fun chk i = if i >= n then () else
-                          if C.cIsZero (Tensor.get (aC, [i, i])) then
+                          if isZero (Tensor.get (aSlice, [i, i])) then
                             TensorError.fail (TensorError.SingularMatrix, "solveTriangular: zero diagonal at " ^ Int.toString i)
                           else chk (i + 1)
                   in chk 0 end
@@ -734,6 +735,10 @@ struct
       val dt = I.dtype a
       val () = C.checkSupportedFloatOrComplex ("pinv", dt)
       val () = C.checkFinite ("pinv", a)
+      val () =
+        case rcond of
+          SOME r => if not (Real.isFinite r) then TensorError.fail (TensorError.NonFiniteInput, "pinv: rcond must be finite") else ()
+        | NONE => ()
       val eps = S.dtypeEps dt
       val (bShp, bCount, m, n, a3) = C.batchSplit2D ("pinv", a)
       val (isC, a64, aC128) = C.upcastFloatOrComplex a3
@@ -754,6 +759,10 @@ struct
       val dt = I.dtype a
       val () = C.checkSupportedFloatOrComplex ("matrixRank", dt)
       val () = C.checkFinite ("matrixRank", a)
+      val () =
+        case tol of
+          SOME t => if not (Real.isFinite t) then TensorError.fail (TensorError.NonFiniteInput, "matrixRank: tol must be finite") else ()
+        | NONE => ()
       val eps = S.dtypeEps dt
       val (bShp, bCount, m, n, _) = C.batchSplit2D ("matrixRank", a)
       val k = Int.min (m, n)
@@ -771,8 +780,12 @@ struct
               val cutoff = case tol of SOME t => t | NONE => sMax * Real.fromInt (Int.max (m, n)) * eps
               fun loop (i, acc) =
                 if i >= k then acc
-                else if RealVector.sub (vec, i) > cutoff then loop (i + 1, acc + 1)
-                else loop (i + 1, acc)
+                else
+                  let val svI = RealVector.sub (vec, i)
+                  in
+                    if svI > 0.0 andalso svI > cutoff then loop (i + 1, acc + 1)
+                    else loop (i + 1, acc)
+                  end
             in
               Int64.fromInt (loop (0, 0))
             end
@@ -862,19 +875,60 @@ struct
       | _ =>
           let
             val () = if m <> n then TensorError.fail (TensorError.ShapeMismatch, "cond: matrix must be square for non-spectral norms") else ()
+            val (isC, a64, aC128) = C.upcastFloatOrComplex a3
           in
             if bCount = 0 then Tensor.zeros TensorDtype.f64 bShp
             else
               let
+                fun scaleF64 (mat : Tensor.f64, mx : real) : Tensor.f64 =
+                  if mx < 1.0e~300 then
+                    let
+                      val up = Tensor.mul (Tensor.scalar TensorDtype.f64 1.0e150, mat)
+                    in
+                      Tensor.mul (Tensor.scalar TensorDtype.f64 (1.0 / (mx * 1.0e150)), up)
+                    end
+                  else
+                    Tensor.mul (Tensor.scalar TensorDtype.f64 (1.0 / mx), mat)
+                fun scaleC128 (mat : Tensor.c128, mx : real) : Tensor.c128 =
+                  if mx < 1.0e~300 then
+                    let
+                      val up = Tensor.mul (Tensor.scalar TensorDtype.c128 {re = 1.0e150, im = 0.0}, mat)
+                    in
+                      Tensor.mul (Tensor.scalar TensorDtype.c128 {re = 1.0 / (mx * 1.0e150), im = 0.0}, up)
+                    end
+                  else
+                    Tensor.mul (Tensor.scalar TensorDtype.c128 {re = 1.0 / mx, im = 0.0}, mat)
                 fun one b =
-                  let
-                    val mat = I.slice (a3, [I.Idx b])
-                    val na = Tensor.item (matrixNorm norm mat)
-                    val ni = Tensor.item (matrixNorm norm (inv mat))
-                             handle TensorError.TensorError {code = TensorError.SingularMatrix, ...} => Real.posInf
-                  in
-                    na * ni
-                  end
+                  if isC then
+                    let
+                      val mat = I.slice (aC128, [I.Idx b])
+                      val mx = Tensor.item (Tensor.max {axes = NONE, keepdims = false} (Tensor.absC128 mat))
+                    in
+                      if Real.== (mx, 0.0) then Real.posInf
+                      else
+                        let
+                          val matS = scaleC128 (mat, mx)
+                          val na = Tensor.item (matrixNorm norm matS)
+                        in
+                          (na * Tensor.item (matrixNorm norm (inv matS)))
+                          handle TensorError.TensorError {code = TensorError.SingularMatrix, ...} => Real.posInf
+                        end
+                    end
+                  else
+                    let
+                      val mat = I.slice (a64, [I.Idx b])
+                      val mx = Tensor.item (Tensor.max {axes = NONE, keepdims = false} (Tensor.abs mat))
+                    in
+                      if Real.== (mx, 0.0) then Real.posInf
+                      else
+                        let
+                          val matS = scaleF64 (mat, mx)
+                          val na = Tensor.item (matrixNorm norm matS)
+                        in
+                          (na * Tensor.item (matrixNorm norm (inv matS)))
+                          handle TensorError.TensorError {code = TensorError.SingularMatrix, ...} => Real.posInf
+                        end
+                    end
               in
                 I.fromList TensorDtype.f64 (bShp, List.tabulate (bCount, one))
               end
@@ -889,6 +943,7 @@ struct
       val rb = I.rank b
       val () =
         if ra < 2 then TensorError.fail (TensorError.ShapeMismatch, "lstsq: matrix a must have rank >= 2")
+        else if rb < 1 then TensorError.fail (TensorError.ShapeMismatch, "lstsq: rhs b must have rank >= 1")
         else ()
       val sa = I.shape a
       val m = List.nth (sa, ra - 2)
@@ -925,6 +980,10 @@ struct
       val () = C.checkSupportedFloatOrComplex ("lstsq", dt)
       val () = C.checkFinite ("lstsq", a)
       val () = C.checkFinite ("lstsq", b)
+      val () =
+        case rcond of
+          SOME r => if not (Real.isFinite r) then TensorError.fail (TensorError.NonFiniteInput, "lstsq: rcond must be finite") else ()
+        | NONE => ()
       val eps = S.dtypeEps dt
       val (vecMode, bShp, bCount, m, n, nrhs, a3, b3) = lstsqPrepare (a, b)
       val k = Int.min (m, n)
@@ -1482,6 +1541,10 @@ struct
       val () = C.checkFinite ("lyapunovContinuous", a)
       val () = C.checkFinite ("lyapunovContinuous", q)
       val rkA = I.rank a
+      val () =
+        if rkA < 2 then
+          TensorError.fail (TensorError.ShapeMismatch, "lyapunovContinuous: expected rank >= 2")
+        else ()
       val ah = Tensor.conj (Tensor.swapAxes (a, rkA - 2, rkA - 1))
     in
       sylvester (a, ah, q)

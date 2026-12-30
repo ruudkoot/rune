@@ -111,11 +111,41 @@ struct
              andalso bindClose (h1, "10.4.0.2") andalso bindClose (h2, "10.4.0.3"))
     end
 
+  fun testBindCleanupOnFailure () =
+    let
+      val w = SimNet.world {
+        seed = 0w7777,
+        latency = (Time.fromMilliseconds (IntInf.fromInt 1), Time.fromMilliseconds (IntInf.fromInt 2)),
+        loss = 0.0, reorder = 0.0, mtu = 1500
+      }
+      val ip = Option.valOf (IpAddr.fromString "10.4.0.9")
+      val h = SimNet.host (w, {name = "cleanup.sim", addresses = [ip]})
+      val ok = NetDriver.using (SimNet.driver (w, h), fn () =>
+        let
+          (* Duplicate port 6001 for shell and control forces failure on second bind. *)
+          val dupConn = Jupyter.readConnection
+            "{\"shell_port\":6001,\"iopub_port\":6002,\"stdin_port\":6003,\"control_port\":6001,\"hb_port\":6005,\"ip\":\"10.4.0.9\",\"key\":\"k\"}"
+          val failed =
+            (ignore (Jupyter.bind dupConn); false)
+            handle Zmtp.Error _ => true
+          (* Port 6001 must have been closed on cleanup so re-binding succeeds. *)
+          val goodConn = Jupyter.readConnection
+            "{\"shell_port\":6001,\"iopub_port\":6002,\"stdin_port\":6003,\"control_port\":6004,\"hb_port\":6005,\"ip\":\"10.4.0.9\",\"key\":\"k\"}"
+          val k = Jupyter.bind goodConn
+          val () = Jupyter.close k
+        in
+          failed
+        end)
+    in
+      check ("partial bind failure closes previously bound sockets", ok)
+    end
+
   val tests =
     Test.describe "jupyter/simnet"
       [Test.it "signature-schemes-bug30" testSignatureSchemesBug30,
        Test.it "simnet-signed-transport" testSimNetSignedTransport,
-       Test.it "csprng-session-id-b17" testSessionIdCsprngB17]
+       Test.it "csprng-session-id-b17" testSessionIdCsprngB17,
+       Test.it "bind-cleanup-on-failure" testBindCleanupOnFailure]
 end
 
 structure JupyterSimNetMain = Main (struct val name = "jupyter/simnet" val tests = JupyterSimNetTests.tests end)

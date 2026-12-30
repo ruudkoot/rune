@@ -212,6 +212,89 @@ struct
              andalso JsonCursor.currentKey objFirst = SOME "k0")
     end
 
+  fun testAuditCstAndCursorRegressions () =
+    let
+      fun raisesCat (cat, f) =
+        (ignore (f ()); false) handle JsonPos.JsonError e => #category e = cat
+      (* Single-line object/array edits must not leak stale spaces or lose comments *)
+      val sObj = JsonDoc.parse "{\"a\": 1, \"b\": 2}"
+      val delLast = JsonDoc.toString (JsonDoc.delete (sObj, JsonPointer.parse "/b"))
+      val delFirst = JsonDoc.toString (JsonDoc.delete (sObj, JsonPointer.parse "/a"))
+      val insMid = JsonDoc.toString (JsonDoc.insertAfter (sObj, JsonPointer.root, "a", "x", Json.int 99))
+      val cmtObj = JsonDoc.parseWith JsonConfig.jsonc "{ /* lead */ \"a\": 1 }"
+      val insBefCmt = JsonDoc.toString (JsonDoc.insertBefore (cmtObj, JsonPointer.root, "a", "z", Json.int 0))
+      val cmtArr = JsonDoc.parseWith JsonConfig.jsonc "[ /* lead */ 1 ]"
+      val insArrCmt = JsonDoc.toString (JsonDoc.insertArrayAt (cmtArr, JsonPointer.root, 0, Json.int 0))
+      (* Single-line setInlineComment via JsonDoc and JsonCursor must NOT comment out next sibling or }/] *)
+      val slDoc = JsonDoc.parseWith JsonConfig.jsonc "{\"a\": 1, \"b\": 2}"
+      val slInlA = JsonDoc.setInlineComment (slDoc, JsonPointer.parse "/a", SOME "noteA")
+      val slInlB = JsonDoc.setInlineComment (slDoc, JsonPointer.parse "/b", SOME "noteB")
+      val slCurA = JsonCursor.toDoc (JsonCursor.setInlineComment (SOME "noteA") (valOf (JsonCursor.downKey (JsonCursor.fromDoc slDoc, "a"))))
+      val slCurB = JsonCursor.toDoc (JsonCursor.setInlineComment (SOME "noteB") (valOf (JsonCursor.downKey (JsonCursor.fromDoc slDoc, "b"))))
+      val slArr = JsonDoc.parseWith JsonConfig.jsonc "[1, 2]"
+      val slArrInl = JsonDoc.setInlineComment (slArr, JsonPointer.parse "/0", SOME "first")
+      val slArrCur = JsonCursor.toDoc (JsonCursor.setInlineComment (SOME "second") (valOf (JsonCursor.downIndex (JsonCursor.fromDoc slArr, 1))))
+      (* Multi-line header comment extraction, CR-safe header comment, clean root header clear *)
+      val mlBlock = JsonDoc.parseWith JsonConfig.jsonc "{\n  /* line 1\n     line 2 */\n  \"k\": 1\n}\n"
+      val crHeader = JsonDoc.setHeaderComment (slDoc, JsonPointer.parse "/b", SOME "line1\rline2")
+      val rootCmtDoc = JsonDoc.parseWith JsonConfig.jsonc "// top\n{\"a\": 1}\n"
+      val rootCleared = JsonDoc.toString (JsonDoc.setHeaderComment (rootCmtDoc, JsonPointer.root, NONE))
+      (* Empty / last-item container preserves trailing comments *)
+      val emptyWithCmt = JsonDoc.parseWith JsonConfig.jsonc "{\n  // keep me\n}\n"
+      val addedToEmptyCmt = JsonDoc.toString (JsonDoc.set (emptyWithCmt, JsonPointer.parse "/x", Json.int 1))
+      val oneWithTrailCmt = JsonDoc.parseWith JsonConfig.jsonc "{\n  \"a\": 1\n  // keep trail\n}\n"
+      val delKeepTrailDoc = JsonDoc.toString (JsonDoc.delete (oneWithTrailCmt, JsonPointer.parse "/a"))
+      val delKeepTrailCur =
+        JsonDoc.toString (JsonCursor.toDoc (valOf (JsonCursor.delete (valOf (JsonCursor.downKey (JsonCursor.fromDoc oneWithTrailCmt, "a"))))))
+      (* JsonDoc.applyPatch error category & JsonDoc.applyMergePatch duplicate-key deletion *)
+      val oobPatch = [JsonPatch.Add {path = JsonPointer.parse "/5", value = Json.int 1}]
+      val dupDoc = JsonDoc.parse "{\"a\": 1, \"a\": 2, \"b\": 3}"
+      val mergedDup = JsonDoc.applyMergePatch (dupDoc, Json.parse "{\"a\": null}")
+      (* O(N log N) RejectDuplicate on JsonDoc *)
+      val nKeys = 1000
+      val bigObj = "{" ^ String.concatWith "," (List.tabulate (nKeys, fn i => "\"k" ^ Int.toString i ^ "\":" ^ Int.toString i)) ^ "}"
+      val bigDoc = JsonDoc.parseWith (JsonConfig.withDuplicateKeys JsonConfig.RejectDuplicate JsonConfig.rfc8259) bigObj
+    in
+      check ("single-line delete & insertAfter keep exact clean spacing",
+             delLast = "{\"a\": 1}"
+             andalso delFirst = "{\"b\": 2}"
+             andalso insMid = "{\"a\": 1, \"x\": 99, \"b\": 2}");
+      check ("insertBefore & insertArrayAt preserve leading block comments",
+             String.isSubstring "/* lead */" insBefCmt
+             andalso Json.equal (Json.parseWith JsonConfig.jsonc insBefCmt, Json.parse "{\"z\":0,\"a\":1}")
+             andalso String.isSubstring "/* lead */" insArrCmt
+             andalso Json.equal (Json.parseWith JsonConfig.jsonc insArrCmt, Json.parse "[0,1]"));
+      check ("single-line setInlineComment produces valid re-parseable JSONC (Doc & Cursor)",
+             Json.equal (Json.parseWith JsonConfig.jsonc (JsonDoc.toString slInlA), Json.parse "{\"a\":1,\"b\":2}")
+             andalso Json.equal (Json.parseWith JsonConfig.jsonc (JsonDoc.toString slInlB), Json.parse "{\"a\":1,\"b\":2}")
+             andalso JsonDoc.toString slCurA = JsonDoc.toString slInlA
+             andalso JsonDoc.toString slCurB = JsonDoc.toString slInlB
+             andalso JsonDoc.inlineComment (slInlA, JsonPointer.parse "/a") = SOME "noteA"
+             andalso JsonDoc.inlineComment (slInlB, JsonPointer.parse "/b") = SOME "noteB"
+             andalso Json.equal (Json.parseWith JsonConfig.jsonc (JsonDoc.toString slArrInl), Json.parse "[1,2]")
+             andalso Json.equal (Json.parseWith JsonConfig.jsonc (JsonDoc.toString slArrCur), Json.parse "[1,2]"));
+      check ("setInlineComment rejects newlines and invalid UTF-8",
+             raisesCat (JsonPos.Serialization, fn () => JsonDoc.setInlineComment (slDoc, JsonPointer.parse "/a", SOME "a\nb"))
+             andalso raisesCat (JsonPos.Serialization, fn () => JsonDoc.setInlineComment (slDoc, JsonPointer.parse "/a", SOME "a\rb"))
+             andalso raisesCat (JsonPos.Utf8, fn () => JsonDoc.setInlineComment (slDoc, JsonPointer.parse "/a", SOME "\255")));
+      check ("multi-line block headerComment, CR-safe setHeaderComment, clean root clear",
+             JsonDoc.headerComment (mlBlock, JsonPointer.parse "/k") = SOME "line 1\nline 2"
+             andalso Json.equal (Json.parseWith JsonConfig.jsonc (JsonDoc.toString crHeader), Json.parse "{\"a\":1,\"b\":2}")
+             andalso JsonDoc.headerComment (crHeader, JsonPointer.parse "/b") = SOME "line1\nline2"
+             andalso rootCleared = "{\"a\": 1}\n");
+      check ("empty/last-item containers preserve trailing comments on set & delete",
+             String.isSubstring "// keep me" addedToEmptyCmt
+             andalso Json.equal (Json.parseWith JsonConfig.jsonc addedToEmptyCmt, Json.parse "{\"x\":1}")
+             andalso String.isSubstring "// keep trail" delKeepTrailDoc
+             andalso delKeepTrailCur = delKeepTrailDoc
+             andalso Json.equal (Json.parseWith JsonConfig.jsonc delKeepTrailDoc, Json.Object []));
+      check ("JsonDoc.applyPatch maps out-of-bounds Add to Patch and applyMergePatch removes all duplicates",
+             raisesCat (JsonPos.Patch, fn () => JsonDoc.applyPatch (JsonDoc.parse "[1]", oobPatch))
+             andalso Json.equal (JsonDoc.toValue mergedDup, Json.Object [("b", Json.int 3)]));
+      check ("JsonDoc RejectDuplicate handles 1000 unique keys cleanly",
+             List.length (JsonDoc.keys (bigDoc, JsonPointer.root)) = nKeys)
+    end
+
   val tests =
     Test.describe "json/update"
       [Test.it "zero-edit-identity" testZeroEditIdentity,
@@ -219,7 +302,8 @@ struct
        Test.it "insert-delete-rename-and-lossless-patch" testInsertDeleteRenameAndLosslessPatch,
        Test.it "huet-zipper-cursor" testCursorZipper,
        Test.it "cursor-linear-sibling-traversal" testCursorLinearSiblingTraversal,
-       Test.it "atomic-file-update" testAtomicFileUpdate]
+       Test.it "atomic-file-update" testAtomicFileUpdate,
+       Test.it "audit-cst-and-cursor-regressions" testAuditCstAndCursorRegressions]
 end
 
 structure JsonUpdateTestMain = Main (struct val name = "json/update" val tests = JsonUpdateTest.tests end)

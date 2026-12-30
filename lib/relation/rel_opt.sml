@@ -33,6 +33,11 @@ struct
 
   (* ---- Pass 1: Fuse Adjacent Filters & Projections ---- *)
 
+  fun canFuseProject (outerNames : string list, innerNames : string list,
+                      outerDrop : bool, innerDrop : bool) : bool =
+    if outerDrop orelse not innerDrop then true
+    else FdSet.setEqual (FdSet.setFromList outerNames, FdSet.setFromList innerNames)
+
   fun fuseFiltersPass (p : plan) : plan =
     case p of
       Scan _ => p
@@ -50,13 +55,16 @@ struct
                    List.exists (fn c2 =>
                      RelCol.anyName c1 = RelCol.anyName c2
                      andalso RelCol.anyPrismId c1 = RelCol.anyPrismId c2) cols2) cols
+                 andalso canFuseProject (List.map RelCol.anyName cols, List.map RelCol.anyName cols2, dropKeys, d2)
              in
                if ok then Project {cols = cols, dropKeys = dropKeys orelse d2, input = grand}
                else Project {cols = cols, dropKeys = dropKeys, input = Project {cols = cols2, dropKeys = d2, input = grand}}
              end
          | ProjectNames {names = names2, dropKeys = d2, input = grand} =>
              let
-               val ok = List.all (fn c1 => List.exists (fn n => n = RelCol.anyName c1) names2) cols
+               val ok =
+                 List.all (fn c1 => List.exists (fn n => n = RelCol.anyName c1) names2) cols
+                 andalso canFuseProject (List.map RelCol.anyName cols, names2, dropKeys, d2)
              in
                if ok then Project {cols = cols, dropKeys = dropKeys orelse d2, input = grand}
                else Project {cols = cols, dropKeys = dropKeys, input = ProjectNames {names = names2, dropKeys = d2, input = grand}}
@@ -66,7 +74,9 @@ struct
         (case fuseFiltersPass input of
            ProjectNames {names = names2, dropKeys = d2, input = grand} =>
              let
-               val ok = List.all (fn n1 => List.exists (fn n2 => n1 = n2) names2) names
+               val ok =
+                 List.all (fn n1 => List.exists (fn n2 => n1 = n2) names2) names
+                 andalso canFuseProject (names, names2, dropKeys, d2)
              in
                if ok then ProjectNames {names = names, dropKeys = dropKeys orelse d2, input = grand}
                else ProjectNames {names = names, dropKeys = dropKeys, input = ProjectNames {names = names2, dropKeys = d2, input = grand}}
@@ -75,8 +85,11 @@ struct
              let
                fun findCol nm = List.find (fn c => RelCol.anyName c = nm) cols2
                val resolved = List.map findCol names
+               val ok =
+                 List.all Option.isSome resolved
+                 andalso canFuseProject (names, List.map RelCol.anyName cols2, dropKeys, d2)
              in
-               if List.all Option.isSome resolved then
+               if ok then
                  Project {cols = List.map Option.valOf resolved, dropKeys = dropKeys orelse d2, input = grand}
                else
                  ProjectNames {names = names, dropKeys = dropKeys, input = Project {cols = cols2, dropKeys = d2, input = grand}}
@@ -142,6 +155,30 @@ struct
 
   (* ---- Pass 2: Predicate Pushdown & Hybrid SQL/UDF Splitting ---- *)
 
+  fun bijectiveRenameInv (mapping : (string * string) list, inNames : string list)
+        : (string * string) list option =
+    let
+      val inSet = FdSet.setFromList inNames
+      val srcs = List.map #1 mapping
+      val uniqSrcs = FdSet.setFromList srcs
+      val allSrcsIn = List.all (fn s => FdSet.setMember (inSet, s)) srcs
+    in
+      if not allSrcsIn orelse attrSetSize uniqSrcs <> List.length srcs then NONE
+      else
+        let
+          val fwd = StringTable.new (List.length mapping * 2 + 4)
+          val () = List.app (fn (a, b) => StringTable.insert (fwd, a, b)) mapping
+          val outNames =
+            List.map (fn nm => case StringTable.find (fwd, nm) of SOME b => b | NONE => nm) inNames
+          val outSet = FdSet.setFromList outNames
+        in
+          if attrSetSize outSet = List.length inNames then
+            SOME (List.map (fn (a, b) => (b, a)) mapping)
+          else
+            NONE
+        end
+    end
+
   fun wrapSelectOpt (preds : bool RelExpr.t list, p : plan) : plan =
     case preds of
       [] => p
@@ -178,25 +215,24 @@ struct
           end
       | Rename (mapping, input) =>
           let
-            val inv = List.map (fn (a, b) => (b, a)) mapping
-            val targets = List.map #2 mapping
-            val uniqTargets = FdSet.setFromList targets
-            val inSet = schemaSet input
+            val inNames = schemaNames input
+            val inSet = FdSet.setFromList inNames
             val mappedOut = schemaSet child
           in
-            if attrSetSize uniqTargets = List.length targets then
-              let
-                val (pushable, stay) = List.partition (fn pr => FdSet.setSubset (RelExprInternal.deps pr, mappedOut)) preds
-                val renamedPush = List.map (RelExprInternal.renameExpr inv) pushable
-                val allValidIn = List.all (fn pr => FdSet.setSubset (RelExprInternal.deps pr, inSet)) renamedPush
-              in
-                if allValidIn then
-                  wrapSelectOpt (stay, Rename (mapping, pushPredList (renamedPush, input)))
-                else
-                  wrapSelectOpt (preds, child)
-              end
-            else
-              wrapSelectOpt (preds, child)
+            case bijectiveRenameInv (mapping, inNames) of
+              SOME inv =>
+                let
+                  val (pushable, stay) = List.partition (fn pr => FdSet.setSubset (RelExprInternal.deps pr, mappedOut)) preds
+                  val renamedPush = List.map (RelExprInternal.renameExpr inv) pushable
+                  val allValidIn = List.all (fn pr => FdSet.setSubset (RelExprInternal.deps pr, inSet)) renamedPush
+                in
+                  if allValidIn then
+                    wrapSelectOpt (stay, Rename (mapping, pushPredList (renamedPush, input)))
+                  else
+                    wrapSelectOpt (preds, child)
+                end
+            | NONE =>
+                wrapSelectOpt (preds, child)
           end
       | Extend {item as ProjItem r, input} =>
           let
@@ -472,29 +508,45 @@ struct
         end
     | DropCols {names, dropKeys, input} =>
         let
-          val inNames = schemaSet input
-          val dropSet = FdSet.setFromList names
-          val need' = SOME (FdSet.setDiff (inNames, dropSet))
+          val inNames = schemaNames input
+          val inSet = FdSet.setFromList inNames
+          val allPresent = List.all (fn nm => FdSet.setMember (inSet, nm)) names
         in
-          DropCols {names = names, dropKeys = dropKeys, input = prunePass (need', input)}
+          if not allPresent then
+            DropCols {names = names, dropKeys = dropKeys, input = prunePass (NONE, input)}
+          else
+            let
+              val dropSet = FdSet.setFromList names
+              val keptOrdered = List.filter (fn n => not (FdSet.setMember (dropSet, n))) inNames
+            in
+              if List.null keptOrdered then
+                DropCols {names = names, dropKeys = dropKeys, input = prunePass (NONE, input)}
+              else
+                let val need' = SOME (FdSet.setFromList keptOrdered)
+                in
+                  ProjectNames {names = keptOrdered, dropKeys = dropKeys, input = prunePass (need', input)}
+                end
+            end
         end
     | Rename (mapping, inp) =>
-        let
-          val need' =
-            case neededOpt of
-              NONE => NONE
-            | SOME req =>
-                let
-                  val inv = List.map (fn (a, b) => (b, a)) mapping
-                  val tbl = StringTable.new (List.length inv * 2 + 4)
-                  val () = List.app (fn (newN, oldN) => StringTable.insert (tbl, newN, oldN)) inv
-                  fun mapBack nm = case StringTable.find (tbl, nm) of SOME x => x | NONE => nm
-                in
-                  SOME (FdSet.setFromList (List.map mapBack (FdSet.setToList req)))
-                end
-        in
-          Rename (mapping, prunePass (need', inp))
-        end
+        (case neededOpt of
+           NONE => Rename (mapping, prunePass (NONE, inp))
+         | SOME req =>
+             (case bijectiveRenameInv (mapping, schemaNames inp) of
+                NONE => Rename (mapping, prunePass (NONE, inp))
+              | SOME inv =>
+                  let
+                    val tbl = StringTable.new (List.length inv * 2 + 4)
+                    val () = List.app (fn (newN, oldN) => StringTable.insert (tbl, newN, oldN)) inv
+                    fun mapBack nm = case StringTable.find (tbl, nm) of SOME x => x | NONE => nm
+                    val need' = SOME (FdSet.setFromList (List.map mapBack (FdSet.setToList req)))
+                    val inp' = prunePass (need', inp)
+                    val in'Set = schemaSet inp'
+                    val mapping' = List.filter (fn (oldN, _) => FdSet.setMember (in'Set, oldN)) mapping
+                  in
+                    if List.null mapping' then inp'
+                    else Rename (mapping', inp')
+                  end))
     | Extend {item as ProjItem r, input} =>
         let
           val outNm = RelCol.anyName (#outCol r)
@@ -518,27 +570,52 @@ struct
         end
     | WithCols {items, input} =>
         let
-          val keptItems =
-            case neededOpt of
-              NONE => items
-            | SOME req =>
-                List.filter (fn ProjItem r => FdSet.setMember (req, RelCol.anyName (#outCol r))) items
+          val targetNames = List.map (fn ProjItem r => RelCol.anyName (#outCol r)) items
+          val hasDupTargets = attrSetSize (FdSet.setFromList targetNames) <> List.length targetNames
+          fun needFor (req, its) =
+            let
+              val written = FdSet.setFromList (List.map (fn ProjItem r => RelCol.anyName (#outCol r)) its)
+              val itemDeps = List.foldl (fn (ProjItem r, acc) => FdSet.setUnion (#deps r, acc)) FdSet.setEmpty its
+            in
+              FdSet.setUnion (FdSet.setDiff (req, written), itemDeps)
+            end
         in
-          case (neededOpt, keptItems) of
-            (SOME req, []) => prunePass (SOME req, input)
-          | _ =>
-              let
-                val need' =
-                  Option.map (fn req =>
-                    let
-                      val written = FdSet.setFromList (List.map (fn ProjItem r => RelCol.anyName (#outCol r)) keptItems)
-                      val itemDeps = List.foldl (fn (ProjItem r, acc) => FdSet.setUnion (#deps r, acc)) FdSet.setEmpty keptItems
-                    in
-                      FdSet.setUnion (FdSet.setDiff (req, written), itemDeps)
-                    end) neededOpt
-              in
-                WithCols {items = keptItems, input = prunePass (need', input)}
-              end
+          if hasDupTargets then
+            WithCols {items = items, input = prunePass (NONE, input)}
+          else
+            case neededOpt of
+              NONE => WithCols {items = items, input = prunePass (NONE, input)}
+            | SOME req =>
+                let
+                  val inSch = schemaSet input
+                  val keylessScan =
+                    case input of
+                      Scan {fds, ...} => FdSet.isEmpty fds
+                    | _ => false
+                  val (keptItems, droppedItems) =
+                    List.partition (fn ProjItem r =>
+                      let val nm = RelCol.anyName (#outCol r)
+                      in
+                        FdSet.setMember (req, nm)
+                        orelse (FdSet.setMember (inSch, nm) andalso not keylessScan)
+                      end) items
+                  val need0 = needFor (req, keptItems)
+                  val droppedInInput =
+                    List.exists (fn ProjItem r =>
+                      let val nm = RelCol.anyName (#outCol r)
+                      in
+                        FdSet.setMember (inSch, nm)
+                        andalso (FdSet.setMember (need0, nm)
+                                 orelse attrSetIsEmpty (FdSet.setInter (need0, inSch)))
+                      end) droppedItems
+                in
+                  if droppedInInput then
+                    WithCols {items = items, input = prunePass (SOME (needFor (req, items)), input)}
+                  else if List.null keptItems then
+                    prunePass (SOME need0, input)
+                  else
+                    WithCols {items = keptItems, input = prunePass (SOME need0, input)}
+                end
         end
     | Join {kind, on, left, right} =>
         (case neededOpt of
@@ -548,25 +625,44 @@ struct
              let
                val lSch = schemaSet left
                val rSch = schemaSet right
-               val lKeys = FdSet.setFromList (List.map #1 on)
-               val rKeys = FdSet.setFromList (List.map #2 on)
-               val lNeed = FdSet.setUnion (FdSet.setInter (req, lSch), lKeys)
-               val rNeed = FdSet.setUnion (FdSet.setInter (req, rSch), rKeys)
+               val droppedRight =
+                 FdSet.setFromList (List.foldl (fn ((lc, rc), acc) => if lc = rc then rc :: acc else acc) [] on)
+               val hasIllegalOverlap =
+                 kind <> JoinSemi andalso kind <> JoinAnti
+                 andalso not (attrSetIsEmpty (FdSet.setInter (lSch, FdSet.setDiff (rSch, droppedRight))))
              in
-               Join {kind = kind, on = on,
-                     left = prunePass (SOME lNeed, left),
-                     right = prunePass (SOME rNeed, right)}
+               if hasIllegalOverlap then
+                 Join {kind = kind, on = on, left = prunePass (NONE, left), right = prunePass (NONE, right)}
+               else
+                 let
+                   val lKeys = FdSet.setFromList (List.map #1 on)
+                   val rKeys = FdSet.setFromList (List.map #2 on)
+                   val lNeed = FdSet.setUnion (FdSet.setInter (req, lSch), lKeys)
+                   val rNeed = FdSet.setUnion (FdSet.setInter (req, rSch), rKeys)
+                 in
+                   Join {kind = kind, on = on,
+                         left = prunePass (SOME lNeed, left),
+                         right = prunePass (SOME rNeed, right)}
+                 end
              end)
     | ThetaJoin {pred, left, right} =>
         (case neededOpt of
            NONE => ThetaJoin {pred = pred, left = prunePass (NONE, left), right = prunePass (NONE, right)}
          | SOME req =>
              let
-               val needAll = FdSet.setUnion (req, RelExprInternal.deps pred)
-               val lNeed = FdSet.setInter (needAll, schemaSet left)
-               val rNeed = FdSet.setInter (needAll, schemaSet right)
+               val lSch = schemaSet left
+               val rSch = schemaSet right
              in
-               ThetaJoin {pred = pred, left = prunePass (SOME lNeed, left), right = prunePass (SOME rNeed, right)}
+               if not (attrSetIsEmpty (FdSet.setInter (lSch, rSch))) then
+                 ThetaJoin {pred = pred, left = prunePass (NONE, left), right = prunePass (NONE, right)}
+               else
+                 let
+                   val needAll = FdSet.setUnion (req, RelExprInternal.deps pred)
+                   val lNeed = FdSet.setInter (needAll, lSch)
+                   val rNeed = FdSet.setInter (needAll, rSch)
+                 in
+                   ThetaJoin {pred = pred, left = prunePass (SOME lNeed, left), right = prunePass (SOME rNeed, right)}
+                 end
              end)
     | Product {left, right} =>
         (case neededOpt of
@@ -704,7 +800,10 @@ struct
               Project {cols = cols, dropKeys = dropKeys, input = wrapSelectOptFn (ExternalScan src)}
             else
               let
+                val pNames = List.map RelCol.anyName cols
+                val noDups = attrSetSize (FdSet.setFromList pNames) = List.length pNames
                 val ok =
+                  noDups andalso not (List.null pNames) andalso
                   List.all (fn c =>
                     case List.find (fn (sn, _) => sn = RelCol.anyName c) (#schema s) of
                       SOME (_, sk) => sk = RelCol.anyKind c
@@ -714,7 +813,6 @@ struct
                   Project {cols = cols, dropKeys = dropKeys, input = wrapSelectOptFn (ExternalScan src)}
                 else
                   let
-                    val pNames = List.map RelCol.anyName cols
                     val allNeed =
                       case wrapSelectOptFn (ExternalScan src) of
                         Select (rp, _) =>
@@ -722,7 +820,8 @@ struct
                             List.exists (fn n => n = sn) pNames
                             orelse FdSet.setMember (RelExprInternal.deps rp, sn)) (#schema s))
                       | _ => pNames
-                    val extraNeeded = List.length allNeed > List.length pNames
+                    val extraNeeded =
+                      List.exists (fn sn => not (List.exists (fn n => n = sn) pNames)) allNeed
                     val pushNames = if extraNeeded then allNeed else pNames
                   in
                     case #tryPush s (PushProject pushNames) of
@@ -760,7 +859,10 @@ struct
               ProjectNames {names = names, dropKeys = dropKeys, input = wrapSelectOptFn (ExternalScan src)}
             else
               let
-                val ok = List.all (fn nm => List.exists (fn (sn, _) => sn = nm) (#schema s)) names
+                val noDups = attrSetSize (FdSet.setFromList names) = List.length names
+                val ok =
+                  noDups andalso not (List.null names) andalso
+                  List.all (fn nm => List.exists (fn (sn, _) => sn = nm) (#schema s)) names
               in
                 if not ok then
                   ProjectNames {names = names, dropKeys = dropKeys, input = wrapSelectOptFn (ExternalScan src)}
@@ -773,7 +875,8 @@ struct
                             List.exists (fn n => n = sn) names
                             orelse FdSet.setMember (RelExprInternal.deps rp, sn)) (#schema s))
                       | _ => names
-                    val extraNeeded = List.length allNeed > List.length names
+                    val extraNeeded =
+                      List.exists (fn sn => not (List.exists (fn n => n = sn) names)) allNeed
                     val pushNames = if extraNeeded then allNeed else names
                   in
                     case #tryPush s (PushProject pushNames) of
@@ -815,11 +918,18 @@ struct
                  val kept = List.foldr (fn ((sn, _), acc) =>
                    if List.exists (fn d => d = sn) names then acc else sn :: acc) [] (#schema s)
                in
-                 if not ok then
+                 if not ok orelse List.null kept then
                    DropCols {names = names, dropKeys = dropKeys, input = ExternalScan src}
                  else
                    case #tryPush s (PushProject kept) of
-                     SOME src' => ExternalScan src'
+                     SOME (src' as BackendSource s') =>
+                       if dropKeys then
+                         if #pushDistinct (#caps s') then
+                           (case #tryPush s' PushDistinct of
+                              SOME s'' => ExternalScan s''
+                            | NONE => Distinct (ExternalScan src'))
+                         else Distinct (ExternalScan src')
+                       else ExternalScan src'
                    | NONE => DropCols {names = names, dropKeys = dropKeys, input = ExternalScan src}
                end
          | inp' => DropCols {names = names, dropKeys = dropKeys, input = inp'})
@@ -867,7 +977,7 @@ struct
     | Limit (n, inp) =>
         (case pushToBackendsPass inp of
            ExternalScan (src as BackendSource s) =>
-             if #pushLimit (#caps s) then
+             if n >= 0 andalso #pushLimit (#caps s) then
                (case #tryPush s (PushLimit n) of
                   SOME s' => ExternalScan s'
                 | NONE => Limit (n, ExternalScan src))
@@ -885,7 +995,8 @@ struct
     | GroupBy {by, aggs, input} =>
         (case pushToBackendsPass input of
            ExternalScan (src as BackendSource s) =>
-             if #pushGroupBy (#caps s) andalso List.all RelExprInternal.aggIsPushable aggs then
+             if not (List.null by) andalso #pushGroupBy (#caps s)
+                andalso List.all RelExprInternal.aggIsPushable aggs then
                (case #tryPush s (PushGroupBy {by = by, aggs = aggs}) of
                   SOME s' => ExternalScan s'
                 | NONE => GroupBy {by = by, aggs = aggs, input = ExternalScan src})
@@ -1057,8 +1168,8 @@ struct
     case p of
       Join {kind = JoinInner, on, left, right} =>
         let
-          val (atomsL, origL, eqsL) = flattenInnerJoins left
-          val (atomsR, origR, eqsR) = flattenInnerJoins right
+          val (atomsL, origL, eqsL, okL) = flattenInnerJoins left
+          val (atomsR, origR, eqsR, okR) = flattenInnerJoins right
           val offset = List.length atomsL
           val origRShifted = List.map (fn {name, atomIdx, srcCol} => {name = name, atomIdx = atomIdx + offset, srcCol = srcCol}) origR
           val eqsRShifted =
@@ -1067,35 +1178,35 @@ struct
             case List.find (fn {name, ...} => name = colNm) origs of
               SOME r => SOME (#atomIdx r, #srcCol r)
             | NONE => NONE
-          val newEqs =
-            List.foldr (fn ((lc, rc), acc) =>
+          val (newEqs, okOn) =
+            List.foldr (fn ((lc, rc), (acc, ok)) =>
               case (findOrig (origL, lc), findOrig (origRShifted, rc)) of
-                (SOME x, SOME y) => (x, y) :: acc
-              | _ => acc) [] on
+                (SOME x, SOME y) => ((x, y) :: acc, ok)
+              | _ => (acc, false)) ([], true) on
           val droppedRight =
             List.foldl (fn ((lc, rc), acc) => if lc = rc then rc :: acc else acc) [] on
           val origRKept =
             List.filter (fn {name, ...} => not (List.exists (fn d => d = name) droppedRight)) origRShifted
         in
-          (atomsL @ atomsR, origL @ origRKept, eqsL @ eqsRShifted @ newEqs)
+          (atomsL @ atomsR, origL @ origRKept, eqsL @ eqsRShifted @ newEqs, okL andalso okR andalso okOn)
         end
     | _ =>
         let
           val sch = inferSchema p
           val orig = List.map (fn (nm, _) => {name = nm, atomIdx = 0, srcCol = nm}) sch
         in
-          ([p], orig, [])
+          ([p], orig, [], true)
         end
 
-  fun rewriteJoinTreeCyclic (p : plan) : plan option =
+  fun rewriteJoinTreeCyclic (optLeaf : plan -> plan) (p : plan) : plan option =
     let
-      val (atoms, outCols, eqs) = flattenInnerJoins p
-      val m = List.length atoms
+      val (atomsRaw, outCols, eqs, allOnValid) = flattenInnerJoins p
+      val m = List.length atomsRaw
     in
-      if m < 3 orelse List.null eqs then NONE
+      if not allOnValid orelse m < 3 orelse List.null eqs then NONE
       else
         let
-          val atomSchemas = Vector.fromList (List.map inferSchema atoms)
+          val atomSchemas = Vector.fromList (List.map inferSchema atomsRaw)
           fun kindOf (aIdx, colNm) =
             case List.find (fn (n, _) => n = colNm) (Vector.sub (atomSchemas, aIdx)) of
               SOME (_, SOME k) => SOME k
@@ -1284,6 +1395,7 @@ struct
               if List.length coreAtoms < 3 then NONE
               else
                 let
+                  val atoms = List.map optLeaf atomsRaw
                   val coreSet = Array.array (m, false)
                   val () = List.app (fn i => Array.update (coreSet, i, true)) coreAtoms
 
@@ -1445,10 +1557,7 @@ struct
                       val () = List.app (fn a => Array.update (joinedAtoms, a, true)) coreAtoms
 
                       fun findColInJoined (a, c) =
-                        if Array.sub (coreSet, a) then
-                          StringTable.find (origToWcojName, keyStr (a, c))
-                        else
-                          SOME c
+                        StringTable.find (origToWcojName, keyStr (a, c))
 
                       fun attachEars (curPlan, remEars) =
                         case remEars of
@@ -1489,7 +1598,8 @@ struct
                                         let val cand = base ^ "_ear" ^ Int.toString k
                                         in
                                           if List.exists (fn lc => lc = cand) curSch
-                                             orelse List.exists (fn ec2 => ec2 = cand) earSch then
+                                             orelse List.exists (fn ec2 => ec2 = cand) earSch
+                                             orelse List.exists (fn (_, n) => n = cand) acc then
                                             fresh base (k + 1)
                                           else cand
                                         end
@@ -1536,7 +1646,7 @@ struct
                             SOME nm => nm
                           | NONE => srcCol) outCols
                       val projected =
-                        ProjectNames {names = finalNames, dropKeys = true, input = joinedPlan}
+                        ProjectNames {names = finalNames, dropKeys = false, input = joinedPlan}
                       val renPairs =
                         ListPair.foldr (fn ({name, ...}, curNm, acc) =>
                           if name = curNm then acc else (curNm, name) :: acc) [] (outCols, finalNames)
@@ -1563,15 +1673,12 @@ struct
     | Extend {item, input} => Extend {item = item, input = autoCyclicWcojPass input}
     | WithCols {items, input} => WithCols {items = items, input = autoCyclicWcojPass input}
     | Join {kind = JoinInner, on, left, right} =>
-        let
-          val l' = autoCyclicWcojPass left
-          val r' = autoCyclicWcojPass right
-          val joined = Join {kind = JoinInner, on = on, left = l', right = r'}
-        in
-          case rewriteJoinTreeCyclic joined of
-            SOME w => w
-          | NONE => joined
-        end
+        (case rewriteJoinTreeCyclic autoCyclicWcojPass p of
+           SOME w => w
+         | NONE =>
+             Join {kind = JoinInner, on = on,
+                   left = autoCyclicWcojPass left,
+                   right = autoCyclicWcojPass right})
     | Join {kind, on, left, right} =>
         Join {kind = kind, on = on, left = autoCyclicWcojPass left, right = autoCyclicWcojPass right}
     | ThetaJoin {pred, left, right} =>

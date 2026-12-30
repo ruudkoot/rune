@@ -118,11 +118,21 @@ struct
 
   fun argon2 (lim : kdf_limits) {variant, password, salt, secret, associatedData, iterations, memoryKiB, lanes, dkLen} : Word8Vector.vector =
     let
+      val maxU32 : Word64.word = 0wxFFFFFFFF
       val () =
-        if lanes < 1 orelse iterations < 1 orelse memoryKiB < 8 * lanes orelse dkLen < 4 then
+        if lanes < 1 orelse iterations < 1 orelse dkLen < 4 then
           fail ("KDF-PARAM", "invalid Argon2 parameters")
         else if memoryKiB > #maxArgon2MemoryKiB lim orelse iterations > #maxArgon2Iterations lim orelse lanes > #maxArgon2Lanes lim then
           fail ("KDF-LIMIT", "Argon2 parameters exceed configured DoS limits")
+        else if lanes > 16777215 orelse memoryKiB < 8 * lanes
+                orelse Word64.> (Word64.fromInt dkLen, maxU32)
+                orelse Word64.> (Word64.fromInt memoryKiB, maxU32)
+                orelse Word64.> (Word64.fromInt iterations, maxU32)
+                orelse Word64.> (Word64.fromInt (Word8Vector.length password), maxU32)
+                orelse Word64.> (Word64.fromInt (Word8Vector.length salt), maxU32)
+                orelse Word64.> (Word64.fromInt (Word8Vector.length secret), maxU32)
+                orelse Word64.> (Word64.fromInt (Word8Vector.length associatedData), maxU32) then
+          fail ("KDF-PARAM", "invalid Argon2 parameters")
         else ()
       val typeCode = case variant of Argon2d => 0 | Argon2i => 1 | Argon2id => 2
       val h0Input = Word8Vector.concat [
@@ -191,7 +201,7 @@ struct
           fun cp1 i = if i = 128 then () else (Array.update (zBuf, i, Array.sub (addrInp, i)); cp1 (i + 1))
           val () = cp1 0
           val () = permuteArgonBlock zBuf
-          fun xr1 i = if i = 128 then () else (valOf (SOME (Array.update (zBuf, i, Word64.xorb (Array.sub (zBuf, i), Array.sub (addrInp, i))))); xr1 (i + 1))
+          fun xr1 i = if i = 128 then () else (Array.update (zBuf, i, Word64.xorb (Array.sub (zBuf, i), Array.sub (addrInp, i))); xr1 (i + 1))
           val () = xr1 0
           fun cp2 i = if i = 128 then () else (Array.update (addrOut, i, Array.sub (zBuf, i)); cp2 (i + 1))
           val () = cp2 0
@@ -300,9 +310,10 @@ struct
   fun rotl32 (x : Word32.word, n : word) : Word32.word =
     Word32.orb (Word32.<< (x, n), Word32.>> (x, Word.- (0w32, n)))
 
-  fun salsa20_8 (b : Word32.word array) : unit =
+  fun salsa20_8 (b : Word32.word array, x : Word32.word array) : unit =
     let
-      val x = Array.tabulate (16, fn i => Array.sub (b, i))
+      fun cp i = if i = 16 then () else (Array.update (x, i, Array.sub (b, i)); cp (i + 1))
+      val () = cp 0
       fun qr (a, bb, c, d) =
         let
           val x1 = Word32.xorb (Array.sub (x, bb), rotl32 (Word32.+ (Array.sub (x, a), Array.sub (x, d)), 0w7))
@@ -322,7 +333,7 @@ struct
       fun addBack i = if i = 16 then () else (Array.update (b, i, Word32.+ (Array.sub (b, i), Array.sub (x, i))); addBack (i + 1))
     in addBack 0 end
 
-  fun scryptBlockMix (r : int, src : Word32.word array, srcOff : int, dst : Word32.word array, dstOff : int, tmp : Word32.word array) : unit =
+  fun scryptBlockMix (r : int, src : Word32.word array, srcOff : int, dst : Word32.word array, dstOff : int, tmp : Word32.word array, sWork : Word32.word array) : unit =
     let
       val twoR = 2 * r
       val lastOff = srcOff + (twoR - 1) * 16
@@ -335,7 +346,7 @@ struct
             val bOff = srcOff + i * 16
             fun xr j = if j = 16 then () else (Array.update (tmp, j, Word32.xorb (Array.sub (tmp, j), Array.sub (src, bOff + j))); xr (j + 1))
             val () = xr 0
-            val () = salsa20_8 tmp
+            val () = salsa20_8 (tmp, sWork)
             val outIdx = if i mod 2 = 0 then i div 2 else r + (i div 2)
             val oOff = dstOff + outIdx * 16
             fun cp j = if j = 16 then () else (Array.update (dst, oOff + j, Array.sub (tmp, j)); cp (j + 1))
@@ -352,6 +363,11 @@ struct
           fail ("KDF-PARAM", "invalid scrypt parameters (N must be power of two >= 2)")
         else if n > #maxScryptN lim orelse r > #maxScryptR lim orelse p > #maxScryptP lim then
           fail ("KDF-LIMIT", "scrypt parameters exceed configured DoS limits")
+        else if IntInf.>= (IntInf.* (IntInf.fromInt p, IntInf.fromInt r), IntInf.<< (IntInf.fromInt 1, 0w30)) then
+          fail ("KDF-PARAM", "scrypt p * r exceeds RFC 7914 limit")
+        else if n > 1073741824
+                orelse IntInf.> (IntInf.* (IntInf.fromInt n, IntInf.* (IntInf.fromInt 32, IntInf.fromInt r)), IntInf.fromInt Array.maxLen) then
+          fail ("KDF-LIMIT", "scrypt memory requirement exceeds array bounds")
         else ()
       val blockWords = 32 * r (* 128*r bytes = 32*r Word32s *)
       val blockBytes = 128 * r
@@ -366,6 +382,7 @@ struct
       val xCur = Array.array (blockWords, 0w0 : Word32.word)
       val xTmp = Array.array (blockWords, 0w0 : Word32.word)
       val sTmp = Array.array (16, 0w0 : Word32.word)
+      val sWork = Array.array (16, 0w0 : Word32.word)
       val nMask = Word32.fromInt (n - 1)
 
       fun romix (lane : int) =
@@ -373,30 +390,28 @@ struct
           val base = lane * blockWords
           fun load i = if i = blockWords then () else (Array.update (xCur, i, Array.sub (bWords, base + i)); load (i + 1))
           val () = load 0
-          fun fillV k =
-            if k = n then ()
+          fun fillV (k, cur, nxt) =
+            if k = n then (cur, nxt)
             else
               let
                 val vOff = k * blockWords
-                fun cp i = if i = blockWords then () else (Array.update (vMem, vOff + i, Array.sub (xCur, i)); cp (i + 1))
+                fun cp i = if i = blockWords then () else (Array.update (vMem, vOff + i, Array.sub (cur, i)); cp (i + 1))
                 val () = cp 0
-                val () = scryptBlockMix (r, xCur, 0, xTmp, 0, sTmp)
-                fun swap i = if i = blockWords then () else (Array.update (xCur, i, Array.sub (xTmp, i)); swap (i + 1))
-              in swap 0; fillV (k + 1) end
-          val () = fillV 0
-          fun mixV k =
-            if k = n then ()
+                val () = scryptBlockMix (r, cur, 0, nxt, 0, sTmp, sWork)
+              in fillV (k + 1, nxt, cur) end
+          val (cur1, nxt1) = fillV (0, xCur, xTmp)
+          fun mixV (k, cur, nxt) =
+            if k = n then cur
             else
               let
-                val j = Word32.toInt (Word32.andb (Array.sub (xCur, (2 * r - 1) * 16), nMask))
+                val j = Word32.toInt (Word32.andb (Array.sub (cur, (2 * r - 1) * 16), nMask))
                 val vOff = j * blockWords
-                fun xr i = if i = blockWords then () else (Array.update (xCur, i, Word32.xorb (Array.sub (xCur, i), Array.sub (vMem, vOff + i))); xr (i + 1))
+                fun xr i = if i = blockWords then () else (Array.update (cur, i, Word32.xorb (Array.sub (cur, i), Array.sub (vMem, vOff + i))); xr (i + 1))
                 val () = xr 0
-                val () = scryptBlockMix (r, xCur, 0, xTmp, 0, sTmp)
-                fun swap i = if i = blockWords then () else (Array.update (xCur, i, Array.sub (xTmp, i)); swap (i + 1))
-              in swap 0; mixV (k + 1) end
-          val () = mixV 0
-          fun store i = if i = blockWords then () else (Array.update (bWords, base + i, Array.sub (xCur, i)); store (i + 1))
+                val () = scryptBlockMix (r, cur, 0, nxt, 0, sTmp, sWork)
+              in mixV (k + 1, nxt, cur) end
+          val finalBuf = mixV (0, cur1, nxt1)
+          fun store i = if i = blockWords then () else (Array.update (bWords, base + i, Array.sub (finalBuf, i)); store (i + 1))
         in store 0 end
 
       fun runLanes i = if i = p then () else (romix i; runLanes (i + 1))

@@ -1,6 +1,8 @@
-(* Microsoft RIFF (little-endian), RIFX (big-endian), and EBU Tech 3306 RF64
-   (`ds64`) chunked binary container codec, recursive `LIST` helpers, and
-   `LIST/INFO` metadata over `lib/binary` and `lib/encoding`.
+(* Microsoft RIFF, RIFX, and EBU Tech 3306 RF64 (`ds64`) container codec.
+
+   Provides zero-copy scanning, strict/lenient parsing and encoding, recursive
+   `LIST` container helpers, and `LIST/INFO` metadata over `lib/binary` and
+   `lib/encoding`.
 
    Shared identically by `lib/wav` (`WAVE`) and `lib/midi` (`MidiRiff` `RMID`).
 

@@ -238,7 +238,10 @@ struct
         case loc of
           Span {accession = NONE, start, stop, betweenBases} =>
             Span {accession = SOME acc, start = start, stop = stop, betweenBases = betweenBases}
-        | Span {accession = SOME _, ...} => loc
+        | Span {accession = SOME innerAcc, ...} =>
+            failFormat ("NESTED_ACCESSION",
+                        "nested remote accession '" ^ acc ^ ":" ^ innerAcc ^ "' in '" ^ raw ^ "'",
+                        NONE)
         | Complement inner => Complement (attachAccession (acc, inner))
         | Join xs => Join (List.map (fn l => attachAccession (acc, l)) xs)
         | Order xs => Order (List.map (fn l => attachAccession (acc, l)) xs)
@@ -623,7 +626,7 @@ struct
 
   (* Each feature line passed in is already stripped of any EMBL "FT" prefix,
      so key starts at index 5 (or first non-space < 21) and location/qualifiers at col >= 21. *)
-  fun parseFeatureBlock (lim : BioLimits.limits, featLines : (int * string) list) : feature list =
+  fun parseFeatureBlock (mode : BioError.parse_mode, lim : BioLimits.limits, featLines : (int * string) list) : feature list =
     let
       (* Group raw feature lines into individual feature text chunks *)
       fun isNewFeatureLine (s : string) : bool =
@@ -637,7 +640,7 @@ struct
           val kEnd =
             let
               fun findSpace i =
-                if i >= n orelse i >= 21 orelse Ascii.isSpace (String.sub (s, i)) then i
+                if i >= n orelse Ascii.isSpace (String.sub (s, i)) then i
                 else findSpace (i + 1)
             in
               findSpace 5
@@ -685,12 +688,16 @@ struct
               end
 
           (* Process a quoted segment starting after opening quote; returns true if closing quote found *)
-          fun consumeQuotedSegment (txt : string, startIdx : int, isTranslation : bool, needSpace : bool) : bool =
+          fun consumeQuotedSegment (txt : string, startIdx : int, isTranslation : bool,
+                                    needSpace : bool, lineNo : int) : bool =
             let
               val tn = String.size txt
+              val startsWithClosingQuote =
+                startIdx < tn andalso String.sub (txt, startIdx) = #"\""
+                andalso not (startIdx + 1 < tn andalso String.sub (txt, startIdx + 1) = #"\"")
               val () =
-                if needSpace andalso not isTranslation andalso CharBuf.length curQualVal > 0
-                   andalso startIdx < tn then
+                if needSpace andalso not isTranslation andalso not startsWithClosingQuote
+                   andalso CharBuf.length curQualVal > 0 andalso startIdx < tn then
                   CharBuf.pushChar (curQualVal, #" ")
                 else ()
               fun go i =
@@ -700,7 +707,16 @@ struct
                     if c = #"\"" then
                       if i + 1 < tn andalso String.sub (txt, i + 1) = #"\"" then
                         (CharBuf.pushChar (curQualVal, #"\""); go (i + 2))
-                      else true
+                      else
+                        let
+                          val rem = Ascii.trim (String.extract (txt, i + 1, NONE))
+                        in
+                          if mode = BioError.Strict andalso rem <> "" then
+                            failFormat ("TRAILING_QUALIFIER_TEXT",
+                                        "unexpected trailing text after closing quote in qualifier /" ^ !curQualKey,
+                                        SOME lineNo)
+                          else true
+                        end
                     else
                       (CharBuf.pushChar (curQualVal, c); go (i + 1))
                   end
@@ -715,7 +731,7 @@ struct
               if !inQual andalso !curQualQuoted then
                 let
                   val isTrans = (Ascii.toLower (!curQualKey) = "translation")
-                  val closed = consumeQuotedSegment (t, 0, isTrans, true)
+                  val closed = consumeQuotedSegment (t, 0, isTrans, true, ln)
                 in
                   if closed then curQualQuoted := false else ()
                 end
@@ -755,7 +771,7 @@ struct
                         if String.size qv > 0 andalso String.sub (qv, 0) = #"\"" then
                           let
                             val isTrans = (Ascii.toLower qk = "translation")
-                            val closed = consumeQuotedSegment (qv, 1, isTrans, false)
+                            val closed = consumeQuotedSegment (qv, 1, isTrans, false, ln)
                           in
                             curQualQuoted := not closed
                           end
@@ -823,7 +839,8 @@ struct
   (* ---- GenBank Parser ---- *)
 
   fun parseLocusLine (line : string, lineNo : int)
-      : {locus : string, molType : string, topo : topology, divCode : string, date : string option} =
+      : {locus : string, declaredLen : IntInf.int option, molType : string, topo : topology,
+         divCode : string, date : string option} =
     let
       val toks = splitWhitespace (String.extract (line, 5, NONE))
     in
@@ -831,15 +848,20 @@ struct
         [] => failFormat ("MALFORMED_LOCUS", "LOCUS line missing locus name", SOME lineNo)
       | locus :: rest =>
           let
-            (* Skip optional length + bp/aa/rc *)
-            val rest1 =
+            (* Capture optional length + bp/aa/rc *)
+            val (declaredLen, rest1) =
               case rest of
                 lenTok :: unitTok :: r =>
                   if isAllDigits lenTok
-                     andalso (unitTok = "bp" orelse unitTok = "aa" orelse unitTok = "rc") then r
-                  else if isAllDigits lenTok then r
-                  else rest
-              | _ => rest
+                     andalso (unitTok = "bp" orelse unitTok = "aa" orelse unitTok = "rc") then
+                    (IntInf.fromString lenTok, r)
+                  else if isAllDigits lenTok then
+                    (IntInf.fromString lenTok, unitTok :: r)
+                  else (NONE, rest)
+              | [lenTok] =>
+                  if isAllDigits lenTok then (IntInf.fromString lenTok, [])
+                  else (NONE, rest)
+              | _ => (NONE, rest)
 
             fun isDateTok (t : string) : bool =
               String.size t >= 9 andalso CharVector.exists (fn c => c = #"-") t
@@ -876,14 +898,27 @@ struct
 
             val (molType, topo, divCode) = scanTokens (rem, NONE, NONE, NONE)
           in
-            {locus = locus, molType = molType, topo = topo, divCode = divCode, date = dateOpt}
+            {locus = locus, declaredLen = declaredLen, molType = molType, topo = topo,
+             divCode = divCode, date = dateOpt}
           end
     end
+
+  fun parseAsciiPosInt (s : string, code : string, label : string, lineNo : int) : int =
+    if not (isAllDigits s) then
+      failFormat (code, "invalid " ^ label ^ ": '" ^ s ^ "'", SOME lineNo)
+    else
+      (case Int.fromString s of
+         SOME k => k
+       | NONE => failFormat (code, "invalid " ^ label ^ ": '" ^ s ^ "'", SOME lineNo))
+      handle Overflow =>
+        failFormat (code, label ^ " overflows int: '" ^ s ^ "'", SOME lineNo)
 
   fun parseGenBankRecord (cfg : read_config, lines : (int * string) list) : record =
     let
       val lim = #limits cfg
       val locus = ref ""
+      val declaredLen = ref (NONE : IntInf.int option)
+      val sawOrigin = ref false
       val molType = ref "DNA"
       val topology = ref Linear
       val division = ref "UNA"
@@ -974,17 +1009,12 @@ struct
           case findParen 0 of
             NONE =>
               let val numStr = case splitWhitespace t of x :: _ => x | [] => "1" in
-                case Int.fromString numStr of
-                  SOME k => (k, NONE)
-                | NONE => failFormat ("INVALID_REFERENCE_NUM", "invalid REFERENCE number: '" ^ t ^ "'", SOME lineNo)
+                (parseAsciiPosInt (numStr, "INVALID_REFERENCE_NUM", "REFERENCE number", lineNo), NONE)
               end
           | SOME pIdx =>
               let
                 val numStr = Ascii.trim (String.substring (t, 0, pIdx))
-                val num =
-                  case Int.fromString numStr of
-                    SOME k => k
-                  | NONE => failFormat ("INVALID_REFERENCE_NUM", "invalid REFERENCE number: '" ^ t ^ "'", SOME lineNo)
+                val num = parseAsciiPosInt (numStr, "INVALID_REFERENCE_NUM", "REFERENCE number", lineNo)
                 val inner = Ascii.trim (String.extract (t, pIdx + 1, NONE))
                 val inLen = String.size inner
                 val spanStr =
@@ -1029,6 +1059,7 @@ struct
                if kw = "LOCUS" then
                  let val info = parseLocusLine (line, lineNo) in
                    locus := #locus info;
+                   declaredLen := #declaredLen info;
                    molType := #molType info;
                    topology := #topo info;
                    division := #divCode info;
@@ -1058,7 +1089,7 @@ struct
                      journal = NONE, pubmed = NONE, subSec = "", subBuf = CharBuf.new 64
                    }
                  end
-               else if kw = "ORIGIN" then ()
+               else if kw = "ORIGIN" then sawOrigin := true
                else ())
           | NONE =>
               if !section = "DEFINITION" then
@@ -1125,8 +1156,22 @@ struct
           failFormat ("MISSING_LOCUS", "GenBank record missing LOCUS header", SOME firstLineNo)
         else ()
       val accFinal = if !accession = "" then !locus else !accession
-      val feats = parseFeatureBlock (lim, List.rev (!featLinesRev))
+      val feats = parseFeatureBlock (#mode cfg, lim, List.rev (!featLinesRev))
       val seq = buildSeq (lim, !molType, CharBuf.toString seqBuf, firstLineNo)
+      val () =
+        if #mode cfg = BioError.Strict andalso !sawOrigin then
+          case !declaredLen of
+            SOME expLen =>
+              let val actualLen = IntInf.fromInt (BioSeq.length seq) in
+                if actualLen <> expLen then
+                  failFormat ("SEQUENCE_LENGTH_MISMATCH",
+                              "GenBank ORIGIN length (" ^ IntInf.toString actualLen ^
+                              ") does not match LOCUS length (" ^ IntInf.toString expLen ^ ")",
+                              SOME firstLineNo)
+                else ()
+              end
+          | NONE => ()
+        else ()
     in
       {
         locus = !locus,
@@ -1214,6 +1259,7 @@ struct
     let
       val lim = #limits cfg
       val locus = ref ""
+      val declaredLen = ref (NONE : IntInf.int option)
       val molType = ref "DNA"
       val topology = ref Linear
       val division = ref "UNA"
@@ -1352,10 +1398,7 @@ struct
                       String.substring (t, 1, n - 2)
                     else t
                   end
-                val num =
-                  case Int.fromString inner of
-                    SOME k => k
-                  | NONE => failFormat ("INVALID_EMBL_RN", "invalid EMBL RN number: '" ^ t ^ "'", SOME lineNo)
+                val num = parseAsciiPosInt (inner, "INVALID_EMBL_RN", "EMBL RN number", lineNo)
               in
                 curRefNum := SOME num
               end
@@ -1385,6 +1428,10 @@ struct
             else if tag = "SQ" then
               (flushComment ();
                flushRef ();
+               (case splitWhitespace body of
+                  _ :: lenTok :: _ =>
+                    if isAllDigits lenTok then declaredLen := IntInf.fromString lenTok else ()
+                | _ => ());
                inSeq := true)
             else ()
           end
@@ -1397,8 +1444,22 @@ struct
           failFormat ("MISSING_EMBL_ID", "EMBL record missing ID header", SOME firstLineNo)
         else ()
       val accFinal = if !accession = "" then !locus else !accession
-      val feats = parseFeatureBlock (lim, List.rev (!featLinesRev))
+      val feats = parseFeatureBlock (#mode cfg, lim, List.rev (!featLinesRev))
       val seq = buildSeq (lim, !molType, CharBuf.toString seqBuf, firstLineNo)
+      val () =
+        if #mode cfg = BioError.Strict andalso !inSeq then
+          case !declaredLen of
+            SOME expLen =>
+              let val actualLen = IntInf.fromInt (BioSeq.length seq) in
+                if actualLen <> expLen then
+                  failFormat ("SEQUENCE_LENGTH_MISMATCH",
+                              "EMBL SQ sequence length (" ^ IntInf.toString actualLen ^
+                              ") does not match declared length (" ^ IntInf.toString expLen ^ ")",
+                              SOME firstLineNo)
+                else ()
+              end
+          | NONE => ()
+        else ()
     in
       {
         locus = !locus,
@@ -1488,7 +1549,7 @@ struct
       else CharVector.tabulate (width - n, fn _ => #" ") ^ s
     end
 
-  fun escapeInsdcQuotes (s : string) : string =
+  fun escapeInsdcQuotes (prefix : string, s : string) : string =
     let
       val n = String.size s
       val cb = CharBuf.new n
@@ -1496,9 +1557,14 @@ struct
         if i >= n then ()
         else
           let val c = String.sub (s, i) in
-            if c = #"\"" then CharBuf.pushString (cb, "\"\"")
-            else CharBuf.pushChar (cb, c);
-            loop (i + 1)
+            if c = #"\"" then (CharBuf.pushString (cb, "\"\""); loop (i + 1))
+            else if c = #"\r" then
+              (CharBuf.pushString (cb, "\n" ^ prefix);
+               if i + 1 < n andalso String.sub (s, i + 1) = #"\n" then loop (i + 2)
+               else loop (i + 1))
+            else if c = #"\n" then
+              (CharBuf.pushString (cb, "\n" ^ prefix); loop (i + 1))
+            else (CharBuf.pushChar (cb, c); loop (i + 1))
           end
     in
       loop 0;
@@ -1508,14 +1574,18 @@ struct
   fun formatQualLine (prefix : string, (k, vOpt) : string * string option) : string =
     case vOpt of
       NONE => prefix ^ "/" ^ k ^ "\n"
-    | SOME v => prefix ^ "/" ^ k ^ "=\"" ^ escapeInsdcQuotes v ^ "\"\n"
+    | SOME v => prefix ^ "/" ^ k ^ "=\"" ^ escapeInsdcQuotes (prefix, v) ^ "\"\n"
+
+  fun padFeatureKey (k : string) : string =
+    if String.size k >= 16 then k ^ " "
+    else padRight (k, 16)
 
   fun formatFeaturesGenBank (cb : CharBuf.t, feats : feature list) : unit =
     let
       val indent21 = "                     "
       fun pushFeat (f : feature) : unit =
         let
-          val keyPad = "     " ^ padRight (#key f, 16)
+          val keyPad = "     " ^ padFeatureKey (#key f)
           val locStr = formatLocation (#location f)
         in
           CharBuf.pushString (cb, keyPad ^ locStr ^ "\n");
@@ -1531,7 +1601,7 @@ struct
       val indentFt = "FT                   "
       fun pushFeat (f : feature) : unit =
         let
-          val keyPad = "FT   " ^ padRight (#key f, 16)
+          val keyPad = "FT   " ^ padFeatureKey (#key f)
           val locStr = formatLocation (#location f)
         in
           CharBuf.pushString (cb, keyPad ^ locStr ^ "\n");
@@ -1722,18 +1792,17 @@ struct
 
   fun groupQualifiers (quals : (string * string option) list) : (string * string list) list =
     let
-      fun addOne ((k, vOpt), acc) =
+      fun step ((k, vOpt), (orderRev, m)) =
         let
           val v = case vOpt of SOME s => s | NONE => "true"
-          fun upd [] = [(k, [v])]
-            | upd ((ek, evs) :: rest) =
-                if ek = k then (ek, evs @ [v]) :: rest
-                else (ek, evs) :: upd rest
         in
-          upd acc
+          case StringMap.find (m, k) of
+            NONE => (k :: orderRev, StringMap.insert (m, k, [v]))
+          | SOME prevRev => (orderRev, StringMap.insert (m, k, v :: prevRev))
         end
+      val (orderRev, m) = List.foldl step ([], StringMap.empty) quals
     in
-      List.foldl addOne [] quals
+      List.map (fn k => (k, List.rev (valOf (StringMap.find (m, k))))) (List.rev orderRev)
     end
 
   fun extractPhaseFromQuals (quals : (string * string option) list) : int option =

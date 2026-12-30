@@ -288,7 +288,34 @@ struct
           grain = CalendarSystem.GrainDay,
           price = fn x => x,
           volume = fn _ => 1.0
-        } (Vector.fromList [])) = 0)
+        } (Vector.fromList [])) = 0);
+      let
+        val nanVal = 0.0 / 0.0
+        val nanFirst = Vector.fromList [
+          {date = ymd (2026, 3, 1), value = (nanVal, 1.0)},
+          {date = ymd (2026, 3, 2), value = (10.0, 2.0)},
+          {date = ymd (2026, 3, 3), value = (20.0, 3.0)}
+        ]
+        val nanMid = Vector.fromList [
+          {date = ymd (2026, 3, 1), value = (10.0, 2.0)},
+          {date = ymd (2026, 3, 2), value = (nanVal, 1.0)},
+          {date = ymd (2026, 3, 3), value = (20.0, 3.0)}
+        ]
+        val bNanFirst = Vector.sub (CalendarSeries.ohlcByBucket {
+          system = CalendarSystem.Gregorian, grain = CalendarSystem.GrainMonth,
+          price = #1, volume = #2
+        } nanFirst, 0)
+        val bNanMid = Vector.sub (CalendarSeries.ohlcByBucket {
+          system = CalendarSystem.Gregorian, grain = CalendarSystem.GrainMonth,
+          price = #1, volume = #2
+        } nanMid, 0)
+      in
+        check ("ohlcByBucket handles NaN symmetrically regardless of position",
+          approx (1.0e~12, #highVal bNanFirst, 20.0)
+          andalso approx (1.0e~12, #lowVal bNanFirst, 10.0)
+          andalso approx (1.0e~12, #highVal bNanMid, 20.0)
+          andalso approx (1.0e~12, #lowVal bNanMid, 10.0))
+      end
     end
 
   fun testRollingWindows () =
@@ -497,7 +524,77 @@ struct
         andalso isStrictlyAscendingTicks tBizShort
         andalso #value (List.last (majorTicks tBizShort)) <= 9.0 + 1.0e~9
         andalso List.length (majorTicks tBizYear) >= 4
-        andalso isStrictlyAscendingTicks tBizYear)
+        andalso isStrictlyAscendingTicks tBizYear);
+
+      let
+        val ams = TimeZone.fromPosixTz ("Europe/Amsterdam", "CET-1CEST,M3.5.0,M10.5.0/3")
+        fun utcI (y, m, d, hh, mm, ss) =
+          DateTime.instantFromUtcPlain (DateTime.makePlain (ymd (y, m, d), TimeOfDay.fromHms {hour = hh, minute = mm, second = ss}))
+        val foldAtSec = Real.fromLargeInt (#1 (DateTime.instantToEpochSeconds (utcI (2026, 10, 25, 1, 0, 0))))
+        val foldEndSec = Real.fromLargeInt (#1 (DateTime.instantToEpochSeconds (utcI (2026, 10, 25, 2, 0, 0))))
+        (* 1. Spanning both fold hours 00:30Z..02:30Z *)
+        val tFoldSpan = CalendarSeries.autoInstantTicks {
+          zone = ams, locale = loc,
+          start = utcI (2026, 10, 25, 0, 30, 0),
+          stop = utcI (2026, 10, 25, 2, 30, 0),
+          targetCount = 6
+        }
+        val foldSpanMajors = majorTicks tFoldSpan
+        (* 2. Strictly inside second fold hour 01:05Z..01:55Z *)
+        val tFoldSecond = CalendarSeries.autoInstantTicks {
+          zone = ams, locale = loc,
+          start = utcI (2026, 10, 25, 1, 5, 0),
+          stop = utcI (2026, 10, 25, 1, 55, 0),
+          targetCount = 5
+        }
+        val foldSecondMajors = majorTicks tFoldSecond
+        (* 3. Straddling the exact fold jump 00:50Z (02:50+02) .. 01:15Z (02:15+01) *)
+        val tFoldStraddle = CalendarSeries.autoInstantTicks {
+          zone = ams, locale = loc,
+          start = utcI (2026, 10, 25, 0, 50, 0),
+          stop = utcI (2026, 10, 25, 1, 15, 0),
+          targetCount = 4
+        }
+        val foldStraddleMajors = majorTicks tFoldStraddle
+        (* 4. Near CivilDate.maxDate *)
+        val tMaxInst = CalendarSeries.autoInstantTicks {
+          zone = TimeZone.utc, locale = loc,
+          start = DateTime.instantFromUtcPlain (DateTime.makePlain (CivilDate.maxDate, TimeOfDay.fromHms {hour = 23, minute = 55, second = 0})),
+          stop = DateTime.instantFromUtcPlain (DateTime.makePlain (CivilDate.maxDate, TimeOfDay.fromHms {hour = 23, minute = 59, second = 59})),
+          targetCount = 5
+        }
+        val tMaxDate = CalendarSeries.autoDateTicks {
+          system = CalendarSystem.Gregorian, locale = loc,
+          first = CivilDate.addDays (CivilDate.maxDate, ~11),
+          last = CivilDate.maxDate,
+          targetCount = 2
+        }
+        (* 5. Multi-year BCE descending era alignment: 47 BCE .. 10 BCE -> 40 BCE, 30 BCE, 20 BCE, 10 BCE *)
+        val tBce = CalendarSeries.autoDateTicks {
+          system = CalendarSystem.Gregorian, locale = loc,
+          first = ymd (~46, 1, 1), last = ymd (~9, 1, 1), targetCount = 4
+        }
+        val bceLabels = List.map #label (majorTicks tBce)
+      in
+        check ("autoInstantTicks preserves both occurrences of DST fall-back folds (spanning, interior, straddling)",
+          isStrictlyAscendingTicks tFoldSpan
+          andalso List.exists (fn tk => #value tk < foldAtSec) foldSpanMajors
+          andalso List.exists (fn tk => #value tk >= foldAtSec andalso #value tk < foldEndSec) foldSpanMajors
+          andalso isStrictlyAscendingTicks tFoldSecond
+          andalso List.length foldSecondMajors >= 3
+          andalso List.all (fn tk => #value tk >= foldAtSec andalso #value tk < foldEndSec) foldSecondMajors
+          andalso isStrictlyAscendingTicks tFoldStraddle
+          andalso List.exists (fn tk => #value tk < foldAtSec) foldStraddleMajors
+          andalso List.exists (fn tk => #value tk >= foldAtSec) foldStraddleMajors);
+        check ("autoInstantTicks and autoDateTicks survive CivilDate.maxDate boundary cleanly",
+          List.length (majorTicks tMaxInst) >= 2
+          andalso isStrictlyAscendingTicks tMaxInst
+          andalso List.length (majorTicks tMaxDate) >= 2
+          andalso isStrictlyAscendingTicks tMaxDate);
+        check ("autoDateTicks aligns multi-year BCE ticks to round decade boundaries",
+          isStrictlyAscendingTicks tBce
+          andalso bceLabels = ["40 BCE", "30 BCE", "20 BCE", "10 BCE"])
+      end
     end
 
   val tests =

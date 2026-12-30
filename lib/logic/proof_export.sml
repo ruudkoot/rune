@@ -22,8 +22,11 @@ struct
   fun eqVarsOf (lhs : Term.t, rhs : Term.t) : Term.var list =
     ListSort.mergeUnique Term.compareVar (Term.vars lhs, Term.vars rhs)
 
+  fun negMagStr (n : int) : string =
+    IntInf.toString (IntInf.~ (IntInf.fromInt n))
+
   fun intToStr (n : int) : string =
-    if n < 0 then "-" ^ Int.toString (~n) else Int.toString n
+    if n < 0 then "-" ^ negMagStr n else Int.toString n
 
   (* ---- Injective Rocq Identifier Sanitization ---- *)
 
@@ -31,7 +34,7 @@ struct
     Hex.encodeString (String.str (Char.chr (n mod 256)))
 
   (* Strictly injective encoding into [A-Za-z0-9_]+:
-     alnum -> itself; '_' -> "__"; any other byte -> "_xHH". *)
+     empty -> "_e"; alnum -> itself; '_' -> "__"; any other byte -> "_xHH". *)
   fun encodeIdent (s : string) : string =
     let
       val n = String.size s
@@ -48,18 +51,31 @@ struct
             loop (i + 1, piece :: revAcc)
           end
     in
-      if n = 0 then "empty" else loop (0, [])
+      if n = 0 then "_e" else loop (0, [])
     end
 
   val rocqReserved : string list = [
-    "as", "at", "by", "cofix", "else", "end", "exists", "exists2", "fix",
+    "_", "as", "at", "by", "cofix", "else", "end", "exists", "exists2", "fix",
     "for", "forall", "fun", "if", "IF", "in", "let", "match", "mod",
     "Prop", "return", "Set", "SProp", "then", "Type", "using", "where", "with",
-    "Theorem", "Lemma", "Proof", "Qed", "Defined", "Admitted", "Section", "End",
-    "Variable", "Variables", "Hypothesis", "Hypotheses", "Definition", "Axiom",
-    "Parameter", "Inductive", "Fixpoint", "Record", "Require", "Import", "Export",
+    "Theorem", "Lemma", "Goal", "Proof", "Qed", "Defined", "Admitted", "Abort",
+    "Section", "End", "Module", "Context", "Variable", "Variables",
+    "Hypothesis", "Hypotheses", "Definition", "Axiom", "Parameter", "Parameters",
+    "Inductive", "CoInductive", "Variant", "Fixpoint", "CoFixpoint", "Record",
+    "Structure", "Class", "Instance", "Canonical", "Notation", "Arguments",
+    "Implicit", "Local", "Global", "Private", "Hint", "Coercion", "Program",
+    "Require", "Import", "Export", "Open", "Close", "Declare", "Register",
+    "Scheme", "Function", "Derive", "Obligation", "Ltac", "Ltac2", "Tactic",
+    "Eval", "Check", "Print", "About", "Search", "Locate", "Undo", "Restart",
+    "Unset", "Test", "Show", "Fail", "Succeed", "Redirect", "Timeout", "Time",
     "bool", "true", "false", "eq", "eq_refl", "eq_sym", "eq_trans", "f_equal",
     "False", "True", "I", "or", "or_introl", "or_intror", "and", "not", "S", "O"
+  ]
+
+  val rocqInternalPrefixes : string list = [
+    "rune_", "sort_", "sym_", "v_", "inh_", "ax_", "rule_", "unor_",
+    "ac_comm_", "ac_assoc_", "vf_", "vm_", "b_", "x_", "Hc_", "Hl_",
+    "Ha_", "Hp_", "ru_"
   ]
 
   fun isValidRocqIdent (s : string) : bool =
@@ -78,7 +94,7 @@ struct
       andalso (Ascii.isAlpha (String.sub (s, 0)) orelse String.sub (s, 0) = #"_")
       andalso allRest 1
       andalso not (List.exists (fn kw => kw = s) rocqReserved)
-      andalso not (String.isPrefix "rune_" s)
+      andalso not (List.exists (fn pfx => String.isPrefix pfx s) rocqInternalPrefixes)
     end
 
   fun rocqTheoremName (ctx : string, raw : string) : string =
@@ -104,7 +120,7 @@ struct
       val idxPart =
         if #index v = 0 then ""
         else if #index v > 0 then "_i" ^ Int.toString (#index v)
-        else "_in" ^ Int.toString (~(#index v))
+        else "_in" ^ negMagStr (#index v)
     in
       "v_" ^ encodeIdent (#name v) ^ idxPart ^ "_s" ^ encodeIdent (Signature.sortName (sig0, #sort v))
     end
@@ -624,13 +640,14 @@ struct
 
   fun proveRewriteStep
         (sig0 : Signature.t,
-         ruleMap : (string * Term.var list * Term.t * Term.t) StringMap.map,
+         ruleMap : (string * Term.var list * Term.t * Term.t) list StringMap.map,
          curr : Term.t,
          {ruleName, pos, subst, moduloAc, result} : Rewrite.rewrite_step) : rocq_pf =
-    case StringMap.find (ruleMap, ruleName) of
-      NONE =>
-        raise Signature.LogicError ("ProofExport: unknown rewrite rule \"" ^ ruleName ^ "\"")
-    | SOME (hName, rVars, rLhs, rRhs) =>
+    let
+      val subtm = Term.subtermAt (curr, pos)
+      val resSub = Term.subtermAt (result, pos)
+
+      fun tryEntry (hName, rVars, rLhs, rRhs) : rocq_pf option =
         let
           val instArgs = List.map (fn v => Term.applySubst (subst, Term.Var v)) rVars
           val rulePf = PHyp (hName, instArgs)
@@ -638,59 +655,76 @@ struct
           val rhsInst = Term.applySubst (subst, rRhs)
         in
           if not moduloAc then
-            liftProofAtPos (curr, pos, rulePf)
-          else
-            let
-              val subtm = Term.subtermAt (curr, pos)
-              val resSub = Term.subtermAt (result, pos)
-              val subPf =
-                if acEqualTerms (sig0, subtm, lhsInst) andalso acEqualTerms (sig0, resSub, rhsInst) then
+            if Term.equal (subtm, lhsInst) andalso Term.equal (resSub, rhsInst) then
+              SOME (liftProofAtPos (curr, pos, rulePf))
+            else
+              NONE
+          else if acEqualTerms (sig0, subtm, lhsInst) andalso acEqualTerms (sig0, resSub, rhsInst) then
+            SOME
+              (liftProofAtPos
+                 (curr, pos,
                   mkTransPf
                     (mkTransPf (proveAcEq (sig0, subtm, lhsInst), rulePf),
-                     proveAcEq (sig0, rhsInst, resSub))
-                else
-                  (* Peterson-Stickel extended AC step: subtm =_AC f(lhsInst, rem) -> f(rhsInst, rem) =_AC resSub *)
-                  (case (rLhs, subtm) of
-                     (Term.App (f, [_, _]), Term.App (g, [_, _])) =>
-                       if f = g andalso Signature.isAc (sig0, f) then
+                     proveAcEq (sig0, rhsInst, resSub))))
+          else
+            (* Peterson-Stickel extended AC step: subtm =_AC f(lhsInst, rem) -> f(rhsInst, rem) =_AC resSub *)
+            (case (rLhs, subtm) of
+               (Term.App (f, [_, _]), Term.App (g, [_, _])) =>
+                 if f = g andalso Signature.isAc (sig0, f) then
+                   let
+                     fun flatCanon t =
+                       ListSort.sort Term.compare
+                         (List.map (fn x => #1 (proveToAcCanon (sig0, x)))
+                            (flattenAcRight (f, t, [])))
+                     val mSub = flatCanon subtm
+                     val mLhs = flatCanon lhsInst
+                   in
+                     case multisetSubtractSorted (mSub, mLhs) of
+                       SOME (remHead :: remTail) =>
                          let
-                           fun flatCanon t =
-                             ListSort.sort Term.compare
-                               (List.map (fn x => #1 (proveToAcCanon (sig0, x)))
-                                  (flattenAcRight (f, t, [])))
-                           val mSub = flatCanon subtm
-                           val mLhs = flatCanon lhsInst
+                           val remTerm = rightComb (f, remHead :: remTail)
+                           val midL = Term.App (f, [lhsInst, remTerm])
+                           val midR = Term.App (f, [rhsInst, remTerm])
                          in
-                           case multisetSubtractSorted (mSub, mLhs) of
-                             SOME (remHead :: remTail) =>
-                               let
-                                 val remTerm = rightComb (f, remHead :: remTail)
-                                 val midL = Term.App (f, [lhsInst, remTerm])
-                                 val midR = Term.App (f, [rhsInst, remTerm])
-                                 val p1 = proveAcEq (sig0, subtm, midL)
-                                 val p2 = mkCongPf (f, [rulePf, PRefl remTerm])
-                                 val p3 = proveAcEq (sig0, midR, resSub)
-                               in
-                                 mkTransPf (mkTransPf (p1, p2), p3)
-                               end
-                           | _ =>
-                               raise Signature.LogicError
-                                 "ProofExport: unable to reconstruct extended AC rewrite step"
+                           if acEqualTerms (sig0, subtm, midL)
+                              andalso acEqualTerms (sig0, midR, resSub)
+                           then
+                             let
+                               val p1 = proveAcEq (sig0, subtm, midL)
+                               val p2 = mkCongPf (f, [rulePf, PRefl remTerm])
+                               val p3 = proveAcEq (sig0, midR, resSub)
+                             in
+                               SOME
+                                 (liftProofAtPos
+                                    (curr, pos, mkTransPf (mkTransPf (p1, p2), p3)))
+                             end
+                           else
+                             NONE
                          end
-                       else
-                         raise Signature.LogicError
-                           "ProofExport: unable to reconstruct AC rewrite step"
-                   | _ =>
-                       raise Signature.LogicError
-                         "ProofExport: unable to reconstruct AC rewrite step")
-            in
-              liftProofAtPos (curr, pos, subPf)
-            end
+                     | _ => NONE
+                   end
+                 else
+                   NONE
+             | _ => NONE)
         end
+
+      fun findProof [] =
+            raise Signature.LogicError
+              ("ProofExport: unable to reconstruct rewrite step for rule \"" ^ ruleName ^ "\"")
+        | findProof (entry :: rest) =
+            (case tryEntry entry of
+               SOME pf => pf
+             | NONE => findProof rest)
+    in
+      case StringMap.find (ruleMap, ruleName) of
+        NONE =>
+          raise Signature.LogicError ("ProofExport: unknown rewrite rule \"" ^ ruleName ^ "\"")
+      | SOME entries => findProof entries
+    end
 
   fun proveRewriteChain
         (sig0 : Signature.t,
-         ruleMap : (string * Term.var list * Term.t * Term.t) StringMap.map,
+         ruleMap : (string * Term.var list * Term.t * Term.t) list StringMap.map,
          pf : Rewrite.rewrite_proof) : rocq_pf =
     let
       fun loop (curr : Term.t, steps : Rewrite.rewrite_step list, accPf : rocq_pf) : rocq_pf =
@@ -708,16 +742,21 @@ struct
 
   fun indexRules (rules : Rewrite.rule list)
         : (string * Term.var list * Term.t * Term.t) list
-          * (string * Term.var list * Term.t * Term.t) StringMap.map =
+          * (string * Term.var list * Term.t * Term.t) list StringMap.map =
     let
-      fun go ([], _, revHyps, map0) = (List.rev revHyps, map0)
-        | go ({name, lhs, rhs} :: rest, idx, revHyps, map0) =
+      fun go ([], _, revHyps, revMap) =
+            (List.rev revHyps, StringMap.map List.rev revMap)
+        | go ({name, lhs, rhs} :: rest, idx, revHyps, revMap) =
             let
               val hName = "rule_" ^ Int.toString idx ^ "_" ^ encodeIdent name
               val vs = eqVarsOf (lhs, rhs)
               val entry = (hName, vs, lhs, rhs)
+              val prev =
+                case StringMap.find (revMap, name) of
+                  SOME xs => xs
+                | NONE => []
             in
-              go (rest, idx + 1, entry :: revHyps, StringMap.insert (map0, name, entry))
+              go (rest, idx + 1, entry :: revHyps, StringMap.insert (revMap, name, entry :: prev))
             end
     in
       go (rules, 0, [], StringMap.empty)
@@ -752,11 +791,11 @@ struct
 
   (* ---- 3. eqProofToRocq ---- *)
 
-  fun parseULabel (lbl : string) : int option =
+  fun parseULabel (lbl : string, maxCount : int) : int option =
     let
       val n = String.size lbl
     in
-      if n < 2 orelse String.sub (lbl, 0) <> #"U" then NONE
+      if n < 2 orelse maxCount <= 0 orelse String.sub (lbl, 0) <> #"U" then NONE
       else
         let
           fun go (i : int, acc : int) : int option =
@@ -767,7 +806,12 @@ struct
                 val c = String.sub (lbl, i)
               in
                 if Ascii.isDigit c then
-                  go (i + 1, acc * 10 + (Char.ord c - Char.ord #"0"))
+                  let
+                    val d = Char.ord c - Char.ord #"0"
+                  in
+                    if d > maxCount orelse acc > (maxCount - d) div 10 then NONE
+                    else go (i + 1, acc * 10 + d)
+                  end
                 else
                   NONE
               end
@@ -830,30 +874,41 @@ struct
                   andalso Term.equal (to, Term.replaceAt (from, pos, repInst))
                 end
 
+              fun findMatchingEntry (from, fwd, pos, sub, to, entries) =
+                let
+                  fun go [] = NONE
+                    | go (e :: es) =
+                        if matchesEntry (from, fwd, pos, sub, to, e) then SOME e
+                        else go es
+                in
+                  go entries
+                end
+
               fun proveOrderedStep (from, lbl, fwd, pos, sub, to) : rocq_pf =
                 let
-                  val (hName, vs, _, _) =
+                  val entryOpt =
                     case StringMap.find (ruleMap, lbl) of
-                      SOME entry => entry
+                      SOME entries => findMatchingEntry (from, fwd, pos, sub, to, entries)
+                    | NONE => NONE
+                  val entryOpt =
+                    case entryOpt of
+                      SOME _ => entryOpt
                     | NONE =>
-                        (case parseULabel lbl of
+                        (case parseULabel (lbl, Vector.length unorVec) of
                            SOME idx =>
-                             if idx >= 0 andalso idx < Vector.length unorVec then
-                               Vector.sub (unorVec, idx)
-                             else
-                               raise Signature.LogicError
-                                 "ProofExport.eqProofToRocq: invalid unorientable index"
-                         | NONE =>
                              let
-                               fun findMatch [] =
-                                     raise Signature.LogicError
-                                       ("ProofExport.eqProofToRocq: matching equation not found for \"" ^ lbl ^ "\"")
-                                 | findMatch (e :: es) =
-                                     if matchesEntry (from, fwd, pos, sub, to, e) then e
-                                     else findMatch es
+                               val cand = Vector.sub (unorVec, idx)
                              in
-                               findMatch unorHyps
-                             end)
+                               if matchesEntry (from, fwd, pos, sub, to, cand) then SOME cand
+                               else findMatchingEntry (from, fwd, pos, sub, to, unorHyps)
+                             end
+                         | NONE => findMatchingEntry (from, fwd, pos, sub, to, unorHyps))
+                  val (hName, vs, _, _) =
+                    case entryOpt of
+                      SOME e => e
+                    | NONE =>
+                        raise Signature.LogicError
+                          ("ProofExport.eqProofToRocq: matching equation not found for \"" ^ lbl ^ "\"")
                   val instArgs = List.map (fn v => Term.applySubst (sub, Term.Var v)) vs
                   val rawPf = PHyp (hName, instArgs)
                   val directedPf = if fwd then rawPf else mkSymPf rawPf
@@ -899,72 +954,136 @@ struct
         if l > 0 then varName l ^ " = true"
         else varName (~l) ^ " = false"
 
-      fun clausePropList (lits : Sat.lit list) : string =
-        case lits of
-          [] => "False"
-        | [l] => litProp l
-        | l :: rest => "(" ^ litProp l ^ " \\/ " ^ clausePropList rest ^ ")"
+      fun emitRepeat (emit : string -> unit, s : string, count : int) : unit =
+        if count <= 0 then ()
+        else (emit s; emitRepeat (emit, s, count - 1))
 
-      fun clauseProp (cl : Sat.clause) : string =
-        clausePropList (Vector.foldr op:: [] cl)
+      fun emitClauseProp (emit : string -> unit, lits : Sat.lit list) : unit =
+        let
+          fun go (ls : Sat.lit list, closes : int) : unit =
+            case ls of
+              [] => (emit "False"; emitRepeat (emit, ")", closes))
+            | [l] => (emit (litProp l); emitRepeat (emit, ")", closes))
+            | l :: rest =>
+                (emit "(";
+                 emit (litProp l);
+                 emit " \\/ ";
+                 go (rest, closes + 1))
+        in
+          go (lits, 0)
+        end
 
-      fun injectLit (idx : int, total : int, hExpr : string) : string =
-        if total <= 1 then hExpr
-        else if idx = 0 then "(or_introl " ^ hExpr ^ ")"
-        else "(or_intror " ^ injectLit (idx - 1, total - 1, hExpr) ^ ")"
+      fun emitInjectLit (emit : string -> unit, idx : int, total : int, hExpr : string) : unit =
+        if total <= 1 then emit hExpr
+        else
+          (emitRepeat (emit, "(or_intror ", idx);
+           if idx >= total - 1 then emit hExpr
+           else (emit "(or_introl "; emit hExpr; emit ")");
+           emitRepeat (emit, ")", idx))
 
-      (* Build `litProp l -> False` from a hypothesis `h` of `litProp (~l)` *)
-      fun contraFn (l : Sat.lit, hContra : string) : string =
+      (* Emit `litProp l -> False` from a hypothesis `h` of `litProp (~l)` *)
+      fun emitContraFn (emit : string -> unit, l : Sat.lit, hContra : string) : unit =
         if l > 0 then
           (* l is `x = true`, hContra has type `x = false` *)
-          "(fun rune_h => rune_false_ne_true (eq_trans (eq_sym " ^ hContra ^ ") rune_h))"
+          (emit "(fun rune_h => rune_false_ne_true (eq_trans (eq_sym ";
+           emit hContra;
+           emit ") rune_h))")
         else
           (* l is `x = false`, hContra has type `x = true` *)
-          "(fun rune_h => rune_true_ne_false (eq_trans (eq_sym " ^ hContra ^ ") rune_h))"
+          (emit "(fun rune_h => rune_true_ne_false (eq_trans (eq_sym ";
+           emit hContra;
+           emit ") rune_h))")
+
+      (* Emit left-elimination chain `(rune_or_elim_l _ _ ... baseH contra1) ... contram)` in O(m) *)
+      fun emitElimChain
+            (emit : string -> unit,
+             baseH : string,
+             revElims : Sat.lit list,
+             contraOf : Sat.lit -> string) : unit =
+        let
+          val elims = List.rev revElims
+          val nElims = List.length elims
+        in
+          emitRepeat (emit, "(rune_or_elim_l _ _ ", nElims);
+          emit baseH;
+          List.app
+            (fn l =>
+               (emit " ";
+                emitContraFn (emit, l, contraOf l);
+                emit ")"))
+            elims
+        end
 
       (* Given a clause `cl` and a lookup of falsifying hyp for every lit <> targetOpt:
-         - if targetOpt = NONE: derive `False` from `hClause`
-         - if targetOpt = SOME u: derive `litProp u` from `hClause` *)
-      fun deriveFromClause
-            (lits : Sat.lit list,
+         - if targetOpt = NONE: emit term deriving `False` from `hClause`
+         - if targetOpt = SOME u: emit term deriving `litProp u` from `hClause` *)
+      fun emitDeriveFromClause
+            (emit : string -> unit,
+             lits : Sat.lit list,
              hClause : string,
              targetOpt : Sat.lit option,
-             contraOf : Sat.lit -> string) : string =
+             contraOf : Sat.lit -> string) : unit =
         case targetOpt of
           NONE =>
-            (case lits of
-               [] => hClause
-             | [l] => "(" ^ contraFn (l, contraOf l) ^ " " ^ hClause ^ ")"
-             | l :: rest =>
-                 deriveFromClause
-                   (rest,
-                    "(rune_or_elim_l _ _ " ^ hClause ^ " " ^ contraFn (l, contraOf l) ^ ")",
-                    NONE,
-                    contraOf))
+            let
+              fun go (ls : Sat.lit list, revElims : Sat.lit list) : unit =
+                case ls of
+                  [] => emit hClause
+                | [l] =>
+                    (emit "(";
+                     emitContraFn (emit, l, contraOf l);
+                     emit " ";
+                     emitElimChain (emit, hClause, revElims, contraOf);
+                     emit ")")
+                | l :: rest => go (rest, l :: revElims)
+            in
+              go (lits, [])
+            end
         | SOME u =>
             let
-              fun go (ls : Sat.lit list, curH : string, depth : int) : string =
+              fun go
+                    (ls : Sat.lit list,
+                     baseH : string,
+                     revElims : Sat.lit list,
+                     depth : int,
+                     ends : int) : unit =
                 case ls of
-                  [] => "(match " ^ curH ^ " with end)"
+                  [] =>
+                    (emit "(match ";
+                     emitElimChain (emit, baseH, revElims, contraOf);
+                     emit " with end)";
+                     emitRepeat (emit, " end)", ends))
                 | [l] =>
-                    if l = u then curH
-                    else "(match (" ^ contraFn (l, contraOf l) ^ " " ^ curH ^ ") with end)"
+                    (if l = u then
+                       emitElimChain (emit, baseH, revElims, contraOf)
+                     else
+                       (emit "(match (";
+                        emitContraFn (emit, l, contraOf l);
+                        emit " ";
+                        emitElimChain (emit, baseH, revElims, contraOf);
+                        emit ") with end)");
+                     emitRepeat (emit, " end)", ends))
                 | l :: rest =>
                     if l = u then
                       let
                         val hL = "ru_l" ^ Int.toString depth
                         val hR = "ru_r" ^ Int.toString depth
                       in
-                        "(match " ^ curH ^ " with | or_introl " ^ hL ^ " => " ^ hL
-                        ^ " | or_intror " ^ hR ^ " => " ^ go (rest, hR, depth + 1) ^ " end)"
+                        emit "(match ";
+                        emitElimChain (emit, baseH, revElims, contraOf);
+                        emit " with | or_introl ";
+                        emit hL;
+                        emit " => ";
+                        emit hL;
+                        emit " | or_intror ";
+                        emit hR;
+                        emit " => ";
+                        go (rest, hR, [], depth + 1, ends + 1)
                       end
                     else
-                      go
-                        (rest,
-                         "(rune_or_elim_l _ _ " ^ curH ^ " " ^ contraFn (l, contraOf l) ^ ")",
-                         depth + 1)
+                      go (rest, baseH, l :: revElims, depth + 1, ends)
             in
-              go (lits, hClause, 0)
+              go (lits, hClause, [], 0, 0)
             end
 
       (* Clause database: each entry is (rocqHypName, lit list) *)
@@ -1157,29 +1276,23 @@ struct
           result
         end
 
-      fun lookupContra (pairs : (Sat.lit * string) list) (l : Sat.lit) : string =
-        let
-          fun go [] =
-                raise Signature.LogicError "ProofExport.satRupToRocq: internal missing contra hyp"
-            | go ((k, h) :: rest) = if k = l then h else go rest
-        in
-          go pairs
-        end
+      fun mkContraMap (pairs : (Sat.lit * string) list) : string IntMap.map =
+        List.foldl (fn ((k, h), m) => IntMap.insert (m, k, h)) IntMap.empty pairs
 
-      fun buildLemmaProofExpr
-            (lemmaLits : Sat.lit list,
+      fun lookupContra (m : string IntMap.map) (l : Sat.lit) : string =
+        case IntMap.find (m, l) of
+          SOME h => h
+        | NONE =>
+            raise Signature.LogicError "ProofExport.satRupToRocq: internal missing contra hyp"
+
+      fun emitLemmaProofExpr
+            (emit : string -> unit,
+             lemmaLits : Sat.lit list,
              assumed : (int * Sat.lit * string) list,
              propSteps : (string * Sat.lit * string * Sat.lit list * (Sat.lit * string) list) list,
-             outcome : prop_outcome) : string =
+             outcome : prop_outcome) : unit =
         let
           val totalLits = List.length lemmaLits
-          val conflictExpr =
-            case outcome of
-              POConflict (cName, cLits, contras) =>
-                deriveFromClause (cLits, cName, NONE, lookupContra contras)
-            | POTautology (l, prevH, newH) =>
-                (* prevH proves `litProp l`, newH proves `litProp (~l)` *)
-                "(" ^ contraFn (l, newH) ^ " " ^ prevH ^ ")"
 
           val initialNeeded : StringSet.set =
             case outcome of
@@ -1202,33 +1315,72 @@ struct
 
           val usedSteps = pruneSteps (List.rev propSteps, initialNeeded, [])
 
-          val propBody =
-            List.foldr
-              (fn ((uName, uLit, cName, cLits, contras), inner) =>
-                 "let " ^ uName ^ " : " ^ litProp uLit ^ " := "
-                 ^ deriveFromClause (cLits, cName, SOME uLit, lookupContra contras)
-                 ^ " in " ^ inner)
-              (if totalLits = 0 then conflictExpr
-               else "(match " ^ conflictExpr ^ " with end)")
-              usedSteps
+          fun emitConflict () : unit =
+            case outcome of
+              POConflict (cName, cLits, contras) =>
+                emitDeriveFromClause
+                  (emit, cLits, cName, NONE, lookupContra (mkContraMap contras))
+            | POTautology (l, prevH, newH) =>
+                (* prevH proves `litProp l`, newH proves `litProp (~l)` *)
+                (emit "(";
+                 emitContraFn (emit, l, newH);
+                 emit " ";
+                 emit prevH;
+                 emit ")")
 
-          fun wrapAssumes [] = propBody
-            | wrapAssumes ((idx, l, hNeg) :: rest) =
+          fun emitPropSteps [] =
+                if totalLits = 0 then emitConflict ()
+                else (emit "(match "; emitConflict (); emit " with end)")
+            | emitPropSteps ((uName, uLit, cName, cLits, contras) :: rest) =
+                (emit "let ";
+                 emit uName;
+                 emit " : ";
+                 emit (litProp uLit);
+                 emit " := ";
+                 emitDeriveFromClause
+                   (emit, cLits, cName, SOME uLit, lookupContra (mkContraMap contras));
+                 emit " in ";
+                 emitPropSteps rest)
+
+          fun emitWrapAssumes (xs : (int * Sat.lit * string) list, revClosers : (unit -> unit) list)
+                : unit =
+            case xs of
+              [] =>
+                (emitPropSteps usedSteps;
+                 List.app (fn close => close ()) revClosers)
+            | (idx, l, hNeg) :: rest =>
                 let
                   val v = if l > 0 then l else ~l
                   val hPos = "Hp_lit_" ^ Int.toString idx
-                  val winExpr = injectLit (idx, totalLits, hPos)
-                  val inner = wrapAssumes rest
                 in
+                  emit "(rune_case_bool ";
+                  emit (varName v);
+                  emit " _ ";
                   if l > 0 then
-                    "(rune_case_bool " ^ varName v ^ " _ (fun " ^ hPos ^ " => " ^ winExpr
-                    ^ ") (fun " ^ hNeg ^ " => " ^ inner ^ "))"
+                    (emit "(fun ";
+                     emit hPos;
+                     emit " => ";
+                     emitInjectLit (emit, idx, totalLits, hPos);
+                     emit ") (fun ";
+                     emit hNeg;
+                     emit " => ";
+                     emitWrapAssumes (rest, (fn () => emit "))") :: revClosers))
                   else
-                    "(rune_case_bool " ^ varName v ^ " _ (fun " ^ hNeg ^ " => " ^ inner
-                    ^ ") (fun " ^ hPos ^ " => " ^ winExpr ^ "))"
+                    (emit "(fun ";
+                     emit hNeg;
+                     emit " => ";
+                     emitWrapAssumes
+                       (rest,
+                        (fn () =>
+                           (emit ") (fun ";
+                            emit hPos;
+                            emit " => ";
+                            emitInjectLit (emit, idx, totalLits, hPos);
+                            emit "))"))
+                        :: revClosers))
                 end
         in
-          wrapAssumes assumed
+          emitWrapAssumes (assumed, [])
         end
 
       val outLines : string list ref = ref ([] : string list)
@@ -1257,17 +1409,36 @@ struct
       val () = emit "    end.\n"
 
       (* Theorem header *)
-      val varBinders =
-        if numVars = 0 then ""
+      val () = emit ("  Theorem " ^ thmName ^ " : ")
+      val () =
+        if numVars = 0 then ()
         else
-          "forall "
-          ^ String.concatWith " "
-              (List.tabulate (numVars, fn i => "(" ^ varName (i + 1) ^ " : bool)"))
-          ^ ", "
-      val clauseArrows =
-        String.concat
-          (List.tabulate (nInput, fn i => clauseProp (Vector.sub (clauses, i)) ^ " -> "))
-      val () = emit ("  Theorem " ^ thmName ^ " : " ^ varBinders ^ clauseArrows ^ "False.\n")
+          (emit "forall ";
+           let
+             fun emitVars i =
+               if i > numVars then ()
+               else
+                 (if i > 1 then emit " " else ();
+                  emit "(";
+                  emit (varName i);
+                  emit " : bool)";
+                  emitVars (i + 1))
+           in
+             emitVars 1
+           end;
+           emit ", ")
+      val () =
+        let
+          fun emitArrows i =
+            if i >= nInput then ()
+            else
+              (emitClauseProp (emit, Vector.foldr op:: [] (Vector.sub (clauses, i)));
+               emit " -> ";
+               emitArrows (i + 1))
+        in
+          emitArrows 0
+        end
+      val () = emit "False.\n"
       val () = emit "  Proof.\n"
       val introNames =
         List.tabulate (numVars, fn i => varName (i + 1))
@@ -1284,17 +1455,22 @@ struct
             let
               val lits = Vector.foldr op:: [] cl
               val (assumed, propSteps, outcome) = replayRup (db, lits)
-              val expr = buildLemmaProofExpr (lits, assumed, propSteps, outcome)
             in
               if List.null lits then
-                emit ("    exact (" ^ expr ^ ").\n")
+                (emit "    exact (";
+                 emitLemmaProofExpr (emit, lits, assumed, propSteps, outcome);
+                 emit ").\n")
               else
                 let
                   val hLem = "Hl_" ^ Int.toString idx
                   val () =
-                    emit
-                      ("    assert (" ^ hLem ^ " : " ^ clausePropList lits
-                       ^ ") by exact (" ^ expr ^ ").\n")
+                    (emit "    assert (";
+                     emit hLem;
+                     emit " : ";
+                     emitClauseProp (emit, lits);
+                     emit ") by exact (";
+                     emitLemmaProofExpr (emit, lits, assumed, propSteps, outcome);
+                     emit ").\n")
                 in
                   processLemmas (rest, idx + 1, (hLem, lits) :: db)
                 end
@@ -1469,7 +1645,7 @@ struct
        handle Signature.LogicError _ => "<term>")
 
   fun formatPos (pos : Term.pos) : string =
-    "[" ^ String.concatWith "." (List.map Int.toString pos) ^ "]"
+    "[" ^ String.concatWith "." (List.map intToStr pos) ^ "]"
 
   (* ---- 6. folProofToDot ---- *)
 
@@ -1509,19 +1685,19 @@ struct
         | _ => String.concatWith " \\/ " (List.map fmtLit lits)
 
       fun nodeId (cid : int) : string =
-        if cid < 0 then "cn" ^ Int.toString (~cid) else "c" ^ Int.toString cid
+        if cid < 0 then "cn" ^ negMagStr cid else "c" ^ Int.toString cid
 
       fun whyLabel (w : Fol.justification) : string =
         case w of
           Fol.JInput lbl => "Input: " ^ lbl
         | Fol.JResolution (_, _, l1, l2, _) =>
-            "Res(" ^ Int.toString l1 ^ "," ^ Int.toString l2 ^ ")"
+            "Res(" ^ intToStr l1 ^ "," ^ intToStr l2 ^ ")"
         | Fol.JFactor (_, l1, l2, _) =>
-            "Factor(" ^ Int.toString l1 ^ "," ^ Int.toString l2 ^ ")"
+            "Factor(" ^ intToStr l1 ^ "," ^ intToStr l2 ^ ")"
         | Fol.JSuperposition {pos, ...} => "Sup@" ^ formatPos pos
-        | Fol.JEqResolution (_, l, _) => "EqRes(" ^ Int.toString l ^ ")"
+        | Fol.JEqResolution (_, l, _) => "EqRes(" ^ intToStr l ^ ")"
         | Fol.JEqFactor (_, l1, l2, _) =>
-            "EqFactor(" ^ Int.toString l1 ^ "," ^ Int.toString l2 ^ ")"
+            "EqFactor(" ^ intToStr l1 ^ "," ^ intToStr l2 ^ ")"
         | Fol.JDemodulate (_, _, pos, _) => "Demod@" ^ formatPos pos
 
       fun mkEdge (src : string, dst : string, lbl : string, dashed : bool) : DotAst.stmt =
@@ -1545,7 +1721,7 @@ struct
             val nid = nodeId id
             val clStr = fmtClause literals
             val wStr = whyLabel why
-            val labelText = "C" ^ Int.toString id ^ ": " ^ clStr ^ "\n[" ^ wStr ^ "]"
+            val labelText = "C" ^ intToStr id ^ ": " ^ clStr ^ "\n[" ^ wStr ^ "]"
             val (shapeName, fillHex) =
               case (why, literals) of
                 (_, []) => ("doubleoctagon", "#fde8e8")
@@ -1607,10 +1783,23 @@ struct
 
   fun kripkeModelToDot ({worlds, relations, valuation, rootWorld} : Modal.kripke_model) : string =
     let
-      val valMap = IntMap.fromList valuation
+      val valMap : StringSet.set IntMap.map =
+        List.foldl
+          (fn ((w, atoms), acc) =>
+             let
+               val prev =
+                 case IntMap.find (acc, w) of
+                   SOME s => s
+                 | NONE => StringSet.empty
+               val next = List.foldl (fn (a, s) => StringSet.add (s, a)) prev atoms
+             in
+               IntMap.insert (acc, w, next)
+             end)
+          IntMap.empty
+          valuation
 
       fun wNodeId (w : int) : string =
-        if w < 0 then "wn" ^ Int.toString (~w) else "w" ^ Int.toString w
+        if w < 0 then "wn" ^ negMagStr w else "w" ^ Int.toString w
 
       val headerStmts = [
         DotAst.GraphAttr (DotAst.attr ("rankdir", DotAst.Ident "LR")),
@@ -1629,7 +1818,7 @@ struct
              let
                val atoms =
                  case IntMap.find (valMap, w) of
-                   SOME xs => xs
+                   SOME s => StringSet.toList s
                  | NONE => []
                val atomsStr = "{" ^ String.concatWith ", " atoms ^ "}"
                val lbl = "w" ^ intToStr w ^ "\n" ^ atomsStr
@@ -1686,7 +1875,7 @@ struct
       fun varLabel (v : int) : string =
         case IntMap.find (nameMap, v) of
           SOME nm => nm
-        | NONE => "x" ^ Int.toString v
+        | NONE => "x" ^ intToStr v
 
       val seen : int BddNodeTable.table = BddNodeTable.new 32
       val nextId : int ref = ref 2

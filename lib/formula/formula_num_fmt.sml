@@ -10,6 +10,12 @@ struct
   val z1 = IntInf.fromInt 1
   val z2 = IntInf.fromInt 2
   val z10 = IntInf.fromInt 10
+  val z86400 = IntInf.fromInt 86400
+  val z3600 = IntInf.fromInt 3600
+  val z60 = IntInf.fromInt 60
+
+  val maxFormatDigits = 100
+  val maxPow10Exp = 600
 
   val epoch1899Dec30 = CivilDate.fromYmd {year = 1899, month = 12, day = 30}
   val epoch1899Dec31 = CivilDate.fromYmd {year = 1899, month = 12, day = 31}
@@ -96,6 +102,7 @@ struct
     | 49 => SOME "@"
     | _ => NONE
 
+  (* Value represented is (-1)^neg * digits * 10^(-scale); scale may be negative. *)
   type exact_dec = {
     neg : bool,
     digits : IntInf.int,
@@ -109,7 +116,7 @@ struct
     prefix : string,
     suffix : string,
     sawNum : bool,
-    hasComma : bool,
+    hasThousandsComma : bool,
     pctCount : int,
     hasSci : bool,
     sciUpper : bool,
@@ -139,7 +146,7 @@ struct
   }
 
   fun pow10 (k : int) : IntInf.int =
-    if k <= 0 then z1 else IntInf.pow (z10, k)
+    if k <= 0 then z1 else IntInf.pow (z10, Int.min (k, maxPow10Exp))
 
   fun normalizeDec (sign : int, mantissa : IntInf.int, scale : int) : exact_dec =
     if IntInf.compare (mantissa, z0) = EQUAL orelse sign = 0 then
@@ -149,9 +156,26 @@ struct
         val isNeg = (sign < 0) <> (IntInf.< (mantissa, z0))
         val m = IntInf.abs mantissa
       in
-        if scale < 0 then {neg = isNeg, digits = IntInf.* (m, pow10 (~scale)), scale = 0}
-        else {neg = isNeg, digits = m, scale = scale}
+        {neg = isNeg, digits = m, scale = scale}
       end
+
+  fun compareDigitStrings (sa : string, sb : string) : order =
+    let
+      val na = String.size sa
+      val nb = String.size sb
+      val m = Int.max (na, nb)
+      fun lp i =
+        if i >= m then EQUAL
+        else
+          let
+            val ca = if i < na then String.sub (sa, i) else #"0"
+            val cb = if i < nb then String.sub (sb, i) else #"0"
+          in
+            case Char.compare (ca, cb) of
+              EQUAL => lp (i + 1)
+            | ord => ord
+          end
+    in lp 0 end
 
   fun compareDec (a : exact_dec, b : exact_dec) : order =
     case (IntInf.compare (#digits a, z0) = EQUAL, IntInf.compare (#digits b, z0) = EQUAL) of
@@ -162,15 +186,47 @@ struct
         if #neg a <> #neg b then (if #neg a then LESS else GREATER)
         else
           let
-            val s = Int.max (#scale a, #scale b)
-            val ma = IntInf.* (#digits a, pow10 (s - #scale a))
-            val mb = IntInf.* (#digits b, pow10 (s - #scale b))
-            val magOrd = IntInf.compare (ma, mb)
+            val sa = IntInf.toString (#digits a)
+            val sb = IntInf.toString (#digits b)
+            val ea = IntInf.- (IntInf.fromInt (String.size sa - 1), IntInf.fromInt (#scale a))
+            val eb = IntInf.- (IntInf.fromInt (String.size sb - 1), IntInf.fromInt (#scale b))
+            val magOrd =
+              case IntInf.compare (ea, eb) of
+                EQUAL => compareDigitStrings (sa, sb)
+              | ord => ord
           in
             if #neg a then
               (case magOrd of LESS => GREATER | GREATER => LESS | EQUAL => EQUAL)
             else magOrd
           end
+
+  fun parseSignedExpClamped (s : string, maxAbs : int) : int option =
+    let
+      val n = String.size s
+    in
+      if n = 0 then NONE
+      else
+        let
+          val (neg, i0) =
+            case String.sub (s, 0) of
+              #"-" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+          fun lp (i, acc) =
+            if i >= n then
+              if i = i0 then NONE
+              else SOME (if neg then ~acc else acc)
+            else
+              let val c = String.sub (s, i)
+              in
+                if Char.isDigit c then
+                  let val d = Char.ord c - Char.ord #"0"
+                      val next = if acc >= maxAbs then maxAbs else Int.min (maxAbs, acc * 10 + d)
+                  in lp (i + 1, next) end
+                else NONE
+              end
+        in lp (i0, 0) end
+    end
 
   fun parseDecString (raw : string) : exact_dec option =
     let
@@ -183,7 +239,6 @@ struct
           val (neg, i0) =
             case String.sub (s, 0) of
               #"-" => (true, 1)
-            | #"~" => (true, 1)
             | #"+" => (false, 1)
             | _ => (false, 0)
           fun readDigits (i, acc) =
@@ -210,13 +265,9 @@ struct
             let val c = String.sub (s, i2)
             in
               if (c = #"e" orelse c = #"E") andalso i2 + 1 < n then
-                let
-                  val eStr = String.map (fn #"-" => #"~" | ch => ch) (String.extract (s, i2 + 1, NONE))
-                in
-                  case Int.fromString eStr of
-                    SOME e => SOME (normalizeDec (if neg then ~1 else 1, allDigs, fracLen - e))
-                  | NONE => NONE
-                end
+                case parseSignedExpClamped (String.extract (s, i2 + 1, NONE), 1000000) of
+                  SOME e => SOME (normalizeDec (if neg then ~1 else 1, allDigs, fracLen - e))
+                | NONE => NONE
               else NONE
             end
         end
@@ -241,10 +292,26 @@ struct
     if IntInf.compare (#digits d, z0) = EQUAL then 0.0
     else
       let
-        val s = (if #neg d then "~" else "") ^ IntInf.toString (#digits d)
-          ^ (if #scale d > 0 then "e~" ^ Int.toString (#scale d) else "")
+        val sa = IntInf.toString (#digits d)
+        val len = String.size sa
+        val e0 = IntInf.- (IntInf.fromInt (len - 1), IntInf.fromInt (#scale d))
       in
-        Option.getOpt (Real.fromString s, 0.0)
+        if IntInf.> (e0, IntInf.fromInt 310) then
+          if #neg d then Real.negInf else Real.posInf
+        else if IntInf.< (e0, IntInf.fromInt (~330)) then 0.0
+        else
+          let
+            val k = Int.min (len, 25)
+            val prefix = String.substring (sa, 0, k)
+            val expInt = IntInf.toInt (IntInf.- (e0, IntInf.fromInt (k - 1)))
+            val expStr =
+              if expInt = 0 then ""
+              else if expInt < 0 then "e~" ^ Int.toString (~expInt)
+              else "e" ^ Int.toString expInt
+            val s = (if #neg d then "~" else "") ^ prefix ^ expStr
+          in
+            Option.getOpt (Real.fromString s, 0.0)
+          end
       end
 
   fun splitSections (s : string) : string list =
@@ -284,20 +351,38 @@ struct
       val () = lp (0, false, false, false)
     in String.implode (List.rev (!out)) end
 
+  fun hasElapsedBracket (s : string) : bool =
+    let
+      val n = String.size s
+      fun lp (i, inQ, esc) =
+        if i >= n then false
+        else if esc then lp (i + 1, inQ, false)
+        else
+          let val c = String.sub (s, i)
+          in
+            if inQ then lp (i + 1, c <> #"\"", false)
+            else if c = #"\\" then lp (i + 1, false, true)
+            else if c = #"\"" then lp (i + 1, true, false)
+            else if c = #"[" then
+              let
+                fun findB j = if j >= n then n else if String.sub (s, j) = #"]" then j else findB (j + 1)
+                val b = findB (i + 1)
+                val inner = Ascii.toLower (String.substring (s, i + 1, b - i - 1))
+              in
+                if inner = "h" orelse inner = "hh" orelse inner = "m"
+                   orelse inner = "mm" orelse inner = "s" orelse inner = "ss" then true
+                else lp (b + 1, false, false)
+              end
+            else lp (i + 1, false, false)
+          end
+    in lp (0, false, false) end
+
   fun isDateFormat (code : string) : bool =
     let
       val firstSec = case splitSections code of x :: _ => x | [] => code
-      val lowRaw = Ascii.toLower firstSec
       val low = Ascii.toLower (stripQuotesAndBrackets firstSec)
-      val hasElapsed =
-        String.isSubstring "[h]" lowRaw
-        orelse String.isSubstring "[hh]" lowRaw
-        orelse String.isSubstring "[m]" lowRaw
-        orelse String.isSubstring "[mm]" lowRaw
-        orelse String.isSubstring "[s]" lowRaw
-        orelse String.isSubstring "[ss]" lowRaw
     in
-      hasElapsed
+      hasElapsedBracket firstSec
       orelse (CharVector.exists (fn c => c = #"y" orelse c = #"d" orelse c = #"h" orelse c = #"s" orelse c = #"m") low
               andalso not (String.isSubstring "general" low)
               andalso not (CharVector.exists (fn c => c = #"#" orelse c = #"e") low))
@@ -321,20 +406,28 @@ struct
   fun extractCondition (sec : string) : condition option =
     let
       val n = String.size sec
-      fun scan i =
+      fun scan (i, inQ, esc) =
         if i >= n then NONE
-        else if String.sub (sec, i) = #"[" then
-          let
-            fun findEnd j = if j >= n then n else if String.sub (sec, j) = #"]" then j else findEnd (j + 1)
-            val e = findEnd (i + 1)
-            val inner = String.substring (sec, i + 1, e - i - 1)
+        else if esc then scan (i + 1, inQ, false)
+        else
+          let val c = String.sub (sec, i)
           in
-            case parseCondBracket inner of
-              SOME c => SOME c
-            | NONE => scan (e + 1)
+            if inQ then scan (i + 1, c <> #"\"", false)
+            else if c = #"\\" then scan (i + 1, false, true)
+            else if c = #"\"" then scan (i + 1, true, false)
+            else if c = #"[" then
+              let
+                fun findEnd j = if j >= n then n else if String.sub (sec, j) = #"]" then j else findEnd (j + 1)
+                val e = findEnd (i + 1)
+                val inner = String.substring (sec, i + 1, e - i - 1)
+              in
+                case parseCondBracket inner of
+                  SOME cond => SOME cond
+                | NONE => scan (e + 1, false, false)
+              end
+            else scan (i + 1, false, false)
           end
-        else scan (i + 1)
-    in scan 0 end
+    in scan (0, false, false) end
 
   fun compileNumPlan (secStr : string) : num_plan =
     let
@@ -342,7 +435,7 @@ struct
       val prefixRev = ref ([] : string list)
       val suffixRev = ref ([] : string list)
       val sawNum = ref false
-      val hasComma = ref false
+      val hasThousandsComma = ref false
       val pctCount = ref 0
       val hasSci = ref false
       val sciUpper = ref true
@@ -385,20 +478,30 @@ struct
             else if c = #"_" andalso i + 1 < n then (pushLit " "; lp (i + 2))
             else if c = #"*" andalso i + 1 < n then lp (i + 2)
             else if c = #"0" orelse c = #"#" orelse c = #"?" then
-              (sawNum := true; trailCommas := 0;
+              (sawNum := true;
                if !sawDot then
-                 (fracDigitCount := !fracDigitCount + 1;
-                  fracIsHashRev := (c = #"#") :: !fracIsHashRev;
-                  if c = #"0" orelse c = #"?" then fracZeroCount := !fracZeroCount + 1 else ())
+                 (if !fracDigitCount < maxFormatDigits then
+                    (fracDigitCount := !fracDigitCount + 1;
+                     fracIsHashRev := (c = #"#") :: !fracIsHashRev;
+                     if c = #"0" orelse c = #"?" then fracZeroCount := !fracZeroCount + 1 else ())
+                  else ())
                else
-                 (intDigitCount := !intDigitCount + 1;
-                  if c = #"0" then minIntZeros := !minIntZeros + 1 else ());
+                 (if !trailCommas > 0 then (hasThousandsComma := true; trailCommas := 0) else ();
+                  if !intDigitCount < maxFormatDigits then
+                    (intDigitCount := !intDigitCount + 1;
+                     if c = #"0" then minIntZeros := !minIntZeros + 1 else ())
+                  else ());
                lp (i + 1))
             else if c = #"." then (sawNum := true; sawDot := true; lp (i + 1))
             else if c = #"," then
-              (if !sawNum andalso not (!sawDot) then (hasComma := true; trailCommas := !trailCommas + 1) else pushLit ",";
+              (if !sawNum andalso not (!sawDot) then
+                 (if !trailCommas < maxFormatDigits then trailCommas := !trailCommas + 1 else ())
+               else pushLit ",";
                lp (i + 1))
-            else if c = #"%" then (pctCount := !pctCount + 1; pushLit "%"; lp (i + 1))
+            else if c = #"%" then
+              (if !pctCount < maxFormatDigits then pctCount := !pctCount + 1 else ();
+               pushLit "%";
+               lp (i + 1))
             else if (c = #"E" orelse c = #"e") andalso i + 1 < n
                     andalso (String.sub (secStr, i + 1) = #"+" orelse String.sub (secStr, i + 1) = #"-") then
               let
@@ -411,7 +514,7 @@ struct
                 hasSci := true;
                 sciUpper := (c = #"E");
                 sciAlwaysPlus := (String.sub (secStr, i + 1) = #"+");
-                expDigits := Int.max (1, dcnt);
+                expDigits := Int.min (20, Int.max (1, dcnt));
                 lp nextI
               end
             else (pushLit (String.str c); lp (i + 1))
@@ -422,7 +525,7 @@ struct
         prefix = String.concat (List.rev (!prefixRev)),
         suffix = String.concat (List.rev (!suffixRev)),
         sawNum = !sawNum,
-        hasComma = !hasComma,
+        hasThousandsComma = !hasThousandsComma,
         pctCount = !pctCount,
         hasSci = !hasSci,
         sciUpper = !sciUpper,
@@ -438,7 +541,7 @@ struct
       }
     end
 
-  fun compileSection (s : string) : section =
+  fun compileSection (isSingleEmpty : bool) (s : string) : section =
     let
       val trimmed = Ascii.trim s
       val low = Ascii.toLower trimmed
@@ -447,14 +550,19 @@ struct
         raw = s,
         cond = extractCondition s,
         isDate = isDateFormat s,
-        isGeneral = low = "" orelse low = "general",
+        isGeneral = low = "general" orelse (isSingleEmpty andalso low = ""),
         isTextOnly = CharVector.exists (fn c => c = #"@") (stripQuotesAndBrackets s),
         numPlan = compileNumPlan s
       }
     end
 
   fun compile (code : string) : compiled_format =
-    {source = code, sections = List.map compileSection (splitSections code)}
+    let
+      val rawSecs = splitSections code
+      val isSingle = List.length rawSecs <= 1
+    in
+      {source = code, sections = List.map (compileSection isSingle) rawSecs}
+    end
 
   fun checkCond ((opK, rhs) : condition, v : exact_dec) : bool =
     let val ord = compareDec (v, rhs)
@@ -469,31 +577,72 @@ struct
     end
 
   fun fmtAsciiReal (r : real) : string =
-    String.map (fn #"~" => #"-" | c => c) (Real.fmt (StringCvt.GEN (SOME 12)) r)
+    let val r0 = if Real.isFinite r andalso Real.== (r, 0.0) then 0.0 else r
+    in String.map (fn #"~" => #"-" | c => c) (Real.fmt (StringCvt.GEN (SOME 12)) r0) end
+
+  fun fmtSciFallback (neg : bool, sa : string, e0 : IntInf.int) : string =
+    let
+      val signStr = if neg then "-" else ""
+      val lead = String.substring (sa, 0, 1)
+      val rest0 = String.extract (sa, 1, NONE)
+      val maxMant = Int.min (String.size rest0, 14)
+      val rest1 = String.substring (rest0, 0, maxMant)
+      fun trimEnd i =
+        if i <= 0 then 0
+        else if String.sub (rest1, i - 1) = #"0" then trimEnd (i - 1)
+        else i
+      val keep = trimEnd (String.size rest1)
+      val mant = if keep = 0 then lead else lead ^ "." ^ String.substring (rest1, 0, keep)
+      val expSign = if IntInf.< (e0, z0) then "-" else "+"
+      val expDigs = IntInf.toString (IntInf.abs e0)
+    in
+      signStr ^ mant ^ "E" ^ expSign ^ expDigs
+    end
 
   fun fmtGeneralDec (d : exact_dec) : string =
     if IntInf.compare (#digits d, z0) = EQUAL then "0"
     else
       let
         val signStr = if #neg d then "-" else ""
-        val tenPow = pow10 (#scale d)
-        val (ip, fp) = IntInf.quotRem (#digits d, tenPow)
-        val ipStr = IntInf.toString ip
+        val sa = IntInf.toString (#digits d)
+        val len = String.size sa
+        val sc = #scale d
+        val e0 = IntInf.- (IntInf.fromInt (len - 1), IntInf.fromInt sc)
       in
-        if #scale d = 0 orelse IntInf.compare (fp, z0) = EQUAL then
-          signStr ^ ipStr
-        else
+        if sc = 0 then signStr ^ sa
+        else if sc < 0 then
+          let val zeros = ~sc
+          in
+            if zeros <= 300 then signStr ^ sa ^ CharVector.tabulate (zeros, fn _ => #"0")
+            else fmtSciFallback (#neg d, sa, e0)
+          end
+        else if sc < len then
           let
-            val rawFrac = StringCvt.padLeft #"0" (#scale d) (IntInf.toString fp)
+            val ipStr = String.substring (sa, 0, len - sc)
+            val fpRaw = String.substring (sa, len - sc, sc)
             fun trimRight j =
               if j <= 0 then 0
-              else if String.sub (rawFrac, j - 1) = #"0" then trimRight (j - 1)
+              else if String.sub (fpRaw, j - 1) = #"0" then trimRight (j - 1)
               else j
-            val keep = trimRight (String.size rawFrac)
+            val keep = trimRight sc
           in
             if keep = 0 then signStr ^ ipStr
-            else signStr ^ ipStr ^ "." ^ String.substring (rawFrac, 0, keep)
+            else signStr ^ ipStr ^ "." ^ String.substring (fpRaw, 0, keep)
           end
+        else if sc <= 300 then
+          let
+            val padZeros = CharVector.tabulate (sc - len, fn _ => #"0")
+            val fpRaw = padZeros ^ sa
+            fun trimRight j =
+              if j <= 0 then 0
+              else if String.sub (fpRaw, j - 1) = #"0" then trimRight (j - 1)
+              else j
+            val keep = trimRight (String.size fpRaw)
+          in
+            if keep = 0 then "0"
+            else signStr ^ "0." ^ String.substring (fpRaw, 0, keep)
+          end
+        else fmtSciFallback (#neg d, sa, e0)
       end
 
   fun addThousands (digits : string) : string =
@@ -516,153 +665,263 @@ struct
   fun pad2 n = if n < 10 then "0" ^ Int.toString n else Int.toString n
   fun pad4 n = StringCvt.padLeft #"0" 4 (Int.toString n)
 
-  fun formatDateSection (dateSystem : date_system, secStr : string, v : real) : string =
+  fun detectFracSecDigits (secStr : string) : int =
     let
-      val hasAmPm =
-        String.isSubstring "am/pm" (Ascii.toLower secStr) orelse String.isSubstring "a/p" (Ascii.toLower secStr)
-      val (year, month, day, dowIdx, hour, minute, second) =
-        if isLotusLeapBugSerial dateSystem v then
-          let
-            val frac = v - 60.0
-            val secs = Real.round (frac * 86400.0)
-          in (1900, 2, 29, 2, secs div 3600, (secs mod 3600) div 60, secs mod 60) end
-        else
-          case serialToDateTime dateSystem v of
-            NONE => (1900, 1, 1, 0, 0, 0, 0)
-          | SOME pl =>
-              let
-                val d = DateTime.plainDate pl
-                val {year, month, day} = CivilDate.toYmd d
-                val {hour, minute, second, ...} = TimeOfDay.toHmsNano (DateTime.plainTime pl)
-                val wd = CivilDate.weekdayToIso (CivilDate.weekday d) - 1
-              in (year, month, day, wd, hour, minute, second) end
-      val dispHour =
-        if not hasAmPm then hour
-        else if hour = 0 then 12
-        else if hour > 12 then hour - 12
-        else hour
       val n = String.size secStr
-      val outRev = ref ([] : string list)
-      val sawHour = ref false
-
-      fun countRun (i, c) =
-        let val cl = Char.toLower c
-            fun lp j = if j < n andalso Char.toLower (String.sub (secStr, j)) = cl then lp (j + 1) else j - i
-        in lp i end
-
-      fun nextIsSec i =
-        let
-          fun lp j =
-            if j >= n then false
-            else
-              let val c = Char.toLower (String.sub (secStr, j))
-              in
-                if c = #"s" then true
-                else if c = #"y" orelse c = #"d" orelse c = #"h" then false
-                else lp (j + 1)
-              end
-        in lp i end
-
-      fun elapsedCount (mul : real) : string =
-        if not (Real.isFinite v) then "0"
-        else
-          let
-            val r = Real.realFloor (v * mul)
-            val s = Real.fmt (StringCvt.FIX (SOME 0)) (Real.abs r)
-          in
-            if r < 0.0 then "-" ^ s else s
-          end
-
-      fun lp i =
-        if i >= n then ()
+      fun countZeros (j, acc) =
+        if j < n andalso String.sub (secStr, j) = #"0" then countZeros (j + 1, acc + 1) else acc
+      fun lp (i, inQ, esc, best) =
+        if i >= n then Int.min (3, best)
+        else if esc then lp (i + 1, inQ, false, best)
         else
           let val c = String.sub (secStr, i)
           in
-            if c = #"\\" andalso i + 1 < n then
-              (outRev := String.str (String.sub (secStr, i + 1)) :: !outRev; lp (i + 2))
-            else if c = #"\"" then
-              let
-                fun findQ j = if j >= n then j else if String.sub (secStr, j) = #"\"" then j else findQ (j + 1)
-                val q = findQ (i + 1)
-              in outRev := String.substring (secStr, i + 1, q - i - 1) :: !outRev; lp (q + 1) end
+            if inQ then lp (i + 1, c <> #"\"", false, best)
+            else if c = #"\\" then lp (i + 1, false, true, best)
+            else if c = #"\"" then lp (i + 1, true, false, best)
             else if c = #"[" then
-              let
-                fun findB j = if j >= n then j else if String.sub (secStr, j) = #"]" then j else findB (j + 1)
-                val b = findB (i + 1)
-                val inner = Ascii.toLower (String.substring (secStr, i + 1, b - i - 1))
-              in
-                if inner = "h" orelse inner = "hh" then
-                  (sawHour := true; outRev := elapsedCount 24.0 :: !outRev)
-                else if inner = "m" orelse inner = "mm" then
-                  outRev := elapsedCount 1440.0 :: !outRev
-                else if inner = "s" orelse inner = "ss" then
-                  outRev := elapsedCount 86400.0 :: !outRev
-                else ();
-                lp (b + 1)
-              end
-            else if c = #"_" andalso i + 1 < n then (outRev := " " :: !outRev; lp (i + 2))
-            else if c = #"*" andalso i + 1 < n then lp (i + 2)
-            else if i + 5 <= n andalso Ascii.toLower (String.substring (secStr, i, 5)) = "am/pm" then
-              (outRev := (if hour < 12 then "AM" else "PM") :: !outRev; lp (i + 5))
-            else if i + 3 <= n andalso Ascii.toLower (String.substring (secStr, i, 3)) = "a/p" then
-              (outRev := (if hour < 12 then "A" else "P") :: !outRev; lp (i + 3))
-            else
-              case Char.toLower c of
-                #"y" =>
-                  let val k = countRun (i, c)
-                  in outRev := (if k <= 2 then pad2 (year mod 100) else pad4 year) :: !outRev; lp (i + k) end
-              | #"d" =>
-                  let val k = countRun (i, c)
-                  in
-                    outRev := (case k of
-                      1 => Int.toString day
-                    | 2 => pad2 day
-                    | 3 => Vector.sub (dowAbbr, dowIdx)
-                    | _ => Vector.sub (dowWide, dowIdx)) :: !outRev;
-                    lp (i + k)
-                  end
-              | #"h" =>
-                  let val k = countRun (i, c)
-                  in sawHour := true; outRev := (if k >= 2 then pad2 dispHour else Int.toString dispHour) :: !outRev; lp (i + k) end
-              | #"s" =>
-                  let val k = countRun (i, c)
-                  in outRev := (if k >= 2 then pad2 second else Int.toString second) :: !outRev; lp (i + k) end
-              | #"m" =>
-                  let val k = countRun (i, c)
-                      val isMin = !sawHour orelse nextIsSec (i + k)
-                  in
-                    if isMin then
-                      (sawHour := false; outRev := (if k >= 2 then pad2 minute else Int.toString minute) :: !outRev)
-                    else
-                      outRev := (case k of
-                        1 => Int.toString month
-                      | 2 => pad2 month
-                      | 3 => Vector.sub (monthAbbr, month - 1)
-                      | _ => Vector.sub (monthWide, month - 1)) :: !outRev;
-                    lp (i + k)
-                  end
-              | _ => (outRev := String.str c :: !outRev; lp (i + 1))
+              let fun fb j = if j >= n then n else if String.sub (secStr, j) = #"]" then j else fb (j + 1)
+              in lp (fb (i + 1) + 1, false, false, best) end
+            else if c = #"." then
+              let val z = countZeros (i + 1, 0)
+              in lp (i + 1 + z, false, false, Int.max (best, z)) end
+            else lp (i + 1, false, false, best)
           end
-      val () = lp 0
-    in String.concat (List.rev (!outRev)) end
+    in lp (0, false, false, 0) end
 
-  fun roundScaledDec (digits : IntInf.int, scale : int, fracPlaces : int) : IntInf.int =
-    if scale <= fracPlaces then
-      IntInf.* (digits, pow10 (fracPlaces - scale))
+  fun formatDateSection (dateSystem : date_system, secStr : string, v : real) : string =
+    let
+      val isElapsed = hasElapsedBracket secStr
+    in
+      if not (Real.isFinite v) orelse Real.abs v > 1.0e8 then "###"
+      else if v < 0.0 andalso not isElapsed then "###"
+      else
+        let
+          val isNegElapsed = v < 0.0
+          val vAbs = if isNegElapsed then ~v else v
+          val fracDigits = detectFracSecDigits secStr
+          val subScale =
+            case fracDigits of
+              0 => 1
+            | 1 => 10
+            | 2 => 100
+            | _ => 1000
+          val dayUnits = 86400 * subScale
+          val days0 = Real.floor vAbs
+          val frac0 = vAbs - Real.fromInt days0
+          val scaledSecs0 = Real.round (frac0 * Real.fromInt dayUnits)
+          val (extraDay, remUnits) =
+            if scaledSecs0 >= dayUnits then (1, scaledSecs0 - dayUnits)
+            else if scaledSecs0 < 0 then (0, 0)
+            else (0, scaledSecs0)
+          val effDays = days0 + extraDay
+          val daySecs = remUnits div subScale
+          val subSec = remUnits mod subScale
+          val hour = daySecs div 3600
+          val minute = (daySecs mod 3600) div 60
+          val second = daySecs mod 60
+          val totalWholeSecs = IntInf.+ (IntInf.* (IntInf.fromInt effDays, z86400), IntInf.fromInt daySecs)
+
+          val (year, month, day, dowIdx) =
+            case dateSystem of
+              Date1900 =>
+                if effDays = 0 then (1900, 1, 0, 6)
+                else if effDays = 60 then (1900, 2, 29, 2)
+                else
+                  let
+                    val d =
+                      if effDays < 60 then CivilDate.addDays (epoch1899Dec31, effDays)
+                      else CivilDate.addDays (epoch1899Dec30, effDays)
+                    val {year, month, day} = CivilDate.toYmd d
+                    val wd = CivilDate.weekdayToIso (CivilDate.weekday d) - 1
+                  in (year, month, day, wd) end
+            | Date1904 =>
+                let
+                  val d = CivilDate.addDays (epoch1904Jan01, effDays)
+                  val {year, month, day} = CivilDate.toYmd d
+                  val wd = CivilDate.weekdayToIso (CivilDate.weekday d) - 1
+                in (year, month, day, wd) end
+
+          val strippedLow = Ascii.toLower (stripQuotesAndBrackets secStr)
+          val hasAmPm =
+            String.isSubstring "am/pm" strippedLow orelse String.isSubstring "a/p" strippedLow
+          val dispHour =
+            if not hasAmPm then hour
+            else if hour = 0 then 12
+            else if hour > 12 then hour - 12
+            else hour
+
+          val n = String.size secStr
+          val outRev = ref ([] : string list)
+          val sawHour = ref false
+          val sawSec = ref false
+
+          fun countRun (i, c) =
+            let val cl = Char.toLower c
+                fun lp j = if j < n andalso Char.toLower (String.sub (secStr, j)) = cl then lp (j + 1) else j - i
+            in lp i end
+
+          fun nextIsSec startI =
+            let
+              fun lp (j, inQ, esc) =
+                if j >= n then false
+                else if esc then lp (j + 1, inQ, false)
+                else
+                  let val c = String.sub (secStr, j)
+                  in
+                    if inQ then lp (j + 1, c <> #"\"", false)
+                    else if c = #"\\" then lp (j + 1, false, true)
+                    else if c = #"\"" then lp (j + 1, true, false)
+                    else if c = #"[" then
+                      let fun fb k = if k >= n then n else if String.sub (secStr, k) = #"]" then k else fb (k + 1)
+                          val b = fb (j + 1)
+                          val inner = Ascii.toLower (String.substring (secStr, j + 1, b - j - 1))
+                      in
+                        if inner = "s" orelse inner = "ss" then true
+                        else lp (b + 1, false, false)
+                      end
+                    else
+                      case Char.toLower c of
+                        #"s" => true
+                      | #"y" => false
+                      | #"d" => false
+                      | #"h" => false
+                      | _ => lp (j + 1, false, false)
+                  end
+            in lp (startI, false, false) end
+
+          fun fmtElapsed (q : IntInf.int, minW : int) : string =
+            StringCvt.padLeft #"0" minW (IntInf.toString q)
+
+          fun lp i =
+            if i >= n then ()
+            else
+              let val c = String.sub (secStr, i)
+              in
+                if c = #"\\" andalso i + 1 < n then
+                  (outRev := String.str (String.sub (secStr, i + 1)) :: !outRev; lp (i + 2))
+                else if c = #"\"" then
+                  let
+                    fun findQ j = if j >= n then j else if String.sub (secStr, j) = #"\"" then j else findQ (j + 1)
+                    val q = findQ (i + 1)
+                  in outRev := String.substring (secStr, i + 1, q - i - 1) :: !outRev; lp (q + 1) end
+                else if c = #"[" then
+                  let
+                    fun findB j = if j >= n then j else if String.sub (secStr, j) = #"]" then j else findB (j + 1)
+                    val b = findB (i + 1)
+                    val inner = Ascii.toLower (String.substring (secStr, i + 1, b - i - 1))
+                  in
+                    if inner = "h" orelse inner = "hh" then
+                      (sawHour := true; sawSec := false;
+                       outRev := fmtElapsed (IntInf.quot (totalWholeSecs, z3600), String.size inner) :: !outRev)
+                    else if inner = "m" orelse inner = "mm" then
+                      (sawSec := false;
+                       outRev := fmtElapsed (IntInf.quot (totalWholeSecs, z60), String.size inner) :: !outRev)
+                    else if inner = "s" orelse inner = "ss" then
+                      (sawSec := true;
+                       outRev := fmtElapsed (totalWholeSecs, String.size inner) :: !outRev)
+                    else ();
+                    lp (b + 1)
+                  end
+                else if c = #"_" andalso i + 1 < n then (outRev := " " :: !outRev; lp (i + 2))
+                else if c = #"*" andalso i + 1 < n then lp (i + 2)
+                else if c = #"." andalso !sawSec andalso i + 1 < n andalso String.sub (secStr, i + 1) = #"0" then
+                  let
+                    fun countZ j = if j < n andalso String.sub (secStr, j) = #"0" then countZ (j + 1) else j - (i + 1)
+                    val k = countZ (i + 1)
+                    val shownK = Int.min (3, k)
+                    val rawSub = StringCvt.padLeft #"0" fracDigits (Int.toString subSec)
+                    val fracOut =
+                      if shownK <= String.size rawSub then String.substring (rawSub, 0, shownK)
+                      else rawSub ^ CharVector.tabulate (shownK - String.size rawSub, fn _ => #"0")
+                    val extraZeros = if k > shownK then CharVector.tabulate (k - shownK, fn _ => #"0") else ""
+                  in
+                    sawSec := false;
+                    outRev := ("." ^ fracOut ^ extraZeros) :: !outRev;
+                    lp (i + 1 + k)
+                  end
+                else if i + 5 <= n andalso Ascii.toLower (String.substring (secStr, i, 5)) = "am/pm" then
+                  (sawSec := false; outRev := (if hour < 12 then "AM" else "PM") :: !outRev; lp (i + 5))
+                else if i + 3 <= n andalso Ascii.toLower (String.substring (secStr, i, 3)) = "a/p" then
+                  (sawSec := false; outRev := (if hour < 12 then "A" else "P") :: !outRev; lp (i + 3))
+                else
+                  case Char.toLower c of
+                    #"y" =>
+                      let val k = countRun (i, c)
+                      in sawSec := false; outRev := (if k <= 2 then pad2 (year mod 100) else pad4 year) :: !outRev; lp (i + k) end
+                  | #"d" =>
+                      let val k = countRun (i, c)
+                      in
+                        sawSec := false;
+                        outRev := (case k of
+                          1 => Int.toString day
+                        | 2 => pad2 day
+                        | 3 => Vector.sub (dowAbbr, dowIdx)
+                        | _ => Vector.sub (dowWide, dowIdx)) :: !outRev;
+                        lp (i + k)
+                      end
+                  | #"h" =>
+                      let val k = countRun (i, c)
+                      in sawHour := true; sawSec := false;
+                         outRev := (if k >= 2 then pad2 dispHour else Int.toString dispHour) :: !outRev;
+                         lp (i + k) end
+                  | #"s" =>
+                      let val k = countRun (i, c)
+                      in sawSec := true;
+                         outRev := (if k >= 2 then pad2 second else Int.toString second) :: !outRev;
+                         lp (i + k) end
+                  | #"m" =>
+                      let val k = countRun (i, c)
+                          val isMin = !sawHour orelse nextIsSec (i + k)
+                      in
+                        sawSec := false;
+                        if isMin then
+                          (sawHour := false; outRev := (if k >= 2 then pad2 minute else Int.toString minute) :: !outRev)
+                        else
+                          outRev := (case k of
+                            1 => Int.toString month
+                          | 2 => pad2 month
+                          | 3 => Vector.sub (monthAbbr, month - 1)
+                          | _ => Vector.sub (monthWide, month - 1)) :: !outRev;
+                        lp (i + k)
+                      end
+                  | _ => (sawSec := false; outRev := String.str c :: !outRev; lp (i + 1))
+              end
+          val () = lp 0
+          val body = String.concat (List.rev (!outRev))
+        in
+          if isNegElapsed then "-" ^ body else body
+        end
+    end
+
+  fun roundScaledDecInf (digits : IntInf.int, scale : IntInf.int, fracPlaces : int) : IntInf.int =
+    if IntInf.compare (digits, z0) = EQUAL then z0
     else
       let
-        val d = pow10 (scale - fracPlaces)
-        val (q, rem) = IntInf.quotRem (digits, d)
+        val shift = IntInf.- (scale, IntInf.fromInt fracPlaces)
       in
-        if IntInf.>= (IntInf.* (rem, z2), d) then IntInf.+ (q, z1) else q
+        if IntInf.compare (shift, z0) = EQUAL then digits
+        else if IntInf.> (shift, z0) then
+          let
+            val nd = IntInf.fromInt (String.size (IntInf.toString digits))
+          in
+            if IntInf.> (shift, IntInf.+ (nd, z1)) then z0
+            else
+              let
+                val k = IntInf.toInt shift
+                val d = IntInf.pow (z10, k)
+                val (q, rem) = IntInf.quotRem (digits, d)
+              in
+                if IntInf.>= (IntInf.* (rem, z2), d) then IntInf.+ (q, z1) else q
+              end
+          end
+        else
+          let val k = IntInf.toInt (IntInf.~ shift)
+          in IntInf.* (digits, pow10 k) end
       end
 
-  fun floorLog10Dec (digits : IntInf.int, scale : int) : int =
-    let
-      val nd = String.size (IntInf.toString digits)
-    in
-      nd - 1 - scale
-    end
+  fun floorLog10DecInf (digits : IntInf.int, scale : IntInf.int) : IntInf.int =
+    IntInf.- (IntInf.fromInt (String.size (IntInf.toString digits) - 1), scale)
 
   fun formatFracDigits (fracPart : IntInf.int, plan : num_plan) : string =
     let
@@ -687,35 +946,30 @@ struct
 
   fun formatNumericDec (plan : num_plan, dec : exact_dec, showMinus : bool) : string =
     let
-      val effScale0 = #scale dec - 2 * #pctCount plan + 3 * #trailCommas plan
-      val (digits, effScale) =
-        if effScale0 < 0 then (IntInf.* (#digits dec, pow10 (~effScale0)), 0)
-        else (#digits dec, effScale0)
+      val digits = #digits dec
+      val effScale = IntInf.+ (IntInf.fromInt (#scale dec),
+                               IntInf.fromInt (3 * #trailCommas plan - 2 * #pctCount plan))
+      val isZ = IntInf.compare (digits, z0) = EQUAL
       val (isRoundedZero, body) =
         if not (#sawNum plan) then (false, "")
         else if #hasSci plan then
           let
             val intGroup = if #intDigitCount plan > 1 then #intDigitCount plan else 1
-            val isZ = IntInf.compare (digits, z0) = EQUAL
+            val intGroupInf = IntInf.fromInt intGroup
             val (eAdj, mScale) =
-              if isZ then (0, 0)
+              if isZ then (z0, z0)
               else
                 let
-                  val e0 = floorLog10Dec (digits, effScale)
-                  val adj = if intGroup = 1 then e0 else e0 - (e0 mod intGroup)
-                in (adj, effScale + adj) end
-            val (mantDigits, mantScale) =
-              if mScale < 0 then (IntInf.* (digits, pow10 (~mScale)), 0)
-              else (digits, mScale)
-            val rounded0 = roundScaledDec (mantDigits, mantScale, #fracDigitCount plan)
+                  val e0 = floorLog10DecInf (digits, effScale)
+                  val adj = if intGroup = 1 then e0 else IntInf.- (e0, IntInf.mod (e0, intGroupInf))
+                in (adj, IntInf.+ (effScale, adj)) end
+            val rounded0 = roundScaledDecInf (digits, mScale, #fracDigitCount plan)
             val tenPow = pow10 (#fracDigitCount plan)
             val overflowLimit = IntInf.* (pow10 intGroup, tenPow)
             val (finalRounded, finalE) =
               if not isZ andalso IntInf.>= (rounded0, overflowLimit) then
-                let
-                  val stepScale = mantScale + intGroup
-                  val (qR, sc) = if stepScale < 0 then (IntInf.* (digits, pow10 (~stepScale)), 0) else (digits, stepScale)
-                in (roundScaledDec (qR, sc, #fracDigitCount plan), eAdj + intGroup) end
+                (roundScaledDecInf (digits, IntInf.+ (mScale, intGroupInf), #fracDigitCount plan),
+                 IntInf.+ (eAdj, intGroupInf))
               else (rounded0, eAdj)
             val (ip, fp) = IntInf.quotRem (finalRounded, tenPow)
             val ipStr0 = if IntInf.compare (ip, z0) = EQUAL then "" else IntInf.toString ip
@@ -729,14 +983,21 @@ struct
               if #sawDot plan andalso fpStr <> "" then ipStr ^ "." ^ fpStr
               else ipStr
             val expChar = if #sciUpper plan then "E" else "e"
-            val expSign = if finalE < 0 then "-" else if #sciAlwaysPlus plan then "+" else ""
-            val expStr = StringCvt.padLeft #"0" (#expDigits plan) (Int.toString (Int.abs finalE))
+            val expSign = if IntInf.< (finalE, z0) then "-" else if #sciAlwaysPlus plan then "+" else ""
+            val expStr = StringCvt.padLeft #"0" (#expDigits plan) (IntInf.toString (IntInf.abs finalE))
           in
             (IntInf.compare (finalRounded, z0) = EQUAL, mantStr ^ expChar ^ expSign ^ expStr)
           end
+        else if not isZ andalso IntInf.< (effScale, IntInf.fromInt (~(maxPow10Exp - maxFormatDigits))) then
+          let
+            val sa = IntInf.toString digits
+            val e0 = floorLog10DecInf (digits, effScale)
+          in
+            (false, fmtSciFallback (false, sa, e0))
+          end
         else
           let
-            val rounded = roundScaledDec (digits, effScale, #fracDigitCount plan)
+            val rounded = roundScaledDecInf (digits, effScale, #fracDigitCount plan)
             val tenPow = pow10 (#fracDigitCount plan)
             val (ip, fp) = IntInf.quotRem (rounded, tenPow)
             val ipStr0 = if IntInf.compare (ip, z0) = EQUAL then "" else IntInf.toString ip
@@ -745,7 +1006,7 @@ struct
                 StringCvt.padLeft #"0" (#minIntZeros plan) ipStr0
               else ipStr0
             val ipStr2 =
-              if #hasComma plan andalso #trailCommas plan = 0 andalso ipStr1 <> "" then
+              if #hasThousandsComma plan andalso ipStr1 <> "" then
                 addThousands ipStr1
               else ipStr1
             val fpStr = formatFracDigits (fp, plan)
@@ -760,12 +1021,29 @@ struct
       signStr ^ #prefix plan ^ body ^ #suffix plan
     end
 
-  val generalSection : section = compileSection "General"
+  val generalSection : section = compileSection true "General"
+
+  fun isPureTextSection (s : section) : bool =
+    #isTextOnly s andalso not (#sawNum (#numPlan s)) andalso not (#isDate s) andalso not (isSome (#cond s))
 
   fun selectSection (sections : section list, dec : exact_dec) : section * bool =
     case sections of
       [] => (generalSection, true)
     | [s0] => (s0, true)
+    | [s0, s1] =>
+        (case (#cond s0, #cond s1) of
+           (SOME c0, _) =>
+             if checkCond (c0, dec) then (s0, false)
+             else
+               (case #cond s1 of
+                  SOME c1 => if checkCond (c1, dec) then (s1, false) else (generalSection, true)
+                | NONE => (s1, true))
+         | (NONE, SOME c1) =>
+             if checkCond (c1, dec) then (s1, false) else (s0, true)
+         | (NONE, NONE) =>
+             if isPureTextSection s1 then (s0, true)
+             else if #neg dec then (s1, false)
+             else (s0, false))
     | s0 :: s1 :: rest =>
         (case (#cond s0, #cond s1) of
            (SOME c0, _) =>
@@ -774,9 +1052,15 @@ struct
                (case #cond s1 of
                   SOME c1 =>
                     if checkCond (c1, dec) then (s1, false)
-                    else (case rest of s2 :: _ => (s2, true) | [] => (s1, true))
+                    else
+                      (case rest of
+                         s2 :: _ => if isPureTextSection s2 then (generalSection, true) else (s2, true)
+                       | [] => (generalSection, true))
                 | NONE => (s1, true))
-         | (NONE, _) =>
+         | (NONE, SOME c1) =>
+             if checkCond (c1, dec) then (s1, false)
+             else (s0, true)
+         | (NONE, NONE) =>
              let val isZero = IntInf.compare (#digits dec, z0) = EQUAL
              in
                if not (#neg dec) andalso not isZero then (s0, false)
@@ -791,7 +1075,8 @@ struct
         val dec = realToDec v
         val (sec, showMinus) = selectSection (sections, dec)
       in
-        if #isGeneral sec then fmtAsciiReal v
+        if #isGeneral sec then
+          fmtAsciiReal (if showMinus then v else Real.abs v)
         else if #isDate sec then formatDateSection (dateSystem, #raw sec, v)
         else formatNumericDec (#numPlan sec, dec, showMinus)
       end
@@ -801,7 +1086,8 @@ struct
       val dec = normalizeDec (sign, mantissa, scale)
       val (sec, showMinus) = selectSection (sections, dec)
     in
-      if #isGeneral sec then fmtGeneralDec dec
+      if #isGeneral sec then
+        fmtGeneralDec (if showMinus then dec else {neg = false, digits = #digits dec, scale = #scale dec})
       else if #isDate sec then formatDateSection (dateSystem, #raw sec, decToReal dec)
       else formatNumericDec (#numPlan sec, dec, showMinus)
     end
@@ -810,7 +1096,7 @@ struct
     let
       val textSecOpt =
         case sections of
-          [_, _, _, s3] => SOME s3
+          _ :: _ :: _ :: s3 :: _ => SOME s3
         | _ => List.find #isTextOnly sections
     in
       case textSecOpt of
@@ -831,6 +1117,8 @@ struct
                         val q = fq (i + 1)
                     in outRev := String.substring (raw, i + 1, q - i - 1) :: !outRev; lp (q + 1) end
                   else if c = #"\\" andalso i + 1 < n then (outRev := String.str (String.sub (raw, i + 1)) :: !outRev; lp (i + 2))
+                  else if c = #"_" andalso i + 1 < n then (outRev := " " :: !outRev; lp (i + 2))
+                  else if c = #"*" andalso i + 1 < n then lp (i + 2)
                   else if c = #"[" then
                     let fun fb j = if j >= n then j else if String.sub (raw, j) = #"]" then j else fb (j + 1)
                     in lp (fb (i + 1) + 1) end

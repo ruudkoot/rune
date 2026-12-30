@@ -21,6 +21,7 @@ struct
   type writer = {
     opts : Arj.write_options,
     sink : ByteSink.sink,
+    filePath : string option,
     encoding : Encoding.scheme,
     mainHdrPos : IntInf.int,
     mainHdr : ArjFormat.main_header ref,
@@ -138,7 +139,15 @@ struct
        extendedHeaders = []}
     end
 
-  fun newWriter (opts : Arj.write_options) (sink : ByteSink.sink) : writer =
+  fun encodeMainChecked (hdr, enc) =
+    ArjFormat.encodeMainHeader {header = hdr, encoding = enc}
+    handle Fail msg => fail (Arj.HeaderLimitExceeded, NONE, NONE, msg)
+
+  fun encodeLocalChecked (hdr, enc, nm) =
+    ArjFormat.encodeLocalHeader {header = hdr, encoding = enc}
+    handle Fail msg => fail (Arj.HeaderLimitExceeded, SOME nm, NONE, msg)
+
+  fun newWriterWithPath (opts : Arj.write_options, sink : ByteSink.sink, filePath : string option) : writer =
     let
       val encScheme = if #ansiCodepage opts then Encoding.Windows1252 else #encoding opts
       val initEnc =
@@ -149,10 +158,11 @@ struct
         if Word8Vector.length (#prefix opts) > 0 then ByteSink.writeBytes (sink, #prefix opts) else ()
       val mainPos = ByteSink.position sink
       val mHdr = makeMainHeader (opts, initEnc, 0)
-      val () = ByteSink.writeBytes (sink, ArjFormat.encodeMainHeader {header = mHdr, encoding = encScheme})
+      val () = ByteSink.writeBytes (sink, encodeMainChecked (mHdr, encScheme))
     in
       {opts = opts,
        sink = sink,
+       filePath = filePath,
        encoding = encScheme,
        mainHdrPos = mainPos,
        mainHdr = ref mHdr,
@@ -162,12 +172,15 @@ struct
        finished = ref false}
     end
 
+  fun newWriter (opts : Arj.write_options) (sink : ByteSink.sink) : writer =
+    newWriterWithPath (opts, sink, NONE)
+
   fun writeToFile (opts : Arj.write_options) (path : string) : writer =
     let
       val sink = ByteSink.toFile path
         handle ex => fail (Arj.IoError, NONE, NONE, exnMessage ex)
     in
-      newWriter opts sink
+      newWriterWithPath (opts, sink, SOME path)
     end
 
   fun writeToOutstream (opts : Arj.write_options) (outs : BinIO.outstream) : writer =
@@ -258,12 +271,15 @@ struct
        extendedHeaders = #extendedHeaders hdr}
     end
 
-  fun updateMainTrackers (w : writer, lastChap : int, encOpt : (ArjFormat.encryption * string) option) =
+  fun updateMainTrackers (w : writer, nm : string, lastChap : int, encOpt : (ArjFormat.encryption * string) option) =
     (if lastChap > !(#maxChap w) then #maxChap w := lastChap else ();
      case encOpt of
        SOME (enc, _) =>
          if enc <> ArjFormat.NoEncryption andalso !(#usedEnc w) = ArjFormat.NoEncryption then
-           #usedEnc w := enc
+           (if not (ByteSink.isSeekable (#sink w)) andalso enc <> ArjFormat.StandardGarble then
+              fail (Arj.UnsupportedEncryption (ArjFormat.encryptionToCode enc), SOME nm, NONE,
+                    "non-seekable ARJ writer requires write_options.encryption to be set for GOST modes")
+            else #usedEnc w := enc)
          else ()
      | NONE => ())
 
@@ -282,7 +298,7 @@ struct
           | _ => false
         val reqM = if isSpecial then ArjFormat.Store else Option.getOpt (#method hdr, #defaultMethod opts)
         val encOpt = case #encryption hdr of SOME x => SOME x | NONE => #encryption opts
-        val () = updateMainTrackers (w, #lastChapter hdr, encOpt)
+        val () = updateMainTrackers (w, #name hdr, #lastChapter hdr, encOpt)
         val isUnix = ArjFormat.usesUnixTimestamps {
           hostOs = if #reproducible opts then ArjFormat.Unix else #hostOs opts,
           archiverVer = 11
@@ -325,7 +341,7 @@ struct
           if ByteSink.isSeekable sink then
             let
               val pos = ByteSink.position sink
-              val () = ByteSink.writeBytes (sink, ArjFormat.encodeLocalHeader {header = tmpl, encoding = #encoding w})
+              val () = ByteSink.writeBytes (sink, encodeLocalChecked (tmpl, #encoding w, #name hdr))
             in (pos, NONE) end
           else
             (IntInf.fromInt 0,
@@ -447,7 +463,7 @@ struct
           headerCrc32 = 0w0,
           extendedHeaders = #extendedHeaders tmpl
         }
-        val hdrBytes = ArjFormat.encodeLocalHeader {header = finalHdr, encoding = #encoding (#w ew)}
+        val hdrBytes = encodeLocalChecked (finalHdr, #encoding (#w ew), #name tmpl)
         val sink = #sink (#w ew)
       in
         case #pipeBuf ew of
@@ -491,7 +507,7 @@ struct
               | ArjFormat.UnknownMethod c => fail (Arj.UnsupportedMethod c, SOME (#name hdr), NONE, "unsupported method")
             end
         val encOpt = case #encryption hdr of SOME x => SOME x | NONE => #encryption opts
-        val () = updateMainTrackers (w, #lastChapter hdr, encOpt)
+        val () = updateMainTrackers (w, #name hdr, #lastChapter hdr, encOpt)
         val isUnix = ArjFormat.usesUnixTimestamps {
           hostOs = if #reproducible opts then ArjFormat.Unix else #hostOs opts,
           archiverVer = 11
@@ -508,7 +524,10 @@ struct
           | SOME (encMode, pw) =>
               if isSpecial orelse Word8Vector.length comp0 = 0 then (false, comp0)
               else
-                (true, ArjCrypto.encryptBytes {mode = encMode, password = pw, passwordModifier = pwMod, rawMtime = rawMt} comp0)
+                (true,
+                 ArjCrypto.encryptBytes {mode = encMode, password = pw, passwordModifier = pwMod, rawMtime = rawMt} comp0
+                 handle ArjCrypto.CryptoError {message, ...} =>
+                   fail (Arj.UnsupportedEncryption (ArjFormat.encryptionToCode encMode), SOME (#name hdr), NONE, message))
         val origSz = if isSpecial then IntInf.fromInt 0 else IntInf.fromInt (Word8Vector.length data)
         val crc = if isSpecial orelse mUsed = ArjFormat.NoDataNoCrc then 0w0 else Crc32.compute data
         val tmpl = makeTemplateLocalHeader (w, hdr, mUsed, isGarb, pwMod)
@@ -547,7 +566,7 @@ struct
           extendedHeaders = #extendedHeaders tmpl
         }
       in
-        ByteSink.writeBytes (#sink w, ArjFormat.encodeLocalHeader {header = lh, encoding = #encoding w});
+        ByteSink.writeBytes (#sink w, encodeLocalChecked (lh, #encoding w, #name tmpl));
         ByteSink.writeBytes (#sink w, wire)
       end
 
@@ -624,12 +643,22 @@ struct
         val firstSz =
           if Option.isSome (#atimeUtc e) orelse Option.isSome (#ctimeUtc e) then ArjFormat.r9LocalFirstHeaderSize
           else ArjFormat.minFirstHeaderSize
+        val fl0 = #flags e
+        val cleanFlags : ArjFormat.local_flags = {
+          raw = #raw fl0,
+          garbled = #garbled fl0,
+          volume = false,
+          extFile = false,
+          pathSym = true,
+          backup = #backup fl0,
+          dualName = false
+        }
         val lh : ArjFormat.local_header = {
           firstHeaderSize = firstSz,
           archiverVer = #archiverVer e,
           minVerToExtract = #minVerToExtract e,
           hostOs = #hostOs e,
-          flags = #flags e,
+          flags = cleanFlags,
           method = #method e,
           fileType = #fileType e,
           passwordModifier = #passwordModifier e,
@@ -660,7 +689,7 @@ struct
         }
         val sink = #sink w
       in
-        ByteSink.writeBytes (sink, ArjFormat.encodeLocalHeader {header = lh, encoding = encScheme});
+        ByteSink.writeBytes (sink, encodeLocalChecked (lh, encScheme, nm));
         Arj.streamRawCompressed (arch, e, fn sl => ByteSink.writeSlice (sink, sl))
       end
 
@@ -688,7 +717,7 @@ struct
               if curChap <> #lastChapter oldM orelse curEnc <> #encryption oldM then
                 let
                   val updated = makeMainHeader (#opts w, curEnc, curChap)
-                  val bytes = ArjFormat.encodeMainHeader {header = updated, encoding = #encoding w}
+                  val bytes = encodeMainChecked (updated, #encoding w)
                 in
                   ByteSink.patchAt (sink, #mainHdrPos w, Word8VectorSlice.full bytes)
                 end
@@ -697,6 +726,20 @@ struct
           else ()
         val () = ByteSink.flush sink
         val () = ByteSink.close sink
+        val () =
+          case (#filePath w, #protectionFactor (#opts w)) of
+            (SOME path, SOME f) =>
+              let
+                val raw = FileIo.readBytes path
+                  handle ex => fail (Arj.IoError, NONE, NONE, exnMessage ex)
+                val prot =
+                  ArjProtect.attachBytes {archiveBytes = raw, factor = f}
+                  handle ArjProtect.ProtectError msg => fail (Arj.ProtectErrorKind, NONE, NONE, msg)
+              in
+                FileIo.writeBytesAtomic (path, prot)
+                handle ex => fail (Arj.IoError, NONE, NONE, exnMessage ex)
+              end
+          | _ => ()
       in
         ()
       end
@@ -730,7 +773,7 @@ struct
   fun readExtHeadersPull (pb : PullBuf.t, lims : Arj.limits) : ArjFormat.ext_header list =
     let
       val maxCnt = #maxExtendedHeaders lims
-      val maxBytes = #maxExtendedHeaderBytes lims
+      val maxBytes = IntInf.fromInt (#maxExtendedHeaderBytes lims)
       fun finishPending (NONE, acc) = acc
         | finishPending (SOME (pid, chunksRev), acc) =
             ArjFormat.decodeExtHeader (pid, Word8Vector.concat (List.rev chunksRev)) :: acc
@@ -743,9 +786,9 @@ struct
           else
             let
               val cnt' = cnt + 1
-              val bytes' = bytesAcc + extLen
+              val bytes' = IntInf.+ (bytesAcc, IntInf.fromInt extLen)
               val () =
-                if cnt' > maxCnt orelse bytes' > maxBytes then
+                if cnt' > maxCnt orelse IntInf.> (bytes', maxBytes) then
                   fail (Arj.HeaderLimitExceeded, NONE, SOME (PullBuf.totalRead pb), "extended headers exceed limits")
                 else ()
               val blk = pullTakeExact (pb, extLen, "truncated extended header block")
@@ -779,7 +822,7 @@ struct
             end
         end
     in
-      loop (0, 0, NONE, [])
+      loop (0, IntInf.fromInt 0, NONE, [])
     end
 
   datatype decomp_state =
@@ -792,6 +835,9 @@ struct
     pb : PullBuf.t,
     mainHdr : ArjFormat.main_header,
     entriesRead : int ref,
+    totalUncomp : IntInf.int ref,
+    seenNames : StringSet.set ref,
+    isChapterArchive : bool,
     eoaReached : bool ref,
     active : (unit -> unit) option ref
   }
@@ -821,12 +867,16 @@ struct
           in if Word8Vector.length v = 0 then NONE else SOME (Word8VectorSlice.full v) end,
         maxBytes = NONE
       }
-      val maxH = #maxHeaderBytes lims
+      val maxH = Int.min (#maxHeaderBytes lims, ArjFormat.maxBasicHeaderSize)
       val maxScan = if #allowPrefixBytes lims then #maxScanBytes lims else IntInf.fromInt 0
+      val sawTruncAtZero = ref false
 
       fun tryReadMain (scanned : IntInf.int) : ArjFormat.main_header =
         if PullBuf.ensure (pb, 4) < 4 then
-          fail (Arj.Truncated, NONE, SOME scanned, "truncated ARJ main header")
+          if scanned = IntInf.fromInt 0 orelse !sawTruncAtZero then
+            fail (Arj.Truncated, NONE, SOME scanned, "truncated ARJ main header")
+          else
+            fail (Arj.NotAnArj, NONE, SOME scanned, "no valid ARJ main header found within maxScanBytes")
         else
           let
             val b0 = Option.valOf (PullBuf.peekByte (pb, 0))
@@ -836,7 +886,11 @@ struct
           in
             if b0 = 0wx60 andalso b1 = 0wxEA andalso bSz >= ArjFormat.minFirstHeaderSize + 2 andalso bSz <= maxH then
               if PullBuf.ensure (pb, 4 + bSz + 4) < 4 + bSz + 4 then
-                fail (Arj.Truncated, NONE, SOME scanned, "truncated ARJ main header body")
+                (if scanned = IntInf.fromInt 0 then sawTruncAtZero := true else ();
+                 if IntInf.< (scanned, maxScan) then
+                   (ignore (PullBuf.drop (pb, IntInf.fromInt 1)); tryReadMain (IntInf.+ (scanned, IntInf.fromInt 1)))
+                 else
+                   fail (Arj.Truncated, NONE, SOME scanned, "truncated ARJ main header body"))
               else
                 let
                   val basic = Word8Vector.tabulate (bSz, fn i => Option.valOf (PullBuf.peekByte (pb, 4 + i)))
@@ -868,6 +922,8 @@ struct
               (ignore (PullBuf.drop (pb, IntInf.fromInt 1)); tryReadMain (IntInf.+ (scanned, IntInf.fromInt 1)))
             else if b0 = 0wx60 andalso b1 = 0wxEA andalso bSz = 0 then
               fail (Arj.CorruptHeader, NONE, SOME scanned, "missing ARJ main header (starts with EOA)")
+            else if !sawTruncAtZero then
+              fail (Arj.Truncated, NONE, SOME (IntInf.fromInt 0), "truncated ARJ main header")
             else
               fail (Arj.NotAnArj, NONE, SOME scanned, "missing ARJ main header signature")
           end
@@ -878,6 +934,9 @@ struct
        pb = pb,
        mainHdr = mHdr,
        entriesRead = ref 0,
+       totalUncomp = ref (IntInf.fromInt 0),
+       seenNames = ref StringSet.empty,
+       isChapterArchive = #lastChapter mHdr > 0,
        eoaReached = ref false,
        active = ref NONE}
     end
@@ -931,7 +990,7 @@ struct
         let
           val pb = #pb r
           val lims = #limits (#opts r)
-          val maxH = #maxHeaderBytes lims
+          val maxH = Int.min (#maxHeaderBytes lims, ArjFormat.maxBasicHeaderSize)
           val sig4 = pullTakeExact (pb, 4, "unexpected EOF waiting for ARJ local header")
           val id = Binary.getU16LE (sig4, 0)
           val bSz = Binary.getU16LE (sig4, 2)
@@ -973,6 +1032,15 @@ struct
                 case #maxEntries lims of
                   SOME m => if cnt > m then fail (Arj.EntryLimitExceeded, SOME (#name lh), NONE, "entry limit exceeded") else ()
                 | NONE => ()
+              val () =
+                case #fileType lh of
+                  ArjFormat.ChapterLabel => ()
+                | _ =>
+                    if not (#allowDuplicateNames lims) andalso not (#isChapterArchive r)
+                       andalso StringSet.member (!(#seenNames r), #name lh) then
+                      fail (Arj.DuplicateEntry, SOME (#name lh), NONE, "duplicate ARJ entry name: " ^ #name lh)
+                    else
+                      #seenNames r := StringSet.add (!(#seenNames r), #name lh)
               val enc =
                 if not (#garbled (#flags lh)) then ArjFormat.NoEncryption
                 else if #encryption mHdr = ArjFormat.NoEncryption then ArjFormat.StandardGarble
@@ -1016,6 +1084,25 @@ struct
             SOME m => if IntInf.> (#uncompressedSize lh, m) then fail (Arj.OutputLimitExceeded, SOME nm, NONE, "entry exceeds maxEntryUncompressed") else ()
           | NONE => ()
         val () =
+          case #maxTotalUncompressed lims of
+            SOME m =>
+              if IntInf.> (IntInf.+ (!(#totalUncomp (#r se)), #uncompressedSize lh), m) then
+                fail (Arj.OutputLimitExceeded, SOME nm, NONE, "archive total uncompressed size exceeds maxTotalUncompressed")
+              else ()
+          | NONE => ()
+        val () =
+          case #maxCompressionRatio lims of
+            SOME ratio =>
+              if IntInf.>= (#uncompressedSize lh, #ratioMinBytes lims) then
+                let val denom = if IntInf.<= (#compressedSize lh, IntInf.fromInt 0) then IntInf.fromInt 1 else #compressedSize lh
+                in
+                  if IntInf.> (#uncompressedSize lh, IntInf.* (denom, IntInf.fromInt ratio)) then
+                    fail (Arj.RatioLimitExceeded, SOME nm, NONE, "ARJ entry compression ratio exceeds maxCompressionRatio")
+                  else ()
+                end
+              else ()
+          | NONE => ()
+        val () =
           if isEnc andalso not (#allowEncrypted lims) then
             fail (Arj.UnsupportedEncryption (ArjFormat.encryptionToCode (#encryption se)), SOME nm, NONE, "encrypted entries disallowed")
           else ()
@@ -1057,10 +1144,16 @@ struct
             })
           end
         val dec =
-          if isSpecial orelse #uncompressedSize lh = IntInf.fromInt 0 then DecEmpty
+          if isSpecial orelse #uncompressedSize lh = IntInf.fromInt 0 then
+            (if not isSpecial andalso #method lh = ArjFormat.Store andalso #compressedSize lh <> IntInf.fromInt 0 then
+               fail (if isEnc then Arj.WrongPassword else Arj.SizeMismatch, SOME nm, NONE, "stored entry compressedSize <> uncompressedSize")
+             else DecEmpty)
           else
             case #method lh of
-              ArjFormat.Store => DecStore
+              ArjFormat.Store =>
+                if #compressedSize lh <> #uncompressedSize lh then
+                  fail (if isEnc then Arj.WrongPassword else Arj.SizeMismatch, SOME nm, NONE, "stored entry compressedSize <> uncompressedSize")
+                else DecStore
             | ArjFormat.CompressedMost => mkLz ArjLz.Method1
             | ArjFormat.Compressed => mkLz ArjLz.Method2
             | ArjFormat.CompressedFaster => mkLz ArjLz.Method3
@@ -1123,6 +1216,36 @@ struct
             Word8Vector.fromList []
           end
 
+        fun accountOut (n : int) : unit =
+          let
+            val lims = #limits (#opts (#r se))
+            val nextEntry = IntInf.+ (!(#origOut se), IntInf.fromInt n)
+            val nextTotal = IntInf.+ (!(#totalUncomp (#r se)), IntInf.fromInt n)
+            val () =
+              case #maxEntryUncompressed lims of
+                SOME m => if IntInf.> (nextEntry, m) then fail (Arj.OutputLimitExceeded, SOME nm, NONE, "streamed entry exceeds maxEntryUncompressed") else ()
+              | NONE => ()
+            val () =
+              case #maxTotalUncompressed lims of
+                SOME m => if IntInf.> (nextTotal, m) then fail (Arj.OutputLimitExceeded, SOME nm, NONE, "streamed total exceeds maxTotalUncompressed") else ()
+              | NONE => ()
+            val () =
+              case #maxCompressionRatio lims of
+                SOME ratio =>
+                  if IntInf.>= (nextEntry, #ratioMinBytes lims) then
+                    let val denom = if IntInf.<= (#compressedSize lh, IntInf.fromInt 0) then IntInf.fromInt 1 else #compressedSize lh
+                    in
+                      if IntInf.> (nextEntry, IntInf.* (denom, IntInf.fromInt ratio)) then
+                        fail (Arj.RatioLimitExceeded, SOME nm, NONE, "streamed entry exceeds maxCompressionRatio")
+                      else ()
+                    end
+                  else ()
+              | NONE => ()
+          in
+            #origOut se := nextEntry;
+            #totalUncomp (#r se) := nextTotal
+          end
+
         fun pump () =
           case takeQueued () of
             SOME v => v
@@ -1144,13 +1267,15 @@ struct
                             case !(#cipher se) of
                               NONE => raw
                             | SOME st => ArjCrypto.transformSlice (st, Word8VectorSlice.full raw)
-                          val () = #origOut se := IntInf.+ (!(#origOut se), IntInf.fromInt (Word8Vector.length plain))
+                          val () = accountOut (Word8Vector.length plain)
                           val () = #crc se := Crc32.update (!(#crc se), plain)
                         in
                           plain
                         end
                     end
                 | DecArjLz inf =>
+                    if #finished (ArjLz.inflaterStats inf) then verifyEnd ()
+                    else
                     let val rem = !(#compRem se)
                     in
                       if IntInf.<= (rem, IntInf.fromInt 0) then
@@ -1176,7 +1301,7 @@ struct
                               else fail (Arj.CorruptHeader, SOME nm, NONE, message)
                           val () =
                             if Word8Vector.length out > 0 then
-                              (#origOut se := IntInf.+ (!(#origOut se), IntInf.fromInt (Word8Vector.length out));
+                              (accountOut (Word8Vector.length out);
                                #crc se := Crc32.update (!(#crc se), out);
                                #outQueue se := out;
                                #outPos se := 0)
@@ -1219,9 +1344,23 @@ struct
           if n = 0 then acc else countTail (IntInf.+ (acc, IntInf.fromInt n))
         end
       val tail = countTail (IntInf.fromInt 0)
+      val lims = #limits (#opts r)
+      val mHdr = #mainHdr r
+      val () =
+        if not (#allowTrailingBytes lims) andalso IntInf.> (tail, IntInf.fromInt 0) then
+          let
+            val explained =
+              #arjProtect (#flags mHdr)
+              orelse (#secured (#flags mHdr) andalso #securityEnvelopeLen mHdr > 0)
+          in
+            if not explained then
+              fail (Arj.CorruptHeader, NONE, NONE, "unexpected trailing bytes after ARJ end-of-archive marker")
+            else ()
+          end
+        else ()
     in
       {entriesRead = !(#entriesRead r),
-       mainHeader = #mainHdr r,
+       mainHeader = mHdr,
        trailingBytes = tail}
     end
 end

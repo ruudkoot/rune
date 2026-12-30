@@ -192,12 +192,57 @@ struct
         | _ => false)
     end
 
+  fun testDegenerateBoxesAndWideSphereRect () =
+    let
+      val hitPoly = boxPoly (1.5, 8.5, 2.5, 9.5)
+      val idx = GI.bulkLoad (Vector.fromList [("hit", hitPoly)])
+      val ptHits = GI.queryBox (idx, {minX = 2.0, minY = 9.0, maxX = 2.0, maxY = 9.0})
+      val lineHits = GI.queryBox (idx, {minX = 2.0, minY = 8.0, maxX = 2.0, maxY = 10.0})
+      val invDel = GI.deleteInBox (idx, {minX = 5.0, minY = 5.0, maxX = 0.0, maxY = 0.0}, fn _ => true)
+      val pParis = mkSphereSquare (2.35, 48.85, 0.2)
+      val pTokyo = mkSphereSquare (139.7, 35.7, 0.2)
+      val pFiji = GS.fromLoops (Vector.fromList [
+        GS.loopFromPoints (Vector.fromList [
+          GS.fromLonLatDeg (179.4, ~1.0),
+          GS.fromLonLatDeg (~179.4, ~1.0),
+          GS.fromLonLatDeg (~179.4, 1.0),
+          GS.fromLonLatDeg (179.4, 1.0)
+        ])
+      ])
+      val twoBandPoly = GS.union (mkSphereSquare (0.0, 30.0, 5.0), mkSphereSquare (0.0, ~30.0, 5.0))
+      val si = GI.bulkLoadSphere (Vector.fromList [
+        ("paris", pParis), ("tokyo", pTokyo), ("fiji", pFiji), ("twoband", twoBandPoly)
+      ])
+      val wideRect = GS.rectFromDeg {loLon = ~120.0, loLat = 30.0, hiLon = 150.0, hiLat = 55.0}
+      val wideHits = List.map #1 (GI.querySphereRect (si, wideRect))
+      val eqBand = GS.rectFromDeg {loLon = ~180.0, loLat = ~10.0, hiLon = 180.0, hiLat = 10.0}
+      val eqBandHits = List.map #1 (GI.querySphereRect (si, eqBand))
+      val meridRect = GS.rectFromDeg {loLon = 2.35, loLat = 45.0, hiLon = 2.35, hiLat = 52.0}
+      val meridHits = List.map #1 (GI.querySphereRect (si, meridRect))
+      val ptRect = GS.rectFromDeg {loLon = 2.35, loLat = 48.85, hiLon = 2.35, hiLat = 48.85}
+      val ptRectHits = List.map #1 (GI.querySphereRect (si, ptRect))
+    in
+      eq ("queryBox with point bbox finds containing polygon", List.length ptHits, 1);
+      eq ("queryBox with zero-width line bbox finds polygon", List.length lineHits, 1);
+      eq ("deleteInBox ignores inverted bbox", GI.size invDel, 1);
+      check ("querySphereRect handles wide >180 deg rect",
+        List.exists (fn s => s = "paris") wideHits
+        andalso List.exists (fn s => s = "tokyo") wideHits
+        andalso not (List.exists (fn s => s = "fiji") wideHits));
+      check ("querySphereRect full-lon band excludes disjoint north/south two-loop polygon",
+        List.exists (fn s => s = "fiji") eqBandHits
+        andalso not (List.exists (fn s => s = "twoband") eqBandHits));
+      check ("querySphereRect handles degenerate meridian and point rects",
+        meridHits = ["paris"] andalso ptRectHits = ["paris"])
+    end
+
   val tests =
     Test.describe "gis/index"
       [Test.it "rtree-filter-refine-and-mutate" testRTreeFilterRefineAndMutate,
        Test.it "knn-within-distance-and-join" testKnnWithinDistanceAndJoin,
        Test.it "space-filling-curves" testSpaceFillingCurves,
-       Test.it "sphere-index" testSphereIndex]
+       Test.it "sphere-index" testSphereIndex,
+       Test.it "degenerate-boxes-and-wide-sphere-rect" testDegenerateBoxesAndWideSphereRect]
 end
 
 structure GisIndexMain = Main (struct val name = "gis/index" val tests = GisIndexTests.tests end)

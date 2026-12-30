@@ -66,6 +66,10 @@ struct
       check ("a word is a substring", m ("word", "lib/basis/word64", []) andalso not (m ("words", "lib/basis/word64", [])));
       check ("a glob is the whole path", m ("lib/*", "lib/json", []) andalso not (m ("lib/*", "x/lib/json", []))
                                          andalso m ("lib/?son", "lib/json", []));
+      check ("a glob treats brackets literally for ways",
+             m ("lang/*[stack]", "lang/x[stack]", []) andalso not (m ("lang/*[stack]", "lang/xs", [])));
+      check ("glob multiple stars and empty match",
+             m ("*", "", []) andalso m ("a*b*c", "axbyczc", []) andalso not (m ("a*a*a*a*b", "aaaaaaaaaaaaaaaaaaaa", [])));
       check ("tags and ways", m ("tag:slow", "a", ["slow"]) andalso not (m ("tag:slow", "a", []))
                               andalso m ("way:stack", "a[stack]", ["way:stack"]));
       check ("not, and, or", m ("!json", "lib/basis", []) andalso not (m ("!json", "lib/json", []))
@@ -94,6 +98,27 @@ struct
       check ("equal", outcome (fn () => Expect.equal (Real.==, Real.toString) ("r", 0.5, fn () => 1.0 / 2.0)) = Expect.Pass);
       check ("raises", outcome (fn () => Expect.raises ("e", fn Empty => true | _ => false, fn () => hd [])) = Expect.Pass
                        andalso outcome (fn () => Expect.raises ("e", fn Empty => true | _ => false, fn () => 1)) <> Expect.Pass);
+      check ("raises: names unexpected exception",
+             case outcome (fn () => Expect.raises ("e", fn Empty => true | _ => false, fn () => raise Fail "wrong")) of
+               Expect.Fail [m] => String.isSubstring "unexpected exception" m andalso String.isSubstring "wrong" m
+             | _ => false);
+      check ("raises: predicate exception fails check",
+             case Expect.run (fn () => (Expect.raises ("e", fn _ => raise Subscript, fn () => raise Empty); Expect.that ("after", true))) of
+               {outcome = Expect.Fail [m], checks = 2} => String.isSubstring "predicate raised" m
+             | _ => false);
+      check ("equal: show not called on pass",
+             let
+               val calls = ref 0
+               fun show x = (calls := !calls + 1; Int.toString x)
+               val r = Expect.run (fn () => Expect.eq show ("ok", 7, fn () => 7))
+             in r = {outcome = Expect.Pass, checks = 1} andalso !calls = 0 end);
+      check ("nested Expect.run restores outer state",
+             Expect.run (fn () =>
+               (Expect.that ("outer1", false);
+                let val inner = Expect.run (fn () => Expect.that ("inner", true))
+                in Expect.that ("inner ok", inner = {outcome = Expect.Pass, checks = 1}) end;
+                Expect.that ("outer2", false)))
+             = {outcome = Expect.Fail ["outer1", "outer2"], checks = 3});
       check ("fail ends the test", Expect.run (fn () => (Expect.that ("a", false); Expect.fail "stop"; Expect.that ("never", true)))
                                    = {outcome = Expect.Fail ["a", "stop"], checks = 1});
       check ("a raise of its own", case outcome (fn () => raise Subscript) of
@@ -153,6 +178,31 @@ struct
       check ("--list-meta", case lines (#1 (capture ["--list-meta", "--run", "s/skip"] suite)) of
                               [l] => String.isPrefix "{\"path\":\"s/skip\"" l andalso String.isSubstring "\"pending\":\"later\"" l
                             | _ => false);
+      check ("--list-meta valid JSON for negative numbers and CR",
+             let
+               val negSuite = resources {cpus = ~1, memory = ~2} (pending "a\rb" (it "n" (fn () => ())))
+               val (out, _) = capture ["--list-meta"] negSuite
+             in
+               String.isSubstring "\"cpus\":-1" out
+               andalso String.isSubstring "\"memory\":-2" out
+               andalso not (String.isSubstring "~" out)
+               andalso String.isSubstring "\"pending\":\"a\\rb\"" out
+             end);
+      check ("--accept restores Golden.accept",
+             let
+               val () = Golden.accept := false
+               val _ = capture ["--accept", "--list"] suite
+             in not (!Golden.accept) end);
+      check ("many tests: scale and duplicates",
+             let
+               fun mk (0, acc) = acc
+                 | mk (n, acc) = mk (n - 1, it ("t" ^ Int.toString n) (fn () => ()) :: acc)
+               val big = describe "big" (mk (1000, []))
+               val (_, s) = capture ["--quiet", "--run", "big/t1", "--run", "big/t1000"] big
+             in
+               List.length (leaves (map (fn f => f) big)) = 1000
+               andalso s = {tests = 2, passed = 2, failed = 0, skipped = 0}
+             end);
       check ("words ignored", #2 (capture ["lib/random/random.sml", "--run", "s/pass"] suite)
                               = {tests = 1, passed = 1, failed = 0, skipped = 0});
       check ("unknown option", case capture ["--nonsense"] suite of

@@ -59,6 +59,8 @@ struct
   (* ---- Constants ---- *)
 
   val maxTotalEntries = 4096
+  val maxTotalIfds = 1024
+  val maxDecodedBytesHard = 67108864
 
   val tagGpsLatRef = 0x0001
   val tagGpsLat = 0x0002
@@ -146,27 +148,39 @@ struct
   val fieldTypeSize = typeElemSize
 
   fun decodeField (order : byte_order) ({fieldType, count, bytes, offset = dataOff} : {fieldType : int, count : int, bytes : Word8Vector.vector, offset : int}) : value option =
-    case fieldType of
-      1 => SOME (Bytes (Word8Vector.tabulate (count, fn k => Word8Vector.sub (bytes, dataOff + k))))
-    | 2 => SOME (Ascii (decodeAscii (bytes, dataOff, count)))
-    | 3 => SOME (Shorts (Vector.tabulate (count, fn k => readU16 (order, bytes, dataOff + 2 * k))))
-    | 4 => SOME (Longs (Vector.tabulate (count, fn k => readU32 (order, bytes, dataOff + 4 * k))))
-    | 5 =>
-        SOME (Rationals (Vector.tabulate (count, fn k =>
-          (readU32 (order, bytes, dataOff + 8 * k),
-           readU32 (order, bytes, dataOff + 8 * k + 4)))))
-    | 6 =>
-        SOME (SBytes (Vector.tabulate (count, fn k =>
-          Binary.getI8 (bytes, dataOff + k))))
-    | 7 => SOME (Undefined (Word8Vector.tabulate (count, fn k => Word8Vector.sub (bytes, dataOff + k))))
-    | 8 => SOME (SShorts (Vector.tabulate (count, fn k => readI16 (order, bytes, dataOff + 2 * k))))
-    | 9 => SOME (SLongs (Vector.tabulate (count, fn k => readI32 (order, bytes, dataOff + 4 * k))))
-    | 10 =>
-        SOME (SRationals (Vector.tabulate (count, fn k =>
-          (readI32 (order, bytes, dataOff + 8 * k),
-           readI32 (order, bytes, dataOff + 8 * k + 4)))))
-    | 13 => SOME (Longs (Vector.tabulate (count, fn k => readU32 (order, bytes, dataOff + 4 * k))))
-    | _ => NONE
+    case typeElemSize fieldType of
+      NONE => NONE
+    | SOME elemSize =>
+        let
+          val len = Word8Vector.length bytes
+          val () =
+            if count < 0 orelse dataOff < 0 orelse dataOff > len
+               orelse count > (len - dataOff) div elemSize then
+              fail (TruncatedData, SOME dataOff, "TIFF field span exceeds input buffer")
+            else ()
+        in
+          case fieldType of
+            1 => SOME (Bytes (Word8Vector.tabulate (count, fn k => Word8Vector.sub (bytes, dataOff + k))))
+          | 2 => SOME (Ascii (decodeAscii (bytes, dataOff, count)))
+          | 3 => SOME (Shorts (Vector.tabulate (count, fn k => readU16 (order, bytes, dataOff + 2 * k))))
+          | 4 => SOME (Longs (Vector.tabulate (count, fn k => readU32 (order, bytes, dataOff + 4 * k))))
+          | 5 =>
+              SOME (Rationals (Vector.tabulate (count, fn k =>
+                (readU32 (order, bytes, dataOff + 8 * k),
+                 readU32 (order, bytes, dataOff + 8 * k + 4)))))
+          | 6 =>
+              SOME (SBytes (Vector.tabulate (count, fn k =>
+                Binary.getI8 (bytes, dataOff + k))))
+          | 7 => SOME (Undefined (Word8Vector.tabulate (count, fn k => Word8Vector.sub (bytes, dataOff + k))))
+          | 8 => SOME (SShorts (Vector.tabulate (count, fn k => readI16 (order, bytes, dataOff + 2 * k))))
+          | 9 => SOME (SLongs (Vector.tabulate (count, fn k => readI32 (order, bytes, dataOff + 4 * k))))
+          | 10 =>
+              SOME (SRationals (Vector.tabulate (count, fn k =>
+                (readI32 (order, bytes, dataOff + 8 * k),
+                 readI32 (order, bytes, dataOff + 8 * k + 4)))))
+          | 13 => SOME (Longs (Vector.tabulate (count, fn k => readU32 (order, bytes, dataOff + 4 * k))))
+          | _ => NONE
+        end
 
   fun decodeValue (order, bytes, fieldType, dataOff, count) =
     case decodeField order {fieldType = fieldType, count = count, bytes = bytes, offset = dataOff} of
@@ -200,25 +214,41 @@ struct
         if magic <> 42 then
           fail (InvalidHeader, SOME 2, "invalid TIFF magic number (expected 0x002A)")
         else ()
-      val lenW = Word32.fromInt len
+      fun checkIfdOffset (offW, srcOff, label) =
+        case Binary.u32ToInt offW of
+          NONE => fail (InvalidOffset, SOME srcOff, label ^ " offset out of range")
+        | SOME off =>
+            if off < 8 orelse off >= len then
+              fail (InvalidOffset, SOME srcOff, label ^ " offset out of range")
+            else off
+
       val ifd0OffW = readU32 (order, bytes, 4)
-      val () =
-        if Word32.< (ifd0OffW, 0w8) orelse Word32.>= (ifd0OffW, lenW) then
-          fail (InvalidOffset, SOME 4, "IFD0 offset out of range")
-        else ()
-      val ifd0Off = Word32.toInt ifd0OffW
+      val ifd0Off = checkIfdOffset (ifd0OffW, 4, "IFD0")
 
       val visited = ref IntSet.empty
+      val totalIfds = ref 0
       val totalEntries = ref 0
+      val totalDecodedBytes = ref 0
+      val maxDecodedBytes =
+        let
+          val doubled =
+            if len >= maxDecodedBytesHard div 2 then maxDecodedBytesHard
+            else 2 * len
+        in
+          Int.min (maxDecodedBytesHard, Int.max (65536, doubled))
+        end
       val accEntries = ref (EntryMap.empty : value EntryMap.map)
 
       fun isVisited off = IntSet.member (!visited, off)
-      fun markVisited off = visited := IntSet.add (!visited, off)
-
-      fun checkIfdOffset (offW, srcOff, label) =
-        if Word32.< (offW, 0w8) orelse Word32.>= (offW, lenW) then
-          fail (InvalidOffset, SOME srcOff, label ^ " offset out of range")
-        else Word32.toInt offW
+      fun markVisited off =
+        let
+          val () =
+            if !totalIfds >= maxTotalIfds then
+              fail (LimitExceeded, SOME off, "Exif IFD count exceeds 1024 limit")
+            else totalIfds := !totalIfds + 1
+        in
+          visited := IntSet.add (!visited, off)
+        end
 
       (* Validate any trailing IFD2+ chain links for cycles and entry limits without storing entries. *)
       fun validateExtraChain ifdOff =
@@ -282,12 +312,13 @@ struct
                   NONE => loop (i + 1, subIfds)
                 | SOME elemSize =>
                     let
-                      val maxCountW = Word32.fromInt (len div elemSize)
-                      val () =
-                        if Word32.> (valCountW, maxCountW) then
-                          fail (TruncatedData, SOME entryOff, "IFD field value length exceeds payload")
-                        else ()
-                      val valCount = Word32.toInt valCountW
+                      val valCount =
+                        case Binary.u32ToInt valCountW of
+                          NONE => fail (TruncatedData, SOME entryOff, "IFD field value length exceeds payload")
+                        | SOME c =>
+                            if c < 0 orelse c > len div elemSize then
+                              fail (TruncatedData, SOME entryOff, "IFD field value length exceeds payload")
+                            else c
                       val totalBytes = valCount * elemSize
                       val dataOff =
                         if totalBytes <= 4 then entryOff + 8
@@ -300,6 +331,10 @@ struct
                               fail (TruncatedData, SOME valOff, "IFD out-of-line value truncated")
                             else valOff
                           end
+                      val () =
+                        if totalBytes > maxDecodedBytes - !totalDecodedBytes then
+                          fail (LimitExceeded, SOME entryOff, "Exif decoded value bytes exceed limit")
+                        else totalDecodedBytes := !totalDecodedBytes + totalBytes
                     in
                       case subIfdTarget (kind, tag) of
                         SOME targetKind =>
@@ -337,14 +372,7 @@ struct
             case kind of
               Ifd0 => parseIfd (Ifd1, checkIfdOffset (nextOffW, nextPos, "IFD1"))
             | Ifd1 => validateExtraChain (checkIfdOffset (nextOffW, nextPos, "next IFD"))
-            | _ =>
-                let
-                  val nextOff = checkIfdOffset (nextOffW, nextPos, "sub-IFD next")
-                in
-                  if isVisited nextOff then
-                    fail (CyclicIfd, SOME nextPos, "cyclic sub-IFD next offset detected")
-                  else ()
-                end
+            | _ => validateExtraChain (checkIfdOffset (nextOffW, nextPos, "sub-IFD next"))
         end
 
       val () = parseIfd (Ifd0, ifd0Off)
@@ -367,8 +395,7 @@ struct
       fail (InvalidApp1Prefix, SOME 0, "expected JPEG APP1 \"Exif\\0\\0\" prefix")
     else
       let
-        val len = Word8Vector.length bytes
-        val tiffBytes = Word8Vector.tabulate (len - 6, fn i => Word8Vector.sub (bytes, i + 6))
+        val tiffBytes = Word8VectorSlice.vector (Word8VectorSlice.slice (bytes, 6, NONE))
       in
         parse tiffBytes
         handle ExifError {code, offset, message} =>
@@ -447,6 +474,7 @@ struct
 
   fun encodeField (order : byte_order) (v : value) : {fieldType : int, count : int, bytes : Word8Vector.vector} =
     let
+      val () = validateValue v
       val (fieldType, count, byteLen) = valueMeta v
       val arr = Word8Array.array (byteLen, 0w0)
       val () = writeValuePayload (order, arr, 0, v)
@@ -664,21 +692,26 @@ struct
   fun gcd (a, 0) = a
     | gcd (a, b) = gcd (b, a mod b)
 
+  fun gcdLarge (a : IntInf.int, b : IntInf.int) : IntInf.int =
+    if b = 0 then a else gcdLarge (b, a mod b)
+
   fun realToPositiveRational v =
     if not (Real.isFinite v) orelse v <= 0.0 orelse v > 2000000000.0 then
       fail (InvalidHeader, NONE, "DPI values must be finite positive numbers")
     else
       let
         val scale =
-          if v < 0.01 then 1000000
+          if v < 0.0001 then 1000000000
+          else if v < 0.01 then 1000000
           else if v <= 200000.0 then 10000
           else if v <= 20000000.0 then 100
           else 1
-        val rawNum = Real.round (v * Real.fromInt scale)
-        val num = if rawNum < 1 then 1 else rawNum
-        val g = gcd (num, scale)
+        val scaleI = IntInf.fromInt scale
+        val rawNum = Real.toLargeInt IEEEReal.TO_NEAREST (v * Real.fromInt scale)
+        val num = if rawNum < 1 then IntInf.fromInt 1 else rawNum
+        val g = gcdLarge (num, scaleI)
       in
-        (Word32.fromInt (num div g), Word32.fromInt (scale div g))
+        (Word32.fromLargeInt (IntInf.quot (num, g)), Word32.fromLargeInt (IntInf.quot (scaleI, g)))
       end
 
   fun setDpi (exif, {x, y}) =
@@ -794,9 +827,6 @@ struct
           end
       | _ => NONE
     end
-
-  fun gcdLarge (a : IntInf.int, b : IntInf.int) : IntInf.int =
-    if b = 0 then a else gcdLarge (b, a mod b)
 
   fun realToNonNegRational (v : real) : Word32.word * Word32.word =
     if not (Real.isFinite v) orelse v < 0.0 orelse v > 4294967295.0 then

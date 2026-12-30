@@ -414,20 +414,20 @@ struct
       raise Signature.LogicError "Theories.modalMulti: agent list must be non-empty"
     else
       let
-        fun checkAgents ([], _) = ()
+        fun checkAgents ([], _ : StringSet.set) = ()
           | checkAgents (a :: rest, seen) =
               if a = "" then
                 raise Signature.LogicError "Theories.modalMulti: agent name must be non-empty"
               else if hasWhitespace a then
                 raise Signature.LogicError
                   ("Theories.modalMulti: agent name \"" ^ a ^ "\" must not contain whitespace")
-              else if List.exists (fn prev => prev = a) seen then
+              else if StringSet.member (seen, a) then
                 raise Signature.LogicError
                   ("Theories.modalMulti: duplicate agent \"" ^ a ^ "\"")
               else
-                checkAgents (rest, a :: seen)
+                checkAgents (rest, StringSet.add (seen, a))
 
-        val () = checkAgents (agents, [])
+        val () = checkAgents (agents, StringSet.empty)
         val b = buildModalPropBase ()
         val oSort = #propSort b
 
@@ -1244,10 +1244,15 @@ struct
       }
     end
 
+  val maxZModN : int = 65536
+
   fun zModN (n : int) : UniversalAlgebra.finite_algebra =
     if n < 2 then
       raise Signature.LogicError
         ("Theories.zModN: modulus must be >= 2, got " ^ Int.toString n)
+    else if n > maxZModN then
+      raise Signature.LogicError
+        ("Theories.zModN: modulus exceeds maximum limit (" ^ Int.toString maxZModN ^ ")")
     else
       let
         val s = #sign ring

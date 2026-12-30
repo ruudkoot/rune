@@ -11,6 +11,7 @@ struct
     | SetWriteSecret of enc_level * TlsTypes.cipher_suite * Word8Vector.vector
     | SetReadSecret of enc_level * TlsTypes.cipher_suite * Word8Vector.vector
     | SetRecordSizeLimit of int
+    | SkipRejectedEarlyData of int
     | HandshakeDone of TlsTypes.connection_info
     | EmitAlert of TlsError.alert_description
 
@@ -87,23 +88,33 @@ struct
         let val kp = Ec.ffdheGenerateKey rng Ec.Ffdhe4096
         in {group = g, priv = KxFfdhe (Ec.Ffdhe4096, #privateKey kp), pubBytes = #publicKeyBytes kp} end
 
+  fun isAllZeroBytes (v : Word8Vector.vector) : bool =
+    Word8Vector.foldl (fn (b, acc) => Word8.orb (b, acc)) 0w0 v = 0w0
+
   fun agreeKx (priv : kx_priv, peerPub : Word8Vector.vector) : Word8Vector.vector option =
-    case priv of
-      KxX25519 s =>
-        if Word8Vector.length peerPub <> 32 then NONE
-        else Ec.x25519 {scalar32 = s, peerPub32 = peerPub}
-    | KxX448 s =>
-        if Word8Vector.length peerPub <> 56 then NONE
-        else Ec.x448 {scalar56 = s, peerPub56 = peerPub}
-    | KxEc (c, d) =>
-        let val expectedLen = 1 + 2 * Ec.coordByteLen c
-        in
-          if Word8Vector.length peerPub <> expectedLen orelse Word8Vector.sub (peerPub, 0) <> 0w4 then NONE
-          else Ec.ecdh c {privateScalar = d, peerPublicBytes = peerPub}
-        end
-    | KxFfdhe (fg, d) =>
-        if Word8Vector.length peerPub <> Ec.ffdheByteLen fg then NONE
-        else Ec.ffdheAgree fg {privateKey = d, peerPublicBytes = peerPub}
+    let
+      val rawOpt =
+        case priv of
+          KxX25519 s =>
+            if Word8Vector.length peerPub <> 32 then NONE
+            else Ec.x25519 {scalar32 = s, peerPub32 = peerPub}
+        | KxX448 s =>
+            if Word8Vector.length peerPub <> 56 then NONE
+            else Ec.x448 {scalar56 = s, peerPub56 = peerPub}
+        | KxEc (c, d) =>
+            let val expectedLen = 1 + 2 * Ec.coordByteLen c
+            in
+              if Word8Vector.length peerPub <> expectedLen orelse Word8Vector.sub (peerPub, 0) <> 0w4 then NONE
+              else Ec.ecdh c {privateScalar = d, peerPublicBytes = peerPub}
+            end
+        | KxFfdhe (fg, d) =>
+            if Word8Vector.length peerPub <> Ec.ffdheByteLen fg then NONE
+            else Ec.ffdheAgree fg {privateKey = d, peerPublicBytes = peerPub}
+    in
+      case rawOpt of
+        SOME ss => if Word8Vector.length ss = 0 orelse isAllZeroBytes ss then NONE else SOME ss
+      | NONE => NONE
+    end
 
   (* ---- Shared Helpers ---- *)
 
@@ -123,10 +134,11 @@ struct
         in
           if t = "" then NONE
           else
-            case PkiHost.parseHostId t of
-              PkiHost.DnsName d => if d = "" then NONE else SOME d
-            | PkiHost.IpV4 _ => NONE
-            | PkiHost.IpV6 _ => NONE
+            (case PkiHost.parseHostId t of
+               PkiHost.DnsName d => if d = "" orelse String.size d > 255 then NONE else SOME d
+             | PkiHost.IpV4 _ => NONE
+             | PkiHost.IpV6 _ => NONE)
+            handle PkiConfig.PkiError _ => NONE
         end
 
   fun isTls13AllowedSigScheme (sc : PkiAlg.tls_sig_scheme, isRsaPssCert : bool) : bool =
@@ -217,33 +229,39 @@ struct
                 | _ =>
                     let
                       val (leaf, inters) = case chain of x :: xs => (x, xs) | [] => raise Fail "unreachable empty chain"
-                      val hostIdOpt = Option.map PkiHost.parseHostId hostOpt
-                      val opts : PkiVerify.verify_options = {
-                        profile = PkiVerify.WebPkiProfile,
-                        verifyTime = now,
-                        trustStore = #trustStore cfg,
-                        intermediates = inters,
-                        requiredEku = SOME PkiOid.ekuServerAuth,
-                        host = hostIdOpt,
-                        allowCommonNameFallback = #allowCommonNameFallback cfg,
-                        minRsaBits = #minRsaBits cfg,
-                        allowSha1 = false,
-                        requireCtScts = #requireCtScts cfg,
-                        ctLogs = #ctLogs cfg,
-                        stapledOcsp = ocspOpt,
-                        tlsSctList = sctOpt,
-                        crls = #crls cfg,
-                        revocationMode = #revocationMode cfg,
-                        fetchCrl = NONE,
-                        fetchOcsp = NONE,
-                        spkiPinsSha256 = #spkiPinsSha256 cfg,
-                        initialPolicySet = [PkiOid.anyPolicy],
-                        requireExplicitPolicy = false,
-                        inhibitPolicyMapping = false,
-                        inhibitAnyPolicy = false,
-                        limits = #pkiLimits (#limits cfg)
-                      }
-                    in PkiVerify.verify opts leaf end
+                    in
+                      (let
+                         val hostIdOpt = Option.map PkiHost.parseHostId hostOpt
+                         val opts : PkiVerify.verify_options = {
+                           profile = PkiVerify.WebPkiProfile,
+                           verifyTime = now,
+                           trustStore = #trustStore cfg,
+                           intermediates = inters,
+                           requiredEku = SOME PkiOid.ekuServerAuth,
+                           host = hostIdOpt,
+                           allowCommonNameFallback = #allowCommonNameFallback cfg,
+                           minRsaBits = #minRsaBits cfg,
+                           allowSha1 = false,
+                           requireCtScts = #requireCtScts cfg,
+                           ctLogs = #ctLogs cfg,
+                           stapledOcsp = ocspOpt,
+                           tlsSctList = sctOpt,
+                           crls = #crls cfg,
+                           revocationMode = #revocationMode cfg,
+                           fetchCrl = NONE,
+                           fetchOcsp = NONE,
+                           spkiPinsSha256 = #spkiPinsSha256 cfg,
+                           initialPolicySet = [PkiOid.anyPolicy],
+                           requireExplicitPolicy = false,
+                           inhibitPolicyMapping = false,
+                           inhibitAnyPolicy = false,
+                           limits = #pkiLimits (#limits cfg)
+                         }
+                       in PkiVerify.verify opts leaf end)
+                      handle PkiConfig.PkiError {kind, message, ...} =>
+                        {valid = false, verifiedChain = [], validPolicies = [], ocspStatus = NONE, validScts = 0,
+                         errors = [{kind = kind, depth = 0, message = message}]}
+                    end
       end
 
   fun runServerClientCertVerify (cfg : TlsConfig.server_view, chain : X509.certificate list) : PkiVerify.verify_result =
@@ -349,6 +367,12 @@ struct
     connInfo : TlsTypes.connection_info option ref
   }
 
+  datatype pha_stage =
+      PhaNone
+    | PhaWaitCert
+    | PhaWaitCertVerify
+    | PhaWaitFinished
+
   type server_state = {
     cfg : TlsConfig.server_view,
     wireMode : wire_mode,
@@ -367,6 +391,7 @@ struct
     resumed : bool ref,
     earlyDataAccepted : bool ref,
     clientRequestedPha : bool ref,
+    phaStage : pha_stage ref,
     pendingPhaCtx : Word8Vector.vector option ref,
     pendingPhaCerts : X509.certificate list ref,
     pendingPhaTranscript : TlsKeySchedule.transcript option ref,
@@ -429,7 +454,8 @@ struct
       val () =
         if #maxVersion cfg = TlsTypes.Tls13 then
           (add (TlsWire.extPskKeyExchangeModes, TlsWire.encodePskModes [0w1]); (* psk_dhe_ke *)
-           add (TlsWire.extPostHandshakeAuth, Word8Vector.fromList []);
+           (* RFC 9001 section 4.4: clients MUST NOT offer post_handshake_auth in QUIC *)
+           if wireMode = TlsMode then add (TlsWire.extPostHandshakeAuth, Word8Vector.fromList []) else ();
            add (TlsWire.extKeyShare, TlsWire.encodeKeyShareClient
                  (List.map (fn kp => {group = TlsTypes.groupCode (#group kp), keyExchange = #pubBytes kp}) kxList)))
         else ()
@@ -513,8 +539,13 @@ struct
       val chSid =
         case ticketOpt of
           SOME tk =>
-            if #version tk = TlsTypes.Tls12 andalso Word8Vector.length (#ticket tk) = 0 andalso Word8Vector.length (#sessionId tk) > 0 then
-              #sessionId tk
+            if #version tk = TlsTypes.Tls12 then
+              if Word8Vector.length (#ticket tk) > 0 then
+                (* RFC 5077 section 3.4: supply a non-empty session_id so server echo identifies resumption *)
+                if Word8Vector.length legacySessionId > 0 then legacySessionId
+                else CryptoRandom.bytes rng 32
+              else if Word8Vector.length (#sessionId tk) > 0 then #sessionId tk
+              else legacySessionId
             else legacySessionId
         | NONE => legacySessionId
       val baseCh : TlsWire.client_hello = {
@@ -632,6 +663,7 @@ struct
         resumed = ref false,
         earlyDataAccepted = ref false,
         clientRequestedPha = ref false,
+        phaStage = ref PhaNone,
         pendingPhaCtx = ref NONE,
         pendingPhaCerts = ref [],
         pendingPhaTranscript = ref NONE,
@@ -657,11 +689,17 @@ struct
       val sh = TlsWire.decodeServerHello body
       val cfg = #cfg st
       val svOpt = Option.map TlsWire.decodeSupportedVersionsServer (TlsWire.findExt (#extensions sh, TlsWire.extSupportedVersions))
+      val () =
+        case svOpt of
+          SOME v => if v <> 0wx0304 then alertFail (TlsError.IllegalParameter, "TLS-13-SV", "ServerHello supported_versions must be 0x0304") else ()
+        | NONE => ()
       val isTls13 = (svOpt = SOME 0wx0304)
     in
       if not isTls13 then
         (* Check if TLS 1.2 handover is permitted *)
-        if #wireMode st <> TlsMode orelse #minVersion cfg <> TlsTypes.Tls12 orelse !(#hrrSeen st) then
+        if #random sh = TlsWire.hrrMagic then
+          alertFail (TlsError.IllegalParameter, "TLS-13-HRR-VER", "HelloRetryRequest missing supported_versions=0x0304")
+        else if #wireMode st <> TlsMode orelse #minVersion cfg <> TlsTypes.Tls12 orelse !(#hrrSeen st) then
           alertFail (TlsError.ProtocolVersion, "TLS-13-VER", "server did not negotiate TLS 1.3")
         else if #legacyVersion sh <> 0wx0303 then
           alertFail (TlsError.ProtocolVersion, "TLS-12-VER", "unsupported server protocol version")
@@ -822,9 +860,9 @@ struct
               val () = #clientHsSecret st := SOME cHs
               val () = #serverHsSecret st := SOME sHs
               val () = #stage st := CWaitEncryptedExtensions
-              (* Note: if 0-RTT early data was sent, client MUST keep EarlyData write key until EndOfEarlyData is sent! *)
+              (* Note: in TLS mode, if 0-RTT early data was sent, client MUST keep EarlyData write key until EndOfEarlyData is sent! *)
               val writeSecAct =
-                if !(#offeredEarlyData st) andalso pskAccepted then []
+                if #wireMode st = TlsMode andalso !(#offeredEarlyData st) andalso pskAccepted then []
                 else [SetWriteSecret (Handshake, suite, cHs)]
               val ccsAct =
                 if #wireMode st = TlsMode andalso #middleboxCompat cfg andalso not (!(#hrrSeen st)) then [EmitDummyCcs]
@@ -871,6 +909,15 @@ struct
         else if extType = TlsWire.extSupportedGroups then () (* RFC 8446 section 4.2.7: server may hint supported_groups in EE *)
         else alertFail (TlsError.UnsupportedExtension, "TLS-EE-EXT", "unsolicited extension 0x" ^ Word16.toString extType ^ " in EncryptedExtensions")) exts
       val () =
+        if !(#earlyDataAccepted st) then
+          case (!(#offeredTicket st), !(#suite st)) of
+            (SOME tk, SOME su) =>
+              if #cipherSuite tk <> su orelse #alpnProtocol tk <> !(#alpn st) then
+                alertFail (TlsError.IllegalParameter, "TLS-EE-ED-MISMATCH", "server accepted early_data with mismatched cipher suite or ALPN")
+              else ()
+          | _ => alertFail (TlsError.IllegalParameter, "TLS-EE-ED-MISMATCH", "early_data accepted without matching PSK ticket")
+        else ()
+      val () =
         case (#wireMode st, !(#peerTransportParams st)) of
           (QuicMode _, NONE) => alertFail (TlsError.MissingExtension, "TLS-QUIC-NO-TP", "server omitted quic_transport_parameters")
         | _ => ()
@@ -889,15 +936,23 @@ struct
       val certs = List.map (fn {certDer, ...} =>
         X509.parseDerWith (PkiConfig.WebPkiCompat, pkiLim) certDer
         handle PkiConfig.PkiError {kind, message, ...} => alertFail (TlsError.pkiErrorToAlert kind, "TLS-CERT-PARSE", message)) entries
-      val leafExts = #extensions (hd entries)
-      val () = List.app (fn {extType, data} =>
-        if extType = TlsWire.extStatusRequest then
-          if not (#requestOcspStaple cfg) then alertFail (TlsError.UnsupportedExtension, "TLS-CERT-OCSP", "unsolicited status_request in Certificate")
-          else #ocspResp st := TlsWire.decodeStatusRequestOcsp data
-        else if extType = TlsWire.extSct then
-          if not (#requestSct cfg) then alertFail (TlsError.UnsupportedExtension, "TLS-CERT-SCT", "unsolicited SCT in Certificate")
-          else #sctList st := SOME data
-        else alertFail (TlsError.UnsupportedExtension, "TLS-CERT-EXT", "unsolicited CertificateEntry extension")) leafExts
+      fun checkCertExts (isLeaf : bool, exts : TlsWire.raw_ext list) =
+        List.app (fn {extType, data} =>
+          if extType = TlsWire.extStatusRequest then
+            if not (#requestOcspStaple cfg) then alertFail (TlsError.UnsupportedExtension, "TLS-CERT-OCSP", "unsolicited status_request in Certificate")
+            else
+              let val respOpt = TlsWire.decodeStatusRequestOcsp data
+              in if isLeaf then #ocspResp st := respOpt else () end
+          else if extType = TlsWire.extSct then
+            if not (#requestSct cfg) then alertFail (TlsError.UnsupportedExtension, "TLS-CERT-SCT", "unsolicited SCT in Certificate")
+            else if isLeaf then #sctList st := SOME data else ()
+          else alertFail (TlsError.UnsupportedExtension, "TLS-CERT-EXT", "unsolicited CertificateEntry extension")) exts
+      val () =
+        case entries of
+          leafE :: moreEs =>
+            (checkCertExts (true, #extensions leafE);
+             List.app (fn e => checkCertExts (false, #extensions e)) moreEs)
+        | [] => ()
       val () = #peerCerts st := certs
       val () = #transcript st := TlsKeySchedule.updateTranscript (!(#transcript st), framed)
       val () = #stage st := CWaitCertVerify
@@ -916,6 +971,8 @@ struct
       val () =
         if not (isTls13AllowedSigScheme (sc, X509.isRsaPssPublicKey leaf)) then
           alertFail (TlsError.IllegalParameter, "TLS-CV-SCHEME", "disallowed TLS 1.3 SignatureScheme for leaf certificate key")
+        else if not (List.exists (fn offered => offered = sc) (#signatureSchemes (#cfg st))) then
+          alertFail (TlsError.IllegalParameter, "TLS-CV-UNOFFERED", "server selected unoffered SignatureScheme in CertificateVerify")
         else ()
       val th = TlsKeySchedule.transcriptHash (!(#transcript st), h)
       val content = TlsKeySchedule.certVerifyInput {isServer = true, transcriptHash = th}
@@ -965,10 +1022,10 @@ struct
       val acts = ref ([SetReadSecret (Application, suite, sApp)] : action list)
       fun emit a = acts := a :: !acts
 
-      (* If 0-RTT early data was accepted in TLS mode, send EndOfEarlyData under EarlyData key, then switch write key to Handshake! *)
+      (* If 0-RTT early data was offered in TLS mode, send EndOfEarlyData (when accepted) under EarlyData key, then switch write key to Handshake! *)
       val () =
-        if !(#offeredEarlyData st) andalso !(#resumed st) then
-          (if !(#earlyDataAccepted st) andalso #wireMode st = TlsMode then
+        if #wireMode st = TlsMode andalso !(#offeredEarlyData st) andalso !(#resumed st) then
+          (if !(#earlyDataAccepted st) then
              let val eoed = TlsWire.frameHandshake (TlsWire.hsEndOfEarlyData, Word8Vector.fromList [])
              in emit (EmitHandshake (EarlyData, eoed)); #transcript st := TlsKeySchedule.updateTranscript (!(#transcript st), eoed) end
            else ();
@@ -1055,7 +1112,9 @@ struct
                      TlsError.raiseError (TlsError.LimitExceeded "NewSessionTicket flood", "TLS-NST-LIMIT", "exceeded maxSessionTickets")
                    else ()
           val nst = TlsWire.decodeNewSessionTicket13 body
-          val life = Int.min (604800, Word32.toInt (#lifetimeSecs nst))
+          val life =
+            if Word32.> (#lifetimeSecs nst, 0w604800) then 604800
+            else Word32.toInt (#lifetimeSecs nst)
           val maxEd =
             case TlsWire.findExt (#extensions nst, TlsWire.extEarlyData) of
               SOME d => TlsWire.decodeEarlyDataNst d
@@ -1088,6 +1147,10 @@ struct
         in Actions [] end
       else if msgType = TlsWire.hsKeyUpdate then
         let
+          val () =
+            if #wireMode st <> TlsMode then
+              alertFail (TlsError.UnexpectedMessage, "TLS-QUIC-KU", "TLS KeyUpdate is forbidden in QUIC (RFC 9001 section 6)")
+            else ()
           val () = #keyUpdates st := !(#keyUpdates st) + 1
           val () = if !(#keyUpdates st) > #maxKeyUpdates (#limits cfg) then
                      TlsError.raiseError (TlsError.LimitExceeded "KeyUpdate flood", "TLS-KU-LIMIT", "exceeded maxKeyUpdates")
@@ -1118,6 +1181,10 @@ struct
       else if msgType = TlsWire.hsCertificateRequest then
         (* RFC 8446 section 4.6.2 Post-Handshake Client Authentication *)
         let
+          val () =
+            if #wireMode st <> TlsMode orelse !(#alpn st) = SOME "h2" then
+              alertFail (TlsError.UnexpectedMessage, "TLS-PHA-FORBIDDEN", "post-handshake CertificateRequest forbidden on QUIC or h2")
+            else ()
           val {context, extensions} = TlsWire.decodeCertificateRequest13 body
           val () = if Word8Vector.length context = 0 then alertFail (TlsError.IllegalParameter, "TLS-PHA-CTX", "post-handshake CertificateRequest must have non-empty context") else ()
           val sigCodes =
@@ -1126,7 +1193,9 @@ struct
             | NONE => alertFail (TlsError.MissingExtension, "TLS-PHA-SIG", "CertificateRequest missing signature_algorithms")
           val auths =
             case TlsWire.findExt (extensions, TlsWire.extCertificateAuthorities) of
-              SOME d => List.map PkiName.parseDer (TlsWire.decodeCertAuthorities d)
+              SOME d =>
+                (List.map PkiName.parseDer (TlsWire.decodeCertAuthorities d)
+                 handle PkiConfig.PkiError {message, ...} => alertFail (TlsError.DecodeError, "TLS-PHA-CA", message))
             | NONE => []
           val crFramed = TlsWire.frameHandshake (TlsWire.hsCertificateRequest, body)
           val trPha0 = TlsKeySchedule.updateTranscript (!(#transcript st), crFramed)
@@ -1229,9 +1298,30 @@ struct
       else
         let
           val () =
+            if #legacyVersion ch <> 0wx0303 then
+              alertFail (TlsError.IllegalParameter, "TLS-13-CH-VER", "TLS 1.3 ClientHello legacy_version must be 0x0303")
+            else ()
+          val () =
+            if isSecond andalso #legacySessionId ch <> !(#legacySessionId st) then
+              alertFail (TlsError.IllegalParameter, "TLS-HRR-SID", "ClientHello2 legacy_session_id changed after HelloRetryRequest")
+            else ()
+          val () =
             if #compressionMethods ch <> [0w0] then
               alertFail (TlsError.IllegalParameter, "TLS-13-COMP", "TLS 1.3 ClientHello compression_methods must be [0]")
             else ()
+          val () =
+            case TlsWire.findExt (#extensions ch, TlsWire.extEarlyData) of
+              SOME d => if Word8Vector.length d <> 0 then alertFail (TlsError.DecodeError, "TLS-CH-ED", "non-empty early_data in ClientHello") else ()
+            | NONE => ()
+          val () =
+            case TlsWire.findExt (#extensions ch, TlsWire.extPostHandshakeAuth) of
+              SOME d => if Word8Vector.length d <> 0 then alertFail (TlsError.DecodeError, "TLS-CH-PHA", "non-empty post_handshake_auth in ClientHello") else ()
+            | NONE => ()
+          val () =
+            case TlsWire.findExt (#extensions ch, TlsWire.extSct) of
+              SOME d => if Word8Vector.length d <> 0 then alertFail (TlsError.DecodeError, "TLS-CH-SCT", "non-empty SCT extension in ClientHello") else ()
+            | NONE => ()
+          val clientOfferedEarly = isSome (TlsWire.findExt (#extensions ch, TlsWire.extEarlyData))
           val suite =
             case pickServerSuite (cfg, #cipherSuites ch, TlsTypes.Tls13) of
               SOME s => s
@@ -1251,13 +1341,30 @@ struct
               (QuicMode _, SOME tp) => #peerTransportParams st := SOME tp
             | (QuicMode _, NONE) => alertFail (TlsError.MissingExtension, "TLS-QUIC-NO-TP", "client omitted quic_transport_parameters")
             | _ => ()
-          val () = #clientRequestedPha st := isSome (TlsWire.findExt (#extensions ch, TlsWire.extPostHandshakeAuth))
+          val () =
+            #clientRequestedPha st :=
+              (#wireMode st = TlsMode andalso isSome (TlsWire.findExt (#extensions ch, TlsWire.extPostHandshakeAuth)))
 
-          (* Check key_share entries against server namedGroups *)
+          (* RFC 8446 section 4.2.8: key_share requires supported_groups, and every key_share group must be in supported_groups *)
+          val () =
+            if null groupsOffered then
+              alertFail (TlsError.MissingExtension, "TLS-13-NO-GROUPS", "TLS 1.3 ClientHello missing supported_groups")
+            else ()
           val clientShares =
             case TlsWire.findExt (#extensions ch, TlsWire.extKeyShare) of
               SOME d => TlsWire.decodeKeyShareClient d
             | NONE => alertFail (TlsError.MissingExtension, "TLS-13-NO-KS", "TLS 1.3 ClientHello missing key_share")
+          val () =
+            List.app (fn ks =>
+              if not (List.exists (fn g => g = #group ks) groupsOffered) then
+                alertFail (TlsError.IllegalParameter, "TLS-13-KS-UNOFFERED", "ClientHello key_share group not in supported_groups")
+              else ()) clientShares
+          (* RFC 8446 section 4.2.9: pre_shared_key MUST be accompanied by psk_key_exchange_modes *)
+          val () =
+            if isSome (TlsWire.findExt (#extensions ch, TlsWire.extPreSharedKey))
+               andalso not (isSome (TlsWire.findExt (#extensions ch, TlsWire.extPskKeyExchangeModes))) then
+              alertFail (TlsError.MissingExtension, "TLS-13-NO-PSK-MODES", "pre_shared_key offered without psk_key_exchange_modes")
+            else ()
           fun findMatchingShare [] = NONE
             | findMatchingShare (g :: gs) =
                 (case List.find (fn ks => #group ks = TlsTypes.groupCode g) clientShares of
@@ -1293,7 +1400,11 @@ struct
                   val () = #hrrSuite st := SOME suite
                   val () = #stage st := SWaitClientHello2
                   val ccs = if #wireMode st = TlsMode andalso #middleboxCompat cfg then [EmitDummyCcs] else []
-                in Actions ([EmitHandshake (Initial, hrrMsg)] @ ccs) end
+                  val skipActs =
+                    if clientOfferedEarly andalso #wireMode st = TlsMode then
+                      [SkipRejectedEarlyData (Int.max (#maxEarlyDataBytes cfg, #maxEarlyDataBytes (#limits cfg)))]
+                    else []
+                in Actions ([EmitHandshake (Initial, hrrMsg)] @ ccs @ skipActs) end
           | SOME (grp, clientPubBytes) =>
               let
                 val () =
@@ -1322,16 +1433,27 @@ struct
                               | tryPsk (idx, id :: ids, bn :: bns) =
                                   (case TlsSession.openTicket (ring, #identity id, nowSec) of
                                      SOME ts =>
-                                       if #version ts = TlsTypes.Tls13 andalso TlsTypes.suiteHash (#cipherSuite ts) = h then
-                                         let
-                                           val es = TlsKeySchedule.earlySecret {hash = h, psk = SOME (#secret ts)}
-                                           val fk = TlsKeySchedule.finishedKey {hash = h, baseKey = TlsKeySchedule.binderKey {hash = h, earlySecret = es, external = false}}
-                                           val expBn = TlsKeySchedule.finishedVerifyData {hash = h, finishedKey = fk, transcriptHash = thTrunc}
-                                         in
-                                           if ConstantTime.equalBytes (expBn, bn) then SOME (idx, ts, es)
-                                           else alertFail (TlsError.DecryptError, "TLS-PSK-BINDER", "PSK binder verification failed")
-                                         end
-                                       else tryPsk (idx + 1, ids, bns)
+                                       let
+                                         val clientCertOk =
+                                           case #clientAuth cfg of
+                                             TlsConfig.RequireAnyClientCert => isSome (#clientCertDer ts)
+                                           | TlsConfig.RequireAndVerifyClientCert => isSome (#clientCertDer ts)
+                                           | _ => true
+                                       in
+                                         if #version ts = TlsTypes.Tls13
+                                            andalso TlsTypes.suiteHash (#cipherSuite ts) = h
+                                            andalso #serverName ts = sniOpt
+                                            andalso clientCertOk then
+                                           let
+                                             val es = TlsKeySchedule.earlySecret {hash = h, psk = SOME (#secret ts)}
+                                             val fk = TlsKeySchedule.finishedKey {hash = h, baseKey = TlsKeySchedule.binderKey {hash = h, earlySecret = es, external = false}}
+                                             val expBn = TlsKeySchedule.finishedVerifyData {hash = h, finishedKey = fk, transcriptHash = thTrunc}
+                                           in
+                                             if ConstantTime.equalBytes (expBn, bn) then SOME (idx, ts, es)
+                                             else alertFail (TlsError.DecryptError, "TLS-PSK-BINDER", "PSK binder verification failed")
+                                           end
+                                         else tryPsk (idx + 1, ids, bns)
+                                       end
                                    | NONE => tryPsk (idx + 1, ids, bns))
                           in tryPsk (0, identities, binders) end
                       end
@@ -1360,10 +1482,18 @@ struct
                 val srvIdentOpt =
                   if resumed then NONE
                   else
-                    case #selectIdentity cfg chi of
-                      SOME si => SOME si
-                    | NONE => alertFail (if isSome sniOpt then TlsError.UnrecognizedName else TlsError.HandshakeFailure,
-                                         "TLS-SRV-ID", "no server certificate identity matched ClientHello")
+                    let
+                      (* RFC 8446 section 4.2.3: signature_algorithms is mandatory when authenticating via certificate *)
+                      val () =
+                        if null sigsOffered then
+                          alertFail (TlsError.MissingExtension, "TLS-13-NO-SIGS", "TLS 1.3 ClientHello missing signature_algorithms")
+                        else ()
+                    in
+                      case #selectIdentity cfg chi of
+                        SOME si => SOME si
+                      | NONE => alertFail (if isSome sniOpt then TlsError.UnrecognizedName else TlsError.HandshakeFailure,
+                                           "TLS-SRV-ID", "no server certificate identity matched ClientHello")
+                    end
 
                 val srvKx = generateKx (#rng cfg, grp)
                 val sharedSecret =
@@ -1397,8 +1527,16 @@ struct
                     let
                       val cets = TlsKeySchedule.clientEarlyTrafficSecret {hash = h, earlySecret = earlySec, chHash = TlsKeySchedule.transcriptHash (trAfterCh, h)}
                       val () = logSecret (#keyLog cfg, "CLIENT_EARLY_TRAFFIC_SECRET", #random ch, cets)
-                    in emit (SetReadSecret (EarlyData, suite, cets)) end
-                  else emit (SetReadSecret (Handshake, suite, cHs))
+                    in
+                      emit (SetReadSecret (EarlyData, suite, cets));
+                      (* In QUIC, packet spaces are concurrent: Handshake read secret must also be installed immediately! *)
+                      if #wireMode st <> TlsMode then emit (SetReadSecret (Handshake, suite, cHs)) else ()
+                    end
+                  else
+                    (emit (SetReadSecret (Handshake, suite, cHs));
+                     if clientOfferedEarly andalso #wireMode st = TlsMode then
+                       emit (SkipRejectedEarlyData (Int.max (#maxEarlyDataBytes cfg, #maxEarlyDataBytes (#limits cfg))))
+                     else ())
 
                 (* Record size limit negotiation *)
                 val peerRecLimOpt = Option.map TlsWire.decodeRecordSizeLimit (TlsWire.findExt (#extensions ch, TlsWire.extRecordSizeLimit))
@@ -1520,6 +1658,11 @@ struct
         | _ => (#stage st := SWaitClientFinished; Actions [])
       else
         let
+          val () =
+            List.app (fn {extensions, ...} =>
+              if not (null extensions) then
+                alertFail (TlsError.UnsupportedExtension, "TLS-CLI-CERT-EXT", "unsolicited extension in client CertificateEntry")
+              else ()) entries
           val certs = List.map (fn {certDer, ...} =>
             X509.parseDerWith (PkiConfig.WebPkiCompat, #pkiLimits lim) certDer
             handle PkiConfig.PkiError {kind, message, ...} => alertFail (TlsError.pkiErrorToAlert kind, "TLS-CLI-CERT", message)) entries
@@ -1540,6 +1683,8 @@ struct
         | NONE => alertFail (TlsError.IllegalParameter, "TLS-CLI-CV-SC", "unknown client CertificateVerify SignatureScheme")
       val () = if not (isTls13AllowedSigScheme (sc, X509.isRsaPssPublicKey leaf)) then
                  alertFail (TlsError.IllegalParameter, "TLS-CLI-CV-SC", "disallowed client TLS 1.3 SignatureScheme")
+               else if not (List.exists (fn offered => offered = sc) (#signatureSchemes (#cfg st))) then
+                 alertFail (TlsError.IllegalParameter, "TLS-CLI-CV-UNOFFERED", "client selected unoffered SignatureScheme in CertificateVerify")
                else ()
       val content = TlsKeySchedule.certVerifyInput {isServer = false, transcriptHash = TlsKeySchedule.transcriptHash (!(#transcript st), h)}
       val () = if not (PkiKey.verifyTlsScheme {key = #publicKey leaf, scheme = sc, data = content, sigBytes = sigBytes}) then
@@ -1666,6 +1811,10 @@ struct
     in
       if msgType = TlsWire.hsKeyUpdate then
         let
+          val () =
+            if #wireMode st <> TlsMode then
+              alertFail (TlsError.UnexpectedMessage, "TLS-QUIC-KU", "TLS KeyUpdate is forbidden in QUIC (RFC 9001 section 6)")
+            else ()
           val () = #keyUpdates st := !(#keyUpdates st) + 1
           val () = if !(#keyUpdates st) > #maxKeyUpdates (#limits cfg) then
                      TlsError.raiseError (TlsError.LimitExceeded "KeyUpdate flood", "TLS-KU-LIMIT", "exceeded maxKeyUpdates")
@@ -1693,57 +1842,84 @@ struct
               in [EmitHandshake (Application, kuMsg), SetWriteSecret (Application, suite, nextS)] end
             else []
         in Actions (SetReadSecret (Application, suite, nextC) :: reply) end
-      else if isSome (!(#pendingPhaCtx st)) andalso msgType = TlsWire.hsCertificate then
-        let
-          val lim = #limits cfg
-          val {context, entries} = TlsWire.decodeCertificate13 {maxChainBytes = #maxCertChainBytes lim, maxChainLen = #maxCertChainLen lim} body
-          val () = if SOME context <> !(#pendingPhaCtx st) then alertFail (TlsError.IllegalParameter, "TLS-PHA-CTX", "post-handshake Certificate context mismatch") else ()
-          val certs = List.map (fn {certDer, ...} => X509.parseDerWith (PkiConfig.WebPkiCompat, #pkiLimits lim) certDer) entries
-          val () = #pendingPhaCerts st := certs
-          val () = #pendingPhaTranscript st := SOME (TlsKeySchedule.updateTranscript (Option.valOf (!(#pendingPhaTranscript st)), framed))
-        in Actions [] end
-      else if isSome (!(#pendingPhaCtx st)) andalso msgType = TlsWire.hsCertificateVerify then
-        let
-          val {sigScheme, sigBytes} = TlsWire.decodeCertificateVerify body
-          val leaf = case !(#pendingPhaCerts st) of c :: _ => c | [] => alertFail (TlsError.UnexpectedMessage, "TLS-PHA-CV", "CertificateVerify without Certificate")
-          val sc = case PkiAlg.tlsSchemeFromCode sigScheme of SOME s => s | NONE => alertFail (TlsError.IllegalParameter, "TLS-PHA-SC", "unknown scheme")
-          val tr = Option.valOf (!(#pendingPhaTranscript st))
-          val content = TlsKeySchedule.certVerifyInput {isServer = false, transcriptHash = TlsKeySchedule.transcriptHash (tr, h)}
-          val () = if not (PkiKey.verifyTlsScheme {key = #publicKey leaf, scheme = sc, data = content, sigBytes = sigBytes}) then
-                     alertFail (TlsError.DecryptError, "TLS-PHA-SIG", "post-handshake CertificateVerify invalid")
-                   else ()
-          val () = #pendingPhaTranscript st := SOME (TlsKeySchedule.updateTranscript (tr, framed))
-        in Actions [] end
-      else if isSome (!(#pendingPhaCtx st)) andalso msgType = TlsWire.hsFinished then
-        let
-          val tr = Option.valOf (!(#pendingPhaTranscript st))
-          val fk = TlsKeySchedule.finishedKey {hash = h, baseKey = Option.valOf (!(#clientAppSecret st))}
-          val exp = TlsKeySchedule.finishedVerifyData {hash = h, finishedKey = fk, transcriptHash = TlsKeySchedule.transcriptHash (tr, h)}
-          val () = if not (ConstantTime.equalBytes (exp, body)) then alertFail (TlsError.DecryptError, "TLS-PHA-FIN", "post-handshake Finished mismatch") else ()
-          val certs = !(#pendingPhaCerts st)
-          val vChain =
-            if null certs then []
-            else
-              let val res = runServerClientCertVerify (cfg, certs)
-              in if not (#valid res) then raise TlsError.Error {kind = TlsError.CertificateError res, code = "TLS-PHA-VERIFY", message = "post-handshake client cert invalid"}
-                 else #verifiedChain res end
-          val () = #peerCerts st := certs
-          val () = #verifiedChain st := vChain
-          val () = #pendingPhaCtx st := NONE
-          val () = #pendingPhaTranscript st := NONE
-          val () =
-            case !(#connInfo st) of
-              SOME i => #connInfo st := SOME {
-                version = #version i, cipherSuite = #cipherSuite i, namedGroup = #namedGroup i,
-                alpnProtocol = #alpnProtocol i, serverName = #serverName i, peerCertificates = certs,
-                verifiedChain = vChain, ocspResponse = #ocspResponse i, ocspStatus = #ocspStatus i,
-                sctList = #sctList i, validScts = #validScts i, resumed = #resumed i,
-                earlyDataAccepted = #earlyDataAccepted i, extendedMasterSecret = #extendedMasterSecret i,
-                keyUpdates = #keyUpdates i
-              }
-            | NONE => ()
-        in Actions [] end
-      else alertFail (TlsError.UnexpectedMessage, "TLS-13-SRV-POST", "unexpected post-handshake message on server")
+      else
+        case (!(#phaStage st), msgType) of
+          (PhaWaitCert, t) =>
+            if t = TlsWire.hsCertificate then
+              let
+                val lim = #limits cfg
+                val {context, entries} = TlsWire.decodeCertificate13 {maxChainBytes = #maxCertChainBytes lim, maxChainLen = #maxCertChainLen lim} body
+                val () = if SOME context <> !(#pendingPhaCtx st) then alertFail (TlsError.IllegalParameter, "TLS-PHA-CTX", "post-handshake Certificate context mismatch") else ()
+                val () =
+                  List.app (fn {extensions, ...} =>
+                    if not (null extensions) then
+                      alertFail (TlsError.UnsupportedExtension, "TLS-PHA-CERT-EXT", "unsolicited extension in post-handshake client CertificateEntry")
+                    else ()) entries
+                val certs = List.map (fn {certDer, ...} =>
+                  X509.parseDerWith (PkiConfig.WebPkiCompat, #pkiLimits lim) certDer
+                  handle PkiConfig.PkiError {kind, message, ...} => alertFail (TlsError.pkiErrorToAlert kind, "TLS-PHA-CERT", message)) entries
+                val () = #pendingPhaCerts st := certs
+                val () = #pendingPhaTranscript st := SOME (TlsKeySchedule.updateTranscript (Option.valOf (!(#pendingPhaTranscript st)), framed))
+                val () = #phaStage st := (if null certs then PhaWaitFinished else PhaWaitCertVerify)
+              in Actions [] end
+            else alertFail (TlsError.UnexpectedMessage, "TLS-PHA-STATE", "expected post-handshake Certificate")
+        | (PhaWaitCertVerify, t) =>
+            if t = TlsWire.hsCertificateVerify then
+              let
+                val {sigScheme, sigBytes} = TlsWire.decodeCertificateVerify body
+                val leaf = case !(#pendingPhaCerts st) of c :: _ => c | [] => alertFail (TlsError.UnexpectedMessage, "TLS-PHA-CV", "CertificateVerify without Certificate")
+                val sc = case PkiAlg.tlsSchemeFromCode sigScheme of SOME s => s | NONE => alertFail (TlsError.IllegalParameter, "TLS-PHA-SC", "unknown scheme")
+                val () =
+                  if not (isTls13AllowedSigScheme (sc, X509.isRsaPssPublicKey leaf)) then
+                    alertFail (TlsError.IllegalParameter, "TLS-PHA-SC", "disallowed post-handshake TLS 1.3 SignatureScheme")
+                  else if not (List.exists (fn offered => offered = sc) (#signatureSchemes cfg)) then
+                    alertFail (TlsError.IllegalParameter, "TLS-PHA-UNOFFERED", "post-handshake client selected unoffered SignatureScheme")
+                  else ()
+                val tr = Option.valOf (!(#pendingPhaTranscript st))
+                val content = TlsKeySchedule.certVerifyInput {isServer = false, transcriptHash = TlsKeySchedule.transcriptHash (tr, h)}
+                val () = if not (PkiKey.verifyTlsScheme {key = #publicKey leaf, scheme = sc, data = content, sigBytes = sigBytes}) then
+                           alertFail (TlsError.DecryptError, "TLS-PHA-SIG", "post-handshake CertificateVerify invalid")
+                         else ()
+                val () = #pendingPhaTranscript st := SOME (TlsKeySchedule.updateTranscript (tr, framed))
+                val () = #phaStage st := PhaWaitFinished
+              in Actions [] end
+            else alertFail (TlsError.UnexpectedMessage, "TLS-PHA-STATE", "expected post-handshake CertificateVerify")
+        | (PhaWaitFinished, t) =>
+            if t = TlsWire.hsFinished then
+              let
+                val hLen = TlsTypes.suiteHashLen suite
+                val () = if Word8Vector.length body <> hLen then alertFail (TlsError.DecodeError, "TLS-PHA-FIN-LEN", "invalid post-handshake Finished length") else ()
+                val tr = Option.valOf (!(#pendingPhaTranscript st))
+                val fk = TlsKeySchedule.finishedKey {hash = h, baseKey = Option.valOf (!(#clientAppSecret st))}
+                val exp = TlsKeySchedule.finishedVerifyData {hash = h, finishedKey = fk, transcriptHash = TlsKeySchedule.transcriptHash (tr, h)}
+                val () = if not (ConstantTime.equalBytes (exp, body)) then alertFail (TlsError.DecryptError, "TLS-PHA-FIN", "post-handshake Finished mismatch") else ()
+                val certs = !(#pendingPhaCerts st)
+                val vChain =
+                  if null certs then []
+                  else
+                    let val res = runServerClientCertVerify (cfg, certs)
+                    in if not (#valid res) then raise TlsError.Error {kind = TlsError.CertificateError res, code = "TLS-PHA-VERIFY", message = "post-handshake client cert invalid"}
+                       else #verifiedChain res end
+                val () = #peerCerts st := certs
+                val () = #verifiedChain st := vChain
+                val () = #phaStage st := PhaNone
+                val () = #pendingPhaCtx st := NONE
+                val () = #pendingPhaCerts st := []
+                val () = #pendingPhaTranscript st := NONE
+                val () =
+                  case !(#connInfo st) of
+                    SOME i => #connInfo st := SOME {
+                      version = #version i, cipherSuite = #cipherSuite i, namedGroup = #namedGroup i,
+                      alpnProtocol = #alpnProtocol i, serverName = #serverName i, peerCertificates = certs,
+                      verifiedChain = vChain, ocspResponse = #ocspResponse i, ocspStatus = #ocspStatus i,
+                      sctList = #sctList i, validScts = #validScts i, resumed = #resumed i,
+                      earlyDataAccepted = #earlyDataAccepted i, extendedMasterSecret = #extendedMasterSecret i,
+                      keyUpdates = #keyUpdates i
+                    }
+                  | NONE => ()
+              in Actions [] end
+            else alertFail (TlsError.UnexpectedMessage, "TLS-PHA-STATE", "expected post-handshake Finished")
+        | (PhaNone, _) => alertFail (TlsError.UnexpectedMessage, "TLS-13-SRV-POST", "unexpected post-handshake message on server")
     end
 
   (* ---- Unified Handshake Message Dispatcher ---- *)
@@ -1766,7 +1942,12 @@ struct
                    val {context, extensions} = TlsWire.decodeCertificateRequest13 body
                    val () = if Word8Vector.length context <> 0 then alertFail (TlsError.IllegalParameter, "TLS-CR-CTX", "handshake CertificateRequest must have empty context") else ()
                    val sigCodes = case TlsWire.findExt (extensions, TlsWire.extSignatureAlgorithms) of SOME d => TlsWire.decodeU16List d | NONE => alertFail (TlsError.MissingExtension, "TLS-CR-SIG", "CertificateRequest missing signature_algorithms")
-                   val auths = case TlsWire.findExt (extensions, TlsWire.extCertificateAuthorities) of SOME d => List.map PkiName.parseDer (TlsWire.decodeCertAuthorities d) | NONE => []
+                   val auths =
+                     case TlsWire.findExt (extensions, TlsWire.extCertificateAuthorities) of
+                       SOME d =>
+                         (List.map PkiName.parseDer (TlsWire.decodeCertAuthorities d)
+                          handle PkiConfig.PkiError {message, ...} => alertFail (TlsError.DecodeError, "TLS-CR-CA", message))
+                     | NONE => []
                    val () = #serverCertReq cs := SOME {context = context, sigSchemes = sigCodes, authorities = auths}
                    val () = #transcript cs := TlsKeySchedule.updateTranscript (!(#transcript cs), framed)
                    val () = #stage cs := CWaitCertificate
@@ -1815,7 +1996,9 @@ struct
   fun requestKeyUpdate (st : state, requestPeerUpdate : bool) : action list =
     case st of
       Client cs =>
-        if !(#stage cs) <> CEstablished then
+        if #wireMode cs <> TlsMode then
+          TlsError.raiseError (TlsError.ProtocolError "TLS KeyUpdate is forbidden in QUIC", "TLS-QUIC-KU", "KeyUpdate forbidden in QUIC")
+        else if !(#stage cs) <> CEstablished then
           TlsError.raiseError (TlsError.ProtocolError "cannot KeyUpdate before handshake completes", "TLS-KU-STATE", "handshake not complete")
         else
           let
@@ -1825,9 +2008,22 @@ struct
             val nextC = TlsKeySchedule.nextTrafficSecret {hash = h, secret = Option.valOf (!(#clientAppSecret cs))}
             val () = #clientAppSecret cs := SOME nextC
             val () = #keyUpdates cs := !(#keyUpdates cs) + 1
+            val () =
+              case !(#connInfo cs) of
+                SOME i => #connInfo cs := SOME {
+                  version = #version i, cipherSuite = #cipherSuite i, namedGroup = #namedGroup i,
+                  alpnProtocol = #alpnProtocol i, serverName = #serverName i, peerCertificates = #peerCertificates i,
+                  verifiedChain = #verifiedChain i, ocspResponse = #ocspResponse i, ocspStatus = #ocspStatus i,
+                  sctList = #sctList i, validScts = #validScts i, resumed = #resumed i,
+                  earlyDataAccepted = #earlyDataAccepted i, extendedMasterSecret = #extendedMasterSecret i,
+                  keyUpdates = !(#keyUpdates cs)
+                }
+              | NONE => ()
           in [EmitHandshake (Application, msg), SetWriteSecret (Application, suite, nextC)] end
     | Server ss =>
-        if !(#stage ss) <> SEstablished then
+        if #wireMode ss <> TlsMode then
+          TlsError.raiseError (TlsError.ProtocolError "TLS KeyUpdate is forbidden in QUIC", "TLS-QUIC-KU", "KeyUpdate forbidden in QUIC")
+        else if !(#stage ss) <> SEstablished then
           TlsError.raiseError (TlsError.ProtocolError "cannot KeyUpdate before handshake completes", "TLS-KU-STATE", "handshake not complete")
         else
           let
@@ -1837,14 +2033,29 @@ struct
             val nextS = TlsKeySchedule.nextTrafficSecret {hash = h, secret = Option.valOf (!(#serverAppSecret ss))}
             val () = #serverAppSecret ss := SOME nextS
             val () = #keyUpdates ss := !(#keyUpdates ss) + 1
+            val () =
+              case !(#connInfo ss) of
+                SOME i => #connInfo ss := SOME {
+                  version = #version i, cipherSuite = #cipherSuite i, namedGroup = #namedGroup i,
+                  alpnProtocol = #alpnProtocol i, serverName = #serverName i, peerCertificates = #peerCertificates i,
+                  verifiedChain = #verifiedChain i, ocspResponse = #ocspResponse i, ocspStatus = #ocspStatus i,
+                  sctList = #sctList i, validScts = #validScts i, resumed = #resumed i,
+                  earlyDataAccepted = #earlyDataAccepted i, extendedMasterSecret = #extendedMasterSecret i,
+                  keyUpdates = !(#keyUpdates ss)
+                }
+              | NONE => ()
           in [EmitHandshake (Application, msg), SetWriteSecret (Application, suite, nextS)] end
 
   fun requestPostHandshakeAuth (st : state) : action list =
     case st of
       Client _ => TlsError.raiseError (TlsError.ProtocolError "only servers send post-handshake CertificateRequest", "TLS-PHA-ROLE", "client cannot request PHA")
     | Server ss =>
-        if !(#stage ss) <> SEstablished then
+        if #wireMode ss <> TlsMode then
+          TlsError.raiseError (TlsError.ProtocolError "post-handshake auth is forbidden in QUIC", "TLS-PHA-QUIC", "post-handshake auth forbidden in QUIC")
+        else if !(#stage ss) <> SEstablished then
           TlsError.raiseError (TlsError.ProtocolError "cannot request PHA before established", "TLS-PHA-STATE", "handshake not complete")
+        else if !(#phaStage ss) <> PhaNone then
+          TlsError.raiseError (TlsError.ProtocolError "post-handshake auth already in progress", "TLS-PHA-BUSY", "post-handshake auth already pending")
         else if !(#alpn ss) = SOME "h2" then
           TlsError.raiseError (TlsError.ProtocolError "RFC 9113 section 9.2.1 forbids post-handshake auth on HTTP/2 (h2)", "TLS-PHA-H2", "post-handshake auth forbidden on h2")
         else if not (!(#clientRequestedPha ss)) then
@@ -1858,6 +2069,7 @@ struct
               [{extType = TlsWire.extSignatureAlgorithms, data = TlsWire.encodeU16List (List.map PkiAlg.tlsSchemeCode (#signatureSchemes cfg))}]
               @ (if null caNames then [] else [{extType = TlsWire.extCertificateAuthorities, data = TlsWire.encodeCertAuthorities (List.map PkiName.encodeDer caNames)}])
             val msg = TlsWire.encodeCertificateRequest13 {context = ctx, extensions = crExts}
+            val () = #phaStage ss := PhaWaitCert
             val () = #pendingPhaCtx ss := SOME ctx
             val () = #pendingPhaCerts ss := []
             val () = #pendingPhaTranscript ss := SOME (TlsKeySchedule.updateTranscript (!(#transcript ss), msg))

@@ -104,19 +104,116 @@ struct
 
   fun negativeIndent () =
     let
-      val doc = nest ~5 (concat [text "a", line, text "b"])
+      val doc : unit doc = nest ~5 (concat [text "a", line, text "b"])
       val annDoc = annotate ("em", nest ~4 (concat [text "x", line, text "y"]))
       val r = render 2 doc
       val rw = renderWith {width = 2, start = fn t => "<" ^ t ^ ">", finish = fn t => "</" ^ t ^ ">"} annDoc
+      val pieces = layout 2 doc
+      (* Negative indent must clamp col to 0, NOT leave phantom negative columns *)
+      val groupAfterNegDoc : unit doc =
+        nest ~10 (concat [text "a", line, group (concat [text "123456", line, text "7890"])])
+      val alignAfterNegDoc : unit doc =
+        nest ~10 (concat [text "a", line, text "xy", align (concat [text "1", hardline, text "2"])])
+      val cancelNegDoc : unit doc =
+        nest ~5 (nest 7 (concat [text "a", line, text "b"]))
+      val hardAfterNegDoc : unit doc =
+        nest ~5 (concat [text "a", hardline, text "b"])
+      val groupAfterNeg = render 6 groupAfterNegDoc
+      val alignAfterNeg = render 80 alignAfterNegDoc
+      val cancelNeg = render 2 cancelNegDoc
+      val hardAfterNeg = layout 80 hardAfterNegDoc
     in
-      check ("negative nest indent clamps to 0 (Bug #28)",
-             r = "a\nb" andalso rw = "<em>x\ny</em>")
+      check ("negative nest indent clamps Newline and col to 0 (Bug #28)",
+             r = "a\nb"
+             andalso rw = "<em>x\ny</em>"
+             andalso pieces = [Text "a", Newline 0, Text "b"]
+             andalso hardAfterNeg = [Text "a", Newline 0, Text "b"]
+             andalso groupAfterNeg = "a\n123456\n7890"
+             andalso alignAfterNeg = "a\nxy1\n  2"
+             andalso cancelNeg = "a\n  b")
+    end
+
+  fun edgeWidthsAndOverflow () =
+    let
+      val maxW = case Int.maxInt of SOME m => m | NONE => 1073741823
+      val minW = case Int.minInt of SOME m => m | NONE => ~1073741824
+      val cutDoc : unit doc = group (concat [text "", cut, text ""])
+      val lineDoc : unit doc = group (concat [text "", line, text ""])
+      val abDoc : unit doc = group (concat [text "a", line, text "b"])
+      val negSized : unit doc = group (concat [text "123456", sized ("x", ~5), line, text "y"])
+      val hugeSized : unit doc = group (concat [text "a", sized ("X", maxW), line, text "b"])
+      val extremeNestDoc : unit doc = nest minW (nest ~10 (concat [text "a", line, text "b"]))
+      val trailingDoc : unit doc = concat [group (concat [text "a", line, text "b"]), text "12345"]
+      val cjkSeqDoc : unit doc =
+        sequence {opening = "\227\128\144", closing = "\227\128\145", separator = ","}
+                 [text "a", text "b"]
+      val extremeNest = render 4 extremeNestDoc
+      val trailingFit = render 6 trailingDoc
+      val trailingFitsWide = render 8 trailingDoc
+      val cjkSeq = render 4 cjkSeqDoc
+      val seqSample : unit doc = list [int 1, int 2]
+      val bDepth0 = render 80 (bound {depth = SOME 0, length = NONE, nodes = NONE} seqSample)
+      val bLen0 = render 80 (bound {depth = NONE, length = SOME 0, nodes = NONE} seqSample)
+      val bNodes0 = render 80 (bound {depth = NONE, length = NONE, nodes = SOME 0} seqSample)
+      val bNeg = render 80 (bound {depth = SOME (~1), length = SOME (~1), nodes = SOME (~1)} seqSample)
+      val bMax = render 80 (bound {depth = SOME maxW, length = SOME maxW, nodes = SOME maxW} seqSample)
+    in
+      check ("zero, negative, and extreme widths/indents/sized widths",
+        render 0 cutDoc = ""
+        andalso render 0 lineDoc = "\n"
+        andalso render (~5) cutDoc = "\n"
+        andalso render minW abDoc = "a\nb"
+        andalso render maxW abDoc = "a b"
+        andalso render 4 negSized = "123456x\ny"
+        andalso render 10 hugeSized = "aX\nb"
+        andalso extremeNest = "a\nb"
+        andalso trailingFit = "a\nb12345"
+        andalso trailingFitsWide = "a b12345"
+        andalso cjkSeq = "\227\128\144a,\n  b\227\128\145");
+      check ("bound edge budgets (0, negative, maxInt)",
+        bDepth0 = "..."
+        andalso bLen0 = "[...]"
+        andalso bNodes0 = "[...]"
+        andalso bNeg = "..."
+        andalso bMax = "[1, 2]")
+    end
+
+  fun deepLinearityAndStackSafety () =
+    let
+      (* 8000 nested Groups around a line-overflowing leaf: O(1) fits keeps this linear *)
+      val leaf : unit doc = text "012345678901234567890123456789"
+      fun mkDeepGroups (0, acc) = acc
+        | mkDeepGroups (k, acc) = mkDeepGroups (k - 1, group (concat [cut, acc]))
+      val deepG = mkDeepGroups (8000, leaf)
+      val renderedDeep = render 20 deepG
+      val flatDeep = flat deepG
+      val boundedDeep = render 20 (bound {depth = SOME 5, length = NONE, nodes = NONE} deepG)
+
+      (* Left-nested concat of 4000 zero-width groups (no break) followed by overflowing text *)
+      fun mkLeftCats (0, acc) = acc
+        | mkLeftCats (k, acc) = mkLeftCats (k - 1, concat [acc, group empty])
+      val leftCat = concat [mkLeftCats (4000, group (concat [text "a", line, text "b"])), leaf]
+      val renderedLeft = render 20 leftCat
+
+      (* Long 2000-element sequence *)
+      val longSeq : unit doc = list (List.tabulate (2000, int))
+      val longSeqRendered = render 20 longSeq
+      val longSeqLines = List.length (lines longSeqRendered)
+    in
+      check ("deep nested groups (8000) + left-nested cats (4000) + long sequence (2000)",
+        String.size renderedDeep = 8000 + 30
+        andalso flatDeep = "012345678901234567890123456789"
+        andalso boundedDeep = renderedDeep
+        andalso renderedLeft = "a\nb012345678901234567890123456789"
+        andalso longSeqLines = 2000)
     end
 
   val tests =
     Test.describe "pretty"
       [Test.it "goldens" goldens, Test.it "budgets" budgets, Test.it "annotations" annotations,
-       Test.it "properties" properties, Test.it "negative-indent" negativeIndent]
+       Test.it "properties" properties, Test.it "negative-indent" negativeIndent,
+       Test.it "edge-widths-and-overflow" edgeWidthsAndOverflow,
+       Test.it "deep-linearity-and-stack-safety" deepLinearityAndStackSafety]
 end
 
 structure PrettyMain = Main (struct val name = "pretty" val tests = PrettyTest.tests end)

@@ -68,16 +68,19 @@ struct
           fun bad message id = invalid JsonRpc.invalidRequest message id reply
           val id = Option.mapPartial idFromJson (Json.member ("id", raw))
           val numericIdOK = case Json.member ("id", raw) of SOME (v as Json.Number _) => isSome (integer v) | _ => true
-          val codeOK = case Json.member ("error", raw) of NONE => true
-            | SOME error => (case Json.member ("code", error) of SOME v => isSome (integer v) | NONE => false)
           val mixed = isSome (Json.member ("method", raw))
               andalso (isSome (Json.member ("result", raw)) orelse isSome (Json.member ("error", raw)))
+          val errorUnique = case Json.member ("error", raw) of NONE => true
+            | SOME error => unique ["code", "message", "data"] error
+          val codeOK = case Json.member ("error", raw) of NONE => true
+            | SOME error => (case Json.member ("code", error) of SOME v => isSome (integer v) | NONE => false)
         in
           if not (unique ["jsonrpc", "id", "method", "params", "result", "error"] raw)
           then bad "ambiguous or non-object LSP envelope" NONE
           else if not numericIdOK then bad "request id is outside the LSP integer range" NONE
-          else if not codeOK then bad "error code is outside the LSP integer range" id
           else if mixed then bad "message mixes request and response members" id
+          else if not errorUnique then bad "ambiguous or non-object error member" id
+          else if not codeOK then bad "error code is outside the LSP integer range" id
           else case JsonRpc.fromJson raw of
             JsonRpc.Message message => Message message
           | JsonRpc.Invalid (error, id) => Invalid {error = error, id = id, reply = reply}
@@ -103,19 +106,27 @@ struct
         | Json.Array vs => List.all (valid (depth + 1)) vs
         | Json.Object fields => List.all (fn (key, v) => Utf8.isValid key andalso valid (depth + 1) v) fields
         | _ => true
-    in if valid 0 raw then Json.encode raw else raise Domain end
+    in if valid 0 raw then (Json.encode raw handle JsonPos.JsonError _ => raise Domain) else raise Domain end
   fun path (v, []) = SOME v
     | path (v, key :: rest) = Option.mapPartial (fn x => path (x, rest)) (Json.member (key, v))
   fun capabilities (v as Json.Object _) =
         let
-          val generalOK = case Json.member ("general", v) of NONE => true | SOME (Json.Object _) => true | _ => false
-          val encodings = case path (v, ["general", "positionEncodings"]) of
-              NONE => SOME []
-            | SOME (Json.Array xs) =>
-                if List.all (fn Json.String _ => true | _ => false) xs
-                then SOME (List.map (fn Json.String s => s | _ => "") xs) else NONE
-            | _ => NONE
-        in if not generalOK then NONE else case encodings of NONE => NONE | SOME offered =>
+          val generalUnique = unique ["general"] v
+          val generalObj = case Json.member ("general", v) of
+              NONE => SOME NONE
+            | SOME (g as Json.Object _) => if unique ["positionEncodings"] g then SOME (SOME g) else NONE
+            | SOME _ => NONE
+          val encodings = case generalObj of
+              NONE => NONE
+            | SOME NONE => SOME []
+            | SOME (SOME g) =>
+                (case Json.member ("positionEncodings", g) of
+                   NONE => SOME []
+                 | SOME (Json.Array xs) =>
+                     if List.all (fn Json.String s => Utf8.isValid s | _ => false) xs
+                     then SOME (List.map (fn Json.String s => s | _ => "") xs) else NONE
+                 | SOME _ => NONE)
+        in if not generalUnique then NONE else case encodings of NONE => NONE | SOME offered =>
           let val encoding = if List.exists (fn s => s = "utf-8") offered then Utf8
                              else if List.exists (fn s => s = "utf-16") offered then Utf16
                              else if List.exists (fn s => s = "utf-32") offered then Utf32 else Utf16

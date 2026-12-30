@@ -413,12 +413,38 @@ struct
         length trees = 1 andalso Vector.length (#treeNodes (hd trees)) = nSpqr + 1)
     end
 
+  fun testDisconnectedSingleAndParallelBlocks () =
+    let
+      val gEmpty = GraphCsr.empty GraphCsr.Undirected
+      val gSingle = GraphCsr.fromEdgesUnweighted {
+        direction = GraphCsr.Undirected, nodeCount = 2, edges = [(0, 1)]
+      }
+      val gMultiBlock = GraphCsr.fromEdgesUnweighted {
+        direction = GraphCsr.Undirected,
+        nodeCount = 9,
+        edges = [
+          (0, 1), (1, 2), (2, 0),  (* triangle S-node *)
+          (2, 3),                  (* single-edge bridge Q-node *)
+          (3, 4), (3, 4),          (* 2-edge parallel dipole P-node *)
+          (5, 6), (6, 7), (7, 5), (5, 7) (* disconnected component with parallel edge *)
+          (* node 8 isolated *)
+        ]
+      }
+    in
+      check ("empty graph has 0 SPQR trees", null (GraphTraverse.spqrTree (GraphCsr.fullView gEmpty)));
+      check ("single edge produces valid 1-node Q-node SPQR tree",
+        verifyAllBlocksSpqr (GraphCsr.fullView gSingle));
+      check ("disconnected multi-block graph with bridge, 2-dipole, and isolated node passes SPQR oracle",
+        verifyAllBlocksSpqr (GraphCsr.fullView gMultiBlock))
+    end
+
   val tests =
     Test.describe "graph/bc_spqr"
       [Test.it "bc-tree" testBcTree,
        Test.it "canonical-spqr" testCanonicalSpqr,
        Test.it "random-spqr-120-trials" testRandomSpqrInvariants,
-       Test.it "large-bc-and-spqr-iterative" testLargeBcAndSpqrIterative]
+       Test.it "large-bc-and-spqr-iterative" testLargeBcAndSpqrIterative,
+       Test.it "disconnected-single-and-parallel-blocks" testDisconnectedSingleAndParallelBlocks]
 end
 
 structure GraphBcSpqrTestsMain =

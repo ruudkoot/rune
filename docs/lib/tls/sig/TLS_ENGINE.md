@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 21 of 21 entries documented |
+| Documentation | 22 of 22 entries documented |
 | Tests | not listed |
 | Source | [lib/tls/tls\_engine\_sig.sml](../../../../lib/tls/tls_engine_sig.sml) |
 
@@ -49,6 +49,7 @@ sig
   val <a href="#val-isestablished">isEstablished</a> : engine -&gt; bool
   val <a href="#val-isclosed">isClosed</a> : engine -&gt; bool
   val <a href="#val-peersentclosenotify">peerSentCloseNotify</a> : engine -&gt; bool
+  val <a href="#val-haspartialdata">hasPartialData</a> : engine -&gt; bool
   val <a href="#val-connectioninfo">connectionInfo</a> : engine -&gt; TlsTypes.connection_info option
   val <a href="#val-sendclosenotify">sendCloseNotify</a> : engine -&gt; unit
   val <a href="#val-requestkeyupdate">requestKeyUpdate</a> : engine * {<a href="#fld-requestkeyupdate.requestpeerupdate">requestPeerUpdate</a> : bool} -&gt; unit
@@ -190,6 +191,14 @@ val peerSentCloseNotify : engine -> bool
 ```
 
 `peerSentCloseNotify e` is `true` iff the peer delivered a clean TLS `close_notify` alert.
+
+### <a name="val-haspartialdata"></a>`hasPartialData`
+
+```sml
+val hasPartialData : engine -> bool
+```
+
+`hasPartialData e` is `true` iff incomplete record or handshake bytes remain buffered in `e`.
 
 ### <a name="val-connectioninfo"></a>`connectionInfo`
 

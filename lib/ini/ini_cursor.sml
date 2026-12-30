@@ -76,6 +76,14 @@ struct
     List.foldl (fn (IniCst.ItemEntry en, acc) => if sameKey (cfg, #key en, k) then acc + 1 else acc
                  | (_, acc) => acc) 0 leftItemsRev
 
+  fun occurrenceInPriorBlocks (cfg : IniConfig.config, header : Ini.section_key, k : string,
+                               leftBlocksRev : IniCst.block list) : int =
+    List.foldl (fn (b, acc) =>
+      if sameSec (cfg, #header b, header) then
+        List.foldl (fn (IniCst.ItemEntry en, a) => if sameKey (cfg, #key en, k) then a + 1 else a
+                     | (_, a) => a) acc (#items b)
+      else acc) 0 leftBlocksRev
+
   fun fromDoc (d : IniDoc.doc) : cursor =
     {
       baseDoc = d,
@@ -89,13 +97,17 @@ struct
     case #loc c of
       AtDoc _ => FocusDoc
     | AtSection {curBlock, ...} => FocusSection (#header curBlock)
-    | AtEntry {header, leftItemsRev, curEntry, ...} =>
-        FocusEntry {
-          section = header,
-          key = #key curEntry,
-          occurrence = occurrenceInLeft (#cfg (#baseDoc c), #key curEntry, leftItemsRev),
-          value = #value curEntry
-        }
+    | AtEntry {leftBlocksRev, header, leftItemsRev, curEntry, ...} =>
+        let val cfg = #cfg (#baseDoc c)
+        in
+          FocusEntry {
+            section = header,
+            key = #key curEntry,
+            occurrence = occurrenceInPriorBlocks (cfg, header, #key curEntry, leftBlocksRev)
+                         + occurrenceInLeft (cfg, #key curEntry, leftItemsRev),
+            value = #value curEntry
+          }
+        end
 
   fun currentSection (c : cursor) =
     case #loc c of
@@ -117,9 +129,12 @@ struct
     case #loc c of
       AtDoc _ => IniPath.root
     | AtSection {curBlock, ...} => IniPath.section (#header curBlock)
-    | AtEntry {header, leftItemsRev, curEntry, ...} =>
+    | AtEntry {leftBlocksRev, header, leftItemsRev, curEntry, ...} =>
         let
-          val occ = occurrenceInLeft (#cfg (#baseDoc c), #key curEntry, leftItemsRev)
+          val cfg = #cfg (#baseDoc c)
+          val occ =
+            occurrenceInPriorBlocks (cfg, header, #key curEntry, leftBlocksRev)
+            + occurrenceInLeft (cfg, #key curEntry, leftItemsRev)
         in
           IniPath.index (header, #key curEntry, occ)
         end
@@ -183,12 +198,22 @@ struct
       AtSection {leftBlocksRev, curBlock, rightBlocks} =>
         let
           val cfg = #cfg (#baseDoc c)
+          val effTarget =
+            if targetOcc >= 0 then targetOcc
+            else
+              let
+                val total =
+                  List.foldl (fn (IniCst.ItemEntry en, a) => if sameKey (cfg, #key en, targetKey) then a + 1 else a
+                               | (_, a) => a) 0 (#items curBlock)
+              in
+                total + targetOcc
+              end
           fun scan ([], _, _) = NONE
             | scan (it :: rest, leftRev, occ) =
                 case it of
                   IniCst.ItemEntry en =>
                     if sameKey (cfg, #key en, targetKey) then
-                      if occ = targetOcc then
+                      if occ = effTarget then
                         SOME {
                           baseDoc = #baseDoc c,
                           rewrittenDelta = #rewrittenDelta c,
@@ -208,7 +233,8 @@ struct
                     else scan (rest, it :: leftRev, occ)
                 | _ => scan (rest, it :: leftRev, occ)
         in
-          scan (#items curBlock, [], 0)
+          if effTarget < 0 then NONE
+          else scan (#items curBlock, [], 0)
         end
     | _ => NONE
 
@@ -375,14 +401,22 @@ struct
   fun styleFromEntry (cfg : IniConfig.config, en : IniCst.entry_node) =
     let
       val emit = IniConfig.emitFor (IniConfig.dialectOf cfg)
+      val defDelim = case IniConfig.delimitersOf cfg of d :: _ => d | [] => #delimiter emit
       val defSpace = if #spaceAroundDelimiter emit then " " else ""
     in
-      {
-        indent = #indent en,
-        afterKeyWs = if String.size (#afterKeyWs en) > 0 then " " else defSpace,
-        delimiter = Option.getOpt (#delimiter en, #delimiter emit),
-        afterDelimWs = if String.size (#afterDelimWs en) > 0 then " " else defSpace
-      }
+      case #delimiter en of
+        SOME d => {
+          indent = #indent en,
+          afterKeyWs = if String.size (#afterKeyWs en) > 0 then " " else "",
+          delimiter = d,
+          afterDelimWs = if String.size (#afterDelimWs en) > 0 then " " else ""
+        }
+      | NONE => {
+          indent = #indent en,
+          afterKeyWs = defSpace,
+          delimiter = defDelim,
+          afterDelimWs = defSpace
+        }
     end
 
   fun replaceValue (v : string) (c : cursor) : cursor =
@@ -390,11 +424,21 @@ struct
       AtEntry {leftBlocksRev, header, headerNode, rightBlocks, leftItemsRev, curEntry, rightItems} =>
         let
           val cfg = #cfg (#baseDoc c)
+          val emit = IniConfig.emitFor (IniConfig.dialectOf cfg)
+          val (delim1, afterKey1, afterDelim1) =
+            case #delimiter curEntry of
+              SOME d => (SOME d, #afterKeyWs curEntry, #afterDelimWs curEntry)
+            | NONE =>
+                let
+                  val d = case IniConfig.delimitersOf cfg of x :: _ => x | [] => #delimiter emit
+                  val sp = if #spaceAroundDelimiter emit then " " else ""
+                in
+                  (SOME d, sp, sp)
+                end
           val en1 : IniCst.entry_node = {
             raw = IniCst.Dirty "",
             indent = #indent curEntry, key = #key curEntry, arrayKey = #arrayKey curEntry,
-            afterKeyWs = #afterKeyWs curEntry, delimiter = #delimiter curEntry,
-            afterDelimWs = #afterDelimWs curEntry,
+            afterKeyWs = afterKey1, delimiter = delim1, afterDelimWs = afterDelim1,
             value = SOME v, rawValue = SOME v, quoteChar = #quoteChar curEntry,
             beforeCommentWs = #beforeCommentWs curEntry,
             inlineComment = #inlineComment curEntry, eol = #eol curEntry
@@ -570,13 +614,32 @@ struct
               | prevBlk :: restLeft =>
                   let
                     val (remRev, _) = IniCst.dropTrailingComments (List.rev (#items prevBlk))
-                    val items1 =
+                    val (hdrFixed, items1) =
                       case remRev of
-                        last :: restR => List.rev (IniCst.ensureTrailingEolOnItem (#source d, eol, last) :: restR) @ newCs
-                      | [] => newCs
+                        last :: restR =>
+                          (#headerNode prevBlk,
+                           List.rev (IniCst.ensureTrailingEolOnItem (#source d, eol, last) :: restR) @ newCs)
+                      | [] =>
+                          let
+                            val hnOpt =
+                              case #headerNode prevBlk of
+                                NONE => NONE
+                              | SOME hn =>
+                                  if #eol hn <> "" then SOME hn
+                                  else
+                                    let val s = IniCst.renderSpan (#source d, #raw hn)
+                                    in SOME {
+                                      raw = IniCst.Dirty (s ^ eol),
+                                      indent = #indent hn, header = #header hn,
+                                      beforeCommentWs = #beforeCommentWs hn,
+                                      inlineComment = #inlineComment hn, eol = eol
+                                    } end
+                          in
+                            (hnOpt, newCs)
+                          end
                     val prev1 : IniCst.block = {
                       header = #header prevBlk,
-                      headerNode = #headerNode prevBlk,
+                      headerNode = hdrFixed,
                       items = items1
                     }
                   in
@@ -616,7 +679,13 @@ struct
       val d = #baseDoc c
       val cfg = #cfg d
       val emit = IniConfig.emitFor (IniConfig.dialectOf cfg)
-      val pfx = #commentPrefix emit
+      val pfx =
+        case IniConfig.inlineCommentPrefixesOf cfg of
+          x :: _ => x
+        | [] =>
+            (case IniConfig.commentPrefixesOf cfg of
+               x :: _ => x
+             | [] => #commentPrefix emit)
       val icVal = Option.map (fn txt => (pfx, if String.size txt = 0 then "" else " " ^ txt)) opt
     in
       case #loc c of

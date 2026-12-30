@@ -43,14 +43,14 @@
      "kind": "val",
      "name": "encode",
      "spec": "val encode : Word8Vector.vector -> string",
-     "doc": "`encode v` encodes `v` with the standard Base64 alphabet and `=` padding.\n\n**Example** `Base64.encode (Byte.stringToBytes \"Man\") = \"TWFu\"`\n\n",
+     "doc": "`encode v` encodes `v` with the standard Base64 alphabet and `=` padding.\n\n**Raises** `Size` if the encoded output would exceed `CharArray.maxLen`.\n\n**Example** `Base64.encode (Byte.stringToBytes \"Man\") = \"TWFu\"`\n\n",
      "page": "sig/BASE64.md#val-encode"
     },
     {
      "kind": "val",
      "name": "encodeWith",
      "spec": "val encodeWith : {alphabet : alphabet, pad : bool} -> Word8Vector.vector -> string",
-     "doc": "`encodeWith {alphabet, pad} v` encodes `v` under the selected alphabet and padding flag.\n\n",
+     "doc": "`encodeWith {alphabet, pad} v` encodes `v` under the selected alphabet and padding flag.\n\n**Raises** `Size` if the encoded output would exceed `CharArray.maxLen`.\n\n",
      "page": "sig/BASE64.md#val-encodewith"
     },
     {
@@ -71,7 +71,7 @@
      "kind": "val",
      "name": "encodeString",
      "spec": "val encodeString : string -> string",
-     "doc": "`encodeString s` encodes the raw bytes of `s` using standard padded Base64.\n\n",
+     "doc": "`encodeString s` encodes the raw bytes of `s` using standard padded Base64.\n\n**Raises** `Size` if the encoded output would exceed `CharArray.maxLen`.\n\n",
      "page": "sig/BASE64.md#val-encodestring"
     },
     {
@@ -790,133 +790,133 @@
    ]
   },
   "BINARY_FLOAT": {
-   "doc": "Portable IEEE-754 binary32 and binary64 big- and little-endian byte packing.\n\nUses pure-SML round-to-nearest-even binary32/binary64 bit conversion so all\nsix native SML hosts (including hosts lacking `PackReal32*`) agree bit-for-bit,\nwith fast aligned paths where supported.\n\n",
+   "doc": "Portable IEEE-754 binary32 and binary64 big- and little-endian byte packing.\n\nUses pure-SML round-to-nearest-even binary32/binary64 bit conversion so all\nnative SML hosts (including hosts lacking `PackReal32*`) agree bit-for-bit.\n\n",
    "page": "sig/BINARY_FLOAT.md",
    "members": [
     {
      "kind": "val",
      "name": "getF32BE",
      "spec": "val getF32BE : Word8Vector.vector * int -> real",
-     "doc": "`getF32BE (v, i)` decodes 4-byte IEEE-754 big-endian float at offset `i` into `real`.\n\n",
+     "doc": "`getF32BE (v, i)` decodes 4-byte IEEE-754 big-endian float at offset `i` into `real`.\n\n**Raises** `Subscript` if `i < 0` or `i > Word8Vector.length v - 4`.\n\n",
      "page": "sig/BINARY_FLOAT.md#val-getf32be"
     },
     {
      "kind": "val",
      "name": "getF32LE",
      "spec": "val getF32LE : Word8Vector.vector * int -> real",
-     "doc": "`getF32LE (v, i)` decodes 4-byte IEEE-754 little-endian float at offset `i` into `real`.\n\n",
+     "doc": "`getF32LE (v, i)` decodes 4-byte IEEE-754 little-endian float at offset `i` into `real`.\n\n**Raises** `Subscript` if `i < 0` or `i > Word8Vector.length v - 4`.\n\n",
      "page": "sig/BINARY_FLOAT.md#val-getf32le"
     },
     {
      "kind": "val",
      "name": "getF64BE",
      "spec": "val getF64BE : Word8Vector.vector * int -> real",
-     "doc": "`getF64BE (v, i)` decodes 8-byte IEEE-754 big-endian double at offset `i` into `real`.\n\n",
+     "doc": "`getF64BE (v, i)` decodes 8-byte IEEE-754 big-endian double at offset `i` into `real`.\n\n**Raises** `Subscript` if `i < 0` or `i > Word8Vector.length v - 8`.\n\n",
      "page": "sig/BINARY_FLOAT.md#val-getf64be"
     },
     {
      "kind": "val",
      "name": "getF64LE",
      "spec": "val getF64LE : Word8Vector.vector * int -> real",
-     "doc": "`getF64LE (v, i)` decodes 8-byte IEEE-754 little-endian double at offset `i` into `real`.\n\n",
+     "doc": "`getF64LE (v, i)` decodes 8-byte IEEE-754 little-endian double at offset `i` into `real`.\n\n**Raises** `Subscript` if `i < 0` or `i > Word8Vector.length v - 8`.\n\n",
      "page": "sig/BINARY_FLOAT.md#val-getf64le"
     },
     {
      "kind": "val",
      "name": "getF32",
      "spec": "val getF32 : Binary.order -> Word8Vector.vector * int -> real",
-     "doc": "`getF32 ord (v, i)` decodes 4-byte IEEE-754 float in byte order `ord`.\n\n",
+     "doc": "`getF32 ord (v, i)` decodes 4-byte IEEE-754 float in byte order `ord`.\n\n**Raises** `Subscript` if `i < 0` or `i > Word8Vector.length v - 4`.\n\n",
      "page": "sig/BINARY_FLOAT.md#val-getf32"
     },
     {
      "kind": "val",
      "name": "getF64",
      "spec": "val getF64 : Binary.order -> Word8Vector.vector * int -> real",
-     "doc": "`getF64 ord (v, i)` decodes 8-byte IEEE-754 double in byte order `ord`.\n\n",
+     "doc": "`getF64 ord (v, i)` decodes 8-byte IEEE-754 double in byte order `ord`.\n\n**Raises** `Subscript` if `i < 0` or `i > Word8Vector.length v - 8`.\n\n",
      "page": "sig/BINARY_FLOAT.md#val-getf64"
     },
     {
      "kind": "val",
      "name": "getF32BEArr",
      "spec": "val getF32BEArr : Word8Array.array * int -> real",
-     "doc": "`getF32BEArr (a, i)` decodes 4-byte IEEE-754 big-endian float from array `a` at `i`.\n\n",
+     "doc": "`getF32BEArr (a, i)` decodes 4-byte IEEE-754 big-endian float from array `a` at `i`.\n\n**Raises** `Subscript` if `i < 0` or `i > Word8Array.length a - 4`.\n\n",
      "page": "sig/BINARY_FLOAT.md#val-getf32bearr"
     },
     {
      "kind": "val",
      "name": "getF32LEArr",
      "spec": "val getF32LEArr : Word8Array.array * int -> real",
-     "doc": "`getF32LEArr (a, i)` decodes 4-byte IEEE-754 little-endian float from array `a` at `i`.\n\n",
+     "doc": "`getF32LEArr (a, i)` decodes 4-byte IEEE-754 little-endian float from array `a` at `i`.\n\n**Raises** `Subscript` if `i < 0` or `i > Word8Array.length a - 4`.\n\n",
      "page": "sig/BINARY_FLOAT.md#val-getf32learr"
     },
     {
      "kind": "val",
      "name": "getF64BEArr",
      "spec": "val getF64BEArr : Word8Array.array * int -> real",
-     "doc": "`getF64BEArr (a, i)` decodes 8-byte IEEE-754 big-endian double from array `a` at `i`.\n\n",
+     "doc": "`getF64BEArr (a, i)` decodes 8-byte IEEE-754 big-endian double from array `a` at `i`.\n\n**Raises** `Subscript` if `i < 0` or `i > Word8Array.length a - 8`.\n\n",
      "page": "sig/BINARY_FLOAT.md#val-getf64bearr"
     },
     {
      "kind": "val",
      "name": "getF64LEArr",
      "spec": "val getF64LEArr : Word8Array.array * int -> real",
-     "doc": "`getF64LEArr (a, i)` decodes 8-byte IEEE-754 little-endian double from array `a` at `i`.\n\n",
+     "doc": "`getF64LEArr (a, i)` decodes 8-byte IEEE-754 little-endian double from array `a` at `i`.\n\n**Raises** `Subscript` if `i < 0` or `i > Word8Array.length a - 8`.\n\n",
      "page": "sig/BINARY_FLOAT.md#val-getf64learr"
     },
     {
      "kind": "val",
      "name": "getF32Arr",
      "spec": "val getF32Arr : Binary.order -> Word8Array.array * int -> real",
-     "doc": "`getF32Arr ord (a, i)` decodes 4-byte IEEE-754 float from array `a` in byte order `ord`.\n\n",
+     "doc": "`getF32Arr ord (a, i)` decodes 4-byte IEEE-754 float from array `a` in byte order `ord`.\n\n**Raises** `Subscript` if `i < 0` or `i > Word8Array.length a - 4`.\n\n",
      "page": "sig/BINARY_FLOAT.md#val-getf32arr"
     },
     {
      "kind": "val",
      "name": "getF64Arr",
      "spec": "val getF64Arr : Binary.order -> Word8Array.array * int -> real",
-     "doc": "`getF64Arr ord (a, i)` decodes 8-byte IEEE-754 double from array `a` in byte order `ord`.\n\n",
+     "doc": "`getF64Arr ord (a, i)` decodes 8-byte IEEE-754 double from array `a` in byte order `ord`.\n\n**Raises** `Subscript` if `i < 0` or `i > Word8Array.length a - 8`.\n\n",
      "page": "sig/BINARY_FLOAT.md#val-getf64arr"
     },
     {
      "kind": "val",
      "name": "setF32BE",
      "spec": "val setF32BE : Word8Array.array * int * real -> unit",
-     "doc": "`setF32BE (a, i, x)` encodes `x` as 4-byte IEEE-754 big-endian float at `a[i..i+3]`.\n\n",
+     "doc": "`setF32BE (a, i, x)` encodes `x` as 4-byte IEEE-754 big-endian float at `a[i..i+3]`.\n\n**Raises** `Subscript` if `i < 0` or `i > Word8Array.length a - 4`.\n\n",
      "page": "sig/BINARY_FLOAT.md#val-setf32be"
     },
     {
      "kind": "val",
      "name": "setF32LE",
      "spec": "val setF32LE : Word8Array.array * int * real -> unit",
-     "doc": "`setF32LE (a, i, x)` encodes `x` as 4-byte IEEE-754 little-endian float at `a[i..i+3]`.\n\n",
+     "doc": "`setF32LE (a, i, x)` encodes `x` as 4-byte IEEE-754 little-endian float at `a[i..i+3]`.\n\n**Raises** `Subscript` if `i < 0` or `i > Word8Array.length a - 4`.\n\n",
      "page": "sig/BINARY_FLOAT.md#val-setf32le"
     },
     {
      "kind": "val",
      "name": "setF64BE",
      "spec": "val setF64BE : Word8Array.array * int * real -> unit",
-     "doc": "`setF64BE (a, i, x)` encodes `x` as 8-byte IEEE-754 big-endian double at `a[i..i+7]`.\n\n",
+     "doc": "`setF64BE (a, i, x)` encodes `x` as 8-byte IEEE-754 big-endian double at `a[i..i+7]`.\n\n**Raises** `Subscript` if `i < 0` or `i > Word8Array.length a - 8`.\n\n",
      "page": "sig/BINARY_FLOAT.md#val-setf64be"
     },
     {
      "kind": "val",
      "name": "setF64LE",
      "spec": "val setF64LE : Word8Array.array * int * real -> unit",
-     "doc": "`setF64LE (a, i, x)` encodes `x` as 8-byte IEEE-754 little-endian double at `a[i..i+7]`.\n\n",
+     "doc": "`setF64LE (a, i, x)` encodes `x` as 8-byte IEEE-754 little-endian double at `a[i..i+7]`.\n\n**Raises** `Subscript` if `i < 0` or `i > Word8Array.length a - 8`.\n\n",
      "page": "sig/BINARY_FLOAT.md#val-setf64le"
     },
     {
      "kind": "val",
      "name": "setF32",
      "spec": "val setF32 : Binary.order -> Word8Array.array * int * real -> unit",
-     "doc": "`setF32 ord (a, i, x)` encodes `x` as 4-byte IEEE-754 float at `a[i..i+3]` in byte order `ord`.\n\n",
+     "doc": "`setF32 ord (a, i, x)` encodes `x` as 4-byte IEEE-754 float at `a[i..i+3]` in byte order `ord`.\n\n**Raises** `Subscript` if `i < 0` or `i > Word8Array.length a - 4`.\n\n",
      "page": "sig/BINARY_FLOAT.md#val-setf32"
     },
     {
      "kind": "val",
      "name": "setF64",
      "spec": "val setF64 : Binary.order -> Word8Array.array * int * real -> unit",
-     "doc": "`setF64 ord (a, i, x)` encodes `x` as 8-byte IEEE-754 double at `a[i..i+7]` in byte order `ord`.\n\n",
+     "doc": "`setF64 ord (a, i, x)` encodes `x` as 8-byte IEEE-754 double at `a[i..i+7]` in byte order `ord`.\n\n**Raises** `Subscript` if `i < 0` or `i > Word8Array.length a - 8`.\n\n",
      "page": "sig/BINARY_FLOAT.md#val-setf64"
     },
     {
@@ -992,28 +992,28 @@
      "kind": "val",
      "name": "readBit",
      "spec": "val readBit : t -> int",
-     "doc": "`readBit r` reads 1 bit (`0` or `1`). Raises: `BitEof`.\n\n",
+     "doc": "`readBit r` reads 1 bit (`0` or `1`).\n\n**Raises** `BitEof` on truncation.\n\n",
      "page": "sig/BIT_READER.md#val-readbit"
     },
     {
      "kind": "val",
      "name": "readBits",
      "spec": "val readBits : t * int -> Word32.word",
-     "doc": "`readBits (r, n)` reads `n` bits (`0 <= n <= 32`) as an unsigned `Word32.word`.\n\n**Raises** `Domain` if `n < 0 orelse n > 32`; `BitEof` on truncation.\n\n",
+     "doc": "`readBits (r, n)` reads `n` bits (`0 <= n <= 32`) as an unsigned `Word32.word`.\n\n**Raises** `Domain` if `n < 0 orelse n > 32`.\n\n**Raises** `BitEof` on truncation (leaving `r` unchanged).\n\n",
      "page": "sig/BIT_READER.md#val-readbits"
     },
     {
      "kind": "val",
      "name": "readBits64",
      "spec": "val readBits64 : t * int -> Word64.word",
-     "doc": "`readBits64 (r, n)` reads `n` bits (`0 <= n <= 64`) as `Word64.word`.\n\n",
+     "doc": "`readBits64 (r, n)` reads `n` bits (`0 <= n <= 64`) as `Word64.word`.\n\n**Raises** `Domain` if `n < 0 orelse n > 64`.\n\n**Raises** `BitEof` on truncation (leaving `r` unchanged).\n\n",
      "page": "sig/BIT_READER.md#val-readbits64"
     },
     {
      "kind": "val",
      "name": "readSigned",
      "spec": "val readSigned : t * int -> IntInf.int",
-     "doc": "`readSigned (r, n)` reads an `n`\\-bit two's-complement signed integer (`1 <= n <= 64`) as `IntInf.int`.\n\n",
+     "doc": "`readSigned (r, n)` reads an `n`\\-bit two's-complement signed integer (`1 <= n <= 64`) as `IntInf.int`.\n\n**Raises** `Domain` if `n < 1 orelse n > 64`.\n\n**Raises** `BitEof` on truncation (leaving `r` unchanged).\n\n",
      "page": "sig/BIT_READER.md#val-readsigned"
     },
     {
@@ -1061,14 +1061,14 @@
      "kind": "val",
      "name": "writeBits",
      "spec": "val writeBits : t * int * Word32.word -> unit",
-     "doc": "`writeBits (w, n, v)` appends the low `n` bits (`0 <= n <= 32`) of `v`.\n\n",
+     "doc": "`writeBits (w, n, v)` appends the low `n` bits (`0 <= n <= 32`) of `v`.\n\n**Raises** `Domain` if `n < 0 orelse n > 32`.\n\n",
      "page": "sig/BIT_WRITER.md#val-writebits"
     },
     {
      "kind": "val",
      "name": "writeBits64",
      "spec": "val writeBits64 : t * int * Word64.word -> unit",
-     "doc": "`writeBits64 (w, n, v)` appends the low `n` bits (`0 <= n <= 64`) of `v`.\n\n",
+     "doc": "`writeBits64 (w, n, v)` appends the low `n` bits (`0 <= n <= 64`) of `v`.\n\n**Raises** `Domain` if `n < 0 orelse n > 64`.\n\n",
      "page": "sig/BIT_WRITER.md#val-writebits64"
     },
     {
@@ -1109,7 +1109,7 @@
      "kind": "val",
      "name": "new",
      "spec": "val new : int -> t",
-     "doc": "`new initialCap` allocates an unbounded byte buffer with initial capacity `initialCap`.\n\n**Example** `let val b = ByteBuf.new 8 in ByteBuf.pushU16BE (b, 0x1234); Word8Vector.length (ByteBuf.toVector b) = 2 end`\n\n",
+     "doc": "`new initialCap` allocates an unbounded byte buffer with initial capacity `initialCap`.\n\n**Raises** `CapacityExceeded` if `initialCap > Word8Array.maxLen`.\n\n**Example** `let val b = ByteBuf.new 8 in ByteBuf.pushU16BE (b, 0x1234); Word8Vector.length (ByteBuf.toVector b) = 2 end`\n\n",
      "page": "sig/BYTE_BUF.md#val-new"
     },
     {
@@ -1207,7 +1207,7 @@
      "kind": "val",
      "name": "pushVlqBE",
      "spec": "val pushVlqBE : t * IntInf.int -> unit",
-     "doc": "`pushVlqBE (b, n)` appends non-negative `n` in canonical big-endian base-128 VLQ (`0x80` continuation bit).\n\n**Raises** `Domain` if `n < 0`; `CapacityExceeded` on cap overflow.\n\n**Example** `let val b = ByteBuf.new 4 in ByteBuf.pushVlqBE (b, IntInf.fromInt 16384); Word8Vector.length (ByteBuf.toVector b) = 3 end`\n\n",
+     "doc": "`pushVlqBE (b, n)` appends non-negative `n` in canonical big-endian base-128 VLQ (`0x80` continuation bit).\n\n**Raises** `Domain` if `n < 0`.\n\n**Raises** `CapacityExceeded` on cap overflow (leaving `b` unchanged).\n\n**Example** `let val b = ByteBuf.new 4 in ByteBuf.pushVlqBE (b, IntInf.fromInt 16384); Word8Vector.length (ByteBuf.toVector b) = 3 end`\n\n",
      "page": "sig/BYTE_BUF.md#val-pushvlqbe"
     },
     {
@@ -1368,7 +1368,7 @@
      "kind": "val",
      "name": "pushZeros",
      "spec": "val pushZeros : t * int -> unit",
-     "doc": "`pushZeros (b, n)` appends `n` zero bytes (`0wx00`) to `b`.\n\n",
+     "doc": "`pushZeros (b, n)` appends `n` zero bytes (`0wx00`) to `b`.\n\n**Raises** `Domain` if `n < 0`.\n\n**Raises** `CapacityExceeded` on cap overflow.\n\n",
      "page": "sig/BYTE_BUF.md#val-pushzeros"
     },
     {
@@ -1424,7 +1424,7 @@
      "kind": "val",
      "name": "copySelf",
      "spec": "val copySelf : t * int * int -> unit",
-     "doc": "`copySelf (b, dist, len)` appends `len` bytes copied from `length b - dist` (supporting overlap for LZ77).\n\n**Raises** `Domain` if `dist <= 0`, `dist > length b`, or `len < 0`; `CapacityExceeded` on cap overflow.\n\n",
+     "doc": "`copySelf (b, dist, len)` appends `len` bytes copied from `length b - dist` (supporting overlap for LZ77).\n\n**Raises** `Domain` if `dist <= 0`, `dist > length b`, or `len < 0`.\n\n**Raises** `CapacityExceeded` on cap overflow.\n\n",
      "page": "sig/BYTE_BUF.md#val-copyself"
     },
     {
@@ -1521,21 +1521,21 @@
      "kind": "val",
      "name": "skip",
      "spec": "val skip : t * int -> t",
-     "doc": "`skip (r, n)` advances `r` by `n` bytes.\n\n**Raises** `Truncated` if `n > remaining r`; `Domain` if `n < 0`.\n\n",
+     "doc": "`skip (r, n)` advances `r` by `n` bytes.\n\n**Raises** `Truncated` if `n > remaining r`.\n\n**Raises** `Domain` if `n < 0`.\n\n",
      "page": "sig/BYTE_READER.md#val-skip"
     },
     {
      "kind": "val",
      "name": "readSlice",
      "spec": "val readSlice : t * int -> Word8VectorSlice.slice * t",
-     "doc": "`readSlice (r, n)` returns the next `n` bytes as a zero-copy slice and advanced cursor.\n\n",
+     "doc": "`readSlice (r, n)` returns the next `n` bytes as a zero-copy slice and advanced cursor.\n\n**Raises** `Truncated` if `n > remaining r`.\n\n**Raises** `Domain` if `n < 0`.\n\n",
      "page": "sig/BYTE_READER.md#val-readslice"
     },
     {
      "kind": "val",
      "name": "readBytes",
      "spec": "val readBytes : t * int -> Word8Vector.vector * t",
-     "doc": "`readBytes (r, n)` returns the next `n` bytes as a vector and advanced cursor.\n\n",
+     "doc": "`readBytes (r, n)` returns the next `n` bytes as a vector and advanced cursor.\n\n**Raises** `Truncated` if `n > remaining r`.\n\n**Raises** `Domain` if `n < 0`.\n\n",
      "page": "sig/BYTE_READER.md#val-readbytes"
     },
     {
@@ -1625,14 +1625,14 @@
      "kind": "val",
      "name": "encode",
      "spec": "val encode : Word8Vector.vector -> string",
-     "doc": "`encode v` encodes `v` as lowercase hexadecimal text.\n\n**Example** `Hex.encode (Word8Vector.fromList [0wxDE, 0wxAD]) = \"dead\"`\n\n",
+     "doc": "`encode v` encodes `v` as lowercase hexadecimal text.\n\n**Raises** `Size` if `2 * Word8Vector.length v > CharArray.maxLen`.\n\n**Example** `Hex.encode (Word8Vector.fromList [0wxDE, 0wxAD]) = \"dead\"`\n\n",
      "page": "sig/HEX.md#val-encode"
     },
     {
      "kind": "val",
      "name": "encodeUpper",
      "spec": "val encodeUpper : Word8Vector.vector -> string",
-     "doc": "`encodeUpper v` encodes `v` as uppercase hexadecimal text.\n\n**Example** `Hex.encodeUpper (Word8Vector.fromList [0wxDE, 0wxAD]) = \"DEAD\"`\n\n",
+     "doc": "`encodeUpper v` encodes `v` as uppercase hexadecimal text.\n\n**Raises** `Size` if `2 * Word8Vector.length v > CharArray.maxLen`.\n\n**Example** `Hex.encodeUpper (Word8Vector.fromList [0wxDE, 0wxAD]) = \"DEAD\"`\n\n",
      "page": "sig/HEX.md#val-encodeupper"
     },
     {
@@ -1646,14 +1646,14 @@
      "kind": "val",
      "name": "encodeString",
      "spec": "val encodeString : string -> string",
-     "doc": "`encodeString s` encodes raw bytes of `s` as lowercase hexadecimal text.\n\n",
+     "doc": "`encodeString s` encodes raw bytes of `s` as lowercase hexadecimal text.\n\n**Raises** `Size` if `2 * String.size s > CharArray.maxLen`.\n\n",
      "page": "sig/HEX.md#val-encodestring"
     },
     {
      "kind": "val",
      "name": "encodeStringUpper",
      "spec": "val encodeStringUpper : string -> string",
-     "doc": "`encodeStringUpper s` encodes raw bytes of `s` as uppercase hexadecimal text.\n\n",
+     "doc": "`encodeStringUpper s` encodes raw bytes of `s` as uppercase hexadecimal text.\n\n**Raises** `Size` if `2 * String.size s > CharArray.maxLen`.\n\n",
      "page": "sig/HEX.md#val-encodestringupper"
     },
     {
@@ -1685,6 +1685,20 @@
    "members": [
     {
      "kind": "val",
+     "name": "unsignedLength",
+     "spec": "val unsignedLength : IntInf.int -> int",
+     "doc": "`unsignedLength n` returns the canonical byte length of non-negative `n` in unsigned LEB128.\n\n**Raises** `Domain` if `n < 0`.\n\n**Example** `Leb128.unsignedLength (IntInf.fromInt 0) = 1 andalso Leb128.unsignedLength (IntInf.fromInt 624485) = 3`\n\n",
+     "page": "sig/LEB128.md#val-unsignedlength"
+    },
+    {
+     "kind": "val",
+     "name": "signedLength",
+     "spec": "val signedLength : IntInf.int -> int",
+     "doc": "`signedLength n` returns the canonical byte length of `n` in two's-complement signed LEB128.\n\n**Example** `Leb128.signedLength (IntInf.fromInt ~64) = 1 andalso Leb128.signedLength (IntInf.fromInt ~65) = 2`\n\n",
+     "page": "sig/LEB128.md#val-signedlength"
+    },
+    {
+     "kind": "val",
      "name": "encodeUnsigned",
      "spec": "val encodeUnsigned : IntInf.int -> Word8Vector.vector",
      "doc": "`encodeUnsigned n` encodes non-negative `IntInf.int` `n` as unsigned LEB128 bytes.\n\n**Raises** `Domain` if `n < 0`.\n\n**Example** `Leb128.decodeUnsigned (Leb128.encodeUnsigned (IntInf.fromInt 624485), 0) = SOME (IntInf.fromInt 624485, 3)`\n\n",
@@ -1696,6 +1710,13 @@
      "spec": "val decodeUnsigned : Word8Vector.vector * int -> (IntInf.int * int) option",
      "doc": "`decodeUnsigned (v, offset)` decodes an unsigned LEB128 integer at `offset`, returning `(value, nextOffset)`.\n\n",
      "page": "sig/LEB128.md#val-decodeunsigned"
+    },
+    {
+     "kind": "val",
+     "name": "decodeUnsignedBounded",
+     "spec": "val decodeUnsignedBounded : {maxBytes : int, allowNonMinimal : bool} -> Word8Vector.vector * int -> (IntInf.int * int) option",
+     "doc": "`decodeUnsignedBounded {maxBytes, allowNonMinimal} (v, offset)` decodes an unsigned LEB128 integer at `offset` bounded to at most `maxBytes` bytes.\n\nReturns `NONE` on out-of-bounds offset, `maxBytes <= 0`, truncation, exceeding `maxBytes`, or trailing zero continuation bytes when `allowNonMinimal` is `false`.\n\n**Example** `Leb128.decodeUnsignedBounded {maxBytes = 5, allowNonMinimal = false} (Word8Vector.fromList [0wx80, 0wx00], 0) = NONE`\n\n",
+     "page": "sig/LEB128.md#val-decodeunsignedbounded"
     },
     {
      "kind": "val",
@@ -1713,16 +1734,23 @@
     },
     {
      "kind": "val",
+     "name": "decodeSignedBounded",
+     "spec": "val decodeSignedBounded : {maxBytes : int, allowNonMinimal : bool} -> Word8Vector.vector * int -> (IntInf.int * int) option",
+     "doc": "`decodeSignedBounded {maxBytes, allowNonMinimal} (v, offset)` decodes a signed LEB128 integer at `offset` bounded to at most `maxBytes` bytes.\n\nReturns `NONE` on out-of-bounds offset, `maxBytes <= 0`, truncation, exceeding `maxBytes`, or non-minimal sign extension when `allowNonMinimal` is `false`.\n\n**Example** `Leb128.decodeSignedBounded {maxBytes = 5, allowNonMinimal = false} (Word8Vector.fromList [0wxFF, 0wx7F], 0) = NONE`\n\n",
+     "page": "sig/LEB128.md#val-decodesignedbounded"
+    },
+    {
+     "kind": "val",
      "name": "pushUnsigned",
      "spec": "val pushUnsigned : ByteBuf.t * IntInf.int -> unit",
-     "doc": "`pushUnsigned (buf, n)` appends unsigned LEB128 `n` directly to byte buffer `buf`.\n\n",
+     "doc": "`pushUnsigned (buf, n)` appends unsigned LEB128 `n` directly to byte buffer `buf`.\n\n**Raises** `Domain` if `n < 0`.\n\n**Raises** `ByteBuf.CapacityExceeded` on cap overflow (leaving `buf` unchanged).\n\n",
      "page": "sig/LEB128.md#val-pushunsigned"
     },
     {
      "kind": "val",
      "name": "pushSigned",
      "spec": "val pushSigned : ByteBuf.t * IntInf.int -> unit",
-     "doc": "`pushSigned (buf, n)` appends signed LEB128 `n` directly to byte buffer `buf`.\n\n",
+     "doc": "`pushSigned (buf, n)` appends signed LEB128 `n` directly to byte buffer `buf`.\n\n**Raises** `ByteBuf.CapacityExceeded` on cap overflow (leaving `buf` unchanged).\n\n",
      "page": "sig/LEB128.md#val-pushsigned"
     }
    ]
@@ -1763,35 +1791,35 @@
      "kind": "val",
      "name": "decode",
      "spec": "val decode : string -> block",
-     "doc": "`decode s` parses the first PEM block in `s`.\n\n**Raises** `PemError` if no valid PEM block is present.\n\n",
+     "doc": "`decode s` parses the first PEM block in `s`.\n\n**Raises** `PemError` if no valid PEM block is present or the block is malformed.\n\n",
      "page": "sig/PEM.md#val-decode"
     },
     {
      "kind": "val",
      "name": "decodeAll",
      "spec": "val decodeAll : string -> block list",
-     "doc": "`decodeAll s` parses every PEM block in `s` in document order.\n\n",
+     "doc": "`decodeAll s` parses every PEM block in `s` in document order.\n\n**Raises** `PemError` if any PEM block is malformed.\n\n",
      "page": "sig/PEM.md#val-decodeall"
     },
     {
      "kind": "val",
      "name": "encode",
      "spec": "val encode : block -> string",
-     "doc": "`encode blk` encodes `blk` under `defaultOptions`.\n\n**Example** `#label (Pem.decode (Pem.encode {label = \"TEST\", headers = [], bytes = Byte.stringToBytes \"ok\"})) = \"TEST\"`\n\n",
+     "doc": "`encode blk` encodes `blk` under `defaultOptions`.\n\n**Raises** `PemError` if the label or any header name or value is invalid.\n\n**Example** `#label (Pem.decode (Pem.encode {label = \"TEST\", headers = [], bytes = Byte.stringToBytes \"ok\"})) = \"TEST\"`\n\n",
      "page": "sig/PEM.md#val-encode"
     },
     {
      "kind": "val",
      "name": "encodeWith",
      "spec": "val encodeWith : encode_options -> block -> string",
-     "doc": "`encodeWith opts blk` encodes `blk` under `opts`.\n\n",
+     "doc": "`encodeWith opts blk` encodes `blk` under `opts`.\n\n**Raises** `PemError` if the label or any header name or value is invalid.\n\n",
      "page": "sig/PEM.md#val-encodewith"
     },
     {
      "kind": "val",
      "name": "encodeAll",
      "spec": "val encodeAll : block list -> string",
-     "doc": "`encodeAll blks` encodes a sequence of PEM blocks separated by newlines.\n\n",
+     "doc": "`encodeAll blks` encodes a sequence of PEM blocks concatenated in document order.\n\n**Raises** `PemError` if any block has an invalid label or header.\n\n",
      "page": "sig/PEM.md#val-encodeall"
     }
    ]

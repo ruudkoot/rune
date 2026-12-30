@@ -23,6 +23,9 @@ struct
     fun byteOffset ({br, start} : reader) : int =
       start + (BitReader.bitPosition br div 8)
 
+    fun bitOffset ({br, ...} : reader) : int =
+      BitReader.bitPosition br
+
     fun alignToByte ({br, ...} : reader) : unit = BitReader.alignToByte br
 
     fun readByteAligned ({br, ...} : reader) : Word8.word =
@@ -68,7 +71,7 @@ struct
         else if b0 >= 0xF8 andalso b0 < 0xFC then readCont (4, IntInf.fromInt (b0 - 0xF8))
         else if b0 >= 0xFC andalso b0 < 0xFE then readCont (5, IntInf.fromInt (b0 - 0xFC))
         else if b0 = 0xFE then readCont (6, IntInf.fromInt 0)
-        else raise BitFormat "invalid UTF-8 leading byte 0xFF in frame header"
+        else raise BitFormat "invalid UTF-8 leading byte in frame header"
       end
 
     fun zigzagDecode (u : int) : int =
@@ -106,28 +109,31 @@ struct
 
     fun padToByte (w : writer) : unit = BitWriter.alignToByte w
 
-    fun writeUtf8U64 (w : writer, n : IntInf.int) : unit =
+    val mask6Inf : IntInf.int = IntInf.fromInt 63
+
+    fun writeUtf8U64 (w : writer, n0 : IntInf.int) : unit =
       let
+        val n = IntInf.max (IntInf.fromInt 0, n0)
         fun pushB b = writeBitsU (w, 8, b)
         fun emitRest (k, v) =
           if k <= 0 then ()
           else
             let
-              val shift = IntInf.pow (IntInf.fromInt 64, k - 1)
-              val d = IntInf.toInt (IntInf.mod (IntInf.div (v, shift), IntInf.fromInt 64))
+              val sh = Word.fromInt ((k - 1) * 6)
+              val d = IntInf.toInt (IntInf.andb (IntInf.~>> (v, sh), mask6Inf))
             in pushB (0x80 + d); emitRest (k - 1, v) end
       in
         if IntInf.< (n, IntInf.fromInt 0x80) then pushB (IntInf.toInt n)
         else if IntInf.< (n, IntInf.fromInt 0x800) then
-          (pushB (0xC0 + IntInf.toInt (IntInf.div (n, IntInf.fromInt 64))); emitRest (1, n))
+          (pushB (0xC0 + IntInf.toInt (IntInf.~>> (n, 0w6))); emitRest (1, n))
         else if IntInf.< (n, IntInf.fromInt 0x10000) then
-          (pushB (0xE0 + IntInf.toInt (IntInf.div (n, IntInf.fromInt 4096))); emitRest (2, n))
+          (pushB (0xE0 + IntInf.toInt (IntInf.~>> (n, 0w12))); emitRest (2, n))
         else if IntInf.< (n, IntInf.fromInt 0x200000) then
-          (pushB (0xF0 + IntInf.toInt (IntInf.div (n, IntInf.fromInt 262144))); emitRest (3, n))
+          (pushB (0xF0 + IntInf.toInt (IntInf.~>> (n, 0w18))); emitRest (3, n))
         else if IntInf.< (n, IntInf.fromInt 0x4000000) then
-          (pushB (0xF8 + IntInf.toInt (IntInf.div (n, IntInf.fromInt 16777216))); emitRest (4, n))
-        else if IntInf.< (n, IntInf.pow (IntInf.fromInt 2, 31)) then
-          (pushB (0xFC + IntInf.toInt (IntInf.div (n, IntInf.pow (IntInf.fromInt 2, 30)))); emitRest (5, n))
+          (pushB (0xF8 + IntInf.toInt (IntInf.~>> (n, 0w24))); emitRest (4, n))
+        else if IntInf.< (n, IntInf.<< (IntInf.fromInt 1, 0w31)) then
+          (pushB (0xFC + IntInf.toInt (IntInf.~>> (n, 0w30))); emitRest (5, n))
         else
           (pushB 0xFE; emitRest (6, n))
       end
@@ -136,6 +142,16 @@ struct
   end
 
   exception FrameError of string
+  exception FrameLimit of string
+
+  type decode_limits = {
+    maxBlockSize : int,
+    maxChannels : int,
+    maxSampleRate : int,
+    expectedChannels : int,
+    expectedBps : int,
+    strict : bool
+  }
 
   datatype stereo_mode =
       Indep of int
@@ -219,6 +235,10 @@ struct
       val () = if bps < 4 orelse bps > 32 then raise FrameError "bitsPerSample outside 4..32" else ()
 
       val codedNum = B.readUtf8U64 r
+      val () =
+        if strict andalso not varBs andalso IntInf.>= (codedNum, IntInf.<< (IntInf.fromInt 1, 0w31)) then
+          raise FrameError "fixed-blocksize frame number exceeds 31 bits"
+        else ()
 
       val blockSize =
         if bsCode = 1 then 192
@@ -226,6 +246,7 @@ struct
         else if bsCode = 6 then B.readBitsU (r, 8) + 1
         else if bsCode = 7 then B.readBitsU (r, 16) + 1
         else 256 * Word.toInt (Word.<< (0w1, Word.fromInt (bsCode - 8)))
+      val () = if blockSize > 65535 then raise FrameError "forbidden FLAC blocksize 65536" else ()
 
       val sampleRate =
         if srCode <= 11 then decodeSampleRateCode (srCode, #sampleRate si)
@@ -255,6 +276,8 @@ struct
     end
 
   (* ---- Subframe Residual & Predictor Decoding (RFC 9639 section 9.2) ---- *)
+
+  val maxUInf : IntInf.int = IntInf.<< (IntInf.fromInt 1, 0w53)
 
   fun decodeResidualInf (r : B.reader, blockSize : int, order : int, out : IntInf.int array) : unit =
     let
@@ -291,21 +314,24 @@ struct
               in lpRaw 0; lpPart (p + 1, idx + nSamp) end
             else
               let
-                val powK = IntInf.pow (IntInf.fromInt 2, k)
+                val kw = Word.fromInt k
+                val maxQInf = IntInf.~>> (maxUInf, kw)
                 fun lpRice i =
                   if i >= nSamp then ()
                   else
                     let
                       val q = IntInf.fromInt (B.readUnary r)
+                      val () = if IntInf.> (q, maxQInf) then raise FrameError "Rice residual out of range" else ()
                       val rem = B.readBitsUInf (r, k)
-                      val u = IntInf.+ (IntInf.* (q, powK), rem)
+                      val u = IntInf.+ (IntInf.<< (q, kw), rem)
                     in Array.update (out, idx + i, B.zigzagDecodeInf u); lpRice (i + 1) end
               in lpRice 0; lpPart (p + 1, idx + nSamp) end
           end
     in lpPart (0, order) end
 
-  (* Fast Int path for <= 24-bit subframes where 63-bit tagged Int cannot overflow *)
+  (* Fast Int path for <= 25-bit subframes where 63-bit tagged Int cannot overflow *)
   val hasFast63 = Option.getOpt (Int.precision, 31) >= 60
+  val maxUFast : int = if hasFast63 then IntInf.toInt (IntInf.<< (IntInf.fromInt 1, 0w45)) else 0
 
   fun decodeResidualFast (r : B.reader, blockSize : int, order : int, out : int array) : unit =
     let
@@ -343,11 +369,13 @@ struct
             else
               let
                 val powK = Word.toInt (Word.<< (0w1, Word.fromInt k))
+                val maxQ = maxUFast div powK
                 fun lpRice i =
                   if i >= nSamp then ()
                   else
                     let
                       val q = B.readUnary r
+                      val () = if q > maxQ then raise FrameError "Rice residual out of range" else ()
                       val rem = if k <= 24 then B.readBitsU (r, k) else IntInf.toInt (B.readBitsUInf (r, k))
                       val u = q * powK + rem
                     in Array.update (out, idx + i, B.zigzagDecode u); lpRice (i + 1) end
@@ -357,6 +385,7 @@ struct
 
   fun decodeSubframe (r : B.reader, blockSize : int, subBps : int, strict : bool) : IntInf.int array =
     let
+      val _ = strict
       val pad = B.readBitsU (r, 1)
       val () = if pad <> 0 then raise FrameError "non-zero subframe header padding bit" else ()
       val sfType = B.readBitsU (r, 6)
@@ -365,7 +394,13 @@ struct
       val effBps = subBps - wasted
       val () = if effBps < 1 then raise FrameError "wasted bits exceed subframe bit depth" else ()
 
-      val useFast = hasFast63 andalso subBps <= 25
+      val useFast = hasFast63 andalso effBps <= 25
+      val halfInf = IntInf.<< (IntInf.fromInt 1, Word.fromInt (effBps - 1))
+      val minSInf = IntInf.~ halfInf
+      val maxSInf = IntInf.- (halfInf, IntInf.fromInt 1)
+      val minSFast = if useFast then ~(Word.toInt (Word.<< (0w1, Word.fromInt (effBps - 1)))) else 0
+      val maxSFast = if useFast then (~minSFast) - 1 else 0
+
       val outInf : IntInf.int array =
         if sfType = 0 then
           (* CONSTANT *)
@@ -398,7 +433,9 @@ struct
                         | 2 => 2 * Array.sub (a, i - 1) - Array.sub (a, i - 2)
                         | 3 => 3 * Array.sub (a, i - 1) - 3 * Array.sub (a, i - 2) + Array.sub (a, i - 3)
                         | _ => 4 * Array.sub (a, i - 1) - 6 * Array.sub (a, i - 2) + 4 * Array.sub (a, i - 3) - Array.sub (a, i - 4)
-                    in Array.update (a, i, pred + res); recon (i + 1) end
+                      val s = pred + res
+                      val () = if s < minSFast orelse s > maxSFast then raise FrameError "reconstructed FLAC sample out of bit-depth range" else ()
+                    in Array.update (a, i, s); recon (i + 1) end
                 val () = recon order
               in Array.tabulate (blockSize, fn i => IntInf.fromInt (Array.sub (a, i))) end
             else
@@ -420,7 +457,9 @@ struct
                         | 2 => IntInf.- (IntInf.* (i2, Array.sub (a, i - 1)), Array.sub (a, i - 2))
                         | 3 => IntInf.+ (IntInf.- (IntInf.* (i3, Array.sub (a, i - 1)), IntInf.* (i3, Array.sub (a, i - 2))), Array.sub (a, i - 3))
                         | _ => IntInf.- (IntInf.+ (IntInf.- (IntInf.* (i4, Array.sub (a, i - 1)), IntInf.* (i6, Array.sub (a, i - 2))), IntInf.* (i4, Array.sub (a, i - 3))), Array.sub (a, i - 4))
-                    in Array.update (a, i, IntInf.+ (pred, res)); recon (i + 1) end
+                      val s = IntInf.+ (pred, res)
+                      val () = if IntInf.< (s, minSInf) orelse IntInf.> (s, maxSInf) then raise FrameError "reconstructed FLAC sample out of bit-depth range" else ()
+                    in Array.update (a, i, s); recon (i + 1) end
                 val () = recon order
               in a end
           end
@@ -439,11 +478,10 @@ struct
                 val () = if precRaw = 15 then raise FrameError "forbidden LPC coefficient precision 15" else ()
                 val coeffPrec = precRaw + 1
                 val qShift = B.readBitsS (r, 5)
-                val () = if strict andalso qShift < 0 then raise FrameError "negative LPC quantization shift" else ()
+                val () = if qShift < 0 then raise FrameError "negative LPC quantization shift" else ()
                 val coeffs = Vector.tabulate (order, fn _ => B.readBitsS (r, coeffPrec))
                 val () = decodeResidualFast (r, blockSize, order, a)
-                val shiftDiv = if qShift >= 0 then Word.toInt (Word.<< (0w1, Word.fromInt qShift)) else 1
-                val negMul = if qShift < 0 then Word.toInt (Word.<< (0w1, Word.fromInt (~qShift))) else 1
+                val shiftDiv = Word.toInt (Word.<< (0w1, Word.fromInt qShift))
                 fun recon i =
                   if i >= blockSize then ()
                   else
@@ -451,9 +489,10 @@ struct
                       fun dot (j, acc) =
                         if j >= order then acc
                         else dot (j + 1, acc + Vector.sub (coeffs, j) * Array.sub (a, i - 1 - j))
-                      val s = dot (0, 0)
-                      val pred = if qShift >= 0 then s div shiftDiv else s * negMul
-                    in Array.update (a, i, pred + Array.sub (a, i)); recon (i + 1) end
+                      val pred = dot (0, 0) div shiftDiv
+                      val s = pred + Array.sub (a, i)
+                      val () = if s < minSFast orelse s > maxSFast then raise FrameError "reconstructed FLAC sample out of bit-depth range" else ()
+                    in Array.update (a, i, s); recon (i + 1) end
                 val () = recon order
               in Array.tabulate (blockSize, fn i => IntInf.fromInt (Array.sub (a, i))) end
             else
@@ -465,10 +504,10 @@ struct
                 val () = if precRaw = 15 then raise FrameError "forbidden LPC coefficient precision 15" else ()
                 val coeffPrec = precRaw + 1
                 val qShift = B.readBitsS (r, 5)
-                val () = if strict andalso qShift < 0 then raise FrameError "negative LPC quantization shift" else ()
+                val () = if qShift < 0 then raise FrameError "negative LPC quantization shift" else ()
                 val coeffs = Vector.tabulate (order, fn _ => IntInf.fromInt (B.readBitsS (r, coeffPrec)))
                 val () = decodeResidualInf (r, blockSize, order, a)
-                val shiftPow = IntInf.pow (IntInf.fromInt 2, Int.abs qShift)
+                val shiftW = Word.fromInt qShift
                 fun recon i =
                   if i >= blockSize then ()
                   else
@@ -476,9 +515,10 @@ struct
                       fun dot (j, acc) =
                         if j >= order then acc
                         else dot (j + 1, IntInf.+ (acc, IntInf.* (Vector.sub (coeffs, j), Array.sub (a, i - 1 - j))))
-                      val s = dot (0, IntInf.fromInt 0)
-                      val pred = if qShift >= 0 then IntInf.div (s, shiftPow) else IntInf.* (s, shiftPow)
-                    in Array.update (a, i, IntInf.+ (pred, Array.sub (a, i))); recon (i + 1) end
+                      val pred = IntInf.~>> (dot (0, IntInf.fromInt 0), shiftW)
+                      val s = IntInf.+ (pred, Array.sub (a, i))
+                      val () = if IntInf.< (s, minSInf) orelse IntInf.> (s, maxSInf) then raise FrameError "reconstructed FLAC sample out of bit-depth range" else ()
+                    in Array.update (a, i, s); recon (i + 1) end
                 val () = recon order
               in a end
           end
@@ -488,18 +528,33 @@ struct
       val () =
         if wasted > 0 then
           let
-            val mul = IntInf.pow (IntInf.fromInt 2, wasted)
-            fun lp i = if i >= blockSize then () else (Array.update (outInf, i, IntInf.* (Array.sub (outInf, i), mul)); lp (i + 1))
+            val ww = Word.fromInt wasted
+            fun lp i = if i >= blockSize then () else (Array.update (outInf, i, IntInf.<< (Array.sub (outInf, i), ww)); lp (i + 1))
           in lp 0 end
         else ()
     in outInf end
 
-  fun decodeFrame (v : Word8Vector.vector, start : int, si : FlacMeta.stream_info, strict : bool) : decoded_frame =
+  fun decodeFrameWithLimits (dlim : decode_limits, v : Word8Vector.vector, start : int, si : FlacMeta.stream_info) : decoded_frame =
     let
+      val strict = #strict dlim
       val (hdr, r) = parseFrameHeader (v, start, si, strict)
       val bs = #blockSize hdr
       val bps = #bitsPerSample hdr
       val ch = #channels hdr
+      val () =
+        if bs > #maxBlockSize dlim then
+          raise FrameLimit "FLAC frame blockSize exceeds maxBlockSize"
+        else if ch > #maxChannels dlim then
+          raise FrameLimit "FLAC frame channels exceed maxChannels"
+        else if #sampleRate hdr > #maxSampleRate dlim then
+          raise FrameLimit "FLAC frame sampleRate exceeds maxSampleRate"
+        else if #expectedChannels dlim > 0 andalso ch <> #expectedChannels dlim then
+          raise FrameError "FLAC frame channel count disagrees with STREAMINFO"
+        else if #expectedBps dlim > 0 andalso bps <> #expectedBps dlim then
+          raise FrameError "FLAC frame bitsPerSample disagrees with STREAMINFO"
+        else if strict andalso #sampleRate hdr <> #sampleRate si then
+          raise FrameError "FLAC frame sampleRate disagrees with STREAMINFO"
+        else ()
       val rawChs =
         Vector.tabulate (ch, fn c =>
           let
@@ -511,7 +566,9 @@ struct
               | _ => bps
           in decodeSubframe (r, bs, subBps, strict) end)
 
-      val () = B.alignToByte r
+      val remBits = (8 - (B.bitOffset r mod 8)) mod 8
+      val padBits = if remBits > 0 then B.readBitsU (r, remBits) else 0
+      val () = if strict andalso padBits <> 0 then raise FrameError "non-zero frame alignment padding bits" else ()
       val footerOff = B.byteOffset r
       val hiCrc = Word8.toInt (B.readByteAligned r)
       val loCrc = Word8.toInt (B.readByteAligned r)
@@ -555,6 +612,16 @@ struct
     handle B.BitEof => raise FrameError "unexpected end of FLAC frame"
          | B.BitFormat m => raise FrameError m
 
+  fun decodeFrame (v : Word8Vector.vector, start : int, si : FlacMeta.stream_info, strict : bool) : decoded_frame =
+    decodeFrameWithLimits ({
+      maxBlockSize = 65535,
+      maxChannels = 8,
+      maxSampleRate = 655350,
+      expectedChannels = #channels si,
+      expectedBps = #bitsPerSample si,
+      strict = strict
+    }, v, start, si)
+
   (* ======================================================================== *)
   (* ---- RFC 9639 Lossless Frame & Subframe Encoder (Levels 0..8) ---- *)
   (* ======================================================================== *)
@@ -592,27 +659,33 @@ struct
   fun findWastedBits (arr : IntInf.int array, subBps : int) : int =
     let
       val n = Array.length arr
-      val maxW = subBps - 1
-      fun lp (i, best) =
-        if i >= n orelse best = 0 then best
-        else lp (i + 1, countTrailingZerosInf (Array.sub (arr, i), best))
-      val w = lp (0, maxW)
-    in if w = maxW andalso Array.sub (arr, 0) = IntInf.fromInt 0 then 0 else w end
+    in
+      if n = 0 then 0
+      else
+        let
+          val maxW = subBps - 1
+          fun lp (i, best) =
+            if i >= n orelse best = 0 then best
+            else lp (i + 1, countTrailingZerosInf (Array.sub (arr, i), best))
+          val w = lp (0, maxW)
+        in if w = maxW andalso Array.sub (arr, 0) = IntInf.fromInt 0 then 0 else w end
+    end
 
   fun signedBitsNeeded (v : IntInf.int) : int =
     let
-      val mag = if IntInf.< (v, IntInf.fromInt 0) then IntInf.- (IntInf.~ v, IntInf.fromInt 1) else v
-      val i2 = IntInf.fromInt 2
-      fun lp (x, bits) = if x = IntInf.fromInt 0 then bits else lp (IntInf.div (x, i2), bits + 1)
-    in Int.max (1, lp (mag, 1)) end
+      val zero = IntInf.fromInt 0
+      val mag = if IntInf.< (v, zero) then IntInf.- (IntInf.~ v, IntInf.fromInt 1) else v
+    in if mag = zero then 1 else IntInf.log2 mag + 2 end
 
   fun pickRiceParam (res : IntInf.int array, start : int, n : int, maxParam : int) : int * int * bool * int =
     (* Returns (paramOrRawBits, bitCost, useRawEscape, maxQuot) *)
     if n <= 0 then (0, 0, false, 0)
     else
       let
-        val sumU = ref (IntInf.fromInt 0)
-        val maxU = ref (IntInf.fromInt 0)
+        val zero = IntInf.fromInt 0
+        val uArr = Array.array (n, zero)
+        val sumU = ref zero
+        val maxU = ref zero
         val maxRawBits = ref 0
         fun scan i =
           if i >= n then ()
@@ -620,8 +693,9 @@ struct
             let
               val s = Array.sub (res, start + i)
               val u = B.zigzagEncodeInf s
-              val rb = if s = IntInf.fromInt 0 then 0 else signedBitsNeeded s
+              val rb = if s = zero then 0 else signedBitsNeeded s
             in
+              Array.update (uArr, i, u);
               sumU := IntInf.+ (!sumU, u);
               if IntInf.> (u, !maxU) then maxU := u else ();
               if rb > !maxRawBits then maxRawBits := rb else ();
@@ -630,33 +704,46 @@ struct
         val () = scan 0
         val rawBits = !maxRawBits
         val rawCost = 5 + n * rawBits
-        val meanR = IntInf.toLarge (!sumU)
         val estK =
-          if !sumU = IntInf.fromInt 0 then 0
+          if !sumU = zero then 0
           else
             let
-              val m = Real.fromLargeInt meanR / Real.fromInt n
-              val lk = if m <= 1.0 then 0 else Real.floor (Math.ln m / Math.ln 2.0)
+              val m = Real.fromLargeInt (IntInf.toLarge (!sumU)) / Real.fromInt n
+              val lk = if not (Real.isFinite m) orelse m <= 1.0 then 0 else Real.floor (Math.ln m / Math.ln 2.0)
             in Int.max (0, Int.min (maxParam, lk)) end
-        (* Evaluate k in [estK-1 .. estK+1] *)
+        val outlierK =
+          if !maxU = zero then 0
+          else Int.max (0, Int.min (maxParam, IntInf.log2 (!maxU) - 8))
+        (* Evaluate k near estK plus outlierK and maxParam so outliers never force giant unary runs *)
         fun evalK k =
           let
-            val p2 = IntInf.pow (IntInf.fromInt 2, k)
+            val kw = Word.fromInt k
+            val maxSafeQ = IntInf.fromInt 65535
             fun sumBits (i, acc, mq) =
               if i >= n then (acc, mq)
               else
-                let
-                  val qInf = IntInf.div (B.zigzagEncodeInf (Array.sub (res, start + i)), p2)
-                  val q = if IntInf.> (qInf, IntInf.fromInt 100000) then 100000 else IntInf.toInt qInf
-                in sumBits (i + 1, acc + q + 1 + k, Int.max (mq, q)) end
+                let val qInf = IntInf.~>> (Array.sub (uArr, i), kw)
+                in
+                  if IntInf.> (qInf, maxSafeQ) then (1000000000, 1000000)
+                  else
+                    let val q = IntInf.toInt qInf
+                        val acc' = acc + q + 1 + k
+                    in
+                      if acc' >= 1000000000 then (1000000000, Int.max (mq, q))
+                      else sumBits (i + 1, acc', Int.max (mq, q))
+                    end
+                end
           in sumBits (0, 0, 0) end
-        val candKs =
-          List.filter (fn k => k >= 0 andalso k <= maxParam) [estK - 1, estK, estK + 1]
+        fun dedup ([], acc) = List.rev acc
+          | dedup (x :: xs, acc) =
+              if x < 0 orelse x > maxParam orelse List.exists (fn y => y = x) acc then dedup (xs, acc)
+              else dedup (xs, x :: acc)
+        val candKs = dedup ([estK - 1, estK, estK + 1, outlierK, maxParam], [])
         fun pickBest ([], best) = best
           | pickBest (k :: ks, (bk, bc, bq)) =
               let val (c, q) = evalK k
               in if c < bc then pickBest (ks, (k, c, q)) else pickBest (ks, (bk, bc, bq)) end
-        val (bestK, bestCost, bestQ) = pickBest (candKs, (estK, 1000000000, 100000))
+        val (bestK, bestCost, bestQ) = pickBest (candKs, (maxParam, 1000000000, 1000000))
       in
         if rawBits <= 31 andalso (bestQ > 4096 orelse rawCost < bestCost) then
           (rawBits, rawCost, true, 0)
@@ -691,7 +778,8 @@ struct
               let
                 val ns = if p = 0 then ps - order else ps
                 val (prm, cost, isRaw, _) = pickRiceParam (res, idx, ns, maxParam)
-              in lp (p + 1, idx + ns, bits + paramBits + cost, (ns, prm, isRaw) :: pAcc) end
+                val bits' = if cost >= 1000000000 orelse bits >= 1000000000 then 1000000000 else bits + paramBits + cost
+              in lp (p + 1, idx + ns, bits', (ns, prm, isRaw) :: pAcc) end
         in lp (0, order, 0, []) end
 
       fun bestLoop (po, best as RicePlan {totalBits = bestB, ...}) =
@@ -715,13 +803,15 @@ struct
             else
               let
                 val () = B.writeBitsU (w, paramBits, prm)
-                val p2 = IntInf.pow (IntInf.fromInt 2, prm)
+                val kw = Word.fromInt prm
+                val maskInf = IntInf.- (IntInf.<< (IntInf.fromInt 1, kw), IntInf.fromInt 1)
                 fun wr i =
                   if i >= ns then ()
                   else
                     let
                       val u = B.zigzagEncodeInf (Array.sub (res, idx + i))
-                      val (qInf, remInf) = IntInf.quotRem (u, p2)
+                      val qInf = IntInf.~>> (u, kw)
+                      val remInf = IntInf.andb (u, maskInf)
                     in B.writeUnary (w, IntInf.toInt qInf); B.writeBitsUInf (w, prm, remInf); wr (i + 1) end
               in wr 0; lp (rest, idx + ns) end
     in lp (partitions, order) end
@@ -764,7 +854,7 @@ struct
                     val num = Array.sub (r, m) - sumTerm (1, 0.0)
                     val k = num / err
                     val () =
-                      if Real.abs k >= 0.9999 then ()
+                      if not (Real.isFinite k) orelse Real.abs k >= 0.9999 then ()
                       else (
                         let fun cp j = if j >= m then () else (Array.update (prev, j, Array.sub (a, j)); cp (j + 1)) in cp 1 end;
                         Array.update (a, m, k);
@@ -786,7 +876,11 @@ struct
                   val maxQ = Word.toInt (Word.<< (0w1, Word.fromInt (prec - 1))) - 1
                   val minQ = ~maxQ - 1
                   val qVec = Vector.tabulate (order, fn j =>
-                    let val q = Real.round (Array.sub (a, j + 1) * scale) handle Overflow => 0
+                    let
+                      val aj = Array.sub (a, j + 1)
+                      val q =
+                        if not (Real.isFinite aj) then 0
+                        else (Real.round (aj * scale) handle Overflow => 0 | Domain => 0)
                     in Int.max (minQ, Int.min (maxQ, q)) end)
                 in SOME (qVec, shift) end
             end
@@ -819,7 +913,7 @@ struct
       val order = Vector.length coeffs
       val res = Array.array (n, IntInf.fromInt 0)
       val cInf = Vector.map IntInf.fromInt coeffs
-      val shiftPow = IntInf.pow (IntInf.fromInt 2, shift)
+      val shiftW = Word.fromInt shift
       fun lp i =
         if i >= n then ()
         else
@@ -827,7 +921,7 @@ struct
             fun dot (j, acc) =
               if j >= order then acc
               else dot (j + 1, IntInf.+ (acc, IntInf.* (Vector.sub (cInf, j), Array.sub (arr, i - 1 - j))))
-            val pred = IntInf.div (dot (0, IntInf.fromInt 0), shiftPow)
+            val pred = IntInf.~>> (dot (0, IntInf.fromInt 0), shiftW)
           in Array.update (res, i, IntInf.- (Array.sub (arr, i), pred)); lp (i + 1) end
       val () = lp order
     in res end
@@ -846,8 +940,8 @@ struct
       val arr =
         if wasted = 0 then arr0
         else
-          let val d = IntInf.pow (IntInf.fromInt 2, wasted)
-          in Array.tabulate (n, fn i => IntInf.div (Array.sub (arr0, i), d)) end
+          let val ww = Word.fromInt wasted
+          in Array.tabulate (n, fn i => IntInf.~>> (Array.sub (arr0, i), ww)) end
       val useRice2 = effBps > 16
       val wastedBitsCost = if wasted = 0 then 0 else wasted
 

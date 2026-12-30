@@ -72,11 +72,78 @@ struct
              RdfCanon.graphIsomorphic (aborted, g1))
     end
 
+  fun testParserHardeningAndSpecEdgeCases () =
+    let
+      (* N-Triples: reject trailing double dot, lone surrogate, accept CR-only EOL *)
+      val ntBadDot =
+        (ignore (RdfNTriples.parseNTriples RdfNTriples.defaultOptions "_:a.. <http://ex/p> <http://ex/o> .\n"); false)
+        handle RdfError.Error _ => true
+      val ntBadSurr =
+        (ignore (RdfNTriples.parseNTriples RdfNTriples.defaultOptions "<http://ex/s> <http://ex/p> \"\\uD800\" .\n"); false)
+        handle RdfError.Error _ => true
+      val ntCrOnly = RdfNTriples.parseNTriples RdfNTriples.defaultOptions
+        "<http://ex/s1> <http://ex/p> \"1\" .\r<http://ex/s2> <http://ex/p> \"2\" ."
+
+      (* Turtle: prefixes named base:/prefix:/graph:, 4/5-quote long strings, blank-node collision safety *)
+      val ttlSpecial = String.concat [
+        "@prefix base: <http://example.org/b/> .\n",
+        "@prefix graph: <http://example.org/g/> .\n",
+        "base:s graph:q \"\"\"hello\"\"\"\" .\n",
+        "base:s graph:q2 \"\"\"world\"\"\"\"\" .\n",
+        "_:b0 base:p \"explicit\" .\n",
+        "[ base:q \"anon\" ] .\n"
+      ]
+      val gSpec = RdfTurtle.parseTurtle RdfTurtle.defaultParseOptions ttlSpecial
+      val q1 = RdfGraph.objectOf (gSpec, RdfTerm.Iri "http://example.org/b/s", RdfTerm.Iri "http://example.org/g/q")
+      val q2 = RdfGraph.objectOf (gSpec, RdfTerm.Iri "http://example.org/b/s", RdfTerm.Iri "http://example.org/g/q2")
+
+      (* Turtle: reject empty [] . and deep nesting hits LimitExceeded *)
+      val emptyBrackErr =
+        (ignore (RdfTurtle.parseTurtle RdfTurtle.defaultParseOptions "[] ."); false)
+        handle RdfError.Error _ => true
+      val deepTtl =
+        String.concat (List.tabulate (50, fn _ => "[ <http://ex/p> "))
+        ^ "<http://ex/o>"
+        ^ String.concat (List.tabulate (50, fn _ => " ]")) ^ " ."
+      val deepHitLimit =
+        (ignore (RdfTurtle.parseTurtle {baseIri = NONE, profile = RdfTerm.Rdf1_2, generalized = false, limits = RdfLimits.strict} deepTtl); false)
+        handle RdfError.Error {kind = RdfError.LimitExceeded, ...} => true | _ => false
+
+      (* Turtle: invalid integer lexical form is not serialized bare *)
+      val badIntG = RdfGraph.fromTriples [
+        {s = RdfTerm.Iri "http://ex/s", p = RdfTerm.Iri "http://ex/p",
+         obj = RdfTerm.Literal {lex = "1-2", datatypeIri = RdfVocab.xsdInteger, lang = NONE, dir = NONE}}
+      ]
+      val badIntSer = RdfTurtle.toTurtle RdfTurtle.defaultWriteOptions badIntG
+      val badIntRt = RdfTurtle.parseTurtle RdfTurtle.defaultParseOptions badIntSer
+
+      (* RDF Patch: uncommitted TX rolls back at EOF and empty A fails *)
+      val g0 = RdfTurtle.parseTurtle RdfTurtle.defaultParseOptions "@prefix ex: <http://ex/> . ex:a ex:p 1 ."
+      val uncomm = RdfPatch.applyToGraph (RdfPatch.parse RdfLimits.defaults "TX .\nD <http://ex/a> <http://ex/p> \"1\"^^<http://www.w3.org/2001/XMLSchema#integer> .\n", g0)
+      val badPatchA =
+        (ignore (RdfPatch.parse RdfLimits.defaults "A # comment\n"); false)
+        handle RdfError.Error _ => true
+    in
+      check ("N-Triples rejects _:a.. and lone surrogate \\uD800 and accepts CR-only EOL",
+             ntBadDot andalso ntBadSurr andalso RdfGraph.size ntCrOnly = 2);
+      check ("Turtle handles base:/graph: prefixes, 4/5-quote long strings, and disjoint _:b0 vs [ ]",
+             q1 = SOME (RdfTerm.stringLit "hello\"")
+             andalso q2 = SOME (RdfTerm.stringLit "world\"\"")
+             andalso length (RdfGraph.blankNodes gSpec) = 2);
+      check ("Turtle rejects bare [] . and enforces maxNestingDepth on deep blank-node nesting",
+             emptyBrackErr andalso deepHitLimit);
+      check ("Turtle serializer quotes non-canonical integer lexeme 1-2 safely",
+             RdfCanon.graphIsomorphic (badIntG, badIntRt));
+      check ("RDF Patch rolls back uncommitted TX at EOF and rejects empty A line",
+             RdfCanon.graphIsomorphic (uncomm, g0) andalso badPatchA)
+    end
+
   val tests =
     Test.describe "rdf/ntriples_turtle_trig"
       [Test.it "ntriples-and-nquads" testNTriplesAndNQuads,
        Test.it "turtle-and-trig-12" testTurtleAndTriG12,
-       Test.it "rdf-patch" testRdfPatch]
+       Test.it "rdf-patch" testRdfPatch,
+       Test.it "parser-hardening-and-edges" testParserHardeningAndSpecEdgeCases]
 end
 
 structure RdfNTriplesTurtleTrigMain = Main (struct val name = "rdf/ntriples_turtle_trig" val tests = RdfNTriplesTurtleTrigTests.tests end)

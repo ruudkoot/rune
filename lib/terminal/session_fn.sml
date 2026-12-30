@@ -45,8 +45,29 @@ struct
       in if cols > 1 then cols else 80 end
     else Int.max (1, fallback)
 
+  fun sanitizeOsc (s : string) : string =
+    let
+      val n = String.size s
+      fun go (i, acc) =
+        if i >= n then String.concat (List.rev acc)
+        else
+          let val b = Char.ord (String.sub (s, i))
+          in
+            if b < 0x20 orelse b = 0x7F then go (i + 1, acc)
+            else if b < 0x80 then go (i + 1, String.str (String.sub (s, i)) :: acc)
+            else
+              case Utf8.decode (s, i) of
+                SOME (cp, w) =>
+                  if cp >= 0x80 andalso cp <= 0x9F then go (i + w, acc)
+                  else go (i + w, String.substring (s, i, w) :: acc)
+              | NONE => go (i + 1, acc)
+          end
+    in
+      go (0, [])
+    end
+
   fun mark (s : t, code : string) : unit =
-    if !(#marking s) then Device.write ("\027]133;" ^ code ^ "\027\\") else ()
+    if !(#marking s) then Device.write ("\027]133;" ^ sanitizeOsc code ^ "\027\\") else ()
 
   fun freshLine (s : t, marker : string) : unit =
     if #editing s andalso not (!(#fresh s)) then

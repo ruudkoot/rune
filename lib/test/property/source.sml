@@ -31,7 +31,8 @@ struct
      of its elements' parts and of their marks (listOf has none). *)
   type sequence = {length : Word64.word, parts : Word64.word list, marks : Word64.word list option}
 
-  type source = {seed : Word64.word, size : int, set : node list, zeros : Word64.word list list,
+  type source = {seed : Word64.word, size : int, set : node list, lookup : Word64.word -> Word64.word option,
+                 zeros : Word64.word list list,
                  trail : node list ref, sequences : sequence list ref,
                  (* the calls of generated functions, by the function's position, as text *)
                  calls : (position * string) list ref,
@@ -44,12 +45,41 @@ struct
                  (* what `Gen.shared` made in the case, by address *)
                  made : (Word64.word * exn) list ref}
 
+  fun tableCap (len : int) : int =
+    let
+      fun pow2 p = if p >= 1048576 orelse p div 2 >= len then p else pow2 (p * 2)
+    in
+      pow2 32
+    end
+
+  fun makeLookup (set : node list) : Word64.word -> Word64.word option =
+    let
+      val len = List.length set
+    in
+      if len <= 16 then
+        (fn a => Option.map #word (List.find (fn n : node => #address n = a) set))
+      else
+        let
+          val cap = tableCap len
+          val mask = Word64.fromInt (cap - 1)
+          val buckets = Array.array (cap, [] : (Word64.word * Word64.word) list)
+          fun slot a = Word64.toInt (Word64.andb (a, mask))
+          val () =
+            List.app (fn n : node =>
+              let val idx = slot (#address n)
+              in Array.update (buckets, idx, (#address n, #word n) :: Array.sub (buckets, idx)) end)
+              (List.rev set)
+        in
+          fn a => Option.map #2 (List.find (fn (b, _) => b = a) (Array.sub (buckets, slot a)))
+        end
+    end
+
   fun new (seed : Word64.word, size : int, set : node list, zeros : Word64.word list list) : source =
-    {seed = seed, size = size, set = set, zeros = zeros, trail = ref [], sequences = ref [], calls = ref [],
+    {seed = seed, size = size, set = set, lookup = makeLookup set, zeros = zeros, trail = ref [], sequences = ref [], calls = ref [],
      effects = ref [], cleanups = ref [], work = ref 0, over = ref false, made = ref []}
 
   fun resized (s : source, n : int) : source =
-    {seed = #seed s, size = n, set = #set s, zeros = #zeros s, trail = #trail s, sequences = #sequences s,
+    {seed = #seed s, size = n, set = #set s, lookup = #lookup s, zeros = #zeros s, trail = #trail s, sequences = #sequences s,
      calls = #calls s, effects = #effects s, cleanups = #cleanups s, work = #work s, over = #over s, made = #made s}
 
   fun step (a : Word64.word, w : Word64.word) : Word64.word =
@@ -79,6 +109,7 @@ struct
   fun spend (s : source) : unit =
     if !(#over s) then raise TooBig
     else (#work s := !(#work s) + 1; if !(#work s) > budget then (#over s := true; raise TooBig) else ())
+  fun spendTooBig (s : source) : 'a = (#over s := true; raise TooBig)
   fun tooBig (s : source) : bool = !(#over s)
 
   (* The word of the node at p: the one set for it, 0 below a zeroed path,
@@ -88,8 +119,8 @@ struct
               sample : Word64.word -> Word64.word) : Word64.word =
     let
       val () = spend s
-      val w = case List.find (fn n : node => #address n = address) (#set s) of
-                SOME n => #word n
+      val w = case (#lookup s) address of
+                SOME w => w
               | NONE =>
                   if List.exists (fn z => isPrefix (z, path)) (#zeros s) then 0w0
                   else sample (Random.hash (Word64.xorb (#seed s, address)))
@@ -113,12 +144,37 @@ struct
   (* The nodes read, each once, in the order first read. *)
   fun nodes (s : source) : node list =
     let
-      fun once ([], _) = []
-        | once ((n : node) :: rest, seen) =
-            if List.exists (fn a => a = #address n) seen then once (rest, seen)
-            else n :: once (rest, #address n :: seen)
+      val trail = List.rev (!(#trail s))
+      val len = List.length trail
     in
-      once (List.rev (!(#trail s)), [])
+      if len <= 16 then
+        let
+          fun once ([], _, acc) = List.rev acc
+            | once ((n : node) :: rest, seen, acc) =
+                if List.exists (fn a => a = #address n) seen then once (rest, seen, acc)
+                else once (rest, #address n :: seen, n :: acc)
+        in
+          once (trail, [], [])
+        end
+      else
+        let
+          val cap = tableCap len
+          val mask = Word64.fromInt (cap - 1)
+          val buckets = Array.array (cap, [] : Word64.word list)
+          fun slot a = Word64.toInt (Word64.andb (a, mask))
+          fun once ([], acc) = List.rev acc
+            | once ((n : node) :: rest, acc) =
+                let
+                  val a = #address n
+                  val idx = slot a
+                  val bs = Array.sub (buckets, idx)
+                in
+                  if List.exists (fn b => b = a) bs then once (rest, acc)
+                  else (Array.update (buckets, idx, a :: bs); once (rest, n :: acc))
+                end
+        in
+          once (trail, [])
+        end
     end
 
   (* A real as the word of its IEEE 754 bits, and back (the encoding of a
@@ -174,6 +230,17 @@ struct
     Option.map #2 (List.find (fn (b, _) => b = a) (!(#made s)))
   fun make (s : source, a : Word64.word, x : exn) : unit = #made s := (a, x) :: !(#made s)
 
-  fun sequences (s : source) : sequence list = List.rev (!(#sequences s))
+  fun sequences (s : source) : sequence list =
+    let
+      val raw = List.rev (!(#sequences s))
+      fun sameSeq (a : sequence, b : sequence) =
+        #length a = #length b andalso #parts a = #parts b andalso #marks a = #marks b
+      fun dedup ([], _, acc) = List.rev acc
+        | dedup (q :: rest, seen, acc) =
+            if List.exists (fn r => sameSeq (q, r)) seen then dedup (rest, seen, acc)
+            else dedup (rest, q :: seen, q :: acc)
+    in
+      dedup (raw, [], [])
+    end
   fun calls (s : source) : (position * string) list = List.rev (!(#calls s))
 end

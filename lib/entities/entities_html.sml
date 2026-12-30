@@ -121,6 +121,25 @@ struct
        ("yen", "\194\165"),
        ("yuml", "\195\191")]
 
+  fun compareSlice (s : string, off : int, len : int, target : string) : order =
+    let
+      val tlen = String.size target
+      val minLen = if len < tlen then len else tlen
+      fun loop i =
+        if i >= minLen then Int.compare (len, tlen)
+        else
+          let
+            val c1 = String.sub (s, off + i)
+            val c2 = String.sub (target, i)
+          in
+            if c1 = c2 then loop (i + 1)
+            else if Char.< (c1, c2) then LESS
+            else GREATER
+          end
+    in
+      loop 0
+    end
+
   fun lookupHtmlLegacy name =
     let
       val t = htmlLegacyEntries
@@ -140,7 +159,26 @@ struct
       go (0, Vector.length t)
     end
 
-  fun findTerminated name =
+  fun findLegacySlice (s : string, off : int, len : int) : (string * string) option =
+    let
+      val t = htmlLegacyEntries
+      fun go (lo, hi) =
+        if lo >= hi then NONE
+        else
+          let
+            val mid = lo + (hi - lo) div 2
+            val pair as (n, _) = Vector.sub (t, mid)
+          in
+            case compareSlice (s, off, len, n) of
+              EQUAL => SOME pair
+            | LESS => go (lo, mid)
+            | GREATER => go (mid + 1, hi)
+          end
+    in
+      go (0, Vector.length t)
+    end
+
+  fun findTerminatedSlice (s : string, off : int, len : int) : (string * string) option =
     let
       val t = EntitiesData.table ()
       fun go (lo, hi) =
@@ -150,14 +188,20 @@ struct
             val mid = lo + (hi - lo) div 2
             val (n, bare, _, mask) = Vector.sub (t, mid)
           in
-            case String.compare (name, n) of
+            case compareSlice (s, off, len, n) of
               EQUAL =>
-                if Word.andb (mask, 0w1) <> 0w0 then SOME bare else NONE
+                if Word.andb (mask, 0w1) <> 0w0 then SOME (n, bare) else NONE
             | LESS => go (lo, mid)
             | GREATER => go (mid + 1, hi)
           end
     in
       go (0, Vector.length t)
+    end
+
+  fun isAsciiAlpha c =
+    let val k = Char.ord c
+    in (k >= 65 andalso k <= 90)
+       orelse (k >= 97 andalso k <= 122)
     end
 
   fun isAsciiAlnum c =
@@ -167,28 +211,28 @@ struct
        orelse (k >= 97 andalso k <= 122)
     end
 
-  fun isAttributeBoundaryChar c =
-    c = #"=" orelse isAsciiAlnum c
+  (* WHATWG HTML section 13.5 entity name length bounds:
+     terminated names are 2..31 chars (`CounterClockwiseContourIntegral` = 31);
+     legacy semicolon-less names are 2..6 chars. *)
+  val minNameLen = 2
+  val maxTerminatedLen = 31
+  val maxLegacyLen = 6
 
   fun matchLegacy (s, offset, alnumLen) =
     let
-      val maxL = if alnumLen > 6 then 6 else alnumLen
+      val maxL = if alnumLen > maxLegacyLen then maxLegacyLen else alnumLen
       fun tryLen L =
-        if L < 2 then NONE
+        if L < minNameLen then NONE
         else
-          let
-            val name = String.substring (s, offset, L)
-          in
-            case lookupHtmlLegacy name of
-              SOME v =>
-                SOME {
-                  name = name,
-                  value = v,
-                  consumed = L,
-                  terminated = false
-                }
-            | NONE => tryLen (L - 1)
-          end
+          case findLegacySlice (s, offset, L) of
+            SOME (name, v) =>
+              SOME {
+                name = name,
+                value = v,
+                consumed = L,
+                terminated = false
+              }
+          | NONE => tryLen (L - 1)
     in
       tryLen maxL
     end
@@ -198,30 +242,33 @@ struct
       val n = String.size s
     in
       if offset < 0 orelse offset >= n then NONE
+      else if not (isAsciiAlpha (String.sub (s, offset))) then NONE
       else
         let
+          (* Bound scanning to maxTerminatedLen + 1 so adversarial long
+             alphanumeric runs stay O(1) with zero substring allocations. *)
+          val scanCap = maxTerminatedLen + 1
+          val limit = if n - offset > scanCap then offset + scanCap else n
           fun scanAlnum i =
-            if i < n andalso isAsciiAlnum (String.sub (s, i)) then
+            if i < limit andalso isAsciiAlnum (String.sub (s, i)) then
               scanAlnum (i + 1)
             else i
-          val endAlnum = scanAlnum offset
+          val endAlnum = scanAlnum (offset + 1)
           val alnumLen = endAlnum - offset
         in
-          if alnumLen = 0 then NONE
-          else if endAlnum < n andalso String.sub (s, endAlnum) = #";" then
-            let
-              val name = String.substring (s, offset, alnumLen)
-            in
-              case findTerminated name of
-                SOME v =>
-                  SOME {
-                    name = name,
-                    value = v,
-                    consumed = alnumLen + 1,
-                    terminated = true
-                  }
-              | NONE => matchLegacy (s, offset, alnumLen)
-            end
+          if alnumLen < minNameLen then NONE
+          else if alnumLen <= maxTerminatedLen
+                  andalso endAlnum < n
+                  andalso String.sub (s, endAlnum) = #";" then
+            case findTerminatedSlice (s, offset, alnumLen) of
+              SOME (name, v) =>
+                SOME {
+                  name = name,
+                  value = v,
+                  consumed = alnumLen + 1,
+                  terminated = true
+                }
+            | NONE => matchLegacy (s, offset, alnumLen)
           else
             matchLegacy (s, offset, alnumLen)
         end

@@ -33,14 +33,10 @@ struct
       ("per", 2, NONE), ("pel", 2, NONE), ("pe", 2, NONE)
     ]
 
-    fun kerV e =
-      E.inGrouping (e, v) andalso E.eqS (e, "r") andalso E.eqS (e, "er")
-
     fun decMeasure e = E.setInt (e, 0, E.getInt (e, 0) - 1)
   in
     fun indonesian (s : string) : string =
       let
-        val _ = kerV
         val e = E.newEnv (s, 2, 0, 0)
         val l = E.getL e
         val _ = E.setC (e, 0)
@@ -136,17 +132,6 @@ struct
       ("th", 5, NONE), ("ts", 11, NONE)
     ]
 
-    val nounTrie = E.compileAmongB [
-      ("a", 1, NONE), ("e", 1, NONE), ("i", 1, NONE), ("o", 1, NONE), ("u", 1, NONE),
-      ("\195\161", 1, NONE), ("\195\169", 1, NONE), ("\195\173", 1, NONE), ("\195\179", 1, NONE), ("\195\186", 1, NONE),
-      ("ach", 1, NONE), ("eacht", 2, NONE), ("acht", 2, NONE),
-      ("arc", 1, NONE), ("eanna", 1, NONE), ("anna", 1, NONE),
-      ("a\195\173", 1, NONE), ("e\195\173", 1, NONE), ("\195\173", 1, NONE),
-      ("aire", 1, NONE), ("a\195\173ocht", 1, NONE), ("\195\173ocht", 1, NONE),
-      ("a\195\173ochta", 1, NONE), ("eacht", 2, NONE), ("eachtanna", 2, NONE),
-      ("achtanna", 2, NONE), ("arcanna", 2, NONE)
-    ]
-
     val nounTrieClean = E.compileAmongB [
       ("ach", 1, NONE), ("each", 1, NONE), ("acha", 2, NONE), ("eacha", 2, NONE),
       ("a\195\173ocht", 1, NONE),
@@ -186,7 +171,6 @@ struct
   in
     fun irish (s : string) : string =
       let
-        val _ = nounTrie
         val e = E.newEnv (s, 3, 0, 0)
         val _ = E.setC (e, 0)
         val _ = ignore (E.doCmd (e, fn e =>
@@ -262,10 +246,6 @@ struct
       ("garren", 1, NONE), ("ago", 1, NONE), ("egi", 1, NONE)
     ]
 
-    val izenArruntaTrie = E.compileAmongB [
-      ("ak", 1, NONE)
-    ]
-
     val izenArruntaClean = E.compileAmongB [
       ("ak", 1, NONE), ("ek", 1, NONE),
       ("ok", 1, NONE), ("oa", 1, NONE), ("kia", 1, NONE),
@@ -300,7 +280,6 @@ struct
   in
     fun basque (s : string) : string =
       let
-        val _ = izenArruntaTrie
         val e = E.newEnv (s, 3, 0, 0)
         val l = E.getL e
         val _ = E.setInt (e, 0, l)
@@ -314,7 +293,8 @@ struct
             else false
           else
             if E.outGrouping (e, v) then
-              if E.inGrouping (e, v) then (E.hop (e, 1); E.setInt (e, 2, E.getC e); true)
+              if E.inGrouping (e, v) then
+                if E.hop (e, 1) then (E.setInt (e, 2, E.getC e); true) else false
               else if E.outGrouping (e, v) then (E.goPast (e, v) andalso (E.setInt (e, 2, E.getC e); true))
               else false
             else false))
@@ -496,7 +476,7 @@ struct
              | SOME 2 =>
                  if E.getC e >= 1 then
                    if E.eqSB (e, "\224\165\141") then
-                     (E.setBra (e, E.getKet e - 1); E.sliceDel e; true)
+                     (E.setBra (e, E.getKet e - 1); E.sliceDel e; E.toEnd e; true)
                    else (E.sliceDel e; true)
                  else false
              | _ => false)))
@@ -1409,24 +1389,13 @@ struct
     fun arabic (s : string) : string =
       let
         val e = E.newEnv (s, 0, 0, 0)
-        fun normPass i =
-          if i >= E.getL e then ()
-          else
-            let
-              val cp = E.charAt (e, i)
-            in
-              if isTashkeel cp then
-                (E.setBra (e, i); E.setKet (e, i + 1); E.sliceDel e; normPass i)
-              else
-                let val ncp = normArabicCp cp in
-                  if ncp <> cp then
-                    (E.setBra (e, i); E.setKet (e, i + 1); E.sliceFromList (e, [ncp]))
-                  else ();
-                  normPass (i + 1)
-                end
-            end
       in
-        normPass 0;
+        E.rewriteAll (e, fn (arr, _, i) =>
+          let val cp = Array.sub (arr, i)
+          in
+            if isTashkeel cp then (i + 1, [])
+            else (i + 1, [normArabicCp cp])
+          end);
         if E.getL e > 3 then
           let
             val _ = E.setC (e, 0)

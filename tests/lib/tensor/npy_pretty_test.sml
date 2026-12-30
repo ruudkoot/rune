@@ -238,7 +238,42 @@ struct
         andalso String.isSubstring "3.14" sNoMeta);
       check ("dynToString empty F16 & Pretty.toString",
         String.isSubstring "float16" sDyn
-        andalso Pretty.render 80 doc1 = Pretty.render 80 doc2)
+        andalso Pretty.render 80 doc1 = Pretty.render 80 doc2);
+      (* Regression: huge 1-D, adversarial high-rank [2]^16, huge edgeItems,
+         and custom Boxed formatter preserving ~ characters verbatim *)
+      let
+        val maxI = case Int.maxInt of SOME m => m | NONE => 1000000000
+        val huge1d = T.broadcastTo (T.scalar D.f64 1.5, [100000])
+        val sHuge1d = TP.toString huge1d
+        val hiRankShp = List.tabulate (16, fn _ => 2)
+        val hiRank = T.broadcastTo (T.scalar D.i64 (Int64.fromInt 7), hiRankShp)
+        val sHiRank = TP.toString hiRank
+        val optsHugeEdge = {
+          precision = 2, threshold = 10, edgeItems = maxI, lineWidth = 80,
+          suppressSmall = true, showShape = true, showDtype = true, unicode = false
+        }
+        val sHugeEdge = TP.toStringWith optsHugeEdge (T.zeros D.f64 [15])
+        val tildeDt = D.boxed {
+          name = "TildeTag", zero = "a~b", exact = false,
+          ring = NONE, field = NONE, ord = NONE,
+          toString = fn s => s
+        }
+        val sBox0 = TP.toString (T.scalar tildeDt "x~y")
+        val sBox1 = TP.toString (T.fromList tildeDt ([2], ["p~q", "r~s"]))
+      in
+        check ("huge 1-D broadcast summarizes without materializing all elements",
+          String.isSubstring "..." sHuge1d andalso String.size sHuge1d < 500);
+        check ("adversarial high-rank [2]^16 summarizes in bounded O(rank) time",
+          String.isSubstring "..." sHiRank
+          andalso String.isSubstring "7" sHiRank
+          andalso String.size sHiRank < 500);
+        check ("huge edgeItems avoids 2*e Int overflow",
+          String.isSubstring "0.00" sHugeEdge);
+        check ("custom Boxed formatter preserves ~ characters verbatim",
+          String.isSubstring "x~y" sBox0
+          andalso String.isSubstring "p~q" sBox1
+          andalso String.isSubstring "r~s" sBox1)
+      end
     end
 
   val tests =

@@ -351,6 +351,17 @@ struct
           {lhs = "E3", rhs = [], prob = 0.5}
         ]
       }
+      val gManyNull = P.pcfgFromRules {
+        start = "S",
+        rules = [
+          {lhs = "S", rhs = List.tabulate (20, fn _ => "A"), prob = 1.0},
+          {lhs = "A", rhs = [], prob = 0.5},
+          {lhs = "A", rhs = ["X"], prob = 0.5}
+        ]
+      }
+      val sManyNull1 = Vector.fromList [("X", "x")]
+      val sManyNull2 = Vector.fromList [("X", "x"), ("X", "y")]
+      val expProb20 = Math.pow (0.5, 20.0)
       fun ckyEarleyAgree (g, sent) =
         case (P.parseCky L.defaults g sent, P.parseEarley L.defaults g sent) of
           (SOME (ct, cp), SOME (et, ep)) => ct = et andalso approxEq (cp, ep) andalso cp > 0.0
@@ -418,6 +429,22 @@ struct
                      approxEq (p, 0.125)
                      andalso P.treeToSexpr t = "(S (E1) (X x) (E2) (Y y) (E3))"
                  | NONE => false));
+      check ("CKY handles 20-nullable-RHS rule in polynomial time and agrees with Earley",
+        (case (P.parseCky L.defaults gManyNull sManyNull1, P.parseEarley L.defaults gManyNull sManyNull1) of
+           (SOME (ct, cp), SOME (_, ep)) =>
+             Real.abs (cp - expProb20) <= 1e~12
+             andalso Real.abs (ep - expProb20) <= 1e~12
+             andalso P.treeYield ct = sManyNull1
+             andalso (case ct of P.Node ("S", cs) => List.length cs = 20 | _ => false)
+         | _ => false)
+        andalso
+        (case (P.parseCky L.defaults gManyNull sManyNull2, P.parseEarley L.defaults gManyNull sManyNull2) of
+           (SOME (ct, cp), SOME (_, ep)) =>
+             Real.abs (cp - expProb20) <= 1e~12
+             andalso Real.abs (ep - expProb20) <= 1e~12
+             andalso P.treeYield ct = sManyNull2
+             andalso (case ct of P.Node ("S", cs) => List.length cs = 20 | _ => false)
+         | _ => false));
       check ("ungrammatical sentence returns NONE in CKY and Earley",
         not (Option.isSome (P.parseCky L.defaults gNonCnf sentBad))
         andalso not (Option.isSome (P.parseEarley L.defaults gNonCnf sentBad)));

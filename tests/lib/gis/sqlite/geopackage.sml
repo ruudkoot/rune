@@ -326,6 +326,74 @@ struct
           val () = raises ("oversized tile rejected with LimitExceeded",
             isCode E.LimitExceeded, fn () =>
               GeoPackage.putTile (strictGp, "tiles", {zoom = 0, col = 0, row = 0, data = bigTile}))
+
+          (* SQL identifier quoting / injection safety with embedded quotes and SQL metacharacters *)
+          val weirdTbl = "weird\"tbl; DROP TABLE gpkg_contents; --"
+          val weirdCol = "col\"name"
+          val () = GeoPackage.createFeatureTable (gp, {
+            tableName = weirdTbl,
+            fidColumn = "fid\"id",
+            geomColumn = "geom\"col",
+            geometryType = "POINT",
+            srsId = 4326,
+            hasZ = false,
+            hasM = false,
+            columns = [{name = weirdCol, colType = GeoPackage.ColText, notNull = false}],
+            spatialIndex = true
+          })
+          val wFid = GeoPackage.insertFeature (gp, weirdTbl, {
+            geometry = SOME (G.point (G.xy (1.0, 2.0))),
+            properties = [(weirdCol, GeoPackage.PropText "safe")]
+          })
+          val wHits = GeoPackage.queryBbox (gp, weirdTbl, {minX = 0.0, minY = 0.0, maxX = 5.0, maxY = 5.0})
+          val () = check ("quoted identifier table survives CRUD + R-tree without injection",
+            List.length wHits = 1
+            andalso #fid (hd wHits) = wFid
+            andalso isSome (GeoPackage.getContent (gp, weirdTbl)))
+
+          (* Empty WKB Point with header emptyFlag = 0 must still report ST_IsEmpty = 1 and ST_MinX = NULL *)
+          val emptyNoFlagBlob = Word8Vector.fromList [
+            0wx47, 0wx50, 0wx00, 0wx01,       (* GP v0, LE, no envelope, emptyFlag=0 *)
+            0wxE6, 0wx10, 0wx00, 0wx00,       (* SRID 4326 *)
+            0wx01, 0wx01, 0wx00, 0wx00, 0wx00,(* WKB LE Point *)
+            0wx00, 0wx00, 0wx00, 0wx00, 0wx00, 0wx00, 0wxF8, 0wx7F, (* NaN X *)
+            0wx00, 0wx00, 0wx00, 0wx00, 0wx00, 0wx00, 0wxF8, 0wx7F  (* NaN Y *)
+          ]
+          val rEmptyNoFlag = Option.valOf (Sqlite.queryOne (db,
+            "SELECT ST_IsEmpty(?), ST_MinX(?)",
+            [SqliteValue.Blob emptyNoFlagBlob, SqliteValue.Blob emptyNoFlagBlob]))
+          val () = check ("ST_IsEmpty detects empty WKB even when GP header emptyFlag=0",
+            Sqlite.colInt (rEmptyNoFlag, 0) = 1
+            andalso SqliteValue.isNull (Sqlite.colValue (rEmptyNoFlag, 1)))
+
+          (* Inverted queryBbox, missing geomCol in createSpatialIndex, negative tile coord, tight row limit *)
+          val () = raises ("inverted queryBbox raises InvalidGeometry", isCode E.InvalidGeometry, fn () =>
+            ignore (GeoPackage.queryBbox (gp, weirdTbl, {minX = 5.0, minY = 0.0, maxX = 1.0, maxY = 5.0})))
+          val () = raises ("createSpatialIndex on missing column raises FormatError", isCode E.FormatError, fn () =>
+            GeoPackage.createSpatialIndex (gp, "bad", "nonexistent_col"))
+          val () = raises ("negative tile coord rejected with InvalidGridCell", isCode E.InvalidGridCell, fn () =>
+            GeoPackage.putTile (strictGp, "tiles", {zoom = ~1, col = 0, row = 0, data = Byte.stringToBytes "x"}))
+          val () = raises ("createTilePyramid rejects inverted bounds", isCode E.FormatError, fn () =>
+            GeoPackage.createTilePyramid (gp, {
+              tableName = "bad_tiles",
+              srsId = 4326,
+              bounds = {minX = 10.0, minY = 0.0, maxX = ~10.0, maxY = 10.0},
+              tileWidth = 256,
+              tileHeight = 256,
+              matrices = []
+            }))
+          val tinyLim : GisLimits.limits = {
+            maxCoords = 100, maxRings = 10, maxParts = 1, maxNestingDepth = 8,
+            maxInputBytes = IntInf.fromInt 65536, maxGridCells = 100,
+            maxBufferSegments = 100, maxOverlayNodes = 100
+          }
+          val tinyGp = GeoPackage.fromDbWithLimits tinyLim db
+          val _ = GeoPackage.insertFeature (gp, weirdTbl, {
+            geometry = SOME (G.point (G.xy (2.0, 3.0))),
+            properties = [(weirdCol, GeoPackage.PropText "row2")]
+          })
+          val () = raises ("queryAll enforces GisLimits maxParts row cap", isCode E.LimitExceeded, fn () =>
+            ignore (GeoPackage.queryAll (tinyGp, weirdTbl)))
         in
           ()
         end)

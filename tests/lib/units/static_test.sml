@@ -228,6 +228,8 @@ struct
         andalso approx (1e~12, StaticQty.inMeters lMax, 1500.0));
       check ("clamp", approx (1e~12, StaticQty.inMeters lClamped, 1000.0));
       check ("lerp", approx (1e~12, StaticQty.inMeters lLerp, 750.0));
+      check ("lerp overflow-safe at 1e308",
+        Real.== (StaticQty.inMeters (StaticQty.lerp (StaticQty.meters ~1.0e308, StaticQty.meters 1.0e308, 0.5)), 0.0));
       check ("sum Neumaier", approx (1e~12, StaticQty.inMeters lSumList, 1.0));
       check ("mean", approx (1e~12, StaticQty.inMeters lMean, 20.0));
       check ("close", StaticQty.close {relTol = 1e~9, absTol = 0.0} (tS, tMin));
@@ -307,8 +309,14 @@ struct
       val d = StaticQty.pointSub (pF, p0)
     in
       check ("0 degC = 32 degF = 273.15 K",
-        approx (1e~12, StaticQty.inFahrenheit p0, 32.0)
-        andalso approx (1e~12, StaticQty.inKelvin p0, 273.15));
+        Real.== (StaticQty.inFahrenheit p0, 32.0)
+        andalso Real.== (StaticQty.inKelvin p0, 273.15));
+      check ("bit-exact C -> F and -459.67 F = 0 K",
+        Real.== (StaticQty.inFahrenheit (StaticQty.celsiusPoint 100.0), 212.0)
+        andalso Real.== (StaticQty.inFahrenheit (StaticQty.celsiusPoint ~40.0), ~40.0)
+        andalso Real.== (StaticQty.inFahrenheit (StaticQty.celsiusPoint 20.0), 68.0)
+        andalso Real.== (StaticQty.inCelsius (StaticQty.fahrenheitPoint 32.0), 0.0)
+        andalso Real.== (StaticQty.inKelvin (StaticQty.fahrenheitPoint ~459.67), 0.0));
       check ("212 degF = 100 degC", approx (1e~12, StaticQty.inCelsius pF, 100.0));
       check ("300 K = 26.85 degC", approx (1e~12, StaticQty.inCelsius pK, 26.85));
       check ("0 degC + 18 delta_degF = 10 degC",

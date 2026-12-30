@@ -149,9 +149,25 @@ struct
   fun failLim msg = E.fail (E.LimitExceeded, msg)
 
   fun mapCompressErr (Deflate.CompressError {code, message, ...}) =
-    if code = "OUTPUT-LIMIT" orelse code = "ZSTD-WINDOW-LIMIT" then failLim message
+    if code = "OUTPUT-LIMIT" orelse code = "ZSTD-WINDOW-LIMIT" orelse code = "LZ4-BLOCK-LIMIT" then failLim message
     else failFmt message
     | mapCompressErr ex = raise ex
+
+  val maxPlatIntInf : IntInf.int =
+    case Int.maxInt of
+      SOME m => IntInf.fromInt m
+    | NONE => IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w30), IntInf.fromInt 1)
+
+  fun clampInt (x : IntInf.int) : int =
+    if IntInf.<= (x, IntInf.fromInt 0) then 0
+    else if IntInf.>= (x, maxPlatIntInf) then IntInf.toInt maxPlatIntInf
+    else IntInf.toInt x
+
+  fun fmtIntInf (n : IntInf.int) : string =
+    String.map (fn #"~" => #"-" | c => c) (IntInf.toString n)
+
+  fun fmtInt (n : int) : string =
+    String.map (fn #"~" => #"-" | c => c) (Int.toString n)
 
   fun checkLatLon (lat : real, lon : real) =
     if not (Real.isFinite lat andalso Real.isFinite lon) then
@@ -163,49 +179,122 @@ struct
     else ()
 
   fun fmtReal (x : real) : string =
+    if not (Real.isFinite x) then
+      failFmt "non-finite floating-point value in OSM"
+    else
+      let
+        val clean = if Real.abs x < 1.0e~12 then 0.0 else x
+        val s = Real.fmt (StringCvt.FIX (SOME 7)) clean
+        val fixed = String.map (fn #"~" => #"-" | c => c) s
+        val sz = String.size fixed
+        fun trim i =
+          if i > 0 andalso String.sub (fixed, i - 1) = #"0" then trim (i - 1)
+          else if i > 0 andalso String.sub (fixed, i - 1) = #"." then i - 1
+          else i
+        val out = String.substring (fixed, 0, trim sz)
+      in
+        if out = "-0" orelse out = "" then "0" else out
+      end
+
+  fun isAllDigits (s : string, i : int, stop : int) : bool =
+    i < stop andalso
+    let fun loop k = k >= stop orelse (Char.isDigit (String.sub (s, k)) andalso loop (k + 1))
+    in loop i end
+
+  fun parseRealStr (name : string, raw : string) : real =
     let
-      val clean = if Real.abs x < 1.0e~12 then 0.0 else x
-      val s = Real.fmt (StringCvt.FIX (SOME 7)) clean
-      val fixed = String.map (fn #"~" => #"-" | c => c) s
-      val sz = String.size fixed
-      fun trim i =
-        if i > 0 andalso String.sub (fixed, i - 1) = #"0" then trim (i - 1)
-        else if i > 0 andalso String.sub (fixed, i - 1) = #"." then i - 1
-        else i
-      val out = String.substring (fixed, 0, trim sz)
+      val s = Ascii.trim raw
+      val n = String.size s
+      fun dig i = i < n andalso Char.isDigit (String.sub (s, i))
+      fun skipDig i = if dig i then skipDig (i + 1) else i
     in
-      if out = "-0" orelse out = "" then "0" else out
+      if n = 0 then failFmt ("empty OSM real for " ^ name)
+      else
+        let
+          val (neg, i0) =
+            case String.sub (s, 0) of
+              #"-" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+          val iIntEnd = skipDig i0
+          val hasInt = iIntEnd > i0
+          val (hasDot, iFracStart, iFracEnd) =
+            if iIntEnd < n andalso String.sub (s, iIntEnd) = #"." then
+              (true, iIntEnd + 1, skipDig (iIntEnd + 1))
+            else
+              (false, iIntEnd, iIntEnd)
+          val hasFrac = iFracEnd > iFracStart
+        in
+          if not hasInt andalso not hasFrac then
+            failFmt ("invalid OSM real for " ^ name ^ ": " ^ s)
+          else
+            let
+              val intPart = if hasInt then String.substring (s, i0, iIntEnd - i0) else "0"
+              val fracPart =
+                if hasDot then
+                  "." ^ (if hasFrac then String.substring (s, iFracStart, iFracEnd - iFracStart) else "0")
+                else ""
+              val expPart =
+                if iFracEnd = n then ""
+                else if String.sub (s, iFracEnd) = #"e" orelse String.sub (s, iFracEnd) = #"E" then
+                  let
+                    val (eNeg, eStart) =
+                      if iFracEnd + 1 < n andalso String.sub (s, iFracEnd + 1) = #"-" then (true, iFracEnd + 2)
+                      else if iFracEnd + 1 < n andalso String.sub (s, iFracEnd + 1) = #"+" then (false, iFracEnd + 2)
+                      else (false, iFracEnd + 1)
+                    val eEnd = skipDig eStart
+                  in
+                    if eEnd > eStart andalso eEnd = n then
+                      "e" ^ (if eNeg then "~" else "") ^ String.substring (s, eStart, eEnd - eStart)
+                    else failFmt ("invalid OSM real for " ^ name ^ ": " ^ s)
+                  end
+                else failFmt ("invalid OSM real for " ^ name ^ ": " ^ s)
+              val s1 = (if neg then "~" else "") ^ intPart ^ fracPart ^ expPart
+            in
+              case Real.scan Substring.getc (Substring.full s1) of
+                SOME (r, rest) =>
+                  if Substring.isEmpty rest andalso Real.isFinite r then r
+                  else failFmt ("non-finite OSM real for " ^ name)
+              | NONE => failFmt ("invalid OSM real for " ^ name ^ ": " ^ s)
+            end
+        end
     end
 
-  fun parseRealStr (name : string, s : string) : real =
+  fun parseIntInfStr (name : string, raw : string) : IntInf.int =
     let
-      val s1 = String.map (fn #"-" => #"~" | c => c) s
+      val s = Ascii.trim raw
+      val n = String.size s
     in
-      case Real.fromString s1 of
-        SOME r =>
-          if Real.isFinite r then r
-          else failFmt ("non-finite OSM real for " ^ name)
-      | NONE => failFmt ("invalid OSM real for " ^ name ^ ": " ^ s)
+      if n = 0 then failFmt ("empty OSM integer for " ^ name)
+      else
+        let
+          val (neg, start) =
+            case String.sub (s, 0) of
+              #"-" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+        in
+          if not (isAllDigits (s, start, n)) then
+            failFmt ("invalid OSM integer for " ^ name ^ ": " ^ s)
+          else
+            let
+              val digits = String.extract (s, start, NONE)
+              val s1 = if neg then "~" ^ digits else digits
+            in
+              case IntInf.fromString s1 of
+                SOME v => v
+              | NONE => failFmt ("invalid OSM integer for " ^ name ^ ": " ^ s)
+            end
+        end
     end
 
-  fun parseIntInfStr (name : string, s : string) : IntInf.int =
+  fun parseIntStr (name : string, raw : string) : int =
     let
-      val s1 = String.map (fn #"-" => #"~" | c => c) s
+      val v = parseIntInfStr (name, raw)
     in
-      case IntInf.fromString s1 of
-        SOME n => n
-      | NONE => failFmt ("invalid OSM integer for " ^ name ^ ": " ^ s)
+      IntInf.toInt v
+      handle Overflow => failFmt ("OSM integer overflow for " ^ name)
     end
-
-  fun parseIntStr (name : string, s : string) : int =
-    let
-      val s1 = String.map (fn #"-" => #"~" | c => c) s
-    in
-      case Int.fromString s1 of
-        SOME n => n
-      | NONE => failFmt ("invalid OSM int for " ^ name ^ ": " ^ s)
-    end
-    handle Overflow => failFmt ("OSM integer overflow for " ^ name)
 
   fun parseIsoTime (s : string) : DateTime.instant =
     CalendarFormat.fromRfc3339
@@ -355,7 +444,10 @@ struct
           NONE =>
             (case (l, r, t, b) of
                (SOME lv, SOME rv, SOME tv, SOME bv) =>
-                 {left = lv, right = rv, top = tv, bottom = bv}
+                 (checkLatLon (bv, lv);
+                  checkLatLon (tv, rv);
+                  if bv > tv then failFmt "OSM HeaderBBox bottom exceeds top" else ();
+                  {left = lv, right = rv, top = tv, bottom = bv})
              | _ => failFmt "OSM HeaderBBox missing bounds")
         | SOME (1, wt, c1) =>
             if wt <> PW.wireVarint then failFmt "invalid HeaderBBox.left"
@@ -454,14 +546,17 @@ struct
       go (ks, vs, [])
     end
 
+  fun instantFromUnits (t : IntInf.int, dateGran : int) : DateTime.instant =
+    DateTime.instantFromEpochMillis (t * IntInf.fromInt dateGran)
+    handle CivilDate.CalendarError msg => failFmt ("OSM PBF timestamp out of range: " ^ msg)
+
   fun parseInfo (lim : L.limits, st : string vector, dateGran : int, cur : PW.cursor) : info =
     let
       fun loop (c, ver, ts, cs, uid, usid, vis) =
         case PW.readTag lim c of
           NONE =>
             {version = ver,
-             timestamp = Option.map (fn t =>
-               DateTime.instantFromEpochMillis (t * IntInf.fromInt dateGran)) ts,
+             timestamp = Option.map (fn t => instantFromUnits (t, dateGran)) ts,
              changeset = cs,
              uid = uid,
              user = Option.map (fn idx => lookupStr (st, idx)) usid,
@@ -492,7 +587,7 @@ struct
 
   fun parseStringTable (lim : L.limits, cur : PW.cursor) : string vector =
     let
-      val maxEntries = Int.max (#maxCoords lim, #maxParts lim) * 2 + 256
+      val maxEntries = clampInt (IntInf.fromInt (Int.max (#maxCoords lim, #maxParts lim)) * IntInf.fromInt 2 + IntInf.fromInt 256)
       fun loop (c, count, acc) =
         case PW.readTag lim c of
           NONE => Vector.fromList (List.rev acc)
@@ -511,8 +606,8 @@ struct
   fun parsePbfNode (opts : read_options, st, gran, dateGran, latOff, lonOff, cur : PW.cursor) : node =
     let
       val lim = #limits opts
-      val maxT = Int.max (#maxParts lim, 4096)
-      fun loop (c, idOpt, ks, vs, infoOpt, latOpt, lonOpt) =
+      val maxT = Int.max (#maxParts lim, 256)
+      fun loop (c, idOpt, ks, kCnt, vs, vCnt, infoOpt, latOpt, lonOpt) =
         case PW.readTag lim c of
           NONE =>
             (case (idOpt, latOpt, lonOpt) of
@@ -529,22 +624,32 @@ struct
              | _ => failFmt "OSM PBF Node missing id, lat, or lon")
         | SOME (1, wt, c1) =>
             if wt <> PW.wireVarint then failFmt "invalid Node.id"
-            else let val (v, c2) = PW.readSint64 c1 in loop (c2, SOME v, ks, vs, infoOpt, latOpt, lonOpt) end
+            else let val (v, c2) = PW.readSint64 c1 in loop (c2, SOME v, ks, kCnt, vs, vCnt, infoOpt, latOpt, lonOpt) end
         | SOME (2, wt, c1) =>
             if wt = PW.wireBytes then
-              let val (xs, c2) = PW.readPackedU32Ints (lim, maxT, c1)
-              in loop (c2, idOpt, List.revAppend (xs, ks), vs, infoOpt, latOpt, lonOpt) end
+              let
+                val rem = maxT - kCnt
+                val _ = if rem <= 0 then failLim "OSM Node keys count exceeds limit" else ()
+                val (xs, c2) = PW.readPackedU32Ints (lim, rem, c1)
+              in loop (c2, idOpt, List.revAppend (xs, ks), kCnt + length xs, vs, vCnt, infoOpt, latOpt, lonOpt) end
             else if wt = PW.wireVarint then
-              let val (x, c2) = PW.readVarintInt c1
-              in loop (c2, idOpt, x :: ks, vs, infoOpt, latOpt, lonOpt) end
+              if kCnt >= maxT then failLim "OSM Node keys count exceeds limit"
+              else
+                let val (x, c2) = PW.readVarintInt c1
+                in loop (c2, idOpt, x :: ks, kCnt + 1, vs, vCnt, infoOpt, latOpt, lonOpt) end
             else failFmt "invalid Node.keys"
         | SOME (3, wt, c1) =>
             if wt = PW.wireBytes then
-              let val (xs, c2) = PW.readPackedU32Ints (lim, maxT, c1)
-              in loop (c2, idOpt, ks, List.revAppend (xs, vs), infoOpt, latOpt, lonOpt) end
+              let
+                val rem = maxT - vCnt
+                val _ = if rem <= 0 then failLim "OSM Node vals count exceeds limit" else ()
+                val (xs, c2) = PW.readPackedU32Ints (lim, rem, c1)
+              in loop (c2, idOpt, ks, kCnt, List.revAppend (xs, vs), vCnt + length xs, infoOpt, latOpt, lonOpt) end
             else if wt = PW.wireVarint then
-              let val (x, c2) = PW.readVarintInt c1
-              in loop (c2, idOpt, ks, x :: vs, infoOpt, latOpt, lonOpt) end
+              if vCnt >= maxT then failLim "OSM Node vals count exceeds limit"
+              else
+                let val (x, c2) = PW.readVarintInt c1
+                in loop (c2, idOpt, ks, kCnt, x :: vs, vCnt + 1, infoOpt, latOpt, lonOpt) end
             else failFmt "invalid Node.vals"
         | SOME (4, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid Node.info"
@@ -553,18 +658,18 @@ struct
                 val (sub, c2) = PW.readSubCursor lim c1
                 val inf = if #includeInfo opts then SOME (parseInfo (lim, st, dateGran, sub)) else NONE
               in
-                loop (c2, idOpt, ks, vs, inf, latOpt, lonOpt)
+                loop (c2, idOpt, ks, kCnt, vs, vCnt, inf, latOpt, lonOpt)
               end
         | SOME (8, wt, c1) =>
             if wt <> PW.wireVarint then failFmt "invalid Node.lat"
-            else let val (v, c2) = PW.readSint64 c1 in loop (c2, idOpt, ks, vs, infoOpt, SOME v, lonOpt) end
+            else let val (v, c2) = PW.readSint64 c1 in loop (c2, idOpt, ks, kCnt, vs, vCnt, infoOpt, SOME v, lonOpt) end
         | SOME (9, wt, c1) =>
             if wt <> PW.wireVarint then failFmt "invalid Node.lon"
-            else let val (v, c2) = PW.readSint64 c1 in loop (c2, idOpt, ks, vs, infoOpt, latOpt, SOME v) end
+            else let val (v, c2) = PW.readSint64 c1 in loop (c2, idOpt, ks, kCnt, vs, vCnt, infoOpt, latOpt, SOME v) end
         | SOME (_, wt, c1) =>
-            loop (PW.skipField (lim, 3, wt, c1), idOpt, ks, vs, infoOpt, latOpt, lonOpt)
+            loop (PW.skipField (lim, 3, wt, c1), idOpt, ks, kCnt, vs, vCnt, infoOpt, latOpt, lonOpt)
     in
-      loop (cur, NONE, [], [], NONE, NONE, NONE)
+      loop (cur, NONE, [], 0, [], 0, NONE, NONE, NONE)
     end
 
   fun safeIntFromInf (name : string) (x : IntInf.int) : int =
@@ -574,51 +679,80 @@ struct
   fun parseDenseInfo (lim : L.limits, cur : PW.cursor) =
     let
       val maxN = #maxCoords lim
-      fun loop (c, vers, tss, css, uids, usids, viss) =
+      fun loop (c, versRev, vCnt, tssRev, tCnt, cssRev, cCnt, uidsRev, uCnt, usidsRev, sCnt, vissRev, bCnt) =
         case PW.readTag lim c of
-          NONE => (vers, tss, css, uids, usids, viss)
+          NONE => (List.rev versRev, List.rev tssRev, List.rev cssRev,
+                   List.rev uidsRev, List.rev usidsRev, List.rev vissRev)
         | SOME (1, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid DenseInfo.version"
-            else let val (xs, c2) = PW.readPackedSignedInts (lim, maxN, c1)
-                 in loop (c2, vers @ xs, tss, css, uids, usids, viss) end
+            else
+              let
+                val rem = maxN - vCnt
+                val _ = if rem <= 0 then failLim "OSM DenseInfo.version exceeds maxCoords" else ()
+                val (xs, c2) = PW.readPackedSignedInts (lim, rem, c1)
+              in loop (c2, List.revAppend (xs, versRev), vCnt + length xs, tssRev, tCnt, cssRev, cCnt, uidsRev, uCnt, usidsRev, sCnt, vissRev, bCnt) end
         | SOME (2, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid DenseInfo.timestamp"
-            else let val (xs, c2) = PW.readPackedSints (lim, maxN, c1)
-                 in loop (c2, vers, tss @ xs, css, uids, usids, viss) end
+            else
+              let
+                val rem = maxN - tCnt
+                val _ = if rem <= 0 then failLim "OSM DenseInfo.timestamp exceeds maxCoords" else ()
+                val (xs, c2) = PW.readPackedSints (lim, rem, c1)
+              in loop (c2, versRev, vCnt, List.revAppend (xs, tssRev), tCnt + length xs, cssRev, cCnt, uidsRev, uCnt, usidsRev, sCnt, vissRev, bCnt) end
         | SOME (3, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid DenseInfo.changeset"
-            else let val (xs, c2) = PW.readPackedSints (lim, maxN, c1)
-                 in loop (c2, vers, tss, css @ xs, uids, usids, viss) end
+            else
+              let
+                val rem = maxN - cCnt
+                val _ = if rem <= 0 then failLim "OSM DenseInfo.changeset exceeds maxCoords" else ()
+                val (xs, c2) = PW.readPackedSints (lim, rem, c1)
+              in loop (c2, versRev, vCnt, tssRev, tCnt, List.revAppend (xs, cssRev), cCnt + length xs, uidsRev, uCnt, usidsRev, sCnt, vissRev, bCnt) end
         | SOME (4, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid DenseInfo.uid"
-            else let val (xs, c2) = PW.readPackedSints (lim, maxN, c1)
-                 in loop (c2, vers, tss, css, uids @ List.map (safeIntFromInf "uid") xs, usids, viss) end
+            else
+              let
+                val rem = maxN - uCnt
+                val _ = if rem <= 0 then failLim "OSM DenseInfo.uid exceeds maxCoords" else ()
+                val (xs, c2) = PW.readPackedSints (lim, rem, c1)
+              in loop (c2, versRev, vCnt, tssRev, tCnt, cssRev, cCnt, List.revAppend (xs, uidsRev), uCnt + length xs, usidsRev, sCnt, vissRev, bCnt) end
         | SOME (5, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid DenseInfo.user_sid"
-            else let val (xs, c2) = PW.readPackedSints (lim, maxN, c1)
-                 in loop (c2, vers, tss, css, uids, usids @ List.map (safeIntFromInf "user_sid") xs, viss) end
+            else
+              let
+                val rem = maxN - sCnt
+                val _ = if rem <= 0 then failLim "OSM DenseInfo.user_sid exceeds maxCoords" else ()
+                val (xs, c2) = PW.readPackedSints (lim, rem, c1)
+              in loop (c2, versRev, vCnt, tssRev, tCnt, cssRev, cCnt, uidsRev, uCnt, List.revAppend (xs, usidsRev), sCnt + length xs, vissRev, bCnt) end
         | SOME (6, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid DenseInfo.visible"
-            else let val (xs, c2) = PW.readPackedBools (lim, maxN, c1)
-                 in loop (c2, vers, tss, css, uids, usids, viss @ xs) end
+            else
+              let
+                val rem = maxN - bCnt
+                val _ = if rem <= 0 then failLim "OSM DenseInfo.visible exceeds maxCoords" else ()
+                val (xs, c2) = PW.readPackedBools (lim, rem, c1)
+              in loop (c2, versRev, vCnt, tssRev, tCnt, cssRev, cCnt, uidsRev, uCnt, usidsRev, sCnt, List.revAppend (xs, vissRev), bCnt + length xs) end
         | SOME (_, wt, c1) =>
-            loop (PW.skipField (lim, 4, wt, c1), vers, tss, css, uids, usids, viss)
+            loop (PW.skipField (lim, 4, wt, c1), versRev, vCnt, tssRev, tCnt, cssRev, cCnt, uidsRev, uCnt, usidsRev, sCnt, vissRev, bCnt)
     in
-      loop (cur, [], [], [], [], [], [])
+      loop (cur, [], 0, [], 0, [], 0, [], 0, [], 0, [], 0)
     end
 
   fun parseDenseNodes (opts : read_options, st, gran, dateGran, latOff, lonOff, cur : PW.cursor) : element list =
     let
       val lim = #limits opts
       val maxN = #maxCoords lim
-      val maxKv = maxN * 2 + 4096
-      fun loop (c, ids, dinfoOpt, lats, lons, kvs) =
+      val maxKv = clampInt (IntInf.fromInt maxN * IntInf.fromInt 2 + IntInf.fromInt 4096)
+      fun loop (c, idsRev, idCnt, dinfoOpt, latsRev, latCnt, lonsRev, lonCnt, kvsRev, kvCnt) =
         case PW.readTag lim c of
-          NONE => (ids, dinfoOpt, lats, lons, kvs)
+          NONE => (List.rev idsRev, dinfoOpt, List.rev latsRev, List.rev lonsRev, List.rev kvsRev)
         | SOME (1, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid DenseNodes.id"
-            else let val (xs, c2) = PW.readPackedSints (lim, maxN, c1)
-                 in loop (c2, ids @ xs, dinfoOpt, lats, lons, kvs) end
+            else
+              let
+                val rem = maxN - idCnt
+                val _ = if rem <= 0 then failLim "OSM DenseNodes.id exceeds maxCoords" else ()
+                val (xs, c2) = PW.readPackedSints (lim, rem, c1)
+              in loop (c2, List.revAppend (xs, idsRev), idCnt + length xs, dinfoOpt, latsRev, latCnt, lonsRev, lonCnt, kvsRev, kvCnt) end
         | SOME (5, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid DenseNodes.denseinfo"
             else
@@ -626,24 +760,37 @@ struct
                 val (sub, c2) = PW.readSubCursor lim c1
                 val di = if #includeInfo opts then SOME (parseDenseInfo (lim, sub)) else NONE
               in
-                loop (c2, ids, di, lats, lons, kvs)
+                loop (c2, idsRev, idCnt, di, latsRev, latCnt, lonsRev, lonCnt, kvsRev, kvCnt)
               end
         | SOME (8, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid DenseNodes.lat"
-            else let val (xs, c2) = PW.readPackedSints (lim, maxN, c1)
-                 in loop (c2, ids, dinfoOpt, lats @ xs, lons, kvs) end
+            else
+              let
+                val rem = maxN - latCnt
+                val _ = if rem <= 0 then failLim "OSM DenseNodes.lat exceeds maxCoords" else ()
+                val (xs, c2) = PW.readPackedSints (lim, rem, c1)
+              in loop (c2, idsRev, idCnt, dinfoOpt, List.revAppend (xs, latsRev), latCnt + length xs, lonsRev, lonCnt, kvsRev, kvCnt) end
         | SOME (9, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid DenseNodes.lon"
-            else let val (xs, c2) = PW.readPackedSints (lim, maxN, c1)
-                 in loop (c2, ids, dinfoOpt, lats, lons @ xs, kvs) end
+            else
+              let
+                val rem = maxN - lonCnt
+                val _ = if rem <= 0 then failLim "OSM DenseNodes.lon exceeds maxCoords" else ()
+                val (xs, c2) = PW.readPackedSints (lim, rem, c1)
+              in loop (c2, idsRev, idCnt, dinfoOpt, latsRev, latCnt, List.revAppend (xs, lonsRev), lonCnt + length xs, kvsRev, kvCnt) end
         | SOME (10, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid DenseNodes.keys_vals"
-            else let val (xs, c2) = PW.readPackedSignedInts (lim, maxKv, c1)
-                 in loop (c2, ids, dinfoOpt, lats, lons, kvs @ xs) end
+            else
+              let
+                val rem = maxKv - kvCnt
+                val _ = if rem <= 0 then failLim "OSM DenseNodes.keys_vals exceeds limit" else ()
+                val (xs, c2) = PW.readPackedSignedInts (lim, rem, c1)
+              in loop (c2, idsRev, idCnt, dinfoOpt, latsRev, latCnt, lonsRev, lonCnt, List.revAppend (xs, kvsRev), kvCnt + length xs) end
         | SOME (_, wt, c1) =>
-            loop (PW.skipField (lim, 3, wt, c1), ids, dinfoOpt, lats, lons, kvs)
-      val (ids, dinfoOpt, lats, lons, kvs) = loop (cur, [], NONE, [], [], [])
-      fun takeNodeTags ([], acc) = (List.rev acc, [])
+            loop (PW.skipField (lim, 3, wt, c1), idsRev, idCnt, dinfoOpt, latsRev, latCnt, lonsRev, lonCnt, kvsRev, kvCnt)
+      val (ids, dinfoOpt, lats, lons, kvs) = loop (cur, [], 0, NONE, [], 0, [], 0, [], 0)
+      fun takeNodeTags ([], []) = ([], [])
+        | takeNodeTags ([], _ :: _) = failFmt "OSM DenseNodes keys_vals missing 0 separator"
         | takeNodeTags (0 :: rest, acc) = (List.rev acc, rest)
         | takeNodeTags (k :: v :: rest, acc) =
             takeNodeTags (rest, (lookupStr (st, k), lookupStr (st, v)) :: acc)
@@ -652,7 +799,7 @@ struct
         | build (idD :: idR, latD :: latR, lonD :: lonR, kvList,
                  prevId, prevLat, prevLon,
                  (vers, tss, css, uids, usids, viss),
-                 prevTs, prevCs, (prevUid, prevUsid), acc) =
+                 prevTs, prevCs, (prevUid : IntInf.int, prevUsid : IntInf.int), acc) =
             let
               val nid = prevId + idD
               val nlatRaw = prevLat + latD
@@ -667,9 +814,11 @@ struct
               val (verOpt, versR) = case vers of v :: r => (SOME v, r) | [] => (NONE, [])
               val (tsVal, tsR) = case tss of t :: r => (SOME (prevTs + t), r) | [] => (NONE, [])
               val (csVal, csR) = case css of c :: r => (SOME (prevCs + c), r) | [] => (NONE, [])
-              val (uidVal, uidR) = case uids of u :: r => (SOME (prevUid + u), r) | [] => (NONE, [])
-              val (usidVal, usidR) = case usids of s :: r => (SOME (prevUsid + s), r) | [] => (NONE, [])
+              val (uidValInf, uidR) = case uids of u :: r => (SOME (prevUid + u), r) | [] => (NONE, [])
+              val (usidValInf, usidR) = case usids of s :: r => (SOME (prevUsid + s), r) | [] => (NONE, [])
               val (visOpt, visR) = case viss of b :: r => (SOME b, r) | [] => (NONE, [])
+              val uidVal = Option.map (safeIntFromInf "uid") uidValInf
+              val usidVal = Option.map (safeIntFromInf "user_sid") usidValInf
               val hasAnyInfo =
                 isSome verOpt orelse isSome tsVal orelse isSome csVal
                 orelse isSome uidVal orelse isSome usidVal orelse isSome visOpt
@@ -677,8 +826,7 @@ struct
                 if #includeInfo opts andalso hasAnyInfo then
                   SOME {
                     version = verOpt,
-                    timestamp = Option.map (fn t =>
-                      DateTime.instantFromEpochMillis (t * IntInf.fromInt dateGran)) tsVal,
+                    timestamp = Option.map (fn t => instantFromUnits (t, dateGran)) tsVal,
                     changeset = csVal,
                     uid = uidVal,
                     user = Option.map (fn s => lookupStr (st, s)) usidVal,
@@ -692,7 +840,7 @@ struct
                      (versR, tsR, csR, uidR, usidR, visR),
                      Option.getOpt (tsVal, prevTs),
                      Option.getOpt (csVal, prevCs),
-                     (Option.getOpt (uidVal, prevUid), Option.getOpt (usidVal, prevUsid)),
+                     (Option.getOpt (uidValInf, prevUid), Option.getOpt (usidValInf, prevUsid)),
                      NodeElem node :: acc)
             end
         | build _ = failFmt "OSM DenseNodes id/lat/lon array length mismatch"
@@ -703,14 +851,14 @@ struct
     in
       build (ids, lats, lons, kvs,
              IntInf.fromInt 0, IntInf.fromInt 0, IntInf.fromInt 0,
-             di, IntInf.fromInt 0, IntInf.fromInt 0, (0, 0), [])
+             di, IntInf.fromInt 0, IntInf.fromInt 0, (IntInf.fromInt 0, IntInf.fromInt 0), [])
     end
 
   fun parsePbfWay (opts : read_options, st, dateGran, cur : PW.cursor) : way =
     let
       val lim = #limits opts
       val maxN = #maxCoords lim
-      val maxT = Int.max (#maxParts lim, 4096)
+      val maxT = Int.max (#maxParts lim, 256)
       fun deltaDecode (xs : IntInf.int list) : IntInf.int vector =
         let
           fun go ([], _, acc) = Vector.fromList (List.rev acc)
@@ -720,34 +868,44 @@ struct
         in
           go (xs, IntInf.fromInt 0, [])
         end
-      fun loop (c, idOpt, ks, vs, infoOpt, refsRaw) =
+      fun loop (c, idOpt, ks, kCnt, vs, vCnt, infoOpt, refsRev, refCnt) =
         case PW.readTag lim c of
           NONE =>
             (case idOpt of
                SOME id =>
                  {id = id,
-                  refs = deltaDecode refsRaw,
+                  refs = deltaDecode (List.rev refsRev),
                   tags = pairTags (st, List.rev ks, List.rev vs),
                   info = if #includeInfo opts then infoOpt else NONE}
              | NONE => failFmt "OSM PBF Way missing id")
         | SOME (1, wt, c1) =>
             if wt <> PW.wireVarint then failFmt "invalid Way.id"
-            else let val (v, c2) = PW.readSigned64 c1 in loop (c2, SOME v, ks, vs, infoOpt, refsRaw) end
+            else let val (v, c2) = PW.readSigned64 c1 in loop (c2, SOME v, ks, kCnt, vs, vCnt, infoOpt, refsRev, refCnt) end
         | SOME (2, wt, c1) =>
             if wt = PW.wireBytes then
-              let val (xs, c2) = PW.readPackedU32Ints (lim, maxT, c1)
-              in loop (c2, idOpt, List.revAppend (xs, ks), vs, infoOpt, refsRaw) end
+              let
+                val rem = maxT - kCnt
+                val _ = if rem <= 0 then failLim "OSM Way keys count exceeds limit" else ()
+                val (xs, c2) = PW.readPackedU32Ints (lim, rem, c1)
+              in loop (c2, idOpt, List.revAppend (xs, ks), kCnt + length xs, vs, vCnt, infoOpt, refsRev, refCnt) end
             else if wt = PW.wireVarint then
-              let val (x, c2) = PW.readVarintInt c1
-              in loop (c2, idOpt, x :: ks, vs, infoOpt, refsRaw) end
+              if kCnt >= maxT then failLim "OSM Way keys count exceeds limit"
+              else
+                let val (x, c2) = PW.readVarintInt c1
+                in loop (c2, idOpt, x :: ks, kCnt + 1, vs, vCnt, infoOpt, refsRev, refCnt) end
             else failFmt "invalid Way.keys"
         | SOME (3, wt, c1) =>
             if wt = PW.wireBytes then
-              let val (xs, c2) = PW.readPackedU32Ints (lim, maxT, c1)
-              in loop (c2, idOpt, ks, List.revAppend (xs, vs), infoOpt, refsRaw) end
+              let
+                val rem = maxT - vCnt
+                val _ = if rem <= 0 then failLim "OSM Way vals count exceeds limit" else ()
+                val (xs, c2) = PW.readPackedU32Ints (lim, rem, c1)
+              in loop (c2, idOpt, ks, kCnt, List.revAppend (xs, vs), vCnt + length xs, infoOpt, refsRev, refCnt) end
             else if wt = PW.wireVarint then
-              let val (x, c2) = PW.readVarintInt c1
-              in loop (c2, idOpt, ks, x :: vs, infoOpt, refsRaw) end
+              if vCnt >= maxT then failLim "OSM Way vals count exceeds limit"
+              else
+                let val (x, c2) = PW.readVarintInt c1
+                in loop (c2, idOpt, ks, kCnt, x :: vs, vCnt + 1, infoOpt, refsRev, refCnt) end
             else failFmt "invalid Way.vals"
         | SOME (4, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid Way.info"
@@ -756,27 +914,32 @@ struct
                 val (sub, c2) = PW.readSubCursor lim c1
                 val inf = if #includeInfo opts then SOME (parseInfo (lim, st, dateGran, sub)) else NONE
               in
-                loop (c2, idOpt, ks, vs, inf, refsRaw)
+                loop (c2, idOpt, ks, kCnt, vs, vCnt, inf, refsRev, refCnt)
               end
         | SOME (8, wt, c1) =>
             if wt = PW.wireBytes then
-              let val (xs, c2) = PW.readPackedSints (lim, maxN, c1)
-              in loop (c2, idOpt, ks, vs, infoOpt, refsRaw @ xs) end
+              let
+                val rem = maxN - refCnt
+                val _ = if rem <= 0 then failLim "OSM Way refs count exceeds maxCoords" else ()
+                val (xs, c2) = PW.readPackedSints (lim, rem, c1)
+              in loop (c2, idOpt, ks, kCnt, vs, vCnt, infoOpt, List.revAppend (xs, refsRev), refCnt + length xs) end
             else if wt = PW.wireVarint then
-              let val (x, c2) = PW.readSint64 c1
-              in loop (c2, idOpt, ks, vs, infoOpt, refsRaw @ [x]) end
+              if refCnt >= maxN then failLim "OSM Way refs count exceeds maxCoords"
+              else
+                let val (x, c2) = PW.readSint64 c1
+                in loop (c2, idOpt, ks, kCnt, vs, vCnt, infoOpt, x :: refsRev, refCnt + 1) end
             else failFmt "invalid Way.refs"
         | SOME (_, wt, c1) =>
-            loop (PW.skipField (lim, 3, wt, c1), idOpt, ks, vs, infoOpt, refsRaw)
+            loop (PW.skipField (lim, 3, wt, c1), idOpt, ks, kCnt, vs, vCnt, infoOpt, refsRev, refCnt)
     in
-      loop (cur, NONE, [], [], NONE, [])
+      loop (cur, NONE, [], 0, [], 0, NONE, [], 0)
     end
 
   fun parsePbfRelation (opts : read_options, st, dateGran, cur : PW.cursor) : relation =
     let
       val lim = #limits opts
-      val maxM = Int.max (#maxParts lim, 65536)
-      val maxT = Int.max (#maxParts lim, 4096)
+      val maxM = #maxParts lim
+      val maxT = Int.max (#maxParts lim, 256)
       fun decodeMemType 0 = NodeMember
         | decodeMemType 1 = WayMember
         | decodeMemType 2 = RelationMember
@@ -794,34 +957,44 @@ struct
               buildMembers (rs, ds, ts, mid, mem :: acc)
             end
         | buildMembers _ = failFmt "OSM Relation roles_sid/memids/types length mismatch"
-      fun loop (c, idOpt, ks, vs, infoOpt, roles, memids, types) =
+      fun loop (c, idOpt, ks, kCnt, vs, vCnt, infoOpt, rolesRev, rCnt, memidsRev, mCnt, typesRev, tCnt) =
         case PW.readTag lim c of
           NONE =>
             (case idOpt of
                SOME id =>
                  {id = id,
-                  members = buildMembers (roles, memids, types, IntInf.fromInt 0, []),
+                  members = buildMembers (List.rev rolesRev, List.rev memidsRev, List.rev typesRev, IntInf.fromInt 0, []),
                   tags = pairTags (st, List.rev ks, List.rev vs),
                   info = if #includeInfo opts then infoOpt else NONE}
              | NONE => failFmt "OSM PBF Relation missing id")
         | SOME (1, wt, c1) =>
             if wt <> PW.wireVarint then failFmt "invalid Relation.id"
-            else let val (v, c2) = PW.readSigned64 c1 in loop (c2, SOME v, ks, vs, infoOpt, roles, memids, types) end
+            else let val (v, c2) = PW.readSigned64 c1 in loop (c2, SOME v, ks, kCnt, vs, vCnt, infoOpt, rolesRev, rCnt, memidsRev, mCnt, typesRev, tCnt) end
         | SOME (2, wt, c1) =>
             if wt = PW.wireBytes then
-              let val (xs, c2) = PW.readPackedU32Ints (lim, maxT, c1)
-              in loop (c2, idOpt, List.revAppend (xs, ks), vs, infoOpt, roles, memids, types) end
+              let
+                val rem = maxT - kCnt
+                val _ = if rem <= 0 then failLim "OSM Relation keys count exceeds limit" else ()
+                val (xs, c2) = PW.readPackedU32Ints (lim, rem, c1)
+              in loop (c2, idOpt, List.revAppend (xs, ks), kCnt + length xs, vs, vCnt, infoOpt, rolesRev, rCnt, memidsRev, mCnt, typesRev, tCnt) end
             else if wt = PW.wireVarint then
-              let val (x, c2) = PW.readVarintInt c1
-              in loop (c2, idOpt, x :: ks, vs, infoOpt, roles, memids, types) end
+              if kCnt >= maxT then failLim "OSM Relation keys count exceeds limit"
+              else
+                let val (x, c2) = PW.readVarintInt c1
+                in loop (c2, idOpt, x :: ks, kCnt + 1, vs, vCnt, infoOpt, rolesRev, rCnt, memidsRev, mCnt, typesRev, tCnt) end
             else failFmt "invalid Relation.keys"
         | SOME (3, wt, c1) =>
             if wt = PW.wireBytes then
-              let val (xs, c2) = PW.readPackedU32Ints (lim, maxT, c1)
-              in loop (c2, idOpt, ks, List.revAppend (xs, vs), infoOpt, roles, memids, types) end
+              let
+                val rem = maxT - vCnt
+                val _ = if rem <= 0 then failLim "OSM Relation vals count exceeds limit" else ()
+                val (xs, c2) = PW.readPackedU32Ints (lim, rem, c1)
+              in loop (c2, idOpt, ks, kCnt, List.revAppend (xs, vs), vCnt + length xs, infoOpt, rolesRev, rCnt, memidsRev, mCnt, typesRev, tCnt) end
             else if wt = PW.wireVarint then
-              let val (x, c2) = PW.readVarintInt c1
-              in loop (c2, idOpt, ks, x :: vs, infoOpt, roles, memids, types) end
+              if vCnt >= maxT then failLim "OSM Relation vals count exceeds limit"
+              else
+                let val (x, c2) = PW.readVarintInt c1
+                in loop (c2, idOpt, ks, kCnt, x :: vs, vCnt + 1, infoOpt, rolesRev, rCnt, memidsRev, mCnt, typesRev, tCnt) end
             else failFmt "invalid Relation.vals"
         | SOME (4, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid Relation.info"
@@ -830,36 +1003,51 @@ struct
                 val (sub, c2) = PW.readSubCursor lim c1
                 val inf = if #includeInfo opts then SOME (parseInfo (lim, st, dateGran, sub)) else NONE
               in
-                loop (c2, idOpt, ks, vs, inf, roles, memids, types)
+                loop (c2, idOpt, ks, kCnt, vs, vCnt, inf, rolesRev, rCnt, memidsRev, mCnt, typesRev, tCnt)
               end
         | SOME (8, wt, c1) =>
             if wt = PW.wireBytes then
-              let val (xs, c2) = PW.readPackedSignedInts (lim, maxM, c1)
-              in loop (c2, idOpt, ks, vs, infoOpt, roles @ xs, memids, types) end
+              let
+                val rem = maxM - rCnt
+                val _ = if rem <= 0 then failLim "OSM Relation roles count exceeds maxParts" else ()
+                val (xs, c2) = PW.readPackedSignedInts (lim, rem, c1)
+              in loop (c2, idOpt, ks, kCnt, vs, vCnt, infoOpt, List.revAppend (xs, rolesRev), rCnt + length xs, memidsRev, mCnt, typesRev, tCnt) end
             else if wt = PW.wireVarint then
-              let val (x, c2) = PW.readSigned32Int c1
-              in loop (c2, idOpt, ks, vs, infoOpt, roles @ [x], memids, types) end
+              if rCnt >= maxM then failLim "OSM Relation roles count exceeds maxParts"
+              else
+                let val (x, c2) = PW.readSigned32Int c1
+                in loop (c2, idOpt, ks, kCnt, vs, vCnt, infoOpt, x :: rolesRev, rCnt + 1, memidsRev, mCnt, typesRev, tCnt) end
             else failFmt "invalid Relation.roles_sid"
         | SOME (9, wt, c1) =>
             if wt = PW.wireBytes then
-              let val (xs, c2) = PW.readPackedSints (lim, maxM, c1)
-              in loop (c2, idOpt, ks, vs, infoOpt, roles, memids @ xs, types) end
+              let
+                val rem = maxM - mCnt
+                val _ = if rem <= 0 then failLim "OSM Relation memids count exceeds maxParts" else ()
+                val (xs, c2) = PW.readPackedSints (lim, rem, c1)
+              in loop (c2, idOpt, ks, kCnt, vs, vCnt, infoOpt, rolesRev, rCnt, List.revAppend (xs, memidsRev), mCnt + length xs, typesRev, tCnt) end
             else if wt = PW.wireVarint then
-              let val (x, c2) = PW.readSint64 c1
-              in loop (c2, idOpt, ks, vs, infoOpt, roles, memids @ [x], types) end
+              if mCnt >= maxM then failLim "OSM Relation memids count exceeds maxParts"
+              else
+                let val (x, c2) = PW.readSint64 c1
+                in loop (c2, idOpt, ks, kCnt, vs, vCnt, infoOpt, rolesRev, rCnt, x :: memidsRev, mCnt + 1, typesRev, tCnt) end
             else failFmt "invalid Relation.memids"
         | SOME (10, wt, c1) =>
             if wt = PW.wireBytes then
-              let val (xs, c2) = PW.readPackedU32Ints (lim, maxM, c1)
-              in loop (c2, idOpt, ks, vs, infoOpt, roles, memids, types @ xs) end
+              let
+                val rem = maxM - tCnt
+                val _ = if rem <= 0 then failLim "OSM Relation types count exceeds maxParts" else ()
+                val (xs, c2) = PW.readPackedU32Ints (lim, rem, c1)
+              in loop (c2, idOpt, ks, kCnt, vs, vCnt, infoOpt, rolesRev, rCnt, memidsRev, mCnt, List.revAppend (xs, typesRev), tCnt + length xs) end
             else if wt = PW.wireVarint then
-              let val (x, c2) = PW.readVarintInt c1
-              in loop (c2, idOpt, ks, vs, infoOpt, roles, memids, types @ [x]) end
+              if tCnt >= maxM then failLim "OSM Relation types count exceeds maxParts"
+              else
+                let val (x, c2) = PW.readVarintInt c1
+                in loop (c2, idOpt, ks, kCnt, vs, vCnt, infoOpt, rolesRev, rCnt, memidsRev, mCnt, x :: typesRev, tCnt + 1) end
             else failFmt "invalid Relation.types"
         | SOME (_, wt, c1) =>
-            loop (PW.skipField (lim, 3, wt, c1), idOpt, ks, vs, infoOpt, roles, memids, types)
+            loop (PW.skipField (lim, 3, wt, c1), idOpt, ks, kCnt, vs, vCnt, infoOpt, rolesRev, rCnt, memidsRev, mCnt, typesRev, tCnt)
     in
-      loop (cur, NONE, [], [], NONE, [], [], [])
+      loop (cur, NONE, [], 0, [], 0, NONE, [], 0, [], 0, [], 0)
     end
 
   fun parsePbfChangeset (lim : L.limits, cur : PW.cursor) : changeset =
@@ -1301,6 +1489,9 @@ struct
       val hb = ByteBuf.new 128
       val () = Option.app (fn bb =>
         let
+          val _ = checkLatLon (#bottom bb, #left bb)
+          val _ = checkLatLon (#top bb, #right bb)
+          val _ = if #bottom bb > #top bb then failFmt "OSM HeaderBBox bottom exceeds top" else ()
           val b = ByteBuf.new 40
           fun toNano deg = Real.toLargeInt IEEEReal.TO_NEAREST (deg * 1.0e9)
         in
@@ -1442,22 +1633,22 @@ struct
     | XmlTop
     | XmlInNode of {
         id : IntInf.int, lat : real, lon : real, info : info option,
-        tags : (string * string) list, childDepth : int
+        tags : (string * string) list, tagCnt : int, childDepth : int
       }
     | XmlInWay of {
         id : IntInf.int, info : info option,
-        refs : IntInf.int list, tags : (string * string) list, childDepth : int
+        refs : IntInf.int list, refCnt : int, tags : (string * string) list, tagCnt : int, childDepth : int
       }
     | XmlInRel of {
         id : IntInf.int, info : info option,
-        members : relation_member list, tags : (string * string) list, childDepth : int
+        members : relation_member list, memCnt : int, tags : (string * string) list, tagCnt : int, childDepth : int
       }
     | XmlInChangeset of {
         id : IntInf.int, uid : int option, user : string option,
         createdAt : DateTime.instant option, closedAt : DateTime.instant option,
         openFlag : bool option, minLat : real option, minLon : real option,
         maxLat : real option, maxLon : real option, numChanges : int option,
-        commentsCount : int option, tags : (string * string) list, childDepth : int
+        commentsCount : int option, tags : (string * string) list, tagCnt : int, childDepth : int
       }
     | XmlDone
 
@@ -1627,11 +1818,18 @@ struct
                  let val ln = #localName name in
                    if ln = "bounds" then
                      let
+                       val bottom = parseRealStr ("minlat", reqAttr (attributes, "bounds", "minlat"))
+                       val left = parseRealStr ("minlon", reqAttr (attributes, "bounds", "minlon"))
+                       val top = parseRealStr ("maxlat", reqAttr (attributes, "bounds", "maxlat"))
+                       val right = parseRealStr ("maxlon", reqAttr (attributes, "bounds", "maxlon"))
+                       val _ = checkLatLon (bottom, left)
+                       val _ = checkLatLon (top, right)
+                       val _ = if bottom > top then failFmt "OSM XML <bounds> minlat exceeds maxlat" else ()
                        val b : header_bbox = {
-                         bottom = parseRealStr ("minlat", reqAttr (attributes, "bounds", "minlat")),
-                         left = parseRealStr ("minlon", reqAttr (attributes, "bounds", "minlon")),
-                         top = parseRealStr ("maxlat", reqAttr (attributes, "bounds", "maxlat")),
-                         right = parseRealStr ("maxlon", reqAttr (attributes, "bounds", "maxlon"))
+                         bottom = bottom,
+                         left = left,
+                         top = top,
+                         right = right
                        }
                        val _ =
                          hdrRef :=
@@ -1662,7 +1860,7 @@ struct
                        val _ = checkLatLon (lat, lon)
                        val info = parseInfoFromAttrs (opts, attributes)
                      in
-                       state := XmlInNode {id = id, lat = lat, lon = lon, info = info, tags = [], childDepth = 0};
+                       state := XmlInNode {id = id, lat = lat, lon = lon, info = info, tags = [], tagCnt = 0, childDepth = 0};
                        step ()
                      end
                    else if ln = "way" then
@@ -1670,7 +1868,7 @@ struct
                        val id = parseIntInfStr ("id", reqAttr (attributes, "way", "id"))
                        val info = parseInfoFromAttrs (opts, attributes)
                      in
-                       state := XmlInWay {id = id, info = info, refs = [], tags = [], childDepth = 0};
+                       state := XmlInWay {id = id, info = info, refs = [], refCnt = 0, tags = [], tagCnt = 0, childDepth = 0};
                        step ()
                      end
                    else if ln = "relation" then
@@ -1678,7 +1876,7 @@ struct
                        val id = parseIntInfStr ("id", reqAttr (attributes, "relation", "id"))
                        val info = parseInfoFromAttrs (opts, attributes)
                      in
-                       state := XmlInRel {id = id, info = info, members = [], tags = [], childDepth = 0};
+                       state := XmlInRel {id = id, info = info, members = [], memCnt = 0, tags = [], tagCnt = 0, childDepth = 0};
                        step ()
                      end
                    else if ln = "changeset" then
@@ -1699,7 +1897,7 @@ struct
                        state := XmlInChangeset {
                          id = id, uid = uid, user = user, createdAt = createdAt, closedAt = closedAt,
                          openFlag = openFlag, minLat = minLat, minLon = minLon, maxLat = maxLat, maxLon = maxLon,
-                         numChanges = numChanges, commentsCount = commentsCount, tags = [], childDepth = 0
+                         numChanges = numChanges, commentsCount = commentsCount, tags = [], tagCnt = 0, childDepth = 0
                        };
                        step ()
                      end
@@ -1718,12 +1916,12 @@ struct
                    else failFmt ("unexpected element <" ^ ln ^ "> inside <osm>")
                  end
              | SOME _ => step ())
-        | XmlInNode {id, lat, lon, info, tags, childDepth} =>
+        | XmlInNode {id, lat, lon, info, tags, tagCnt, childDepth} =>
             (case nextEv () of
                NONE => failFmt "unexpected EOF inside <node>"
              | SOME (XmlStream.EndElement _, _) =>
                  if childDepth > 0 then
-                   (state := XmlInNode {id = id, lat = lat, lon = lon, info = info, tags = tags, childDepth = childDepth - 1};
+                   (state := XmlInNode {id = id, lat = lat, lon = lon, info = info, tags = tags, tagCnt = tagCnt, childDepth = childDepth - 1};
                     step ())
                  else
                    (state := XmlTop;
@@ -1731,24 +1929,25 @@ struct
              | SOME (XmlStream.StartElement {name, attributes, ...}, _) =>
                  if childDepth = 0 andalso #localName name = "tag" then
                    let
-                     val _ = L.checkParts (lim, length tags + 1)
+                     val nextT = tagCnt + 1
+                     val _ = L.checkParts (lim, nextT)
                      val k = reqAttr (attributes, "tag", "k")
                      val v = reqAttr (attributes, "tag", "v")
                    in
-                     state := XmlInNode {id = id, lat = lat, lon = lon, info = info, tags = (k, v) :: tags, childDepth = 1};
+                     state := XmlInNode {id = id, lat = lat, lon = lon, info = info, tags = (k, v) :: tags, tagCnt = nextT, childDepth = 1};
                      step ()
                    end
                  else
-                   (state := XmlInNode {id = id, lat = lat, lon = lon, info = info, tags = tags,
+                   (state := XmlInNode {id = id, lat = lat, lon = lon, info = info, tags = tags, tagCnt = tagCnt,
                                         childDepth = childDepth + 1};
                     step ())
              | SOME _ => step ())
-        | XmlInWay {id, info, refs, tags, childDepth} =>
+        | XmlInWay {id, info, refs, refCnt, tags, tagCnt, childDepth} =>
             (case nextEv () of
                NONE => failFmt "unexpected EOF inside <way>"
              | SOME (XmlStream.EndElement _, _) =>
                  if childDepth > 0 then
-                   (state := XmlInWay {id = id, info = info, refs = refs, tags = tags, childDepth = childDepth - 1};
+                   (state := XmlInWay {id = id, info = info, refs = refs, refCnt = refCnt, tags = tags, tagCnt = tagCnt, childDepth = childDepth - 1};
                     step ())
                  else
                    (state := XmlTop;
@@ -1757,33 +1956,35 @@ struct
                  let val ln = #localName name in
                    if childDepth = 0 andalso ln = "nd" then
                      let
-                       val _ = L.checkCoords (lim, length refs + 1)
+                       val nextR = refCnt + 1
+                       val _ = L.checkCoords (lim, nextR)
                        val r = parseIntInfStr ("ref", reqAttr (attributes, "nd", "ref"))
                      in
-                       state := XmlInWay {id = id, info = info, refs = r :: refs, tags = tags, childDepth = 1};
+                       state := XmlInWay {id = id, info = info, refs = r :: refs, refCnt = nextR, tags = tags, tagCnt = tagCnt, childDepth = 1};
                        step ()
                      end
                    else if childDepth = 0 andalso ln = "tag" then
                      let
-                       val _ = L.checkParts (lim, length tags + 1)
+                       val nextT = tagCnt + 1
+                       val _ = L.checkParts (lim, nextT)
                        val k = reqAttr (attributes, "tag", "k")
                        val v = reqAttr (attributes, "tag", "v")
                      in
-                       state := XmlInWay {id = id, info = info, refs = refs, tags = (k, v) :: tags, childDepth = 1};
+                       state := XmlInWay {id = id, info = info, refs = refs, refCnt = refCnt, tags = (k, v) :: tags, tagCnt = nextT, childDepth = 1};
                        step ()
                      end
                    else
-                     (state := XmlInWay {id = id, info = info, refs = refs, tags = tags,
+                     (state := XmlInWay {id = id, info = info, refs = refs, refCnt = refCnt, tags = tags, tagCnt = tagCnt,
                                          childDepth = childDepth + 1};
                       step ())
                  end
              | SOME _ => step ())
-        | XmlInRel {id, info, members, tags, childDepth} =>
+        | XmlInRel {id, info, members, memCnt, tags, tagCnt, childDepth} =>
             (case nextEv () of
                NONE => failFmt "unexpected EOF inside <relation>"
              | SOME (XmlStream.EndElement _, _) =>
                  if childDepth > 0 then
-                   (state := XmlInRel {id = id, info = info, members = members, tags = tags, childDepth = childDepth - 1};
+                   (state := XmlInRel {id = id, info = info, members = members, memCnt = memCnt, tags = tags, tagCnt = tagCnt, childDepth = childDepth - 1};
                     step ())
                  else
                    (state := XmlTop;
@@ -1792,7 +1993,8 @@ struct
                  let val ln = #localName name in
                    if childDepth = 0 andalso ln = "member" then
                      let
-                       val _ = L.checkParts (lim, length members + 1)
+                       val nextM = memCnt + 1
+                       val _ = L.checkParts (lim, nextM)
                        val mt =
                          case reqAttr (attributes, "member", "type") of
                            "node" => NodeMember
@@ -1803,26 +2005,27 @@ struct
                        val role = Option.getOpt (findAttr (attributes, "role"), "")
                        val m : relation_member = {memberType = mt, refId = r, role = role}
                      in
-                       state := XmlInRel {id = id, info = info, members = m :: members, tags = tags, childDepth = 1};
+                       state := XmlInRel {id = id, info = info, members = m :: members, memCnt = nextM, tags = tags, tagCnt = tagCnt, childDepth = 1};
                        step ()
                      end
                    else if childDepth = 0 andalso ln = "tag" then
                      let
-                       val _ = L.checkParts (lim, length tags + 1)
+                       val nextT = tagCnt + 1
+                       val _ = L.checkParts (lim, nextT)
                        val k = reqAttr (attributes, "tag", "k")
                        val v = reqAttr (attributes, "tag", "v")
                      in
-                       state := XmlInRel {id = id, info = info, members = members, tags = (k, v) :: tags, childDepth = 1};
+                       state := XmlInRel {id = id, info = info, members = members, memCnt = memCnt, tags = (k, v) :: tags, tagCnt = nextT, childDepth = 1};
                        step ()
                      end
                    else
-                     (state := XmlInRel {id = id, info = info, members = members, tags = tags,
+                     (state := XmlInRel {id = id, info = info, members = members, memCnt = memCnt, tags = tags, tagCnt = tagCnt,
                                          childDepth = childDepth + 1};
                       step ())
                  end
              | SOME _ => step ())
         | XmlInChangeset {id, uid, user, createdAt, closedAt, openFlag,
-                          minLat, minLon, maxLat, maxLon, numChanges, commentsCount, tags, childDepth} =>
+                          minLat, minLon, maxLat, maxLon, numChanges, commentsCount, tags, tagCnt, childDepth} =>
             (case nextEv () of
                NONE => failFmt "unexpected EOF inside <changeset>"
              | SOME (XmlStream.EndElement _, _) =>
@@ -1831,7 +2034,7 @@ struct
                                              closedAt = closedAt, openFlag = openFlag,
                                              minLat = minLat, minLon = minLon, maxLat = maxLat, maxLon = maxLon,
                                              numChanges = numChanges, commentsCount = commentsCount,
-                                             tags = tags, childDepth = childDepth - 1};
+                                             tags = tags, tagCnt = tagCnt, childDepth = childDepth - 1};
                     step ())
                  else
                    (state := XmlTop;
@@ -1843,7 +2046,8 @@ struct
              | SOME (XmlStream.StartElement {name, attributes, ...}, _) =>
                  if childDepth = 0 andalso #localName name = "tag" then
                    let
-                     val _ = L.checkParts (lim, length tags + 1)
+                     val nextT = tagCnt + 1
+                     val _ = L.checkParts (lim, nextT)
                      val k = reqAttr (attributes, "tag", "k")
                      val v = reqAttr (attributes, "tag", "v")
                    in
@@ -1851,7 +2055,7 @@ struct
                                               closedAt = closedAt, openFlag = openFlag,
                                               minLat = minLat, minLon = minLon, maxLat = maxLat, maxLon = maxLon,
                                               numChanges = numChanges, commentsCount = commentsCount,
-                                              tags = (k, v) :: tags, childDepth = 1};
+                                              tags = (k, v) :: tags, tagCnt = nextT, childDepth = 1};
                      step ()
                    end
                  else
@@ -1859,7 +2063,7 @@ struct
                                              closedAt = closedAt, openFlag = openFlag,
                                              minLat = minLat, minLon = minLon, maxLat = maxLat, maxLon = maxLon,
                                              numChanges = numChanges, commentsCount = commentsCount,
-                                             tags = tags, childDepth = childDepth + 1};
+                                             tags = tags, tagCnt = tagCnt, childDepth = childDepth + 1};
                     step ())
              | SOME _ => step ())
     in
@@ -1970,10 +2174,10 @@ struct
           val a0 = []
           val a1 = addOpt ("visible", Option.map (fn true => "true" | false => "false") (#visible inf), a0)
           val a2 = addOpt ("user", #user inf, a1)
-          val a3 = addOpt ("uid", Option.map Int.toString (#uid inf), a2)
-          val a4 = addOpt ("changeset", Option.map IntInf.toString (#changeset inf), a3)
+          val a3 = addOpt ("uid", Option.map fmtInt (#uid inf), a2)
+          val a4 = addOpt ("changeset", Option.map fmtIntInf (#changeset inf), a3)
           val a5 = addOpt ("timestamp", Option.map CalendarFormat.toRfc3339Utc (#timestamp inf), a4)
-          val a6 = addOpt ("version", Option.map Int.toString (#version inf), a5)
+          val a6 = addOpt ("version", Option.map fmtInt (#version inf), a5)
         in
           a6
         end
@@ -2028,7 +2232,10 @@ struct
       val () =
         case hdrOpt of
           SOME {bbox = SOME bb, ...} =>
-            (emitXmlIndent (xw, #pretty opts, 1);
+            (checkLatLon (#bottom bb, #left bb);
+             checkLatLon (#top bb, #right bb);
+             if #bottom bb > #top bb then failFmt "OSM XML <bounds> minlat exceeds maxlat" else ();
+             emitXmlIndent (xw, #pretty opts, 1);
              XmlStream.writeEvent (xw, XmlStream.StartElement {
                name = xmlName "bounds",
                namespaces = [],
@@ -2061,7 +2268,7 @@ struct
           let
             val _ = checkLatLon (#lat n, #lon n)
             val attrs =
-              [mkAttr ("id", IntInf.toString (#id n)),
+              [mkAttr ("id", fmtIntInf (#id n)),
                mkAttr ("lat", fmtReal (#lat n)),
                mkAttr ("lon", fmtReal (#lon n))]
               @ infoToAttrs (#info n)
@@ -2075,7 +2282,7 @@ struct
           end
       | WayElem w =>
           let
-            val attrs = [mkAttr ("id", IntInf.toString (#id w))] @ infoToAttrs (#info w)
+            val attrs = [mkAttr ("id", fmtIntInf (#id w))] @ infoToAttrs (#info w)
             val empty = Vector.length (#refs w) = 0 andalso null (#tags w)
           in
             XmlStream.writeEvent (xw, XmlStream.StartElement {
@@ -2088,7 +2295,7 @@ struct
                   XmlStream.writeEvent (xw, XmlStream.StartElement {
                     name = xmlName "nd",
                     namespaces = [],
-                    attributes = [mkAttr ("ref", IntInf.toString r)],
+                    attributes = [mkAttr ("ref", fmtIntInf r)],
                     empty = true
                   });
                   XmlStream.writeEvent (xw, XmlStream.EndElement (xmlName "nd")))) (#refs w);
@@ -2098,7 +2305,7 @@ struct
           end
       | RelationElem r =>
           let
-            val attrs = [mkAttr ("id", IntInf.toString (#id r))] @ infoToAttrs (#info r)
+            val attrs = [mkAttr ("id", fmtIntInf (#id r))] @ infoToAttrs (#info r)
             val empty = null (#members r) andalso null (#tags r)
             fun memStr NodeMember = "node"
               | memStr WayMember = "way"
@@ -2116,7 +2323,7 @@ struct
                     namespaces = [],
                     attributes = [
                       mkAttr ("type", memStr (#memberType m)),
-                      mkAttr ("ref", IntInf.toString (#refId m)),
+                      mkAttr ("ref", fmtIntInf (#refId m)),
                       mkAttr ("role", #role m)
                     ],
                     empty = true
@@ -2131,8 +2338,8 @@ struct
             fun addOpt (k, NONE, acc) = acc
               | addOpt (k, SOME v, acc) = mkAttr (k, v) :: acc
             val attrs =
-              [mkAttr ("id", IntInf.toString (#id cs))]
-              @ addOpt ("uid", Option.map Int.toString (#uid cs),
+              [mkAttr ("id", fmtIntInf (#id cs))]
+              @ addOpt ("uid", Option.map fmtInt (#uid cs),
                 addOpt ("user", #user cs,
                 addOpt ("created_at", Option.map CalendarFormat.toRfc3339Utc (#createdAt cs),
                 addOpt ("closed_at", Option.map CalendarFormat.toRfc3339Utc (#closedAt cs),
@@ -2141,8 +2348,8 @@ struct
                 addOpt ("min_lon", Option.map fmtReal (#minLon cs),
                 addOpt ("max_lat", Option.map fmtReal (#maxLat cs),
                 addOpt ("max_lon", Option.map fmtReal (#maxLon cs),
-                addOpt ("num_changes", Option.map Int.toString (#numChanges cs),
-                addOpt ("comments_count", Option.map Int.toString (#commentsCount cs), [])))))))))))
+                addOpt ("num_changes", Option.map fmtInt (#numChanges cs),
+                addOpt ("comments_count", Option.map fmtInt (#commentsCount cs), [])))))))))))
             val empty = null (#tags cs)
           in
             XmlStream.writeEvent (xw, XmlStream.StartElement {
@@ -2199,8 +2406,10 @@ struct
 
   fun readFromSource (fmt : format, opts : read_options, src : ByteSource.source) : document =
     let
+      val lim = #limits opts
       val r = openReader {format = fmt, options = opts} src
-      val hdr = readerHeader r
+      val nodeCnt = ref 0
+      val partCnt = ref 0
       fun loop (ns, ws, rs, css) =
         case nextElement r of
           NONE =>
@@ -2210,11 +2419,22 @@ struct
               ways = List.rev ws,
               relations = List.rev rs,
               changesets = List.rev css})
-        | SOME (NodeElem n) => loop (n :: ns, ws, rs, css)
-        | SOME (WayElem w) => loop (ns, w :: ws, rs, css)
-        | SOME (RelationElem rel) => loop (ns, ws, rel :: rs, css)
-        | SOME (ChangesetElem cs) => loop (ns, ws, rs, cs :: css)
-      val _ = hdr
+        | SOME (NodeElem n) =>
+            (nodeCnt := !nodeCnt + 1;
+             L.checkCoords (lim, !nodeCnt);
+             loop (n :: ns, ws, rs, css))
+        | SOME (WayElem w) =>
+            (partCnt := !partCnt + 1;
+             L.checkParts (lim, !partCnt);
+             loop (ns, w :: ws, rs, css))
+        | SOME (RelationElem rel) =>
+            (partCnt := !partCnt + 1;
+             L.checkParts (lim, !partCnt);
+             loop (ns, ws, rel :: rs, css))
+        | SOME (ChangesetElem cs) =>
+            (partCnt := !partCnt + 1;
+             L.checkParts (lim, !partCnt);
+             loop (ns, ws, rs, cs :: css))
     in
       loop ([], [], [], [])
       handle ex => (closeReader r; raise ex)
@@ -2274,9 +2494,11 @@ struct
 
   fun readFileWith (fmt, opts) path =
     let
+      val _ = L.validate (#limits opts)
       val src = ByteSource.fromFile path
     in
-      readFromSource (fmt, opts, src)
+      (L.checkInputBytes (#limits opts, ByteSource.size src);
+       readFromSource (fmt, opts, src))
       before ByteSource.close src
       handle ex => (ByteSource.close src; raise ex)
     end
@@ -2359,33 +2581,41 @@ struct
           fun go (_, []) = NONE
             | go (seenRev, s :: rest) =
                 case s of
-                  [] => go (seenRev, rest)
-                | (hId, _) :: _ =>
+                  (hId, _) :: (_ :: _) =>
                     let val tId = #1 (List.last s) in
                       if hId = targetId then SOME (s, List.revAppend (seenRev, rest))
                       else if tId = targetId then SOME (List.rev s, List.revAppend (seenRev, rest))
                       else go (s :: seenRev, rest)
                     end
+                | _ => go (seenRev, rest)
         in
           go ([], xs)
         end
-      fun extendChain (chain : (IntInf.int * G.coord) list, pool : (IntInf.int * G.coord) list list) =
-        if isClosed chain then (chain, pool)
+      (* Maintain chain as two halves (front, backRev) so extending either end is O(len(seg)). *)
+      fun extendChain (headId : IntInf.int, tailId : IntInf.int,
+                       front : (IntInf.int * G.coord) list,
+                       backRev : (IntInf.int * G.coord) list,
+                       pool : (IntInf.int * G.coord) list list) =
+        if headId = tailId then (front @ List.rev backRev, pool)
         else
-          let val tailId = #1 (List.last chain) in
-            case popMatching (tailId, pool) of
-              SOME (s, pool') =>
-                let val joined = chain @ (tl s)
-                in extendChain (joined, pool') end
-            | NONE =>
-                let val headId = #1 (hd chain) in
-                  case popMatching (headId, pool) of
-                    SOME (s, pool') =>
-                      let val joined = List.rev (tl s) @ chain
-                      in extendChain (joined, pool') end
-                  | NONE => (chain, pool)
-                end
-          end
+          case popMatching (tailId, pool) of
+            SOME (_ :: (sRest as _ :: _), pool') =>
+              let
+                val backRev' = List.revAppend (sRest, backRev)
+                val newTail = #1 (hd backRev')
+              in
+                extendChain (headId, newTail, front, backRev', pool')
+              end
+          | _ =>
+              case popMatching (headId, pool) of
+                SOME (_ :: (sRest as _ :: _), pool') =>
+                  let
+                    val front' = List.revAppend (sRest, front)
+                    val newHead = #1 (hd front')
+                  in
+                    extendChain (newHead, tailId, front', backRev, pool')
+                  end
+              | _ => (front @ List.rev backRev, pool)
       fun buildAll ([], acc) = List.rev acc
         | buildAll (s :: rest, acc) =
             if length s < 2 then buildAll (rest, acc)
@@ -2395,7 +2625,9 @@ struct
                | NONE => buildAll (rest, acc))
             else
               let
-                val (chain, rest') = extendChain (s, rest)
+                val headId = #1 (hd s)
+                val tailId = #1 (List.last s)
+                val (chain, rest') = extendChain (headId, tailId, s, [], rest)
               in
                 if isClosed chain then
                   (case closeRingCoords (List.map #2 chain) of
@@ -2484,16 +2716,20 @@ struct
       if null outerRings then NONE
       else
         let
+          val outerVec = Vector.fromList outerRings
+          val nOuters = Vector.length outerVec
           val indexedOuters =
-            List.tabulate (length outerRings, fn i =>
-              let val r = List.nth (outerRings, i)
+            List.tabulate (nOuters, fn i =>
+              let val r = Vector.sub (outerVec, i)
               in (i, r, Real.abs (ringSignedArea r)) end)
-          val holesArr = Array.array (length outerRings, [])
+          val holesArr = Array.array (nOuters, [])
           val () = List.app (fn hole =>
             let
+              val holeArea = Real.abs (ringSignedArea hole)
               val sample = ringSamplePoint hole
               val enclosing =
-                List.filter (fn (_, oring, _) => pointInRing (sample, oring)) indexedOuters
+                List.filter (fn (_, oring, outerArea) =>
+                  holeArea < outerArea andalso pointInRing (sample, oring)) indexedOuters
               val sorted =
                 ListSort.sort (fn ((_, _, a1), (_, _, a2)) => Real.compare (a1, a2)) enclosing
             in
@@ -2502,8 +2738,8 @@ struct
               | [] => ()
             end) innerRings
           val polys =
-            Vector.tabulate (length outerRings, fn i =>
-              {exterior = List.nth (outerRings, i),
+            Vector.tabulate (nOuters, fn i =>
+              {exterior = Vector.sub (outerVec, i),
                holes = Vector.fromList (List.rev (Array.sub (holesArr, i)))})
           val geom =
             if Vector.length polys = 1 then
@@ -2544,7 +2780,7 @@ struct
         List.mapPartial (fn n =>
           if null (#tags n) then NONE
           else SOME {
-            id = SOME ("node/" ^ IntInf.toString (#id n)),
+            id = SOME ("node/" ^ fmtIntInf (#id n)),
             geometry = SOME (G.make (SOME 4326) G.XY (G.Point (SOME (G.xy (#lon n, #lat n))))),
             props = #tags n
           }) (#nodes doc)
@@ -2571,7 +2807,7 @@ struct
               case gOpt of
                 NONE => NONE
               | SOME g => SOME {
-                  id = SOME ("way/" ^ IntInf.toString (#id w)),
+                  id = SOME ("way/" ^ fmtIntInf (#id w)),
                   geometry = SOME g,
                   props = #tags w
                 }
@@ -2583,7 +2819,7 @@ struct
             case relationToMultiPolygon (lookupNode, lookupWay) r of
               NONE => NONE
             | SOME g => SOME {
-                id = SOME ("relation/" ^ IntInf.toString (#id r)),
+                id = SOME ("relation/" ^ fmtIntInf (#id r)),
                 geometry = SOME g,
                 props = #tags r
               }) (#relations doc)

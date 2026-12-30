@@ -57,17 +57,20 @@ struct
   (* XSD 1.1 section 3.3.6.3 partial order on xs:duration using the 4 reference
      dateTimes. *)
   fun compareDurations (a : A.duration, b : A.duration) : order option =
-    let
-      fun cmpAt r =
-        A.compareDates (A.addDurationToDateTime (r, a), A.addDurationToDateTime (r, b), NONE)
-      val c1 = cmpAt refDt1
-      val c2 = cmpAt refDt2
-      val c3 = cmpAt refDt3
-      val c4 = cmpAt refDt4
-    in
-      if c1 = c2 andalso c2 = c3 andalso c3 = c4 then c1
-      else NONE
-    end
+    (let
+       fun cmpAt r =
+         A.compareDates (A.addDurationToDateTime (r, a), A.addDurationToDateTime (r, b), NONE)
+       val c1 = cmpAt refDt1
+       val c2 = cmpAt refDt2
+       val c3 = cmpAt refDt3
+       val c4 = cmpAt refDt4
+     in
+       if c1 = c2 andalso c2 = c3 andalso c3 = c4 then c1
+       else NONE
+     end)
+    handle A.CastError _ => NONE
+         | XdmDecimal.DecimalOverflow => NONE
+         | Overflow => NONE
 
   fun primFamily (v : A.primitive_val) : int =
     case v of
@@ -104,11 +107,32 @@ struct
       n = Word8Vector.length b andalso loop 0
     end
 
+  fun compareBytes (a : Word8Vector.vector, b : Word8Vector.vector) : order =
+    let
+      val na = Word8Vector.length a
+      val nb = Word8Vector.length b
+      val nMin = Int.min (na, nb)
+      fun loop i =
+        if i >= nMin then Int.compare (na, nb)
+        else
+          case Word8.compare (Word8Vector.sub (a, i), Word8Vector.sub (b, i)) of
+            EQUAL => loop (i + 1)
+          | ord => ord
+    in
+      loop 0
+    end
+
   fun xsdDateEqual (a : A.date_time, b : A.date_time) : bool =
     case (#tzMinutes a, #tzMinutes b) of
       (NONE, SOME _) => false
     | (SOME _, NONE) => false
     | _ => A.compareDates (a, b, NONE) = SOME EQUAL
+
+  fun xsdDateCompareTotal (a : A.date_time, b : A.date_time) : order =
+    case (#tzMinutes a, #tzMinutes b) of
+      (NONE, SOME _) => LESS
+    | (SOME _, NONE) => GREATER
+    | _ => (case A.compareDates (a, b, NONE) of SOME ord => ord | NONE => EQUAL)
 
   (* Exact XSD 1.1 value-space equality for enumerations, fixed values, and
      identity constraint fields (xs:decimal 1.0 equals xs:integer 1; NaN equals
@@ -162,6 +186,72 @@ struct
       ([], []) => true
     | (x :: xr, y :: yr) => xsdValueEqual (x, y) andalso xsdValueListEqual (xr, yr)
     | _ => false
+
+  (* Strict total order strictly consistent with xsdValueEqual (returns EQUAL
+     iff xsdValueEqual is true) for O(log N) identity-constraint sets. *)
+  fun xsdValueCompareTotal (a : A.atomic, b : A.atomic) : order =
+    let
+      val va = #value a
+      val vb = #value b
+      val fa = primFamily va
+      val fb = primFamily vb
+    in
+      if fa <> fb then Int.compare (fa, fb)
+      else
+        case (va, vb) of
+          (A.AUntyped x, A.AUntyped y) => String.compare (x, y)
+        | (A.AString x, A.AString y) => String.compare (x, y)
+        | (A.AAnyURI x, A.AAnyURI y) => String.compare (x, y)
+        | (A.ABool x, A.ABool y) =>
+            if x = y then EQUAL else if y then LESS else GREATER
+        | (A.AInteger x, A.AInteger y) => IntInf.compare (x, y)
+        | (A.ADecimal x, A.ADecimal y) => XdmDecimal.compare (x, y)
+        | (A.ADecimal _, A.AInteger _) =>
+            (case A.compareNumericExact (a, b) of SOME ord => ord | NONE => EQUAL)
+        | (A.AInteger _, A.ADecimal _) =>
+            (case A.compareNumericExact (a, b) of SOME ord => ord | NONE => EQUAL)
+        | (A.AFloat x, A.AFloat y) =>
+            (case (Real32.isNan x, Real32.isNan y) of
+               (true, true) => EQUAL
+             | (true, false) => LESS
+             | (false, true) => GREATER
+             | (false, false) =>
+                 (case A.compareNumericExact (a, b) of SOME ord => ord | NONE => EQUAL))
+        | (A.ADouble x, A.ADouble y) =>
+            (case (Real.isNan x, Real.isNan y) of
+               (true, true) => EQUAL
+             | (true, false) => LESS
+             | (false, true) => GREATER
+             | (false, false) =>
+                 (case A.compareNumericExact (a, b) of SOME ord => ord | NONE => EQUAL))
+        | (A.ADuration x, A.ADuration y) =>
+            (case IntInf.compare (#months x, #months y) of
+               EQUAL => XdmDecimal.compare (#seconds x, #seconds y)
+             | ord => ord)
+        | (A.ADateTime x, A.ADateTime y) => xsdDateCompareTotal (x, y)
+        | (A.ADate x, A.ADate y) => xsdDateCompareTotal (x, y)
+        | (A.ATime x, A.ATime y) => xsdDateCompareTotal (x, y)
+        | (A.AGYearMonth x, A.AGYearMonth y) => xsdDateCompareTotal (x, y)
+        | (A.AGYear x, A.AGYear y) => xsdDateCompareTotal (x, y)
+        | (A.AGMonthDay x, A.AGMonthDay y) => xsdDateCompareTotal (x, y)
+        | (A.AGDay x, A.AGDay y) => xsdDateCompareTotal (x, y)
+        | (A.AGMonth x, A.AGMonth y) => xsdDateCompareTotal (x, y)
+        | (A.AHexBinary x, A.AHexBinary y) => compareBytes (x, y)
+        | (A.ABase64Binary x, A.ABase64Binary y) => compareBytes (x, y)
+        | (A.AQName x, A.AQName y) => M.qnameCmp (x, y)
+        | (A.ANotation x, A.ANotation y) => M.qnameCmp (x, y)
+        | _ => EQUAL
+    end
+
+  fun xsdValueListCompareTotal (xs : A.atomic list, ys : A.atomic list) : order =
+    case (xs, ys) of
+      ([], []) => EQUAL
+    | ([], _ :: _) => LESS
+    | (_ :: _, []) => GREATER
+    | (x :: xr, y :: yr) =>
+        (case xsdValueCompareTotal (x, y) of
+           EQUAL => xsdValueListCompareTotal (xr, yr)
+         | ord => ord)
 
   fun xsdValueCompare (a : A.atomic, b : A.atomic) : order option =
     case (#value a, #value b) of
@@ -318,12 +408,16 @@ struct
 
   (* ---- Pattern checking ---- *)
 
+  fun safeIsMatch (re : Regex.regex, s : string) : bool =
+    Regex.isMatch (re, s)
+    handle Regex.RegexError _ => false
+
   fun checkPatterns (patternGroups : (string * Regex.regex) list list, normLex : string,
                      sp : XmlPos.span option, path : string) : M.validation_error list =
     let
       fun checkGroup ([], acc) = List.rev acc
         | checkGroup (grp :: rest, acc) =
-            if null grp orelse List.exists (fn (_, re) => Regex.isMatch (re, normLex)) grp then
+            if null grp orelse List.exists (fn (_, re) => safeIsMatch (re, normLex)) grp then
               checkGroup (rest, acc)
             else
               let
@@ -391,8 +485,9 @@ struct
       let
         val seqVal = Xdm.fromList (List.map Xdm.Atomic atomics)
         val baseDc =
-          XPath.withTypeCheckHook typeHook
-            (XPath.withVariable (valueVarQName, seqVal) XPath.defaultDynamic)
+          XPath.withLimits M.defaultXPathLimits
+            (XPath.withTypeCheckHook typeHook
+              (XPath.withVariable (valueVarQName, seqVal) XPath.defaultDynamic))
         fun evalOne (spec : M.xpath_spec) : M.validation_error option =
           let
             val dc =
@@ -420,24 +515,36 @@ struct
 
   (* ---- Core simple type validation ---- *)
 
-  fun validateSimpleWithContext
+  val maxAssertDepth = 16
+
+  fun validateSimpleWithDepth
       (schema : M.schema,
        typeQ : XmlName.qname,
        rawLex : string,
        nsBindings : (string * string) list,
        sp : XmlPos.span option,
-       path : string)
+       path : string,
+       assertDepth : int,
+       assertStack : XmlName.qname list)
       : (A.atomic list, M.validation_error list) M.result =
     let
-      fun makeTypeHook () : XmlName.qname * A.atomic -> bool =
-        fn (targetQ, a) =>
-          let
-            val lex = A.canonicalString a
-          in
-            case validateSimpleWithContext (schema, targetQ, lex, nsBindings, sp, path) of
-              M.Ok _ => true
-            | M.Err _ => false
-          end
+      fun makeTypeHook (curTypeQ : XmlName.qname) : XmlName.qname * A.atomic -> bool =
+        let val nextStack = curTypeQ :: assertStack
+        in
+          fn (targetQ, a) =>
+            if assertDepth >= maxAssertDepth orelse
+               List.exists (fn v => M.qnameEq (v, targetQ)) nextStack
+            then false
+            else
+              let
+                val lex = A.canonicalString a
+              in
+                case validateSimpleWithDepth (schema, targetQ, lex, nsBindings, sp, path,
+                                              assertDepth + 1, nextStack) of
+                  M.Ok _ => true
+                | M.Err _ => false
+              end
+        end
 
       fun parseForEnum (st : M.simple_type_def, entry : M.enum_entry) : A.atomic list option =
         let
@@ -465,9 +572,10 @@ struct
             },
             final = #final st
           }
+          val enumCache = ref (M.qEmpty : unit M.qmap)
         in
-          case validateDef (stripped, #lexical entry, #nsBindings entry, true) of
-            M.Ok xs => SOME xs
+          case validateDef (stripped, #lexical entry, #nsBindings entry, true, enumCache) of
+            M.Ok (xs, _) => SOME xs
           | M.Err _ => NONE
         end
 
@@ -559,13 +667,12 @@ struct
         end
 
       and validateDef (st : M.simple_type_def, lex : string, ns : (string * string) list,
-                       skipAssertions : bool)
-          : (A.atomic list, M.validation_error list) M.result =
+                       skipAssertions : bool, failedUnionRef : unit M.qmap ref)
+          : (A.atomic list * string, M.validation_error list) M.result =
         let
           val facets = #facets st
           val ws = effectiveWs st
           val normLex = applyWs (ws, lex)
-          val patErrs = checkPatterns (#patternGroups facets, normLex, sp, path)
         in
           case #variety st of
             M.ErrorVariety =>
@@ -573,6 +680,7 @@ struct
                 "xs:error has an empty value space; value '" ^ normLex ^ "' is invalid", sp, path)]
           | M.AnySimpleVariety =>
               let
+                val patErrs = checkPatterns (#patternGroups facets, normLex, sp, path)
                 val a = A.mkAtomic (A.UntypedAtomic, A.AUntyped normLex)
                 val enumErrs = checkEnumSteps (st, [a], normLex)
                 val lenErrs = checkLengthFacets (facets, SOME (M.utf8Length normLex), normLex, sp, path)
@@ -582,46 +690,54 @@ struct
                   let
                     val assertErrs =
                       if skipAssertions then []
-                      else checkSimpleAssertions (makeTypeHook (), #assertions facets, [a], sp, path)
+                      else checkSimpleAssertions (makeTypeHook (#name st), #assertions facets, [a], sp, path)
                   in
-                    if null assertErrs then M.Ok [a] else M.Err assertErrs
+                    if null assertErrs then M.Ok ([a], normLex) else M.Err assertErrs
                   end
                 else M.Err allErrs
               end
           | M.AtomicVariety bt =>
-              (case parseBuiltinWithNs (schema, bt, ns, normLex) of
-                 M.Err msg =>
-                   M.Err (mkErr ("cvc-datatype-valid.1.2.1",
-                     "Invalid lexical value '" ^ normLex ^ "' for " ^ M.formatQName (#name st) ^ ": " ^ msg,
-                     sp, path) :: patErrs)
-               | M.Ok rawAtom =>
-                   let
-                     val atom = tagAtomic (#name st, rawAtom)
-                     val lenErrs =
-                       checkLengthFacets (facets, lengthOfAtomic (#xsd1_0 schema, atom, normLex), normLex, sp, path)
-                     val boundErrs = checkAtomicBounds (bt, facets, atom, normLex)
-                     val enumErrs = checkEnumSteps (st, [atom], normLex)
-                     val preErrs = patErrs @ lenErrs @ boundErrs @ enumErrs
-                   in
-                     if null preErrs then
-                       let
-                         val assertErrs =
-                           if skipAssertions then []
-                           else checkSimpleAssertions (makeTypeHook (), #assertions facets, [atom], sp, path)
-                       in
-                         if null assertErrs then M.Ok [atom] else M.Err assertErrs
-                       end
-                     else M.Err preErrs
-                   end)
+              let
+                val patErrs = checkPatterns (#patternGroups facets, normLex, sp, path)
+              in
+                case parseBuiltinWithNs (schema, bt, ns, normLex) of
+                  M.Err msg =>
+                    M.Err (mkErr ("cvc-datatype-valid.1.2.1",
+                      "Invalid lexical value '" ^ normLex ^ "' for " ^ M.formatQName (#name st) ^ ": " ^ msg,
+                      sp, path) :: patErrs)
+                | M.Ok rawAtom =>
+                    let
+                      val atom = tagAtomic (#name st, rawAtom)
+                      val lenErrs =
+                        checkLengthFacets (facets, lengthOfAtomic (#xsd1_0 schema, atom, normLex), normLex, sp, path)
+                      val boundErrs = checkAtomicBounds (bt, facets, atom, normLex)
+                      val enumErrs = checkEnumSteps (st, [atom], normLex)
+                      val preErrs = patErrs @ lenErrs @ boundErrs @ enumErrs
+                    in
+                      if null preErrs then
+                        let
+                          val assertErrs =
+                            if skipAssertions then []
+                            else checkSimpleAssertions (makeTypeHook (#name st), #assertions facets, [atom], sp, path)
+                        in
+                          if null assertErrs then M.Ok ([atom], normLex) else M.Err assertErrs
+                        end
+                      else M.Err preErrs
+                    end
+              end
           | M.ListVariety itemTypeQ =>
               let
                 val collapsed = M.wsCollapse lex
+                val patErrs = checkPatterns (#patternGroups facets, collapsed, sp, path)
                 val tokens = M.splitTokens collapsed
                 fun validateItems ([], accAtoms, accErrs) = (List.rev accAtoms, List.rev accErrs)
                   | validateItems (tok :: rest, accAtoms, accErrs) =
-                      (case validateByQName (itemTypeQ, tok, ns, skipAssertions) of
-                         M.Ok xs => validateItems (rest, List.revAppend (xs, accAtoms), accErrs)
-                       | M.Err es => validateItems (rest, accAtoms, List.revAppend (es, accErrs)))
+                      let val itemCache = ref (M.qEmpty : unit M.qmap)
+                      in
+                        case validateByQName (itemTypeQ, tok, ns, skipAssertions, itemCache) of
+                          M.Ok (xs, _) => validateItems (rest, List.revAppend (xs, accAtoms), accErrs)
+                        | M.Err es => validateItems (rest, accAtoms, List.revAppend (es, accErrs))
+                      end
                 val (items, itemErrs) = validateItems (tokens, [], [])
                 val lenErrs = checkLengthFacets (facets, SOME (List.length tokens), collapsed, sp, path)
                 val enumErrs =
@@ -632,9 +748,9 @@ struct
                   let
                     val assertErrs =
                       if skipAssertions then []
-                      else checkSimpleAssertions (makeTypeHook (), #assertions facets, items, sp, path)
+                      else checkSimpleAssertions (makeTypeHook (#name st), #assertions facets, items, sp, path)
                   in
-                    if null assertErrs then M.Ok items else M.Err assertErrs
+                    if null assertErrs then M.Ok (items, collapsed) else M.Err assertErrs
                   end
                 else M.Err preErrs
               end
@@ -642,27 +758,36 @@ struct
               let
                 fun tryMembers [] = NONE
                   | tryMembers (mq :: rest) =
-                      (case validateByQName (mq, lex, ns, skipAssertions) of
-                         M.Ok xs => SOME xs
-                       | M.Err _ => tryMembers rest)
+                      if M.qMember (!failedUnionRef, mq) then
+                        tryMembers rest
+                      else
+                        (case validateByQName (mq, lex, ns, skipAssertions, failedUnionRef) of
+                           M.Ok res => SOME res
+                         | M.Err _ =>
+                             (failedUnionRef := M.qInsert (!failedUnionRef, mq, ());
+                              tryMembers rest))
               in
                 case tryMembers memberQs of
                   NONE =>
-                    M.Err (mkErr ("cvc-datatype-valid.1.2.3",
-                      "Value '" ^ lex ^ "' is not valid with respect to any member type of union " ^
-                      M.formatQName (#name st), sp, path) :: patErrs)
-                | SOME atoms =>
+                    let val patErrs = checkPatterns (#patternGroups facets, normLex, sp, path)
+                    in
+                      M.Err (mkErr ("cvc-datatype-valid.1.2.3",
+                        "Value '" ^ lex ^ "' is not valid with respect to any member type of union " ^
+                        M.formatQName (#name st), sp, path) :: patErrs)
+                    end
+                | SOME (atoms, memberNormLex) =>
                     let
-                      val enumErrs = checkEnumSteps (st, atoms, normLex)
+                      val patErrs = checkPatterns (#patternGroups facets, memberNormLex, sp, path)
+                      val enumErrs = checkEnumSteps (st, atoms, memberNormLex)
                       val preErrs = patErrs @ enumErrs
                     in
                       if null preErrs then
                         let
                           val assertErrs =
                             if skipAssertions then []
-                            else checkSimpleAssertions (makeTypeHook (), #assertions facets, atoms, sp, path)
+                            else checkSimpleAssertions (makeTypeHook (#name st), #assertions facets, atoms, sp, path)
                         in
-                          if null assertErrs then M.Ok atoms else M.Err assertErrs
+                          if null assertErrs then M.Ok (atoms, memberNormLex) else M.Err assertErrs
                         end
                       else M.Err preErrs
                     end
@@ -670,17 +795,30 @@ struct
         end
 
       and validateByQName (q : XmlName.qname, lex : string, ns : (string * string) list,
-                           skipAssertions : bool)
-          : (A.atomic list, M.validation_error list) M.result =
+                           skipAssertions : bool, failedUnionRef : unit M.qmap ref)
+          : (A.atomic list * string, M.validation_error list) M.result =
         case M.lookupType (schema, q) of
-          SOME (M.SimpleType st) => validateDef (st, lex, ns, skipAssertions)
+          SOME (M.SimpleType st) => validateDef (st, lex, ns, skipAssertions, failedUnionRef)
         | SOME (M.ComplexType _) =>
             M.Err [mkErr ("cvc-type.1",
               "Expected simple type, got complex type " ^ M.formatQName q, sp, path)]
         | NONE =>
             M.Err [mkErr ("cvc-type.1",
               "Unknown simple type " ^ M.formatQName q, sp, path)]
+      val topCache = ref (M.qEmpty : unit M.qmap)
     in
-      validateByQName (typeQ, rawLex, nsBindings, false)
+      case validateByQName (typeQ, rawLex, nsBindings, false, topCache) of
+        M.Ok (atoms, _) => M.Ok atoms
+      | M.Err es => M.Err es
     end
+
+  fun validateSimpleWithContext
+      (schema : M.schema,
+       typeQ : XmlName.qname,
+       rawLex : string,
+       nsBindings : (string * string) list,
+       sp : XmlPos.span option,
+       path : string)
+      : (A.atomic list, M.validation_error list) M.result =
+    validateSimpleWithDepth (schema, typeQ, rawLex, nsBindings, sp, path, 0, [])
 end

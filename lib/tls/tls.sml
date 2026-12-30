@@ -149,7 +149,7 @@ struct
                   val n = NetStream.read (#stream c, Word8ArraySlice.full (#readBuf c))
                 in
                   if n = 0 then
-                    if #requireCloseNotify c then
+                    if #requireCloseNotify c orelse TlsEngine.hasPartialData (#engine c) then
                       TlsError.raiseError (TlsError.UnexpectedEof, "TLS-EOF", "transport EOF without TLS close_notify")
                     else 0
                   else

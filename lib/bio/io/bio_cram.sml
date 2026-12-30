@@ -98,65 +98,6 @@ struct
     Int32.toInt x
     handle Overflow => fail (BioError.LimitExceeded, code, "32-bit integer exceeds platform int")
 
-  (* ---- IEEE-754 float32 <-> real ---- *)
-
-  fun word32ToReal32 (w : Word32.word) : real =
-    let
-      val sign = if Word32.andb (w, 0wx80000000 : Word32.word) <> 0w0 then ~1.0 else 1.0
-      val exp = Word32.toInt (Word32.andb (Word32.>> (w, 0w23), 0wxff : Word32.word))
-      val frac = Word32.toInt (Word32.andb (w, 0wx7fffff : Word32.word))
-    in
-      if exp = 0 then
-        if frac = 0 then sign * 0.0
-        else Real.fromManExp { man = sign * (Real.fromInt frac / 8388608.0), exp = ~126 }
-      else if exp = 255 then
-        if frac = 0 then sign * (1.0 / 0.0)
-        else 0.0 / 0.0
-      else
-        Real.fromManExp { man = sign * (1.0 + Real.fromInt frac / 8388608.0), exp = exp - 127 }
-    end
-
-  fun real32ToWord32 (r : real) : Word32.word =
-    if Real.isNan r then (0wx7fc00000 : Word32.word)
-    else if not (Real.isFinite r) then
-      if r < 0.0 then (0wxff800000 : Word32.word) else (0wx7f800000 : Word32.word)
-    else if Real.== (r, 0.0) then (if Real.signBit r then (0wx80000000 : Word32.word) else (0w0 : Word32.word))
-    else
-      let
-        val signBit : Word32.word = if r < 0.0 then 0wx80000000 else 0w0
-        val { man, exp } = Real.toManExp (Real.abs r)
-        (* man is in [0.5, 1.0); shift to [1.0, 2.0) *)
-        val m = man * 2.0
-        val e = exp - 1
-      in
-        if e > 127 then Word32.orb (signBit, 0wx7f800000 : Word32.word)
-        else if e < ~149 then signBit
-        else if e < ~126 then
-          let
-            val scaled = Real.fromManExp { man = m, exp = e + 149 }
-            val frac = Real.round scaled
-            val f = if frac < 0 then 0 else if frac > 8388607 then 8388607 else frac
-          in
-            Word32.orb (signBit, Word32.fromInt f)
-          end
-        else
-          let
-            val fracReal = (m - 1.0) * 8388608.0
-            val frac0 = Real.round fracReal
-            val (eb, f) =
-              if frac0 >= 8388608 then (e + 1, 0)
-              else (e, if frac0 < 0 then 0 else frac0)
-          in
-            if eb > 127 then Word32.orb (signBit, 0wx7f800000 : Word32.word)
-            else
-              Word32.orb (
-                signBit,
-                Word32.orb (
-                  Word32.<< (Word32.fromInt (eb + 127), 0w23),
-                  Word32.fromInt f))
-          end
-      end
-
   (* ---- Substitution Matrix ---- *)
 
   (* Standard canonical CRAM substitution order: A, C, G, T, N -> 4 alt bases each. *)
@@ -264,7 +205,7 @@ struct
       else
         let
           (* Read a bounded chunk to parse container header without loading whole file. *)
-          val maxHdrChunk = Int.min (65536, intInfToInt ("CRAM-CONT-SIZE", totalSize - off0))
+          val maxHdrChunk = IntInf.toInt (IntInf.min (IntInf.fromInt 65536, totalSize - off0))
           val buf = readSourceExact (src, off0, maxHdrChunk)
           val (clen32, p1) = CramVarint.readI32Le (buf, 0)
           val clen = int32ToInt ("CRAM-CONT-LEN", clen32)
@@ -279,6 +220,11 @@ struct
           val (rc64, p6) = CramVarint.readLtf8 (buf, p5)
           val (bs64, p7) = CramVarint.readLtf8 (buf, p6)
           val (nb32, p8) = CramVarint.readItf8 (buf, p7)
+          val nBlocks = int32ToInt ("CRAM-NBLK", nb32)
+          val () =
+            if nBlocks < 0 then
+              fail (BioError.Format, "CRAM-NBLK", "negative CRAM container block count")
+            else ()
           val (nl32, p9) = CramVarint.readItf8 (buf, p8)
           val nl = int32ToInt ("CRAM-LANDMARKS", nl32)
           val maxBins = limIntOpt (#maxIndexBins limits)
@@ -307,7 +253,7 @@ struct
             nRecords = int32ToInt ("CRAM-NREC", nr32),
             recCounter = rc64,
             bases = bs64,
-            nBlocks = int32ToInt ("CRAM-NBLK", nb32),
+            nBlocks = nBlocks,
             landmarks = lands
           }
           val () = offRef := off0 + IntInf.fromInt p11
@@ -426,52 +372,52 @@ struct
       val pairs = ListPair.zip (vals, lens)
     in
       case pairs of
-          [(v0, 0)] =>
+          [] => fail (BioError.Format, "CRAM-HUFF-EMPTY", "empty CRAM Huffman alphabet")
+        | [(v0, 0)] =>
             ICHuffman (Vector.fromList [0], Vector.fromList [0], Vector.fromList [1], Vector.fromList [v0], Vector.fromList [0], 0)
         | _ =>
             let
-              val nonZero = List.filter (fn (_, l) => l > 0) pairs
-              fun cmp ((v1, l1), (v2, l2)) =
-                if l1 < l2 then true
-                else if l1 > l2 then false
-                else v1 < v2
-              fun sort [] = []
-                | sort (x :: xs) =
-                    let
-                      fun ins y [] = [y]
-                        | ins y (z :: zs) = if cmp (y, z) then y :: z :: zs else z :: ins y zs
-                    in
-                      ins x (sort xs)
-                    end
-              val sorted = sort nonZero
-              val maxLen = List.foldl (fn ((_, l), m) => if l > m then l else m) 0 sorted
               val () =
-                if maxLen > 30 then
-                  fail (BioError.Format, "CRAM-HUFF-LEN", "CRAM Huffman code length > 30")
-                else ()
+                List.app (fn (_, l) =>
+                  if l <= 0 orelse l > 30 then
+                    fail (BioError.Format, "CRAM-HUFF-LEN", "invalid CRAM Huffman code length")
+                  else ()
+                ) pairs
+              fun cmp ((v1, l1), (v2, l2)) =
+                case Int.compare (l1, l2) of
+                    EQUAL => Int.compare (v1, v2)
+                  | ord => ord
+              val sortedVec = VectorSort.sort cmp (Vector.fromList pairs)
+              val maxLen = #2 (Vector.sub (sortedVec, Vector.length sortedVec - 1))
               val counts = Array.array (maxLen + 1, 0)
-              val () = List.app (fn (_, l) => Array.update (counts, l, Array.sub (counts, l) + 1)) sorted
+              val () = Vector.app (fn (_, l) => Array.update (counts, l, Array.sub (counts, l) + 1)) sortedVec
               val firstCode = Array.array (maxLen + 1, 0)
               val firstIdx = Array.array (maxLen + 1, 0)
-              fun assign (l, code, idx) =
+              fun assign (l, code : Word32.word, idx) =
                 if l > maxLen then ()
                 else
                   let
                     val c = Array.sub (counts, l)
+                    val endCode = Word32.+ (code, Word32.fromInt c)
+                    val limitCode = Word32.<< (0w1 : Word32.word, Word.fromInt l)
                   in
-                    Array.update (firstCode, l, code);
-                    Array.update (firstIdx, l, idx);
-                    assign (l + 1, (code + c) * 2, idx + c)
+                    if Word32.> (endCode, limitCode) then
+                      fail (BioError.Format, "CRAM-HUFF-OVER", "over-subscribed CRAM Huffman tree")
+                    else
+                      (Array.update (firstCode, l, Word32.toInt code);
+                       Array.update (firstIdx, l, idx);
+                       assign (l + 1, Word32.<< (endCode, 0w1), idx + c))
                   end
-              val () = assign (1, 0, 0)
-              val symsSorted = Vector.fromList (List.map #1 sorted)
+              val () = assign (1, 0w0 : Word32.word, 0)
+              val symsSorted = Vector.map #1 sortedVec
+              val lensSorted = Vector.map #2 sortedVec
             in
               ICHuffman (
                 Array.vector firstCode,
                 Array.vector firstIdx,
                 Array.vector counts,
                 symsSorted,
-                Vector.fromList (List.map #2 sorted),
+                lensSorted,
                 maxLen)
             end
     end
@@ -480,28 +426,31 @@ struct
     let
       val (codId, p1) = CramVarint.readItf8Int (v, pos)
       val (argLen, p2) = CramVarint.readItf8Int (v, p1)
-      val endPos = p2 + argLen
       val () =
-        if argLen < 0 orelse endPos > Word8Vector.length v then
+        if argLen < 0 orelse argLen > Word8Vector.length v - p2 then
           fail (BioError.Format, "CRAM-CODEC-LEN", "invalid CRAM encoding args length")
         else ()
+      val endPos = p2 + argLen
       val ic =
         case codId of
             0 => ICBeta (0, 0)
           | 1 =>
-              let val (cid, _) = CramVarint.readItf8Int (v, p2)
+              let val (cid, _) = CramVarint.readItf8IntBounded (v, p2, endPos)
               in ICExternal cid
               end
           | 2 =>
               let
-                val (off, pA) = CramVarint.readItf8Int (v, p2)
-                val (m, _) = CramVarint.readItf8Int (v, pA)
+                val (off, pA) = CramVarint.readItf8IntBounded (v, p2, endPos)
+                val (m, _) = CramVarint.readItf8IntBounded (v, pA, endPos)
               in
-                ICGolomb (off, m)
+                if m <= 0 orelse m > 1073741823 then
+                  fail (BioError.Format, "CRAM-GOLOMB", "invalid CRAM Golomb parameter")
+                else
+                  ICGolomb (off, m)
               end
           | 3 =>
               let
-                val (nVals, pA) = CramVarint.readItf8Int (v, p2)
+                val (nVals, pA) = CramVarint.readItf8IntBounded (v, p2, endPos)
                 val () =
                   if nVals < 0 orelse nVals > 65536 then
                     fail (BioError.LimitExceeded, "CRAM-HUFF-N", "CRAM Huffman alphabet too large")
@@ -509,11 +458,11 @@ struct
                 fun readN (k, q, acc) =
                   if k >= nVals then (List.rev acc, q)
                   else
-                    let val (x, q') = CramVarint.readItf8Int (v, q)
+                    let val (x, q') = CramVarint.readItf8IntBounded (v, q, endPos)
                     in readN (k + 1, q', x :: acc)
                     end
                 val (vals, pB) = readN (0, pA, [])
-                val (nLens, pC) = CramVarint.readItf8Int (v, pB)
+                val (nLens, pC) = CramVarint.readItf8IntBounded (v, pB, endPos)
                 val () =
                   if nLens <> nVals then
                     fail (BioError.Format, "CRAM-HUFF-MISMATCH", "CRAM Huffman values/lengths count mismatch")
@@ -524,27 +473,36 @@ struct
               end
           | 6 =>
               let
-                val (off, pA) = CramVarint.readItf8Int (v, p2)
-                val (nb, _) = CramVarint.readItf8Int (v, pA)
+                val (off, pA) = CramVarint.readItf8IntBounded (v, p2, endPos)
+                val (nb, _) = CramVarint.readItf8IntBounded (v, pA, endPos)
               in
-                ICBeta (off, nb)
+                if nb < 0 orelse nb > 32 then
+                  fail (BioError.Format, "CRAM-BETA", "invalid CRAM BETA bit width")
+                else
+                  ICBeta (off, nb)
               end
           | 7 =>
               let
-                val (off, pA) = CramVarint.readItf8Int (v, p2)
-                val (k, _) = CramVarint.readItf8Int (v, pA)
+                val (off, pA) = CramVarint.readItf8IntBounded (v, p2, endPos)
+                val (k, _) = CramVarint.readItf8IntBounded (v, pA, endPos)
               in
-                ICSubexp (off, k)
+                if k < 0 orelse k > 30 then
+                  fail (BioError.Format, "CRAM-SUBEXP", "invalid CRAM SUBEXP parameter")
+                else
+                  ICSubexp (off, k)
               end
           | 8 =>
               let
-                val (off, pA) = CramVarint.readItf8Int (v, p2)
-                val (lm, _) = CramVarint.readItf8Int (v, pA)
+                val (off, pA) = CramVarint.readItf8IntBounded (v, p2, endPos)
+                val (lm, _) = CramVarint.readItf8IntBounded (v, pA, endPos)
               in
-                ICGolombRice (off, lm)
+                if lm < 0 orelse lm > 30 then
+                  fail (BioError.Format, "CRAM-GRICE", "invalid CRAM GOLOMB_RICE parameter")
+                else
+                  ICGolombRice (off, lm)
               end
           | 9 =>
-              let val (off, _) = CramVarint.readItf8Int (v, p2)
+              let val (off, _) = CramVarint.readItf8IntBounded (v, p2, endPos)
               in ICGamma off
               end
           | _ => fail (BioError.Unsupported, "CRAM-CODEC", "unsupported CRAM integer encoding " ^ Int.toString codId)
@@ -556,14 +514,14 @@ struct
     let
       val (codId, p1) = CramVarint.readItf8Int (v, pos)
       val (argLen, p2) = CramVarint.readItf8Int (v, p1)
-      val endPos = p2 + argLen
       val () =
-        if argLen < 0 orelse endPos > Word8Vector.length v then
+        if argLen < 0 orelse argLen > Word8Vector.length v - p2 then
           fail (BioError.Format, "CRAM-CODEC-LEN", "invalid CRAM byte encoding args length")
         else ()
+      val endPos = p2 + argLen
     in
       if codId = 1 then
-        let val (cid, _) = CramVarint.readItf8Int (v, p2)
+        let val (cid, _) = CramVarint.readItf8IntBounded (v, p2, endPos)
         in (BCExternal cid, endPos)
         end
       else if codId = 0 orelse codId = 2 orelse codId = 3 orelse codId = 6 orelse codId = 7 orelse codId = 8 orelse codId = 9 then
@@ -574,35 +532,48 @@ struct
         fail (BioError.Unsupported, "CRAM-BYTE-CODEC", "unsupported CRAM byte encoding " ^ Int.toString codId)
     end
 
-  fun parseBytesCodec (v : Word8Vector.vector, pos : int) : bytes_codec * int =
+  val maxCodecDepth : int = 8
+
+  fun parseBytesCodecDepth (depth : int, v : Word8Vector.vector, pos : int, limit : int) : bytes_codec * int =
     let
-      val (codId, p1) = CramVarint.readItf8Int (v, pos)
-      val (argLen, p2) = CramVarint.readItf8Int (v, p1)
-      val endPos = p2 + argLen
       val () =
-        if argLen < 0 orelse endPos > Word8Vector.length v then
+        if depth > maxCodecDepth then
+          fail (BioError.Format, "CRAM-CODEC-DEPTH", "CRAM byte-array codec nesting too deep")
+        else ()
+      val (codId, p1) = CramVarint.readItf8IntBounded (v, pos, limit)
+      val (argLen, p2) = CramVarint.readItf8IntBounded (v, p1, limit)
+      val () =
+        if argLen < 0 orelse argLen > limit - p2 then
           fail (BioError.Format, "CRAM-CODEC-LEN", "invalid CRAM byte-array encoding args length")
         else ()
+      val endPos = p2 + argLen
       val bc =
         case codId of
             1 =>
-              let val (cid, _) = CramVarint.readItf8Int (v, p2)
+              let val (cid, _) = CramVarint.readItf8IntBounded (v, p2, endPos)
               in BsExternal cid
               end
           | 4 =>
               let
                 val (lenCod, pA) = parseIntCodec (v, p2)
-                val (valCod, _) = parseBytesCodec (v, pA)
+                val () =
+                  if pA > endPos then
+                    fail (BioError.Format, "CRAM-CODEC-LEN", "CRAM BYTE_ARRAY_LEN inner codec exceeds args")
+                  else ()
+                val (valCod, _) = parseBytesCodecDepth (depth + 1, v, pA, endPos)
               in
                 BsByteArrayLen (lenCod, valCod)
               end
           | 5 =>
-              let
-                val stopB = Word8Vector.sub (v, p2)
-                val (cid, _) = CramVarint.readItf8Int (v, p2 + 1)
-              in
-                BsByteArrayStop (stopB, cid)
-              end
+              if argLen < 2 then
+                fail (BioError.Format, "CRAM-CODEC-LEN", "truncated CRAM BYTE_ARRAY_STOP args")
+              else
+                let
+                  val stopB = Word8Vector.sub (v, p2)
+                  val (cid, _) = CramVarint.readItf8IntBounded (v, p2 + 1, endPos)
+                in
+                  BsByteArrayStop (stopB, cid)
+                end
           | _ => fail (BioError.Unsupported, "CRAM-BYTES-CODEC", "unsupported CRAM byte-array encoding " ^ Int.toString codId)
     in
       (bc, endPos)
@@ -639,13 +610,15 @@ struct
          Word8VectorSlice.vector (Word8VectorSlice.slice (#vec st, p, SOME len)))
     end
 
-  fun readExtStop (st : ext_stream, stopByte : Word8.word) : Word8Vector.vector =
+  fun readExtStop (st : ext_stream, stopByte : Word8.word, maxBytes : int) : Word8Vector.vector =
     let
       val p0 = !(#pos st)
       val v = #vec st
       val n = Word8Vector.length v
       fun find i =
         if i >= n then fail (BioError.Format, "CRAM-EXT-STOP", "missing CRAM stop byte in external block")
+        else if i - p0 > maxBytes then
+          fail (BioError.LimitExceeded, "CRAM-BYTES-LIMIT", "CRAM stop-delimited byte array exceeds limit")
         else if Word8Vector.sub (v, i) = stopByte then i
         else find (i + 1)
       val pEnd = find p0
@@ -676,7 +649,7 @@ struct
               val fc = Vector.sub (firstCode, len)
               val cnt = Vector.sub (counts, len)
             in
-              if c >= fc andalso c < fc + cnt then
+              if c >= fc andalso c - fc < cnt then
                 Vector.sub (symsSorted, Vector.sub (firstIdx, len) + (c - fc))
               else
                 loop (len + 1, c)
@@ -685,77 +658,98 @@ struct
         loop (1, 0)
       end
 
-  fun readUnaryOnes (br : BitReader.t) : int =
+  fun readUnaryOnes (br : BitReader.t, maxBits : int) : int =
     let
       fun loop n =
         if BitReader.readBit br = 0 then n
+        else if n >= maxBits then
+          fail (BioError.Format, "CRAM-UNARY", "CRAM unary run exceeds bit limit")
         else loop (n + 1)
     in
       loop 0
     end
 
-  fun readUnaryZeros (br : BitReader.t) : int =
+  fun readUnaryZeros (br : BitReader.t, maxBits : int) : int =
     let
       fun loop n =
         if BitReader.readBit br = 1 then n
+        else if n >= maxBits then
+          fail (BioError.Format, "CRAM-UNARY", "CRAM unary run exceeds bit limit")
         else loop (n + 1)
     in
       loop 0
     end
+
+  fun pow2Int64 (k : int) : Int64.int =
+    Int64.fromLarge (Word64.toLargeInt (Word64.<< (0w1 : Word64.word, Word.fromInt k)))
 
   fun decodeInt (ctx : codec_ctx) (ic : int_codec) : int =
     case ic of
         ICExternal cid => readExtItf8 (#getExt ctx cid)
       | ICBeta (off, nb) =>
-          let val w = BitReader.readBits (#core ctx, nb)
-          in Word32.toInt w - off
+          let
+            val w = BitReader.readBits (#core ctx, nb)
+            val v64 = Int64.- (Int64.fromLarge (Word32.toLargeInt w), Int64.fromInt off)
+          in
+            int64ToInt ("CRAM-BETA", v64)
           end
       | ICHuffman (fc, fi, cnt, syms, _, maxLen) =>
           decodeHuffman (#core ctx, fc, fi, cnt, syms, maxLen)
       | ICGolomb (off, m) =>
           let
-            val q = readUnaryOnes (#core ctx)
-            fun ceilLog2 (v, b) = if v >= m then b else ceilLog2 (v * 2, b + 1)
+            val q = readUnaryOnes (#core ctx, 1048576)
+            fun ceilLog2 (v : Int64.int, b) = if v >= Int64.fromInt m then b else ceilLog2 (v * 2, b + 1)
             val b = ceilLog2 (1, 0)
-            val powB = Word.toInt (Word.<< (0w1, Word.fromInt b))
-            val c = powB - m
-            val r0 = if b <= 1 then 0 else Word32.toInt (BitReader.readBits (#core ctx, b - 1))
+            val powB = pow2Int64 b
+            val c = Int64.- (powB, Int64.fromInt m)
+            val r0 =
+              if b <= 1 then (0 : Int64.int)
+              else Int64.fromLarge (Word32.toLargeInt (BitReader.readBits (#core ctx, b - 1)))
             val r =
               if r0 < c then r0
-              else (r0 * 2 + BitReader.readBit (#core ctx)) - c
+              else Int64.- (Int64.+ (r0 * 2, Int64.fromInt (BitReader.readBit (#core ctx))), c)
+            val res = Int64.- (Int64.+ (Int64.* (Int64.fromInt q, Int64.fromInt m), r), Int64.fromInt off)
           in
-            q * m + r - off
+            int64ToInt ("CRAM-GOLOMB", res)
           end
       | ICGolombRice (off, lm) =>
           let
-            val q = readUnaryOnes (#core ctx)
-            val r = if lm = 0 then 0 else Word32.toInt (BitReader.readBits (#core ctx, lm))
+            val q = readUnaryOnes (#core ctx, 1048576)
+            val r =
+              if lm = 0 then (0 : Int64.int)
+              else Int64.fromLarge (Word32.toLargeInt (BitReader.readBits (#core ctx, lm)))
+            val res = Int64.- (Int64.+ (Int64.* (Int64.fromInt q, pow2Int64 lm), r), Int64.fromInt off)
           in
-            Word.toInt (Word.<< (Word.fromInt q, Word.fromInt lm)) + r - off
+            int64ToInt ("CRAM-GRICE", res)
           end
       | ICSubexp (off, k) =>
           let
-            val b = readUnaryOnes (#core ctx)
-            val n =
+            val b = readUnaryOnes (#core ctx, 31 - k)
+            val n64 =
               if b = 0 then
-                if k = 0 then 0 else Word32.toInt (BitReader.readBits (#core ctx, k))
+                if k = 0 then (0 : Int64.int)
+                else Int64.fromLarge (Word32.toLargeInt (BitReader.readBits (#core ctx, k)))
               else
                 let
                   val m = b + k - 1
-                  val r = if m = 0 then 0 else Word32.toInt (BitReader.readBits (#core ctx, m))
+                  val r =
+                    if m = 0 then (0 : Int64.int)
+                    else Int64.fromLarge (Word32.toLargeInt (BitReader.readBits (#core ctx, m)))
                 in
-                  Word.toInt (Word.<< (0w1, Word.fromInt m)) + r
+                  Int64.+ (pow2Int64 m, r)
                 end
           in
-            n - off
+            int64ToInt ("CRAM-SUBEXP", Int64.- (n64, Int64.fromInt off))
           end
       | ICGamma off =>
           let
-            val n = readUnaryZeros (#core ctx)
-            val r = if n = 0 then 0 else Word32.toInt (BitReader.readBits (#core ctx, n))
-            val v = Word.toInt (Word.<< (0w1, Word.fromInt n)) + r
+            val n = readUnaryZeros (#core ctx, 30)
+            val r =
+              if n = 0 then (0 : Int64.int)
+              else Int64.fromLarge (Word32.toLargeInt (BitReader.readBits (#core ctx, n)))
+            val v64 = Int64.+ (pow2Int64 n, r)
           in
-            v - off
+            int64ToInt ("CRAM-GAMMA", Int64.- (v64, Int64.fromInt off))
           end
 
   fun decodeByte (ctx : codec_ctx) (bc : byte_codec) : Word8.word =
@@ -778,17 +772,27 @@ struct
                 BsExternal cid => readExtBytes (#getExt ctx cid, n)
               | _ =>
                   let
-                    val buf = ByteBuf.new (Int.max (16, n))
+                    val buf = ByteBuf.new (Int.max (16, Int.min (n, 4096)))
                     fun loop i =
                       if i >= n then ()
-                      else (ByteBuf.pushBytes (buf, decodeBytes (ctx, maxBytes) valCod); loop (i + 1))
+                      else
+                        let
+                          val rem = maxBytes - ByteBuf.length buf
+                          val chunk = decodeBytes (ctx, rem) valCod
+                        in
+                          if Word8Vector.length chunk > rem then
+                            fail (BioError.LimitExceeded, "CRAM-BYTES-LIMIT", "CRAM byte array length exceeds limit")
+                          else
+                            (ByteBuf.pushBytes (buf, chunk);
+                             loop (i + 1))
+                        end
                   in
                     loop 0;
                     ByteBuf.toVector buf
                   end
           end
       | BsByteArrayStop (stopB, cid) =>
-          readExtStop (#getExt ctx cid, stopB)
+          readExtStop (#getExt ctx cid, stopB, maxBytes)
 
   (* ---- Compression Header ---- *)
 
@@ -869,12 +873,16 @@ struct
   fun parseCompHeader (v : Word8Vector.vector, limits : BioLimits.limits) : comp_header =
     let
       val (pmLen, p0) = CramVarint.readItf8Int (v, 0)
-      val pmEnd = p0 + pmLen
       val () =
-        if pmLen < 0 orelse pmEnd > Word8Vector.length v then
+        if pmLen < 0 orelse pmLen > Word8Vector.length v - p0 then
           fail (BioError.Format, "CRAM-PM-LEN", "invalid CRAM preservation map length")
         else ()
-      val (pmCount, p1) = CramVarint.readItf8Int (v, p0)
+      val pmEnd = p0 + pmLen
+      val (pmCount, p1) = CramVarint.readItf8IntBounded (v, p0, pmEnd)
+      val () =
+        if pmCount < 0 then
+          fail (BioError.Format, "CRAM-PM-LEN", "negative CRAM preservation map count")
+        else ()
       val rnRef = ref true
       val apRef = ref true
       val rrRef = ref true
@@ -882,6 +890,8 @@ struct
       val tdRef = ref (Vector.fromList [])
       fun readPm (i, q) =
         if i >= pmCount then ()
+        else if q + 2 > pmEnd then
+          fail (BioError.Format, "CRAM-PM-LEN", "truncated CRAM preservation map")
         else
           let
             val k0 = Char.chr (Word8.toInt (Word8Vector.sub (v, q)))
@@ -890,19 +900,29 @@ struct
             val q1 = q + 2
           in
             if key = "RN" then
-              (rnRef := (Word8.toInt (Word8Vector.sub (v, q1)) <> 0); readPm (i + 1, q1 + 1))
+              if q1 >= pmEnd then fail (BioError.Format, "CRAM-PM-LEN", "truncated CRAM RN key")
+              else (rnRef := (Word8.toInt (Word8Vector.sub (v, q1)) <> 0); readPm (i + 1, q1 + 1))
             else if key = "AP" then
-              (apRef := (Word8.toInt (Word8Vector.sub (v, q1)) <> 0); readPm (i + 1, q1 + 1))
+              if q1 >= pmEnd then fail (BioError.Format, "CRAM-PM-LEN", "truncated CRAM AP key")
+              else (apRef := (Word8.toInt (Word8Vector.sub (v, q1)) <> 0); readPm (i + 1, q1 + 1))
             else if key = "RR" then
-              (rrRef := (Word8.toInt (Word8Vector.sub (v, q1)) <> 0); readPm (i + 1, q1 + 1))
+              if q1 >= pmEnd then fail (BioError.Format, "CRAM-PM-LEN", "truncated CRAM RR key")
+              else (rrRef := (Word8.toInt (Word8Vector.sub (v, q1)) <> 0); readPm (i + 1, q1 + 1))
             else if key = "MI" orelse key = "UI" orelse key = "PI" then
-              readPm (i + 1, q1 + 1)
+              if q1 >= pmEnd then fail (BioError.Format, "CRAM-PM-LEN", "truncated CRAM preservation flag")
+              else readPm (i + 1, q1 + 1)
             else if key = "SM" then
-              (smRef := decodeSm (Word8VectorSlice.vector (Word8VectorSlice.slice (v, q1, SOME 5)));
-               readPm (i + 1, q1 + 5))
+              if q1 + 5 > pmEnd then fail (BioError.Format, "CRAM-PM-LEN", "truncated CRAM SM matrix")
+              else
+                (smRef := decodeSm (Word8VectorSlice.vector (Word8VectorSlice.slice (v, q1, SOME 5)));
+                 readPm (i + 1, q1 + 5))
             else if key = "TD" then
               let
-                val (tdLen, q2) = CramVarint.readItf8Int (v, q1)
+                val (tdLen, q2) = CramVarint.readItf8IntBounded (v, q1, pmEnd)
+                val () =
+                  if tdLen < 0 orelse tdLen > pmEnd - q2 then
+                    fail (BioError.Format, "CRAM-PM-LEN", "invalid CRAM TD length")
+                  else ()
                 val tdVec = Word8VectorSlice.vector (Word8VectorSlice.slice (v, q2, SOME tdLen))
               in
                 tdRef := parseTagDict (tdVec, limIntOpt (#maxAuxTags limits));
@@ -913,8 +933,16 @@ struct
           end
       val () = readPm (0, p1)
       val (dsLen, p2) = CramVarint.readItf8Int (v, pmEnd)
+      val () =
+        if dsLen < 0 orelse dsLen > Word8Vector.length v - p2 then
+          fail (BioError.Format, "CRAM-DS-LEN", "invalid CRAM data series map length")
+        else ()
       val dsEnd = p2 + dsLen
-      val (dsCount, p3) = CramVarint.readItf8Int (v, p2)
+      val (dsCount, p3) = CramVarint.readItf8IntBounded (v, p2, dsEnd)
+      val () =
+        if dsCount < 0 then
+          fail (BioError.Format, "CRAM-DS-LEN", "negative CRAM data series count")
+        else ()
       val bfRef = ref NONE
       val cfRef = ref NONE
       val riRef = ref NONE
@@ -945,13 +973,17 @@ struct
       val hcRef = ref NONE
       fun skipCodec q =
         let
-          val (_, q1) = CramVarint.readItf8Int (v, q)
-          val (al, q2) = CramVarint.readItf8Int (v, q1)
+          val (_, q1) = CramVarint.readItf8IntBounded (v, q, dsEnd)
+          val (al, q2) = CramVarint.readItf8IntBounded (v, q1, dsEnd)
         in
-          q2 + al
+          if al < 0 orelse al > dsEnd - q2 then
+            fail (BioError.Format, "CRAM-DS-LEN", "truncated CRAM data series codec")
+          else q2 + al
         end
       fun readDs (i, q) =
         if i >= dsCount then ()
+        else if q + 2 > dsEnd then
+          fail (BioError.Format, "CRAM-DS-LEN", "truncated CRAM data series map")
         else
           let
             val k0 = Char.chr (Word8.toInt (Word8Vector.sub (v, q)))
@@ -960,7 +992,7 @@ struct
             val q1 = q + 2
             fun intC r = let val (c, q') = parseIntCodec (v, q1) in r := SOME c; q' end
             fun byteC r = let val (c, q') = parseByteCodec (v, q1) in r := SOME c; q' end
-            fun bytesC r = let val (c, q') = parseBytesCodec (v, q1) in r := SOME c; q' end
+            fun bytesC r = let val (c, q') = parseBytesCodecDepth (0, v, q1, dsEnd) in r := SOME c; q' end
             val qNext =
               if ds = "BF" then intC bfRef
               else if ds = "CF" then intC cfRef
@@ -992,12 +1024,19 @@ struct
               else if ds = "HC" then intC hcRef
               else skipCodec q1
           in
-            readDs (i + 1, qNext)
+            if qNext > dsEnd then
+              fail (BioError.Format, "CRAM-DS-LEN", "CRAM data series codec exceeds map bounds")
+            else
+              readDs (i + 1, qNext)
           end
       val () = readDs (0, p3)
       val (teLen, p4) = CramVarint.readItf8Int (v, dsEnd)
+      val () =
+        if teLen < 0 orelse teLen > Word8Vector.length v - p4 then
+          fail (BioError.Format, "CRAM-TE-LEN", "invalid CRAM tag encodings map length")
+        else ()
       val teEnd = p4 + teLen
-      val (teCount, p5) = CramVarint.readItf8Int (v, p4)
+      val (teCount, p5) = CramVarint.readItf8IntBounded (v, p4, teEnd)
       val maxAux = limIntOpt (#maxAuxTags limits)
       val () =
         if teCount < 0 orelse teCount div 16 > maxAux then
@@ -1007,8 +1046,8 @@ struct
         if i >= teCount orelse q >= teEnd then List.rev acc
         else
           let
-            val (tk, q1) = CramVarint.readItf8Int (v, q)
-            val (bc, q2) = parseBytesCodec (v, q1)
+            val (tk, q1) = CramVarint.readItf8IntBounded (v, q, teEnd)
+            val (bc, q2) = parseBytesCodecDepth (0, v, q1, teEnd)
           in
             readTe (i + 1, q2, (tk, bc) :: acc)
           end
@@ -1079,6 +1118,10 @@ struct
         else ()
       val (rc64, p5) = CramVarint.readLtf8 (v, p4)
       val (nBlk, p6) = CramVarint.readItf8Int (v, p5)
+      val () =
+        if nBlk < 0 orelse nBlk > 65536 then
+          fail (BioError.LimitExceeded, "CRAM-BLK-COUNT", "CRAM slice block count invalid or too large")
+        else ()
       val (nCid, p7) = CramVarint.readItf8Int (v, p6)
       val () =
         if nCid < 0 orelse nCid > 65536 then
@@ -1202,7 +1245,7 @@ struct
             else BioSam.AuxInt (Int64.fromLarge (Word32.toLargeInt (u32Le 0)))
         | #"f" =>
             if len < 4 then fail (BioError.Format, "CRAM-TAG-f", "short f tag")
-            else BioSam.AuxFloat (word32ToReal32 (u32Le 0))
+            else BioSam.AuxFloat (BinaryFloat.getF32LE (raw, 0))
         | #"Z" =>
             BioSam.AuxString (Byte.bytesToString (stripTrailingNul raw))
         | #"H" =>
@@ -1215,7 +1258,18 @@ struct
                 val cnt =
                   Word32.toInt (u32Le 1)
                   handle Overflow => fail (BioError.LimitExceeded, "CRAM-TAG-B", "B array count overflow")
-                val () = if cnt < 0 then fail (BioError.Format, "CRAM-TAG-B", "negative B count") else ()
+                val elemSize =
+                  case subTp of
+                      #"c" => 1 | #"C" => 1
+                    | #"s" => 2 | #"S" => 2
+                    | #"i" => 4 | #"I" => 4 | #"f" => 4
+                    | _ => fail (BioError.Format, "CRAM-TAG-B", "invalid B array element type")
+                val () =
+                  if cnt < 0 orelse
+                     IntInf.> (IntInf.+ (IntInf.fromInt 5, IntInf.* (IntInf.fromInt cnt, IntInf.fromInt elemSize)),
+                               IntInf.fromInt len) then
+                    fail (BioError.Format, "CRAM-TAG-B", "B array count exceeds payload size")
+                  else ()
                 val arr =
                   case subTp of
                       #"c" => BioSam.ArrI8 (Vector.tabulate (cnt, fn k => let val x = u8 (5 + k) in if x >= 128 then x - 256 else x end))
@@ -1224,7 +1278,7 @@ struct
                     | #"S" => BioSam.ArrU16 (Vector.tabulate (cnt, fn k => u16Le (5 + 2 * k)))
                     | #"i" => BioSam.ArrI32 (Vector.tabulate (cnt, fn k => i32Le (5 + 4 * k)))
                     | #"I" => BioSam.ArrU32 (Vector.tabulate (cnt, fn k => u32Le (5 + 4 * k)))
-                    | #"f" => BioSam.ArrF32 (Vector.tabulate (cnt, fn k => word32ToReal32 (u32Le (5 + 4 * k))))
+                    | #"f" => BioSam.ArrF32 (Vector.tabulate (cnt, fn k => BinaryFloat.getF32LE (raw, 5 + 4 * k)))
                     | _ => fail (BioError.Format, "CRAM-TAG-B", "invalid B array element type")
               in
                 BioSam.AuxArray arr
@@ -1327,22 +1381,6 @@ struct
 
   (* ---- Slice Record Decoding ---- *)
 
-  fun mergeCigar (op1 : BioSam.cigar_op, rest : BioSam.cigar_op list) : BioSam.cigar_op list =
-    case rest of
-        [] => [op1]
-      | (op2 :: tl) =>
-          (case (op1, op2) of
-               (BioSam.Match a, BioSam.Match b) => BioSam.Match (a + b) :: tl
-             | (BioSam.Ins a, BioSam.Ins b) => BioSam.Ins (a + b) :: tl
-             | (BioSam.Del a, BioSam.Del b) => BioSam.Del (a + b) :: tl
-             | (BioSam.RefSkip a, BioSam.RefSkip b) => BioSam.RefSkip (a + b) :: tl
-             | (BioSam.SoftClip a, BioSam.SoftClip b) => BioSam.SoftClip (a + b) :: tl
-             | (BioSam.HardClip a, BioSam.HardClip b) => BioSam.HardClip (a + b) :: tl
-             | (BioSam.Pad a, BioSam.Pad b) => BioSam.Pad (a + b) :: tl
-             | (BioSam.SeqMatch a, BioSam.SeqMatch b) => BioSam.SeqMatch (a + b) :: tl
-             | (BioSam.SeqDiff a, BioSam.SeqDiff b) => BioSam.SeqDiff (a + b) :: tl
-             | _ => op1 :: rest)
-
   fun pushCigarRev (op1, accRev) =
     case accRev of
         [] => [op1]
@@ -1397,18 +1435,27 @@ struct
       if nRec = 0 then Vector.fromList []
       else
         let
-          (* Decompress external blocks lazily or upfront into a lookup list. *)
-          val extMap : (int * ext_stream) list =
-            List.map (fn (cid, blk) =>
-              (cid, { vec = decompressBlock limits blk, pos = ref 0 })
-            ) extBlocks
+          (* Decompress external blocks into O(1) small-id table + IntMap fallback. *)
+          val extSmall : ext_stream option array = Array.array (64, NONE)
+          val extMap =
+            List.foldl (fn ((cid, blk), m) =>
+              let val st : ext_stream = { vec = decompressBlock limits blk, pos = ref 0 }
+              in
+                if cid >= 0 andalso cid < 64 then
+                  (Array.update (extSmall, cid, SOME st); m)
+                else
+                  IntMap.insert (m, cid, st)
+              end
+            ) IntMap.empty extBlocks
           fun getExt cid =
-            let
-              fun find [] = fail (BioError.Format, "CRAM-EXT-MISS", "missing CRAM external block cid " ^ Int.toString cid)
-                | find ((c, st) :: rest) = if c = cid then st else find rest
-            in
-              find extMap
-            end
+            if cid >= 0 andalso cid < 64 then
+              case Array.sub (extSmall, cid) of
+                  SOME st => st
+                | NONE => fail (BioError.Format, "CRAM-EXT-MISS", "missing CRAM external block cid " ^ Int.toString cid)
+            else
+              case IntMap.find (extMap, cid) of
+                  SOME st => st
+                | NONE => fail (BioError.Format, "CRAM-EXT-MISS", "missing CRAM external block cid " ^ Int.toString cid)
           val embVecOpt =
             if #refBaseId sh >= 0 then
               SOME (#vec (getExt (#refBaseId sh)))
@@ -1444,13 +1491,13 @@ struct
           }
           fun req (NONE, name) = fail (BioError.Format, "CRAM-DS-MISS", "missing CRAM data series " ^ name)
             | req (SOME c, _) = c
+          val tagCodecMap =
+            List.foldl (fn ((k, c), m) => IntMap.insert (m, k, c)) IntMap.empty (#tags ch)
           fun getTagCodec tk =
-            let
-              fun find [] = fail (BioError.Format, "CRAM-TE-MISS", "missing CRAM tag encoding")
-                | find ((k, c) :: rest) = if k = tk then c else find rest
-            in
-              find (#tags ch)
-            end
+            case IntMap.find (tagCodecMap, tk) of
+                SOME c => c
+              | NONE => fail (BioError.Format, "CRAM-TE-MISS", "missing CRAM tag encoding")
+          val rgVec = Vector.fromList (#readGroups hdr)
           val bfC = req (#bf ch, "BF")
           val cfC = req (#cf ch, "CF")
           val rlC = req (#rl ch, "RL")
@@ -1538,8 +1585,8 @@ struct
                   if tlIdx < 0 orelse tlIdx >= Vector.length (#tagDict ch) then []
                   else Vector.sub (#tagDict ch, tlIdx)
                 val rgTag =
-                  if rgId >= 0 andalso rgId < List.length (#readGroups hdr) then
-                    let val rg = List.nth (#readGroups hdr, rgId)
+                  if rgId >= 0 andalso rgId < Vector.length rgVec then
+                    let val rg = Vector.sub (rgVec, rgId)
                     in [("RG", BioSam.AuxString (#id rg))]
                     end
                   else []
@@ -1601,9 +1648,17 @@ struct
                           let
                             val fc = Char.chr (Word8.toInt (decodeByte ctx (req (#fc ch, "FC"))))
                             val fpDelta = decodeInt ctx (req (#fp ch, "FP"))
+                            val () =
+                              if fpDelta < 0 orelse fpDelta > rl + 1 - !prevFpRef then
+                                fail (BioError.Format, "CRAM-FEAT-POS", "CRAM feature position out of read bounds")
+                              else ()
                             val fPos1 = !prevFpRef + fpDelta
                             val () = prevFpRef := fPos1
                             val targetPos0 = fPos1 - 1
+                            val () =
+                              if targetPos0 < 0 orelse targetPos0 > rl then
+                                fail (BioError.Format, "CRAM-FEAT-POS", "CRAM feature position out of read bounds")
+                              else ()
                             val gap = targetPos0 - !seqPosRef
                             val () = if gap > 0 then copyRefRun gap else ()
                           in
@@ -1614,13 +1669,14 @@ struct
                                     val qv = Word8.toInt (decodeByte ctx (req (#qs ch, "QS")))
                                     val sp = !seqPosRef
                                   in
-                                    if sp < rl then
+                                    if sp >= rl then
+                                      fail (BioError.Format, "CRAM-FEAT-BOUNDS", "CRAM B feature extends past read length")
+                                    else
                                       (CharArray.update (seqArr, sp, base);
-                                       Array.update (qualArr, sp, qv))
-                                    else ();
-                                    seqPosRef := sp + 1;
-                                    refPosRef := !refPosRef + 1;
-                                    cigarRev := pushCigarRev (BioSam.Match 1, !cigarRev)
+                                       Array.update (qualArr, sp, qv);
+                                       seqPosRef := sp + 1;
+                                       refPosRef := !refPosRef + 1;
+                                       cigarRev := pushCigarRev (BioSam.Match 1, !cigarRev))
                                   end
                               | #"X" =>
                                   let
@@ -1631,91 +1687,117 @@ struct
                                     val rIdx = baseToIdx rb
                                     val base = Array.sub (Array.sub (#sm ch, rIdx), code mod 4)
                                   in
-                                    if sp < rl then CharArray.update (seqArr, sp, base) else ();
-                                    seqPosRef := sp + 1;
-                                    refPosRef := rp + 1;
-                                    cigarRev := pushCigarRev (BioSam.Match 1, !cigarRev)
+                                    if sp >= rl then
+                                      fail (BioError.Format, "CRAM-FEAT-BOUNDS", "CRAM X feature extends past read length")
+                                    else
+                                      (CharArray.update (seqArr, sp, base);
+                                       seqPosRef := sp + 1;
+                                       refPosRef := rp + 1;
+                                       cigarRev := pushCigarRev (BioSam.Match 1, !cigarRev))
                                   end
                               | #"I" =>
                                   let
                                     val insBytes = decodeBytes (ctx, maxSeq) (req (#inCod ch, "IN"))
                                     val ilen = Word8Vector.length insBytes
                                     val sp = !seqPosRef
+                                    val () =
+                                      if ilen > rl - sp then
+                                        fail (BioError.Format, "CRAM-FEAT-BOUNDS", "CRAM I feature extends past read length")
+                                      else ()
                                     fun copyI j =
                                       if j >= ilen then ()
                                       else
-                                        (if sp + j < rl then
-                                           CharArray.update (seqArr, sp + j, Char.chr (Word8.toInt (Word8Vector.sub (insBytes, j))))
-                                         else ();
+                                        (CharArray.update (seqArr, sp + j, Char.chr (Word8.toInt (Word8Vector.sub (insBytes, j))));
                                          copyI (j + 1))
                                   in
                                     copyI 0;
                                     seqPosRef := sp + ilen;
-                                    cigarRev := pushCigarRev (BioSam.Ins ilen, !cigarRev)
+                                    if ilen > 0 then cigarRev := pushCigarRev (BioSam.Ins ilen, !cigarRev) else ()
                                   end
                               | #"i" =>
                                   let
                                     val base = Char.chr (Word8.toInt (decodeByte ctx (req (#ba ch, "BA"))))
                                     val sp = !seqPosRef
                                   in
-                                    if sp < rl then CharArray.update (seqArr, sp, base) else ();
-                                    seqPosRef := sp + 1;
-                                    cigarRev := pushCigarRev (BioSam.Ins 1, !cigarRev)
+                                    if sp >= rl then
+                                      fail (BioError.Format, "CRAM-FEAT-BOUNDS", "CRAM i feature extends past read length")
+                                    else
+                                      (CharArray.update (seqArr, sp, base);
+                                       seqPosRef := sp + 1;
+                                       cigarRev := pushCigarRev (BioSam.Ins 1, !cigarRev))
                                   end
                               | #"D" =>
                                   let val dlen = decodeInt ctx (req (#dl ch, "DL"))
                                   in
-                                    refPosRef := !refPosRef + Int64.fromInt dlen;
-                                    cigarRev := pushCigarRev (BioSam.Del dlen, !cigarRev)
+                                    if dlen <= 0 then
+                                      fail (BioError.Format, "CRAM-FEAT-LEN", "non-positive CRAM D feature length")
+                                    else
+                                      (refPosRef := !refPosRef + Int64.fromInt dlen;
+                                       cigarRev := pushCigarRev (BioSam.Del dlen, !cigarRev))
                                   end
                               | #"N" =>
                                   let val nlen = decodeInt ctx (req (#rs ch, "RS"))
                                   in
-                                    refPosRef := !refPosRef + Int64.fromInt nlen;
-                                    cigarRev := pushCigarRev (BioSam.RefSkip nlen, !cigarRev)
+                                    if nlen <= 0 then
+                                      fail (BioError.Format, "CRAM-FEAT-LEN", "non-positive CRAM N feature length")
+                                    else
+                                      (refPosRef := !refPosRef + Int64.fromInt nlen;
+                                       cigarRev := pushCigarRev (BioSam.RefSkip nlen, !cigarRev))
                                   end
                               | #"S" =>
                                   let
                                     val scBytes = decodeBytes (ctx, maxSeq) (req (#sc ch, "SC"))
                                     val slen = Word8Vector.length scBytes
                                     val sp = !seqPosRef
+                                    val () =
+                                      if slen > rl - sp then
+                                        fail (BioError.Format, "CRAM-FEAT-BOUNDS", "CRAM S feature extends past read length")
+                                      else ()
                                     fun copyS j =
                                       if j >= slen then ()
                                       else
-                                        (if sp + j < rl then
-                                           CharArray.update (seqArr, sp + j, Char.chr (Word8.toInt (Word8Vector.sub (scBytes, j))))
-                                         else ();
+                                        (CharArray.update (seqArr, sp + j, Char.chr (Word8.toInt (Word8Vector.sub (scBytes, j))));
                                          copyS (j + 1))
                                   in
                                     copyS 0;
                                     seqPosRef := sp + slen;
-                                    cigarRev := pushCigarRev (BioSam.SoftClip slen, !cigarRev)
+                                    if slen > 0 then cigarRev := pushCigarRev (BioSam.SoftClip slen, !cigarRev) else ()
                                   end
                               | #"H" =>
                                   let val hlen = decodeInt ctx (req (#hc ch, "HC"))
-                                  in cigarRev := pushCigarRev (BioSam.HardClip hlen, !cigarRev)
+                                  in
+                                    if hlen <= 0 then
+                                      fail (BioError.Format, "CRAM-FEAT-LEN", "non-positive CRAM H feature length")
+                                    else
+                                      cigarRev := pushCigarRev (BioSam.HardClip hlen, !cigarRev)
                                   end
                               | #"P" =>
                                   let val plen = decodeInt ctx (req (#pd ch, "PD"))
-                                  in cigarRev := pushCigarRev (BioSam.Pad plen, !cigarRev)
+                                  in
+                                    if plen <= 0 then
+                                      fail (BioError.Format, "CRAM-FEAT-LEN", "non-positive CRAM P feature length")
+                                    else
+                                      cigarRev := pushCigarRev (BioSam.Pad plen, !cigarRev)
                                   end
                               | #"b" =>
                                   let
                                     val bbBytes = decodeBytes (ctx, maxSeq) (req (#bb ch, "BB"))
                                     val blen = Word8Vector.length bbBytes
                                     val sp = !seqPosRef
+                                    val () =
+                                      if blen > rl - sp then
+                                        fail (BioError.Format, "CRAM-FEAT-BOUNDS", "CRAM b feature extends past read length")
+                                      else ()
                                     fun copyB j =
                                       if j >= blen then ()
                                       else
-                                        (if sp + j < rl then
-                                           CharArray.update (seqArr, sp + j, Char.chr (Word8.toInt (Word8Vector.sub (bbBytes, j))))
-                                         else ();
+                                        (CharArray.update (seqArr, sp + j, Char.chr (Word8.toInt (Word8Vector.sub (bbBytes, j))));
                                          copyB (j + 1))
                                   in
                                     copyB 0;
                                     seqPosRef := sp + blen;
                                     refPosRef := !refPosRef + Int64.fromInt blen;
-                                    cigarRev := pushCigarRev (BioSam.Match blen, !cigarRev)
+                                    if blen > 0 then cigarRev := pushCigarRev (BioSam.Match blen, !cigarRev) else ()
                                   end
                               | #"Q" =>
                                   let
@@ -1799,7 +1881,7 @@ struct
                     end
                 val refOpt = if recRefId < 0 then NONE else SOME recRefId
                 val posOpt =
-                  if isUnmapped orelse pos1 <= 0 then NONE
+                  if pos1 <= 0 then NONE
                   else SOME (BioCoord.posFromOne pos1)
               in
                 Array.update (partials, i, {
@@ -1847,59 +1929,58 @@ struct
               in
                 case #nf pr of
                     SOME nf =>
-                      let val mateIdx = i + nf + 1
-                      in
-                        if mateIdx >= 0 andalso mateIdx < nRec then
-                          let
-                            val r1 = Array.sub (recs, i)
-                            val r2 = Array.sub (recs, mateIdx)
-                            val f1 = #flag r1
-                            val f2 = #flag r2
-                            val f1' =
-                              let
-                                val a = if BioSam.hasFlag (f2, BioSam.flagUnmapped) then Word16.orb (f1, BioSam.flagMateUnmapped) else f1
-                              in
-                                if BioSam.hasFlag (f2, BioSam.flagReverse) then Word16.orb (a, BioSam.flagMateReverse) else a
-                              end
-                            val f2' =
-                              let
-                                val a = if BioSam.hasFlag (f1, BioSam.flagUnmapped) then Word16.orb (f2, BioSam.flagMateUnmapped) else f2
-                              in
-                                if BioSam.hasFlag (f1, BioSam.flagReverse) then Word16.orb (a, BioSam.flagMateReverse) else a
-                              end
-                            val tlen =
-                              case (#refId r1, #pos r1, #refId r2, #pos r2) of
-                                  (SOME id1, SOME p1, SOME id2, SOME p2) =>
-                                    if id1 = id2 then
-                                      let
-                                        val s1 = BioCoord.posToZero p1
-                                        val e1 = s1 + BioSam.cigarRefLength (#cigar r1)
-                                        val s2 = BioCoord.posToZero p2
-                                        val e2 = s2 + BioSam.cigarRefLength (#cigar r2)
-                                        val left = Int64.min (s1, s2)
-                                        val right = Int64.max (e1, e2)
-                                        val span = right - left
-                                      in
-                                        if s1 <= s2 then span else ~span
-                                      end
-                                    else 0
-                                | _ => 0
-                          in
-                            Array.update (recs, i, {
-                              qname = #qname r1, flag = f1', refId = #refId r1, pos = #pos r1,
-                              mapq = #mapq r1, cigar = #cigar r1,
-                              mateRefId = #refId r2, matePos = #pos r2, tlen = tlen,
-                              seq = #seq r1, qual = #qual r1, aux = #aux r1
-                            });
-                            Array.update (recs, mateIdx, {
-                              qname = #qname r2, flag = f2', refId = #refId r2, pos = #pos r2,
-                              mapq = #mapq r2, cigar = #cigar r2,
-                              mateRefId = #refId r1, matePos = #pos r1, tlen = ~tlen,
-                              seq = #seq r2, qual = #qual r2, aux = #aux r2
-                            })
-                          end
-                        else ()
-                      end
+                      if nf >= 0 andalso nf < nRec - 1 - i then
+                        let
+                          val mateIdx = i + nf + 1
+                          val r1 = Array.sub (recs, i)
+                          val r2 = Array.sub (recs, mateIdx)
+                          val f1 = #flag r1
+                          val f2 = #flag r2
+                          val f1' =
+                            let
+                              val a = if BioSam.hasFlag (f2, BioSam.flagUnmapped) then Word16.orb (f1, BioSam.flagMateUnmapped) else f1
+                            in
+                              if BioSam.hasFlag (f2, BioSam.flagReverse) then Word16.orb (a, BioSam.flagMateReverse) else a
+                            end
+                          val f2' =
+                            let
+                              val a = if BioSam.hasFlag (f1, BioSam.flagUnmapped) then Word16.orb (f2, BioSam.flagMateUnmapped) else f2
+                            in
+                              if BioSam.hasFlag (f1, BioSam.flagReverse) then Word16.orb (a, BioSam.flagMateReverse) else a
+                            end
+                          val tlen =
+                            case (#refId r1, #pos r1, #refId r2, #pos r2) of
+                                (SOME id1, SOME p1, SOME id2, SOME p2) =>
+                                  if id1 = id2 then
+                                    let
+                                      val s1 = BioCoord.posToZero p1
+                                      val e1 = s1 + BioSam.cigarRefLength (#cigar r1)
+                                      val s2 = BioCoord.posToZero p2
+                                      val e2 = s2 + BioSam.cigarRefLength (#cigar r2)
+                                      val left = Int64.min (s1, s2)
+                                      val right = Int64.max (e1, e2)
+                                      val span = right - left
+                                    in
+                                      if s1 <= s2 then span else ~span
+                                    end
+                                  else 0
+                              | _ => 0
+                          val mateQname = if #preserveReadNames ch then #qname r2 else #qname r1
+                        in
+                          Array.update (recs, i, {
+                            qname = #qname r1, flag = f1', refId = #refId r1, pos = #pos r1,
+                            mapq = #mapq r1, cigar = #cigar r1,
+                            mateRefId = #refId r2, matePos = #pos r2, tlen = tlen,
+                            seq = #seq r1, qual = #qual r1, aux = #aux r1
+                          });
+                          Array.update (recs, mateIdx, {
+                            qname = mateQname, flag = f2', refId = #refId r2, pos = #pos r2,
+                            mapq = #mapq r2, cigar = #cigar r2,
+                            mateRefId = #refId r1, matePos = #pos r1, tlen = ~tlen,
+                            seq = #seq r2, qual = #qual r2, aux = #aux r2
+                          })
+                        end
+                      else ()
                   | NONE => ();
                 resolveMates (i + 1)
               end
@@ -2149,7 +2230,10 @@ struct
                     val rlen = BioSam.cigarRefLength (#cigar item)
                     val e = if rlen <= 0 then s + 1 else s + rlen
                   in
-                    e > #start qRange andalso s < #stop qRange
+                    if #start qRange = #stop qRange then
+                      s <= #start qRange andalso #start qRange < e
+                    else
+                      e > #start qRange andalso s < #stop qRange
                   end
             | _ => false
         fun scanEntries ([], acc) = List.rev acc
@@ -2163,6 +2247,17 @@ struct
                       if isEofContainer chdr then scanEntries (es, acc)
                       else
                         let
+                          val maxContInf =
+                            case #maxRecordBytes limits of
+                                NONE => IntInf.fromInt maxPlatformInt
+                              | SOME m =>
+                                  let val mult = IntInf.fromInt (Int.min (32, Int.max (4, #nBlocks chdr)))
+                                  in m * mult + IntInf.fromInt 256
+                                  end
+                          val () =
+                            if IntInf.fromInt (#clen chdr) > maxContInf then
+                              fail (BioError.LimitExceeded, "CRAM-CONT-LIMIT", "CRAM container size exceeds limits")
+                            else ()
                           val cBytes = readSourceExact (#src r, !offRef, #clen chdr)
                           val (blk0, q0) = readBlockHeaderFromVec (cBytes, 0, limits)
                           val () =
@@ -2172,6 +2267,10 @@ struct
                           val compHdr = parseCompHeader (decompressBlock limits blk0, limits)
                           val slOff = intInfToInt ("CRAM-IDX-SLOFF", #sliceOffset e)
                           val pos0 = if slOff > 0 then slOff else q0
+                          val () =
+                            if slOff < 0 orelse pos0 >= Word8Vector.length cBytes then
+                              fail (BioError.Index, "CRAM-IDX-SLOFF", "CRAI slice offset out of container bounds")
+                            else ()
                           val (hdrBlk, p1) = readBlockHeaderFromVec (cBytes, pos0, limits)
                           val sh = parseSliceHeader (decompressBlock limits hdrBlk, limits)
                           val totalSub = #nBlocks sh
@@ -2204,21 +2303,42 @@ struct
     wrapExn (fn () =>
       let
         val () = BioLimits.validate limits
+        val totalSize = ByteSource.size src
+        val maxRec = limInfOpt (#maxRecordBytes limits)
         val (_, off0) = readFileDef src
         val offRef = ref off0
-        val _ = readSamHeader (defaultReadConfig NoReference, src, offRef)
+        val hdrCfg : read_config = {
+          reference = NoReference,
+          verifySliceMd5 = false,
+          mode = BioError.Strict,
+          limits = limits
+        }
+        val _ = readSamHeader (hdrCfg, src, offRef)
         val entriesRev = ref []
         val countRef = ref 0
-        fun skipBlockHeader (off : IntInf.int) : int * int * IntInf.int =
+        fun skipBlockHeader (off : IntInf.int, contEnd : IntInf.int) : int * int * IntInf.int =
           let
-            val avail = intInfToInt ("CRAM-CRAI-AVAIL", IntInf.min (IntInf.fromInt 64, ByteSource.size src - off))
+            val avail = IntInf.toInt (IntInf.min (IntInf.fromInt 64, contEnd - off))
+            val () =
+              if avail < 2 then
+                fail (BioError.Format, "CRAM-CRAI-TRUNC", "truncated CRAM block header during CRAI build")
+              else ()
             val b = readSourceExact (src, off, avail)
             val ctype = Word8.toInt (Word8Vector.sub (b, 1))
             val (_, p1) = CramVarint.readItf8Int (b, 2)
             val (csize, p2) = CramVarint.readItf8Int (b, p1)
-            val (_, p3) = CramVarint.readItf8Int (b, p2)
+            val (usize, p3) = CramVarint.readItf8Int (b, p2)
+            val () =
+              if csize < 0 orelse usize < 0 then
+                fail (BioError.Format, "CRAM-BLK-NEG", "negative CRAM block size")
+              else ()
+            val blkTotalInf = IntInf.+ (IntInf.fromInt p3, IntInf.+ (IntInf.fromInt csize, IntInf.fromInt 4))
+            val nextOff = off + blkTotalInf
           in
-            (ctype, p3 + csize + 4, off + IntInf.fromInt (p3 + csize + 4))
+            if nextOff > contEnd then
+              fail (BioError.Format, "CRAM-CRAI-TRUNC", "CRAM block exceeds container end")
+            else
+              (ctype, intInfToInt ("CRAM-CRAI-BLK", blkTotalInf), nextOff)
           end
         fun scanCont () =
           let val contStart = !offRef
@@ -2231,37 +2351,64 @@ struct
                     let
                       val payloadStart = !offRef
                       val contEnd = payloadStart + IntInf.fromInt (#clen chdr)
-                      val landmarks = #landmarks chdr
+                      val () =
+                        if contEnd > totalSize then
+                          fail (BioError.Format, "CRAM-TRUNCATED", "CRAM container extends past EOF")
+                        else ()
                       fun scanAt pos =
                         if pos >= contEnd then ()
                         else
                           let
-                            val avail = intInfToInt ("CRAM-CRAI-AVAIL", IntInf.min (IntInf.fromInt 65536, contEnd - pos))
-                            val hdrProbe = readSourceExact (src, pos, avail)
+                            val probeLen = IntInf.toInt (IntInf.min (IntInf.fromInt 64, contEnd - pos))
+                            val () =
+                              if probeLen < 2 then
+                                fail (BioError.Format, "CRAM-CRAI-TRUNC", "truncated CRAM block in container")
+                              else ()
+                            val hdrProbe = readSourceExact (src, pos, probeLen)
                             val meth = Word8.toInt (Word8Vector.sub (hdrProbe, 0))
                             val ctype = Word8.toInt (Word8Vector.sub (hdrProbe, 1))
                             val (_, p1) = CramVarint.readItf8Int (hdrProbe, 2)
                             val (csize, p2) = CramVarint.readItf8Int (hdrProbe, p1)
                             val (usize, p3) = CramVarint.readItf8Int (hdrProbe, p2)
-                            val blkTotal = p3 + csize + 4
+                            val () =
+                              if csize < 0 orelse usize < 0 then
+                                fail (BioError.Format, "CRAM-BLK-NEG", "negative CRAM block size")
+                              else ()
+                            val blkTotalInf = IntInf.+ (IntInf.fromInt p3, IntInf.+ (IntInf.fromInt csize, IntInf.fromInt 4))
+                            val blkEnd = pos + blkTotalInf
+                            val () =
+                              if blkEnd > contEnd then
+                                fail (BioError.Format, "CRAM-CRAI-TRUNC", "CRAM block exceeds container end")
+                              else ()
                           in
                             if ctype = 2 then
                               let
-                                val blkPayload = Word8VectorSlice.vector (Word8VectorSlice.slice (hdrProbe, p3, SOME csize))
+                                val () =
+                                  if usize > maxRec orelse (csize > maxRec andalso csize - 64 > maxRec) then
+                                    fail (BioError.LimitExceeded, "CRAM-BLK-LIMIT", "CRAM slice header block exceeds maxRecordBytes")
+                                  else ()
+                                val blkTotal = intInfToInt ("CRAM-CRAI-BLK", blkTotalInf)
+                                val fullBlk = readSourceExact (src, pos, blkTotal)
+                                val (crcW, _) = CramVarint.readU32Le (fullBlk, p3 + csize)
+                                val calcCrc = CramVarint.crc32Slice (fullBlk, 0, p3 + csize)
+                                val () =
+                                  if crcW <> calcCrc then
+                                    fail (BioError.Checksum, "CRAM-BLK-CRC", "CRAM slice header block CRC-32 mismatch")
+                                  else ()
+                                val blkPayload = Word8VectorSlice.vector (Word8VectorSlice.slice (fullBlk, p3, SOME csize))
                                 val shRaw = decompressBlock limits {
                                   method = meth, ctype = ctype, cid = 0,
                                   csize = csize, usize = usize, payload = blkPayload
                                 }
                                 val sh = parseSliceHeader (shRaw, limits)
                                 val sliceRel = pos - payloadStart
-                                (* Find end of slice using landmarks if present or by walking nBlocks *)
                                 fun walkBlks (k, curPos) =
                                   if k >= #nBlocks sh then curPos
                                   else
-                                    let val (_, _, nxt) = skipBlockHeader curPos
+                                    let val (_, _, nxt) = skipBlockHeader (curPos, contEnd)
                                     in walkBlks (k + 1, nxt)
                                     end
-                                val sliceEnd = walkBlks (0, pos + IntInf.fromInt blkTotal)
+                                val sliceEnd = walkBlks (0, blkEnd)
                                 val entry : BioIndex.crai_entry = {
                                   refId = #refId sh,
                                   alignStart = #alignStart sh,
@@ -2279,9 +2426,8 @@ struct
                                    scanAt sliceEnd)
                               end
                             else
-                              scanAt (pos + IntInf.fromInt blkTotal)
+                              scanAt blkEnd
                           end
-                      val _ = landmarks
                     in
                       scanAt payloadStart;
                       offRef := contEnd;
@@ -2294,6 +2440,17 @@ struct
       end)
 
   (* ---- Streaming Writer ---- *)
+
+  fun hasNulByte (s : string) : bool =
+    let
+      val n = String.size s
+      fun loop i =
+        if i >= n then false
+        else if String.sub (s, i) = #"\000" then true
+        else loop (i + 1)
+    in
+      loop 0
+    end
 
   fun auxTagTypeAndBytes (nm : string, v : BioSam.aux_value) : char * Word8Vector.vector =
     let
@@ -2322,13 +2479,19 @@ struct
               (#"s", packU16 (let val xi = Int64.toInt x in if xi < 0 then 65536 + xi else xi end))
             else if x >= 0 andalso x <= 4294967295 then
               (#"I", packU32 (Word32.fromLargeInt (Int64.toLarge x)))
-            else
+            else if x >= Int64.fromLarge (Int32.toLarge (valOf Int32.minInt)) andalso
+                    x <= Int64.fromLarge (Int32.toLarge (valOf Int32.maxInt)) then
               (#"i", packI32 (Int32.fromLarge (Int64.toLarge x)))
-        | BioSam.AuxFloat r => (#"f", packU32 (real32ToWord32 r))
+            else
+              fail (BioError.InvalidArgument, "CRAM-TAG-INT", "CRAM aux integer out of 32-bit range")
+        | BioSam.AuxFloat r => (#"f", BinaryFloat.encodeF32 (Binary.LittleEndian, r))
         | BioSam.AuxString s =>
-            let val b = ByteBuf.new (String.size s + 1)
-            in ByteBuf.pushBytes (b, Byte.stringToBytes s); ByteBuf.pushByte (b, 0w0); (#"Z", ByteBuf.toVector b)
-            end
+            if hasNulByte s then
+              fail (BioError.InvalidArgument, "CRAM-TAG-NUL", "embedded NUL byte in CRAM Z tag")
+            else
+              let val b = ByteBuf.new (String.size s + 1)
+              in ByteBuf.pushBytes (b, Byte.stringToBytes s); ByteBuf.pushByte (b, 0w0); (#"Z", ByteBuf.toVector b)
+              end
         | BioSam.AuxHex hv =>
             let val s = encodeHexString hv
                 val b = ByteBuf.new (String.size s + 1)
@@ -2341,22 +2504,35 @@ struct
                     BioSam.ArrI8 vec =>
                       (#"c", Vector.length vec, fn (b, i) =>
                         let val x = Vector.sub (vec, i)
-                        in ByteBuf.pushByte (b, Word8.fromInt (if x < 0 then 256 + x else x))
+                        in
+                          if x < ~128 orelse x > 127 then
+                            fail (BioError.InvalidArgument, "CRAM-TAG-B", "ArrI8 value out of range")
+                          else
+                            ByteBuf.pushByte (b, Word8.fromInt (if x < 0 then 256 + x else x))
                         end)
                   | BioSam.ArrU8 vec =>
                       (#"C", Word8Vector.length vec, fn (b, i) => ByteBuf.pushByte (b, Word8Vector.sub (vec, i)))
                   | BioSam.ArrI16 vec =>
                       (#"s", Vector.length vec, fn (b, i) =>
                         let val x = Vector.sub (vec, i)
-                            val u = if x < 0 then 65536 + x else x
-                        in ByteBuf.pushByte (b, Word8.fromInt (u mod 256));
-                           ByteBuf.pushByte (b, Word8.fromInt ((u div 256) mod 256))
+                        in
+                          if x < ~32768 orelse x > 32767 then
+                            fail (BioError.InvalidArgument, "CRAM-TAG-B", "ArrI16 value out of range")
+                          else
+                            let val u = if x < 0 then 65536 + x else x
+                            in ByteBuf.pushByte (b, Word8.fromInt (u mod 256));
+                               ByteBuf.pushByte (b, Word8.fromInt ((u div 256) mod 256))
+                            end
                         end)
                   | BioSam.ArrU16 vec =>
                       (#"S", Vector.length vec, fn (b, i) =>
                         let val u = Vector.sub (vec, i)
-                        in ByteBuf.pushByte (b, Word8.fromInt (u mod 256));
-                           ByteBuf.pushByte (b, Word8.fromInt ((u div 256) mod 256))
+                        in
+                          if u < 0 orelse u > 65535 then
+                            fail (BioError.InvalidArgument, "CRAM-TAG-B", "ArrU16 value out of range")
+                          else
+                            (ByteBuf.pushByte (b, Word8.fromInt (u mod 256));
+                             ByteBuf.pushByte (b, Word8.fromInt ((u div 256) mod 256)))
                         end)
                   | BioSam.ArrI32 vec =>
                       (#"i", Vector.length vec, fn (b, i) =>
@@ -2366,7 +2542,7 @@ struct
                         CramVarint.writeU32Le (b, Vector.sub (vec, i)))
                   | BioSam.ArrF32 vec =>
                       (#"f", Vector.length vec, fn (b, i) =>
-                        CramVarint.writeU32Le (b, real32ToWord32 (Vector.sub (vec, i))))
+                        ByteBuf.pushF32LE (b, Vector.sub (vec, i)))
               val b = ByteBuf.new (5 + n * 4)
               val () = ByteBuf.pushByte (b, Word8.fromInt (Char.ord st))
               val () = CramVarint.writeU32Le (b, Word32.fromInt n)
@@ -2499,6 +2675,7 @@ struct
     closed : bool ref,
     refCache : (int * BioSeq.seq) option ref,
     sliceBuf : BioSam.record list ref,
+    sliceBufLen : int ref,
     recCounter : Int64.int ref,
     craiRev : BioIndex.crai_entry list ref
   }
@@ -2554,8 +2731,9 @@ struct
   fun flushSlice (w : writer) : unit =
     let
       val recs = List.rev (!(#sliceBuf w))
+      val nRec = !(#sliceBufLen w)
       val () = #sliceBuf w := []
-      val nRec = List.length recs
+      val () = #sliceBufLen w := 0
     in
       if nRec = 0 then ()
       else
@@ -2632,39 +2810,51 @@ struct
           val bPD = ByteBuf.new 64
           val bHC = ByteBuf.new 64
           val tagDictRev : (string * char) list list ref = ref []
-          val tagStreams : (int * string * char * ByteBuf.t) list ref = ref []
+          val tagDictMap : int StringMap.map ref = ref StringMap.empty
+          val tagDictCount : int ref = ref 0
+          val tagStreamsRev : (int * string * char * ByteBuf.t) list ref = ref []
+          val tagStreamMap : ByteBuf.t IntMap.map ref = ref IntMap.empty
+          fun tdKeyStr (td : (string * char) list) : string =
+            String.concat (List.map (fn (nm, tp) => nm ^ String.str tp) td)
           fun findOrAddTd (td : (string * char) list) : int =
-            let
-              val cur = List.rev (!tagDictRev)
-              fun loop (i, []) =
-                    (tagDictRev := td :: !tagDictRev; i)
-                | loop (i, x :: xs) =
-                    if x = td then i else loop (i + 1, xs)
+            let val key = tdKeyStr td
             in
-              loop (0, cur)
+              case StringMap.find (!tagDictMap, key) of
+                  SOME idx => idx
+                | NONE =>
+                    let val idx = !tagDictCount
+                    in
+                      tagDictCount := idx + 1;
+                      tagDictRev := td :: !tagDictRev;
+                      tagDictMap := StringMap.insert (!tagDictMap, key, idx);
+                      idx
+                    end
             end
           fun getOrCreateTagBuf (tk : int, nm : string, tp : char) : ByteBuf.t =
+            case IntMap.find (!tagStreamMap, tk) of
+                SOME b => b
+              | NONE =>
+                  let val b = ByteBuf.new 64
+                  in
+                    tagStreamsRev := (tk, nm, tp, b) :: !tagStreamsRev;
+                    tagStreamMap := IntMap.insert (!tagStreamMap, tk, b);
+                    b
+                  end
+          val rgIdMap : int StringMap.map =
             let
-              fun find [] =
-                    let val b = ByteBuf.new 64
-                    in tagStreams := (tk, nm, tp, b) :: !tagStreams; b
-                    end
-                | find ((k, _, _, b) :: rest) = if k = tk then b else find rest
+              fun build (i, [], m) = m
+                | build (i, (rg : BioSam.read_group) :: rgs, m) =
+                    build (i + 1, rgs, StringMap.insertIfAbsent (m, #id rg, i))
             in
-              find (!tagStreams)
+              build (0, #readGroups hdr, StringMap.empty)
             end
           fun findRgId (aux : BioSam.aux_tag list) : int * BioSam.aux_tag list =
             let
               fun findRg ([], acc) = (~1, List.rev acc)
                 | findRg (("RG", BioSam.AuxString rgName) :: rest, acc) =
-                    let
-                      fun idxOf (i, []) = (~1, List.rev acc @ (("RG", BioSam.AuxString rgName) :: rest))
-                        | idxOf (i, (rg : BioSam.read_group) :: rgs) =
-                            if #id rg = rgName then (i, List.rev acc @ rest)
-                            else idxOf (i + 1, rgs)
-                    in
-                      idxOf (0, #readGroups hdr)
-                    end
+                    (case StringMap.find (rgIdMap, rgName) of
+                         SOME idx => (idx, List.rev acc @ rest)
+                       | NONE => (~1, List.rev acc @ (("RG", BioSam.AuxString rgName) :: rest)))
                 | findRg (t :: rest, acc) = findRg (rest, t :: acc)
             in
               findRg (aux, [])
@@ -2710,6 +2900,10 @@ struct
               val (rgId, remAux) = findRgId (#aux it)
               val () = CramVarint.writeItf8 (bRG, Int32.fromInt rgId)
               val qname = #qname it
+              val () =
+                if hasNulByte qname then
+                  fail (BioError.InvalidArgument, "CRAM-QNAME-NUL", "embedded NUL byte in CRAM read name")
+                else ()
               val () = rnListRev := qname :: !rnListRev
               val () = ByteBuf.pushBytes (bRN, Byte.stringToBytes qname)
               val () = ByteBuf.pushByte (bRN, 0w0)
@@ -2948,7 +3142,7 @@ struct
           val () = CramVarint.writeItf8 (chBuf, Int32.fromInt (Word8Vector.length dsVec))
           val () = ByteBuf.pushBytes (chBuf, dsVec)
           (* Tag encodings *)
-          val tagsUsed = List.rev (!tagStreams)
+          val tagsUsed = List.rev (!tagStreamsRev)
           val teBuf = ByteBuf.new 128
           val () = CramVarint.writeItf8 (teBuf, Int32.fromInt (List.length tagsUsed))
           val () = List.app (fn (tk, _, tp, _) =>
@@ -3117,6 +3311,7 @@ struct
           closed = ref false,
           refCache = ref NONE,
           sliceBuf = ref [],
+          sliceBufLen = ref 0,
           recCounter = ref 0,
           craiRev = ref []
         }
@@ -3138,9 +3333,11 @@ struct
                   else ()
               | [] => ()
           val cur = !(#sliceBuf w)
+          val newLen = !(#sliceBufLen w) + 1
           val () = #sliceBuf w := item :: cur
+          val () = #sliceBufLen w := newLen
         in
-          if List.length cur + 1 >= #recordsPerSlice (#cfg w) then
+          if newLen >= #recordsPerSlice (#cfg w) then
             flushSlice w
           else ()
         end)

@@ -43,11 +43,13 @@ struct
     in Int.min (Word64.toInt (Word64.min (w, Word64.fromInt (n - 1))), n - 1) end
 
   (* the index that weights ws choose for a uniform w below their sum *)
-  fun weighted (ws : int list, w : int) : int =
+  fun weightedInf (ws : IntInf.int list, w : IntInf.int) : int =
     let
       fun go (_, [], _) = 0
-        | go (i, x :: rest, acc) = if w < acc + x then i else go (i + 1, rest, acc + x)
-    in go (0, ws, 0) end
+        | go (i, x :: rest, acc) =
+            let val next = IntInf.+ (acc, x)
+            in if IntInf.< (w, next) then i else go (i + 1, rest, next) end
+    in go (0, ws, IntInf.fromInt 0) end
 
   fun oneOf (gs : 'a gen list) : 'a gen =
     if List.null gs then raise Empty
@@ -55,23 +57,50 @@ struct
       let val v = Vector.fromList gs
       in fn (s, a) => Vector.sub (v, choice (Vector.length v) (s, S.child (a, 0))) (s, S.child (a, 1)) end
 
+  val two63 : IntInf.int = IntInf.<< (IntInf.fromInt 1, 0w63)
+
   fun frequency (ws : (int * 'a gen) list) : 'a gen =
     let
       val ws = List.filter (fn (w, _) => w > 0) ws
-      val total = List.foldl (fn ((w, _), t) => w + t) 0 ws
+      val weights = List.map (fn (w, _) => IntInf.fromInt w) ws
+      val total = List.foldl (fn (w, t) => IntInf.+ (w, t)) (IntInf.fromInt 0) weights
       val v = Vector.fromList ws
     in
-      if total = 0 then raise Empty
+      if total = IntInf.fromInt 0 then raise Empty
       else
-        fn (s, a) =>
-          let
-            (* the stored word is the index, 0 the first; the sample is by weight *)
-            val w = S.readIn (s, S.child (a, 0), S.ChoiceNode, Word64.fromInt (Vector.length v),
-                            fn r => Word64.fromInt (weighted (List.map #1 ws, Word64.toInt (uniformBelow (Word64.fromInt total) r))))
-            val i = Int.min (Word64.toInt (Word64.min (w, Word64.fromInt (Vector.length v - 1))), Vector.length v - 1)
-          in
-            #2 (Vector.sub (v, i)) (s, S.child (a, 1))
-          end
+        let
+          val pickIndex : Word64.word -> Word64.word =
+            if IntInf.< (total, two63) then
+              let val totalW = Word64.fromLargeInt (IntInf.toLarge total)
+              in
+                fn r => Word64.fromInt (weightedInf (weights, IntInf.fromLarge (Word64.toLargeInt (uniformBelow totalW r))))
+              end
+            else
+              let
+                val limbs = IntInf.log2 total div 30 + 3
+                val base = IntInf.<< (IntInf.fromInt 1, 0w30)
+                val mask : Word64.word = 0wx3FFFFFFF
+                fun drawBig (0, _, acc) = acc
+                  | drawBig (k, g, acc) =
+                      let
+                        val (w, g') = Random.word64 g
+                        val d = IntInf.fromLarge (Word64.toLargeInt (Word64.andb (w, mask)))
+                      in
+                        drawBig (k - 1, g', IntInf.+ (IntInf.* (acc, base), d))
+                      end
+              in
+                fn r => Word64.fromInt (weightedInf (weights, IntInf.mod (drawBig (limbs, Random.fromSeed r, IntInf.fromInt 0), total)))
+              end
+        in
+          fn (s, a) =>
+            let
+              (* the stored word is the index, 0 the first; the sample is by weight *)
+              val w = S.readIn (s, S.child (a, 0), S.ChoiceNode, Word64.fromInt (Vector.length v), pickIndex)
+              val i = Int.min (Word64.toInt (Word64.min (w, Word64.fromInt (Vector.length v - 1))), Vector.length v - 1)
+            in
+              #2 (Vector.sub (v, i)) (s, S.child (a, 1))
+            end
+        end
     end
 
   fun elements (v : 'a vector) : 'a gen =
@@ -114,7 +143,7 @@ struct
     in
       (extremes, powers)
     end
-    handle Overflow => ([0, lo, hi], [])
+    handle Overflow => (List.filter (fn v => lo <= v andalso v <= hi) [0, lo, hi], [])
 
   (* an edge: from the extremes or the powers, half the time each *)
   fun edge (extremes : 'a vector, powers : 'a vector) (g : Random.gen) : 'a =
@@ -154,9 +183,10 @@ struct
             val g = Random.fromSeed r
             val (family, g) = Random.below 0w3 g
             val (x, _) = Random.word64 g
+            val n = Int.max (size, 0)
           in
             encode (case family of
-                      0w0 => uniformIn (clamp (lo, hi) (~size), clamp (lo, hi) size) x
+                      0w0 => uniformIn (clamp (lo, hi) (~n), clamp (lo, hi) n) x
                     | 0w1 => edge es g
                     | _ => uniformIn (lo, hi) x)
           end
@@ -178,16 +208,47 @@ struct
   val maxSpan : LargeInt.int option = SOME (Word64.toLargeInt (Word64.notb 0w0)) handle Overflow => NONE
   val half : LargeInt.int option = SOME (Word64.toLargeInt 0wx8000000000000000) handle Overflow => NONE
 
+  fun startPow2Inf (loI : IntInf.int, hiI : IntInf.int) : IntInf.int =
+    let
+      val one = IntInf.fromInt 1
+      val two = IntInf.fromInt 2
+      val three = IntInf.fromInt 3
+      fun fromBound b =
+        let
+          val k = IntInf.log2 (IntInf.- (b, one))
+          val p0 = IntInf.<< (one, Word.fromInt k)
+          val p1 = if IntInf.< (p0, two) then two else p0
+        in
+          if IntInf.< (IntInf.+ (p1, one), b) then IntInf.* (p1, two) else p1
+        end
+    in
+      if IntInf.<= (loI, three) andalso IntInf.>= (hiI, IntInf.~ three) then two
+      else if IntInf.> (loI, three) then fromBound loI
+      else fromBound (IntInf.~ hiI)
+    end
+
   fun largeEdges (lo : LargeInt.int, hi : LargeInt.int) : LargeInt.int list * LargeInt.int list =
     let
-      fun pows (p, acc) =
-        if p > hi andalso ~p < lo then acc
-        else (pows (p * 2, p :: p - 1 :: p + 1 :: ~p :: ~p - 1 :: ~p + 1 :: acc) handle Overflow => acc)
+      val loI = IntInf.fromLarge lo
+      val hiI = IntInf.fromLarge hi
+      val one = IntInf.fromInt 1
+      val two = IntInf.fromInt 2
+      fun inRangeI v = IntInf.<= (loI, v) andalso IntInf.<= (v, hiI)
+      fun pows (p : IntInf.int, acc : LargeInt.int list) : LargeInt.int list =
+        if IntInf.> (p, hiI) andalso IntInf.< (IntInf.~ p, loI) then acc
+        else
+          let
+            val np = IntInf.~ p
+            val cands = [p, IntInf.- (p, one), IntInf.+ (p, one), np, IntInf.- (np, one), IntInf.+ (np, one)]
+            val kept = List.map IntInf.toLarge (List.filter inRangeI cands)
+          in
+            pows (IntInf.* (p, two), kept @ acc)
+          end
       val near = List.mapPartial (fn f => SOME (f ()) handle Overflow => NONE) [fn () => lo + 1, fn () => hi - 1]
       fun inRange vs = List.filter (fn v => lo <= v andalso v <= hi) vs
       val extremes = inRange ([0, 1, ~1, lo, hi] @ near)
     in
-      (extremes, List.filter (fn v => not (List.exists (fn e => e = v) extremes)) (inRange (pows (2, []))))
+      (extremes, List.filter (fn v => not (List.exists (fn e => e = v) extremes)) (pows (startPow2Inf (loI, hiI), [])))
     end
 
   fun largeRange (lo : LargeInt.int, hi : LargeInt.int) : LargeInt.int gen =
@@ -264,34 +325,47 @@ struct
 
   (* words of `bits` bits, as 64-bit words *)
   fun wordsOf (bits : int) : Word64.word gen =
-    let
-      val max = if bits >= 64 then Word64.notb 0w0 else Word64.- (Word64.<< (0w1, Word.fromInt bits), 0w1)
-      fun pows (k, acc) =
-        if k >= bits then acc
-        else
-          let val p = Word64.<< (0w1, Word.fromInt k)
-          in pows (k + 1, p :: Word64.- (p, 0w1) :: Word64.+ (p, 0w1) :: acc) end
-      (* the extremes: 0, 1, the largest and its neighbour, the top bit
-         and its neighbours; and the powers of two and their neighbours *)
-      val top = Word64.<< (0w1, Word.fromInt (Int.max (bits - 1, 0)))
-      val extremes = List.filter (fn w => w <= max)
-                                 [0w0, 0w1, max, Word64.- (max, 0w1), top, Word64.- (top, 0w1), Word64.+ (top, 0w1)]
-      val es = (Vector.fromList extremes,
-                Vector.fromList (List.filter (fn w => w <= max andalso not (List.exists (fn e => e = w) extremes)) (pows (1, []))))
-      fun sampler size r =
-        let
-          val g = Random.fromSeed r
-          val (family, g) = Random.below 0w3 g
-          val (x, _) = Random.word64 g
-        in
-          case family of
-            0w0 => uniformBelow (Word64.+ (Word64.min (Word64.fromInt (Int.max (size, 0)), max), 0w1)) x
-          | 0w1 => edge es g
-          | _ => Word64.andb (x, max)
-        end
-    in
-      fn (s, a) => Word64.min (S.readIn (s, a, S.WordNode, Word64.+ (max, 0w1), sampler (S.size s)), max)
-    end
+    if bits < 0 then raise Domain
+    else
+      let
+        val bits = Int.min (bits, 64)
+        val max = if bits = 64 then Word64.notb 0w0 else Word64.- (Word64.<< (0w1, Word.fromInt bits), 0w1)
+        val maxI =
+          if bits = 64 then IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w64), IntInf.fromInt 1)
+          else IntInf.- (IntInf.<< (IntInf.fromInt 1, Word.fromInt bits), IntInf.fromInt 1)
+        fun pows (k, acc) =
+          if k >= bits then acc
+          else
+            let val p = Word64.<< (0w1, Word.fromInt k)
+            in pows (k + 1, p :: Word64.- (p, 0w1) :: Word64.+ (p, 0w1) :: acc) end
+        (* the extremes: 0, 1, the largest and its neighbour, the top bit
+           and its neighbours; and the powers of two and their neighbours *)
+        val top = Word64.<< (0w1, Word.fromInt (Int.max (bits - 1, 0)))
+        val extremes = List.filter (fn w => w <= max)
+                                   [0w0, 0w1, max, Word64.- (max, 0w1), top, Word64.- (top, 0w1), Word64.+ (top, 0w1)]
+        val es = (Vector.fromList extremes,
+                  Vector.fromList (List.filter (fn w => w <= max andalso not (List.exists (fn e => e = w) extremes)) (pows (1, []))))
+        fun sampler size r =
+          let
+            val g = Random.fromSeed r
+            val (family, g) = Random.below 0w3 g
+            val (x, _) = Random.word64 g
+          in
+            case family of
+              0w0 =>
+                let
+                  val s = Int.max (size, 0)
+                  val cap = if IntInf.>= (IntInf.fromInt s, maxI) then max else Word64.fromInt s
+                  val bound = Word64.+ (cap, 0w1)
+                in
+                  if bound = 0w0 then x else uniformBelow bound x
+                end
+            | 0w1 => edge es g
+            | _ => Word64.andb (x, max)
+          end
+      in
+        fn (s, a) => Word64.min (S.readIn (s, a, S.WordNode, Word64.+ (max, 0w1), sampler (S.size s)), max)
+      end
 
   val word64 : Word64.word gen = wordsOf 64
   val word : word gen = map (fn w => Word.fromLarge (Word64.toLarge w)) (wordsOf Word.wordSize)
@@ -343,7 +417,8 @@ struct
   val real : real gen =
     fn (s, a) =>
       let
-        val size = S.size s
+        val n0 = Int.max (S.size s, 0)
+        val size = case Int.maxInt of SOME m => Int.min (n0, m div 2) | NONE => n0
         fun sampler r =
           let
             val g = Random.fromSeed r
@@ -375,7 +450,7 @@ struct
 
   fun lengthOf (s, a) : int =
     let
-      val size = Int.max (S.size s, 0)
+      val size = Int.min (Int.max (S.size s, 0), 1000000)
       fun sampler r =
         let val g = Random.fromSeed r val (family, g) = Random.below 0w8 g val (x, _) = Random.word64 g
         in
@@ -395,12 +470,12 @@ struct
         val marks = S.child (a, 1)
         val parts = S.child (a, 2)
         val () = S.sequence (s, {length = #address (S.child (a, 0)), parts = #path parts, marks = SOME (#path marks)})
-        fun elements i =
-          if i >= n then []
-          else if S.readIn (s, S.child (marks, i), S.MarkNode, 0w2, fn _ => 0w1) = 0w0 then elements (i + 1)
-          else g (s, S.child (parts, i)) :: elements (i + 1)
+        fun elements (i, acc) =
+          if i >= n then List.rev acc
+          else if S.readIn (s, S.child (marks, i), S.MarkNode, 0w2, fn _ => 0w1) = 0w0 then elements (i + 1, acc)
+          else elements (i + 1, g (s, S.child (parts, i)) :: acc)
       in
-        elements 0
+        elements (0, [])
       end
 
   fun listOf (n : int gen) (g : 'a gen) : 'a list gen =
@@ -410,7 +485,8 @@ struct
         val parts = S.child (a, 2)
         val () = S.sequence (s, {length = #address (S.child (a, 0)), parts = #path parts, marks = NONE})
       in
-        List.tabulate (Int.max (len, 0), fn i => g (s, S.child (parts, i)))
+        if len > S.budget then S.spendTooBig s
+        else List.tabulate (Int.max (len, 0), fn i => g (s, S.child (parts, i)))
       end
 
   val string : string gen = map String.implode (list char)
@@ -473,20 +549,30 @@ struct
         (* the extremes and the powers of two, as intRange's edges *)
         val (extremes, powers) =
           let
+            val one = IntInf.fromInt 1
+            val two = IntInf.fromInt 2
             fun pows (p, acc) =
-              if p > hi andalso ~p < lo then acc else pows (p * 2, p :: p - 1 :: p + 1 :: ~p :: ~p - 1 :: ~p + 1 :: acc)
-            fun dedup ([], _) = []
-              | dedup (v :: rest, seen) = if List.exists (fn u => u = v) seen then dedup (rest, seen) else v :: dedup (rest, v :: seen)
-            val extremes = dedup (List.filter inRange [0, 1, ~1, lo, hi, lo + 1, hi - 1], [])
+              if p > hi andalso ~p < lo then acc
+              else
+                let
+                  val np = ~p
+                  val kept = List.filter inRange [p, p - one, p + one, np, np - one, np + one]
+                in
+                  pows (p * two, kept @ acc)
+                end
+            fun dedup ([], _, acc) = List.rev acc
+              | dedup (v :: rest, seen, acc) =
+                  if List.exists (fn u => u = v) seen then dedup (rest, seen, acc)
+                  else dedup (rest, v :: seen, v :: acc)
+            val extremes = dedup (List.filter inRange [0, 1, ~1, lo, hi, lo + 1, hi - 1], [], [])
           in
             (Vector.fromList extremes,
-             Vector.fromList (dedup (List.filter (fn v => inRange v andalso not (List.exists (fn e => e = v) extremes))
-                                                 (List.rev (pows (2, []))), [])))
+             Vector.fromList (dedup (List.filter (fn v => not (List.exists (fn e => e = v) extremes))
+                                                 (List.rev (pows (startPow2Inf (lo, hi), []))), [], [])))
           end
         (* limbs enough for the span and 32 bits more, so that the remainder
            is uniform but for a bias below 2^-32 *)
-        val limbs = let fun count (m, k) = if m <= 0 then k else count (IntInf.~>> (m, 0w30), k + 1)
-                    in count (span, 0) + 2 end
+        val limbs = IntInf.log2 span div 30 + 3
         val base = IntInf.fromLarge (Word64.toLargeInt limb)
         fun clampTo v = if v < lo then lo else if v > hi then hi else v
       in

@@ -97,7 +97,7 @@ struct
           val den1 = yh + u1
           val den2 = yh + v1
         in
-          if den1 = zeroL orelse den2 = zeroL then (u0, v0, u1, v1)
+          if den1 <= zeroL orelse den2 <= zeroL then (u0, v0, u1, v1)
           else
             let
               val q1 = (xh + u0) div den1
@@ -159,7 +159,7 @@ struct
     let
       fun go (r0, r1, s0, s1, t0, t1) =
         if r1 = zeroI then (r0, s0, t0)
-        else if MathBits.bitLength r0 >= 256 andalso MathBits.bitLength r1 >= 192 then
+        else if IntInf.>= (r0, r1) andalso MathBits.bitLength r0 >= 256 andalso MathBits.bitLength r1 >= 192 then
           let
             val (u0, v0, u1, v1) = lehmerStep (r0, r1)
           in
@@ -339,68 +339,79 @@ struct
   (* Stage 1: Brent's Pollard rho with batched GCD. *)
   fun pollardRhoBrent (n : IntInf.int, maxSteps : int, spend : int -> unit) : IntInf.int option =
     let
+      datatype batch_res = BatchFound of IntInf.int | BatchCollision | BatchContinue
       fun tryC cInt =
         if cInt > 8 then NONE
         else
           let
             val c = IntInf.fromInt cInt
             fun f x = IntInf.mod (IntInf.+ (IntInf.* (x, x), c), n)
-            fun loop (y, r, q, x, ys, steps) =
+            fun loop (y, r, q, steps) =
               if steps >= maxSteps then NONE
               else
                 let
+                  val adv = Int.min (r, maxSteps - steps)
+                  val _ = spend adv
                   fun advance (i, yy) =
-                    if i >= r then yy else advance (i + 1, f yy)
-                  val y0 = y
+                    if i >= adv then yy else advance (i + 1, f yy)
                   val x' = y
-                  val y1 = advance (0, y0)
-                  fun batchLoop (k, yy, qq, curYs, curSteps) =
-                    if k >= r orelse curSteps >= maxSteps then
-                      (NONE, yy, curSteps)
-                    else
-                      let
-                        val m = Int.min (128, r - k)
-                        val _ = spend m
-                        fun inner (j, v, prod) =
-                          if j >= m then (v, prod)
-                          else
-                            let
-                              val v' = f v
-                              val diff = IntInf.abs (IntInf.- (x', v'))
-                              val prod' = if diff = zeroI then prod else IntInf.mod (IntInf.* (prod, diff), n)
-                            in
-                              inner (j + 1, v', prod')
-                            end
-                        val (v', prod') = inner (0, yy, qq)
-                        val g = gcd (prod', n)
-                      in
-                        if g = oneI then
-                          batchLoop (k + m, v', prod', v', curSteps + m)
-                        else if g < n then
-                          (SOME g, v', curSteps + m)
+                  val y1 = advance (0, y)
+                  val steps1 = steps + adv
+                in
+                  if steps1 >= maxSteps then NONE
+                  else
+                    let
+                      fun batchLoop (k, yy, qq, curYs, curSteps) =
+                        if k >= r orelse curSteps >= maxSteps then
+                          (BatchContinue, yy, curSteps)
                         else
                           let
-                            fun backtrack (v) =
-                              let
-                                val vNext = f v
-                                val g1 = gcd (IntInf.abs (IntInf.- (x', vNext)), n)
-                              in
-                                if g1 = oneI then backtrack vNext
-                                else if g1 < n then SOME g1
-                                else NONE
-                              end
+                            val m = Int.min (128, Int.min (r - k, maxSteps - curSteps))
+                            val _ = spend m
+                            fun inner (j, v, prod) =
+                              if j >= m then (v, prod)
+                              else
+                                let
+                                  val v' = f v
+                                  val diff = IntInf.abs (IntInf.- (x', v'))
+                                  val prod' = if diff = zeroI then prod else IntInf.mod (IntInf.* (prod, diff), n)
+                                in
+                                  inner (j + 1, v', prod')
+                                end
+                            val (v', prod') = inner (0, yy, qq)
+                            val g = gcd (prod', n)
                           in
-                            (backtrack curYs, v', curSteps + m)
+                            if g = oneI then
+                              batchLoop (k + m, v', prod', v', curSteps + m)
+                            else if g < n then
+                              (BatchFound g, v', curSteps + m)
+                            else
+                              let
+                                fun backtrack (j, v) =
+                                  if j >= m then BatchCollision
+                                  else
+                                    let
+                                      val vNext = f v
+                                      val g1 = gcd (IntInf.abs (IntInf.- (x', vNext)), n)
+                                    in
+                                      if g1 = oneI then backtrack (j + 1, vNext)
+                                      else if g1 < n then BatchFound g1
+                                      else BatchCollision
+                                    end
+                              in
+                                (backtrack (0, curYs), v', curSteps + m)
+                              end
                           end
-                      end
-                  val (res, yNext, stepsNext) = batchLoop (0, y1, q, y1, steps)
-                in
-                  case res of
-                    SOME g => SOME g
-                  | NONE => loop (yNext, r * 2, oneI, x', yNext, stepsNext)
+                      val (res, yNext, stepsNext) = batchLoop (0, y1, q, y1, steps1)
+                    in
+                      case res of
+                        BatchFound g => SOME g
+                      | BatchCollision => NONE
+                      | BatchContinue => loop (yNext, r * 2, oneI, stepsNext)
+                    end
                 end
           in
-            case loop (twoI, 1, oneI, twoI, twoI, 0) of
+            case loop (twoI, 1, oneI, 0) of
               SOME g => SOME g
             | NONE => tryC (cInt + 1)
           end
@@ -427,7 +438,8 @@ struct
               | NONE =>
                   let
                     val s = #1 (MathBits.sqrtInt kn)
-                    val lBound = IntInf.toInt (IntInf.* (twoI, #1 (MathBits.sqrtInt (IntInf.* (twoI, s)))))
+                    val lBoundInf = IntInf.* (twoI, #1 (MathBits.sqrtInt (IntInf.* (twoI, s))))
+                    val lBound = IntInf.toInt (IntInf.min (lBoundInf, IntInf.fromInt 50000))
                     val maxIter = Int.max (1000, Int.min (200000, 4 * lBound))
                     val q0 = oneI
                     val p0 = s
@@ -461,10 +473,16 @@ struct
                                         in
                                           if pNextR = pR then
                                             let
-                                              val g = gcd (n, pNextR)
+                                              val gQ = gcd (n, qR)
                                             in
-                                              if IntInf.> (g, oneI) andalso IntInf.< (g, n) then SOME g
-                                              else NONE
+                                              if IntInf.> (gQ, oneI) andalso IntInf.< (gQ, n) then SOME gQ
+                                              else
+                                                let
+                                                  val gP = gcd (n, pNextR)
+                                                in
+                                                  if IntInf.> (gP, oneI) andalso IntInf.< (gP, n) then SOME gP
+                                                  else NONE
+                                                end
                                             end
                                           else reverse (j + 1, pNextR, qR, qNextR)
                                         end
@@ -554,18 +572,20 @@ struct
                 end
 
             (* Stage 1 *)
+            datatype s1_status = S1Found of IntInf.int | S1Abort | S1Done
             fun stage1 (idx, qPt, zAcc, pCount) =
-              if idx >= numSmallPrimes then (NONE, qPt, zAcc)
+              if idx >= numSmallPrimes then (S1Done, qPt, zAcc)
               else
                 let
                   val pInt = Vector.sub (smallPrimesInt, idx)
                 in
-                  if pInt > b1 then (NONE, qPt, zAcc)
+                  if pInt > b1 then (S1Done, qPt, zAcc)
                   else
                     let
                       val _ = spend 10
-                      fun powLim (pk) =
-                        if pk * pInt <= b1 then powLim (pk * pInt) else pk
+                      val limDiv = b1 div pInt
+                      fun powLim pk =
+                        if pk <= limDiv then powLim (pk * pInt) else pk
                       val pk = powLim pInt
                       val qPt' = xMul (IntInf.fromInt pk, qPt)
                       val zAcc' = IntInf.mod (IntInf.* (zAcc, #2 qPt'), n)
@@ -574,8 +594,8 @@ struct
                         let
                           val g = gcd (zAcc', n)
                         in
-                          if IntInf.> (g, oneI) andalso IntInf.< (g, n) then (SOME g, qPt', oneI)
-                          else if g = n then (NONE, qPt', oneI)
+                          if IntInf.> (g, oneI) andalso IntInf.< (g, n) then (S1Found g, qPt', oneI)
+                          else if g = n then (S1Abort, qPt', oneI)
                           else stage1 (idx + 1, qPt', zAcc', pCount + 1)
                         end
                       else
@@ -585,12 +605,14 @@ struct
             val (s1Res, q1, zAccEnd) = stage1 (0, (u3, v3), oneI, 0)
           in
             case s1Res of
-              SOME g => SOME g
-            | NONE =>
+              S1Found g => SOME g
+            | S1Abort => NONE
+            | S1Done =>
                 let
                   val g1 = gcd (zAccEnd, n)
                 in
                   if IntInf.> (g1, oneI) andalso IntInf.< (g1, n) then SOME g1
+                  else if g1 = n orelse #2 q1 = zeroI then NONE
                   else
                     (* Stage 2 BSGS with D = 210 *)
                     let
@@ -802,6 +824,7 @@ struct
 
       val fullRelsRev : rel list ref = ref []
       val fullCount = ref 0
+      val directFactor : IntInf.int option ref = ref NONE
 
       fun addFullRel (u : IntInf.int, exps : (int * int) list) =
         let
@@ -829,7 +852,13 @@ struct
                 if u0Mod = uMod orelse IntInf.mod (IntInf.+ (u0Mod, uMod), n) = zeroI then ()
                 else
                   case invModOpt (lp, n) of
-                    NONE => ()
+                    NONE =>
+                      let
+                        val g = gcd (lp, n)
+                      in
+                        if IntInf.> (g, oneI) andalso IntInf.< (g, n) then directFactor := SOME g
+                        else ()
+                      end
                   | SOME invLp =>
                       let
                         val uComb = IntInf.mod (IntInf.* (IntInf.* (u0, u), invLp), n)
@@ -854,7 +883,17 @@ struct
       val qBaseIdx = findStartIdx 0
       val qHi = Int.min (nOdd - 1, Int.max (qBaseIdx + 48, 4 + sPrimes + 4))
       val qLo = Int.max (4, Int.min (qBaseIdx - 48, qHi - (sPrimes + 4)))
-      val qSpan = qHi - qLo + 1
+      val eligIdxs : int vector =
+        let
+          fun collect (idx, acc) =
+            if idx > qHi then Vector.fromList (List.rev acc)
+            else if #3 (Vector.sub (oddFB, idx)) = zeroI then collect (idx + 1, acc)
+            else collect (idx + 1, idx :: acc)
+        in
+          if qLo > qHi then Vector.fromList []
+          else collect (qLo, [])
+        end
+      val nElig = Vector.length eligIdxs
 
       val sieveSize = 2 * sieveHalf
       val sieveArr = Array.array (sieveSize, 0)
@@ -862,7 +901,7 @@ struct
 
       fun runPolySet (aSeed : int) =
         let
-          (* Pick sPrimes distinct oddFB indices around targetQ using RNG, sorted, avoiding duplicate a. *)
+          (* Pick sPrimes distinct eligible oddFB indices around targetQ using RNG, sorted, avoiding duplicate a. *)
           fun pickUniqueA (seedNum, tries) =
             let
               val rng0 = Random.fromSeed (Word64.fromInt (seedNum * 1000003 + tries * 7919 + 17))
@@ -881,10 +920,10 @@ struct
                     end
                 | drawIdx (k, acc, r) =
                     let
-                      val (w, r') = Random.below (Word64.fromInt qSpan) r
-                      val cand = qLo + Word64.toInt w
+                      val (w, r') = Random.below (Word64.fromInt nElig) r
+                      val cand = Vector.sub (eligIdxs, Word64.toInt w)
                     in
-                      if #3 (Vector.sub (oddFB, cand)) = zeroI orelse List.exists (fn y => y = cand) acc then
+                      if List.exists (fn y => y = cand) acc then
                         drawIdx (k, acc, r')
                       else
                         drawIdx (k - 1, cand :: acc, r')
@@ -1254,19 +1293,22 @@ struct
         end
 
       fun drive (seed, extraRounds) =
-        if extraRounds > 4 then NONE
-        else if !fullCount < nRelNeeded + extraRounds * 16 then
-          (runPolySet seed; drive (seed + 1, extraRounds))
-        else
-          let
-            val rels = Vector.fromList (List.rev (!fullRelsRev))
-          in
-            case solveGF2 rels of
-              SOME g => SOME g
-            | NONE => drive (seed + 1, extraRounds + 1)
-          end
+        case !directFactor of
+          SOME g => SOME g
+        | NONE =>
+            if extraRounds > 4 then NONE
+            else if !fullCount < nRelNeeded + extraRounds * 16 then
+              (runPolySet seed; drive (seed + 1, extraRounds))
+            else
+              let
+                val rels = Vector.fromList (List.rev (!fullRelsRev))
+              in
+                case solveGF2 rels of
+                  SOME g => SOME g
+                | NONE => drive (seed + 1, extraRounds + 1)
+              end
     in
-      if nOdd < sPrimes + 9 then NONE else drive (0, 0)
+      if nOdd < sPrimes + 9 orelse nElig < sPrimes then NONE else drive (0, 0)
     end
 
   (* ---- Main factor driver ---- *)

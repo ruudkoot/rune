@@ -316,12 +316,119 @@ struct
              ChemMol.atomCount stripped = 3 andalso ChemMol.bondCount waterPerceived = 2)
     end
 
+  fun testQuantumHardening () =
+    let
+      val nanVal = 0.0 / 0.0
+      val zeroV = Geom3d.vec3 (0.0, 0.0, 0.0)
+      val gNanVal : ChemQuantum.cube_grid = {
+        title = "nan", comment = "",
+        origin = Geom3d.origin3,
+        counts = (1, 1, 1),
+        axes = (Geom3d.unitX, Geom3d.unitY, Geom3d.unitZ),
+        atomicNums = Vector.fromList [],
+        charges = Vector.fromList [],
+        coords = Vector.fromList [],
+        values = Vector.fromList [nanVal]
+      }
+      val gSingAxes : ChemQuantum.cube_grid = {
+        title = "sing", comment = "",
+        origin = Geom3d.origin3,
+        counts = (1, 1, 1),
+        axes = (Geom3d.unitX, Geom3d.unitX, zeroV),
+        atomicNums = Vector.fromList [],
+        charges = Vector.fromList [],
+        coords = Vector.fromList [],
+        values = Vector.fromList [0.0]
+      }
+      val gNanOrigin : ChemQuantum.cube_grid = {
+        title = "nan-orig", comment = "",
+        origin = Geom3d.pt3 (nanVal, 0.0, 0.0),
+        counts = (2, 2, 2),
+        axes = (Geom3d.unitX, Geom3d.unitY, Geom3d.unitZ),
+        atomicNums = Vector.fromList [],
+        charges = Vector.fromList [],
+        coords = Vector.fromList [],
+        values = Vector.tabulate (8, fn _ => 1.0)
+      }
+      val mcRejectOk =
+        rejectsWith ChemError.Format (fn () => ChemQuantum.marchingCubes {isoLevel = 0.0} gNanVal)
+        andalso rejectsWith ChemError.Format (fn () => ChemQuantum.marchingCubes {isoLevel = 0.0} gSingAxes)
+        andalso rejectsWith ChemError.Format (fn () => ChemQuantum.marchingCubes {isoLevel = 0.0} gNanOrigin)
+
+      fun mkMoldenDoc (alpha, coeff, moCoeff, pos) : ChemQuantum.molden_doc = {
+        atoms = Vector.fromList [{symbol = "H", atomicNum = 1, pos = pos}],
+        spherical = {d = false, f = false, g = false},
+        shells = [{atomIdx = 0, kind = ChemQuantum.ShellS,
+                   primitives = [{alpha = alpha, coeff = coeff}]}],
+        mos = [{symmetry = "1s", energy = ~0.5, spin = "Alpha",
+                occupation = 2.0, coeffs = Vector.fromList [moCoeff]}],
+        vibFreqs = [],
+        vibModes = []
+      }
+      val evalCfg = {
+        origin = Geom3d.origin3,
+        counts = (1, 1, 1),
+        axes = (Geom3d.unitX, Geom3d.unitY, Geom3d.unitZ),
+        limits = ChemLimits.strict
+      }
+      val moRejectOk =
+        rejectsWith ChemError.Format (fn () =>
+          ChemQuantum.evaluateMoOnGrid evalCfg (mkMoldenDoc (0.0, 1.0, 1.0, Geom3d.origin3)) 0)
+        andalso rejectsWith ChemError.Format (fn () =>
+          ChemQuantum.evaluateMoOnGrid evalCfg (mkMoldenDoc (~1.0, 1.0, 1.0, Geom3d.origin3)) 0)
+        andalso rejectsWith ChemError.Format (fn () =>
+          ChemQuantum.evaluateMoOnGrid evalCfg (mkMoldenDoc (nanVal, 1.0, 1.0, Geom3d.origin3)) 0)
+        andalso rejectsWith ChemError.Format (fn () =>
+          ChemQuantum.evaluateMoOnGrid evalCfg (mkMoldenDoc (1.0, nanVal, 1.0, Geom3d.origin3)) 0)
+        andalso rejectsWith ChemError.Format (fn () =>
+          ChemQuantum.evaluateMoOnGrid evalCfg (mkMoldenDoc (1.0, 1.0, nanVal, Geom3d.origin3)) 0)
+        andalso rejectsWith ChemError.Format (fn () =>
+          ChemQuantum.evaluateMoOnGrid evalCfg (mkMoldenDoc (1.0, 1.0, 1.0, Geom3d.pt3 (nanVal, 0.0, 0.0))) 0)
+
+      (* Cyclobutadiene C1=CC=C1: 2-fold degenerate non-bonding shell must split 1+1 symmetrically *)
+      val b4 = ChemMol.Builder.new ()
+      val _ = ChemMol.Builder.addAtom (b4, mkAtom 6)
+      val _ = ChemMol.Builder.addAtom (b4, mkAtom 6)
+      val _ = ChemMol.Builder.addAtom (b4, mkAtom 6)
+      val _ = ChemMol.Builder.addAtom (b4, mkAtom 6)
+      val _ = ChemMol.Builder.addBond (b4, mkBond (0, 1, ChemMol.Double))
+      val _ = ChemMol.Builder.addBond (b4, mkBond (1, 2, ChemMol.Single))
+      val _ = ChemMol.Builder.addBond (b4, mkBond (2, 3, ChemMol.Double))
+      val _ = ChemMol.Builder.addBond (b4, mkBond (3, 0, ChemMol.Single))
+      val c4 = ChemMol.Builder.freeze b4
+      val hC4 = ChemQuantum.huckelMo {alpha = 0.0, beta = ~1.0} c4
+      val c4SymOk =
+        approx (1.0e~8, #totalPiEnergy hC4, ~4.0)
+        andalso Vector.length (#charges hC4) = 4
+        andalso Vector.all (fn q => approx (1.0e~8, q, 0.0)) (#charges hC4)
+        andalso List.length (#bondOrders hC4) = 4
+        andalso List.all (fn (_, _, bo) => approx (1.0e~8, bo, 0.5)) (#bondOrders hC4)
+
+      (* Carbanion dianion [C-2]=C clamps pi-electron contribution to [0, 2] instead of 3 *)
+      val bClamp = ChemMol.Builder.new ()
+      val _ = ChemMol.Builder.addAtom (bClamp, {
+        atomicNum = 6, formalCharge = ~2, isotope = NONE, explicitH = 0, implicitH = 0,
+        radicals = 0, aromatic = false, hybridization = ChemMol.Sp2,
+        stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []
+      })
+      val _ = ChemMol.Builder.addAtom (bClamp, mkAtom 6)
+      val _ = ChemMol.Builder.addBond (bClamp, mkBond (0, 1, ChemMol.Double))
+      val hClamp = ChemQuantum.huckelMo {alpha = 0.0, beta = ~1.0} (ChemMol.Builder.freeze bClamp)
+      val clampOk = approx (1.0e~8, #totalPiEnergy hClamp, ~1.0)
+    in
+      check ("marchingCubes rejects NaN values, singular axes, and NaN origin even on 1x1x1 grid", mcRejectOk);
+      check ("evaluateMoOnGrid rejects non-positive/NaN alpha, NaN coeffs, and NaN atom coords", moRejectOk);
+      check ("huckelMo preserves degenerate open-shell symmetry on cyclobutadiene and clamps pi electrons",
+             c4SymOk andalso clampOk)
+    end
+
   val tests =
     Test.describe "chem/core_limits_quantum"
       [Test.it "limits-validate-b15" testLimitsValidationB15,
        Test.it "quantum-constants-b22" testQuantumConstantsB22,
        Test.it "marching-cubes-triclinic-overflow-b17" testMarchingCubesTriclinicAndOverflowB17,
-       Test.it "core-reaction-standardize-perceive" testCoreReactionAndStandardize]
+       Test.it "core-reaction-standardize-perceive" testCoreReactionAndStandardize,
+       Test.it "quantum-hardening" testQuantumHardening]
 end
 
 structure ChemCoreLimitsQuantumMain =

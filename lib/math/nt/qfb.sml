@@ -479,7 +479,7 @@ struct
                   else
                     let
                       fun lift (k, x, twoK) =
-                        if k >= eRem - 1 then x
+                        if k >= eRem then x
                         else
                           let
                             val diff = IntInf.mod (IntInf.- (IntInf.* (x, x), uMod), IntInf.* (twoI, twoK))
@@ -528,18 +528,18 @@ struct
             if null rs then []
             else
               let
-                fun addRoot (r, out) =
+                fun addRoot (r, accPair) =
                   List.foldl
-                    (fn ((rAcc, xAcc), o2) =>
-                      if List.length o2 > cap then
+                    (fn ((rAcc, xAcc), (o2, len2)) =>
+                      if len2 > cap then
                         MathError.raiseError (MathError.Budget, "Qfb.allSqrtsMod", "CRT root count exceeded budget")
                       else
                         case Zn.chinese ((rAcc, xAcc), (rz, Zn.ofInt (rz, r))) of
-                          SOME pair => pair :: o2
-                        | NONE => o2)
-                    out accEqs
+                          SOME pair => (pair :: o2, len2 + 1)
+                        | NONE => (o2, len2))
+                    accPair accEqs
               in
-                List.foldl addRoot [] rs
+                #1 (List.foldl addRoot ([], 0) rs)
               end
           end
       in
@@ -575,7 +575,8 @@ struct
             else twoI
           val c = IntInf.quot (IntInf.- (IntInf.* (b, b), d), eightI)
         in
-          SOME (Form {a = twoI, b = b, c = c, d = d})
+          if FactorInt.gcd (twoI, FactorInt.gcd (b, c)) <> oneI then NONE
+          else SOME (Form {a = twoI, b = b, c = c, d = d})
         end
       else
         let
@@ -588,7 +589,8 @@ struct
             else b0
           val c = IntInf.quot (IntInf.- (IntInf.* (b, b), d), IntInf.* (fourI, p))
         in
-          SOME (Form {a = p, b = b, c = c, d = d})
+          if FactorInt.gcd (p, FactorInt.gcd (b, c)) <> oneI then NONE
+          else SOME (Form {a = p, b = b, c = c, d = d})
         end
     end
 
@@ -661,6 +663,97 @@ struct
       else if d = IntInf.fromInt ~4 then fourI
       else twoI
 
+    val piReal : real = 3.14159265358979323846
+    val sqrtPiReal : real = 1.77245385090551602730
+    val eulerGammaReal : real = 0.57721566490153286061
+
+    fun erfcReal (x : real) : real =
+      if x <= 0.0 then 1.0
+      else if x > 26.5 then 0.0
+      else if x < 2.2 then
+        let
+          val twoX2 = 2.0 * x * x
+          fun loop (k, term, s) =
+            if Real.abs term <= 1e~16 * Real.abs s then s
+            else
+              let
+                val nextTerm = term * twoX2 / Real.fromInt (2 * k + 1)
+              in
+                loop (k + 1, nextTerm, s + nextTerm)
+              end
+          val erfVal = (2.0 / sqrtPiReal) * Math.exp (~(x * x)) * loop (1, x, x)
+        in
+          Real.max (0.0, 1.0 - erfVal)
+        end
+      else
+        let
+          val tiny = 1e~300
+          fun cf (m, f, c, d) =
+            if m >= 200 then f
+            else
+              let
+                val am = 0.5 * Real.fromInt m
+                val d0 = x + am * d
+                val d1 = 1.0 / (if Real.abs d0 < tiny then tiny else d0)
+                val c0 = x + am / c
+                val c1 = if Real.abs c0 < tiny then tiny else c0
+                val delta = c1 * d1
+                val f1 = f * delta
+              in
+                if Real.abs (delta - 1.0) < 1e~15 then f1
+                else cf (m + 1, f1, c1, d1)
+              end
+          val fVal = cf (1, 1.0 / x, 1.0 / tiny, 1.0 / x)
+        in
+          (Math.exp (~(x * x)) / sqrtPiReal) * fVal
+        end
+
+    fun exp1Real (x : real) : real =
+      if x > 700.0 then 0.0
+      else if x <= 1.5 then
+        let
+          fun loop (k, term, s) =
+            let
+              val s' = s + term / Real.fromInt k
+            in
+              if Real.abs term <= 1e~16 * Real.max (1.0, Real.abs s') then s'
+              else
+                let
+                  val k' = k + 1
+                  val term' = term * (~x) / Real.fromInt k'
+                in
+                  loop (k', term', s')
+                end
+            end
+        in
+          ~eulerGammaReal - Math.ln x - loop (1, ~x, 0.0)
+        end
+      else
+        let
+          val tiny = 1e~300
+          val b0 = x + 1.0
+          fun cf (m, f, c, d) =
+            if m >= 300 then f
+            else
+              let
+                val mf = Real.fromInt m
+                val am = ~(mf * mf)
+                val bm = x + 2.0 * mf + 1.0
+                val d0 = bm + am * d
+                val d1 = 1.0 / (if Real.abs d0 < tiny then tiny else d0)
+                val c0 = bm + am / c
+                val c1 = if Real.abs c0 < tiny then tiny else c0
+                val delta = c1 * d1
+                val f1 = f * delta
+              in
+                if Real.abs (delta - 1.0) < 1e~15 then f1
+                else cf (m + 1, f1, c1, d1)
+              end
+          val fVal = cf (1, 1.0 / b0, 1.0 / tiny, 1.0 / b0)
+        in
+          Math.exp (~x) * fVal
+        end
+
     fun l1Approx (d0 : IntInf.int, bound : int) : real =
       let
         val ps = Prime.primesInRange (twoI, IntInf.fromInt bound)
@@ -676,17 +769,98 @@ struct
           1.0 ps
       end
 
+    val lavrikMaxDisc : IntInf.int = IntInf.fromInt 1000000000
+
+    (* Exact Lavrik/Cohen series for h(d0) with fundamental d0 < 0 and |d0| <= 10^9. *)
+    fun hNegLavrik (d0 : IntInf.int) : IntInf.int option =
+      let
+        val absD = IntInf.abs d0
+      in
+        if IntInf.> (absD, lavrikMaxDisc) then NONE
+        else
+          let
+            val dReal = Real.fromLargeInt (IntInf.toLarge absD)
+            val c = Math.sqrt (piReal / dReal)
+            val cap = Real.ceil (4.5 / c) + 5
+            fun loop (n, s1, s2) =
+              if n > cap then (s1, s2)
+              else
+                let
+                  val chi = ArithFn.kronecker (d0, IntInf.fromInt n)
+                in
+                  if chi = 0 then loop (n + 1, s1, s2)
+                  else
+                    let
+                      val nf = Real.fromInt n
+                      val chif = Real.fromInt chi
+                      val x = nf * c
+                    in
+                      loop (n + 1,
+                            s1 + chif * erfcReal x,
+                            s2 + (chif / nf) * Math.exp (~(x * x)))
+                    end
+                end
+            val (s1, s2) = loop (1, 0.0, 0.0)
+            val wReal = Real.fromInt (IntInf.toInt (wNeg d0))
+            val hVal = 0.5 * wReal * (s1 + (Math.sqrt dReal / piReal) * s2)
+            val rounded = IntInf.fromLarge (Real.toLargeInt IEEEReal.TO_NEAREST hVal)
+            val err = Real.abs (hVal - Real.fromLargeInt (IntInf.toLarge rounded))
+          in
+            if IntInf.>= (rounded, oneI) andalso err < 1e~3 then SOME rounded
+            else NONE
+          end
+      end
+
+    (* Exact Lavrik/Cohen series for L(1, chi_{d0}) with fundamental d0 > 0. *)
+    fun l1PosExact (d0 : IntInf.int) : real =
+      if IntInf.> (d0, lavrikMaxDisc) then l1Approx (d0, 20000)
+      else
+        let
+          val dReal = Real.fromLargeInt (IntInf.toLarge d0)
+          val c = Math.sqrt (piReal / dReal)
+          val cap = Real.ceil (4.5 / c) + 5
+          fun loop (n, s1, s2) =
+            if n > cap then (s1, s2)
+            else
+              let
+                val chi = ArithFn.kronecker (d0, IntInf.fromInt n)
+              in
+                if chi = 0 then loop (n + 1, s1, s2)
+                else
+                  let
+                    val nf = Real.fromInt n
+                    val chif = Real.fromInt chi
+                    val x = nf * c
+                  in
+                    loop (n + 1,
+                          s1 + (chif / nf) * erfcReal x,
+                          s2 + chif * exp1Real (x * x))
+                  end
+              end
+          val (s1, s2) = loop (1, 0.0, 0.0)
+        in
+          s1 + s2 / Math.sqrt dReal
+        end
+
     fun classNoNegFund (d0 : IntInf.int) : IntInf.int =
       if IntInf.<= (IntInf.abs d0, IntInf.fromInt 20000) then countNegSmall d0
       else
+        case hNegLavrik d0 of
+          SOME h => h
+        | NONE =>
         let
-          val pi = 3.14159265358979323846
-          val absDReal = Real.fromLargeInt (IntInf.toLarge (IntInf.abs d0))
+          val absD = IntInf.abs d0
+          val absDReal = Real.fromLargeInt (IntInf.toLarge absD)
           val wReal = Real.fromInt (IntInf.toInt (wNeg d0))
-          val l1 = l1Approx (d0, 8000)
-          val hEst = (wReal * Math.sqrt absDReal / (2.0 * pi)) * l1
+          val l1 = l1Approx (d0, 16000)
+          val hEst = (wReal * Math.sqrt absDReal / (2.0 * piReal)) * l1
           val lBound0 = IntInf.max (oneI, IntInf.fromLarge (Real.toLargeInt IEEEReal.TO_NEGINF (0.75 * hEst)))
           val uBound0 = IntInf.max (twoI, IntInf.fromLarge (Real.toLargeInt IEEEReal.TO_POSINF (1.25 * hEst)))
+          (* Genus theory lower divisor: 2^(omega(d0) - 1) | h(d0) for fundamental d0 < 0 *)
+          val nPrimesD0 = List.length (#factors (FactorInt.factorInt absD))
+          val genusMod =
+            if nPrimesD0 > 1 then IntInf.<< (oneI, Word.fromInt (nPrimesD0 - 1))
+            else oneI
           (* Find prime forms with (d0/p) = 1 *)
           fun nextGen pStart =
             let
@@ -698,73 +872,85 @@ struct
                  | NONE => nextGen (IntInf.+ (p, oneI)))
               else nextGen (IntInf.+ (p, oneI))
             end
-          val lParam = #1 (MathBits.sqrtInt (#1 (MathBits.sqrtInt (IntInf.quot (IntInf.abs d0, fourI)))))
+          val lParam = #1 (MathBits.sqrtInt (#1 (MathBits.sqrtInt (IntInf.quot (absD, fourI)))))
           fun mulForm (x, y) = nucomp (x, y, lParam)
           val idF = red (principalForm d0)
-          fun bsgsExponent (g : t, lo : IntInf.int, hi : IntInf.int) : IntInf.int option =
+          datatype bsgs_res = ExactOrd of IntInf.int | MultInWin of IntInf.int | NotFound
+          datatype baby_build = EarlyOrd of IntInf.int | BabyPairs of (t * int) list
+          fun bsgsExponent (g : t, lo : IntInf.int, hi : IntInf.int) : bsgs_res =
             let
               val span = IntInf.+ (IntInf.- (hi, lo), oneI)
               val step = IntInf.max (oneI, IntInf.+ (#1 (MathBits.sqrtInt span), oneI))
               val stepInt = IntInf.toInt step
               fun buildBaby (j, cur, acc) =
-                if j >= stepInt then acc
+                if j >= stepInt then BabyPairs acc
+                else if j > 0 andalso cur = idF then EarlyOrd (IntInf.fromInt j)
                 else buildBaby (j + 1, mulForm (cur, g), (cur, j) :: acc)
-              val babySorted =
-                let
-                  fun sort [] = []
-                    | sort [x] = [x]
-                    | sort xs =
-                        let
-                          fun split ([], l, r) = (l, r)
-                            | split ([a], l, r) = (a :: l, r)
-                            | split (a :: b :: rest, l, r) = split (rest, a :: l, b :: r)
-                          fun merge ([], ys) = ys
-                            | merge (xs, []) = xs
-                            | merge (x :: xs', y :: ys') =
-                                case formCompare (#1 x, #1 y) of
-                                  GREATER => y :: merge (x :: xs', ys')
-                                | _ => x :: merge (xs', y :: ys')
-                          val (l, r) = split (xs, [], [])
-                        in
-                          merge (sort l, sort r)
-                        end
-                in
-                  Vector.fromList (sort (buildBaby (0, idF, [])))
-                end
-              fun bsearch (l, r, key) =
-                if l > r then NONE
-                else
-                  let
-                    val mid = l + (r - l) div 2
-                    val (f, j) = Vector.sub (babySorted, mid)
-                  in
-                    case formCompare (key, f) of
-                      LESS => bsearch (l, mid - 1, key)
-                    | GREATER => bsearch (mid + 1, r, key)
-                    | EQUAL => SOME j
-                  end
-              val nVec = Vector.length babySorted
-              val gStep = powWith mulForm (g, step)
-              val gCur0 = powWith mulForm (g, lo)
-              fun giant (k, cur) =
-                let
-                  val eBase = IntInf.+ (lo, IntInf.* (IntInf.fromInt k, step))
-                in
-                  if IntInf.> (eBase, IntInf.+ (hi, step)) then NONE
-                  else
-                    case bsearch (0, nVec - 1, cur) of
-                      SOME j =>
-                        let
-                          val cand = IntInf.- (eBase, IntInf.fromInt j)
-                        in
-                          if IntInf.>= (cand, lo) andalso IntInf.<= (cand, hi) andalso powWith mulForm (g, cand) = idF then
-                            SOME cand
-                          else giant (k + 1, mulForm (cur, gStep))
-                        end
-                    | NONE => giant (k + 1, mulForm (cur, gStep))
-                end
             in
-              giant (0, gCur0)
+              case buildBaby (0, idF, []) of
+                EarlyOrd exactOrd => ExactOrd exactOrd
+              | BabyPairs pairs =>
+                  let
+                    val babySorted =
+                      let
+                        fun sort [] = []
+                          | sort [x] = [x]
+                          | sort xs =
+                              let
+                                fun split ([], l, r) = (l, r)
+                                  | split ([a], l, r) = (a :: l, r)
+                                  | split (a :: b :: rest, l, r) = split (rest, a :: l, b :: r)
+                                fun merge ([], ys) = ys
+                                  | merge (xs, []) = xs
+                                  | merge (x :: xs', y :: ys') =
+                                      case formCompare (#1 x, #1 y) of
+                                        GREATER => y :: merge (x :: xs', ys')
+                                      | EQUAL =>
+                                          if #2 x <= #2 y then x :: merge (xs', ys')
+                                          else y :: merge (xs', ys')
+                                      | LESS => x :: merge (xs', y :: ys')
+                                val (l, r) = split (xs, [], [])
+                              in
+                                merge (sort l, sort r)
+                              end
+                      in
+                        Vector.fromList (sort pairs)
+                      end
+                    fun bsearch (l, r, key) =
+                      if l > r then NONE
+                      else
+                        let
+                          val mid = l + (r - l) div 2
+                          val (f, j) = Vector.sub (babySorted, mid)
+                        in
+                          case formCompare (key, f) of
+                            LESS => bsearch (l, mid - 1, key)
+                          | GREATER => bsearch (mid + 1, r, key)
+                          | EQUAL => SOME j
+                        end
+                    val nVec = Vector.length babySorted
+                    val gStep = powWith mulForm (g, step)
+                    val gCur0 = powWith mulForm (g, lo)
+                    fun giant (k, cur) =
+                      let
+                        val eBase = IntInf.+ (lo, IntInf.* (IntInf.fromInt k, step))
+                      in
+                        if IntInf.> (eBase, IntInf.+ (hi, step)) then NotFound
+                        else
+                          case bsearch (0, nVec - 1, cur) of
+                            SOME j =>
+                              let
+                                val cand = IntInf.- (eBase, IntInf.fromInt j)
+                              in
+                                if IntInf.>= (cand, lo) andalso IntInf.<= (cand, hi) andalso powWith mulForm (g, cand) = idF then
+                                  MultInWin cand
+                                else giant (k + 1, mulForm (cur, gStep))
+                              end
+                          | NONE => giant (k + 1, mulForm (cur, gStep))
+                      end
+                  in
+                    giant (0, gCur0)
+                  end
             end
           fun exactOrder (g : t, mult : IntInf.int) : IntInf.int =
             let
@@ -794,22 +980,99 @@ struct
             in
               collect (first, [])
             end
-          fun solveWithGens (pNext, curMod, lo, hi, tries) =
-            if tries > 12 then
-              MathError.raiseError (MathError.Budget, "Qfb.classNo", "class number search failed to converge")
+          fun mergeFormsUnique (xs : t list, ys : t list) : t list =
+            case (xs, ys) of
+              ([], _) => ys
+            | (_, []) => xs
+            | (x :: xs', y :: ys') =>
+                case formCompare (x, y) of
+                  LESS => x :: mergeFormsUnique (xs', ys)
+                | GREATER => y :: mergeFormsUnique (xs, ys')
+                | EQUAL => x :: mergeFormsUnique (xs', ys')
+          fun formInSorted (v : t vector, key : t) : bool =
+            let
+              fun bs (l, r) =
+                if l > r then false
+                else
+                  let
+                    val mid = l + (r - l) div 2
+                  in
+                    case formCompare (key, Vector.sub (v, mid)) of
+                      LESS => bs (l, mid - 1)
+                    | GREATER => bs (mid + 1, r)
+                    | EQUAL => true
+                  end
+            in
+              bs (0, Vector.length v - 1)
+            end
+          (* Expand subgroup H by cosets of g if total size <= maxSub; returns exact subgroup or unchanged H. *)
+          fun expandSubgroup (subList : t list, subSize : int, g : t, maxSub : int) : t list * int =
+            let
+              val subVec = Vector.fromList subList
+            in
+              if formInSorted (subVec, g) then (subList, subSize)
+              else
+                let
+                  fun cosets (curG, accList, accSize) =
+                    if formInSorted (subVec, curG) then (accList, accSize)
+                    else if accSize + subSize > maxSub then (subList, subSize)
+                    else
+                      let
+                        val coset = sortForms (List.map (fn f => mulForm (f, curG)) subList)
+                        val merged = mergeFormsUnique (accList, coset)
+                      in
+                        cosets (mulForm (curG, g), merged, accSize + subSize)
+                      end
+                in
+                  cosets (g, subList, subSize)
+                end
+            end
+          fun solveWithGens (pNext, curMod, lo, hi, tries, gensRev) =
+            if tries > 18 then
+              (* Non-cyclic fallback: compute exact subgroup order from collected generators *)
+              let
+                val maxSub = 50000
+                fun buildSub ([], sList, sSize) = (sList, sSize)
+                  | buildSub (g :: gs, sList, sSize) =
+                      if sSize >= maxSub then (sList, sSize)
+                      else
+                        let
+                          val (sList', sSize') = expandSubgroup (sList, sSize, g, maxSub)
+                        in
+                          buildSub (gs, sList', sSize')
+                        end
+                val (_, subOrd) = buildSub (List.rev gensRev, [idF], 1)
+                val combMod = FactorInt.lcm (curMod, IntInf.fromInt subOrd)
+              in
+                case multiplesInWindow (combMod, lo, hi) of
+                  [ans] => ans
+                | _ => MathError.raiseError (MathError.Budget, "Qfb.classNo", "class number search failed to converge")
+              end
             else
               let
                 val (g, pAfter) = nextGen pNext
               in
                 case bsgsExponent (g, lo, hi) of
-                  NONE =>
+                  NotFound =>
                     let
                       val lo2 = IntInf.max (oneI, IntInf.quot (lo, twoI))
                       val hi2 = IntInf.* (hi, twoI)
                     in
-                      solveWithGens (pAfter, curMod, lo2, hi2, tries + 1)
+                      solveWithGens (pAfter, curMod, lo2, hi2, tries + 1, g :: gensRev)
                     end
-                | SOME e =>
+                | ExactOrd ordG =>
+                    let
+                      val nextMod = FactorInt.lcm (curMod, ordG)
+                      val cands = multiplesInWindow (nextMod, lo, hi)
+                    in
+                      case cands of
+                        [ans] => ans
+                      | [] =>
+                          solveWithGens (pAfter, nextMod, IntInf.max (oneI, IntInf.quot (lo, twoI)),
+                                         IntInf.* (hi, twoI), tries + 1, g :: gensRev)
+                      | _ => solveWithGens (pAfter, nextMod, lo, hi, tries + 1, g :: gensRev)
+                    end
+                | MultInWin e =>
                     let
                       val ordG = exactOrder (g, e)
                       val nextMod = FactorInt.lcm (curMod, ordG)
@@ -817,11 +1080,16 @@ struct
                     in
                       case cands of
                         [ans] => ans
-                      | _ => solveWithGens (pAfter, nextMod, lo, hi, tries + 1)
+                      | [] =>
+                          solveWithGens (pAfter, nextMod, IntInf.max (oneI, IntInf.quot (lo, twoI)),
+                                         IntInf.* (hi, twoI), tries + 1, g :: gensRev)
+                      | _ => solveWithGens (pAfter, nextMod, lo, hi, tries + 1, g :: gensRev)
                     end
               end
         in
-          solveWithGens (twoI, oneI, lBound0, uBound0, 0)
+          case multiplesInWindow (genusMod, lBound0, uBound0) of
+            [ans] => ans
+          | _ => solveWithGens (twoI, genusMod, lBound0, uBound0, 0, [])
         end
 
     fun countPosSmall (d : IntInf.int) : IntInf.int =
@@ -918,11 +1186,13 @@ struct
         val startForm = red (principalForm d)
         val wp = 96
         val sqrtDBall = RealBall.sqrt wp (RealBall.fromIntInf d)
+        val Form {a = a0, b = b0, c = c0, ...} = startForm
+        val negStart = Form {a = IntInf.~ a0, b = b0, c = IntInf.~ c0, d = d}
         val cap = #maxIters MathBudget.default
         fun walkCycle (cur as Form {a, b, ...}, regAcc, steps) =
           if steps > cap then
             MathError.raiseError (MathError.Budget, "Qfb.classNo", "principal cycle exceeded budget")
-          else if steps > 0 andalso cur = startForm then regAcc
+          else if steps > 0 andalso (cur = startForm orelse cur = negStart) then regAcc
           else
             let
               val stepEps =
@@ -934,17 +1204,8 @@ struct
             in
               walkCycle (nxt, regNext, steps + 1)
             end
-        val regBall = walkCycle (startForm, RealBall.zero, 0)
-        (* Check if N(eps) = -1 vs +1: actually walking full cycle computes 2*R if N(eps)=-1, R if N(eps)=+1! *)
-        (* Wait: check if (-a0, b0, -c0) appeared in the cycle! If so, half the cycle is R! *)
-        val Form {a = a0, b = b0, c = c0, ...} = startForm
-        val negStart = Form {a = IntInf.~ a0, b = b0, c = IntInf.~ c0, d = d}
-        fun hasNeg (cur, steps) =
-          if steps > 0 andalso cur = startForm then false
-          else if cur = negStart then true
-          else hasNeg (#1 (rhoStepSl2 (cur, sD)), steps + 1)
-        val trueReg = if hasNeg (startForm, 0) then RealBall.mul2Exp (regBall, IntInf.fromInt ~1) else regBall
-        val l1 = l1Approx (d0, 10000)
+        val trueReg = walkCycle (startForm, RealBall.zero, 0)
+        val l1 = l1PosExact d0
         val {factors = fFacs, ...} = FactorInt.factorInt f
         val fProd =
           List.foldl

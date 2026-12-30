@@ -27,12 +27,39 @@ struct
               MathmlBuild.mrow [MathmlBuild.mi v, MathmlBuild.mo "+", MathmlBuild.mn (Int.toString (Int.abs n))]
             ]
             val b = MathmlLayout.layout (book, MathmlLayout.defaultConfig) doc
-          in Prop.holds (Real.isFinite (#widthPt b) andalso #widthPt b >= 0.0 andalso Real.isFinite (#ascentPt b) andalso #ascentPt b >= 0.0) end))))
+            val sc = MathmlDraw.boxToDraw {paddingPt = 2.0, background = NONE} b
+          in
+            Prop.holds (
+              Real.isFinite (#widthPt b) andalso #widthPt b >= 0.0
+              andalso Real.isFinite (#ascentPt b) andalso #ascentPt b >= 0.0
+              andalso Real.isFinite (#descentPt b) andalso #descentPt b >= 0.0
+              andalso Real.isFinite (#widthPt sc) andalso #widthPt sc >= 1.0
+              andalso Real.isFinite (#heightPt sc) andalso #heightPt sc >= 1.0)
+          end))))
+    end
+
+  fun propScriptsNoDoubledBaseWidth () =
+    let val book = FontBook.default ()
+    in
+      Expect.that ("msup width never doubles base width across arbitrary identifiers and exponents",
+        Check.passed (Check.check cfg "mathml-scripts-width" (Prop.forAll (Arb.pair (arbIdent, arbSmallInt)) (fn (v, n) =>
+          let
+            val baseNode = MathmlBuild.mi v
+            val supNode = MathmlBuild.mn (Int.toString (Int.abs n))
+            val bBase = MathmlLayout.layoutNode (book, MathmlLayout.defaultConfig, MathmlTypes.Inline) baseNode
+            val bSup = MathmlLayout.layoutNode (book, MathmlLayout.defaultConfig, MathmlTypes.Inline) supNode
+            val bComb = MathmlLayout.layoutNode (book, MathmlLayout.defaultConfig, MathmlTypes.Inline) (MathmlBuild.msup (baseNode, supNode))
+          in
+            Prop.holds (
+              #widthPt bComb >= #widthPt bBase
+              andalso #widthPt bComb < #widthPt bBase + #widthPt bSup + 8.0)
+          end))))
     end
 
   val tests =
     Test.describe "mathml/draw/props"
-      [Test.it "layout-finite" propLayoutFinite]
+      [Test.it "layout-finite" propLayoutFinite,
+       Test.it "scripts-no-doubled-base-width" propScriptsNoDoubledBaseWidth]
 end
 
 structure MathmlDrawPropsMain = Main (struct val name = "mathml/draw/props" val tests = MathmlDrawPropsTests.tests end)

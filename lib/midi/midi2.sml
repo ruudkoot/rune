@@ -473,7 +473,9 @@ struct
     andalso Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (v, 0, SOME 8))) = clipMagic
 
   fun parseClipBytes (lim : MidiLimits.limits) (v : Word8Vector.vector) : clip_file =
-    if not (isClipFile v) then
+    if Word8Vector.length v > #maxFileBytes lim then
+      MidiError.failAt (MidiError.LimitExceeded, "MIDI2-CLIP-SIZE", SOME 0, NONE, "MIDI 2.0 Clip exceeds maxFileBytes")
+    else if not (isClipFile v) then
       MidiError.failAt (MidiError.InvalidClip, "MIDI2-CLIP-HDR", SOME 0, NONE, "expected SMF2CLIP header")
     else
       let
@@ -484,12 +486,14 @@ struct
         val evsRev = ref ([] : {delta : int, packet : ump} list)
         val inClip = ref false
         val pendingDelta = ref 0
+        val maxIntV = Option.getOpt (Int.maxInt, 1073741823)
+        fun addSat (a, b) = if b > maxIntV - a then maxIntV else a + b
         val () = List.app (fn p =>
           case p of
             UmpDctpq d => (dctpqRef := Int.max (1, d); if not (!inClip) then hdrRev := p :: !hdrRev else ())
           | UmpStartOfClip => inClip := true
           | UmpEndOfClip => inClip := false
-          | UmpDeltaClockstamp dc => pendingDelta := !pendingDelta + dc
+          | UmpDeltaClockstamp dc => pendingDelta := addSat (!pendingDelta, Int.max (0, dc))
           | other =>
               if !inClip then (evsRev := {delta = !pendingDelta, packet = other} :: !evsRev; pendingDelta := 0)
               else hdrRev := other :: !hdrRev) pkts
@@ -500,12 +504,18 @@ struct
       val buf = ByteBuf.new 256
       val () = ByteBuf.pushString (buf, clipMagic)
       fun pushP p = List.app (fn w => ByteBuf.pushU32BE (buf, w)) (encodeUmp p)
+      fun pushDelta d =
+        let
+          fun lp rem =
+            if rem <= 0xFFFFF then pushP (UmpDeltaClockstamp rem)
+            else (pushP (UmpDeltaClockstamp 0xFFFFF); lp (rem - 0xFFFFF))
+        in lp (Int.max (0, d)) end
       val hasDctpq = List.exists (fn UmpDctpq _ => true | _ => false) headerPackets
-      val () = if hasDctpq then () else pushP (UmpDctpq dctpq)
+      val () = if hasDctpq then () else pushP (UmpDctpq (Int.max (1, Int.min (65535, dctpq))))
       val () = List.app pushP headerPackets
       val () = pushP UmpStartOfClip
       val () = List.app (fn {delta, packet} =>
-        (pushP (UmpDeltaClockstamp delta); pushP packet)) events
+        (pushDelta delta; pushP packet)) events
       val () = pushP (UmpDeltaClockstamp 0)
       val () = pushP UmpEndOfClip
     in ByteBuf.toVector buf end
@@ -513,27 +523,54 @@ struct
   fun smfToClip {upgradeToMidi2} (doc : S.smf) : clip_file =
     let
       val merged = MidiEdit.toFormat0 doc
-      val ppqn = case #division doc of S.Ppqn p => p | S.Smpte _ => 480
+      val ppqn = case #division doc of S.Ppqn p => Int.max (1, Int.min (32767, p)) | S.Smpte _ => 480
       val evs = case #tracks merged of trk :: _ => #events trk | [] => []
       val outRev = ref ([] : {delta : int, packet : ump} list)
       val pendingD = ref 0
+      val maxIntV = Option.getOpt (Int.maxInt, 1073741823)
+      fun addSat (a, b) = if b > maxIntV - a then maxIntV else a + b
+      fun splitFlexText (text : string) : ump list =
+        let val n = String.size text
+        in
+          if n <= 12 then [UmpFlexText {group = 0, channel = 0, format = 0, status = 0x01, text = text}]
+          else
+            let
+              fun chunk (off, acc) =
+                let
+                  val take = Int.min (12, n - off)
+                  val piece = String.substring (text, off, take)
+                  val fmt =
+                    if off = 0 then 1
+                    else if off + take >= n then 3
+                    else 2
+                  val pkt = UmpFlexText {group = 0, channel = 0, format = fmt, status = 0x01, text = piece}
+                in
+                  if off + take >= n then List.rev (pkt :: acc)
+                  else chunk (off + take, pkt :: acc)
+                end
+            in chunk (0, []) end
+        end
       val () = List.app (fn {delta, event, ...} =>
         let
-          val () = pendingD := !pendingD + delta
+          val () = pendingD := addSat (!pendingD, Int.max (0, delta))
           fun emitPkts ps =
             List.app (fn p => (outRev := {delta = !pendingD, packet = p} :: !outRev; pendingD := 0)) ps
         in
           case event of
             M.SmfChannel cm => emitPkts (midi1ToUmp {group = 0, upgradeToMidi2 = upgradeToMidi2} (M.ChannelMsg cm))
           | M.SmfSysEx sx => emitPkts (midi1ToUmp {group = 0, upgradeToMidi2 = upgradeToMidi2} (M.SysEx sx))
-          | M.SmfMeta (M.MetaTempo us) => emitPkts [UmpFlexTempo {group = 0, tenNsPerQuarter = W32.fromInt (us * 100)}]
+          | M.SmfMeta (M.MetaTempo us) =>
+              let val clampedUs = Int.max (1, Int.min (16777215, us))
+              in emitPkts [UmpFlexTempo {group = 0, tenNsPerQuarter = W32.fromInt (clampedUs * 100)}] end
           | M.SmfMeta (M.MetaTimeSignature {numerator, denomExp, thirtySecondsPerQuarter, ...}) =>
-              let fun p2 0 = 1 | p2 k = 2 * p2 (k - 1)
-              in emitPkts [UmpFlexTimeSig {group = 0, numerator = numerator, denominator = p2 denomExp, num32nds = thirtySecondsPerQuarter}] end
+              let
+                fun p2 0 = 1 | p2 k = 2 * p2 (k - 1)
+                val de = Int.max (0, Int.min (7, denomExp))
+              in emitPkts [UmpFlexTimeSig {group = 0, numerator = numerator, denominator = p2 de, num32nds = thirtySecondsPerQuarter}] end
           | M.SmfMeta (M.MetaKeySignature {sharpsFlats, ...}) =>
               emitPkts [UmpFlexKeySig {group = 0, channel = 0, sharpsFlats = sharpsFlats, tonicNote = 0}]
           | M.SmfMeta (M.MetaText {text, ...}) =>
-              emitPkts [UmpFlexText {group = 0, channel = 0, format = 0, status = 0x01, text = text}]
+              emitPkts (splitFlexText text)
           | _ => ()
         end) evs
     in {dctpq = ppqn, headerPackets = [UmpDctpq ppqn], events = List.rev (!outRev)} end
@@ -542,19 +579,53 @@ struct
     let
       val evsRev = ref ([] : S.track_event list)
       val curTick = ref (IntInf.fromInt 0)
-      fun pushEv ev = evsRev := {delta = 0, tick = !curTick, event = ev} :: !evsRev
+      val sxAcc = ref (NONE : (IntInf.int * Word8Vector.vector list) option)
+      val txtAcc = ref (NONE : (IntInf.int * string list) option)
+      fun pushEvAt (tk, ev) = evsRev := {delta = 0, tick = tk, event = ev} :: !evsRev
+      fun pushEv ev = pushEvAt (!curTick, ev)
       val () = List.app (fn {delta, packet} =>
-        (curTick := IntInf.+ (!curTick, IntInf.fromInt delta);
+        (curTick := IntInf.+ (!curTick, IntInf.fromInt (Int.max (0, delta)));
          case packet of
            UmpFlexTempo {tenNsPerQuarter, ...} =>
-             pushEv (M.SmfMeta (M.MetaTempo (Int.max (1, W32.toInt tenNsPerQuarter div 100))))
+             let
+               val usInf = IntInf.div (W32.toLargeInt tenNsPerQuarter, IntInf.fromInt 100)
+               val us = IntInf.toInt (IntInf.max (IntInf.fromInt 1, IntInf.min (IntInf.fromInt 16777215, usInf)))
+             in pushEv (M.SmfMeta (M.MetaTempo us)) end
          | UmpFlexTimeSig {numerator, denominator, num32nds, ...} =>
              let fun log2 (d, k) = if d <= 1 then k else log2 (d div 2, k + 1)
-             in pushEv (M.SmfMeta (M.MetaTimeSignature {numerator = numerator, denomExp = log2 (denominator, 0), clocksPerClick = 24, thirtySecondsPerQuarter = num32nds})) end
+             in pushEv (M.SmfMeta (M.MetaTimeSignature {numerator = Int.max (1, numerator), denomExp = log2 (Int.max (1, denominator), 0), clocksPerClick = 24, thirtySecondsPerQuarter = num32nds})) end
          | UmpFlexKeySig {sharpsFlats, ...} =>
              pushEv (M.SmfMeta (M.MetaKeySignature {sharpsFlats = sharpsFlats, isMinor = false}))
-         | UmpFlexText {text, ...} =>
-             pushEv (M.SmfMeta (M.metaText (M.TextEvent, text)))
+         | UmpFlexText {format, text, ...} =>
+             (case format of
+                0 => (txtAcc := NONE; pushEv (M.SmfMeta (M.metaText (M.TextEvent, text))))
+              | 1 => txtAcc := SOME (!curTick, [text])
+              | 2 =>
+                  (case !txtAcc of
+                     SOME (tk, xs) => txtAcc := SOME (tk, text :: xs)
+                   | NONE => ())
+              | 3 =>
+                  (case !txtAcc of
+                     SOME (tk, xs) =>
+                       (txtAcc := NONE;
+                        pushEvAt (tk, M.SmfMeta (M.metaText (M.TextEvent, String.concat (List.rev (text :: xs))))))
+                   | NONE => ())
+              | _ => pushEv (M.SmfMeta (M.metaText (M.TextEvent, text))))
+         | UmpSysEx7 {status, data, ...} =>
+             (case status of
+                0 => (sxAcc := NONE; pushEv (M.SmfSysEx data))
+              | 1 => sxAcc := SOME (!curTick, [data])
+              | 2 =>
+                  (case !sxAcc of
+                     SOME (tk, xs) => sxAcc := SOME (tk, data :: xs)
+                   | NONE => ())
+              | 3 =>
+                  (case !sxAcc of
+                     SOME (tk, xs) =>
+                       (sxAcc := NONE;
+                        pushEvAt (tk, M.SmfSysEx (Word8Vector.concat (List.rev (data :: xs)))))
+                   | NONE => ())
+              | _ => ())
          | other =>
              List.app (fn M.ChannelMsg cm => pushEv (M.SmfChannel cm)
                         | M.SysEx sx => pushEv (M.SmfSysEx sx)
@@ -562,7 +633,7 @@ struct
       val body = S.recomputeDeltas (List.rev (!evsRev))
       val endT = case List.rev body of {tick, ...} :: _ => tick | [] => IntInf.fromInt 0
       val trk = S.makeTrack (body @ [{delta = 0, tick = endT, event = M.SmfMeta M.MetaEndOfTrack}])
-    in {format = S.Format0, division = S.Ppqn dctpq, tracks = [trk], extraChunks = []} end
+    in {format = S.Format0, division = S.Ppqn (Int.max (1, Int.min (32767, dctpq))), tracks = [trk], extraChunks = []} end
 
   (* ---- MIDI-CI (Capability Inquiry, MMA M2-101-UM) ---- *)
 
@@ -664,23 +735,35 @@ struct
                 })
               else NONE
           | 0x20 => SOME (CiProfileInquiry {sourceMuid = srcMuid, destMuid = dstMuid, channel = dev})
-          | 0x22 => SOME (CiProfileSet {sourceMuid = srcMuid, destMuid = dstMuid, channel = dev, enable = true, profileId = sub (13, 5)})
-          | 0x23 => SOME (CiProfileSet {sourceMuid = srcMuid, destMuid = dstMuid, channel = dev, enable = false, profileId = sub (13, 5)})
+          | 0x22 => if n >= 18 then SOME (CiProfileSet {sourceMuid = srcMuid, destMuid = dstMuid, channel = dev, enable = true, profileId = sub (13, 5)}) else NONE
+          | 0x23 => if n >= 18 then SOME (CiProfileSet {sourceMuid = srcMuid, destMuid = dstMuid, channel = dev, enable = false, profileId = sub (13, 5)}) else NONE
           | _ =>
               if subId2 >= 0x30 andalso subId2 <= 0x3F andalso n >= 16 then
                 let
                   val reqId = vecByte (v, 13)
                   val hLen = vecByte (v, 14) + vecByte (v, 15) * 128
-                  val hdrStr = Byte.bytesToString (sub (16, hLen))
-                  val bOff = 16 + hLen + 4
-                  val bodyOpt =
-                    if bOff + 2 <= n then
-                      let val bLen = vecByte (v, bOff) + vecByte (v, bOff + 1) * 128
-                      in if bLen > 0 then SOME (Json.decode (Byte.bytesToString (sub (bOff + 2, bLen)))) else NONE end
-                    else NONE
                 in
-                  SOME (CiPropertyExchange {sourceMuid = srcMuid, destMuid = dstMuid, subId2 = subId2, requestId = reqId,
-                                            header = Json.decode hdrStr, body = bodyOpt})
+                  if hLen > n - 20 then NONE
+                  else
+                    let
+                      val hdrStr = Byte.bytesToString (sub (16, hLen))
+                      val bOff = 16 + hLen + 4
+                      val bodyRes =
+                        if bOff + 2 <= n then
+                          let val bLen = vecByte (v, bOff) + vecByte (v, bOff + 1) * 128
+                          in
+                            if bLen > n - bOff - 2 then NONE
+                            else if bLen > 0 then SOME (SOME (Json.decode (Byte.bytesToString (sub (bOff + 2, bLen)))))
+                            else SOME NONE
+                          end
+                        else SOME NONE
+                    in
+                      case bodyRes of
+                        NONE => NONE
+                      | SOME bodyOpt =>
+                          SOME (CiPropertyExchange {sourceMuid = srcMuid, destMuid = dstMuid, subId2 = subId2, requestId = reqId,
+                                                    header = Json.decode hdrStr, body = bodyOpt})
+                    end
                 end handle _ => NONE
               else if subId2 >= 0x10 andalso subId2 <= 0x13 andalso n >= 16 then
                 SOME (CiProtocolNegotiation {sourceMuid = srcMuid, destMuid = dstMuid, subId2 = subId2,

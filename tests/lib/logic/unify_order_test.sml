@@ -1255,6 +1255,154 @@ struct
       ()
     end
 
+  (* ---- 10. Audit Regressions: DAG Unification, Miller Pruning, BR Linear Orders & Sorts ---- *)
+
+  fun testAuditRegressions () =
+    let
+      (* 10A. Twin-DAG unification bomb (syntactic & C) must not blow up O(2^n) *)
+      val (sD, iD) = Signature.addSort (Signature.empty, "i")
+      val (sD, aD) = addSym (sD, "a", [], iD, [])
+      val (sD, bD) = addSym (sD, "b", [], iD, [])
+      val (sD, fD) = addSym (sD, "f", [iD, iD], iD, [])
+      val (sD, cD) = addSym (sD, "c", [iD, iD], iD, [Signature.Commutative])
+      fun xv k = Term.Var {name = "x", index = k, sort = iD}
+      fun yv k = Term.Var {name = "y", index = k, sort = iD}
+      val xChain30 =
+        List.tabulate (30, fn k => (xv (k + 1), Term.App (fD, [xv k, xv k])))
+      val yChain30 =
+        List.tabulate (30, fn k => (yv (k + 1), Term.App (fD, [yv k, yv k])))
+      val twinUnsat =
+        xChain30 @ yChain30 @ [(xv 30, yv 30), (xv 0, Term.mkConst aD), (yv 0, Term.mkConst bD)]
+      val () = check ("30-step twin-DAG unsat syntactic unification returns NONE quickly",
+                      not (Option.isSome (Unify.unifyList (sD, twinUnsat))))
+
+      val xChain24 =
+        List.tabulate (24, fn k => (xv (k + 1), Term.App (fD, [xv k, xv k])))
+      val yChain24 =
+        List.tabulate (24, fn k => (yv (k + 1), Term.App (fD, [yv k, yv k])))
+      val twinCUnsat =
+        xChain24 @ yChain24
+        @ [(Term.App (cD, [xv 24, Term.mkConst aD]), Term.App (cD, [yv 24, Term.mkConst aD])),
+           (xv 0, Term.mkConst aD),
+           (yv 0, Term.mkConst bD)]
+      val () = check ("24-step twin-DAG unsat C-unification returns NotUnifiable quickly",
+                      case Unify.unifyModulo Unify.defaultBudget (sD, Unify.TheoryC, twinCUnsat) of
+                        Unify.NotUnifiable => true
+                      | _ => false)
+
+      (* 10B. Miller L_lambda double-pruning soundness & prune-then-defer termination *)
+      val (foH, iH) = Signature.addSort (Signature.empty, "i")
+      val hs0 = HoTerm.fromFoSig foH
+      val ti = HoTerm.Base iH
+      val tii = HoTerm.Arrow (ti, ti)
+      val tiii = HoTerm.mkArrow ([ti, ti], ti)
+      val (hs, fHSym) = HoTerm.addConst (hs0, {name = "f", ty = tiii, syntax = NONE, binder = NONE})
+      val (hs, hHSym) = HoTerm.addConst (hs, {name = "h", ty = tii, syntax = NONE, binder = NONE})
+      val fHC = HoTerm.Const fHSym
+      val hHC = HoTerm.Const hHSym
+      val mF : HoTerm.meta_var = {name = "F", index = 0, ty = tii}
+      val mG : HoTerm.meta_var = {name = "G", index = 0, ty = tiii}
+      val mK : HoTerm.meta_var = {name = "K", index = 0, ty = tii}
+      fun lam (n, ty, b) = HoTerm.Lam (n, ty, b)
+      fun app2 (c, a, b) = HoTerm.App (HoTerm.App (c, a), b)
+
+      val eqDoublePrune =
+        (lam ("x", ti, lam ("y", ti, HoTerm.App (HoTerm.Meta mF, HoTerm.Bound 1))),
+         lam ("x", ti, lam ("y", ti,
+           app2 (fHC,
+                 app2 (HoTerm.Meta mG, HoTerm.Bound 1, HoTerm.Bound 0),
+                 app2 (HoTerm.Meta mG, HoTerm.Bound 0, HoTerm.Bound 1)))))
+      val () =
+        case Unify.unifyHoPattern (hs, [eqDoublePrune]) of
+          Unify.HoUnifiable {subst, residualFlexFlex = []} =>
+            check ("HO double-pruning produces sound verified MGU",
+                   Unify.verifyHoUnifier (hs, [eqDoublePrune], subst))
+        | _ => check ("HO double-pruning should succeed with empty residual", false)
+
+      val eqPruneThenDefer =
+        (lam ("x", ti, lam ("y", ti, HoTerm.App (HoTerm.Meta mF, HoTerm.Bound 1))),
+         lam ("x", ti, lam ("y", ti,
+           app2 (fHC,
+                 app2 (HoTerm.Meta mG, HoTerm.Bound 1, HoTerm.Bound 0),
+                 HoTerm.App (HoTerm.Meta mK, HoTerm.App (hHC, HoTerm.Bound 0))))))
+      val () =
+        case Unify.unifyHoPattern (hs, [eqPruneThenDefer]) of
+          Unify.HoUnifiable {residualFlexFlex, ...} =>
+            check ("HO partial-prune-then-defer terminates cleanly with 1 residual",
+                   List.length residualFlexFlex = 1)
+        | Unify.HoNotUnifiable =>
+            check ("HO partial-prune-then-defer must defer, not fail", false)
+
+      (* 10C. Many-sorted BR fast-path must not mix non-BR sort equations into ANF *)
+      val (sB, bS) = Signature.addSort (Signature.empty, "b")
+      val (sB, iS) = Signature.addSort (sB, "i")
+      val (sB, zB) = addSym (sB, "0", [], bS, [])
+      val (sB, oB) = addSym (sB, "1", [], bS, [])
+      val (sB, xB) = addSym (sB, "xor", [bS, bS], bS, [])
+      val (sB, aB) = addSym (sB, "and", [bS, bS], bS, [])
+      val (sB, cI) = addSym (sB, "c1", [], iS, [])
+      val (sB, fB) = addSym (sB, "f", [bS], bS, [])
+      val (sB, gB) = addSym (sB, "g", [bS], bS, [])
+      val (sB, hB) = addSym (sB, "h", [bS], bS, [])
+      val brTh = Unify.TheoryBooleanRing {xorSym = xB, andSym = aB, zeroSym = zB, oneSym = oB}
+
+      val bx = Term.Var (Term.mkVar ("x", bS))
+      val by = Term.Var (Term.mkVar ("y", bS))
+      val bz = Term.Var (Term.mkVar ("z", bS))
+      val ui = Term.Var (Term.mkVar ("u", iS))
+      fun bxor (p, q) = Term.App (xB, [p, q])
+      fun band (p, q) = Term.App (aB, [p, q])
+      fun fb p = Term.App (fB, [p])
+      fun gb p = Term.App (gB, [p])
+      fun hb p = Term.App (hB, [p])
+
+      val msBrEqs = [(bxor (bx, by), Term.mkConst oB), (ui, Term.mkConst cI)]
+      val () =
+        case Unify.unifyModulo Unify.defaultBudget (sB, brTh, msBrEqs) of
+          Unify.Unifiers {unifiers = u :: _, truncated = false} =>
+            check ("many-sorted BR + unrelated sort const equation unifies & verifies",
+                   Unify.verifyEUnifier (sB, brTh, msBrEqs, u))
+        | _ => check ("many-sorted BR + unrelated sort const equation failed", false)
+
+      (* 10D. Boolean ring + free symbols: asymmetric & symmetric linear constant restrictions *)
+      val asym1 = [(by, fb bx), (band (bx, gb by), Term.mkConst zB)]
+      val () =
+        case Unify.unifyModulo Unify.defaultBudget (sB, brTh, asym1) of
+          Unify.Unifiers {unifiers = u :: _, truncated = false} =>
+            check ("BR+free asymmetric y=f(x), x*g(y)=0 unifies & verifies",
+                   Unify.verifyEUnifier (sB, brTh, asym1, u))
+        | _ => check ("BR+free asymmetric y=f(x), x*g(y)=0 should unify", false)
+
+      val asym2 = [(bx, gb by), (band (by, fb bx), Term.mkConst zB)]
+      val () =
+        case Unify.unifyModulo Unify.defaultBudget (sB, brTh, asym2) of
+          Unify.Unifiers {unifiers = u :: _, truncated = false} =>
+            check ("BR+free reverse asymmetric x=g(y), y*f(x)=0 unifies & verifies",
+                   Unify.verifyEUnifier (sB, brTh, asym2, u))
+        | _ => check ("BR+free reverse asymmetric x=g(y), y*f(x)=0 should unify", false)
+
+      val symBr = [(bxor (bxor (band (bx, fb bx), band (by, gb by)), band (fb bx, gb by)),
+                    Term.mkConst zB)]
+      val () =
+        case Unify.unifyModulo Unify.defaultBudget (sB, brTh, symBr) of
+          Unify.Unifiers {unifiers, truncated = false} =>
+            (check ("BR+free symmetric x*f(x)+y*g(y)+f(x)*g(y)=0 finds both minimal unifiers",
+                    List.length unifiers = 2);
+             check ("BR+free symmetric unifiers all verify",
+                    List.all (fn u => Unify.verifyEUnifier (sB, brTh, symBr, u)) unifiers))
+        | _ => check ("BR+free symmetric equation should unify", false)
+
+      val chain3 = [(bz, gb by), (by, fb bx), (band (bx, hb bz), Term.mkConst zB)]
+      val () =
+        case Unify.unifyModulo Unify.defaultBudget (sB, brTh, chain3) of
+          Unify.Unifiers {unifiers = u :: _, truncated = false} =>
+            check ("BR+free 3-var linear chain z=g(y), y=f(x), x*h(z)=0 unifies & verifies",
+                   Unify.verifyEUnifier (sB, brTh, chain3, u))
+        | _ => check ("BR+free 3-var linear chain should unify", false)
+    in
+      ()
+    end
+
   val tests =
     Test.describe "logic/unify_order"
       [Test.it "term-order-validation-and-admissibility" testTermOrderValidation,
@@ -1265,7 +1413,8 @@ struct
        Test.it "boolean-ring-sve-and-combined-unification" testBooleanRingUnification,
        Test.it "combined-ac-c-and-e-matching" testCombinedAndEMatching,
        Test.it "miller-l-lambda-ho-pattern-unification" testMillerHoPatternUnification,
-       Test.it "advanced-multi-theory-many-sorted-and-order-edges" testAdvancedEdgeCases]
+       Test.it "advanced-multi-theory-many-sorted-and-order-edges" testAdvancedEdgeCases,
+       Test.it "audit-regressions-dag-miller-br-lcr" testAuditRegressions]
 end
 
 structure LogicUnifyOrderTestsMain =

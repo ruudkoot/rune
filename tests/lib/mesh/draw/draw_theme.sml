@@ -402,6 +402,92 @@ struct
         andalso Option.isSome (#background compDraw))
     end
 
+  fun testHardeningRegressions () =
+    let
+      val nan = 0.0 / 0.0
+      val posInf = 1.0 / 0.0
+
+      (* 1. Tiny bbox + wide FOV produces valid perspective near < far (no Domain in projMatrix) *)
+      val tinyBox = G3.Box3 {minX = ~1.0e~5, minY = ~1.0e~5, minZ = ~1.0e~5,
+                             maxX = 1.0e~5, maxY = 1.0e~5, maxZ = 1.0e~5}
+      val tinyCam = MeshDraw.autoOrbitCamera {
+        azimuthDeg = 30.0, elevationDeg = 10.0, aspect = 1.0,
+        fovYRad = SOME 3.09, margin = 1.0
+      } tinyBox
+      val tinyProjOk =
+        (Vector.all Real.isFinite (G3.toCols4 (G3.viewProjMatrix tinyCam)))
+        handle Domain => false
+
+      (* 2. Non-finite and huge bboxes produce finite valid cameras *)
+      val nanBox = G3.Box3 {minX = nan, minY = 0.0, minZ = 0.0, maxX = posInf, maxY = 1.0, maxZ = 1.0}
+      val hugeBox = G3.Box3 {minX = ~1.0e250, minY = ~1.0e250, minZ = ~1.0e250,
+                             maxX = 1.0e250, maxY = 1.0e250, maxZ = 1.0e250}
+      val nanCam = MeshDraw.autoOrbitCamera {
+        azimuthDeg = nan, elevationDeg = posInf, aspect = nan,
+        fovYRad = SOME nan, margin = posInf
+      } nanBox
+      val hugeCam = MeshDraw.autoOrbitCamera {
+        azimuthDeg = 45.0, elevationDeg = 20.0, aspect = 1.5,
+        fovYRad = SOME (Math.pi / 4.0), margin = 1.2
+      } hugeBox
+      val camsOk =
+        tinyProjOk
+        andalso Vector.all Real.isFinite (G3.toCols4 (G3.viewProjMatrix nanCam))
+        andalso Vector.all Real.isFinite (G3.toCols4 (G3.viewProjMatrix hugeCam))
+
+      (* 3. Cyclic MeshScene graph terminates cleanly in sceneToNode3d *)
+      val tet = MeshPrim.platonic {solid = MeshPrim.Tetrahedron, radius = 1.0}
+      val cycScene : MeshScene.scene = {
+        name = NONE,
+        meshes = Vector.fromList [tet],
+        materials = Vector.fromList [MeshScene.defaultMaterial],
+        images = Vector.fromList [],
+        textures = Vector.fromList [],
+        samplers = Vector.fromList [],
+        cameras = Vector.fromList [],
+        lights = Vector.fromList [],
+        nodes = Vector.fromList [{
+          name = SOME "self", transform = MeshScene.identityTransform,
+          children = Vector.fromList [0], meshIndex = SOME 0, skinIndex = NONE,
+          cameraIndex = NONE, lightIndex = NONE, morphWeights = NONE, instanceTransforms = NONE
+        }],
+        roots = Vector.fromList [0],
+        skins = Vector.fromList [],
+        animations = Vector.fromList []
+      }
+      val cycNode = MeshDraw.sceneToNode3d {
+        theme = MeshDrawTheme.studio, shading = Draw3d.FlatDirectional,
+        pose = MeshScene.restPose cycScene
+      } cycScene
+
+      (* 4. Overflow-safe ScalarColormap range, Int.minInt MaterialPalette, Int.maxInt stride *)
+      val nV = Mesh.vertexCount tet
+      val nT = Mesh.triangleCount tet
+      val extScalar = RealVector.tabulate (nV, fn i => if i mod 2 = 0 then ~1.0e308 else 1.0e308)
+      val extNode = MeshDraw.meshToNode3d {
+        theme = MeshDrawTheme.studio, shading = Draw3d.FlatDirectional,
+        colorMode = MeshDraw.ScalarColormap {
+          field = MeshDraw.VertexScalar extScalar,
+          stops = [], range = NONE, label = NONE
+        }
+      } tet
+      val minId = Option.getOpt (Int.minInt, ~1073741824)
+      val maxId = Option.getOpt (Int.maxInt, 1073741823)
+      val matMinMesh = Mesh.withMaterialIds (tet, SOME (Vector.tabulate (nT, fn _ => minId)))
+      val matMinNode = MeshDraw.meshToNode3d {
+        theme = MeshDrawTheme.studio, shading = Draw3d.FlatDirectional,
+        colorMode = MeshDraw.MaterialPalette
+      } matMinMesh
+      val bigStrideArrows = MeshDraw.normalQuivers {
+        color = Color.black, scale = 0.2, stride = maxId
+      } tet
+    in
+      check ("tiny/wide-fov, NaN, and huge bboxes produce finite valid viewProjMatrix", camsOk);
+      check ("cyclic MeshScene terminates cleanly in sceneToNode3d", isNonEmptyNode3d cycNode);
+      check ("extreme scalar range, Int.minInt material id, and Int.maxInt normal stride do not overflow",
+        isNonEmptyNode3d extNode andalso isNonEmptyNode3d matMinNode andalso countArrows bigStrideArrows = 1)
+    end
+
   val tests =
     Test.describe "mesh/draw/draw_theme"
       [Test.it "themes" testThemes,
@@ -409,7 +495,8 @@ struct
        Test.it "node3d-and-color-modes" testNode3dAndColorModes,
        Test.it "all-six-overlays" testAllSixOverlays,
        Test.it "to-scene3d-draw-and-export" testToScene3dToDrawAndExport,
-       Test.it "four-view-and-comparison-sheets" testSheets]
+       Test.it "four-view-and-comparison-sheets" testSheets,
+       Test.it "hardening-regressions" testHardeningRegressions]
 end
 
 structure MeshDrawThemeTestsMain =

@@ -1076,14 +1076,14 @@
      "kind": "val",
      "name": "Reader.line",
      "spec": "val line : reader * int -> string option",
-     "doc": "`line (r, max)` is the next line, without its LF or CRLF, or `NONE` at\nthe end; the last line need not end with LF.\n\n**Raises** `NetError.Error` with `LimitExceeded` where no LF comes in\n`max` bytes.\n\n**Example** `let val (s, _) = scripted [Byte.stringToBytes \"a\\r\\nb\"] val r = new (s, 8) in line (r, 80) = SOME \"a\" andalso line (r, 80) = SOME \"b\" andalso line (r, 80) = NONE end = true`\n\n",
+     "doc": "`line (r, max)` is the next line, without its LF or CRLF, or `NONE` at\nthe end; the last line need not end with LF.\n\n**Raises** `Domain` when `max` is negative, and `NetError.Error` with\n`LimitExceeded` where no LF comes in `max` bytes.\n\n**Example** `let val (s, _) = scripted [Byte.stringToBytes \"a\\r\\nb\"] val r = new (s, 8) in line (r, 80) = SOME \"a\" andalso line (r, 80) = SOME \"b\" andalso line (r, 80) = NONE end = true`\n\n",
      "page": "sig/NET_STREAM.md#val-reader.line"
     },
     {
      "kind": "val",
      "name": "Reader.until",
      "spec": "val until : reader * Word8Vector.vector * int -> Word8Vector.vector option",
-     "doc": "`until (r, delimiter, max)` is what comes before the next `delimiter`,\nwhich is read and dropped, or `NONE` at the end.\n\n**Raises** `NetError.Error` with `LimitExceeded` where it does not come\nin `max` bytes, and `UnexpectedEnd` where the stream ends after some\nbytes and before it.\n\n",
+     "doc": "`until (r, delimiter, max)` is what comes before the next `delimiter`,\nwhich is read and dropped, or `NONE` at the end.\n\n**Raises** `Domain` when `max` is negative, `NetError.Error` with\n`LimitExceeded` where it does not come in `max` bytes, and\n`UnexpectedEnd` where the stream ends after some bytes and before it.\n\n",
      "page": "sig/NET_STREAM.md#val-reader.until"
     },
     {

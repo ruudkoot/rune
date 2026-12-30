@@ -16,7 +16,7 @@ struct
 
   fun fromString (cfg : YamlConfig.config) (s : string) : reader =
     let
-      val () = YamlInput.validateUtf8 (YamlConfig.sourceNameOf cfg, s)
+      val () = YamlInput.checkStringConfig (cfg, s)
       val enc = case YamlConfig.encodingOf cfg of SOME e => e | NONE => Encoding.Utf8
       (* Strip leading UTF-8 BOM if present at byte 0 *)
       val text =
@@ -243,9 +243,21 @@ struct
     YamlEmitter.newWriter (opts, fn s => TextIO.output (outs, s))
 
   fun writerToBinStream opts outs =
-    let val enc = #encoding opts in
+    let
+      val enc = #encoding opts
+      (* Emit BOM at most once for unspecified-endian UTF-16/UTF-32 streams so
+         chunked streaming writes never inject mid-stream BOMs. *)
+      val (chunkEnc, pendingBom) =
+        case enc of
+          Encoding.Utf16 => (Encoding.Utf16BE, ref (SOME Encoding.BomUtf16BE))
+        | Encoding.Utf32 => (Encoding.Utf32BE, ref (SOME Encoding.BomUtf32BE))
+        | _ => (enc, ref NONE)
+    in
       YamlEmitter.newWriter (opts, fn s =>
-        BinIO.output (outs, Encoding.encodeString (enc, s)))
+        (case !pendingBom of
+           SOME b => (pendingBom := NONE; BinIO.output (outs, Encoding.bomBytes b))
+         | NONE => ();
+         BinIO.output (outs, Encoding.encodeString (chunkEnc, s))))
     end
 
   val writeEvent = YamlEmitter.writeEvent

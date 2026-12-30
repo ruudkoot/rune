@@ -210,6 +210,9 @@ struct
   fun takeDigits (s : string, i : int, n : int) : int =
     if i < n andalso Ascii.isDigit (String.sub (s, i)) then takeDigits (s, i + 1, n) else i
 
+  fun skipZeros (s : string, i : int, stop : int) : int =
+    if i < stop andalso String.sub (s, i) = #"0" then skipZeros (s, i + 1, stop) else i
+
   (* Parse integer prefix `[ws]* [+-]? [0-9]+` with saturation to Int64. *)
   fun parseInt64Prefix (s : string) : Int64.int =
     let
@@ -228,15 +231,24 @@ struct
       if i2 = i1 then 0 : Int64.int
       else
         let
-          val digits = String.substring (s, i1, i2 - i1)
-          val raw = if neg then "~" ^ digits else digits
+          val nz = skipZeros (s, i1, i2)
+          val sigLen = i2 - nz
         in
-          case IntInf.fromString raw of
-            NONE => 0 : Int64.int
-          | SOME v =>
-              if v > maxInt64Inf then maxInt64
-              else if v < minInt64Inf then minInt64
-              else Int64.fromLarge v
+          if sigLen = 0 then 0 : Int64.int
+          else if sigLen > 19 then
+            if neg then minInt64 else maxInt64
+          else
+            let
+              val digits = String.substring (s, nz, sigLen)
+              val raw = if neg then "~" ^ digits else digits
+            in
+              case IntInf.fromString raw of
+                NONE => 0 : Int64.int
+              | SOME v =>
+                  if v > maxInt64Inf then maxInt64
+                  else if v < minInt64Inf then minInt64
+                  else Int64.fromLarge v
+            end
         end
     end
 
@@ -342,18 +354,26 @@ struct
     if #hasDot p orelse #hasExp p then NONE
     else
       let
-        val digits = String.substring (s, #intStart p, #intEnd p - #intStart p)
-        val raw = if #neg p then "~" ^ digits else digits
+        val nz = skipZeros (s, #intStart p, #intEnd p)
+        val sigLen = #intEnd p - nz
       in
-        case IntInf.fromString raw of
-          NONE => NONE
-        | SOME v =>
-            if v >= minInt64Inf andalso v <= maxInt64Inf then SOME (Int64.fromLarge v)
-            else NONE
+        if sigLen = 0 then SOME (0 : Int64.int)
+        else if sigLen > 19 then NONE
+        else
+          let
+            val digits = String.substring (s, nz, sigLen)
+            val raw = if #neg p then "~" ^ digits else digits
+          in
+            case IntInf.fromString raw of
+              NONE => NONE
+            | SOME v =>
+                if v >= minInt64Inf andalso v <= maxInt64Inf then SOME (Int64.fromLarge v)
+                else NONE
+          end
       end
 
   fun realToInt64ExactOpt (r : real) : Int64.int option =
-    if Real.isFinite r andalso r >= negPow2_63 andalso r < pow2_63 andalso Real.== (Real.realTrunc r, r) then
+    if Real.isFinite r andalso r > negPow2_63 andalso r < pow2_63 andalso Real.== (Real.realTrunc r, r) then
       SOME (Int64.fromLarge (Real.toLargeInt IEEEReal.TO_ZERO r))
     else
       NONE
@@ -430,6 +450,8 @@ struct
               val (eSign, eDigits) =
                 if String.size expRaw > 0 andalso String.sub (expRaw, 0) = #"~" then
                   ("-", String.extract (expRaw, 1, NONE))
+                else if String.size expRaw > 0 andalso String.sub (expRaw, 0) = #"+" then
+                  ("+", String.extract (expRaw, 1, NONE))
                 else
                   ("+", expRaw)
               val ePadded = if String.size eDigits = 1 then "0" ^ eDigits else eDigits

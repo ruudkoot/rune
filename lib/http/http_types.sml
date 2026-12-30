@@ -58,7 +58,22 @@ struct
     | RangeSuffix of IntInf.int
 
   val toLowerAscii = Ascii.toLower
-  val trimOws = Ascii.trim
+  fun isOws (c : char) : bool = c = #" " orelse c = #"\t"
+  val trimOws = Ascii.trimWith isOws
+
+  fun parseStrictNonNegIntInfCap (s : string, maxDigits : int) : IntInf.int option =
+    let val n = String.size s
+    in
+      if n = 0 orelse n > maxDigits orelse not (CharVector.all Char.isDigit s) then NONE
+      else IntInf.fromString s
+    end
+
+  fun parseStrictIntRange (s : string, lo : int, hi : int) : int option =
+    case parseStrictNonNegIntInfCap (s, 18) of
+      NONE => NONE
+    | SOME n =>
+        if IntInf.< (n, IntInf.fromInt lo) orelse IntInf.> (n, IntInf.fromInt hi) then NONE
+        else SOME (IntInf.toInt n)
 
   (* RFC 9110 section 5.6.2 tchar *)
   fun isTchar (c : char) : bool =
@@ -205,18 +220,23 @@ struct
   fun parseQMillis (s : string) : int =
     let val t = trimOws s
     in
-      if t = "1" orelse t = "1.0" orelse t = "1.00" orelse t = "1.000" then 1000
+      if t = "1" orelse t = "1." orelse t = "1.0" orelse t = "1.00" orelse t = "1.000" then 1000
+      else if t = "0" orelse t = "0." then 0
       else if String.isPrefix "0." t then
         let
           val frac = String.extract (t, 2, NONE)
-          val padded =
-            if String.size frac >= 3 then String.substring (frac, 0, 3)
-            else if String.size frac = 2 then frac ^ "0"
-            else if String.size frac = 1 then frac ^ "00"
-            else "000"
-        in Option.getOpt (Int.fromString padded, 0) end
-      else if t = "0" then 0
-      else 1000
+          val fnLen = String.size frac
+        in
+          if fnLen >= 1 andalso fnLen <= 3 andalso CharVector.all Char.isDigit frac then
+            let
+              val padded =
+                if fnLen = 3 then frac
+                else if fnLen = 2 then frac ^ "0"
+                else frac ^ "00"
+            in Option.getOpt (parseStrictIntRange (padded, 0, 999), 0) end
+          else 0
+        end
+      else 0
     end
 
   fun parseAccept (hdr : string) : (string * int) list =
@@ -266,11 +286,11 @@ struct
                 let val ta = trimOws a val tb = trimOws b
                 in
                   if ta = "" andalso tb <> "" then
-                    (case IntInf.fromString tb of SOME n => if IntInf.> (n, IntInf.fromInt 0) then SOME (RangeSuffix n) else NONE | NONE => NONE)
+                    (case parseStrictNonNegIntInfCap (tb, 20) of SOME n => if IntInf.> (n, IntInf.fromInt 0) then SOME (RangeSuffix n) else NONE | NONE => NONE)
                   else if ta <> "" andalso tb = "" then
-                    (case IntInf.fromString ta of SOME n => if IntInf.>= (n, IntInf.fromInt 0) then SOME (RangeFrom n) else NONE | NONE => NONE)
+                    (case parseStrictNonNegIntInfCap (ta, 20) of SOME n => if IntInf.>= (n, IntInf.fromInt 0) then SOME (RangeFrom n) else NONE | NONE => NONE)
                   else
-                    (case (IntInf.fromString ta, IntInf.fromString tb) of
+                    (case (parseStrictNonNegIntInfCap (ta, 20), parseStrictNonNegIntInfCap (tb, 20)) of
                        (SOME lo, SOME hi) => if IntInf.>= (lo, IntInf.fromInt 0) andalso IntInf.<= (lo, hi) then SOME (RangeSpan (lo, hi)) else NONE
                      | _ => NONE)
                 end
@@ -310,37 +330,46 @@ struct
                              andalso String.sub (authRaw, String.size authRaw - 1) = #"\"" then
                             String.substring (authRaw, 1, String.size authRaw - 2)
                           else authRaw
-                        val ma =
+                        val maOpt =
                           List.foldl (fn (p, acc) =>
                             let val tp = trimOws p
                             in
                               if String.isPrefix "ma=" (toLowerAscii tp) then
-                                Option.getOpt (Int.fromString (String.extract (tp, 3, NONE)), acc)
-                              else acc
-                            end) 86400 params
-                      in
-                        if String.isPrefix ":" auth then
-                          (case Int.fromString (String.extract (auth, 1, NONE)) of
-                             SOME port =>
-                               if port > 0 andalso port <= 65535 then
-                                 SOME {protocol = proto, host = NONE, port = port, maxAgeSec = ma}
-                               else NONE
-                           | NONE => NONE)
-                        else
-                          case HostPort.fromString auth of
-                            SOME {host = h, port = SOME port} =>
-                              if port > 0 andalso port <= 65535 then
-                                let
-                                  val hStr =
-                                    case h of
-                                      HostPort.Name s => s
-                                    | HostPort.Addr (ip, NONE) => IpAddr.toString ip
-                                    | HostPort.Addr (ip, SOME z) => IpAddr.toString ip ^ "%" ^ z
+                                let val rawMa = trimOws (String.extract (tp, 3, NONE))
                                 in
-                                  SOME {protocol = proto, host = SOME hStr, port = port, maxAgeSec = ma}
+                                  case parseStrictNonNegIntInfCap (rawMa, 20) of
+                                    SOME n =>
+                                      let val maxMa = IntInf.fromInt 31536000
+                                      in SOME (IntInf.toInt (IntInf.min (n, maxMa))) end
+                                  | NONE => NONE
                                 end
-                              else NONE
-                          | _ => NONE
+                              else acc
+                            end) (SOME 86400) params
+                      in
+                        if not (isValidFieldName proto) then NONE
+                        else
+                          case maOpt of
+                            NONE => NONE
+                          | SOME ma =>
+                              if String.isPrefix ":" auth then
+                                (case parseStrictIntRange (String.extract (auth, 1, NONE), 1, 65535) of
+                                   SOME port => SOME {protocol = proto, host = NONE, port = port, maxAgeSec = ma}
+                                 | NONE => NONE)
+                              else
+                                case HostPort.fromString auth of
+                                  SOME {host = h, port = SOME port} =>
+                                    if port > 0 andalso port <= 65535 then
+                                      let
+                                        val hStr =
+                                          case h of
+                                            HostPort.Name s => s
+                                          | HostPort.Addr (ip, NONE) => IpAddr.toString ip
+                                          | HostPort.Addr (ip, SOME z) => IpAddr.toString ip ^ "%" ^ z
+                                      in
+                                        SOME {protocol = proto, host = SOME hStr, port = port, maxAgeSec = ma}
+                                      end
+                                    else NONE
+                                | _ => NONE
                       end
                 end
         in List.mapPartial parseOne (String.fields (fn c => c = #",") t) end
@@ -348,6 +377,20 @@ struct
 
   fun formatAltSvc ({protocol, host, port, maxAgeSec} : alt_svc) : string =
     let
+      val () =
+        if not (isValidFieldName protocol) then
+          HttpError.fail (HttpError.InvalidHeader, "HTTP-ALTSVC", "invalid Alt-Svc protocol token")
+        else if port <= 0 orelse port > 65535 then
+          HttpError.fail (HttpError.InvalidHeader, "HTTP-ALTSVC", "Alt-Svc port out of range")
+        else if maxAgeSec < 0 then
+          HttpError.fail (HttpError.InvalidHeader, "HTTP-ALTSVC", "negative Alt-Svc max-age")
+        else
+          case host of
+            NONE => ()
+          | SOME h =>
+              if h = "" orelse CharVector.exists (fn c => Char.ord c <= 0x20 orelse Char.ord c >= 0x7F orelse c = #"\"" orelse c = #"\\") h then
+                HttpError.fail (HttpError.InvalidHeader, "HTTP-ALTSVC", "invalid Alt-Svc host")
+              else ()
       val hp = Option.getOpt (host, "") ^ ":" ^ Int.toString port
     in protocol ^ "=\"" ^ hp ^ "\"; ma=" ^ Int.toString maxAgeSec end
 
@@ -409,6 +452,10 @@ struct
 
   fun makeRequest {method, url, headers, body} : request =
     let
+      val () =
+        if not (isValidFieldName (methodToString method)) then
+          HttpError.fail (HttpError.InvalidHeader, "HTTP-METHOD", "invalid HTTP method token")
+        else ()
       val u =
         Uri.parse (Uri.Rfc3986, url)
         handle _ => HttpError.fail (HttpError.InvalidUri, "HTTP-URI", "malformed URL: " ^ url)
@@ -424,8 +471,20 @@ struct
       val auth =
         (case Uri.authority u of
            SOME ap =>
-             let val hp = formatUriAuthority ap
-             in if hp = "" orelse hp = ":" then HttpError.fail (HttpError.InvalidUri, "HTTP-URI-HOST", "URL missing host: " ^ url) else hp end
+             let
+               val () =
+                 case #port ap of
+                   SOME p =>
+                     if p <= 0 orelse p > 65535 then
+                       HttpError.fail (HttpError.InvalidUri, "HTTP-URI-PORT", "URL port out of range: " ^ url)
+                     else ()
+                 | NONE => ()
+               val hp = formatUriAuthority ap
+             in
+               if hp = "" orelse hp = ":" orelse CharVector.exists (fn ch => Char.ord ch <= 0x20 orelse Char.ord ch >= 0x7F orelse ch = #"@") hp then
+                 HttpError.fail (HttpError.InvalidUri, "HTTP-URI-HOST", "URL missing or invalid host: " ^ url)
+               else hp
+             end
          | NONE => HttpError.fail (HttpError.InvalidUri, "HTTP-URI-HOST", "URL missing host: " ^ url))
         handle Uri.InvalidUri (_, m) => HttpError.fail (HttpError.InvalidUri, "HTTP-URI-AUTH", m)
       val path0 = #path c
@@ -434,6 +493,10 @@ struct
         case #query c of
           SOME q => path ^ "?" ^ q
         | NONE => path
+      val () =
+        if CharVector.exists (fn ch => Char.ord ch <= 0x20 orelse Char.ord ch >= 0x7F) target then
+          HttpError.fail (HttpError.InvalidUri, "HTTP-URI-TARGET", "URL target contains invalid whitespace or control character")
+        else ()
     in
       {
         version = Http11,
@@ -485,6 +548,9 @@ struct
     | _ => ()
 
   fun readBodyBytes {maxBytes} b =
+    if maxBytes < 0 then
+      (closeBody b; HttpError.fail (HttpError.LimitExceeded, "HTTP-BODY-LIMIT", "negative maxBytes"))
+    else
     case b of
       Empty => Word8Vector.fromList []
     | Bytes v =>

@@ -42,19 +42,23 @@ struct
       }
       val doc = wrapRiffError (fn () => Riff.parse riffLim v)
       val () =
-        if #formType doc <> "RMID" then
-          MidiError.failAt (MidiError.InvalidChunk, "MIDI-RIFF-HDR", SOME 8, NONE, "expected RIFF RMID header")
+        if #kind doc <> Riff.Riff32 orelse #formType doc <> "RMID" then
+          MidiError.failAt (MidiError.InvalidChunk, "MIDI-RIFF-HDR", SOME 0, NONE, "expected RIFF RMID header")
         else ()
       val smfOpt = ref (NONE : MidiSmf.smf option)
       val infoRef = ref emptyInfo
       val extrasRev = ref ([] : MidiSmf.raw_chunk list)
+      val unkCount = ref 0
+      val maxUnk = #maxUnknownChunks lim
       val () = List.app (fn {fourcc, data} =>
         if fourcc = "data" then
           smfOpt := SOME (MidiSmf.parseBytes opts data)
         else if fourcc = "LIST" andalso Word8Vector.length data >= 4 andalso Binary.fourcc (data, 0) = "INFO" then
           infoRef := wrapRiffError (fn () => Riff.parseInfo data)
         else
-          extrasRev := {fourcc = fourcc, data = data} :: !extrasRev) (#chunks doc)
+          (if !unkCount >= maxUnk then
+             MidiError.fail (MidiError.LimitExceeded, "MIDI-RIFF-UNK", "RIFF RMID unknown chunks exceed maxUnknownChunks")
+           else (unkCount := !unkCount + 1; extrasRev := {fourcc = fourcc, data = data} :: !extrasRev))) (#chunks doc)
     in
       case !smfOpt of
         SOME smf => {smf = smf, info = !infoRef, extraChunks = List.rev (!extrasRev)}

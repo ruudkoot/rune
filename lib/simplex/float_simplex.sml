@@ -11,6 +11,7 @@ structure FloatSimplex :> SIMPLEX where type F.num = real =
     struct
       type num = real
       val eps : real = 1.0E~9
+      val relEps : real = 1.0E~12
       val zero : real = 0.0
       val one : real = 1.0
       val add : real * real -> real = Real.+
@@ -24,9 +25,12 @@ structure FloatSimplex :> SIMPLEX where type F.num = real =
       fun compare (x : real, y : real) : order =
         if not (Real.isFinite x) orelse not (Real.isFinite y) then raise Domain
         else
-          let val d = Real.- (x, y)
+          let
+            val d = Real.- (x, y)
+            val scale = Real.max (Real.abs x, Real.abs y)
+            val tol = Real.max (eps, Real.* (relEps, scale))
           in
-            if Real.<= (Real.abs d, eps) then EQUAL
+            if Real.<= (Real.abs d, tol) then EQUAL
             else if Real.< (d, 0.0) then LESS
             else GREATER
           end

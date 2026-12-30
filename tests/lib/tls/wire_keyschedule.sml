@@ -158,11 +158,153 @@ struct
       check ("RFC 8448 section 3 server app key/iv", toHex sAppKey = "9f02283b6c9c07efc26bb9f2ac92e356" andalso toHex sAppIv = "cf782b88dd83549aadf1e984")
     end
 
+  fun testSecurityEdgeCases () =
+    let
+      (* 1. Strict RFC 6066 SNI validation: reject IPv4, IPv6, trailing dot, NUL, control, >255, empty payload *)
+      fun badSniEnc h =
+        (ignore (TlsWire.encodeSniClient h); false)
+        handle TlsError.Error {kind = TlsError.LocalAlert TlsError.IllegalParameter, ...} => true
+             | _ => false
+      fun rawSniExtBytes (host : string) =
+        let
+          val hb = Byte.stringToBytes host
+          val hlen = Word8Vector.length hb
+          val elen = 3 + hlen
+        in
+          Word8Vector.concat [
+            Word8Vector.fromList [
+              Word8.fromInt (elen div 256), Word8.fromInt (elen mod 256),
+              0w0,
+              Word8.fromInt (hlen div 256), Word8.fromInt (hlen mod 256)
+            ],
+            hb
+          ]
+        end
+      fun badSniDec bytes =
+        (ignore (TlsWire.decodeSniClient bytes); false)
+        handle TlsError.Error {kind = TlsError.LocalAlert TlsError.IllegalParameter, ...} => true
+             | TlsError.Error {kind = TlsError.LocalAlert TlsError.DecodeError, ...} => true
+             | _ => false
+      val tooLongHost = String.concat (List.tabulate (52, fn _ => "abcde")) (* 260 chars *)
+      val sniStrictOk =
+        badSniEnc "127.0.0.1"
+        andalso badSniEnc "::1"
+        andalso badSniEnc "example.com."
+        andalso badSniEnc ".example.com"
+        andalso badSniEnc "a..example.com"
+        andalso badSniEnc "bad\000host.com"
+        andalso badSniEnc "bad\nhost.com"
+        andalso badSniEnc tooLongHost
+        andalso badSniDec (Word8Vector.fromList [])
+        andalso badSniDec (rawSniExtBytes "127.0.0.1")
+        andalso badSniDec (rawSniExtBytes "example.com.")
+        andalso badSniDec (rawSniExtBytes "bad\000host.com")
+
+      (* 2. Empty u16 list & empty ALPN protocol name rejected *)
+      val emptyU16Rejected =
+        (ignore (TlsWire.decodeU16List (Word8Vector.fromList [0w0, 0w0])); false)
+        handle TlsError.Error {kind = TlsError.LocalAlert TlsError.DecodeError, ...} => true
+             | _ => false
+      val emptyAlpnRejected =
+        (ignore (TlsWire.decodeAlpn (Word8Vector.fromList [0w0, 0w1, 0w0])); false)
+        handle TlsError.Error {kind = TlsError.LocalAlert TlsError.DecodeError, ...} => true
+             | _ => false
+
+      (* 3. Overflow-safe decodeEarlyDataNst on 0xFFFFFFFF *)
+      val maxEd = TlsWire.decodeEarlyDataNst (Word8Vector.fromList [0wxFF, 0wxFF, 0wxFF, 0wxFF])
+
+      (* 4. TLS 1.3 all-zero inner plaintext & RFC 8449 record_size_limit=64 enforcement *)
+      val k16 = Word8Vector.tabulate (16, fn i => Word8.fromInt (i + 1))
+      val iv12 = Word8Vector.tabulate (12, fn i => Word8.fromInt (i + 33))
+      val ctx = CryptoAead.prepare (CryptoAead.Aes128Gcm, k16)
+      val allZeroInner = Word8Vector.tabulate (16, fn _ => 0w0)
+      val aadZero = Word8Vector.fromList [0w23, 0w3, 0w3, 0w0, 0w32]
+      val {ciphertext = zCt, tag = zTag} = CryptoAead.sealCtx (ctx, {nonce = iv12, aad = aadZero, plaintext = allZeroInner})
+      val decZero = TlsRecord.tls13State {aead = CryptoAead.Aes128Gcm, key = k16, iv = iv12}
+      val allZeroRejected =
+        (ignore (TlsRecord.openRecord {
+           state = decZero, maxFragmentLen = 16384,
+           rawRecord = {contentType = TlsWire.CtApplicationData, legacyVersion = 0wx0303, fragment = Word8Vector.concat [zCt, zTag]}
+         }); false)
+        handle TlsError.Error {kind = TlsError.LocalAlert TlsError.UnexpectedMessage, ...} => true
+             | _ => false
+
+      (* Failed BadRecordMac must NOT advance seqNum (supports RFC 8446 4.2.10 trial decryption) *)
+      val decTrial = TlsRecord.tls13State {aead = CryptoAead.Aes128Gcm, key = k16, iv = iv12}
+      val trialBad =
+        (ignore (TlsRecord.openRecord {
+           state = decTrial, maxFragmentLen = 16384,
+           rawRecord = {contentType = TlsWire.CtApplicationData, legacyVersion = 0wx0303, fragment = Word8Vector.tabulate (32, fn _ => 0wxAA)}
+         }); false)
+        handle TlsError.Error {kind = TlsError.LocalAlert TlsError.BadRecordMac, ...} => true
+             | _ => false
+      val seqUnchangedAfterBadMac = (TlsRecord.seqNum decTrial = 0w0)
+
+      (* RFC 8449 record_size_limit = 64: 63B content + 1B CT = 64B passes; 64B content + 1B CT = 65B fails *)
+      val encRsl = TlsRecord.tls13State {aead = CryptoAead.Aes128Gcm, key = k16, iv = iv12}
+      val decRsl = TlsRecord.tls13State {aead = CryptoAead.Aes128Gcm, key = k16, iv = iv12}
+      val w63 = TlsRecord.sealRecord {state = encRsl, contentType = TlsWire.CtApplicationData, legacyVersion = 0wx0303, plaintext = Word8Vector.tabulate (63, fn _ => 0w7), padLen = 0}
+      val w64 = TlsRecord.sealRecord {state = encRsl, contentType = TlsWire.CtApplicationData, legacyVersion = 0wx0303, plaintext = Word8Vector.tabulate (64, fn _ => 0w8), padLen = 0}
+      val dfRsl = TlsRecord.newDeframer {maxCiphertextLen = TlsRecord.maxTls13CiphertextLen}
+      val () = TlsRecord.feedDeframer (dfRsl, Word8VectorSlice.full w63)
+      val () = TlsRecord.feedDeframer (dfRsl, Word8VectorSlice.full w64)
+      val r63Ok = Word8Vector.length (#fragment (TlsRecord.openRecord {state = decRsl, maxFragmentLen = 64, rawRecord = Option.valOf (TlsRecord.nextRecord dfRsl)})) = 63
+      val r64Overflow =
+        (ignore (TlsRecord.openRecord {state = decRsl, maxFragmentLen = 64, rawRecord = Option.valOf (TlsRecord.nextRecord dfRsl)}); false)
+        handle TlsError.Error {kind = TlsError.LocalAlert TlsError.RecordOverflow, ...} => true
+             | _ => false
+
+      (* 5. TLS 1.2 PRF exact oracle + RFC 8446 CertificateVerify input + exporter context > 65535 check *)
+      val prfGot = TlsKeySchedule.tls12MasterSecret {
+        hash = CryptoHash.Sha256,
+        preMaster = Byte.stringToBytes "secret",
+        clientRandom = Word8Vector.tabulate (32, fn _ => 0wx63),
+        serverRandom = Word8Vector.tabulate (32, fn _ => 0wx73)
+      }
+      val cvSrv = TlsKeySchedule.certVerifyInput {isServer = true, transcriptHash = Word8Vector.tabulate (32, fn _ => 0w1)}
+      val cvCli = TlsKeySchedule.certVerifyInput {isServer = false, transcriptHash = Word8Vector.tabulate (32, fn _ => 0w1)}
+      val exp12HugeCtxFails =
+        (ignore (TlsKeySchedule.exportKeyingMaterial12 {
+           hash = CryptoHash.Sha256, masterSecret = prfGot,
+           clientRandom = Word8Vector.tabulate (32, fn _ => 0w0),
+           serverRandom = Word8Vector.tabulate (32, fn _ => 0w0),
+           label = "EXPORTER-test", context = SOME (Word8Vector.tabulate (65536, fn _ => 0w0)), length = 32
+         }); false)
+        handle Size => true | _ => false
+
+      (* 6. Stateless ticket rotation and expiry enforcement *)
+      val rng = CryptoRandom.drbgFromSeed (Byte.stringToBytes "ticket-sec-test")
+      val ring1 = TlsSession.newTicketKeyRing rng
+      val rawTk = TlsSession.sealTicket (rng, ring1, {
+        version = TlsTypes.Tls13, cipherSuite = TlsTypes.Tls13Aes128GcmSha256,
+        secret = Word8Vector.tabulate (32, fn _ => 0w5),
+        issuedEpochSecs = IntInf.fromInt 1000, lifetimeSecs = 300, ageAdd = 0w9,
+        maxEarlyData = 0, alpnProtocol = SOME "h2", serverName = SOME "a.test",
+        extendedMasterSecret = true, clientCertDer = NONE
+      })
+      val ring2 = TlsSession.rotateTicketKey (rng, ring1)
+      val openRotatedOk = isSome (TlsSession.openTicket (ring2, rawTk, IntInf.fromInt 1200))
+      val openExpiredNone = not (isSome (TlsSession.openTicket (ring2, rawTk, IntInf.fromInt 1500)))
+    in
+      check ("Strict RFC 6066 SNI validation rejects IP literals, dots, NUL, controls, >255, empty", sniStrictOk);
+      check ("Empty u16 list & empty ALPN protocol name rejected", emptyU16Rejected andalso emptyAlpnRejected);
+      check ("Overflow-safe decodeEarlyDataNst handles 0xFFFFFFFF", maxEd > 0);
+      check ("TLS 1.3 all-zero inner plaintext rejected with UnexpectedMessage", allZeroRejected);
+      check ("Failed TLS 1.3 BadRecordMac preserves seqNum for 0-RTT trial decryption", trialBad andalso seqUnchangedAfterBadMac);
+      check ("RFC 8449 record_size_limit=64 allows 63B content and rejects 64B+CT=65B", r63Ok andalso r64Overflow);
+      check ("TLS 1.2 PRF oracle & CertificateVerify context lengths & exporter ctx cap",
+             toHex prfGot = "84b8371cf37e8851bcff78480df8589e39e9d06ec62963f3d99cdc1c5613320fa11368f775de57c73635dd84d5cc4dd5"
+             andalso Word8Vector.length cvSrv = 130 andalso Word8Vector.length cvCli = 130
+             andalso cvSrv <> cvCli andalso exp12HugeCtxFails);
+      check ("Stateless ticket survives key rotation and rejects expiry", openRotatedOk andalso openExpiredNone)
+    end
+
   val tests =
     Test.describe "tls/wire-keyschedule"
       [Test.it "wire-codecs-and-validation" testWireCodecsAndValidation,
        Test.it "record-protection-and-deframer" testRecordProtectionAndDeframer,
-       Test.it "rfc8448-keyschedule-kats" testRfc8448AndRfc9001Kats]
+       Test.it "rfc8448-keyschedule-kats" testRfc8448AndRfc9001Kats,
+       Test.it "security-edge-cases-and-oracles" testSecurityEdgeCases]
 end
 
 structure TlsWireKeyScheduleMain = Main (struct val name = "tls/wire-keyschedule" val tests = TlsWireKeyScheduleTests.tests end)

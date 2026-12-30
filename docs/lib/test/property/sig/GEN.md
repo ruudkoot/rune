@@ -503,6 +503,8 @@ val wordBits : int -> Word64.word gen
 `wordBits n` draws a word of `n` bits (at most 64), as [`word`](#val-word) draws a
 word.
 
+**Raises** [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `n < 0`.
+
 ### <a name="val-primitive"></a>`primitive`
 
 ```sml

@@ -298,11 +298,81 @@ struct
           val bigS = if neg then IntInf.~ bigU else bigU
           val encU = Leb128.encodeUnsigned bigU
           val encS = Leb128.encodeSigned bigS
+          val lenU = Word8Vector.length encU
+          val lenS = Word8Vector.length encS
         in
           Prop.holds (
-            Leb128.decodeUnsigned (encU, 0) = SOME (bigU, Word8Vector.length encU)
-            andalso Leb128.decodeSigned (encS, 0) = SOME (bigS, Word8Vector.length encS)
+            Leb128.unsignedLength bigU = lenU
+            andalso Leb128.signedLength bigS = lenS
+            andalso Leb128.decodeUnsigned (encU, 0) = SOME (bigU, lenU)
+            andalso Leb128.decodeUnsignedBounded {maxBytes = 32, allowNonMinimal = false} (encU, 0) = SOME (bigU, lenU)
+            andalso Leb128.decodeSigned (encS, 0) = SOME (bigS, lenS)
+            andalso Leb128.decodeSignedBounded {maxBytes = 32, allowNonMinimal = false} (encS, 0) = SOME (bigS, lenS)
           )
+        end)
+
+  datatype bit_op =
+      BitSingle of int
+    | BitU32 of int * Word32.word
+    | BitU64 of int * Word64.word
+    | BitAlign
+
+  val w64Gen : Word64.word Gen.gen =
+    let
+      val u16 = Gen.intRange (0, 65535)
+    in
+      Gen.map (fn ((a, b), (c, d)) =>
+        Word64.orb (Word64.<< (Word64.fromInt a, 0w48),
+        Word64.orb (Word64.<< (Word64.fromInt b, 0w32),
+        Word64.orb (Word64.<< (Word64.fromInt c, 0w16),
+                    Word64.fromInt d))))
+        (Gen.pair (Gen.pair (u16, u16), Gen.pair (u16, u16)))
+    end
+
+  val bitOpGen : bit_op Gen.gen =
+    Gen.oneOf [
+      Gen.map BitSingle (Gen.intRange (0, 1)),
+      Gen.map BitU32 (Gen.pair (Gen.intRange (0, 32), w32Gen)),
+      Gen.map BitU64 (Gen.pair (Gen.intRange (0, 64), w64Gen)),
+      Gen.return BitAlign
+    ]
+
+  val bitOrderGen : BitReader.bit_order Gen.gen =
+    Gen.map (fn b => if b then BitReader.MsbFirst else BitReader.LsbFirst) Gen.bool
+
+  fun propBitReaderWriterRoundTrip () =
+    Prop.forAllGen
+      (Gen.pair (bitOrderGen, Gen.list bitOpGen),
+       fn (ord, ops) =>
+         (case ord of BitReader.MsbFirst => "MSB " | BitReader.LsbFirst => "LSB ")
+         ^ Int.toString (List.length ops) ^ " ops")
+      (fn (ord, ops) =>
+        let
+          val w = BitWriter.new (ord, 8)
+          val () = List.app (fn oper =>
+            case oper of
+              BitSingle b => BitWriter.writeBit (w, b)
+            | BitU32 (n, v) => BitWriter.writeBits (w, n, v)
+            | BitU64 (n, v) => BitWriter.writeBits64 (w, n, v)
+            | BitAlign => BitWriter.alignToByte w) ops
+          val bytes = BitWriter.finish w
+          val r = BitReader.fromVector (ord, bytes)
+          fun mask32 (n, v) =
+            if n = 0 then 0w0
+            else if n = 32 then v
+            else Word32.andb (v, Word32.- (Word32.<< (0w1, Word.fromInt n), 0w1))
+          fun mask64 (n, v) =
+            if n = 0 then 0w0
+            else if n = 64 then v
+            else Word64.andb (v, Word64.- (Word64.<< (0w1, Word.fromInt n), 0w1))
+          val ok = List.all (fn oper =>
+            case oper of
+              BitSingle b => BitReader.readBit r = b
+            | BitU32 (n, v) => BitReader.readBits (r, n) = mask32 (n, v)
+            | BitU64 (n, v) => BitReader.readBits64 (r, n) = mask64 (n, v)
+            | BitAlign => (BitReader.alignToByte r; true)) ops
+        in
+          Prop.holds ok
         end)
 
   fun propPemRoundTrip () =
@@ -329,6 +399,7 @@ struct
        Test.property "base64-roundtrip" propBase64RoundTrip,
        Test.property "hex-roundtrip" propHexRoundTrip,
        Test.property "leb128-roundtrip" propLeb128RoundTrip,
+       Test.property "bit-reader-writer-roundtrip" propBitReaderWriterRoundTrip,
        Test.property "pem-roundtrip" propPemRoundTrip]
 end
 

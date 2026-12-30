@@ -643,12 +643,564 @@ struct
         })
     end
 
+  fun testRegressionAuditEdgeCases () =
+    let
+      (* 1. Rank-deficient collinear X: df = n - rank and BOTH duplicate columns have VIF = +Inf *)
+      val xCol = Tensor.fromList TensorDtype.f64 ([8, 4], [
+        1.0, 1.0, 1.0, 0.2,
+        1.0, 2.0, 2.0, 0.9,
+        1.0, 3.0, 3.0, 0.1,
+        1.0, 4.0, 4.0, 0.8,
+        1.0, 5.0, 5.0, 0.3,
+        1.0, 6.0, 6.0, 0.7,
+        1.0, 7.0, 7.0, 0.4,
+        1.0, 8.0, 8.0, 0.6
+      ])
+      val yCol = Tensor.fromList TensorDtype.f64 ([8], [3.2, 5.8, 7.1, 9.7, 11.4, 13.6, 15.5, 17.6])
+      val fitCol = Regression.fitOls {
+        x = xCol, y = yCol, weights = NONE, featureNames = NONE,
+        covType = Regression.CovClassical, alpha = 0.05
+      }
+      val smCol = Regression.summary fitCol
+      val diagCol = Regression.diagnostics fitCol
+      val vifCol = Tensor.toRealVector (#vif diagCol)
+
+      (* 2. No-intercept OLS R^2 and Adj R^2 verified against R lm(y ~ 0 + x) *)
+      val xNi = Tensor.fromList TensorDtype.f64 ([5, 1], [1.0, 2.0, 3.0, 4.0, 5.0])
+      val yNi = Tensor.fromList TensorDtype.f64 ([5], [2.1, 3.9, 6.2, 7.8, 10.1])
+      val fitNi = Regression.fitOls {
+        x = xNi, y = yNi, weights = NONE, featureNames = NONE,
+        covType = Regression.CovClassical, alpha = 0.05
+      }
+      val smNi = Regression.summary fitNi
+      val bNi = #estimate (Vector.sub (Regression.coefTable fitNi, 0))
+
+      (* 3. Constant y (TSS = 0) yields R^2 = 1.0 and sigma = 0.0 *)
+      val xConst = Tensor.fromList TensorDtype.f64 ([6, 2], [
+        1.0, 1.0, 1.0, 2.0, 1.0, 3.0, 1.0, 4.0, 1.0, 5.0, 1.0, 6.0
+      ])
+      val yConst = Tensor.fromList TensorDtype.f64 ([6], [5.0, 5.0, 5.0, 5.0, 5.0, 5.0])
+      val fitConst = Regression.fitOls {
+        x = xConst, y = yConst, weights = NONE, featureNames = NONE,
+        covType = Regression.CovClassical, alpha = 0.05
+      }
+      val smConst = Regression.summary fitConst
+
+      (* 4. Saturated model (dfResid = 0) *)
+      val xSat = Tensor.fromList TensorDtype.f64 ([2, 2], [1.0, 0.0, 1.0, 1.0])
+      val ySat = Tensor.fromList TensorDtype.f64 ([2], [2.0, 5.0])
+      val fitSat = Regression.fitOls {
+        x = xSat, y = ySat, weights = NONE, featureNames = NONE,
+        covType = Regression.CovClassical, alpha = 0.05
+      }
+      val smSat = Regression.summary fitSat
+
+      (* 5. Exact WLS VIF verified against R lm(x1 ~ x2, weights = w) *)
+      val xWls = Tensor.fromList TensorDtype.f64 ([8, 3], [
+        1.0, 1.0, 1.1,
+        1.0, 2.0, 1.9,
+        1.0, 3.0, 3.2,
+        1.0, 4.0, 3.8,
+        1.0, 5.0, 5.3,
+        1.0, 6.0, 5.7,
+        1.0, 7.0, 7.2,
+        1.0, 8.0, 7.9
+      ])
+      val yWls = Tensor.fromList TensorDtype.f64 ([8], [2.0, 4.0, 5.0, 8.0, 9.0, 12.0, 13.0, 16.0])
+      val wWls = Tensor.fromList TensorDtype.f64 ([8], [1.0, 4.0, 1.0, 9.0, 2.0, 1.0, 5.0, 3.0])
+      val fitWls = Regression.fitOls {
+        x = xWls, y = yWls, weights = SOME wWls, featureNames = NONE,
+        covType = Regression.CovClassical, alpha = 0.05
+      }
+      val vifWls = Tensor.toRealVector (#vif (Regression.diagnostics fitWls))
+
+      (* 6. Scale invariance for tiny (1e-13) and huge (1e8) predictor scaling *)
+      val xTiny = Tensor.fromList TensorDtype.f64 ([6, 2], [
+        1.0, 1.0e~13, 1.0, 2.0e~13, 1.0, 3.0e~13, 1.0, 4.0e~13, 1.0, 5.0e~13, 1.0, 6.0e~13
+      ])
+      val xHuge = Tensor.fromList TensorDtype.f64 ([6, 2], [
+        1.0, 1.0e8, 1.0, 2.0e8, 1.0, 3.0e8, 1.0, 4.0e8, 1.0, 5.0e8, 1.0, 6.0e8
+      ])
+      val yScale = Tensor.fromList TensorDtype.f64 ([6], [3.1, 5.0, 6.9, 9.1, 11.0, 12.9])
+      val fitTiny = Regression.fitOls {
+        x = xTiny, y = yScale, weights = NONE, featureNames = NONE,
+        covType = Regression.CovClassical, alpha = 0.05
+      }
+      val fitHuge = Regression.fitOls {
+        x = xHuge, y = yScale, weights = NONE, featureNames = NONE,
+        covType = Regression.CovClassical, alpha = 0.05
+      }
+      val bTiny = #estimate (Vector.sub (Regression.coefTable fitTiny, 1))
+      val bHuge = #estimate (Vector.sub (Regression.coefTable fitHuge, 1))
+
+      (* 7. Unit leverage (h_ii = 1) diagnostics have no NaN *)
+      val xLev1 = Tensor.fromList TensorDtype.f64 ([6, 2], [
+        1.0, 0.0,
+        1.0, 0.0,
+        1.0, 0.0,
+        1.0, 0.0,
+        1.0, 0.0,
+        0.0, 1.0
+      ])
+      val yLev1 = Tensor.fromList TensorDtype.f64 ([6], [1.0, 2.0, 1.5, 2.5, 1.8, 10.0])
+      val fitLev1 = Regression.fitOls {
+        x = xLev1, y = yLev1, weights = NONE, featureNames = NONE,
+        covType = Regression.CovClassical, alpha = 0.05
+      }
+      val diagLev1 = Regression.diagnostics fitLev1
+      val noNanLev1 =
+        RealVector.all (fn v => not (Real.isNan v)) (Tensor.toRealVector (#cooksD diagLev1))
+        andalso RealVector.all (fn v => not (Real.isNan v)) (Tensor.toRealVector (#dffits diagLev1))
+        andalso RealVector.all (fn v => not (Real.isNan v)) (Tensor.toRealVector (#studentizedResid diagLev1))
+
+      (* 8. fitRobustMm on exact noiseless data terminates & recovers exact coefficients *)
+      val xExact = Tensor.tabulate TensorDtype.f64 ([16, 2], fn [i, j] =>
+        if j = 0 then 1.0 else Real.fromInt (i + 1)
+      | _ => 0.0)
+      val yExact = Tensor.tabulate TensorDtype.f64 ([16], fn [i] =>
+        2.0 + 3.0 * Real.fromInt (i + 1)
+      | _ => 0.0)
+      val fitMmExact = Regression.fitRobustMm {seed = 0w7} {
+        x = xExact, y = yExact, featureNames = NONE
+      }
+      val mmExactRows = Regression.robustCoefTable fitMmExact
+
+      (* 9. Quantile regression extreme tau with "nid" and "ker" *)
+      val xQ = Tensor.tabulate TensorDtype.f64 ([30, 2], fn [i, j] =>
+        if j = 0 then 1.0 else Real.fromInt i / 29.0
+      | _ => 0.0)
+      val yQ = Tensor.tabulate TensorDtype.f64 ([30], fn [i] =>
+        1.0 + 2.0 * (Real.fromInt i / 29.0) + 0.1 * Math.sin (Real.fromInt i)
+      | _ => 0.0)
+      val qNidExt = Regression.fitQuantile {
+        tau = 1.0e~4, seMethod = "nid", bootstrapReps = 20, seed = 0w1, alpha = 0.05
+      } {x = xQ, y = yQ, featureNames = NONE}
+      val qKer = Regression.fitQuantile {
+        tau = 0.5, seMethod = "ker", bootstrapReps = 20, seed = 0w1, alpha = 0.05
+      } {x = xQ, y = yQ, featureNames = NONE}
+      val qNidOk = Vector.all (fn r => Real.isFinite (#estimate r) andalso Real.isFinite (#se r))
+                     (Regression.quantileCoefTable qNidExt)
+      val qKerOk = Vector.all (fn r => Real.isFinite (#se r) andalso #se r > 0.0)
+                     (Regression.quantileCoefTable qKer)
+
+      (* 10. Single-cluster CovCluster1 (including zero-weighted second cluster) raises InsufficientData *)
+      val grpSingleActive = Tensor.fromList TensorDtype.i64 ([6], [
+        Int64.fromInt 0, Int64.fromInt 0, Int64.fromInt 0,
+        Int64.fromInt 0, Int64.fromInt 0, Int64.fromInt 1
+      ])
+      val wDropLast = Tensor.fromList TensorDtype.f64 ([6], [1.0, 1.0, 1.0, 1.0, 1.0, 0.0])
+    in
+      check ("Collinear OLS df = n - rank and both duplicate columns have VIF = +Inf",
+        #rank smCol = 3 andalso #dfResid smCol = 5
+        andalso not (Real.isFinite (RealVector.sub (vifCol, 1))) andalso RealVector.sub (vifCol, 1) > 0.0
+        andalso not (Real.isFinite (RealVector.sub (vifCol, 2))) andalso RealVector.sub (vifCol, 2) > 0.0
+        andalso Real.isFinite (RealVector.sub (vifCol, 3)) andalso RealVector.sub (vifCol, 3) >= 1.0);
+      check ("No-intercept OLS matches R uncentered R^2 and Adj R^2",
+        approx (1.0e~9, #rSquared smNi, 0.999505351830)
+        andalso approx (1.0e~9, #adjRSquared smNi, 0.999381689787)
+        andalso approx (1.0e~9, bNi, 2.003636363636));
+      check ("Constant y (TSS = 0) yields R^2 = 1.0 and sigma = 0.0",
+        approx (1.0e~12, #rSquared smConst, 1.0)
+        andalso approx (1.0e~12, #sigma smConst, 0.0));
+      check ("Saturated OLS (dfResid = 0) produces finite parameters",
+        #dfResid smSat = 0
+        andalso approx (1.0e~12, #estimate (Vector.sub (Regression.coefTable fitSat, 0)), 2.0)
+        andalso approx (1.0e~12, #estimate (Vector.sub (Regression.coefTable fitSat, 1)), 3.0));
+      check ("WLS VIF matches exact R 1/(1 - R_w^2) = 138.2278062",
+        relApprox (1.0e~7, RealVector.sub (vifWls, 1), 138.227806207273)
+        andalso relApprox (1.0e~7, RealVector.sub (vifWls, 2), 138.227806207273));
+      check ("OLS is scale-invariant for X * 1e-13 and X * 1e8",
+        #rank (Regression.summary fitTiny) = 2
+        andalso #rank (Regression.summary fitHuge) = 2
+        andalso relApprox (1.0e~8, bTiny * 1.0e~13, bHuge * 1.0e8)
+        andalso approx (1.0e~10, #rSquared (Regression.summary fitTiny), #rSquared (Regression.summary fitHuge)));
+      check ("Diagnostics with unit leverage h_ii = 1 produce no NaN", noNanLev1);
+      check ("fitRobustMm on exact noiseless data terminates & recovers exact beta",
+        approx (1.0e~9, #estimate (Vector.sub (mmExactRows, 0)), 2.0)
+        andalso approx (1.0e~9, #estimate (Vector.sub (mmExactRows, 1)), 3.0));
+      check ("fitQuantile extreme tau nid and ker bandwidth SEs are finite", qNidOk andalso qKerOk);
+      Expect.raises ("CovCluster1 with < 2 active clusters raises InsufficientData",
+        isStatsErr StatsError.InsufficientData,
+        fn () => Regression.fitOls {
+          x = xConst, y = yScale, weights = SOME wDropLast, featureNames = NONE,
+          covType = Regression.CovCluster1 grpSingleActive, alpha = 0.05
+        })
+    end
+
+  fun testGlmAuditEdgeCases () =
+    let
+      (* 1. Complete separation in Binomial GLM across Logit, Probit, Cloglog *)
+      val xSep = Tensor.fromList TensorDtype.f64 ([4, 2], [
+        1.0, ~2.0,
+        1.0, ~1.0,
+        1.0, 1.0,
+        1.0, 2.0
+      ])
+      val ySep = Tensor.fromList TensorDtype.f64 ([4], [0.0, 0.0, 1.0, 1.0])
+      val sepLinks = [Glm.LinkLogit, Glm.LinkProbit, Glm.LinkCloglog]
+      val sepOk = List.all (fn lnk =>
+        let
+          val f = Glm.fit {
+            family = Glm.FamBinomial, link = lnk, x = xSep, y = ySep,
+            trials = NONE, weights = NONE, offset = NONE, xInflate = NONE,
+            featureNames = NONE, covType = Regression.CovClassical,
+            maxIter = 50, tol = 1.0e~8, alpha = 0.05
+          }
+          val s = Glm.summary f
+        in
+          Real.isFinite (#deviance s) andalso #deviance s >= 0.0 andalso #deviance s < 1.0e~4
+          andalso Real.isFinite (#logLik s) andalso #logLik s <= 0.0
+          andalso RealVector.all Real.isFinite (Tensor.toRealVector (Glm.residuals Glm.ResidDeviance f))
+        end) sepLinks
+
+      (* 2. Precision-weighted Gamma and InverseGaussian logLik weight-scaling invariance *)
+      val xG = Tensor.fromList TensorDtype.f64 ([6, 2], [
+        1.0, 1.0, 1.0, 2.0, 1.0, 3.0, 1.0, 4.0, 1.0, 5.0, 1.0, 6.0
+      ])
+      val yG = Tensor.fromList TensorDtype.f64 ([6], [1.5, 2.2, 3.8, 4.1, 6.5, 8.0])
+      val w1 = Tensor.fromList TensorDtype.f64 ([6], [1.0, 2.0, 3.0, 1.0, 2.0, 3.0])
+      val w5 = Tensor.fromList TensorDtype.f64 ([6], [5.0, 10.0, 15.0, 5.0, 10.0, 15.0])
+      fun checkWeightScaleInv fam =
+        let
+          val f1 = Glm.fit {
+            family = fam, link = Glm.LinkLog, x = xG, y = yG,
+            trials = NONE, weights = SOME w1, offset = NONE, xInflate = NONE,
+            featureNames = NONE, covType = Regression.CovClassical,
+            maxIter = 60, tol = 1.0e~10, alpha = 0.05
+          }
+          val f5 = Glm.fit {
+            family = fam, link = Glm.LinkLog, x = xG, y = yG,
+            trials = NONE, weights = SOME w5, offset = NONE, xInflate = NONE,
+            featureNames = NONE, covType = Regression.CovClassical,
+            maxIter = 60, tol = 1.0e~10, alpha = 0.05
+          }
+        in
+          relApprox (1.0e~9, #logLik (Glm.summary f1), #logLik (Glm.summary f5))
+        end
+
+      (* 3. Offset in Poisson GLM fit and predict *)
+      val offP = Tensor.fromList TensorDtype.f64 ([6], [0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+      val yP = Tensor.fromList TensorDtype.f64 ([6], [2.0, 3.0, 5.0, 7.0, 10.0, 14.0])
+      val fOff = Glm.fit {
+        family = Glm.FamPoisson, link = Glm.LinkLog, x = xG, y = yP,
+        trials = NONE, weights = NONE, offset = SOME offP, xInflate = NONE,
+        featureNames = NONE, covType = Regression.CovClassical,
+        maxIter = 60, tol = 1.0e~10, alpha = 0.05
+      }
+      val prOff0 = Glm.predict fOff {xNew = xG, offsetNew = NONE, kind = "link"}
+      val prOff1 = Glm.predict fOff {xNew = xG, offsetNew = SOME offP, kind = "link"}
+      val offShiftOk =
+        approx (1.0e~12,
+          Tensor.get (#value prOff1, [5]) - Tensor.get (#value prOff0, [5]), 1.0)
+
+      (* 4. Zero-dispersion Gaussian GLM profileCi raises SingularMatrix *)
+      val yExactG = Tensor.fromList TensorDtype.f64 ([6], [2.0, 4.0, 6.0, 8.0, 10.0, 12.0])
+      val fZeroDisp = Glm.fit {
+        family = Glm.FamGaussian, link = Glm.LinkIdentity, x = xG, y = yExactG,
+        trials = NONE, weights = NONE, offset = NONE, xInflate = NONE,
+        featureNames = NONE, covType = Regression.CovClassical,
+        maxIter = 30, tol = 1.0e~10, alpha = 0.05
+      }
+
+      (* 5. Out-of-domain inverse link on predict raises InvalidInput *)
+      val fGamSqrt = Glm.fit {
+        family = Glm.FamGamma, link = Glm.LinkSqrt, x = xG, y = yG,
+        trials = NONE, weights = NONE, offset = NONE, xInflate = NONE,
+        featureNames = NONE, covType = Regression.CovClassical,
+        maxIter = 60, tol = 1.0e~9, alpha = 0.05
+      }
+      val xBadPred = Tensor.fromList TensorDtype.f64 ([1, 2], [1.0, ~1000.0])
+
+      (* 6. Ordinal regression with Cloglog & tail-accurate ordinalPredict *)
+      val xOrd = Tensor.fromList TensorDtype.f64 ([12, 1], [
+        ~3.0, ~2.5, ~2.0, ~1.5, ~0.5, 0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0
+      ])
+      val yOrd = Tensor.fromList TensorDtype.i64 ([12], [
+        Int64.fromInt 0, Int64.fromInt 0, Int64.fromInt 0, Int64.fromInt 0,
+        Int64.fromInt 1, Int64.fromInt 1, Int64.fromInt 1, Int64.fromInt 1,
+        Int64.fromInt 2, Int64.fromInt 2, Int64.fromInt 2, Int64.fromInt 2
+      ])
+      val fOrd = Glm.fitOrdinal {
+        link = Glm.LinkCloglog, x = xOrd, y = yOrd,
+        featureNames = NONE, maxIter = 80, tol = 1.0e~8
+      }
+      val prOrdTail = Glm.ordinalPredict fOrd (Tensor.fromList TensorDtype.f64 ([2, 1], [~20.0, 20.0]))
+      val prOrdV = Tensor.toRealVector (#probs prOrdTail)
+      val ordTailOk =
+        RealVector.all (fn v => Real.isFinite v andalso v >= 0.0 andalso v <= 1.0) prOrdV
+        andalso approx (1.0e~10, RealVector.sub (prOrdV, 0) + RealVector.sub (prOrdV, 1) + RealVector.sub (prOrdV, 2), 1.0)
+        andalso approx (1.0e~10, RealVector.sub (prOrdV, 3) + RealVector.sub (prOrdV, 4) + RealVector.sub (prOrdV, 5), 1.0)
+
+      (* 7. ZIP marginalEffects "ame" uses observation-specific xInflate (differs from "mem") *)
+      val xZip = Tensor.tabulate TensorDtype.f64 ([24, 2], fn [i, j] =>
+        if j = 0 then 1.0 else Real.fromInt i / 23.0
+      | _ => 0.0)
+      val zZip = Tensor.tabulate TensorDtype.f64 ([24, 2], fn [i, j] =>
+        if j = 0 then 1.0 else if i mod 2 = 0 then ~1.5 else 1.5
+      | _ => 0.0)
+      val yZip = Tensor.fromList TensorDtype.f64 ([24], [
+        0.0, 0.0, 1.0, 0.0, 2.0, 0.0, 1.0, 1.0,
+        3.0, 0.0, 2.0, 0.0, 4.0, 0.0, 3.0, 2.0,
+        5.0, 0.0, 6.0, 1.0, 7.0, 0.0, 8.0, 3.0
+      ])
+      val fZip = Glm.fit {
+        family = Glm.FamZeroInflatedPoisson, link = Glm.LinkLog, x = xZip, y = yZip,
+        trials = NONE, weights = NONE, offset = NONE, xInflate = SOME zZip,
+        featureNames = NONE, covType = Regression.CovClassical,
+        maxIter = 100, tol = 1.0e~7, alpha = 0.05
+      }
+      val meAme = Glm.marginalEffects {kind = "ame"} fZip
+      val meMem = Glm.marginalEffects {kind = "mem"} fZip
+      val meOk =
+        Vector.length meAme = 2 andalso Vector.length meMem = 2
+        andalso Real.isFinite (#estimate (Vector.sub (meAme, 1)))
+        andalso Real.isFinite (#se (Vector.sub (meAme, 1)))
+        andalso Real.abs (#estimate (Vector.sub (meAme, 1)) - #estimate (Vector.sub (meMem, 1))) > 1.0e~4
+
+      val grpOne = Tensor.fromList TensorDtype.i64 ([6], [
+        Int64.fromInt 0, Int64.fromInt 0, Int64.fromInt 0,
+        Int64.fromInt 0, Int64.fromInt 0, Int64.fromInt 0
+      ])
+      val yHugeLabel = Tensor.fromList TensorDtype.i64 ([4], [
+        Int64.fromInt 0, Int64.fromInt 1, Int64.fromInt 0, Int64.fromInt 100000000
+      ])
+      val xOrd4 = Tensor.fromList TensorDtype.f64 ([4, 1], [~2.0, ~1.0, 1.0, 2.0])
+    in
+      check ("Binomial GLM complete separation (Logit, Probit, Cloglog) yields small finite deviance and no NaN", sepOk);
+      check ("Precision-weighted Gamma & InverseGaussian logLik invariant under weight scaling",
+        checkWeightScaleInv Glm.FamGamma andalso checkWeightScaleInv Glm.FamInverseGaussian);
+      check ("Poisson GLM offset propagates identically to link predictions", offShiftOk);
+      check ("Ordinal Cloglog tail predictions remain finite and sum to 1", ordTailOk);
+      check ("ZIP marginalEffects ame uses per-row xInflate and differs from mem", meOk);
+      Expect.raises ("GLM profileCi on zero-dispersion Gaussian raises SingularMatrix",
+        isStatsErr StatsError.SingularMatrix,
+        fn () => Glm.profileCi {paramIdx = 1, alpha = 0.05} fZeroDisp);
+      Expect.raises ("GLM predict out-of-domain inverse link raises InvalidInput",
+        isStatsErr StatsError.InvalidInput,
+        fn () => Glm.predict fGamSqrt {xNew = xBadPred, offsetNew = NONE, kind = "response"});
+      Expect.raises ("GLM CovCluster1 with G = 1 raises InsufficientData",
+        isStatsErr StatsError.InsufficientData,
+        fn () => Glm.fit {
+          family = Glm.FamGaussian, link = Glm.LinkIdentity, x = xG, y = yG,
+          trials = NONE, weights = NONE, offset = NONE, xInflate = NONE,
+          featureNames = NONE, covType = Regression.CovCluster1 grpOne,
+          maxIter = 30, tol = 1.0e~8, alpha = 0.05
+        });
+      Expect.raises ("fitMultinomialLogit rejects huge out-of-range class label without OOM",
+        isStatsErr StatsError.InvalidInput,
+        fn () => Glm.fitMultinomialLogit {
+          x = xSep, y = yHugeLabel, featureNames = NONE, maxIter = 20, tol = 1.0e~6
+        });
+      Expect.raises ("fitOrdinal rejects huge out-of-range class label without OOM",
+        isStatsErr StatsError.InvalidInput,
+        fn () => Glm.fitOrdinal {
+          link = Glm.LinkLogit, x = xOrd4, y = yHugeLabel, featureNames = NONE, maxIter = 20, tol = 1.0e~6
+        })
+    end
+
+  fun testGamAuditEdgeCases () =
+    let
+      val n = 24
+      val z = Tensor.tabulate TensorDtype.f64 ([n], fn [i] => Real.fromInt i / Real.fromInt (n - 1) | _ => 0.0)
+      val xLin = Tensor.tabulate TensorDtype.f64 ([n], fn [i] => Real.fromInt ((i * 7) mod n) / Real.fromInt n | _ => 0.0)
+
+      (* 1. Collinear xParametric [1, x, x] must NOT split slope 50/50 and predictGam must match coefTable *)
+      val xParCol = Tensor.tabulate TensorDtype.f64 ([n, 3], fn [i, j] =>
+        if j = 0 then 1.0 else Tensor.get (xLin, [i])
+      | _ => 0.0)
+      val yParCol = Tensor.tabulate TensorDtype.f64 ([n], fn [i] =>
+        let val zi = Tensor.get (z, [i]) val xi = Tensor.get (xLin, [i])
+        in 1.0 + 4.0 * xi + 0.5 * Math.sin (2.0 * Math.pi * zi) end
+      | _ => 0.0)
+      val gCol = Gam.fitGam {
+        family = Glm.FamGaussian, link = Glm.LinkCanonical,
+        y = yParCol, xParametric = SOME xParCol, parametricNames = NONE,
+        smooths = [Gam.Cubic {name = "s(z)", x = z, k = 6}],
+        weights = NONE, offset = NONE, criterion = Gam.CritReml,
+        fixedLambda = NONE, maxIter = 60, tol = 1.0e~8, alpha = 0.05
+      }
+      val ctCol = Gam.coefTable gCol
+      val r1 = Vector.sub (ctCol, 1)
+      val r2 = Vector.sub (ctCol, 2)
+      val (activeIdx, activeEst) =
+        if #aliased r2 andalso not (#aliased r1) then (1, #estimate r1)
+        else if #aliased r1 andalso not (#aliased r2) then (2, #estimate r2)
+        else (0, ~999.0)
+      val xNewCheck = Tensor.fromList TensorDtype.f64 ([1, 3],
+        if activeIdx = 1 then [1.0, 2.0, 0.0] else [1.0, 0.0, 2.0])
+      val xNewDup = Tensor.fromList TensorDtype.f64 ([1, 3], [1.0, 2.0, 2.0])
+      val zOne = Tensor.fromList TensorDtype.f64 ([1], [0.5])
+      val prCheck = Gam.predictGam gCol {
+        xParametricNew = SOME xNewCheck, smoothNew = [Gam.PredVec zOne], offsetNew = NONE, kind = "response"
+      }
+      val prDup = Gam.predictGam gCol {
+        xParametricNew = SOME xNewDup, smoothNew = [Gam.PredVec zOne], offsetNew = NONE, kind = "response"
+      }
+      val colOk =
+        activeIdx > 0
+        andalso approx (0.1, activeEst, 4.0)
+        andalso approx (1.0e~10, Tensor.get (#value prCheck, [0]), Tensor.get (#value prDup, [0]))
+
+      (* 2. Scale invariance for tiny (1e-12) and huge (1e6) predictors in Cubic & ThinPlate *)
+      val zTiny = Tensor.tabulate TensorDtype.f64 ([n], fn [i] => 1.0e~12 * Tensor.get (z, [i]) | _ => 0.0)
+      val zHuge = Tensor.tabulate TensorDtype.f64 ([n], fn [i] => 1.0e6 * Tensor.get (z, [i]) | _ => 0.0)
+      val ySmooth = Tensor.tabulate TensorDtype.f64 ([n], fn [i] =>
+        let val zi = Tensor.get (z, [i]) in Math.sin (2.0 * Math.pi * zi) + 0.05 * Real.fromInt ((i mod 3) - 1) end
+      | _ => 0.0)
+      val gTiny = Gam.fitGam {
+        family = Glm.FamGaussian, link = Glm.LinkCanonical,
+        y = ySmooth, xParametric = NONE, parametricNames = NONE,
+        smooths = [Gam.Cubic {name = "s(zTiny)", x = zTiny, k = 6}],
+        weights = NONE, offset = NONE, criterion = Gam.CritReml,
+        fixedLambda = NONE, maxIter = 60, tol = 1.0e~7, alpha = 0.05
+      }
+      val gHuge = Gam.fitGam {
+        family = Glm.FamGaussian, link = Glm.LinkCanonical,
+        y = ySmooth, xParametric = NONE, parametricNames = NONE,
+        smooths = [Gam.Cubic {name = "s(zHuge)", x = zHuge, k = 6}],
+        weights = NONE, offset = NONE, criterion = Gam.CritReml,
+        fixedLambda = NONE, maxIter = 60, tol = 1.0e~7, alpha = 0.05
+      }
+      val gTpsTiny = Gam.fitGam {
+        family = Glm.FamGaussian, link = Glm.LinkCanonical,
+        y = ySmooth, xParametric = NONE, parametricNames = NONE,
+        smooths = [Gam.ThinPlate {name = "tp(zTiny)", x = zTiny, k = 6, m = NONE}],
+        weights = NONE, offset = NONE, criterion = Gam.CritReml,
+        fixedLambda = NONE, maxIter = 60, tol = 1.0e~7, alpha = 0.05
+      }
+      val gTpsHuge = Gam.fitGam {
+        family = Glm.FamGaussian, link = Glm.LinkCanonical,
+        y = ySmooth, xParametric = NONE, parametricNames = NONE,
+        smooths = [Gam.ThinPlate {name = "tp(zHuge)", x = zHuge, k = 6, m = NONE}],
+        weights = NONE, offset = NONE, criterion = Gam.CritReml,
+        fixedLambda = NONE, maxIter = 60, tol = 1.0e~7, alpha = 0.05
+      }
+      val scaleGamOk =
+        #converged (Gam.summary gTiny) andalso #converged (Gam.summary gHuge)
+        andalso #converged (Gam.summary gTpsTiny) andalso #converged (Gam.summary gTpsHuge)
+        andalso approx (1.0e~3, #edf (Gam.summary gTiny), #edf (Gam.summary gHuge))
+        andalso approx (1.0e~3, #edf (Gam.summary gTpsTiny), #edf (Gam.summary gTpsHuge))
+
+      (* 3. Natural cubic spline extreme linear extrapolation without cubic cancellation *)
+      val yQuad = Tensor.tabulate TensorDtype.f64 ([n], fn [i] =>
+        let val zi = Tensor.get (z, [i]) in zi * zi end
+      | _ => 0.0)
+      val gNat = Gam.fitGam {
+        family = Glm.FamGaussian, link = Glm.LinkCanonical,
+        y = yQuad, xParametric = NONE, parametricNames = NONE,
+        smooths = [Gam.Natural {name = "ns(z)", x = z, k = 6}],
+        weights = NONE, offset = NONE, criterion = Gam.CritReml,
+        fixedLambda = SOME [1.0e~6], maxIter = 40, tol = 1.0e~8, alpha = 0.05
+      }
+      val prNatExt = Gam.predictGam gNat {
+        xParametricNew = NONE,
+        smoothNew = [Gam.PredVec (Tensor.fromList TensorDtype.f64 ([3], [1.0, 2.0, 1.0e6]))],
+        offsetNew = NONE, kind = "response"
+      }
+      val yAt1 = Tensor.get (#value prNatExt, [0])
+      val yAt2 = Tensor.get (#value prNatExt, [1])
+      val yAt1e6 = Tensor.get (#value prNatExt, [2])
+      val expectedAt1e6 = yAt1 + (yAt2 - yAt1) * (1.0e6 - 1.0)
+
+      (* 4. fixedLambda with 0.0 on Cubic and TensorProd [0.0, 1.0] / [0.0, 0.0] does not crash *)
+      val gZeroLam1 = Gam.fitGam {
+        family = Glm.FamGaussian, link = Glm.LinkCanonical,
+        y = ySmooth, xParametric = NONE, parametricNames = NONE,
+        smooths = [Gam.Cubic {name = "s(z)", x = z, k = 6}],
+        weights = NONE, offset = NONE, criterion = Gam.CritReml,
+        fixedLambda = SOME [0.0], maxIter = 40, tol = 1.0e~8, alpha = 0.05
+      }
+      val gTeHalfZero = Gam.fitGam {
+        family = Glm.FamGaussian, link = Glm.LinkCanonical,
+        y = ySmooth, xParametric = NONE, parametricNames = NONE,
+        smooths = [Gam.TensorProd {name = "te", x1 = z, x2 = xLin, k1 = 3, k2 = 3}],
+        weights = NONE, offset = NONE, criterion = Gam.CritReml,
+        fixedLambda = SOME [0.0, 1.0], maxIter = 40, tol = 1.0e~8, alpha = 0.05
+      }
+      val gTeBothZero = Gam.fitGam {
+        family = Glm.FamGaussian, link = Glm.LinkCanonical,
+        y = ySmooth, xParametric = NONE, parametricNames = NONE,
+        smooths = [Gam.TensorProd {name = "te", x1 = z, x2 = xLin, k1 = 3, k2 = 3}],
+        weights = NONE, offset = NONE, criterion = Gam.CritReml,
+        fixedLambda = SOME [0.0, 0.0], maxIter = 40, tol = 1.0e~8, alpha = 0.05
+      }
+      val zeroLamOk =
+        Real.isFinite (#gcv (Gam.summary gZeroLam1))
+        andalso Real.isFinite (#gcv (Gam.summary gTeHalfZero))
+        andalso Real.isFinite (#reml (Gam.summary gTeHalfZero))
+        andalso Real.isFinite (#gcv (Gam.summary gTeBothZero))
+
+      (* 5. Binomial GAM complete separation (Logit & Cloglog) produces finite logLik <= 0 (no 0*log(0)=NaN) *)
+      val yBinSep = Tensor.tabulate TensorDtype.f64 ([n], fn [i] => if i < n div 2 then 0.0 else 1.0 | _ => 0.0)
+      val binGamOk = List.all (fn lnk =>
+        let
+          val gB = Gam.fitGam {
+            family = Glm.FamBinomial, link = lnk,
+            y = yBinSep, xParametric = NONE, parametricNames = NONE,
+            smooths = [Gam.Cubic {name = "s(z)", x = z, k = 5}],
+            weights = NONE, offset = NONE, criterion = Gam.CritReml,
+            fixedLambda = SOME [1.0e~3], maxIter = 60, tol = 1.0e~7, alpha = 0.05
+          }
+          val s = Gam.summary gB
+        in
+          Real.isFinite (#deviance s) andalso #deviance s >= 0.0
+          andalso Real.isFinite (#logLik s) andalso #logLik s <= 0.0
+        end) [Glm.LinkLogit, Glm.LinkCloglog]
+
+      (* 6. Precision-weighted Gamma GAM logLik weight-scaling invariance *)
+      val yGamPos = Tensor.tabulate TensorDtype.f64 ([n], fn [i] =>
+        let val zi = Tensor.get (z, [i]) in Math.exp (0.5 + 0.8 * zi + 0.12 * Math.sin (3.0 * Math.pi * zi)) end
+      | _ => 1.0)
+      val wG1 = Tensor.tabulate TensorDtype.f64 ([n], fn [i] => Real.fromInt (1 + (i mod 3)) | _ => 1.0)
+      val wG5 = Tensor.tabulate TensorDtype.f64 ([n], fn [i] => 5.0 * Real.fromInt (1 + (i mod 3)) | _ => 5.0)
+      val gGamW1 = Gam.fitGam {
+        family = Glm.FamGamma, link = Glm.LinkLog,
+        y = yGamPos, xParametric = NONE, parametricNames = NONE,
+        smooths = [Gam.Cubic {name = "s(z)", x = z, k = 5}],
+        weights = SOME wG1, offset = NONE, criterion = Gam.CritReml,
+        fixedLambda = SOME [1.0], maxIter = 60, tol = 1.0e~8, alpha = 0.05
+      }
+      val gGamW5 = Gam.fitGam {
+        family = Glm.FamGamma, link = Glm.LinkLog,
+        y = yGamPos, xParametric = NONE, parametricNames = NONE,
+        smooths = [Gam.Cubic {name = "s(z)", x = z, k = 5}],
+        weights = SOME wG5, offset = NONE, criterion = Gam.CritReml,
+        fixedLambda = SOME [5.0], maxIter = 60, tol = 1.0e~8, alpha = 0.05
+      }
+
+      (* 7. ThinPlate combinatorial DoS guard (d = 20, k = 30 => C(30,20) >> k) *)
+      val xHighD = Tensor.tabulate TensorDtype.f64 ([n, 20], fn [i, j] =>
+        Real.fromInt ((i + 1) * (j + 1)) / 100.0
+      | _ => 0.0)
+    in
+      check ("GAM collinear xParametric yields full slope & consistent predictGam", colOk);
+      check ("GAM Cubic & ThinPlate scale invariance across 1e-12 and 1e6", scaleGamOk);
+      check ("GAM Natural spline extreme extrapolation at x = 1e6 is cancellation-free",
+        relApprox (1.0e~10, yAt1e6, expectedAt1e6));
+      check ("GAM fixedLambda with 0.0 on Cubic and TensorProd does not crash", zeroLamOk);
+      check ("GAM Binomial complete separation (Logit & Cloglog) has finite logLik <= 0", binGamOk);
+      check ("GAM Gamma precision-weighted logLik invariant under (w, lambda) -> 5*(w, lambda)",
+        relApprox (1.0e~8, #logLik (Gam.summary gGamW1), #logLik (Gam.summary gGamW5)));
+      Expect.raises ("ThinPlate rejects combinatorial nullspace explosion before enumerating",
+        isStatsErr StatsError.InvalidConfig,
+        fn () => Gam.fitGam {
+          family = Glm.FamGaussian, link = Glm.LinkCanonical,
+          y = ySmooth, xParametric = NONE, parametricNames = NONE,
+          smooths = [Gam.ThinPlate {name = "tp20", x = xHighD, k = 30, m = NONE}],
+          weights = NONE, offset = NONE, criterion = Gam.CritReml,
+          fixedLambda = NONE, maxIter = 20, tol = 1.0e~6, alpha = 0.05
+        })
+    end
+
   val tests =
     Test.describe "stats/regression_glm_gam"
       [Test.it "nist-strd-and-sandwiches" testNistStrdAndSandwiches,
        Test.it "robust-and-quantile" testRobustAndQuantile,
        Test.it "glm-all-families-and-discrete-choice" testGlmAllFamiliesAndDiscreteChoice,
-       Test.it "gam-smooths-and-criteria" testGam]
+       Test.it "gam-smooths-and-criteria" testGam,
+       Test.it "regression-audit-edge-cases" testRegressionAuditEdgeCases,
+       Test.it "glm-audit-edge-cases" testGlmAuditEdgeCases,
+       Test.it "gam-audit-edge-cases" testGamAuditEdgeCases]
 end
 
 structure StatsRegressionGlmGamTestsMain =

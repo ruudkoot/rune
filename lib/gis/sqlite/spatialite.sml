@@ -444,7 +444,11 @@ struct
   fun encodeBlob (ord : Binary.order) (g : G.t) : Word8Vector.vector =
     let
       val buf = BB.new 80
-      val srid = Int32.fromInt (Option.getOpt (#srid g, ~1))
+      val sridInt = Option.getOpt (#srid g, ~1)
+      val srid =
+        Int32.fromInt sridInt
+        handle Overflow =>
+          E.failDetail (E.InvalidCrs, "SpatiaLite SRID exceeds signed 32-bit range", Int.toString sridInt)
       val mbr =
         case G.envelope g of
           SOME b => b
@@ -640,6 +644,15 @@ struct
       val tbl = checkIdent ("tableName", tableName)
       val col = checkIdent ("columnName", columnName)
       val cdInt = G.dimComponents coordDim
+      val dimOff =
+        case coordDim of
+          G.XY => 0
+        | G.XYZ => 1000
+        | G.XYM => 2000
+        | G.XYZM => 3000
+      val storedGeomType =
+        if geometryType >= 0 andalso geometryType < 1000 then geometryType + dimOff
+        else geometryType
       val rName = idxName (tbl, col)
     in
       Sqlite.withTransaction (#conn sp) SqliteSql.TxImmediate (fn conn =>
@@ -651,7 +664,7 @@ struct
            "(f_table_name, f_geometry_column, geometry_type, coord_dimension, srid, spatial_index_enabled) " ^
            "VALUES (?, ?, ?, ?, ?, ?)",
            [SqliteValue.Text tbl, SqliteValue.Text col,
-            SqliteValue.Int (Int64.fromInt geometryType),
+            SqliteValue.Int (Int64.fromInt storedGeomType),
             SqliteValue.Int (Int64.fromInt cdInt),
             SqliteValue.Int (Int64.fromInt srid),
             SqliteValue.Int (if createRtree then 1 else 0)]);
@@ -679,23 +692,37 @@ struct
            " USING rtree(pkid, xmin, xmax, ymin, ymax);");
          Sqlite.exec (conn, "DELETE FROM " ^ qr ^ ";");
          let
-           val rows = Sqlite.query (conn,
-             "SELECT " ^ qpk ^ ", " ^ qg ^ " FROM " ^ qt ^ " WHERE " ^ qg ^ " NOTNULL", [])
+           val (entriesRev, _) =
+             Sqlite.withStmt (conn,
+               "SELECT " ^ qpk ^ ", " ^ qg ^ " FROM " ^ qt ^ " WHERE " ^ qg ^ " NOTNULL")
+               (fn st =>
+                 Sqlite.fold (fn (r, (acc, cnt)) =>
+                   let
+                     val next = cnt + 1
+                     val _ = L.checkParts (#lim sp, next)
+                     val pkid = Sqlite.colInt64 (r, 0)
+                     val blob =
+                       case Sqlite.colValue (r, 1) of
+                         SqliteValue.Blob b => b
+                       | _ => failWkb "non-BLOB value in SpatiaLite geometry column"
+                     val dec = decodeBlobWith (#lim sp) blob
+                   in
+                     case G.envelope (#geom dec) of
+                       NONE => (acc, next)
+                     | SOME {minX, minY, maxX, maxY} =>
+                         if Real.isFinite minX andalso Real.isFinite minY
+                            andalso Real.isFinite maxX andalso Real.isFinite maxY
+                            andalso minX <= maxX andalso minY <= maxY then
+                           ((pkid, minX, maxX, minY, maxY) :: acc, next)
+                         else (acc, next)
+                   end) ([], 0) st)
          in
-           List.app (fn r =>
-             let
-               val pkid = Sqlite.colInt64 (r, 0)
-               val dec = decodeBlobWith (#lim sp) (Sqlite.colBlob (r, 1))
-             in
-               case G.envelope (#geom dec) of
-                 NONE => ()
-               | SOME {minX, minY, maxX, maxY} =>
-                   Sqlite.execParams (conn,
-                     "INSERT INTO " ^ qr ^ " VALUES (?, ?, ?, ?, ?)",
-                     [SqliteValue.Int pkid,
-                      SqliteValue.Real minX, SqliteValue.Real maxX,
-                      SqliteValue.Real minY, SqliteValue.Real maxY])
-             end) rows
+           List.app (fn (pkid, minX, maxX, minY, maxY) =>
+             Sqlite.execParams (conn,
+               "INSERT INTO " ^ qr ^ " VALUES (?, ?, ?, ?, ?)",
+               [SqliteValue.Int pkid,
+                SqliteValue.Real minX, SqliteValue.Real maxX,
+                SqliteValue.Real minY, SqliteValue.Real maxY])) (List.rev entriesRev)
          end;
          if tableExists (conn, "geometry_columns") then
            Sqlite.execParams (conn,
@@ -732,7 +759,15 @@ struct
         | _ => failWkb "non-BLOB value in SpatiaLite geometry column"
       fun readProps (_, [], acc) = List.rev acc
         | readProps (i, c :: rest, acc) =
-            readProps (i + 1, rest, (c, Sqlite.colValue (r, i)) :: acc)
+            let
+              val v = Sqlite.colValue (r, i)
+              val _ =
+                case v of
+                  SqliteValue.Blob b => L.checkInputBytes (lim, IntInf.fromInt (Word8Vector.length b))
+                | _ => ()
+            in
+              readProps (i + 1, rest, (c, v) :: acc)
+            end
     in
       {pkid = pkid, geometry = geomOpt, properties = readProps (2, propCols, [])}
     end
@@ -746,17 +781,28 @@ struct
       val selCols =
         String.concatWith ", " (List.map quoteIdent (pk :: gc :: propCols))
       val sql = "SELECT " ^ selCols ^ " FROM " ^ quoteIdent tbl ^ " ORDER BY " ^ quoteIdent pk
+      val (rowsRev, _) =
+        Sqlite.withStmt (#conn sp, sql) (fn st =>
+          Sqlite.fold (fn (r, (acc, cnt)) =>
+            let
+              val next = cnt + 1
+              val _ = L.checkParts (#lim sp, next)
+            in
+              (decodeTableRow (#lim sp, propCols, r) :: acc, next)
+            end) ([], 0) st)
     in
-      List.map (fn r => decodeTableRow (#lim sp, propCols, r)) (Sqlite.query (#conn sp, sql, []))
+      List.rev rowsRev
     end
 
   fun queryBbox (sp : t, {tableName, pkColumn, geomColumn, bbox}) : row list =
     let
       val _ =
-        if Real.isFinite (#minX bbox) andalso Real.isFinite (#minY bbox)
-           andalso Real.isFinite (#maxX bbox) andalso Real.isFinite (#maxY bbox)
-        then ()
-        else E.fail (E.InvalidGeometry, "non-finite query bounding box")
+        if not (Real.isFinite (#minX bbox) andalso Real.isFinite (#minY bbox)
+                andalso Real.isFinite (#maxX bbox) andalso Real.isFinite (#maxY bbox))
+        then E.fail (E.InvalidGeometry, "non-finite query bounding box")
+        else if #minX bbox > #maxX bbox orelse #minY bbox > #maxY bbox then
+          E.fail (E.InvalidGeometry, "inverted query bounding box")
+        else ()
       val tbl = checkIdent ("tableName", tableName)
       val pk = checkIdent ("pkColumn", pkColumn)
       val gc = checkIdent ("geomColumn", geomColumn)
@@ -786,18 +832,29 @@ struct
           in
             ("SELECT " ^ selCols ^ " FROM " ^ quoteIdent tbl ^ " ORDER BY " ^ quoteIdent pk, [])
           end
-      val rows = Sqlite.query (#conn sp, sql, params)
+      val st = Sqlite.prepare (#conn sp, sql)
+      val () = Sqlite.bindAll (st, params)
+      val (rowsRev, _) =
+        Sqlite.fold (fn (r, (acc, cnt)) =>
+          let val rowVal = decodeTableRow (#lim sp, propCols, r)
+          in
+            case #geometry rowVal of
+              NONE => (acc, cnt)
+            | SOME g =>
+                case G.envelope g of
+                  NONE => (acc, cnt)
+                | SOME env =>
+                    if G.bboxIntersects (env, bbox) then
+                      let val next = cnt + 1
+                      in
+                        L.checkParts (#lim sp, next);
+                        (rowVal :: acc, next)
+                      end
+                    else (acc, cnt)
+          end) ([], 0) st
+        handle ex => (Sqlite.finalize st handle _ => (); raise ex)
+      val () = Sqlite.finalize st
     in
-      List.mapPartial (fn r =>
-        let val rowVal = decodeTableRow (#lim sp, propCols, r)
-        in
-          case #geometry rowVal of
-            NONE => NONE
-          | SOME g =>
-              case G.envelope g of
-                NONE => NONE
-              | SOME env =>
-                  if G.bboxIntersects (env, bbox) then SOME rowVal else NONE
-        end) rows
+      List.rev rowsRev
     end
 end

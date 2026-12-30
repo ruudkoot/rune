@@ -433,7 +433,19 @@ struct
                   else NONE
                 end
             | NONE =>
-                findCanonicalMa (cpty, #productClass tr)
+                (case explicitCsaOpt of
+                   SOME annex =>
+                     let
+                       val ma = masterAgreement (legalBook, #masterAgreementId annex)
+                     in
+                       if isMasterActiveOn (ma, asOf)
+                          andalso #closeOutNettingEnforceable ma
+                          andalso productEligible (#eligibleProducts ma, #productClass tr)
+                       then SOME ma
+                       else NONE
+                     end
+                 | NONE =>
+                     findCanonicalMa (cpty, #productClass tr))
 
           val seen' = smapInsert (seen, tid, ())
         in

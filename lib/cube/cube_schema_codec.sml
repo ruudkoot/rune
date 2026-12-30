@@ -163,7 +163,17 @@ struct
   fun accountRulesToString (f : CubeSchema.account_type -> CubeSchema.agg_kind) : string option =
     let
       val pairs =
-        List.map (fn (nm, at) => (nm, aggKindToString (f at), aggKindToString (defaultAccountAgg at)))
+        List.map (fn (nm, at) =>
+          let
+            val k = f at
+            val () =
+              case k of
+                CubeSchema.AggByAccount _ =>
+                  raise CodecError ("Nested 'by-account' aggregator is not allowed inside account rules for '" ^ nm ^ "'")
+              | _ => ()
+          in
+            (nm, aggKindToString k, aggKindToString (defaultAccountAgg at))
+          end)
           allAccountTypes
       val nonDefault = List.exists (fn (_, got, def) => got <> def) pairs
     in
@@ -413,7 +423,10 @@ struct
             else fk
         | NONE =>
             (case findAttr (duEl, "factKeyCol") of
-               SOME fk => fk
+               SOME fk =>
+                 if trimAscii fk = "" then
+                   raise CodecError ("Empty 'factKeyCol' on <DimensionUsage name=\"" ^ roleName ^ "\"> in " ^ ctx)
+                 else fk
              | NONE =>
                  raise CodecError ("Missing 'foreignKey' on <DimensionUsage name=\"" ^ roleName ^ "\"> in " ^ ctx))
       val sharedInfoOpt = StringMap.find (sharedDims, lowerAscii dimName)
@@ -490,6 +503,18 @@ struct
       }
     end
 
+  fun escapeBracket (s : string) : string =
+    let
+      val n = String.size s
+      fun hasRBracket i =
+        if i >= n then false
+        else if String.sub (s, i) = #"]" then true
+        else hasRBracket (i + 1)
+    in
+      if not (hasRBracket 0) then s
+      else String.translate (fn #"]" => "]]" | c => String.str c) s
+    end
+
   fun parseCalcMemberEl (ctx : string, cmEl : Xml.element) : CubeSchema.calc_member_def =
     let
       val nameOpt = optAttrNonEmpty (cmEl, "name")
@@ -508,7 +533,7 @@ struct
               if String.size nm >= 1 andalso String.sub (nm, 0) = #"[" then nm
               else
                 let val d = Option.getOpt (dimOpt, "Measures")
-                in "[" ^ d ^ "].[" ^ nm ^ "]" end
+                in "[" ^ escapeBracket d ^ "].[" ^ escapeBracket nm ^ "]" end
             end
       val formulaMdx =
         case findAttr (cmEl, "formula") of
@@ -886,8 +911,16 @@ struct
             end
         | "calculatedmember" =>
             calcMembers := parseCalcMemberEl (ctx, ch) :: (!calcMembers)
+        | "calculatedmembers" =>
+            List.app
+              (fn c => if elLocalLower c = "calculatedmember" then calcMembers := parseCalcMemberEl (ctx, c) :: (!calcMembers) else ())
+              (childElements ch)
         | "namedset" =>
             namedSets := parseNamedSetEl (ctx, ch) :: (!namedSets)
+        | "namedsets" =>
+            List.app
+              (fn s => if elLocalLower s = "namedset" then namedSets := parseNamedSetEl (ctx, s) :: (!namedSets) else ())
+              (childElements ch)
         | "perspective" =>
             perspectives := parsePerspectiveEl (ctx, ch) :: (!perspectives)
         | "perspectives" =>
@@ -1034,29 +1067,40 @@ struct
           StringMap.empty
           children
 
-      (* Pass 2a: parse all <Cube>s first so <VirtualCube>s can reference them regardless of order *)
-      val cubesByName =
-        List.foldl
-          (fn (ch, acc) =>
-             if elLocalLower ch = "cube" then
-               let val c = parseCubeEl (sharedDims, ch)
-               in StringMap.insert (acc, lowerAscii (#name c), c) end
-             else acc)
-          StringMap.empty
-          children
+      (* Pass 2a: parse all <Cube>s once so <VirtualCube>s can reference them regardless of order *)
+      val (parsedCubesByIdx, cubesByName) =
+        let
+          fun loop (_, [], byIdx, byName) = (byIdx, byName)
+            | loop (idx, ch :: rest, byIdx, byName) =
+                if elLocalLower ch = "cube" then
+                  let val c = parseCubeEl (sharedDims, ch)
+                  in
+                    loop (idx + 1, rest,
+                          IntMap.insert (byIdx, idx, c),
+                          StringMap.insert (byName, lowerAscii (#name c), c))
+                  end
+                else
+                  loop (idx + 1, rest, byIdx, byName)
+        in
+          loop (0, children, IntMap.empty, StringMap.empty)
+        end
 
       (* Pass 2b: assemble catalog cubes in document order *)
       val cubes =
-        List.mapPartial
-          (fn ch =>
-             case elLocalLower ch of
-               "cube" =>
-                 let val c = parseCubeEl (sharedDims, ch)
-                 in SOME c end
-             | "virtualcube" =>
-                 SOME (parseVirtualCubeEl (sharedDims, cubesByName, ch))
-             | _ => NONE)
-          children
+        let
+          fun collect (_, [], acc) = List.rev acc
+            | collect (idx, ch :: rest, acc) =
+                case elLocalLower ch of
+                  "cube" =>
+                    (case IntMap.find (parsedCubesByIdx, idx) of
+                       SOME c => collect (idx + 1, rest, c :: acc)
+                     | NONE => collect (idx + 1, rest, parseCubeEl (sharedDims, ch) :: acc))
+                | "virtualcube" =>
+                    collect (idx + 1, rest, parseVirtualCubeEl (sharedDims, cubesByName, ch) :: acc)
+                | _ => collect (idx + 1, rest, acc)
+        in
+          collect (0, children, [])
+        end
     in
       {name = schemaName, cubes = cubes}
     end
@@ -1396,7 +1440,17 @@ struct
         Json.Object [
           ("byAccount",
            Json.Object
-             (List.map (fn (nm, at) => (nm, Json.String (aggKindToString (f at)))) allAccountTypes))
+             (List.map (fn (nm, at) =>
+                let
+                  val ak = f at
+                  val () =
+                    case ak of
+                      CubeSchema.AggByAccount _ =>
+                        raise CodecError ("Nested 'by-account' aggregator is not allowed inside account rules for '" ^ nm ^ "'")
+                    | _ => ()
+                in
+                  (nm, Json.String (aggKindToString ak))
+                end) allAccountTypes))
         ]
     | _ => Json.String (aggKindToString k)
 
@@ -1649,13 +1703,18 @@ struct
   fun fromJsonStringWith (limits : CubeVal.limits) (s : string) : CubeSchema.catalog_def =
     let
       val maxBytes = #maxSchemaBytes limits
+      val maxDepth = #maxXmlDepth limits
       val () =
-        if String.size s > maxBytes then
+        if maxBytes < 0 then
+          raise CodecError "Schema JSON limit maxSchemaBytes must be non-negative"
+        else if maxDepth < 0 then
+          raise CodecError "Schema JSON limit maxXmlDepth must be non-negative"
+        else if String.size s > maxBytes then
           raise CodecError ("Schema JSON payload (" ^ Int.toString (String.size s) ^
                             " bytes) exceeds maxSchemaBytes (" ^ Int.toString maxBytes ^ ")")
         else ()
       val jlimits : JsonConfig.limits = {
-        maxDepth = SOME (#maxXmlDepth limits),
+        maxDepth = SOME maxDepth,
         maxStringBytes = SOME maxBytes,
         maxNumberBytes = #maxNumberBytes JsonConfig.defaultLimits,
         maxArrayItems = #maxArrayItems JsonConfig.defaultLimits,

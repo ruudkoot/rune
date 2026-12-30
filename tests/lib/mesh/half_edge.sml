@@ -204,11 +204,75 @@ struct
         tetNoFlip andalso tetNoCollapse)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. Mixed triangle + 5-gon manifold mesh where collapsing boundary edge (0,1)
+         would repeat vertex 0 in the 5-gon (0,2,1,4,3). *)
+      val mixedPm = PolyMesh.fromRaw {
+        name = SOME "mixed_poly",
+        positions = RealVector.fromList [
+          0.0, 0.0, 0.0,
+          1.0, 0.0, 0.0,
+          0.5, 0.5, 0.0,
+          0.0, 1.0, 0.0,
+          1.0, 1.0, 0.0
+        ],
+        normals = NONE, texcoords = NONE, colors = NONE,
+        faceOffsets = Vector.fromList [0, 3, 8],
+        facePositions = Vector.fromList [0, 1, 2,  0, 2, 1, 4, 3],
+        faceNormals = NONE, faceTexcoords = NONE, faceColors = NONE,
+        faceMaterialIds = NONE, faceSmoothingGroups = NONE
+      }
+      val heMixed = HalfEdge.fromPolyMesh mixedPm
+      val () = HalfEdge.verifyInvariants heMixed
+      val edge01Opt =
+        List.find (fn e =>
+          let
+            val (h0, h1) = HalfEdge.edgeHalfEdges (heMixed, e)
+            val u = HalfEdge.origin (heMixed, h0)
+            val v = HalfEdge.origin (heMixed, h1)
+          in
+            (u = 0 andalso v = 1) orelse (u = 1 andalso v = 0)
+          end) (List.tabulate (HalfEdge.edgeCount heMixed, fn i => i))
+      val blockedSharedPolyCollapse =
+        case edge01Opt of
+          SOME e => not (HalfEdge.canCollapseEdge (heMixed, e))
+        | NONE => false
+
+      (* 2. fromMeshRepair on Mobius-like conflicting winding + 3-face non-manifold edge + pinch *)
+      val nastyMesh = Mesh.fromPointsAndTriangles {
+        positions = Vector.fromList [
+          Geom3d.pt3 (0.0, 0.0, 0.0),
+          Geom3d.pt3 (1.0, 0.0, 0.0),
+          Geom3d.pt3 (0.5, 1.0, 0.0),
+          Geom3d.pt3 (0.5, ~1.0, 0.0),
+          Geom3d.pt3 (0.5, 0.0, 1.0),
+          Geom3d.pt3 (2.0, 0.0, 0.0),
+          Geom3d.pt3 (1.5, 1.0, 0.0)
+        ],
+        triangles = Vector.fromList [
+          (* 3 faces sharing (0, 1), two with identical direction + same-dir conflict *)
+          (0, 1, 2), (0, 1, 3), (0, 1, 4),
+          (* Extra triangle creating a pinch/conflict through vertex 1 *)
+          (1, 5, 6)
+        ]
+      }
+      val rep = HalfEdge.fromMeshRepair nastyMesh
+      val () = HalfEdge.verifyInvariants (#mesh rep)
+    in
+      check ("canCollapseEdge rejects collapse that would pinch a shared N-gon face",
+        blockedSharedPolyCollapse);
+      check ("fromMeshRepair produces valid manifold HalfEdge on 3-face same-dir + pinch mesh",
+        HalfEdge.faceCount (#mesh rep) = 4
+        andalso not (List.null (#nonManifoldEdges rep)))
+    end
+
   val tests =
     Test.describe "mesh/half_edge"
       [Test.it "construction-and-navigation" testFromToAndNavigation,
        Test.it "fromMeshRepair-nonmanifold" testFromMeshRepair,
-       Test.it "euler-operators" testEulerOperators]
+       Test.it "euler-operators" testEulerOperators,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure MeshHalfEdgeTestsMain =

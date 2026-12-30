@@ -148,7 +148,7 @@
      "kind": "val",
      "name": "encodeStringWith",
      "spec": "val encodeStringWith : scheme * encode_error_mode * string -> Word8Vector.vector",
-     "doc": "`encodeStringWith (s, mode, text)` encodes `text` under `s` using `mode`\nfor unrepresentable scalar values.\n\n**Raises** `EncodingError` when `mode = EncodeFatal` and a scalar value cannot be represented.\n\n**Example** `encodeStringWith (Ascii, EncodeHtmlNumeric, \"A\\240\\159\\152\\128\") = Byte.stringToBytes \"A&#128512;\"`\n\n",
+     "doc": "`encodeStringWith (s, mode, text)` encodes the strict UTF-8 string `text`\nunder `s` using `mode` for unrepresentable scalar values.\n\n**Raises** `EncodingError` if `text` is ill-formed UTF-8, or when\n`mode = EncodeFatal` and a scalar value cannot be represented.\n\n**Example** `encodeStringWith (Ascii, EncodeHtmlNumeric, \"A\\240\\159\\152\\128\") = Byte.stringToBytes \"A&#128512;\"`\n\n",
      "page": "sig/ENCODING.md#val-encodestringwith"
     }
    ]

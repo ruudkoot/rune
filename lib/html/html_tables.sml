@@ -78,6 +78,40 @@ struct
       | "wbr" => true
       | _ => false
 
+  (* WHATWG section 13.3 elements serialized without a closing tag (the 14 modern
+     void elements plus legacy basefont, bgsound, frame, and keygen). *)
+  fun isSerialVoidElement name =
+    isVoidElement name orelse
+    (case lowerStr name of
+         "basefont" => true
+       | "bgsound" => true
+       | "frame" => true
+       | "keygen" => true
+       | _ => false)
+
+  (* WHATWG section 13.1.6 / 13.2.5.42 comment breakout safety check. *)
+  fun isSafeCommentText (s : string) : bool =
+    not (String.isPrefix ">" s
+         orelse String.isPrefix "->" s
+         orelse String.isSubstring "<!--" s
+         orelse String.isSubstring "-->" s
+         orelse String.isSubstring "--!>" s
+         orelse String.isSuffix "<!-" s)
+
+  (* WHATWG section 13.2.5.72-73 valid HTML processing instruction target. *)
+  fun isValidHtmlPiTarget (target : string) : bool =
+    let
+      fun isStart c = Ascii.isAlpha c orelse c = #"_"
+      fun isRest c = Ascii.isAlphaNum c orelse c = #"-" orelse c = #"_"
+      val lowered = lowerStr target
+    in
+      String.size target > 0
+      andalso isStart (String.sub (target, 0))
+      andalso CharVector.all isRest target
+      andalso lowered <> "xml"
+      andalso lowered <> "xml-stylesheet"
+    end
+
   fun isRawTextElement name =
     case lowerStr name of
         "style" => true

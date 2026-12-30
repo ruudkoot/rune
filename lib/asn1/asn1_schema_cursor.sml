@@ -573,7 +573,7 @@ struct
         fun emitSlice (s, e) =
           if e > s then CharBuf.pushSubstring (buf, Substring.substring (src, s, e - s)) else ()
 
-        fun emitEditedMembers (aSpan : C.assign_span, mItems : member_item list) : int * int =
+        fun emitEditedMembers (aSpan : C.assign_span, assignVal : Asn1Schema.assignment, mItems : member_item list) : int * int =
           let
             val (lb, rb, ellOpt, origComps) = C.locateComponents (toks, aSpan)
             val lbraceEnd = #endOff (tk lb)
@@ -594,64 +594,93 @@ struct
             fun renderChoiceAlt (alt : Asn1Schema.choice_alt) =
               #name alt ^ " " ^ C.renderType (#typ alt)
 
+            fun isExtMember ({value, ...} : member_item) =
+              case value of
+                  FocusComponent c => isSome (#extensionGroup c)
+                | FocusChoiceAlt a => isSome (#extensionGroup a)
+                | _ => false
+
+            val astExtensible =
+              case assignVal of
+                  Asn1Schema.TypeAssign {typ = Asn1Schema.TSequence {extensible, ...}, ...} => extensible
+                | Asn1Schema.TypeAssign {typ = Asn1Schema.TSet {extensible, ...}, ...} => extensible
+                | Asn1Schema.TypeAssign {typ = Asn1Schema.TChoice {extensible, ...}, ...} => extensible
+                | _ => false
+
+            val needsEllipsis = astExtensible orelse isSome ellOpt orelse List.exists isExtMember mItems
+
+            fun emitOne ({value, origMemberIdx} : member_item, isLast : bool) =
+              let
+                val sep = if isLast then "" else ","
+              in
+                case origMemberIdx of
+                    SOME oi =>
+                      if oi >= 0 andalso oi < Vector.length origCompVec then
+                        let
+                          val oc = Vector.sub (origCompVec, oi)
+                          val body = String.substring (src, #startOff oc, #endOff oc - #startOff oc)
+                          val afterItem =
+                            case #commaOff oc of
+                                SOME co => co + 1
+                              | NONE => #endOff oc
+                          val nextBound =
+                            if oi + 1 < Vector.length origCompVec then
+                              Int.min (rbraceStart, #startOff (Vector.sub (origCompVec, oi + 1)))
+                            else rbraceStart
+                          val lineEnd = findNewlineEnd (afterItem, nextBound)
+                          val inlineTail =
+                            if lineEnd < nextBound then
+                              String.substring (src, afterItem, lineEnd - afterItem)
+                            else ""
+                        in
+                          CharBuf.pushString (buf, fieldInd ^ body ^ sep ^ inlineTail ^ eol)
+                        end
+                      else
+                        let
+                          val rendered =
+                            case value of
+                                FocusComponent comp => C.renderComp comp
+                              | FocusChoiceAlt alt => renderChoiceAlt alt
+                              | _ => ""
+                        in
+                          CharBuf.pushString (buf, fieldInd ^ rendered ^ sep ^ eol)
+                        end
+                  | NONE =>
+                      let
+                        val rendered =
+                          case value of
+                              FocusComponent comp => C.renderComp comp
+                            | FocusChoiceAlt alt => renderChoiceAlt alt
+                            | _ => ""
+                      in
+                        CharBuf.pushString (buf, fieldInd ^ rendered ^ sep ^ eol)
+                      end
+              end
+
             fun emitMems (_, []) = ()
-              | emitMems (i, {value, origMemberIdx} :: rest) =
+              | emitMems (emittedEll, item :: rest) =
                   let
-                    val isLast = null rest
-                    val sep = if isLast then "" else ","
+                    val extNow = isExtMember item
+                    val emittedEll' =
+                      if needsEllipsis andalso not emittedEll andalso extNow then
+                        (CharBuf.pushString (buf, fieldInd ^ "...," ^ eol); true)
+                      else emittedEll
+                    val ellAfter = needsEllipsis andalso not emittedEll' andalso null rest
+                    val isLast = null rest andalso not ellAfter
                   in
-                    case origMemberIdx of
-                        SOME oi =>
-                          if oi >= 0 andalso oi < Vector.length origCompVec then
-                            let
-                              val oc = Vector.sub (origCompVec, oi)
-                              val body = String.substring (src, #startOff oc, #endOff oc - #startOff oc)
-                              val afterItem =
-                                case #commaOff oc of
-                                    SOME co => co + 1
-                                  | NONE => #endOff oc
-                              val nextBound =
-                                if oi + 1 < Vector.length origCompVec then
-                                  Int.min (rbraceStart, #startOff (Vector.sub (origCompVec, oi + 1)))
-                                else rbraceStart
-                              val lineEnd = findNewlineEnd (afterItem, nextBound)
-                              val inlineTail =
-                                if lineEnd < nextBound then
-                                  String.substring (src, afterItem, lineEnd - afterItem)
-                                else ""
-                            in
-                              CharBuf.pushString (buf, fieldInd ^ body ^ sep ^ inlineTail ^ eol);
-                              emitMems (i + 1, rest)
-                            end
-                          else
-                            let
-                              val rendered =
-                                case value of
-                                    FocusComponent comp => C.renderComp comp
-                                  | FocusChoiceAlt alt => renderChoiceAlt alt
-                                  | _ => ""
-                            in
-                              CharBuf.pushString (buf, fieldInd ^ rendered ^ sep ^ eol);
-                              emitMems (i + 1, rest)
-                            end
-                      | NONE =>
-                          let
-                            val rendered =
-                              case value of
-                                  FocusComponent comp => C.renderComp comp
-                                | FocusChoiceAlt alt => renderChoiceAlt alt
-                                | _ => ""
-                          in
-                            CharBuf.pushString (buf, fieldInd ^ rendered ^ sep ^ eol);
-                            emitMems (i + 1, rest)
-                          end
+                    emitOne (item, isLast);
+                    if ellAfter then CharBuf.pushString (buf, fieldInd ^ "..." ^ eol) else ();
+                    emitMems (emittedEll' orelse ellAfter, rest)
                   end
           in
-            if null mItems andalso not (isSome ellOpt) then
+            if null mItems andalso not needsEllipsis then
               (lbraceEnd, rbraceStart)
+            else if null mItems then
+              (CharBuf.pushString (buf, eol ^ fieldInd ^ "..." ^ eol ^ rbraceInd);
+               (lbraceEnd, rbraceStart))
             else
               (CharBuf.pushString (buf, eol);
-               emitMems (0, mItems);
+               emitMems (false, mItems);
                CharBuf.pushString (buf, rbraceInd);
                (lbraceEnd, rbraceStart))
           end
@@ -712,7 +741,7 @@ struct
                                 val (lb, _, _, _) = C.locateComponents (toks, origSpan)
                                 val lbraceEnd = #endOff (tk lb)
                                 val () = emitSlice (pos, lbraceEnd)
-                                val (sOff, eOff) = emitEditedMembers (origSpan, mItems)
+                                val (sOff, eOff) = emitEditedMembers (origSpan, #value item, mItems)
                                 val () = replacedLenRef := !replacedLenRef + (eOff - sOff)
                               in
                                 walkAssigns (eOff, origRest, itemRest)

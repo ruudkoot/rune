@@ -21,10 +21,10 @@ links build with MLton and Poly/ML without `lib/compress`, `lib/pretty` or
 
 | Signature |  |
 | --- | --- |
-| [`BINFMT_ELF_COMPRESSED`](sig/BINFMT_ELF_COMPRESSED.md) | The payload of an ELF `SHF_COMPRESSED` section, decompressed by `lib/compress` (zlib or zstd), within the limits' `maxDecompressedBytes` (docs/plans/lib/binfmt.md, M3). |
-| [`BINFMT_OBJ`](sig/BINFMT_OBJ.md) | Unified cross-platform binary reader, debugger symbol/source lookup, cross-platform relocatable object builder (ELF, COFF, Mach-O), and mini static linker/relocator (docs/plans/lib/binfmt.md, M8). |
+| [`BINFMT_ELF_COMPRESSED`](sig/BINFMT_ELF_COMPRESSED.md) | Decompression of ELF `SHF_COMPRESSED` sections (`Zlib` or `Zstd`) under `BinfmtLimits.limits` (docs/plans/lib/binfmt.md, M3). |
+| [`BINFMT_OBJ`](sig/BINFMT_OBJ.md) | Unified binary reader, debugger lookups, cross-platform object builder, and mini static linker (docs/plans/lib/binfmt.md, M8). |
 | [`BINFMT_PRETTY`](sig/BINFMT_PRETTY.md) | `readelf`/`objdump`/`nm`\-style pretty printing (`lib/pretty`) and structured JSON export (`lib/json`) for `lib/binfmt` (docs/plans/lib/binfmt.md, M8). |
-| [`BINFMT_WASM`](sig/BINFMT_WASM.md) | WebAssembly binary module and LLVM relocatable object (linking / reloc custom sections) reader and writer (docs/plans/lib/binfmt.md, M8). |
+| [`BINFMT_WASM`](sig/BINFMT_WASM.md) | WebAssembly binary module and LLVM relocatable object codec (docs/plans/lib/binfmt.md, M8). |
 
 ---
 

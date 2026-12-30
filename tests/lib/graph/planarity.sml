@@ -409,6 +409,72 @@ struct
        | _ => check ("60x60 grid + K5 non-planar", false))
     end
 
+  fun testAuditRegressions () =
+    let
+      fun raisesCode (expected : GraphError.error_code) (f : unit -> 'a) : bool =
+        (ignore (f ()); false)
+        handle GraphError.GraphError {code, ...} => code = expected
+             | _ => false
+
+      (* 1. 1000-spoke wheel exercises bidirectional walkup in O(V) *)
+      val nRim = 1000
+      val wheelEs =
+        List.tabulate (nRim, fn i => (0, i + 1))
+        @ List.tabulate (nRim, fn i => (i + 1, ((i + 1) mod nRim) + 1))
+      val vWheel = mkUndir (nRim + 1, wheelEs)
+
+      (* 2. Bouquet of 500 triangles sharing cut-vertex 0 exercises O(1) removePertRoot *)
+      val nTri = 500
+      val bouquetEs =
+        List.concat (List.tabulate (nTri, fn i =>
+          let val a = 1 + 2 * i val b = 2 + 2 * i
+          in [(0, a), (0, b), (a, b)] end))
+      val vBouquet = mkUndir (1 + 2 * nTri, bouquetEs)
+
+      (* 3. Negative limits rejected on both testPlanarityWithLimits and planarizeWithLimits *)
+      val badLim = {
+        maxNodes = 1000, maxEdges = 1000, maxCrossings = ~1, maxIsoStates = 1000,
+        exactBudget = {maxNodes = 10, maxSteps = 10, maxPivots = 10}
+      }
+      val vTri = mkUndir (3, [(0, 1), (1, 2), (2, 0)])
+
+      (* 4. Planarize K5 + parallel edge + self-loop *)
+      val k5MultiLoop = mkUndir (5, (0, 4) :: (0, 0) :: kNEdges 5)
+      val rK5ML = GraphPlanar.planarize k5MultiLoop
+
+      (* 5. Fake Kuratowski witnesses must all be rejected by verifyKuratowski *)
+      val k5PlusC3Es = kNEdges 5 @ [(5, 6), (6, 7), (7, 5)]
+      val k5PlusC3Vw = mkUndir (8, k5PlusC3Es)
+      val k5PlusPendEs = kNEdges 5 @ [(0, 5)]
+      val k5PlusPendVw = mkUndir (6, k5PlusPendEs)
+      val prismEs = [(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3), (0, 3), (1, 4), (2, 5)]
+      val prismVw = mkUndir (6, prismEs)
+    in
+      (case GraphPlanar.testPlanarity vWheel of
+         GraphPlanar.Planar emb =>
+           check ("1000-spoke wheel planar with F=1001 and Euler valid",
+             GraphEmbed.verifyEuler emb andalso GraphEmbed.faceCount emb = nRim + 1)
+       | GraphPlanar.NonPlanar _ => check ("1000-spoke wheel planar", false));
+      (case GraphPlanar.testPlanarity vBouquet of
+         GraphPlanar.Planar emb =>
+           check ("500-triangle bouquet planar with F=501 and Euler valid",
+             GraphEmbed.verifyEuler emb andalso GraphEmbed.faceCount emb = nTri + 1)
+       | GraphPlanar.NonPlanar _ => check ("500-triangle bouquet planar", false));
+      check ("negative maxCrossings raises InvalidArgument on testPlanarityWithLimits and planarizeWithLimits",
+        raisesCode GraphError.InvalidArgument (fn () => GraphPlanar.testPlanarityWithLimits badLim vTri)
+        andalso raisesCode GraphError.InvalidArgument (fn () => GraphPlanar.planarizeWithLimits badLim vTri));
+      check ("planarize K5 + parallel edge + self-loop verifies Euler and degree-4 crossings",
+        GraphEmbed.verifyEuler (#embedding rK5ML)
+        andalso length (#crossings rK5ML) >= 1
+        andalso List.all (fn {node, ...} => GraphCsr.outDegree (#planarGraph rK5ML, node) = 4) (#crossings rK5ML));
+      check ("verifyKuratowski rejects K5+C3, K5+pendant, duplicate edges, self-loop, and non-bipartite prism as K33",
+        not (GraphPlanar.verifyKuratowski (k5PlusC3Vw, {kuratowskiKind = GraphPlanar.K5, edges = k5PlusC3Es}))
+        andalso not (GraphPlanar.verifyKuratowski (k5PlusPendVw, {kuratowskiKind = GraphPlanar.K5, edges = k5PlusPendEs}))
+        andalso not (GraphPlanar.verifyKuratowski (k5PlusPendVw, {kuratowskiKind = GraphPlanar.K5, edges = (0, 1) :: kNEdges 5}))
+        andalso not (GraphPlanar.verifyKuratowski (k5PlusPendVw, {kuratowskiKind = GraphPlanar.K5, edges = (0, 0) :: kNEdges 5}))
+        andalso not (GraphPlanar.verifyKuratowski (prismVw, {kuratowskiKind = GraphPlanar.K33, edges = prismEs})))
+    end
+
   val tests =
     Test.describe "graph/planarity"
       [Test.it "degenerate-and-small-planar" testDegenerateAndSmallPlanar,
@@ -416,7 +482,8 @@ struct
        Test.it "directed-and-filtered-views" testDirectedAndFilteredViews,
        Test.it "random-planarity-and-maximal-subgraph" testRandomPlanarityAndMaximalSubgraph,
        Test.it "planarize-dual-reinsertion" testPlanarize,
-       Test.it "large-scale-iterative" testLargeScaleIterative]
+       Test.it "large-scale-iterative" testLargeScaleIterative,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure GraphPlanarTestsMain =

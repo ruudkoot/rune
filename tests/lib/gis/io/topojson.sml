@@ -112,11 +112,68 @@ struct
         ignore (TJ.decodeWith tinyLim manyArcPts))
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. 3D Z coordinate preserves XYZ dim on decode -> objectToGeoGeom *)
+      val zTopo = TJ.decode
+        "{\"type\":\"Topology\",\"objects\":{\"l\":{\"type\":\"LineString\",\"arcs\":[0]}},\"arcs\":[[[0,0,10],[1,1,20]]]}"
+      val zGeom =
+        case TJ.toGeoJson (zTopo, "l") of
+          GJ.GeomObject {geometry, ...} => geometry
+        | _ => raise Fail "expected GeomObject"
+
+      (* 2. Arc-reference amplification bomb bounded by maxCoords *)
+      val ampLim : L.limits = {
+        maxCoords = 25, maxRings = 16, maxParts = 16, maxNestingDepth = 8,
+        maxInputBytes = IntInf.fromInt 8192, maxGridCells = 16, maxBufferSegments = 16, maxOverlayNodes = 16
+      }
+      val ampJson =
+        "{\"type\":\"Topology\",\"objects\":{\"bomb\":{\"type\":\"LineString\",\"arcs\":[0,0,0,0,0,0]}}," ^
+        "\"arcs\":[[[0,0],[1,0],[2,0],[3,0],[4,0]]]}"
+
+      (* 3. Quantized transform overflow rejected *)
+      val overflowJson =
+        "{\"type\":\"Topology\",\"transform\":{\"scale\":[1e300,1],\"translate\":[0,0]}," ^
+        "\"objects\":{},\"arcs\":[[[1e100,0]]]}"
+
+      (* 4. Zero scale on toJson rejected *)
+      val badTopo : TJ.topology = {
+        transform = SOME {scale = (0.0, 1.0), translate = (0.0, 0.0)},
+        arcs = Vector.fromList [],
+        objects = [],
+        bbox = NONE,
+        foreign = []
+      }
+
+      (* 5. meshInterior when object A references arc 0 twice and object B also references arc 0 *)
+      val dupArcTopo = TJ.decode (
+        "{\"type\":\"Topology\",\"objects\":{\"g\":{\"type\":\"GeometryCollection\",\"geometries\":[" ^
+        "{\"type\":\"MultiLineString\",\"arcs\":[[0],[0]]}," ^
+        "{\"type\":\"LineString\",\"arcs\":[-1]}]}}," ^
+        "\"arcs\":[[[0,0],[1,0]]]}")
+      val dupRoot =
+        case #objects dupArcTopo of
+          [(_, r)] => r
+        | _ => raise Fail "expected single object"
+      val dupInt = TJ.meshInterior (dupArcTopo, dupRoot)
+    in
+      check ("3D TopoJSON arc preserves XYZ dim", #dim zGeom = G.XYZ);
+      raises ("rejects arc-reference amplification bomb", isCode E.LimitExceeded, fn () =>
+        ignore (TJ.decodeWith ampLim ampJson));
+      raises ("rejects quantized coordinate overflow", isCode E.FormatError, fn () =>
+        ignore (TJ.decode overflowJson));
+      raises ("rejects zero transform scale on toJson", isCode E.FormatError, fn () =>
+        ignore (TJ.toJson badTopo));
+      check ("meshInterior detects shared arc even with duplicate self-reference",
+        Real.abs (GeoTopo.length dupInt - 1.0) < 1.0e~9)
+    end
+
   val tests =
     Test.describe "gis/io/topojson"
       [Test.it "shared-arc-build-neighbors-merge-mesh" testSharedArcBuildNeighborsMergeMesh,
        Test.it "unquantized-holes-and-negative-arcs" testUnquantizedAndHolesAndNegativeArcs,
-       Test.it "security-and-errors" testSecurityAndErrors]
+       Test.it "security-and-errors" testSecurityAndErrors,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure GisTopoJsonMain = Main (struct val name = "gis/io/topojson" val tests = GisTopoJsonTests.tests end)

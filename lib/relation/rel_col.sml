@@ -1590,7 +1590,8 @@ struct
       if m = 0 then
         makeEmptyLike (d, #name d)
       else if #nullCount d = n then
-        makeAllNullLike (d, #name d, m)
+        (Vector.app (fn idx => if idx >= n then raise Subscript else ()) idxs;
+         makeAllNullLike (d, #name d, m))
       else
         let
           val (bmOpt, nc) =
@@ -1669,7 +1670,7 @@ struct
     let
       val n = #len d
     in
-      if start < 0 orelse len < 0 orelse start + len > n then
+      if start < 0 orelse len < 0 orelse start > n orelse len > n - start then
         raise Subscript
       else if len = 0 then
         makeEmptyLike (d, #name d)
@@ -2093,13 +2094,21 @@ struct
     fn (srcData, partRanges, totalRows) =>
       let
         val Prism sp = #prism src
+        val Prism outP = #prism out
         val _ =
           if #id sp <> #prismId srcData then
             raise TypeMismatch (mismatchMsg (#name src, #kind sp, srcData))
           else ()
+        fun targetInRange (i : int, start : int, endIdx : int) : int option =
+          if isLead then
+            if offset >= start - i andalso offset < endIdx - i then SOME (i + offset)
+            else NONE
+          else
+            if offset <= i - start andalso offset > i - endIdx then SOME (i - offset)
+            else NONE
       in
-        case default of
-          NONE =>
+        case (default, #id outP = #id sp) of
+          (NONE, true) =>
             (* Pure unboxed gather with -1 sentinel for out-of-partition slots! *)
             let
               val idxs = Array.array (totalRows, ~1)
@@ -2113,14 +2122,10 @@ struct
                     fun fillRow i =
                       if i >= endIdx then ()
                       else
-                        let
-                          val target = if isLead then i + offset else i - offset
-                        in
-                          if target >= start andalso target < endIdx then
-                            Array.update (idxs, i, target)
-                          else ();
-                          fillRow (i + 1)
-                        end
+                        (case targetInRange (i, start, endIdx) of
+                           SOME target => Array.update (idxs, i, target)
+                         | NONE => ();
+                         fillRow (i + 1))
                   in
                     fillRow start;
                     fillPart (p + 1)
@@ -2129,7 +2134,7 @@ struct
             in
               renameData (gather (srcData, Array.vector idxs), #name out)
             end
-        | SOME dflt =>
+        | _ =>
             let
               val vals = Array.array (totalRows, NONE : 'a option)
               val nParts = Vector.length partRanges
@@ -2143,13 +2148,12 @@ struct
                       if i >= endIdx then ()
                       else
                         let
-                          val target = if isLead then i + offset else i - offset
                           val v =
-                            if target >= start andalso target < endIdx then
-                              if isNullAt (srcData, target) then NONE
-                              else SOME (#getNonNull sp (srcData, target))
-                            else
-                              SOME dflt
+                            case targetInRange (i, start, endIdx) of
+                              SOME target =>
+                                if isNullAt (srcData, target) then NONE
+                                else SOME (#getNonNull sp (srcData, target))
+                            | NONE => default
                         in
                           Array.update (vals, i, v);
                           fillRow (i + 1)

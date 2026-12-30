@@ -224,7 +224,7 @@
      "kind": "val",
      "name": "openReader",
      "spec": "val openReader : read_config -> ByteSource.source -> reader",
-     "doc": "`openReader cfg src` validates BCF magic (`BCF\\2\\2`), decodes the header and `IDX` tables, and opens `r`.\n\n**Raises** `BioError.BioError` with `Format`, `Codec`, `Checksum`, or `LimitExceeded`.\n\n",
+     "doc": "`openReader cfg src` validates BCF magic (`BCF\\2\\2` or `BCF\\2\\1`), decodes the header and `IDX` tables, and opens `r`.\n\n**Raises** `BioError.BioError` with `Format`, `Codec`, `Checksum`, or `LimitExceeded`.\n\n",
      "page": "sig/BIO_BCF.md#val-openreader"
     },
     {

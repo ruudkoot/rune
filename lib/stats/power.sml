@@ -331,10 +331,12 @@ struct
           | HypothesisTest.Greater => p1 - p2
           | HypothesisTest.Less => p2 - p1
         val () =
-          if effDiff <= 0.0 andalso power > alpha then
-            StatsError.fail (StatsError.InvalidConfig, "sampleSizePropTest: proportions must differ in alternative direction")
-          else if Real.== (effDiff, 0.0) then
+          if Real.== (effDiff, 0.0) then
             StatsError.fail (StatsError.InvalidConfig, "sampleSizePropTest: p1 and p2 must differ")
+          else if effDiff < 0.0 then
+            StatsError.fail (StatsError.InvalidConfig, "sampleSizePropTest: proportions must differ in alternative direction")
+          else if power <= alpha then
+            StatsError.fail (StatsError.InvalidInput, "sampleSizePropTest: target power must exceed alpha")
           else ()
       in
         solveSampleSize (fn n => powerPropTest {n = n, p1 = p1, p2 = p2, alpha = alpha, alternative = alternative},
@@ -368,6 +370,7 @@ struct
         val () =
           if k < 2 then StatsError.fail (StatsError.InvalidConfig, "sampleSizeAnova: k must be >= 2")
           else if fEffect <= 0.0 then StatsError.fail (StatsError.InvalidConfig, "sampleSizeAnova: fEffect must be > 0")
+          else if power <= alpha then StatsError.fail (StatsError.InvalidInput, "sampleSizeAnova: target power must exceed alpha")
           else ()
       in
         solveSampleSize (fn n => powerAnova {k = k, nPerGroup = n, fEffect = fEffect, alpha = alpha},
@@ -397,6 +400,8 @@ struct
         val () =
           if w <= 0.0 orelse df <= 0.0 then
             StatsError.fail (StatsError.InvalidConfig, "sampleSizeChiSq requires w > 0 and df > 0")
+          else if power <= alpha then
+            StatsError.fail (StatsError.InvalidInput, "sampleSizeChiSq: target power must exceed alpha")
           else ()
       in
         solveSampleSize (fn n => powerChiSq {w = w, n = n, df = df, alpha = alpha},
@@ -445,10 +450,12 @@ struct
           | HypothesisTest.Greater => r
           | HypothesisTest.Less => ~r
         val () =
-          if effR <= 0.0 andalso power > alpha then
-            StatsError.fail (StatsError.InvalidConfig, "sampleSizeCorrelation: r must be positive in alternative direction")
-          else if Real.== (effR, 0.0) then
+          if Real.== (effR, 0.0) then
             StatsError.fail (StatsError.InvalidConfig, "sampleSizeCorrelation: r must be non-zero")
+          else if effR < 0.0 then
+            StatsError.fail (StatsError.InvalidConfig, "sampleSizeCorrelation: r must be positive in alternative direction")
+          else if power <= alpha then
+            StatsError.fail (StatsError.InvalidInput, "sampleSizeCorrelation: target power must exceed alpha")
           else ()
       in
         solveSampleSize (fn n => powerCorrelation {r = r, n = n, alpha = alpha, alternative = alternative},

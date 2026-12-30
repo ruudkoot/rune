@@ -289,6 +289,127 @@ struct
         ImageResample.resize {width = 2, height = ~1} edgeImg)
     end
 
+  fun testAuditRegressions () =
+    let
+      val nan = 0.0 / 0.0
+
+      (* 1. +inf clamps to 255/65535 (white), -inf and NaN clamp to 0 *)
+      val hdrExt = Image.tabulate {
+        width = 3, height = 1, layout = Image.Float64x4,
+        colorSpace = Image.LinearSRgb, alpha = Image.Unassociated
+      } (fn (0, _) => (Real.posInf, Real.negInf, nan, 1.0)
+          | (1, _) => (Real.posInf, 0.5, 0.0, 0.0)
+          | _ => (2.0, ~1.0, 0.5, 1.0))
+      val u8Ext = ImageConvert.convert {layout = Image.Rgba8, colorSpace = Image.LinearSRgb} hdrExt
+      val () = check ("+inf clamps to 255, -inf and NaN clamp to 0",
+                      Image.getRgba8 (u8Ext, 0, 0) = (0w255, 0w0, 0w0, 0w255))
+
+      (* 2. Unassociated (+inf, a=0) -> Premultiplied and Opaque must not produce NaN *)
+      val pmExt = ImageConvert.convertAlpha Image.Premultiplied hdrExt
+      val opqExt = ImageConvert.convertAlpha Image.Opaque hdrExt
+      val (pmR, pmG, pmB, pmA) = Image.getChannelsF64 (pmExt, 1, 0)
+      val (opR, opG, opB, opA) = Image.getChannelsF64 (opqExt, 1, 0)
+      val () = check ("alpha=0 with +inf produces finite 0.0 in Premultiplied and Opaque",
+                      Real.== (pmR, 0.0) andalso Real.== (pmG, 0.0) andalso Real.== (pmB, 0.0) andalso Real.== (pmA, 0.0)
+                      andalso Real.== (opR, 0.0) andalso Real.== (opG, 0.0) andalso Real.== (opB, 0.0) andalso Real.== (opA, 1.0))
+
+      (* 3. Premultiplied Rgba8 -> Opaque Bgra8 / Rgba16 fast path sets alpha = 255/65535 *)
+      val pm8 = Image.fromBytes {
+        width = 1, height = 1, layout = Image.Rgba8,
+        colorSpace = Image.SRgb, alpha = Image.Premultiplied,
+        bytes = Word8Vector.fromList [0w100, 0w80, 0w60, 0w128]
+      }
+      val bgraOpq = ImageConvert.convertWith {
+        layout = Image.Bgra8, colorSpace = Image.SRgb, alpha = Image.Opaque,
+        intent = Icc.RelativeColorimetric, dither = ImageConvert.RoundNearest
+      } pm8
+      val rgba16Opq = ImageConvert.convertWith {
+        layout = Image.Rgba16, colorSpace = Image.SRgb, alpha = Image.Opaque,
+        intent = Icc.RelativeColorimetric, dither = ImageConvert.RoundNearest
+      } pm8
+      val () = check ("Premultiplied Rgba8 -> Opaque Bgra8 sets alpha=255",
+                      Image.getRgba8 (bgraOpq, 0, 0) = (0w100, 0w80, 0w60, 0w255))
+      val () = check ("Premultiplied Rgba8 -> Opaque Rgba16 sets alpha=65535",
+                      #4 (Image.getRgba8 (rgba16Opq, 0, 0)) = 0w255)
+
+      (* 4. psnr and maxChannelDiff ignore garbage alpha on Opaque images *)
+      val opqGarbageAlpha = Image.fromBytes {
+        width = 1, height = 1, layout = Image.Rgba8,
+        colorSpace = Image.SRgb, alpha = Image.Opaque,
+        bytes = Word8Vector.fromList [0w10, 0w20, 0w30, 0w0]
+      }
+      val opqRgb = Image.fromBytes {
+        width = 1, height = 1, layout = Image.Rgb8,
+        colorSpace = Image.SRgb, alpha = Image.Opaque,
+        bytes = Word8Vector.fromList [0w10, 0w20, 0w30]
+      }
+      val () = check ("maxChannelDiff ignores alpha on two Opaque images",
+                      ImageConvert.maxChannelDiff (opqGarbageAlpha, opqRgb) = 0)
+      val () = check ("psnr ignores alpha on two Opaque images",
+                      not (Real.isFinite (ImageConvert.psnr (opqGarbageAlpha, opqRgb)))
+                      andalso ImageConvert.psnr (opqGarbageAlpha, opqRgb) > 0.0)
+
+      (* 5. ImageResample preserves negative Oklab chroma when linearLight = true *)
+      val okImg = Image.tabulate {
+        width = 2, height = 2, layout = Image.Float64x4,
+        colorSpace = Image.Oklab, alpha = Image.Opaque
+      } (fn _ => (0.6, ~0.15, ~0.12, 1.0))
+      val okResized = ImageResample.resize {width = 4, height = 4} okImg
+      val (okL, okA, okB, _) = Image.getChannelsF64 (okResized, 2, 2)
+      val () = check ("ImageResample preserves negative Oklab chroma",
+                      near 1e~6 (okL, 0.6) andalso near 1e~6 (okA, ~0.15) andalso near 1e~6 (okB, ~0.12))
+
+      (* 6. ImageResample linearLight on Premultiplied sRGB stays valid (r <= a) *)
+      val pmSrgb = Image.tabulate {
+        width = 2, height = 1, layout = Image.Float64x4,
+        colorSpace = Image.SRgb, alpha = Image.Premultiplied
+      } (fn (0, _) => (0.5, 0.5, 0.5, 0.5) | _ => (1.0, 1.0, 1.0, 1.0))
+      val pmScaled = ImageResample.resizeWith {
+        filter = ImageResample.Bilinear, linearLight = true, premultiplyAlpha = true
+      } {width = 1, height = 1} pmSrgb
+      val (pR, pG, pB, pA) = Image.getChannelsF64 (pmScaled, 0, 0)
+      val () = check ("ImageResample linearLight on Premultiplied sRGB exact (0.75, 0.75, 0.75, 0.75)",
+                      near 1e~6 (pR, 0.75) andalso near 1e~6 (pG, 0.75)
+                      andalso near 1e~6 (pB, 0.75) andalso near 1e~6 (pA, 0.75))
+
+      (* 7. ImageResample 1x1 upscale, vertical-first skinny resize, Indexed8 Nearest, and overflow check *)
+      val onePx = Image.fromBytes {
+        width = 1, height = 1, layout = Image.Rgb8,
+        colorSpace = Image.AdobeRgb1998, alpha = Image.Opaque,
+        bytes = Word8Vector.fromList [0w120, 0w180, 0w60]
+      }
+      val up1x1 = ImageResample.resize {width = 5, height = 5} onePx
+      val () = check ("1x1 AdobeRgb1998 upscale preserves exact color",
+                      Image.getRgba8 (up1x1, 2, 3) = (0w120, 0w180, 0w60, 0w255))
+
+      val tall = Image.tabulate {
+        width = 2, height = 16, layout = Image.Rgb8,
+        colorSpace = Image.SRgb, alpha = Image.Opaque
+      } (fn _ => (0.4, 0.6, 0.8, 1.0))
+      val wide = ImageResample.resize {width = 16, height = 2} tall
+      val () = check ("Vertical-first separable resize 2x16 -> 16x2 accurate",
+                      Image.width wide = 16 andalso Image.height wide = 2
+                      andalso Image.getRgba8 (wide, 8, 1) = (0w102, 0w153, 0w204, 0w255))
+
+      val dupPal = Word8Vector.fromList [0w10, 0w20, 0w30, 0w255,  0w10, 0w20, 0w30, 0w255]
+      val idxImg = Image.fromBytes {
+        width = 2, height = 1, layout = Image.Indexed8 dupPal,
+        colorSpace = Image.SRgb, alpha = Image.Opaque,
+        bytes = Word8Vector.fromList [0w0, 0w1]
+      }
+      val idxUp = ImageResample.resizeWith {
+        filter = ImageResample.Nearest, linearLight = false, premultiplyAlpha = false
+      } {width = 4, height = 1} idxImg
+      val () = check ("Nearest preserves raw Indexed8 palette indices losslessly",
+                      Image.toCompactBytes idxUp = Word8Vector.fromList [0w0, 0w0, 0w1, 0w1])
+
+      val maxI = Option.getOpt (Int.maxInt, 1073741823)
+    in
+      expectError ("ImageResample rejects overflowing target dimensions cleanly",
+        Image.InvalidDimensions,
+        fn () => ImageResample.resize {width = maxI div 2, height = maxI div 2} onePx)
+    end
+
   val tests =
     Test.describe "image/convert"
       [Test.it "fast-path-layout-swaps" testFastPathLayoutSwaps,
@@ -296,7 +417,8 @@ struct
        Test.it "alpha-association-transitions" testAlphaAssociationTransitions,
        Test.it "icc-profile-to-profile-and-builtin" testIccProfileToProfileAndBuiltin,
        Test.it "toColor-and-metrics" testToColorAndMetrics,
-       Test.it "image-resample-all-filters" testImageResample]
+       Test.it "image-resample-all-filters" testImageResample,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure ImageConvertTestsMain =

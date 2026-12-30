@@ -50,7 +50,7 @@
      "kind": "val",
      "name": "default",
      "spec": "val default : config",
-     "doc": "Default offline-safe configuration: denies external resources, caps\ninclusion depth at `SOME 64`, and enables `xml:base` and `xml:lang` fixup.\n\n",
+     "doc": "Default offline-safe configuration: denies external resources, enables\n`xml:base`/`xml:lang` fixup, and caps depth (64), nodes (100000) and\nbytes (32 MiB).\n\n",
      "page": "sig/XINCLUDE.md#val-default"
     },
     {
@@ -96,6 +96,20 @@
      "page": "sig/XINCLUDE.md#val-withmaxdepth"
     },
     {
+     "kind": "val",
+     "name": "withMaxNodes",
+     "spec": "val withMaxNodes : int option -> config -> config",
+     "doc": "`withMaxNodes n cfg` sets the cumulative expanded node budget of `cfg`\n(`NONE` disables the cap).\n\n",
+     "page": "sig/XINCLUDE.md#val-withmaxnodes"
+    },
+    {
+     "kind": "val",
+     "name": "withMaxExpandedBytes",
+     "spec": "val withMaxExpandedBytes : int option -> config -> config",
+     "doc": "`withMaxExpandedBytes n cfg` sets the cumulative expanded byte budget of\n`cfg` (`NONE` disables the cap).\n\n",
+     "page": "sig/XINCLUDE.md#val-withmaxexpandedbytes"
+    },
+    {
      "kind": "exception",
      "name": "XIncludeError",
      "spec": "exception XIncludeError of {code : string, message : string, uri : string option}",
@@ -113,7 +127,7 @@
      "kind": "val",
      "name": "process",
      "spec": "val process : config -> Xml.document -> Xml.document",
-     "doc": "`process cfg doc` expands all `<xi:include>` elements in `doc` according\nto `cfg` and returns the resulting XML Infoset document.\n\n**Raises** `XIncludeError` on fatal XInclude errors, circular inclusions,\nexceeded depth limits, or unrecovered resource errors.\n\n**Example** `Xml.toString (process default (Xml.parse \"<doc xmlns:xi=\\\"http://www.w3.org/2001/XInclude\\\"><xi:include href=\\\"missing.xml\\\"><xi:fallback>ok</xi:fallback></xi:include></doc>\")) = \"<doc xmlns:xi=\\\"http://www.w3.org/2001/XInclude\\\">ok</doc>\"`\n\n",
+     "doc": "`process cfg doc` expands all `<xi:include>` elements in `doc` according\nto `cfg` and returns the resulting XML Infoset document.\n\n**Raises** `XIncludeError` on fatal XInclude errors, circular inclusions,\nexceeded depth or expansion limits, or unrecovered resource errors.\n\n**Example** `Xml.toString (process default (Xml.parse \"<doc xmlns:xi=\\\"http://www.w3.org/2001/XInclude\\\"><xi:include href=\\\"missing.xml\\\"><xi:fallback>ok</xi:fallback></xi:include></doc>\")) = \"<doc xmlns:xi=\\\"http://www.w3.org/2001/XInclude\\\">ok</doc>\"`\n\n",
      "page": "sig/XINCLUDE.md#val-process"
     }
    ]

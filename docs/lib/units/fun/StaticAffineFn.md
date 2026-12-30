@@ -16,9 +16,10 @@ val deltaUnit : Unit.t) :> STATIC_AFFINE_QTY
 
 Its result implements [`STATIC_AFFINE_QTY`](../sig/STATIC_AFFINE_QTY.md).
 
-Generative functor minting an opaque compile-time affine point/delta pair
-that prevents meaningless point+point addition at compile time while
-allowing point+delta and point-point operations.
+Generative functor minting an opaque compile-time affine point/delta pair.
+
+Prevents meaningless point+point addition at compile time while allowing
+point+delta and point-point operations.
 
 ---
 

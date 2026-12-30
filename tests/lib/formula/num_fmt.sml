@@ -92,11 +92,63 @@ struct
              formatted = "2025-03-15 14:30")
     end
 
+  fun testEdgeCasesAndSecurity () =
+    let
+      val opts = {dateSystem = FormulaNumFmt.Date1900}
+      val fmtScaleComma = FormulaNumFmt.compile "#,##0,"
+      val fmtHideZero = FormulaNumFmt.compile "0.00;-0.00;"
+      val fmtHideAll = FormulaNumFmt.compile ";;;"
+      val fmtNumAndText = FormulaNumFmt.compile "0.00;@"
+      val fmtTwoCond = FormulaNumFmt.compile "[>=100]\"HI\";[<0]\"LO\""
+      val fmtHugeCond = FormulaNumFmt.compile "[>1e99999999]\"BIG\";0"
+      val fmtTime = FormulaNumFmt.compile "h:mm:ss"
+      val fmtAmPm = FormulaNumFmt.compile "h:mm AM/PM"
+      val fmtElapsed = FormulaNumFmt.compile "[h]:mm:ss"
+      val fmtElapsedPad = FormulaNumFmt.compile "[hh]:mm:ss"
+      val fmtSubSec = FormulaNumFmt.compile "mmss.0"
+      val fmtDateFull = FormulaNumFmt.compile "yyyy-mm-dd hh:mm"
+      val fmtQuotedS = FormulaNumFmt.compile "m\"s\"/d/yyyy"
+      val fmtTextSpace = FormulaNumFmt.compile "_(@_)"
+    in
+      check ("thousands separator preserved with trailing scaling comma",
+             FormulaNumFmt.formatReal opts fmtScaleComma 12345678.0 = "12,346");
+      check ("empty sections hide values instead of falling back to General",
+             FormulaNumFmt.formatReal opts fmtHideZero 0.0 = ""
+             andalso FormulaNumFmt.formatReal opts fmtHideAll 42.0 = ""
+             andalso FormulaNumFmt.formatReal opts fmtHideAll ~42.0 = "");
+      check ("2-section numeric+text format formats negative numbers with minus",
+             FormulaNumFmt.formatReal opts fmtNumAndText ~5.0 = "-5.00");
+      check ("unmatched conditional sections fall back to General, not last conditional",
+             FormulaNumFmt.formatReal opts fmtTwoCond 50.0 = "50");
+      check ("huge condition exponent and huge decimal scales do not OOM or Overflow",
+             FormulaNumFmt.formatReal opts fmtHugeCond 42.0 = "42"
+             andalso String.size (FormulaNumFmt.formatDecimal opts (FormulaNumFmt.compile "0.00")
+                                    {sign = 1, mantissa = IntInf.fromInt 123, scale = ~1000000}) > 0
+             andalso FormulaNumFmt.formatDecimal opts (FormulaNumFmt.compile "0.00")
+                       {sign = 1, mantissa = IntInf.fromInt 123, scale = 1000000} = "0.00");
+      check ("Date1900 time-only serials 0<=v<1 format time properly",
+             FormulaNumFmt.formatReal opts fmtTime 0.5 = "12:00:00"
+             andalso FormulaNumFmt.formatReal opts fmtAmPm 0.75 = "6:00 PM");
+      check ("Lotus leap day boundary rollovers 59.9999999 and 60.9999999",
+             FormulaNumFmt.formatReal opts fmtDateFull 59.9999999 = "1900-02-29 00:00"
+             andalso FormulaNumFmt.formatReal opts fmtDateFull 60.9999999 = "1900-03-01 00:00");
+      check ("elapsed time rounding consistency, padding, negative, and mmss.0",
+             FormulaNumFmt.formatReal opts fmtElapsed (1.0 - 0.1 / 86400.0) = "24:00:00"
+             andalso FormulaNumFmt.formatReal opts fmtElapsedPad (1.5 / 24.0) = "01:30:00"
+             andalso FormulaNumFmt.formatReal opts fmtElapsed (~1.5 / 24.0) = "-1:30:00"
+             andalso FormulaNumFmt.formatReal opts fmtSubSec (125.4 / 86400.0) = "0205.4");
+      check ("quoted [h] not treated as date, quoted s does not turn m into minutes, text _x",
+             not (FormulaNumFmt.isDateFormat "\"[h]\"0.00")
+             andalso FormulaNumFmt.formatReal opts fmtQuotedS 45658.0 = "1s/1/2025"
+             andalso FormulaNumFmt.formatText fmtTextSpace "Hi" = " Hi ")
+    end
+
   val tests =
     Test.describe "formula/num_fmt" [
       Test.it "builtins-and-date-check" testBuiltinsAndDateCheck,
       Test.it "real-and-decimal-formatting" testRealAndDecimalFormatting,
-      Test.it "serial-dates-and-lotus-bug" testSerialDatesAndLotusBug
+      Test.it "serial-dates-and-lotus-bug" testSerialDatesAndLotusBug,
+      Test.it "edge-cases-and-security" testEdgeCasesAndSecurity
     ]
 end
 

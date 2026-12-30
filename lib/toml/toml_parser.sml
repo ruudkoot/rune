@@ -16,6 +16,7 @@ struct
     started : bool,
     done : bool,
     stack : frame list,
+    depth : int,
     arrayItems : int
   }
 
@@ -23,6 +24,7 @@ struct
     started = false,
     done = false,
     stack = [],
+    depth = 0,
     arrayItems = 0
   }
 
@@ -31,10 +33,10 @@ struct
       TomlConfig.V1_1 => true
     | TomlConfig.V1_0 => false
 
-  fun checkDepth (inp : TomlLexer.input, startP : TomlPos.pos, stack : frame list) : unit =
+  fun checkDepth (inp : TomlLexer.input, startP : TomlPos.pos, depth : int) : unit =
     case #maxDepth (TomlConfig.limitsOf (#cfg inp)) of
       SOME m =>
-        if List.length stack >= m then
+        if depth >= m then
           TomlLexer.failAt (inp, startP, TomlPos.Limit, "L007", "nesting depth exceeds maxDepth limit")
         else ()
     | NONE => ()
@@ -80,37 +82,40 @@ struct
       case TomlLexer.peek inp of
         NONE => TomlLexer.failAt (inp, startP, TomlPos.Syntax, "V001", "expected value before end of input")
       | SOME #"[" =>
-          (checkDepth (inp, startP, rest);
+          (checkDepth (inp, startP, #depth st);
            ignore (TomlLexer.advanceAscii inp);
            (TomlLexer.ArrayStart, TomlLexer.makeSpan (inp, startP),
             {started = true, done = false, stack = ArrayExpectValOrEnd :: afterFrame :: rest,
-             arrayItems = #arrayItems st}))
+             depth = #depth st + 1, arrayItems = #arrayItems st}))
       | SOME #"{" =>
-          (checkDepth (inp, startP, rest);
+          (checkDepth (inp, startP, #depth st);
            ignore (TomlLexer.advanceAscii inp);
            (TomlLexer.InlineTableStart, TomlLexer.makeSpan (inp, startP),
             {started = true, done = false, stack = InlineExpectFirstKeyOrEnd :: afterFrame :: rest,
-             arrayItems = #arrayItems st}))
+             depth = #depth st + 1, arrayItems = #arrayItems st}))
       | SOME #"\"" =>
           let
             val (s, style, sp) = TomlLexer.scanString inp
           in
             (TomlLexer.StringVal {value = s, style = style}, sp,
-             {started = true, done = false, stack = afterFrame :: rest, arrayItems = #arrayItems st})
+             {started = true, done = false, stack = afterFrame :: rest,
+              depth = #depth st, arrayItems = #arrayItems st})
           end
       | SOME #"'" =>
           let
             val (s, style, sp) = TomlLexer.scanString inp
           in
             (TomlLexer.StringVal {value = s, style = style}, sp,
-             {started = true, done = false, stack = afterFrame :: rest, arrayItems = #arrayItems st})
+             {started = true, done = false, stack = afterFrame :: rest,
+              depth = #depth st, arrayItems = #arrayItems st})
           end
       | SOME _ =>
           let
             val (ev, sp) = TomlLexer.scanRawValue inp
           in
             (ev, sp,
-             {started = true, done = false, stack = afterFrame :: rest, arrayItems = #arrayItems st})
+             {started = true, done = false, stack = afterFrame :: rest,
+              depth = #depth st, arrayItems = #arrayItems st})
           end
     end
 
@@ -124,7 +129,7 @@ struct
         val sp = {source = TomlConfig.sourceNameOf (#cfg inp), startPos = p, endPos = p}
       in
         SOME (TomlLexer.DocumentStart, sp,
-              {started = true, done = false, stack = [], arrayItems = 0})
+              {started = true, done = false, stack = [], depth = 0, arrayItems = 0})
       end
     else
       let
@@ -147,7 +152,7 @@ struct
                            val sp = TomlLexer.makeSpan (inp, startP)
                          in
                            SOME (TomlLexer.DocumentEnd, sp,
-                                 {started = true, done = true, stack = [], arrayItems = #arrayItems st})
+                                 {started = true, done = true, stack = [], depth = 0, arrayItems = #arrayItems st})
                          end
                      | SOME #"[" =>
                          (case TomlLexer.peekAt (inp, 1) of
@@ -165,7 +170,7 @@ struct
                                   | _ => TomlLexer.failHere (inp, TomlPos.Syntax, "H001", "expected ']]' to close array-of-tables header")
                               in
                                 SOME (TomlLexer.ArrayTableHeader keys, TomlLexer.makeSpan (inp, startP),
-                                      {started = true, done = false, stack = [TopExpectEol], arrayItems = #arrayItems st})
+                                      {started = true, done = false, stack = [TopExpectEol], depth = #depth st, arrayItems = #arrayItems st})
                               end
                           | _ =>
                               let
@@ -179,7 +184,7 @@ struct
                                   | _ => TomlLexer.failHere (inp, TomlPos.Syntax, "H002", "expected ']' to close table header")
                               in
                                 SOME (TomlLexer.TableHeader keys, TomlLexer.makeSpan (inp, startP),
-                                      {started = true, done = false, stack = [TopExpectEol], arrayItems = #arrayItems st})
+                                      {started = true, done = false, stack = [TopExpectEol], depth = #depth st, arrayItems = #arrayItems st})
                               end)
                      | SOME _ =>
                          let
@@ -191,7 +196,7 @@ struct
                              | _ => TomlLexer.failHere (inp, TomlPos.Syntax, "K004", "expected '=' after key")
                          in
                            SOME (TomlLexer.Key keys, sp,
-                                 {started = true, done = false, stack = [TopExpectVal], arrayItems = #arrayItems st})
+                                 {started = true, done = false, stack = [TopExpectVal], depth = #depth st, arrayItems = #arrayItems st})
                          end
                    end)
 
@@ -200,7 +205,7 @@ struct
                 val () = TomlLexer.skipWs inp
               in
                 case TomlLexer.peek inp of
-                  NONE => loop {started = true, done = false, stack = rest, arrayItems = #arrayItems st}
+                  NONE => loop {started = true, done = false, stack = rest, depth = #depth st, arrayItems = #arrayItems st}
                 | SOME #"#" =>
                     let
                       val (txt, sp) = TomlLexer.scanComment (inp, true)
@@ -210,7 +215,7 @@ struct
                     end
                 | SOME _ =>
                     if TomlLexer.consumeNewline inp then
-                      loop {started = true, done = false, stack = rest, arrayItems = #arrayItems st}
+                      loop {started = true, done = false, stack = rest, depth = #depth st, arrayItems = #arrayItems st}
                     else
                       TomlLexer.failHere (inp, TomlPos.Syntax, "E003", "expected newline, comment, or EOF after statement")
               end
@@ -230,13 +235,13 @@ struct
                        SOME #"]" =>
                          (ignore (TomlLexer.advanceAscii inp);
                           SOME (TomlLexer.ArrayEnd, TomlLexer.makeSpan (inp, startP),
-                                {started = true, done = false, stack = rest, arrayItems = #arrayItems st}))
+                                {started = true, done = false, stack = rest, depth = #depth st - 1, arrayItems = #arrayItems st}))
                      | NONE =>
                          TomlLexer.failAt (inp, startP, TomlPos.Syntax, "A001", "unterminated array")
                      | SOME _ =>
                          let
                            val newCount = checkArrayItem (inp, startP, #arrayItems st)
-                           val st2 = {started = true, done = false, stack = #stack st, arrayItems = newCount}
+                           val st2 = {started = true, done = false, stack = #stack st, depth = #depth st, arrayItems = newCount}
                          in
                            SOME (parseValue (inp, ArrayExpectCommaOrEnd, rest, st2))
                          end
@@ -252,11 +257,11 @@ struct
                      case TomlLexer.peek inp of
                        SOME #"," =>
                          (ignore (TomlLexer.advanceAscii inp);
-                          loop {started = true, done = false, stack = ArrayExpectValOrEnd :: rest, arrayItems = #arrayItems st})
+                          loop {started = true, done = false, stack = ArrayExpectValOrEnd :: rest, depth = #depth st, arrayItems = #arrayItems st})
                      | SOME #"]" =>
                          (ignore (TomlLexer.advanceAscii inp);
                           SOME (TomlLexer.ArrayEnd, TomlLexer.makeSpan (inp, startP),
-                                {started = true, done = false, stack = rest, arrayItems = #arrayItems st}))
+                                {started = true, done = false, stack = rest, depth = #depth st - 1, arrayItems = #arrayItems st}))
                      | NONE =>
                          TomlLexer.failAt (inp, startP, TomlPos.Syntax, "A001", "unterminated array")
                      | SOME _ =>
@@ -279,7 +284,7 @@ struct
                         SOME #"}" =>
                           (ignore (TomlLexer.advanceAscii inp);
                            SOME (TomlLexer.InlineTableEnd, TomlLexer.makeSpan (inp, startP),
-                                 {started = true, done = false, stack = rest, arrayItems = #arrayItems st}))
+                                 {started = true, done = false, stack = rest, depth = #depth st - 1, arrayItems = #arrayItems st}))
                       | SOME #"\n" =>
                           TomlLexer.failAt (inp, startP, TomlPos.VersionError, "V104", "newlines inside inline tables require TOML 1.1.0")
                       | SOME #"\r" =>
@@ -302,7 +307,7 @@ struct
                               | _ => TomlLexer.failHere (inp, TomlPos.Syntax, "K004", "expected '=' after key in inline table")
                           in
                             SOME (TomlLexer.Key keys, sp,
-                                  {started = true, done = false, stack = InlineExpectVal :: rest, arrayItems = #arrayItems st})
+                                  {started = true, done = false, stack = InlineExpectVal :: rest, depth = #depth st, arrayItems = #arrayItems st})
                           end
                     end
               end
@@ -324,7 +329,7 @@ struct
                           if v11 then
                             (ignore (TomlLexer.advanceAscii inp);
                              SOME (TomlLexer.InlineTableEnd, TomlLexer.makeSpan (inp, startP),
-                                   {started = true, done = false, stack = rest, arrayItems = #arrayItems st}))
+                                   {started = true, done = false, stack = rest, depth = #depth st - 1, arrayItems = #arrayItems st}))
                           else
                             TomlLexer.failAt (inp, startP, TomlPos.VersionError, "V106", "trailing comma in inline table requires TOML 1.1.0")
                       | SOME #"\n" =>
@@ -349,7 +354,7 @@ struct
                               | _ => TomlLexer.failHere (inp, TomlPos.Syntax, "K004", "expected '=' after key in inline table")
                           in
                             SOME (TomlLexer.Key keys, sp,
-                                  {started = true, done = false, stack = InlineExpectVal :: rest, arrayItems = #arrayItems st})
+                                  {started = true, done = false, stack = InlineExpectVal :: rest, depth = #depth st, arrayItems = #arrayItems st})
                           end
                     end
               end
@@ -373,11 +378,11 @@ struct
                       case TomlLexer.peek inp of
                         SOME #"," =>
                           (ignore (TomlLexer.advanceAscii inp);
-                           loop {started = true, done = false, stack = InlineExpectNextKey :: rest, arrayItems = #arrayItems st})
+                           loop {started = true, done = false, stack = InlineExpectNextKey :: rest, depth = #depth st, arrayItems = #arrayItems st})
                       | SOME #"}" =>
                           (ignore (TomlLexer.advanceAscii inp);
                            SOME (TomlLexer.InlineTableEnd, TomlLexer.makeSpan (inp, startP),
-                                 {started = true, done = false, stack = rest, arrayItems = #arrayItems st}))
+                                 {started = true, done = false, stack = rest, depth = #depth st - 1, arrayItems = #arrayItems st}))
                       | SOME #"\n" =>
                           TomlLexer.failAt (inp, startP, TomlPos.VersionError, "V104", "newlines inside inline tables require TOML 1.1.0")
                       | SOME #"\r" =>
@@ -456,18 +461,11 @@ struct
               }
             else ()
         | NONE => ()
-      val combined = if String.size (#pending dec) = 0 then extra else #pending dec ^ extra
+      val combined =
+        if String.size (#pending dec) = 0 then extra
+        else if String.size extra = 0 then #pending dec
+        else #pending dec ^ extra
       val inp = TomlLexer.fromPushState (#cfg dec, combined, #baseOffset dec, #line dec, #col dec, #bomChecked dec, isEof, newTotal)
-      fun loop (curSt, acc) =
-        let
-          val cp = TomlLexer.save inp
-        in
-          case step (inp, curSt) of
-            NONE => (List.rev acc, curSt)
-          | SOME (ev, sp, nextSt) => loop (nextSt, (ev, sp) :: acc)
-        end
-        handle TomlLexer.NeedMore =>
-          (TomlLexer.restore (inp, TomlLexer.save inp); (List.rev acc, curSt))
       (* Save before every step so NeedMore restores the last committed checkpoint! *)
       fun loopSafe (curSt, acc) =
         let
@@ -481,7 +479,6 @@ struct
           | SOME NONE => (List.rev acc, curSt)
           | SOME (SOME (ev, sp, nextSt)) => loopSafe (nextSt, (ev, sp) :: acc)
         end
-      val _ = loop
       val (evs, finalSt) = loopSafe (#st dec, [])
       val consumed = !(#pos inp)
       val bufLen = String.size combined

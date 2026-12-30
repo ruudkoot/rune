@@ -10,6 +10,7 @@ struct
     maxEditDistance : int,
     prefixLength : int,
     terms : (string * int) vector,
+    scalarLens : int vector,
     exact : int StringTable.table,
     deletes : int list StringTable.table
   }
@@ -19,6 +20,23 @@ struct
     distance : int,
     frequency : int
   }
+
+  val maxDeletesPerWord = 65536
+  val maxTotalDeletes = 2000000
+
+  fun toScalarVec (s : string) : int vector =
+    let
+      val n = String.size s
+      fun isAscii i =
+        if i >= n then true
+        else if Char.ord (String.sub (s, i)) < 128 then isAscii (i + 1)
+        else false
+    in
+      if isAscii 0 then
+        Vector.tabulate (n, fn i => Char.ord (String.sub (s, i)))
+      else
+        Vector.fromList (Utf8.explode s)
+    end
 
   fun scalarSlices (s : string) : string vector =
     let
@@ -40,58 +58,177 @@ struct
       else Vector.tabulate (maxLen, fn i => Vector.sub (v, i))
     end
 
-  fun sliceVecToString (v : string vector) : string =
-    let
-      val n = Vector.length v
-      val buf = CharBuf.new n
-      fun go i =
-        if i >= n then CharBuf.toString buf
-        else (CharBuf.pushString (buf, Vector.sub (v, i)); go (i + 1))
-    in
-      go 0
-    end
-
-  fun deleteAt (v : string vector, skipIdx : int) : string vector =
-    let
-      val n = Vector.length v
-    in
-      Vector.tabulate (n - 1, fn i =>
-        if i < skipIdx then Vector.sub (v, i) else Vector.sub (v, i + 1))
-    end
-
-  fun generateDeletes (prefixVec : string vector, maxDist : int) : string list =
-    let
-      val seen = StringTable.new 16
-      val pStr = sliceVecToString prefixVec
-      val () = StringTable.insert (seen, pStr, ())
-      val resultRev = ref [pStr]
-      fun bfs (queue : (string vector * int) list) : unit =
-        case queue of
-          [] => ()
-        | (cur, d) :: rest =>
-            if d >= maxDist orelse Vector.length cur = 0 then bfs rest
+  fun boundedDamerauLevenshtein (va : int vector, vb : int vector, maxDist : int) : int option =
+    if maxDist < 0 then NONE
+    else
+      let
+        val m0 = Vector.length va
+        val n0 = Vector.length vb
+      in
+        if Int.abs (m0 - n0) > maxDist then NONE
+        else
+          let
+            fun findPref p =
+              if p < m0 andalso p < n0 andalso Vector.sub (va, p) = Vector.sub (vb, p) then
+                findPref (p + 1)
+              else p
+            val pref = findPref 0
+            fun findEnd (mi, ni) =
+              if mi > pref andalso ni > pref andalso Vector.sub (va, mi - 1) = Vector.sub (vb, ni - 1) then
+                findEnd (mi - 1, ni - 1)
+              else (mi, ni)
+            val (mEnd, nEnd) = findEnd (m0, n0)
+            val m = mEnd - pref
+            val n = nEnd - pref
+          in
+            if m = 0 then (if n <= maxDist then SOME n else NONE)
+            else if n = 0 then (if m <= maxDist then SOME m else NONE)
+            else if maxDist = 0 then NONE
             else
               let
-                val len = Vector.length cur
-                fun gen (i, qAcc) =
-                  if i >= len then qAcc
-                  else
-                    let
-                      val sub = deleteAt (cur, i)
-                      val subStr = sliceVecToString sub
-                    in
-                      if StringTable.member (seen, subStr) then gen (i + 1, qAcc)
-                      else
-                        (StringTable.insert (seen, subStr, ());
-                         resultRev := subStr :: !resultRev;
-                         gen (i + 1, (sub, d + 1) :: qAcc))
-                    end
-                val nextItems = gen (0, [])
+                val effD = Int.min (maxDist, Int.max (m, n))
               in
-                bfs (rest @ List.rev nextItems)
+                if effD > 128 then
+                  let
+                    val aStr = Utf8.implode (List.tabulate (m, fn i => Vector.sub (va, pref + i)))
+                    val bStr = Utf8.implode (List.tabulate (n, fn j => Vector.sub (vb, pref + j)))
+                    val d = NlpSimilarity.damerauLevenshtein (aStr, bStr)
+                  in
+                    if d <= maxDist then SOME d else NONE
+                  end
+                else
+                  let
+                    val inf = effD + 1
+                    val rows = effD + 2
+                    val width = 2 * effD + 1
+                    val buf = Array.array (rows * width, inf)
+                    fun getH (r, c) =
+                      if r < 0 orelse c < 0 then inf
+                      else
+                        let val diff = c - r
+                        in
+                          if diff < ~effD orelse diff > effD then inf
+                          else Array.sub (buf, (r mod rows) * width + (diff + effD))
+                        end
+                    fun setH (r, c, v) =
+                      let val diff = c - r
+                      in
+                        if diff >= ~effD andalso diff <= effD then
+                          Array.update (buf, (r mod rows) * width + (diff + effD), v)
+                        else ()
+                      end
+                    fun initRow0 c =
+                      if c > Int.min (n, effD) then ()
+                      else (setH (0, c, c); initRow0 (c + 1))
+                    val () = initRow0 0
+                    val da = ref (IntMap.empty : int IntMap.map)
+                    fun rowLoop i =
+                      if i > m then
+                        let val ans = getH (m, n)
+                        in if ans <= maxDist then SOME ans else NONE end
+                      else
+                        let
+                          val base = (i mod rows) * width
+                          fun clearSlot idx =
+                            if idx >= width then ()
+                            else (Array.update (buf, base + idx, inf); clearSlot (idx + 1))
+                          val () = clearSlot 0
+                          val () = if i <= effD then setH (i, 0, i) else ()
+                          val ca = Vector.sub (va, pref + i - 1)
+                          val jLo = Int.max (1, i - effD)
+                          val jHi = Int.min (n, i + effD)
+                          fun initDb (jj, acc) =
+                            if jj >= jLo then acc
+                            else
+                              let val nextAcc = if ca = Vector.sub (vb, pref + jj - 1) then jj else acc
+                              in initDb (jj + 1, nextAcc) end
+                          val db0 = initDb (Int.max (1, jLo - effD), 0)
+                          fun colLoop (j, db, rowMin) =
+                            if j > jHi then rowMin
+                            else
+                              let
+                                val cb = Vector.sub (vb, pref + j - 1)
+                                val k = case IntMap.find (!da, cb) of SOME v => v | NONE => 0
+                                val l = db
+                                val (cost, db') = if ca = cb then (0, j) else (1, db)
+                                val v0 = Int.min (
+                                  getH (i - 1, j - 1) + cost,
+                                  Int.min (getH (i, j - 1) + 1, getH (i - 1, j) + 1)
+                                )
+                                val v1 =
+                                  if k > 0 andalso l > 0 andalso (i - k) <= effD andalso (j - l) <= effD then
+                                    let val tr = getH (k - 1, l - 1) + (i - k - 1) + 1 + (j - l - 1)
+                                    in Int.min (v0, tr) end
+                                  else v0
+                                val v = Int.min (v1, inf)
+                                val () = setH (i, j, v)
+                              in
+                                colLoop (j + 1, db', Int.min (rowMin, v))
+                              end
+                          val rowMin = colLoop (jLo, db0, inf)
+                        in
+                          if rowMin > effD then NONE
+                          else
+                            (da := IntMap.insert (!da, ca, i);
+                             rowLoop (i + 1))
+                        end
+                  in
+                    rowLoop 1
+                  end
               end
+          end
+      end
+
+  fun generateDeletes (prefixVec : string vector, maxDist : int, remainingBudget : int) : string list =
+    let
+      val len = Vector.length prefixVec
+      val lim = Int.min (maxDeletesPerWord, remainingBudget)
+      val seen = StringTable.new 16
+      val resultRev : string list ref = ref []
+      val count = ref 0
+      val skip = Array.array (len, false)
+
+      fun emitCurrent () =
+        let
+          val buf = CharBuf.new len
+          fun go i =
+            if i >= len then CharBuf.toString buf
+            else
+              (if not (Array.sub (skip, i)) then CharBuf.pushString (buf, Vector.sub (prefixVec, i)) else ();
+               go (i + 1))
+          val s = go 0
+        in
+          if StringTable.member (seen, s) then ()
+          else
+            (count := !count + 1;
+             if !count > lim then
+               NlpError.fail (
+                 NlpError.LimitExceeded,
+                 "SymSpell delete expansion exceeded cap (" ^ Int.toString lim ^ ")"
+               )
+             else
+               (StringTable.insert (seen, s, ());
+                resultRev := s :: !resultRev))
+        end
+
+      fun dfs (startIdx : int, depth : int) : unit =
+        if depth >= maxDist orelse startIdx >= len then ()
+        else
+          let
+            fun loop i =
+              if i >= len then ()
+              else
+                (Array.update (skip, i, true);
+                 emitCurrent ();
+                 dfs (i + 1, depth + 1);
+                 Array.update (skip, i, false);
+                 loop (i + 1))
+          in
+            loop startIdx
+          end
     in
-      bfs [(prefixVec, 0)];
+      emitCurrent ();
+      if maxDist > 0 then dfs (0, 0) else ();
       List.rev (!resultRev)
     end
 
@@ -111,13 +248,19 @@ struct
         val dedupList = StringMap.toList dedup
         val nTerms = List.length dedupList
         val terms = Vector.fromList dedupList
+        val scalarLensArr = Array.array (nTerms, 0)
         val exact = StringTable.new (Int.max (16, nTerms))
         val deletes = StringTable.new (Int.max (32, nTerms * 2))
+        val totalDeletes = ref 0
         val () = Vector.appi (fn (tid, (term, _)) =>
           let
             val () = StringTable.insert (exact, term, tid)
-            val pVec = prefixSlices (scalarSlices term, prefixLength)
-            val delKeys = generateDeletes (pVec, maxEditDistance)
+            val slices = scalarSlices term
+            val () = Array.update (scalarLensArr, tid, Vector.length slices)
+            val pVec = prefixSlices (slices, prefixLength)
+            val rem = maxTotalDeletes - !totalDeletes
+            val delKeys = generateDeletes (pVec, maxEditDistance, rem)
+            val () = totalDeletes := !totalDeletes + List.length delKeys
           in
             List.app (fn dk =>
               let
@@ -131,6 +274,7 @@ struct
           maxEditDistance = maxEditDistance,
           prefixLength = prefixLength,
           terms = terms,
+          scalarLens = Array.vector scalarLensArr,
           exact = exact,
           deletes = deletes
         }
@@ -148,18 +292,22 @@ struct
       let
         val exactTbl = #exact ss
         val terms = #terms ss
+        val scalarLens = #scalarLens ss
+        val exactOpt = StringTable.find (exactTbl, query)
       in
-        case StringTable.find (exactTbl, query) of
+        case exactOpt of
           SOME tid =>
             if maxEditDistance = 0 orelse maxSuggestions = 1 then
               let val (t, f) = Vector.sub (terms, tid)
               in [{term = t, distance = 0, frequency = f}] end
             else
               let
-                (* Still find other close matches if maxSuggestions > 1 *)
                 val delTbl = #deletes ss
-                val qPrefix = prefixSlices (scalarSlices query, #prefixLength ss)
-                val qDeletes = generateDeletes (qPrefix, maxEditDistance)
+                val qSlices = scalarSlices query
+                val qLen = Vector.length qSlices
+                val qVec = toScalarVec query
+                val qPrefix = prefixSlices (qSlices, #prefixLength ss)
+                val qDeletes = generateDeletes (qPrefix, maxEditDistance, maxDeletesPerWord)
                 val seenIds = ref (IntSet.singleton tid)
                 val (t0, f0) = Vector.sub (terms, tid)
                 val hitsRev = ref [{term = t0, distance = 0, frequency = f0}]
@@ -168,12 +316,18 @@ struct
                   else
                     let
                       val _ = seenIds := IntSet.add (!seenIds, id)
-                      val (cand, freq) = Vector.sub (terms, id)
-                      val dist = NlpSimilarity.damerauLevenshtein (query, cand)
+                      val cLen = Vector.sub (scalarLens, id)
                     in
-                      if dist <= maxEditDistance then
-                        hitsRev := {term = cand, distance = dist, frequency = freq} :: !hitsRev
-                      else ()
+                      if Int.abs (qLen - cLen) > maxEditDistance then ()
+                      else
+                        let
+                          val (cand, freq) = Vector.sub (terms, id)
+                        in
+                          case boundedDamerauLevenshtein (qVec, toScalarVec cand, maxEditDistance) of
+                            SOME dist =>
+                              hitsRev := {term = cand, distance = dist, frequency = freq} :: !hitsRev
+                          | NONE => ()
+                        end
                     end
                 val () = List.app (fn dk =>
                   case StringTable.find (delTbl, dk) of
@@ -192,40 +346,51 @@ struct
                 else sorted
               end
         | NONE =>
-            let
-              val delTbl = #deletes ss
-              val qPrefix = prefixSlices (scalarSlices query, #prefixLength ss)
-              val qDeletes = generateDeletes (qPrefix, maxEditDistance)
-              val seenIds = ref IntSet.empty
-              val hitsRev : symspell_hit list ref = ref []
-              fun considerId id =
-                if IntSet.member (!seenIds, id) then ()
-                else
-                  let
-                    val _ = seenIds := IntSet.add (!seenIds, id)
-                    val (cand, freq) = Vector.sub (terms, id)
-                    val dist = NlpSimilarity.damerauLevenshtein (query, cand)
-                  in
-                    if dist <= maxEditDistance then
-                      hitsRev := {term = cand, distance = dist, frequency = freq} :: !hitsRev
-                    else ()
-                  end
-              val () = List.app (fn dk =>
-                case StringTable.find (delTbl, dk) of
-                  NONE => ()
-                | SOME ids => List.app considerId ids) qDeletes
-              val sorted =
-                ListSort.sort (fn (a, b) =>
-                  case Int.compare (#distance a, #distance b) of
-                    EQUAL =>
-                      (case Int.compare (#frequency b, #frequency a) of
-                         EQUAL => String.compare (#term a, #term b)
-                       | ord => ord)
-                  | ord => ord) (!hitsRev)
-            in
-              if List.length sorted > maxSuggestions then List.take (sorted, maxSuggestions)
-              else sorted
-            end
+            if maxEditDistance = 0 then []
+            else
+              let
+                val delTbl = #deletes ss
+                val qSlices = scalarSlices query
+                val qLen = Vector.length qSlices
+                val qVec = toScalarVec query
+                val qPrefix = prefixSlices (qSlices, #prefixLength ss)
+                val qDeletes = generateDeletes (qPrefix, maxEditDistance, maxDeletesPerWord)
+                val seenIds = ref IntSet.empty
+                val hitsRev : symspell_hit list ref = ref []
+                fun considerId id =
+                  if IntSet.member (!seenIds, id) then ()
+                  else
+                    let
+                      val _ = seenIds := IntSet.add (!seenIds, id)
+                      val cLen = Vector.sub (scalarLens, id)
+                    in
+                      if Int.abs (qLen - cLen) > maxEditDistance then ()
+                      else
+                        let
+                          val (cand, freq) = Vector.sub (terms, id)
+                        in
+                          case boundedDamerauLevenshtein (qVec, toScalarVec cand, maxEditDistance) of
+                            SOME dist =>
+                              hitsRev := {term = cand, distance = dist, frequency = freq} :: !hitsRev
+                          | NONE => ()
+                        end
+                    end
+                val () = List.app (fn dk =>
+                  case StringTable.find (delTbl, dk) of
+                    NONE => ()
+                  | SOME ids => List.app considerId ids) qDeletes
+                val sorted =
+                  ListSort.sort (fn (a, b) =>
+                    case Int.compare (#distance a, #distance b) of
+                      EQUAL =>
+                        (case Int.compare (#frequency b, #frequency a) of
+                           EQUAL => String.compare (#term a, #term b)
+                         | ord => ord)
+                    | ord => ord) (!hitsRev)
+              in
+                if List.length sorted > maxSuggestions then List.take (sorted, maxSuggestions)
+                else sorted
+              end
       end
 
   (* ---- BK-tree ---- *)
@@ -247,11 +412,15 @@ struct
     distance : int
   }
 
-  fun metricDist (m : metric) (a : string, b : string) : int =
+  (* For Osa (which does not satisfy the triangle inequality), key the BK-tree by
+     Levenshtein distance L: since L is a true metric and OSA <= L <= 2*OSA,
+     every term with OSA(q, t) <= k satisfies L(q, t) <= 2*k, guaranteeing zero
+     false negatives during BK-tree pruning. *)
+  fun treeDist (m : metric) (a : string, b : string) : int =
     case m of
       Levenshtein => NlpSimilarity.levenshtein (a, b)
     | DamerauLevenshtein => NlpSimilarity.damerauLevenshtein (a, b)
-    | Osa => NlpSimilarity.osa (a, b)
+    | Osa => NlpSimilarity.levenshtein (a, b)
 
   fun insertBk (distFn : string * string -> int) (nodeOpt : bk_node option, w : string) : bk_node option =
     case nodeOpt of
@@ -275,7 +444,7 @@ struct
 
   fun buildBkTree (m : metric) (words : string list) : bktree =
     let
-      val distFn = metricDist m
+      val distFn = treeDist m
       val root = List.foldl (fn (w, acc) => insertBk distFn (acc, w)) NONE words
     in
       {metric = m, root = root}
@@ -290,18 +459,38 @@ struct
         NONE => []
       | SOME rootNode =>
           let
-            val distFn = metricDist (#metric bk)
-            (* OSA can violate triangle inequality by 1 on cyclic transpositions *)
-            val slack = case #metric bk of Osa => 1 | _ => 0
+            val m = #metric bk
+            val distFn = treeDist m
+            val safeCap = 536870911
+            val searchRadius =
+              case m of
+                Osa => if maxDistance > safeCap div 2 then safeCap else maxDistance * 2
+              | _ => Int.min (maxDistance, safeCap)
             val hitsRev : bktree_hit list ref = ref []
             fun search (BkNode {term, children}) =
               let
                 val d = distFn (query, term)
-                val () = if d <= maxDistance then hitsRev := {term = term, distance = d} :: !hitsRev else ()
-                val lo = d - maxDistance - slack
-                val hi = d + maxDistance + slack
+                val () =
+                  case m of
+                    Osa =>
+                      if d <= searchRadius then
+                        let val dOsa = NlpSimilarity.osa (query, term)
+                        in
+                          if dOsa <= maxDistance then
+                            hitsRev := {term = term, distance = dOsa} :: !hitsRev
+                          else ()
+                        end
+                      else ()
+                  | _ =>
+                      if d <= maxDistance then
+                        hitsRev := {term = term, distance = d} :: !hitsRev
+                      else ()
+                val lo = d - searchRadius
+                val hiExcl =
+                  if d > safeCap - searchRadius then safeCap + 1
+                  else d + searchRadius + 1
               in
-                IntMap.foldRange (fn (_, child, ()) => search child) () (lo, hi + 1) children
+                IntMap.foldRange (fn (_, child, ()) => search child) () (lo, hiExcl) children
               end
             val () = search rootNode
             val sorted =
@@ -360,6 +549,17 @@ struct
         cat = CodePoint.UppercaseLetter orelse cat = CodePoint.TitlecaseLetter
       end
 
+  fun toInitCap (s : string) : string =
+    if s = "" then s
+    else
+      let
+        val (cp, w) = Utf8.next (s, 0)
+        val hi = CaseFold.toUpperString (Utf8.encode cp)
+        val rest = CaseFold.toLowerString (String.extract (s, w, NONE))
+      in
+        hi ^ rest
+      end
+
   fun check (chk : checker) (word : string) : bool =
     if word = "" then true
     else
@@ -371,21 +571,15 @@ struct
           orelse StringTable.member (#exact ss, word)
           orelse
           (isCapitalizedOrUpper word andalso
-           let val lo = CaseFold.toLowerString word
+           let
+             val lo = CaseFold.toLowerString word
+             val ic = toInitCap word
            in
-             StringSet.member (uset, lo) orelse StringTable.member (#exact ss, lo)
+             StringSet.member (uset, lo)
+             orelse StringTable.member (#exact ss, lo)
+             orelse StringSet.member (uset, ic)
+             orelse StringTable.member (#exact ss, ic)
            end)
-
-  fun dedupPreserve (xs : string list) : string list =
-    let
-      val seen = StringTable.new (Int.max (8, List.length xs))
-      fun go ([], acc) = List.rev acc
-        | go (x :: rest, acc) =
-            if StringTable.member (seen, x) then go (rest, acc)
-            else (StringTable.insert (seen, x, ()); go (rest, x :: acc))
-    in
-      go (xs, [])
-    end
 
   fun suggest (chk : checker) {maxSuggestions : int} (word : string) : string list =
     if maxSuggestions <= 0 orelse word = "" then []
@@ -397,31 +591,56 @@ struct
           let
             val maxEd = #maxEditDistance ss
             val symHits = lookupSymSpell ss {maxEditDistance = maxEd, maxSuggestions = maxSuggestions} word
+            val isCap = isCapitalizedOrUpper word
+            val loWord = if isCap then CaseFold.toLowerString word else word
             val lowerHits =
-              if isCapitalizedOrUpper word then
-                lookupSymSpell ss {maxEditDistance = maxEd, maxSuggestions = maxSuggestions}
-                  (CaseFold.toLowerString word)
+              if isCap andalso loWord <> word then
+                lookupSymSpell ss {maxEditDistance = maxEd, maxSuggestions = maxSuggestions} loWord
               else []
-            val userHits =
-              StringSet.foldl (fn (u, acc) =>
-                let val dist = NlpSimilarity.damerauLevenshtein (word, u)
-                in
-                  if dist <= maxEd then (dist, u) :: acc else acc
-                end) [] uset
-            val userSorted =
-              List.map #2 (ListSort.sort (fn ((d1, s1), (d2, s2)) =>
+            val wVec = toScalarVec word
+            val loVec = if isCap andalso loWord <> word then toScalarVec loWord else wVec
+            val merged : (int * int) StringMap.map ref = ref StringMap.empty
+            fun mergeCand (term : string, dist : int, freq : int) : unit =
+              case StringMap.find (!merged, term) of
+                NONE => merged := StringMap.insert (!merged, term, (dist, freq))
+              | SOME (oldD, oldF) =>
+                  if dist < oldD orelse (dist = oldD andalso freq > oldF) then
+                    merged := StringMap.insert (!merged, term, (dist, freq))
+                  else ()
+            val () = List.app (fn h => mergeCand (#term h, #distance h, #frequency h)) symHits
+            val () = List.app (fn h => mergeCand (#term h, #distance h, #frequency h)) lowerHits
+            val () = StringSet.app (fn u =>
+              let
+                val uVec = toScalarVec u
+                val d1 = boundedDamerauLevenshtein (wVec, uVec, maxEd)
+                val d2 =
+                  if isCap andalso loWord <> word then
+                    boundedDamerauLevenshtein (loVec, uVec, maxEd)
+                  else NONE
+                val best =
+                  case (d1, d2) of
+                    (SOME a, SOME b) => SOME (Int.min (a, b))
+                  | (SOME a, NONE) => SOME a
+                  | (NONE, SOME b) => SOME b
+                  | (NONE, NONE) => NONE
+              in
+                case best of
+                  SOME dist => mergeCand (u, dist, 1)
+                | NONE => ()
+              end) uset
+            val allList =
+              StringMap.foldri (fn (term, (dist, freq), acc) => (dist, freq, term) :: acc) [] (!merged)
+            val sorted =
+              List.map #3 (ListSort.sort (fn ((d1, f1, s1), (d2, f2, s2)) =>
                 case Int.compare (d1, d2) of
-                  EQUAL => String.compare (s1, s2)
-                | ord => ord) userHits)
-            val combined =
-              dedupPreserve (
-                List.map #term symHits
-                @ userSorted
-                @ List.map #term lowerHits
-              )
+                  EQUAL =>
+                    (case Int.compare (f2, f1) of
+                       EQUAL => String.compare (s1, s2)
+                     | ord => ord)
+                | ord => ord) allList)
           in
-            if List.length combined > maxSuggestions then List.take (combined, maxSuggestions)
-            else combined
+            if List.length sorted > maxSuggestions then List.take (sorted, maxSuggestions)
+            else sorted
           end
 
   fun hasUnicodeLetter (s : string) : bool =

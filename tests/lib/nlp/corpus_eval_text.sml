@@ -83,6 +83,11 @@ struct
       val doc = C.conlluToDoc s0
       val dToks = D.tokens doc
       val back = C.docToConllu doc
+      val conlluTrailEmpty =
+        "1\tHello\thello\tINTJ\t_\t_\t0\troot\t_\t_\n"
+        ^ "2\tworld\tworld\tNOUN\t_\t_\t1\tdep\t_\t_\n"
+        ^ "2.1\t_\t_\tVERB\t_\t_\t_\t_\t1:conj\t_\n\n"
+      val docTrailEmpty = C.conlluToDoc (hd (C.parseConlluString L.defaults conlluTrailEmpty))
     in
       check ("parseConlluString parses 1 sentence with 6 lines (incl MWT and empty node)",
         List.length sents = 1 andalso Vector.length toks = 6);
@@ -104,7 +109,9 @@ struct
         andalso not (#spaceAfter (Vector.sub (dToks, 2)))
         andalso D.prop (doc, "sent_id") = SOME "s1");
       check ("docToConllu reconstructs 1 sentence with 4 word tokens",
-        List.length back = 1 andalso Vector.length (#tokens (hd back)) = 4)
+        List.length back = 1 andalso Vector.length (#tokens (hd back)) = 4);
+      check ("conlluToDoc omits trailing space when sentence ends with EmptyId node",
+        D.text docTrailEmpty = "Hello world")
     end
 
   fun testConlluStreamingAndBombs () =
@@ -250,6 +257,15 @@ struct
       val dogHypers = C.hypernyms wn (hd dogSyns)
       val dogHypos = C.hyponyms wn (hd dogSyns)
       val morphy = C.toMorphyLookup wn
+      val wnDataOnly = C.loadWordNetStrings L.strict {
+        nounIndex = "",
+        nounData =
+          "00000010 05 n 01 bank 0 000 | financial institution\n"
+          ^ "00000020 05 n 01 bank 0 000 | sloping land beside water\n",
+        nounExc = "", verbIndex = "", verbData = "", verbExc = "",
+        adjIndex = "", adjData = "", adjExc = "", advIndex = "", advData = "", advExc = ""
+      }
+      val bankSyns = C.wordnetLookup wnDataOnly (C.WnNoun, "bank")
     in
       check ("wordnetLookup finds dog synset",
         List.length dogSyns = 1 andalso #words (hd dogSyns) = ["dog", "domestic_dog"]);
@@ -263,7 +279,10 @@ struct
       check ("toMorphyLookup works across noun and verb",
         #lookup morphy ("n", "dog")
         andalso #lookup morphy ("verb", "run")
-        andalso not (#lookup morphy ("n", "unicorn")))
+        andalso not (#lookup morphy ("n", "unicorn")));
+      check ("data-only WordNet fallback retains all synsets for polysemous lemma",
+        List.length bankSyns = 2
+        andalso List.map #offset bankSyns = [10, 20])
     end
 
   (* ---- NlpEval tests ---- *)
@@ -279,6 +298,21 @@ struct
         {hyp = ["the", "cat", "sat", "here"], refs = [ref1]}
       val bleuAddK = V.sentenceBleu {maxOrder = 4, smoothing = V.AddK 1.0, effectiveOrder = true}
         {hyp = ["the", "cat", "sat", "here"], refs = [ref1]}
+      val bleuNul = V.corpusBleu {maxOrder = 2, smoothing = V.None, effectiveOrder = false}
+        [(["a\000b", "c"], [["a", "b\000c"]])]
+      val bleuFloorBig = V.corpusBleu {maxOrder = 2, smoothing = V.Floor 5.0, effectiveOrder = false}
+        [(["a", "b"], [["a", "c"]])]
+      val bigSeq = List.tabulate (800, fn i => Int.toString (i mod 10))
+      val bigStr = CharVector.tabulate (800, fn i => Char.chr (97 + i mod 26))
+      val werCorpusBig = V.werCorpus [(bigSeq, bigSeq)]
+      val spNulMismatch = V.spanF1 {
+        gold = [[{label = "A\0001", startToken = 2, endToken = 3}]],
+        pred = [[{label = "A", startToken = 12, endToken = 3}]]
+      }
+      val spNulMatch = V.spanF1 {
+        gold = [[{label = "A\0001", startToken = 2, endToken = 3}]],
+        pred = [[{label = "A\0001", startToken = 2, endToken = 3}]]
+      }
 
       val chrfPerfect = V.chrf V.defaultChrfOptions [("hello world", ["hello world"])]
       val chrfPP = V.chrf V.defaultChrfPlusPlusOptions [("the cat sat", ["the cat on"])]
@@ -315,6 +349,12 @@ struct
         #brevityPenalty bleuShort < 1.0 andalso #score bleuShort < 1.0 andalso #score bleuShort > 0.5);
       check ("BLEU Floor and AddK smooth missing higher n-grams",
         #score bleuFloor > 0.0 andalso #score bleuAddK > 0.0);
+      check ("BLEU length-prefixed n-grams prevent NUL-byte token collisions",
+        approxEq 1e~9 (#score bleuNul, 0.0)
+        andalso List.all (fn p => approxEq 1e~9 (p, 0.0)) (#precisions bleuNul));
+      check ("BLEU Floor eps precision is clamped to <= 1.0",
+        #score bleuFloorBig <= 1.0
+        andalso List.all (fn p => p <= 1.0) (#precisions bleuFloorBig));
       check ("chrF exact = 1.0 and chrF++ in (0, 1)",
         approxEq 1e~9 (chrfPerfect, 1.0) andalso chrfPP > 0.0 andalso chrfPP < 1.0);
       check ("ROUGE-1, ROUGE-2, ROUGE-L exact values",
@@ -338,6 +378,16 @@ struct
         approxEq 1e~9 (#precision spF1, 0.5)
         andalso approxEq 1e~9 (#recall spF1, 0.5)
         andalso approxEq 1e~9 (#f1 spF1, 0.5));
+      check ("spanF1 handles NUL bytes in entity labels without key collisions",
+        approxEq 1e~9 (#f1 spNulMismatch, 0.0)
+        andalso approxEq 1e~9 (#f1 spNulMatch, 1.0));
+      check ("werCorpus handles long utterance in linear space",
+        approxEq 1e~9 (#rate werCorpusBig, 0.0)
+        andalso #hits (#counts werCorpusBig) = 800);
+      raises ("wer rejects quadratic DP matrix bomb", isErr E.LimitExceeded, fn () =>
+        ignore (V.wer {ref = bigSeq, hyp = bigSeq}));
+      raises ("cer rejects quadratic DP matrix bomb", isErr E.LimitExceeded, fn () =>
+        ignore (V.cer {ref = bigStr, hyp = bigStr}));
       check ("uasLasConllu ignores MWT and gives UAS=1.0 LAS=0.5",
         approxEq 1e~9 (#uas depRes, 1.0)
         andalso approxEq 1e~9 (#las depRes, 0.5)
@@ -369,6 +419,8 @@ struct
       check ("TextRank summarizes top 2 sentences avoiding off-topic last sentence",
         List.length trSum = 2
         andalso List.all (fn (s : T.ranked_sentence) => #index s < 3) trSum);
+      check ("RAKE topK = 0 returns empty list immediately",
+        List.null (T.rake {language = "en", minWords = 1, maxWords = 4, topK = 0} doc));
       check ("LexRank summarizes top 2 sentences avoiding off-topic last sentence",
         List.length lrSum = 2
         andalso List.all (fn (s : T.ranked_sentence) => #index s < 3) lrSum)
@@ -426,6 +478,15 @@ struct
         #compound vBut < 0.0);
       check ("VADER handles emoticons and strong positive/negative",
         #compound vCaps > 0.7 andalso #compound vSad < ~0.7);
+      check ("VADER recognizes uppercase emoticons (:D, :-D, :P, xD, D:)",
+        #compound (T.sentimentVader ":D") > 0.4
+        andalso #compound (T.sentimentVader ":-D") > 0.4
+        andalso #compound (T.sentimentVader ":P") > 0.2
+        andalso #compound (T.sentimentVader "xD") > 0.4
+        andalso #compound (T.sentimentVader "D:") < ~0.4);
+      check ("VADER boosts 'never so/this ...' idioms instead of no-op or negating",
+        #compound (T.sentimentVader "never so good") > #compound (T.sentimentVader "so good")
+        andalso #compound (T.sentimentVader "never so very good") > #compound (T.sentimentVader "so very good"));
       check ("VADER neutral and empty cases",
         approxEq 1e~9 (#compound vNeu, 0.0)
         andalso approxEq 1e~9 (#neu vNeu, 1.0)

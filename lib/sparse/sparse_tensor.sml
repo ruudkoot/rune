@@ -53,6 +53,7 @@ struct
 
   fun validateTensorShape (lim : L.t) (shape : int list) : unit =
     let
+      val () = L.validate lim
       val r = List.length shape
       val () =
         if r > #maxTensorRank lim then
@@ -746,9 +747,11 @@ struct
       val () = S.checkFiniteStorage dt flatSt
       val total = T.size tc
       val isFloatOrComplex = D.isFloat id orelse D.isComplex id
+      val absAt = S.makeAbsRealAt dt
+      val isZAt = S.makeIsZeroAt dt
       fun keepAt idx =
-        if isFloatOrComplex then S.absRealAt dt (flatSt, idx) > tol
-        else not (S.isZeroAt dt (flatSt, idx))
+        if isFloatOrComplex then absAt (flatSt, idx) > tol
+        else not (isZAt (flatSt, idx))
     in
       if r = 0 then
         if keepAt 0 then
@@ -1059,7 +1062,16 @@ struct
             val k = List.length idxs
           in
             if k = n then t
-            else if k = 0 then empty dt sh
+            else if k = 0 then
+              {
+                dtype = dt,
+                shape = sh,
+                repr = RCoo {
+                  coords = List.tabulate (r, fn _ => Vector.fromList []),
+                  values = S.empty dt,
+                  canonical = true
+                }
+              }
             else
               let
                 val newCoords = List.map (fn cv =>
@@ -1104,16 +1116,18 @@ struct
   fun eliminateZeros (t : 'a t) : 'a t =
     let
       val dt = #dtype t
+      val isZAt = S.makeIsZeroAt dt
     in
-      filterEntries (fn (st, i) => not (S.isZeroAt dt (st, i))) t
+      filterEntries (fn (st, i) => not (isZAt (st, i))) t
     end
 
   fun prune {tol : real} (t : 'a t) : 'a t =
     let
       val () = S.validateFiniteTol tol
       val dt = #dtype t
+      val absAt = S.makeAbsRealAt dt
     in
-      filterEntries (fn (st, i) => not (S.absRealAt dt (st, i) <= tol)) t
+      filterEntries (fn (st, i) => not (absAt (st, i) <= tol)) t
     end
 
   fun cast (dstDt : 'b D.dtype) (t : 'a t) : 'b t =
@@ -1144,32 +1158,46 @@ struct
       val () =
         if step = 0 then E.fail (E.InvalidOption, "slice: range step cannot be 0")
         else ()
+      val zeroInf = IntInf.fromInt 0
+      val oneInf = IntInf.fromInt 1
+      val dInf = IntInf.fromInt d
     in
       if step > 0 then
         let
-          val s =
-            case startOpt of
-              NONE => 0
-            | SOME v => if v < 0 then Int.max (0, d + v) else Int.min (d, v)
-          val e =
-            case stopOpt of
-              NONE => d
-            | SOME v => if v < 0 then Int.max (0, d + v) else Int.min (d, v)
-          val len = if e <= s then 0 else (e - s + step - 1) div step
+          fun clampPos (NONE, def) = def
+            | clampPos (SOME v, _) =
+                let
+                  val vi = IntInf.fromInt v
+                  val vi' = if IntInf.< (vi, zeroInf) then IntInf.+ (dInf, vi) else vi
+                in
+                  IntInf.toInt (IntInf.max (zeroInf, IntInf.min (dInf, vi')))
+                end
+          val s = clampPos (startOpt, 0)
+          val e = clampPos (stopOpt, d)
+          val len =
+            if e <= s then 0
+            else IntInf.toInt (IntInf.+ (IntInf.div (IntInf.fromInt (e - s - 1), IntInf.fromInt step), oneInf))
         in
           (s, e, step, len)
         end
       else
         let
-          val s =
-            case startOpt of
-              NONE => d - 1
-            | SOME v => if v < 0 then Int.max (~1, d + v) else Int.min (d - 1, v)
-          val e =
-            case stopOpt of
-              NONE => ~1
-            | SOME v => if v < 0 then Int.max (~1, d + v) else Int.min (d - 1, v)
-          val len = if s <= e then 0 else (s - e + (~step) - 1) div (~step)
+          val negOne = IntInf.fromInt ~1
+          val dMinus1 = IntInf.fromInt (d - 1)
+          fun clampNeg (NONE, def) = def
+            | clampNeg (SOME v, _) =
+                let
+                  val vi = IntInf.fromInt v
+                  val vi' = if IntInf.< (vi, zeroInf) then IntInf.+ (dInf, vi) else vi
+                in
+                  IntInf.toInt (IntInf.max (negOne, IntInf.min (dMinus1, vi')))
+                end
+          val s = clampNeg (startOpt, d - 1)
+          val e = clampNeg (stopOpt, ~1)
+          val absStepInf = IntInf.~ (IntInf.fromInt step)
+          val len =
+            if s <= e then 0
+            else IntInf.toInt (IntInf.+ (IntInf.div (IntInf.fromInt (s - e - 1), absStepInf), oneInf))
         in
           (s, e, step, len)
         end
@@ -1267,7 +1295,8 @@ struct
                         if stp > 0 then
                           c >= s andalso c < e andalso (c - s) mod stp = 0
                         else
-                          c <= s andalso c > e andalso (s - c) mod (~stp) = 0
+                          c <= s andalso c > e
+                          andalso IntInf.mod (IntInf.fromInt (s - c), IntInf.~ (IntInf.fromInt stp)) = IntInf.fromInt 0
                     in
                       ok andalso chkRng rest
                     end
@@ -1297,7 +1326,12 @@ struct
                       if stp > 0 then
                         SOME (Vector.tabulate (kNnz, fn p => (Vector.sub (cv, Vector.sub (keptVec, p)) - s) div stp))
                       else
-                        SOME (Vector.tabulate (kNnz, fn p => (s - Vector.sub (cv, Vector.sub (keptVec, p))) div (~stp)))
+                        let
+                          val absStp = IntInf.~ (IntInf.fromInt stp)
+                        in
+                          SOME (Vector.tabulate (kNnz, fn p =>
+                            IntInf.toInt (IntInf.div (IntInf.fromInt (s - Vector.sub (cv, Vector.sub (keptVec, p))), absStp))))
+                        end
                     end
                 | MapNewAxis => SOME (Vector.tabulate (kNnz, fn _ => 0))
               val outCoords = List.mapPartial makeCoordVec maps
@@ -1814,11 +1848,17 @@ struct
           val fibers = collectFibers (0, [])
           val outCoordAcc = Array.tabulate (r, fn _ => ref ([] : int list))
           val outValAcc = ref ([] : 'a list)
+          val outF64Acc = ref ([] : real list)
           val outNnzRef = ref 0
-          fun emitEntry (repIdx : int, j : int, v : 'a) : unit =
+          val maxNnzLim = #maxNnz L.default
+          fun pushCoords (repIdx : int, j : int) : unit =
             let
               val nextN = !outNnzRef + 1
-              val () = S.validateNnz L.default nextN
+              val () =
+                if nextN > maxNnzLim then
+                  E.fail (E.LimitExceeded,
+                    ("ttm nnz " ^ Int.toString nextN ^ " exceeds maxNnz " ^ Int.toString maxNnzLim))
+                else ()
               fun pushAx ax =
                 if ax >= r then ()
                 else
@@ -1831,9 +1871,14 @@ struct
                   end
             in
               pushAx 0;
-              outValAcc := v :: !outValAcc;
               outNnzRef := nextN
             end
+          fun emitEntry (repIdx : int, j : int, v : 'a) : unit =
+            (pushCoords (repIdx, j);
+             outValAcc := v :: !outValAcc)
+          fun emitF64Entry (repIdx : int, j : int, v : real) : unit =
+            (pushCoords (repIdx, j);
+             outF64Acc := v :: !outF64Acc)
         in
           case (D.id dt, st, uSt) of
             (D.F64, S.SReal64 rvT, S.SReal64 rvU) =>
@@ -1858,7 +1903,7 @@ struct
                           val res = sumP (lo, 0.0)
                         in
                           if not (Real.== (res, 0.0)) then
-                            emitEntry (repIdx, j, S.wrapF64Val dt res)
+                            emitF64Entry (repIdx, j, res)
                           else ();
                           doRow (j + 1)
                         end
@@ -1872,7 +1917,8 @@ struct
                   let
                     val outCs = List.tabulate (r, fn ax =>
                       Vector.fromList (List.rev (!(Array.sub (outCoordAcc, ax)))))
-                    val outVs = S.fromList dt (List.rev (!outValAcc))
+                    val rvOut = RealVector.fromList (List.rev (!outF64Acc))
+                    val outVs = S.SReal64 rvOut
                     val idOrder = Vector.tabulate (r, fn i => i)
                     val (mc, mv) = sortAndMerge dt r outCs outVs idOrder
                   in
@@ -1975,12 +2021,14 @@ struct
       val () = checkFactors (0, factors)
       val rankR = !rRankRef
       val dimMode = Vector.sub (shArr, mode)
+      val _ = validateDenseTensorLimits L.default dt [dimMode, rankR]
       val n = nnz t
     in
       if n = 0 orelse dimMode = 0 orelse rankR = 0 then
         T.zeros dt [dimMode, rankR]
       else
         let
+          val _ = validateDenseTensorLimits L.default dt [r, rankR]
           val factorStores = Vector.fromList (List.tabulate (r, fn k =>
             if r > 1 andalso k = mode then S.empty dt
             else S.fromTensorFlat (T.contiguous (List.nth (factors, k)))))
@@ -2812,20 +2860,22 @@ struct
           S.checkFiniteStorage dt st
         else ()
       val n = S.length dt st
+      val absAt = S.makeAbsRealAt dt
       fun loopMax (i, mx) =
         if i >= n then mx
         else
-          let val v = S.absRealAt dt (st, i)
-          in loopMax (i + 1, Real.max (mx, v)) end
+          let val v = absAt (st, i)
+          in loopMax (i + 1, if not (Real.isFinite v) then v else Real.max (mx, v)) end
       val scale = loopMax (0, 0.0)
     in
-      if Real.== (scale, 0.0) then 0.0
+      if not (Real.isFinite scale) then scale
+      else if Real.== (scale, 0.0) then 0.0
       else
         let
           fun loopSum (i, acc) =
             if i >= n then acc
             else
-              let val r = S.absRealAt dt (st, i) / scale
+              let val r = absAt (st, i) / scale
               in loopSum (i + 1, acc + r * r) end
         in
           scale * Math.sqrt (loopSum (0, 0.0))

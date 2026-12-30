@@ -152,15 +152,57 @@ struct
       val line = Framing.bounded {framing = Framing.Lines, maxHeaderBytes = 1, maxBodyBytes = 3}
       val () = check ("line exact bound", #1 (Framing.feed (line, "abc\n")) = ["abc"])
       val () = check ("line overflow", (ignore (Framing.feed (line, "abcd")); false) handle Framing.Limit _ => true)
+      val () = List.app (fn input => check ("smuggled or non-CRLF header rejected", header input))
+        ["Content-Length : 2\r\n\r\n{}",
+         " Content-Length: 2\r\n\r\n{}",
+         "Content-Length: 2\n\n{}",
+         "Content-Length: 2\rX",
+         "Content-Length: 2\r\r\n\r\n{}",
+         "Content-Type: application/json; note=\"unterminated\r\nContent-Length: 2\r\n\r\n{}"]
+      val () = check ("quoted semicolon in Content-Type parameter does not confuse charset",
+        #1 (Framing.feed (reader (),
+          "Content-Type: application/json; note=\"a;charset=utf-16\"; charset=utf-8\r\nContent-Length: 2\r\n\r\n{}")) = ["{}"])
     in
       check ("invalid configured bound", (ignore (Framing.bounded {framing = Framing.Lines,
         maxHeaderBytes = 0, maxBodyBytes = 1}); false) handle Domain => true)
     end
 
+  fun strictProtocol () =
+    (check ("request with null id rejected",
+            codes "{\"jsonrpc\":\"2.0\",\"method\":\"m\",\"id\":null}" = [invalidRequest]);
+     check ("response missing id rejected",
+            codes "{\"jsonrpc\":\"2.0\",\"result\":1}" = [invalidRequest]
+            andalso codes "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32600,\"message\":\"bad\"}}" = [invalidRequest]);
+     check ("result response with null id rejected",
+            codes "{\"jsonrpc\":\"2.0\",\"id\":null,\"result\":1}" = [invalidRequest]);
+     check ("error response with null id accepted",
+            case decode "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"parse\"}}" of
+              [Message (Response {id = NONE, outcome = Error {code, ...}})] => code = parseError
+            | _ => false);
+     check ("response with both result and error rejected",
+            codes "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":1,\"error\":{\"code\":-1,\"message\":\"x\"}}" = [invalidRequest]);
+     check ("request with result or error rejected",
+            codes "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m\",\"result\":1}" = [invalidRequest]
+            andalso codes "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m\",\"error\":{\"code\":-1,\"message\":\"x\"}}" = [invalidRequest]);
+     check ("response with params rejected",
+            codes "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":1,\"params\":[]}" = [invalidRequest]);
+     check ("duplicate envelope keys rejected",
+            codes "{\"jsonrpc\":\"2.0\",\"id\":1,\"id\":2,\"method\":\"m\"}" = [invalidRequest]
+            andalso codes "{\"jsonrpc\":\"2.0\",\"jsonrpc\":\"1.0\",\"id\":1,\"method\":\"m\"}" = [invalidRequest]
+            andalso codes "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\",\"method\":\"b\"}" = [invalidRequest]);
+     check ("duplicate error object keys rejected",
+            codes "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-1,\"code\":-2,\"message\":\"x\"}}" = [invalidRequest]);
+     check ("invalid UTF-8 produces parseError",
+            codes "{\"jsonrpc\":\"2.0\",\"method\":\"\255\254\"}" = [parseError]);
+     check ("duplicate id in cancelRequest params rejected",
+            cancelled (Notification {method = "$/cancelRequest",
+                                     params = SOME (Json.Object [("id", Json.int 1), ("id", Json.int 2)])}) = NONE))
+
   val tests =
     Test.describe "jsonrpc"
       [Test.it "specification" specification, Test.it "round-trip" roundTrip, Test.it "serving" serving,
-       Test.it "framing" framing, Test.it "integer-width" integerWidth, Test.it "bounded-framing" boundedFraming]
+       Test.it "framing" framing, Test.it "integer-width" integerWidth, Test.it "bounded-framing" boundedFraming,
+       Test.it "strict-protocol" strictProtocol]
 end
 
 structure JsonRpcMain = Main (struct val name = "jsonrpc" val tests = JsonRpcTest.tests end)

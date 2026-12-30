@@ -183,7 +183,51 @@ struct
           objective = quadObj23, grad = quadGrad23,
           initial = T.zeros D.f64 [2, 3],
           historySize = 0, gradTol = 1.0e~8, stepTol = 1.0e~10, maxIter = 10
-        })
+        });
+      (* 5. Backtracking out of non-finite trial steps (log-barrier f(x) = x - 0.1*ln(x),
+            minimum at x = 0.1; from x0 = 0.5, initial step jumps to x = -0.3 -> NaN) *)
+      let
+        val nan = 0.0 / 0.0
+        fun logBarrierObj t =
+          let val x = T.item t
+          in if x <= 0.0 then nan else x - 0.1 * Math.ln x end
+        fun logBarrierGrad t =
+          let val x = T.item t
+          in T.scalar D.f64 (if x <= 0.0 then nan else 1.0 - 0.1 / x) end
+        val lbLbfgs = O.lbfgs {
+          objective = logBarrierObj, grad = logBarrierGrad,
+          initial = T.scalar D.f64 0.5,
+          historySize = 5, gradTol = 1.0e~10, stepTol = 1.0e~14, maxIter = 50
+        }
+        val lbCg = O.conjugateGradient {
+          objective = logBarrierObj, grad = logBarrierGrad,
+          initial = T.scalar D.f64 0.5,
+          gradTol = 1.0e~10, maxIter = 50
+        }
+        val lbBox = O.lbfgsB {
+          objective = logBarrierObj, grad = logBarrierGrad,
+          initial = T.scalar D.f64 0.5,
+          lower = Vector.fromList [NONE],
+          upper = Vector.fromList [SOME 2.0],
+          historySize = 5, gradTol = 1.0e~10, stepTol = 1.0e~14, maxIter = 50
+        }
+      in
+        check ("lbfgs backtracks past non-finite trial step on 0-D log-barrier",
+          #converged lbLbfgs andalso T.shape (#params lbLbfgs) = []
+          andalso Real.abs (T.item (#params lbLbfgs) - 0.1) < 1.0e~9);
+        check ("conjugateGradient backtracks past non-finite trial step on 0-D log-barrier",
+          #converged lbCg andalso T.shape (#params lbCg) = []
+          andalso Real.abs (T.item (#params lbCg) - 0.1) < 1.0e~9);
+        check ("lbfgsB backtracks past non-finite trial step on 0-D log-barrier",
+          #converged lbBox andalso T.shape (#params lbBox) = []
+          andalso Real.abs (T.item (#params lbBox) - 0.1) < 1.0e~9);
+        expectTensorErr ("lbfgs initial non-finite objective still raises NonFiniteInput", E.NonFiniteInput,
+          fn () => O.lbfgs {
+            objective = fn _ => nan, grad = fn t => t,
+            initial = T.scalar D.f64 1.0,
+            historySize = 5, gradTol = 1.0e~8, stepTol = 1.0e~10, maxIter = 10
+          })
+      end
     end
 
   fun testLapackSvd3x3 () =

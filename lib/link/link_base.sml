@@ -12,7 +12,12 @@ struct
   val zero = IntInf.fromInt 0
   fun I n = IntInf.fromInt n
 
-  fun alignUp (n, a) = if a <= 1 then n else ((n + a - 1) div a) * a
+  fun alignUp (n, a) =
+    if a <= 1 then n
+    else
+      let val r = n mod a
+      in if r = 0 then n else n + (a - r) end
+  fun isPow2 n = n > 0 andalso Word32.andb (Word32.fromInt n, Word32.fromInt (n - 1)) = 0w0
   (* a size, an alignment or an offset of an input, which must fit an int *)
   fun toInt (what, n) =
     if IntInf.>= (n, zero) andalso IntInf.< (n, I 1073741824) then IntInf.toInt n
@@ -51,6 +56,7 @@ struct
      else ();
      Array.update (!arr, !n, x); n := !n + 1; !n - 1)
   fun dynSub ((arr, _), i) = Array.sub (!arr, i)
+  fun dynUpdate ((arr, _), i, x) = Array.update (!arr, i, x)
   fun dynLen (_, n) = !n
   fun dynApp f d = let fun go i = if i < dynLen d then (f (i, dynSub (d, i)); go (i + 1)) else () in go 0 end
 
@@ -91,31 +97,38 @@ struct
      comes to be wanted. It returns how many members there were. *)
   fun pull (archives : archive list, wanted : string -> bool, add : string * Word8Vector.vector -> unit) : int =
     let
-      (* each symbol of the archives before the last, with the place of the
-         first that has it and whether that member of its is loaded *)
-      val first : (int * (unit -> bool)) StringTable.table = StringTable.new 1024
+      (* each symbol of the archives before the last, with every earlier
+         archive that has it and whether that member of its is loaded *)
+      val earlier : (int * (unit -> bool)) list StringTable.table = StringTable.new 1024
+      val narch = List.length archives
       fun note (k, {index, loaded, ...} : archive) =
         List.app (fn (name, mi) =>
-                    case StringTable.find (first, name) of
-                      SOME _ => ()
-                    | NONE => StringTable.insert (first, name, (k, fn () => Array.sub (loaded, mi) handle Subscript => true)))
+                    let
+                      val entry = (k, fn () => mi >= 0 andalso mi < Array.length loaded andalso Array.sub (loaded, mi))
+                    in
+                      case StringTable.find (earlier, name) of
+                        SOME xs => StringTable.insert (earlier, name, entry :: xs)
+                      | NONE => StringTable.insert (earlier, name, [entry])
+                    end)
                  index
-      val placed = ListPair.zip (List.tabulate (List.length archives, fn k => k), archives)
-      val () = List.app (fn (k, a) => if k + 1 < List.length archives then note (k, a) else ()) placed
+      val placed = ListPair.zip (List.tabulate (narch, fn k => k), archives)
+      val () = List.app (fn (k, a) => if k + 1 < narch then note (k, a) else ()) placed
       (* one was left for an archive before it, which the next round searches *)
       val left = ref false
       fun another (k, name) =
-        case StringTable.find (first, name) of
-          SOME (j, loaded) => j < k andalso not (loaded ()) andalso (left := true; true)
+        case StringTable.find (earlier, name) of
+          SOME xs =>
+            if List.exists (fn (j, isLoaded) => j < k andalso not (isLoaded ())) xs then (left := true; true)
+            else false
         | NONE => false
       fun round () =
         List.foldl
           (fn ((k, {path, members, index, loaded}), n) =>
              List.foldl
                (fn ((name, mi), n) =>
-                  if not (wanted name) orelse k > 0 andalso another (k, name) then n
+                  if mi >= 0 andalso mi < Array.length loaded andalso Array.sub (loaded, mi) then n
+                  else if not (wanted name) orelse (k > 0 andalso another (k, name)) then n
                   else if mi < 0 orelse mi >= Vector.length members then err (path ^ ": bad index")
-                  else if Array.sub (loaded, mi) then n
                   else
                     let val m = Vector.sub (members, mi)
                     in Array.update (loaded, mi, true); add (path ^ "(" ^ #name m ^ ")", #data m); n + 1 end)

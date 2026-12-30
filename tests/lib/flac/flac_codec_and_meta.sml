@@ -143,10 +143,149 @@ struct
              pcmBytesRej andalso badVcWrapped)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. STREAMINFO RFC 9639 bounds: minBlockSize < 16 and maxBlockSize < minBlockSize *)
+      val siMinLt16 = Word8Vector.concat [
+        Byte.stringToBytes "fLaC",
+        Word8Vector.fromList [
+          0wx80, 0w0, 0w0, 0w34,
+          0w0, 0w8, 0w16, 0w0, 0w0, 0w0, 0w0, 0w0, 0w0, 0w0,
+          0wx0B, 0wxB8, 0wx00, 0wxF0, 0w0, 0w0, 0w0, 0w0
+        ],
+        Word8Vector.tabulate (16, fn _ => 0w0)
+      ]
+      val siMaxLtMin = Word8Vector.concat [
+        Byte.stringToBytes "fLaC",
+        Word8Vector.fromList [
+          0wx80, 0w0, 0w0, 0w34,
+          0w16, 0w0, 0w0, 0w32, 0w0, 0w0, 0w0, 0w0, 0w0, 0w0,
+          0wx0B, 0wxB8, 0wx00, 0wxF0, 0w0, 0w0, 0w0, 0w0
+        ],
+        Word8Vector.tabulate (16, fn _ => 0w0)
+      ]
+      val minLt16Rej =
+        (ignore (Flac.inspectHeader siMinLt16); false)
+        handle Flac.FlacError {code = Flac.InvalidMetadata, ...} => true | _ => false
+      val maxLtMinRej =
+        (ignore (Flac.inspectHeader siMaxLtMin); false)
+        handle Flac.FlacError {code = Flac.InvalidMetadata, ...} => true | _ => false
+
+      (* 2. Frame channel-count mismatch must raise FlacError (never Subscript) *)
+      val chMismatchFlac = Word8Vector.concat [
+        Byte.stringToBytes "fLaC",
+        Word8Vector.fromList [
+          0wx80, 0w0, 0w0, 0w34,
+          0w0, 0w16, 0w16, 0w0, 0w0, 0w0, 0w0, 0w0, 0w0, 0w0,
+          0wx0B, 0wxB8, 0wx02, 0wxF0, 0w0, 0w0, 0w0, 0w16
+        ],
+        Word8Vector.tabulate (16, fn _ => 0w0),
+        Word8Vector.fromList [0wxFF, 0wxF8, 0wx6A, 0wx08, 0wx00, 0wx0F, 0wx0A, 0wx00, 0wx00, 0wx00, 0wx3E, 0wx80]
+      ]
+      val chMismatchRej =
+        (ignore (Flac.decode chMismatchFlac); false)
+        handle Flac.FlacError {code = Flac.InvalidFrame, ...} => true | _ => false
+
+      (* 3. Negative LPC shift rejected unconditionally (even in Lenient mode); LPC overflow rejected cleanly *)
+      val monoSiHdr = Word8Vector.concat [
+        Byte.stringToBytes "fLaC",
+        Word8Vector.fromList [
+          0wx80, 0w0, 0w0, 0w34,
+          0w0, 0w16, 0w16, 0w0, 0w0, 0w0, 0w0, 0w0, 0w0, 0w0,
+          0wx0B, 0wxB8, 0wx00, 0wxF0, 0w0, 0w0, 0w0, 0w16
+        ],
+        Word8Vector.tabulate (16, fn _ => 0w0)
+      ]
+      val negLpcFlac = Word8Vector.concat [
+        monoSiHdr,
+        Word8Vector.fromList [0wxFF, 0wxF8, 0wx6A, 0wx08, 0wx00, 0wx0F, 0wx0A, 0wx40, 0wx00, 0wx01, 0wx0F, 0wx80, 0wxF0, 0wx00, 0wxB0, 0wx7E]
+      ]
+      val ovfLpcFlac = Word8Vector.concat [
+        monoSiHdr,
+        Word8Vector.fromList [0wxFF, 0wxF8, 0wx6A, 0wx08, 0wx00, 0wx0F, 0wx0A, 0wx40, 0wx40, 0wx00, 0wxE0, 0wx3F, 0wxFF, 0wx03, 0wxC0, 0wxEA, 0wx71]
+      ]
+      val negLpcRej =
+        (ignore (Flac.decode negLpcFlac); false)
+        handle Flac.FlacError {code = Flac.InvalidFrame, ...} => true | _ => false
+      val ovfLpcRej =
+        (ignore (Flac.decode ovfLpcFlac); false)
+        handle Flac.FlacError {code = Flac.InvalidFrame, ...} => true | _ => false
+
+      (* 4. 32-bit stereo with extreme sparse impulse outlier encodes & strictly decodes bit-exact *)
+      val s32Outlier = Audio.tabulate {frames = 256, sampleRate = 48000, format = Audio.S32, layout = Audio.Stereo, packing = Audio.Interleaved}
+        (fn (i, c) =>
+          if i = 100 andalso c = 0 then 0.999999999
+          else if i = 100 andalso c = 1 then ~1.0
+          else if i = 101 andalso c = 0 then ~1.0
+          else if i = 101 andalso c = 1 then 0.999999999
+          else 0.0)
+      val encOutlier = Flac.encodeWith {
+        container = Flac.NativeFlac, level = 8, blockSize = SOME 256, bitsPerSample = SOME 32,
+        emitSeekTable = false, verify = true, metadata = Flac.defaultMetadata
+      } s32Outlier
+      val decOutlier = Flac.decodeWithLimits Flac.strictLimits encOutlier
+
+      (* 5. Invalid VorbisComment tag on encode raises FlacError (never Ogg.OggError) *)
+      val badMetaEncRej =
+        let
+          val badMeta : Flac.metadata = {
+            vorbisComment = SOME {vendor = "Rune", comments = [("BAD=NAME", "val")]},
+            seekTable = [], pictures = [], cuesheet = NONE, applications = [], paddingBytes = 0, rawBlocks = []
+          }
+          val tiny = Audio.silence {frames = 32, sampleRate = 48000, format = Audio.S16, layout = Audio.Mono, packing = Audio.Interleaved}
+        in
+          (ignore (Flac.encodeWith {
+            container = Flac.NativeFlac, level = 0, blockSize = SOME 32, bitsPerSample = NONE,
+            emitSeekTable = false, verify = false, metadata = badMeta
+          } tiny); false)
+          handle Flac.FlacError _ => true
+        end
+
+      (* 6. Strict mode catches frame-boundary truncation (decoded samples < STREAMINFO.totalSamples) *)
+      val truncBoundaryRej =
+        (ignore (Flac.decodeWithLimits Flac.strictLimits monoSiHdr); false)
+        handle Flac.FlacError {code = Flac.TruncatedData, ...} => true | _ => false
+
+      (* 7. FlacStream currentSample after seekToSample, huge IntInf seek (no Overflow), and small incremental writes *)
+      val smallSrc = Audio.tabulate {frames = 1024, sampleRate = 48000, format = Audio.S16, layout = Audio.Stereo, packing = Audio.Interleaved}
+        (fn (i, c) => 0.4 * Math.sin (Real.fromInt (i * 3 + c * 5) * 0.05))
+      val pStrm = OS.FileSys.tmpName () ^ "_strm.flac"
+      val wr = FlacStream.openWriter {
+        path = pStrm, sampleRate = 48000, format = Audio.S16, layout = Audio.Stereo,
+        level = 5, blockSize = SOME 256, metadata = Flac.defaultMetadata
+      }
+      fun wrSmall i =
+        if i >= 1024 then ()
+        else (FlacStream.writeFrames (wr, Audio.cropFrames (smallSrc, {start = i, length = 16})); wrSmall (i + 16))
+      val () = (wrSmall 0; FlacStream.closeWriter wr)
+      val strmDecoded = Flac.decodeFileWithLimits Flac.strictLimits pStrm
+      val rd = FlacStream.openReader Flac.strictLimits pStrm
+      val () = FlacStream.seekToSample (rd, IntInf.fromInt 300)
+      val curAt300 = FlacStream.currentSample rd
+      val () = FlacStream.seekToSample (rd, IntInf.<< (IntInf.fromInt 1, 0w80))
+      val hugeSeekEof = not (Option.isSome (FlacStream.readFrame rd))
+      val () = FlacStream.closeReader rd
+      val () = (OS.FileSys.remove pStrm handle _ => ())
+    in
+      check ("RFC 9639 STREAMINFO minBlockSize < 16 and maxBlockSize < minBlockSize rejected",
+             minLt16Rej andalso maxLtMinRej);
+      check ("Frame channel mismatch, negative LPC shift (even lenient), and LPC overflow raise FlacError",
+             chMismatchRej andalso negLpcRej andalso ovfLpcRej);
+      check ("32-bit stereo extreme impulse outlier encodes compactly and decodes bit-exact with MD5",
+             Audio.toCompactBytes decOutlier = Audio.toCompactBytes s32Outlier
+             andalso Word8Vector.length encOutlier < 4096);
+      check ("Encode wraps Ogg.OggError on bad VorbisComment and strict decode catches frame-boundary truncation",
+             badMetaEncRej andalso truncBoundaryRej);
+      check ("FlacStream small incremental writes roundtrip, currentSample matches seek, huge seek does not overflow",
+             Audio.toCompactBytes strmDecoded = Audio.toCompactBytes smallSrc
+             andalso curAt300 = IntInf.fromInt 300 andalso hugeSeekEof)
+    end
+
   val tests =
     Test.describe "flac/flac_codec_and_meta"
       [Test.it "bit-depths-channels-and-levels" testBitDepthsChannelsAndLevels,
-       Test.it "all-metadata-surgical-update-and-seek" testAllMetadataSurgicalUpdateAndSeek]
+       Test.it "all-metadata-surgical-update-and-seek" testAllMetadataSurgicalUpdateAndSeek,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure FlacCodecAndMetaMain = Main (struct val name = "flac/flac_codec_and_meta" val tests = FlacCodecAndMetaTests.tests end)

@@ -29,6 +29,28 @@ struct
       val loraA = ParamTree.lookupVar (vt, "lora_A")
       val loraB = ParamTree.lookupVar (vt, "lora_B")
       val bOpt = ParamTree.findVar (vt, "bias")
+      val (outF, inF) =
+        case A.shape w of
+          [oF, iF] => (oF, iF)
+        | _ => NnError.shapeError (opName, "weight must be 2-D [outFeatures, inFeatures]")
+      val () =
+        if A.shape loraA <> [rank, inF] then
+          NnError.shapeError (opName, "lora_A must have shape [rank, inFeatures]")
+        else if A.shape loraB <> [outF, rank] then
+          NnError.shapeError (opName, "lora_B must have shape [outFeatures, rank]")
+        else ()
+      val xShp = A.shape x
+      val xRk = List.length xShp
+      val () =
+        if xRk < 1 orelse List.nth (xShp, xRk - 1) <> inF then
+          NnError.shapeError (opName, "input trailing dimension must match inFeatures")
+        else ()
+      val () =
+        case bOpt of
+          NONE => ()
+        | SOME b =>
+            if A.shape b = [outF] then ()
+            else NnError.shapeError (opName, "bias must have shape [outFeatures]")
       val base0 = A.matmul (x, A.transpose2d w)
       val base =
         case bOpt of
@@ -109,9 +131,18 @@ struct
         else if not (Real.isFinite alpha) then NnError.argError (opName, "alpha must be finite")
         else ()
       val scale = sign * alpha / Real.fromInt rank
+      val allKeys = ParamTree.keys tree
+      val () =
+        List.app (fn k =>
+          if k = "lora_B" orelse String.isSuffix ".lora_B" k then
+            let val (pfx, _) = splitPrefixAndLeaf k
+            in
+              if ParamTree.mem (tree, pfx ^ "lora_A") then ()
+              else NnError.paramError (opName, "missing matching '" ^ pfx ^ "lora_A' for '" ^ k ^ "'")
+            end
+          else ()) allKeys
       val loraKeys =
-        List.filter (fn k => k = "lora_A" orelse String.isSuffix ".lora_A" k)
-          (ParamTree.keys tree)
+        List.filter (fn k => k = "lora_A" orelse String.isSuffix ".lora_A" k) allKeys
       fun applyPrefix (aKey : string, curTree : 'a ParamTree.t) : 'a ParamTree.t =
         let
           val (pfx, _) = splitPrefixAndLeaf aKey

@@ -469,23 +469,8 @@ struct
 
   fun disjoint (p : t, b : G.t) : bool = not (intersects (p, b))
 
-  (* Fast point-in-prepared-geometry location:
-     0 = Exterior, 1 = Boundary, 2 = Interior *)
-  fun locInPolys (p : t, q : Geom2d.point) : int =
-    let
-      val n = Vector.length (#polys p)
-      fun loop (i, best) =
-        if i >= n then best
-        else
-          case polyPipFast (Vector.sub (#polys p, i), q) of
-            M.Inside => 2
-          | M.Boundary => loop (i + 1, 1)
-          | M.Outside => loop (i + 1, best)
-    in
-      loop (0, 0)
-    end
-
-  fun splitSegAgainstPrep (p : t, (a, b) : Geom2d.point * Geom2d.point) : Geom2d.point list =
+  fun splitSegAgainstPrep (p : t, (a, b) : Geom2d.point * Geom2d.point)
+      : (Geom2d.point * bool) list * (Geom2d.point * Geom2d.point) list =
     let
       val sb = {
         minX = Real.min (#x a, #x b), minY = Real.min (#y a, #y b),
@@ -494,40 +479,60 @@ struct
       val cands = S.queryRtreeBox (#chainRtree p, sb)
       val dx = #x b - #x a
       val dy = #y b - #y a
-      fun projT (pt : Geom2d.point) = (#x pt - #x a) * dx + (#y pt - #y a) * dy
-      val splits = ref [a, b]
+      val sc = Real.max (Real.abs dx, Real.abs dy)
+      val ux = if sc > 0.0 then dx / sc else 0.0
+      val uy = if sc > 0.0 then dy / sc else 0.0
+      fun projT (pt : Geom2d.point) = (#x pt - #x a) * ux + (#y pt - #y a) * uy
+      val splits = ref [(a, false), (b, false)]
+      val colEdges = ref ([] : (Geom2d.point * Geom2d.point) list)
       val () = List.app (fn cid =>
         let
           val sv = #segs (Vector.sub (#chains p, cid))
+          val () = Vector.app (fn (e0, e1) =>
+            if Real.== (M.orient2d (e0, e1, a), 0.0)
+               andalso Real.== (M.orient2d (e0, e1, b), 0.0) then
+              colEdges := (e0, e1) :: !colEdges
+            else ()) sv
           val ixs = M.segmentIntersections (Vector.fromList [(a, b)], sv)
         in
-          List.app (fn ix => splits := #point ix :: !splits) ixs
+          List.app (fn ix => splits := (#point ix, true) :: !splits) ixs
         end) cands
-      val sorted = ListSort.sort (fn (u, v) => Real.compare (projT u, projT v)) (!splits)
+      val sorted = ListSort.sort (fn ((u, _), (v, _)) => Real.compare (projT u, projT v)) (!splits)
       fun dedup ([], acc) = List.rev acc
-        | dedup (x :: xs, acc) =
+        | dedup ((x, bx) :: xs, acc) =
             case acc of
-              [] => dedup (xs, [x])
-            | prev :: _ => if samePt (prev, x) then dedup (xs, acc) else dedup (xs, x :: acc)
+              [] => dedup (xs, [(x, bx)])
+            | (prev, bp) :: tail =>
+                if samePt (prev, x) then dedup (xs, (prev, bp orelse bx) :: tail)
+                else dedup (xs, (x, bx) :: acc)
     in
-      dedup (sorted, [])
+      (dedup (sorted, []), !colEdges)
     end
 
   fun segCoveredByPoly (p : t, pi : poly_index, (a, b) : Geom2d.point * Geom2d.point) : bool * bool =
     let
-      val pts = splitSegAgainstPrep (p, (a, b))
+      val (pts, colEdges) = splitSegAgainstPrep (p, (a, b))
+      fun onColEdge (mid : Geom2d.point) : bool =
+        List.exists (fn (e0, e1) =>
+          #x mid >= Real.min (#x e0, #x e1) andalso #x mid <= Real.max (#x e0, #x e1)
+          andalso #y mid >= Real.min (#y e0, #y e1) andalso #y mid <= Real.max (#y e0, #y e1)) colEdges
       fun check ([], hasIn) = (true, hasIn)
-        | check ([pt], hasIn) =
-            (case polyPipFast (pi, pt) of
-               M.Outside => (false, hasIn)
-             | M.Boundary => (true, hasIn)
-             | M.Inside => (true, true))
-        | check (u :: (rest as (v :: _)), hasIn) =
+        | check ([(pt, onBnd)], hasIn) =
+            if onBnd then (true, hasIn)
+            else
+              (case polyPipFast (pi, pt) of
+                 M.Outside => (false, hasIn)
+               | M.Boundary => (true, hasIn)
+               | M.Inside => (true, true))
+        | check ((u, onBndU) :: (rest as ((v, _) :: _)), hasIn) =
             let
               val mid = Geom2d.pt (0.5 * (#x u + #x v), 0.5 * (#y u + #y v))
-              val okU = case polyPipFast (pi, u) of M.Outside => false | _ => true
+              val okU =
+                onBndU orelse
+                (case polyPipFast (pi, u) of M.Outside => false | _ => true)
             in
               if not okU then (false, hasIn)
+              else if onColEdge mid then check (rest, hasIn)
               else
                 case polyPipFast (pi, mid) of
                   M.Outside => (false, hasIn)
@@ -546,30 +551,34 @@ struct
         else
           let
             val h = Vector.sub (#holes pi, i)
-            val hBox = #box h
+            val vs = #verts h
+            val nv = Vector.length vs
           in
-            if Vector.length (#verts h) = 0 then checkHole (i + 1)
+            if nv < 3 then checkHole (i + 1)
             else
               let
-                val hv = Vector.sub (#verts h, 0)
-                val hx =
-                  case M.pointInPolygonWithHoles (pb, hv) of
-                    M.Inside => false
-                  | _ =>
-                      if Vector.length (#verts h) >= 2 then
-                        let
-                          val h0 = Vector.sub (#verts h, 0)
-                          val h1 = Vector.sub (#verts h, 1)
-                          val mid = Geom2d.pt (0.5 * (#x h0 + #x h1), 0.5 * (#y h0 + #y h1))
-                        in
-                          case M.pointInPolygonWithHoles (pb, mid) of
-                            M.Inside => false
-                          | _ => true
-                        end
-                      else true
-                val _ = hBox
+                val anyVertIn =
+                  Vector.exists (fn hv =>
+                    case M.pointInPolygonWithHoles (pb, hv) of
+                      M.Inside => true
+                    | _ => false) vs
               in
-                hx andalso checkHole (i + 1)
+                if anyVertIn then false
+                else
+                  let
+                    val closed = Vector.tabulate (nv + 1, fn k =>
+                      G.fromGeom2dPoint (Vector.sub (vs, k mod nv)))
+                    val hPoly = G.polygon {exterior = closed, holes = Vector.fromList []}
+                    val interiorExposed =
+                      case T.pointOnSurface hPoly of
+                        NONE => false
+                      | SOME c =>
+                          (case M.pointInPolygonWithHoles (pb, G.toGeom2dPoint c) of
+                             M.Inside => true
+                           | _ => false)
+                  in
+                    not interiorExposed andalso checkHole (i + 1)
+                  end
               end
           end
     in
@@ -738,12 +747,16 @@ struct
     let
       val dx = #x b - #x a
       val dy = #y b - #y a
-      val l2 = dx * dx + dy * dy
+      val sc = Real.max (Real.abs dx, Real.abs dy)
     in
-      if l2 <= 1.0e~30 then (a, Geom2d.dist (q, a))
+      if not (Real.isFinite sc) orelse sc <= 1.0e~30 then (a, Geom2d.dist (q, a))
       else
         let
-          val t = Real.max (0.0, Real.min (1.0, ((#x q - #x a) * dx + (#y q - #y a) * dy) / l2))
+          val sdx = dx / sc
+          val sdy = dy / sc
+          val sl2 = sdx * sdx + sdy * sdy
+          val t = Real.max (0.0, Real.min (1.0,
+            (((#x q - #x a) / sc) * sdx + ((#y q - #y a) / sc) * sdy) / sl2))
           val proj = Geom2d.pt (#x a + t * dx, #y a + t * dy)
         in
           (proj, Geom2d.dist (q, proj))

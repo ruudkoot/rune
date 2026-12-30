@@ -64,19 +64,24 @@ struct
     end
 
   fun parseReal (s : string) : real =
-    case Real.fromString s of
-      SOME r =>
-        if Real.isFinite r then r
-        else MeshError.fail (MeshError.Degenerate, "OFF_NONFINITE_FLOAT",
-               "non-finite float '" ^ s ^ "' in OFF")
-    | NONE => MeshError.fail (MeshError.Syntax, "OFF_BAD_FLOAT",
-                "invalid float '" ^ s ^ "' in OFF")
+    case MeshIoUtil.parseStrictReal s of
+      MeshIoUtil.RealOk r => r
+    | MeshIoUtil.RealNonFinite =>
+        MeshError.fail (MeshError.Degenerate, "OFF_NONFINITE_FLOAT",
+          "non-finite float '" ^ s ^ "' in OFF")
+    | MeshIoUtil.RealInvalid =>
+        MeshError.fail (MeshError.Syntax, "OFF_BAD_FLOAT",
+          "invalid float '" ^ s ^ "' in OFF")
 
   fun parseInt (s : string) : int =
-    case Int.fromString s of
-      SOME k => k
-    | NONE => MeshError.fail (MeshError.Syntax, "OFF_BAD_INT",
-                "invalid integer '" ^ s ^ "' in OFF")
+    case MeshIoUtil.parseStrictInt s of
+      MeshIoUtil.IntOk k => k
+    | MeshIoUtil.IntOverflow =>
+        MeshError.fail (MeshError.LimitExceeded, "OFF_INT_OVERFLOW",
+          "integer '" ^ s ^ "' overflows integer range in OFF")
+    | MeshIoUtil.IntInvalid =>
+        MeshError.fail (MeshError.Syntax, "OFF_BAD_INT",
+          "invalid integer '" ^ s ^ "' in OFF")
 
   fun stripComment (s : string) : string =
     let
@@ -93,17 +98,36 @@ struct
   fun nextAsciiLine (bytes : Word8Vector.vector, pos : int) : (string * int) option =
     let
       val n = Word8Vector.length bytes
+      val start =
+        if pos = 0 andalso n >= 3
+           andalso Word8Vector.sub (bytes, 0) = 0wxEF
+           andalso Word8Vector.sub (bytes, 1) = 0wxBB
+           andalso Word8Vector.sub (bytes, 2) = 0wxBF
+        then 3
+        else pos
       fun scan i =
         if i >= n then
-          if pos >= n then NONE
+          if start >= n then NONE
           else SOME (Byte.bytesToString (Word8VectorSlice.vector
-            (Word8VectorSlice.slice (bytes, pos, SOME (n - pos)))), n)
-        else if Word8Vector.sub (bytes, i) = 0wx0A then
-          SOME (Byte.bytesToString (Word8VectorSlice.vector
-            (Word8VectorSlice.slice (bytes, pos, SOME (i - pos)))), i + 1)
-        else scan (i + 1)
+            (Word8VectorSlice.slice (bytes, start, SOME (n - start)))), n)
+        else
+          let val b = Word8Vector.sub (bytes, i)
+          in
+            if b = 0wx0A then
+              SOME (Byte.bytesToString (Word8VectorSlice.vector
+                (Word8VectorSlice.slice (bytes, start, SOME (i - start)))), i + 1)
+            else if b = 0wx0D then
+              let
+                val nextIdx =
+                  if i + 1 < n andalso Word8Vector.sub (bytes, i + 1) = 0wx0A then i + 2 else i + 1
+              in
+                SOME (Byte.bytesToString (Word8VectorSlice.vector
+                  (Word8VectorSlice.slice (bytes, start, SOME (i - start)))), nextIdx)
+              end
+            else scan (i + 1)
+          end
     in
-      scan pos
+      scan start
     end
 
   fun nextDataLineToks (bytes : Word8Vector.vector, pos : int) : (string list * int) option =
@@ -143,7 +167,7 @@ struct
             + (if #hasSt flags then 2 else 0)
           val vertBytes = 4 * vertFloats
           val minVertBytes = IntInf.* (IntInf.fromInt nVerts, IntInf.fromInt vertBytes)
-          val minFaceBytes = IntInf.* (IntInf.fromInt nFaces, IntInf.fromInt 8)
+          val minFaceBytes = IntInf.* (IntInf.fromInt nFaces, IntInf.fromInt 20)
           val remBytes = IntInf.fromInt (len - (startOff + 12))
           val () =
             if IntInf.< (remBytes, IntInf.+ (minVertBytes, minFaceBytes)) then
@@ -176,8 +200,14 @@ struct
                     let
                       val w = readF32 (cur + 12)
                       val (px, py, pz) =
-                        if Real.abs w > 1.0e~12 andalso not (Real.== (w, 1.0))
-                        then (x / w, y / w, z / w) else (x, y, z)
+                        if Real.abs w > 1.0e~12 andalso not (Real.== (w, 1.0)) then
+                          let val (rx, ry, rz) = (x / w, y / w, z / w)
+                          in
+                            if Real.isFinite rx andalso Real.isFinite ry andalso Real.isFinite rz then (rx, ry, rz)
+                            else MeshError.fail (MeshError.Degenerate, "OFF_NONFINITE_FLOAT",
+                                   "4OFF homogeneous division produced non-finite coordinate")
+                          end
+                        else (x, y, z)
                     in
                       RealArray.update (posArr, 3 * v, px);
                       RealArray.update (posArr, 3 * v + 1, py);
@@ -230,9 +260,9 @@ struct
               let
                 val k = Int32.toInt (Binary.getI32BE (bytes, cur))
                 val () = MeshIoLimits.checkPolygonArity (lim, k)
-                val needBytes = 4 + 4 * k + 4
+                val needBytesInf = IntInf.+ (IntInf.fromInt 8, IntInf.* (IntInf.fromInt 4, IntInf.fromInt k))
                 val () =
-                  if cur + needBytes > len then
+                  if IntInf.> (IntInf.+ (IntInf.fromInt cur, needBytesInf), IntInf.fromInt len) then
                     MeshError.fail (MeshError.Format, "OFF_BINARY_TRUNCATED",
                       "binary OFF face vertices truncated")
                   else ()
@@ -253,12 +283,14 @@ struct
                     MeshError.fail (MeshError.Format, "OFF_BAD_FACE_COLOR_COUNT",
                       "invalid binary OFF face color count")
                   else ()
-                val nextCur = cur + 4 + 4 * k + 4 + 4 * nColorComps
+                val nextCurInf = IntInf.+ (IntInf.fromInt cur,
+                  IntInf.+ (needBytesInf, IntInf.* (IntInf.fromInt 4, IntInf.fromInt nColorComps)))
                 val () =
-                  if nextCur > len then
+                  if IntInf.> (nextCurInf, IntInf.fromInt len) then
                     MeshError.fail (MeshError.Format, "OFF_BINARY_TRUNCATED",
                       "binary OFF face color truncated")
                   else ()
+                val nextCur = IntInf.toInt nextCurInf
               in
                 Array.update (offsArr, f + 1, DynArray.length fpDyn);
                 readFaces (f + 1, nextCur)
@@ -286,22 +318,52 @@ struct
   (* ---- ASCII OFF decoder ---- *)
 
   fun decodeAsciiOff (lim : MeshIoLimits.limits, flags : off_flags,
-                      bytes : Word8Vector.vector, posAfterHeader : int) : PolyMesh.t =
+                      bytes : Word8Vector.vector, inlineRest : string list, posAfterHeader : int) : PolyMesh.t =
     let
       val (nVerts, nFaces, posAfterCounts) =
-        case nextDataLineToks (bytes, posAfterHeader) of
-          SOME (vS :: fS :: _, p1) =>
-            let
-              val nv = parseInt vS
-              val nf = parseInt fS
-            in
-              MeshIoLimits.checkVertices (lim, nv);
-              MeshIoLimits.checkPolygons (lim, nf);
-              (nv, nf, p1)
-            end
-        | _ =>
-            MeshError.fail (MeshError.Format, "OFF_MISSING_COUNTS",
-              "expected 'nVertices nFaces nEdges' in OFF header")
+        let
+          val countToksAndPos =
+            if not (null inlineRest) then SOME (inlineRest, posAfterHeader)
+            else nextDataLineToks (bytes, posAfterHeader)
+        in
+          case countToksAndPos of
+            SOME (vS :: fS :: restC, p1) =>
+              let
+                val nv = parseInt vS
+                val nf = parseInt fS
+                val () =
+                  case restC of
+                    [] => ()
+                  | eS :: _ => ignore (parseInt eS)
+              in
+                MeshIoLimits.checkVertices (lim, nv);
+                MeshIoLimits.checkPolygons (lim, nf);
+                (nv, nf, p1)
+              end
+          | _ =>
+              MeshError.fail (MeshError.Format, "OFF_MISSING_COUNTS",
+                "expected 'nVertices nFaces nEdges' in OFF header")
+        end
+
+      val needMinVertToks =
+        3 + (if #has4 flags then 1 else 0)
+        + (if #hasN flags then 3 else 0)
+        + (if #hasC flags then 3 else 0)
+        + (if #hasSt flags then 2 else 0)
+      (* Guard against tiny-file huge-count OOM pre-allocation: every vertex line takes >= 2*needMinVertToks bytes
+         and every face line (k v0 v1 v2) takes >= 8 bytes (minus 1 for optional trailing newline on last line). *)
+      val minVertBytes = IntInf.* (IntInf.fromInt nVerts, IntInf.fromInt (2 * needMinVertToks))
+      val minFaceBytes = IntInf.* (IntInf.fromInt nFaces, IntInf.fromInt 8)
+      val minTotal = IntInf.+ (minVertBytes, minFaceBytes)
+      val minReq = if IntInf.> (minTotal, IntInf.fromInt 0) then IntInf.- (minTotal, IntInf.fromInt 1) else IntInf.fromInt 0
+      val remBytes = IntInf.fromInt (Word8Vector.length bytes - posAfterCounts)
+      val () =
+        if IntInf.< (remBytes, minReq) then
+          MeshError.fail (MeshError.Format, "OFF_TRUNCATED_PAYLOAD",
+            "ASCII OFF buffer (" ^ IntInf.toString remBytes
+            ^ " bytes) shorter than minimum required for " ^ Int.toString nVerts
+            ^ " vertices and " ^ Int.toString nFaces ^ " faces")
+        else ()
 
       val posArr = RealArray.array (3 * nVerts, 0.0)
       val normOpt = if #hasN flags then SOME (RealArray.array (3 * nVerts, 0.0)) else NONE
@@ -338,8 +400,14 @@ struct
                     let
                       val w = Vector.sub (vals, 3)
                       val (px, py, pz) =
-                        if Real.abs w > 1.0e~12 andalso not (Real.== (w, 1.0))
-                        then (x / w, y / w, z / w) else (x, y, z)
+                        if Real.abs w > 1.0e~12 andalso not (Real.== (w, 1.0)) then
+                          let val (rx, ry, rz) = (x / w, y / w, z / w)
+                          in
+                            if Real.isFinite rx andalso Real.isFinite ry andalso Real.isFinite rz then (rx, ry, rz)
+                            else MeshError.fail (MeshError.Degenerate, "OFF_NONFINITE_FLOAT",
+                                   "4OFF homogeneous division produced non-finite coordinate")
+                          end
+                        else (x, y, z)
                     in
                       RealArray.update (posArr, 3 * v, px);
                       RealArray.update (posArr, 3 * v + 1, py);
@@ -492,7 +560,7 @@ struct
                       if isBin then
                         decodeBinaryOff (lim, flags, bytes, nextPos)
                       else
-                        decodeAsciiOff (lim, flags, bytes, nextPos)
+                        decodeAsciiOff (lim, flags, bytes, rest, nextPos)
                     end)
            | [] => MeshError.fail (MeshError.Format, "OFF_EMPTY", "empty OFF input"))
     end
@@ -523,20 +591,26 @@ struct
       val vCount = PolyMesh.vertexCount pm
       val fCount = PolyMesh.faceCount pm
       val pos = #positions raw
+      val fp = #facePositions raw
+      fun indicesMatch opt =
+        fCount = 0 orelse
+        (case opt of
+           NONE => false
+         | SOME iv => iv = fp)
       val normOpt =
-        if #writeNormals opts then
+        if #writeNormals opts andalso indicesMatch (#faceNormals raw) then
           case #normals raw of
             SOME ns => if RealVector.length ns = 3 * vCount then SOME ns else NONE
           | NONE => NONE
         else NONE
       val colOpt =
-        if #writeColors opts then
+        if #writeColors opts andalso indicesMatch (#faceColors raw) then
           case #colors raw of
             SOME cs => if RealVector.length cs = 4 * vCount then SOME cs else NONE
           | NONE => NONE
         else NONE
       val uvOpt =
-        if #writeTexcoords opts then
+        if #writeTexcoords opts andalso indicesMatch (#faceTexcoords raw) then
           case #texcoords raw of
             SOME uvs => if RealVector.length uvs = 2 * vCount then SOME uvs else NONE
           | NONE => NONE
@@ -549,11 +623,17 @@ struct
     in
       if #binary opts then
         let
+          val maxI32Inf = IntInf.fromLarge 2147483647
+          fun toI32 (what, k) =
+            if k < 0 orelse IntInf.> (IntInf.fromInt k, maxI32Inf) then
+              MeshError.fail (MeshError.LimitExceeded, "OFF_I32_OVERFLOW",
+                "binary OFF " ^ what ^ " (" ^ Int.toString k ^ ") exceeds int32 range")
+            else Int32.fromInt k
           val (sink, finish) = ByteSink.toBytes ()
           val () = ByteSink.writeString (sink, headerWord ^ " BINARY\n")
           val hdrInts = Word8Array.array (12, 0w0)
-          val () = Binary.setI32BE (hdrInts, 0, Int32.fromInt vCount)
-          val () = Binary.setI32BE (hdrInts, 4, Int32.fromInt fCount)
+          val () = Binary.setI32BE (hdrInts, 0, toI32 ("vertexCount", vCount))
+          val () = Binary.setI32BE (hdrInts, 4, toI32 ("faceCount", fCount))
           val () = Binary.setI32BE (hdrInts, 8, Int32.fromInt 0)
           val () = ByteSink.writeBytes (sink, Word8Array.vector hdrInts)
           val fBuf = Word8Array.array (4, 0w0)
@@ -561,7 +641,7 @@ struct
             (BinaryFloat.setF32BE (fBuf, 0, r);
              ByteSink.writeBytes (sink, Word8Array.vector fBuf))
           fun writeI32 k =
-            (Binary.setI32BE (fBuf, 0, Int32.fromInt k);
+            (Binary.setI32BE (fBuf, 0, toI32 ("index", k));
              ByteSink.writeBytes (sink, Word8Array.vector fBuf))
           fun writeV i =
             if i >= vCount then ()

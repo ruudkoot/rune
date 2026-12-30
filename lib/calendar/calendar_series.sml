@@ -204,8 +204,8 @@ struct
               let
                 val v = #value (Vector.sub (grp, i))
                 val p = price v
-                val hi' = if p > hi then p else hi
-                val lo' = if p < lo then p else lo
+                val hi' = Real.max (hi, p)
+                val lo' = Real.min (lo, p)
               in
                 scan (i + 1, hi', lo', volSum + volume v)
               end
@@ -412,14 +412,6 @@ struct
     | CalendarSystem.JulianGregorian _ => era = 0
     | _ => false
 
-  fun formatYearCal (sys, loc, cd : CalendarSystem.cal_date) : string =
-    if needsEraPrefix (sys, #era cd) then
-      CalendarFormat.formatCalDate (loc, patEraYear) cd
-    else if needsBceSuffix (sys, #era cd) then
-      CalendarFormat.formatCalDate (loc, patYearEra) cd
-    else
-      CalendarFormat.formatCalDate (loc, patYear) cd
-
   fun formatYearBucket (sys, loc, b : CalendarSystem.bucket) : string =
     let val bp = CalendarSystem.bucketParts b
     in
@@ -486,11 +478,6 @@ struct
   fun bucketStartDate (b : CalendarSystem.bucket) : CivilDate.t =
     case DateRange.bounds (CalendarSystem.bucketRange b) of
       SOME {first, ...} => first
-    | NONE => CivilDate.unixEpoch
-
-  fun bucketEndDate (b : CalendarSystem.bucket) : CivilDate.t =
-    case DateRange.bounds (CalendarSystem.bucketRange b) of
-      SOME {last, ...} => last
     | NONE => CivilDate.unixEpoch
 
   fun pickNiceYearStep (rawYears : real) : int =
@@ -574,9 +561,21 @@ struct
         if yStep <= 1 then bFirst
         else
           let
-            val y = #year (CalendarSystem.bucketParts bFirst)
+            val bp = CalendarSystem.bucketParts bFirst
+            val y = #year bp
             val rem = y mod yStep
-            val shift = if rem = 0 then 0 else yStep - rem
+            val descendingEra =
+              #era bp = 0
+              andalso (case sys of
+                         CalendarSystem.IsoWeek => false
+                       | CalendarSystem.Fiscal _ => false
+                       | CalendarSystem.Chinese => false
+                       | CalendarSystem.Japanese => false
+                       | _ => true)
+            val shift =
+              if rem = 0 then 0
+              else if descendingEra then rem
+              else yStep - rem
           in
             if shift = 0 then bFirst
             else (CalendarSystem.stepBucket (bFirst, shift) handle CivilDate.CalendarError _ => bFirst)
@@ -671,7 +670,9 @@ struct
 
   fun dateTicksWeekly (sys, loc, lo, hi, wStep) : axis_tick list =
     let
-      val firstMon = CivilDate.onOrAfterWeekday (lo, CivilDate.Mon)
+      val firstMonOpt =
+        SOME (CivilDate.onOrAfterWeekday (lo, CivilDate.Mon))
+        handle CivilDate.CalendarError _ => NONE
       val stepDays = 7 * wStep
       fun loop (d, prevOpt, count, acc) =
         if count >= 128 orelse CivilDate.compare (d, hi) = GREATER then List.rev acc
@@ -687,7 +688,10 @@ struct
               NONE => List.rev (tk :: acc)
             | SOME nxt => loop (nxt, SOME key, count + 1, tk :: acc)
           end
-      val majors = loop (firstMon, NONE, 0, [])
+      val majors =
+        case firstMonOpt of
+          NONE => []
+        | SOME firstMon => loop (firstMon, NONE, 0, [])
       val minors =
         if wStep = 1 andalso CivilDate.diffDays (lo, hi) <= 45 then
           let
@@ -924,54 +928,122 @@ struct
               val stepDur = DateTime.durationFromNanos stepNs
             in
               if IntInf.>= (stepNs, minNs) then
-                (* Align to local wall-clock midnight in zone. *)
+                (* Align to local wall-clock midnight in zone, preserving both occurrences of DST fall-back folds. *)
                 let
                   val zLo = TimeZone.fromInstant (zone, lo)
+                  val zHi = TimeZone.fromInstant (zone, hi)
                   val pLo = #localPlain zLo
-                  val d0 = DateTime.plainDate pLo
-                  val todNs = IntInf.fromInt (TimeOfDay.toNanos (DateTime.plainTime pLo))
+                  val pHi = #localPlain zHi
+                  fun minPlain (a, b) =
+                    if DateTime.comparePlain (a, b) = GREATER then b else a
+                  val basePlain0 = minPlain (pLo, pHi)
+                  val basePlain =
+                    case TimeZone.nextTransition (zone, lo) of
+                      SOME tr =>
+                        if DateTime.compareInstant (#at tr, hi) <> GREATER
+                           andalso #offsetSec (#afterInfo tr) < #offsetSec (#beforeInfo tr) then
+                          (minPlain (basePlain0, #localPlain (TimeZone.fromInstant (zone, #at tr)))
+                           handle CivilDate.CalendarError _ => basePlain0)
+                        else basePlain0
+                    | NONE => basePlain0
+                  val d0 = DateTime.plainDate basePlain
+                  val todNs = IntInf.fromInt (TimeOfDay.toNanos (DateTime.plainTime basePlain))
                   val rem = IntInf.mod (todNs, stepNs)
                   val firstOffset = if rem = IntInf.fromInt 0 then todNs else IntInf.+ (IntInf.- (todNs, rem), stepNs)
                   val dayNsBig = IntInf.fromInt nanosPerDay
-                  val (startDate, startTod) =
+                  val startPlainOpt =
                     if IntInf.>= (firstOffset, dayNsBig) then
-                      (CivilDate.addDays (d0, 1), TimeOfDay.fromNanos (IntInf.toInt (IntInf.- (firstOffset, dayNsBig))))
+                      (SOME (DateTime.makePlain (
+                         CivilDate.addDays (d0, 1),
+                         TimeOfDay.fromNanos (IntInf.toInt (IntInf.- (firstOffset, dayNsBig)))))
+                       handle CivilDate.CalendarError _ => NONE)
                     else
-                      (d0, TimeOfDay.fromNanos (IntInf.toInt firstOffset))
-                  val startPlain = DateTime.makePlain (startDate, startTod)
+                      SOME (DateTime.makePlain (d0, TimeOfDay.fromNanos (IntInf.toInt firstOffset)))
 
-                  fun loop (pCur, prevDateOpt, count, acc) =
-                    if count >= 128 then List.rev acc
+                  fun resolveCandidates (pCur : DateTime.plain) : (DateTime.instant * TimeZone.zoned) list option =
+                    (case TimeZone.lookupLocal (zone, pCur) of
+                       TimeZone.Unique {instant, info} =>
+                         SOME [(instant, {instant = instant, zone = zone, localPlain = pCur, info = info})]
+                     | TimeZone.AmbiguousFold {earlier, earlierInfo, later, laterInfo} =>
+                         SOME [
+                           (earlier, {instant = earlier, zone = zone, localPlain = pCur, info = earlierInfo}),
+                           (later, {instant = later, zone = zone, localPlain = pCur, info = laterInfo})
+                         ]
+                     | TimeZone.SkippedGap _ =>
+                         let
+                           val z = TimeZone.resolveLocal TimeZone.DisambiguateCompatible (zone, pCur)
+                         in
+                           SOME [(#instant z, z)]
+                         end)
+                    handle CivilDate.CalendarError _ => NONE
+
+                  fun collect (pCur, count, acc) =
+                    if count >= 128 then acc
                     else
                       let
-                        val z = TimeZone.resolveLocal TimeZone.DisambiguateCompatible (zone, pCur)
-                        val inst = #instant z
+                        val candsOpt = resolveCandidates pCur
+                        val stopNow =
+                          case candsOpt of
+                            NONE => false
+                          | SOME [] => false
+                          | SOME ((earliestInst, _) :: _) =>
+                              DateTime.comparePlain (pCur, pHi) = GREATER
+                              andalso DateTime.compareInstant (earliestInst, hi) = GREATER
                       in
-                        if DateTime.compareInstant (inst, hi) = GREATER then List.rev acc
+                        if stopNow then acc
                         else
                           let
-                            val curD = DateTime.plainDate (#localPlain z)
-                            val showD =
-                              case prevDateOpt of
-                                NONE => true
-                              | SOME pd => CivilDate.compare (pd, curD) <> EQUAL
-                            val (acc', prev') =
-                              if DateTime.compareInstant (inst, lo) <> LESS then
-                                ({value = instantToCoord inst,
-                                  label = formatInstantLabel (locale, z, stepNs, showD),
-                                  major = true} :: acc, SOME curD)
-                              else (acc, prevDateOpt)
+                            val acc' =
+                              case candsOpt of
+                                NONE => acc
+                              | SOME cands =>
+                                  List.foldl (fn (pair as (inst, _), a) =>
+                                    if DateTime.compareInstant (inst, lo) <> LESS
+                                       andalso DateTime.compareInstant (inst, hi) <> GREATER then
+                                      pair :: a
+                                    else a) acc cands
                             val nextOpt =
                               SOME (DateTime.plainAddDuration (pCur, stepDur))
                               handle CivilDate.CalendarError _ => NONE
                           in
                             case nextOpt of
-                              NONE => List.rev acc'
-                            | SOME nxt => loop (nxt, prev', count + 1, acc')
+                              NONE => acc'
+                            | SOME nxt => collect (nxt, count + 1, acc')
                           end
                       end
+
+                  fun formatChrono ([], _, acc) = List.rev acc
+                    | formatChrono ((inst, z) :: rest, prevDateOpt, acc) =
+                        let
+                          val curD = DateTime.plainDate (#localPlain z)
+                          val showD =
+                            case prevDateOpt of
+                              NONE => true
+                            | SOME pd => CivilDate.compare (pd, curD) <> EQUAL
+                          val tk = {
+                            value = instantToCoord inst,
+                            label = formatInstantLabel (locale, z, stepNs, showD),
+                            major = true
+                          }
+                        in
+                          formatChrono (rest, SOME curD, tk :: acc)
+                        end
                 in
-                  dedupTicks (loop (startPlain, NONE, 0, []))
+                  case startPlainOpt of
+                    NONE => []
+                  | SOME startPlain =>
+                      let
+                        val rawPairs = collect (startPlain, 0, [])
+                        val sortedPairs =
+                          stableSort (fn ((a, _), (b, _)) => DateTime.compareInstant (a, b)) rawPairs
+                        fun dedupPairs [] = []
+                          | dedupPairs [x] = [x]
+                          | dedupPairs (x :: y :: rest) =
+                              if DateTime.compareInstant (#1 x, #1 y) = EQUAL then dedupPairs (x :: rest)
+                              else x :: dedupPairs (y :: rest)
+                      in
+                        dedupTicks (formatChrono (dedupPairs sortedPairs, NONE, []))
+                      end
                 end
               else
                 (* Sub-minute: step exact UTC instants aligned to stepNs. *)

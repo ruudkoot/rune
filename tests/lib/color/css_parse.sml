@@ -161,6 +161,22 @@ struct
       expectNear ("color(xyz 0 0 0)", Color.black, 1e~6);
       expectNear ("color(xyz-d50 0.964296 1 0.825105)", Color.white, 1e~4);
       expectNear ("color(display-p3 1 1 1)", Color.white, 1e~4);
+      expectNear ("color(a98-rgb 1 1 1)", Color.white, 1e~6);
+      expectNear ("color(a98-rgb 0.5 0.5 0.5)",
+                  Color.fromSrgb {r = 0.503993, g = 0.503993, b = 0.503993, a = 1.0}, 1e~5);
+      expectNear ("color(a98-rgb 0 1 0)",
+                  Color.fromSrgb {r = ~0.663950, g = 1.0, b = ~0.229161, a = 1.0}, 1e~4);
+      expectNear ("color(prophoto-rgb 1 1 1)", Color.white, 1e~6);
+      expectNear ("color(prophoto-rgb 0.5 0.5 0.5)",
+                  Color.fromSrgb {r = 0.572307, g = 0.572307, b = 0.572307, a = 1.0}, 1e~5);
+      expectNear ("color(rec2020 1 1 1)", Color.white, 1e~6);
+      expectNear ("color(rec2020 0.5 0.5 0.5 / 50%)",
+                  Color.fromSrgb {r = 0.546584, g = 0.546584, b = 0.546584, a = 0.5}, 1e~5);
+      (* Scientific notation and leading decimal dot *)
+      expectHex ("rgb(1e2 0 .5e2)", "#640032");
+      expectNear ("color(srgb .5 1e-1 0 / 50%)",
+                  Color.fromSrgb {r = 0.5, g = 0.1, b = 0.0, a = 0.5}, 1e~6);
+      expectHex ("hsl(1.2e2deg 100% 50%)", "#00ff00");
 
       (* Grammar separation and strict rejections *)
       List.app expectReject [

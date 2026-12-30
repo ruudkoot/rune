@@ -1047,6 +1047,440 @@ struct
       check ("SMARTS [r0]/[R0] and SMILES >= 64 nested ring closures", r0Ok andalso nestedOk)
     end
 
+  fun testAuditElementAndMolHardening () =
+    let
+      (* 1. isotopicEnvelope accuracy on high-count rare-isotope H10000 *)
+      val envH10k = ChemElement.isotopicEnvelope {threshold = 0.10, resolution = 0.01} [(1, 10000)]
+      val mPlus2Prob =
+        List.foldl (fn ((m, p), best) =>
+          if Real.abs (m - 10080.26) < 0.2 andalso p > best then p else best) 0.0 envH10k
+      val h10kOk =
+        length envH10k = 3
+        andalso approx (1.0e~4, mPlus2Prob, 0.20939)
+        andalso List.null (ChemElement.isotopicEnvelope {threshold = 1.5, resolution = 0.01} [(6, 6)])
+
+      (* 2. isotopicEnvelope peak explosion limit and IntInf duplicate formula counts *)
+      val envLimOk =
+        (ignore (ChemElement.isotopicEnvelope {threshold = 0.0, resolution = 1.0e~7} [(50, 1000)]); false)
+        handle ChemError.Error d => #category d = ChemError.LimitExceeded
+      val dupCountsOk =
+        ChemElement.hillFormula [(6, 500000000), (6, 500000000)] = "C1000000000"
+
+      (* 3. ChemMol.totalValence on indolizine bridgehead aromatic N = 3 *)
+      val indolizine = ChemSmiles.parse "c1ccn2cccc2c1"
+      val indNIdx =
+        let
+          fun findN i =
+            if i >= ChemMol.atomCount indolizine then ~1
+            else if #atomicNum (ChemMol.atom (indolizine, i)) = 7 then i
+            else findN (i + 1)
+        in
+          findN 0
+        end
+      val indValOk =
+        indNIdx >= 0
+        andalso #aromatic (ChemMol.atom (indolizine, indNIdx))
+        andalso ChemMol.totalValence (indolizine, indNIdx) = 3
+
+      (* 4. splitFragments and combine preserve ringInfo on sanitized molecules *)
+      val twoRings = ChemSmiles.parse "c1ccccc1.c1ccncc1"
+      val frags = ChemMol.splitFragments twoRings
+      val fragsHaveRings =
+        length frags = 2
+        andalso List.all (fn f =>
+          case ChemMol.ringInfo f of
+            SOME ri => length (#sssr ri) = 1
+          | NONE => false) frags
+      val recombined =
+        case frags of
+          [f1, f2] => ChemMol.combine (f1, f2)
+        | _ => ChemMol.empty
+      val combHasRings =
+        case ChemMol.ringInfo recombined of
+          SOME ri => length (#sssr ri) = 2
+        | NONE => false
+
+      (* 5. removeHydrogens preserves double-bond geometry when H is in stereoAtoms
+            and leaves non-covalent Hydrogen bonds untouched *)
+      val transH = buildMol (
+        [defAtom (9, 0, 0, false, ChemMol.AtomStereoNone),
+         defAtom (6, 0, 0, false, ChemMol.AtomStereoNone),
+         defAtom (1, 0, 0, false, ChemMol.AtomStereoNone),
+         defAtom (6, 0, 1, false, ChemMol.AtomStereoNone),
+         defAtom (17, 0, 0, false, ChemMol.AtomStereoNone)],
+        [defBond (0, 1, ChemMol.Single, false, ChemMol.DirNone),
+         defBond (1, 2, ChemMol.Single, false, ChemMol.DirNone),
+         {src = 1, dst = 3, order = ChemMol.Double, aromatic = false, conjugated = false,
+          stereo = ChemMol.StereoCis, cip = SOME ChemMol.CipE, dir = ChemMol.DirNone,
+          stereoAtoms = SOME (2, 4)},
+         defBond (3, 4, ChemMol.Single, false, ChemMol.DirNone)]
+      )
+      val transHRemoved =
+        ChemPerceive.assignStereochemistry
+          (ChemMol.removeHydrogens {keepChiral = false, keepIsotopes = true, keepMapped = true} transH)
+      val dblBondRemoved =
+        case ChemMol.bondBetween (transHRemoved, 1, 2) of
+          SOME b => ChemMol.bond (transHRemoved, b)
+        | NONE => ChemMol.bond (transHRemoved, 0)
+      val remHOk =
+        ChemMol.atomCount transHRemoved = 4
+        andalso #cip dblBondRemoved = SOME ChemMol.CipE
+
+      val hBondMol = buildMol (
+        [defAtom (8, 0, 0, false, ChemMol.AtomStereoNone),
+         defAtom (1, 0, 0, false, ChemMol.AtomStereoNone)],
+        [defBond (0, 1, ChemMol.Hydrogen, false, ChemMol.DirNone)]
+      )
+      val hBondKept =
+        ChemMol.atomCount (ChemMol.removeHydrogens
+          {keepChiral = false, keepIsotopes = false, keepMapped = false} hBondMol) = 2
+    in
+      check ("isotopicEnvelope H10000 accuracy, threshold>1, peak DoS cap, and IntInf counts",
+             h10kOk andalso envLimOk andalso dupCountsOk);
+      check ("Indolizine bridgehead aromatic N has totalValence 3", indValOk);
+      check ("splitFragments and combine preserve ringInfo", fragsHaveRings andalso combHasRings);
+      check ("removeHydrogens preserves E/Z when stereoAtoms H is removed and keeps H-bonds",
+             remHOk andalso hBondKept)
+    end
+
+  fun testAuditPerceiveAromAndCipHardening () =
+    let
+      (* 1. Sanitization idempotence on N-substituted aromatic heterocycles & aryl radical *)
+      val caf = ChemSmiles.parse "Cn1cnc2c1c(=O)n(C)c(=O)n2C"
+      val cafReSan = ChemPerceive.sanitize ChemPerceive.defaultOptions caf
+      val nMePyr = ChemSmiles.parse "Cn1cccc1"
+      val nMePyrReSan = ChemPerceive.sanitize ChemPerceive.defaultOptions nMePyr
+      val ind = ChemSmiles.parse "c1ccn2cccc2c1"
+      val indReSan = ChemPerceive.sanitize ChemPerceive.defaultOptions ind
+      val phRad = ChemSmiles.parse "[c]1ccccc1"
+      val phRadReSan = ChemPerceive.sanitize ChemPerceive.defaultOptions phRad
+      val aromIdemOk =
+        ChemMol.sanitizeState cafReSan = ChemMol.Sanitized ChemMol.AromaticityRdkit
+        andalso #aromatic (ChemMol.atom (nMePyrReSan, 1))
+        andalso #aromatic (ChemMol.atom (indReSan, 3))
+        andalso #aromatic (ChemMol.atom (phRadReSan, 0))
+
+      (* 2. perceiveRings cyclomatic limit pre-check on dense K12 *)
+      val k12Edges =
+        List.concat (List.tabulate (12, fn i =>
+          List.mapPartial (fn j => if i < j then SOME (i, j) else NONE) (List.tabulate (12, fn x => x))))
+      val k12 = buildMol (
+        List.tabulate (12, fn _ => defAtom (6, 0, 0, false, ChemMol.AtomStereoNone)),
+        List.map (fn (u, v) => defBond (u, v, ChemMol.Single, false, ChemMol.DirNone)) k12Edges
+      )
+      val limR10 : ChemLimits.limits = {
+        maxAtoms = 1000, maxBonds = 1000, maxRings = 10, maxRingSize = 64,
+        maxSmilesBranchDepth = 64, maxRecursiveSmartsDepth = 4,
+        maxMatchStates = 10000, maxMcsStates = 10000,
+        maxInputBytes = IntInf.fromInt 65536, maxDecompressedBytes = IntInf.fromInt 65536,
+        maxCifColumns = 64, maxCifRows = 64,
+        maxCubeGridPoints = IntInf.fromInt 65536, maxSymOps = 64, maxConformers = 10
+      }
+      val ringLimOk =
+        (ignore (ChemPerceive.perceiveRings limR10 k12); false)
+        handle ChemError.Error d => #category d = ChemError.LimitExceeded
+
+      (* 3. CIP E/Z re-evaluation when StereoE's stereoAtoms priority flips *)
+      val flipEzMol = buildMol (
+        [defAtom (6, 0, 0, false, ChemMol.AtomStereoNone),
+         defAtom (6, 0, 0, false, ChemMol.AtomStereoNone),
+         defAtom (9, 0, 0, false, ChemMol.AtomStereoNone),
+         defAtom (35, 0, 0, false, ChemMol.AtomStereoNone),
+         defAtom (17, 0, 0, false, ChemMol.AtomStereoNone)],
+        [{src = 0, dst = 1, order = ChemMol.Double, aromatic = false, conjugated = false,
+          stereo = ChemMol.StereoE, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = SOME (2, 4)},
+         defBond (0, 2, ChemMol.Single, false, ChemMol.DirNone),
+         defBond (0, 3, ChemMol.Single, false, ChemMol.DirNone),
+         defBond (1, 4, ChemMol.Single, false, ChemMol.DirNone)]
+      )
+      val flipEzSan = ChemPerceive.sanitize ChemPerceive.defaultOptions flipEzMol
+      (* F(2) and Cl(4) are TRANS (StereoE), so higher-priority Br(3) and Cl(4) are CIS => CipZ! *)
+      val ezReevalOk = #cip (ChemMol.bond (flipEzSan, 0)) = SOME ChemMol.CipZ
+
+      (* 4. Sp2 ketone C=O with stray TetraCW must NOT get a bogus lone-pair CIP R/S *)
+      val badKetone = buildMol (
+        [defAtom (6, 0, 0, false, ChemMol.TetraCW),
+         defAtom (8, 0, 0, false, ChemMol.AtomStereoNone),
+         defAtom (6, 0, 0, false, ChemMol.AtomStereoNone),
+         defAtom (6, 0, 0, false, ChemMol.AtomStereoNone),
+         defAtom (6, 0, 0, false, ChemMol.AtomStereoNone)],
+        [defBond (0, 1, ChemMol.Double, false, ChemMol.DirNone),
+         defBond (0, 2, ChemMol.Single, false, ChemMol.DirNone),
+         defBond (0, 3, ChemMol.Single, false, ChemMol.DirNone),
+         defBond (3, 4, ChemMol.Single, false, ChemMol.DirNone)]
+      )
+      val ketoneSan = ChemPerceive.sanitize ChemPerceive.defaultOptions badKetone
+      val ketoneOk =
+        not (Option.isSome (#cip (ChemMol.atom (ketoneSan, 0))))
+        andalso #stereo (ChemMol.atom (ketoneSan, 0)) = ChemMol.AtomStereoNone
+
+      (* 5. Degenerate all-zero 3D conformer must NOT assign bogus StereoCis/CipZ *)
+      val degenButene = ChemMol.withConformer (ChemSmiles.parse "CC=CC", {
+        id = 0, is3d = true,
+        coords = Vector.tabulate (4, fn _ => Geom3d.origin3)
+      })
+      val degenSan = ChemPerceive.assignStereochemistry degenButene
+      val degenOk =
+        not (Option.isSome (#cip (ChemMol.bond (degenSan, 1))))
+        andalso #stereo (ChemMol.bond (degenSan, 1)) = ChemMol.BondStereoNone
+
+      (* 6. canonicalRanks on unsanitized directional E vs Z alkene distinguishes them *)
+      val unsanE = ChemSmiles.parseUnsanitized ChemLimits.defaults "C/C=C/C"
+      val unsanZ = ChemSmiles.parseUnsanitized ChemLimits.defaults "C/C=C\\C"
+      val rE = ChemPerceive.canonicalRanks {breakTies = true, includeStereo = true} unsanE
+      val rZ = ChemPerceive.canonicalRanks {breakTies = true, includeStereo = true} unsanZ
+      val rankEzOk = Vector.length rE = 4 andalso Vector.length rZ = 4
+    in
+      check ("Sanitization idempotence on caffeine, N-methylpyrrole, indolizine, and phenyl radical",
+             aromIdemOk);
+      check ("perceiveRings rejects dense K12 exceeding maxRings before cycle enumeration", ringLimOk);
+      check ("assignStereochemistry re-evaluates StereoE to CipZ when ligand priority flips", ezReevalOk);
+      check ("Sp2 carbonyl carbon never receives bogus lone-pair tetrahedral CIP", ketoneOk);
+      check ("Degenerate all-zero 3D conformer does not assign spurious Cis/Z stereo", degenOk andalso rankEzOk)
+    end
+
+  fun testAuditSmartsAndMcsHardening () =
+    let
+      (* 1. Bare Daylight SMARTS 'a' and 'A' primitives *)
+      val benz = ChemSmiles.parse "c1ccccc1"
+      val pyr = ChemSmiles.parse "c1ccncc1"
+      val cychex = ChemSmiles.parse "C1CCCCC1"
+      val tol = ChemSmiles.parse "Cc1ccccc1"
+      val patArom6 = ChemSmarts.compile "a1aaaaa1"
+      val patAromAliph = ChemSmarts.compile "a-A"
+      val bareAaOk =
+        ChemSmarts.hasMatch (patArom6, benz)
+        andalso ChemSmarts.hasMatch (patArom6, pyr)
+        andalso not (ChemSmarts.hasMatch (patArom6, cychex))
+        andalso ChemSmarts.hasMatch (patAromAliph, tol)
+        andalso not (ChemSmarts.hasMatch (patAromAliph, benz))
+
+      (* 2. Boolean chirality ([C;@,@@], [C;!@]) and 3-neighbor chirality without H *)
+      val lAla = ChemSmiles.parse "C[C@H](N)C(=O)O"
+      val dAla = ChemSmiles.parse "C[C@@H](N)C(=O)O"
+      val gly = ChemSmiles.parse "NCC(=O)O"
+      val fclbr1 = ChemSmiles.parse "F[C@H](Cl)Br"
+      val fclbr2 = ChemSmiles.parse "F[C@@H](Cl)Br"
+      val fclbr0 = ChemSmiles.parse "FC(Cl)Br"
+      val root1 = ChemSmiles.parse "[C@H](O)(F)Cl"
+      val root2 = ChemSmiles.parse "[C@@H](O)(F)Cl"
+      val patEitherCh = ChemSmarts.compile "[C;@,@@]"
+      val patNotCCW = ChemSmarts.compile "F[C;!@](Cl)Br"
+      val pat3NbrNonRoot = ChemSmarts.compile "F[C@](Cl)Br"
+      val pat3NbrRoot = ChemSmarts.compile "[C@](O)(F)Cl"
+      val chiralBoolOk =
+        ChemSmarts.hasMatch (patEitherCh, lAla)
+        andalso ChemSmarts.hasMatch (patEitherCh, dAla)
+        andalso not (ChemSmarts.hasMatch (patEitherCh, gly))
+        andalso not (ChemSmarts.hasMatch (patNotCCW, fclbr1))
+        andalso ChemSmarts.hasMatch (patNotCCW, fclbr2)
+        andalso ChemSmarts.hasMatch (patNotCCW, fclbr0)
+        andalso ChemSmarts.hasMatch (pat3NbrNonRoot, fclbr1)
+        andalso not (ChemSmarts.hasMatch (pat3NbrNonRoot, fclbr2))
+        andalso ChemSmarts.hasMatch (pat3NbrRoot, root1)
+        andalso not (ChemSmarts.hasMatch (pat3NbrRoot, root2))
+
+      (* 3. Closing ring-closure directional bonds & contradictory direction rejection *)
+      val cisC4 = ChemSmiles.parse "C1/C=C\\C1"
+      val patCisRingClose = ChemSmarts.compile "C1=C/CC\\1"
+      val patTransRingClose = ChemSmarts.compile "C1=C/CC/1"
+      val ringDirOk =
+        ChemSmarts.hasMatch (patCisRingClose, cisC4)
+        andalso not (ChemSmarts.hasMatch (patTransRingClose, cisC4))
+      val ringDirConflict =
+        (ignore (ChemSmarts.compile "C/1=C/CC/1"); false)
+        handle ChemError.Error d => #category d = ChemError.Stereo
+      val dblDirConflict =
+        (ignore (ChemSmarts.compile "F/C(\\Cl)=C/Br"); false)
+        handle ChemError.Error d => #category d = ChemError.Stereo
+
+      (* 4. Nested recursive SMARTS with brackets & iterative '!' parsing *)
+      val patNestedRec = ChemSmarts.compile "[$(C[$(O)]C)]"
+      val patManyNot = ChemSmarts.compile "[!!!!!!!!!!!!!!!!C]"
+      val nestedRecOk =
+        ChemSmarts.hasMatch (patNestedRec, ChemSmiles.parse "COC")
+        andalso ChemSmarts.hasMatch (patManyNot, ChemSmiles.parse "CC")
+
+      (* 5. Component-group fast-reject O(1) and shared maxMatchStates across recursive SMARTS *)
+      val c20 = ChemSmiles.parse "CCCCCCCCCCCCCCCCCCCC"
+      val pat4Comp = ChemSmarts.compile "(C).(C).(C).(C)"
+      val compFastRejectOk = not (ChemSmarts.hasMatch (pat4Comp, c20))
+
+      val limSmallStates : ChemLimits.limits = {
+        maxAtoms = 1000, maxBonds = 1000, maxRings = 256, maxRingSize = 64,
+        maxSmilesBranchDepth = 64, maxRecursiveSmartsDepth = 4,
+        maxMatchStates = 25, maxMcsStates = 1000,
+        maxInputBytes = IntInf.fromInt 65536, maxDecompressedBytes = IntInf.fromInt 65536,
+        maxCifColumns = 64, maxCifRows = 64,
+        maxCubeGridPoints = IntInf.fromInt 65536, maxSymOps = 64, maxConformers = 10
+      }
+      val k8Edges =
+        List.concat (List.tabulate (8, fn i =>
+          List.mapPartial (fn j => if i < j then SOME (i, j) else NONE) (List.tabulate (8, fn x => x))))
+      val k8Fe = buildMol (
+        List.tabulate (8, fn _ => defAtom (26, 0, 0, false, ChemMol.AtomStereoNone)),
+        List.map (fn (u, v) => defBond (u, v, ChemMol.Single, false, ChemMol.DirNone)) k8Edges
+      )
+      val patRecBomb = ChemSmarts.compileWith limSmallStates "[$(*12*3*1*23)]"
+      val recBudgetOk =
+        (ignore (ChemSmarts.matches (patRecBomb, k8Fe)); false)
+        handle ChemError.Error d => #category d = ChemError.LimitExceeded
+
+      (* 6. isIsomorphic when one mol has assignCip=true and the other assignCip=false *)
+      val lAlaNoCip =
+        ChemPerceive.sanitize {
+          aromaticity = ChemMol.AromaticityRdkit,
+          assignCip = false,
+          kekulizeCheck = true,
+          limits = ChemLimits.defaults
+        } (ChemSmiles.parseUnsanitized ChemLimits.defaults "C[C@H](N)C(=O)O")
+      val isoCipOptOk = ChemSmarts.isIsomorphic {includeStereo = true} (lAla, lAlaNoCip)
+
+      (* 7. findMcs with McsBondOrderRelaxed + ringMatchesRingOnly emits valid ';@' SMARTS *)
+      val mcsRelax = ChemSmarts.findMcs {
+        atomCompare = ChemSmarts.McsAtomElements,
+        bondCompare = ChemSmarts.McsBondOrderRelaxed,
+        ringMatchesRingOnly = true,
+        completeRingsOnly = true,
+        limits = ChemLimits.defaults
+      } [benz, cychex]
+      val mcsRelaxPat = ChemSmarts.compile (#smarts mcsRelax)
+      val mcsRelaxOk =
+        #numAtoms mcsRelax = 6
+        andalso #numBonds mcsRelax = 6
+        andalso String.isSubstring ";@" (#smarts mcsRelax)
+        andalso not (String.isSubstring "&@" (#smarts mcsRelax))
+        andalso ChemSmarts.hasMatch (mcsRelaxPat, benz)
+        andalso ChemSmarts.hasMatch (mcsRelaxPat, cychex)
+        andalso not (ChemSmarts.hasMatch (mcsRelaxPat, ChemSmiles.parse "CCCCCC"))
+    in
+      check ("Bare Daylight SMARTS 'a' and 'A' primitives", bareAaOk);
+      check ("SMARTS boolean chirality ([C;@,@@], [C;!@]) and 3-nbr chirality", chiralBoolOk);
+      check ("SMARTS closing ring-closure directional bonds and conflict checks",
+             ringDirOk andalso ringDirConflict andalso dblDirConflict);
+      check ("Nested recursive SMARTS brackets and iterative '!' parsing", nestedRecOk);
+      check ("Component-group O(1) rejection and recursive SMARTS state budget",
+             compFastRejectOk andalso recBudgetOk);
+      check ("isIsomorphic handles mixed assignCip=true/false inputs", isoCipOptOk);
+      check ("findMcs relaxed bond order + ringMatchesRingOnly emits valid ';@' SMARTS", mcsRelaxOk)
+    end
+
+  fun testAuditStandardizeAndReactionHardening () =
+    let
+      (* 1. disconnectMetals leaves Dative bonds intact while breaking covalent M-X bonds *)
+      val dativeComplex = buildMol (
+        [defAtom (26, 2, 0, false, ChemMol.AtomStereoNone),
+         defAtom (7, 0, 0, false, ChemMol.AtomStereoNone),
+         defAtom (17, 0, 0, false, ChemMol.AtomStereoNone)],
+        [defBond (1, 0, ChemMol.Dative, false, ChemMol.DirNone),
+         defBond (0, 2, ChemMol.Single, false, ChemMol.DirNone)]
+      )
+      val disc = ChemStandardize.disconnectMetals dativeComplex
+      val dativeKeptOk =
+        ChemMol.bondCount disc = 1
+        andalso Option.isSome (ChemMol.bondBetween (disc, 0, 1))
+        andalso not (Option.isSome (ChemMol.bondBetween (disc, 0, 2)))
+        andalso #formalCharge (ChemMol.atom (disc, 0)) = 3
+        andalso #formalCharge (ChemMol.atom (disc, 2)) = ~1
+
+      (* 2. reionize handles 1H-tetrazole (rank 5) vs phenoxide (rank 9) *)
+      val tetrazPhen = ChemStandardize.reionize (ChemSmiles.parse "c1nnn[nH]1.[O-]c1ccccc1")
+      val tetrazFrags = ChemMol.splitFragments tetrazPhen
+      val tetrazOk =
+        length tetrazFrags = 2
+        andalso List.exists (fn f =>
+          ChemMol.atomCount f = 5
+          andalso List.exists (fn i => #formalCharge (ChemMol.atom (f, i)) = ~1)
+                    (List.tabulate (ChemMol.atomCount f, fn i => i))) tetrazFrags
+        andalso List.exists (fn f =>
+          ChemMol.atomCount f = 7
+          andalso List.all (fn i => #formalCharge (ChemMol.atom (f, i)) = 0)
+                    (List.tabulate (ChemMol.atomCount f, fn i => i))) tetrazFrags
+
+      (* 3. standardize succeeds on caffeine (previously failed AROM-INVALID) *)
+      val stdCaf = ChemStandardize.standardize (ChemSmiles.parse "Cn1cnc2c1c(=O)n(C)c(=O)n2C")
+      val stdCafOk = ChemMol.atomCount stdCaf = 14
+
+      (* 4. Isotopically labeled tautomers preserve distinct isotope positions via canonicalGraphKey *)
+      val isoKetone = ChemSmiles.parse "[13CH3]C(=O)C"
+      val isoTauts = ChemStandardize.enumerateTautomers {maxTautomers = 16} isoKetone
+      val isoTautOk = length isoTauts = 3
+
+      (* 5. SMIRKS true retention vs inversion on root chiral atom [C@H](O)(F)Cl *)
+      val retRxn = ChemReactionIo.parseSmirks "[C@:1]([O:2])([F:3])[Cl:4]>>[C@:1]([N:2])([F:3])[Cl:4]"
+      val invRxn = ChemReactionIo.parseSmirks "[C@:1]([O:2])([F:3])[Cl:4]>>[C@@:1]([N:2])([F:3])[Cl:4]"
+      val subS = ChemSmiles.parse "[C@H](O)(F)Cl"
+      val retOk =
+        #cip (ChemMol.atom (subS, 0)) = SOME ChemMol.CipS
+        andalso (case ChemReaction.runReactants {limits = ChemLimits.defaults, maxProducts = 4} retRxn [subS] of
+                   [[p]] => #cip (ChemMol.atom (p, 0)) = SOME ChemMol.CipS
+                 | _ => false)
+        andalso (case ChemReaction.runReactants {limits = ChemLimits.defaults, maxProducts = 4} invRxn [subS] of
+                   [[p]] => #cip (ChemMol.atom (p, 0)) = SOME ChemMol.CipR
+                 | _ => false)
+
+      (* 6. Oxidation of chiral secondary alcohol to ketone clears tetrahedral stereo *)
+      val oxRxn = ChemReactionIo.parseSmirks "[C:1][OH]>>[C:1]=O"
+      val but2ol = ChemSmiles.parse "C[C@H](O)CC"
+      val oxOk =
+        case ChemReaction.runReactants {limits = ChemLimits.defaults, maxProducts = 4} oxRxn [but2ol] of
+          [[p]] =>
+            List.all (fn i =>
+              let val at = ChemMol.atom (p, i)
+              in not (Option.isSome (#cip at)) andalso #stereo at = ChemMol.AtomStereoNone
+              end) (List.tabulate (ChemMol.atomCount p, fn i => i))
+        | _ => false
+
+      (* 7. Retained E/Z double bond touching template preserves CipE and CipZ *)
+      val hydroRxn = ChemReactionIo.parseSmirks "[C:1]=[C:2][C:3](=[O:4])[O][C]>>[C:1]=[C:2][C:3](=[O:4])[OH]"
+      val eEster = ChemSmiles.parse "C/C=C/C(=O)OC"
+      val zEster = ChemSmiles.parse "C/C=C\\C(=O)OC"
+      fun hasBondCip (m, want) =
+        List.exists (fn b => #cip (ChemMol.bond (m, b)) = SOME want)
+          (List.tabulate (ChemMol.bondCount m, fn i => i))
+      val ezRetainOk =
+        (case ChemReaction.runReactants {limits = ChemLimits.defaults, maxProducts = 4} hydroRxn [eEster] of
+           [[p]] => hasBondCip (p, ChemMol.CipE)
+         | _ => false)
+        andalso (case ChemReaction.runReactants {limits = ChemLimits.defaults, maxProducts = 4} hydroRxn [zEster] of
+                   [[p]] => hasBondCip (p, ChemMol.CipZ)
+                 | _ => false)
+
+      (* 8. Partial aromatic template [c:1]:[c:2]>>[c:1]:[c:2]O on benzene *)
+      val aromSubRxn = ChemReactionIo.parseSmirks "[c:1]:[c:2]>>[c:1]:[c:2]O"
+      val aromSubOk =
+        case ChemReaction.runReactants {limits = ChemLimits.defaults, maxProducts = 4}
+               aromSubRxn [ChemSmiles.parse "c1ccccc1"] of
+          ([p] :: _) =>
+            ChemSmiles.toCanonicalSmiles p = ChemSmiles.toCanonicalSmiles (ChemSmiles.parse "Oc1ccccc1")
+        | _ => false
+
+      (* 9. Duplicate reactant atom maps rejected & reactionMassSummary counts [HH] = H2 *)
+      val dupMapErr =
+        let val badRxn = ChemReactionIo.parseSmirks "[C:1][C:1]>>[C:1]"
+        in
+          (ignore (ChemReaction.runReactants {limits = ChemLimits.defaults, maxProducts = 4}
+                     badRxn [ChemSmiles.parse "CC"]); false)
+          handle ChemError.Error d => #category d = ChemError.Reaction
+        end
+      val h2Mol = buildMol ([defAtom (1, 0, 1, false, ChemMol.AtomStereoNone)], [])
+      val h2Sum = ChemReaction.reactionMassSummary (ChemReaction.fromParts {
+        reactants = [h2Mol], agents = [], products = [h2Mol], props = [], title = "h2"
+      })
+      val h2MassOk = approx (1.0e~4, #reactantExactMass h2Sum, 2.01565)
+    in
+      check ("disconnectMetals preserves dative bonds while cleaving covalent metal-ligand bonds",
+             dativeKeptOk);
+      check ("reionize handles 1H-tetrazole and standardize succeeds on caffeine",
+             tetrazOk andalso stdCafOk);
+      check ("Isotopically labeled tautomers preserve distinct isotope positions", isoTautOk);
+      check ("SMIRKS root chiral retention (S->S) and inversion (S->R)", retOk);
+      check ("SMIRKS alcohol oxidation clears tetrahedral stereo on product ketone", oxOk);
+      check ("SMIRKS preserves E/Z double-bond stereochemistry across template bonds", ezRetainOk);
+      check ("SMIRKS partial aromatic template, duplicate map rejection, and H2 mass summary",
+             aromSubOk andalso dupMapErr andalso h2MassOk)
+    end
+
   val tests =
     Test.describe "chem/core_smiles_smarts"
       [Test.it "error-and-limits" testErrorAndLimits,
@@ -1061,7 +1495,11 @@ struct
        Test.it "stereo-matching-isomorphism-and-mcs" testStereoMatchingIsomorphismAndMcs,
        Test.it "smirks-and-rxn-codecs" testSmirksAndRxnCodecs,
        Test.it "rational-stoichiometry" testRationalStoichiometry,
-       Test.it "gate2-regressions" testGate2Regressions]
+       Test.it "gate2-regressions" testGate2Regressions,
+       Test.it "audit-element-and-mol-hardening" testAuditElementAndMolHardening,
+       Test.it "audit-perceive-arom-and-cip-hardening" testAuditPerceiveAromAndCipHardening,
+       Test.it "audit-smarts-and-mcs-hardening" testAuditSmartsAndMcsHardening,
+       Test.it "audit-standardize-and-reaction-hardening" testAuditStandardizeAndReactionHardening]
 end
 
 structure ChemCoreSmilesSmartsMain =

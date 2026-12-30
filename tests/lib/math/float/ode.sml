@@ -271,11 +271,96 @@ struct
         #status solBlow <> Ode.Completed andalso #stepsTaken solBlow <= 2000)
     end
 
+  fun odeAuditRegressions () =
+    let
+      (* 1. Ultra-short interval t1 = 5e-16 (formerly swallowed by 1e-15 * max(1.0, ...)!) *)
+      val optsFastDp : Ode.options = {
+        method = Ode.DormandPrince45,
+        rtol = 1.0e~8,
+        atol = 1.0e~11,
+        minStep = 0.0,
+        maxStep = NONE,
+        initialStep = SOME 1.0e~16,
+        maxSteps = 1000
+      }
+      val solFastDp = Ode.solveIvp optsFastDp {
+        rhs = fn (_, y) => Vector.fromList [1.0e16 * Vector.sub (y, 0)],
+        t0 = 0.0,
+        t1 = 5.0e~16,
+        y0 = Vector.fromList [1.0]
+      }
+      val optsFastRos : Ode.options = {
+        method = Ode.Rosenbrock23Stiff,
+        rtol = 1.0e~7,
+        atol = 1.0e~10,
+        minStep = 0.0,
+        maxStep = NONE,
+        initialStep = SOME 1.0e~16,
+        maxSteps = 1000
+      }
+      val solFastRos = Ode.solveIvp optsFastRos {
+        rhs = fn (_, y) => Vector.fromList [1.0e16 * Vector.sub (y, 0)],
+        t0 = 0.0,
+        t1 = 5.0e~16,
+        y0 = Vector.fromList [1.0]
+      }
+      val solFastRosDecay = Ode.solveIvp {
+        method = Ode.Rosenbrock23Stiff,
+        rtol = 1.0e~6,
+        atol = 1.0e~9,
+        minStep = 0.0,
+        maxStep = NONE,
+        initialStep = SOME 1.0e~16,
+        maxSteps = 1000
+      } {
+        rhs = fn (_, y) => Vector.fromList [~1.0e16 * Vector.sub (y, 0)],
+        t0 = 0.0,
+        t1 = 5.0e~16,
+        y0 = Vector.fromList [1.0]
+      }
+      val exactFast = Math.exp 5.0
+      val exactFastDecay = Math.exp ~5.0
+
+      (* 2. Invalid options (negative rtol, NaN atol, both zero) return StiffOrNonFinite *)
+      val solNegRtol = Ode.solveIvp {
+        method = Ode.DormandPrince45, rtol = ~1.0e~6, atol = 1.0e~9,
+        minStep = 1.0e~12, maxStep = NONE, initialStep = NONE, maxSteps = 100
+      } {rhs = fn (_, y) => y, t0 = 0.0, t1 = 1.0, y0 = Vector.fromList [1.0]}
+      val solZeroTol = Ode.solveIvp {
+        method = Ode.DormandPrince45, rtol = 0.0, atol = 0.0,
+        minStep = 1.0e~12, maxStep = NONE, initialStep = NONE, maxSteps = 100
+      } {rhs = fn (_, y) => y, t0 = 0.0, t1 = 1.0, y0 = Vector.fromList [1.0]}
+
+      (* 3. ULP step stagnation at large t0 with minStep = 0 returns StepUnderflow cleanly *)
+      val solUlp = Ode.solveIvp {
+        method = Ode.DormandPrince45, rtol = 1.0e~8, atol = 1.0e~11,
+        minStep = 0.0, maxStep = SOME 1.0e~6, initialStep = SOME 1.0e~6, maxSteps = 500
+      } {rhs = fn (_, y) => y, t0 = 1.0e12, t1 = 1.0e12 + 1.0, y0 = Vector.fromList [1.0]}
+    in
+      check ("DP45 integrates ultra-short [0, 5e-16] interval accurately",
+        #status solFastDp = Ode.Completed
+        andalso #stepsTaken solFastDp > 0
+        andalso approx (1.0e~4, Vector.sub (#eval solFastDp 5.0e~16, 0), exactFast));
+      check ("Rosenbrock23 integrates ultra-short [0, 5e-16] interval accurately",
+        #status solFastRos = Ode.Completed
+        andalso #stepsTaken solFastRos > 0
+        andalso approx (1.0e~2, Vector.sub (#eval solFastRos 5.0e~16, 0), exactFast)
+        andalso #status solFastRosDecay = Ode.Completed
+        andalso #stepsTaken solFastRosDecay > 0
+        andalso approx (1.0e~5, Vector.sub (#eval solFastRosDecay 5.0e~16, 0), exactFastDecay));
+      check ("Invalid tolerances return StiffOrNonFinite",
+        #status solNegRtol = Ode.StiffOrNonFinite
+        andalso #status solZeroTol = Ode.StiffOrNonFinite);
+      check ("ULP step stagnation terminates with StepUnderflow",
+        #status solUlp = Ode.StepUnderflow andalso #stepsTaken solUlp = 0)
+    end
+
   val tests =
     Test.describe "math/float/ode"
       [Test.it "dp45-linear-harmonic" dp45LinearAndHarmonic,
        Test.it "dp45-lorenz-limits" dp45LorenzAndLimits,
-       Test.it "rosenbrock23-stiff-benchmarks" rosenbrock23StiffBenchmarks]
+       Test.it "rosenbrock23-stiff-benchmarks" rosenbrock23StiffBenchmarks,
+       Test.it "ode-audit-regressions" odeAuditRegressions]
 end
 
 structure MathOdeTestsMain =

@@ -97,14 +97,17 @@ struct
 
   fun encodeNgramKey (toks : string vector, start : int, order : int) : string =
     let
-      val buf = CharBuf.new (order * 6)
+      val buf = CharBuf.new (order * 8)
       fun loop i =
         if i >= order then ()
-        else (
-          if i > 0 then CharBuf.pushChar (buf, #"\000") else ();
-          CharBuf.pushString (buf, Vector.sub (toks, start + i));
-          loop (i + 1)
-        )
+        else
+          let val s = Vector.sub (toks, start + i)
+          in
+            CharBuf.pushString (buf, Int.toString (String.size s));
+            CharBuf.pushChar (buf, #":");
+            CharBuf.pushString (buf, s);
+            loop (i + 1)
+          end
     in
       loop 0;
       CharBuf.toString buf
@@ -264,7 +267,7 @@ struct
             case #smoothing opts of
               None => Real.fromInt m / Real.fromInt t
             | Floor eps =>
-                if m = 0 then eps / Real.fromInt t
+                if m = 0 then Real.min (1.0, eps / Real.fromInt t)
                 else Real.fromInt m / Real.fromInt t
             | AddK k =>
                 if ordIdx = 0 then Real.fromInt m / Real.fromInt t
@@ -278,11 +281,13 @@ struct
         end
 
       val precs = List.tabulate (maxOrder, computePrec)
+      val precsVec = Vector.fromList precs
       val activePrecs =
         if #effectiveOrder opts then
-          List.mapPartial (fn (ordIdx, p) =>
-            if Array.sub (totalsArr, ordIdx) > 0 then SOME p else NONE)
-            (List.tabulate (maxOrder, fn i => (i, List.nth (precs, i))))
+          List.mapPartial (fn ordIdx =>
+            if Array.sub (totalsArr, ordIdx) > 0 then SOME (Vector.sub (precsVec, ordIdx))
+            else NONE)
+            (List.tabulate (maxOrder, fn i => i))
         else
           precs
 
@@ -399,10 +404,10 @@ struct
           val refWords = if wordOrd > 0 then extractWords refStr else Vector.fromList []
           val cStats =
             List.tabulate (charOrd, fn i =>
-              mapOverlap (List.nth (hypCharMaps, i), countIntNgrams (refChars, i + 1)))
+              mapOverlap (Vector.sub (hypCharMaps, i), countIntNgrams (refChars, i + 1)))
           val wStats =
             List.tabulate (wordOrd, fn i =>
-              mapOverlap (List.nth (hypWordMaps, i), countNgrams (refWords, i + 1)))
+              mapOverlap (Vector.sub (hypWordMaps, i), countNgrams (refWords, i + 1)))
           val allStats = cStats @ wStats
           val (pSum, rSum, nOrd) =
             List.foldl (fn ((m, h, r), (ps, rs, k)) =>
@@ -425,8 +430,8 @@ struct
             let
               val hypChars = extractChars (ws, hypStr)
               val hypWords = if wordOrd > 0 then extractWords hypStr else Vector.fromList []
-              val hypCharMaps = List.tabulate (charOrd, fn i => countIntNgrams (hypChars, i + 1))
-              val hypWordMaps = List.tabulate (wordOrd, fn i => countNgrams (hypWords, i + 1))
+              val hypCharMaps = Vector.tabulate (charOrd, fn i => countIntNgrams (hypChars, i + 1))
+              val hypWordMaps = Vector.tabulate (wordOrd, fn i => countNgrams (hypWords, i + 1))
               val scored = List.map (fn r => evalRef (hypCharMaps, hypWordMaps, r)) refs
               val (_, bestStats) =
                 List.foldl (fn ((sc, st), (bsc, bst)) => if sc > bsc then (sc, st) else (bsc, bst))
@@ -555,11 +560,21 @@ struct
 
   (* ---- WER & CER ---- *)
 
+  val maxEditDpCells = 524288
+
   fun editRateVec (refVec : string vector, hypVec : string vector) : error_rate_result =
     let
       val m = Vector.length refVec
       val n = Vector.length hypVec
       val cols = n + 1
+      val () =
+        if m + 1 > maxEditDpCells div cols then
+          NlpError.fail (
+            NlpError.LimitExceeded,
+            "WER/CER alignment DP matrix (" ^ Int.toString (m + 1) ^ "x" ^ Int.toString cols
+            ^ ") exceeds cell cap " ^ Int.toString maxEditDpCells
+          )
+        else ()
       val dp = Array.array ((m + 1) * cols, 0)
       (* op codes: 0 = Match, 1 = Substitute, 2 = Delete, 3 = Insert *)
       val bt = Array.array ((m + 1) * cols, 0)
@@ -654,6 +669,55 @@ struct
       trace (m, n, 0, 0, 0, 0, [])
     end
 
+  fun editCountsLinear (refVec : string vector, hypVec : string vector) : edit_counts =
+    let
+      val m = Vector.length refVec
+      val n = Vector.length hypVec
+      val () = NlpLimits.checkCap ("tokens", #maxTokens NlpLimits.defaults, m)
+      val () = NlpLimits.checkCap ("tokens", #maxTokens NlpLimits.defaults, n)
+      val prev = Array.tabulate (n + 1, fn j => (j, 0, j, 0, 0))
+      val curr = Array.array (n + 1, (0, 0, 0, 0, 0))
+      fun fill i =
+        if i > m then
+          let val (_, s, ins, d, h) = Array.sub (prev, n)
+          in {substitutions = s, insertions = ins, deletions = d, hits = h, refLen = m} end
+        else
+          let
+            val ri = Vector.sub (refVec, i - 1)
+            val () = Array.update (curr, 0, (i, 0, 0, i, 0))
+            fun col j =
+              if j > n then ()
+              else
+                let
+                  val hj = Vector.sub (hypVec, j - 1)
+                  val isEq = (ri = hj)
+                  val (pc, ps, pi, pd, ph) = Array.sub (prev, j - 1)
+                  val subCost = pc + (if isEq then 0 else 1)
+                  val (dc, ds, di, dd, dh) = Array.sub (prev, j)
+                  val delCost = dc + 1
+                  val (ic, is_, ii, id_, ih) = Array.sub (curr, j - 1)
+                  val insCost = ic + 1
+                  val best =
+                    if subCost <= delCost andalso subCost <= insCost then
+                      if isEq then (subCost, ps, pi, pd, ph + 1)
+                      else (subCost, ps + 1, pi, pd, ph)
+                    else if delCost <= insCost then
+                      (delCost, ds, di, dd + 1, dh)
+                    else
+                      (insCost, is_, ii + 1, id_, ih)
+                in
+                  Array.update (curr, j, best);
+                  col (j + 1)
+                end
+          in
+            col 1;
+            Array.copy {src = curr, dst = prev, di = 0};
+            fill (i + 1)
+          end
+    in
+      fill 1
+    end
+
   fun wer ({ref = r, hyp = h} : {ref : string list, hyp : string list}) : error_rate_result =
     editRateVec (Vector.fromList r, Vector.fromList h)
 
@@ -661,7 +725,7 @@ struct
     let
       val (s, i, d, h, n) =
         List.foldl (fn ((refToks, hypToks), (sa, ia, da, ha, na)) =>
-          let val c = #counts (wer {ref = refToks, hyp = hypToks})
+          let val c = editCountsLinear (Vector.fromList refToks, Vector.fromList hypToks)
           in
             (sa + #substitutions c, ia + #insertions c, da + #deletions c,
              ha + #hits c, na + #refLen c)
@@ -705,6 +769,13 @@ struct
           pred
       val labels = Vector.fromList (StringSet.toList labelSet)
       val numLabels = Vector.length labels
+      val () =
+        if numLabels > 4096 then
+          NlpError.fail (
+            NlpError.LimitExceeded,
+            "classificationMetrics label count (" ^ Int.toString numLabels ^ ") exceeds confusion matrix cap 4096"
+          )
+        else ()
       val labelIdx =
         Vector.foldli (fn (i, lbl, m) => StringMap.insert (m, lbl, i)) StringMap.empty labels
 
@@ -807,8 +878,20 @@ struct
 
   (* ---- Span F1 ---- *)
 
-  fun spanKey (sp : NlpTag.entity_span) : string =
-    #label sp ^ "\000" ^ Int.toString (#startToken sp) ^ "\000" ^ Int.toString (#endToken sp)
+  structure SpanSet = OrdSetFn (
+    struct
+      type ord_key = string * int * int
+      fun compare ((l1, s1, e1), (l2, s2, e2)) =
+        case String.compare (l1, l2) of
+          EQUAL =>
+            (case Int.compare (s1, s2) of
+               EQUAL => Int.compare (e1, e2)
+             | ord => ord)
+        | ord => ord
+    end)
+
+  fun spanTuple (sp : NlpTag.entity_span) : string * int * int =
+    (#label sp, #startToken sp, #endToken sp)
 
   fun spanF1 ({gold, pred} : {gold : NlpTag.entity_span list list, pred : NlpTag.entity_span list list}) : prf =
     let
@@ -822,12 +905,12 @@ struct
       fun step ([], [], tp, gTot, pTot) = prfFromCounts (tp, pTot, gTot)
         | step (gList :: gs, pList :: ps, tp, gTot, pTot) =
             let
-              val gSet = List.foldl (fn (sp, s) => StringSet.add (s, spanKey sp)) StringSet.empty gList
-              val pSet = List.foldl (fn (sp, s) => StringSet.add (s, spanKey sp)) StringSet.empty pList
+              val gSet = List.foldl (fn (sp, s) => SpanSet.add (s, spanTuple sp)) SpanSet.empty gList
+              val pSet = List.foldl (fn (sp, s) => SpanSet.add (s, spanTuple sp)) SpanSet.empty pList
               val inter =
-                StringSet.foldl (fn (k, c) => if StringSet.member (gSet, k) then c + 1 else c) 0 pSet
+                SpanSet.foldl (fn (k, c) => if SpanSet.member (gSet, k) then c + 1 else c) 0 pSet
             in
-              step (gs, ps, tp + inter, gTot + StringSet.size gSet, pTot + StringSet.size pSet)
+              step (gs, ps, tp + inter, gTot + SpanSet.size gSet, pTot + SpanSet.size pSet)
             end
         | step _ = prfFromCounts (0, 0, 0)
     in

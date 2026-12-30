@@ -32,6 +32,30 @@ struct
         val a = left 0
     in String.substring (s, a, Int.max (0, right (size s) - a)) end
   fun lower s = String.map Char.toLower s
+  fun isTchar c =
+    Char.isAlphaNum c
+    orelse c = #"!" orelse c = #"#" orelse c = #"$" orelse c = #"%" orelse c = #"&"
+    orelse c = #"'" orelse c = #"*" orelse c = #"+" orelse c = #"-" orelse c = #"."
+    orelse c = #"^" orelse c = #"_" orelse c = #"`" orelse c = #"|" orelse c = #"~"
+  fun splitParams s =
+    let
+      val len = size s
+      fun go (start, i, inQuote, escaped, acc) =
+        if i >= len then
+          if inQuote then raise Header "unterminated quoted parameter in Content-Type"
+          else rev (String.substring (s, start, len - start) :: acc)
+        else
+          let val c = String.sub (s, i) in
+            if inQuote then
+              if escaped then go (start, i + 1, true, false, acc)
+              else if c = #"\\" then go (start, i + 1, true, true, acc)
+              else if c = #"\"" then go (start, i + 1, false, false, acc)
+              else go (start, i + 1, true, false, acc)
+            else if c = #"\"" then go (start, i + 1, true, false, acc)
+            else if c = #";" then go (i + 1, i + 1, false, false, String.substring (s, start, i - start) :: acc)
+            else go (start, i + 1, false, false, acc)
+          end
+    in go (0, 0, false, false, []) end
   fun headerLines s =
     let
       fun finish (a, b) =
@@ -49,9 +73,10 @@ struct
       fun pair line =
         case CharVector.findi (fn (_, c) => c = #":") line of
           SOME (i, _) =>
-            let val name = lower (trim (String.substring (line, 0, i)))
-            in if name = "" orelse CharVector.exists Char.isSpace name then raise Header "invalid header name"
-               else (name, trim (String.extract (line, i + 1, NONE))) end
+            let val rawName = String.substring (line, 0, i)
+            in if rawName = "" orelse not (CharVector.all isTchar rawName)
+               then raise Header "invalid header name"
+               else (lower rawName, trim (String.extract (line, i + 1, NONE))) end
         | NONE => raise Header "header has no colon"
       val fields = List.map pair (headerLines header)
       val lengths = List.mapPartial (fn ("content-length", v) => SOME v | _ => NONE) fields
@@ -79,17 +104,29 @@ struct
                                    then String.substring (raw, 1, size raw - 2) else raw
                 in if encoding = "utf-8" orelse encoding = "utf8" then ()
                    else raise Header "unsupported character encoding" end)
-          (String.fields (fn c => c = #";") value)
+          (splitParams value)
       val () = List.app charset fields
     in length end
   fun advance (matched, c) =
-    if c = (if matched = 0 orelse matched = 2 then #"\r" else #"\n") then matched + 1
-    else if c = #"\r" then 1 else 0
+    case (matched, c) of
+      (0, #"\r") => 1
+    | (0, #"\n") => raise Header "header lines must use CRLF"
+    | (0, _) => 0
+    | (1, #"\n") => 2
+    | (1, _) => raise Header "header lines must use CRLF"
+    | (2, #"\r") => 3
+    | (2, #"\n") => raise Header "header lines must use CRLF"
+    | (2, _) => 0
+    | (3, #"\n") => 4
+    | (3, _) => raise Header "header lines must use CRLF"
+    | _ => raise Header "header lines must use CRLF"
   fun feed ({framing, headerLimit, bodyLimit, state} : reader, more) =
     let
       val n = size more
       fun part (start, stop, parts) =
-        if start = stop then parts else String.substring (more, start, stop - start) :: parts
+        if start = stop then parts
+        else if start = 0 andalso stop = n then more :: parts
+        else String.substring (more, start, stop - start) :: parts
       fun done (messages, state) =
         (rev messages, {framing = framing, headerLimit = headerLimit, bodyLimit = bodyLimit, state = state})
       fun loop (i, state, messages) =

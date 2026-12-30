@@ -347,6 +347,96 @@ struct
       ()
     end
 
+  fun testSerializerAndXmlAuditFixes () =
+    let
+      val baseCfg = Html.defaultWriteConfig
+      val cfgAscii : Html.write_config = {
+        escapeNbsp = #escapeNbsp baseCfg,
+        escapeNonAscii = true,
+        minimizeBooleanAttrs = #minimizeBooleanAttrs baseCfg,
+        preservePreNewline = #preservePreNewline baseCfg,
+        scripting = #scripting baseCfg
+      }
+      val () = check ("escapeNonAscii escapes non-ASCII text as hex char ref",
+                      Html.writeNode cfgAscii (Html.Text "caf\195\169") = "caf&#xE9;")
+
+      val cfgScript : Html.write_config = {
+        escapeNbsp = false,
+        escapeNonAscii = false,
+        minimizeBooleanAttrs = true,
+        preservePreNewline = false,
+        scripting = true
+      }
+      val noscriptNode = Html.Element {
+        ns = Html.HtmlNs, tag = "noscript", attributes = [],
+        children = [Html.Text "<p>fallback</p>"], templateContent = NONE
+      }
+      val () = check ("scripting=true serializes <noscript> text raw",
+                      Html.writeNode cfgScript noscriptNode = "<noscript><p>fallback</p></noscript>")
+      val () = check ("scripting=false escapes <noscript> text",
+                      Html.writeNode baseCfg noscriptNode = "<noscript>&lt;p&gt;fallback&lt;/p&gt;</noscript>")
+
+      val cfgPre : Html.write_config = {
+        escapeNbsp = false,
+        escapeNonAscii = false,
+        minimizeBooleanAttrs = true,
+        preservePreNewline = true,
+        scripting = false
+      }
+      val preNode = Html.Element {
+        ns = Html.HtmlNs, tag = "pre", attributes = [],
+        children = [Html.Text "\nline1"], templateContent = NONE
+      }
+      val () = check ("preservePreNewline prepends leading newline inside <pre>",
+                      Html.writeNode cfgPre preNode = "<pre>\n\nline1</pre>")
+
+      val frameNode = Html.Element {
+        ns = Html.HtmlNs, tag = "frame",
+        attributes = [{ns = Html.NoNs, prefix = NONE, localName = "src", value = "a.html"}],
+        children = [], templateContent = NONE
+      }
+      val () = check ("legacy serial void <frame> has no closing tag",
+                      Html.writeNode baseCfg frameNode = "<frame src=\"a.html\">")
+
+      val svgDoc = Html.parse "<!DOCTYPE html><html><body><svg><a xlink:href=\"#x\">go</a></svg></body></html>"
+      val xmlStr = Xml.toString (Html.toXmlCoerce svgDoc)
+      val reparsed = Xml.parse xmlStr
+      val () = check ("toXmlCoerce binds xlink namespace so Xml.parse succeeds",
+                      #localName (#name (#root reparsed)) = "html")
+
+      val badDtDoc : Html.document = {
+        quirks = Html.NoQuirks,
+        encoding = Encoding.Utf8,
+        baseUri = NONE,
+        nodes = [
+          Html.DocDoctype {name = SOME "html", publicId = SOME "bad\"pub<>", systemId = SOME "a\"b'c"},
+          Html.DocElement {ns = Html.HtmlNs, tag = "html", attributes = [], children = [], templateContent = NONE}
+        ]
+      }
+      val strictRejected =
+        (ignore (Html.toXml badDtDoc); false)
+        handle HtmlPos.HtmlError e => #code e = "invalid-xml-doctype"
+      val () = check ("toXml strictly rejects invalid XML DOCTYPE identifiers", strictRejected)
+      val coercedDtXml = Xml.toString (Html.toXmlCoerce badDtDoc)
+      val () = check ("toXmlCoerce produces Xml.parse-valid DOCTYPE",
+                      #localName (#name (#root (Xml.parse coercedDtXml))) = "html")
+
+      val tplDoc = Html.parse "<!DOCTYPE html><html><body><template><p>inside</p></template></body></html>"
+      val roundTpl = Html.fromXml (Html.toXmlCoerce tplDoc)
+      val tplOk =
+        case Html.bodyElement roundTpl of
+            SOME b =>
+              (case #children b of
+                   [Html.Element t] =>
+                     #tag t = "template" andalso List.null (#children t) andalso
+                     (case #templateContent t of SOME [Html.Element p] => #tag p = "p" | _ => false)
+                 | _ => false)
+          | NONE => false
+      val () = check ("fromXml restores <template> children into templateContent", tplOk)
+    in
+      ()
+    end
+
   val tests =
     Test.describe "html/print"
       [Test.it "serialization-basic" testSerializationBasic,
@@ -359,7 +449,8 @@ struct
        Test.it "inline-phrasing-whitespace" testInlinePhrasingWhitespace,
        Test.it "xml-comment-and-attr-sanitization" testXmlCommentAndAttrSanitization,
        Test.it "processing-instructions" testProcessingInstructions,
-       Test.it "comment-breakout-rejection" testCommentBreakoutRejection]
+       Test.it "comment-breakout-rejection" testCommentBreakoutRejection,
+       Test.it "serializer-and-xml-audit-fixes" testSerializerAndXmlAuditFixes]
 end
 
 structure HtmlPrintTestsMain = Main (struct val name = "html/print" val tests = HtmlPrintTests.tests end)

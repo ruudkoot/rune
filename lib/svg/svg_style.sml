@@ -138,57 +138,100 @@ struct
       removeCustomDecl (k, decls) @ [decl]
     end
 
-  fun optOver (base : 'a option, over : 'a option) : 'a option =
-    case over of
-      SOME _ => over
-    | NONE => base
+  fun typedKeyPresent (p : props, k : string) : bool =
+    case k of
+      "fill" => Option.isSome (#fill p)
+    | "fill-rule" => Option.isSome (#fillRule p)
+    | "fill-opacity" => Option.isSome (#fillOpacity p)
+    | "stroke" => Option.isSome (#stroke p)
+    | "stroke-width" => Option.isSome (#strokeWidth p)
+    | "stroke-opacity" => Option.isSome (#strokeOpacity p)
+    | "stroke-linecap" => Option.isSome (#strokeLinecap p)
+    | "stroke-linejoin" => Option.isSome (#strokeLinejoin p)
+    | "stroke-miterlimit" => Option.isSome (#strokeMiterlimit p)
+    | "stroke-dasharray" => Option.isSome (#strokeDasharray p)
+    | "stroke-dashoffset" => Option.isSome (#strokeDashoffset p)
+    | "opacity" => Option.isSome (#opacity p)
+    | "paint-order" => Option.isSome (#paintOrder p)
+    | "vector-effect" => Option.isSome (#vectorEffect p)
+    | "marker-start" => Option.isSome (#markerStart p)
+    | "marker-mid" => Option.isSome (#markerMid p)
+    | "marker-end" => Option.isSome (#markerEnd p)
+    | "clip-path" => Option.isSome (#clipPath p)
+    | "clip-rule" => Option.isSome (#clipRule p)
+    | "mask" => Option.isSome (#mask p)
+    | "filter" => Option.isSome (#filter p)
+    | "color" => Option.isSome (#color p)
+    | "color-interpolation" => Option.isSome (#colorInterpolation p)
+    | "color-interpolation-filters" => Option.isSome (#colorInterpolationFilters p)
+    | "display" => Option.isSome (#display p)
+    | "visibility" => Option.isSome (#visibility p)
+    | "overflow" => Option.isSome (#overflow p)
+    | "mix-blend-mode" => Option.isSome (#mixBlendMode p)
+    | "isolation" => Option.isSome (#isolation p)
+    | "font-family" => Option.isSome (#fontFamily p)
+    | "font-size" => Option.isSome (#fontSize p)
+    | "font-weight" => Option.isSome (#fontWeight p)
+    | "font-style" => Option.isSome (#fontStyle p)
+    | "text-anchor" => Option.isSome (#textAnchor p)
+    | "dominant-baseline" => Option.isSome (#dominantBaseline p)
+    | "letter-spacing" => Option.isSome (#letterSpacing p)
+    | "white-space" => Option.isSome (#whiteSpace p)
+    | _ => false
 
   fun merge (base : props, over : props) : props =
     let
       val overKeys = List.map (fn d => propKey (#name d)) (#customDecls over)
       fun inOverKeys k = List.exists (fn ok => ok = k) overKeys
+      fun optOverKey (k : string, baseOpt : 'a option, overOpt : 'a option) : 'a option =
+        case overOpt of
+          SOME _ => overOpt
+        | NONE => if inOverKeys k then NONE else baseOpt
       val keptBase =
-        List.filter (fn d => not (inOverKeys (propKey (#name d)))) (#customDecls base)
+        List.filter (fn d =>
+          let val k = propKey (#name d)
+          in not (inOverKeys k) andalso not (typedKeyPresent (over, k)) end)
+          (#customDecls base)
     in
       {
-        fill = optOver (#fill base, #fill over),
-        fillRule = optOver (#fillRule base, #fillRule over),
-        fillOpacity = optOver (#fillOpacity base, #fillOpacity over),
-        stroke = optOver (#stroke base, #stroke over),
-        strokeWidth = optOver (#strokeWidth base, #strokeWidth over),
-        strokeOpacity = optOver (#strokeOpacity base, #strokeOpacity over),
-        strokeLinecap = optOver (#strokeLinecap base, #strokeLinecap over),
-        strokeLinejoin = optOver (#strokeLinejoin base, #strokeLinejoin over),
-        strokeMiterlimit = optOver (#strokeMiterlimit base, #strokeMiterlimit over),
-        strokeDasharray = optOver (#strokeDasharray base, #strokeDasharray over),
-        strokeDashoffset = optOver (#strokeDashoffset base, #strokeDashoffset over),
-        opacity = optOver (#opacity base, #opacity over),
-        paintOrder = optOver (#paintOrder base, #paintOrder over),
-        vectorEffect = optOver (#vectorEffect base, #vectorEffect over),
-        markerStart = optOver (#markerStart base, #markerStart over),
-        markerMid = optOver (#markerMid base, #markerMid over),
-        markerEnd = optOver (#markerEnd base, #markerEnd over),
-        clipPath = optOver (#clipPath base, #clipPath over),
-        clipRule = optOver (#clipRule base, #clipRule over),
-        mask = optOver (#mask base, #mask over),
-        filter = optOver (#filter base, #filter over),
-        color = optOver (#color base, #color over),
-        colorInterpolation = optOver (#colorInterpolation base, #colorInterpolation over),
+        fill = optOverKey ("fill", #fill base, #fill over),
+        fillRule = optOverKey ("fill-rule", #fillRule base, #fillRule over),
+        fillOpacity = optOverKey ("fill-opacity", #fillOpacity base, #fillOpacity over),
+        stroke = optOverKey ("stroke", #stroke base, #stroke over),
+        strokeWidth = optOverKey ("stroke-width", #strokeWidth base, #strokeWidth over),
+        strokeOpacity = optOverKey ("stroke-opacity", #strokeOpacity base, #strokeOpacity over),
+        strokeLinecap = optOverKey ("stroke-linecap", #strokeLinecap base, #strokeLinecap over),
+        strokeLinejoin = optOverKey ("stroke-linejoin", #strokeLinejoin base, #strokeLinejoin over),
+        strokeMiterlimit = optOverKey ("stroke-miterlimit", #strokeMiterlimit base, #strokeMiterlimit over),
+        strokeDasharray = optOverKey ("stroke-dasharray", #strokeDasharray base, #strokeDasharray over),
+        strokeDashoffset = optOverKey ("stroke-dashoffset", #strokeDashoffset base, #strokeDashoffset over),
+        opacity = optOverKey ("opacity", #opacity base, #opacity over),
+        paintOrder = optOverKey ("paint-order", #paintOrder base, #paintOrder over),
+        vectorEffect = optOverKey ("vector-effect", #vectorEffect base, #vectorEffect over),
+        markerStart = optOverKey ("marker-start", #markerStart base, #markerStart over),
+        markerMid = optOverKey ("marker-mid", #markerMid base, #markerMid over),
+        markerEnd = optOverKey ("marker-end", #markerEnd base, #markerEnd over),
+        clipPath = optOverKey ("clip-path", #clipPath base, #clipPath over),
+        clipRule = optOverKey ("clip-rule", #clipRule base, #clipRule over),
+        mask = optOverKey ("mask", #mask base, #mask over),
+        filter = optOverKey ("filter", #filter base, #filter over),
+        color = optOverKey ("color", #color base, #color over),
+        colorInterpolation = optOverKey ("color-interpolation", #colorInterpolation base, #colorInterpolation over),
         colorInterpolationFilters =
-          optOver (#colorInterpolationFilters base, #colorInterpolationFilters over),
-        display = optOver (#display base, #display over),
-        visibility = optOver (#visibility base, #visibility over),
-        overflow = optOver (#overflow base, #overflow over),
-        mixBlendMode = optOver (#mixBlendMode base, #mixBlendMode over),
-        isolation = optOver (#isolation base, #isolation over),
-        fontFamily = optOver (#fontFamily base, #fontFamily over),
-        fontSize = optOver (#fontSize base, #fontSize over),
-        fontWeight = optOver (#fontWeight base, #fontWeight over),
-        fontStyle = optOver (#fontStyle base, #fontStyle over),
-        textAnchor = optOver (#textAnchor base, #textAnchor over),
-        dominantBaseline = optOver (#dominantBaseline base, #dominantBaseline over),
-        letterSpacing = optOver (#letterSpacing base, #letterSpacing over),
-        whiteSpace = optOver (#whiteSpace base, #whiteSpace over),
+          optOverKey ("color-interpolation-filters", #colorInterpolationFilters base, #colorInterpolationFilters over),
+        display = optOverKey ("display", #display base, #display over),
+        visibility = optOverKey ("visibility", #visibility base, #visibility over),
+        overflow = optOverKey ("overflow", #overflow base, #overflow over),
+        mixBlendMode = optOverKey ("mix-blend-mode", #mixBlendMode base, #mixBlendMode over),
+        isolation = optOverKey ("isolation", #isolation base, #isolation over),
+        fontFamily = optOverKey ("font-family", #fontFamily base, #fontFamily over),
+        fontSize = optOverKey ("font-size", #fontSize base, #fontSize over),
+        fontWeight = optOverKey ("font-weight", #fontWeight base, #fontWeight over),
+        fontStyle = optOverKey ("font-style", #fontStyle base, #fontStyle over),
+        textAnchor = optOverKey ("text-anchor", #textAnchor base, #textAnchor over),
+        dominantBaseline = optOverKey ("dominant-baseline", #dominantBaseline base, #dominantBaseline over),
+        letterSpacing = optOverKey ("letter-spacing", #letterSpacing base, #letterSpacing over),
+        whiteSpace = optOverKey ("white-space", #whiteSpace base, #whiteSpace over),
         customDecls = keptBase @ #customDecls over
       }
     end
@@ -244,14 +287,28 @@ struct
             orelse c = #"(" orelse c = #")" orelse c = #"\\"
             orelse needsQuote (i + 1)
           end
+      fun hexLowerByte (k : int) : string =
+        let
+          fun dig d =
+            if d < 10 then Char.chr (Char.ord #"0" + d)
+            else Char.chr (Char.ord #"a" + (d - 10))
+          val hi = k div 16
+          val lo = k mod 16
+        in
+          if hi = 0 then String.str (dig lo)
+          else String.implode [dig hi, dig lo]
+        end
       fun escapeQuoted i acc =
         if i >= n then String.concat (List.rev acc)
         else
           let
             val c = String.sub (iri, i)
+            val ordc = Char.ord c
             val piece =
               if c = #"\"" then "\\\""
               else if c = #"\\" then "\\\\"
+              else if ordc < 0x20 orelse ordc = 0x7F then
+                "\\" ^ hexLowerByte ordc ^ " "
               else String.str c
           in
             escapeQuoted (i + 1) (piece :: acc)

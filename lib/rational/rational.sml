@@ -12,6 +12,7 @@ struct
   val z1 : IntInf.int = IntInf.fromInt 1
   val z2 : IntInf.int = IntInf.fromInt 2
   val zm1 : IntInf.int = IntInf.fromInt ~1
+  val z10e9 : IntInf.int = IntInf.fromInt 1000000000
 
   val zero : t = (z0, z1)
   val one : t = (z1, z1)
@@ -64,6 +65,10 @@ struct
     else if IntInf.compare (n2, z0) = EQUAL then (n1, d1)
     else if IntInf.compare (d1, z1) = EQUAL andalso IntInf.compare (d2, z1) = EQUAL then
       (IntInf.+ (n1, n2), z1)
+    else if IntInf.compare (d1, z1) = EQUAL then
+      (IntInf.+ (IntInf.* (n1, d2), n2), d2)
+    else if IntInf.compare (d2, z1) = EQUAL then
+      (IntInf.+ (n1, IntInf.* (n2, d1)), d1)
     else if IntInf.compare (d1, d2) = EQUAL then
       make (IntInf.+ (n1, n2), d1)
     else
@@ -103,6 +108,18 @@ struct
     if IntInf.compare (n1, z0) = EQUAL orelse IntInf.compare (n2, z0) = EQUAL then zero
     else if IntInf.compare (d1, z1) = EQUAL andalso IntInf.compare (d2, z1) = EQUAL then
       (IntInf.* (n1, n2), z1)
+    else if IntInf.compare (d1, z1) = EQUAL then
+      let val g1 = gcdPos (IntInf.abs n1, d2)
+      in
+        if IntInf.compare (g1, z1) = EQUAL then (IntInf.* (n1, n2), d2)
+        else (IntInf.* (IntInf.quot (n1, g1), n2), IntInf.quot (d2, g1))
+      end
+    else if IntInf.compare (d2, z1) = EQUAL then
+      let val g2 = gcdPos (IntInf.abs n2, d1)
+      in
+        if IntInf.compare (g2, z1) = EQUAL then (IntInf.* (n1, n2), d1)
+        else (IntInf.* (n1, IntInf.quot (n2, g2)), IntInf.quot (d1, g2))
+      end
     else
       let
         val g1 = gcdPos (IntInf.abs n1, d2)
@@ -125,29 +142,33 @@ struct
 
   fun abs ((n, d) : t) : t = (IntInf.abs n, d)
 
+  fun powPos (x : IntInf.int, e : int) : IntInf.int =
+    if IntInf.compare (x, z1) = EQUAL then z1
+    else if IntInf.compare (x, zm1) = EQUAL then
+      if Int.rem (e, 2) = 0 then z1 else zm1
+    else IntInf.pow (x, e)
+
+  fun powNegMag (x : IntInf.int, e : int) : IntInf.int =
+    if IntInf.compare (x, z1) = EQUAL then z1
+    else if IntInf.compare (x, zm1) = EQUAL then
+      if Int.rem (e, 2) = 0 then z1 else zm1
+    else
+      (* Handle e = Int.minInt without overflowing Int.~ e *)
+      let val posE = Int.~ (Int.+ (e, 1))
+      in IntInf.* (IntInf.pow (x, posE), x) end
+
   fun pow ((n, d) : t, e : int) : t =
     if e = 0 then one
     else if IntInf.compare (n, z0) = EQUAL then
       if e > 0 then zero else raise DivByZero
-    else if IntInf.compare (d, z1) = EQUAL andalso IntInf.compare (n, z1) = EQUAL then
-      one
-    else if IntInf.compare (d, z1) = EQUAL andalso IntInf.compare (n, zm1) = EQUAL then
-      if Int.rem (e, 2) = 0 then one else (zm1, z1)
+    else if e = 1 then (n, d)
     else if e > 0 then
-      (IntInf.pow (n, e), IntInf.pow (d, e))
+      (powPos (n, e), powPos (d, e))
     else
-      let
-        val (n', d') = inv (n, d)
-        (* Handle e = Int.minInt without overflowing Int.~ e *)
-        val (nPow, dPow) =
-          let
-            val posE = Int.~ (Int.+ (e, 1))
-          in
-            (IntInf.* (IntInf.pow (n', posE), n'),
-             IntInf.* (IntInf.pow (d', posE), d'))
-          end
+      let val (n', d') = inv (n, d)
       in
-        (nPow, dPow)
+        if e = ~1 then (n', d')
+        else (powNegMag (n', e), powNegMag (d', e))
       end
 
   val op + = add
@@ -181,25 +202,30 @@ struct
   fun min (a, b) = if le (a, b) then a else b
   fun max (a, b) = if ge (a, b) then a else b
 
-  fun floor ((n, d) : t) : IntInf.int = IntInf.div (n, d)
+  fun floor ((n, d) : t) : IntInf.int =
+    if IntInf.compare (d, z1) = EQUAL then n else IntInf.div (n, d)
 
-  fun ceil ((n, d) : t) : IntInf.int = IntInf.~ (IntInf.div (IntInf.~ n, d))
+  fun ceil ((n, d) : t) : IntInf.int =
+    if IntInf.compare (d, z1) = EQUAL then n else IntInf.~ (IntInf.div (IntInf.~ n, d))
 
-  fun trunc ((n, d) : t) : IntInf.int = IntInf.quot (n, d)
+  fun trunc ((n, d) : t) : IntInf.int =
+    if IntInf.compare (d, z1) = EQUAL then n else IntInf.quot (n, d)
 
   (* Round to nearest integer, breaking exact half-integer ties to even. *)
   fun round ((n, d) : t) : IntInf.int =
-    let
-      val (q, r) = IntInf.divMod (n, d)
-      val r2 = IntInf.+ (r, r)
-    in
-      case IntInf.compare (r2, d) of
-        LESS => q
-      | GREATER => IntInf.+ (q, z1)
-      | EQUAL =>
-          if IntInf.compare (IntInf.andb (q, z1), z0) = EQUAL then q
-          else IntInf.+ (q, z1)
-    end
+    if IntInf.compare (d, z1) = EQUAL then n
+    else
+      let
+        val (q, r) = IntInf.divMod (n, d)
+        val r2 = IntInf.+ (r, r)
+      in
+        case IntInf.compare (r2, d) of
+          LESS => q
+        | GREATER => IntInf.+ (q, z1)
+        | EQUAL =>
+            if IntInf.compare (IntInf.andb (q, z1), z0) = EQUAL then q
+            else IntInf.+ (q, z1)
+      end
 
   (* Correctly-rounded IEEE-754 binary64 conversion via exact bit-length
      scaling and single round-to-nearest-even division. *)
@@ -334,23 +360,31 @@ struct
         SOME (if isNeg then (IntInf.~ p, q) else (p, q))
       end
 
-  (* Simplest rational p/q in [lo, hi] for 0 < lo <= hi via continued fractions. *)
-  fun simplestPos (lo : t, hi : t) : t =
+  (* Simplest rational p/q in [lo, hi] for 0 < lo <= hi via iterative
+     continued-fraction convergents (O(1) stack, no intermediate GCDs;
+     canonicality is guaranteed by the convergent determinant |p1*q0 - p0*q1| = 1). *)
+  fun simplestPos ((nL0, dL0) : t, (nH0, dH0) : t) : t =
     let
-      val ql = floor lo
-      val qh = floor hi
-    in
-      if IntInf.compare (ql, qh) = LESS then
-        if isInt lo then lo
-        else fromIntInf (IntInf.+ (ql, z1))
-      else if isInt lo then lo
-      else
+      fun loop (nL, dL, nH, dH, p0, p1, q0, q1) =
         let
-          val q = fromIntInf ql
-          val inner = simplestPos (inv (sub (hi, q)), inv (sub (lo, q)))
+          val (ql, rl) = IntInf.divMod (nL, dL)
+          val (qh, rh) = IntInf.divMod (nH, dH)
         in
-          add (q, inv inner)
+          if IntInf.sign rl = 0 then
+            (IntInf.+ (IntInf.* (ql, p1), p0), IntInf.+ (IntInf.* (ql, q1), q0))
+          else if IntInf.compare (ql, qh) = LESS then
+            let val a = IntInf.+ (ql, z1)
+            in (IntInf.+ (IntInf.* (a, p1), p0), IntInf.+ (IntInf.* (a, q1), q0)) end
+          else
+            let
+              val p2 = IntInf.+ (IntInf.* (ql, p1), p0)
+              val q2 = IntInf.+ (IntInf.* (ql, q1), q0)
+            in
+              loop (dH, rh, dL, rl, p1, p2, q1, q2)
+            end
         end
+    in
+      loop (nL0, dL0, nH0, dH0, z0, z1, z1, z0)
     end
 
   fun rationalizeExact (x : t, eps : t) : t option =
@@ -398,44 +432,86 @@ struct
             else (false, i)
           end
         else (false, i)
-      fun parseDigits (i, acc, count) =
-        if Int.< (i, len) then
-          let val c = String.sub (s, i)
-          in
-            if Char.isDigit c then
-              let val d = IntInf.fromInt (Int.- (Char.ord c, Char.ord #"0"))
-              in parseDigits (Int.+ (i, 1), IntInf.+ (IntInf.* (acc, IntInf.fromInt 10), d), Int.+ (count, 1)) end
-            else (acc, count, i)
-          end
-        else (acc, count, i)
-      fun parseInt i =
+      fun scanDigits i =
+        if Int.< (i, len) andalso Char.isDigit (String.sub (s, i)) then
+          scanDigits (Int.+ (i, 1))
+        else i
+      fun scanIntSpan i =
         let
           val (isNeg, i1) = parseSign i
-          val (mag, count, i2) = parseDigits (i1, z0, 0)
+          val i2 = scanDigits i1
         in
-          if count = 0 then NONE
-          else SOME (if isNeg then IntInf.~ mag else mag, i2)
+          if i2 = i1 then NONE else SOME (isNeg, i1, i2)
         end
+      fun skipZeros (i, stop) =
+        if Int.< (i, stop) andalso String.sub (s, i) = #"0" then
+          skipZeros (Int.+ (i, 1), stop)
+        else i
+      fun parseSmall (i, stop, acc) =
+        if Int.>= (i, stop) then acc
+        else
+          let val d = Int.- (Char.ord (String.sub (s, i)), Char.ord #"0")
+          in parseSmall (Int.+ (i, 1), stop, Int.+ (Int.* (acc, 10), d)) end
+      fun pairUp (xs, base, acc) =
+        case xs of
+          [] => List.rev acc
+        | [x] => List.rev (x :: acc)
+        | x0 :: x1 :: rest =>
+            pairUp (rest, base, IntInf.+ (IntInf.* (x1, base), x0) :: acc)
+      fun merge ([], _) = z0
+        | merge ([x], _) = x
+        | merge (xs, base) =
+            let val next = pairUp (xs, base, [])
+            in
+              case next of
+                [x] => x
+              | _ => merge (next, IntInf.* (base, base))
+            end
+      fun parseMag (start, stop) =
+        let
+          val i0 = skipZeros (start, stop)
+          val digits = Int.- (stop, i0)
+        in
+          if digits = 0 then z0
+          else if Int.<= (digits, 9) then IntInf.fromInt (parseSmall (i0, stop, 0))
+          else
+            let
+              fun buildChunks (pos, acc) =
+                if Int.<= (pos, i0) then List.rev acc
+                else
+                  let
+                    val lo = if Int.> (Int.- (pos, i0), 9) then Int.- (pos, 9) else i0
+                    val chunk = IntInf.fromInt (parseSmall (lo, pos, 0))
+                  in
+                    buildChunks (lo, chunk :: acc)
+                  end
+            in
+              merge (buildChunks (stop, []), z10e9)
+            end
+        end
+      fun parseSigned (isNeg, start, stop) =
+        let val mag = parseMag (start, stop)
+        in if isNeg then IntInf.~ mag else mag end
       val i0 = skipWs 0
     in
-      case parseInt i0 of
+      case scanIntSpan i0 of
         NONE => NONE
-      | SOME (p, i1) =>
-          let
-            val i2 = skipWs i1
+      | SOME (pNeg, pStart, pEnd) =>
+          let val i1 = skipWs pEnd
           in
-            if i2 = len then SOME (p, z1)
+            if i1 = len then SOME (parseSigned (pNeg, pStart, pEnd), z1)
             else
-              let val sep = String.sub (s, i2)
+              let val sep = String.sub (s, i1)
               in
                 if sep = #"/" orelse sep = #"r" then
-                  let val i3 = skipWs (Int.+ (i2, 1))
+                  let val i2 = skipWs (Int.+ (i1, 1))
                   in
-                    case parseInt i3 of
+                    case scanIntSpan i2 of
                       NONE => NONE
-                    | SOME (q, i4) =>
-                        if skipWs i4 = len andalso IntInf.compare (q, z0) <> EQUAL then
-                          SOME (make (p, q))
+                    | SOME (qNeg, qStart, qEnd) =>
+                        if skipWs qEnd = len andalso Int.< (skipZeros (qStart, qEnd), qEnd) then
+                          SOME (make (parseSigned (pNeg, pStart, pEnd),
+                                      parseSigned (qNeg, qStart, qEnd)))
                         else NONE
                   end
                 else NONE

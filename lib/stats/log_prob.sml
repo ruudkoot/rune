@@ -398,10 +398,12 @@ struct
             StatsError.fail (StatsError.ShapeMismatch, "binomialLogit: trials and k shape mismatch")
           else ()
         val nElem = RealVector.length nv
+        val nClean = RealVector.map Real.realRound nv
+        val kClean = RealVector.map Real.realRound kv
         val combVec = RealVector.tabulate (nElem, fn i =>
           let
-            val ni = Real.realRound (RealVector.sub (nv, i))
-            val ki = Real.realRound (RealVector.sub (kv, i))
+            val ni = RealVector.sub (nClean, i)
+            val ki = RealVector.sub (kClean, i)
           in
             if ki > ni then
               StatsError.fail (StatsError.InvalidDistribution, "binomialLogit: k cannot exceed trials")
@@ -409,7 +411,9 @@ struct
               Special.lgamma (ni + 1.0) - Special.lgamma (ki + 1.0) - Special.lgamma (ni - ki + 1.0)
           end)
         val combVar = A.const (T.fromRealVector (T.shape k, combVec))
-        val lp = A.add (combVar, A.sub (A.mul (A.const k, logits), A.mul (A.const trials, A.softplus logits)))
+        val kVar = A.const (T.fromRealVector (T.shape k, kClean))
+        val nVar = A.const (T.fromRealVector (T.shape trials, nClean))
+        val lp = A.add (combVar, A.sub (A.mul (kVar, logits), A.mul (nVar, A.softplus logits)))
       in
         sumAll lp
       end)
@@ -462,13 +466,12 @@ struct
             StatsError.fail (StatsError.EmptyData, "categoricalLogit.k must not be empty")
           else ()
         val kList = T.toList k
+        val numClasses64 = Int64.fromInt numClasses
+        val zero64 = Int64.fromInt 0
         val kInts = Vector.fromList (List.map (fn idx =>
-          let val i = Int64.toInt idx
-          in
-            if i < 0 orelse i >= numClasses then
-              StatsError.fail (StatsError.InvalidDistribution, "categoricalLogit class index out of range")
-            else i
-          end) kList)
+          if Int64.< (idx, zero64) orelse Int64.>= (idx, numClasses64) then
+            StatsError.fail (StatsError.InvalidDistribution, "categoricalLogit class index out of range")
+          else Int64.toInt idx) kList)
       in
         if rk = 1 then
           let
@@ -511,19 +514,25 @@ struct
       val () =
         case mShp of
           [dm] => if dm <> d then StatsError.fail (StatsError.ShapeMismatch, name ^ ".mean shape mismatch") else ()
-        | [1, dm] => if dm <> d then StatsError.fail (StatsError.ShapeMismatch, name ^ ".mean shape mismatch") else ()
-        | [nm, dm] => if dm <> d then StatsError.fail (StatsError.ShapeMismatch, name ^ ".mean shape mismatch") else ()
+        | [nm, dm] =>
+            if dm <> d orelse nm < 1 then StatsError.fail (StatsError.ShapeMismatch, name ^ ".mean shape mismatch")
+            else ()
         | _ => StatsError.fail (StatsError.ShapeMismatch, name ^ ".mean must be [d] or [n, d]")
       val xShp = A.shape x
-      val (nObs, diff2) =
+      val x2 =
         case xShp of
           [dx] =>
             if dx <> d then StatsError.fail (StatsError.ShapeMismatch, name ^ ".x shape mismatch")
-            else (1, A.reshape (A.sub (x, mean), [1, d]))
+            else A.reshape (x, [1, d])
         | [nx, dx] =>
             if dx <> d orelse nx < 1 then StatsError.fail (StatsError.ShapeMismatch, name ^ ".x shape mismatch")
-            else (nx, A.sub (x, mean))
+            else x
         | _ => StatsError.fail (StatsError.ShapeMismatch, name ^ ".x must be [d] or [n, d]")
+      val diff2 = A.sub (x2, mean)
+      val nObs =
+        case A.shape diff2 of
+          [nr, _] => nr
+        | _ => StatsError.fail (StatsError.ShapeMismatch, name ^ ": unexpected broadcast shape")
     in
       (d, nObs, diff2)
     end
@@ -622,24 +631,27 @@ struct
             StatsError.fail (StatsError.ShapeMismatch, "multinomialLogit class count mismatch")
           else ()
         val nRows = RealVector.length cv div k
-        fun sumConst (r, acc) =
-          if r >= nRows then acc
-          else
-            let
-              val base = r * k
-              fun row (j, nSum, lgSum) =
-                if j >= k then Special.lgamma (nSum + 1.0) - lgSum
-                else
-                  let val cj = Real.realRound (RealVector.sub (cv, base + j))
-                  in row (j + 1, nSum + cj, lgSum + Special.lgamma (cj + 1.0)) end
-            in
-              sumConst (r + 1, acc + row (0, 0.0, 0.0))
-            end
-        val constTerm = sumConst (0, 0.0)
+        val cvRounded = RealVector.map Real.realRound cv
+        val countsClean = T.fromRealVector (cShp, cvRounded)
+        val constVec = RealVector.tabulate (nRows, fn r =>
+          let
+            val base = r * k
+            fun row (j, nSum, lgSum) =
+              if j >= k then Special.lgamma (nSum + 1.0) - lgSum
+              else
+                let val cj = RealVector.sub (cvRounded, base + j)
+                in row (j + 1, nSum + cj, lgSum + Special.lgamma (cj + 1.0)) end
+          in
+            row (0, 0.0, 0.0)
+          end)
+        val leadC = List.take (cShp, rkC - 1)
+        val perRowConst = A.const (T.fromRealVector (leadC, constVec))
         val lsm = A.logSoftmax {axis = rkL - 1} logits
-        val dataTerm = sumAll (A.mul (A.const counts, lsm))
+        val prod = A.mul (A.const countsClean, lsm)
+        val rkOut = A.rank prod
+        val perRowData = A.sum {axes = SOME [rkOut - 1], keepdims = false} prod
       in
-        A.add (scalarC constTerm, dataTerm)
+        sumAll (A.add (perRowConst, perRowData))
       end)
 
   fun wishartCholesky {df, scaleChol} cholX =

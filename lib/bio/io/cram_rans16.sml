@@ -66,6 +66,8 @@ struct
           if sym < 0 then (List.rev acc, pNext)
           else if sym >= 256 then
             failCodec ("CRAM-RANS16-SYM", "rANS Nx16 symbol out of range")
+          else if Array.sub (present, sym) then
+            failCodec ("CRAM-RANS16-DUP", "duplicate symbol in rANS Nx16 symbol list")
           else
             (Array.update (present, sym, true);
              loop (pNext, sym, rleNext, sym :: acc))
@@ -95,7 +97,7 @@ struct
         val rawFreqs = Array.array (256, 0)
         fun readF ([], p, sumF) = (p, sumF)
           | readF (s :: ss, p, sumF) =
-              let val (fv, p') = CramVarint.readU7 (v, p)
+              let val (fv, p') = CramVarint.readU7Bounded (v, p, endPos)
               in
                 if fv < 0 orelse sumF + fv > 4096 then
                   failCodec ("CRAM-RANS16-FREQ", "invalid rANS Nx16 O0 frequency")
@@ -113,7 +115,7 @@ struct
         val cums = Array.array (256, 0)
         val symMap = Array.array (4096, Word8.fromInt 0)
         fun buildTab (s, cum) =
-          if s >= 256 then ()
+          if s >= 256 then cum
           else
             let val f = Array.sub (rawFreqs, s) * scale
             in
@@ -131,13 +133,21 @@ struct
                   buildTab (s + 1, cum + f)
                 end
             end
-        val () = buildTab (0, 0)
+        val filled = buildTab (0, 0)
+        val () =
+          if filled <> 4096 then
+            failCodec ("CRAM-RANS16-SUM", "rANS Nx16 O0 cumulative table incomplete")
+          else ()
         val states = Array.array (nWays, ransL)
         fun readStates (i, p) =
           if i >= nWays then p
           else
-            let val (st, p') = CramVarint.readU32Le (v, p)
-            in Array.update (states, i, st); readStates (i + 1, p')
+            let val (st, p') = CramVarint.readU32LeBounded (v, p, endPos)
+            in
+              if Word32.< (st, ransL) then
+                failCodec ("CRAM-RANS16-STATE", "invalid initial rANS Nx16 state")
+              else
+                (Array.update (states, i, st); readStates (i + 1, p'))
             end
         val p3 = readStates (0, p2)
         val pRef = ref p3
@@ -195,7 +205,7 @@ struct
               fun readJ (ji, pj, rowSum) =
                 if ji >= nSyms then (pj, rowSum)
                 else
-                  let val (fv, pj') = CramVarint.readU7 (v, pj)
+                  let val (fv, pj') = CramVarint.readU7Bounded (v, pj, endPos)
                   in
                     if fv < 0 orelse rowSum + fv > totFreq then
                       failCodec ("CRAM-RANS16-O1FREQ", "invalid rANS Nx16 O1 frequency")
@@ -220,7 +230,7 @@ struct
                     val cums = Array.array (256, 0)
                     val symMap = Array.array (totFreq, Word8.fromInt 0)
                     fun build (s, cum) =
-                      if s >= 256 then ()
+                      if s >= 256 then cum
                       else
                         let val f = Array.sub (rawRow, s) * scale
                         in
@@ -238,9 +248,12 @@ struct
                               build (s + 1, cum + f)
                             end
                         end
+                    val filled = build (0, 0)
                   in
-                    build (0, 0);
-                    Array.update (tables, ctx, SOME (freqs, cums, symMap))
+                    if filled <> totFreq then
+                      failCodec ("CRAM-RANS16-O1SUM", "rANS Nx16 O1 cumulative table incomplete")
+                    else
+                      Array.update (tables, ctx, SOME (freqs, cums, symMap))
                   end
                 else ()
             in
@@ -251,8 +264,12 @@ struct
         fun readStates (i, p) =
           if i >= nWays then p
           else
-            let val (st, p') = CramVarint.readU32Le (v, p)
-            in Array.update (states, i, st); readStates (i + 1, p')
+            let val (st, p') = CramVarint.readU32LeBounded (v, p, endPos)
+            in
+              if Word32.< (st, ransL) then
+                failCodec ("CRAM-RANS16-STATE", "invalid initial rANS Nx16 state")
+              else
+                (Array.update (states, i, st); readStates (i + 1, p'))
             end
         val p3 = readStates (0, p2)
         val pRef = ref p3
@@ -308,25 +325,29 @@ struct
     if targetLen = 0 then (Word8Vector.fromList [], pos)
     else
       let
-        val (metaInfo, p1) = CramVarint.readU7 (v, pos)
+        val (metaInfo, p1) = CramVarint.readU7Bounded (v, pos, endPos)
         val metaUsz = metaInfo div 2
         val metaCat = (metaInfo mod 2) = 1
         val () =
           if metaUsz <= 0 orelse metaUsz > maxOut then
             failLimit ("CRAM-RANS16-RLE", "rANS Nx16 RLE meta size invalid or exceeds limit")
           else ()
-        val (litsUsz, p2) = CramVarint.readU7Capped maxOut (v, p1)
+        val (litsUsz, p2) = CramVarint.readU7CappedBounded maxOut (v, p1, endPos)
+        val () =
+          if litsUsz > targetLen then
+            failCodec ("CRAM-RANS16-RLELEN", "rANS Nx16 RLE literals exceed target length")
+          else ()
         val (metaVec, p3) =
           if metaCat then
-            if p2 + metaUsz > endPos then
+            if metaUsz > endPos - p2 then
               failCodec ("CRAM-RANS16-TRUNC", "truncated RLE raw meta")
             else
               (Word8VectorSlice.vector (Word8VectorSlice.slice (v, p2, SOME metaUsz)), p2 + metaUsz)
           else
             let
-              val (compMetaLen, p2b) = CramVarint.readU7 (v, p2)
+              val (compMetaLen, p2b) = CramVarint.readU7Bounded (v, p2, endPos)
               val () =
-                if compMetaLen < 0 orelse p2b + compMetaLen > endPos then
+                if compMetaLen < 0 orelse compMetaLen > endPos - p2b then
                   failCodec ("CRAM-RANS16-TRUNC", "truncated RLE compressed meta")
                 else ()
               val (mv, _) = decodeCoreO0 (v, p2b, p2b + compMetaLen, metaUsz, nWays)
@@ -335,7 +356,7 @@ struct
             end
         val (litsVec, p4) =
           if isCat then
-            if p3 + litsUsz > endPos then
+            if litsUsz > endPos - p3 then
               failCodec ("CRAM-RANS16-TRUNC", "truncated RLE raw lits")
             else
               (Word8VectorSlice.vector (Word8VectorSlice.slice (v, p3, SOME litsUsz)), p3 + litsUsz)
@@ -378,7 +399,7 @@ struct
                   val () = mpRef := mp'
                   val op1 = !outPosRef
                   val () =
-                    if extra < 0 orelse op1 + extra > targetLen then
+                    if extra < 0 orelse extra > targetLen - op1 then
                       failCodec ("CRAM-RANS16-RLELEN", "RLE run exceeds target length")
                     else ()
                   fun fillRun k =
@@ -481,8 +502,14 @@ struct
         failCodec ("CRAM-RANS16-PACK", "invalid rANS Nx16 PACK symbol count")
     end
 
-  fun decodeSlice (maxOut : int) (expectedOpt : int option) (v : Word8Vector.vector) (startPos : int) (endPos : int) : Word8Vector.vector =
+  val maxStripeDepth : int = 8
+
+  fun decodeSlice (maxOut : int) (depth : int) (expectedOpt : int option) (v : Word8Vector.vector) (startPos : int) (endPos : int) : Word8Vector.vector =
     let
+      val () =
+        if depth > maxStripeDepth then
+          failCodec ("CRAM-RANS16-DEPTH", "rANS Nx16 stripe nesting depth exceeds limit")
+        else ()
       val flags = byteAt (v, startPos, endPos)
       val order = hasFlag (flags, flagOrder)
       val nWays = if hasFlag (flags, flagN32) then 32 else 4
@@ -500,7 +527,7 @@ struct
                 else (n, startPos + 1)
             | NONE => failCodec ("CRAM-RANS16-NOSZ", "rANS Nx16 NOSZ flag without outer size")
         else
-          CramVarint.readU7Capped maxOut (v, startPos + 1)
+          CramVarint.readU7CappedBounded maxOut (v, startPos + 1, endPos)
     in
       if isStripe then
         let
@@ -512,7 +539,7 @@ struct
           fun readClens (i, p, acc) =
             if i >= nStripes then (List.rev acc, p)
             else
-              let val (cl, p') = CramVarint.readU7 (v, p)
+              let val (cl, p') = CramVarint.readU7Bounded (v, p, endPos)
               in
                 if cl < 0 then failCodec ("CRAM-RANS16-STRIPE", "negative stripe length")
                 else readClens (i + 1, p', cl :: acc)
@@ -520,12 +547,12 @@ struct
           val (clens, p2) = readClens (0, p1 + 1, [])
           fun decStripes (_, [], p, acc) = (Vector.fromList (List.rev acc), p)
             | decStripes (k, cl :: cls, p, acc) =
-                if p + cl > endPos then
+                if cl > endPos - p then
                   failCodec ("CRAM-RANS16-TRUNC", "truncated rANS Nx16 stripe payload")
                 else
                   let
                     val expSub = (outSz + nStripes - 1 - k) div nStripes
-                    val sub = decodeSlice maxOut (SOME expSub) v p (p + cl)
+                    val sub = decodeSlice maxOut (depth + 1) (SOME expSub) v p (p + cl)
                   in
                     decStripes (k + 1, cls, p + cl, sub :: acc)
                   end
@@ -551,18 +578,22 @@ struct
       else if isPack then
         let
           val nSymRaw = byteAt (v, p1, endPos)
-          val nSym = if nSymRaw = 0 then 256 else nSymRaw
           val () =
-            if p1 + 1 + nSym > endPos then
+            if nSymRaw <= 0 orelse nSymRaw > 16 then
+              failCodec ("CRAM-RANS16-PACK", "invalid rANS Nx16 PACK symbol count")
+            else ()
+          val nSym = nSymRaw
+          val () =
+            if nSym > endPos - (p1 + 1) then
               failCodec ("CRAM-RANS16-TRUNC", "truncated rANS Nx16 PACK symbol table")
             else ()
           val symMap = Word8VectorSlice.vector (Word8VectorSlice.slice (v, p1 + 1, SOME nSym))
-          val (packLen, p2) = CramVarint.readU7Capped maxOut (v, p1 + 1 + nSym)
+          val (packLen, p2) = CramVarint.readU7CappedBounded maxOut (v, p1 + 1 + nSym, endPos)
           val (packedVec, _) =
             if isRle then
               decodeRleBody (v, p2, endPos, packLen, order, nWays, isCat, maxOut)
             else if isCat then
-              if p2 + packLen > endPos then
+              if packLen > endPos - p2 then
                 failCodec ("CRAM-RANS16-TRUNC", "truncated rANS Nx16 PACK+CAT payload")
               else
                 (Word8VectorSlice.vector (Word8VectorSlice.slice (v, p2, SOME packLen)), p2 + packLen)
@@ -578,7 +609,7 @@ struct
         in res
         end
       else if isCat then
-        if p1 + outSz > endPos then
+        if outSz > endPos - p1 then
           failCodec ("CRAM-RANS16-TRUNC", "truncated rANS Nx16 CAT payload")
         else
           Word8VectorSlice.vector (Word8VectorSlice.slice (v, p1, SOME outSz))
@@ -593,10 +624,10 @@ struct
     end
 
   fun decodeWithExpected (maxOut : int) (expectedOpt : int option) (v : Word8Vector.vector) : Word8Vector.vector =
-    decodeSlice maxOut expectedOpt v 0 (Word8Vector.length v)
+    decodeSlice maxOut 0 expectedOpt v 0 (Word8Vector.length v)
 
   fun decode (maxOut : int) (v : Word8Vector.vector) : Word8Vector.vector =
-    decodeSlice maxOut NONE v 0 (Word8Vector.length v)
+    decodeSlice maxOut 0 NONE v 0 (Word8Vector.length v)
 
   (* ---- Encoder ---- *)
 

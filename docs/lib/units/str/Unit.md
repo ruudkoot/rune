@@ -16,9 +16,11 @@
 structure Unit :> UNIT
 ```
 
-Physical unit values with exact symbolic `(Rational.t * pi^p)` and empirical
-conversion factors, SI/IEC prefixes, compound unit terms, affine offset
-scales, logarithmic scales, and UCUM special non-linear scale transforms.
+Physical unit values with exact symbolic and empirical conversion factors.
+
+Supports `(Rational.t * pi^p)` and measured conversion factors, SI/IEC
+prefixes, compound unit terms, affine offset scales, logarithmic scales,
+and UCUM special non-linear scale transforms.
 
 ## Members
 

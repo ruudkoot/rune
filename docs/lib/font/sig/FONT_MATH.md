@@ -442,8 +442,7 @@ val stretchGlyph : {
 } -> math_box
 ```
 
-`stretchGlyph cfg` selects a discrete size variant or builds a multi-part
-`GlyphAssembly` from `mathTable` for `glyphId` (horizontal or vertical) to cover `targetPt`.
+`stretchGlyph cfg` selects a discrete variant or builds a multi-part `GlyphAssembly` from `mathTable` to cover `targetPt`.
 
 | Field | Type | Description |
 | --- | --- | --- |

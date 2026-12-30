@@ -136,11 +136,42 @@ struct
       GraphError.fail (GraphError.InvalidArgument, name ^ " must be in [0, 1]")
     else ()
 
+  fun checkLimNodes (n : int) =
+    GraphLimits.checkNodes (GraphLimits.defaultLimits, n)
+
+  fun checkLimEdges (m : int) =
+    GraphLimits.checkEdges (GraphLimits.defaultLimits, m)
+
+  fun checkLimNodesInf (nInf : IntInf.int) =
+    let val maxN = #maxNodes GraphLimits.defaultLimits
+    in
+      if IntInf.< (nInf, 0) then
+        GraphError.fail (GraphError.InvalidArgument, "negative node count")
+      else if IntInf.> (nInf, IntInf.fromInt maxN) then
+        GraphError.fail (GraphError.LimitExceeded, "node count exceeds defaultLimits.maxNodes")
+      else ()
+    end
+
+  fun checkLimEdgesInf (mInf : IntInf.int) =
+    let val maxE = #maxEdges GraphLimits.defaultLimits
+    in
+      if IntInf.< (mInf, 0) then
+        GraphError.fail (GraphError.InvalidArgument, "negative edge count")
+      else if IntInf.> (mInf, IntInf.fromInt maxE) then
+        GraphError.fail (GraphError.LimitExceeded, "edge count exceeds defaultLimits.maxEdges")
+      else ()
+    end
+
   (* ---- Classic deterministic generators ---- *)
 
   fun complete (dir : GraphCsr.direction, n : int) : GraphCsr.t =
     let
       val () = checkNonNeg ("complete n", n)
+      val () = checkLimNodes n
+      val nInf = IntInf.fromInt n
+      val pairsInf = IntInf.div (IntInf.* (nInf, IntInf.- (nInf, 1)), 2)
+      val mInf = if dir = GraphCsr.Undirected then pairsInf else IntInf.* (pairsInf, 2)
+      val () = checkLimEdgesInf mInf
       val srcDyn = DynArray.new (Int.max (8, n), 0)
       val dstDyn = DynArray.new (Int.max (8, n), 0)
       fun loopI i =
@@ -162,6 +193,8 @@ struct
   fun cycle (dir : GraphCsr.direction, n : int) : GraphCsr.t =
     let
       val () = checkNonNeg ("cycle n", n)
+      val () = checkLimNodes n
+      val () = checkLimEdges (if n <= 1 then 0 else if n = 2 andalso dir <> GraphCsr.Undirected then 2 else n)
       val srcDyn = DynArray.new (Int.max (4, n), 0)
       val dstDyn = DynArray.new (Int.max (4, n), 0)
       val () =
@@ -184,7 +217,9 @@ struct
   fun path (dir : GraphCsr.direction, n : int) : GraphCsr.t =
     let
       val () = checkNonNeg ("path n", n)
+      val () = checkLimNodes n
       val m = if n <= 1 then 0 else n - 1
+      val () = checkLimEdges m
       val srcVec = Vector.tabulate (m, fn i => i)
       val dstVec = Vector.tabulate (m, fn i => i + 1)
     in
@@ -194,10 +229,13 @@ struct
   fun wheel (dir : GraphCsr.direction, n : int) : GraphCsr.t =
     let
       val () = checkNonNeg ("wheel n", n)
+      val () = checkLimNodes n
     in
       if n <= 3 then complete (dir, n)
       else
         let
+          val mult = if dir = GraphCsr.Undirected then 2 else 4
+          val () = checkLimEdgesInf (IntInf.* (IntInf.fromInt mult, IntInf.fromInt (n - 1)))
           val srcDyn = DynArray.new (2 * n, 0)
           val dstDyn = DynArray.new (2 * n, 0)
           fun addSpokes i =
@@ -221,7 +259,9 @@ struct
   fun star (dir : GraphCsr.direction, n : int) : GraphCsr.t =
     let
       val () = checkNonNeg ("star n", n)
+      val () = checkLimNodes n
       val m = if n <= 1 then 0 else n - 1
+      val () = checkLimEdges m
       val srcVec = Vector.tabulate (m, fn _ => 0)
       val dstVec = Vector.tabulate (m, fn i => i + 1)
     in
@@ -232,6 +272,11 @@ struct
     let
       val () = checkNonNeg ("completeBipartite n1", n1)
       val () = checkNonNeg ("completeBipartite n2", n2)
+      val n1Inf = IntInf.fromInt n1
+      val n2Inf = IntInf.fromInt n2
+      val () = checkLimNodesInf (IntInf.+ (n1Inf, n2Inf))
+      val mult = if dir = GraphCsr.Undirected then 1 else 2
+      val () = checkLimEdgesInf (IntInf.* (IntInf.fromInt mult, IntInf.* (n1Inf, n2Inf)))
       val n = n1 + n2
       val srcDyn = DynArray.new (Int.max (8, n1 * n2), 0)
       val dstDyn = DynArray.new (Int.max (8, n1 * n2), 0)
@@ -255,6 +300,14 @@ struct
     let
       val () = checkNonNeg ("grid rows", rows)
       val () = checkNonNeg ("grid cols", cols)
+      val rInf = IntInf.fromInt rows
+      val cInf = IntInf.fromInt cols
+      val () = checkLimNodesInf (IntInf.* (rInf, cInf))
+      val mInf =
+        if rows = 0 orelse cols = 0 then 0
+        else IntInf.+ (IntInf.* (rInf, IntInf.fromInt (cols - 1)),
+                       IntInf.* (cInf, IntInf.fromInt (rows - 1)))
+      val () = checkLimEdgesInf mInf
       val n = rows * cols
       val srcDyn = DynArray.new (Int.max (8, 2 * n), 0)
       val dstDyn = DynArray.new (Int.max (8, 2 * n), 0)
@@ -284,6 +337,21 @@ struct
     let
       val () = checkNonNeg ("torus rows", rows)
       val () = checkNonNeg ("torus cols", cols)
+      val rInf = IntInf.fromInt rows
+      val cInf = IntInf.fromInt cols
+      val nInf = IntInf.* (rInf, cInf)
+      val () = checkLimNodesInf nInf
+      val hInf =
+        if rows = 0 then 0
+        else if cols >= 3 then nInf
+        else if cols = 2 then (if dir = GraphCsr.Undirected then rInf else IntInf.* (2, rInf))
+        else 0
+      val vInf =
+        if cols = 0 then 0
+        else if rows >= 3 then nInf
+        else if rows = 2 then (if dir = GraphCsr.Undirected then cInf else IntInf.* (2, cInf))
+        else 0
+      val () = checkLimEdgesInf (IntInf.+ (hInf, vInf))
       val n = rows * cols
       val srcDyn = DynArray.new (Int.max (8, 2 * n), 0)
       val dstDyn = DynArray.new (Int.max (8, 2 * n), 0)
@@ -322,6 +390,9 @@ struct
           GraphError.fail (GraphError.InvalidArgument, "hypercube dimension must be in 0..20")
         else ()
       val n = Word.toInt (Word.<< (0w1, Word.fromInt d))
+      val () = checkLimNodes n
+      val ndInf = IntInf.* (IntInf.fromInt n, IntInf.fromInt d)
+      val () = checkLimEdgesInf (if dir = GraphCsr.Undirected then IntInf.div (ndInf, 2) else ndInf)
       val srcDyn = DynArray.new (Int.max (8, n * Int.max (1, d)), 0)
       val dstDyn = DynArray.new (Int.max (8, n * Int.max (1, d)), 0)
       val undir = (dir = GraphCsr.Undirected)
@@ -405,6 +476,8 @@ struct
   fun randomTree (dir : GraphCsr.direction, n : int) (rng0 : Random.gen) : GraphCsr.t * Random.gen =
     let
       val () = checkNonNeg ("randomTree n", n)
+      val () = checkLimNodes n
+      val () = checkLimEdges (if n <= 1 then 0 else n - 1)
     in
       if n <= 1 then (buildFromPairs (dir, n, []), rng0)
       else if n = 2 then (buildFromPairs (dir, 2, [(0, 1)]), rng0)
@@ -487,20 +560,26 @@ struct
       loop (n - 1, g0)
     end
 
+  val maxGeoSkip : int = Option.getOpt (Int.maxInt, 1073741823) div 4
+
   fun drawGeoSkip (p : real, g : Random.gen) : int * Random.gen =
     if p >= 1.0 then (0, g)
-    else if p <= 0.0 then (1000000000, g)
+    else if p <= 0.0 then (maxGeoSkip, g)
     else
       let
         val (u, g') = Random.real g
         val r = if u <= 0.0 then 1.0e~16 else if u >= 1.0 then 1.0 - 1.0e~16 else u
-        val ln1mP = Math.ln (1.0 - p)
+        val ln1mP =
+          if p < 1.0e~4 then ~(p * (1.0 + p * (0.5 + p / 3.0)))
+          else Math.ln (1.0 - p)
       in
-        if ln1mP >= 0.0 then (1000000000, g')
+        if ln1mP >= 0.0 then (maxGeoSkip, g')
         else
           let
             val q = Math.ln (1.0 - r) / ln1mP
-            val skip = Real.floor q
+            val skip =
+              if not (Real.isFinite q) orelse q >= Real.fromInt maxGeoSkip then maxGeoSkip
+              else (Real.floor q handle Overflow => maxGeoSkip)
           in
             (if skip < 0 then 0 else skip, g')
           end
@@ -509,7 +588,13 @@ struct
   fun randomDag {n : int, edgeProb : real, permute : bool} (rng0 : Random.gen) : GraphCsr.t * Random.gen =
     let
       val () = checkNonNeg ("randomDag n", n)
+      val () = checkLimNodes n
       val () = checkProb ("randomDag edgeProb", edgeProb)
+      val () =
+        if edgeProb >= 1.0 then
+          let val nInf = IntInf.fromInt n
+          in checkLimEdgesInf (IntInf.div (IntInf.* (nInf, IntInf.- (nInf, 1)), 2)) end
+        else ()
     in
       if n <= 1 orelse Real.== (edgeProb, 0.0) then (buildFromPairs (GraphCsr.Directed, n, []), rng0)
       else
@@ -559,6 +644,7 @@ struct
   fun seriesParallel (dir : GraphCsr.direction, n : int) (rng0 : Random.gen) : GraphCsr.t * Random.gen =
     let
       val () = checkNonNeg ("seriesParallel n", n)
+      val () = checkLimNodes n
     in
       if n <= 1 then (buildFromPairs (dir, n, []), rng0)
       else if n = 2 then (buildFromPairs (dir, 2, [(0, 1)]), rng0)
@@ -600,6 +686,8 @@ struct
   fun maximalPlanar (dir : GraphCsr.direction, n : int) (rng0 : Random.gen) : GraphCsr.t * Random.gen =
     let
       val () = checkNonNeg ("maximalPlanar n", n)
+      val () = checkLimNodes n
+      val () = if n > 3 then checkLimEdgesInf (IntInf.- (IntInf.* (3, IntInf.fromInt n), 6)) else ()
     in
       if n <= 3 then (complete (dir, n), rng0)
       else
@@ -640,7 +728,19 @@ struct
                     (rng0 : Random.gen) : GraphCsr.t * Random.gen =
     let
       val () = checkNonNeg ("erdosRenyiGnp n", n)
+      val () = checkLimNodes n
       val () = checkProb ("erdosRenyiGnp p", p)
+      val () =
+        if p >= 1.0 then
+          let
+            val nInf = IntInf.fromInt n
+            val base =
+              if direction = GraphCsr.Undirected then IntInf.div (IntInf.* (nInf, IntInf.- (nInf, 1)), 2)
+              else IntInf.* (nInf, IntInf.- (nInf, 1))
+          in
+            checkLimEdgesInf (if selfLoops then IntInf.+ (base, nInf) else base)
+          end
+        else ()
     in
       if n = 0 orelse Real.== (p, 0.0) then (buildFromPairs (direction, n, []), rng0)
       else
@@ -729,6 +829,8 @@ struct
     let
       val () = checkNonNeg ("erdosRenyiGnm n", n)
       val () = checkNonNeg ("erdosRenyiGnm m", m)
+      val () = checkLimNodes n
+      val () = checkLimEdges m
       val undir = (direction = GraphCsr.Undirected)
       val nInf = IntInf.fromInt n
       val cap : IntInf.int =
@@ -836,9 +938,16 @@ struct
       val () = checkNonNeg ("wattsStrogatz n", n)
       val () = checkProb ("wattsStrogatz beta", beta)
       val () =
-        if k < 0 orelse k mod 2 <> 0 orelse (n > 0 andalso k >= n) then
+        if k < 0 orelse k mod 2 <> 0 orelse (n = 0 andalso k > 0) orelse (n > 0 andalso k >= n) then
           GraphError.fail (GraphError.InvalidArgument, "wattsStrogatz requires even 0 <= k < n")
         else ()
+      val () = checkLimNodes n
+      val mInf =
+        if direction = GraphCsr.Undirected then
+          IntInf.* (IntInf.fromInt n, IntInf.fromInt (k div 2))
+        else
+          IntInf.* (IntInf.fromInt n, IntInf.fromInt k)
+      val () = checkLimEdgesInf mInf
     in
       if n = 0 orelse k = 0 then (buildFromPairs (direction, n, []), rng0)
       else
@@ -914,6 +1023,11 @@ struct
       val () =
         if n > 0 andalso m >= n then
           GraphError.fail (GraphError.InvalidArgument, "barabasiAlbert requires m < n")
+        else ()
+      val () = checkLimNodes n
+      val () =
+        if n > 1 andalso m > 0 then
+          checkLimEdgesInf (IntInf.* (IntInf.fromInt (n - m), IntInf.fromInt m))
         else ()
     in
       if n <= 1 orelse m = 0 then (buildFromPairs (direction, n, []), rng0)
@@ -992,6 +1106,8 @@ struct
               GraphError.fail (GraphError.InvalidArgument, "sbm probs col count mismatch")
             else Vector.app (fn p => checkProb ("sbm prob", p)) row) probs
       val sizeVec = Vector.fromList sizes
+      val nInf = Vector.foldl (fn (s, acc) => IntInf.+ (acc, IntInf.fromInt s)) 0 sizeVec
+      val () = checkLimNodesInf nInf
       val offsets = Array.array (k + 1, 0)
       val n = Vector.foldli (fn (i, s, acc) => (Array.update (offsets, i, acc); acc + s)) 0 sizeVec
       val () = Array.update (offsets, k, n)
@@ -1132,6 +1248,7 @@ struct
         then
           GraphError.fail (GraphError.InvalidArgument, "invalid LFR parameters")
         else ()
+      val () = checkLimNodes n
     in
       if n = 0 then
         ({graph = GraphCsr.empty GraphCsr.Undirected, communities = Vector.fromList []}, rng0)
@@ -1170,37 +1287,43 @@ struct
 
           (* Calibrate minDegree on [1, effMaxDeg] so discrete truncated power-law mean matches avgDegree *)
           val effMaxDeg = Int.min (maxDegree, Int.max (1, n - 1))
-          val minDeg =
-            let
-              fun meanFor kMin =
-                let
-                  fun lp (k, wSum, wkSum) =
-                    if k > effMaxDeg then
-                      if wSum > 0.0 then wkSum / wSum else Real.fromInt kMin
-                    else
-                      let val w = Math.pow (Real.fromInt k, ~tau1)
-                      in lp (k + 1, wSum + w, wkSum + w * Real.fromInt k) end
-                in lp (kMin, 0.0, 0.0) end
-              fun pick (kMin, bestK, bestErr) =
-                if kMin > effMaxDeg then bestK
-                else
-                  let val err = Real.abs (meanFor kMin - avgDegree)
-                  in
-                    if err < bestErr then pick (kMin + 1, kMin, err)
-                    else pick (kMin + 1, bestK, bestErr)
-                  end
-            in
-              pick (1, 1, Real.posInf)
-            end
-          val degCdf = buildCdf (minDeg, effMaxDeg, tau1)
-
-          val degArr = Array.array (n, 1)
-          fun sampleDegs (u, g) =
-            if u >= n then g
+          val (degArr, rng1) =
+            if Real.== (avgDegree, 0.0) then
+              (Array.array (n, 0), rng0)
             else
-              let val (d, g') = sampleFromCdf (minDeg, degCdf, g)
-              in Array.update (degArr, u, d); sampleDegs (u + 1, g') end
-          val rng1 = sampleDegs (0, rng0)
+              let
+                val minDeg =
+                  let
+                    fun meanFor kMin =
+                      let
+                        fun lp (k, wSum, wkSum) =
+                          if k > effMaxDeg then
+                            if wSum > 0.0 then wkSum / wSum else Real.fromInt kMin
+                          else
+                            let val w = Math.pow (Real.fromInt k, ~tau1)
+                            in lp (k + 1, wSum + w, wkSum + w * Real.fromInt k) end
+                      in lp (kMin, 0.0, 0.0) end
+                    fun pick (kMin, bestK, bestErr) =
+                      if kMin > effMaxDeg then bestK
+                      else
+                        let val err = Real.abs (meanFor kMin - avgDegree)
+                        in
+                          if err < bestErr then pick (kMin + 1, kMin, err)
+                          else pick (kMin + 1, bestK, bestErr)
+                        end
+                  in
+                    pick (1, 1, Real.posInf)
+                  end
+                val degCdf = buildCdf (minDeg, effMaxDeg, tau1)
+                val arr = Array.array (n, 1)
+                fun sampleDegs (u, g) =
+                  if u >= n then g
+                  else
+                    let val (d, g') = sampleFromCdf (minDeg, degCdf, g)
+                    in Array.update (arr, u, d); sampleDegs (u + 1, g') end
+              in
+                (arr, sampleDegs (0, rng0))
+              end
 
           (* Partition n nodes into communities with sizes drawn from power law *)
           val effMinC = Int.min (minComm, n)
@@ -1282,11 +1405,62 @@ struct
               addPair 0; g1
             end
 
+          fun pairInterStubs (lst : int list, g : Random.gen) : Random.gen =
+            let
+              val arr = Array.fromList lst
+              val m = Array.length arr
+              val g1 = shuffleArray (arr, g)
+              fun findPartner (u, cu, j) =
+                if j >= m then ~1
+                else
+                  let val cand = Array.sub (arr, j)
+                  in
+                    if Array.sub (commOf, cand) <> cu
+                       andalso not (IntSet.member (Array.sub (adj, u), cand))
+                    then j
+                    else findPartner (u, cu, j + 1)
+                  end
+              fun addPair i =
+                if i + 1 >= m then ()
+                else
+                  let
+                    val u = Array.sub (arr, i)
+                    val cu = Array.sub (commOf, u)
+                    val v0 = Array.sub (arr, i + 1)
+                    val v =
+                      if Array.sub (commOf, v0) <> cu
+                         andalso not (IntSet.member (Array.sub (adj, u), v0))
+                      then v0
+                      else
+                        let val j = findPartner (u, cu, i + 2)
+                        in
+                          if j >= 0 then
+                            let val vj = Array.sub (arr, j)
+                            in
+                              Array.update (arr, j, v0);
+                              Array.update (arr, i + 1, vj);
+                              vj
+                            end
+                          else v0
+                        end
+                  in
+                    if u <> v andalso Array.sub (commOf, v) <> cu
+                       andalso not (IntSet.member (Array.sub (adj, u), v))
+                    then
+                      (Array.update (adj, u, IntSet.add (Array.sub (adj, u), v));
+                       Array.update (adj, v, IntSet.add (Array.sub (adj, v), u)))
+                    else ();
+                    addPair (i + 2)
+                  end
+            in
+              addPair 0; g1
+            end
+
           fun loopIntra (c, g) =
             if c >= numComms then g
             else loopIntra (c + 1, pairStubList (Array.sub (intraStubs, c), g))
           val rng3 = loopIntra (0, rng2)
-          val rng4 = pairStubList (!interStubs, rng3)
+          val rng4 = pairInterStubs (!interStubs, rng3)
 
           val srcDyn = DynArray.new (Int.max (16, n * 4), 0)
           val dstDyn = DynArray.new (Int.max (16, n * 4), 0)
@@ -1316,6 +1490,7 @@ struct
               (rng0 : Random.gen) : GraphCsr.t * Random.gen =
     let
       val n = Vector.length expectedDegrees
+      val () = checkLimNodes n
       val () = Vector.app (fn w =>
         if not (Real.isFinite w) orelse w < 0.0 then
           GraphError.fail (GraphError.InvalidArgument, "chungLu expected degrees must be finite and >= 0")
@@ -1395,6 +1570,7 @@ struct
   fun rgg {n : int, radius : real, torus : bool} (rng0 : Random.gen) : GraphCsr.t * Random.gen =
     let
       val () = checkNonNeg ("rgg n", n)
+      val () = checkLimNodes n
       val () =
         if not (Real.isFinite radius) orelse radius < 0.0 then
           GraphError.fail (GraphError.InvalidArgument, "rgg radius must be finite and >= 0")
@@ -1422,7 +1598,7 @@ struct
           val dstDyn = DynArray.new (Int.max (16, n), 0)
         in
           if Real.== (radius, 0.0) then (buildFromDyn (GraphCsr.Undirected, n, srcDyn, dstDyn), rng1)
-          else if radius >= 0.5 then
+          else if radius >= 1.0 / 3.0 then
             let
               fun loopI i =
                 if i >= n then ()
@@ -1542,6 +1718,7 @@ struct
                  (rng0 : Random.gen) : GraphCsr.t * Random.gen =
     let
       val () = checkNonNeg ("hyperbolic n", n)
+      val () = checkLimNodes n
       val () =
         if not (Real.isFinite avgDegree) orelse avgDegree < 0.0
            orelse not (Real.isFinite gamma) orelse gamma <= 2.0
@@ -1562,7 +1739,9 @@ struct
 
           val thetas = Array.array (n, 0.0)
           val radii = Array.array (n, 0.0)
-          val maxExp = Math.exp (alpha * rMax)
+          val alphaRMax = alpha * rMax
+          val useLargeAlpha = alphaRMax > 40.0
+          val maxExp = if useLargeAlpha then 0.0 else Math.exp alphaRMax
           fun acosh x = Math.ln (x + Math.sqrt (Real.max (0.0, x * x - 1.0)))
 
           fun samplePts (i, g) =
@@ -1572,9 +1751,13 @@ struct
                 val (uT, g1) = Random.real g
                 val (uR, g2) = Random.real g1
                 val theta = uT * twoPi
-                (* r ~ alpha * sinh(alpha * r) on [0, rMax] *)
-                val coshAlphaR = 1.0 + uR * (0.5 * (maxExp + 1.0 / maxExp) - 1.0)
-                val r = acosh (Real.max (1.0, coshAlphaR)) / alpha
+                (* r ~ alpha * sinh(alpha * r) on [0, rMax]; use log-space asymptote when alpha*rMax > 40 *)
+                val r =
+                  if useLargeAlpha then
+                    Real.max (0.0, rMax + Math.ln (Real.max (1.0e~300, uR)) / alpha)
+                  else
+                    let val coshAlphaR = 1.0 + uR * (0.5 * (maxExp + 1.0 / maxExp) - 1.0)
+                    in acosh (Real.max (1.0, coshAlphaR)) / alpha end
               in
                 Array.update (thetas, i, theta);
                 Array.update (radii, i, r);
@@ -1689,6 +1872,8 @@ struct
           GraphError.fail (GraphError.InvalidArgument, "kroneckerRmat probabilities must be non-negative and sum to 1.0")
         else ()
       val n = Word.toInt (Word.<< (0w1, Word.fromInt log2Nodes))
+      val () = checkLimNodes n
+      val () = checkLimEdges edgeCount
     in
       if edgeCount = 0 then (buildFromPairs (direction, n, []), rng0)
       else

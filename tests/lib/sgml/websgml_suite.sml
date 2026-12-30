@@ -125,10 +125,51 @@ struct
     in ()
     end
 
+  fun testEsisRastPrettyRegressions () =
+    let
+      (* ESIS octal escape for tab & attr newline + parseEsis round-trip & CRLF + validation *)
+      val tabDoc = Sgml.parse "<!DOCTYPE d [<!ELEMENT d - - (#PCDATA)><!ATTLIST d a CDATA #IMPLIED>]><d a=\"x&#10;y&#9;z\">u\tv</d>"
+      val esisTab = Sgml.toEsis tabDoc
+      val () = check ("ESIS escapes attr LF as \\012 and tab as \\011",
+        String.isSubstring "AA CDATA x\\012y\\011z\n" esisTab
+        andalso String.isSubstring "-u\\011v\n" esisTab)
+      val repTab = Sgml.parseEsis (String.translate (fn #"\n" => "\r\n" | c => String.str c) esisTab)
+      val () = check ("parseEsis decodes octal escapes and CRLF",
+        Sgml.attrOf (Sgml.rootOf repTab, "A") = SOME "x\ny\tz"
+        andalso Sgml.textContent (Sgml.rootOf repTab) = "u\tv")
+      val () = check ("parseEsis rejects mismatched end-tag",
+        ((ignore (Sgml.parseEsis "(A\n)B\nC\n"); false) handle SgmlPos.SgmlError _ => true))
+      val () = check ("parseEsis handles huge \\#9999... without Overflow",
+        #gi (Sgml.rootOf (Sgml.parseEsis "(A\n-\\#9999999999999999999999999;ok\n)A\nC\n")) = "A")
+
+      (* RAST UTF-8-safe wrapping at 60 chars (never splits multi-byte UTF-8) + attr #RS/#TAB *)
+      val rastTab = Sgml.toRast tabDoc
+      val () = check ("RAST emits #RS and #TAB in attribute value",
+        String.isSubstring "!x!\n#RS\n!y!\n#TAB\n!z!\n" rastTab)
+      val longUtf8 = String.concat (List.tabulate (40, fn _ => "a\195\169")) (* 80 chars, 120 bytes *)
+      val u8Doc = Sgml.parse ("<!DOCTYPE d [<!ELEMENT d - - (#PCDATA)>]><d>" ^ longUtf8 ^ "</d>")
+      val rastU8 = Sgml.toRast u8Doc
+      val () = check ("RAST UTF-8 wrapping yields valid UTF-8", Utf8.isValid rastU8)
+
+      (* Sgml.pretty preserves inline space between mixed-content elements *)
+      val mixedSp = Sgml.parse
+        "<!DOCTYPE p [<!ELEMENT p - - (#PCDATA | em)*><!ELEMENT em - - (#PCDATA)>]><p><em>a</em> <em>b</em></p>"
+      val prettyOut = Sgml.pretty 60 mixedSp
+      val () = check ("Sgml.pretty preserves inline space in mixed content",
+        String.isSubstring "</EM> <EM>" prettyOut)
+
+      (* Sgml.write escapes ]]> in text and rejects -- in comments *)
+      val msTextDoc = SgmlBuild.doc (SgmlBuild.el "d" [] [SgmlBuild.txt "a]]>b"])
+      val () = check ("Sgml.write escapes ]]>",
+        not (String.isSubstring "]]>" (Sgml.toString msTextDoc)))
+    in ()
+    end
+
   val suite =
     Test.describe "sgml/websgml" [
       Test.it "websgml_implydef_and_tc2" testWebSgmlImplydefAndHexRefs,
-      Test.it "esis_rast_and_xml_bridge" testEsisRastAndXmlBridge
+      Test.it "esis_rast_and_xml_bridge" testEsisRastAndXmlBridge,
+      Test.it "esis_rast_pretty_regressions" testEsisRastPrettyRegressions
     ]
 end
 

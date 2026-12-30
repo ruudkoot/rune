@@ -54,17 +54,185 @@ struct
     title = NONE
   }
 
+  fun isValidUnit (u : string) : bool =
+    case u of
+      "pt" => true | "bp" => true | "mm" => true | "cm" => true
+    | "in" => true | "pc" => true | "dd" => true | "cc" => true
+    | "sp" => true | "em" => true | "ex" => true
+    | _ => false
+
+  fun isValidDocumentClass (cls : string) : bool =
+    let
+      val n = size cls
+      fun isIdentChar c =
+        Char.isAlphaNum c orelse c = #"-" orelse c = #"_"
+    in
+      n >= 1 andalso n <= 64
+      andalso Char.isAlpha (String.sub (cls, 0))
+      andalso CharVector.all isIdentChar cls
+    end
+
+  fun formatNodeId (u : Graph.node_id) : string =
+    "n" ^ String.translate (fn #"~" => "m" | c => String.str c) (Int.toString u)
+
   fun formatRealFixed (dp : int, x : real) : string =
     let
-      val x0 = if Real.isFinite x then x else 0.0
+      val x0 =
+        if not (Real.isFinite x) then 0.0
+        else if x > 1.0e7 then 1.0e7
+        else if x < ~1.0e7 then ~1.0e7
+        else x
       val xClean = if Real.abs x0 < 1.0e~6 then 0.0 else x0
       val s = String.translate (fn #"~" => "-" | c => String.str c)
                 (Real.fmt (StringCvt.FIX (SOME dp)) xClean)
+      val isNegZero =
+        String.isPrefix "-" s
+        andalso CharVector.all (fn c => c = #"-" orelse c = #"0" orelse c = #".") s
     in
-      if s = "-0.00" orelse s = "-0.0" orelse s = "-0" then
-        String.extract (s, 1, NONE)
+      if isNegZero then String.extract (s, 1, NONE)
       else s
     end
+
+  val safeMathCommands : StringSet.set = StringSet.fromList [
+    (* Greek letters *)
+    "alpha", "beta", "gamma", "delta", "epsilon", "varepsilon", "zeta", "eta",
+    "theta", "vartheta", "iota", "kappa", "lambda", "mu", "nu", "xi", "pi",
+    "varpi", "rho", "varrho", "sigma", "varsigma", "tau", "upsilon", "phi",
+    "varphi", "chi", "psi", "omega",
+    "Gamma", "Delta", "Theta", "Lambda", "Xi", "Pi", "Sigma", "Upsilon",
+    "Phi", "Psi", "Omega",
+    (* Binary operators, relations, arrows, logic, sets *)
+    "cdot", "cdots", "ldots", "dots", "vdots", "ddots", "times", "div",
+    "pm", "mp", "circ", "bullet", "star", "ast", "oplus", "otimes", "odot",
+    "cup", "cap", "setminus", "subset", "subseteq", "supset", "supseteq",
+    "in", "notin", "ni", "emptyset", "varnothing", "forall", "exists",
+    "neg", "lnot", "land", "lor", "wedge", "vee", "top", "bot",
+    "to", "gets", "mapsto", "rightarrow", "leftarrow", "leftrightarrow",
+    "Rightarrow", "Leftarrow", "Leftrightarrow", "implies", "iff",
+    "le", "leq", "ge", "geq", "ne", "neq", "approx", "equiv", "sim", "simeq",
+    "cong", "propto", "ll", "gg", "perp", "parallel", "mid", "vdash", "models",
+    "infty", "partial", "nabla", "aleph", "hbar", "ell", "Re", "Im", "wp",
+    "angle", "triangle", "prime", "dagger", "ddagger", "degree",
+    (* Standard functions *)
+    "sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan",
+    "sinh", "cosh", "tanh", "exp", "log", "ln", "lg", "det", "dim", "gcd",
+    "hom", "ker", "lim", "limsup", "liminf", "max", "min", "sup", "inf",
+    "arg", "deg", "Pr", "mod", "bmod", "pmod",
+    (* Big operators, fractions, roots, accents *)
+    "sum", "prod", "coprod", "int", "iint", "iiint", "oint",
+    "bigcup", "bigcap", "bigoplus", "bigotimes", "bigwedge", "bigvee",
+    "frac", "dfrac", "tfrac", "sqrt", "binom",
+    "overline", "underline", "hat", "widehat", "bar", "tilde", "widetilde",
+    "vec", "dot", "ddot", "check", "acute", "grave", "breve",
+    (* Delimiters, spacing, math fonts *)
+    "left", "right", "bigl", "bigr", "Bigl", "Bigr",
+    "langle", "rangle", "lfloor", "rfloor", "lceil", "rceil",
+    "lvert", "rvert", "lVert", "rVert", "vert", "Vert",
+    "quad", "qquad",
+    "mathrm", "mathbf", "mathit", "mathsf", "mathtt", "mathcal", "mathbb",
+    "mathfrak", "operatorname"
+  ]
+
+  val safeDelimCommands : StringSet.set = StringSet.fromList [
+    "langle", "rangle", "lfloor", "rfloor", "lceil", "rceil",
+    "lvert", "rvert", "lVert", "rVert", "vert", "Vert"
+  ]
+
+  fun isSafeMathSpan (inner : string) : bool =
+    let
+      val m = size inner
+      fun skipSpaces i =
+        if i < m andalso String.sub (inner, i) = #" " then skipSpaces (i + 1)
+        else i
+      fun scanAlpha i =
+        if i < m andalso Char.isAlpha (String.sub (inner, i)) then scanAlpha (i + 1)
+        else i
+      fun consumeDelim i0 =
+        let val i = skipSpaces i0
+        in
+          if i >= m then NONE
+          else
+            let val c = String.sub (inner, i)
+            in
+              if c = #"(" orelse c = #")" orelse c = #"[" orelse c = #"]"
+                 orelse c = #"." orelse c = #"|" orelse c = #"/" then
+                SOME (i + 1)
+              else if c = #"\\" andalso i + 1 < m then
+                let val c1 = String.sub (inner, i + 1)
+                in
+                  if c1 = #"{" orelse c1 = #"}" orelse c1 = #"|" then
+                    SOME (i + 2)
+                  else if Char.isAlpha c1 then
+                    let
+                      val j = scanAlpha (i + 1)
+                      val nm = String.substring (inner, i + 1, j - (i + 1))
+                    in
+                      if StringSet.member (safeDelimCommands, nm) then SOME j
+                      else NONE
+                    end
+                  else NONE
+                end
+              else NONE
+            end
+        end
+      fun walk (k, braceDepth, leftDepth) =
+        if k >= m then braceDepth = 0 andalso leftDepth = 0
+        else
+          let
+            val c = String.sub (inner, k)
+            val code = Char.ord c
+          in
+            if code < 32 orelse code = 127
+               orelse c = #"%" orelse c = #"#" orelse c = #"&"
+               orelse c = #"~" orelse c = #"$" then
+              false
+            else if c = #"^" andalso k + 1 < m andalso String.sub (inner, k + 1) = #"^" then
+              false
+            else if c = #"{" then
+              if braceDepth >= 16 then false
+              else walk (k + 1, braceDepth + 1, leftDepth)
+            else if c = #"}" then
+              if braceDepth <= 0 then false
+              else walk (k + 1, braceDepth - 1, leftDepth)
+            else if c = #"\\" then
+              if k + 1 >= m then false
+              else
+                let val c1 = String.sub (inner, k + 1)
+                in
+                  if Char.isAlpha c1 then
+                    let
+                      val j = scanAlpha (k + 1)
+                      val cmd = String.substring (inner, k + 1, j - (k + 1))
+                    in
+                      if not (StringSet.member (safeMathCommands, cmd)) then false
+                      else if cmd = "left" then
+                        if leftDepth >= 16 then false
+                        else
+                          case consumeDelim j of
+                            SOME j' => walk (j', braceDepth, leftDepth + 1)
+                          | NONE => false
+                      else if cmd = "right" then
+                        if leftDepth <= 0 then false
+                        else
+                          case consumeDelim j of
+                            SOME j' => walk (j', braceDepth, leftDepth - 1)
+                          | NONE => false
+                      else walk (j, braceDepth, leftDepth)
+                    end
+                  else if c1 = #"{" orelse c1 = #"}" orelse c1 = #"|"
+                          orelse c1 = #"," orelse c1 = #";" orelse c1 = #":"
+                          orelse c1 = #"!" orelse c1 = #" " then
+                    walk (k + 2, braceDepth, leftDepth)
+                  else false
+                end
+            else walk (k + 1, braceDepth, leftDepth)
+          end
+    in
+      m > 0 andalso walk (0, 0, 0)
+    end
+
+  fun hasLineBreak (s : string) : bool =
+    CharVector.exists (fn c => c = #"\n" orelse c = #"\r") s
 
   fun escapeLatexText (s : string) : string =
     let
@@ -82,8 +250,28 @@ struct
         | #"_" => CharBuf.pushString (buf, "\\_")
         | #"^" => CharBuf.pushString (buf, "\\textasciicircum{}")
         | #"~" => CharBuf.pushString (buf, "\\textasciitilde{}")
-        | #"\n" => CharBuf.pushString (buf, "\\\\")
-        | _ => CharBuf.pushChar (buf, c)
+        | #"\n" => CharBuf.pushString (buf, "\\\\{}")
+        | #"\t" => CharBuf.pushChar (buf, #" ")
+        | _ =>
+            let val code = Char.ord c
+            in
+              if code < 32 orelse code = 127 then ()
+              else CharBuf.pushChar (buf, c)
+            end
+
+      fun pushPlainRange (i, stop) =
+        if i >= stop then ()
+        else
+          let val c = String.sub (s, i)
+          in
+            if c = #"\r" then
+              (CharBuf.pushString (buf, "\\\\{}");
+               if i + 1 < stop andalso String.sub (s, i + 1) = #"\n" then
+                 pushPlainRange (i + 2, stop)
+               else pushPlainRange (i + 1, stop))
+            else
+              (pushPlainChar c; pushPlainRange (i + 1, stop))
+          end
 
       (* Find matching unescaped $ ... $ math span *)
       fun findClosingDollar i =
@@ -97,13 +285,25 @@ struct
         else
           let val c = String.sub (s, i)
           in
-            if c = #"\\" andalso i + 1 < n andalso String.sub (s, i + 1) = #"$" then
+            if c = #"\r" then
+              (CharBuf.pushString (buf, "\\\\{}");
+               if i + 1 < n andalso String.sub (s, i + 1) = #"\n" then
+                 loop (i + 2)
+               else loop (i + 1))
+            else if c = #"\\" andalso i + 1 < n andalso String.sub (s, i + 1) = #"$" then
               (CharBuf.pushString (buf, "\\$"); loop (i + 2))
             else if c = #"$" then
               (case findClosingDollar (i + 1) of
                  SOME j =>
-                   (CharBuf.pushString (buf, String.substring (s, i, j - i + 1));
-                    loop (j + 1))
+                   let val inner = String.substring (s, i + 1, j - i - 1)
+                   in
+                     if isSafeMathSpan inner then
+                       (CharBuf.pushString (buf, String.substring (s, i, j - i + 1));
+                        loop (j + 1))
+                     else
+                       (pushPlainRange (i, j + 1);
+                        loop (j + 1))
+                   end
                | NONE =>
                    (CharBuf.pushString (buf, "\\$"); loop (i + 1)))
             else
@@ -186,22 +386,38 @@ struct
           code = GraphError.InvalidArgument,
           message = "GraphVizTikz.toTikz: scale must be positive and finite"
         }
+      val () =
+        if isValidUnit (#unit opts) then ()
+        else raise GraphError.GraphError {
+          code = GraphError.InvalidArgument,
+          message = "GraphVizTikz.toTikz: invalid TeX length unit"
+        }
+      val () =
+        if not (#standalone opts) orelse isValidDocumentClass (#documentClass opts) then ()
+        else raise GraphError.GraphError {
+          code = GraphError.InvalidArgument,
+          message = "GraphVizTikz.toTikz: invalid LaTeX documentClass"
+        }
       val unitStr = #unit opts
-      val maxY =
+      val maxYRaw =
         case #bounds lay of
           G.Box b => #maxY b
         | G.EmptyBox => #heightPt lay
+      val maxY = if Real.isFinite maxYRaw then maxYRaw else 0.0
 
       fun tx (x : real) = formatRealFixed (2, x)
       fun ty (y : real) =
         let val y' = if #flipY opts then maxY - y else y
         in formatRealFixed (2, y') end
       fun ptStr (p : G.point) = "(" ^ tx (#x p) ^ ", " ^ ty (#y p) ^ ")"
-      fun dimStr (v : real) = formatRealFixed (2, Real.max (1.0, v)) ^ unitStr
+      fun dimStr (v : real) =
+        let val vSafe = if Real.isFinite v then Real.max (1.0, v) else 1.0
+        in formatRealFixed (2, vSafe) ^ unitStr end
 
       (* Deduplicated RGB color definitions *)
       val colorTable : string StringTable.table = StringTable.new 16
       val colorDefsRev = ref ([] : (string * int * int * int) list)
+      val colorCount = ref 0
       fun internColor (c : Color.t) : string =
         let
           val s8 = Color.toSrgb8 c
@@ -213,7 +429,10 @@ struct
           case StringTable.find (colorTable, key) of
             SOME nm => nm
           | NONE =>
-              let val nm = "gvcol" ^ Int.toString (List.length (!colorDefsRev))
+              let
+                val idx = !colorCount
+                val () = colorCount := idx + 1
+                val nm = "gvcol" ^ Int.toString idx
               in
                 StringTable.insert (colorTable, key, nm);
                 colorDefsRev := (nm, r, g, b) :: !colorDefsRev;
@@ -228,6 +447,11 @@ struct
       val clusStrokeNm = internColor clusStrokeC
       val portFillNm = internColor (Color.fromRgb8 (48, 76, 120))
 
+      val clusterLblMap = Vector.foldl (fn (lg : GraphGeom.label_geom, m) =>
+        case #owner lg of
+          GraphGeom.LabelCluster cid => IntMap.insert (m, cid, lg)
+        | _ => m) IntMap.empty (#labels lay)
+
       (* Clusters *)
       val clusterDocs =
         if not (#showClusters opts) orelse Vector.length (#clusters lay) = 0 then []
@@ -238,8 +462,7 @@ struct
                 val bx = #box cg
                 val pLL = G.pt (#minX bx, #maxY bx)
                 val pUR = G.pt (#maxX bx, #minY bx)
-                val lblOpt = Vector.find (fn (lg : GraphGeom.label_geom) =>
-                  #owner lg = GraphGeom.LabelCluster (#cluster cg)) (#labels lay)
+                val lblOpt = IntMap.find (clusterLblMap, #cluster cg)
                 val drawDoc = Line (
                   "\\draw[fill=" ^ clusFillNm ^ ", draw=" ^ clusStrokeNm
                   ^ ", rounded corners=5pt, dashed, line width=0.8pt] "
@@ -248,9 +471,14 @@ struct
                   case lblOpt of
                     NONE => []
                   | SOME lg =>
-                      [Line ("\\node[anchor=north west, font=\\footnotesize\\bfseries, text=black] at ("
-                             ^ tx (#minX bx + 4.0) ^ ", " ^ ty (#minY bx + 2.0) ^ ") {"
-                             ^ escapeLatexText (#text lg) ^ "};")]
+                      let
+                        val alignOpt = if hasLineBreak (#text lg) then ", align=left" else ""
+                      in
+                        [Line ("\\node[anchor=north west, font=\\footnotesize\\bfseries, text=black"
+                               ^ alignOpt ^ "] at ("
+                               ^ tx (#minX bx + 4.0) ^ ", " ^ ty (#minY bx + 2.0) ^ ") {"
+                               ^ escapeLatexText (#text lg) ^ "};")]
+                      end
               in
                 drawDoc :: (lblDocs @ acc)
               end) [] (#clusters lay)
@@ -283,7 +511,8 @@ struct
             let
               val eid = #edge eg
               val ecNm = internColor (edgeStrokeFn eid)
-              val ew = formatRealFixed (2, Real.max (0.3, edgeWidthFn eid))
+              val ewRaw = edgeWidthFn eid
+              val ew = formatRealFixed (2, if Real.isFinite ewRaw then Real.max (0.3, ewRaw) else 0.9)
               val arrowOpt = if isDirectedFn eid then "-{Stealth[length=5pt,width=3.8pt]}, " else ""
               val startStr = ptStr (G.segmentStart s0)
               val segStr = String.concat (List.map segToTikzPath (#segments eg))
@@ -315,8 +544,7 @@ struct
           val strokeNm = internColor strokeC
           val (shpOptStr, isCustom) = tikzShapeStyle (#shape ng)
           val lblStr = Option.getOpt (nodeLabelFn u, "")
-          val hasNewline = CharVector.exists (fn c => c = #"\n") lblStr
-          val alignOpt = if hasNewline then ", align=center" else ""
+          val alignOpt = if hasLineBreak lblStr then ", align=center" else ""
           val escapedLbl = escapeLatexText lblStr
           val customDraws =
             if isCustom then
@@ -333,7 +561,7 @@ struct
           val nodeLine = Line (
             "\\node[" ^ shpOptStr ^ ", " ^ drawAndFill ^ ", line width=0.9pt, "
             ^ "minimum width=" ^ dimStr (#width sz) ^ ", minimum height=" ^ dimStr (#height sz)
-            ^ ", inner sep=2pt" ^ alignOpt ^ "] (n" ^ Int.toString u ^ ") at "
+            ^ ", inner sep=2pt" ^ alignOpt ^ "] (" ^ formatNodeId u ^ ") at "
             ^ ptStr (#center ng) ^ " {" ^ escapedLbl ^ "};")
         in
           customDraws @ (nodeLine :: acc)
@@ -357,15 +585,18 @@ struct
           | GraphGeom.LabelEdge eid =>
               let
                 val txt = case edgeLabelFn eid of SOME s => s | NONE => #text lg
-                val hasNl = CharVector.exists (fn c => c = #"\n") txt
-                val alignOpt = if hasNl then ", align=center" else ""
+                val alignOpt = if hasLineBreak txt then ", align=center" else ""
               in
                 Line ("\\node[fill=white, fill opacity=0.88, text opacity=1, inner sep=1.5pt, font=\\scriptsize"
                       ^ alignOpt ^ "] at " ^ ptStr (#anchor lg) ^ " {" ^ escapeLatexText txt ^ "};") :: acc
               end
           | GraphGeom.LabelPort _ =>
-              Line ("\\node[fill=white, fill opacity=0.85, text opacity=1, inner sep=1pt, font=\\tiny] at "
-                    ^ ptStr (#anchor lg) ^ " {" ^ escapeLatexText (#text lg) ^ "};") :: acc) [] (#labels lay)
+              let val alignOpt = if hasLineBreak (#text lg) then ", align=center" else ""
+              in
+                Line ("\\node[fill=white, fill opacity=0.85, text opacity=1, inner sep=1pt, font=\\tiny"
+                      ^ alignOpt ^ "] at "
+                      ^ ptStr (#anchor lg) ^ " {" ^ escapeLatexText (#text lg) ^ "};") :: acc
+              end) [] (#labels lay)
 
       (* Title *)
       val titleDocs =
@@ -381,13 +612,14 @@ struct
                 case #bounds lay of
                   G.Box b => #minY b - 14.0
                 | G.EmptyBox => ~14.0
+              val alignOpt = if hasLineBreak t then ", align=center" else ""
             in
-              [Line ("\\node[font=\\bfseries] at (" ^ tx cx ^ ", " ^ ty topY ^ ") {" ^ escapeLatexText t ^ "};")]
+              [Line ("\\node[font=\\bfseries" ^ alignOpt ^ "] at (" ^ tx cx ^ ", " ^ ty topY ^ ") {" ^ escapeLatexText t ^ "};")]
             end
 
-      val colorDefDocs = List.map (fn (nm, r, g, b) =>
-        Line ("\\definecolor{" ^ nm ^ "}{RGB}{" ^ Int.toString r ^ "," ^ Int.toString g ^ "," ^ Int.toString b ^ "}"))
-        (List.rev (!colorDefsRev))
+      val colorDefDocs = List.foldl (fn ((nm, r, g, b), acc) =>
+        Line ("\\definecolor{" ^ nm ^ "}{RGB}{" ^ Int.toString r ^ "," ^ Int.toString g ^ "," ^ Int.toString b ^ "}") :: acc)
+        [] (!colorDefsRev)
 
       val picOpts =
         let

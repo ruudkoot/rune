@@ -182,10 +182,56 @@ struct
         })
     end
 
+  fun testAuditRegressions () =
+    let
+      val book = FontBook.default ()
+
+      (* 1. Large-magnitude (1e200) finite complex inputs in bodePlot, scalogramPlot, spectrum2dPlot *)
+      val bFreqs = T.fromList D.f64 ([3], [1.0, 10.0, 100.0])
+      val bHuge = T.fromList D.c128 ([3], [C.rect (1.0e200, 1.0e200), C.rect (2.0e200, ~1.0e200), C.rect (0.5e200, 1.5e200)])
+      val figBodeHuge = FP.bodePlot FP.defaultOpts {
+        freqs = bFreqs, response = bHuge, groupDelay = NONE,
+        unwrapPhase = true, logX = true, label = SOME "huge"
+      }
+
+      val sHuge = T.fromList D.c128 ([2, 2], [
+        C.rect (1.0e200, 1.0e200), C.rect (2.0e200, 0.0),
+        C.rect (0.0, 1.5e200), C.rect (~1.0e200, 1.0e200)
+      ])
+      val fig2dHuge = FP.spectrum2dPlot FP.defaultOpts {
+        spectrum = sHuge, shifted = true, logMagnitude = true, unitLabel = NONE
+      }
+      val figScaloMagHuge = FP.scalogramPlot FP.defaultOpts {
+        times = T.fromList D.f64 ([2], [0.0, 1.0]),
+        frequencies = T.fromList D.f64 ([2], [10.0, 20.0]),
+        coeffs = sHuge, coi = NONE, logY = true, power = false, unitLabel = NONE
+      }
+
+      (* 2. Sub-femtohertz logY spectrogramPlot and tiny time span *)
+      val figSpecTiny = FP.spectrogramPlot FP.defaultOpts {
+        freqs = T.fromList D.f64 ([3], [1.0e~20, 1.0e~18, 1.0e~16]),
+        times = T.fromList D.f64 ([2], [1.0e~18, 2.0e~18]),
+        values = T.fromList D.f64 ([3, 2], [0.1, 0.2, 1.0, 0.8, 0.05, 0.1]),
+        db = true, dynamicRangeDb = SOME 60.0, logY = true, unitLabel = NONE
+      }
+    in
+      check ("bodePlot handles 1e200 complex values via hypot", verifyFigure (book, "bodeHuge", figBodeHuge));
+      check ("spectrum2dPlot handles 1e200 complex values via hypot", verifyFigure (book, "spec2dHuge", fig2dHuge));
+      check ("scalogramPlot (magnitude) handles 1e200 complex values via hypot", verifyFigure (book, "scaloMagHuge", figScaloMagHuge));
+      expectFftErr ("scalogramPlot (power) rejects overflow beyond finite range", E.InvalidArgument,
+        fn () => FP.scalogramPlot FP.defaultOpts {
+          times = T.fromList D.f64 ([2], [0.0, 1.0]),
+          frequencies = T.fromList D.f64 ([2], [10.0, 20.0]),
+          coeffs = sHuge, coi = NONE, logY = true, power = true, unitLabel = NONE
+        });
+      check ("spectrogramPlot handles sub-1e-15 frequency & time spans", verifyFigure (book, "specTiny", figSpecTiny))
+    end
+
   val tests =
     Test.describe "fft/plot"
       [Test.it "themes-and-modifiers" (wrapDiag testThemes),
-       Test.it "all-8-plot-builders-svg-png" (wrapDiag testAll8PlotBuilders)]
+       Test.it "all-8-plot-builders-svg-png" (wrapDiag testAll8PlotBuilders),
+       Test.it "audit-regressions" (wrapDiag testAuditRegressions)]
 end
 
 structure FftPlotTestsMain =

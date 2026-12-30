@@ -426,7 +426,12 @@ struct
             val muxIdxs =
               Vector.tabulate (n, fn i =>
                 let val li = Vector.sub (lIdxs, i)
-                in if li >= 0 then li else nl + Vector.sub (rIdxs, i) end)
+                in
+                  if li >= 0 then li
+                  else
+                    let val ri = Vector.sub (rIdxs, i)
+                    in if ri >= 0 then nl + ri else ~1 end
+                end)
           in
             RelColInternal.gather (combined, muxIdxs)
           end
@@ -488,7 +493,7 @@ struct
                   val rHasNulls = RelCol.nullCount rk > 0
                   val lHasNulls = RelCol.nullCount lk > 0
                   fun build r =
-                    if r >= rN then ()
+                    if r < 0 then ()
                     else
                       (if rHasNulls andalso RelCol.isNullAt (rk, r) then ()
                        else
@@ -498,14 +503,14 @@ struct
                          in
                            IntTable.insert (tbl, k, r :: prev)
                          end;
-                       build (r + 1))
-                  val () = build 0
+                       build (r - 1))
+                  val () = build (rN - 1)
                 in
                   fn l =>
                     if lHasNulls andalso RelCol.isNullAt (lk, l) then []
                     else
                       case IntTable.find (tbl, Vector.sub (lv, l)) of
-                        SOME xs => List.rev xs
+                        SOME xs => xs
                       | NONE => []
                 end
             | (RelColInternal.RDate lv, RelColInternal.RDate rv) =>
@@ -514,7 +519,7 @@ struct
                   val rHasNulls = RelCol.nullCount rk > 0
                   val lHasNulls = RelCol.nullCount lk > 0
                   fun build r =
-                    if r >= rN then ()
+                    if r < 0 then ()
                     else
                       (if rHasNulls andalso RelCol.isNullAt (rk, r) then ()
                        else
@@ -524,14 +529,14 @@ struct
                          in
                            IntTable.insert (tbl, k, r :: prev)
                          end;
-                       build (r + 1))
-                  val () = build 0
+                       build (r - 1))
+                  val () = build (rN - 1)
                 in
                   fn l =>
                     if lHasNulls andalso RelCol.isNullAt (lk, l) then []
                     else
                       case IntTable.find (tbl, Vector.sub (lv, l)) of
-                        SOME xs => List.rev xs
+                        SOME xs => xs
                       | NONE => []
                 end
             | (RelColInternal.RStrFlat lv, RelColInternal.RStrFlat rv) =>
@@ -540,7 +545,7 @@ struct
                   val rHasNulls = RelCol.nullCount rk > 0
                   val lHasNulls = RelCol.nullCount lk > 0
                   fun build r =
-                    if r >= rN then ()
+                    if r < 0 then ()
                     else
                       (if rHasNulls andalso RelCol.isNullAt (rk, r) then ()
                        else
@@ -550,14 +555,14 @@ struct
                          in
                            StringTable.insert (tbl, s, r :: prev)
                          end;
-                       build (r + 1))
-                  val () = build 0
+                       build (r - 1))
+                  val () = build (rN - 1)
                 in
                   fn l =>
                     if lHasNulls andalso RelCol.isNullAt (lk, l) then []
                     else
                       case StringTable.find (tbl, Vector.sub (lv, l)) of
-                        SOME xs => List.rev xs
+                        SOME xs => xs
                       | NONE => []
                 end
             | (RelColInternal.RStrDict {dict = ld, codes = lc},
@@ -567,7 +572,7 @@ struct
                   val rHasNulls = RelCol.nullCount rk > 0
                   val lHasNulls = RelCol.nullCount lk > 0
                   fun build r =
-                    if r >= rN then ()
+                    if r < 0 then ()
                     else
                       (if rHasNulls andalso RelCol.isNullAt (rk, r) then ()
                        else
@@ -577,14 +582,14 @@ struct
                          in
                            StringTable.insert (tbl, s, r :: prev)
                          end;
-                       build (r + 1))
-                  val () = build 0
+                       build (r - 1))
+                  val () = build (rN - 1)
                 in
                   fn l =>
                     if lHasNulls andalso RelCol.isNullAt (lk, l) then []
                     else
                       case StringTable.find (tbl, Vector.sub (ld, Vector.sub (lc, l))) of
-                        SOME xs => List.rev xs
+                        SOME xs => xs
                       | NONE => []
                 end
             | (RelColInternal.RReal lv, RelColInternal.RReal rv) =>
@@ -600,7 +605,7 @@ struct
                         if cmpR (x, y) = EQUAL then (y, r :: rs) :: rest
                         else (y, rs) :: insertBucket (x, r, rest)
                   fun build r =
-                    if r >= rN then ()
+                    if r < 0 then ()
                     else
                       (if rHasNulls andalso RelCol.isNullAt (rk, r) then ()
                        else
@@ -611,8 +616,8 @@ struct
                          in
                            IntTable.insert (tbl, h, insertBucket (x, r, b))
                          end;
-                       build (r + 1))
-                  val () = build 0
+                       build (r - 1))
+                  val () = build (rN - 1)
                 in
                   fn l =>
                     if lHasNulls andalso RelCol.isNullAt (lk, l) then []
@@ -625,7 +630,7 @@ struct
                           NONE => []
                         | SOME b =>
                             (case List.find (fn (y, _) => cmpR (x, y) = EQUAL) b of
-                               SOME (_, rs) => List.rev rs
+                               SOME (_, rs) => rs
                              | NONE => [])
                       end
                 end
@@ -635,7 +640,7 @@ struct
                   val rHasNulls = RelCol.nullCount rk > 0
                   val lHasNulls = RelCol.nullCount lk > 0
                   fun build r =
-                    if r >= rN then ()
+                    if r < 0 then ()
                     else
                       (if rHasNulls andalso RelCol.isNullAt (rk, r) then ()
                        else
@@ -645,8 +650,8 @@ struct
                          in
                            IntTable.insert (tbl, h, r :: prev)
                          end;
-                       build (r + 1))
-                  val () = build 0
+                       build (r - 1))
+                  val () = build (rN - 1)
                 in
                   fn l =>
                     if lHasNulls andalso RelCol.isNullAt (lk, l) then []
@@ -656,7 +661,7 @@ struct
                         case IntTable.find (tbl, h) of
                           NONE => []
                         | SOME b =>
-                            List.rev (List.filter (fn r => RelColInternal.equalAt2v (lk, l, rk, r)) b)
+                            List.filter (fn r => RelColInternal.equalAt2v (lk, l, rk, r)) b
                       end
                 end
           end
@@ -677,7 +682,7 @@ struct
                 loop 0
               end
             fun build r =
-              if r >= rN then ()
+              if r < 0 then ()
               else
                 (if hasNullRow (rkv, r) then ()
                  else
@@ -687,8 +692,8 @@ struct
                    in
                      IntTable.insert (tbl, h, r :: prev)
                    end;
-                 build (r + 1))
-            val () = build 0
+                 build (r - 1))
+            val () = build (rN - 1)
             fun matchKeys (l, r) =
               let
                 fun loop k =
@@ -707,7 +712,7 @@ struct
                 in
                   case IntTable.find (tbl, h) of
                     NONE => []
-                  | SOME b => List.rev (List.filter (fn r => matchKeys (l, r)) b)
+                  | SOME b => List.filter (fn r => matchKeys (l, r)) b
                 end
           end
 
@@ -1567,6 +1572,22 @@ struct
 
   (* ---- Main Plan Executor ---- *)
 
+  val maxIntVal : int =
+    case Int.maxInt of
+      SOME m => m
+    | NONE => 1073741823
+
+  fun safeMulPairCount (opName : string, lN : int, rN : int) : int =
+    if lN = 0 orelse rN = 0 then 0
+    else if lN > maxIntVal div rN then
+      raise ExecViolation (opName ^ ": Cartesian product row count overflows int")
+    else
+      lN * rN
+
+  datatype div_b_set =
+      DivSmall of int list
+    | DivHash of unit IntTable.table * int ref
+
   fun exec (p : plan) : exec_result =
     let
       val () = checkDepths p
@@ -1802,23 +1823,46 @@ struct
                 end) rCols
             val tel = mergeTelemetry (#telemetry lRes, #telemetry rRes)
             val rejectNaN = #rejectNaN lRes orelse #rejectNaN rRes
-            val totalPairs = lN * rN
+            val totalPairs = safeMulPairCount ("thetaJoin", lN, rN)
           in
             if totalPairs = 0 then
               let
                 val emptyL = gatherAll (lCols, Vector.fromList [])
                 val emptyR = gatherAll (rCols, Vector.fromList [])
+                val _ = RelExprInternal.bind pred (makeColLookup (emptyL @ emptyR))
               in
                 {cols = emptyL @ emptyR, fds = FdSet.empty, rejectNaN = rejectNaN, telemetry = tel}
               end
             else
               let
-                val lPicks = Vector.tabulate (totalPairs, fn k => k div rN)
-                val rPicks = Vector.tabulate (totalPairs, fn k => k mod rN)
-                val combined = gatherAll (lCols, lPicks) @ gatherAll (rCols, rPicks)
-                val lookup = makeColLookup combined
-                val idxs = RelExprInternal.evalFilterIdxs pred lookup totalPairs
-                val outCols = gatherAll (combined, idxs)
+                val predDeps = RelExprInternal.deps pred
+                val lPredCols = List.filter (fn c => FdSet.setMember (predDeps, RelCol.dataName c)) lCols
+                val rPredCols = List.filter (fn c => FdSet.setMember (predDeps, RelCol.dataName c)) rCols
+                val chunkL = Int.max (1, 16384 div rN)
+                val lOutDyn = DynArray.new (Int.min (totalPairs, 64), 0)
+                val rOutDyn = DynArray.new (Int.min (totalPairs, 64), 0)
+                fun runChunk lStart =
+                  if lStart >= lN then ()
+                  else
+                    let
+                      val lEnd = Int.min (lN, lStart + chunkL)
+                      val nLChunk = lEnd - lStart
+                      val cPairs = nLChunk * rN
+                      val lPicks = Vector.tabulate (cPairs, fn k => lStart + (k div rN))
+                      val rPicks = Vector.tabulate (cPairs, fn k => k mod rN)
+                      val chunkCols = gatherAll (lPredCols, lPicks) @ gatherAll (rPredCols, rPicks)
+                      val lookup = makeColLookup chunkCols
+                      val hits = RelExprInternal.evalFilterIdxs pred lookup cPairs
+                    in
+                      Vector.app (fn k =>
+                        (DynArray.push (lOutDyn, lStart + (k div rN));
+                         DynArray.push (rOutDyn, k mod rN))) hits;
+                      runChunk lEnd
+                    end
+                val () = runChunk 0
+                val outCols =
+                  gatherAll (lCols, DynArray.toVector lOutDyn)
+                  @ gatherAll (rCols, DynArray.toVector rOutDyn)
                 val baseFds = FdSet.propagateJoin {left = #fds lRes, right = #fds rRes, eqPairs = []}
                 val outFds = FdSet.propagateSelect (baseFds, RelExprInternal.selectHints pred)
               in
@@ -1841,7 +1885,7 @@ struct
                     raise SchemaViolation ("product: overlapping column '" ^ rn ^ "' (use crossJoinWithSuffix)")
                   else ()
                 end) rCols
-            val total = lN * rN
+            val total = safeMulPairCount ("product", lN, rN)
             val lPicks = Vector.tabulate (total, fn k => k div rN)
             val rPicks = Vector.tabulate (total, fn k => k mod rN)
             val outCols = gatherAll (lCols, lPicks) @ gatherAll (rCols, rPicks)
@@ -1881,14 +1925,19 @@ struct
                 let val nm = RelCol.dataName c
                 in if FdSet.setMember (lNames, nm) then RelColInternal.renameData (c, nm ^ rightSuffix) else c end) rCols
             val () =
-              List.app (fn rc =>
-                let val rn = RelCol.dataName rc
-                in
-                  if List.exists (fn lc => RelCol.dataName lc = rn) lCols' then
-                    raise SchemaViolation ("crossJoinWithSuffix: column collision '" ^ rn ^ "' after suffixing")
-                  else ()
-                end) rCols'
-            val total = lN * rN
+              let
+                val seen = StringTable.new ((List.length lCols' + List.length rCols') * 2 + 4)
+              in
+                List.app (fn c =>
+                  let val nm = RelCol.dataName c
+                  in
+                    if StringTable.member (seen, nm) then
+                      raise SchemaViolation ("crossJoinWithSuffix: column collision '" ^ nm ^ "' after suffixing")
+                    else
+                      StringTable.insert (seen, nm, ())
+                  end) (lCols' @ rCols')
+              end
+            val total = safeMulPairCount ("crossJoinWithSuffix", lN, rN)
             val lPicks = Vector.tabulate (total, fn k => k div rN)
             val rPicks = Vector.tabulate (total, fn k => k mod rN)
             val outCols = gatherAll (lCols', lPicks) @ gatherAll (rCols', rPicks)
@@ -1964,7 +2013,28 @@ struct
                 val aVec = Vector.fromList aCols
                 val aTbl : (int * int) list IntTable.table = IntTable.new (Int.min (lN * 2, 65536) + 8)
                 val aReps = DynArray.new (Int.min (lN, 64), 0)
-                val aMatchedB = DynArray.new (Int.min (lN, 64), [] : int list)
+                val aMatchedB = DynArray.new (Int.min (lN, 64), DivSmall [])
+                val useHashSet = m > 8
+
+                fun makeBSet (bId : int) : div_b_set =
+                  if useHashSet then
+                    let val t = IntTable.new 16
+                    in IntTable.insert (t, bId, ()); DivHash (t, ref 1) end
+                  else DivSmall [bId]
+
+                fun addBSet (aId : int, bId : int) : unit =
+                  case DynArray.sub (aMatchedB, aId) of
+                    DivSmall prev =>
+                      if List.exists (fn x => x = bId) prev then ()
+                      else DynArray.update (aMatchedB, aId, DivSmall (bId :: prev))
+                  | DivHash (t, cntR) =>
+                      if IntTable.member (t, bId) then ()
+                      else (IntTable.insert (t, bId, ()); cntR := !cntR + 1)
+
+                fun sizeBSet (bs : div_b_set) : int =
+                  case bs of
+                    DivSmall xs => List.length xs
+                  | DivHash (_, cntR) => !cntR
 
                 fun scanL lRow =
                   if lRow >= lN then ()
@@ -1977,18 +2047,13 @@ struct
                            val bucket = case IntTable.find (aTbl, h) of SOME b => b | NONE => []
                          in
                            case List.find (fn (a0, _) => rowsEqual (aVec, a0, lRow)) bucket of
-                             SOME (_, aId) =>
-                               let val prev = DynArray.sub (aMatchedB, aId)
-                               in
-                                 if List.exists (fn x => x = bId) prev then ()
-                                 else DynArray.update (aMatchedB, aId, bId :: prev)
-                               end
+                             SOME (_, aId) => addBSet (aId, bId)
                            | NONE =>
                                let val aId = DynArray.length aReps
                                in
                                  IntTable.insert (aTbl, h, (lRow, aId) :: bucket);
                                  DynArray.push (aReps, lRow);
-                                 DynArray.push (aMatchedB, [bId])
+                                 DynArray.push (aMatchedB, makeBSet bId)
                                end
                          end;
                      scanL (lRow + 1))
@@ -1998,7 +2063,7 @@ struct
                 fun collect aId =
                   if aId >= DynArray.length aReps then ()
                   else
-                    (if List.length (DynArray.sub (aMatchedB, aId)) = m then
+                    (if sizeBSet (DynArray.sub (aMatchedB, aId)) = m then
                        DynArray.push (outDyn, DynArray.sub (aReps, aId))
                      else ();
                      collect (aId + 1))
@@ -2195,7 +2260,7 @@ struct
             val idxsArr = Array.tabulate (nrows, fn i => i)
             fun cmpRow (r1, r2) =
               let
-                fun loop [] = EQUAL
+                fun loop [] = Int.compare (r1, r2)
                   | loop ((d, dir, nulls) :: rest) =
                       let
                         val n1 = RelCol.isNullAt (d, r1)

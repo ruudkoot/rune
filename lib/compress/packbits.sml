@@ -158,7 +158,12 @@ struct
     maxOutput = SOME (IntInf.fromInt Deflate.defaultMaxOutput)
   }
 
-  datatype inf_stage = PbCmd | PbLit of int | PbRepeat of int | PbDone
+  datatype inf_stage =
+      PbCmd
+    | PbLit of int
+    | PbRepeat of int
+    | PbDone
+    | PbFailed of {code : string, message : string, byteOffset : int}
 
   type inflater = {
     eodOn128 : bool,
@@ -170,6 +175,13 @@ struct
   }
 
   val pbOutCap = 4096
+
+  fun clampOff (t : IntInf.int) : int =
+    if IntInf.< (t, 0) then 0
+    else
+      case Int.maxInt of
+        SOME m => if IntInf.> (t, IntInf.fromInt m) then m else IntInf.toInt t
+      | NONE => IntInf.toInt t
 
   fun newInflater ({eodOn128, maxOutput} : decode_options) : inflater =
     let
@@ -189,32 +201,49 @@ struct
   fun inflaterStats (inf : inflater) : stats =
     {totalIn = !(#totalIn inf),
      totalOut = !(#totalOut inf),
-     finished = !(#stage inf) = PbDone}
+     finished = (case !(#stage inf) of PbDone => true | _ => false)}
 
   fun inflateInto (inf : inflater, sl : Word8VectorSlice.slice, emit : Word8VectorSlice.slice -> unit) =
-    if !(#stage inf) = PbDone then {consumed = 0, finished = true}
-    else
+    case !(#stage inf) of
+      PbFailed {code, message, byteOffset} => fail (code, message, byteOffset)
+    | PbDone => {consumed = 0, finished = true}
+    | _ =>
       let
         val (srcVec, baseOff, sliceLen) = Word8VectorSlice.base sl
         val stopOff = baseOff + sliceLen
         val pos = ref baseOff
         val outPos = ref 0
+        val chunkOut = ref 0
         val outBuf = #outBuf inf
         val maxOutput = #maxOutput inf
 
-        fun curOff () =
-          let val t = !(#totalIn inf)
+        fun syncOut () =
+          let val d = !chunkOut
           in
-            case Int.maxInt of
-              SOME m => if IntInf.> (t, IntInf.fromInt m) then m else IntInf.toInt t
-            | NONE => IntInf.toInt t
+            if d <> 0 then
+              (#totalOut inf := IntInf.+ (!(#totalOut inf), IntInf.fromInt d);
+               chunkOut := 0)
+            else ()
+          end
+
+        fun curOff () = clampOff (!(#totalIn inf))
+
+        fun failInf (code, msg) =
+          let
+            val () = syncOut ()
+            val off = curOff ()
+          in
+            #stage inf := PbFailed {code = code, message = msg, byteOffset = off};
+            fail (code, msg, off)
           end
 
         fun flushOut () =
           let val n = !outPos
           in
             if n > 0 then
-              let val v = Word8ArraySlice.vector (Word8ArraySlice.slice (outBuf, 0, SOME n))
+              let
+                val () = syncOut ()
+                val v = Word8ArraySlice.vector (Word8ArraySlice.slice (outBuf, 0, SOME n))
               in outPos := 0; emit (Word8VectorSlice.full v) end
             else ()
           end
@@ -223,36 +252,41 @@ struct
           case maxOutput of
             NONE => ()
           | SOME m =>
-              if IntInf.> (IntInf.+ (!(#totalOut inf), IntInf.fromInt need), m) then
-                fail ("OUTPUT-LIMIT", "PackBits output exceeds maxOutput limit", curOff ())
-              else ()
-
-        fun emitByte b =
-          (checkAdd 1;
-           if !outPos >= pbOutCap then flushOut () else ();
-           Word8Array.update (outBuf, !outPos, b);
-           outPos := !outPos + 1;
-           #totalOut inf := IntInf.+ (!(#totalOut inf), 1))
+              let val cur = IntInf.+ (!(#totalOut inf), IntInf.fromInt (!chunkOut))
+              in
+                if IntInf.> (IntInf.+ (cur, IntInf.fromInt need), m) then
+                  failInf ("OUTPUT-LIMIT", "PackBits output exceeds maxOutput limit")
+                else ()
+              end
 
         fun emitRun (b, cnt) =
           let
             val () = checkAdd cnt
             fun go 0 = ()
               | go k =
-                  (if !outPos >= pbOutCap then flushOut () else ();
-                   Word8Array.update (outBuf, !outPos, b);
-                   outPos := !outPos + 1;
-                   go (k - 1))
+                  let
+                    val op0 = !outPos
+                    val run = Int.min (k, pbOutCap - op0)
+                    fun fill j =
+                      if j >= run then ()
+                      else (Word8Array.update (outBuf, op0 + j, b); fill (j + 1))
+                  in
+                    fill 0;
+                    outPos := op0 + run;
+                    chunkOut := !chunkOut + run;
+                    if op0 + run >= pbOutCap then flushOut () else ();
+                    go (k - run)
+                  end
           in
-            go cnt;
-            #totalOut inf := IntInf.+ (!(#totalOut inf), IntInf.fromInt cnt)
+            go cnt
           end
 
         fun step () =
           if !pos >= stopOff then ()
           else
             case !(#stage inf) of
-              PbDone => ()
+              PbFailed {code, message, byteOffset} => fail (code, message, byteOffset)
+            | PbDone => ()
             | PbCmd =>
                 let
                   val b = Word8.toInt (Word8Vector.sub (srcVec, !pos))
@@ -268,13 +302,26 @@ struct
             | PbLit rem =>
                 let
                   val take = Int.min (rem, stopOff - !pos)
-                  fun cp k =
-                    if k >= take then ()
-                    else (emitByte (Word8Vector.sub (srcVec, !pos + k)); cp (k + 1))
+                  val () = checkAdd take
+                  fun copyLit (0, _) = ()
+                    | copyLit (k, p) =
+                        let
+                          val op0 = !outPos
+                          val run = Int.min (k, pbOutCap - op0)
+                          fun cp j =
+                            if j >= run then ()
+                            else (Word8Array.update (outBuf, op0 + j, Word8Vector.sub (srcVec, p + j)); cp (j + 1))
+                        in
+                          cp 0;
+                          outPos := op0 + run;
+                          chunkOut := !chunkOut + run;
+                          pos := p + run;
+                          #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt run);
+                          if op0 + run >= pbOutCap then flushOut () else ();
+                          copyLit (k - run, p + run)
+                        end
                 in
-                  cp 0;
-                  pos := !pos + take;
-                  #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt take);
+                  copyLit (take, !pos);
                   if take = rem then (#stage inf := PbCmd; step ())
                   else #stage inf := PbLit (rem - take)
                 end
@@ -291,8 +338,10 @@ struct
 
         val () = step ()
         val () = flushOut ()
+        val () = syncOut ()
+        val finished = case !(#stage inf) of PbDone => true | _ => false
       in
-        {consumed = !pos - baseOff, finished = !(#stage inf) = PbDone}
+        {consumed = !pos - baseOff, finished = finished}
       end
 
   fun inflateChunk (inf : inflater, sl : Word8VectorSlice.slice) =
@@ -311,8 +360,9 @@ struct
 
   fun finishInflate (inf : inflater) =
     case !(#stage inf) of
-      PbLit _ => fail ("TRUNCATED", "truncated PackBits literal run", IntInf.toInt (!(#totalIn inf)))
-    | PbRepeat _ => fail ("TRUNCATED", "truncated PackBits repeat run", IntInf.toInt (!(#totalIn inf)))
+      PbFailed {code, message, byteOffset} => fail (code, message, byteOffset)
+    | PbLit _ => fail ("TRUNCATED", "truncated PackBits literal run", clampOff (!(#totalIn inf)))
+    | PbRepeat _ => fail ("TRUNCATED", "truncated PackBits repeat run", clampOff (!(#totalIn inf)))
     | _ => #stage inf := PbDone
 
   fun decompressBounded (opts : decode_options) (data : Word8Vector.vector) =

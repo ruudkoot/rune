@@ -125,7 +125,43 @@ struct
       expectCode ("truncated literal run", "TRUNCATED",
         fn () => PackBits.decompress (Word8Vector.fromList [0wx05, 0wx41, 0wx42]));
       expectCode ("truncated repeat run", "TRUNCATED",
-        fn () => PackBits.decompress (Word8Vector.fromList [0wxFE]))
+        fn () => PackBits.decompress (Word8Vector.fromList [0wxFE]));
+      (* Streaming 1-byte inflateInto + live inflaterStats inside emit + error latching *)
+      let
+        val sample = Word8Vector.concat [
+          Word8Vector.tabulate (300, fn _ => 0wx41),
+          Word8Vector.tabulate (256, Word8.fromInt),
+          Word8Vector.tabulate (500, fn _ => 0wx5A)
+        ]
+        val enc = PackBits.compress sample
+        val inf = PackBits.newInflater PackBits.defaultDecodeOptions
+        val seenOut = ref (IntInf.fromInt 0)
+        val syncOk = ref true
+        val chunks = ref ([] : Word8Vector.vector list)
+        val () = Word8Vector.appi (fn (i, _) =>
+          let
+            val _ = PackBits.inflateInto (inf, Word8VectorSlice.slice (enc, i, SOME 1), fn sl =>
+              let
+                val () = chunks := Word8VectorSlice.vector sl :: !chunks
+                val () = seenOut := IntInf.+ (!seenOut, IntInf.fromInt (Word8VectorSlice.length sl))
+                val st = PackBits.inflaterStats inf
+              in
+                if #totalOut st <> !seenOut then syncOk := false else ()
+              end)
+          in () end) enc
+        val () = PackBits.finishInflate inf
+        val latchInf = PackBits.newInflater {eodOn128 = false, maxOutput = SOME (IntInf.fromInt 100)}
+        val l1 = (ignore (PackBits.inflateChunk (latchInf, Word8VectorSlice.full bomb)); false)
+          handle Deflate.CompressError {code = "OUTPUT-LIMIT", ...} => true | _ => false
+        val l2 = (ignore (PackBits.inflateChunk (latchInf, Word8VectorSlice.full (Word8Vector.fromList [0wx00, 0wx41]))); false)
+          handle Deflate.CompressError _ => true | _ => false
+        val l3 = (PackBits.finishInflate latchInf; false)
+          handle Deflate.CompressError _ => true | _ => false
+      in
+        check ("streaming 1B PackBits round-trip", Word8Vector.concat (List.rev (!chunks)) = sample);
+        check ("PackBits inflaterStats live inside emit", !syncOk andalso !seenOut = IntInf.fromInt (Word8Vector.length sample));
+        check ("streaming PackBits error latching", l1 andalso l2 andalso l3)
+      end
     end
 
   fun testProperties () =

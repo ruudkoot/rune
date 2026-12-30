@@ -1007,7 +1007,7 @@ struct
           p2 (lvl + 1, 1) - 1
         end
       val _ = checkElemsLim (ctx, limits,
-                IntInf.* (IntInf.fromInt estNodes, IntInf.fromInt (Int.max (n, 1))), 1)
+                IntInf.* (IntInf.fromInt estNodes, IntInf.fromInt (Int.max (n, fLen))), 1)
       fun build (depth, path, t) : wp_node =
         if depth >= lvl then
           WpNode {path = path, data = t, left = NONE, right = NONE}
@@ -1423,12 +1423,15 @@ struct
         | NONE => Int.min (maxLevelFor (rows, fLen), maxLevelFor (cols, fLen))
       val () = checkWaveletLevel (ctx, limits, lvl)
       fun predict (r, c, rem, accInf) =
-        if rem <= 0 then IntInf.+ (accInf, IntInf.* (IntInf.fromInt outer, IntInf.fromInt (r * c)))
+        if rem <= 0 then
+          IntInf.+ (accInf,
+            IntInf.* (IntInf.fromInt outer, IntInf.* (IntInf.fromInt r, IntInf.fromInt c)))
         else
           let
             val r' = dwtOutLen (r, fLen, mode)
             val c' = dwtOutLen (c, fLen, mode)
-            val add = IntInf.* (IntInf.fromInt (3 * outer), IntInf.fromInt (r' * c'))
+            val rc' = IntInf.* (IntInf.fromInt r', IntInf.fromInt c')
+            val add = IntInf.* (IntInf.* (IntInf.fromInt 3, IntInf.fromInt outer), rc')
           in
             predict (r', c', rem - 1, IntInf.+ (accInf, add))
           end
@@ -1983,6 +1986,7 @@ struct
         else if not (Real.isFinite dt) orelse dt <= 0.0 then
           FftError.fail (FftError.InvalidArgument, ctx, "dt must be finite and > 0")
         else ()
+      val _ = checkElemsLim (ctx, FftError.defaultLimits, IntInf.fromInt n, 1)
       val (ff, eFold) = cwtParams wavelet
       val out = RealVector.tabulate (n, fn j =>
         let
@@ -2046,13 +2050,16 @@ struct
         let
           val dm = Real.fromInt m
           val logNorm = 0.5 * Math.ln twoPi - 0.5 * Special.lgamma (dm + 0.5)
-          (* psi_hat = (-i^m) * |norm| * omega^m * exp(-omega^2/2) -> conj(-i^m) = -(-i)^m *)
+          (* psi_0(eta) = (-1)^(m+1) / sqrt(Gamma(m+0.5)) * d^m/deta^m exp(-eta^2/2)
+             has FT (-1)^(m+1) * (i*omega)^m * |norm| * exp(-omega^2/2), so
+             conj(psi_hat(omega)) = (-1)^(m+1) * (-i)^m * |norm| * omega^m * exp(-omega^2/2)
+                                  = -(i^m) * |norm| * omega^m * exp(-omega^2/2). *)
           val (cRe, cIm) =
             case m mod 4 of
               0 => (~1.0, 0.0)
-            | 1 => (0.0, 1.0)
+            | 1 => (0.0, ~1.0)
             | 2 => (1.0, 0.0)
-            | _ => (0.0, ~1.0)
+            | _ => (0.0, 1.0)
           val oddM = m mod 2 = 1
         in
           fn omega =>
@@ -2115,9 +2122,10 @@ struct
         in
           chk 0
         end
+      val twoNInf = IntInf.* (IntInf.fromInt 2, IntInf.fromInt n)
       val padTarget =
-        if IntInf.<= (IntInf.fromInt (2 * n), #maxElements limits) then
-          FftPlan.nextFastLen (2 * n)
+        if IntInf.<= (twoNInf, #maxElements limits) andalso IntInf.<= (twoNInf, maxIntInf) then
+          FftPlan.nextFastLen (IntInf.toInt twoNInf)
         else n
       val mFft =
         if IntInf.<= (IntInf.fromInt padTarget, #maxElements limits) then padTarget else n

@@ -36,7 +36,10 @@ struct
     else ()
 
   fun checkNodes (lim : limits, n : int) =
-    if n < 0 then
+    if #maxNodes lim < 0 then
+      GraphIoError.fail (GraphIoError.ValidationError, "limits",
+        "resource limit caps must be non-negative")
+    else if n < 0 then
       GraphIoError.fail (GraphIoError.ValidationError, "limits",
         "negative node count " ^ Int.toString n)
     else if n > #maxNodes lim then
@@ -45,7 +48,10 @@ struct
     else ()
 
   fun checkNodesInf (lim : limits, n : IntInf.int) =
-    if n < IntInf.fromInt 0 then
+    if #maxNodes lim < 0 then
+      GraphIoError.fail (GraphIoError.ValidationError, "limits",
+        "resource limit caps must be non-negative")
+    else if n < IntInf.fromInt 0 then
       GraphIoError.fail (GraphIoError.ValidationError, "limits",
         "negative node count " ^ IntInf.toString n)
     else if n > IntInf.fromInt (#maxNodes lim) then
@@ -54,7 +60,10 @@ struct
     else ()
 
   fun checkEdges (lim : limits, m : int) =
-    if m < 0 then
+    if #maxEdges lim < 0 then
+      GraphIoError.fail (GraphIoError.ValidationError, "limits",
+        "resource limit caps must be non-negative")
+    else if m < 0 then
       GraphIoError.fail (GraphIoError.ValidationError, "limits",
         "negative edge count " ^ Int.toString m)
     else if m > #maxEdges lim then
@@ -63,7 +72,10 @@ struct
     else ()
 
   fun checkEdgesInf (lim : limits, m : IntInf.int) =
-    if m < IntInf.fromInt 0 then
+    if #maxEdges lim < 0 then
+      GraphIoError.fail (GraphIoError.ValidationError, "limits",
+        "resource limit caps must be non-negative")
+    else if m < IntInf.fromInt 0 then
       GraphIoError.fail (GraphIoError.ValidationError, "limits",
         "negative edge count " ^ IntInf.toString m)
     else if m > IntInf.fromInt (#maxEdges lim) then
@@ -72,7 +84,10 @@ struct
     else ()
 
   fun checkDepth (lim : limits, d : int) =
-    if d < 0 then
+    if #maxDepth lim < 0 then
+      GraphIoError.fail (GraphIoError.ValidationError, "limits",
+        "resource limit caps must be non-negative")
+    else if d < 0 then
       GraphIoError.fail (GraphIoError.ValidationError, "limits",
         "negative nesting depth " ^ Int.toString d)
     else if d > #maxDepth lim then
@@ -81,7 +96,10 @@ struct
     else ()
 
   fun checkBytes (lim : limits, n : int) =
-    if n < 0 then
+    if #maxXmlBytes lim < 0 then
+      GraphIoError.fail (GraphIoError.ValidationError, "limits",
+        "resource limit caps must be non-negative")
+    else if n < 0 then
       GraphIoError.fail (GraphIoError.ValidationError, "limits",
         "negative byte length " ^ Int.toString n)
     else if n > #maxXmlBytes lim then
@@ -90,7 +108,10 @@ struct
     else ()
 
   fun checkAttrs (lim : limits, n : int) =
-    if n < 0 then
+    if #maxAttrCount lim < 0 then
+      GraphIoError.fail (GraphIoError.ValidationError, "limits",
+        "resource limit caps must be non-negative")
+    else if n < 0 then
       GraphIoError.fail (GraphIoError.ValidationError, "limits",
         "negative attribute count " ^ Int.toString n)
     else if n > #maxAttrCount lim then

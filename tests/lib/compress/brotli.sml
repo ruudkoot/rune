@@ -52,15 +52,80 @@ struct
       val winBlocked =
         (ignore (Brotli.decompressWith {maxOutput = SOME (IntInf.fromInt 1024), maxWindowBytes = SOME 1048576} (unhex "3f")); false)
         handle Deflate.CompressError {code = "BROTLI-WINDOW-LIMIT", ...} => true | _ => false
+
+      (* Single/few-symbol encoder inputs (exercises 1..4-symbol simple prefix codes) *)
+      fun repStr (n, s) = Byte.stringToBytes (String.concat (List.tabulate (n, fn _ => s)))
+      val s1 = repStr (200, "A")
+      val s2 = repStr (100, "AB")
+      val s3 = repStr (100, "ABC")
+      val s4 = repStr (100, "ABCD")
+      val fewSymOk =
+        List.all (fn v =>
+          Brotli.decompress (Brotli.compress Deflate.Default v) = v andalso
+          Brotli.decompress (Brotli.compress Deflate.Fast v) = v) [s1, s2, s3, s4]
+
+      (* 12-byte insLen bomb (mlen=1, insLen=16799809): must fail BROTLI-MLEN even under maxOutput=10 *)
+      val insBombBlocked =
+        (ignore (Brotli.decompressWithLimit (SOME 10) (unhex "020000004450e017c0ffff3f")); false)
+        handle Deflate.CompressError {code = "BROTLI-MLEN", ...} => true | _ => false
+      (* Non-canonical MNIBBLES (high nibble zero for >4 nibbles) *)
+      val badMnibBlocked =
+        (ignore (Brotli.decompress (unhex "040000014103")); false)
+        handle Deflate.CompressError {code = "BROTLI-MLEN", ...} => true | _ => false
+      (* 4-byte metadata skip bomb (16 MiB skip): must fail TRUNCATED without allocating 16 MiB *)
+      val metaBombBlocked =
+        (ignore (Brotli.decompress (unhex "ecffff7f")); false)
+        handle Deflate.CompressError {code = "TRUNCATED", ...} => true | _ => false
+      (* Trailing garbage after valid empty stream 0x06 *)
+      val trailBlocked =
+        (ignore (Brotli.decompress (unhex "0600")); false)
+        handle Deflate.CompressError {code = "BROTLI-TRAILING", ...} => true | _ => false
+      (* 1-byte WBITS=24 streams under default 16 MiB window cap:
+         0x3f is a valid empty WBITS=24 stream (ISLAST=1, ISLASTEMPTY=1);
+         0x0f is truncated mid-MLEN (ISLAST=0, MNIBBLES=0) and must fail TRUNCATED without 16 MiB pre-alloc *)
+      val lazyRingEmpty = Word8Vector.length (Brotli.decompress (unhex "3f")) = 0
+      val lazyRingTrunc =
+        (ignore (Brotli.decompress (unhex "0f")); false)
+        handle Deflate.CompressError {code = "TRUNCATED", ...} => true | _ => false
+      (* Negative limits *)
+      val negOutBlocked =
+        (ignore (Brotli.decompressWith {maxOutput = SOME (IntInf.fromInt ~1), maxWindowBytes = NONE} (unhex "06")); false)
+        handle Deflate.CompressError {code = "INVALID-LIMIT", ...} => true | _ => false
+      val negWinBlocked =
+        (ignore (Brotli.decompressWith {maxOutput = NONE, maxWindowBytes = SOME ~1} (unhex "06")); false)
+        handle Deflate.CompressError {code = "INVALID-LIMIT", ...} => true | _ => false
+      (* Streaming exact consumed with trailing bytes & error latching *)
+      val brFramed = Word8Vector.concat [unhex "06", Byte.stringToBytes "EXTRA"]
+      val stInf = Brotli.newInflater Brotli.defaultDecodeOptions
+      val {consumed = stConsumed, finished = stFinished} =
+        Brotli.inflateInto (stInf, Word8VectorSlice.full brFramed, fn _ => ())
+      val () = ignore (Brotli.finishInflate stInf)
+      val errInf = Brotli.newInflater Brotli.defaultDecodeOptions
+      val e1 = (ignore (Brotli.inflateInto (errInf, Word8VectorSlice.full (unhex "040000014103"), fn _ => ())); false)
+        handle Deflate.CompressError {code = "BROTLI-MLEN", ...} => true | _ => false
+      val e2 = (ignore (Brotli.inflateChunk (errInf, Word8VectorSlice.full (unhex "06"))); false)
+        handle Deflate.CompressError _ => true | _ => false
+      val e3 = (ignore (Brotli.finishInflate errInf); false)
+        handle Deflate.CompressError _ => true | _ => false
     in
       check ("RFC 7932 empty brotli stream 0x06 decodes to empty", Word8Vector.length emptyDec = 0 andalso Word8Vector.length emptyRt = 0);
       check ("Brotli Store/Fast/Default roundtrip and actually compresses HTML",
              decStore = html andalso decFast = html andalso decDef = html
              andalso Word8Vector.length brDef < Word8Vector.length html div 3);
+      check ("Brotli 1/2/3/4-symbol simple prefix code roundtrip", fewSymOk);
       check ("Brotli 1.1.0 -q 11 Appendix A static dictionary + Appendix B transforms KAT", dictDec = dictExp);
       check ("Streaming Brotli deflater + inflater roundtrip", streamDec = html);
       check ("Brotli maxOutput bomb cap enforced (incl. 27-byte 10 MiB bomb)", bombBlocked andalso bomb10MBlocked);
-      check ("Brotli maxWindowBytes cap enforced", winBlocked)
+      check ("Brotli maxWindowBytes cap enforced", winBlocked);
+      check ("Brotli 12-byte insLen bomb rejected before literal read", insBombBlocked);
+      check ("Brotli non-canonical MNIBBLES rejected", badMnibBlocked);
+      check ("Brotli 16 MiB metadata skip bomb fails TRUNCATED without alloc", metaBombBlocked);
+      check ("Brotli trailing garbage rejected", trailBlocked);
+      check ("Brotli 1-byte WBITS=24 (0x3f empty, 0x0f TRUNCATED) without 16 MiB ring pre-alloc",
+             lazyRingEmpty andalso lazyRingTrunc);
+      check ("Brotli negative maxOutput/maxWindowBytes rejected", negOutBlocked andalso negWinBlocked);
+      check ("Brotli inflateInto exact consumed with trailing bytes", stFinished andalso stConsumed = 1);
+      check ("Brotli streaming error latching", e1 andalso e2 andalso e3)
     end
 
   fun testZlibStreaming () =
@@ -80,9 +145,30 @@ struct
         in if Word8Vector.length out > 0 then outAcc := out :: !outAcc else () end) full
       val () = Zlib.finishInflate inf
       val streamed = Word8Vector.concat (List.rev (!outAcc))
+      (* Streaming Zlib error latching (must re-raise CompressError, never Subscript) *)
+      val badInf = Zlib.newInflater {maxOutput = SOME (IntInf.fromInt 65536)}
+      val z1 = (ignore (Zlib.inflateChunk (badInf, Word8VectorSlice.full (unhex "789d"))); false)
+        handle Deflate.CompressError {code = "ZLIB-HEADER", ...} => true | _ => false
+      val z2 = (ignore (Zlib.inflateChunk (badInf, Word8VectorSlice.full (unhex "789c030000000001"))); false)
+        handle Deflate.CompressError _ => true | _ => false
+      val z3 = (Zlib.finishInflate badInf; false)
+        handle Deflate.CompressError _ => true | _ => false
+      (* Bad checksum latching *)
+      val n = Word8Vector.length full
+      val badTrl = Word8Vector.tabulate (n, fn i =>
+        if i = n - 1 then Word8.xorb (Word8Vector.sub (full, i), 0wxFF) else Word8Vector.sub (full, i))
+      val chkInf = Zlib.newInflater {maxOutput = SOME (IntInf.fromInt 65536)}
+      val c1 = (ignore (Zlib.inflateChunk (chkInf, Word8VectorSlice.full badTrl)); false)
+        handle Deflate.CompressError {code = "ZLIB-CHECKSUM", ...} => true | _ => false
+      val c2 = (ignore (Zlib.inflateChunk (chkInf, Word8VectorSlice.full (unhex "0102030405"))); false)
+        handle Deflate.CompressError _ => true | _ => false
+      val c3 = (Zlib.finishInflate chkInf; false)
+        handle Deflate.CompressError _ => true | _ => false
     in
       check ("Streaming Zlib deflater matches one-shot Zlib.decompress", oneshotOk);
-      check ("Streaming Zlib inflater 1-byte chunk invariance", streamed = payload)
+      check ("Streaming Zlib inflater 1-byte chunk invariance", streamed = payload);
+      check ("Streaming Zlib header error latching", z1 andalso z2 andalso z3);
+      check ("Streaming Zlib checksum error latching", c1 andalso c2 andalso c3)
     end
 
   val tests =

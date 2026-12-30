@@ -145,21 +145,25 @@ struct
 
   (* ---- Formatters ---- *)
 
-  fun pushSexpr (buf : CharBuf.t, x : t) : unit =
-    case x of
-      Atom s => CharBuf.pushString (buf, s)
-    | Str s => pushEscapedString (buf, s)
-    | List xs => (
-        CharBuf.pushChar (buf, #"(");
-        let
-          fun loop [] = ()
-            | loop [y] = pushSexpr (buf, y)
-            | loop (y :: ys) = (pushSexpr (buf, y); CharBuf.pushChar (buf, #" "); loop ys)
-        in
-          loop xs
-        end;
-        CharBuf.pushChar (buf, #")")
-      )
+  fun pushSexpr (buf : CharBuf.t, root : t) : unit =
+    let
+      fun emit (x : t, stack : t list list) : unit =
+        case x of
+          Atom s => (CharBuf.pushString (buf, s); next stack)
+        | Str s => (pushEscapedString (buf, s); next stack)
+        | List [] => (CharBuf.pushString (buf, "()"); next stack)
+        | List (y :: ys) => (
+            CharBuf.pushChar (buf, #"(");
+            emit (y, ys :: stack)
+          )
+      and next (stack : t list list) : unit =
+        case stack of
+          [] => ()
+        | [] :: rest => (CharBuf.pushChar (buf, #")"); next rest)
+        | (y :: ys) :: rest => (CharBuf.pushChar (buf, #" "); emit (y, ys :: rest))
+    in
+      emit (root, [])
+    end
 
   fun toString (x : t) : string =
     let
@@ -169,25 +173,55 @@ struct
       CharBuf.toString buf
     end
 
-  fun toPretty (x : t) : unit Pretty.doc =
-    case x of
-      Atom s => Pretty.text s
-    | Str s =>
-        let
-          val buf = CharBuf.new (String.size s + 2)
-        in
-          pushEscapedString (buf, s);
-          Pretty.text (CharBuf.toString buf)
-        end
-    | List [] => Pretty.text "()"
-    | List xs =>
-        Pretty.sequence {opening = "(", closing = ")", separator = ""} (List.map toPretty xs)
+  fun toPretty (root : t) : unit Pretty.doc =
+    let
+      fun down (x : t, stack : (t list * unit Pretty.doc list) list) : unit Pretty.doc =
+        case x of
+          Atom s => up (Pretty.text s, stack)
+        | Str s =>
+            let
+              val buf = CharBuf.new (String.size s + 2)
+            in
+              pushEscapedString (buf, s);
+              up (Pretty.text (CharBuf.toString buf), stack)
+            end
+        | List [] => up (Pretty.text "()", stack)
+        | List (y :: ys) => down (y, (ys, []) :: stack)
+      and up (d : unit Pretty.doc, stack : (t list * unit Pretty.doc list) list) : unit Pretty.doc =
+        case stack of
+          [] => d
+        | ([], accRev) :: rest =>
+            let
+              val doc =
+                Pretty.sequence {opening = "(", closing = ")", separator = ""}
+                  (List.rev (d :: accRev))
+            in
+              up (doc, rest)
+            end
+        | (y :: ys, accRev) :: rest =>
+            down (y, (ys, d :: accRev) :: rest)
+    in
+      down (root, [])
+    end
 
   (* ---- Span-preserving & bounded iterative parser ---- *)
 
-  fun stripSpans (SAtom (_, s)) = Atom s
-    | stripSpans (SStr (_, s)) = Str s
-    | stripSpans (SList (_, xs)) = List (List.map stripSpans xs)
+  fun stripSpans (root : spanned) : t =
+    let
+      fun down (x : spanned, stack : (spanned list * t list) list) : t =
+        case x of
+          SAtom (_, s) => up (Atom s, stack)
+        | SStr (_, s) => up (Str s, stack)
+        | SList (_, []) => up (List [], stack)
+        | SList (_, y :: ys) => down (y, (ys, []) :: stack)
+      and up (v : t, stack : (spanned list * t list) list) : t =
+        case stack of
+          [] => v
+        | ([], accRev) :: rest => up (List (List.rev (v :: accRev)), rest)
+        | (y :: ys, accRev) :: rest => down (y, (ys, v :: accRev) :: rest)
+    in
+      down (root, [])
+    end
 
   datatype frame =
       Frame of {
@@ -199,8 +233,8 @@ struct
         elemsRev : spanned list
       }
 
-  fun parseCore (cfg : config) (source : string option) (src : string) (keepSpans : bool)
-      : spanned list =
+  fun parseCore (cfg : config) (source : string option) (src : string)
+                (keepSpans : bool) (singleForm : bool) : spanned list =
     let
       val len = String.size src
       val lineComment = #lineComment cfg
@@ -304,6 +338,22 @@ struct
             else skipLineComment (i + 1, ln, ls)
           end
 
+      fun advanceSpanBytes (i : int, ln : int, ls : int, stop : int) : int * int * int =
+        if i >= stop then (i, ln, ls)
+        else
+          let
+            val c = String.sub (src, i)
+          in
+            if c = #"\n" then advanceSpanBytes (i + 1, ln + 1, i + 1, stop)
+            else if c = #"\r" then
+              if i + 1 < stop andalso String.sub (src, i + 1) = #"\n" then
+                advanceSpanBytes (i + 2, ln + 1, i + 2, stop)
+              else
+                advanceSpanBytes (i + 1, ln + 1, i + 1, stop)
+            else
+              advanceSpanBytes (i + 1, ln, ls, stop)
+          end
+
       fun skipBlockComment (openLn : int, openLs : int, openIdx : int,
                             opn : string, cls : string,
                             i : int, ln : int, ls : int, depth : int) : int * int * int =
@@ -311,16 +361,16 @@ struct
           failAt (openLn, openLs, openIdx, ln, ls, len, "unterminated block comment")
         else if isPrefixAt (i, cls) then
           let
-            val i' = i + String.size cls
+            val (i', ln', ls') = advanceSpanBytes (i, ln, ls, i + String.size cls)
           in
-            if depth <= 1 then (i', ln, ls)
-            else skipBlockComment (openLn, openLs, openIdx, opn, cls, i', ln, ls, depth - 1)
+            if depth <= 1 then (i', ln', ls')
+            else skipBlockComment (openLn, openLs, openIdx, opn, cls, i', ln', ls', depth - 1)
           end
         else if opn <> cls andalso isPrefixAt (i, opn) then
           let
-            val i' = i + String.size opn
+            val (i', ln', ls') = advanceSpanBytes (i, ln, ls, i + String.size opn)
           in
-            skipBlockComment (openLn, openLs, openIdx, opn, cls, i', ln, ls, depth + 1)
+            skipBlockComment (openLn, openLs, openIdx, opn, cls, i', ln', ls', depth + 1)
           end
         else
           let
@@ -341,35 +391,30 @@ struct
             else if Char.isSpace c then
               skipWs (i + 1, ln, ls)
             else
-              case lineComment of
-                SOME lc =>
-                  if c = lc then
-                    let val (i', ln', ls') = skipLineComment (i + 1, ln, ls)
-                    in skipWs (i', ln', ls') end
+              case blockComment of
+                SOME (opn, cls) =>
+                  if isPrefixAt (i, opn) then
+                    let
+                      val (i1, ln1, ls1) = advanceSpanBytes (i, ln, ls, i + String.size opn)
+                      val (i', ln', ls') =
+                        skipBlockComment (ln, ls, i, opn, cls, i1, ln1, ls1, 1)
+                    in
+                      skipWs (i', ln', ls')
+                    end
                   else
-                    (case blockComment of
-                       SOME (opn, cls) =>
-                         if isPrefixAt (i, opn) then
-                           let
-                             val (i', ln', ls') =
-                               skipBlockComment (ln, ls, i, opn, cls,
-                                                 i + String.size opn, ln, ls, 1)
-                           in
-                             skipWs (i', ln', ls')
-                           end
+                    (case lineComment of
+                       SOME lc =>
+                         if c = lc then
+                           let val (i', ln', ls') = skipLineComment (i + 1, ln, ls)
+                           in skipWs (i', ln', ls') end
                          else (i, ln, ls)
                      | NONE => (i, ln, ls))
               | NONE =>
-                  (case blockComment of
-                     SOME (opn, cls) =>
-                       if isPrefixAt (i, opn) then
-                         let
-                           val (i', ln', ls') =
-                             skipBlockComment (ln, ls, i, opn, cls,
-                                               i + String.size opn, ln, ls, 1)
-                         in
-                           skipWs (i', ln', ls')
-                         end
+                  (case lineComment of
+                     SOME lc =>
+                       if c = lc then
+                         let val (i', ln', ls') = skipLineComment (i + 1, ln, ls)
+                         in skipWs (i', ln', ls') end
                        else (i, ln, ls)
                    | NONE => (i, ln, ls))
           end
@@ -509,6 +554,8 @@ struct
               [] => List.rev topAcc
             | Frame {startIdx, startLine, startLineStart, ...} :: _ =>
                 failAt (startLine, startLineStart, startIdx, ln, ls, len, "unterminated list")
+          else if singleForm andalso List.null stack andalso not (List.null topAcc) then
+            failHere (ln, ls, i, "trailing tokens after top-level form")
           else
             let
               val c = String.sub (src, i)
@@ -604,30 +651,21 @@ struct
       parseLoop (0, 1, 0, 0, [], [])
     end
 
-  fun nodeSpan (SAtom (sp, _)) = sp
-    | nodeSpan (SStr (sp, _)) = sp
-    | nodeSpan (SList (sp, _)) = sp
-
   fun parseSpannedWith (cfg : config) (source : string option) (src : string) : spanned =
-    case parseCore cfg source src true of
+    case parseCore cfg source src true true of
       [sx] => sx
-    | [] => raise ParseError ({source = source, startPos = SourcePos.start, endPos = SourcePos.start},
-                              "unexpected end of input")
-    | _ :: second :: _ => raise ParseError (nodeSpan second, "trailing tokens after top-level form")
+    | _ => raise ParseError ({source = source, startPos = SourcePos.start, endPos = SourcePos.start},
+                             "unexpected end of input")
 
   fun parseWith (cfg : config) (src : string) : t =
-    case parseCore cfg NONE src false of
+    case parseCore cfg NONE src false true of
       [sx] => stripSpans sx
-    | [] => raise ParseError (SourcePos.emptySpan, "unexpected end of input")
-    | _ :: second :: _ =>
-        (* Re-run spanned parse only on trailing-token error so span is accurate. *)
-        (ignore (parseSpannedWith cfg NONE src);
-         raise ParseError (SourcePos.emptySpan, "trailing tokens after top-level form"))
+    | _ => raise ParseError (SourcePos.emptySpan, "unexpected end of input")
 
   fun parse (src : string) : t = parseWith defaultConfig src
 
   fun parseAllWith (cfg : config) (src : string) : t list =
-    List.map stripSpans (parseCore cfg NONE src false)
+    List.map stripSpans (parseCore cfg NONE src false false)
 
   fun parseAll (src : string) : t list = parseAllWith defaultConfig src
 end

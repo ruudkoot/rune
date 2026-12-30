@@ -405,16 +405,21 @@ struct
     let
       val idA = dtypeId a
       val idX = DT.dtypeId x
-      val cid =
-        if S.sameId (idA, idX) then idA
+      val (a', x') =
+        if S.sameId (idA, idX) then (a, x)
         else
-          case D.promoteId (idA, idX) of
-            SOME c => c
-          | NONE => E.fail (E.InvalidDtype,
-              ("no common dtype for " ^ D.idName idA ^ " and " ^ D.idName idX))
-      val a' = cast cid a
-      val x' = DT.cast cid x handle TensorError.TensorError {message, ...} =>
-        E.fail (E.InvalidDtype, message)
+          let
+            val cid =
+              case D.promoteId (idA, idX) of
+                SOME c => c
+              | NONE => E.fail (E.InvalidDtype,
+                  ("no common dtype for " ^ D.idName idA ^ " and " ^ D.idName idX))
+            val ax = cast cid a
+            val xx = DT.cast cid x handle TensorError.TensorError {message, ...} =>
+              E.fail (E.InvalidDtype, message)
+          in
+            (ax, xx)
+          end
     in
       case (a', x') of
         (F64 m, DT.F64 v) => DT.pack (M.matVec (m, v))

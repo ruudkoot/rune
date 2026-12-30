@@ -81,14 +81,16 @@ struct
       atomMap : int option,
       compGroup : int option,
       ligOrder : int list,
-      chirality : (ChemMol.atom_stereo * bool) option,
-      hasBracketH1 : bool
+      hasAnyChirality : bool,
+      hasBracketH1 : bool,
+      hasIncoming : bool
     } vector,
     bonds : query_bond vector,
     adj : (int * int) list vector,
     csr : GraphCsr.t,
     dirDoubleBonds : dir_double_bond list,
     hasCompGroups : bool,
+    numCompGroups : int,
     hasStereo : bool
   }
 
@@ -98,8 +100,9 @@ struct
     atomMap : int option,
     compGroup : int option,
     ligOrder : int list,
-    chirality : (ChemMol.atom_stereo * bool) option,
-    hasBracketH1 : bool
+    hasAnyChirality : bool,
+    hasBracketH1 : bool,
+    hasIncoming : bool
   }
 
   type pattern = {
@@ -195,18 +198,13 @@ struct
   val implicitSmartsBond : bond_expr =
     BondOr (BondOrder ChemMol.Single, BondOrder ChemMol.Aromatic)
 
-  fun exprHasChirality (e : atom_expr) : (ChemMol.atom_stereo * bool) option =
+  fun exprContainsChirality (e : atom_expr) : bool =
     case e of
-      AtomChirality p => SOME p
-    | AtomAnd (a, b) =>
-        (case exprHasChirality a of
-           SOME p => SOME p
-         | NONE => exprHasChirality b)
-    | AtomOr (a, b) =>
-        (case exprHasChirality a of
-           SOME p => SOME p
-         | NONE => exprHasChirality b)
-    | _ => NONE
+      AtomChirality _ => true
+    | AtomNot a => exprContainsChirality a
+    | AtomAnd (a, b) => exprContainsChirality a orelse exprContainsChirality b
+    | AtomOr (a, b) => exprContainsChirality a orelse exprContainsChirality b
+    | _ => false
 
   fun exprHasH1 (e : atom_expr) : bool =
     case e of
@@ -259,6 +257,7 @@ struct
       val atomCompGrps : int option DynArray.t = DynArray.new (16, NONE)
       val ligOrders : int list DynArray.t = DynArray.new (16, [])
       val hasH1Flags : bool DynArray.t = DynArray.new (16, false)
+      val hasInFlags : bool DynArray.t = DynArray.new (16, false)
 
       val bondList : (int * int * bond_expr * (ChemMol.bond_dir * bool) option) DynArray.t =
         DynArray.new (16, (0, 0, BondTrue, NONE))
@@ -270,7 +269,7 @@ struct
       fun appendLig (a : int, item : int) : unit =
         DynArray.update (ligOrders, a, DynArray.sub (ligOrders, a) @ [item])
 
-      fun addAtom (expr : atom_expr, amap : int option, grp : int option, h1 : bool) : int =
+      fun addAtom (expr : atom_expr, amap : int option, grp : int option, h1 : bool, hasIn : bool) : int =
         let val id = DynArray.length atomExprs
         in
           if id >= maxAtoms then
@@ -282,6 +281,7 @@ struct
              DynArray.push (atomCompGrps, grp);
              DynArray.push (ligOrders, []);
              DynArray.push (hasH1Flags, h1);
+             DynArray.push (hasInFlags, hasIn);
              DynArray.push (adjPairs, IntSet.empty);
              id)
         end
@@ -339,7 +339,7 @@ struct
       (* Scan matching ')' for $(...) starting at idx pointing right after "$(" *)
       fun findRecursiveEnd (idx : int) : int =
         let
-          fun scan (i : int, parenDepth : int, inBrk : bool) : int =
+          fun scan (i : int, parenDepth : int, inBrk : bool, brkStack : bool list) : int =
             if i >= nLen then
               ChemError.fail (ChemError.Syntax, "SMARTS-REC-UNCLOSED",
                 "unclosed '$(' in SMARTS")
@@ -348,21 +348,24 @@ struct
               in
                 if inBrk then
                   if c = #"$" andalso i + 1 < nLen andalso String.sub (s, i + 1) = #"(" then
-                    scan (i + 2, parenDepth + 1, false)
+                    scan (i + 2, parenDepth + 1, false, true :: brkStack)
                   else if c = #"]" then
-                    scan (i + 1, parenDepth, false)
+                    scan (i + 1, parenDepth, false, brkStack)
                   else
-                    scan (i + 1, parenDepth, true)
+                    scan (i + 1, parenDepth, true, brkStack)
                 else
-                  if c = #"[" then scan (i + 1, parenDepth, true)
-                  else if c = #"(" then scan (i + 1, parenDepth + 1, false)
+                  if c = #"[" then scan (i + 1, parenDepth, true, brkStack)
+                  else if c = #"(" then scan (i + 1, parenDepth + 1, false, false :: brkStack)
                   else if c = #")" then
                     if parenDepth = 1 then i
-                    else scan (i + 1, parenDepth - 1, false)
-                  else scan (i + 1, parenDepth, false)
+                    else
+                      (case brkStack of
+                         wasInBrk :: rest => scan (i + 1, parenDepth - 1, wasInBrk, rest)
+                       | [] => scan (i + 1, parenDepth - 1, false, []))
+                  else scan (i + 1, parenDepth, false, brkStack)
               end
         in
-          scan (idx, 1, false)
+          scan (idx, 1, false, [])
         end
 
       (* Parse atom expression inside [...] starting after '[' *)
@@ -545,11 +548,16 @@ struct
               end
 
           and parseAtomUnary (i : int) : atom_expr * int =
-            if i < nLen andalso String.sub (s, i) = #"!" then
-              let val (e, j) = parseAtomUnary (i + 1)
-              in (AtomNot e, j)
-              end
-            else parseAtomPrimary i
+            let
+              fun countNots (j, neg) =
+                if j < nLen andalso String.sub (s, j) = #"!" then
+                  countNots (j + 1, not neg)
+                else (j, neg)
+              val (j0, neg) = countNots (i, false)
+              val (e, j1) = parseAtomPrimary j0
+            in
+              if neg then (AtomNot e, j1) else (e, j1)
+            end
 
           and parseAtomAnd (i : int) : atom_expr * int =
             let
@@ -631,7 +639,9 @@ struct
             else (AtomElem (5, SOME false), i + 1)
           else
             case c of
-              #"N" => (AtomElem (7, SOME false), i + 1)
+              #"A" => (AtomAliphatic, i + 1)
+            | #"a" => (AtomAromatic, i + 1)
+            | #"N" => (AtomElem (7, SOME false), i + 1)
             | #"O" => (AtomElem (8, SOME false), i + 1)
             | #"P" => (AtomElem (15, SOME false), i + 1)
             | #"S" => (AtomElem (16, SOME false), i + 1)
@@ -676,11 +686,16 @@ struct
                     "unexpected character '" ^ String.str c ^ "' in SMARTS bond")
 
           and parseBondUnary (i : int) : bond_expr * int =
-            if i < nLen andalso String.sub (s, i) = #"!" then
-              let val (e, j) = parseBondUnary (i + 1)
-              in (BondNot e, j)
-              end
-            else parseBondPrimary i
+            let
+              fun countNots (j, neg) =
+                if j < nLen andalso String.sub (s, j) = #"!" then
+                  countNots (j + 1, not neg)
+                else (j, neg)
+              val (j0, neg) = countNots (i, false)
+              val (e, j1) = parseBondPrimary j0
+            in
+              if neg then (BondNot e, j1) else (e, j1)
+            end
 
           and parseBondAnd (i : int) : bond_expr * int =
             let
@@ -836,27 +851,27 @@ struct
                          | SOME openEnt =>
                              let
                                val v = #atom openEnt
-                               val bExpr =
+                               val (bExpr, dirFromOpen) =
                                  case (#bondOpt openEnt, pendingBond) of
-                                   (NONE, NONE) => implicitSmartsBond
-                                 | (SOME e, NONE) => e
-                                 | (NONE, SOME e) => e
+                                   (NONE, NONE) => (implicitSmartsBond, true)
+                                 | (SOME e, NONE) => (e, true)
+                                 | (NONE, SOME e) => (e, false)
                                  | (SOME e1, SOME e2) =>
-                                     if e1 = e2 then e1
-                                     else
-                                       (case (bondExprDirSpec e1, bondExprDirSpec e2) of
-                                          (SOME (d1, q1), SOME (d2, q2)) =>
-                                            if d1 = flipDir d2 andalso q1 = q2 then e1
-                                            else ChemError.fail (ChemError.Stereo, "SMARTS-RING-DIR",
-                                              "conflicting directional ring closure " ^ Int.toString rNum)
-                                        | _ =>
-                                            ChemError.fail (ChemError.Syntax, "SMARTS-RING-BOND",
-                                              "conflicting bond expressions on ring closure " ^ Int.toString rNum))
+                                     (case (bondExprDirSpec e1, bondExprDirSpec e2) of
+                                        (SOME (d1, q1), SOME (d2, q2)) =>
+                                          if d1 = flipDir d2 andalso q1 = q2 then (e1, true)
+                                          else ChemError.fail (ChemError.Stereo, "SMARTS-RING-DIR",
+                                            "conflicting directional ring closure " ^ Int.toString rNum)
+                                      | _ =>
+                                          if e1 = e2 then (e1, true)
+                                          else ChemError.fail (ChemError.Syntax, "SMARTS-RING-BOND",
+                                            "conflicting bond expressions on ring closure " ^ Int.toString rNum))
                              in
                                ringMap := IntMap.remove (!ringMap, rNum);
                                slotToNbr := IntMap.insert (!slotToNbr, #slotId openEnt, u);
                                slotToNbr := IntMap.insert (!slotToNbr, slot, v);
-                               addBond (v, u, bExpr, true);
+                               if dirFromOpen then addBond (v, u, bExpr, true)
+                               else addBond (u, v, bExpr, true);
                                loop (nextI, SOME u, NONE)
                              end
                        end)
@@ -876,9 +891,9 @@ struct
                         let val (ae, j) = parseOrganicAtom i
                         in (ae, NONE, j)
                         end
-                    val hasCh = exprHasChirality aExpr
+                    val hasCh = exprContainsChirality aExpr
                     val hasH1 = exprHasH1 aExpr
-                    val u = addAtom (aExpr, amapOpt, grpOpt, hasH1)
+                    val u = addAtom (aExpr, amapOpt, grpOpt, hasH1, isSome currAtom)
                     val () =
                       case currAtom of
                         NONE => ()
@@ -894,7 +909,7 @@ struct
                             addBond (prev, u, bExpr, true)
                           end
                     val () =
-                      if isSome hasCh andalso hasH1 then
+                      if hasCh andalso hasH1 then
                         appendLig (u, ~1)
                       else ()
                   in
@@ -964,8 +979,9 @@ struct
             atomMap = DynArray.sub (atomMaps, a),
             compGroup = DynArray.sub (atomCompGrps, a),
             ligOrder = resLig,
-            chirality = exprHasChirality expr,
-            hasBracketH1 = DynArray.sub (hasH1Flags, a)
+            hasAnyChirality = exprContainsChirality expr,
+            hasBracketH1 = DynArray.sub (hasH1Flags, a),
+            hasIncoming = DynArray.sub (hasInFlags, a)
           }
         end)
 
@@ -1036,17 +1052,30 @@ struct
                     val v = #dst bd
                     val uNbrs = List.filter (fn (x, _) => x <> v) (Vector.sub (adjVec, u))
                     val vNbrs = List.filter (fn (x, _) => x <> u) (Vector.sub (adjVec, v))
-                    fun findDir nbrs center =
-                      List.foldl (fn ((x, bx), found) =>
-                        case found of
-                          SOME _ => found
-                        | NONE =>
-                            case relDirQ (center, Vector.sub (qBonds, bx)) of
-                              NONE => NONE
-                            | SOME (dVal, uFlag) => SOME (x, dVal, uFlag)) NONE nbrs
+                    fun collectDirs nbrs center =
+                      List.mapPartial (fn (x, bx) =>
+                        case relDirQ (center, Vector.sub (qBonds, bx)) of
+                          NONE => NONE
+                        | SOME (dVal, uFlag) => SOME (x, dVal, uFlag)) nbrs
+                    fun checkDirsConsistent dirs =
+                      case dirs of
+                        [] => ()
+                      | [_] => ()
+                      | [(_, d1, _), (_, d2, _)] =>
+                          if d1 = d2 then
+                            ChemError.fail (ChemError.Stereo, "SMARTS-DIR-CONFLICT",
+                              "contradictory directional bonds on alkene atom in SMARTS")
+                          else ()
+                      | _ =>
+                          ChemError.fail (ChemError.Stereo, "SMARTS-DIR-CONFLICT",
+                            "too many directional bonds on alkene atom in SMARTS")
+                    val uDirs = collectDirs uNbrs u
+                    val vDirs = collectDirs vNbrs v
+                    val () = checkDirsConsistent uDirs
+                    val () = checkDirsConsistent vDirs
                   in
-                    case (findDir uNbrs u, findDir vNbrs v) of
-                      (SOME (s1, d1, u1), SOME (s2, d2, u2)) =>
+                    case (uDirs, vDirs) of
+                      ((s1, d1, u1) :: _, (s2, d2, u2) :: _) =>
                         collect (b + 1, {
                           qBond = b,
                           u = u,
@@ -1064,9 +1093,10 @@ struct
         end
 
       val hasCompGrps = Vector.exists (fn qa => isSome (#compGroup qa)) qAtoms
+      val numCompGrps = !nextGroupId
       val hasSt =
         (not (List.null dirDbs))
-        orelse Vector.exists (fn qa => isSome (#chirality qa)) qAtoms
+        orelse Vector.exists (fn qa => #hasAnyChirality qa) qAtoms
     in
       {
         atoms = qAtoms,
@@ -1075,16 +1105,21 @@ struct
         csr = csr,
         dirDoubleBonds = dirDbs,
         hasCompGroups = hasCompGrps,
+        numCompGroups = numCompGrps,
         hasStereo = hasSt
       }
     end
 
   fun compileWith (lim : ChemLimits.limits) (s : string) : pattern =
-    {
-      raw = s,
-      limits = lim,
-      compiled = compileCore (lim, 0, s)
-    }
+    let
+      val () = ChemLimits.validate lim
+    in
+      {
+        raw = s,
+        limits = lim,
+        compiled = compileCore (lim, 0, s)
+      }
+    end
 
   fun compile (s : string) : pattern =
     compileWith ChemLimits.defaults s
@@ -1113,14 +1148,24 @@ struct
     sssrRingCount : int vector,
     atomRingSizes : int list vector,
     ringBondCount : int vector,
-    compId : int vector
+    compId : int vector,
+    numComps : int
   }
 
   fun prepareTarget (lim : ChemLimits.limits) (mol0 : ChemMol.t) : prep_mol =
     let
+      val () = ChemLimits.validate lim
       val mol = ensureSanitized lim mol0
       val n = ChemMol.atomCount mol
       val m = ChemMol.bondCount mol
+      val () =
+        if n > #maxAtoms lim then
+          ChemError.fail (ChemError.LimitExceeded, "SMARTS-MAX-ATOMS",
+            "target atom count " ^ Int.toString n ^ " exceeds maxAtoms " ^ Int.toString (#maxAtoms lim))
+        else if m > #maxBonds lim then
+          ChemError.fail (ChemError.LimitExceeded, "SMARTS-MAX-BONDS",
+            "target bond count " ^ Int.toString m ^ " exceeds maxBonds " ^ Int.toString (#maxBonds lim))
+        else ()
       val ri =
         case ChemMol.ringInfo mol of
           SOME r => r
@@ -1157,13 +1202,13 @@ struct
         end
 
       val compArr = Array.array (n, ~1)
+      val compCntRef = ref 0
       val () =
         let
-          val cid = ref 0
           fun bfs start =
             let
-              val c = !cid
-              val () = cid := c + 1
+              val c = !compCntRef
+              val () = compCntRef := c + 1
               val q = DynArray.new (16, 0)
               val () = Array.update (compArr, start, c)
               val () = DynArray.push (q, start)
@@ -1199,7 +1244,8 @@ struct
         sssrRingCount = Array.vector sssrArr,
         atomRingSizes = Array.vector sizesArr,
         ringBondCount = Array.vector rbArr,
-        compId = Array.vector compArr
+        compId = Array.vector compArr,
+        numComps = !compCntRef
       }
     end
 
@@ -1246,60 +1292,82 @@ struct
             if st = ChemMol.BondStereoNone orelse st = ChemMol.StereoEither then
               NONE
             else
-              (* Check 3D coords first if available *)
-              case List.find (fn c => #is3d c) (ChemMol.conformers mol) of
-                SOME conf =>
-                  let
-                    val cs = #coords conf
-                    val dih = Real.abs (Geom3d.dihedral3 (
-                      Vector.sub (cs, ts1), Vector.sub (cs, tu),
-                      Vector.sub (cs, tv), Vector.sub (cs, ts2)))
-                  in
-                    if dih < Math.pi * 0.5 then SOME true else SOME false
-                  end
-              | NONE =>
-                  (case (st, #stereoAtoms bd) of
-                     (ChemMol.StereoCis, SOME (sa, sb)) =>
-                       let
-                         val (sa', sb') =
-                           if isSome (ChemMol.bondBetween (mol, tu, sa)) then (sa, sb)
-                           else (sb, sa)
-                         val sameU = (ts1 = sa')
-                         val sameV = (ts2 = sb')
-                       in
-                         SOME (not (sameU <> sameV))
-                       end
-                   | (ChemMol.StereoTrans, SOME (sa, sb)) =>
-                       let
-                         val (sa', sb') =
-                           if isSome (ChemMol.bondBetween (mol, tu, sa)) then (sa, sb)
-                           else (sb, sa)
-                         val sameU = (ts1 = sa')
-                         val sameV = (ts2 = sb')
-                       in
-                         SOME (sameU <> sameV)
-                       end
-                   | (ChemMol.StereoZ, SOME (sa, sb)) =>
-                       let
-                         val (sa', sb') =
-                           if isSome (ChemMol.bondBetween (mol, tu, sa)) then (sa, sb)
-                           else (sb, sa)
-                         val sameU = (ts1 = sa')
-                         val sameV = (ts2 = sb')
-                       in
-                         SOME (not (sameU <> sameV))
-                       end
-                   | (ChemMol.StereoE, SOME (sa, sb)) =>
-                       let
-                         val (sa', sb') =
-                           if isSome (ChemMol.bondBetween (mol, tu, sa)) then (sa, sb)
-                           else (sb, sa)
-                         val sameU = (ts1 = sa')
-                         val sameV = (ts2 = sb')
-                       in
-                         SOME (sameU <> sameV)
-                       end
-                   | _ => NONE)
+              (* Check non-degenerate 3D coords first if available, else stereoAtoms *)
+              let
+                fun fromStereoAtoms () =
+                  case (st, #stereoAtoms bd) of
+                    (ChemMol.StereoCis, SOME (sa, sb)) =>
+                      let
+                        val (sa', sb') =
+                          if (sa >= 0 andalso isSome (ChemMol.bondBetween (mol, tu, sa)))
+                             orelse (sb >= 0 andalso isSome (ChemMol.bondBetween (mol, tv, sb)))
+                          then (sa, sb)
+                          else (sb, sa)
+                        val sameU = (ts1 = sa')
+                        val sameV = (ts2 = sb')
+                      in
+                        SOME (not (sameU <> sameV))
+                      end
+                  | (ChemMol.StereoTrans, SOME (sa, sb)) =>
+                      let
+                        val (sa', sb') =
+                          if (sa >= 0 andalso isSome (ChemMol.bondBetween (mol, tu, sa)))
+                             orelse (sb >= 0 andalso isSome (ChemMol.bondBetween (mol, tv, sb)))
+                          then (sa, sb)
+                          else (sb, sa)
+                        val sameU = (ts1 = sa')
+                        val sameV = (ts2 = sb')
+                      in
+                        SOME (sameU <> sameV)
+                      end
+                  | (ChemMol.StereoZ, SOME (sa, sb)) =>
+                      let
+                        val (sa', sb') =
+                          if (sa >= 0 andalso isSome (ChemMol.bondBetween (mol, tu, sa)))
+                             orelse (sb >= 0 andalso isSome (ChemMol.bondBetween (mol, tv, sb)))
+                          then (sa, sb)
+                          else (sb, sa)
+                        val sameU = (ts1 = sa')
+                        val sameV = (ts2 = sb')
+                      in
+                        SOME (not (sameU <> sameV))
+                      end
+                  | (ChemMol.StereoE, SOME (sa, sb)) =>
+                      let
+                        val (sa', sb') =
+                          if (sa >= 0 andalso isSome (ChemMol.bondBetween (mol, tu, sa)))
+                             orelse (sb >= 0 andalso isSome (ChemMol.bondBetween (mol, tv, sb)))
+                          then (sa, sb)
+                          else (sb, sa)
+                        val sameU = (ts1 = sa')
+                        val sameV = (ts2 = sb')
+                      in
+                        SOME (sameU <> sameV)
+                      end
+                  | _ => NONE
+              in
+                case List.find (fn c => #is3d c) (ChemMol.conformers mol) of
+                  SOME conf =>
+                    let
+                      val cs = #coords conf
+                      val p1 = Vector.sub (cs, ts1)
+                      val pu = Vector.sub (cs, tu)
+                      val pv = Vector.sub (cs, tv)
+                      val p2 = Vector.sub (cs, ts2)
+                      val v1 = Geom3d.diff3 (pu, p1)
+                      val v2 = Geom3d.diff3 (pv, pu)
+                      val v3 = Geom3d.diff3 (p2, pv)
+                      val n1 = Geom3d.cross3 (v1, v2)
+                      val n2 = Geom3d.cross3 (v2, v3)
+                    in
+                      if Geom3d.norm3 n1 > 1.0e~6 andalso Geom3d.norm3 n2 > 1.0e~6 then
+                        let val dih = Real.abs (Geom3d.dihedral3 (p1, pu, pv, p2))
+                        in if dih < Math.pi * 0.5 then SOME true else SOME false
+                        end
+                      else fromStereoAtoms ()
+                    end
+                | NONE => fromStereoAtoms ()
+              end
           end
     end
 
@@ -1335,10 +1403,59 @@ struct
         loop 0
       end
 
-  fun checkMappingStereo (pat : compiled_pattern, mol : ChemMol.t, mapping : int vector) : bool =
+  fun evalAtomExprCore (prep : prep_mol,
+                        evalRec : compiled_pattern * int -> bool,
+                        evalChiral : bool * (ChemMol.atom_stereo * bool) -> bool,
+                        expr : atom_expr,
+                        t : int) : bool =
+    let
+      val mol = #mol prep
+      val ri = #ringInfo prep
+      val at = ChemMol.atom (mol, t)
+      fun ev (pol : bool, e : atom_expr) : bool =
+        case e of
+          AtomTrue => true
+        | AtomWildcard => true
+        | AtomAromatic => #aromatic at
+        | AtomAliphatic => #atomicNum at > 0 andalso not (#aromatic at)
+        | AtomElem (z, NONE) => #atomicNum at = z
+        | AtomElem (z, SOME reqArom) => #atomicNum at = z andalso #aromatic at = reqArom
+        | AtomDegree d => ChemMol.degree (mol, t) = d
+        | AtomTotalConn x => ChemMol.degree (mol, t) + #explicitH at + #implicitH at = x
+        | AtomTotalH h => ChemMol.totalHydrogens (mol, t) = h
+        | AtomImplicitH NONE => (#explicitH at + #implicitH at) >= 1
+        | AtomImplicitH (SOME h) => (#explicitH at + #implicitH at) = h
+        | AtomValence v => ChemMol.totalValence (mol, t) = v
+        | AtomRingCount NONE => Vector.sub (#atomRingMembership ri, t)
+        | AtomRingCount (SOME rc) =>
+            if rc = 0 then List.null (Vector.sub (#atomRingSizes prep, t))
+            else Vector.sub (#sssrRingCount prep, t) = rc
+        | AtomRingSize NONE => Vector.sub (#atomRingMembership ri, t)
+        | AtomRingSize (SOME rsz) =>
+            if rsz = 0 then List.null (Vector.sub (#atomRingSizes prep, t))
+            else List.exists (fn sz => sz = rsz) (Vector.sub (#atomRingSizes prep, t))
+        | AtomRingBonds NONE => Vector.sub (#ringBondCount prep, t) >= 1
+        | AtomRingBonds (SOME rb) => Vector.sub (#ringBondCount prep, t) = rb
+        | AtomCharge q => #formalCharge at = q
+        | AtomIsotope m =>
+            if m = 0 then not (isSome (#isotope at))
+            else #isotope at = SOME m
+        | AtomChirality ch => evalChiral (pol, ch)
+        | AtomRecursive subPat => evalRec (subPat, t)
+        | AtomNot e1 => not (ev (not pol, e1))
+        | AtomAnd (e1, e2) => ev (pol, e1) andalso ev (pol, e2)
+        | AtomOr (e1, e2) => ev (pol, e1) orelse ev (pol, e2)
+    in
+      ev (true, expr)
+    end
+
+  fun checkMappingStereo (pat : compiled_pattern, prep : prep_mol,
+                          evalRec : compiled_pattern * int -> bool,
+                          mapping : int vector) : bool =
     if not (#hasStereo pat) then true
     else
       let
+        val mol = #mol prep
         val qAtoms = #atoms pat
         val k = Vector.length qAtoms
 
@@ -1347,26 +1464,24 @@ struct
           else
             let val qa = Vector.sub (qAtoms, q)
             in
-              case #chirality qa of
-                NONE => checkAtom (q + 1)
-              | SOME (qSt, allowUnspec) =>
-                  let
-                    val t = Vector.sub (mapping, q)
-                    val tat = ChemMol.atom (mol, t)
-                    val tSt = #stereo tat
-                  in
-                    if tSt = ChemMol.AtomStereoNone then
-                      if allowUnspec then checkAtom (q + 1) else false
-                    else if tSt <> ChemMol.TetraCW andalso tSt <> ChemMol.TetraCCW then
-                      false
+              if not (#hasAnyChirality qa) then checkAtom (q + 1)
+              else
+                let
+                  val t = Vector.sub (mapping, q)
+                  val tat = ChemMol.atom (mol, t)
+                  val tSt = #stereo tat
+                  val tNbrs = List.map #1 (ChemMol.neighbors (mol, t))
+                  val tLigs =
+                    if List.length tNbrs = 3 then tNbrs @ [~1]
+                    else tNbrs
+                  val qLigs = #ligOrder qa
+
+                  fun evalChiralExact (_ : bool, (qSt : ChemMol.atom_stereo, allowUnspec : bool)) : bool =
+                    if tSt = ChemMol.AtomStereoNone then allowUnspec
+                    else if tSt <> ChemMol.TetraCW andalso tSt <> ChemMol.TetraCCW then false
                     else
                       let
-                        val tNbrs = List.map #1 (ChemMol.neighbors (mol, t))
-                        val tLigs =
-                          if List.length tNbrs = 3 then tNbrs @ [~1]
-                          else tNbrs
-                        val qLigs = #ligOrder qa
-                        val mappedQLigs =
+                        val mappedBase =
                           List.map (fn ql =>
                             if ql >= 0 then Vector.sub (mapping, ql)
                             else
@@ -1384,17 +1499,34 @@ struct
                                   case hCand of SOME hn => hn | NONE => ~1
                                 end
                               else ~1) qLigs
+                        val mappedQLigs =
+                          if List.length mappedBase = 3 andalso List.length tLigs = 4 then
+                            (* 3-neighbor query without H1: insert unique unmatched 4th ligand
+                               at OpenSMILES H-slot (pos 0 if root atom, pos 1 after incoming parent). *)
+                            let
+                              val rem =
+                                List.filter (fn tLig =>
+                                  not (List.exists (fn ml => ml = tLig) mappedBase)) tLigs
+                            in
+                              case (rem, mappedBase) of
+                                ([unmatched4], l0 :: restL) =>
+                                  if #hasIncoming qa then l0 :: unmatched4 :: restL
+                                  else unmatched4 :: l0 :: restL
+                              | _ => mappedBase
+                            end
+                          else mappedBase
                       in
                         if List.length mappedQLigs = 4 andalso List.length tLigs = 4 then
-                          let
-                            val odd = parityIsOdd (mappedQLigs, tLigs)
-                            val ok = (qSt = tSt) <> odd
-                          in
-                            if ok then checkAtom (q + 1) else false
+                          let val odd = parityIsOdd (mappedQLigs, tLigs)
+                          in (qSt = tSt) <> odd
                           end
-                        else checkAtom (q + 1)
+                        else true
                       end
-                  end
+                in
+                  if evalAtomExprCore (prep, evalRec, evalChiralExact, #expr qa, t) then
+                    checkAtom (q + 1)
+                  else false
+                end
             end
 
         fun checkDbs [] = true
@@ -1450,10 +1582,10 @@ struct
       val n = #n prep
     in
       if k = 0 orelse k > n then []
+      else if #numCompGroups pat > #numComps prep then []
       else
         let
           val mol = #mol prep
-          val ri = #ringInfo prep
           val qAtoms = #atoms pat
           val qBonds = #bonds pat
 
@@ -1463,62 +1595,28 @@ struct
                 "SMARTS search exceeded maxMatchStates " ^ Int.toString (#maxMatchStates lim))
             else ()
 
-          (* Per-AtomRecursive memo cache keyed by physical identity? SML doesn't have pointer eq,
-             so we evaluate recursive subpatterns on demand per target atom via a ref association
-             or simply run matchAnchored0 with per-invocation cache!
-             Wait: we can pass an association list or evaluate lazily using a tiny memo per node! *)
-
-          fun evalAtomExpr (expr : atom_expr, t : int) : bool =
+          fun evalRec (subPat : compiled_pattern, t : int) : bool =
             let
-              val at = ChemMol.atom (mol, t)
-              fun ev e =
-                case e of
-                  AtomTrue => true
-                | AtomWildcard => true
-                | AtomAromatic => #aromatic at
-                | AtomAliphatic => #atomicNum at > 0 andalso not (#aromatic at)
-                | AtomElem (z, NONE) => #atomicNum at = z
-                | AtomElem (z, SOME reqArom) => #atomicNum at = z andalso #aromatic at = reqArom
-                | AtomDegree d => ChemMol.degree (mol, t) = d
-                | AtomTotalConn x => ChemMol.degree (mol, t) + #explicitH at + #implicitH at = x
-                | AtomTotalH h => ChemMol.totalHydrogens (mol, t) = h
-                | AtomImplicitH NONE => (#explicitH at + #implicitH at) >= 1
-                | AtomImplicitH (SOME h) => (#explicitH at + #implicitH at) = h
-                | AtomValence v => ChemMol.totalValence (mol, t) = v
-                | AtomRingCount NONE => Vector.sub (#atomRingMembership ri, t)
-                | AtomRingCount (SOME rc) =>
-                    if rc = 0 then List.null (Vector.sub (#atomRingSizes prep, t))
-                    else Vector.sub (#sssrRingCount prep, t) = rc
-                | AtomRingSize NONE => Vector.sub (#atomRingMembership ri, t)
-                | AtomRingSize (SOME rsz) =>
-                    if rsz = 0 then List.null (Vector.sub (#atomRingSizes prep, t))
-                    else List.exists (fn sz => sz = rsz) (Vector.sub (#atomRingSizes prep, t))
-                | AtomRingBonds NONE => Vector.sub (#ringBondCount prep, t) >= 1
-                | AtomRingBonds (SOME rb) => Vector.sub (#ringBondCount prep, t) = rb
-                | AtomCharge q => #formalCharge at = q
-                | AtomIsotope m =>
-                    if m = 0 then not (isSome (#isotope at))
-                    else #isotope at = SOME m
-                | AtomChirality (_, allowUnspec) =>
-                    allowUnspec orelse #stereo at <> ChemMol.AtomStereoNone
-                | AtomRecursive subPat =>
-                    let
-                      val () = statesRemaining := !statesRemaining - 1
-                      val () =
-                        if !statesRemaining < 0 then
-                          ChemError.fail (ChemError.LimitExceeded, "SMARTS-MATCH-STATES",
-                            "SMARTS recursive search exceeded maxMatchStates "
-                            ^ Int.toString (#maxMatchStates lim))
-                        else ()
-                      val res = runPattern (lim, subPat, prep, SOME t, true, statesRemaining)
-                    in
-                      not (List.null res)
-                    end
-                | AtomNot e1 => not (ev e1)
-                | AtomAnd (e1, e2) => ev e1 andalso ev e2
-                | AtomOr (e1, e2) => ev e1 orelse ev e2
+              val () = statesRemaining := !statesRemaining - 1
+              val () =
+                if !statesRemaining < 0 then
+                  ChemError.fail (ChemError.LimitExceeded, "SMARTS-MATCH-STATES",
+                    "SMARTS recursive search exceeded maxMatchStates "
+                    ^ Int.toString (#maxMatchStates lim))
+                else ()
+              val res = runPattern (lim, subPat, prep, SOME t, true, statesRemaining)
             in
-              ev expr
+              not (List.null res)
+            end
+
+          fun evalAtomExprVF2 (expr : atom_expr, t : int) : bool =
+            let
+              val tat = ChemMol.atom (mol, t)
+              fun evalChiralVF2 (pol : bool, (_ : ChemMol.atom_stereo, allowUnspec : bool)) : bool =
+                if pol then allowUnspec orelse #stereo tat <> ChemMol.AtomStereoNone
+                else false
+            in
+              evalAtomExprCore (prep, evalRec, evalChiralVF2, expr, t)
             end
 
           val adjZeroSet =
@@ -1539,6 +1637,14 @@ struct
             if useDenseCache then NONE
             else SOME (Array.array (k, IntMap.empty : bool IntMap.map))
 
+          val localStates = ref 0
+          fun chargeLocal () =
+            (localStates := !localStates + 1;
+             if !localStates > !statesRemaining then
+               ChemError.fail (ChemError.LimitExceeded, "SMARTS-MATCH-STATES",
+                 "SMARTS search exceeded maxMatchStates " ^ Int.toString (#maxMatchStates lim))
+             else ())
+
           fun nodeMatch (q : int, t : int) : bool =
             let
               val anchorOk =
@@ -1557,9 +1663,9 @@ struct
                     let val idx = q * n + t
                     in
                       case Array.sub (arr, idx) of
-                        SOME b => b
+                        SOME b => (chargeLocal (); b)
                       | NONE =>
-                          let val b = evalAtomExpr (#expr (Vector.sub (qAtoms, q)), t)
+                          let val b = evalAtomExprVF2 (#expr (Vector.sub (qAtoms, q)), t)
                           in
                             Array.update (arr, idx, SOME b);
                             b
@@ -1571,9 +1677,9 @@ struct
                       val mp = Array.sub (sArr, q)
                     in
                       case IntMap.find (mp, t) of
-                        SOME b => b
+                        SOME b => (chargeLocal (); b)
                       | NONE =>
-                          let val b = evalAtomExpr (#expr (Vector.sub (qAtoms, q)), t)
+                          let val b = evalAtomExprVF2 (#expr (Vector.sub (qAtoms, q)), t)
                           in
                             Array.update (sArr, q, IntMap.insert (mp, t, b));
                             b
@@ -1582,7 +1688,8 @@ struct
             end
 
           fun edgeMatch (qb : int, tb : int) : bool =
-            evalBondExpr (prep, #expr (Vector.sub (qBonds, qb)), tb)
+            (chargeLocal ();
+             evalBondExpr (prep, #expr (Vector.sub (qBonds, qb)), tb))
 
           val needPostFilter = #hasStereo pat orelse #hasCompGroups pat
 
@@ -1605,12 +1712,14 @@ struct
             handle GraphError.GraphError {code = GraphError.LimitExceeded, message} =>
               ChemError.fail (ChemError.LimitExceeded, "SMARTS-MATCH-STATES", message)
 
+          val () = statesRemaining := Int.max (0, !statesRemaining - Int.max (1, !localStates))
+
           val validMaps =
             if not needPostFilter then rawMaps
             else
               List.filter (fn mp =>
                 checkCompGroups (pat, prep, mp)
-                andalso checkMappingStereo (pat, mol, mp)) rawMaps
+                andalso checkMappingStereo (pat, prep, evalRec, mp)) rawMaps
         in
           if wantFirstOnly then
             case validMaps of [] => [] | m0 :: _ => [m0]
@@ -1786,6 +1895,9 @@ struct
       else
         let
           val checkSt = includeStereo andalso (molHasStereo m1 orelse molHasStereo m2)
+          fun cipCompatible (NONE, _) = true
+            | cipCompatible (_, NONE) = true
+            | cipCompatible (SOME (c1 : ChemMol.cip_label), SOME c2) = (c1 = c2)
           fun nodeMatch (a1, a2) =
             let
               val at1 = ChemMol.atom (m1, a1)
@@ -1797,7 +1909,7 @@ struct
               andalso #aromatic at1 = #aromatic at2
               andalso #radicals at1 = #radicals at2
               andalso ChemMol.totalHydrogens (m1, a1) = ChemMol.totalHydrogens (m2, a2)
-              andalso (not checkSt orelse #cip at1 = #cip at2)
+              andalso (not checkSt orelse cipCompatible (#cip at1, #cip at2))
             end
           fun edgeMatch (e1, e2) =
             let
@@ -1806,7 +1918,7 @@ struct
             in
               #order bd1 = #order bd2
               andalso #aromatic bd1 = #aromatic bd2
-              andalso (not checkSt orelse #cip bd1 = #cip bd2)
+              andalso (not checkSt orelse cipCompatible (#cip bd1, #cip bd2))
             end
           val gLim : GraphLimits.limits = {
             maxNodes = Int.max (#maxAtoms lim, n1),
@@ -1982,7 +2094,7 @@ struct
           val bd = ChemMol.bond (mol0, b)
           val ringSuffix =
             if #ringMatchesRingOnly opts orelse #completeRingsOnly opts then
-              if Vector.sub (#bondRingMembership ri0, b) then "&@" else "&!@"
+              if Vector.sub (#bondRingMembership ri0, b) then ";@" else ";!@"
             else ""
           val base =
             case #bondCompare opts of
@@ -1997,20 +2109,14 @@ struct
                  | _ => "~")
             | McsBondOrderRelaxed =>
                 (case #order bd of
-                   ChemMol.Single => if #aromatic bd then "-,:" else "-,:"
-                 | ChemMol.Double => if #aromatic bd then "=,-" else "=,:"
+                   ChemMol.Single => if #aromatic bd then "-,=,:" else "-,:"
+                 | ChemMol.Double => if #aromatic bd then "-,=,:" else "=,:"
                  | ChemMol.Triple => "#"
                  | ChemMol.Quadruple => "$"
-                 | ChemMol.Aromatic => "-,=:"
+                 | ChemMol.Aromatic => "-,=,:"
                  | _ => "~")
-          (* Note: for Aromatic under McsBondOrderRelaxed, "-,=:" isn't valid OR; it must be "-,=," -> "-,=,:" *)
-          val baseFixed =
-            case (#bondCompare opts, #order bd) of
-              (McsBondOrderRelaxed, ChemMol.Aromatic) => "-,=,:"
-            | (McsBondOrderRelaxed, ChemMol.Double) => if #aromatic bd then "-,=,:" else "=,:"
-            | _ => base
         in
-          baseFixed ^ ringSuffix
+          base ^ ringSuffix
         end
 
       val rootOpt =
@@ -2116,9 +2222,12 @@ struct
 
   fun findMcs (opts : mcs_options) (mols : ChemMol.t list)
       : {numAtoms : int, numBonds : int, smarts : string, canceled : bool} =
-    case mols of
-      [] => {numAtoms = 0, numBonds = 0, smarts = "", canceled = false}
-    | _ =>
+    let
+      val () = ChemLimits.validate (#limits opts)
+    in
+      case mols of
+        [] => {numAtoms = 0, numBonds = 0, smarts = "", canceled = false}
+      | _ =>
         if List.exists (fn m => ChemMol.atomCount m = 0) mols then
           {numAtoms = 0, numBonds = 0, smarts = "", canceled = false}
         else
@@ -2276,7 +2385,8 @@ struct
                               limits = gLim,
                               predicates = {
                                 nodeMatch = SOME (fn (su, tv) =>
-                                  mcsAtomCompat (opts, p0, Vector.sub (origNodeOfSub, su), pk, tv)),
+                                  (bumpState ();
+                                   mcsAtomCompat (opts, p0, Vector.sub (origNodeOfSub, su), pk, tv))),
                                 edgeMatch = SOME (fn (sb, tb) =>
                                   mcsBondCompat (opts, p0, Vector.sub (origBondOfSub, sb), pk, tb))
                               },
@@ -2374,34 +2484,29 @@ struct
                     in
                       case mappedNbrs of
                         [] => []
-                      | (w0, b0) :: restNbrs =>
+                      | _ =>
                           let
-                            val vw0 = Array.sub (mapped0, w0)
-                            val cands =
-                              List.mapPartial (fn (v, bv) =>
-                                if not (Array.sub (used1, v))
-                                   andalso mcsAtomCompat (opts, p0, u, p1, v)
-                                   andalso mcsBondCompat (opts, p0, b0, p1, bv)
-                                then
-                                  (* Check compatibility with ALL other mapped neighbors of u and collect closing edges *)
-                                  let
-                                    fun checkRest ([], edgeAcc) = SOME (v, b0 :: edgeAcc)
-                                      | checkRest ((wx, bx) :: rs, edgeAcc) =
-                                          let val vwx = Array.sub (mapped0, wx)
-                                          in
-                                            case ChemMol.bondBetween (mol1, v, vwx) of
-                                              NONE => checkRest (rs, edgeAcc)
-                                            | SOME bvx =>
-                                                if mcsBondCompat (opts, p0, bx, p1, bvx) then
-                                                  checkRest (rs, bx :: edgeAcc)
-                                                else checkRest (rs, edgeAcc)
-                                          end
-                                  in
-                                    checkRest (restNbrs, [])
-                                  end
-                                else NONE) (ChemMol.neighbors (mol1, vw0))
+                            val candMap =
+                              List.foldl (fn ((wx, bx), mp) =>
+                                let val vwx = Array.sub (mapped0, wx)
+                                in
+                                  List.foldl (fn ((v, bvx), mAcc) =>
+                                    if not (Array.sub (used1, v))
+                                       andalso mcsAtomCompat (opts, p0, u, p1, v)
+                                       andalso mcsBondCompat (opts, p0, bx, p1, bvx)
+                                    then
+                                      let
+                                        val prev =
+                                          case IntMap.find (mAcc, v) of
+                                            SOME es => es
+                                          | NONE => []
+                                      in
+                                        IntMap.insert (mAcc, v, bx :: prev)
+                                      end
+                                    else mAcc) mp (ChemMol.neighbors (mol1, vwx))
+                                end) IntMap.empty mappedNbrs
                           in
-                            cands
+                            IntMap.foldri (fn (v, es, acc) => (v, es) :: acc) [] candMap
                           end
                     end
 
@@ -2548,4 +2653,5 @@ struct
                   }
                 end
           end
+    end
 end

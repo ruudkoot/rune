@@ -22,12 +22,15 @@ struct
 
   type pending_indent = {
     key : string,
+    keyIndent : int,
     arrayKey : IniLexer.array_key option,
     delimiter : char option,
     firstVal : string option,
     contLinesRev : string list,
+    pendingBlanksCount : int,
     pendingBlanksRev : IniPos.span list,
     inlineComment : (IniLexer.inline_comment * IniPos.span) option,
+    contCommentsRev : (IniLexer.inline_comment * IniPos.span) list,
     contCount : int,
     valBytes : int,
     startPos : IniPos.pos,
@@ -41,6 +44,7 @@ struct
     partsRev : string list,
     joinWith : string,
     skipComments : bool,
+    inQuote : bool,
     contCount : int,
     valBytes : int,
     startPos : IniPos.pos,
@@ -54,7 +58,10 @@ struct
     key : string,
     arrayKey : IniLexer.array_key option,
     delimiter : char option,
-    rawBuf : string,
+    linesRev : string list,
+    rawLen : int,
+    quoteChar : char,
+    hasEscapes : bool,
     contCount : int,
     startPos : IniPos.pos,
     endPos : IniPos.pos,
@@ -77,8 +84,9 @@ struct
     inSection : bool,
     sectionCount : int,
     entryCount : int,
-    (* Current physical line buffer *)
-    lineBuf : string,
+    (* Current physical line buffer (O(L) chunk accumulator) *)
+    lineChunksRev : string list,
+    lineBufLen : int,
     lineStartByte : int,
     curByte : int,
     curLine : int,
@@ -94,7 +102,8 @@ struct
     inSection = false,
     sectionCount = 0,
     entryCount = 0,
-    lineBuf = "",
+    lineChunksRev = [],
+    lineBufLen = 0,
     lineStartByte = 0,
     curByte = 0,
     curLine = 1,
@@ -186,9 +195,16 @@ struct
       val out1 = (ev, sp) :: outRev
       val out2 =
         if IniConfig.reportCommentsOf cfg then
-          case #inlineComment p of
-            SOME (ic, icSp) => (Comment {prefix = #prefix ic, text = #text ic, inline = true}, icSp) :: out1
-          | NONE => out1
+          let
+            val o1 =
+              case #inlineComment p of
+                SOME (ic, icSp) => (Comment {prefix = #prefix ic, text = #text ic, inline = true}, icSp) :: out1
+              | NONE => out1
+          in
+            List.foldl (fn ((ic, icSp), acc) =>
+              (Comment {prefix = #prefix ic, text = #text ic, inline = true}, icSp) :: acc)
+              o1 (List.rev (#contCommentsRev p))
+          end
         else out1
       val out3 =
         if IniConfig.reportCommentsOf cfg then
@@ -291,6 +307,7 @@ struct
                       partsRev = [part],
                       joinWith = joinWith,
                       skipComments = skipComments,
+                      inQuote = #backslashContInQuote e,
                       contCount = 1,
                       valBytes = String.size part,
                       startPos = sPos,
@@ -309,11 +326,17 @@ struct
                 IniConfig.QuotedMultiline =>
                   let
                     val rawAfter = Option.getOpt (#rawAfterDelim e, "")
+                    val () = checkValueLimit (cfg, sp, String.size rawAfter)
+                    val qChar = Option.getOpt (IniLexer.openingQuoteChar rawAfter, #"\"")
+                    val hasEsc = (IniConfig.quoteModeOf cfg = IniConfig.StandardQuoted andalso qChar = #"\"")
                     val pq : pending_quoted = {
                       key = #key e,
                       arrayKey = #arrayKey e,
                       delimiter = #delimiter e,
-                      rawBuf = rawAfter,
+                      linesRev = [rawAfter],
+                      rawLen = String.size rawAfter,
+                      quoteChar = qChar,
+                      hasEscapes = hasEsc,
                       contCount = 0,
                       startPos = sPos,
                       endPos = ePos,
@@ -334,12 +357,15 @@ struct
                     val () = checkValueLimit (cfg, sp, vLen)
                     val pi : pending_indent = {
                       key = #key e,
+                      keyIndent = #keyStart e,
                       arrayKey = #arrayKey e,
                       delimiter = #delimiter e,
                       firstVal = #value e,
                       contLinesRev = [],
+                      pendingBlanksCount = 0,
                       pendingBlanksRev = [],
                       inlineComment = Option.map (fn ic => (ic, sp)) (#inlineComment e),
+                      contCommentsRev = [],
                       contCount = 0,
                       valBytes = vLen,
                       startPos = sPos,
@@ -396,11 +422,17 @@ struct
             if first >= len then
               if allowEmpty then
                 let
+                  val blanksRev1 =
+                    if IniConfig.reportCommentsOf cfg then sp :: #pendingBlanksRev pi
+                    else #pendingBlanksRev pi
                   val pi1 : pending_indent = {
-                    key = #key pi, arrayKey = #arrayKey pi, delimiter = #delimiter pi,
+                    key = #key pi, keyIndent = #keyIndent pi,
+                    arrayKey = #arrayKey pi, delimiter = #delimiter pi,
                     firstVal = #firstVal pi, contLinesRev = #contLinesRev pi,
-                    pendingBlanksRev = sp :: #pendingBlanksRev pi,
+                    pendingBlanksCount = #pendingBlanksCount pi + 1,
+                    pendingBlanksRev = blanksRev1,
                     inlineComment = #inlineComment pi,
+                    contCommentsRev = #contCommentsRev pi,
                     contCount = #contCount pi, valBytes = #valBytes pi,
                     startPos = #startPos pi, endPos = #endPos pi
                   }
@@ -428,22 +460,33 @@ struct
                   in
                     (#inSection st, #sectionCount st, #entryCount st, PendingIndent pi, out1)
                   end
-                else if first > 0 andalso #firstVal pi <> NONE then
-                  (* Indented continuation line *)
+                else if first > #keyIndent pi andalso #firstVal pi <> NONE then
+                  (* Strictly more indented continuation line (matches CPython configparser) *)
                   let
-                    val (vPart, _) = IniLexer.splitInlineComment (cfg, String.substring (lineText, first, len - first), first + 1)
-                    val trimmed = IniLexer.trimHspace vPart
-                    val blanks = List.map (fn _ => "") (List.rev (#pendingBlanksRev pi))
-                    val nextCont = #contCount pi + List.length blanks + 1
-                    val nextBytes = #valBytes pi + List.length blanks + 1 + String.size trimmed
+                    val (vPartFull, icOpt) = IniLexer.splitInlineComment (cfg, lineText, 1)
+                    val trimmed = IniLexer.trimHspace (String.substring (vPartFull, first, String.size vPartFull - first))
+                    val nBlanks = #pendingBlanksCount pi
+                    val nextCont = #contCount pi + nBlanks + 1
+                    val nextBytes = #valBytes pi + nBlanks + 1 + String.size trimmed
                     val () = checkContLimit (cfg, sp, nextCont)
                     val () = checkValueLimit (cfg, sp, nextBytes)
-                    val contLinesRev1 = trimmed :: (List.revAppend (blanks, #contLinesRev pi))
+                    fun prependBlanks (0, acc) = acc
+                      | prependBlanks (k, acc) = prependBlanks (k - 1, "" :: acc)
+                    val contLinesRev1 = trimmed :: prependBlanks (nBlanks, #contLinesRev pi)
+                    val contComments1 =
+                      case icOpt of
+                        SOME ic =>
+                          if IniConfig.reportCommentsOf cfg then (ic, sp) :: #contCommentsRev pi
+                          else #contCommentsRev pi
+                      | NONE => #contCommentsRev pi
                     val pi1 : pending_indent = {
-                      key = #key pi, arrayKey = #arrayKey pi, delimiter = #delimiter pi,
+                      key = #key pi, keyIndent = #keyIndent pi,
+                      arrayKey = #arrayKey pi, delimiter = #delimiter pi,
                       firstVal = #firstVal pi, contLinesRev = contLinesRev1,
+                      pendingBlanksCount = 0,
                       pendingBlanksRev = [],
                       inlineComment = #inlineComment pi,
+                      contCommentsRev = contComments1,
                       contCount = nextCont, valBytes = nextBytes,
                       startPos = #startPos pi, endPos = ePos
                     }
@@ -478,7 +521,7 @@ struct
               end
             else
               let
-                val cont = IniLexer.needsCont (cfg, lineText)
+                val (cont, nextInQ) = IniLexer.scanBackslashCont (cfg, lineText, #inQuote pb)
                 val rawPart = if cont then IniLexer.stripTrailingBackslash lineText else lineText
                 val part = if #skipComments pb then IniLexer.trimHspace rawPart else rawPart
                 val nextCont = #contCount pb + 1
@@ -489,6 +532,7 @@ struct
                   key = #key pb, arrayKey = #arrayKey pb, delimiter = #delimiter pb,
                   partsRev = part :: #partsRev pb,
                   joinWith = #joinWith pb, skipComments = #skipComments pb,
+                  inQuote = nextInQ,
                   contCount = nextCont, valBytes = nextBytes,
                   startPos = #startPos pb, endPos = ePos,
                   firstLine = #firstLine pb, firstByteBase = #firstByteBase pb,
@@ -505,17 +549,17 @@ struct
       | PendingQuoted pq =>
           let
             val nextCont = #contCount pq + 1
-            val combined = #rawBuf pq ^ "\n" ^ lineText
+            val nextLen = #rawLen pq + 1 + len
             val () = checkContLimit (cfg, sp, nextCont)
-            val () = checkValueLimit (cfg, sp, String.size combined)
-            val (decoded, icOpt, unclosedQ) =
-              IniLexer.decodeValue (cfg, IniConfig.sourceNameOf cfg, #firstByteBase pq, #firstLine pq, #firstValCol pq, combined)
-          in
-            if unclosedQ then
+            val () = checkValueLimit (cfg, sp, nextLen)
+            val linesRev1 = lineText :: #linesRev pq
+            fun stayOpen () =
               let
                 val pq1 : pending_quoted = {
                   key = #key pq, arrayKey = #arrayKey pq, delimiter = #delimiter pq,
-                  rawBuf = combined, contCount = nextCont,
+                  linesRev = linesRev1, rawLen = nextLen,
+                  quoteChar = #quoteChar pq, hasEscapes = #hasEscapes pq,
+                  contCount = nextCont,
                   startPos = #startPos pq, endPos = ePos,
                   firstLine = #firstLine pq, firstByteBase = #firstByteBase pq,
                   firstValCol = #firstValCol pq
@@ -523,22 +567,33 @@ struct
               in
                 (#inSection st, #sectionCount st, #entryCount st, PendingQuoted pq1, outRev)
               end
+          in
+            if not (IniLexer.closesQuotedLine (#quoteChar pq, #hasEscapes pq, lineText)) then
+              stayOpen ()
             else
               let
-                val fullSp = mkSpan (cfg, #startPos pq, ePos)
-                val ev = Entry {
-                  key = #key pq, arrayKey = #arrayKey pq, delimiter = #delimiter pq,
-                  value = SOME decoded, rawValue = SOME (IniLexer.trimHspace combined)
-                }
-                val out1 = (ev, fullSp) :: outRev
-                val out2 =
-                  if IniConfig.reportCommentsOf cfg then
-                    case icOpt of
-                      SOME ic => (Comment {prefix = #prefix ic, text = #text ic, inline = true}, fullSp) :: out1
-                    | NONE => out1
-                  else out1
+                val combined = String.concatWith "\n" (List.rev linesRev1)
+                val (decoded, icOpt, unclosedQ) =
+                  IniLexer.decodeValue (cfg, IniConfig.sourceNameOf cfg, #firstByteBase pq, #firstLine pq, #firstValCol pq, combined)
               in
-                (#inSection st, #sectionCount st, #entryCount st, NoPending, out2)
+                if unclosedQ then stayOpen ()
+                else
+                  let
+                    val fullSp = mkSpan (cfg, #startPos pq, ePos)
+                    val ev = Entry {
+                      key = #key pq, arrayKey = #arrayKey pq, delimiter = #delimiter pq,
+                      value = SOME decoded, rawValue = SOME (IniLexer.trimHspace combined)
+                    }
+                    val out1 = (ev, fullSp) :: outRev
+                    val out2 =
+                      if IniConfig.reportCommentsOf cfg then
+                        case icOpt of
+                          SOME ic => (Comment {prefix = #prefix ic, text = #text ic, inline = true}, fullSp) :: out1
+                        | NONE => out1
+                      else out1
+                  in
+                    (#inSection st, #sectionCount st, #entryCount st, NoPending, out2)
+                  end
               end
           end
     end
@@ -552,14 +607,18 @@ struct
       fun loop (i, st : state, segStart : int, outRev : (event * IniPos.span) list) =
         if i >= n then
           let
-            val tail = if segStart < n then String.substring (text, segStart, n - segStart) else ""
-            val nextBuf = if String.size tail = 0 then #lineBuf st else #lineBuf st ^ tail
-            val () = checkLineLimit (cfg, #curByte st, #curLine st, String.size nextBuf)
+            val tailLen = n - segStart
+            val (nextChunks, nextBufLen) =
+              if tailLen = 0 then (#lineChunksRev st, #lineBufLen st)
+              else
+                let val tail = String.substring (text, segStart, tailLen)
+                in (tail :: #lineChunksRev st, #lineBufLen st + tailLen) end
+            val () = checkLineLimit (cfg, #curByte st, #curLine st, nextBufLen)
             val st1 : state = {
               cfg = cfg, byteDec = #byteDec st, started = #started st, finished = #finished st,
               inSection = #inSection st, sectionCount = #sectionCount st, entryCount = #entryCount st,
-              lineBuf = nextBuf, lineStartByte = #lineStartByte st,
-              curByte = #curByte st + (n - segStart), curLine = #curLine st,
+              lineChunksRev = nextChunks, lineBufLen = nextBufLen, lineStartByte = #lineStartByte st,
+              curByte = #curByte st + tailLen, curLine = #curLine st,
               pendingCr = #pendingCr st, pending = #pending st
             }
           in
@@ -576,7 +635,7 @@ struct
                   val st1 : state = {
                     cfg = cfg, byteDec = #byteDec st, started = #started st, finished = #finished st,
                     inSection = #inSection st, sectionCount = #sectionCount st, entryCount = #entryCount st,
-                    lineBuf = "", lineStartByte = #curByte st + 1,
+                    lineChunksRev = [], lineBufLen = 0, lineStartByte = #curByte st + 1,
                     curByte = #curByte st + 1, curLine = #curLine st,
                     pendingCr = false, pending = #pending st
                   }
@@ -589,7 +648,7 @@ struct
                   val st1 : state = {
                     cfg = cfg, byteDec = #byteDec st, started = #started st, finished = #finished st,
                     inSection = #inSection st, sectionCount = #sectionCount st, entryCount = #entryCount st,
-                    lineBuf = "", lineStartByte = #curByte st,
+                    lineChunksRev = [], lineBufLen = 0, lineStartByte = #curByte st,
                     curByte = #curByte st, curLine = #curLine st,
                     pendingCr = false, pending = #pending st
                   }
@@ -599,7 +658,10 @@ struct
             else if c = #"\n" orelse c = #"\r" then
               let
                 val piece = if i > segStart then String.substring (text, segStart, i - segStart) else ""
-                val fullLine = if String.size (#lineBuf st) = 0 then piece else #lineBuf st ^ piece
+                val fullLine =
+                  if #lineBufLen st = 0 then piece
+                  else if String.size piece = 0 then String.concat (List.rev (#lineChunksRev st))
+                  else String.concat (List.rev (piece :: #lineChunksRev st))
                 val () = checkLineLimit (cfg, #lineStartByte st, #curLine st, String.size fullLine)
                 val (inSec1, secCnt1, entCnt1, pend1, out1) =
                   processLine (st, fullLine, #lineStartByte st, #curLine st, outRev)
@@ -607,7 +669,7 @@ struct
                 val st1 : state = {
                   cfg = cfg, byteDec = #byteDec st, started = #started st, finished = #finished st,
                   inSection = inSec1, sectionCount = secCnt1, entryCount = entCnt1,
-                  lineBuf = "", lineStartByte = nextByte,
+                  lineChunksRev = [], lineBufLen = 0, lineStartByte = nextByte,
                   curByte = nextByte, curLine = #curLine st + 1,
                   pendingCr = (c = #"\r"), pending = pend1
                 }
@@ -616,7 +678,7 @@ struct
               end
             else
               let
-                val curLen = String.size (#lineBuf st) + (i - segStart + 1)
+                val curLen = #lineBufLen st + (i - segStart + 1)
                 val () = checkLineLimit (cfg, #lineStartByte st, #curLine st, curLen)
               in
                 loop (i + 1, st, segStart, outRev)
@@ -641,7 +703,7 @@ struct
         val st1 : state = {
           cfg = cfg, byteDec = dec1, started = started1, finished = false,
           inSection = #inSection st0, sectionCount = #sectionCount st0, entryCount = #entryCount st0,
-          lineBuf = #lineBuf st0, lineStartByte = #lineStartByte st0,
+          lineChunksRev = #lineChunksRev st0, lineBufLen = #lineBufLen st0, lineStartByte = #lineStartByte st0,
           curByte = #curByte st0, curLine = #curLine st0,
           pendingCr = #pendingCr st0, pending = #pending st0
         }
@@ -668,17 +730,18 @@ struct
         val st1 : state = {
           cfg = cfg, byteDec = #byteDec st0, started = started1, finished = false,
           inSection = #inSection st0, sectionCount = #sectionCount st0, entryCount = #entryCount st0,
-          lineBuf = #lineBuf st0, lineStartByte = #lineStartByte st0,
+          lineChunksRev = #lineChunksRev st0, lineBufLen = #lineBufLen st0, lineStartByte = #lineStartByte st0,
           curByte = #curByte st0, curLine = #curLine st0,
           pendingCr = #pendingCr st0, pending = #pending st0
         }
         val (outRev1, st2) = feedText (st1, tailText, outRev0)
         (* Process final non-empty unterminated line *)
         val (pendFinal, outRev2) =
-          if String.size (#lineBuf st2) > 0 then
+          if #lineBufLen st2 > 0 then
             let
+              val finalLine = String.concat (List.rev (#lineChunksRev st2))
               val (_, _, _, pend1, outA) =
-                processLine (st2, #lineBuf st2, #lineStartByte st2, #curLine st2, outRev1)
+                processLine (st2, finalLine, #lineStartByte st2, #curLine st2, outRev1)
             in
               (pend1, outA)
             end

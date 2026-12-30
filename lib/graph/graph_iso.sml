@@ -819,38 +819,63 @@ struct
             end)
           val curColors = Array.array (k, 0)
           val numClasses = ref 0
+          val classSigRef : Word64.word vector ref = ref (Vector.fromList [])
 
-          fun compressSignatures (sigs : (int * (int * int) list) array) : int =
+          fun hashInitSig (baseC : int, sDir : int, sUnd : int) : Word64.word =
+            mix64 (hashInt (hashInt (hashInt (0wx123456789abcdef1, baseC), sDir), sUnd))
+
+          fun hashStepSig (prevHashes : Word64.word vector, cU : int, sortedNbrs : (int * int) list) : Word64.word =
+            let
+              val h0 = hashCombine (0wx243f6a8885a308d3, Vector.sub (prevHashes, cU))
+              val h1 = List.foldl (fn ((tg, nc), h) =>
+                if tg <= 2 then
+                  hashCombine (hashInt (h, tg), Vector.sub (prevHashes, nc))
+                else
+                  hashInt (hashInt (h, tg), nc)) h0 sortedNbrs
+            in
+              mix64 h1
+            end
+
+          fun compressSignatures (sigs : (int * (int * int) list) array,
+                                  hashOfSig : (int * (int * int) list) -> Word64.word) : int * Word64.word vector =
             let
               val idxs = Array.tabulate (k, fn i => i)
               val () = ArraySort.sort (fn (i, j) => cmpWlSig (Array.sub (sigs, i), Array.sub (sigs, j))) idxs
-              val cid = ref 0
+              val hashesRev = ref ([] : Word64.word list)
+              val cid = ref ~1
               fun assign i =
                 if i >= k then ()
                 else
                   let
                     val u = Array.sub (idxs, i)
-                    val c =
-                      if i = 0 then 0
+                    val isNew =
+                      if i = 0 then true
                       else
                         let val prevU = Array.sub (idxs, i - 1)
-                        in
-                          if cmpWlSig (Array.sub (sigs, prevU), Array.sub (sigs, u)) = EQUAL then !cid
-                          else (cid := !cid + 1; !cid)
-                        end
+                        in cmpWlSig (Array.sub (sigs, prevU), Array.sub (sigs, u)) <> EQUAL end
+                    val c =
+                      if isNew then
+                        (cid := !cid + 1;
+                         hashesRev := hashOfSig (Array.sub (sigs, u)) :: !hashesRev;
+                         !cid)
+                      else !cid
                   in
                     Array.update (curColors, u, c);
                     assign (i + 1)
                   end
               val () = assign 0
             in
-              !cid + 1
+              (!cid + 1, Vector.fromList (List.rev (!hashesRev)))
             end
 
-          val initClasses = compressSignatures rawInit
-          val () = numClasses := initClasses
+          val (initClasses, initHashes) =
+            compressSignatures (rawInit, fn (baseC, ls) =>
+              case ls of
+                [(_, sDir), (_, sUnd)] => hashInitSig (baseC, sDir, sUnd)
+              | _ => hashInitSig (baseC, 0, 0))
+          val () = (numClasses := initClasses; classSigRef := initHashes)
 
-          fun runRound (r, prevClasses) =
+          fun runRound (r, prevClasses, prevHashes) =
             if r >= rounds then r
             else
               let
@@ -871,58 +896,28 @@ struct
                   in
                     (cU, sorted)
                   end)
-                val newClasses = compressSignatures sigs
+                val (newClasses, newHashes) =
+                  compressSignatures (sigs, fn (cU, sorted) => hashStepSig (prevHashes, cU, sorted))
               in
+                numClasses := newClasses;
+                classSigRef := newHashes;
                 if newClasses = prevClasses andalso r > 0 then r
-                else (numClasses := newClasses; runRound (r + 1, newClasses))
+                else runRound (r + 1, newClasses, newHashes)
               end
-          val roundsDone = runRound (0, initClasses)
+          val roundsDone = runRound (0, initClasses, initHashes)
 
-          (* Compute canonical color signature per class and histogram *)
+          (* Compute canonical color histogram from permutation-invariant class hashes *)
           val nc = !numClasses
           val classCounts = Array.array (nc, 0)
           val () = Array.app (fn c => Array.update (classCounts, c, Array.sub (classCounts, c) + 1)) curColors
-          val classSig = Array.array (nc, 0w0 : Word64.word)
-          val () =
-            let
-              val repSeen = Array.array (nc, false)
-              fun fill u =
-                if u >= k then ()
-                else
-                  let val c = Array.sub (curColors, u)
-                  in
-                    if not (Array.sub (repSeen, c)) then
-                      let
-                        val () = Array.update (repSeen, c, true)
-                        fun addVec (tag, vec, acc) =
-                          Vector.foldl (fn ((v, _), a) => (tag, Array.sub (curColors, v)) :: a) acc vec
-                        val nbrs =
-                          ListSort.sort cmpTaggedNbr
-                            (addVec (2, Vector.sub (#undirAdj g, u),
-                              addVec (1, Vector.sub (#dirIn g, u),
-                                addVec (0, Vector.sub (#dirOut g, u), []))))
-                        val origU = Vector.sub (#denseToOrig g, u)
-                        val initBase = case nodeColors of SOME vc => Vector.sub (vc, origU) | NONE => 0
-                        val h0 = hashInt (hashInt (0wx123456789abcdef1, c), initBase)
-                        val h1 = hashInt (h0, Vector.length (Vector.sub (#selfDir g, u)))
-                        val h2 = hashInt (h1, Vector.length (Vector.sub (#selfUndir g, u)))
-                        val h3 = List.foldl (fn ((tg, nc'), hh) => hashInt (hashInt (hh, tg), nc')) h2 nbrs
-                      in
-                        Array.update (classSig, c, mix64 h3)
-                      end
-                    else ();
-                    fill (u + 1)
-                  end
-            in
-              fill 0
-            end
+          val classSig = !classSigRef
 
           val countsList =
             ListSort.sort (fn ((s1, n1), (s2, n2)) =>
               case Word64.compare (s1, s2) of
                 EQUAL => Int.compare (n1, n2)
               | ord => ord)
-              (List.tabulate (nc, fn c => (Array.sub (classSig, c), Array.sub (classCounts, c))))
+              (List.tabulate (nc, fn c => (Vector.sub (classSig, c), Array.sub (classCounts, c))))
 
           (* Final graph hash combines vertex color histogram + canonical edge color pairs *)
           val edgeTokens =
@@ -1456,7 +1451,6 @@ struct
                   | SOME (wStart, qRest) =>
                       let
                         val () = activeQueue := qRest
-                        val wasInQ = Array.sub (inActiveQ, wStart)
                         val () = Array.update (inActiveQ, wStart, false)
                         val wEnd = Array.sub (cellEndOf, wStart)
                         val () = DynArray.clear touchedV
@@ -1574,8 +1568,15 @@ struct
                                                 Array.update (cellEndOf, j, e);
                                                 updBounds (j + 1))
                                       in updBounds s end;
-                                      if cWasActive orelse s <> maxStart then
-                                        (Array.update (inActiveQ, s, true); activeQueue := Queue.enqueue (!activeQueue, s))
+                                      if cWasActive then
+                                        if s = cStart then
+                                          Array.update (inActiveQ, s, true)
+                                        else
+                                          (Array.update (inActiveQ, s, true);
+                                           activeQueue := Queue.enqueue (!activeQueue, s))
+                                      else if s <> maxStart then
+                                        (Array.update (inActiveQ, s, true);
+                                         activeQueue := Queue.enqueue (!activeQueue, s))
                                       else ()
                                     end) subs
                                 end
@@ -1706,14 +1707,27 @@ struct
                   Array.vector perm
                 end
 
+              val origAdj = makeCanonAdj (permIdentity k)
               fun verifyAut (perm : int vector) : bool =
                 let
-                  val inv = permInverse perm
-                  (* Verify edges match under perm *)
-                  val origAdj = makeCanonAdj (permIdentity k)
-                  val permAdj = makeCanonAdj inv
+                  val colorsOk =
+                    case nodeColors of
+                      NONE => true
+                    | SOME vc =>
+                        let
+                          val d2o = #denseToOrig g
+                          fun chk i =
+                            if i >= k then true
+                            else
+                              let
+                                val oi = Vector.sub (d2o, i)
+                                val opi = Vector.sub (d2o, Vector.sub (perm, i))
+                              in
+                                Vector.sub (vc, oi) = Vector.sub (vc, opi) andalso chk (i + 1)
+                              end
+                        in chk 0 end
                 in
-                  cmpCanonAdj (origAdj, permAdj) = EQUAL
+                  colorsOk andalso cmpCanonAdj (origAdj, makeCanonAdj (permInverse perm)) = EQUAL
                 end
 
               val bs = newBsgs k

@@ -21,6 +21,7 @@ struct
   fun exceptional (e : exn) : verdict =
     case e of
       Gen.Discarded => Discard
+    | S.TooBig => Discard
     | _ => Fail {class = "exception " ^ exnName e, message = exnMessage e}
 
   fun forAllGen (g : 'a Gen.gen, show : 'a -> string) (f : 'a -> prop) : prop =
@@ -42,7 +43,7 @@ struct
   fun outcome (s : S.source) (f : unit -> 'a) : 'a outcome * string list =
     let
       val _ = S.takeEffects s
-      val v = Value (f ()) handle e => Raised (exnName e, exnMessage e)
+      val v = Value (f ()) handle S.TooBig => raise S.TooBig | e => Raised (exnName e, exnMessage e)
     in
       (v, S.takeEffects s)
     end
@@ -88,7 +89,8 @@ struct
   (* ---- the laws of documentation (docs/plans/quickcheck.md, M8) ---- *)
 
   (* whether the condition holds of x: one that raises does not *)
-  fun holdsOf (cond : 'a -> bool) (x : 'a) : bool = cond x handle _ => false
+  fun holdsOf (cond : 'a -> bool) (x : 'a) : bool =
+    cond x handle S.TooBig => raise S.TooBig | _ => false
 
   fun holdsIf (a : 'a Arb.arb) (cond : 'a -> bool, claim : 'a -> bool) : prop =
     fn (s, addr) =>

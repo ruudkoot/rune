@@ -505,12 +505,122 @@ struct
       check ("withBackend restored pureBackend", #name (L.currentBackend ()) = #name pure)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. matrixPower negative odd exponents k = -3, -5 (quot/rem fix vs SML div) *)
+      val aPow = T.fromList D.f64 ([2, 2], [2.0, 1.0, 0.0, 3.0])
+      val aInv = L.inv aPow
+      val aInv3Ref = B.matmul (B.matmul (aInv, aInv), aInv)
+      val aInv5Ref = B.matmul (aInv3Ref, B.matmul (aInv, aInv))
+      val mpNeg3 = L.matrixPower (aPow, ~3)
+      val mpNeg5 = L.matrixPower (aPow, ~5)
+
+      (* 2. qzReal / qzComplex block-diagonal H with singular B at l > 0 (must not drop 0..l-1) *)
+      val aBlk = T.fromList D.f64 ([4, 4], [
+        1.0, 0.5, 0.0, 0.0,
+        0.5, 2.0, 0.0, 0.0,
+        0.0, 0.0, 3.0, 1.0,
+        0.0, 0.0, 1.0, 4.0
+      ])
+      val bBlk = T.fromList D.f64 ([4, 4], [
+        1.0, 0.0, 0.0, 0.0,
+        0.0, 1.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 1.0
+      ])
+      val {aa = aaBlk, bb = bbBlk, q = qBlk, z = zBlk, alpha = alBlk, beta = beBlk} = L.qzReal (aBlk, bBlk)
+      val nzBetaBlk = List.length (List.filter (fn x => Real.abs x > 0.1) (T.toList beBlk))
+      val {aa = aaBlkC, bb = bbBlkC, q = qBlkC, z = zBlkC, alpha = _, beta = beBlkC} =
+        L.qzComplex (T.cast D.c128 aBlk, T.cast D.c128 bBlk)
+      val nzBetaBlkC = List.length (List.filter (fn z => cMag z > 0.1) (T.toList beBlkC))
+
+      (* 3. Zero-B and Zero-A QZ fast paths *)
+      val z2 = T.zeros D.f64 [2, 2]
+      val {aa = aaZB, bb = bbZB, q = qZB, z = zZB, beta = beZB, ...} = L.qzReal (aPow, z2)
+      val {aa = aaZA, bb = bbZA, q = qZA, z = zZA, alpha = alZA, ...} = L.qzReal (z2, aPow)
+
+      (* 4. expm overflow-safe 1-norm on nilpotent 1e308 and negative diagonal -1000 *)
+      val nilpBig = T.fromList D.f64 ([2, 2], [0.0, 1.0e308, 0.0, 0.0])
+      val expNilp = L.expm nilpBig
+      val negDiag = T.fromList D.f64 ([2, 2], [~1000.0, 0.0, 0.0, ~1000.0])
+      val expNeg = L.expm negDiag
+
+      (* 5. sqrtm on zero matrix succeeds; defective nilpotent [[0, 1], [0, 0]] raises SingularMatrix *)
+      val sqZero = L.sqrtmReal z2
+      val nilpDef = T.fromList D.f64 ([2, 2], [0.0, 1.0, 0.0, 0.0])
+
+      (* 6. logm extreme scales (1e-305, 1e-20, 1e100) and -0.0 imaginary branch cut *)
+      val tiny305 = T.fromList D.f64 ([2, 2], [2.0e~305, 0.0, 0.0, 3.0e~305])
+      val log305 = L.logmReal tiny305
+      val tiny20 = T.fromList D.f64 ([2, 2], [2.0e~20, 1.0e~20, 0.0, 3.0e~20])
+      val log20 = L.logmReal tiny20
+      val huge100 = T.fromList D.f64 ([2, 2], [2.0e100, 1.0e100, 0.0, 3.0e100])
+      val log100 = L.logmReal huge100
+      val negZeroC = T.fromList D.c128 ([1, 1], [{re = ~2.0, im = ~0.0}])
+      val logNegZero = L.logm negZeroC
+
+      (* 7. sylvester on 1e-20 scaled Hurwitz matrices (no false SingularMatrix) *)
+      val sA20 = T.fromList D.f64 ([2, 2], [~2.0e~20, 1.0e~20, 0.0, ~3.0e~20])
+      val sB20 = T.fromList D.f64 ([2, 2], [~1.0e~20, 0.0, 0.0, ~2.0e~20])
+      val sC20 = T.fromList D.f64 ([2, 2], [1.0e~20, 0.0, 0.0, 1.0e~20])
+      val sX20 = L.sylvester (sA20, sB20, sC20)
+      val sRes20 = froF64 (T.sub (T.add (B.matmul (sA20, sX20), B.matmul (sX20, sB20)), sC20))
+
+      (* 8. lyapunovDiscrete 8x8 F64 exercising O(n^3) recurrence *)
+      val g0 = Random.fromSeed 0wx4C594150554E4F56
+      val (rawA8, g1) = T.randUniform {low = ~0.2, high = 0.2} [8, 8] g0
+      val (rawQ8, _) = T.randUniform {low = ~1.0, high = 1.0} [8, 8] g1
+      val q8 = T.add (rawQ8, T.transpose rawQ8)
+      val x8 = L.lyapunovDiscrete (rawA8, q8)
+      val res8 = froF64 (T.add (T.sub (B.matmul (B.matmul (rawA8, x8), T.transpose rawA8), x8), q8))
+    in
+      check ("matrixPower negative odd exponents k = -3, -5",
+        relErrF64 (mpNeg3, aInv3Ref) <= 50.0
+        andalso relErrF64 (mpNeg5, aInv5Ref) <= 50.0);
+      check ("qzReal & qzComplex block-diagonal H with singular B preserves all 4 blocks",
+        relErrF64 (B.matmul (B.matmul (qBlk, aaBlk), T.transpose zBlk), aBlk) <= 300.0
+        andalso relErrF64 (B.matmul (B.matmul (qBlk, bbBlk), T.transpose zBlk), bBlk) <= 300.0
+        andalso T.shape alBlk = [4] andalso nzBetaBlk = 3
+        andalso relErrC128 (B.matmul (B.matmul (qBlkC, aaBlkC), T.conj (T.transpose zBlkC)), T.cast D.c128 aBlk) <= 300.0
+        andalso relErrC128 (B.matmul (B.matmul (qBlkC, bbBlkC), T.conj (T.transpose zBlkC)), T.cast D.c128 bBlk) <= 300.0
+        andalso nzBetaBlkC = 3);
+      check ("qzReal handles B=0 and A=0 pencils exactly",
+        relErrF64 (B.matmul (B.matmul (qZB, aaZB), T.transpose zZB), aPow) <= 100.0
+        andalso froF64 bbZB <= 1.0e~15 andalso froF64 beZB <= 1.0e~15
+        andalso relErrF64 (B.matmul (B.matmul (qZA, bbZA), T.transpose zZA), aPow) <= 100.0
+        andalso froF64 aaZA <= 1.0e~15 andalso froC128 alZA <= 1.0e~15);
+      check ("expm handles nilpotent 1e308 and -1000*I without Overflow/NaN",
+        approx (1.0e~12, T.get (expNilp, [0, 0]), 1.0)
+        andalso approx (1.0e~12, T.get (expNilp, [1, 1]), 1.0)
+        andalso Real.abs (T.get (expNilp, [0, 1]) - 1.0e308) <= 1.0e296
+        andalso froF64 expNeg <= 1.0e~300);
+      check ("sqrtm on zero matrix returns zero", froC128 sqZero <= 1.0e~15);
+      expectErr ("sqrtm on defective nilpotent [[0,1],[0,0]] raises SingularMatrix",
+        E.SingularMatrix, fn () => L.sqrtmReal nilpDef);
+      check ("logm extreme scales (1e-305, 1e-20, 1e100) and -0.0 branch cut",
+        approx (1.0e~11, #re (T.get (log305, [0, 0])), Math.ln 2.0e~305)
+        andalso approx (1.0e~11, #re (T.get (log305, [1, 1])), Math.ln 3.0e~305)
+        andalso approx (1.0e~11, #re (T.get (log20, [0, 0])), Math.ln 2.0e~20)
+        andalso approx (1.0e~11, #re (T.get (log20, [0, 1])), Math.ln 1.5)
+        andalso approx (1.0e~11, #re (T.get (log100, [0, 0])), Math.ln 2.0e100)
+        andalso approx (1.0e~11, #re (T.get (log100, [0, 1])), Math.ln 1.5)
+        andalso approx (1.0e~12, #re (T.get (logNegZero, [0, 0])), Math.ln 2.0)
+        andalso approx (1.0e~12, #im (T.get (logNegZero, [0, 0])), Math.pi));
+      check ("sylvester on 1e-20 scaled matrices succeeds with tiny residual",
+        sRes20 <= 300.0 * froF64 sC20 * eps64);
+      check ("lyapunovDiscrete 8x8 O(n^3) residual <= 500 eps",
+        res8 <= 500.0 * froF64 q8 * eps64);
+      expectErr ("lyapunovContinuous 1D input raises ShapeMismatch",
+        E.ShapeMismatch, fn () => L.lyapunovContinuous (T.ones D.f64 [3], T.ones D.f64 [3]))
+    end
+
   val tests =
     Test.describe "tensor/lapack_qz_func"
       [Test.it "schur-and-eig" testSchurAndEig,
        Test.it "qz-and-eigGen" testQzAndEigGen,
        Test.it "matrix-functions-and-equations" testMatrixFunctionsAndEquations,
-       Test.it "nonfinite-and-m8-backends" testNonFiniteAndM8Backends]
+       Test.it "nonfinite-and-m8-backends" testNonFiniteAndM8Backends,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure TensorLapackQzFuncTestsMain =

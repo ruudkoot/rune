@@ -486,7 +486,35 @@ struct
     end
 
   fun makeSkyQuadCode {ux, uy, uz, s0, s1, s2, s3, scaleLoRad, scaleHiRad} : raw_quad option =
-    makeSkyQuad (ux, uy, uz, s0, s1, s2, s3, scaleLoRad, scaleHiRad)
+    let
+      val ctx = "AstroSolve.makeSkyQuadCode"
+      val n = Vector.length ux
+      val () =
+        if Vector.length uy <> n orelse Vector.length uz <> n then
+          invalidArg (ctx, "ux, uy, uz vectors must have equal length")
+        else ()
+      val lo = ensureFinite (ctx, "scaleLoRad", scaleLoRad)
+      val hi = ensureFinite (ctx, "scaleHiRad", scaleHiRad)
+      val () =
+        if lo < 0.0 orelse hi < lo then
+          invalidArg (ctx, "scaleLoRad must be >= 0 and <= scaleHiRad")
+        else ()
+      fun chkIdx (name, idx) =
+        if idx < 0 orelse idx >= n then
+          invalidArg (ctx, name ^ " index out of bounds")
+        else
+          let
+            val _ = ensureFinite (ctx, name ^ ".ux", Vector.sub (ux, idx))
+            val _ = ensureFinite (ctx, name ^ ".uy", Vector.sub (uy, idx))
+            val _ = ensureFinite (ctx, name ^ ".uz", Vector.sub (uz, idx))
+          in () end
+      val () = (chkIdx ("s0", s0); chkIdx ("s1", s1); chkIdx ("s2", s2); chkIdx ("s3", s3))
+    in
+      if s0 = s1 orelse s0 = s2 orelse s0 = s3 orelse s1 = s2 orelse s1 = s3 orelse s2 = s3 then
+        NONE
+      else
+        makeSkyQuad (ux, uy, uz, s0, s1, s2, s3, lo, hi)
+    end
 
   (* ---- buildIndex ---- *)
 
@@ -632,6 +660,8 @@ struct
 
       val seenStarArr = Array.array (Int.max (1, nStars), ~1)
       val stampRef = ref 0
+      val rawQuadCountRef = ref 0
+      val maxRawQuads = IntInf.max (IntInf.fromInt 100000, IntInf.* (IntInf.fromInt 16, IntInf.fromInt (#maxTableRows lim)))
 
       fun quadsForCell ((cellPix, cellStars), accQuads) =
         let
@@ -687,7 +717,17 @@ struct
                                 in
                                   case makeSkyQuad (ux, uy, uz, s0, s1, s2, s3, scaleLoRad, scaleHiRad) of
                                     NONE => loop0 (i0 + 1, em0, acc0)
-                                  | SOME q => loop0 (i0 + 1, em0 + 1, q :: acc0)
+                                  | SOME q =>
+                                      let
+                                        val rc = !rawQuadCountRef + 1
+                                        val () = rawQuadCountRef := rc
+                                        val () =
+                                          if IntInf.fromInt rc > maxRawQuads then
+                                            limitErr (ctx, "generated quad count exceeds limits.maxTableRows")
+                                          else ()
+                                      in
+                                        loop0 (i0 + 1, em0 + 1, q :: acc0)
+                                      end
                                 end
                             val (em1', acc1') = loop0 (0, em1, acc1)
                           in
@@ -697,9 +737,9 @@ struct
                     in
                       loop2 (i2 + 1, em2', acc2')
                     end
-                val (_, acc') = loop2 (0, emitted, acc)
+                val (emitted', acc') = loop2 (0, emitted, acc)
               in
-                enumQuads (i3 + 1, List.length acc' - List.length acc + emitted, acc')
+                enumQuads (i3 + 1, emitted', acc')
               end
         in
           if m < 4 then accQuads
@@ -741,7 +781,47 @@ struct
 
   fun fromRawIndex {info : index_info, stars : catalog_star vector, quads : raw_quad vector} : quad_index =
     let
+      val ctx = "AstroSolve.fromRawIndex"
       val nStars = Vector.length stars
+      val nQuads = Vector.length quads
+      val scaleLo = ensureFinite (ctx, "info.scaleLoArcmin", #scaleLoArcmin info)
+      val scaleHi = ensureFinite (ctx, "info.scaleHiArcmin", #scaleHiArcmin info)
+      val () =
+        if scaleLo < 0.0 orelse scaleHi < scaleLo then
+          invalidArg (ctx, "invalid index_info scale bounds")
+        else if #healpixNside info < 1 then
+          invalidArg (ctx, "index_info.healpixNside must be >= 1")
+        else if #starCount info <> nStars orelse #quadCount info <> nQuads then
+          invalidArg (ctx, "index_info counts do not match stars/quads vector lengths")
+        else ()
+      val () = Vector.app (fn (s : catalog_star) =>
+        let
+          val _ = ensureFinite (ctx, "stars.raDeg", #raDeg s)
+          val d = ensureFinite (ctx, "stars.decDeg", #decDeg s)
+          val _ = ensureFinite (ctx, "stars.mag", #mag s)
+        in
+          if d < ~90.0 orelse d > 90.0 then
+            invalidArg (ctx, "catalog star decDeg outside [-90, 90]")
+          else ()
+        end) stars
+      val () = Vector.app (fn (q : raw_quad) =>
+        let
+          fun chkI idx =
+            if idx < 0 orelse idx >= nStars then
+              invalidArg (ctx, "quad star index out of bounds")
+            else ()
+          val () = (chkI (#iA q); chkI (#iB q); chkI (#iC q); chkI (#iD q))
+          val _ = ensureFinite (ctx, "quad.c0", #c0 q)
+          val _ = ensureFinite (ctx, "quad.c1", #c1 q)
+          val _ = ensureFinite (ctx, "quad.c2", #c2 q)
+          val _ = ensureFinite (ctx, "quad.c3", #c3 q)
+          val sr = ensureFinite (ctx, "quad.scaleRad", #scaleRad q)
+          val _ = ensureFinite (ctx, "quad.mx", #mx q)
+          val _ = ensureFinite (ctx, "quad.my", #my q)
+          val _ = ensureFinite (ctx, "quad.mz", #mz q)
+        in
+          if sr < 0.0 then invalidArg (ctx, "quad.scaleRad must be >= 0") else ()
+        end) quads
       val ux = Vector.tabulate (nStars, fn i => #1 (radecToUnit (#raDeg (Vector.sub (stars, i)), #decDeg (Vector.sub (stars, i)))))
       val uy = Vector.tabulate (nStars, fn i => #2 (radecToUnit (#raDeg (Vector.sub (stars, i)), #decDeg (Vector.sub (stars, i)))))
       val uz = Vector.tabulate (nStars, fn i => #3 (radecToUnit (#raDeg (Vector.sub (stars, i)), #decDeg (Vector.sub (stars, i)))))
@@ -827,26 +907,78 @@ struct
             if k < 2 orelse k > 9 then
               invalidArg (ctx, "sipOrder must be in [2, 9]")
             else ()
+      val () =
+        case #centerHintOpt cfg of
+          NONE => ()
+        | SOME {center, radius} =>
+            let
+              val radR = AstroConst.toRad radius
+              val latR = AstroConst.toRad (#lat center)
+            in
+              if radR < 0.0 then
+                invalidArg (ctx, "centerHintOpt radius must be >= 0")
+              else if latR < ~halfPi - 1.0e~12 orelse latR > halfPi + 1.0e~12 then
+                invalidArg (ctx, "centerHintOpt center lat outside [-pi/2, pi/2]")
+              else ()
+            end
     in
       ()
     end
 
-  (* ---- Fast 3x3 Linear Solver via Lapack.solve ---- *)
+  (* ---- Zero-Allocation 3x3 Linear Solver (Gaussian Elimination with Partial Pivoting) ---- *)
 
   fun solve3x3 (a00, a01, a02, a10, a11, a12, a20, a21, a22, b0, b1, b2) : (real * real * real) option =
     let
-      val aMat = Tensor.fromList TensorDtype.f64 ([3, 3], [a00, a01, a02, a10, a11, a12, a20, a21, a22])
-      val bVec = Tensor.fromList TensorDtype.f64 ([3], [b0, b1, b2])
-      val sol = Lapack.solve (aMat, bVec)
-      val x0 = Tensor.get (sol, [0])
-      val x1 = Tensor.get (sol, [1])
-      val x2 = Tensor.get (sol, [2])
+      val r0Init = (a00, a01, a02, b0)
+      val r1Init = (a10, a11, a12, b1)
+      val r2Init = (a20, a21, a22, b2)
+      val m0 = Real.abs a00
+      val m1 = Real.abs a10
+      val m2 = Real.abs a20
+      val (r0, r1, r2) =
+        if m1 >= m0 andalso m1 >= m2 then (r1Init, r0Init, r2Init)
+        else if m2 >= m0 andalso m2 >= m1 then (r2Init, r1Init, r0Init)
+        else (r0Init, r1Init, r2Init)
+      val (p0, u01, u02, y0) = r0
     in
-      if Real.isFinite x0 andalso Real.isFinite x1 andalso Real.isFinite x2 then
-        SOME (x0, x1, x2)
-      else NONE
+      if not (Real.isFinite p0) orelse Real.abs p0 <= 1.0e~30 then NONE
+      else
+        let
+          val (r10, r11, r12, r13) = r1
+          val (r20, r21, r22, r23) = r2
+          val f1 = r10 / p0
+          val e11 = r11 - f1 * u01
+          val e12 = r12 - f1 * u02
+          val e13 = r13 - f1 * y0
+          val f2 = r20 / p0
+          val e21 = r21 - f2 * u01
+          val e22 = r22 - f2 * u02
+          val e23 = r23 - f2 * y0
+          val ((p1, u12, y1), (q1, q2, q3)) =
+            if Real.abs e21 > Real.abs e11 then ((e21, e22, e23), (e11, e12, e13))
+            else ((e11, e12, e13), (e21, e22, e23))
+        in
+          if not (Real.isFinite p1) orelse Real.abs p1 <= 1.0e~30 then NONE
+          else
+            let
+              val f21 = q1 / p1
+              val p2 = q2 - f21 * u12
+              val y2 = q3 - f21 * y1
+            in
+              if not (Real.isFinite p2) orelse Real.abs p2 <= 1.0e~30 then NONE
+              else
+                let
+                  val x2 = y2 / p2
+                  val x1 = (y1 - u12 * x2) / p1
+                  val x0 = (y0 - u01 * x1 - u02 * x2) / p0
+                in
+                  if Real.isFinite x0 andalso Real.isFinite x1 andalso Real.isFinite x2 then
+                    SOME (x0, x1, x2)
+                  else NONE
+                end
+            end
+        end
     end
-    handle TensorError.TensorError _ => NONE
 
   type tan_frame = {
     n0x : real, n0y : real, n0z : real,
@@ -940,40 +1072,85 @@ struct
                              val (c0x, c0y, c0z) =
                                if cn > 1.0e~12 then (cx / cn, cy / cn, cz / cn) else (n0x, n0y, n0z)
                              val ((cex, cey, cez), (cnx, cny, cnz)) = tangentBasis (c0x, c0y, c0z)
-                             val inv11 = cd22 / det
-                             val inv12 = ~cd12 / det
-                             val inv21 = ~cd21 / det
-                             val inv22 = cd11 / det
-                             (* Check residuals on anchor pairs using fast center projection *)
-                             val anchorOk =
-                               List.all (fn (px, py, ux, uy, uz) =>
-                                 case projectGnomonic (c0x, c0y, c0z, cex, cey, cez, cnx, cny, cnz, ux, uy, uz) of
-                                   NONE => false
-                                 | SOME (xiR, etaR) =>
-                                     let
-                                       val xiD = xiR * radToDeg
-                                       val etaD = etaR * radToDeg
-                                       val predX = midX0 + inv11 * xiD + inv12 * etaD
-                                       val predY = midY0 + inv21 * xiD + inv22 * etaD
-                                       val err = hypot2 (predX - px, predY - py)
-                                     in
-                                       err <= 45.0
-                                     end) pairs
-                             val _ = (offX, offY)
+                             (* Re-fit linear tangent-plane model in the new (c0, ce, cn) basis so
+                                polar fields (where tangentBasis rotates strongly between n0 and c0)
+                                and wide off-center quads remain accurate. *)
+                             fun buildCenterRhs (lst, cx0, cx1, cx2, cy0, cy1, cy2) =
+                               case lst of
+                                 [] => SOME (cx0, cx1, cx2, cy0, cy1, cy2)
+                               | (px, py, ux, uy, uz) :: rest =>
+                                   (case projectGnomonic (c0x, c0y, c0z, cex, cey, cez, cnx, cny, cnz, ux, uy, uz) of
+                                      NONE => NONE
+                                    | SOME (xiR, etaR) =>
+                                        let
+                                          val xiD = xiR * radToDeg
+                                          val etaD = etaR * radToDeg
+                                          val u = px - crpixX0
+                                          val v = py - crpixY0
+                                        in
+                                          buildCenterRhs (rest,
+                                            cx0 + xiD, cx1 + u * xiD, cx2 + v * xiD,
+                                            cy0 + etaD, cy1 + u * etaD, cy2 + v * etaD)
+                                        end)
                            in
-                             if not anchorOk then NONE
-                             else
-                               SOME {
-                                 n0x = c0x, n0y = c0y, n0z = c0z,
-                                 ex = cex, ey = cey, ez = cez,
-                                 nx = cnx, ny = cny, nz = cnz,
-                                 crpixX0 = midX0, crpixY0 = midY0,
-                                 cd11 = cd11, cd12 = cd12,
-                                 cd21 = cd21, cd22 = cd22,
-                                 inv11 = inv11, inv12 = inv12,
-                                 inv21 = inv21, inv22 = inv22,
-                                 scaleArcsec = avgScale
-                               }
+                             case buildCenterRhs (pairs, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0) of
+                               NONE => NONE
+                             | SOME (cx0, cx1, cx2, cy0, cy1, cy2) =>
+                                 (case (solve3x3 (s00, s01, s02, s01, s11, s12, s02, s12, s22, cx0, cx1, cx2),
+                                        solve3x3 (s00, s01, s02, s01, s11, s12, s02, s12, s22, cy0, cy1, cy2)) of
+                                    (SOME (cOffX, cCd11, cCd12), SOME (cOffY, cCd21, cCd22)) =>
+                                      let
+                                        val cDet = cCd11 * cCd22 - cCd12 * cCd21
+                                        val csx = hypot2 (cCd11, cCd21) * 3600.0
+                                        val csy = hypot2 (cCd12, cCd22) * 3600.0
+                                        val cAvgScale = 0.5 * (csx + csy)
+                                        val cAspectOk =
+                                          csx > 1.0e~6 andalso csy > 1.0e~6
+                                          andalso Real.max (csx, csy) <= 1.6 * Real.min (csx, csy)
+                                      in
+                                        if not (Real.isFinite cDet) orelse Real.abs cDet <= 1.0e~24
+                                           orelse not cAspectOk then NONE
+                                        else
+                                          let
+                                            val inv11 = cCd22 / cDet
+                                            val inv12 = ~cCd12 / cDet
+                                            val inv21 = ~cCd21 / cDet
+                                            val inv22 = cCd11 / cDet
+                                            val xiMid = cOffX + cCd11 * du + cCd12 * dv
+                                            val etaMid = cOffY + cCd21 * du + cCd22 * dv
+                                            val crX0 = midX0 - (inv11 * xiMid + inv12 * etaMid)
+                                            val crY0 = midY0 - (inv21 * xiMid + inv22 * etaMid)
+                                            val anchorOk =
+                                              List.all (fn (px, py, ux, uy, uz) =>
+                                                case projectGnomonic (c0x, c0y, c0z, cex, cey, cez, cnx, cny, cnz, ux, uy, uz) of
+                                                  NONE => false
+                                                | SOME (xiR, etaR) =>
+                                                    let
+                                                      val xiD = xiR * radToDeg
+                                                      val etaD = etaR * radToDeg
+                                                      val predX = crX0 + inv11 * xiD + inv12 * etaD
+                                                      val predY = crY0 + inv21 * xiD + inv22 * etaD
+                                                      val err = hypot2 (predX - px, predY - py)
+                                                    in
+                                                      err <= 45.0
+                                                    end) pairs
+                                          in
+                                            if not anchorOk then NONE
+                                            else
+                                              SOME {
+                                                n0x = c0x, n0y = c0y, n0z = c0z,
+                                                ex = cex, ey = cey, ez = cez,
+                                                nx = cnx, ny = cny, nz = cnz,
+                                                crpixX0 = crX0, crpixY0 = crY0,
+                                                cd11 = cCd11, cd12 = cCd12,
+                                                cd21 = cCd21, cd22 = cCd22,
+                                                inv11 = inv11, inv12 = inv12,
+                                                inv21 = inv21, inv22 = inv22,
+                                                scaleArcsec = cAvgScale
+                                              }
+                                          end
+                                      end
+                                  | _ => NONE)
                            end
                        end
                    | _ => NONE)
@@ -1054,31 +1231,51 @@ struct
                     projectCat (rest, acc, fieldCnt)
                 end
       val (projList, nField) = projectCat (catCand, [], 0)
-      val projVec = Vector.fromList projList
+      val projArr = Array.fromList projList
+      val () = ArraySort.sort (fn ((_, x1, _), (_, x2, _)) => Real.compare (x1, x2)) projArr
+      val projVec = Array.vector projArr
       val np = Vector.length projVec
       val usedCat = Array.array (Int.max (1, np), false)
       val tol2 = tolPix * tolPix
+      val tolX = tolPix + 1.0e~6
       val nImg = Vector.length sortedImg
+      fun lowerBoundX (targetX : real) : int =
+        let
+          fun bs (lo, hi) =
+            if lo >= hi then lo
+            else
+              let val mid = lo + (hi - lo) div 2 in
+                if #2 (Vector.sub (projVec, mid)) < targetX then bs (mid + 1, hi)
+                else bs (lo, mid)
+              end
+        in
+          bs (0, np)
+        end
       fun matchImg (i, acc) =
         if i >= nImg then List.rev acc
         else
           let
             val (_, st) = Vector.sub (sortedImg, i)
             val ix = #x st and iy = #y st
+            val xHi = ix + tolX
+            val j0 = lowerBoundX (ix - tolX)
             fun findBest (j, bestJ, bestD2) =
               if j >= np then (bestJ, bestD2)
-              else if Array.sub (usedCat, j) then findBest (j + 1, bestJ, bestD2)
               else
-                let
-                  val (_, cx, cy) = Vector.sub (projVec, j)
-                  val dx = cx - ix
-                  val dy = cy - iy
-                  val d2 = dx * dx + dy * dy
-                in
-                  if d2 < bestD2 then findBest (j + 1, j, d2)
-                  else findBest (j + 1, bestJ, bestD2)
+                let val (_, cx, cy) = Vector.sub (projVec, j) in
+                  if cx > xHi then (bestJ, bestD2)
+                  else if Array.sub (usedCat, j) then findBest (j + 1, bestJ, bestD2)
+                  else
+                    let
+                      val dx = cx - ix
+                      val dy = cy - iy
+                      val d2 = dx * dx + dy * dy
+                    in
+                      if d2 < bestD2 then findBest (j + 1, j, d2)
+                      else findBest (j + 1, bestJ, bestD2)
+                    end
                 end
-            val (bj, bd2) = findBest (0, ~1, tol2 + 1.0e~12)
+            val (bj, bd2) = findBest (j0, ~1, tol2 + 1.0e~12)
           in
             if bj >= 0 then (
               Array.update (usedCat, bj, true);
@@ -1120,31 +1317,51 @@ struct
                     projectCat (rest, acc, fieldCnt)
             end
       val (projList, nField) = projectCat (catCand, [], 0)
-      val projVec = Vector.fromList projList
+      val projArr = Array.fromList projList
+      val () = ArraySort.sort (fn ((_, x1, _), (_, x2, _)) => Real.compare (x1, x2)) projArr
+      val projVec = Array.vector projArr
       val np = Vector.length projVec
       val usedCat = Array.array (Int.max (1, np), false)
       val tol2 = tolPix * tolPix
+      val tolX = tolPix + 1.0e~6
       val nImg = Vector.length sortedImg
+      fun lowerBoundX (targetX : real) : int =
+        let
+          fun bs (lo, hi) =
+            if lo >= hi then lo
+            else
+              let val mid = lo + (hi - lo) div 2 in
+                if #2 (Vector.sub (projVec, mid)) < targetX then bs (mid + 1, hi)
+                else bs (lo, mid)
+              end
+        in
+          bs (0, np)
+        end
       fun matchImg (i, acc) =
         if i >= nImg then List.rev acc
         else
           let
             val (_, st) = Vector.sub (sortedImg, i)
             val ix = #x st and iy = #y st
+            val xHi = ix + tolX
+            val j0 = lowerBoundX (ix - tolX)
             fun findBest (j, bestJ, bestD2) =
               if j >= np then (bestJ, bestD2)
-              else if Array.sub (usedCat, j) then findBest (j + 1, bestJ, bestD2)
               else
-                let
-                  val (_, cx, cy) = Vector.sub (projVec, j)
-                  val dx = cx - ix
-                  val dy = cy - iy
-                  val d2 = dx * dx + dy * dy
-                in
-                  if d2 < bestD2 then findBest (j + 1, j, d2)
-                  else findBest (j + 1, bestJ, bestD2)
+                let val (_, cx, cy) = Vector.sub (projVec, j) in
+                  if cx > xHi then (bestJ, bestD2)
+                  else if Array.sub (usedCat, j) then findBest (j + 1, bestJ, bestD2)
+                  else
+                    let
+                      val dx = cx - ix
+                      val dy = cy - iy
+                      val d2 = dx * dx + dy * dy
+                    in
+                      if d2 < bestD2 then findBest (j + 1, j, d2)
+                      else findBest (j + 1, bestJ, bestD2)
+                    end
                 end
-            val (bj, bd2) = findBest (0, ~1, tol2 + 1.0e~12)
+            val (bj, bd2) = findBest (j0, ~1, tol2 + 1.0e~12)
           in
             if bj >= 0 then
               let val (ci, px, py) = Vector.sub (projVec, bj)
@@ -1274,14 +1491,15 @@ struct
                   case #centerHintOpt cfg of
                     NONE => true
                   | SOME {center, radius} =>
-                      let
-                        val imgCenterSky = Wcs.pixToSky Wcs.ZeroBased wcsFinal (0.5 * Real.fromInt imgW, 0.5 * Real.fromInt imgH)
-                        val cIcrs = AstroFrame.transform obsCtx AstroFrame.ICRS center
-                        val sep = AstroConst.toRad (AstroFrame.separation (imgCenterSky, cIcrs))
-                        val limRad = AstroConst.toRad radius + 0.1 * diagPix * pixScale * arcsecToRad
-                      in
-                        sep <= limRad
-                      end
+                      (let
+                         val imgCenterSky = Wcs.pixToSky Wcs.ZeroBased wcsFinal (0.5 * Real.fromInt imgW, 0.5 * Real.fromInt imgH)
+                         val cIcrs = AstroFrame.transform obsCtx AstroFrame.ICRS center
+                         val sep = AstroConst.toRad (AstroFrame.separation (imgCenterSky, cIcrs))
+                         val limRad = AstroConst.toRad radius + 0.1 * diagPix * pixScale * arcsecToRad
+                       in
+                         sep <= limRad
+                       end
+                       handle AstroError.Error _ => false)
               in
                 if not scaleOk orelse not centerOk then NONE
                 else
@@ -1412,8 +1630,7 @@ struct
                          | SOME res =>
                              if #logOdds res > !bestOddsRef then (
                                bestOddsRef := #logOdds res;
-                               bestResRef := SOME res;
-                               if #logOdds res >= thresh then earlyStopRef := true else ()
+                               bestResRef := SOME res
                              ) else ())
                   end
               end
@@ -1421,18 +1638,23 @@ struct
           fun canonicalVariants (tA, tB, tC, tD, c0, c1, c2, c3, tol) =
             let
               val v0 = (tA, tB, tC, tD, c0, c1, c2, c3)
+              val nearSwapAB = 1.0 - (c0 + c2) <= 2.0 * tol
+              val nearSwapCD = (c2 - c0) <= 2.0 * tol
               val v1 =
-                if 1.0 - (c0 + c2) <= 2.0 * tol then
+                if nearSwapAB then
                   let
                     val nc0 = 1.0 - c0 and nc1 = 1.0 - c1
                     val nc2 = 1.0 - c2 and nc3 = 1.0 - c3
                   in
-                    if nc0 > nc2 then [(tB, tA, tD, tC, nc2, nc3, nc0, nc1)]
+                    if nearSwapCD then
+                      [(tB, tA, tD, tC, nc2, nc3, nc0, nc1),
+                       (tB, tA, tC, tD, nc0, nc1, nc2, nc3)]
+                    else if nc0 > nc2 then [(tB, tA, tD, tC, nc2, nc3, nc0, nc1)]
                     else [(tB, tA, tC, tD, nc0, nc1, nc2, nc3)]
                   end
                 else []
               val v2 =
-                if (c2 - c0) <= 2.0 * tol then [(tA, tB, tD, tC, c2, c3, c0, c1)]
+                if nearSwapCD then [(tA, tB, tD, tC, c2, c3, c0, c1)]
                 else []
             in
               v0 :: (v1 @ v2)
@@ -1496,15 +1718,14 @@ struct
                             in
                               testedPairsRef := !testedPairsRef + 1;
                               List.app (fn (a, b, c, d, q0, q1, q2, q3) =>
-                                if !earlyStopRef then ()
-                                else
-                                  let
-                                    val hits = queryQuadKdTree (
-                                      idx, q0, q1, q2, q3, codeTol,
-                                      qScaleLoRad, qScaleHiRad, centerHint, 32)
-                                  in
-                                    List.app (fn qi => tryCandidate (a, b, c, d, qi)) hits
-                                  end) allVars
+                                let
+                                  val hits = queryQuadKdTree (
+                                    idx, q0, q1, q2, q3, codeTol,
+                                    qScaleLoRad, qScaleHiRad, centerHint, 32)
+                                in
+                                  List.app (fn qi => tryCandidate (a, b, c, d, qi)) hits
+                                end) allVars;
+                              if !bestOddsRef >= thresh then earlyStopRef := true else ()
                             end
                         end
                     end
@@ -1977,42 +2198,38 @@ struct
                           val iv1 = #v1 it and iv2 = #v2 it and iv3 = #v3 it
                         in
                           List.app (fn ci =>
-                            if !earlyStopRef then ()
-                            else
-                              let
-                                val ct = Vector.sub (catTris, ci)
-                                fun tryAssign (a, b, c) =
-                                  if !earlyStopRef then ()
-                                  else
-                                    let
-                                      val (_, sa) = Vector.sub (sortedImg, a)
-                                      val (_, sb) = Vector.sub (sortedImg, b)
-                                      val (_, sc) = Vector.sub (sortedImg, c)
-                                      val cv1 = #v1 ct and cv2 = #v2 ct and cv3 = #v3 ct
-                                      val pairs = [
-                                        (#x sa, #y sa, Vector.sub (ux, cv1), Vector.sub (uy, cv1), Vector.sub (uz, cv1)),
-                                        (#x sb, #y sb, Vector.sub (ux, cv2), Vector.sub (uy, cv2), Vector.sub (uz, cv2)),
-                                        (#x sc, #y sc, Vector.sub (ux, cv3), Vector.sub (uy, cv3), Vector.sub (uz, cv3))
-                                      ]
-                                    in
-                                      case fitFastTan (pairs, scaleLoOpt, scaleHiOpt, imgW, imgH) of
-                                        NONE => ()
-                                      | SOME tf =>
-                                          (case verifyAndRefine (cfg, obsCtx, sortedImg, stars,
-                                                                 ux, uy, uz, starTree, tf, minMatch) of
-                                             NONE => ()
-                                           | SOME res =>
-                                               if #logOdds res > !bestOddsRef then (
-                                                 bestOddsRef := #logOdds res;
-                                                 bestResRef := SOME res;
-                                                 if #logOdds res >= thresh then earlyStopRef := true else ()
-                                               ) else ())
-                                    end
-                              in
-                                tryAssign (iv1, iv2, iv3);
-                                (* Handle near-isosceles triangles where two sides are nearly equal *)
-                                if (#rVal it - 1.0) <= 2.0 * tolR then tryAssign (iv2, iv1, iv3) else ()
-                              end) hits
+                            let
+                              val ct = Vector.sub (catTris, ci)
+                              fun tryAssign (a, b, c) =
+                                let
+                                  val (_, sa) = Vector.sub (sortedImg, a)
+                                  val (_, sb) = Vector.sub (sortedImg, b)
+                                  val (_, sc) = Vector.sub (sortedImg, c)
+                                  val cv1 = #v1 ct and cv2 = #v2 ct and cv3 = #v3 ct
+                                  val pairs = [
+                                    (#x sa, #y sa, Vector.sub (ux, cv1), Vector.sub (uy, cv1), Vector.sub (uz, cv1)),
+                                    (#x sb, #y sb, Vector.sub (ux, cv2), Vector.sub (uy, cv2), Vector.sub (uz, cv2)),
+                                    (#x sc, #y sc, Vector.sub (ux, cv3), Vector.sub (uy, cv3), Vector.sub (uz, cv3))
+                                  ]
+                                in
+                                  case fitFastTan (pairs, scaleLoOpt, scaleHiOpt, imgW, imgH) of
+                                    NONE => ()
+                                  | SOME tf =>
+                                      (case verifyAndRefine (cfg, obsCtx, sortedImg, stars,
+                                                             ux, uy, uz, starTree, tf, minMatch) of
+                                         NONE => ()
+                                       | SOME res =>
+                                           if #logOdds res > !bestOddsRef then (
+                                             bestOddsRef := #logOdds res;
+                                             bestResRef := SOME res
+                                           ) else ())
+                                end
+                            in
+                              tryAssign (iv1, iv2, iv3);
+                              (* Handle near-isosceles triangles where two sides are nearly equal *)
+                              if (#rVal it - 1.0) <= 2.0 * tolR then tryAssign (iv2, iv1, iv3) else ()
+                            end) hits;
+                          if !bestOddsRef >= thresh then earlyStopRef := true else ()
                         end
                     end
               end

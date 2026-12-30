@@ -68,6 +68,7 @@ struct
     size : IntInf.int,
     buf : Word8Vector.vector ref,
     bufPos : int ref,
+    peek : char option ref,
     maxLine : int
   }
 
@@ -83,11 +84,12 @@ struct
         size = ByteSource.size src,
         buf = ref (Word8Vector.fromList []),
         bufPos = ref 0,
+        peek = ref NONE,
         maxLine = maxLine
       }
     end
 
-  fun readByte (lr : line_reader) : char option =
+  fun readByteRaw (lr : line_reader) : char option =
     let
       val bv = !(#buf lr)
       val p = !(#bufPos lr)
@@ -110,6 +112,11 @@ struct
         end
     end
 
+  fun readByte (lr : line_reader) : char option =
+    case !(#peek lr) of
+      SOME c => (#peek lr := NONE; SOME c)
+    | NONE => readByteRaw lr
+
   fun readLine (lr : line_reader) : string option =
     let
       val cbuf = CharBuf.newBounded {initial = 128, maxLen = #maxLine lr}
@@ -117,7 +124,11 @@ struct
         case readByte lr of
           NONE => if hasAny then SOME (CharBuf.toString cbuf) else NONE
         | SOME #"\n" => SOME (CharBuf.toString cbuf)
-        | SOME #"\r" => loop true
+        | SOME #"\r" =>
+            (case readByteRaw lr of
+               NONE => SOME (CharBuf.toString cbuf)
+             | SOME #"\n" => SOME (CharBuf.toString cbuf)
+             | SOME nextC => (#peek lr := SOME nextC; SOME (CharBuf.toString cbuf)))
         | SOME c =>
             (CharBuf.pushChar (cbuf, c)
              handle CharBuf.CapacityExceeded =>
@@ -143,28 +154,121 @@ struct
   fun splitWS (s : string) : string list =
     String.tokens (fn c => c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n") s
 
-  fun parseRealStr (fmt : string, s : string) : real =
-    let
-      val norm =
-        String.translate (fn #"-" => "~" | c => String.str c)
-          (if size s > 0 andalso String.sub (s, 0) = #"+" then String.extract (s, 1, NONE) else s)
+  fun lowerStr s = String.map Char.toLower s
+
+  fun isNonFiniteKeyword (s : string) : bool =
+    let val l = lowerStr s
     in
-      case Real.fromString norm of
-        SOME x => if Real.isFinite x then x else failVal (fmt, "non-finite number: " ^ s)
-      | NONE => failSyn (fmt, "invalid number: " ^ s)
+      l = "nan" orelse l = "+nan" orelse l = "-nan"
+      orelse l = "inf" orelse l = "+inf" orelse l = "-inf"
+      orelse l = "infinity" orelse l = "+infinity" orelse l = "-infinity"
     end
 
-  fun parseIntInfStr (fmt : string, s : string) : IntInf.int =
+  fun isStrictIntLexeme (s : string) : bool =
     let
-      val clean =
-        if size s > 0 andalso String.sub (s, 0) = #"+" then String.extract (s, 1, NONE)
-        else if size s > 0 andalso String.sub (s, 0) = #"-" then "~" ^ String.extract (s, 1, NONE)
-        else s
+      val n = size s
     in
-      case IntInf.fromString clean of
-        SOME v => v
-      | NONE => failSyn (fmt, "invalid integer: " ^ s)
+      if n = 0 orelse n > 1024 then false
+      else
+        let
+          val c0 = String.sub (s, 0)
+          val i0 = if c0 = #"+" orelse c0 = #"-" then 1 else 0
+          fun allDigits i =
+            if i >= n then true
+            else Char.isDigit (String.sub (s, i)) andalso allDigits (i + 1)
+        in
+          i0 < n andalso allDigits i0
+        end
     end
+
+  fun isStrictRealLexeme (s : string) : bool =
+    let
+      val n = size s
+    in
+      if n = 0 orelse n > 1024 then false
+      else
+        let
+          val c0 = String.sub (s, 0)
+          val i0 = if c0 = #"+" orelse c0 = #"-" then 1 else 0
+          fun skipDigits i =
+            if i < n andalso Char.isDigit (String.sub (s, i)) then skipDigits (i + 1) else i
+          val i1 = skipDigits i0
+          val hasIntDigits = i1 > i0
+          val (i2, hasFracDigits) =
+            if i1 < n andalso String.sub (s, i1) = #"." then
+              let val j = skipDigits (i1 + 1)
+              in (j, j > i1 + 1) end
+            else (i1, false)
+        in
+          if not (hasIntDigits orelse hasFracDigits) then false
+          else if i2 = n then true
+          else
+            let val ce = String.sub (s, i2)
+            in
+              if ce = #"e" orelse ce = #"E" then
+                let
+                  val e0 = i2 + 1
+                  val e1 =
+                    if e0 < n andalso (String.sub (s, e0) = #"+" orelse String.sub (s, e0) = #"-") then e0 + 1
+                    else e0
+                  val e2 = skipDigits e1
+                in
+                  e2 > e1 andalso e2 = n
+                end
+              else false
+            end
+        end
+    end
+
+  fun normRealForSml (s : string) : string =
+    let
+      val n = size s
+      val buf = CharBuf.new (n + 2)
+      fun loop i =
+        if i >= n then ()
+        else
+          let val c = String.sub (s, i)
+          in
+            (if c = #"-" then CharBuf.pushChar (buf, #"~")
+             else if c = #"+" then ()
+             else CharBuf.pushChar (buf, c));
+            loop (i + 1)
+          end
+    in
+      loop 0;
+      CharBuf.toString buf
+    end
+
+  fun parseRealStr (fmt : string, s : string) : real =
+    if isNonFiniteKeyword s then failVal (fmt, "non-finite number: " ^ s)
+    else if not (isStrictRealLexeme s) then failSyn (fmt, "invalid number: " ^ s)
+    else
+      case Real.fromString (normRealForSml s) of
+        SOME x => if Real.isFinite x then x else failVal (fmt, "non-finite number: " ^ s)
+      | NONE => failSyn (fmt, "invalid number: " ^ s)
+
+  fun tryParseReal (fmt : string, s : string) : real option =
+    if isNonFiniteKeyword s then failVal (fmt, "non-finite number: " ^ s)
+    else if isStrictRealLexeme s then SOME (parseRealStr (fmt, s))
+    else if size s > 0 andalso
+            let val c0 = String.sub (s, 0)
+            in Char.isDigit c0 orelse c0 = #"-" orelse c0 = #"+" orelse c0 = #"." end then
+      failSyn (fmt, "invalid number: " ^ s)
+    else NONE
+
+  fun parseIntInfStr (fmt : string, s : string) : IntInf.int =
+    if not (isStrictIntLexeme s) then failSyn (fmt, "invalid integer: " ^ s)
+    else
+      let
+        val clean =
+          if String.sub (s, 0) = #"+" then String.extract (s, 1, NONE)
+          else if String.sub (s, 0) = #"-" then "~" ^ String.extract (s, 1, NONE)
+          else s
+      in
+        case IntInf.fromString clean of
+          SOME v => v
+        | NONE => failSyn (fmt, "invalid integer: " ^ s)
+      end
 
   fun parseBoundedIndex (fmt : string, s : string, lo : int, hi : int, what : string) : int =
     let
@@ -176,12 +280,15 @@ struct
     end
 
   fun fmtReal (x : real) : string =
-    if not (Real.isFinite x) then "0.0"
+    if not (Real.isFinite x) then failVal ("GraphStreamIo", "cannot write non-finite real value")
+    else if Real.== (x, 0.0) then "0.0"
     else String.translate (fn #"~" => "-" | c => String.str c) (Real.toString x)
 
-  (* ---- Matrix Market (.mtx) ---- *)
+  fun fmtIntInf (v : IntInf.int) : string =
+    if v < IntInf.fromInt 0 then "-" ^ IntInf.toString (IntInf.~ v)
+    else IntInf.toString v
 
-  fun lowerStr s = String.map Char.toLower s
+  (* ---- Matrix Market (.mtx) ---- *)
 
   fun parseMtxBanner (line : string) : mtx_format * mtx_field * mtx_symmetry =
     case splitWS line of
@@ -250,19 +357,44 @@ struct
               val rInf = parseIntInfStr ("MatrixMarket", rs)
               val cInf = parseIntInfStr ("MatrixMarket", cs)
               val zInf = parseIntInfStr ("MatrixMarket", zs)
-              val maxDim = if rInf >= cInf then rInf else cInf
-              val () = GraphIoLimits.checkNodesInf (lim, maxDim)
+              val () = GraphIoLimits.checkNodesInf (lim, rInf)
+              val () = GraphIoLimits.checkNodesInf (lim, cInf)
+              val () =
+                case sym of
+                  MtxGeneral => ()
+                | _ =>
+                    if rInf <> cInf then
+                      failVal ("MatrixMarket", "symmetric/skew-symmetric/hermitian matrix must be square")
+                    else ()
               val () = GraphIoLimits.checkEdgesInf (lim, zInf)
             in
               (IntInf.toInt rInf, IntInf.toInt cInf, IntInf.toInt zInf)
             end
         | (MtxArray, [rs, cs]) =>
             let
+              val () =
+                case fld of
+                  MtxPattern => failVal ("MatrixMarket", "array format does not support pattern field")
+                | _ => ()
               val rInf = parseIntInfStr ("MatrixMarket", rs)
               val cInf = parseIntInfStr ("MatrixMarket", cs)
-              val maxDim = if rInf >= cInf then rInf else cInf
-              val () = GraphIoLimits.checkNodesInf (lim, maxDim)
-              val totalInf = rInf * cInf
+              val () = GraphIoLimits.checkNodesInf (lim, rInf)
+              val () = GraphIoLimits.checkNodesInf (lim, cInf)
+              val () =
+                case sym of
+                  MtxGeneral => ()
+                | _ =>
+                    if rInf <> cInf then
+                      failVal ("MatrixMarket", "symmetric/skew-symmetric/hermitian array matrix must be square")
+                    else ()
+              val totalInf =
+                case sym of
+                  MtxGeneral => rInf * cInf
+                | MtxSymmetric => (rInf * (rInf + IntInf.fromInt 1)) div IntInf.fromInt 2
+                | MtxHermitian => (rInf * (rInf + IntInf.fromInt 1)) div IntInf.fromInt 2
+                | MtxSkewSymmetric =>
+                    if rInf <= IntInf.fromInt 1 then IntInf.fromInt 0
+                    else (rInf * (rInf - IntInf.fromInt 1)) div IntInf.fromInt 2
               val () = GraphIoLimits.checkEdgesInf (lim, totalInf)
             in
               (IntInf.toInt rInf, IntInf.toInt cInf, IntInf.toInt totalInf)
@@ -274,6 +406,14 @@ struct
         rows = rows, cols = cols, nnz = nnz
       }
       val acc0 = onHeader hdr
+
+      fun parseIntAsReal (s : string) : real =
+        let
+          val v = parseIntInfStr ("MatrixMarket", s)
+          val r = Real.fromLargeInt v
+        in
+          if Real.isFinite r then r else failVal ("MatrixMarket", "integer overflows finite real: " ^ s)
+        end
 
       fun parseCoordEntry (line : string) : int * int * real =
         let
@@ -287,7 +427,15 @@ struct
               in
                 (i, j, 1.0)
               end
-          | (_, [is, js, ws]) =>
+          | (MtxInteger, [is, js, ws]) =>
+              let
+                val i = parseBoundedIndex ("MatrixMarket", is, 1, rows, "row index") - 1
+                val j = parseBoundedIndex ("MatrixMarket", js, 1, cols, "column index") - 1
+                val w = parseIntAsReal ws
+              in
+                (i, j, w)
+              end
+          | (MtxReal, [is, js, ws]) =>
               let
                 val i = parseBoundedIndex ("MatrixMarket", is, 1, rows, "row index") - 1
                 val j = parseBoundedIndex ("MatrixMarket", js, 1, cols, "column index") - 1
@@ -295,11 +443,12 @@ struct
               in
                 (i, j, w)
               end
-          | (MtxComplex, [is, js, ws, _]) =>
+          | (MtxComplex, [is, js, ws, ims]) =>
               let
                 val i = parseBoundedIndex ("MatrixMarket", is, 1, rows, "row index") - 1
                 val j = parseBoundedIndex ("MatrixMarket", js, 1, cols, "column index") - 1
                 val w = parseRealStr ("MatrixMarket", ws)
+                val _ = parseRealStr ("MatrixMarket", ims)
               in
                 (i, j, w)
               end
@@ -319,37 +468,56 @@ struct
               let val (i, j, w) = parseCoordEntry line
               in loopCoord (count + 1, onEntry (i, j, w, acc)) end
 
-      fun loopArray (idx, acc) =
+      val (initI, initJ) =
+        case sym of
+          MtxSkewSymmetric => (1, 0)
+        | _ => (0, 0)
+
+      fun nextArrayPos (i : int, j : int) : int * int =
+        if i + 1 < rows then (i + 1, j)
+        else
+          case sym of
+            MtxGeneral => (0, j + 1)
+          | MtxSymmetric => (j + 1, j + 1)
+          | MtxHermitian => (j + 1, j + 1)
+          | MtxSkewSymmetric => (j + 2, j + 1)
+
+      fun parseArrayVal (line : string) : real =
+        case (fld, splitWS line) of
+          (MtxReal, [ws]) => parseRealStr ("MatrixMarket", ws)
+        | (MtxInteger, [ws]) => parseIntAsReal ws
+        | (MtxComplex, [ws, ims]) =>
+            let
+              val re = parseRealStr ("MatrixMarket", ws)
+              val _ = parseRealStr ("MatrixMarket", ims)
+            in re end
+        | _ => failSyn ("MatrixMarket", "malformed array entry: " ^ line)
+
+      fun loopArray (idx, i, j, acc) =
         case nextNonComment () of
           NONE =>
-            if idx <> rows * cols then
+            if idx <> nnz then
               failSyn ("MatrixMarket", "truncated array entries")
             else acc
         | SOME line =>
-            if idx >= rows * cols then
+            if idx >= nnz then
               failSyn ("MatrixMarket", "excess array entries")
             else
               let
-                val w =
-                  case splitWS line of
-                    [ws] => parseRealStr ("MatrixMarket", ws)
-                  | [ws, _] => parseRealStr ("MatrixMarket", ws)
-                  | _ => failSyn ("MatrixMarket", "malformed array entry: " ^ line)
-                val i = idx mod rows
-                val j = idx div rows
+                val w = parseArrayVal line
+                val (ni, nj) = nextArrayPos (i, j)
               in
-                loopArray (idx + 1, onEntry (i, j, w, acc))
+                loopArray (idx + 1, ni, nj, onEntry (i, j, w, acc))
               end
     in
       case fmt of
         MtxCoordinate => loopCoord (0, acc0)
-      | MtxArray => loopArray (0, acc0)
+      | MtxArray => loopArray (0, initI, initJ, acc0)
     end
 
   fun readMatrixMarketWith (lim : GraphIoLimits.limits) (src : ByteSource.source) =
     let
       val hdrRef = ref (NONE : mtx_header option)
-      val dirRef = ref GraphCsr.Directed
       val gLim = GraphIoLimits.toGraphLimits lim
       val bRef = ref (GraphBuilder.newWithLimits gLim GraphCsr.Directed)
       val edgeAdded = ref 0
@@ -365,7 +533,6 @@ struct
           fun addNs i = if i >= n then () else (ignore (GraphBuilder.addNode (b, ())); addNs (i + 1))
         in
           hdrRef := SOME h;
-          dirRef := dir;
           bRef := b;
           addNs 0
         end
@@ -418,13 +585,22 @@ struct
       val () =
         Graph.foldEdges (fn (_, info, ()) =>
           let
-            val u = Int.toString (#src info + 1)
-            val v = Int.toString (#dst info + 1)
+            val (ri, ci) =
+              case #symmetry hdr of
+                MtxSymmetric => (Int.max (#src info, #dst info), Int.min (#src info, #dst info))
+              | MtxHermitian => (Int.max (#src info, #dst info), Int.min (#src info, #dst info))
+              | _ => (#src info, #dst info)
+            val u = Int.toString (ri + 1)
+            val v = Int.toString (ci + 1)
             val line =
               case #field hdr of
                 MtxPattern => u ^ " " ^ v ^ "\n"
-              | MtxInteger => u ^ " " ^ v ^ " " ^ Int.toString (Real.round (#data info)) ^ "\n"
-              | _ => u ^ " " ^ v ^ " " ^ fmtReal (#data info) ^ "\n"
+              | MtxInteger =>
+                  if Real.isFinite (#data info) then
+                    u ^ " " ^ v ^ " " ^ fmtIntInf (Real.toLargeInt IEEEReal.TO_NEAREST (#data info)) ^ "\n"
+                  else failVal ("MatrixMarket", "cannot write non-finite integer weight")
+              | MtxComplex => u ^ " " ^ v ^ " " ^ fmtReal (#data info) ^ " 0.0\n"
+              | MtxReal => u ^ " " ^ v ^ " " ^ fmtReal (#data info) ^ "\n"
           in
             ByteSink.writeString (sink, line)
           end) () g
@@ -563,11 +739,17 @@ struct
       val () = ByteSink.writeString (sink, "p " ^ pTok ^ " " ^ Int.toString n ^ " " ^ Int.toString m ^ "\n")
       val () =
         case sourceNode of
-          SOME s => ByteSink.writeString (sink, "n " ^ Int.toString (s + 1) ^ " s\n")
+          SOME s =>
+            if s < 0 orelse s >= n then
+              failVal ("DIMACS", "source node " ^ Int.toString s ^ " out of bounds")
+            else ByteSink.writeString (sink, "n " ^ Int.toString (s + 1) ^ " s\n")
         | NONE => ()
       val () =
         case sinkNode of
-          SOME t => ByteSink.writeString (sink, "n " ^ Int.toString (t + 1) ^ " t\n")
+          SOME t =>
+            if t < 0 orelse t >= n then
+              failVal ("DIMACS", "sink node " ^ Int.toString t ^ " out of bounds")
+            else ByteSink.writeString (sink, "n " ^ Int.toString (t + 1) ^ " t\n")
         | NONE => ()
       val () =
         Graph.foldEdges (fn (_, info, ()) =>
@@ -589,6 +771,30 @@ struct
 
   datatype pajek_section = PSecNone | PSecVertices | PSecArcs | PSecEdges | PSecMatrix
 
+  fun escapePajekLabel (s : string) : string =
+    let
+      val buf = CharBuf.new (size s + 4)
+      val () = CharBuf.pushChar (buf, #"\"")
+      fun loop i =
+        if i >= size s then ()
+        else
+          let val c = String.sub (s, i)
+          in
+            (case c of
+               #"\"" => CharBuf.pushString (buf, "\\\"")
+             | #"\\" => CharBuf.pushString (buf, "\\\\")
+             | #"\n" => CharBuf.pushString (buf, "\\n")
+             | #"\r" => CharBuf.pushString (buf, "\\r")
+             | #"\t" => CharBuf.pushString (buf, "\\t")
+             | _ => CharBuf.pushChar (buf, c));
+            loop (i + 1)
+          end
+    in
+      loop 0;
+      CharBuf.pushChar (buf, #"\"");
+      CharBuf.toString buf
+    end
+
   fun tokenizePajekLine (s : string) : string list =
     let
       val n = size s
@@ -608,6 +814,23 @@ struct
                   let val c = String.sub (s, j)
                   in
                     if c = #"\"" then (j + 1, CharBuf.toString buf)
+                    else if c = #"\\" then
+                      if j + 1 >= n then failSyn ("Pajek", "unterminated escape in quoted label")
+                      else
+                        let
+                          val esc = String.sub (s, j + 1)
+                          val dec =
+                            case esc of
+                              #"n" => #"\n"
+                            | #"r" => #"\r"
+                            | #"t" => #"\t"
+                            | #"\"" => #"\""
+                            | #"\\" => #"\\"
+                            | _ => esc
+                        in
+                          CharBuf.pushChar (buf, dec);
+                          scanQ (j + 2)
+                        end
                     else (CharBuf.pushChar (buf, c); scanQ (j + 1))
                   end
               val (j1, tok) = scanQ (i0 + 1)
@@ -633,6 +856,7 @@ struct
     let
       val lr = mkLineReader ("Pajek", lim, src)
       val secRef = ref PSecNone
+      val seenVerts = ref false
       val nRef = ref 0
       val edgeSeen = ref 0
       val matRow = ref 0
@@ -655,18 +879,21 @@ struct
                   val head = lowerStr (hd ws)
                 in
                   if head = "*vertices" then
-                    (case ws of
-                       [_, nStr] =>
-                         let
-                           val nInf = parseIntInfStr ("Pajek", nStr)
-                           val () = GraphIoLimits.checkNodesInf (lim, nInf)
-                           val n = IntInf.toInt nInf
-                         in
-                           secRef := PSecVertices;
-                           nRef := n;
-                           loop (onVerts (n, acc))
-                         end
-                     | _ => failSyn ("Pajek", "malformed *Vertices line: " ^ t))
+                    if !seenVerts then failSyn ("Pajek", "duplicate *Vertices section")
+                    else
+                      (case ws of
+                         [_, nStr] =>
+                           let
+                             val nInf = parseIntInfStr ("Pajek", nStr)
+                             val () = GraphIoLimits.checkNodesInf (lim, nInf)
+                             val n = IntInf.toInt nInf
+                           in
+                             seenVerts := true;
+                             secRef := PSecVertices;
+                             nRef := n;
+                             loop (onVerts (n, acc))
+                           end
+                       | _ => failSyn ("Pajek", "malformed *Vertices line: " ^ t))
                   else if head = "*arcs" then (secRef := PSecArcs; loop acc)
                   else if head = "*edges" then (secRef := PSecEdges; loop acc)
                   else if head = "*matrix" then (secRef := PSecMatrix; matRow := 0; loop acc)
@@ -684,13 +911,30 @@ struct
                             val (lblOpt, coordsOpt) =
                               case rest of
                                 [] => (NONE, NONE)
-                              | [lbl] => (SOME lbl, NONE)
-                              | [lbl, xs] =>
-                                  (SOME lbl, SOME (parseRealStr ("Pajek", xs), 0.0, 0.0))
-                              | [lbl, xs, ys] =>
-                                  (SOME lbl, SOME (parseRealStr ("Pajek", xs), parseRealStr ("Pajek", ys), 0.0))
-                              | lbl :: xs :: ys :: zs :: _ =>
-                                  (SOME lbl, SOME (parseRealStr ("Pajek", xs), parseRealStr ("Pajek", ys), parseRealStr ("Pajek", zs)))
+                              | lbl :: more =>
+                                  let
+                                    val crd =
+                                      case more of
+                                        [] => NONE
+                                      | xs :: r1 =>
+                                          (case tryParseReal ("Pajek", xs) of
+                                             NONE => NONE
+                                           | SOME x =>
+                                               (case r1 of
+                                                  [] => SOME (x, 0.0, 0.0)
+                                                | ys :: r2 =>
+                                                    (case tryParseReal ("Pajek", ys) of
+                                                       NONE => SOME (x, 0.0, 0.0)
+                                                     | SOME y =>
+                                                         (case r2 of
+                                                            [] => SOME (x, y, 0.0)
+                                                          | zs :: _ =>
+                                                              (case tryParseReal ("Pajek", zs) of
+                                                                 NONE => SOME (x, y, 0.0)
+                                                               | SOME z => SOME (x, y, z))))))
+                                  in
+                                    (SOME lbl, crd)
+                                  end
                             val pn : pajek_node = {pajekId = pid, label = lblOpt, coords = coordsOpt}
                           in
                             loop (onNode (pn, acc))
@@ -698,25 +942,31 @@ struct
                       | [] => loop acc
                     end
                 | PSecArcs =>
-                    (case splitWS t of
+                    (case tokenizePajekLine t of
                        uStr :: vStr :: rest =>
                          let
                            val () = (edgeSeen := !edgeSeen + 1; GraphIoLimits.checkEdges (lim, !edgeSeen))
                            val u = parseIdx0 uStr
                            val v = parseIdx0 vStr
-                           val w = case rest of wStr :: _ => parseRealStr ("Pajek", wStr) | [] => 1.0
+                           val w =
+                             case rest of
+                               wStr :: _ => (case tryParseReal ("Pajek", wStr) of SOME x => x | NONE => 1.0)
+                             | [] => 1.0
                          in
                            loop (onEdge (u, v, w, true, acc))
                          end
                      | _ => failSyn ("Pajek", "malformed *Arcs line: " ^ t))
                 | PSecEdges =>
-                    (case splitWS t of
+                    (case tokenizePajekLine t of
                        uStr :: vStr :: rest =>
                          let
                            val () = (edgeSeen := !edgeSeen + 1; GraphIoLimits.checkEdges (lim, !edgeSeen))
                            val u = parseIdx0 uStr
                            val v = parseIdx0 vStr
-                           val w = case rest of wStr :: _ => parseRealStr ("Pajek", wStr) | [] => 1.0
+                           val w =
+                             case rest of
+                               wStr :: _ => (case tryParseReal ("Pajek", wStr) of SOME x => x | NONE => 1.0)
+                             | [] => 1.0
                          in
                            loop (onEdge (u, v, w, false, acc))
                          end
@@ -724,18 +974,25 @@ struct
                 | PSecMatrix =>
                     let
                       val row = !matRow
+                      val () =
+                        if row >= !nRef then
+                          failSyn ("Pajek", "*Matrix row count exceeds *Vertices " ^ Int.toString (!nRef))
+                        else ()
                       val () = matRow := row + 1
                       val vals = splitWS t
-                      fun addCols (_, [], a) = a
+                      fun addCols (col, [], a) = a
                         | addCols (col, vs :: vr, a) =
-                            let val w = parseRealStr ("Pajek", vs)
-                            in
-                              if not (Real.== (w, 0.0)) andalso row < !nRef andalso col < !nRef then
-                                (edgeSeen := !edgeSeen + 1;
-                                 GraphIoLimits.checkEdges (lim, !edgeSeen);
-                                 addCols (col + 1, vr, onEdge (row, col, w, true, a)))
-                              else addCols (col + 1, vr, a)
-                            end
+                            if col >= !nRef then
+                              failSyn ("Pajek", "*Matrix column count exceeds *Vertices " ^ Int.toString (!nRef))
+                            else
+                              let val w = parseRealStr ("Pajek", vs)
+                              in
+                                if not (Real.== (w, 0.0)) then
+                                  (edgeSeen := !edgeSeen + 1;
+                                   GraphIoLimits.checkEdges (lim, !edgeSeen);
+                                   addCols (col + 1, vr, onEdge (row, col, w, true, a)))
+                                else addCols (col + 1, vr, a)
+                              end
                     in
                       loop (addCols (0, vals, acc))
                     end
@@ -771,19 +1028,21 @@ struct
         if !seenDir andalso !seenUndir then GraphCsr.Mixed
         else if !seenUndir then GraphCsr.Undirected
         else GraphCsr.Directed
-      val nList = Array.foldr (op ::) [] (!nodesArr)
     in
       if dirMode = GraphCsr.Mixed then
         let
-          val g0 = Graph.emptyWithLimits gLim GraphCsr.Mixed
-          val g1 = List.foldl (fn (nl, acc) => #1 (Graph.addNode (acc, nl))) g0 nList
+          val b = GraphBuilder.newWithLimits gLim GraphCsr.Mixed
+          val () = Array.app (fn nl => ignore (GraphBuilder.addNode (b, nl))) (!nodesArr)
+          val () =
+            DynArray.app (fn (u, v, w, dir) =>
+              ignore (if dir then GraphBuilder.addDirectedEdge (b, {src = u, dst = v, data = w})
+                      else GraphBuilder.addUndirectedEdge (b, {src = u, dst = v, data = w}))) edgesAcc
         in
-          DynArray.foldl (fn ((u, v, w, dir), acc) =>
-            if dir then #1 (Graph.addDirectedEdge (acc, {src = u, dst = v, data = w}))
-            else #1 (Graph.addUndirectedEdge (acc, {src = u, dst = v, data = w}))) g1 edgesAcc
+          GraphBuilder.freeze b
         end
       else
         let
+          val nList = Array.foldr (op ::) [] (!nodesArr)
           val eList = DynArray.foldr (fn ((u, v, w, _), acc) => (u, v, w) :: acc) [] edgesAcc
         in
           Graph.fromEdgesWithLimits gLim dirMode {nodes = nList, edges = eList}
@@ -799,7 +1058,7 @@ struct
       val () =
         Graph.foldNodes (fn (u, nl : pajek_node, ()) =>
           let
-            val lbl = case #label nl of SOME s => " \"" ^ s ^ "\"" | NONE => ""
+            val lbl = case #label nl of SOME s => " " ^ escapePajekLabel s | NONE => ""
             val crd =
               case #coords nl of
                 SOME (x, y, z) => " " ^ fmtReal x ^ " " ^ fmtReal y ^ " " ^ fmtReal z
@@ -837,8 +1096,12 @@ struct
   fun csvCfgOf (lim : GraphIoLimits.limits, opts : csv_options) : CsvConfig.config =
     let
       val () = GraphIoLimits.validate lim
+      val maxRows =
+        case Int.maxInt of
+          SOME mx => if #maxEdges lim >= mx then mx else #maxEdges lim + 1
+        | NONE => #maxEdges lim + 1
       val cLim : CsvConfig.limits = {
-        maxRows = #maxEdges lim + 1,
+        maxRows = maxRows,
         maxFields = Int.max (64, #maxAttrCount lim),
         maxCellBytes = Int.min (#maxXmlBytes lim, 1048576),
         maxInputBytes = IntInf.fromInt 2147483647
@@ -874,6 +1137,13 @@ struct
   fun foldCsvEdges (lim : GraphIoLimits.limits) (opts : csv_options) (src : ByteSource.source)
                    (f : string * string * real * 'a -> 'a) (init : 'a) : 'a =
     let
+      val () =
+        if #srcCol opts < 0 orelse #dstCol opts < 0 then
+          failVal ("CSV", "srcCol and dstCol must be non-negative")
+        else
+          (case #weightCol opts of
+             SOME wc => if wc < 0 then failVal ("CSV", "weightCol must be non-negative") else ()
+           | NONE => ())
       val cfg = csvCfgOf (lim, opts)
       val r = CsvStream.fromSource cfg src handle ex => mapCsvExn ex
       val edgeCount = ref 0

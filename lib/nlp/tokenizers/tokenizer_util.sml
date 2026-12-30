@@ -218,6 +218,7 @@ struct
           val bestScore = Array.array (n + 1, Real.negInf)
           val bestPrev = Array.array (n + 1, ~1)
           val bestTok = Array.array (n + 1, ~1)
+          val safeUnkScore = if Real.isFinite unkScore then unkScore else ~20.0
           val () = Array.update (bestScore, 0, 0.0)
 
           fun dp pos =
@@ -233,30 +234,38 @@ struct
                     val matchedSingle = ref false
                     val () =
                       List.app (fn (bLen, tid) =>
-                        if bLen > 0 then
+                        if bLen > 0 andalso pos + bLen <= n then
                           case edgeScore tid of
                             SOME sc =>
-                              let
-                                val cand = scPos + sc
-                              in
-                                if bLen = charW then matchedSingle := true else ();
-                                if cand > Array.sub (bestScore, pos + bLen) then
-                                  (Array.update (bestScore, pos + bLen, cand);
-                                   Array.update (bestPrev, pos + bLen, pos);
-                                   Array.update (bestTok, pos + bLen, tid))
-                                else ()
-                              end
+                              if Real.isFinite sc then
+                                let
+                                  val cand = scPos + sc
+                                  val dst = pos + bLen
+                                in
+                                  if Real.isFinite cand then
+                                    (if bLen = charW then matchedSingle := true else ();
+                                     if Array.sub (bestPrev, dst) < 0 orelse cand > Array.sub (bestScore, dst) then
+                                       (Array.update (bestScore, dst, cand);
+                                        Array.update (bestPrev, dst, pos);
+                                        Array.update (bestTok, dst, tid))
+                                     else ())
+                                  else ()
+                                end
+                              else ()
                           | NONE => ()
                         else ()) matches
                     val () =
                       if not (!matchedSingle) then
                         let
-                          val cand = scPos + unkScore
+                          val dst = pos + charW
+                          val cand = scPos + safeUnkScore
                         in
-                          if cand > Array.sub (bestScore, pos + charW) then
-                            (Array.update (bestScore, pos + charW, cand);
-                             Array.update (bestPrev, pos + charW, pos);
-                             Array.update (bestTok, pos + charW, ~2))
+                          if Real.isFinite cand
+                             andalso (Array.sub (bestPrev, dst) < 0 orelse cand > Array.sub (bestScore, dst))
+                          then
+                            (Array.update (bestScore, dst, cand);
+                             Array.update (bestPrev, dst, pos);
+                             Array.update (bestTok, dst, ~2))
                           else ()
                         end
                       else ()
@@ -331,17 +340,19 @@ struct
             NlpError.fail (NlpError.Format, "precompiled_charsmap leaf missing value flag")
           else
             let
-              val poolOff = Word32.toInt (Word32.andb (leaf, 0wx7FFFFFFF))
+              val poolOffInf = Word32.toLargeInt (Word32.andb (leaf, 0wx7FFFFFFF))
               fun findNul i =
                 if i >= poolLen then
                   NlpError.fail (NlpError.Format, "precompiled_charsmap pool string missing NUL terminator")
                 else if String.sub (pool, i) = #"\000" then ()
                 else findNul (i + 1)
             in
-              if poolOff < 0 orelse poolOff >= poolLen then
+              if IntInf.< (poolOffInf, IntInf.fromInt 0)
+                 orelse IntInf.>= (poolOffInf, IntInf.fromInt poolLen)
+              then
                 NlpError.fail (NlpError.Format, "precompiled_charsmap pool offset out of bounds")
               else
-                findNul poolOff
+                findNul (IntInf.toInt poolOffInf)
             end
         end
 
@@ -452,37 +463,45 @@ struct
             else
               let
                 val c = Char.ord (String.sub (text, i))
-                val nextPosW = Word32.xorb (nodePosW, Word32.fromInt c)
               in
-                if Word32.toLargeInt nextPosW >= IntInf.fromInt trieLen then best
+                if c = 0 then best
                 else
                   let
-                    val u = Vector.sub (units, Word32.toInt nextPosW)
+                    val nextPosW = Word32.xorb (nodePosW, Word32.fromInt c)
                   in
-                    if Word32.andb (u, 0wx800000FF) <> Word32.fromInt c then best
+                    if Word32.toLargeInt nextPosW >= IntInf.fromInt trieLen then best
                     else
                       let
-                        val nextNodeW = Word32.xorb (nextPosW, unitOffset u)
+                        val u = Vector.sub (units, Word32.toInt nextPosW)
                       in
-                        if Word32.toLargeInt nextNodeW >= IntInf.fromInt trieLen then best
+                        if Word32.andb (u, 0wx800000FF) <> Word32.fromInt c then best
                         else
                           let
-                            val best' =
-                              if Word32.andb (u, 0wx100) <> 0w0 then
-                                let
-                                  val leaf = Vector.sub (units, Word32.toInt nextNodeW)
-                                in
-                                  if Word32.andb (leaf, 0wx80000000) <> 0w0 then
+                            val nextNodeW = Word32.xorb (nextPosW, unitOffset u)
+                          in
+                            if Word32.toLargeInt nextNodeW >= IntInf.fromInt trieLen then best
+                            else
+                              let
+                                val best' =
+                                  if Word32.andb (u, 0wx100) <> 0w0 then
                                     let
-                                      val poolOff = Word32.toInt (Word32.andb (leaf, 0wx7FFFFFFF))
+                                      val leaf = Vector.sub (units, Word32.toInt nextNodeW)
                                     in
-                                      SOME (i + 1, readCString poolOff)
+                                      if Word32.andb (leaf, 0wx80000000) <> 0w0 then
+                                        let
+                                          val poolOffInf = Word32.toLargeInt (Word32.andb (leaf, 0wx7FFFFFFF))
+                                        in
+                                          if IntInf.< (poolOffInf, IntInf.fromInt poolLen) then
+                                            SOME (i + 1, readCString (IntInf.toInt poolOffInf))
+                                          else
+                                            NlpError.fail (NlpError.Format, "precompiled_charsmap pool offset out of bounds")
+                                        end
+                                      else best
                                     end
                                   else best
-                                end
-                              else best
-                          in
-                            step (i + 1, nextNodeW, best')
+                              in
+                                step (i + 1, nextNodeW, best')
+                              end
                           end
                       end
                   end

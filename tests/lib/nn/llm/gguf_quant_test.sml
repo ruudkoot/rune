@@ -361,11 +361,157 @@ struct
           Prop.holds (maxErr <= 0.02)
         end))
 
+  fun testAuditHardeningRegressions () =
+    let
+      (* 1. Huge finite values (> FP16 max) quantize/dequantize without NaN across all block formats *)
+      val hugeVec = T.tabulate D.f32 ([256], fn [i] =>
+        if i = 0 then r32 1.0e6 else if i = 1 then r32 ~1.0e6 else r32 (Real.fromInt (i mod 7) * 100.0)
+        | _ => r32 0.0)
+      val allBlockTypes = [
+        GQ.Q4_0, GQ.Q4_1, GQ.Q5_0, GQ.Q5_1, GQ.Q8_0, GQ.Q8_1,
+        GQ.Q2_K, GQ.Q3_K, GQ.Q4_K, GQ.Q5_K, GQ.Q6_K, GQ.Q8_K,
+        GQ.IQ4_NL, GQ.IQ4_XS, GQ.TQ1_0, GQ.TQ2_0
+      ]
+      val () = List.app (fn qt =>
+        let
+          val q = GQ.quantize qt hugeVec
+          val dq = GQ.dequantizeF64 q
+          val allFin = List.all Real.isFinite (T.toList dq)
+        in
+          check ("GgufQuant huge finite values stay finite for " ^ GQ.typeName qt, allFin)
+        end) allBlockTypes
+
+      (* 2. NaN inputs produce finite blocks and neutral 0 for NaN in Q4_0/Q5_0/Q3_K/Q6_K *)
+      val nan32 = r32 (0.0 / 0.0)
+      val nanBlock = T.tabulate D.f32 ([256], fn [i] =>
+        if i = 0 then nan32 else if i = 1 then r32 4.0 else r32 0.0
+        | _ => r32 0.0)
+      val allNanBlock = T.tabulate D.f32 ([32], fn _ => nan32)
+      val dqQ40Nan = GQ.dequantizeF64 (GQ.quantize GQ.Q4_0 nanBlock)
+      val dqQ50Nan = GQ.dequantizeF64 (GQ.quantize GQ.Q5_0 nanBlock)
+      val dqQ3kNan = GQ.dequantizeF64 (GQ.quantize GQ.Q3_K nanBlock)
+      val dqQ6kNan = GQ.dequantizeF64 (GQ.quantize GQ.Q6_K nanBlock)
+      val dqQ41AllNan = GQ.dequantizeF64 (GQ.quantize GQ.Q4_1 allNanBlock)
+      val dqQ51AllNan = GQ.dequantizeF64 (GQ.quantize GQ.Q5_1 allNanBlock)
+
+      (* 3. I32 / I64 quantize on 1e300 saturates without giant IntInf blowup *)
+      val huge64 = T.fromList D.f64 ([2], [1.0e300, ~1.0e300])
+      val dqI32 = GQ.dequantizeF64 (GQ.quantizeF64 GQ.I32 huge64)
+      val dqI64 = GQ.dequantizeF64 (GQ.quantizeF64 GQ.I64 huge64)
+
+      (* 4. Empty wrong-type GGUF arrays return NONE for mismatched typed getters *)
+      val emptyArrBytes = G.encode {
+        metadata = [
+          ("empty.str", G.KvArray {elemType = G.KvTypeString, items = []}),
+          ("empty.bool", G.KvArray {elemType = G.KvTypeBool, items = []}),
+          ("empty.i32", G.KvArray {elemType = G.KvTypeInt32, items = []}),
+          ("empty.f32", G.KvArray {elemType = G.KvTypeFloat32, items = []})
+        ],
+        tensors = []
+      }
+      val emptyArrHdr = G.inspectSource L.defaultLimits (ByteSource.fromBytes emptyArrBytes)
+
+      (* 5. Nested GGUF_TYPE_ARRAY bomb exceeds cumulative maxArrayLen and maxMetadataDepth *)
+      val inner3 = G.KvArray {elemType = G.KvTypeUInt8, items = [G.KvUInt8 1, G.KvUInt8 2, G.KvUInt8 3]}
+      val nested2d = G.KvArray {elemType = G.KvTypeArray, items = [inner3, inner3, inner3]}
+      val nestedBytes = G.encode {
+        metadata = [("nested.bomb", nested2d)],
+        tensors = []
+      }
+      val nestedSrc = ByteSource.fromBytes nestedBytes
+      val limNestedArr : L.limits = {
+        maxProtoDepth = 4, maxMetadataDepth = 8, maxNodes = 10,
+        maxTensorBytes = IntInf.fromInt 10000, maxHeaderBytes = 100000,
+        maxStringBytes = 1000, maxElements = IntInf.fromInt 1000,
+        maxEntries = 100, maxRank = 8, maxArrayLen = 5,
+        maxTokens = 10, maxMerges = 10, maxKvSeqLen = 10
+      }
+      val limNestedDepth : L.limits = {
+        maxProtoDepth = 4, maxMetadataDepth = 1, maxNodes = 10,
+        maxTensorBytes = IntInf.fromInt 10000, maxHeaderBytes = 100000,
+        maxStringBytes = 1000, maxElements = IntInf.fromInt 1000,
+        maxEntries = 100, maxRank = 8, maxArrayLen = 100,
+        maxTokens = 10, maxMerges = 10, maxKvSeqLen = 10
+      }
+
+      (* 6. Malformed raw GGUF with non-power-of-two general.alignment = 3 *)
+      val badAlignBuf = ByteBuf.new 128
+      val () = ByteBuf.pushString (badAlignBuf, "GGUF")
+      val () = ByteBuf.pushU32 Binary.LittleEndian (badAlignBuf, 0w3)
+      val () = ByteBuf.pushU64 Binary.LittleEndian (badAlignBuf, IntInf.fromInt 0)
+      val () = ByteBuf.pushU64 Binary.LittleEndian (badAlignBuf, IntInf.fromInt 1)
+      val alignKey = "general.alignment"
+      val () = ByteBuf.pushU64 Binary.LittleEndian (badAlignBuf, IntInf.fromInt (String.size alignKey))
+      val () = ByteBuf.pushString (badAlignBuf, alignKey)
+      val () = ByteBuf.pushU32 Binary.LittleEndian (badAlignBuf, 0w4) (* KvTypeUInt32 *)
+      val () = ByteBuf.pushU32 Binary.LittleEndian (badAlignBuf, 0w3) (* invalid alignment 3 *)
+      val badAlignBytes = ByteBuf.toVector badAlignBuf
+
+      (* 7. Malformed raw GGUF with overlapping tensor spans *)
+      val ovBuf = ByteBuf.new 256
+      val () = ByteBuf.pushString (ovBuf, "GGUF")
+      val () = ByteBuf.pushU32 Binary.LittleEndian (ovBuf, 0w3)
+      val () = ByteBuf.pushU64 Binary.LittleEndian (ovBuf, IntInf.fromInt 2)
+      val () = ByteBuf.pushU64 Binary.LittleEndian (ovBuf, IntInf.fromInt 0)
+      fun pushTensorDesc (nm, off) =
+        (ByteBuf.pushU64 Binary.LittleEndian (ovBuf, IntInf.fromInt (String.size nm));
+         ByteBuf.pushString (ovBuf, nm);
+         ByteBuf.pushU32 Binary.LittleEndian (ovBuf, 0w1);
+         ByteBuf.pushU64 Binary.LittleEndian (ovBuf, IntInf.fromInt 16); (* 64 bytes of F32 *)
+         ByteBuf.pushU32 Binary.LittleEndian (ovBuf, 0w0); (* F32 *)
+         ByteBuf.pushU64 Binary.LittleEndian (ovBuf, IntInf.fromInt off))
+      val () = pushTensorDesc ("t0", 0)
+      val () = pushTensorDesc ("t1", 32) (* overlaps t0 [0, 64) *)
+      val () = ByteBuf.padAlign (ovBuf, 32)
+      val () = ByteBuf.pushBytes (ovBuf, Word8Vector.tabulate (128, fn _ => 0w0))
+      val ovBytes = ByteBuf.toVector ovBuf
+    in
+      check ("NaN elements stay finite and neutral in Q4_0/Q5_0/Q3_K/Q6_K/Q4_1/Q5_1",
+        List.all Real.isFinite (T.toList dqQ40Nan)
+        andalso Real.== (hd (T.toList dqQ40Nan), 0.0)
+        andalso List.all Real.isFinite (T.toList dqQ50Nan)
+        andalso Real.== (hd (T.toList dqQ50Nan), 0.0)
+        andalso List.all Real.isFinite (T.toList dqQ3kNan)
+        andalso List.all Real.isFinite (T.toList dqQ6kNan)
+        andalso List.all Real.isFinite (T.toList dqQ41AllNan)
+        andalso List.all Real.isFinite (T.toList dqQ51AllNan));
+      check ("I32/I64 quantizeF64 on 1e300 saturates cleanly",
+        List.all Real.isFinite (T.toList dqI32)
+        andalso List.all Real.isFinite (T.toList dqI64)
+        andalso Real.== (hd (T.toList dqI32), 2147483647.0));
+      check ("Gguf empty array getters respect elemType",
+        G.getStringArray emptyArrHdr "empty.str" = SOME []
+        andalso not (Option.isSome (G.getIntArray emptyArrHdr "empty.str"))
+        andalso not (Option.isSome (G.getRealArray emptyArrHdr "empty.str"))
+        andalso not (Option.isSome (G.getIntArray emptyArrHdr "empty.bool"))
+        andalso not (Option.isSome (G.getRealArray emptyArrHdr "empty.bool"))
+        andalso G.getIntArray emptyArrHdr "empty.i32" = SOME []
+        andalso (case G.getRealArray emptyArrHdr "empty.i32" of SOME [] => true | _ => false)
+        andalso not (Option.isSome (G.getIntArray emptyArrHdr "empty.f32"))
+        andalso (case G.getRealArray emptyArrHdr "empty.f32" of SOME [] => true | _ => false));
+      Expect.raises ("dequantizeRowF32 huge byteOffset raises FormatError not Overflow",
+        isErr E.FormatError,
+        fn () => ignore (GQ.dequantizeRowF32 GQ.F32 (Word8Vector.tabulate (16, fn _ => 0w0), 1073741820, 4)));
+      Expect.raises ("nested GGUF_TYPE_ARRAY cumulative maxArrayLen bomb raises LimitExceeded",
+        isErr E.LimitExceeded,
+        fn () => ignore (G.inspectSource limNestedArr nestedSrc));
+      Expect.raises ("nested GGUF_TYPE_ARRAY maxMetadataDepth bomb raises LimitExceeded",
+        isErr E.LimitExceeded,
+        fn () => ignore (G.inspectSource limNestedDepth nestedSrc));
+      Expect.raises ("non-power-of-two GGUF alignment raises FormatError",
+        isErr E.FormatError,
+        fn () => ignore (G.inspectSource L.defaultLimits (ByteSource.fromBytes badAlignBytes)));
+      Expect.raises ("overlapping GGUF tensor spans raises FormatError",
+        isErr E.FormatError,
+        fn () => ignore (G.inspectSource L.defaultLimits (ByteSource.fromBytes ovBytes)))
+    end
+
   val tests =
     Test.describe "llm/gguf-quant"
       [Test.it "all-24-ggml-types-and-fused-kernels" testAll24GgmlTypesAndFusedKernels,
        Test.it "gguf-v2-v3-le-be-streaming-and-bombs" testGgufEncodeDecodeStreamingAndBombs,
-       Test.it "quickcheck-quant-error-bounds" testQuickCheckQuantErrorBounds]
+       Test.it "quickcheck-quant-error-bounds" testQuickCheckQuantErrorBounds,
+       Test.it "audit-hardening-regressions" testAuditHardeningRegressions]
 end
 
 structure LlmGgufQuantTestsMain =

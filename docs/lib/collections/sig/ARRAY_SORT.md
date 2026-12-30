@@ -52,7 +52,7 @@ val sort : ('a * 'a -> order) -> 'a array -> unit
 val sortInPlace : ('a * 'a -> order) -> 'a array -> unit
 ```
 
-`sortInPlace cmp arr` sorts `arr` in O(n log n) worst-case time with O(1) extra space (heapsort).
+`sortInPlace cmp arr` sorts `arr` in O(n log n) worst-case time with O(1) extra heap space (introsort).
 
 ### <a name="val-sortslice"></a>`sortSlice`
 

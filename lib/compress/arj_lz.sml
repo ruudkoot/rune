@@ -378,10 +378,17 @@ struct
           val buf = #buf def
           val prev = #prev def
           val head = #head def
-          fun cpB i = if i >= keep then () else (Word8Array.update (buf, i, Word8Array.sub (buf, i + shift)); cpB (i + 1))
+          val () =
+            if keep > 0 then
+              Word8ArraySlice.copy {
+                src = Word8ArraySlice.slice (buf, shift, SOME keep),
+                dst = buf,
+                di = 0
+              }
+            else ()
           fun cpP i = if i >= keep then () else (let val v = Array.sub (prev, i + shift) - shift in Array.update (prev, i, if v < 0 then ~1 else v) end; cpP (i + 1))
           fun cpH i = if i >= hashSize then () else (let val v = Array.sub (head, i) - shift in Array.update (head, i, if v < 0 then ~1 else v) end; cpH (i + 1))
-        in cpB 0; cpP 0; cpH 0; #pos def := pos - shift; #bufLen def := keep end
+        in cpP 0; cpH 0; #pos def := pos - shift; #bufLen def := keep end
     end
 
   fun compressM4 (def : m4_deflater, flushing : bool) =
@@ -463,8 +470,13 @@ struct
                   val () = if !(#bufLen d) >= cap - 1024 then slideM4 d else ()
                   val curLen = !(#bufLen d)
                   val take = Int.min (n - off, cap - curLen)
-                  fun cp i = if i >= take then () else (Word8Array.update (buf, curLen + i, Word8VectorSlice.sub (sl, off + i)); cp (i + 1))
-                in cp 0; #bufLen d := curLen + take; compressM4 (d, false); feed (off + take) end
+                  val () =
+                    Word8ArraySlice.copyVec {
+                      src = Word8VectorSlice.subslice (sl, off, SOME take),
+                      dst = buf,
+                      di = curLen
+                    }
+                in #bufLen d := curLen + take; compressM4 (d, false); feed (off + take) end
             val () = feed 0
             val out = LzhHuff.takeBitWriterBytes (#bw d)
             val () = #totalOut d := IntInf.+ (!(#totalOut d), IntInf.fromInt (Word8Vector.length out))

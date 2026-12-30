@@ -1,6 +1,8 @@
-(* Bounded pure-SML Protobuf v2/v3 wire-format codec supporting in-memory
-   slices, O(1)-memory `ByteSource` streaming, ZigZag signed integers, packed
-   repeated fields, 31-bit-safe `IntInf.int` tags/lengths, and wire encoding.
+(* Bounded pure-SML Protobuf v2/v3 wire-format codec over slices and streams.
+
+   Supports in-memory byte slices, O(1)-memory `ByteSource` streaming, ZigZag
+   signed integers, packed repeated fields, 31-bit-safe `IntInf.int` tags and
+   lengths, adversarial resource limits, and `ByteBuf` wire encoding.
 
    Area: Data formats
 
@@ -72,7 +74,9 @@ sig
   (* `zigzagEncode n` encodes signed integer `n` using Protobuf ZigZag mapping. *)
   val zigzagEncode : IntInf.int -> IntInf.int
 
-  (* `zigzagDecode u` decodes unsigned ZigZag integer `u` to a signed integer. *)
+  (* `zigzagDecode u` decodes unsigned ZigZag integer `u` to a signed integer.
+
+     Raises: `Error` with `IntRangeOverflow` if `u < 0`. *)
   val zigzagDecode : IntInf.int -> IntInf.int
 
   (* ---- In-memory slice cursor ---- *)
@@ -173,8 +177,13 @@ sig
 
   (* `skipField (lim, depth, wt, c)` skips one field of wire type `wt` respecting `#maxDepth lim`.
 
-     Raises: `Error` on depth overflow, malformed payload, or disallowed group. *)
+     Raises: `Error` on depth overflow, malformed payload, mismatched nested group tags, or disallowed group. *)
   val skipField : limits * int * wire_type * cursor -> cursor
+
+  (* `skipGroup (lim, depth, fieldNum, c)` skips a `StartGroup` body until matching `EndGroup` for `fieldNum`.
+
+     Raises: `Error` on depth overflow, mismatched `EndGroup` field number, truncation, or disallowed group. *)
+  val skipGroup : limits * int * IntInf.int * cursor -> cursor
 
   (* ---- O(1)-memory streaming cursor over `ByteSource` ---- *)
 
@@ -206,8 +215,13 @@ sig
 
   (* `streamSkipField (sc, depth, wt)` skips one field of wire type `wt` without buffering its payload.
 
-     Raises: `Error` on depth overflow, malformed payload, or disallowed group. *)
+     Raises: `Error` on depth overflow, malformed payload, mismatched nested group tags, or disallowed group. *)
   val streamSkipField : stream_cursor * int * wire_type -> unit
+
+  (* `streamSkipGroup (sc, depth, fieldNum)` skips a `StartGroup` body until matching `EndGroup` for `fieldNum`.
+
+     Raises: `Error` on depth overflow, mismatched `EndGroup` field number, truncation, or disallowed group. *)
+  val streamSkipGroup : stream_cursor * int * IntInf.int -> unit
 
   (* ---- Wire encoding into `ByteBuf` ---- *)
 

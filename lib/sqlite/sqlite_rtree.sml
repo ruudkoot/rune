@@ -196,13 +196,40 @@ struct
       Real.fromLargeInt (Int32.toLarge (valueToI32 v))
     else
       let
-        val r = SqliteValue.toReal v
+        val r0 = SqliteValue.toReal v
+        val r = if Real.isNan r0 then 0.0 else r0
         val enc = encodeCoordF32 (isMax, r)
       in
         BinaryFloat.getF32BE (enc, 0)
       end
 
-  (* ---- BBox Geometry Operations ---- *)
+  (* ---- BBox Geometry Operations (NaN/Inf safe) ---- *)
+
+  fun safeRealCmp (a : real, b : real) : order =
+    if Real.isNan a then
+      if Real.isNan b then EQUAL else GREATER
+    else if Real.isNan b then LESS
+    else Real.compare (a, b)
+
+  fun safeSub (a : real, b : real) : real =
+    if Real.isNan a orelse Real.isNan b then 0.0
+    else if Real.== (a, b) then 0.0
+    else a - b
+
+  fun safeMul (a : real, b : real) : real =
+    if Real.isNan a orelse Real.isNan b then 0.0
+    else if Real.== (a, 0.0) orelse Real.== (b, 0.0) then 0.0
+    else a * b
+
+  fun clampFinite (x : real) : real =
+    if Real.isNan x then 0.0
+    else if x > 1e38 then 1e38
+    else if x < ~1e38 then ~1e38
+    else x
+
+  fun bboxSpan (lo : real, hi : real) : real =
+    if Real.isNan lo orelse Real.isNan hi orelse Real.<= (hi, lo) then 0.0
+    else safeSub (hi, lo)
 
   fun bboxUnion (a : bbox, b : bbox) : bbox =
     ListPair.map (fn ((l1, h1), (l2, h2)) => (Real.min (l1, l2), Real.max (h1, h2))) (a, b)
@@ -213,21 +240,25 @@ struct
     | c :: rest => List.foldl (fn (x, acc) => bboxUnion (acc, #box x)) (#box c) rest
 
   fun bboxArea (b : bbox) : real =
-    List.foldl (fn ((lo, hi), a) => a * Real.max (0.0, hi - lo)) 1.0 b
+    List.foldl (fn ((lo, hi), a) => safeMul (a, bboxSpan (lo, hi))) 1.0 b
 
   fun bboxMargin (b : bbox) : real =
-    List.foldl (fn ((lo, hi), m) => m + Real.max (0.0, hi - lo)) 0.0 b
+    List.foldl (fn ((lo, hi), m) => m + bboxSpan (lo, hi)) 0.0 b
 
   fun bboxOverlap (a : bbox, b : bbox) : real =
     ListPair.foldl (fn ((l1, h1), (l2, h2), prod) =>
-      let val ov = Real.min (h1, h2) - Real.max (l1, l2)
-      in if ov <= 0.0 then 0.0 else prod * ov
+      let val ov = bboxSpan (Real.max (l1, l2), Real.min (h1, h2))
+      in if ov <= 0.0 then 0.0 else safeMul (prod, ov)
       end) 1.0 (a, b)
 
   fun bboxCenterDistSq (a : bbox, b : bbox) : real =
     ListPair.foldl (fn ((l1, h1), (l2, h2), acc) =>
-      let val d = 0.5 * (l1 + h1) - 0.5 * (l2 + h2)
-      in acc + d * d
+      let
+        val c1 = 0.5 * (clampFinite l1 + clampFinite h1)
+        val c2 = 0.5 * (clampFinite l2 + clampFinite h2)
+        val d = c1 - c2
+      in
+        acc + d * d
       end) 0.0 (a, b)
 
   (* ---- Node Serialization ---- *)
@@ -313,11 +344,11 @@ struct
                 val a0 = bboxArea (#box c)
                 val a1 = bboxArea (bboxUnion (#box c, box))
               in
-                (c, a1 - a0, a0)
+                (c, safeSub (a1, a0), a0)
               end) cells
             val sortedArea = ListSort.sort (fn ((_, e1, a1), (_, e2, a2)) =>
-              case Real.compare (e1, e2) of
-                EQUAL => Real.compare (a1, a2)
+              case safeRealCmp (e1, e2) of
+                EQUAL => safeRealCmp (a1, a2)
               | ord => ord) withAreaEnl
             val cands =
               if List.length sortedArea > 32 then List.take (sortedArea, 32)
@@ -328,20 +359,20 @@ struct
                 val deltaOv = List.foldl (fn (sib, acc) =>
                   if #id sib = #id c then acc
                   else
-                    acc + (bboxOverlap (enlarged, #box sib) - bboxOverlap (#box c, #box sib))) 0.0 cells
+                    acc + safeSub (bboxOverlap (enlarged, #box sib), bboxOverlap (#box c, #box sib))) 0.0 cells
               in
                 (c, deltaOv, e, a)
               end
             val scored = List.map overlapEnl cands
             val best = List.foldl (fn (cur as (_, ov1, e1, a1), bestSoFar as (_, ov2, e2, a2)) =>
-              case Real.compare (ov1, ov2) of
+              case safeRealCmp (ov1, ov2) of
                 LESS => cur
               | GREATER => bestSoFar
               | EQUAL =>
-                  case Real.compare (e1, e2) of
+                  case safeRealCmp (e1, e2) of
                     LESS => cur
                   | GREATER => bestSoFar
-                  | EQUAL => if Real.< (a1, a2) then cur else bestSoFar) (hd scored) (tl scored)
+                  | EQUAL => if safeRealCmp (a1, a2) = LESS then cur else bestSoFar) (hd scored) (tl scored)
           in
             #1 best
           end
@@ -353,14 +384,14 @@ struct
                 val a0 = bboxArea (#box c)
                 val a1 = bboxArea (bboxUnion (#box c, box))
               in
-                (c, a1 - a0, a0)
+                (c, safeSub (a1, a0), a0)
               end
             val scored = List.map score cells
             val best = List.foldl (fn (cur as (_, e1, a1), bestSoFar as (_, e2, a2)) =>
-              case Real.compare (e1, e2) of
+              case safeRealCmp (e1, e2) of
                 LESS => cur
               | GREATER => bestSoFar
-              | EQUAL => if Real.< (a1, a2) then cur else bestSoFar) (hd scored) (tl scored)
+              | EQUAL => if safeRealCmp (a1, a2) = LESS then cur else bestSoFar) (hd scored) (tl scored)
           in
             #1 best
           end
@@ -372,9 +403,12 @@ struct
           else
             let
               val nd = readNode nid
-              val chosen = pickChild (lvl, #cells nd)
             in
-              descend (#id chosen, lvl - 1, path')
+              if null (#cells nd) then path'
+              else
+                let val chosen = pickChild (lvl, #cells nd)
+                in descend (#id chosen, lvl - 1, path')
+                end
             end
         end
     in
@@ -391,8 +425,8 @@ struct
         end
       fun sortByAxis (isMax : bool, d : int) : cell list =
         ListSort.sort (fn (a, b) =>
-          case Real.compare (coordAt (isMax, d, #box a), coordAt (isMax, d, #box b)) of
-            EQUAL => Real.compare (coordAt (not isMax, d, #box a), coordAt (not isMax, d, #box b))
+          case safeRealCmp (coordAt (isMax, d, #box a), coordAt (isMax, d, #box b)) of
+            EQUAL => safeRealCmp (coordAt (not isMax, d, #box a), coordAt (not isMax, d, #box b))
           | ord => ord) cells
 
       fun evalSplits (sorted : cell list) : (real * real * real * cell list * cell list) list =
@@ -459,18 +493,18 @@ struct
               case acc of
                 NONE => SOME (ov1, a1, l1, r1)
               | SOME (ov2, a2, _, _) =>
-                  case Real.compare (ov1, ov2) of
+                  case safeRealCmp (ov1, ov2) of
                     LESS => SOME (ov1, a1, l1, r1)
                   | GREATER => acc
-                  | EQUAL => if Real.< (a1, a2) then SOME (ov1, a1, l1, r1) else acc) NONE allSp
+                  | EQUAL => if safeRealCmp (a1, a2) = LESS then SOME (ov1, a1, l1, r1) else acc) NONE allSp
           in
-            if Real.< (axisMargin, bestMargin) orelse not (Option.isSome bestPair) then
+            if safeRealCmp (axisMargin, bestMargin) = LESS orelse not (Option.isSome bestPair) then
               bestAxis (d + 1, axisMargin, axisBest)
             else
               bestAxis (d + 1, bestMargin, bestPair)
           end
     in
-      bestAxis (0, 1e300, NONE)
+      bestAxis (0, Real.posInf, NONE)
     end
 
   (* ---- MATCH Geometry String Parser ---- *)
@@ -715,10 +749,11 @@ struct
                   val pCount = Int.max (1, (maxCells * 30) div 100)
                   val nodeBox = bboxUnionAll newCells
                   val sorted = ListSort.sort (fn (a, b) =>
-                    Real.compare (bboxCenterDistSq (#box b, nodeBox), bboxCenterDistSq (#box a, nodeBox))) newCells
+                    safeRealCmp (bboxCenterDistSq (#box b, nodeBox), bboxCenterDistSq (#box a, nodeBox))) newCells
                   val toReinsert = List.take (sorted, pCount)
                   val kept = List.drop (sorted, pCount)
                   val () = writeNode (nodeBytes, {nodeno = targetNid, depth = #depth nd, cells = kept})
+                  val () = reassignChildren (targetNid, kept)
                   val () = propagateBoxUp (nodeBytes, targetNid, bboxUnionAll kept)
                 in
                   List.app (fn rc => doInsert (lvl, rc)) (List.rev toReinsert)
@@ -863,7 +898,7 @@ struct
                 val lo = quantizeCoord (isI32, false, Vector.sub (coordVec, 2 * d))
                 val hi = quantizeCoord (isI32, true, Vector.sub (coordVec, 2 * d + 1))
               in
-                if Real.> (lo, hi) then
+                if Real.isNan lo orelse Real.isNan hi orelse Real.> (lo, hi) then
                   raise Fail "rtree constraint failed: min > max"
                 else buildBox (d + 1, (lo, hi) :: acc)
               end
@@ -991,12 +1026,14 @@ struct
       datatype pred =
           CoordPred of {coordCol : int, cOp : string, rhs : real}
         | MatchPred of {cb : geom_callback, args : SqliteValue.value list}
+        | AlwaysFalse
 
       fun parseIdxStrPreds (idxStr : string, argv : SqliteValue.value list) : pred list =
         let
           val argVec = Vector.fromList argv
           val nArgs = Vector.length argVec
           val n = String.size idxStr
+          val coordAff = if isI32 then SqliteValue.AffinityInteger else SqliteValue.AffinityReal
           fun loop (i, argIdx, acc) =
             if i >= n orelse argIdx >= nArgs then List.rev acc
             else
@@ -1024,10 +1061,33 @@ struct
                       else findSemi (j + 1)
                     val semi = findSemi (i + 1)
                     val colNum = Option.getOpt (Int.fromString (String.substring (idxStr, i + 1, semi - i - 1)), 1)
-                    val rhs = SqliteValue.toReal (Vector.sub (argVec, argIdx))
                     val cOp = String.str ch
+                    val rawArg = SqliteUtil.normVal (Vector.sub (argVec, argIdx))
+                    val coerced = SqliteValue.applyAffinity (coordAff, rawArg)
                   in
-                    loop (semi + 1, argIdx + 1, CoordPred {coordCol = colNum - 1, cOp = cOp, rhs = rhs} :: acc)
+                    case coerced of
+                      SqliteValue.Null =>
+                        loop (semi + 1, argIdx + 1, AlwaysFalse :: acc)
+                    | SqliteValue.Int _ =>
+                        loop (semi + 1, argIdx + 1,
+                          CoordPred {coordCol = colNum - 1, cOp = cOp, rhs = SqliteValue.toReal coerced} :: acc)
+                    | SqliteValue.Real r =>
+                        if Real.isNan r then
+                          loop (semi + 1, argIdx + 1, AlwaysFalse :: acc)
+                        else
+                          loop (semi + 1, argIdx + 1,
+                            CoordPred {coordCol = colNum - 1, cOp = cOp, rhs = r} :: acc)
+                    | SqliteValue.Text _ =>
+                        (* Numeric coordinates are always strictly less than Text/Blob in SQLite *)
+                        if cOp = "<" orelse cOp = "[" then
+                          loop (semi + 1, argIdx + 1, acc)
+                        else
+                          loop (semi + 1, argIdx + 1, AlwaysFalse :: acc)
+                    | SqliteValue.Blob _ =>
+                        if cOp = "<" orelse cOp = "[" then
+                          loop (semi + 1, argIdx + 1, acc)
+                        else
+                          loop (semi + 1, argIdx + 1, AlwaysFalse :: acc)
                   end
               end
         in
@@ -1040,7 +1100,8 @@ struct
           fun check ([], rem) = (true, List.rev rem)
             | check (p :: rest, rem) =
                 case p of
-                  CoordPred {coordCol, cOp, rhs} =>
+                  AlwaysFalse => (false, [])
+                | CoordPred {coordCol, cOp, rhs} =>
                     let
                       val d = coordCol div 2
                       val isMax = (coordCol mod 2) = 1
@@ -1075,7 +1136,8 @@ struct
       fun boxSatisfiesLeaf (preds : pred list, box : bbox) : bool =
         List.all (fn p =>
           case p of
-            CoordPred {coordCol, cOp, rhs} =>
+            AlwaysFalse => false
+          | CoordPred {coordCol, cOp, rhs} =>
               let
                 val d = coordCol div 2
                 val isMax = (coordCol mod 2) = 1
@@ -1098,6 +1160,7 @@ struct
         let
           val resultsRef : (cell * SqliteValue.value list option) vector ref = ref (Vector.fromList [])
           val posRef = ref 0
+          val cachedAuxRef : (Int64.int * SqliteValue.value list) option ref = ref NONE
 
           fun loadAux (rid : Int64.int) : SqliteValue.value list =
             if nAux = 0 then []
@@ -1110,46 +1173,69 @@ struct
                 | _ => List.tabulate (nAux, fn _ => SqliteValue.Null)
               end
 
+          fun getAuxCached (rid : Int64.int) : SqliteValue.value list =
+            case !cachedAuxRef of
+              SOME (crid, xs) =>
+                if crid = rid then xs
+                else
+                  let val r = loadAux rid
+                  in cachedAuxRef := SOME (rid, r); r
+                  end
+            | NONE =>
+                let val r = loadAux rid
+                in cachedAuxRef := SOME (rid, r); r
+                end
+
           fun filter (idxNum : int, idxStr : string, argv : SqliteValue.value list) : unit =
             let
               val matches : cell list =
                 if idxNum = 1 then
-                  let val targetRid = case argv of (v :: _) => SqliteValue.toInt64 v | [] => 0
-                  in
-                    case execSql ("SELECT nodeno FROM " ^ qRowid ^ " WHERE rowid = ?", [SqliteValue.Int targetRid]) of
-                      [[SqliteValue.Int nid]] =>
-                        let val nd = readNode nid
-                        in List.filter (fn c => #id c = targetRid) (#cells nd)
-                        end
-                    | _ => []
-                  end
+                  (case argv of
+                     (v :: _) =>
+                       (case SqliteValue.applyAffinity (SqliteValue.AffinityInteger, SqliteUtil.normVal v) of
+                          SqliteValue.Int targetRid =>
+                            (case execSql ("SELECT nodeno FROM " ^ qRowid ^ " WHERE rowid = ?", [SqliteValue.Int targetRid]) of
+                               [[SqliteValue.Int nid]] =>
+                                 let val nd = readNode nid
+                                 in List.filter (fn c => #id c = targetRid) (#cells nd)
+                                 end
+                             | _ => [])
+                        | _ => [])
+                   | [] => [])
                 else
                   let
                     val preds = if idxNum = 2 then parseIdxStrPreds (idxStr, argv) else []
-                    val root = readNode (1 : Int64.int)
-                    fun search (nid : Int64.int, lvl : int, activePreds : pred list, acc : cell list) : cell list =
-                      let val nd = if nid = (1 : Int64.int) then root else readNode nid
-                      in
-                        if lvl = 0 then
-                          List.foldl (fn (c, a) =>
-                            if boxSatisfiesLeaf (activePreds, #box c) then c :: a else a) acc (#cells nd)
-                        else
-                          List.foldl (fn (c, a) =>
-                            let val (keep, remPreds) = boxMaySatisfyInternal (activePreds, #box c)
-                            in if keep then search (#id c, lvl - 1, remPreds, a) else a
-                            end) acc (#cells nd)
-                      end
+                    val hasAlwaysFalse = List.exists (fn AlwaysFalse => true | _ => false) preds
                   in
-                    List.rev (search (1 : Int64.int, #depth root, preds, []))
+                    if hasAlwaysFalse then []
+                    else
+                      let
+                        val root = readNode (1 : Int64.int)
+                        fun search (nid : Int64.int, lvl : int, activePreds : pred list, acc : cell list) : cell list =
+                          let val nd = if nid = (1 : Int64.int) then root else readNode nid
+                          in
+                            if lvl = 0 then
+                              List.foldl (fn (c, a) =>
+                                if boxSatisfiesLeaf (activePreds, #box c) then c :: a else a) acc (#cells nd)
+                            else
+                              List.foldl (fn (c, a) =>
+                                let val (keep, remPreds) = boxMaySatisfyInternal (activePreds, #box c)
+                                in if keep then search (#id c, lvl - 1, remPreds, a) else a
+                                end) acc (#cells nd)
+                          end
+                      in
+                        List.rev (search (1 : Int64.int, #depth root, preds, []))
+                      end
                   end
               val withAux = List.map (fn c => (c, NONE)) matches
             in
               resultsRef := Vector.fromList withAux;
-              posRef := 0
+              posRef := 0;
+              cachedAuxRef := NONE
             end
 
           fun eof () = !posRef >= Vector.length (!resultsRef)
-          fun next () = posRef := !posRef + 1
+          fun next () = (posRef := !posRef + 1; cachedAuxRef := NONE)
           fun rowid () = #id (#1 (Vector.sub (!resultsRef, !posRef)))
           fun column col =
             let val (c, _) = Vector.sub (!resultsRef, !posRef)
@@ -1167,12 +1253,12 @@ struct
                   else SqliteValue.Real v
                 end
               else if col > 2 * dims andalso col <= 2 * dims + nAux then
-                let val auxs = loadAux (#id c)
+                let val auxs = getAuxCached (#id c)
                 in Option.valOf (SqliteUtil.listNthOpt (auxs, col - (2 * dims + 1)))
                 end
               else SqliteValue.Null
             end
-          fun close () = resultsRef := Vector.fromList []
+          fun close () = (resultsRef := Vector.fromList []; cachedAuxRef := NONE)
         in
           {filter = filter, next = next, eof = eof, column = column, rowid = rowid, close = close}
         end

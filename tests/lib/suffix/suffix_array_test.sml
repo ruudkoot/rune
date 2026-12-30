@@ -93,21 +93,62 @@ struct
       isaOk
     end
 
+  fun cmpRotation (bytes : Word8Vector.vector) (i : int, j : int) : order =
+    let
+      val n = Word8Vector.length bytes
+      fun go k =
+        if k >= n then Int.compare (i, j)
+        else
+          let
+            val a = Word8Vector.sub (bytes, (i + k) mod n)
+            val b = Word8Vector.sub (bytes, (j + k) mod n)
+          in
+            case Word8.compare (a, b) of
+              EQUAL => go (k + 1)
+            | ord => ord
+          end
+    in
+      go 0
+    end
+
+  fun naiveBwt (bytes : Word8Vector.vector) : {bwt : Word8Vector.vector, primaryIndex : int} =
+    let
+      val n = Word8Vector.length bytes
+    in
+      if n = 0 then {bwt = Word8Vector.fromList [], primaryIndex = 0}
+      else
+        let
+          val rots = VectorSort.sort (cmpRotation bytes) (Vector.tabulate (n, fn i => i))
+          val bwtVec = Word8Vector.tabulate (n, fn r =>
+            let val start = Vector.sub (rots, r) in
+              Word8Vector.sub (bytes, if start = 0 then n - 1 else start - 1)
+            end)
+          fun findZero r =
+            if Vector.sub (rots, r) = 0 then r else findZero (r + 1)
+        in
+          {bwt = bwtVec, primaryIndex = findZero 0}
+        end
+    end
+
   fun verifyBytesIndexAndBwt (bytes : Word8Vector.vector) : bool =
     let
       val n = Word8Vector.length bytes
       val syms = Vector.tabulate (n, fn i => Word8.toInt (Word8Vector.sub (bytes, i)))
       val idx = SuffixArray.buildBytes bytes
+      val idxStr = SuffixArray.buildString (stringOfBytes bytes)
       val saOnly = SuffixArray.suffixArrayBytes bytes
       val lcpOnly = SuffixArray.lcpArrayBytes (bytes, saOnly)
       val {bwt, primaryIndex} = SuffixArray.bwt bytes
+      val expBwt = naiveBwt bytes
       val roundtrip = SuffixArray.invertBwt {bwt = bwt, primaryIndex = primaryIndex}
     in
       verifyIndexAgainstOracle (idx, syms) andalso
+      vecToList (SuffixArray.sa idxStr) = vecToList (SuffixArray.sa idx) andalso
+      vecToList (SuffixArray.lcp idxStr) = vecToList (SuffixArray.lcp idx) andalso
       vecToList saOnly = vecToList (SuffixArray.sa idx) andalso
       vecToList lcpOnly = vecToList (SuffixArray.lcp idx) andalso
-      Word8Vector.length bwt = n andalso
-      (if n = 0 then primaryIndex = 0 else primaryIndex >= 0 andalso primaryIndex < n) andalso
+      bwt = #bwt expBwt andalso
+      primaryIndex = #primaryIndex expBwt andalso
       roundtrip = bytes
     end
 
@@ -219,6 +260,23 @@ struct
       check ("all-0x00 and all-0xFF",
              verifyBytesIndexAndBwt allZero andalso
              verifyBytesIndexAndBwt all255);
+      check ("embedded 0x00 sentinel-collision tests (bytes, string, utf8, bwt)",
+             let
+               val nul1 = "\000a\000b\000"
+               val nul2 = "\000\000a\000"
+               val nul3 = "a\000\000"
+               val nul4 = "\000\255\000\255\000"
+               fun checkUtf8Nul s =
+                 verifyIndexAgainstOracle (SuffixArray.buildUtf8 s, Vector.fromList (Utf8.explode s))
+             in
+               verifyBytesIndexAndBwt (bytesOfString nul1) andalso
+               verifyBytesIndexAndBwt (bytesOfString nul2) andalso
+               verifyBytesIndexAndBwt (bytesOfString nul3) andalso
+               verifyBytesIndexAndBwt (bytesOfString nul4) andalso
+               checkUtf8Nul nul1 andalso
+               checkUtf8Nul nul2 andalso
+               checkUtf8Nul nul3
+             end);
       check ("ascending and descending bytes",
              verifyBytesIndexAndBwt asc andalso
              verifyBytesIndexAndBwt desc);
@@ -267,17 +325,23 @@ struct
       val sparsePos = Vector.fromList [0, 65535, 1, 65535, 0]
       val smallDense = Vector.fromList [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5]
       val allNegSame = Vector.fromList [~42, ~42, ~42, ~42, ~42]
+      val allZeroInt = Vector.fromList [0, 0, 0, 0]
+      val intMin = case Int.minInt of SOME v => v | NONE => ~1073741824
+      val intMax = case Int.maxInt of SOME v => v | NONE => 1073741823
+      val hostExtremes = Vector.fromList [intMax, intMin, 0, intMin, intMax, ~1, 1]
     in
       check ("negative & mixed ints",
              verifyIndexAgainstOracle (SuffixArray.buildInt negMixed, negMixed));
-      check ("31-bit min/max extremes",
-             verifyIndexAgainstOracle (SuffixArray.buildInt extremes, extremes));
+      check ("31-bit and host Int.minInt/Int.maxInt extremes",
+             verifyIndexAgainstOracle (SuffixArray.buildInt extremes, extremes) andalso
+             verifyIndexAgainstOracle (SuffixArray.buildInt hostExtremes, hostExtremes));
       check ("sparse large positive ints (coordinate compression)",
              verifyIndexAgainstOracle (SuffixArray.buildInt sparsePos, sparsePos));
       check ("small dense non-negative ints",
              verifyIndexAgainstOracle (SuffixArray.buildInt smallDense, smallDense));
-      check ("all-identical negative ints",
-             verifyIndexAgainstOracle (SuffixArray.buildInt allNegSame, allNegSame))
+      check ("all-identical negative and zero ints",
+             verifyIndexAgainstOracle (SuffixArray.buildInt allNegSame, allNegSame) andalso
+             verifyIndexAgainstOracle (SuffixArray.buildInt allZeroInt, allZeroInt))
     end
 
   fun testBuildUtf8 () =
@@ -367,12 +431,57 @@ struct
              raisesSize (fn () => SuffixArray.lcpArrayBytes (bv, saLong)) andalso
              raisesSize (fn () => SuffixArray.lcpArrayBytes (emptyBwt, saShort)) andalso
              vecToList (SuffixArray.lcpArrayBytes (bv, saOk)) = [0, 1, 3, 0, 0, 2]);
+      check ("lcpArrayBytes raises Domain on invalid permutation",
+             raisesDomain (fn () => SuffixArray.lcpArrayBytes (bv, Vector.fromList [~1, 0, 1, 2, 3, 4])) andalso
+             raisesDomain (fn () => SuffixArray.lcpArrayBytes (bv, Vector.fromList [0, 1, 2, 3, 4, 6])) andalso
+             raisesDomain (fn () => SuffixArray.lcpArrayBytes (bv, Vector.fromList [0, 0, 1, 2, 3, 4])) andalso
+             raisesDomain (fn () => SuffixArray.lcpArrayBytes (Word8Vector.fromList [0w65], Vector.fromList [1])));
       check ("invertBwt raises Domain on out-of-bounds primaryIndex",
              raisesDomain (fn () => SuffixArray.invertBwt {bwt = bvBwt, primaryIndex = ~1}) andalso
              raisesDomain (fn () => SuffixArray.invertBwt {bwt = bvBwt, primaryIndex = 6}) andalso
              raisesDomain (fn () => SuffixArray.invertBwt {bwt = bvBwt, primaryIndex = 100}) andalso
              raisesDomain (fn () => SuffixArray.invertBwt {bwt = emptyBwt, primaryIndex = ~1}) andalso
              raisesDomain (fn () => SuffixArray.invertBwt {bwt = emptyBwt, primaryIndex = 1}))
+    end
+
+  fun testAdversarialLinearScale () =
+    let
+      val n = 4000
+      val allAStr = CharVector.tabulate (n, fn _ => #"a")
+      val idxAllA = SuffixArray.buildString allAStr
+      val saAllA = SuffixArray.sa idxAllA
+      val lcpAllA = SuffixArray.lcp idxAllA
+      val allAOk =
+        Vector.length saAllA = n andalso
+        Vector.sub (saAllA, 0) = n - 1 andalso
+        Vector.sub (saAllA, n - 1) = 0 andalso
+        Vector.sub (lcpAllA, 0) = 0 andalso
+        Vector.sub (lcpAllA, n - 1) = n - 1
+      val bwtAllA = SuffixArray.bwt (bytesOfString allAStr)
+
+      val abBytes = Word8Vector.tabulate (n, fn i => if i mod 2 = 0 then 0w97 else 0w98)
+      val idxAb = SuffixArray.buildBytes abBytes
+      val bwtAb = SuffixArray.bwt abBytes
+
+      val almostPerBytes = Word8Vector.tabulate (n, fn i => if i = n - 1 then 0w98 else 0w97)
+      val idxAlmost = SuffixArray.buildBytes almostPerBytes
+      val bwtAlmost = SuffixArray.bwt almostPerBytes
+    in
+      check ("all-'a' (n=4000) SA, LCP, and BWT in linear time",
+             allAOk andalso
+             #primaryIndex bwtAllA = 0 andalso
+             SuffixArray.invertBwt bwtAllA = bytesOfString allAStr);
+      check ("periodic 'ab'*2000 (n=4000) SA/LCP/BWT roundtrip",
+             SuffixArray.length idxAb = n andalso
+             Vector.sub (SuffixArray.sa idxAb, 0) = n - 2 andalso
+             Vector.sub (SuffixArray.lcp idxAb, 1) = 2 andalso
+             SuffixArray.invertBwt bwtAb = abBytes);
+      check ("almost-periodic 'a'*3999 ^ 'b' (n=4000) SA/LCP/BWT roundtrip",
+             SuffixArray.length idxAlmost = n andalso
+             Vector.sub (SuffixArray.sa idxAlmost, 0) = 0 andalso
+             Vector.sub (SuffixArray.sa idxAlmost, n - 1) = n - 1 andalso
+             Vector.sub (SuffixArray.lcp idxAlmost, n - 1) = 0 andalso
+             SuffixArray.invertBwt bwtAlmost = almostPerBytes)
     end
 
   val tests =
@@ -384,7 +493,8 @@ struct
        Test.it "build-int-arbitrary-and-31bit" testBuildIntArbitraryAnd31Bit,
        Test.it "build-utf8" testBuildUtf8,
        Test.it "random-differential-oracle" testRandomDifferentialOracle,
-       Test.it "errors" testErrors]
+       Test.it "errors" testErrors,
+       Test.it "adversarial-linear-scale" testAdversarialLinearScale]
 end
 
 structure SuffixArrayMain =

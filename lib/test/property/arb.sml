@@ -102,7 +102,24 @@ struct
                                in i = i' andalso n = n' andalso ListPair.allEq (equal a) (l, l') end)}
     end
 
-  fun isqrt (n : int) : int = let fun go k = if (k + 1) * (k + 1) > n then k else go (k + 1) in go 0 end
+  fun isqrt (n : int) : int =
+    if n <= 0 then 0
+    else
+      let
+        fun upper k =
+          if k > n div k then k
+          else upper (k * 2) handle Overflow => n
+        fun search (lo, hi) =
+          if lo >= hi then lo
+          else
+            let val mid = lo + (hi - lo + 1) div 2
+            in
+              if mid <= n div mid then search (mid, hi)
+              else search (lo, mid - 1)
+            end
+      in
+        search (1, upper 1)
+      end
 
   (* rows and columns each by the rule of lengths at the square root of the
      size, so that there are about as many elements as the size allows; an
@@ -114,9 +131,17 @@ struct
                                                                      Gen.map List.length (Gen.list Gen.unit))))
     in
       {gen = Gen.bind dims (fn (r, c) =>
-               let val c = if r = 0 then 0 else c
-               in Gen.map (fn l => Array2.tabulate Array2.RowMajor (r, c, fn (i, j) => List.nth (l, i * c + j)))
-                          (Gen.listOf (Gen.return (r * c)) (#gen a))
+               let
+                 val c = if r = 0 then 0 else c
+                 val total =
+                   if r = 0 orelse c = 0 then 0
+                   else if r > PropertySource.budget div c then PropertySource.budget + 1
+                   else r * c
+               in
+                 Gen.map (fn l =>
+                   let val v = Vector.fromList l
+                   in Array2.tabulate Array2.RowMajor (r, c, fn (i, j) => Vector.sub (v, i * c + j)) end)
+                   (Gen.listOf (Gen.return total) (#gen a))
                end),
        show = fn arr => "Array2.fromList " ^ Show.list (Show.list (#show a)) (rows arr),
        co = fn arr => Co.list (Co.list (#co a)) (rows arr),

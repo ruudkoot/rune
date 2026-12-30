@@ -60,40 +60,47 @@ struct
 
   fun buildSmf {ppqn, bpm, timeSig, keySig, tracks} : S.smf =
     let
-      val ppqnR = R.fromInt (Int.max (1, ppqn))
+      val effPpqn = Int.max (1, Int.min (32767, ppqn))
+      val ppqnR = R.fromInt effPpqn
+      fun clamp7 x = Int.max (0, Int.min (127, x))
+      fun clampCh c = Int.max (0, Int.min (15, c))
+      fun clampDur d = if R.compare (d, R.zero) = LESS then R.zero else d
       fun beatToTick (b : R.t) : IntInf.int =
         let val s = R.* (b, ppqnR)
             val n = R.num s val d = R.den s
         in IntInf.div (IntInf.+ (n, IntInf.div (d, IntInf.fromInt 2)), d) end
 
-      fun lowerTrack (ch : int, m : music) : S.track_event list =
+      fun lowerTrack (ch0 : int, m : music) : S.track_event list =
         let
+          val ch = clampCh ch0
           val evsRev = ref ([] : S.track_event list)
           fun emit (b : R.t, ev : M.smf_event) =
             evsRev := {delta = 0, tick = beatToTick b, event = ev} :: !evsRev
           fun go (curB : R.t, node : music) : R.t =
             case node of
-              Rest d => R.+ (curB, d)
+              Rest d => R.+ (curB, clampDur d)
             | Note {key, vel, dur} =>
-                let val endB = R.+ (curB, dur)
+                let val endB = R.+ (curB, clampDur dur)
+                    val k = clamp7 key val v = clamp7 vel
                 in
-                  emit (curB, M.SmfChannel (M.NoteOn {channel = ch, key = key, velocity = vel}));
-                  emit (endB, M.SmfChannel (M.NoteOff {channel = ch, key = key, velocity = 0}));
+                  emit (curB, M.SmfChannel (M.NoteOn {channel = ch, key = k, velocity = v}));
+                  emit (endB, M.SmfChannel (M.NoteOff {channel = ch, key = k, velocity = 0}));
                   endB
                 end
             | Chord {keys, vel, dur} =>
-                let val endB = R.+ (curB, dur)
+                let val endB = R.+ (curB, clampDur dur)
+                    val v = clamp7 vel
                 in
-                  List.app (fn k => emit (curB, M.SmfChannel (M.NoteOn {channel = ch, key = k, velocity = vel}))) keys;
-                  List.app (fn k => emit (endB, M.SmfChannel (M.NoteOff {channel = ch, key = k, velocity = 0}))) keys;
+                  List.app (fn k => emit (curB, M.SmfChannel (M.NoteOn {channel = ch, key = clamp7 k, velocity = v}))) keys;
+                  List.app (fn k => emit (endB, M.SmfChannel (M.NoteOff {channel = ch, key = clamp7 k, velocity = 0}))) keys;
                   endB
                 end
-            | Cc {controller, value} => (emit (curB, M.SmfChannel (M.ControlChange {channel = ch, controller = controller, value = value})); curB)
-            | Program p => (emit (curB, M.SmfChannel (M.ProgramChange {channel = ch, program = p})); curB)
-            | PitchBend v => (emit (curB, M.SmfChannel (M.PitchBend {channel = ch, value = v})); curB)
+            | Cc {controller, value} => (emit (curB, M.SmfChannel (M.ControlChange {channel = ch, controller = clamp7 controller, value = clamp7 value})); curB)
+            | Program p => (emit (curB, M.SmfChannel (M.ProgramChange {channel = ch, program = clamp7 p})); curB)
+            | PitchBend v => (emit (curB, M.SmfChannel (M.PitchBend {channel = ch, value = Int.max (0, Int.min (16383, v))})); curB)
             | Tempo b => (emit (curB, M.SmfMeta (M.MetaTempo (M.bpmToMicros b))); curB)
             | TimeSig {numerator, denomExp} =>
-                (emit (curB, M.SmfMeta (M.MetaTimeSignature {numerator = numerator, denomExp = denomExp, clocksPerClick = 24, thirtySecondsPerQuarter = 8})); curB)
+                (emit (curB, M.SmfMeta (M.MetaTimeSignature {numerator = Int.max (1, numerator), denomExp = Int.max (0, Int.min (8, denomExp)), clocksPerClick = 24, thirtySecondsPerQuarter = 8})); curB)
             | KeySig ks => (emit (curB, M.SmfMeta (M.MetaKeySignature ks)); curB)
             | Lyric s => (emit (curB, M.SmfMeta (M.metaText (M.Lyric, s))); curB)
             | Marker s => (emit (curB, M.SmfMeta (M.metaText (M.Marker, s))); curB)
@@ -103,18 +110,19 @@ struct
         in List.rev (!evsRev) end
 
       val metaHeader : S.track_event list = [
-        {delta = 0, tick = IntInf.fromInt 0, event = M.SmfMeta (M.MetaTimeSignature {numerator = #numerator timeSig, denomExp = #denomExp timeSig, clocksPerClick = 24, thirtySecondsPerQuarter = 8})},
+        {delta = 0, tick = IntInf.fromInt 0, event = M.SmfMeta (M.MetaTimeSignature {numerator = Int.max (1, #numerator timeSig), denomExp = Int.max (0, Int.min (8, #denomExp timeSig)), clocksPerClick = 24, thirtySecondsPerQuarter = 8})},
         {delta = 0, tick = IntInf.fromInt 0, event = M.SmfMeta (M.MetaKeySignature keySig)},
         {delta = 0, tick = IntInf.fromInt 0, event = M.SmfMeta (M.MetaTempo (M.bpmToMicros bpm))}
       ]
 
       fun mkTrackEvs (isFirst, {name, channel, program, music} : track_spec) : S.track =
         let
+          val ch = clampCh channel
           val hdr =
             (if isFirst then metaHeader else [])
             @ (if name <> "" then [{delta = 0, tick = IntInf.fromInt 0, event = M.SmfMeta (M.metaText (M.TrackName, name))}] else [])
-            @ (case program of SOME p => [{delta = 0, tick = IntInf.fromInt 0, event = M.SmfChannel (M.ProgramChange {channel = channel, program = p})}] | NONE => [])
-          val body = S.recomputeDeltas (hdr @ lowerTrack (channel, music))
+            @ (case program of SOME p => [{delta = 0, tick = IntInf.fromInt 0, event = M.SmfChannel (M.ProgramChange {channel = ch, program = clamp7 p})}] | NONE => [])
+          val body = S.recomputeDeltas (hdr @ lowerTrack (ch, music))
           val endTick = case List.rev body of {tick, ...} :: _ => tick | [] => IntInf.fromInt 0
         in S.makeTrack (body @ [{delta = 0, tick = endTick, event = M.SmfMeta M.MetaEndOfTrack}]) end
 
@@ -127,5 +135,5 @@ struct
               val condTrack = S.makeTrack (metaHeader @ [{delta = 0, tick = IntInf.fromInt 0, event = M.SmfMeta M.MetaEndOfTrack}])
             in condTrack :: List.map (fn spec => mkTrackEvs (false, spec)) tracks end
       val fmt = if length builtTracks <= 1 then S.Format0 else S.Format1
-    in {format = fmt, division = S.Ppqn ppqn, tracks = builtTracks, extraChunks = []} end
+    in {format = fmt, division = S.Ppqn effPpqn, tracks = builtTracks, extraChunks = []} end
 end

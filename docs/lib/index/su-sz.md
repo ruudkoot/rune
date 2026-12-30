@@ -494,6 +494,8 @@
 - `SyncMarker` (con): [BIO_GFF](../bio-io/sig/BIO_GFF.md#con-syncmarker) (`bio/io`)
 - `SyncNormal` (con): [SQLITE_PAGER](../sqlite/sig/SQLITE_PAGER.md#con-syncnormal) (`sqlite`), [SQLITE_VFS](../sqlite/sig/SQLITE_VFS.md#con-syncnormal) (`sqlite`)
 - `SyncOff` (con): [SQLITE_PAGER](../sqlite/sig/SQLITE_PAGER.md#con-syncoff) (`sqlite`)
+- `syncPackets` (val): [OGG](../ogg/sig/OGG.md#val-syncpackets) (`ogg`)
+- `syncPages` (val): [OGG](../ogg/sig/OGG.md#val-syncpages) (`ogg`)
 - `syncReaderConfig` (val): [CL_EXPAND](../language/lisp/sig/CL_EXPAND.md#val-syncreaderconfig) (`language/lisp`)
 - `synfast` (val): [HEALPIX](../astro-healpix/sig/HEALPIX.md#val-synfast) (`astro/healpix`)
 - `Synonym` (con): [HS_MODULES](../language/haskell/sig/HS_MODULES.md#con-synonym) (`language/haskell`)

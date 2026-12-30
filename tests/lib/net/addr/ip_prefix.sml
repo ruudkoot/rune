@@ -25,10 +25,16 @@ struct
        [("192.0.2.1/24", SOME "192.0.2.0/24"), ("192.0.2.255/31", SOME "192.0.2.254/31"), ("10.1.2.3/0", SOME "0.0.0.0/0"),
         ("2001:db8::1/64", SOME "2001:db8::/64"), ("2001:db8:ffff::/31", SOME "2001:db8::/31"),
         ("192.0.2.1/33", NONE), ("192.0.2.1", NONE), ("192.0.2.01/24", NONE)];
+     check ("oversized prefix lengths rejected",
+            IpPrefix.fromString ("192.0.2.0/" ^ CharVector.tabulate (20000, fn _ => #"9")) = NONE
+            andalso IpPrefix.fromString ("192.0.2.0/" ^ CharVector.tabulate (20000, fn _ => #"0") ^ "24") = NONE
+            andalso IpPrefix.fromStringLoose ("::/" ^ CharVector.tabulate (20000, fn _ => #"9")) = NONE);
      check ("make clears", Option.map IpPrefix.toString (IpPrefix.make (addr "192.0.2.77", 24)) = SOME "192.0.2.0/24");
      check ("make lengths", IpPrefix.make (addr "192.0.2.77", ~1) = NONE andalso IpPrefix.make (addr "192.0.2.77", 33) = NONE
                             andalso isSome (IpPrefix.make (addr "192.0.2.77", 32)) andalso IpPrefix.make (addr "::", 129) = NONE
-                            andalso isSome (IpPrefix.make (addr "::", 128)) andalso isSome (IpPrefix.make (addr "::", 0)));
+                            andalso isSome (IpPrefix.make (addr "::", 128)) andalso isSome (IpPrefix.make (addr "::", 0))
+                            andalso (case Int.minInt of SOME m => IpPrefix.make (addr "::", m) = NONE | NONE => true)
+                            andalso (case Int.maxInt of SOME m => IpPrefix.make (addr "::", m) = NONE | NONE => true));
      check ("network, length and version",
             IpPrefix.network (pre "10.0.0.0/8") = addr "10.0.0.0" andalso IpPrefix.length (pre "10.0.0.0/8") = 8
             andalso IpPrefix.version (pre "10.0.0.0/8") = IpAddr.V4 andalso IpPrefix.version (pre "::/0") = IpAddr.V6))
@@ -124,6 +130,12 @@ struct
             ^ "8.0.0.0/5 16.0.0.0/4 32.0.0.0/3 64.0.0.0/2 128.0.0.0/1");
       same ("the last", range ("255.255.255.255", "255.255.255.255"), "255.255.255.255/32");
       same ("everything of IPv6", range ("::", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"), "::/0");
+      same ("the last of IPv6", range ("ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"),
+            "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128");
+      check ("IPv6 all but the last",
+             let val ps = IpPrefix.fromRange (addr "::", addr "ffff:ffff:ffff:ffff:ffff:ffff:ffff:fffe")
+             in List.length ps = 128 andalso IpPrefix.toString (hd ps) = "::/1"
+                andalso IpPrefix.toString (List.last ps) = "ffff:ffff:ffff:ffff:ffff:ffff:ffff:fffe/128" end);
       same ("IPv6 halves", range ("8000::", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"), "8000::/1");
       same ("IPv6 across words", range ("::ffff:ffff", "::1:0:0"), "::255.255.255.255/128 ::1:0:0/128");
       same ("IPv6 unaligned", range ("2001:db8::1", "2001:db8::6"), "2001:db8::1/128 2001:db8::2/127 2001:db8::4/127 2001:db8::6/128");

@@ -249,7 +249,8 @@ val withTokens : token vector -> t -> t
 
 `withTokens toks doc` returns `doc` with its token vector replaced by `toks`.
 
-**Raises** [`NlpError.Error`](../sig/NLP_ERROR.md#exn-error) with `Format` if any token span exceeds `text doc`.
+**Raises** [`NlpError.Error`](../sig/NLP_ERROR.md#exn-error) with `Format` if any token span exceeds `text doc`
+or existing sentence/entity token ranges exceed `toks`.
 
 ### <a name="val-withsentences"></a>`withSentences`
 

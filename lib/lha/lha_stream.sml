@@ -354,6 +354,13 @@ struct
       val orig = #header e
       val newMtime = case #mtime ov of SOME t => SOME t | NONE => #mtimeUtc orig
       val newDos = case #mtime ov of SOME t => SOME (DateTime.instantToUtcPlain t) | NONE => #mtimeDos orig
+      val (newAtime, newCtime) =
+        case #extraHeaders ov of
+          SOME exts =>
+            (case List.find (fn LhaFormat.ExtWindowsTimestamps _ => true | _ => false) exts of
+               SOME (LhaFormat.ExtWindowsTimestamps {ctime, atime, ...}) => (SOME atime, SOME ctime)
+             | _ => (#atimeUtc orig, #ctimeUtc orig))
+        | NONE => (#atimeUtc orig, #ctimeUtc orig)
       val newHdr : LhaFormat.header = {
         level = Option.getOpt (#level ov, #level orig),
         method = #method orig,
@@ -370,8 +377,8 @@ struct
         dosAttrs = #dosAttrs orig,
         mtimeDos = newDos,
         mtimeUtc = newMtime,
-        atimeUtc = #atimeUtc orig,
-        ctimeUtc = #ctimeUtc orig,
+        atimeUtc = newAtime,
+        ctimeUtc = newCtime,
         unixMode = case #unixMode ov of SOME m => SOME m | NONE => #unixMode orig,
         uid = #uid orig,
         gid = #gid orig,
@@ -416,6 +423,7 @@ struct
     outProd : IntInf.int ref,
     crc16 : Word32.word ref,
     outBuf : ByteBuf.t,
+    outVec : Word8Vector.vector ref,
     outPos : int ref,
     done : bool ref,
     readerRef : {
@@ -531,8 +539,7 @@ struct
     in
       if !(#outProd se) <> #uncompressedSize hdr then
         fail (Lha.SizeMismatch, SOME nm, NONE, "LhaStream decompressed size mismatch")
-      else if #kind hdr = LhaFormat.File andalso #uncompressedSize hdr <> IntInf.fromInt 0
-              andalso !(#crc16 se) <> #crc16 hdr then
+      else if #kind hdr = LhaFormat.File andalso !(#crc16 se) <> #crc16 hdr then
         fail (Lha.ChecksumMismatch, SOME nm, NONE, "LhaStream CRC-16-IBM mismatch")
       else #done se := true
     end
@@ -565,26 +572,36 @@ struct
             ByteBuf.pushSlice (#outBuf se, sl)
           end
 
+        fun hasBufferedOut () =
+          !(#outPos se) < Word8Vector.length (!(#outVec se)) orelse ByteBuf.length (#outBuf se) > 0
+
         fun drainBuffered () =
           let
-            val availOut = ByteBuf.length (#outBuf se) - !(#outPos se)
+            val () =
+              if !(#outPos se) >= Word8Vector.length (!(#outVec se)) andalso ByteBuf.length (#outBuf se) > 0 then
+                (#outVec se := ByteBuf.toVector (#outBuf se);
+                 ByteBuf.clear (#outBuf se);
+                 #outPos se := 0)
+              else ()
+            val full = !(#outVec se)
+            val pos = !(#outPos se)
+            val availOut = Word8Vector.length full - pos
           in
             if availOut <= 0 then Word8Vector.fromList []
             else
               let
-                val full = ByteBuf.toVector (#outBuf se)
                 val take = Int.min (maxBytes, availOut)
-                val out = Word8VectorSlice.vector (Word8VectorSlice.slice (full, !(#outPos se), SOME take))
-                val newPos = !(#outPos se) + take
+                val out = Word8VectorSlice.vector (Word8VectorSlice.slice (full, pos, SOME take))
+                val newPos = pos + take
               in
-                if newPos >= ByteBuf.length (#outBuf se) then (ByteBuf.clear (#outBuf se); #outPos se := 0)
+                if newPos >= Word8Vector.length full then (#outVec se := Word8Vector.fromList []; #outPos se := 0)
                 else #outPos se := newPos;
                 out
               end
           end
 
         fun pump () =
-          if ByteBuf.length (#outBuf se) - !(#outPos se) > 0 then drainBuffered ()
+          if hasBufferedOut () then drainBuffered ()
           else if !(#done se) then Word8Vector.fromList []
           else
             case #engine se of
@@ -630,7 +647,7 @@ struct
                               else fail (Lha.CorruptHeader, SOME nm, NONE, message)
                         in
                           if finished then verifyEntryComplete se else ();
-                          if ByteBuf.length (#outBuf se) - !(#outPos se) > 0 then drainBuffered ()
+                          if hasBufferedOut () then drainBuffered ()
                           else pump ()
                         end
                     end
@@ -657,7 +674,8 @@ struct
         let
           val b0 = Word8Vector.sub (p1, 0)
           val p7 = peekBytes (r, 7)
-          val isUnpaddedLvl2 = b0 = 0w0 andalso Word8Vector.length p7 = 7 andalso looksLikeMethodTag (p7, 2)
+          val hasMethod = Word8Vector.length p7 = 7 andalso looksLikeMethodTag (p7, 2)
+          val isUnpaddedLvl2 = b0 = 0w0 andalso hasMethod
         in
           if b0 = 0w0 andalso not isUnpaddedLvl2 then
             (ignore (takeBytes (r, 1)); #atEoa r := true; NONE)
@@ -667,8 +685,10 @@ struct
               val got22 = ensure (r, 22)
             in
               if got22 < 22 then
-                if #allowTrailingBytes lims andalso !(#entriesRead r) > 0 then (#atEoa r := true; NONE)
+                if #allowTrailingBytes lims andalso !(#entriesRead r) > 0 andalso not hasMethod then (#atEoa r := true; NONE)
                 else fail (Lha.Truncated, NONE, SOME off0, "truncated LHA stream header (< 22 bytes)")
+              else if not hasMethod andalso #allowTrailingBytes lims andalso !(#entriesRead r) > 0 then
+                (#atEoa r := true; NONE)
               else
                 let
                   val lead22 = takeBytes (r, 22)
@@ -715,25 +735,35 @@ struct
                       let
                         val hLen0 = Binary.getU16LE (lead22, 0)
                         val () = if hLen0 < 26 then fail (Lha.CorruptHeader, NONE, SOME off0, "Level 2 header_len < 26") else ()
-                        val extra4 = takeBytes (r, 4)
-                        val () = ByteBuf.pushBytes (acc, extra4)
-                        val osByte = Word8Vector.sub (extra4, 1)
-                        val hLen = if osByte = 0wx4B then hLen0 + 2 else hLen0
-                        val () = if hLen > maxH then fail (Lha.HeaderLimitExceeded, NONE, SOME off0, "Level 2 header exceeds maxHeaderBytes") else ()
-                        val () = if hLen > 26 then ByteBuf.pushBytes (acc, takeBytes (r, hLen - 26)) else ()
-                        val raw = ByteBuf.toVector acc
-                        fun countExts (pos, cnt) =
-                          if pos + 2 > hLen then ()
+                        val () = if hLen0 > maxH then fail (Lha.HeaderLimitExceeded, NONE, SOME off0, "Level 2 header exceeds maxHeaderBytes") else ()
+                        val () = ByteBuf.pushBytes (acc, takeBytes (r, hLen0 - 22))
+                        val raw0 = ByteBuf.toVector acc
+                        val isOsk = Word8Vector.sub (raw0, 23) = 0wx4B
+                        fun walkExts (pos, cnt) : bool =
+                          if pos > hLen0 - 2 then
+                            fail (Lha.CorruptExtendedHeader, NONE, SOME off0, "Level 2 unterminated extended header chain")
                           else
-                            let val el = Binary.getU16LE (raw, pos)
+                            let val el = Binary.getU16LE (raw0, pos)
                             in
-                              if el = 0 then ()
+                              if el = 0 then false
                               else if cnt >= maxExt then fail (Lha.HeaderLimitExceeded, NONE, SOME off0, "Level 2 extended header count exceeds limit")
-                              else if el < 3 orelse pos + el > hLen then fail (Lha.CorruptExtendedHeader, NONE, SOME off0, "Level 2 corrupt extended header")
-                              else countExts (pos + el, cnt + 1)
+                              else if el < 3 orelse el > hLen0 - pos then
+                                fail (Lha.CorruptExtendedHeader, NONE, SOME off0, "Level 2 corrupt extended header")
+                              else if pos + el = hLen0 andalso isOsk then true
+                              else if pos + el > hLen0 - 2 then
+                                fail (Lha.CorruptExtendedHeader, NONE, SOME off0, "Level 2 extended header exceeds header length")
+                              else walkExts (pos + el, cnt + 1)
                             end
-                        val () = countExts (24, 0)
-                      in SOME raw end
+                        val needsOsk2 = walkExts (24, 0)
+                      in
+                        if needsOsk2 then
+                          let
+                            val () = if hLen0 + 2 > maxH then fail (Lha.HeaderLimitExceeded, NONE, SOME off0, "Level 2 header exceeds maxHeaderBytes") else ()
+                            val extra2 = takeBytes (r, 2)
+                            val () = if Binary.getU16LE (extra2, 0) <> 0 then fail (Lha.CorruptExtendedHeader, NONE, SOME off0, "OS-9/68k Level 2 missing 0x0000 terminator") else ()
+                          in SOME (Word8Vector.concat [raw0, extra2]) end
+                        else SOME raw0
+                      end
                   | 3 =>
                       let
                         val wordSz = Binary.getU16LE (lead22, 0)
@@ -749,13 +779,14 @@ struct
                         val () = if hLen > 32 then ByteBuf.pushBytes (acc, takeBytes (r, hLen - 32)) else ()
                         val raw = ByteBuf.toVector acc
                         fun countExts (pos, cnt) =
-                          if pos + 4 > hLen then ()
+                          if pos > hLen - 4 then
+                            fail (Lha.CorruptExtendedHeader, NONE, SOME off0, "Level 3 unterminated extended header chain")
                           else
                             let val elInf = Word32.toLargeInt (Binary.getU32LE (raw, pos))
                             in
                               if elInf = IntInf.fromInt 0 then ()
                               else if cnt >= maxExt then fail (Lha.HeaderLimitExceeded, NONE, SOME off0, "Level 3 extended header count exceeds limit")
-                              else if IntInf.< (elInf, IntInf.fromInt 5) orelse IntInf.> (IntInf.+ (IntInf.fromInt pos, elInf), IntInf.fromInt hLen) then
+                              else if IntInf.< (elInf, IntInf.fromInt 5) orelse IntInf.> (elInf, IntInf.fromInt (hLen - pos - 4)) then
                                 fail (Lha.CorruptExtendedHeader, NONE, SOME off0, "Level 3 corrupt extended header")
                               else countExts (pos + IntInf.toInt elInf, cnt + 1)
                             end
@@ -767,28 +798,139 @@ struct
         end
     end
 
+  fun peekMethodAt0 (r : reader) : bool =
+    if ensure (r, 7) < 7 then false
+    else
+      case (PullBuf.peekByte (#pb r, 2), PullBuf.peekByte (#pb r, 6)) of
+        (SOME 0wx2D, SOME 0wx2D) => looksLikeMethodTag (peekBytes (r, 7), 2)
+      | _ => false
+
+  fun peekValidHeaderAt0 (r : reader) : bool =
+    let
+      val opts = #opts r
+      val lims = #limits opts
+      val maxH = #maxHeaderBytes lims
+      val maxExt = #maxExtendedHeaders lims
+      fun tryParse raw =
+        (ignore (LhaFormat.parseRawHeader {
+           rawBytes = raw,
+           defaultEncoding = #defaultEncoding opts,
+           encodingOverride = #encodingOverride opts,
+           textErrorMode = #textErrorMode opts,
+           normalizeDosCase = #normalizeDosCase opts
+         }); true)
+        handle _ => false
+    in
+      if ensure (r, 22) < 22 then false
+      else
+        let
+          val lead22 = peekBytes (r, 22)
+          val lvl = Word8.toInt (Word8Vector.sub (lead22, 20))
+        in
+          case lvl of
+            0 =>
+              let val hLen = Word8.toInt (Word8Vector.sub (lead22, 0))
+                  val tot = hLen + 2
+              in hLen >= 22 andalso tot <= maxH andalso ensure (r, tot) >= tot andalso tryParse (peekBytes (r, tot)) end
+          | 1 =>
+              let
+                val hLen = Word8.toInt (Word8Vector.sub (lead22, 0))
+                val baseLen = hLen + 2
+              in
+                if hLen < 25 orelse baseLen > maxH orelse ensure (r, baseLen) < baseLen then false
+                else
+                  let
+                    val base = peekBytes (r, baseLen)
+                    val skip0 = Word32.toLargeInt (Binary.getU32LE (base, 7))
+                    val firstExt = Binary.getU16LE (base, baseLen - 2)
+                    fun walk (totLen, nextLen, skipLeft, cnt) =
+                      if nextLen = 0 then tryParse (peekBytes (r, totLen))
+                      else if cnt >= maxExt orelse nextLen < 3
+                              orelse IntInf.> (IntInf.fromInt nextLen, skipLeft)
+                              orelse totLen + nextLen > maxH
+                              orelse ensure (r, totLen + nextLen) < totLen + nextLen then false
+                      else
+                        let
+                          val nextTot = totLen + nextLen
+                          val bLo = Word8.toInt (Option.valOf (PullBuf.peekByte (#pb r, nextTot - 2)))
+                          val bHi = Word8.toInt (Option.valOf (PullBuf.peekByte (#pb r, nextTot - 1)))
+                        in walk (nextTot, bLo + bHi * 256, IntInf.- (skipLeft, IntInf.fromInt nextLen), cnt + 1) end
+                  in walk (baseLen, firstExt, skip0, 0) end
+              end
+          | 2 =>
+              let
+                val hLen0 = Binary.getU16LE (lead22, 0)
+              in
+                if hLen0 < 26 orelse hLen0 > maxH orelse ensure (r, hLen0) < hLen0 then false
+                else
+                  let
+                    val raw0 = peekBytes (r, hLen0)
+                    val isOsk = Word8Vector.sub (raw0, 23) = 0wx4B
+                    fun walk (pos, cnt) =
+                      if pos > hLen0 - 2 then NONE
+                      else
+                        let val el = Binary.getU16LE (raw0, pos)
+                        in
+                          if el = 0 then SOME false
+                          else if cnt >= maxExt orelse el < 3 orelse el > hLen0 - pos then NONE
+                          else if pos + el = hLen0 andalso isOsk then SOME true
+                          else if pos + el > hLen0 - 2 then NONE
+                          else walk (pos + el, cnt + 1)
+                        end
+                  in
+                    case walk (24, 0) of
+                      NONE => false
+                    | SOME false => tryParse raw0
+                    | SOME true =>
+                        hLen0 + 2 <= maxH andalso ensure (r, hLen0 + 2) >= hLen0 + 2 andalso
+                        tryParse (peekBytes (r, hLen0 + 2))
+                  end
+              end
+          | 3 =>
+              let
+                val wordSz = Binary.getU16LE (lead22, 0)
+              in
+                if wordSz <> 4 orelse ensure (r, 32) < 32 then false
+                else
+                  let
+                    val base32 = peekBytes (r, 32)
+                    val hLenInf = Word32.toLargeInt (Binary.getU32LE (base32, 24))
+                  in
+                    if IntInf.< (hLenInf, IntInf.fromInt 32) orelse IntInf.> (hLenInf, IntInf.fromInt maxH) then false
+                    else
+                      let val hLen = IntInf.toInt hLenInf
+                      in ensure (r, hLen) >= hLen andalso tryParse (peekBytes (r, hLen)) end
+                  end
+              end
+          | _ => false
+        end
+    end
+
   fun skipPrefixIfNeeded (r : reader) : unit =
     let
       val lims = #limits (#opts r)
-      val p7 = peekBytes (r, 7)
+      val got1 = ensure (r, 1)
     in
-      if Word8Vector.length p7 = 0 then fail (Lha.NotAnLha, NONE, SOME (IntInf.fromInt 0), "empty LHA stream")
-      else if Word8Vector.length p7 = 1 andalso Word8Vector.sub (p7, 0) = 0w0 then ()
-      else if looksLikeMethodTag (p7, 2) then ()
+      if got1 = 0 then fail (Lha.NotAnLha, NONE, SOME (IntInf.fromInt 0), "empty LHA stream")
+      else if ensure (r, 2) = 1 andalso PullBuf.peekByte (#pb r, 0) = SOME 0w0 then ()
+      else if peekMethodAt0 r then ()
       else if not (#allowPrefixBytes lims) orelse IntInf.<= (#maxScanBytes lims, IntInf.fromInt 0) then
         fail (Lha.NotAnLha, NONE, SOME (IntInf.fromInt 0), "input does not start with LHA header")
       else
         let
+          val maxScan = #maxScanBytes lims
+          val maxProbes = ref 64
           fun scan skipped =
-            if IntInf.> (skipped, #maxScanBytes lims) then
+            if IntInf.> (skipped, maxScan) then
               fail (Lha.NotAnLha, NONE, SOME skipped, "no LHA header found within maxScanBytes")
-            else
-              let val w7 = peekBytes (r, 7)
-              in
-                if Word8Vector.length w7 < 7 then fail (Lha.NotAnLha, NONE, SOME skipped, "no LHA header found in stream")
-                else if looksLikeMethodTag (w7, 2) then ()
-                else (ignore (takeBytes (r, 1)); scan (IntInf.+ (skipped, IntInf.fromInt 1)))
-              end
+            else if ensure (r, 7) < 7 then
+              fail (Lha.NotAnLha, NONE, SOME skipped, "no LHA header found in stream")
+            else if peekMethodAt0 r then
+              if !maxProbes <= 0 then
+                fail (Lha.NotAnLha, NONE, SOME skipped, "too many invalid LHA header candidates in SFX prefix")
+              else if peekValidHeaderAt0 r then ()
+              else (maxProbes := !maxProbes - 1; ignore (PullBuf.drop (#pb r, IntInf.fromInt 1)); scan (IntInf.+ (skipped, IntInf.fromInt 1)))
+            else (ignore (PullBuf.drop (#pb r, IntInf.fromInt 1)); scan (IntInf.+ (skipped, IntInf.fromInt 1)))
         in scan (IntInf.fromInt 0) end
     end
 
@@ -833,25 +975,34 @@ struct
                   SOME m => if IntInf.> (#uncompressedSize hdr, m) then fail (Lha.OutputLimitExceeded, SOME nm, NONE, "entry exceeds maxEntryUncompressed") else ()
                 | NONE => ()
               val () =
-                case #maxCompressionRatio lims of
-                  SOME ratio =>
-                    if IntInf.>= (#uncompressedSize hdr, #ratioMinBytes lims) then
-                      let val denom = if IntInf.<= (#compressedSize hdr, IntInf.fromInt 0) then IntInf.fromInt 1 else #compressedSize hdr
-                      in if IntInf.> (#uncompressedSize hdr, IntInf.* (denom, IntInf.fromInt ratio))
-                         then fail (Lha.RatioLimitExceeded, SOME nm, NONE, "LhaStream ratio limit exceeded") else () end
-                    else ()
-                | NONE => ()
+                ArchiveLimits.checkCompressionRatio {
+                  maxRatio = #maxCompressionRatio lims,
+                  ratioMinBytes = #ratioMinBytes lims,
+                  compressed = #compressedSize hdr,
+                  uncompressed = #uncompressedSize hdr,
+                  onExceeded = fn _ => fail (Lha.RatioLimitExceeded, SOME nm, NONE, "LhaStream ratio limit exceeded")
+                }
+              fun checkStoredSize () =
+                if #compressedSize hdr <> #uncompressedSize hdr then
+                  fail (Lha.SizeMismatch, SOME nm, NONE, "stored LHA entry compressedSize <> uncompressedSize")
+                else ()
               val engine =
                 case #kind hdr of
                   LhaFormat.Directory => DecEmpty
                 | LhaFormat.Symlink _ => DecEmpty
                 | LhaFormat.File =>
-                    if #uncompressedSize hdr = IntInf.fromInt 0 then DecEmpty
+                    if #uncompressedSize hdr = IntInf.fromInt 0 then
+                      (case #method hdr of
+                         LhaFormat.Lh0 => checkStoredSize ()
+                       | LhaFormat.Lz4 => checkStoredSize ()
+                       | LhaFormat.Pm0 => checkStoredSize ()
+                       | _ => ();
+                       DecEmpty)
                     else
                       case #method hdr of
-                        LhaFormat.Lh0 => DecStore
-                      | LhaFormat.Lz4 => DecStore
-                      | LhaFormat.Pm0 => DecStore
+                        LhaFormat.Lh0 => (checkStoredSize (); DecStore)
+                      | LhaFormat.Lz4 => (checkStoredSize (); DecStore)
+                      | LhaFormat.Pm0 => (checkStoredSize (); DecStore)
                       | LhaFormat.Lhd => DecEmpty
                       | m =>
                           (case mapToLzhMethod m of
@@ -870,6 +1021,7 @@ struct
                 outProd = ref (IntInf.fromInt 0),
                 crc16 = ref Crc16Ibm.init,
                 outBuf = ByteBuf.new 256,
+                outVec = ref (Word8Vector.fromList []),
                 outPos = ref 0,
                 done = ref false,
                 readerRef = {

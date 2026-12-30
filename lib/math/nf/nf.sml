@@ -865,6 +865,11 @@ struct
       val (t, lc) = normalizeMonicPoly poly
       val n = IntPoly.degree t
       val discT = IntPoly.disc t
+      val () =
+        if discT = zeroI then
+          MathError.raiseError (MathError.Domain, "Nf.computeMaximalOrder",
+            "polynomial must be squarefree")
+        else ()
       val opts : FactorInt.opts = {
         prove = proveAll,
         trialLimit = maxPrimeOpt,
@@ -872,14 +877,14 @@ struct
         budget = MathBudget.default
       }
       val fac = FactorInt.factor opts discT
+      val certLimit64 = powInf (twoI, 64)
       fun stepFactors ([], denAcc, hAcc, idxAcc, discFacAcc, uncertAcc) =
             (denAcc, hAcc, idxAcc, List.rev discFacAcc, List.rev uncertAcc)
         | stepFactors ((p, e) :: rest, denAcc, hAcc, idxAcc, discFacAcc, uncertAcc) =
             let
               val isP =
-                case maxPrimeOpt of
-                  NONE => if e >= 2 then true else Prime.isPrime p
-                | SOME _ => Prime.isPseudoPrime p
+                if proveAll then Prime.isPrime p
+                else Prime.isPseudoPrime p
             in
               if not isP then
                 (* Composite unfactored cofactor *)
@@ -887,7 +892,9 @@ struct
               else
                 let
                   val uncert' =
-                    if proveAll andalso not (Prime.isPrime p) then p :: uncertAcc
+                    if not proveAll andalso #provenance fac <> MathError.Proven
+                       andalso IntInf.>= (p, certLimit64) then
+                      p :: uncertAcc
                     else uncertAcc
                 in
                   if e < 2 then
@@ -956,6 +963,7 @@ struct
       val realCount = PolyFactor.sturmCount (rt, NONE)
       val r1 = realCount
       val r2 = (n - r1) div 2
+      val maxPrec = Int.min (16384, Int.max (4096, initPrec * 4))
       fun tryPrec p =
         let
           val rRoots = PolyFactor.rootsReal p (rt, NONE)
@@ -969,7 +977,7 @@ struct
             in
               (p, r1, r2, Vector.fromList (realVecs @ upper))
             end
-          else if p >= 4096 then
+          else if p >= maxPrec then
             MathError.raiseError (MathError.Precision, "Nf.init",
               "failed to separate real/complex roots")
           else
@@ -1087,7 +1095,6 @@ struct
                 loop (0, zeroI)
               end
             val nInf = IntInf.fromInt n
-            val twoN = IntInf.* (twoI, nInf)
             val denN = IntInf.* (den, nInf)
             val matFinal = IntMat.tabulate (n, n, fn (i, j) =>
               if j = 0 then IntMat.sub (h, i, 0)
@@ -1451,7 +1458,10 @@ struct
     end
 
   fun eltNeg (k : t, Elt a : elt) : elt =
-    Elt (Vector.map Rational.~ a)
+    if Vector.length a <> #deg k then
+      MathError.raiseError (MathError.DimensionMismatch, "Nf.eltNeg", "element length mismatch")
+    else
+      Elt (Vector.map Rational.~ a)
 
   fun clearEltDenom (Elt cs : elt) : IntInf.int vector * IntInf.int =
     let
@@ -1462,9 +1472,13 @@ struct
       (nums, den)
     end
 
-  fun eltMul (k : t, a : elt, b : elt) : elt =
+  fun eltMul (k : t, a as Elt av : elt, b as Elt bv : elt) : elt =
     let
       val n = #deg k
+      val () =
+        if Vector.length av <> n orelse Vector.length bv <> n then
+          MathError.raiseError (MathError.DimensionMismatch, "Nf.eltMul", "element length mismatch")
+        else ()
     in
       case #mulTable k of
         SOME tab =>
@@ -1543,6 +1557,13 @@ struct
           end
     in
       if e = zeroI then one k
+      else if isZeroElt a then
+        if IntInf.< (e, zeroI) then
+          MathError.raiseError (MathError.DivByZero, "Nf.eltPow", "negative power of zero element")
+        else zero k
+      else if a = one k then one k
+      else if a = eltNeg (k, one k) then
+        if IntInf.rem (e, twoI) = zeroI then one k else a
       else if IntInf.< (e, zeroI) then go (eltInv (k, a), IntInf.~ e, one k)
       else go (a, e, one k)
     end
@@ -1560,7 +1581,10 @@ struct
     let
       val n = #deg k
       val () =
-        if IntMat.rows idealHnf <> n orelse IntMat.cols idealHnf <> n then
+        if Vector.length a <> n then
+          MathError.raiseError (MathError.DimensionMismatch, "Nf.eltReduce",
+            "element vector length does not match field degree")
+        else if IntMat.rows idealHnf <> n orelse IntMat.cols idealHnf <> n then
           MathError.raiseError (MathError.DimensionMismatch, "Nf.eltReduce",
             "ideal HNF matrix must be n x n")
         else ()
@@ -1581,6 +1605,11 @@ struct
         in
           if isUpperPos 0 then idealHnf else IntMat.hnf idealHnf
         end
+      val () =
+        if IntMat.rows h <> n orelse IntMat.cols h <> n then
+          MathError.raiseError (MathError.Singular, "Nf.eltReduce",
+            "ideal HNF matrix must have full rank")
+        else ()
       val arr = Array.tabulate (n, fn i => Vector.sub (a, i))
       fun step j =
         if j < 0 then Elt (Array.vector arr)
@@ -1645,6 +1674,10 @@ struct
   fun eltTrace (k : t, Elt a : elt) : Rational.t =
     let
       val n = #deg k
+      val () =
+        if Vector.length a <> n then
+          MathError.raiseError (MathError.DimensionMismatch, "Nf.eltTrace", "element length mismatch")
+        else ()
       val tv = #traceVec k
       fun loop (i, acc) =
         if i >= n then acc
@@ -1777,7 +1810,7 @@ struct
         val e = #e pr
         val tau = resolveAntiMultiplier (k, pr)
         val (an, den) = clearEltDenom a
-        val (vd, denPrime) =
+        val (vd, _) =
           case MathBits.valuation (den, p) of
             NONE => (0, den)
           | SOME (v, d') => (v, d')
@@ -2523,22 +2556,13 @@ struct
                 let
                   val aElt = fromRationalElt (k, a)
                   val bElt = fromRationalElt (k, b)
-                  (* Divide out (y - q) at places where sqf(q) = 0? Actually check each real place independently if needed *)
+                  val seq = buildSturm (sqf, PolyCtx.deriv r sqf, [])
+                  val allSignsA = List.map (fn p => eltSign (k, PolyCtx.eval r (p, aElt))) seq
+                  val allSignsB = List.map (fn p => eltSign (k, PolyCtx.eval r (p, bElt))) seq
                   fun countAtPlace (i : int) : int =
                     let
-                      (* Check if at place i, sqf(a) or sqf(b) is 0; if so we can still divide in K[y] if globally 0,
-                         or handle endpoint sign 0 via derivative / small perturbation.
-                         For squarefree f(y) in R[y], V(a) - V(b) on (a, b] holds even if a or b is a root!
-                         Let's check: if p_0(a) = 0 (simple root), p_0(a + eps) has sign(p_1(a)), and
-                         [0, s1] has 0 variations while [s1, s1] has 0 variations!
-                         And at b: if p_0(b) = 0 (simple root), [0, s1] has 0 variations while
-                         [p_0(b - eps), p_1(b)] = [-s1, s1] has 1 variation, wait: V(b) = 0 vs V(b - eps) = 1!
-                         Yes! For ANY squarefree real polynomial, V(a) - V(b) IS the exact count in (a, b]! *)
-                      val seq = buildSturm (sqf, PolyCtx.deriv r sqf, [])
-                      val signsA = List.map (fn p =>
-                        Vector.sub (eltSign (k, PolyCtx.eval r (p, aElt)), i)) seq
-                      val signsB = List.map (fn p =>
-                        Vector.sub (eltSign (k, PolyCtx.eval r (p, bElt)), i)) seq
+                      val signsA = List.map (fn sv => Vector.sub (sv, i)) allSignsA
+                      val signsB = List.map (fn sv => Vector.sub (sv, i)) allSignsB
                     in
                       countSignVar signsA - countSignVar signsB
                     end
@@ -2722,76 +2746,88 @@ struct
               : IntInf.int vector list =
           let
             val proj = List.map (fn u => mulA (u, idem)) basis
-            fun findNonScalar [] = NONE
-              | findNonScalar (u :: rest) =
+            val leadIdxOpt =
+              let
+                fun findIdx i =
+                  if i >= dimA then NONE
+                  else if Vector.sub (idem, i) <> zeroI then SOME i
+                  else findIdx (i + 1)
+              in
+                findIdx 0
+              end
+            fun isScalarOnIdem (u : IntInf.int vector) : bool =
+              case leadIdxOpt of
+                NONE => true
+              | SOME idx0 =>
                   let
-                    (* Find min poly of u in F_p[x] (monic, squarefree splitting over F_p) *)
-                    val c0 = Vector.sub (u, 0)
-                    val isScalar = (u = Vector.map (fn x => IntInf.mod (IntInf.* (c0, x), p)) idem)
+                    val invIdem = invModPrime (Vector.sub (idem, idx0), p)
+                    val c = IntInf.mod (IntInf.* (Vector.sub (u, idx0), invIdem), p)
                   in
-                    if isScalar then findNonScalar rest
-                    else SOME u
+                    u = Vector.map (fn x => IntInf.mod (IntInf.* (c, x), p)) idem
                   end
+            fun trySplit [] = [idem]
+              | trySplit (u :: rest) =
+                  if isScalarOnIdem u then trySplit rest
+                  else
+                    let
+                      (* Find min poly of u on idem*A: u^d + ... + c0 * idem = 0 *)
+                      fun findMinPoly (d, pows) =
+                        let
+                          val rows = List.tabulate (dimA, fn rowIdx =>
+                            Vector.tabulate (d + 1, fn colIdx =>
+                              Vector.sub (List.nth (pows, colIdx), rowIdx)))
+                          val ker = fpNullspaceFromRows (d + 1, List.map Array.fromList (List.map (fn v => Vector.foldr (op ::) [] v) rows), p)
+                        in
+                          case ker of
+                            kVec :: _ => IntPoly.fromCoeffs kVec
+                          | [] => findMinPoly (d + 1, pows @ [mulA (List.last pows, u)])
+                        end
+                      val minP = findMinPoly (1, [idem, u])
+                      val (_, facs) = PolyCtx.factorModPrime (p, minP)
+                    in
+                      if List.length facs <= 1 then trySplit rest
+                      else
+                        let
+                          fun evalPolyA (g : IntPoly.t, x : IntInf.int vector) : IntInf.int vector =
+                            let
+                              val dg = IntPoly.degree g
+                              fun horner (i, acc) =
+                                if i < 0 then acc
+                                else
+                                  let
+                                    val ci = Vector.map (fn v => IntInf.mod (IntInf.* (IntPoly.coeff (g, i), v), p)) idem
+                                    val next = Vector.tabulate (dimA, fn m =>
+                                      IntInf.mod (IntInf.+ (Vector.sub (mulA (acc, x), m), Vector.sub (ci, m)), p))
+                                  in
+                                    horner (i - 1, next)
+                                  end
+                            in
+                              if dg < 0 then Vector.tabulate (dimA, fn _ => zeroI)
+                              else horner (dg, Vector.tabulate (dimA, fn _ => zeroI))
+                            end
+                          val ff1 = FiniteField.init (p, 1)
+                          val fpCtx = FiniteField.fieldCtx ff1
+                          (* For each factor f_i of minP, idempotent = (g_i * h_i)(u) where g_i = minP / f_i and g_i * h_i = 1 mod f_i *)
+                          val subIdems = List.map (fn (fi, _) =>
+                            let
+                              val (gi, _) = intPolyDivRemModP (minP, fi, p)
+                              val {u = hiVec, ...} = PolyCtx.gcdExt fpCtx
+                                (Vector.tabulate (IntPoly.degree gi + 1, fn i => FiniteField.ofInt (ff1, IntPoly.coeff (gi, i))),
+                                 Vector.tabulate (IntPoly.degree fi + 1, fn i => FiniteField.ofInt (ff1, IntPoly.coeff (fi, i))))
+                              val hi = IntPoly.fromCoeffs (Vector.map (fn c =>
+                                let val cs = FiniteField.toCoeffs (ff1, c) in
+                                  if Vector.length cs = 0 then zeroI else Vector.sub (cs, 0)
+                                end) hiVec)
+                              val (_, eiPoly) = intPolyDivRemModP (IntPoly.mul (gi, hi), minP, p)
+                            in
+                              evalPolyA (eiPoly, u)
+                            end) facs
+                        in
+                          List.concat (List.map (fn subE => splitIdempotents (subE, proj)) subIdems)
+                        end
+                    end
           in
-            case findNonScalar proj of
-              NONE => [idem]
-            | SOME u =>
-                let
-                  (* Find min poly of u on idem*A: u^d + ... + c0 * idem = 0 *)
-                  val r = List.length basis
-                  fun findMinPoly (d, pows) =
-                    let
-                      val rows = List.tabulate (dimA, fn rowIdx =>
-                        Vector.tabulate (d + 1, fn colIdx =>
-                          Vector.sub (List.nth (pows, colIdx), rowIdx)))
-                      val ker = fpNullspaceFromRows (d + 1, List.map Array.fromList (List.map (fn v => Vector.foldr (op ::) [] v) rows), p)
-                    in
-                      case ker of
-                        kVec :: _ => IntPoly.fromCoeffs kVec
-                      | [] => findMinPoly (d + 1, pows @ [mulA (List.last pows, u)])
-                    end
-                  val minP = findMinPoly (1, [idem, u])
-                  val (_, facs) = PolyCtx.factorModPrime (p, minP)
-                  fun evalPolyA (g : IntPoly.t, x : IntInf.int vector) : IntInf.int vector =
-                    let
-                      val dg = IntPoly.degree g
-                      fun horner (i, acc) =
-                        if i < 0 then acc
-                        else
-                          let
-                            val ci = Vector.map (fn v => IntInf.mod (IntInf.* (IntPoly.coeff (g, i), v), p)) idem
-                            val next = Vector.tabulate (dimA, fn m =>
-                              IntInf.mod (IntInf.+ (Vector.sub (mulA (acc, x), m), Vector.sub (ci, m)), p))
-                          in
-                            horner (i - 1, next)
-                          end
-                    in
-                      if dg < 0 then Vector.tabulate (dimA, fn _ => zeroI)
-                      else horner (dg, Vector.tabulate (dimA, fn _ => zeroI))
-                    end
-                  (* For each factor f_i of minP, idempotent = (g_i * h_i)(u) where g_i = minP / f_i and g_i * h_i = 1 mod f_i *)
-                  val subIdems = List.map (fn (fi, _) =>
-                    let
-                      val (gi, _) = intPolyDivRemModP (minP, fi, p)
-                      (* Find hi such that gi * hi = 1 mod fi using F_p polynomial gcdExt *)
-                      val fpCtx = FiniteField.fieldCtx (FiniteField.init (p, 1))
-                      fun toFpP g = Vector.tabulate (IntPoly.degree g + 1, fn i =>
-                        FiniteField.ofInt (FiniteField.init (p, 1), IntPoly.coeff (g, i)))
-                      val ff1 = FiniteField.init (p, 1)
-                      val {u = hiVec, ...} = PolyCtx.gcdExt (FiniteField.fieldCtx ff1)
-                        (Vector.tabulate (IntPoly.degree gi + 1, fn i => FiniteField.ofInt (ff1, IntPoly.coeff (gi, i))),
-                         Vector.tabulate (IntPoly.degree fi + 1, fn i => FiniteField.ofInt (ff1, IntPoly.coeff (fi, i))))
-                      val hi = IntPoly.fromCoeffs (Vector.map (fn c =>
-                        let val cs = FiniteField.toCoeffs (ff1, c) in
-                          if Vector.length cs = 0 then zeroI else Vector.sub (cs, 0)
-                        end) hiVec)
-                      val (_, eiPoly) = intPolyDivRemModP (IntPoly.mul (gi, hi), minP, p)
-                    in
-                      evalPolyA (eiPoly, u)
-                    end) facs
-                in
-                  List.concat (List.map (fn subE => splitIdempotents (subE, proj)) subIdems)
-                end
+            trySplit proj
           end
         val idems = splitIdempotents (oneA, List.map (fn v => v) frobSub)
         fun idemToPrime (idem : IntInf.int vector) : prime_ideal =
@@ -2840,40 +2876,55 @@ struct
               in
                 findVal (fromIntElt (k, p), 0)
               end
-            (* Find uniformizer gen in pr \ pr^2 *)
+            (* Find two-element generator gen such that p*O_K + gen*O_K = pr and v_pr(gen) = 1 *)
             val pElt = fromIntElt (k, p)
+            val pSq = IntInf.* (p, p)
             fun testUniformizer cand =
               let
                 val nx1 = eltMul (k, cand, antiFrac)
               in
                 allIntegral nx1 andalso not (allIntegral (eltMul (k, nx1, antiFrac)))
               end
+            fun redModPSq (Elt cs) =
+              Elt (Vector.map (fn c => Rational.fromIntInf (IntInf.mod (Rational.num c, pSq))) cs)
+            fun isExactTwoElt (v : IntInf.int vector) : bool =
+              let val c = Elt (Vector.map Rational.fromIntInf v) in
+                testUniformizer c andalso IntMat.hnfModId (mulMatrixInt (k, v), p) = hPr
+              end
             val gen =
               let
                 fun tryCol j =
-                  if j >= n then
-                    let
-                      fun tryAddP j2 =
-                        if j2 >= n then pElt
-                        else
-                          let
-                            val c = eltAdd (k, pElt, Elt (Vector.tabulate (n, fn i =>
-                              Rational.fromIntInf (IntMat.sub (hPr, i, j2)))))
-                          in
-                            if testUniformizer c then c else tryAddP (j2 + 1)
-                          end
-                    in
-                      tryAddP 0
-                    end
+                  if j >= n then NONE
                   else
-                    let
-                      val c = Elt (Vector.tabulate (n, fn i =>
-                        Rational.fromIntInf (IntMat.sub (hPr, i, j))))
-                    in
-                      if testUniformizer c then c else tryCol (j + 1)
+                    let val v = Vector.tabulate (n, fn i => IntMat.sub (hPr, i, j)) in
+                      if isExactTwoElt v then SOME (Elt (Vector.map Rational.fromIntInf v))
+                      else tryCol (j + 1)
                     end
               in
-                tryCol 0
+                case tryCol 0 of
+                  SOME g => g
+                | NONE =>
+                    let
+                      val ePr = liftA idem
+                      val u = eltSub (k, one k, ePr)
+                    in
+                      if testUniformizer u then redModPSq u
+                      else
+                        let
+                          fun findPi0 j =
+                            if j >= n then pElt
+                            else
+                              let
+                                val c = Elt (Vector.tabulate (n, fn i =>
+                                  Rational.fromIntInf (IntMat.sub (hPr, i, j))))
+                              in
+                                if testUniformizer c then c else findPi0 (j + 1)
+                              end
+                          val pi0 = findPi0 0
+                        in
+                          redModPSq (eltAdd (k, eltMul (k, ePr, pi0), u))
+                        end
+                    end
               end
           in
             {p = p, gen = gen, e = eVal, f = fDeg, antiUniformizer = antiInt}
@@ -2981,6 +3032,27 @@ struct
           end
     in
       refine (1, u0Inv)
+    end
+
+  (* Powering modulo pr^m using repeated squaring with modular reduction *)
+  fun powModPrPow (k : t, pr : prime_ideal, mp : modpr, pi : elt,
+                   base : elt, exp : IntInf.int, m : int) : elt =
+    let
+      fun go (b, e, acc) =
+        if e <= zeroI then acc
+        else
+          let
+            val acc' =
+              if IntInf.andb (e, oneI) <> zeroI then
+                reduceModPrPow (k, pr, mp, pi, eltMul (k, acc, b), m)
+              else acc
+          in
+            if e = oneI then acc'
+            else go (reduceModPrPow (k, pr, mp, pi, eltMul (k, b, b), m),
+                     IntInf.~>> (e, 0w1), acc')
+          end
+    in
+      go (reduceModPrPow (k, pr, mp, pi, base, m), exp, one k)
     end
 
   (* p = 2 Hilbert symbol (a, b)_pr via F_2 multiplicative echelon over K_pr^x / (K_pr^x)^2 *)
@@ -3294,6 +3366,48 @@ struct
                     loopR 1
                   end
                 else ()
+              val () =
+                if !rank < dimV - 1 then
+                  let
+                    val ffArr = Vector.fromList ffBasis
+                    fun randElem (g0 : Random.gen) : elt * Random.gen =
+                      let
+                        fun loopR (r, g, acc) =
+                          if r > 2 * e then (acc, g)
+                          else
+                            let
+                              val piR = Array.sub (piPows, r)
+                              fun loopJ (j, gj, accJ) =
+                                if j >= f then (accJ, gj)
+                                else
+                                  let val (bit, gj') = Random.int (0, 1) gj in
+                                    if bit = 1 then
+                                      loopJ (j + 1, gj', eltAdd (k, accJ, eltMul (k, Vector.sub (ffArr, j), piR)))
+                                    else loopJ (j + 1, gj', accJ)
+                                  end
+                              val (acc', g') = loopJ (0, g, acc)
+                            in
+                              loopR (r + 1, g', acc')
+                            end
+                      in
+                        loopR (0, g0, zero k)
+                      end
+                    fun randLoop (tries, g) =
+                      if tries >= 2000 orelse !rank >= dimV - 1 then ()
+                      else
+                        let
+                          val (rx, g1) = randElem g
+                          val (ry, g2) = randElem g1
+                        in
+                          if not (isZeroElt rx) orelse not (isZeroElt ry) then
+                            insertNorm (normXY (rx, ry))
+                          else ();
+                          randLoop (tries + 1, g2)
+                        end
+                  in
+                    randLoop (0, Random.fromSeed 0w51713)
+                  end
+                else ()
               val (_, remBV) = reduceWithPivots bIn
             in
               case leadBit remBV of
@@ -3367,179 +3481,174 @@ struct
       val () = checkPrimeIdeal ("Nf.isLocalPower", pr)
     in
       if nIn = 0 then a = one k
-    else if isZeroElt a then nIn > 0
-    else
-      let
-        val n = Int.abs nIn
-      in
-        if n = 1 then true
-        else
-          let
-            val v = valOf (eltVal (k, a, pr))
-          in
-            if v mod n <> 0 then false
-            else
-              let
-                val p = #p pr
-                val e = #e pr
-                val f = #f pr
-                val pi = findUniformizer (k, pr)
-                val u = if v = 0 then a else eltMul (k, a, eltPow (k, pi, IntInf.fromInt (~v)))
-                val mp = modPrInit (k, pr)
-                val ff = #ff mp
-                val q = powInf (p, f)
-                val (rExp, nTame) =
-                  case MathBits.valuation (IntInf.fromInt n, p) of
-                    NONE => (0, IntInf.fromInt n)
-                  | SOME (rv, rem) => (rv, rem)
-                val qMinus1 = IntInf.- (q, oneI)
-                val g = gcdInf (nTame, qMinus1)
-                val expTame = IntInf.quot (qMinus1, g)
-                val uFF = modPr (k, u, mp)
-                val tameOk = (FiniteField.pow (ff, uFF, expTame) = FiniteField.one ff)
-              in
-                if not tameOk then false
-                else if rExp = 0 then true
-                else
-                  let
-                    (* Test if u is a p^r-th power in O_{K_pr}^* *)
-                    val pInt = IntInf.toInt p handle Overflow => 0
-                    val pMinus1 = IntInf.- (p, oneI)
-                    val kThresh = if pInt > 0 then e div (pInt - 1) else 0
-                    val precM = rExp * e + kThresh + 3
-                    val piPows = Array.tabulate (precM + 1, fn j => eltPow (k, pi, IntInf.fromInt j))
-                    val pInvExp = powInf (p, f - 1)
-                    fun pRootFF x = FiniteField.pow (ff, x, pInvExp)
-                    (* Make u = 1 mod pr *)
-                    val s0 = modPrLift (k, FiniteField.pow (ff, uFF, powInf (p, f - (rExp mod f))), mp)
-                    val s0P = eltPow (k, s0, powInf (p, rExp))
-                    val u1 = reduceModPrPow (k, pr, mp, pi,
-                      eltMul (k, u, invModPrPow (k, pr, mp, pi, s0P, precM)), precM)
-                    val pDivPiE = eltDiv (k, fromIntElt (k, p), Array.sub (piPows, e))
-                    val alpha0 = modPr (k, pDivPiE, mp)
-                    fun traceFp (x : FiniteField.elt) : FiniteField.elt =
-                      let
-                        fun go (i, cur, acc) =
-                          if i >= f then acc
-                          else go (i + 1, FiniteField.frobenius (ff, cur, 1), FiniteField.add (ff, acc, cur))
-                      in
-                        go (0, x, FiniteField.zero ff)
-                      end
-                    val eInf = IntInf.fromInt e
-                    val hasCrit = IntInf.rem (eInf, pMinus1) = zeroI
-                    val critLvlInf = if hasCrit then IntInf.quot (IntInf.* (p, eInf), pMinus1) else zeroI
-                    (* Extract possible p-th roots of curU up to curPrec, returning list of roots at prec (curPrec - e) *)
-                    fun extractPRoots (curU : elt, curPrec : int, needAll : bool) : elt list =
-                      let
-                        fun step (lvl : int, remU : elt, wAcc : elt) : elt list =
-                          if lvl >= curPrec then [reduceModPrPow (k, pr, mp, pi, wAcc, curPrec - e)]
-                          else
+      else if isZeroElt a then nIn > 0
+      else
+        let
+          val nInf = IntInf.abs (IntInf.fromInt nIn)
+        in
+          if nInf = oneI then true
+          else
+            let
+              val v = valOf (eltVal (k, a, pr))
+            in
+              if IntInf.rem (IntInf.fromInt v, nInf) <> zeroI then false
+              else
+                let
+                  val p = #p pr
+                  val e = #e pr
+                  val f = #f pr
+                  val pi = findUniformizer (k, pr)
+                  val u = if v = 0 then a else eltMul (k, a, eltPow (k, pi, IntInf.fromInt (~v)))
+                  val mp = modPrInit (k, pr)
+                  val ff = #ff mp
+                  val q = powInf (p, f)
+                  val (rExp, nTame) =
+                    case MathBits.valuation (nInf, p) of
+                      NONE => (0, nInf)
+                    | SOME (rv, rem) => (rv, rem)
+                  val qMinus1 = IntInf.- (q, oneI)
+                  val g = gcdInf (nTame, qMinus1)
+                  val expTame = IntInf.quot (qMinus1, g)
+                  val uFF = modPr (k, u, mp)
+                  val tameOk = (FiniteField.pow (ff, uFF, expTame) = FiniteField.one ff)
+                in
+                  if not tameOk then false
+                  else if rExp = 0 then true
+                  else
+                    let
+                      (* Test if u is a p^r-th power in O_{K_pr}^* *)
+                      val pInt = IntInf.toInt p handle Overflow => 0
+                      val pMinus1 = IntInf.- (p, oneI)
+                      val kThresh = if pInt > 0 then e div (pInt - 1) else 0
+                      val precM = rExp * e + kThresh + 3
+                      val piPows = Array.tabulate (precM + 1, fn j => eltPow (k, pi, IntInf.fromInt j))
+                      val pInvExp = powInf (p, f - 1)
+                      fun pRootFF x = FiniteField.pow (ff, x, pInvExp)
+                      (* Make u = 1 mod pr *)
+                      val s0 = modPrLift (k, FiniteField.pow (ff, uFF, powInf (p, (f - (rExp mod f)) mod f)), mp)
+                      val s0P = powModPrPow (k, pr, mp, pi, s0, powInf (p, rExp), precM)
+                      val u1 = reduceModPrPow (k, pr, mp, pi,
+                        eltMul (k, u, invModPrPow (k, pr, mp, pi, s0P, precM)), precM)
+                      val pDivPiE = eltDiv (k, fromIntElt (k, p), Array.sub (piPows, e))
+                      val alpha0 = modPr (k, pDivPiE, mp)
+                      val eInf = IntInf.fromInt e
+                      val hasCrit = IntInf.rem (eInf, pMinus1) = zeroI
+                      val critLvlInf = if hasCrit then IntInf.quot (IntInf.* (p, eInf), pMinus1) else zeroI
+                      (* Extract possible p-th roots of curU up to curPrec, returning list of roots at prec (curPrec - e) *)
+                      fun extractPRoots (curU : elt, curPrec : int, needAll : bool) : elt list =
+                        let
+                          fun step (lvl : int, remU : elt, wAcc : elt) : elt list =
+                            if lvl >= curPrec then [reduceModPrPow (k, pr, mp, pi, wAcc, curPrec - e)]
+                            else
+                              let
+                                val df = eltSub (k, remU, one k)
+                                val vd = case eltVal (k, df, pr) of NONE => curPrec | SOME vv => vv
+                                val isCritLvl = hasCrit andalso IntInf.fromInt lvl = critLvlInf
+                              in
+                                if vd > lvl andalso not isCritLvl then step (lvl + 1, remU, wAcc)
+                                else
+                                  let
+                                    val cFF =
+                                      if vd > lvl then FiniteField.zero ff
+                                      else modPr (k, eltDiv (k, df, Array.sub (piPows, lvl)), mp)
+                                  in
+                                    if lvl > e + kThresh then
+                                      (* 1 + c * pi^lvl = (1 + (c / alpha0) * pi^{lvl - e})^p mod pi^{lvl+1} *)
+                                      let
+                                        val dFF = FiniteField.divF (ff, cFF, alpha0)
+                                        val dLift = modPrLift (k, dFF, mp)
+                                        val fac = eltAdd (k, one k, eltMul (k, dLift, Array.sub (piPows, lvl - e)))
+                                        val facP = powModPrPow (k, pr, mp, pi, fac, p, curPrec)
+                                        val nxtU = reduceModPrPow (k, pr, mp, pi,
+                                          eltMul (k, remU, invModPrPow (k, pr, mp, pi, facP, curPrec)), curPrec)
+                                        val nxtW = reduceModPrPow (k, pr, mp, pi, eltMul (k, wAcc, fac), curPrec)
+                                      in
+                                        step (lvl + 1, nxtU, nxtW)
+                                      end
+                                    else if isCritLvl then
+                                      (* Solve x^p + alpha0 * x = cFF in F_{p^f} *)
+                                      let
+                                        val m = IntInf.toInt (IntInf.quot (IntInf.fromInt lvl, p))
+                                        val fBase = List.tabulate (f, fn j =>
+                                          FiniteField.fromCoeffs (ff, Vector.tabulate (j + 1, fn i =>
+                                            if i = j then oneI else zeroI)))
+                                        val aRows = List.tabulate (f, fn rowIdx =>
+                                          Vector.tabulate (f, fn colIdx =>
+                                            let
+                                              val ej = List.nth (fBase, colIdx)
+                                              val img = FiniteField.add (ff, FiniteField.pow (ff, ej, p),
+                                                          FiniteField.mul (ff, alpha0, ej))
+                                              val cs = FiniteField.toCoeffs (ff, img)
+                                            in
+                                              if rowIdx < Vector.length cs then Vector.sub (cs, rowIdx) else zeroI
+                                            end))
+                                        val rhsCs = FiniteField.toCoeffs (ff, cFF)
+                                        val rhsVec = Vector.tabulate (f, fn i =>
+                                          if i < Vector.length rhsCs then Vector.sub (rhsCs, i) else zeroI)
+                                      in
+                                        case fpSolve (f, f, aRows, rhsVec, p) of
+                                          NONE => []
+                                        | SOME (x0, ker) =>
+                                            let
+                                              val sols =
+                                                case ker of
+                                                  [] => [x0]
+                                                | k0 :: _ =>
+                                                    if not needAll then [x0]
+                                                    else if pInt > 0 then
+                                                      List.tabulate (pInt, fn t =>
+                                                        Vector.tabulate (f, fn i =>
+                                                          IntInf.mod (IntInf.+ (Vector.sub (x0, i),
+                                                            IntInf.* (IntInf.fromInt t, Vector.sub (k0, i))), p)))
+                                                    else [x0]
+                                            in
+                                              List.concat (List.map (fn sVec =>
+                                                let
+                                                  val sFF = FiniteField.fromCoeffs (ff, sVec)
+                                                  val sLift = modPrLift (k, sFF, mp)
+                                                  val fac = eltAdd (k, one k, eltMul (k, sLift, Array.sub (piPows, m)))
+                                                  val facP = powModPrPow (k, pr, mp, pi, fac, p, curPrec)
+                                                  val nxtU = reduceModPrPow (k, pr, mp, pi,
+                                                    eltMul (k, remU, invModPrPow (k, pr, mp, pi, facP, curPrec)), curPrec)
+                                                  val nxtW = reduceModPrPow (k, pr, mp, pi, eltMul (k, wAcc, fac), curPrec)
+                                                in
+                                                  step (lvl + 1, nxtU, nxtW)
+                                                end) sols)
+                                            end
+                                      end
+                                    else if pInt > 0 andalso lvl mod pInt = 0 andalso (not hasCrit orelse IntInf.< (IntInf.fromInt lvl, critLvlInf)) then
+                                      let
+                                        val m = lvl div pInt
+                                        val dLift = modPrLift (k, pRootFF cFF, mp)
+                                        val fac = eltAdd (k, one k, eltMul (k, dLift, Array.sub (piPows, m)))
+                                        val facP = powModPrPow (k, pr, mp, pi, fac, p, curPrec)
+                                        val nxtU = reduceModPrPow (k, pr, mp, pi,
+                                          eltMul (k, remU, invModPrPow (k, pr, mp, pi, facP, curPrec)), curPrec)
+                                        val nxtW = reduceModPrPow (k, pr, mp, pi, eltMul (k, wAcc, fac), curPrec)
+                                      in
+                                        step (lvl + 1, nxtU, nxtW)
+                                      end
+                                    else []
+                                  end
+                              end
+                        in
+                          step (1, curU, one k)
+                        end
+                      fun checkPR (0, _) = true
+                        | checkPR (remR, cands) =
                             let
-                              val df = eltSub (k, remU, one k)
-                              val vd = case eltVal (k, df, pr) of NONE => curPrec | SOME vv => vv
-                              val isCritLvl = hasCrit andalso IntInf.fromInt lvl = critLvlInf
+                              val curP = remR * e + kThresh + 3
+                              val nextCands = List.concat (List.map (fn c => extractPRoots (c, curP, remR > 1)) cands)
                             in
-                              if vd > lvl andalso not isCritLvl then step (lvl + 1, remU, wAcc)
-                              else
-                                let
-                                  val cFF =
-                                    if vd > lvl then FiniteField.zero ff
-                                    else modPr (k, eltDiv (k, df, Array.sub (piPows, lvl)), mp)
-                                in
-                                  if lvl > e + kThresh then
-                                    (* 1 + c * pi^lvl = (1 + (c / alpha0) * pi^{lvl - e})^p mod pi^{lvl+1} *)
-                                    let
-                                      val dFF = FiniteField.divF (ff, cFF, alpha0)
-                                      val dLift = modPrLift (k, dFF, mp)
-                                      val fac = eltAdd (k, one k, eltMul (k, dLift, Array.sub (piPows, lvl - e)))
-                                      val facP = eltPow (k, fac, p)
-                                      val nxtU = reduceModPrPow (k, pr, mp, pi,
-                                        eltMul (k, remU, invModPrPow (k, pr, mp, pi, facP, curPrec)), curPrec)
-                                    in
-                                      step (lvl + 1, nxtU, eltMul (k, wAcc, fac))
-                                    end
-                                  else if isCritLvl then
-                                    (* Solve x^p + alpha0 * x = cFF in F_{p^f} *)
-                                    let
-                                      val m = IntInf.toInt (IntInf.quot (IntInf.fromInt lvl, p))
-                                      val fBase = List.tabulate (f, fn j =>
-                                        FiniteField.fromCoeffs (ff, Vector.tabulate (j + 1, fn i =>
-                                          if i = j then oneI else zeroI)))
-                                      val aRows = List.tabulate (f, fn rowIdx =>
-                                        Vector.tabulate (f, fn colIdx =>
-                                          let
-                                            val ej = List.nth (fBase, colIdx)
-                                            val img = FiniteField.add (ff, FiniteField.pow (ff, ej, p),
-                                                        FiniteField.mul (ff, alpha0, ej))
-                                            val cs = FiniteField.toCoeffs (ff, img)
-                                          in
-                                            if rowIdx < Vector.length cs then Vector.sub (cs, rowIdx) else zeroI
-                                          end))
-                                      val rhsCs = FiniteField.toCoeffs (ff, cFF)
-                                      val rhsVec = Vector.tabulate (f, fn i =>
-                                        if i < Vector.length rhsCs then Vector.sub (rhsCs, i) else zeroI)
-                                    in
-                                      case fpSolve (f, f, aRows, rhsVec, p) of
-                                        NONE => []
-                                      | SOME (x0, ker) =>
-                                          let
-                                            val sols =
-                                              case ker of
-                                                [] => [x0]
-                                              | k0 :: _ =>
-                                                  if not needAll then [x0]
-                                                  else if pInt > 0 then
-                                                    List.tabulate (pInt, fn t =>
-                                                      Vector.tabulate (f, fn i =>
-                                                        IntInf.mod (IntInf.+ (Vector.sub (x0, i),
-                                                          IntInf.* (IntInf.fromInt t, Vector.sub (k0, i))), p)))
-                                                  else [x0]
-                                          in
-                                            List.concat (List.map (fn sVec =>
-                                              let
-                                                val sFF = FiniteField.fromCoeffs (ff, sVec)
-                                                val sLift = modPrLift (k, sFF, mp)
-                                                val fac = eltAdd (k, one k, eltMul (k, sLift, Array.sub (piPows, m)))
-                                                val facP = eltPow (k, fac, p)
-                                                val nxtU = reduceModPrPow (k, pr, mp, pi,
-                                                  eltMul (k, remU, invModPrPow (k, pr, mp, pi, facP, curPrec)), curPrec)
-                                              in
-                                                step (lvl + 1, nxtU, eltMul (k, wAcc, fac))
-                                              end) sols)
-                                          end
-                                    end
-                                  else if pInt > 0 andalso lvl mod pInt = 0 andalso (not hasCrit orelse IntInf.< (IntInf.fromInt lvl, critLvlInf)) then
-                                    let
-                                      val m = lvl div pInt
-                                      val dLift = modPrLift (k, pRootFF cFF, mp)
-                                      val fac = eltAdd (k, one k, eltMul (k, dLift, Array.sub (piPows, m)))
-                                      val facP = eltPow (k, fac, p)
-                                      val nxtU = reduceModPrPow (k, pr, mp, pi,
-                                        eltMul (k, remU, invModPrPow (k, pr, mp, pi, facP, curPrec)), curPrec)
-                                    in
-                                      step (lvl + 1, nxtU, eltMul (k, wAcc, fac))
-                                    end
-                                  else []
-                                end
+                              if List.null nextCands then false
+                              else checkPR (remR - 1, nextCands)
                             end
-                      in
-                        step (1, curU, one k)
-                      end
-                    fun checkPR (0, _) = true
-                      | checkPR (remR, cands) =
-                          let
-                            val curP = remR * e + kThresh + 3
-                            val nextCands = List.concat (List.map (fn c => extractPRoots (c, curP, remR > 1)) cands)
-                          in
-                            if List.null nextCands then false
-                            else checkPR (remR - 1, nextCands)
-                          end
-                  in
-                    checkPR (rExp, [u1])
-                  end
-              end
-          end
-      end
+                    in
+                      checkPR (rExp, [u1])
+                    end
+                end
+            end
+        end
     end
 
   (* ---- eltIsSquare & eltIsPower ---- *)
@@ -3549,76 +3658,112 @@ struct
       MathError.raiseError (MathError.Domain, "Nf.eltIsPower", "exponent cannot be 0")
     else if isZeroElt a then
       if nIn > 0 then SOME (zero k) else NONE
-    else if nIn < 0 then
-      eltIsPower (k, eltInv (k, a), ~nIn)
-    else if nIn = 1 then SOME a
-    else if a = one k then SOME (one k)
     else
       let
-        val n = nIn
-        val realFilter =
-          if n mod 2 = 0 andalso #r1 k > 0 then
-            Vector.all (fn s => s = 1) (eltSign (k, a))
-          else true
+        val nInf = IntInf.abs (IntInf.fromInt nIn)
+        val aBase = if nIn < 0 then eltInv (k, a) else a
       in
-        if not realFilter then NONE
+        if nInf = oneI then SOME aBase
+        else if aBase = one k then SOME (one k)
+        else if aBase = eltNeg (k, one k) andalso IntInf.rem (nInf, twoI) = oneI then SOME aBase
         else
           let
-            val nm = eltNorm (k, a)
-            val normOk =
-              let
-                val absNum = IntInf.abs (Rational.num nm)
-                val den = Rational.den nm
-              in
-                if n mod 2 = 0 andalso Rational.sign nm < 0 then false
-                else
-                  (absNum = oneI orelse isSome (MathBits.isPower (absNum, SOME n)))
-                  andalso (den = oneI orelse isSome (MathBits.isPower (den, SOME n)))
-              end
+            val nEven = IntInf.rem (nInf, twoI) = zeroI
+            val realFilter =
+              if nEven andalso #r1 k > 0 then
+                Vector.all (fn s => s = 1) (eltSign (k, aBase))
+              else true
           in
-            if not normOk then NONE
+            if not realFilter then NONE
             else
               let
-                (* Quick modular check at 2 small unramified primes *)
-                val (_, denA) = clearEltDenom a
-                val nmNum = IntInf.abs (Rational.num nm)
-                fun modFilter (p, count) =
-                  if count >= 2 then true
-                  else
-                    let val pNext = Prime.nextPrime (IntInf.+ (p, oneI)) in
-                      if IntInf.rem (#index k, pNext) = zeroI orelse
-                         IntInf.rem (denA, pNext) = zeroI orelse
-                         IntInf.rem (nmNum, pNext) = zeroI orelse
-                         IntInf.rem (IntInf.fromInt n, pNext) = zeroI then
-                        modFilter (pNext, count)
-                      else
-                        let
-                          val prs = primeDec (k, pNext)
-                          val ok = List.all (fn pr =>
-                            let
-                              val mp = modPrInit (k, pr)
-                              val q1 = IntInf.- (powInf (pNext, #f pr), oneI)
-                              val g = gcdInf (IntInf.fromInt n, q1)
-                              val aFF = modPr (k, a, mp)
-                            in
-                              FiniteField.pow (#ff mp, aFF, IntInf.quot (q1, g)) = FiniteField.one (#ff mp)
-                            end) prs
-                        in
-                          if ok then modFilter (pNext, count + 1) else false
-                        end
-                    end
+                val nm = eltNorm (k, aBase)
+                val absNum = IntInf.abs (Rational.num nm)
+                val den = Rational.den nm
+                val fac = FactorInt.factorInt nInf
+                fun expandPrimes ([], acc) = List.rev acc
+                  | expandPrimes ((q, e) :: rest, acc) =
+                      let
+                        fun rep (0, aAcc) = expandPrimes (rest, aAcc)
+                          | rep (m, aAcc) = rep (m - 1, q :: aAcc)
+                      in
+                        rep (e, acc)
+                      end
+                val primeSteps = expandPrimes (#factors fac, [])
+                fun checkNormForPrime (q : IntInf.int) : bool =
+                  let
+                    fun okPos (v : IntInf.int) : bool =
+                      if v = oneI then true
+                      else if IntInf.>= (q, IntInf.fromInt (MathBits.bitLength v)) then false
+                      else isSome (MathBits.isPower (v, SOME (IntInf.toInt q)))
+                  in
+                    okPos absNum andalso okPos den
+                  end
+                val normOk =
+                  (not (nEven andalso Rational.sign nm < 0))
+                  andalso List.all (fn (q, _) => checkNormForPrime q) (#factors fac)
               in
-                if not (modFilter (twoI, 0)) then NONE
+                if not normOk then NONE
                 else
                   let
-                    val poly = Vector.tabulate (n + 1, fn i =>
-                      if i = 0 then eltNeg (k, a)
-                      else if i = n then one k
-                      else zero k)
+                    (* Quick modular check at 3 small unramified primes *)
+                    val (_, denA) = clearEltDenom aBase
+                    fun modFilter (p, count) =
+                      if count >= 3 then true
+                      else
+                        let val pNext = Prime.nextPrime (IntInf.+ (p, oneI)) in
+                          if IntInf.rem (#index k, pNext) = zeroI orelse
+                             IntInf.rem (denA, pNext) = zeroI orelse
+                             IntInf.rem (absNum, pNext) = zeroI orelse
+                             IntInf.rem (nInf, pNext) = zeroI then
+                            modFilter (pNext, count)
+                          else
+                            let
+                              val prs = primeDec (k, pNext)
+                              val ok = List.all (fn pr =>
+                                let
+                                  val mp = modPrInit (k, pr)
+                                  val q1 = IntInf.- (powInf (pNext, #f pr), oneI)
+                                  val g = gcdInf (nInf, q1)
+                                  val aFF = modPr (k, aBase, mp)
+                                in
+                                  FiniteField.pow (#ff mp, aFF, IntInf.quot (q1, g)) = FiniteField.one (#ff mp)
+                                end) prs
+                            in
+                              if ok then modFilter (pNext, count + 1) else false
+                            end
+                        end
                   in
-                    case rootsPoly (k, poly) of
-                      [] => NONE
-                    | r :: _ => SOME r
+                    if not (modFilter (twoI, 0)) then NONE
+                    else
+                      let
+                        val degK = #deg k
+                        val qLim = IntInf.max (twoI, IntInf.fromInt (512 div Int.max (1, degK)))
+                        fun solveSteps (cur : elt, []) : elt option = SOME cur
+                          | solveSteps (cur, q :: rest) =
+                              let
+                                val () =
+                                  if IntInf.> (q, qLim) then
+                                    MathError.raiseError (MathError.Budget, "Nf.eltIsPower",
+                                      "prime exponent too large for polynomial root finding")
+                                  else ()
+                                val qInt = IntInf.toInt q
+                                val poly = Vector.tabulate (qInt + 1, fn i =>
+                                  if i = 0 then eltNeg (k, cur)
+                                  else if i = qInt then one k
+                                  else zero k)
+                                val rts = rootsPoly (k, poly)
+                                fun tryRoots [] = NONE
+                                  | tryRoots (r :: rs) =
+                                      case solveSteps (r, rest) of
+                                        SOME ans => SOME ans
+                                      | NONE => tryRoots rs
+                              in
+                                tryRoots rts
+                              end
+                      in
+                        solveSteps (aBase, primeSteps)
+                      end
                   end
               end
           end
@@ -3631,8 +3776,6 @@ struct
   fun cycloPoly (m : int) : IntPoly.t =
     (* Compute Phi_m(x) via x^m - 1 divided by Phi_d for d | m, d < m *)
     let
-      val xmMinus1 = IntPoly.fromCoeffs (Vector.tabulate (m + 1, fn i =>
-        if i = 0 then IntInf.~ oneI else if i = m then oneI else zeroI))
       val divs = FactorInt.divisors (IntInf.fromInt m)
       val phis = Array.array (m + 1, IntPoly.one)
       fun fill i =
@@ -3664,6 +3807,7 @@ struct
     else
       let
         val n = #deg k
+        val nInf = IntInf.fromInt n
         val discT = IntPoly.disc (#pol k)
         fun getBound (p, cnt, acc) =
           if cnt >= 3 then acc
@@ -3683,47 +3827,54 @@ struct
                 end
             end
         val mBound = getBound (twoI, 0, zeroI)
-        val fac = FactorInt.factorInt mBound
-        (* For each prime q | mBound, find maximal q^b such that phi(q^b) | n and Phi_{q^b} has root in K *)
-        fun processPrime ((q, eMax), (ordAcc, zAcc)) =
-          if q = twoI then
-            let
-              fun step2 (b, curOrd, curZ) =
-                if b > eMax then (curOrd, curZ)
-                else
-                  case eltIsSquare (k, curZ) of
-                    NONE => (curOrd, curZ)
-                  | SOME nxt => step2 (b + 1, curOrd * 2, nxt)
-            in
-              step2 (2, 2, eltNeg (k, one k))
-            end
+        fun vpInt (x : IntInf.int, p : IntInf.int) : int =
+          case MathBits.valuation (x, p) of
+            NONE => 0
+          | SOME (v, _) => v
+        (* 2-part: phi(2^b) = 2^{b-1} | n => b <= 1 + v_2(n) and 2^b | mBound *)
+        val maxB2 = Int.min (1 + vpInt (nInf, twoI), vpInt (mBound, twoI))
+        fun step2 (b, curOrd, curZ) =
+          if b > maxB2 then (curOrd, curZ)
+          else
+            case eltIsSquare (k, curZ) of
+              NONE => (curOrd, curZ)
+            | SOME nxt => step2 (b + 1, curOrd * 2, nxt)
+        val (ord2, z2) = step2 (2, 2, eltNeg (k, one k))
+        (* Odd primes q: phi(q^b) = (q - 1) * q^{b-1} | n => q = d + 1 for d | n *)
+        val nDivs = FactorInt.divisors nInf
+        fun loopDivs (i, ordAcc, zAcc) =
+          if i >= Vector.length nDivs then (ordAcc, zAcc)
           else
             let
-              val qInt = IntInf.toInt q handle Overflow => n + 2
-              val phiQ = qInt - 1
+              val d = Vector.sub (nDivs, i)
+              val q = IntInf.+ (d, oneI)
             in
-              if phiQ > n orelse n mod phiQ <> 0 then (ordAcc, zAcc)
+              if IntInf.<= (q, twoI) orelse not (Prime.isPrime q) orelse IntInf.rem (mBound, q) <> zeroI then
+                loopDivs (i + 1, ordAcc, zAcc)
               else
                 let
+                  val qInt = IntInf.toInt q
                   val phiQP = ratPolyToKPoly (k, RatPoly.fromIntPoly (cycloPoly qInt))
                 in
                   case rootsPoly (k, phiQP) of
-                    [] => (ordAcc, zAcc)
+                    [] => loopDivs (i + 1, ordAcc, zAcc)
                   | z0 :: _ =>
                       let
+                        val maxBQ = Int.min (1 + vpInt (nInf, q), vpInt (mBound, q))
                         fun stepQ (b, curQOrd, curZ) =
-                          if b > eMax then (ordAcc * curQOrd, eltMul (k, zAcc, curZ))
+                          if b > maxBQ then (curQOrd, curZ)
                           else
                             case eltIsPower (k, curZ, qInt) of
-                              NONE => (ordAcc * curQOrd, eltMul (k, zAcc, curZ))
+                              NONE => (curQOrd, curZ)
                             | SOME nxt => stepQ (b + 1, curQOrd * qInt, nxt)
+                        val (qOrd, zQ) = stepQ (2, qInt, z0)
                       in
-                        stepQ (2, qInt, z0)
+                        loopDivs (i + 1, ordAcc * qOrd, eltMul (k, zAcc, zQ))
                       end
                 end
             end
       in
-        List.foldl processPrime (2, eltNeg (k, one k)) (#factors fac)
+        loopDivs (0, ord2, z2)
       end
 
   fun weilHeight (reqPrec : int) (k : t, a : elt) : RealBall.t =
@@ -3789,9 +3940,18 @@ struct
   fun polTschirnhaus (rng : Random.gen, poly : IntPoly.t) : IntPoly.t * Random.gen =
     let
       val (t, _) = normalizeMonicPoly poly
+      val () =
+        if IntPoly.degree (IntPoly.gcd (t, IntPoly.deriv t)) > 0 then
+          MathError.raiseError (MathError.Domain, "Nf.polTschirnhaus",
+            "polynomial must be squarefree")
+        else ()
       val n = IntPoly.degree t
       val comp = IntMat.companion t
       fun tryGen (r0, tries) =
+        if tries >= 1000 then
+          MathError.raiseError (MathError.Budget, "Nf.polTschirnhaus",
+            "failed to find a squarefree Tschirnhaus transform")
+        else
         let
           val bound = if tries < 5 then 3 else 6
           fun drawCoeffs (i, r, acc) =
@@ -3975,6 +4135,12 @@ struct
     let
       val (t, lc) = normalizeMonicPoly poly
       val n = IntPoly.degree t
+      val () =
+        if not (PolyFactor.isIrreducibleInt t) then
+          MathError.raiseError (MathError.NotIrreducible,
+            if exactAbs then "Nf.polRedAbs" else "Nf.polRedBest",
+            "polynomial must be irreducible over Q")
+        else ()
     in
       if n = 1 then
         (IntPoly.x, RatPoly.const (Rational.make (IntInf.~ (IntPoly.coeff (t, 0)), lc)))
@@ -4007,35 +4173,39 @@ struct
             end
 
           fun betterCand (p1, a1, t2_1) (p2, a2, t2_2) =
-            let
-              fun cmpAt pr =
-                let
-                  val kPr = if pr > prec then newPrec (k, pr) else k
-                  val e1 = algToBasis (kPr, a1)
-                  val e2 = algToBasis (kPr, a2)
-                  val v1 = Vector.map Rational.num (toCoords e1)
-                  val v2 = Vector.map Rational.num (toCoords e2)
-                  val b1 = evalT2Ball (pr, #t2 kPr, v1)
-                  val b2 = evalT2Ball (pr, #t2 kPr, v2)
-                in
-                  case RealBall.compare (b1, b2) of
-                    SOME LESS => LESS
-                  | SOME GREATER => GREATER
-                  | _ =>
-                      if pr < 512 then cmpAt (pr * 2)
-                      else cmpPolRedCanon (p1, p2)
-                end
-            in
-              case RealBall.compare (t2_1, t2_2) of
-                SOME LESS => (p1, a1, t2_1)
-              | SOME GREATER => (p2, a2, t2_2)
-              | _ =>
-                  case cmpAt (prec * 2) of
-                    GREATER => (p2, a2, t2_2)
-                  | _ => (p1, a1, t2_1)
-            end
+            if p1 = p2 then (p1, a1, t2_1)
+            else
+              let
+                fun cmpAt pr =
+                  let
+                    val kPr = if pr > prec then newPrec (k, pr) else k
+                    val e1 = algToBasis (kPr, a1)
+                    val e2 = algToBasis (kPr, a2)
+                    val v1 = Vector.map Rational.num (toCoords e1)
+                    val v2 = Vector.map Rational.num (toCoords e2)
+                    val b1 = evalT2Ball (pr, #t2 kPr, v1)
+                    val b2 = evalT2Ball (pr, #t2 kPr, v2)
+                  in
+                    case RealBall.compare (b1, b2) of
+                      SOME LESS => LESS
+                    | SOME GREATER => GREATER
+                    | _ =>
+                        if pr < 512 then cmpAt (pr * 2)
+                        else cmpPolRedCanon (p1, p2)
+                  end
+              in
+                case RealBall.compare (t2_1, t2_2) of
+                  SOME LESS => (p1, a1, t2_1)
+                | SOME GREATER => (p2, a2, t2_2)
+                | _ =>
+                    case cmpAt (prec * 2) of
+                      GREATER => (p2, a2, t2_2)
+                    | _ => (p1, a1, t2_1)
+              end
 
-          val initBest = (t, RatPoly.x, evalT2Ball (prec, t2Mat, Vector.map Rational.num (toCoords thetaElt)))
+          val (tCanon, tNegated) = canonicalizePolySign t
+          val initAlpha = if tNegated then RatPoly.neg RatPoly.x else RatPoly.x
+          val initBest = (tCanon, initAlpha, evalT2Ball (prec, t2Mat, Vector.map Rational.num (toCoords thetaElt)))
           val cands1 = List.mapPartial (fn j =>
             candFromVec (Vector.tabulate (n, fn i => if i = j then oneI else zeroI))) (List.tabulate (n, fn j => j))
           val cands2 = List.concat (List.tabulate (n, fn i =>
@@ -4051,7 +4221,7 @@ struct
             if not exactAbs orelse n > 10 then best0
             else
               let
-                val scaleBits = 40
+                val scaleBits = 52
                 val scaleFactor = RealBall.fromIntInf (powInf (twoI, scaleBits))
                 val gramInt = IntMat.tabulate (n, n, fn (i, j) =>
                   let
@@ -4069,8 +4239,10 @@ struct
                   let
                     val upper = RealBall.upper prec (RealBall.mul prec (bestT2, scaleFactor))
                     val bInt = RealBall.ceil (RealBall.fromBigFloat upper)
+                    val bVal = Option.getOpt (bInt, IntInf.fromInt 1000000000)
+                    val slack = IntInf.max (IntInf.fromInt (n * n * 4), IntInf.quot (bVal, IntInf.fromInt 1000))
                   in
-                    IntInf.+ (Option.getOpt (bInt, IntInf.fromInt 1000000000), IntInf.fromInt (n * n * 4))
+                    IntInf.+ (bVal, slack)
                   end
                 val minimRes = Lattice.qfMinim {gram = gramInt, boundOpt = SOME boundInt, maxVecsOpt = SOME 20000}
                 val best1 = List.foldl (fn (v, acc) =>
@@ -4109,7 +4281,7 @@ struct
           else if r2 > 0 then Vector.sub (rootsVec, r1)
           else Vector.sub (rootsVec, 0)
         val w0Vals = Vector.map (fn wj => evalRatPolyComplex (prec, wj, r0)) (#zk k')
-        val weightExp = Int.min (prec div 2, 64)
+        val weightExp = Int.min (Int.max (prec div 2, prec - 48), 512)
         val wScale = RealBall.fromIntInf (powInf (twoI, weightExp))
         val cols = n + 1
         val rows = 2 + cols
@@ -4185,7 +4357,7 @@ struct
           val d1Pow = powInf (IntInf.abs (#fieldDisc k1), qPow)
         in
           if IntInf.rem (IntInf.abs (#fieldDisc k2), d1Pow) <> zeroI then []
-          else if n1 * n2 <= 48 then
+          else if n1 * n2 <= 80 then
             let
               val p1K2 = ratPolyToKPoly (k2, RatPoly.fromIntPoly (#pol k1))
               val rts = rootsPoly (k2, p1K2)
@@ -4198,23 +4370,23 @@ struct
               val prec = Int.max (128, 32 * n2 + 128)
               val k1' = if prec > #prec k1 then newPrec (k1, prec) else k1
               val k2' = if prec > #prec k2 then newPrec (k2, prec) else k2
-              val r0 = Vector.sub (#roots k2', 0)
               val r0IsReal = (#r1 k2' > 0)
-              val t1Cands =
+              fun collectCands (curK1 : t) : ComplexBall.t list =
                 let
-                  val rts1 = #roots k1'
+                  val rts1 = #roots curK1
                   val len1 = Vector.length rts1
                   fun collect (i, acc) =
                     if i >= len1 then List.rev acc
                     else
                       let val zi = Vector.sub (rts1, i) in
-                        if i < #r1 k1' then collect (i + 1, zi :: acc)
+                        if i < #r1 curK1 then collect (i + 1, zi :: acc)
                         else if r0IsReal then collect (i + 1, acc)
                         else collect (i + 1, ComplexBall.conj zi :: zi :: acc)
                       end
                 in
                   collect (0, [])
                 end
+              val t1Cands = collectCands k1'
               val t2R = RatPoly.fromIntPoly (#pol k2')
               val t1R = RatPoly.fromIntPoly (#pol k1')
               fun evalRatPolyModT2 (p : RatPoly.t, arg : RatPoly.t) : RatPoly.t =
@@ -4229,15 +4401,30 @@ struct
                 in
                   if dp < 0 then RatPoly.zero else horner (dp, RatPoly.zero)
                 end
-              fun tryTarget (beta : ComplexBall.t) : RatPoly.t option =
+              fun tryTarget (pUse : int, curK2 : t) (beta : ComplexBall.t) : RatPoly.t option =
                 let
-                  val cand = bestApprNf prec (k2', beta, oneI)
-                  val candAlg = basisToAlg (k2', cand)
+                  val cand = bestApprNf pUse (curK2, beta, oneI)
+                  val candAlg = basisToAlg (curK2, cand)
                 in
                   if RatPoly.isZero (evalRatPolyModT2 (t1R, candAlg)) then SOME candAlg
                   else NONE
                 end
-              val found = List.mapPartial tryTarget t1Cands
+              fun dedupPolys ([], acc) = List.rev acc
+                | dedupPolys (p :: ps, acc) =
+                    if List.exists (fn q => q = p) acc then dedupPolys (ps, acc)
+                    else dedupPolys (ps, p :: acc)
+              val found1 = dedupPolys (List.mapPartial (tryTarget (prec, k2')) t1Cands, [])
+              val found =
+                if List.null found1 orelse List.length found1 >= n1 then found1
+                else
+                  let
+                    val prec2 = prec * 2
+                    val k1'' = newPrec (k1', prec2)
+                    val k2'' = newPrec (k2', prec2)
+                    val found2 = List.mapPartial (tryTarget (prec2, k2'')) (collectCands k1'')
+                  in
+                    dedupPolys (found1 @ found2, [])
+                  end
             in
               if not (List.null found) then found
               else
@@ -4277,6 +4464,12 @@ struct
     let
       val (p1, lc1) = normalizeMonicPoly p1In
       val (p2, lc2) = normalizeMonicPoly p2In
+      val () =
+        if IntPoly.degree (IntPoly.gcd (p1, IntPoly.deriv p1)) > 0 orelse
+           IntPoly.degree (IntPoly.gcd (p2, IntPoly.deriv p2)) > 0 then
+          MathError.raiseError (MathError.Domain, "Nf.compositum",
+            "input polynomials must be squarefree")
+        else ()
       val d1 = IntPoly.degree p1
       val d2 = IntPoly.degree p2
       val degProd = d1 * d2
@@ -4347,6 +4540,11 @@ struct
 
   fun splittingField (poly : IntPoly.t, degBoundOpt : int option) : IntPoly.t =
     let
+      val () =
+        if IntPoly.degree poly < 1 then
+          MathError.raiseError (MathError.Domain, "Nf.splittingField",
+            "polynomial must have degree >= 1")
+        else ()
       val (_, facs) = PolyFactor.factorIntPoly poly
       val nonLin = List.filter (fn (f, _) => IntPoly.degree f >= 2) facs
       fun checkBound d =

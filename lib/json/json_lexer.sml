@@ -32,32 +32,34 @@ struct
   and state = LState of {
     cfg : JsonConfig.config,
     buf : string,
-    pos : int,          (* index into buf *)
-    baseOff : int,      (* absolute byte offset of buf[0] *)
+    pos : int,             (* index into buf *)
+    baseOff : IntInf.int,  (* absolute byte offset of buf[0] *)
     line : int,
     col : int,
     eof : bool,
-    seenStart : bool,   (* BOM check done *)
-    totalBytes : int,
-    rsAware : bool      (* emit TRs on 0x1E for RFC 7464 *)
+    seenStart : bool,      (* BOM check done *)
+    totalBytes : IntInf.int,
+    rsAware : bool         (* emit TRs on 0x1E for RFC 7464 *)
   }
+
+  val zeroInf : IntInf.int = IntInf.fromInt 0
 
   fun init (cfg : JsonConfig.config, rsAware : bool) : state =
     LState {
       cfg = cfg,
       buf = "",
       pos = 0,
-      baseOff = 0,
+      baseOff = zeroInf,
       line = 1,
       col = 1,
       eof = false,
       seenStart = false,
-      totalBytes = 0,
+      totalBytes = zeroInf,
       rsAware = rsAware
     }
 
   fun curPos (LState s) : JsonPos.pos =
-    {byteOffset = IntInf.fromInt (#baseOff s + #pos s), bitOffset = 0, line = #line s, column = #col s}
+    {byteOffset = IntInf.+ (#baseOff s, IntInf.fromInt (#pos s)), bitOffset = 0, line = #line s, column = #col s}
 
   fun mkSpan (cfg : JsonConfig.config, p1 : JsonPos.pos, p2 : JsonPos.pos) : JsonPos.span =
     {source = JsonConfig.sourceNameOf cfg, startPos = p1, endPos = p2}
@@ -71,10 +73,10 @@ struct
       context = NONE
     }
 
-  fun checkInputLimit (cfg, totalBytes, p) =
+  fun checkInputLimit (cfg, totalBytes : IntInf.int, p) =
     case #maxInputBytes (JsonConfig.limitsOf cfg) of
       SOME lim =>
-        if totalBytes > lim then
+        if IntInf.> (totalBytes, IntInf.fromInt lim) then
           failAt (cfg, JsonPos.Limit, "E_MAX_INPUT_BYTES",
                   "input exceeds maxInputBytes limit (" ^ Int.toString lim ^ ")", p, p)
         else ()
@@ -84,8 +86,8 @@ struct
   fun feedBytes (LState s, chunk : string) : state =
     let
       val addLen = size chunk
-      val newTotal = #totalBytes s + addLen
-      val curP : JsonPos.pos = {byteOffset = IntInf.fromInt (#baseOff s + #pos s), bitOffset = 0, line = #line s, column = #col s}
+      val newTotal = IntInf.+ (#totalBytes s, IntInf.fromInt addLen)
+      val curP : JsonPos.pos = {byteOffset = IntInf.+ (#baseOff s, IntInf.fromInt (#pos s)), bitOffset = 0, line = #line s, column = #col s}
       val () = checkInputLimit (#cfg s, newTotal, curP)
     in
       if addLen = 0 then LState s
@@ -101,7 +103,7 @@ struct
             cfg = #cfg s,
             buf = newBuf,
             pos = 0,
-            baseOff = #baseOff s + #pos s,
+            baseOff = IntInf.+ (#baseOff s, IntInf.fromInt (#pos s)),
             line = #line s,
             col = #col s,
             eof = #eof s,
@@ -137,7 +139,7 @@ struct
           cfg = #cfg s,
           buf = rem,
           pos = 0,
-          baseOff = #baseOff s + #pos s,
+          baseOff = IntInf.+ (#baseOff s, IntInf.fromInt (#pos s)),
           line = #line s,
           col = #col s,
           eof = #eof s,
@@ -258,7 +260,8 @@ struct
       val baseOff = #baseOff s
       val limits = JsonConfig.limitsOf cfg
 
-      fun mkP (i, ln, cl) : JsonPos.pos = {byteOffset = IntInf.fromInt (baseOff + i), bitOffset = 0, line = ln, column = cl}
+      fun mkP (i, ln, cl) : JsonPos.pos =
+        {byteOffset = IntInf.+ (baseOff, IntInf.fromInt i), bitOffset = 0, line = ln, column = cl}
 
       (* Step 0: Optional UTF-8 BOM at byte 0 *)
       fun handleStart () =
@@ -351,9 +354,9 @@ struct
                 else failAt (cfg, JsonPos.Lexical, "E_NUMBER",
                              "leading '" ^ String.str c ^ "' in number requires JSON5 dialect",
                              startP, mkP (i + 1, ln, cl + 1))
-              else if b < 0x80 andalso (Ascii.isAlpha c orelse c = #"$" orelse c = #"_" orelse c = #"\\") then
+              else if Ascii.isAlpha c then
                 scanWordOrIdent (saved, startP, i, ln, cl)
-              else if b >= 0x80 andalso isJson5 then
+              else if isJson5 andalso (c = #"$" orelse c = #"_" orelse c = #"\\" orelse b >= 0x80) then
                 scanWordOrIdent (saved, startP, i, ln, cl)
               else
                 failAt (cfg, JsonPos.Lexical, "E_UNEXPECTED_CHAR",
@@ -450,13 +453,13 @@ struct
         let
           val maxBytes = #maxStringBytes limits
           val out = CharBuf.new 32
-          fun checkLen () =
+          fun checkLen (j, curLn, curCl) =
             case maxBytes of
               SOME lim =>
                 if CharBuf.length out > lim then
                   failAt (cfg, JsonPos.Limit, "E_MAX_STRING_BYTES",
                           "string exceeds maxStringBytes limit (" ^ Int.toString lim ^ ")",
-                          startP, mkP (i, ln, cl))
+                          startP, mkP (j, curLn, curCl))
                 else ()
             | NONE => ()
           fun go (j, curLn, curCl) =
@@ -483,14 +486,14 @@ struct
                     let val e = String.sub (buf, j + 1)
                     in
                       case e of
-                        #"\"" => (CharBuf.pushChar (out, #"\""); checkLen (); go (j + 2, curLn, curCl + 2))
-                      | #"\\" => (CharBuf.pushChar (out, #"\\"); checkLen (); go (j + 2, curLn, curCl + 2))
-                      | #"/"  => (CharBuf.pushChar (out, #"/");  checkLen (); go (j + 2, curLn, curCl + 2))
-                      | #"b"  => (CharBuf.pushChar (out, #"\b"); checkLen (); go (j + 2, curLn, curCl + 2))
-                      | #"f"  => (CharBuf.pushChar (out, #"\f"); checkLen (); go (j + 2, curLn, curCl + 2))
-                      | #"n"  => (CharBuf.pushChar (out, #"\n"); checkLen (); go (j + 2, curLn, curCl + 2))
-                      | #"r"  => (CharBuf.pushChar (out, #"\r"); checkLen (); go (j + 2, curLn, curCl + 2))
-                      | #"t"  => (CharBuf.pushChar (out, #"\t"); checkLen (); go (j + 2, curLn, curCl + 2))
+                        #"\"" => (CharBuf.pushChar (out, #"\""); checkLen (j + 2, curLn, curCl + 2); go (j + 2, curLn, curCl + 2))
+                      | #"\\" => (CharBuf.pushChar (out, #"\\"); checkLen (j + 2, curLn, curCl + 2); go (j + 2, curLn, curCl + 2))
+                      | #"/"  => (CharBuf.pushChar (out, #"/");  checkLen (j + 2, curLn, curCl + 2); go (j + 2, curLn, curCl + 2))
+                      | #"b"  => (CharBuf.pushChar (out, #"\b"); checkLen (j + 2, curLn, curCl + 2); go (j + 2, curLn, curCl + 2))
+                      | #"f"  => (CharBuf.pushChar (out, #"\f"); checkLen (j + 2, curLn, curCl + 2); go (j + 2, curLn, curCl + 2))
+                      | #"n"  => (CharBuf.pushChar (out, #"\n"); checkLen (j + 2, curLn, curCl + 2); go (j + 2, curLn, curCl + 2))
+                      | #"r"  => (CharBuf.pushChar (out, #"\r"); checkLen (j + 2, curLn, curCl + 2); go (j + 2, curLn, curCl + 2))
+                      | #"t"  => (CharBuf.pushChar (out, #"\t"); checkLen (j + 2, curLn, curCl + 2); go (j + 2, curLn, curCl + 2))
                       | #"u"  =>
                           if j + 6 > n then
                             if eof then
@@ -505,18 +508,27 @@ struct
                              | SOME u1 =>
                                  if u1 >= 0xD800 andalso u1 <= 0xDBFF then
                                    (* High surrogate: MUST be followed by \uDC00..\uDFFF *)
-                                   if j + 12 > n then
+                                   if j + 6 < n andalso String.sub (buf, j + 6) <> #"\\" then
+                                     failAt (cfg, JsonPos.Utf8, "E_SURROGATE",
+                                             "lone high surrogate in string escape",
+                                             mkP (j, curLn, curCl), mkP (j + 6, curLn, curCl + 6))
+                                   else if j + 7 < n andalso String.sub (buf, j + 7) <> #"u" then
+                                     failAt (cfg, JsonPos.Utf8, "E_SURROGATE",
+                                             "lone high surrogate in string escape",
+                                             mkP (j, curLn, curCl), mkP (j + 6, curLn, curCl + 6))
+                                   else if j + 12 > n then
                                      if eof then
                                        failAt (cfg, JsonPos.Utf8, "E_SURROGATE",
                                                "lone high surrogate in string escape",
                                                mkP (j, curLn, curCl), mkP (j + 6, curLn, curCl + 6))
                                      else NeedMore saved
-                                   else if String.sub (buf, j + 6) = #"\\" andalso String.sub (buf, j + 7) = #"u" then
+                                   else
                                      (case parseHex4 (buf, j + 8) of
                                         SOME u2 =>
                                           if u2 >= 0xDC00 andalso u2 <= 0xDFFF then
                                             let val cp = 0x10000 + (u1 - 0xD800) * 0x400 + (u2 - 0xDC00)
-                                            in CharBuf.pushString (out, Utf8.encode cp); checkLen ();
+                                            in CharBuf.pushString (out, Utf8.encode cp);
+                                               checkLen (j + 12, curLn, curCl + 12);
                                                go (j + 12, curLn, curCl + 12) end
                                           else
                                             failAt (cfg, JsonPos.Utf8, "E_SURROGATE",
@@ -526,16 +538,13 @@ struct
                                           failAt (cfg, JsonPos.Lexical, "E_ESCAPE",
                                                   "invalid hex digits in trailing \\u escape",
                                                   mkP (j + 6, curLn, curCl + 6), mkP (j + 12, curLn, curCl + 12)))
-                                   else
-                                     failAt (cfg, JsonPos.Utf8, "E_SURROGATE",
-                                             "lone high surrogate in string escape",
-                                             mkP (j, curLn, curCl), mkP (j + 6, curLn, curCl + 6))
                                  else if u1 >= 0xDC00 andalso u1 <= 0xDFFF then
                                    failAt (cfg, JsonPos.Utf8, "E_SURROGATE",
                                            "lone low surrogate in string escape",
                                            mkP (j, curLn, curCl), mkP (j + 6, curLn, curCl + 6))
                                  else
-                                   (CharBuf.pushString (out, Utf8.encode u1); checkLen ();
+                                   (CharBuf.pushString (out, Utf8.encode u1);
+                                    checkLen (j + 6, curLn, curCl + 6);
                                     go (j + 6, curLn, curCl + 6)))
                       | _ =>
                           if not isJson5 then
@@ -543,16 +552,16 @@ struct
                                     "invalid escape sequence '\\" ^ String.str e ^ "'",
                                     mkP (j, curLn, curCl), mkP (j + 2, curLn, curCl + 2))
                           else if e = #"'" then
-                            (CharBuf.pushChar (out, #"'"); checkLen (); go (j + 2, curLn, curCl + 2))
+                            (CharBuf.pushChar (out, #"'"); checkLen (j + 2, curLn, curCl + 2); go (j + 2, curLn, curCl + 2))
                           else if e = #"v" then
-                            (CharBuf.pushChar (out, #"\011"); checkLen (); go (j + 2, curLn, curCl + 2))
+                            (CharBuf.pushChar (out, #"\011"); checkLen (j + 2, curLn, curCl + 2); go (j + 2, curLn, curCl + 2))
                           else if e = #"0" then
                             if j + 2 >= n andalso not eof then NeedMore saved
                             else if j + 2 < n andalso Ascii.isDigit (String.sub (buf, j + 2)) then
                               failAt (cfg, JsonPos.Lexical, "E_ESCAPE",
                                       "octal escape sequence is not allowed in JSON5",
                                       mkP (j, curLn, curCl), mkP (j + 3, curLn, curCl + 3))
-                            else (CharBuf.pushChar (out, #"\000"); checkLen (); go (j + 2, curLn, curCl + 2))
+                            else (CharBuf.pushChar (out, #"\000"); checkLen (j + 2, curLn, curCl + 2); go (j + 2, curLn, curCl + 2))
                           else if e = #"x" then
                             if j + 4 > n then
                               if eof then
@@ -561,7 +570,8 @@ struct
                               else NeedMore saved
                             else
                               (case parseHex2 (buf, j + 2) of
-                                 SOME h => (CharBuf.pushString (out, Utf8.encode h); checkLen ();
+                                 SOME h => (CharBuf.pushString (out, Utf8.encode h);
+                                            checkLen (j + 4, curLn, curCl + 4);
                                             go (j + 4, curLn, curCl + 4))
                                | NONE => failAt (cfg, JsonPos.Lexical, "E_ESCAPE",
                                                  "invalid hex digits in \\x escape",
@@ -587,18 +597,19 @@ struct
                                          mkP (j + 1, curLn, curCl + 1), mkP (j + 2, curLn, curCl + 2))
                              | UChar (cp, k) =>
                                  if cp = 0x2028 orelse cp = 0x2029 then go (j + 1 + k, curLn + 1, 1)
-                                 else (CharBuf.pushString (out, String.substring (buf, j + 1, k));
-                                       checkLen (); go (j + 1 + k, curLn, curCl + 2)))
+                                 else (CharBuf.pushSubstring (out, Substring.substring (buf, j + 1, k));
+                                       checkLen (j + 1 + k, curLn, curCl + 2);
+                                       go (j + 1 + k, curLn, curCl + 2)))
                     end
                 else if b < 0x20 then
                   if isJson5 andalso b <> 0x0A andalso b <> 0x0D then
-                    (CharBuf.pushChar (out, c); checkLen (); go (j + 1, curLn, curCl + 1))
+                    (CharBuf.pushChar (out, c); checkLen (j + 1, curLn, curCl + 1); go (j + 1, curLn, curCl + 1))
                   else
                     failAt (cfg, JsonPos.Lexical, "E_CONTROL",
                             "unescaped control character in string",
                             mkP (j, curLn, curCl), mkP (j + 1, curLn, curCl + 1))
                 else if b < 0x80 then
-                  (CharBuf.pushChar (out, c); checkLen (); go (j + 1, curLn, curCl + 1))
+                  (CharBuf.pushChar (out, c); checkLen (j + 1, curLn, curCl + 1); go (j + 1, curLn, curCl + 1))
                 else
                   case decodeAt (buf, j, n, eof) of
                     UNeedMore => NeedMore saved
@@ -606,8 +617,9 @@ struct
                       failAt (cfg, JsonPos.Utf8, "E_UTF8", "invalid UTF-8 byte sequence in string",
                               mkP (j, curLn, curCl), mkP (j + 1, curLn, curCl + 1))
                   | UChar (_, k) =>
-                      (CharBuf.pushString (out, String.substring (buf, j, k));
-                       checkLen (); go (j + k, curLn, curCl + 1))
+                      (CharBuf.pushSubstring (out, Substring.substring (buf, j, k));
+                       checkLen (j + k, curLn, curCl + 1);
+                       go (j + k, curLn, curCl + 1))
               end
         in
           go (i + 1, ln, cl + 1)
@@ -622,16 +634,6 @@ struct
                       startP, mkP (j, curLn, curCl))
             else ()
         | NONE => ()
-
-      (* Check if byte at j terminates a number/keyword token *)
-      and isDelim j =
-        let val c = String.sub (buf, j)
-        in
-          c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r"
-          orelse c = #"," orelse c = #"]" orelse c = #"}" orelse c = #":"
-          orelse c = #"/" orelse c = #"\030"
-          orelse (isJson5 andalso (c = #"\011" orelse c = #"\012" orelse Char.ord c >= 0x80))
-        end
 
       and scanNumber (saved, startP, i, ln, cl) =
         let
@@ -737,12 +739,13 @@ struct
         if not isJson5 then
           (* Strict RFC 8259 / JSONC: only true, false, null *)
           let
-            fun scanAlpha j =
-              if j >= n then if eof then SOME j else NONE
-              else if Ascii.isAlpha (String.sub (buf, j)) then scanAlpha (j + 1)
+            fun scanAlphaNum j =
+              if j - i >= 64 then SOME j
+              else if j >= n then if eof then SOME j else NONE
+              else if Ascii.isAlphaNum (String.sub (buf, j)) then scanAlphaNum (j + 1)
               else SOME j
           in
-            case scanAlpha i of
+            case scanAlphaNum i of
               NONE => NeedMore saved
             | SOME j =>
                 let
@@ -761,8 +764,18 @@ struct
         else
           (* JSON5 identifier / keyword (supports \uXXXX escapes and Unicode IDs) *)
           let
+            val maxBytes = #maxStringBytes limits
             val out = CharBuf.new 16
-            fun go (j, curCl, isFirst) =
+            fun checkIdentLen (j, curCl) =
+              case maxBytes of
+                SOME lim =>
+                  if CharBuf.length out > lim then
+                    failAt (cfg, JsonPos.Limit, "E_MAX_STRING_BYTES",
+                            "identifier exceeds maxStringBytes limit (" ^ Int.toString lim ^ ")",
+                            startP, mkP (j, ln, curCl))
+                  else ()
+              | NONE => ()
+            fun go (j, curCl, isFirst, hadEscape) =
               if j >= n then
                 if eof then
                   if isFirst then
@@ -771,7 +784,7 @@ struct
                     let val s = CharBuf.toString out
                         val endP = mkP (j, ln, curCl)
                         val st' = withPos (st, j, ln, curCl, true)
-                    in finishJson5Word (s, startP, endP, st') end
+                    in finishJson5Word (s, hadEscape, startP, endP, st') end
                 else NeedMore saved
               else if String.sub (buf, j) = #"\\" then
                 if j + 6 > n then
@@ -788,7 +801,9 @@ struct
                                      mkP (j, ln, curCl), mkP (j + 6, ln, curCl + 6))
                    | SOME cp =>
                        if (if isFirst then isIdentStartCp cp else isIdentPartCp cp) then
-                         (CharBuf.pushString (out, Utf8.encode cp); go (j + 6, curCl + 6, false))
+                         (CharBuf.pushString (out, Utf8.encode cp);
+                          checkIdentLen (j + 6, curCl + 6);
+                          go (j + 6, curCl + 6, false, true))
                        else
                          failAt (cfg, JsonPos.Lexical, "E_IDENT", "invalid Unicode escape in identifier",
                                  mkP (j, ln, curCl), mkP (j + 6, ln, curCl + 6)))
@@ -800,8 +815,9 @@ struct
                             mkP (j, ln, curCl), mkP (j + 1, ln, curCl + 1))
                 | UChar (cp, k) =>
                     if (if isFirst then isIdentStartCp cp else isIdentPartCp cp) then
-                      (CharBuf.pushString (out, String.substring (buf, j, k));
-                       go (j + k, curCl + 1, false))
+                      (CharBuf.pushSubstring (out, Substring.substring (buf, j, k));
+                       checkIdentLen (j + k, curCl + 1);
+                       go (j + k, curCl + 1, false, hadEscape))
                     else if isFirst then
                       failAt (cfg, JsonPos.Lexical, "E_UNEXPECTED_CHAR",
                               "unexpected character in JSON5 input", startP, mkP (j + k, ln, curCl + 1))
@@ -809,18 +825,20 @@ struct
                       let val s = CharBuf.toString out
                           val endP = mkP (j, ln, curCl)
                           val st' = withPos (st, j, ln, curCl, true)
-                      in finishJson5Word (s, startP, endP, st') end
+                      in finishJson5Word (s, hadEscape, startP, endP, st') end
 
-            and finishJson5Word (w, sp1, sp2, st') =
-              case w of
-                "true" => Tok (TBool true, mkSpan (cfg, sp1, sp2), st')
-              | "false" => Tok (TBool false, mkSpan (cfg, sp1, sp2), st')
-              | "null" => Tok (TNull, mkSpan (cfg, sp1, sp2), st')
-              | "Infinity" => Tok (TNumber "Infinity", mkSpan (cfg, sp1, sp2), st')
-              | "NaN" => Tok (TNumber "NaN", mkSpan (cfg, sp1, sp2), st')
-              | _ => Tok (TIdent w, mkSpan (cfg, sp1, sp2), st')
+            and finishJson5Word (w, hadEscape, sp1, sp2, st') =
+              if hadEscape then Tok (TIdent w, mkSpan (cfg, sp1, sp2), st')
+              else
+                case w of
+                  "true" => Tok (TBool true, mkSpan (cfg, sp1, sp2), st')
+                | "false" => Tok (TBool false, mkSpan (cfg, sp1, sp2), st')
+                | "null" => Tok (TNull, mkSpan (cfg, sp1, sp2), st')
+                | "Infinity" => Tok (TNumber "Infinity", mkSpan (cfg, sp1, sp2), st')
+                | "NaN" => Tok (TNumber "NaN", mkSpan (cfg, sp1, sp2), st')
+                | _ => Tok (TIdent w, mkSpan (cfg, sp1, sp2), st')
           in
-            go (i, cl, true)
+            go (i, cl, true, false)
           end
     in
       handleStart ()

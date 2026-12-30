@@ -25,6 +25,18 @@ struct
         Vector.fromList (Utf8.explode s)
     end
 
+  val maxDpCells = 1048576
+
+  fun checkDpCells (name : string, rows : int, cols : int) : unit =
+    if rows <= 0 orelse cols <= 0 then ()
+    else if rows > maxDpCells div cols then
+      NlpError.fail (
+        NlpError.LimitExceeded,
+        name ^ " DP matrix size (" ^ Int.toString rows ^ "x" ^ Int.toString cols
+        ^ ") exceeds cell cap " ^ Int.toString maxDpCells
+      )
+    else ()
+
   fun min3 (a : int, b : int, c : int) : int =
     Int.min (a, Int.min (b, c))
 
@@ -81,13 +93,14 @@ struct
     if a = b then 0
     else
       let
-        val va = toScalarVec a
-        val vb = toScalarVec b
+        val va0 = toScalarVec a
+        val vb0 = toScalarVec b
+        val (va, vb) =
+          if Vector.length va0 < Vector.length vb0 then (vb0, va0) else (va0, vb0)
         val m = Vector.length va
         val n = Vector.length vb
       in
-        if m = 0 then n
-        else if n = 0 then m
+        if n = 0 then m
         else
           let
             val prev2 = Array.array (n + 1, 0)
@@ -145,6 +158,7 @@ struct
         else
           let
             val cols = n + 2
+            val () = checkDpCells ("damerauLevenshtein", m + 2, cols)
             val maxDist = m + n
             val h = Array.array ((m + 2) * cols, 0)
             fun idx (r, c) = r * cols + c
@@ -202,6 +216,7 @@ struct
       val m = Vector.length va
       val n = Vector.length vb
       val cols = n + 1
+      val () = checkDpCells ("editAlignment", m + 1, cols)
       val dp = Array.array ((m + 1) * cols, 0)
       fun getD (r, c) = Array.sub (dp, r * cols + c)
       fun setD (r, c, v) = Array.update (dp, r * cols + c, v)
@@ -360,8 +375,10 @@ struct
     jaroVec (toScalarVec a, toScalarVec b)
 
   fun jaroWinklerWith {prefixScale : real, boostThreshold : real} (a : string, b : string) : real =
-    if prefixScale < 0.0 orelse prefixScale > 0.25 then
-      NlpError.fail (NlpError.Format, "jaroWinkler prefixScale must be in [0.0, 0.25]")
+    if not (Real.isFinite prefixScale) orelse prefixScale < 0.0 orelse prefixScale > 0.25
+       orelse Real.isNan boostThreshold
+    then
+      NlpError.fail (NlpError.Format, "jaroWinkler prefixScale must be in [0.0, 0.25] and boostThreshold non-NaN")
     else
       let
         val va = toScalarVec a
@@ -470,13 +487,17 @@ struct
         let
           val dot = StringMap.foldli (fn (k, ca, acc) =>
             case StringMap.find (mb, k) of
-              SOME cb => acc + Real.fromInt (ca * cb)
+              SOME cb => acc + Real.fromInt ca * Real.fromInt cb
             | NONE => acc) 0.0 ma
-          val normA = Math.sqrt (StringMap.foldl (fn (c, acc) => acc + Real.fromInt (c * c)) 0.0 ma)
-          val normB = Math.sqrt (StringMap.foldl (fn (c, acc) => acc + Real.fromInt (c * c)) 0.0 mb)
+          val normA = Math.sqrt (StringMap.foldl (fn (c, acc) =>
+            let val r = Real.fromInt c in acc + r * r end) 0.0 ma)
+          val normB = Math.sqrt (StringMap.foldl (fn (c, acc) =>
+            let val r = Real.fromInt c in acc + r * r end) 0.0 mb)
         in
           if normA <= 0.0 orelse normB <= 0.0 then 0.0
-          else dot / (normA * normB)
+          else
+            let val sim = dot / (normA * normB)
+            in if sim > 1.0 then 1.0 else if sim < 0.0 then 0.0 else sim end
         end
     end
 
@@ -609,7 +630,6 @@ struct
               | #"D" :: #"N" :: r => #"D" :: r
               | _ => rev1
             )
-          val first = hd step2
           fun trans ([], _, acc) = List.rev acc
             | trans (c :: cs, prev, acc) =
                 let
@@ -625,7 +645,7 @@ struct
                   | #"S" :: #"C" :: #"H" :: r => trans (r, #"S", #"S" :: #"S" :: #"S" :: acc)
                   | #"P" :: #"H" :: r => trans (r, #"F", #"F" :: #"F" :: acc)
                   | #"H" :: r =>
-                      if not (isVowel prev) orelse (nextC <> #" " andalso not (isVowel nextC)) then
+                      if not (isVowel prev) orelse not (isVowel nextC) then
                         trans (r, prev, prev :: acc)
                       else
                         trans (r, c, c :: acc)
@@ -717,7 +737,7 @@ struct
                     else step (i + 1, #"T" :: acc)
                 | #"F" => step (i + 1, #"F" :: acc)
                 | #"G" =>
-                    if next = #"H" andalso i + 2 < len andalso not (isVowel next2) then step (i + 2, acc)
+                    if i > 0 andalso next = #"H" andalso not (isVowel next2) then step (i + 2, acc)
                     else if next = #"N" andalso (i + 1 = len - 1 orelse (next2 = #"E" andalso chAt (i + 3) = #"D" andalso i + 3 = len - 1)) then
                       step (i + 1, acc)
                     else if isFront next andalso prev <> #"G" then step (i + 1, #"J" :: acc)
@@ -767,14 +787,26 @@ struct
       val norm =
         let
           val cps = Utf8.explode s
-          fun mapCp cp =
-            if cp = 0xC7 orelse cp = 0xE7 then [#"S"] (* c-cedilla *)
-            else if cp = 0xD1 orelse cp = 0xF1 then [#"N"] (* n-tilde *)
-            else if cp >= 65 andalso cp <= 90 then [Char.chr cp]
-            else if cp >= 97 andalso cp <= 122 then [Char.chr (cp - 32)]
-            else []
+          fun build ([], _, acc) =
+                let
+                  val trimmed =
+                    case acc of
+                      #" " :: rest => rest
+                    | _ => acc
+                in
+                  String.implode (List.rev trimmed)
+                end
+            | build (cp :: rest, prevSpace, acc) =
+                if cp = 0xC7 orelse cp = 0xE7 then build (rest, false, #"S" :: acc) (* c-cedilla *)
+                else if cp = 0xD1 orelse cp = 0xF1 then build (rest, false, #"N" :: acc) (* n-tilde *)
+                else if cp >= 65 andalso cp <= 90 then build (rest, false, Char.chr cp :: acc)
+                else if cp >= 97 andalso cp <= 122 then build (rest, false, Char.chr (cp - 32) :: acc)
+                else if cp = 32 orelse cp = 9 then
+                  if prevSpace then build (rest, true, acc)
+                  else build (rest, true, #" " :: acc)
+                else build (rest, prevSpace, acc)
         in
-          String.implode (List.concat (List.map mapCp cps))
+          build (cps, true, [])
         end
       val len = String.size norm
     in

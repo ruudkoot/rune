@@ -7,8 +7,11 @@ struct
   type drbg = {
     k : Word8Vector.vector ref,
     v : Word8Vector.vector ref,
-    reseedCounter : int ref
+    reseedCounter : Word64.word ref
   }
+
+  (* NIST SP 800-90A Table 2: HMAC_DRBG reseed interval = 2^48 requests. *)
+  val maxReseedCounter : Word64.word = 0wx0001000000000000
 
   datatype source =
       OsRandom
@@ -60,7 +63,7 @@ struct
         val d : drbg = {
           k = ref (Word8Vector.tabulate (32, fn _ => 0w0)),
           v = ref (Word8Vector.tabulate (32, fn _ => 0w1)),
-          reseedCounter = ref 1
+          reseedCounter = ref 0w1
         }
         val () = drbgUpdate (d, [entropy, nonce, personalization])
       in
@@ -78,10 +81,12 @@ struct
     if Word8Vector.length entropy < 16 then raise Size
     else
       (drbgUpdate (d, [entropy, additional]);
-       #reseedCounter d := 1)
+       #reseedCounter d := 0w1)
 
   fun drbgGenerate (d : drbg, n : int) : Word8Vector.vector =
     if n < 0 then raise Size
+    else if Word64.> (!(#reseedCounter d), maxReseedCounter) then
+      raise EntropyUnavailable "HMAC_DRBG reseed interval exceeded"
     else if n = 0 then Word8Vector.fromList []
     else
       let
@@ -89,7 +94,7 @@ struct
         fun loop (0, accRev) =
               let
                 val () = drbgUpdate (d, [])
-                val () = #reseedCounter d := !(#reseedCounter d) + 1
+                val () = #reseedCounter d := Word64.+ (!(#reseedCounter d), 0w1)
                 val full = Word8Vector.concat (List.rev accRev)
               in
                 if Word8Vector.length full = n then full

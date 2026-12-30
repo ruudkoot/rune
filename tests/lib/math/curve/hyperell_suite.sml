@@ -1082,13 +1082,185 @@ struct
         fn () => Hyperell.auto cSing)
     end
 
+  (* ---- Audit Regression Tests: F_{p^n} InfPts, minimalModel, Liu p=3, Cartier-Manin, Periods, RatPoints ---- *)
+  fun testAuditRegressionsHyperell () =
+    let
+      fun ffPoly (f : FF.field, cs : int list) : FF.elt PolyCtx.poly =
+        PolyCtx.normalize (#ring (FF.fieldCtx f))
+          (Vector.fromList (List.map (fn c => FF.ofInt (f, z c)) cs))
+
+      (* 1. isOnCurveCtx at InfPlus / InfMinus over F_{p^n} (odd p quadratic character & char 2 trace) *)
+      val f5 = FF.init (z 5, 1)
+      val ctx5 = FF.fieldCtx f5
+      val c5_2x6 : FF.elt Hyperell.curve = {p = ffPoly (f5, [1, 0, 0, 0, 0, 0, 2]), q = ffPoly (f5, [])}
+
+      val f25 = FF.init (z 5, 2)
+      val ctx25 = FF.fieldCtx f25
+      val c25_2x6 : FF.elt Hyperell.curve = {p = ffPoly (f25, [1, 0, 0, 0, 0, 0, 2]), q = ffPoly (f25, [])}
+
+      val f4 = FF.init (z 2, 2)
+      val ctx4 = FF.fieldCtx f4
+      val c4_as : FF.elt Hyperell.curve = {p = ffPoly (f4, [1, 0, 0, 0, 0, 0, 1]), q = ffPoly (f4, [1, 0, 0, 1])}
+
+      val f8 = FF.init (z 2, 3)
+      val ctx8 = FF.fieldCtx f8
+      val c8_as : FF.elt Hyperell.curve = {p = ffPoly (f8, [1, 0, 0, 0, 0, 0, 1]), q = ffPoly (f8, [1, 0, 0, 1])}
+
+      (* 2. minimalModel when p | content(f) & genus-3 termination *)
+      val cCont5 = curveQ ([625, 0, 125, 0, 0, 0, 5], [])
+      val (cCont5Min, chCont5) = Hyperell.minimalModel cCont5
+      val cG3 = curveQ ([1, 0, 0, 0, 0, 0, 0, 1], [])
+      val (cG3Min, chG3) = Hyperell.minimalModel cG3
+
+      (* 3. Liu genus2Red at p = 3 (all 3 wild/tame fixes verified vs PARI) *)
+      val liuP3Cases = [
+        ("p3 tame (x^2-1)(x^2+8)(x^2+26)", curveQ ([~208, 0, 174, 0, 33, 0, 1], []), 2),
+        ("p3 tame 3(x^2+1)(x^2+10)(x^2+28)", curveQ ([840, 0, 954, 0, 117, 0, 3], []), 4),
+        ("p3 zi (x^2+1)^3+27x", curveQ ([1, 27, 3, 0, 3, 0, 1], []), 6),
+        ("p3 zi (x^2+1)^3+729x", curveQ ([1, 729, 3, 0, 3, 0, 1], []), 4),
+        ("p3 zi2 (x^2+3)^3+81x", curveQ ([27, 81, 27, 0, 9, 0, 1], []), 5),
+        ("p3 zi2 (x^2+3)^3+2187x", curveQ ([27, 2187, 27, 0, 9, 0, 1], []), 2)
+      ]
+
+      (* 4. charPoly / genus2CharPoly for p > 150 (Cartier-Manin: supersingular, split, f(0)=0) *)
+      val cmCases = [
+        ("x^5+x @ 151", curveQ ([0, 1, 0, 0, 0, 1], []), z 151, [22801, 0, 302, 0, 1]),
+        ("x^6+1 @ 151", curveQ ([1, 0, 0, 0, 0, 0, 1], []), z 151, [22801, 1208, 318, 8, 1]),
+        ("x^6+1 @ 167", curveQ ([1, 0, 0, 0, 0, 0, 1], []), z 167, [27889, 0, 334, 0, 1]),
+        ("x^6+x^2+2 @ 151", curveQ ([2, 0, 1, 0, 0, 0, 1], []), z 151, [22801, 2416, 302, 16, 1]),
+        ("x^6+x @ 151", curveQ ([0, 1, 0, 0, 0, 0, 1], []), z 151, [22801, ~604, ~194, ~4, 1])
+      ]
+      val cNonInt2 = curveQRats ([R.one, R.one, R.zero, R.zero, R.zero, q (1, 2)], [])
+
+      (* 5. periods on odd-degree close roots (g = 2) & genus 3 *)
+      fun verifyPeriodsReg (lbl : string, c : CB.t Hyperell.curve, g : int, prec : int, tolExp : int) =
+        let
+          val wp = prec + 32
+          val bigP = Hyperell.periods prec c
+          val o1 = BallLinAlg.complexMat (List.tabulate (g, fn i =>
+            List.tabulate (g, fn j => BallLinAlg.complexSub (bigP, i, j))))
+          val o2 = BallLinAlg.complexMat (List.tabulate (g, fn i =>
+            List.tabulate (g, fn j => BallLinAlg.complexSub (bigP, i, g + j))))
+          val tol = RB.mul2Exp (RB.one, z tolExp)
+        in
+          case BallLinAlg.complexSolve wp (o1, o2) of
+            NONE => Expect.that (lbl ^ " Omega_1 invertible", false)
+          | SOME tau =>
+              let
+                fun checkSym i =
+                  if i >= g then ()
+                  else
+                    let
+                      fun inner j =
+                        if j >= g then ()
+                        else
+                          let
+                            val tij = BallLinAlg.complexSub (tau, i, j)
+                            val tji = BallLinAlg.complexSub (tau, j, i)
+                            val diff = CB.abs wp (CB.sub wp (tij, tji))
+                          in
+                            Expect.that (lbl ^ " tau[" ^ Int.toString i ^ "," ^ Int.toString j ^ "] symmetric",
+                              CB.isFinite tij andalso RB.provablyLe (diff, tol));
+                            inner (j + 1)
+                          end
+                    in
+                      inner (i + 1);
+                      checkSym (i + 1)
+                    end
+                val imSym = BallLinAlg.realMat (List.tabulate (g, fn i =>
+                  List.tabulate (g, fn j =>
+                    let
+                      val a = CB.im (BallLinAlg.complexSub (tau, i, j))
+                      val b = CB.im (BallLinAlg.complexSub (tau, j, i))
+                    in
+                      RB.mul2Exp (RB.add wp (a, b), z ~1)
+                    end)))
+              in
+                checkSym 0;
+                Expect.that (lbl ^ " Im(tau) > 0", Option.isSome (BallLinAlg.realCholesky wp imSym))
+              end
+        end
+
+      (* 6. ratPoints with roots outside [-H, H] and deduplication *)
+      val cOutRoots = curveQ ([1, 0, 0, ~100, 0, 1], [])
+      val ptsOut = Hyperell.ratPoints (cOutRoots, z 3)
+      val cOdd = curveQ ([1, 1, 0, 0, 0, 1], [])
+    in
+      (* InfPlus/InfMinus over F_{p^n} *)
+      Expect.that ("F_5 y^2=2x^6+1 InfPlus false", not (Hyperell.isOnCurveCtx ctx5 (c5_2x6, Hyperell.InfPlus)));
+      Expect.that ("F_5 y^2=2x^6+1 InfMinus false", not (Hyperell.isOnCurveCtx ctx5 (c5_2x6, Hyperell.InfMinus)));
+      Expect.that ("F_25 y^2=2x^6+1 InfPlus true", Hyperell.isOnCurveCtx ctx25 (c25_2x6, Hyperell.InfPlus));
+      Expect.that ("F_25 y^2=2x^6+1 InfMinus true", Hyperell.isOnCurveCtx ctx25 (c25_2x6, Hyperell.InfMinus));
+      Expect.that ("F_4 y^2+(x^3+1)y=x^6+1 InfPlus true (Tr=0)", Hyperell.isOnCurveCtx ctx4 (c4_as, Hyperell.InfPlus));
+      Expect.that ("F_4 y^2+(x^3+1)y=x^6+1 InfMinus true (Tr=0)", Hyperell.isOnCurveCtx ctx4 (c4_as, Hyperell.InfMinus));
+      Expect.that ("F_8 y^2+(x^3+1)y=x^6+1 InfPlus false (Tr=1)", not (Hyperell.isOnCurveCtx ctx8 (c8_as, Hyperell.InfPlus)));
+      Expect.that ("F_8 y^2+(x^3+1)y=x^6+1 InfMinus false (Tr=1)", not (Hyperell.isOnCurveCtx ctx8 (c8_as, Hyperell.InfMinus)));
+
+      (* minimalModel fixes *)
+      Expect.that ("minimalModel 5x^6+125x^2+625 drops v_5(disc) from 25 to 15",
+        valRat (Hyperell.discQ cCont5, z 5) = SOME 25 andalso
+        valRat (Hyperell.discQ cCont5Min, z 5) = SOME 15 andalso
+        curveEqQ (Hyperell.changeCurveCtx ratCtx (cCont5, chCont5), cCont5Min));
+      Expect.that ("minimalModel g=3 x^7+1 terminates and transforms validly",
+        isIntegralCurveRat cG3Min andalso
+        curveEqQ (Hyperell.changeCurveCtx ratCtx (cG3, chG3), cG3Min));
+
+      (* Liu genus2Red p = 3 *)
+      List.app (fn (lbl, c, expFp) =>
+        let
+          val r = Hyperell.genus2Red (c, SOME (z 3))
+        in
+          Expect.eq IntInf.toString (lbl ^ " cond = 3^" ^ Int.toString expFp,
+            IntInf.pow (z 3, expFp), fn () => #conductor r)
+        end) liuP3Cases;
+
+      (* Cartier-Manin charPoly / genus2CharPoly p > 150 *)
+      List.app (fn (lbl, c, p, expCs) =>
+        let
+          val expPoly = intPoly expCs
+        in
+          Expect.eq (fn poly => IntPoly.toString ("T", poly)) (lbl ^ " charPoly", expPoly,
+            fn () => Hyperell.charPoly (c, p));
+          Expect.eq (fn poly => IntPoly.toString ("T", poly)) (lbl ^ " genus2CharPoly", expPoly,
+            fn () => Hyperell.genus2CharPoly (c, p))
+        end) cmCases;
+      expectMathError ("err-charPoly-p2-nonintegral", MathError.Domain,
+        fn () => Hyperell.charPoly (cNonInt2, z 2));
+
+      (* Periods odd-degree close roots & genus 3 *)
+      verifyPeriodsReg ("periods g=2 x^5+2x^3-x+5", curveC ([5, ~1, 0, 2, 0, 1], []), 2, 96, ~60);
+      verifyPeriodsReg ("periods g=3 x^7+x+1", curveC ([1, 1, 0, 0, 0, 0, 0, 1], []), 3, 96, ~50);
+
+      (* ratPoints deduplication & out-of-range roots: InfPlus + (-1,+-10) + (0,+-1) = 5 *)
+      Expect.eq Int.toString ("ratPoints x^5-100x^3+1 H=3 unique count = 5", 5, fn () => List.length ptsOut);
+      Expect.that ("ratPoints x^5-100x^3+1 all on curve",
+        List.all (fn pt => Hyperell.isOnCurveCtx ratCtx (cOutRoots, pt)) ptsOut);
+      Expect.that ("ratPoints x^5-100x^3+1 includes InfPlus",
+        List.exists (fn pt => ptEqQ (pt, Hyperell.InfPlus)) ptsOut);
+      Expect.that ("ratPoints x^5-100x^3+1 finds (-1, 10)",
+        List.exists (fn pt => ptEqQ (pt, Hyperell.Affine (R.fromInt ~1, R.fromInt 10))) ptsOut);
+      Expect.that ("ratPoints x^5-100x^3+1 finds (0, 1)",
+        List.exists (fn pt => ptEqQ (pt, Hyperell.Affine (R.zero, R.one))) ptsOut);
+
+      (* Security / DoS budget caps *)
+      expectMathError ("err-ratPoints-budget", MathError.Budget,
+        fn () => Hyperell.ratPoints (cOdd, z 1000001));
+      expectMathError ("err-periods-budget", MathError.Budget,
+        fn () => Hyperell.periods 5000 (curveC ([1, 1, 0, 0, 0, 1], [])));
+      expectMathError ("err-padicFrobenius-prec-budget", MathError.Budget,
+        fn () => Hyperell.padicFrobenius (cOdd, z 5, 201));
+      expectMathError ("err-charPoly-prime-budget", MathError.Budget,
+        fn () => Hyperell.charPoly (cOdd, z 2000003))
+    end
+
   val tests =
     Test.describe "math/curve/hyperell"
       [Test.it "models-invariants-transforms" testModelsInvariantsTransforms,
        Test.it "liu-genus2-red" testLiuGenus2Red,
        Test.it "padic-frobenius-and-charpoly" testPadicAndCharPoly,
        Test.it "periods-ratpoints-auto-isisom" testPeriodsRatPointsAutoIsom,
-       Test.it "errors-and-domain" testErrorsAndDomain]
+       Test.it "errors-and-domain" testErrorsAndDomain,
+       Test.it "audit-regressions-hyperell" testAuditRegressionsHyperell]
 end
 
 structure HyperellSuiteTestMain =

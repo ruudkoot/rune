@@ -104,7 +104,8 @@ struct
                             val ad = Real.abs d
                             val g = RealVector.sub (gv, i)
                             val gradD =
-                              if ad < beta then d / beta
+                              if Real.isNan d then d
+                              else if ad < beta then d / beta
                               else if d > 0.0 then 1.0
                               else if d < 0.0 then ~1.0
                               else 0.0
@@ -159,34 +160,131 @@ struct
       applyReduction red loss
     end
 
+  fun spReal (v : real) : real =
+    if Real.isNan v then v
+    else if Real.== (v, Real.negInf) then 0.0
+    else if Real.== (v, Real.posInf) then Real.posInf
+    else Real.max (v, 0.0) + Special.log1p (Math.exp (~(Real.abs v)))
+
+  fun sigReal (v : real) : real =
+    if Real.isNan v then v
+    else if v >= 0.0 then 1.0 / (1.0 + Math.exp (~v))
+    else let val ex = Math.exp v in ex / (1.0 + ex) end
+
   fun bceWithLogits {posWeight : 'a Tensor.t option, reduction : reduction}
       (logits : 'a A.var, target : 'a A.var) : 'a A.var =
     let
       val opName = "NnLoss.bceWithLogits"
       val () = checkSameShapeAndDtype (opName, logits, target)
       val dt = A.dtype logits
-      val loss =
+      val shp = A.shape logits
+      val pwBOpt =
         case posWeight of
-          NONE => A.sub (A.softplus logits, A.mul (logits, target))
+          NONE => NONE
         | SOME pw =>
             let
               val () =
                 if D.id (Tensor.dtype pw) = D.id dt then ()
                 else NnError.dtypeError (opName, "posWeight dtype mismatch")
               val pwB =
-                Tensor.broadcastTo (pw, A.shape logits)
+                Tensor.broadcastTo (pw, shp)
                 handle TensorError.TensorError {message, ...} =>
                   NnError.shapeError (opName, "posWeight shape cannot broadcast: " ^ message)
-              val ones = A.const (Tensor.onesLike (A.primal logits))
-              val pwVar = A.const pwB
-              val logWeight = A.add (ones, A.mul (A.sub (pwVar, ones), target))
-              val negLogits = A.neg logits
-              val m = A.relu negLogits
-              val term1 = A.mul (A.sub (ones, target), logits)
-              val sp = A.add (m, A.ln (A.add (A.exp (A.neg m), A.exp (A.sub (negLogits, m)))))
             in
-              A.add (term1, A.mul (logWeight, sp))
+              SOME pwB
             end
+      val pwVecOpt = Option.map toF64Vec pwBOpt
+      val loss =
+        A.customVjpHigherOrder {
+          forward = (fn [px, py] =>
+            let
+              val xv = toF64Vec px
+              val yv = toF64Vec py
+              val n = RealVector.length xv
+              val outArr = RealArray.array (n, 0.0)
+              fun fwd i =
+                if i >= n then ()
+                else
+                  let
+                    val x = RealVector.sub (xv, i)
+                    val y = RealVector.sub (yv, i)
+                    val w = case pwVecOpt of NONE => 1.0 | SOME wv => RealVector.sub (wv, i)
+                    val v =
+                      if Real.isNan x orelse Real.isNan y orelse Real.isNan w then 0.0 / 0.0
+                      else
+                        let
+                          val tPos = if Real.== (y, 0.0) then 0.0 else w * y * spReal (~x)
+                          val tNeg = if Real.== (y, 1.0) then 0.0 else (1.0 - y) * spReal x
+                        in
+                          tPos + tNeg
+                        end
+                  in
+                    RealArray.update (outArr, i, v);
+                    fwd (i + 1)
+                  end
+              val () = fwd 0
+              fun pullback gOut =
+                let
+                  val gv = toF64Vec gOut
+                  val gxArr = RealArray.array (n, 0.0)
+                  val gyArr = RealArray.array (n, 0.0)
+                  fun bwd i =
+                    if i >= n then ()
+                    else
+                      let
+                        val x = RealVector.sub (xv, i)
+                        val y = RealVector.sub (yv, i)
+                        val w = case pwVecOpt of NONE => 1.0 | SOME wv => RealVector.sub (wv, i)
+                        val g = RealVector.sub (gv, i)
+                        val (dx, dy) =
+                          if Real.isNan x orelse Real.isNan y orelse Real.isNan w then
+                            (0.0 / 0.0, 0.0 / 0.0)
+                          else
+                            let
+                              val dp = if Real.== (y, 0.0) then 0.0 else w * y * sigReal (~x)
+                              val dn = if Real.== (y, 1.0) then 0.0 else (1.0 - y) * sigReal x
+                            in
+                              (dn - dp, w * spReal (~x) - spReal x)
+                            end
+                      in
+                        RealArray.update (gxArr, i, g * dx);
+                        RealArray.update (gyArr, i, g * dy);
+                        bwd (i + 1)
+                      end
+                  val () = bwd 0
+                in
+                  [fromF64Vec (dt, shp, RealArray.vector gxArr),
+                   fromF64Vec (dt, shp, RealArray.vector gyArr)]
+                end
+            in
+              (fromF64Vec (dt, shp, RealArray.vector outArr), pullback)
+            end
+            | _ => NnError.argError (opName, "internal arity")),
+          forwardVar = SOME (fn [vx, vy] =>
+            let
+              val ones = A.const (Tensor.onesLike (A.primal vx))
+              val spNeg = A.softplus (A.neg vx)
+              val spPos = A.softplus vx
+              val sigNeg = A.sigmoid (A.neg vx)
+              val sigPos = A.sigmoid vx
+              val oneMinusY = A.sub (ones, vy)
+              val (termPos, dxPos, dyPos) =
+                case pwBOpt of
+                  NONE => (A.mul (vy, spNeg), A.mul (vy, sigNeg), spNeg)
+                | SOME pwB =>
+                    let val pwV = A.const pwB
+                    in (A.mul (pwV, A.mul (vy, spNeg)),
+                        A.mul (pwV, A.mul (vy, sigNeg)),
+                        A.mul (pwV, spNeg))
+                    end
+              val y = A.add (termPos, A.mul (oneMinusY, spPos))
+              val dx = A.sub (A.mul (oneMinusY, sigPos), dxPos)
+              val dy = A.sub (dyPos, spPos)
+            in
+              (y, fn g => [A.mul (g, dx), A.mul (g, dy)])
+            end
+            | _ => NnError.argError (opName, "internal arity"))
+        } [logits, target]
     in
       applyReduction reduction loss
     end
@@ -235,7 +333,10 @@ struct
       val totalSamples = nBatch * spatialSize
       val tgtArr =
         Array.tabulate (totalSamples, fn idx =>
-          let val t = Int64.toInt (Vector.sub (tVec64, idx))
+          let
+            val t =
+              Int64.toInt (Vector.sub (tVec64, idx))
+              handle Overflow => NnError.argError (opName, "target index overflow")
           in
             case ignoreIndex of
               SOME ign =>
@@ -312,7 +413,6 @@ struct
                     case reduction of
                       NoReduction => toF64Vec gOut
                     | _ => RealVector.fromList []
-                  val meanDenom = if Real.== (wSum, 0.0) then 1.0 else wSum
                   fun bwd (n, s) =
                     if n >= nBatch then ()
                     else if s >= spatialSize then bwd (n + 1, 0)
@@ -328,7 +428,7 @@ struct
                               case reduction of
                                 NoReduction => RealVector.sub (gVec, sampleIdx)
                               | Sum => gScalar
-                              | Mean => gScalar / meanDenom
+                              | Mean => if Real.== (wSum, 0.0) then 0.0 else gScalar / wSum
                             val lpIdx = (n * cDim + cls) * spatialSize + s
                           in
                             RealArray.update (gLpArr, lpIdx, ~w * g)
@@ -370,6 +470,7 @@ struct
         nll {ignoreIndex = ignoreIndex, weight = classWeights, reduction = reduction} (logProbs, targets)
       else
         let
+          val wVecOpt = resolveClassWeights (opName, dt, cDim, classWeights)
           val nllLoss =
             nll {ignoreIndex = ignoreIndex, weight = classWeights, reduction = NoReduction}
                 (logProbs, targets)
@@ -387,8 +488,16 @@ struct
           val smoothLoss = A.neg (A.mean {axes = SOME [classAxis], keepdims = false} lpWeighted)
           val tVec64 = Tensor.toVector (Tensor.contiguous targets)
           val totalSamples = Tensor.size targets
-          val wVecOpt = resolveClassWeights (opName, dt, cDim, classWeights)
-          val activeMaskArr = Array.array (totalSamples, 1.0)
+          val meanClassW =
+            case wVecOpt of
+              NONE => 1.0
+            | SOME wv =>
+                let
+                  val s = RealVector.foldl (op +) 0.0 wv
+                in
+                  s / Real.fromInt cDim
+                end
+          val activeBoolArr = Array.array (totalSamples, true)
           val wSumRef = ref 0.0
           val () =
             let
@@ -396,10 +505,12 @@ struct
                 if i >= totalSamples then ()
                 else
                   let
-                    val t = Int64.toInt (Vector.sub (tVec64, i))
+                    val t =
+                      Int64.toInt (Vector.sub (tVec64, i))
+                      handle Overflow => NnError.argError (opName, "target index overflow")
                     val ignored = case ignoreIndex of SOME ign => t = ign | NONE => false
                   in
-                    if ignored then Array.update (activeMaskArr, i, 0.0)
+                    if ignored then Array.update (activeBoolArr, i, false)
                     else
                       let
                         val w =
@@ -407,8 +518,9 @@ struct
                             NONE => 1.0
                           | SOME wv =>
                               if t >= 0 andalso t < cDim then RealVector.sub (wv, t) else 1.0
+                        val effW = (1.0 - labelSmoothing) * w + labelSmoothing * meanClassW
                       in
-                        wSumRef := !wSumRef + w
+                        wSumRef := !wSumRef + effW
                       end;
                     scan (i + 1)
                   end
@@ -416,13 +528,13 @@ struct
               scan 0
             end
           val outShp = Tensor.shape targets
-          val activeMask =
-            fromF64Vec (dt, outShp,
-              RealVector.tabulate (totalSamples, fn i => Array.sub (activeMaskArr, i)))
+          val activeBoolMask =
+            Tensor.fromVector D.bool (outShp, Array.vector activeBoolArr)
+          val zerosOut = A.const (Tensor.zeros dt outShp)
+          val maskedSmooth = A.whereOp (activeBoolMask, smoothLoss, zerosOut)
           val combined =
             A.add (A.scale (scalarOf (dt, 1.0 - labelSmoothing), nllLoss),
-                   A.scale (scalarOf (dt, labelSmoothing),
-                          A.mul (smoothLoss, A.const activeMask)))
+                   A.scale (scalarOf (dt, labelSmoothing), maskedSmooth))
         in
           case reduction of
             NoReduction => combined
@@ -441,17 +553,29 @@ struct
     let
       val opName = "NnLoss.klDiv"
       val () = checkSameShapeAndDtype (opName, inputLogProbs, target)
+      val pt = A.primal target
+      val zeros = A.const (Tensor.zerosLike pt)
       val loss =
         if logTarget then
-          A.mul (A.exp target, A.sub (target, inputLogProbs))
+          let
+            val dt = A.dtype target
+            val negInfT = Tensor.fullLike (pt, scalarOf (dt, Real.negInf))
+            val activeMask = Tensor.ne (pt, negInfT)
+            val safeT = A.whereOp (activeMask, target, zeros)
+            val safeIn = A.whereOp (activeMask, inputLogProbs, zeros)
+            val raw = A.mul (A.exp safeT, A.sub (safeT, safeIn))
+          in
+            A.whereOp (activeMask, raw, zeros)
+          end
         else
           let
-            val pt = A.primal target
-            val posMask = Tensor.gt (pt, Tensor.zerosLike pt)
+            val posMask =
+              Tensor.logicalOr (Tensor.gt (pt, Tensor.zerosLike pt), Tensor.isNan pt)
             val safeT = A.whereOp (posMask, target, A.const (Tensor.onesLike pt))
-            val raw = A.mul (target, A.sub (A.ln safeT, inputLogProbs))
+            val safeIn = A.whereOp (posMask, inputLogProbs, zeros)
+            val raw = A.mul (safeT, A.sub (A.ln safeT, safeIn))
           in
-            A.whereOp (posMask, raw, A.const (Tensor.zerosLike pt))
+            A.whereOp (posMask, raw, zeros)
           end
     in
       applyReduction reduction loss
@@ -480,13 +604,23 @@ struct
         else if Tensor.shape target <> expectedTShp then
           NnError.shapeError (opName, "target shape mismatch")
         else ()
+      val () =
+        RealVector.app (fn v =>
+          if Real.== (v, 1.0) orelse Real.== (v, ~1.0) then ()
+          else NnError.argError (opName, "cosineEmbedding target entries must be 1.0 or -1.0"))
+          (toF64Vec target)
       val _ = was1d
-      val eps = scalarOf (dt, 1.0e~12)
-      val epsC = A.const (Tensor.scalar dt eps)
+      val (epsVal, epsSqVal) =
+        case D.id dt of
+          D.F64 => (1.0e~12, 1.0e~24)
+        | D.F32 => (1.0e~8, 1.0e~16)
+        | _ => (1.0e~3, 1.0e~6)
+      val epsC = A.const (Tensor.scalar dt (scalarOf (dt, epsVal)))
+      val epsSqC = A.const (Tensor.scalar dt (scalarOf (dt, epsSqVal)))
       val featAx = rk - 1
       val dot = A.sum {axes = SOME [featAx], keepdims = false} (A.mul (x1, x2))
-      val n1 = A.maximum (epsC, A.sqrt (A.add (epsC, A.sum {axes = SOME [featAx], keepdims = false} (A.mul (x1, x1)))))
-      val n2 = A.maximum (epsC, A.sqrt (A.add (epsC, A.sum {axes = SOME [featAx], keepdims = false} (A.mul (x2, x2)))))
+      val n1 = A.maximum (epsC, A.sqrt (A.add (epsSqC, A.sum {axes = SOME [featAx], keepdims = false} (A.mul (x1, x1)))))
+      val n2 = A.maximum (epsC, A.sqrt (A.add (epsSqC, A.sum {axes = SOME [featAx], keepdims = false} (A.mul (x2, x2)))))
       val cosSim = A.divOp (dot, A.mul (n1, n2))
       val ones = A.const (Tensor.onesLike (A.primal cosSim))
       val posLoss = A.sub (ones, cosSim)
@@ -515,20 +649,43 @@ struct
       val ax = rk - 1
       fun dist (a, b) =
         let
-          val d = A.abs (A.sub (a, b))
+          val diff = A.sub (a, b)
           val epsC = A.const (Tensor.scalar dt (scalarOf (dt, eps)))
-          val sumP =
-            if Real.== (p, 2.0) then
-              A.sum {axes = SOME [ax], keepdims = false} (A.mul (d, d))
-            else if Real.== (p, 1.0) then
-              A.sum {axes = SOME [ax], keepdims = false} d
-            else
-              let val pC = A.const (Tensor.scalar dt (scalarOf (dt, p)))
-              in A.sum {axes = SOME [ax], keepdims = false} (A.pow (A.add (d, epsC), pC)) end
+          val epsSqC = A.const (Tensor.scalar dt (scalarOf (dt, eps * eps)))
         in
-          if Real.== (p, 1.0) then sumP
-          else if Real.== (p, 2.0) then A.sqrt (A.add (sumP, epsC))
-          else A.pow (A.add (sumP, epsC), A.const (Tensor.scalar dt (scalarOf (dt, 1.0 / p))))
+          if Real.== (p, 2.0) then
+            let
+              val sumSq = A.sum {axes = SOME [ax], keepdims = false} (A.mul (diff, diff))
+            in
+              if Real.== (eps, 0.0) then
+                let
+                  val pSq = A.primal sumSq
+                  val posM = Tensor.gt (pSq, Tensor.zerosLike pSq)
+                  val safeSq = A.whereOp (posM, sumSq, A.const (Tensor.onesLike pSq))
+                in
+                  A.whereOp (posM, A.sqrt safeSq, A.const (Tensor.zerosLike pSq))
+                end
+              else A.sqrt (A.add (sumSq, epsSqC))
+            end
+          else if Real.== (p, 1.0) then
+            A.sum {axes = SOME [ax], keepdims = false} (A.abs diff)
+          else
+            let
+              val d = A.abs diff
+              val pC = A.const (Tensor.scalar dt (scalarOf (dt, p)))
+              val invPC = A.const (Tensor.scalar dt (scalarOf (dt, 1.0 / p)))
+              val sumP = A.sum {axes = SOME [ax], keepdims = false} (A.pow (A.add (d, epsC), pC))
+            in
+              if Real.== (eps, 0.0) then
+                let
+                  val pS = A.primal sumP
+                  val posM = Tensor.gt (pS, Tensor.zerosLike pS)
+                  val safeS = A.whereOp (posM, sumP, A.const (Tensor.onesLike pS))
+                in
+                  A.whereOp (posM, A.pow (safeS, invPC), A.const (Tensor.zerosLike pS))
+                end
+              else A.pow (A.add (sumP, epsC), invPC)
+            end
         end
       val dAp = dist (anchor, positive)
       val dAn0 = dist (anchor, negative)
@@ -562,34 +719,108 @@ struct
           [n, c] => (n, c)
         | _ => NnError.shapeError (opName, "focal expects 2-D [N, C] logits")
       val () =
-        if Tensor.shape targets <> [nBatch] then
+        if cDim <= 0 then NnError.shapeError (opName, "number of classes must be positive")
+        else if Tensor.shape targets <> [nBatch] then
           NnError.shapeError (opName, "targets must have shape [N]")
         else ()
-      val logProbs = A.logSoftmax {axis = 1} logits
-      val idx2d = A.reshape (logProbs, [nBatch, cDim])
       val tVec64 = Tensor.toVector (Tensor.contiguous targets)
-      val () =
-        Vector.app (fn idx64 =>
-          let val t = Int64.toInt idx64
+      val tVec =
+        Vector.tabulate (nBatch, fn i =>
+          let
+            val t =
+              Int64.toInt (Vector.sub (tVec64, i))
+              handle Overflow => NnError.argError (opName, "target index overflow")
           in
             if t < 0 orelse t >= cDim then
               NnError.argError (opName, "target index out of range")
-            else ()
-          end) tVec64
-      val tCol = Tensor.reshape (targets, [nBatch, 1])
-      val logPt = A.squeeze (A.gather {axis = 1} (idx2d, tCol), SOME [1])
-      val pt = A.exp logPt
-      val ones = A.const (Tensor.onesLike (A.primal pt))
-      val modFactor =
-        if Real.== (gamma, 0.0) then ones
-        else A.pow (A.sub (ones, pt), A.const (Tensor.scalar dt (scalarOf (dt, gamma))))
-      val raw = A.neg (A.mul (modFactor, logPt))
-      val scaled =
-        case alpha of
-          NONE => raw
-        | SOME a => A.scale (scalarOf (dt, a), raw)
+            else t
+          end)
+      val alphaScale = case alpha of NONE => 1.0 | SOME a => a
+      val raw =
+        A.customVjp {
+          forward = (fn [pLogits] =>
+            if nBatch = 0 then
+              (Tensor.zeros dt [0], fn _ => [Tensor.zeros dt shp])
+            else
+              let
+                val pLogSm = Tensor.logSoftmax {axis = 1} pLogits
+                val lpVec = toF64Vec pLogSm
+                val lossArr = RealArray.array (nBatch, 0.0)
+                val dLogPtArr = RealArray.array (nBatch, 0.0)
+                fun fwd i =
+                  if i >= nBatch then ()
+                  else
+                    let
+                      val t = Vector.sub (tVec, i)
+                      val logPt = RealVector.sub (lpVec, i * cDim + t)
+                      val (lv, dlp) =
+                        if Real.isNan logPt then (logPt, logPt)
+                        else if Real.== (gamma, 0.0) then
+                          (~alphaScale * logPt, ~alphaScale)
+                        else
+                          let
+                            val oneMinusPt = ~(Special.expm1 logPt)
+                          in
+                            if Real.== (oneMinusPt, 0.0) orelse Real.== (logPt, 0.0) then
+                              (0.0, 0.0)
+                            else
+                              let
+                                val pt = Math.exp logPt
+                                val modF = Math.pow (oneMinusPt, gamma)
+                                val ptLogPt = if Real.== (pt, 0.0) then 0.0 else pt * logPt
+                                val dCore =
+                                  ~modF + gamma * Math.pow (oneMinusPt, gamma - 1.0) * ptLogPt
+                              in
+                                (~alphaScale * modF * logPt, alphaScale * dCore)
+                              end
+                          end
+                    in
+                      RealArray.update (lossArr, i, lv);
+                      RealArray.update (dLogPtArr, i, dlp);
+                      fwd (i + 1)
+                    end
+                val () = fwd 0
+                fun pullback gOut =
+                  let
+                    val gv = toF64Vec gOut
+                    val gLogitsArr = RealArray.array (nBatch * cDim, 0.0)
+                    fun bwdRow i =
+                      if i >= nBatch then ()
+                      else
+                        let
+                          val t = Vector.sub (tVec, i)
+                          val scaleI = RealVector.sub (gv, i) * RealArray.sub (dLogPtArr, i)
+                          val base = i * cDim
+                          fun bwdCol j =
+                            if j >= cDim then ()
+                            else
+                              let
+                                val p = Math.exp (RealVector.sub (lpVec, base + j))
+                                val ind = if j = t then 1.0 else 0.0
+                              in
+                                RealArray.update (gLogitsArr, base + j, scaleI * (ind - p));
+                                bwdCol (j + 1)
+                              end
+                        in
+                          bwdCol 0;
+                          bwdRow (i + 1)
+                        end
+                    val () = bwdRow 0
+                  in
+                    [fromF64Vec (dt, shp, RealArray.vector gLogitsArr)]
+                  end
+              in
+                (fromF64Vec (dt, [nBatch], RealArray.vector lossArr), pullback)
+              end
+            | _ => NnError.argError (opName, "internal arity"))
+        } [logits]
     in
-      applyReduction reduction scaled
+      if nBatch = 0 then
+        case reduction of
+          NoReduction => raw
+        | _ => A.const (Tensor.scalar dt (scalarOf (dt, 0.0)))
+      else
+        applyReduction reduction raw
     end
 
   (* ---- Exact Log-Space Forward-Backward CTC Loss ---- *)
@@ -652,6 +883,7 @@ struct
             (* Renormalize along class axis via logSoftmax so inputs & gradients are invariant & exact *)
             val pLogSm = Tensor.logSoftmax {axis = 2} pLogits
             val lpVec = toF64Vec pLogSm
+            val targetsVec = Vector.fromList targets
             val losses = RealArray.array (nBatch, 0.0)
             val gradLpArr = RealArray.array (tMax * nBatch * nClasses, 0.0)
 
@@ -659,7 +891,7 @@ struct
               let
                 val tLen = Vector.sub (inputLengths, b)
                 val uLen = Vector.sub (targetLengths, b)
-                val tgt = List.nth (targets, b)
+                val tgt = Vector.sub (targetsVec, b)
                 val sLen = 2 * uLen + 1
                 val lPrime =
                   Vector.tabulate (sLen, fn s =>
@@ -717,7 +949,20 @@ struct
                       if sLen = 1 then getA (tLen - 1, 0)
                       else logAddExp (getA (tLen - 1, sLen - 1), getA (tLen - 1, sLen - 2))
                   in
-                    if not (Real.isFinite logZ) then
+                    if Real.isNan logZ then
+                      let
+                        val nanV = 0.0 / 0.0
+                        fun setNanGrad (t, k) =
+                          if t >= tLen then ()
+                          else if k >= nClasses then setNanGrad (t + 1, 0)
+                          else
+                            (RealArray.update (gradLpArr, (t * nBatch + b) * nClasses + k, nanV);
+                             setNanGrad (t, k + 1))
+                      in
+                        RealArray.update (losses, b, nanV);
+                        setNanGrad (0, 0)
+                      end
+                    else if not (Real.isFinite logZ) then
                       RealArray.update (losses, b, if zeroInfinity then 0.0 else Real.posInf)
                     else
                       let

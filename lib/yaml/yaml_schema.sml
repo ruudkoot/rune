@@ -178,16 +178,34 @@ struct
 
   fun parseRealString (s : string) : real option =
     let
-      (* SML Real.fromString parses standard ASCII signs and exponents. *)
-      val s2 =
-        if String.size s > 0 andalso String.sub (s, 0) = #"+" then
-          String.extract (s, 1, NONE)
-        else s
+      val n = String.size s
+      val cb = CharBuf.new (n + 2)
+      val start =
+        if n > 0 andalso String.sub (s, 0) = #"+" then 1
+        else if n > 0 andalso String.sub (s, 0) = #"-" then (CharBuf.pushChar (cb, #"-"); 1)
+        else 0
+      (* Normalize ".5" -> "0.5" and "1." / "1.e5" -> "1.0" / "1.0e5" so SML
+         Real.fromString (IEEEReal.scanNumeral) always consumes the full float
+         including any exponent following a trailing decimal point. *)
+      fun loop i =
+        if i >= n then CharBuf.toString cb
+        else
+          let val c = String.sub (s, i) in
+            if c = #"." then
+              (if i = start then CharBuf.pushChar (cb, #"0") else ();
+               CharBuf.pushChar (cb, #".");
+               if i + 1 >= n orelse not (Ascii.isDigit (String.sub (s, i + 1))) then
+                 CharBuf.pushChar (cb, #"0")
+               else ();
+               loop (i + 1))
+            else
+              (CharBuf.pushChar (cb, c); loop (i + 1))
+          end
     in
-      Real.fromString s2
+      Real.fromString (loop start)
     end
 
-  fun parseCoreFloat (s : string) : real option =
+  fun parseCoreFloat (allowIntForm : bool) (s : string) : real option =
     if s = ".inf" orelse s = ".Inf" orelse s = ".INF"
        orelse s = "+.inf" orelse s = "+.Inf" orelse s = "+.INF" then
       SOME Real.posInf
@@ -228,9 +246,10 @@ struct
               val d1 = scanDigits start
             in
               if d1 = start then false
-              else if d1 < n andalso String.sub (s, d1) = #"." then
+              else if d1 = n then allowIntForm
+              else if String.sub (s, d1) = #"." then
                 let val d2 = scanDigits (d1 + 1) in checkExp d2 end
-              else if d1 < n andalso (String.sub (s, d1) = #"e" orelse String.sub (s, d1) = #"E") then
+              else if String.sub (s, d1) = #"e" orelse String.sub (s, d1) = #"E" then
                 checkExp d1
               else false
             end
@@ -238,7 +257,7 @@ struct
         if valid then parseRealString s else NONE
       end
 
-  fun parseJsonFloat (s : string) : real option =
+  fun parseJsonFloat (allowIntForm : bool) (s : string) : real option =
     let
       val n = String.size s
       fun scanDigits i =
@@ -276,7 +295,7 @@ struct
                   end
                 else (false, afterFrac)
             in
-              if (hasFrac orelse hasExp) andalso afterExp = n then parseRealString s
+              if (hasFrac orelse hasExp orelse allowIntForm) andalso afterExp = n then parseRealString s
               else NONE
             end
         end
@@ -393,7 +412,7 @@ struct
           end
     end
 
-  fun parseYaml11Float (s : string) : real option =
+  fun parseYaml11Float (allowIntForm : bool) (s : string) : real option =
     if s = ".inf" orelse s = ".Inf" orelse s = ".INF"
        orelse s = "+.inf" orelse s = "+.Inf" orelse s = "+.INF" then
       SOME Real.posInf
@@ -408,23 +427,53 @@ struct
           if n > 0 andalso String.sub (s, 0) = #"-" then (true, 1)
           else if n > 0 andalso String.sub (s, 0) = #"+" then (false, 1)
           else (false, 0)
+        fun scanDigitsUnderscore i =
+          if i < n andalso (Ascii.isDigit (String.sub (s, i)) orelse String.sub (s, i) = #"_") then
+            scanDigitsUnderscore (i + 1)
+          else i
+        fun scanPlainDigits i =
+          if i < n andalso Ascii.isDigit (String.sub (s, i)) then scanPlainDigits (i + 1) else i
+        fun checkExpStrict i =
+          if i = n then true
+          else if String.sub (s, i) = #"e" orelse String.sub (s, i) = #"E" then
+            let
+              val j =
+                if i + 1 < n andalso (String.sub (s, i + 1) = #"+" orelse String.sub (s, i + 1) = #"-") then
+                  i + 2
+                else i + 1
+              val k = scanPlainDigits j
+            in
+              k > j andalso k = n
+            end
+          else false
       in
         if start >= n then NONE
         else if CharVector.exists (fn c => c = #":") (String.extract (s, start, NONE)) then
           parseSexagesimalFloat (s, start, neg)
         else
           let
-            (* Reject leading underscore right after sign or bare "." *)
             val first = String.sub (s, start)
+            val valid =
+              if first = #"." then
+                (* Leading dot must be followed immediately by a digit, never '_' *)
+                start + 1 < n andalso Ascii.isDigit (String.sub (s, start + 1))
+                andalso checkExpStrict (scanDigitsUnderscore (start + 1))
+              else if Ascii.isDigit first then
+                let
+                  val d1 = scanDigitsUnderscore (start + 1)
+                in
+                  if d1 = n then allowIntForm
+                  else if String.sub (s, d1) = #"." then
+                    checkExpStrict (scanDigitsUnderscore (d1 + 1))
+                  else if String.sub (s, d1) = #"e" orelse String.sub (s, d1) = #"E" then
+                    (* Reject trailing underscore immediately before exponent e.g. 1_e5 *)
+                    String.sub (s, d1 - 1) <> #"_" andalso checkExpStrict d1
+                  else false
+                end
+              else false
           in
-            if not (Ascii.isDigit first orelse first = #".") then NONE
-            else
-              let
-                val cleaned = stripUnderscores s
-              in
-                (* Ensure original had no underscore in exponent sign and matches core float after stripping *)
-                parseCoreFloat cleaned
-              end
+            if valid then parseCoreFloat allowIntForm (stripUnderscores s)
+            else NONE
           end
       end
 
@@ -629,7 +678,7 @@ struct
         end
     | FloatTag =>
         let
-          val parsed = if allowYaml11 then parseYaml11Float v else parseCoreFloat v
+          val parsed = if allowYaml11 then parseYaml11Float true v else parseCoreFloat true v
         in
           case parsed of
             SOME f => (FloatTag, ResolvedFloat f)
@@ -672,7 +721,7 @@ struct
       case parseCoreInt v of
         SOME i => (IntTag, ResolvedInt i)
       | NONE =>
-          (case parseCoreFloat v of
+          (case parseCoreFloat false v of
              SOME f => (FloatTag, ResolvedFloat f)
            | NONE => (StrTag, ResolvedStr v))
 
@@ -684,7 +733,7 @@ struct
       case parseJsonInt v of
         SOME i => (IntTag, ResolvedInt i)
       | NONE =>
-          (case parseJsonFloat v of
+          (case parseJsonFloat false v of
              SOME f => (FloatTag, ResolvedFloat f)
            | NONE => schemaError ("S008", "unresolvable plain scalar in JSON schema: " ^ v))
 
@@ -704,7 +753,7 @@ struct
       case parseYaml11Int v of
         SOME i => (IntTag, ResolvedInt i)
       | NONE =>
-          (case parseYaml11Float v of
+          (case parseYaml11Float false v of
              SOME f => (FloatTag, ResolvedFloat f)
            | NONE =>
                (case parseTimestamp v of
@@ -732,7 +781,7 @@ struct
       | IntTag => (case parseJsonInt v of
                      SOME i => (IntTag, ResolvedInt i)
                    | NONE => schemaError ("S003", "invalid JSON !!int scalar: " ^ v))
-      | FloatTag => (case parseJsonFloat v of
+      | FloatTag => (case parseJsonFloat true v of
                        SOME f => (FloatTag, ResolvedFloat f)
                      | NONE => schemaError ("S004", "invalid JSON !!float scalar: " ^ v))
       | StrTag => (StrTag, ResolvedStr v)
@@ -825,9 +874,10 @@ struct
                   case Utf8.decode (s, i) of
                     NONE => false
                   | SOME (cp, len) =>
-                      (* Reject C1 controls, BOM, NEL, LS, PS in plain scalars *)
+                      (* Reject C1 controls, BOM, NEL, LS, PS, and non-printable U+FFFE/U+FFFF in plain scalars *)
                       if (cp >= 0x80 andalso cp <= 0x9F)
-                         orelse cp = 0xFEFF orelse cp = 0x2028 orelse cp = 0x2029 then false
+                         orelse cp = 0xFEFF orelse cp = 0x2028 orelse cp = 0x2029
+                         orelse cp = 0xFFFE orelse cp = 0xFFFF then false
                       else scan (i + len)
               end
         in

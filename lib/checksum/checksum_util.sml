@@ -6,5 +6,5 @@ struct
   fun fromHex64 (s : string) : Word64.word =
     case StringCvt.scanString (Word64.scan StringCvt.HEX) s of
       SOME w => w
-    | NONE => 0w0
+    | NONE => raise Fail ("ChecksumUtil.fromHex64: invalid hex: " ^ s)
 end

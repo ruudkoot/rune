@@ -1222,6 +1222,246 @@ struct
       expectRBClose ("zeros [-143/10, ~14] #1", 25, List.nth (zNeg1, 0), RB.neg firstZeroRef)
     end
 
+  (* ---- 10. Audit Regressions: BallAnalysis ---- *)
+  fun testAuditRegressionsAnalysis () =
+    let
+      fun isDomain (MathError.Error {kind = MathError.Domain, ...}) = true
+        | isDomain _ = false
+      fun isBudget (MathError.Error {kind = MathError.Budget, ...}) = true
+        | isBudget _ = false
+
+      (* 1. solveReal / brentRealRoot on skewed large-scale functions (negative p, scaled tol) *)
+      val target12 = RB.fromIntInf (IntInf.pow (z 10, 12))
+      val target15 = RB.fromIntInf (IntInf.pow (z 10, 15))
+      fun fSq12 p x = RB.sub p (RB.sqr p x, target12)
+      fun fCube15 p x = RB.sub p (RB.powInt p (x, z 3), target15)
+      val rSq12 = BA.solveReal P (fSq12, RB.fromInt 100000, RB.fromInt 10000000)
+      val rCube15 = BA.solveReal P (fCube15, RB.fromInt 10000, RB.fromInt 1000000)
+
+      (* 2. sumNum and sumNumAp with pole at start - 1 (nUse = start + nCut) *)
+      val pi = RC.pi (P + 64)
+      val pi2Over6 = CB.fromRealBall (RB.divide P (RB.sqr P pi, RB.fromInt 6))
+      fun fPole99 p x = CB.inv p (CB.sqr p (CB.sub p (x, CB.fromInt 99)))
+      val resSumPole = BA.sumNum P (fPole99, z 100, NONE)
+      val resApPole = BA.sumNumAp P (fPole99, z 100, NONE)
+
+      (* 3. sumNum and sumNumAp with ExpDecay and negative start: sum_{n=-5}^oo exp(-n) = e^6/(e-1) *)
+      fun fExpNeg p x = CE.exp p (CB.neg x)
+      val eVal = RC.e (P + 64)
+      val exactExpSum = CB.fromRealBall (RB.divide P (RB.powInt (P + 64) (eVal, z 6), RB.sub (P + 64) (eVal, RB.one)))
+      val tabExp = BA.sumNumInit P (SOME RB.one)
+      val tabApExp = BA.sumNumApInit P (SOME RB.one)
+      val resSumExp = BA.sumNum P (fExpNeg, z ~5, SOME tabExp)
+      val resApExp = BA.sumNumAp P (fExpNeg, z ~5, SOME tabApExp)
+
+      (* 4. sumNumRat / prodNumRat degree-4 denominator (fixed Cauchy envelope 2^(2*dq-dp)) *)
+      val polyNm1Pow4 = Vector.fromList [R.one, R.fromInt ~4, R.fromInt 6, R.fromInt ~4, R.one]
+      val sumRat4 = BA.sumNumRat P (Vector.fromList [R.one], polyNm1Pow4, z 2)
+      val exactZeta4 = CB.fromRealBall (RB.divide P (RB.powInt (P + 64) (pi, z 4), RB.fromInt 90))
+      val prodRat4Num = Vector.fromList [R.zero, R.fromInt ~4, R.fromInt 6, R.fromInt ~4, R.one]
+      val prodRat4 = BA.prodNumRat P (prodRat4Num, polyNm1Pow4, z 3)
+      val exactProd4 = CB.fromRealBall (RB.divide P (RE.sinh (P + 64) pi, RB.mul2Exp (pi, z 2)))
+
+      (* Huge polynomial root raises Budget cleanly instead of Overflow *)
+      val bigR = IntInf.pow (z 10, 10)
+      val bigQ = Vector.fromList [R.fromIntInf (IntInf.* (bigR, bigR)), R.fromIntInf (IntInf.* (z ~2, bigR)), R.one]
+
+      (* 5. derivNum at huge |z| = 2^80 (order = 1) and wide-ball order = 2 *)
+      val bigZ = CB.fromRealBall (RB.fromBigFloat (BF.from2Exp (z 80)))
+      val dHugeZ = BA.derivNum 64 (fn p => fn w => CB.sqr p w, bigZ, 1)
+      val wantDHugeZ = CB.fromRealBall (RB.fromBigFloat (BF.from2Exp (z 81)))
+      val wideBall = CB.addError (CB.one, M.fromReal 1e~3)
+      val dWide2 = BA.derivNum 128 (fn p => fn w => CB.powInt p (w, z 3), wideBall, 2)
+      val wideBallSmall = CB.addError (CB.one, M.fromReal 1e~4)
+      val dWide2Small = BA.derivNum 128 (fn p => fn w => CB.powInt p (w, z 3), wideBallSmall, 2)
+
+      (* 6. contFracBall on exact integer/dyadic & inexact rational, bestAppr on deep dyadic *)
+      val cfOne = BA.contFracBall (RB.one, 5)
+      val cfDyadic = BA.contFracBall (RB.fromBigFloat (BF.fromManExp (z 43, z ~4)), 10)
+      val cfRat = BA.contFracBall (RB.fromRational 64 (q (355, 113)), 10)
+      val deepDyadic = RB.fromBigFloat (BF.from2Exp (z ~1000))
+      val apprDeep = BA.bestAppr (deepDyadic, z 10)
+    in
+      expectRBContains ("audit-solveReal-sq12", 100, #value rSq12, RB.fromInt 1000000);
+      expectRBContains ("audit-solveReal-cube15", 100, #value rCube15, RB.fromInt 100000);
+      Expect.raises ("audit-solveReal-inf-raises-Domain", isDomain,
+        fn () => ignore (BA.solveReal 64 (fn _ => fn x => x, RB.zero, RB.posInf)));
+
+      expectCBClose ("audit-sumNum-pole-at-start-1", 90, #value resSumPole, pi2Over6);
+      expectCBClose ("audit-sumNumAp-pole-at-start-1", 90, #value resApPole, pi2Over6);
+      expectCBClose ("audit-sumNum-expdecay-neg-start", 90, #value resSumExp, exactExpSum);
+      expectCBClose ("audit-sumNumAp-expdecay-neg-start", 90, #value resApExp, exactExpSum);
+
+      expectCBClose ("audit-sumNumRat-deg4", 105, sumRat4, exactZeta4);
+      expectCBClose ("audit-prodNumRat-deg4", 105, prodRat4, exactProd4);
+      Expect.raises ("audit-sumNumRat-huge-root-Budget", isBudget,
+        fn () => ignore (BA.sumNumRat 64 (Vector.fromList [R.one], bigQ, z 1)));
+
+      expectCBClose ("audit-derivNum-hugeZ", 50, #value dHugeZ, wantDHugeZ);
+      Expect.that ("audit-derivNum-wide-order2-contains-6",
+        CB.isFinite (#value dWide2) andalso CB.contains (#value dWide2, CB.fromInt 6) andalso
+        M.compare (RB.rad (CB.re (#value dWide2)), M.fromReal 0.25) = LESS);
+      Expect.that ("audit-derivNum-wide-order2-scales-linearly",
+        CB.isFinite (#value dWide2Small) andalso CB.contains (#value dWide2Small, CB.fromInt 6) andalso
+        M.compare (RB.rad (CB.re (#value dWide2Small)), M.fromReal 0.025) = LESS);
+      Expect.raises ("audit-derivNum-order200-Budget", isBudget,
+        fn () => ignore (BA.derivNum 64 (fn _ => fn w => w, CB.one, 200)));
+
+      Expect.eq (fn xs => String.concatWith "," (List.map IntInf.toString xs))
+        ("audit-contFracBall-exact-one", [z 1], fn () => cfOne);
+      Expect.eq (fn xs => String.concatWith "," (List.map IntInf.toString xs))
+        ("audit-contFracBall-exact-43/16", [z 2, z 1, z 2, z 5], fn () => cfDyadic);
+      Expect.eq (fn xs => String.concatWith "," (List.map IntInf.toString xs))
+        ("audit-contFracBall-inexact-355/113", [z 3, z 7], fn () => cfRat);
+      Expect.that ("audit-bestAppr-deep-dyadic=0", R.compare (apprDeep, R.zero) = EQUAL)
+    end
+
+  (* ---- 11. Audit Regressions: LSeries ---- *)
+  fun testAuditRegressionsLSeries () =
+    let
+      fun isDomain (MathError.Error {kind = MathError.Domain, ...}) = true
+        | isDomain _ = false
+      fun isBudget (MathError.Error {kind = MathError.Budget, ...}) = true
+        | isBudget _ = false
+
+      val PL = 64
+      val zSpec = mkZetaSpec ()
+      val thZeta = LS.thetaInit PL (zSpec, RB.fromRational PL (q (1, 2)), 0)
+
+      (* 1. cost with derivOrder = 25 does not overflow IntInf.toInt(25!) *)
+      val boxDer25 = {
+        center = RB.fromRational PL (q (1, 2)),
+        halfWidth = RB.one,
+        tMax = RB.one,
+        derivOrder = 25
+      }
+      val costDer25 = LS.cost PL (zSpec, boxDer25)
+      val boxDer100 = {
+        center = RB.fromRational PL (q (1, 2)),
+        halfWidth = RB.one,
+        tMax = RB.one,
+        derivOrder = 100
+      }
+
+      (* 2. checkFeq on broken spec (wrong rootNumber & indeterminate an) never returns < 0 *)
+      val badRootSpec : LS.spec = {
+        an = #an zSpec,
+        dualAn = NONE,
+        gammaShifts = [CB.zero],
+        weight = 1,
+        conductor = RB.one,
+        rootNumber = SOME (CB.neg CB.one),
+        poles = #poles zSpec
+      }
+      val smallBox = {
+        center = RB.fromRational PL (q (1, 2)),
+        halfWidth = RB.one,
+        tMax = RB.one,
+        derivOrder = 0
+      }
+      val hBadRoot = LS.init PL (badRootSpec, smallBox)
+      val accBadRoot = LS.checkFeq PL (hBadRoot, NONE)
+      val badIndSpec : LS.spec = {
+        an = fn _ => fn n => Vector.tabulate (n, fn _ => CB.indeterminate),
+        dualAn = NONE,
+        gammaShifts = [CB.zero],
+        weight = 1,
+        conductor = RB.one,
+        rootNumber = SOME CB.one,
+        poles = []
+      }
+      val hBadInd = LS.init PL (badIndSpec, smallBox)
+      val accBadInd = LS.checkFeq PL (hBadInd, NONE)
+
+      (* 3. hardy with inexact rootNumber straddling -1 (branch-cut avoidance) *)
+      val e37 = mkEll37a1Spec ()
+      val e37Box = {
+        center = RB.one,
+        halfWidth = RB.one,
+        tMax = RB.fromInt 2,
+        derivOrder = 0
+      }
+      val e37Inexact : LS.spec = {
+        an = #an e37,
+        dualAn = #dualAn e37,
+        gammaShifts = #gammaShifts e37,
+        weight = #weight e37,
+        conductor = #conductor e37,
+        rootNumber = SOME (CB.addError2Exp (CB.neg CB.one, z ~40)),
+        poles = #poles e37
+      }
+      val hE37Exact = LS.init PL (e37, e37Box)
+      val hE37Inexact = LS.init PL (e37Inexact, e37Box)
+      val zE37Exact = LS.hardy PL (hE37Exact, RB.one)
+      val zE37Inexact = LS.hardy PL (hE37Inexact, RB.one)
+
+      (* 4. hardy with negative weight (shift(zeta, -1) has weight = -1, k/2 = -1/2) *)
+      val zetaNegShift = LS.shift (zSpec, R.fromInt ~1)
+      val hNegShift = LS.init PL (zetaNegShift, {
+        center = RB.fromRational PL (q (~1, 2)),
+        halfWidth = RB.fromInt 2,
+        tMax = RB.fromInt 16,
+        derivOrder = 0
+      })
+      val hardyNeg14 = LS.hardy PL (hNegShift, RB.fromInt 14)
+      val hardyNeg14p5 = LS.hardy PL (hNegShift, RB.fromRational PL (q (29, 2)))
+
+      (* 5. dual conjugates complex gammaShifts when dualAn = NONE *)
+      val complexGammaSpec : LS.spec = {
+        an = #an zSpec,
+        dualAn = NONE,
+        gammaShifts = [CB.rect (RB.zero, RB.one)],
+        weight = 1,
+        conductor = RB.one,
+        rootNumber = SOME CB.one,
+        poles = []
+      }
+      val dualComplex = LS.dual complexGammaSpec
+
+      (* 6. dirDivide O(n log n) verification on 200 terms of (zeta * chi4) / zeta *)
+      val chi4 = mkChi4Spec ()
+      val zNoPole : LS.spec = {
+        an = #an zSpec,
+        dualAn = NONE,
+        gammaShifts = #gammaShifts zSpec,
+        weight = #weight zSpec,
+        conductor = #conductor zSpec,
+        rootNumber = #rootNumber zSpec,
+        poles = []
+      }
+      val quotChi4 = LS.divL (LS.mul (zNoPole, chi4), zNoPole)
+      val got200 = (#an quotChi4) 64 200
+      val want200 = (#an chi4) 64 200
+      val all200Match =
+        List.all (fn i => CB.overlaps (Vector.sub (got200, i), Vector.sub (want200, i)))
+          (List.tabulate (200, fn i => i))
+    in
+      Expect.raises ("audit-theta-d1-negOne-cone-Domain", isDomain,
+        fn () => ignore (LS.theta PL (thZeta, CB.neg CB.one, 0)));
+      Expect.that ("audit-cost-deriv25-valid", #terms costDer25 > 0 andalso #workBits costDer25 >= PL);
+      Expect.raises ("audit-cost-deriv100-Budget", isBudget,
+        fn () => ignore (LS.cost PL (zSpec, boxDer100)));
+
+      Expect.that ("audit-checkFeq-wrong-root-positive", accBadRoot >= 0);
+      Expect.that ("audit-checkFeq-indeterminate-positive", accBadInd > 0);
+      Expect.raises ("audit-checkFeq-neg-tOpt-Domain", isDomain,
+        fn () => ignore (LS.checkFeq PL (hBadRoot, SOME (RB.fromInt ~2))));
+
+      Expect.that ("audit-hardy-inexact-neg1-finite", RB.isFinite (#value zE37Inexact));
+      Expect.that ("audit-hardy-inexact-neg1-overlaps",
+        RB.overlaps (#value zE37Inexact, #value zE37Exact));
+
+      Expect.that ("audit-hardy-neg-weight-finite",
+        RB.isFinite (#value hardyNeg14) andalso RB.isFinite (#value hardyNeg14p5));
+      Expect.that ("audit-hardy-neg-weight-sign-change",
+        RB.provablyLt (RB.mul PL (#value hardyNeg14, #value hardyNeg14p5), RB.zero));
+
+      Expect.that ("audit-dual-conjugates-gammaShifts",
+        CB.overlaps (List.hd (#gammaShifts dualComplex), CB.rect (RB.zero, RB.negOne)));
+
+      Expect.that ("audit-divL-dirDivide-200-terms", all200Match)
+    end
+
   val tests =
     Test.describe "realinf/analysis_lseries"
       [Test.it "ball-analysis-quadrature" testQuadrature,
@@ -1232,7 +1472,9 @@ struct
        Test.it "l-series-zeta" testLSeriesZeta,
        Test.it "l-series-modular-and-elliptic" testLSeriesModularAndElliptic,
        Test.it "l-series-combinators" testLSeriesCombinators,
-       Test.it "gate2-regressions" testGate2Regressions]
+       Test.it "gate2-regressions" testGate2Regressions,
+       Test.it "audit-regressions-analysis" testAuditRegressionsAnalysis,
+       Test.it "audit-regressions-lseries" testAuditRegressionsLSeries]
 end
 
 structure AnalysisLSeriesTestMain = Main (struct

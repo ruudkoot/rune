@@ -134,12 +134,19 @@ struct
       let
         val rad = Math.sqrt (Real.max (0.0, 1.0 - 2.0 * rho * z + z * z))
         val zMinusRho = z - rho
-        val arg =
+        val xz =
           if zMinusRho >= 0.0 then
-            (rad + zMinusRho) / (1.0 - rho)
+            let
+              val argMinus1 = (z * (rad + 1.0 + z - 2.0 * rho)) / ((1.0 - rho) * (rad + 1.0))
+            in
+              Special.log1p argMinus1
+            end
           else
-            (1.0 + rho) / (rad - zMinusRho)
-        val xz = Math.ln arg
+            let
+              val invMinus1 = (z * (z - 2.0 * rho - (rad + 1.0))) / ((1.0 + rho) * (rad + 1.0))
+            in
+              ~(Special.log1p invMinus1)
+            end
       in
         if Real.== (xz, 0.0) then 1.0 else z / xz
       end
@@ -330,22 +337,32 @@ struct
   fun blackOtmPrice (forward : real, strike : real, expiry : real, vol : real) : real =
     let
       val sv = vol * Math.sqrt expiry
-      val d1 = (Math.ln (forward / strike) + 0.5 * sv * sv) / sv
-      val d2 = d1 - sv
     in
-      if strike >= forward then
-        forward * Dist.cdf stdNormal d1 - strike * Dist.cdf stdNormal d2
+      if sv <= 0.0 then 0.0
       else
-        strike * Dist.cdf stdNormal (~d2) - forward * Dist.cdf stdNormal (~d1)
+        let
+          val d1 = (Math.ln (forward / strike) + 0.5 * sv * sv) / sv
+          val d2 = d1 - sv
+        in
+          if strike >= forward then
+            forward * Dist.cdf stdNormal d1 - strike * Dist.cdf stdNormal d2
+          else
+            strike * Dist.cdf stdNormal (~d2) - forward * Dist.cdf stdNormal (~d1)
+        end
     end
 
   fun bachelierOtmPrice (forward : real, strike : real, expiry : real, nvol : real) : real =
     let
       val sv = nvol * Math.sqrt expiry
-      val diff = if strike >= forward then forward - strike else strike - forward
-      val d = diff / sv
     in
-      diff * Dist.cdf stdNormal d + sv * Dist.pdf stdNormal d
+      if sv <= 0.0 then 0.0
+      else
+        let
+          val diff = if strike >= forward then forward - strike else strike - forward
+          val d = diff / sv
+        in
+          diff * Dist.cdf stdNormal d + sv * Dist.pdf stdNormal d
+        end
     end
 
   fun blackToNormalVol (forward : real, strike : real, expiry : real, volB : real) : real =
@@ -357,28 +374,51 @@ struct
       val target = blackOtmPrice (forward, strike, expiry, volB)
       val scale = Real.max (forward, strike)
       val sqrtT = Math.sqrt expiry
+      fun expandHi (hi : real, it : int) : real =
+        if it >= 50 then hi
+        else if bachelierOtmPrice (forward, strike, expiry, hi) >= target then hi
+        else expandHi (hi * 2.0, it + 1)
+      fun bisect (lo : real, hi : real, it : int) : real =
+        if it >= 60 orelse (hi - lo) <= 1.0e~13 * Real.max (1.0, hi) then
+          0.5 * (lo + hi)
+        else
+          let
+            val mid = 0.5 * (lo + hi)
+            val p = bachelierOtmPrice (forward, strike, expiry, mid)
+          in
+            if p < target then bisect (mid, hi, it + 1)
+            else bisect (lo, mid, it + 1)
+          end
+      fun fallback vn =
+        let
+          val hi = expandHi (Real.max (vn * 2.0, Real.max (initN * 2.0, 1.0e~4 * scale / Real.max (1.0e~8, sqrtT))), 0)
+        in
+          bisect (0.0, hi, 0)
+        end
       fun refine (iter : int, vn : real) : real =
-        if iter >= 4 then vn
+        if iter >= 12 then
+          let
+            val err = bachelierOtmPrice (forward, strike, expiry, vn) - target
+          in
+            if Real.abs err <= 1.0e~12 * scale then vn
+            else fallback vn
+          end
         else
           let
             val sv = vn * sqrtT
             val d = (forward - strike) / sv
             val vega = sqrtT * Dist.pdf stdNormal d
+            val err = bachelierOtmPrice (forward, strike, expiry, vn) - target
           in
-            if vega <= 1.0e~14 * sqrtT then vn
+            if Real.abs err <= 1.0e~14 * scale then vn
+            else if vega <= 1.0e~14 * sqrtT then fallback vn
             else
               let
-                val err = bachelierOtmPrice (forward, strike, expiry, vn) - target
+                val step = err / vega
+                val cand = vn - step
               in
-                if Real.abs err <= 1.0e~14 * scale then vn
-                else
-                  let
-                    val step = err / vega
-                    val cand = vn - step
-                  in
-                    if Real.isFinite cand andalso cand > 0.0 then refine (iter + 1, cand)
-                    else vn
-                  end
+                if Real.isFinite cand andalso cand > 0.0 then refine (iter + 1, cand)
+                else fallback vn
               end
           end
     in
@@ -392,7 +432,8 @@ struct
       val _ = checkPos (whereName, "strike", strike)
       val lm = logMean (forward, strike)
       val v0 = volN / lm
-      val initB = Real.max (1.0e~8, v0 * (1.0 + Real.min (2.0, v0 * v0 * expiry / 24.0)))
+      val initB = Real.max (1.0e~12, v0 * (1.0 + Real.min (2.0, v0 * v0 * expiry / 24.0)))
+      val loFloor = Real.min (1.0e~12, 0.1 * initB)
       val target = bachelierOtmPrice (forward, strike, expiry, volN)
       val upperBound = if strike >= forward then forward else strike
       val scale = Real.max (forward, strike)
@@ -427,7 +468,7 @@ struct
                 if Real.abs (pNow - target) <= 1.0e~11 * scale then vb
                 else
                   let val hi = expandHi (Real.max (vb * 2.0, 1.0), 0)
-                  in bisect (1.0e~8, hi, 0) end
+                  in bisect (loFloor, hi, 0) end
               end
             else
               let
@@ -439,16 +480,16 @@ struct
                 if Real.abs err <= 1.0e~13 * scale then vb
                 else if vega <= 1.0e~14 * forward * sqrtT then
                   let val hi = expandHi (Real.max (vb * 2.0, 1.0), 0)
-                  in bisect (1.0e~8, hi, 0) end
+                  in bisect (loFloor, hi, 0) end
                 else
                   let
                     val cand = vb - err / vega
                   in
-                    if Real.isFinite cand andalso cand > 1.0e~10 andalso cand < 100.0 then
+                    if Real.isFinite cand andalso cand > 1.0e~12 andalso cand < 100.0 then
                       newton (iter + 1, cand)
                     else
                       let val hi = expandHi (Real.max (vb * 2.0, 1.0), 0)
-                      in bisect (1.0e~8, hi, 0) end
+                      in bisect (loFloor, hi, 0) end
                   end
               end
         in

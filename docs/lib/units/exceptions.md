@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `UnitError.Error`: [`buckinghamPi`](sig/DIM_ANALYSIS.md#val-buckinghampi) of DIM_ANALYSIS, [`loadDefinitions`](sig/UNIT_REGISTRY.md#val-loaddefinitions) of UNIT_REGISTRY
+- `UnitError.Error`: [`buckinghamPi`](sig/DIM_ANALYSIS.md#val-buckinghampi) of DIM_ANALYSIS, [`composeRational`](sig/UNIT_CONVERT.md#val-composerational) of UNIT_CONVERT, [`loadDefinitions`](sig/UNIT_REGISTRY.md#val-loaddefinitions) of UNIT_REGISTRY
 
 ---
 

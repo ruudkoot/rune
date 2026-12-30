@@ -322,6 +322,48 @@ struct
                FdSet.setSubset (lhs, keep25) andalso FdSet.setSubset (rhs, keep25)) (FdSet.toList proj25))
     end
 
+  (* Audit safety regressions: lazy withRejectNaN, index invalidation, overflow-safe slice, duplicate args *)
+  fun testAuditSafetyRegressions () =
+    let
+      val nanVal = 0.0 / 0.0
+      val rWithNan =
+        Rel.fromColumns
+          [RelCol.fromList cScore [1.0, nanVal],
+           RelCol.fromList cName ["a", "b"]]
+      (* Build permissive hash + ordered indexes first, then flip rejectNaN = true *)
+      val rPermIdx = Rel.buildOrderedIndex cScore (Rel.buildHashIndex [RelCol.any cScore] rWithNan)
+      val rNowStrict = Rel.withRejectNaN true rPermIdx
+
+      (* Lazy relation with withRejectNaN true must keep flag across materialize / materializeWith / orderBy *)
+      val rLazy = Rel.select (RelExpr.eq (RelExpr.col cName, RelExpr.litStr "a")) rWithNan
+      val rLazyStrict = Rel.withRejectNaN true rLazy
+      val rLazyMat = Rel.materialize rLazyStrict
+      val rLazyMatCfg = Rel.materializeWith RelPlan.defaultConfig rLazyStrict
+      val rLazyOrd = Rel.orderBy [RelExpr.Order.asc cName] rLazyStrict
+
+      val maxIntVal = case Int.maxInt of SOME m => m | NONE => 1000000000
+      val ordEmp = Rel.orderBy [RelExpr.Order.asc cId] (baseEmp ())
+      val cCnt = RelCol.int "cnt"
+    in
+      check ("withRejectNaN true on lazy Rel survives materialize/materializeWith/orderBy",
+             Rel.rejectNaN rLazyMat
+             andalso Rel.rejectNaN rLazyMatCfg
+             andalso Rel.rejectNaN (Rel.toRel rLazyOrd));
+      Expect.raises ("withRejectNaN true invalidates cached hash index containing NaN", isNaNKey,
+        fn () => Rel.lookupReal (cScore, 1.0) rNowStrict);
+      Expect.raises ("withRejectNaN true invalidates cached ordered index containing NaN", isNaNKey,
+        fn () => Rel.rangeRows (cScore, SOME 0.0, SOME 2.0, {inclusiveLo = true, inclusiveHi = true}) rNowStrict);
+      Expect.raises ("orderedSlice (maxInt, 1) raises Subscript without Overflow",
+        fn Subscript => true | _ => false,
+        fn () => Rel.orderedSlice (maxIntVal, 1) ordEmp);
+      Expect.raises ("renameCols duplicate source column raises SchemaError", isSchemaError,
+        fn () => Rel.renameCols [("id", "id1"), ("id", "id2")] (baseEmp ()));
+      Expect.raises ("rollup duplicate grouping column raises SchemaError", isSchemaError,
+        fn () => Rel.rollup [RelCol.any cId, RelCol.any cId] [RelExpr.Agg.count cCnt] (baseEmp ()));
+      Expect.raises ("cube duplicate grouping column raises SchemaError", isSchemaError,
+        fn () => Rel.cube [RelCol.any cId, RelCol.any cId] [RelExpr.Agg.count cCnt] (baseEmp ()))
+    end
+
   val tests =
     Test.describe "relation/safety"
       [Test.it "C1-select-missing-col" testC1,
@@ -335,7 +377,8 @@ struct
        Test.it "C9-project-dropping-candidate-key" testC9,
        Test.it "C10-projected-away-col-downstream" testC10,
        Test.it "nan-key-and-key-conflict" testNanAndKeyConflict,
-       Test.it "maxCubeDims-maxPlanDepth-maxExactProjectAttrs" testComplexityAndDosBounds]
+       Test.it "maxCubeDims-maxPlanDepth-maxExactProjectAttrs" testComplexityAndDosBounds,
+       Test.it "audit-safety-regressions" testAuditSafetyRegressions]
 end
 
 structure RelationSafetyMain = Main (struct val name = "relation/safety" val tests = RelationSafetyTest.tests end)

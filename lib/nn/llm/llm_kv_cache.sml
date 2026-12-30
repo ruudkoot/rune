@@ -25,17 +25,37 @@ struct
     layers : layer_buf vector
   }
 
+  val maxIntInf : IntInf.int =
+    case Int.maxInt of
+      SOME m => IntInf.fromInt m
+    | NONE => IntInf.fromInt 1073741823
+
+  val f16MaxReal : real = 65504.0
+
+  fun clampF16Scale (x : real) : real =
+    if Real.isNan x then 0.0
+    else if x > f16MaxReal then f16MaxReal
+    else if x < ~f16MaxReal then ~f16MaxReal
+    else F16.toReal (F16.fromReal x)
+
+  fun vecByteStrideInf (dt : kv_dtype, headDim : int) : IntInf.int =
+    let val hd = IntInf.fromInt headDim
+    in
+      case dt of
+        KvF32 => IntInf.* (hd, IntInf.fromInt 4)
+      | KvF16 => IntInf.* (hd, IntInf.fromInt 2)
+      | KvQ8_0 =>
+          let
+            val fullBlocks = headDim div 32
+            val rem = headDim mod 32
+          in
+            IntInf.+ (IntInf.* (IntInf.fromInt fullBlocks, IntInf.fromInt 34),
+                      IntInf.fromInt (if rem > 0 then 2 + rem else 0))
+          end
+    end
+
   fun vecByteStride (dt : kv_dtype, headDim : int) : int =
-    case dt of
-      KvF32 => headDim * 4
-    | KvF16 => headDim * 2
-    | KvQ8_0 =>
-        let
-          val fullBlocks = headDim div 32
-          val rem = headDim mod 32
-        in
-          fullBlocks * 34 + (if rem > 0 then 2 + rem else 0)
-        end
+    IntInf.toInt (vecByteStrideInf (dt, headDim))
 
   fun makeEmptyLayerBuf (dt : kv_dtype, numKvHeads : int, maxSeqLen : int, headDim : int) : layer_buf =
     let
@@ -84,6 +104,18 @@ struct
       val () =
         if numLayers <= 0 orelse numKvHeads <= 0 orelse headDim <= 0 orelse maxSeqLen <= 0 then
           NnError.argError (opName, "numLayers, numKvHeads, headDim, and maxSeqLen must be positive")
+        else ()
+      val perVecInf = vecByteStrideInf (kvDtype, headDim)
+      val perLayerInf =
+        IntInf.* (IntInf.* (IntInf.fromInt numKvHeads, IntInf.fromInt maxSeqLen), perVecInf)
+      val totalCacheInf =
+        IntInf.* (IntInf.* (IntInf.fromInt numLayers, IntInf.fromInt 2), perLayerInf)
+      val maxTotalBytes = #maxTensorBytes NnLimits.defaultLimits
+      val () =
+        if IntInf.> (perLayerInf, maxIntInf) orelse IntInf.> (totalCacheInf, maxTotalBytes) then
+          NnError.limitError (opName,
+            "KV cache allocation (" ^ IntInf.toString totalCacheInf
+            ^ " bytes) exceeds maximum limit")
         else ()
     in
       {
@@ -153,8 +185,8 @@ struct
                   let val v = Real.abs (BinaryFloat.getF32LE (src, (srcElemOff + elemStart + i) * 4))
                   in findAmax (i + 1, Real.max (mx, v)) end
               val amax = findAmax (0, 0.0)
-              val df = F16.toReal (F16.fromReal (amax / 127.0))
-              val id = if Real.== (df, 0.0) then 0.0 else 1.0 / df
+              val df = clampF16Scale (amax / 127.0)
+              val id = if not (Real.isFinite df) orelse Real.== (df, 0.0) then 0.0 else 1.0 / df
               val () = Binary.setU16LE (dst, byteStart, Word16.toInt (F16.toBits (F16.fromReal df)))
               fun loopI i =
                 if i >= sliceLen then ()
@@ -263,13 +295,13 @@ struct
           NnError.shapeError (opName, "k/v shape does not match cache dimensions")
         else ()
       val curLen = Vector.sub (#layerLens c, layerIdx)
-      val nextLen = curLen + newToks
       val () =
-        if nextLen > #maxSeqLen c then
+        if newToks > #maxSeqLen c - curLen then
           NnError.limitError (opName,
-            "KV cache length " ^ Int.toString nextLen ^ " exceeds maxSeqLen "
-            ^ Int.toString (#maxSeqLen c))
+            "KV cache length " ^ IntInf.toString (IntInf.+ (IntInf.fromInt curLen, IntInf.fromInt newToks))
+            ^ " exceeds maxSeqLen " ^ Int.toString (#maxSeqLen c))
         else ()
+      val nextLen = curLen + newToks
     in
       if newToks = 0 then c
       else
@@ -343,7 +375,14 @@ struct
           val buf = Vector.sub (#layers c, layerIdx)
           val perVec = vecByteStride (#kvDtype c, hd)
           val headStride = #maxSeqLen c * perVec
-          val outBytes = nh * curLen * hd * 4
+          val outBytesInf =
+            IntInf.* (IntInf.* (IntInf.* (IntInf.fromInt nh, IntInf.fromInt curLen),
+                                IntInf.fromInt hd), IntInf.fromInt 4)
+          val () =
+            if IntInf.> (outBytesInf, maxIntInf) then
+              NnError.limitError (opName, "KV cache layer F32 output exceeds addressable int range")
+            else ()
+          val outBytes = IntInf.toInt outBytesInf
           val kOut = Word8Array.array (outBytes, 0w0)
           val vOut = Word8Array.array (outBytes, 0w0)
           val dt = #kvDtype c

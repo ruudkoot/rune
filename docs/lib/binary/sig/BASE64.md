@@ -115,6 +115,8 @@ val encode : Word8Vector.vector -> string
 
 `encode v` encodes `v` with the standard Base64 alphabet and `=` padding.
 
+**Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) if the encoded output would exceed [`CharArray.maxLen`](../../basis/sig/MONO_ARRAY.md#val-maxlen).
+
 **Example** `Base64.encode (Byte.stringToBytes "Man") = "TWFu"`
 
 ### <a name="val-encodewith"></a>`encodeWith`
@@ -124,6 +126,8 @@ val encodeWith : {alphabet : alphabet, pad : bool} -> Word8Vector.vector -> stri
 ```
 
 `encodeWith {alphabet, pad} v` encodes `v` under the selected alphabet and padding flag.
+
+**Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) if the encoded output would exceed [`CharArray.maxLen`](../../basis/sig/MONO_ARRAY.md#val-maxlen).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -155,6 +159,8 @@ val encodeString : string -> string
 ```
 
 `encodeString s` encodes the raw bytes of `s` using standard padded Base64.
+
+**Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) if the encoded output would exceed [`CharArray.maxLen`](../../basis/sig/MONO_ARRAY.md#val-maxlen).
 
 ### <a name="val-decodestring"></a>`decodeString`
 

@@ -26,10 +26,14 @@ sig
 
   (* `encode v` encodes `v` with the standard Base64 alphabet and `=` padding.
 
+     Raises: `Size` if the encoded output would exceed `CharArray.maxLen`.
+
      Example: `Base64.encode (Byte.stringToBytes "Man") = "TWFu"` *)
   val encode : Word8Vector.vector -> string
 
-  (* `encodeWith {alphabet, pad} v` encodes `v` under the selected alphabet and padding flag. *)
+  (* `encodeWith {alphabet, pad} v` encodes `v` under the selected alphabet and padding flag.
+
+     Raises: `Size` if the encoded output would exceed `CharArray.maxLen`. *)
   val encodeWith : {alphabet : alphabet, pad : bool} -> Word8Vector.vector -> string
 
   (* `decode s` decodes `s` using `standardStrict`, returning `NONE` on malformed input.
@@ -40,7 +44,9 @@ sig
   (* `decodeWith opts s` decodes `s` according to `opts`, returning `NONE` on malformed input. *)
   val decodeWith : decode_opts -> string -> Word8Vector.vector option
 
-  (* `encodeString s` encodes the raw bytes of `s` using standard padded Base64. *)
+  (* `encodeString s` encodes the raw bytes of `s` using standard padded Base64.
+
+     Raises: `Size` if the encoded output would exceed `CharArray.maxLen`. *)
   val encodeString : string -> string
 
   (* `decodeString s` decodes `s` under `standardStrict` into a raw byte string, or `NONE`. *)

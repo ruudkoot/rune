@@ -186,11 +186,24 @@ struct
             case #timeGrid cfg of
               NONE => "AUTO"
             | SOME g =>
-                Int.toString (Vector.length g)
-                ^ (if Vector.length g > 0 then
-                     ":" ^ Int.toString (CivilDate.toRataDie (Vector.sub (g, 0)))
-                     ^ ":" ^ Int.toString (CivilDate.toRataDie (Vector.sub (g, Vector.length g - 1)))
-                   else "")
+                Int.toString (Vector.length g) ^ ":"
+                ^ String.concatWith ","
+                    (Vector.foldr (fn (d, acc) => Int.toString (CivilDate.toRataDie d) :: acc) [] g)
+          val ccyHwTag =
+            String.concatWith ","
+              (List.map (fn (c, p : MonteCarlo.hw1f_params) =>
+                 Money.currencyCode c ^ "=" ^ fmtReal (#meanReversion p) ^ "/" ^ fmtReal (#sigma p))
+                (#currencyHw1f m))
+          fun eqDynTag dyn =
+            case dyn of
+              MonteCarlo.LognormalGbm => "GBM"
+            | MonteCarlo.DupireLocalVol => "LV"
+            | MonteCarlo.HestonQe {v0, kappa, theta, xi, rhoSpotVar} =>
+                "HQE(" ^ fmtReal v0 ^ "," ^ fmtReal kappa ^ "," ^ fmtReal theta
+                ^ "," ^ fmtReal xi ^ "," ^ fmtReal rhoSpotVar ^ ")"
+          val eqModTag =
+            String.concatWith ","
+              (List.map (fn (tkr, dyn) => tkr ^ "=" ^ eqDynTag dyn) (#equityModels m))
         in
           "MC:" ^ Int.toString (#numPaths cfg)
           ^ ":" ^ (if #antithetic cfg then "A" else "N")
@@ -199,6 +212,8 @@ struct
           ^ ":" ^ gridTag
           ^ ":" ^ fmtReal (#meanReversion (#defaultHw1f m))
           ^ ":" ^ fmtReal (#sigma (#defaultHw1f m))
+          ^ ":" ^ ccyHwTag
+          ^ ":" ^ eqModTag
           ^ ":" ^ Int.toString (#lsmPolynomialDegree m)
         end
 
@@ -289,17 +304,121 @@ struct
              SOME {observationDates = SOME v, ...} =>
                let
                  val idx = Money.currencyCode baseCcy ^ "/" ^ Money.currencyCode quoteCcy
+                 val invIdx = Money.currencyCode quoteCcy ^ "/" ^ Money.currencyCode baseCcy
                  val parts =
                    Vector.foldl (fn (d, acc) =>
                      if CivilDate.compare (d, asOf) = LESS then
                        case Market.lookupFixing (fixings, idx, d) of
                          SOME x => (Int.toString (CivilDate.toRataDie d) ^ "=" ^ fmtReal x ^ ";") :: acc
-                       | NONE => acc
+                       | NONE =>
+                           (case Market.lookupFixing (fixings, invIdx, d) of
+                              SOME x => (Int.toString (CivilDate.toRataDie d) ^ "=INV:" ^ fmtReal x ^ ";") :: acc
+                            | NONE => acc)
                      else acc) [] v
                in
                  String.concat (List.rev parts)
                end
            | _ => "")
+      | Instrument.CustomContract {contract, ...} =>
+          let
+            fun fmtFix (idx : string, d : CivilDate.t, acc : string list) : string list =
+              case Market.lookupFixing (fixings, idx, d) of
+                SOME v => (idx ^ "@" ^ Int.toString (CivilDate.toRataDie d) ^ "=" ^ fmtReal v ^ ";") :: acc
+              | NONE => acc
+            fun fmtFxFix (b : Money.currency, q : Money.currency, d : CivilDate.t, acc : string list) : string list =
+              if b = q then acc
+              else
+                let
+                  val idx = Money.currencyCode b ^ "/" ^ Money.currencyCode q
+                  val invIdx = Money.currencyCode q ^ "/" ^ Money.currencyCode b
+                in
+                  case Market.lookupFixing (fixings, idx, d) of
+                    SOME v => (idx ^ "@" ^ Int.toString (CivilDate.toRataDie d) ^ "=" ^ fmtReal v ^ ";") :: acc
+                  | NONE => fmtFix (invIdx, d, acc)
+                end
+            fun walkObsPast (ob : Contract.obs, d : CivilDate.t, acc : string list) : string list =
+              case ob of
+                Contract.EquitySpotObs tkr => fmtFix (tkr, d, acc)
+              | Contract.FxRateObs (b, q) => fmtFxFix (b, q, d, acc)
+              | Contract.FixingObs {indexId, date} => fmtFix (indexId, date, acc)
+              | Contract.NegObs a => walkObsPast (a, d, acc)
+              | Contract.AbsObs a => walkObsPast (a, d, acc)
+              | Contract.ExpObs a => walkObsPast (a, d, acc)
+              | Contract.LogObs a => walkObsPast (a, d, acc)
+              | Contract.SqrtObs a => walkObsPast (a, d, acc)
+              | Contract.AddObs (a, b) => walkObsPast (b, d, walkObsPast (a, d, acc))
+              | Contract.SubObs (a, b) => walkObsPast (b, d, walkObsPast (a, d, acc))
+              | Contract.MulObs (a, b) => walkObsPast (b, d, walkObsPast (a, d, acc))
+              | Contract.DivObs (a, b) => walkObsPast (b, d, walkObsPast (a, d, acc))
+              | Contract.MaxObs (a, b) => walkObsPast (b, d, walkObsPast (a, d, acc))
+              | Contract.MinObs (a, b) => walkObsPast (b, d, walkObsPast (a, d, acc))
+              | _ => acc
+            fun walkObs (ob : Contract.obs, acc : string list) : string list =
+              case ob of
+                Contract.FixingObs {indexId, date} => fmtFix (indexId, date, acc)
+              | Contract.ForwardRateObs {curveId, startDate, ...} =>
+                  if CivilDate.compare (startDate, asOf) = LESS then fmtFix (curveId, startDate, acc) else acc
+              | Contract.SurvivalObs eid => ("SURV:" ^ eid ^ "=" ^ fmtDefOpt eid ^ ";") :: acc
+              | Contract.RunningMaxObs {underlying, dates} =>
+                  let
+                    val a1 = walkObs (underlying, acc)
+                  in
+                    Vector.foldl (fn (d, a) =>
+                      if CivilDate.compare (d, asOf) = LESS then walkObsPast (underlying, d, a) else a) a1 dates
+                  end
+              | Contract.RunningMinObs {underlying, dates} =>
+                  let
+                    val a1 = walkObs (underlying, acc)
+                  in
+                    Vector.foldl (fn (d, a) =>
+                      if CivilDate.compare (d, asOf) = LESS then walkObsPast (underlying, d, a) else a) a1 dates
+                  end
+              | Contract.RunningAvgObs {underlying, dates} =>
+                  let
+                    val a1 = walkObs (underlying, acc)
+                  in
+                    Vector.foldl (fn (d, a) =>
+                      if CivilDate.compare (d, asOf) = LESS then walkObsPast (underlying, d, a) else a) a1 dates
+                  end
+              | Contract.NegObs a => walkObs (a, acc)
+              | Contract.AbsObs a => walkObs (a, acc)
+              | Contract.ExpObs a => walkObs (a, acc)
+              | Contract.LogObs a => walkObs (a, acc)
+              | Contract.SqrtObs a => walkObs (a, acc)
+              | Contract.AddObs (a, b) => walkObs (b, walkObs (a, acc))
+              | Contract.SubObs (a, b) => walkObs (b, walkObs (a, acc))
+              | Contract.MulObs (a, b) => walkObs (b, walkObs (a, acc))
+              | Contract.DivObs (a, b) => walkObs (b, walkObs (a, acc))
+              | Contract.MaxObs (a, b) => walkObs (b, walkObs (a, acc))
+              | Contract.MinObs (a, b) => walkObs (b, walkObs (a, acc))
+              | Contract.CondObs (p, a, b) => walkObs (b, walkObs (a, walkCond (p, acc)))
+              | _ => acc
+            and walkCond (p : Contract.cond, acc : string list) : string list =
+              case p of
+                Contract.DefaultedBy {entityId, ...} => ("DEFBY:" ^ entityId ^ "=" ^ fmtDefOpt entityId ^ ";") :: acc
+              | Contract.NotCond q => walkCond (q, acc)
+              | Contract.AndCond (a, b) => walkCond (b, walkCond (a, acc))
+              | Contract.OrCond (a, b) => walkCond (b, walkCond (a, acc))
+              | Contract.LtObs (a, b) => walkObs (b, walkObs (a, acc))
+              | Contract.LeObs (a, b) => walkObs (b, walkObs (a, acc))
+              | Contract.GtObs (a, b) => walkObs (b, walkObs (a, acc))
+              | Contract.GeObs (a, b) => walkObs (b, walkObs (a, acc))
+              | _ => acc
+            fun walkC (ct : Contract.t, acc : string list) : string list =
+              case ct of
+                Contract.Zero => acc
+              | Contract.One _ => acc
+              | Contract.Give inner => walkC (inner, acc)
+              | Contract.Scale (ob, inner) => walkC (inner, walkObs (ob, acc))
+              | Contract.And (a, b) => walkC (b, walkC (a, acc))
+              | Contract.Or (a, b) => walkC (b, walkC (a, acc))
+              | Contract.Cond (p, a, b) => walkC (b, walkC (a, walkCond (p, acc)))
+              | Contract.When (_, inner) => walkC (inner, acc)
+              | Contract.Anytime {inner, ...} => walkC (inner, acc)
+              | Contract.Until (p, inner) => walkC (inner, walkCond (p, acc))
+          in
+            String.concat (List.rev (walkC (contract, [])))
+          end
       | _ => ""
     end
 
@@ -1296,11 +1415,14 @@ struct
           val pre = String.substring (u, 0, n - 1)
         in
           case last of
-            #"D" => (case Real.fromString pre of SOME v => SOME (v / 365.0) | NONE => NONE)
-          | #"W" => (case Real.fromString pre of SOME v => SOME (v / 52.0) | NONE => NONE)
-          | #"M" => (case Real.fromString pre of SOME v => SOME (v / 12.0) | NONE => NONE)
-          | #"Y" => (case Real.fromString pre of SOME v => SOME v | NONE => NONE)
-          | _ => Real.fromString u
+            #"D" => (case Real.fromString pre of SOME v => if Real.isFinite v then SOME (v / 365.0) else NONE | NONE => NONE)
+          | #"W" => (case Real.fromString pre of SOME v => if Real.isFinite v then SOME (v / 52.0) else NONE | NONE => NONE)
+          | #"M" => (case Real.fromString pre of SOME v => if Real.isFinite v then SOME (v / 12.0) else NONE | NONE => NONE)
+          | #"Y" => (case Real.fromString pre of SOME v => if Real.isFinite v then SOME v else NONE | NONE => NONE)
+          | _ =>
+              (case Real.fromString u of
+                 SOME v => if Real.isFinite v then SOME v else NONE
+               | NONE => NONE)
         end
     end
 
@@ -1323,7 +1445,10 @@ struct
       else if u = "ATM" then SOME 0.0
       else if u = "25C" orelse u = "25D" then SOME 0.10
       else if u = "10C" orelse u = "10D" then SOME 0.20
-      else Real.fromString u
+      else
+        case Real.fromString u of
+          SOME v => if Real.isFinite v then SOME v else NONE
+        | NONE => NONE
     end
 
   fun compareStrikeLabel (a : string, b : string) : order =

@@ -200,7 +200,8 @@ struct
     else ()
 
   fun validateOptions (opts : options) : unit =
-    (checkNonNeg ("siblingSepPt", #siblingSepPt opts);
+    (GraphVizLimits.validate (#limits opts);
+     checkNonNeg ("siblingSepPt", #siblingSepPt opts);
      checkNonNeg ("subtreeSepPt", #subtreeSepPt opts);
      checkNonNeg ("levelSepPt", #levelSepPt opts);
      checkPos ("ringSepPt", #ringSepPt opts);
@@ -236,6 +237,11 @@ struct
     in
       if Real.isFinite len andalso len >= 0.0 then len else 1.0
     end
+
+  fun sanitizeNodeHeight (opts : options, nid : Graph.node_id) : real option =
+    case #nodeHeight opts nid of
+      SOME h => if Real.isFinite h then SOME h else NONE
+    | NONE => NONE
 
   (* ---- Build spanning forest iteratively ---- *)
 
@@ -391,7 +397,8 @@ struct
           val compEnds = DynArray.new (8, 0)
           val compRoots = DynArray.new (8, 0)
           val compIdxRef = ref 0
-          val globalNodeCursor = ref 0
+          val zeroInCursor = ref 0
+          val anyCursor = ref 0
           val maxDepthRef = ref 0
 
           fun pickNextRoot () : int option =
@@ -408,21 +415,26 @@ struct
               | NONE =>
                   let
                     fun findZeroIn i =
-                      if i >= n then NONE
-                      else if not (Array.sub (visited, i)) andalso Array.sub (inDeg, i) = 0 then SOME i
+                      if i >= n then (zeroInCursor := n; NONE)
+                      else if not (Array.sub (visited, i)) andalso Array.sub (inDeg, i) = 0 then
+                        (zeroInCursor := i + 1; SOME i)
                       else findZeroIn (i + 1)
                     fun findAny i =
-                      if i >= n then NONE
-                      else if not (Array.sub (visited, i)) then SOME i
+                      if i >= n then (anyCursor := n; NONE)
+                      else if not (Array.sub (visited, i)) then
+                        (anyCursor := i + 1; SOME i)
                       else findAny (i + 1)
                   in
-                    case (dir, findZeroIn (!globalNodeCursor)) of
-                      (Graph.Directed, SOME u) => SOME u
-                    | (Graph.Mixed, SOME u) => SOME u
-                    | _ =>
-                        (case findAny (!globalNodeCursor) of
-                           SOME u => (globalNodeCursor := u; SOME u)
-                         | NONE => NONE)
+                    case dir of
+                      Graph.Directed =>
+                        (case findZeroIn (!zeroInCursor) of
+                           SOME u => SOME u
+                         | NONE => findAny (!anyCursor))
+                    | Graph.Mixed =>
+                        (case findZeroIn (!zeroInCursor) of
+                           SOME u => SOME u
+                         | NONE => findAny (!anyCursor))
+                    | Graph.Undirected => findAny (!anyCursor)
                   end
             end
 
@@ -487,53 +499,56 @@ struct
           fun exploreDfs (rootU : int, cid : int) : int * int =
             let
               val startOff = !totalVisited
-              val sp = ref 1
+              val dfsStk = DynArray.new (32, (0, 0, 0))
               val () = Array.update (visited, rootU, true)
               val () = Array.update (compOf, rootU, cid)
-              val () = Array.update (workBuf, 0, rootU)
               val () = Array.update (compNodesArr, startOff, rootU)
+              val () = DynArray.push (dfsStk, (rootU, Vector.sub (outPtr, rootU), Array.sub (inPtr, rootU)))
               val countRef = ref 1
 
-              fun pushNeighbor (u, v, eIdx) =
-                if not (Array.sub (visited, v)) then
-                  (Array.update (visited, v, true);
-                   Array.update (compOf, v, cid);
-                   Array.update (isTreeEdge, eIdx, true);
-                   appendChild (u, v, eIdx);
-                   if Array.sub (depth, v) > !maxDepthRef then maxDepthRef := Array.sub (depth, v) else ();
-                   Array.update (workBuf, !sp, v);
-                   sp := !sp + 1;
-                   Array.update (compNodesArr, startOff + !countRef, v);
-                   countRef := !countRef + 1)
-                else ()
+              fun descend (u, v, eIdx) =
+                (Array.update (visited, v, true);
+                 Array.update (compOf, v, cid);
+                 Array.update (isTreeEdge, eIdx, true);
+                 appendChild (u, v, eIdx);
+                 if Array.sub (depth, v) > !maxDepthRef then maxDepthRef := Array.sub (depth, v) else ();
+                 Array.update (compNodesArr, startOff + !countRef, v);
+                 countRef := !countRef + 1;
+                 DynArray.push (dfsStk, (v, Vector.sub (outPtr, v), Array.sub (inPtr, v))))
 
               fun loop () =
-                if !sp <= 0 then ()
-                else
-                  let
-                    val top = !sp - 1
-                    val u = Array.sub (workBuf, top)
-                    val () = sp := top
-                    (* Push in reverse order so first child pops first *)
-                    val i0 = Array.sub (inPtr, u)
-                    val ie = Array.sub (inPtr, u + 1)
-                    fun scanIn k =
-                      if k < i0 then ()
+                let val sz = DynArray.length dfsStk
+                in
+                  if sz <= 0 then ()
+                  else
+                    let
+                      val top = sz - 1
+                      val (u, ok, ik) = DynArray.sub (dfsStk, top)
+                      val oEnd = Vector.sub (outPtr, u + 1)
+                      val iEnd = Array.sub (inPtr, u + 1)
+                    in
+                      if ok < oEnd then
+                        let
+                          val v = Vector.sub (outDst, ok)
+                          val eIdx = Vector.sub (outEdge, ok)
+                        in
+                          DynArray.update (dfsStk, top, (u, ok + 1, ik));
+                          if not (Array.sub (visited, v)) then descend (u, v, eIdx) else ();
+                          loop ()
+                        end
+                      else if ik < iEnd then
+                        let
+                          val v = Array.sub (inSrc, ik)
+                          val eIdx = Array.sub (inEdge, ik)
+                        in
+                          DynArray.update (dfsStk, top, (u, ok, ik + 1));
+                          if not (Array.sub (visited, v)) then descend (u, v, eIdx) else ();
+                          loop ()
+                        end
                       else
-                        (pushNeighbor (u, Array.sub (inSrc, k), Array.sub (inEdge, k));
-                         scanIn (k - 1))
-                    val () = scanIn (ie - 1)
-                    val s0 = Vector.sub (outPtr, u)
-                    val e0 = Vector.sub (outPtr, u + 1)
-                    fun scanOut k =
-                      if k < s0 then ()
-                      else
-                        (pushNeighbor (u, Vector.sub (outDst, k), Vector.sub (outEdge, k));
-                         scanOut (k - 1))
-                    val () = scanOut (e0 - 1)
-                  in
-                    loop ()
-                  end
+                        (DynArray.pop dfsStk; loop ())
+                    end
+                end
               val () = loop ()
               val cnt = !countRef
               val () = totalVisited := startOff + cnt
@@ -843,7 +858,11 @@ struct
                     end
                 end
 
-              (* Iterative firstWalk in postOrder *)
+              (* Iterative Buchheim-Juenger-Leipert firstWalk in postOrder.
+                 Each node records its children's midpoint in midVal; its own prelim/modv
+                 is set by its parent right after its left sibling is apportioned so
+                 apportion shifts propagate accurately across >= 3 siblings. *)
+              val midVal = Array.array (n, 0.0)
               val () =
                 let
                   fun firstWalkLoop idx =
@@ -852,37 +871,44 @@ struct
                       let
                         val v = Array.sub (postOrderArr, idx)
                         val fc = Array.sub (firstChild, v)
-                        val ps = Array.sub (prevSibling, v)
                       in
                         if fc = ~1 then
-                          if ps <> ~1 then
-                            let
-                              val sep = 0.5 * (Array.sub (alongSize, ps) + Array.sub (alongSize, v)) + sibSep
-                            in
-                              Array.update (prelim, v, Array.sub (prelim, ps) + sep)
-                            end
-                          else Array.update (prelim, v, 0.0)
+                          if Array.sub (parent, v) = ~1 then Array.update (prelim, v, 0.0)
+                          else ()
                         else
                           let
                             fun walkChildren (w, defAnc) =
                               if w = ~1 then ()
                               else
-                                let val defAnc' = apportion (w, defAnc)
-                                in walkChildren (Array.sub (nextSibling, w), defAnc') end
+                                let
+                                  val ps = Array.sub (prevSibling, w)
+                                  val wHasCh = Array.sub (firstChild, w) <> ~1
+                                  val () =
+                                    if ps <> ~1 then
+                                      let
+                                        val sep = 0.5 * (Array.sub (alongSize, ps) + Array.sub (alongSize, w)) + sibSep
+                                        val pVal = Array.sub (prelim, ps) + sep
+                                      in
+                                        Array.update (prelim, w, pVal);
+                                        if wHasCh then Array.update (modv, w, pVal - Array.sub (midVal, w))
+                                        else ()
+                                      end
+                                    else if wHasCh then
+                                      Array.update (prelim, w, Array.sub (midVal, w))
+                                    else
+                                      Array.update (prelim, w, 0.0)
+                                  val defAnc' = apportion (w, defAnc)
+                                in
+                                  walkChildren (Array.sub (nextSibling, w), defAnc')
+                                end
                             val () = walkChildren (fc, fc)
                             val () = executeShifts v
                             val lc = Array.sub (lastChild, v)
                             val mid = 0.5 * (Array.sub (prelim, fc) + Array.sub (prelim, lc))
                           in
-                            if ps <> ~1 then
-                              let
-                                val sep = 0.5 * (Array.sub (alongSize, ps) + Array.sub (alongSize, v)) + sibSep
-                              in
-                                Array.update (prelim, v, Array.sub (prelim, ps) + sep);
-                                Array.update (modv, v, Array.sub (prelim, v) - mid)
-                              end
-                            else
-                              Array.update (prelim, v, mid)
+                            Array.update (midVal, v, mid);
+                            if Array.sub (parent, v) = ~1 then Array.update (prelim, v, mid)
+                            else ()
                           end;
                         firstWalkLoop (idx + 1)
                       end
@@ -985,7 +1011,7 @@ struct
                         val fc = Array.sub (firstChild, u)
                       in
                         if fc = ~1 then
-                          (case #nodeHeight opts (Vector.sub (denseToNode, u)) of
+                          (case sanitizeNodeHeight (opts, Vector.sub (denseToNode, u)) of
                              SOME h => Array.update (bottomHeight, u, h)
                            | NONE => Array.update (bottomHeight, u, 0.0))
                         else
@@ -1005,7 +1031,7 @@ struct
                                   maxChildH (Array.sub (nextSibling, c), Real.max (best, cand))
                                 end
                             val hVal =
-                              case #nodeHeight opts (Vector.sub (denseToNode, u)) of
+                              case sanitizeNodeHeight (opts, Vector.sub (denseToNode, u)) of
                                 SOME h => h
                               | NONE => maxChildH (fc, 0.0)
                           in
@@ -1182,7 +1208,7 @@ struct
                           val fc = Array.sub (firstChild, u)
                         in
                           if fc = ~1 then
-                            (case #nodeHeight opts (Vector.sub (denseToNode, u)) of
+                            (case sanitizeNodeHeight (opts, Vector.sub (denseToNode, u)) of
                                SOME h => Array.update (bottomHeight, u, h)
                              | NONE => Array.update (bottomHeight, u, 0.0))
                           else
@@ -1198,7 +1224,7 @@ struct
                                     mx (Array.sub (nextSibling, c), Real.max (best, Array.sub (bottomHeight, c) + el))
                                   end
                               val hv =
-                                case #nodeHeight opts (Vector.sub (denseToNode, u)) of
+                                case sanitizeNodeHeight (opts, Vector.sub (denseToNode, u)) of
                                   SOME h => h
                                 | NONE => mx (fc, 0.0)
                             in
@@ -1314,9 +1340,9 @@ struct
                           val r = DynArray.sub (compRoots, cid)
                           val rad =
                             if #alignLeaves opts then
-                              (Array.sub (bottomHeight, r) - Array.sub (bottomHeight, u)) * rSep
+                              Real.max (0.0, (Array.sub (bottomHeight, r) - Array.sub (bottomHeight, u)) * rSep)
                             else
-                              Array.sub (distFromRoot, u) * rSep
+                              Real.max (0.0, Array.sub (distFromRoot, u) * rSep)
                           val ang =
                             if fc = ~1 then
                               let
@@ -1824,10 +1850,9 @@ struct
                     end
                 | RouteRadialArc =>
                     let
-                      val (pU, cV) =
-                        if Array.sub (parent, dv) = su then (su, dv) else (dv, su)
+                      val isParentToChild = (Array.sub (parent, dv) = su)
+                      val (pU, cV) = if isParentToChild then (su, dv) else (dv, su)
                       val ru = Array.sub (nodeRadii, pU)
-                      val rv = Array.sub (nodeRadii, cV)
                       val au = Array.sub (nodeAngles, pU)
                       val av = Array.sub (nodeAngles, cV)
                     in
@@ -1837,27 +1862,46 @@ struct
                           val cc = #center (Vector.sub (nodeGeoms, cV))
                           val pRad = G.pt (#x pc + ru * (Math.cos av - Math.cos au),
                                            #y pc + ru * (Math.sin av - Math.sin au))
-                          val diff = av - au
-                          val sweep = diff >= 0.0
-                          val large = Real.abs diff > Math.pi
-                          val arcSeg = G.SegArc {
-                            from = pc, rx = ru, ry = ru,
-                            xAxisRotationDeg = 0.0,
-                            largeArc = large, sweep = sweep, to = pRad
-                          }
-                          val spokeSeg = G.SegLine (pRad, cc)
-                          val segs =
-                            if Array.sub (parent, dv) = su then [arcSeg, spokeSeg]
-                            else [G.SegLine (cc, pRad), arcSeg]
                         in
-                          {
-                            edge = eid,
-                            segments = segs,
-                            bendPoints = [pRad],
-                            junctionPoints = [],
-                            srcPort = NONE,
-                            dstPort = NONE
-                          }
+                          if G.dist (pc, pRad) <= 1.0e~6 then
+                            {
+                              edge = eid,
+                              segments = [G.SegLine (pStart, pEnd)],
+                              bendPoints = [],
+                              junctionPoints = [],
+                              srcPort = NONE,
+                              dstPort = NONE
+                            }
+                          else
+                            let
+                              val diff = av - au
+                              val sweep = diff >= 0.0
+                              val large = Real.abs diff > Math.pi
+                              val segs =
+                                if isParentToChild then
+                                  [G.SegArc {
+                                     from = pc, rx = ru, ry = ru,
+                                     xAxisRotationDeg = 0.0,
+                                     largeArc = large, sweep = sweep, to = pRad
+                                   },
+                                   G.SegLine (pRad, cc)]
+                                else
+                                  [G.SegLine (cc, pRad),
+                                   G.SegArc {
+                                     from = pRad, rx = ru, ry = ru,
+                                     xAxisRotationDeg = 0.0,
+                                     largeArc = large, sweep = not sweep, to = pc
+                                   }]
+                            in
+                              {
+                                edge = eid,
+                                segments = segs,
+                                bendPoints = [pRad],
+                                junctionPoints = [],
+                                srcPort = NONE,
+                                dstPort = NONE
+                              }
+                            end
                         end
                       else
                         {
@@ -1973,51 +2017,72 @@ struct
     end
 
   fun layoutHierarchyWithResult (opts : options) (h : GraphHierarchy.t) : result =
-    if GraphHierarchy.clusterCount h = 0 then
-      {
-        layout = GraphGeom.emptyLayout,
-        roots = [],
-        treeEdges = [],
-        nonTreeEdges = [],
-        maxDepth = 0,
-        componentCount = 0
-      }
-    else
-      let
-        val g = hierarchyToGraph h
-        val cCount = GraphHierarchy.clusterCount h
-        val r = GraphHierarchy.root h
-        val opts' : options = {
-          mode = #mode opts,
-          orientation = #orientation opts,
-          edgeRouting = #edgeRouting opts,
-          nonTreePolicy = #nonTreePolicy opts,
-          root = SOME r,
-          compact = #compact opts,
-          alignLeaves = #alignLeaves opts,
-          siblingSepPt = #siblingSepPt opts,
-          subtreeSepPt = #subtreeSepPt opts,
-          levelSepPt = #levelSepPt opts,
-          ringSepPt = #ringSepPt opts,
-          componentGapPt = #componentGapPt opts,
-          startAngleDeg = #startAngleDeg opts,
-          sweepDeg = #sweepDeg opts,
-          defaultNodeSize = #defaultNodeSize opts,
-          defaultNodeShape = #defaultNodeShape opts,
-          nodeSize = #nodeSize opts,
-          nodeShape = #nodeShape opts,
-          edgeLength = fn eid =>
-            (case Graph.findEdge (g, eid) of
-               SOME info => #data info
-             | NONE => 1.0),
-          nodeHeight = fn nid =>
-            if nid < cCount then SOME (GraphHierarchy.clusterHeight (h, nid))
-            else NONE,
-          limits = #limits opts
+    let
+      val () = GraphVizLimits.validate (#limits opts)
+      val cCount = GraphHierarchy.clusterCount h
+      val nCount = GraphHierarchy.nodeCount h
+    in
+      if cCount = 0 then
+        {
+          layout = GraphGeom.emptyLayout,
+          roots = [],
+          treeEdges = [],
+          nonTreeEdges = [],
+          maxDepth = 0,
+          componentCount = 0
         }
-      in
-        layoutWithResult opts' g
-      end
+      else
+        let
+          val () = GraphVizLimits.checkNodes (#limits opts, cCount)
+          val maxE = #maxEdges (#limits opts)
+          fun countClusterEdges (c, acc) =
+            if c >= cCount then acc
+            else
+              let val k = List.length (GraphHierarchy.children (h, c))
+              in
+                if k > maxE - acc then
+                  (GraphVizLimits.checkEdges (#limits opts, maxE + 1); acc)
+                else countClusterEdges (c + 1, acc + k)
+              end
+          val clusEdges = countClusterEdges (0, 0)
+          val finalNodes = if clusEdges > 0 orelse nCount = 0 then cCount else cCount + nCount
+          val finalEdges = if clusEdges > 0 orelse nCount = 0 then clusEdges else nCount
+          val () = GraphVizLimits.checkNodes (#limits opts, finalNodes)
+          val () = GraphVizLimits.checkEdges (#limits opts, finalEdges)
+          val g = hierarchyToGraph h
+          val r = GraphHierarchy.root h
+          val opts' : options = {
+            mode = #mode opts,
+            orientation = #orientation opts,
+            edgeRouting = #edgeRouting opts,
+            nonTreePolicy = #nonTreePolicy opts,
+            root = SOME r,
+            compact = #compact opts,
+            alignLeaves = #alignLeaves opts,
+            siblingSepPt = #siblingSepPt opts,
+            subtreeSepPt = #subtreeSepPt opts,
+            levelSepPt = #levelSepPt opts,
+            ringSepPt = #ringSepPt opts,
+            componentGapPt = #componentGapPt opts,
+            startAngleDeg = #startAngleDeg opts,
+            sweepDeg = #sweepDeg opts,
+            defaultNodeSize = #defaultNodeSize opts,
+            defaultNodeShape = #defaultNodeShape opts,
+            nodeSize = #nodeSize opts,
+            nodeShape = #nodeShape opts,
+            edgeLength = fn eid =>
+              (case Graph.findEdge (g, eid) of
+                 SOME info => #data info
+               | NONE => 1.0),
+            nodeHeight = fn nid =>
+              if nid < cCount then SOME (GraphHierarchy.clusterHeight (h, nid))
+              else NONE,
+            limits = #limits opts
+          }
+        in
+          layoutWithResult opts' g
+        end
+    end
 
   fun layoutHierarchy opts h = #layout (layoutHierarchyWithResult opts h)
 end

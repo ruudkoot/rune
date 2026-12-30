@@ -220,6 +220,9 @@ struct
       val cfgNoHyph = Idna.withCheckHyphens false Idna.uts46
       val rHyphen = Idna.toAsciiResult cfgNoHyph "r3---sn-test.example"
       val rV4 = Idna.toAsciiResult cfgNoHyph "xn--xn--a--gua.pt"
+      (* UTS #46 Rev 33+/36: V4 is unconditional, emitted alongside V2 even when CheckHyphens=true *)
+      val rV2V4a = Idna.toUnicodeResult Idna.uts46 "xn--xn---epa"
+      val rV2V4b = Idna.toUnicodeResult Idna.uts46 "xn--xn--a--gua.pt"
 
       (* UseSTD3ASCIIRules=false allows underscores like _dmarc.example.com *)
       val cfgNoStd3 = Idna.withUseStd3AsciiRules false Idna.uts46
@@ -230,6 +233,17 @@ struct
       val rRoot = Idna.toAsciiResult Idna.dns "B\195\188cher.de."
       val rBareDot = Idna.toAsciiResult Idna.dns "."
       val rDoubleDot = Idna.toAsciiResult Idna.dns "a..b"
+      (* 253-octet and 254-octet boundary with trailing dot *)
+      val lbl63 = CharVector.tabulate (63, fn _ => #"a")
+      val lbl61 = CharVector.tabulate (61, fn _ => #"a")
+      val lbl62 = CharVector.tabulate (62, fn _ => #"a")
+      val dom253 = lbl63 ^ "." ^ lbl63 ^ "." ^ lbl63 ^ "." ^ lbl61
+      val dom254 = lbl63 ^ "." ^ lbl63 ^ "." ^ lbl63 ^ "." ^ lbl62
+      val r253DotDns = Idna.toAsciiResult Idna.dns (dom253 ^ ".")
+      val r254DotDns = Idna.toAsciiResult Idna.dns (dom254 ^ ".")
+      (* U+FDFA 18x expansion stress test (100 copies -> 1800 code points) *)
+      val fdfaBomb = String.concat (List.tabulate (100, fn _ => "\239\183\186"))
+      val rFdfa = Idna.toAsciiResult Idna.uts46 fdfaBomb
     in
       check ("IgnoreInvalidPunycode suppresses P4",
              null (#errors rIgnore) andalso #ascii rIgnore = "xn--0.pt"
@@ -238,6 +252,11 @@ struct
              null (#errors rHyphen) andalso #ascii rHyphen = "r3---sn-test.example");
       check ("CheckHyphens=false still catches V4 (xn-- after decode)",
              List.exists (fn e => #code e = Idna.AcePrefixDisallowed) (#errors rV4));
+      check ("CheckHyphens=true emits BOTH V2 and V4 on decoded xn-- labels",
+             List.exists (fn e => #code e = Idna.HyphenIn3And4) (#errors rV2V4a)
+             andalso List.exists (fn e => #code e = Idna.AcePrefixDisallowed) (#errors rV2V4a)
+             andalso List.exists (fn e => #code e = Idna.HyphenIn3And4) (#errors rV2V4b)
+             andalso List.exists (fn e => #code e = Idna.AcePrefixDisallowed) (#errors rV2V4b));
       check ("UseSTD3ASCIIRules=false allows _dmarc, strict rejects with U1",
              null (#errors rDmarc) andalso #ascii rDmarc = "_dmarc.example.com"
              andalso List.exists (fn e => #code e = Idna.DisallowedAsciiStd3) (#errors rDmarcStrict));
@@ -245,12 +264,20 @@ struct
              null (#errors rRoot) andalso #ascii rRoot = "xn--bcher-kva.de."
              andalso not (null (#errors rBareDot))
              andalso not (null (#errors rDoubleDot)));
+      check ("253 octets + trailing dot valid under dns; 254 octets + trailing dot gives A4_1",
+             null (#errors r253DotDns)
+             andalso List.exists (fn e => #code e = Idna.DomainTooLong) (#errors r254DotDns));
+      check ("U+FDFA expansion bomb finishes cleanly with length/STD3 errors",
+             not (null (#errors rFdfa)));
       check ("equalDomain and compareDomain",
              Idna.equalDomain ("B\195\188cher.de", "xn--bcher-kva.DE")
              andalso not (Idna.equalDomain ("-bad.de", "-bad.de"))
              andalso Idna.compareDomain ("a.example", "b.example") = LESS);
-      check ("splitLabels maps ideographic/fullwidth/halfwidth dots",
-             Idna.splitLabels "a\227\128\130b\239\188\142c\239\189\161d" = ["a", "b", "c", "d"]);
+      check ("splitLabels maps ideographic/fullwidth/halfwidth dots and handles empty/trailing",
+             Idna.splitLabels "a\227\128\130b\239\188\142c\239\189\161d" = ["a", "b", "c", "d"]
+             andalso Idna.splitLabels "" = [""]
+             andalso Idna.splitLabels "a." = ["a", ""]
+             andalso Idna.splitLabels "a..b" = ["a", "", "b"]);
       check ("formatError includes tag",
              String.isPrefix "[B4]" (Idna.formatError {
                code = Idna.BidiMixedDigits, labelIndex = 1, codePoint = NONE, message = "mixed"

@@ -153,8 +153,8 @@ struct
       else Ascii.toLower (String.substring (s, startIdx, endIdx - startIdx))
     end
 
-  fun fromWhatwgLabel (rawLabel : string) : scheme option =
-    case trimAndLower rawLabel of
+  fun lookupWhatwgLabel (label : string) : scheme option =
+    case label of
       "866" => SOME Ibm866
     | "ansi_x3.4-1968" => SOME Windows1252
     | "arabic" => SOME Iso8859_6
@@ -202,6 +202,7 @@ struct
     | "csksc56011987" => SOME EucKr
     | "csmacintosh" => SOME Macintosh
     | "csshiftjis" => SOME ShiftJis
+    | "csunicode" => SOME Utf16LE
     | "cyrillic" => SOME Iso8859_5
     | "dos-874" => SOME Windows874
     | "ecma-114" => SOME Iso8859_6
@@ -220,6 +221,7 @@ struct
     | "hz-gb-2312" => SOME Replacement
     | "ibm819" => SOME Windows1252
     | "ibm866" => SOME Ibm866
+    | "iso-10646-ucs-2" => SOME Utf16LE
     | "iso-2022-cn" => SOME Replacement
     | "iso-2022-cn-ext" => SOME Replacement
     | "iso-2022-jp" => SOME Iso2022Jp
@@ -305,6 +307,7 @@ struct
     | "koi" => SOME Koi8R
     | "koi8" => SOME Koi8R
     | "koi8-r" => SOME Koi8R
+    | "koi8-ru" => SOME Koi8U
     | "koi8-u" => SOME Koi8U
     | "koi8_r" => SOME Koi8R
     | "korean" => SOME EucKr
@@ -328,6 +331,7 @@ struct
     | "logical" => SOME Iso8859_8I
     | "mac" => SOME Macintosh
     | "macintosh" => SOME Macintosh
+    | "ms932" => SOME ShiftJis
     | "ms_kanji" => SOME ShiftJis
     | "replacement" => SOME Replacement
     | "shift-jis" => SOME ShiftJis
@@ -335,7 +339,13 @@ struct
     | "sjis" => SOME ShiftJis
     | "sun_eu_greek" => SOME Iso8859_7
     | "tis-620" => SOME Windows874
+    | "ucs-2" => SOME Utf16LE
+    | "unicode" => SOME Utf16LE
     | "unicode-1-1-utf-8" => SOME Utf8
+    | "unicode11utf8" => SOME Utf8
+    | "unicode20utf8" => SOME Utf8
+    | "unicodefeff" => SOME Utf16LE
+    | "unicodefffe" => SOME Utf16BE
     | "us-ascii" => SOME Windows1252
     | "utf-16" => SOME Utf16LE
     | "utf-16be" => SOME Utf16BE
@@ -370,77 +380,84 @@ struct
     | "x-mac-roman" => SOME Macintosh
     | "x-mac-ukrainian" => SOME XMacCyrillic
     | "x-sjis" => SOME ShiftJis
+    | "x-unicode20utf8" => SOME Utf8
     | "x-user-defined" => SOME XUserDefined
     | "x-x-big5" => SOME Big5
     | _ => NONE
 
+  fun fromWhatwgLabel (rawLabel : string) : scheme option =
+    lookupWhatwgLabel (trimAndLower rawLabel)
+
   fun fromName (s : string) : scheme option =
-    case Ascii.toLower s of
-      "utf-8" => SOME Utf8
-    | "utf8" => SOME Utf8
-    | "unicode-1-1-utf-8" => SOME Utf8
-    | "utf-16" => SOME Utf16
-    | "utf16" => SOME Utf16
-    | "utf-16be" => SOME Utf16BE
-    | "unicodefffe" => SOME Utf16BE
-    | "utf-16le" => SOME Utf16LE
-    | "unicodelittle" => SOME Utf16LE
-    | "utf-32" => SOME Utf32
-    | "utf32" => SOME Utf32
-    | "ucs-4" => SOME Utf32
-    | "iso-10646-ucs-4" => SOME Utf32
-    | "utf-32be" => SOME Utf32BE
-    | "utf-32le" => SOME Utf32LE
-    | "us-ascii" => SOME Ascii
-    | "ascii" => SOME Ascii
-    | "us" => SOME Ascii
-    | "ansi_x3.4-1968" => SOME Ascii
-    | "iso-ir-6" => SOME Ascii
-    | "iso646-us" => SOME Ascii
-    | "cp367" => SOME Ascii
-    | "ibm367" => SOME Ascii
-    | "iso-8859-1" => SOME Iso8859_1
-    | "iso_8859-1" => SOME Iso8859_1
-    | "iso_8859-1:1987" => SOME Iso8859_1
-    | "iso-ir-100" => SOME Iso8859_1
-    | "latin1" => SOME Iso8859_1
-    | "l1" => SOME Iso8859_1
-    | "ibm819" => SOME Iso8859_1
-    | "cp819" => SOME Iso8859_1
-    | "csisolatin1" => SOME Iso8859_1
-    | "iso-8859-15" => SOME Iso8859_15
-    | "iso_8859-15" => SOME Iso8859_15
-    | "latin9" => SOME Iso8859_15
-    | "latin-9" => SOME Iso8859_15
-    | "l9" => SOME Iso8859_15
-    | "windows-1252" => SOME Windows1252
-    | "cp1252" => SOME Windows1252
-    | "macintosh" => SOME MacRoman
-    | "mac" => SOME MacRoman
-    | "csmacintosh" => SOME MacRoman
-    | "x-mac-roman" => SOME MacRoman
-    | "macroman" => SOME MacRoman
-    | "mac-roman" => SOME MacRoman
-    | "ibm437" => SOME Cp437
-    | "cp437" => SOME Cp437
-    | "437" => SOME Cp437
-    | "cspc8codepage437" => SOME Cp437
-    | "dos-437" => SOME Cp437
-    | "shift_jis" => SOME ShiftJis
-    | "shift-jis" => SOME ShiftJis
-    | "sjis" => SOME ShiftJis
-    | "x-sjis" => SOME ShiftJis
-    | "csshiftjis" => SOME ShiftJis
-    | "ms_kanji" => SOME ShiftJis
-    | "ms932" => SOME ShiftJis
-    | "cp932" => SOME ShiftJis
-    | "windows-31j" => SOME ShiftJis
-    | _ =>
-        (case fromWhatwgLabel s of
-           SOME Windows1252 => NONE
-         | SOME Utf16LE => NONE
-         | SOME Macintosh => NONE
-         | other => other)
+    let val lower = Ascii.toLower s
+    in
+      case lower of
+        "utf-8" => SOME Utf8
+      | "utf8" => SOME Utf8
+      | "unicode-1-1-utf-8" => SOME Utf8
+      | "utf-16" => SOME Utf16
+      | "utf16" => SOME Utf16
+      | "utf-16be" => SOME Utf16BE
+      | "unicodefffe" => SOME Utf16BE
+      | "utf-16le" => SOME Utf16LE
+      | "unicodelittle" => SOME Utf16LE
+      | "utf-32" => SOME Utf32
+      | "utf32" => SOME Utf32
+      | "ucs-4" => SOME Utf32
+      | "iso-10646-ucs-4" => SOME Utf32
+      | "utf-32be" => SOME Utf32BE
+      | "utf-32le" => SOME Utf32LE
+      | "us-ascii" => SOME Ascii
+      | "ascii" => SOME Ascii
+      | "us" => SOME Ascii
+      | "ansi_x3.4-1968" => SOME Ascii
+      | "iso-ir-6" => SOME Ascii
+      | "iso646-us" => SOME Ascii
+      | "cp367" => SOME Ascii
+      | "ibm367" => SOME Ascii
+      | "iso-8859-1" => SOME Iso8859_1
+      | "iso_8859-1" => SOME Iso8859_1
+      | "iso_8859-1:1987" => SOME Iso8859_1
+      | "iso-ir-100" => SOME Iso8859_1
+      | "latin1" => SOME Iso8859_1
+      | "l1" => SOME Iso8859_1
+      | "ibm819" => SOME Iso8859_1
+      | "cp819" => SOME Iso8859_1
+      | "csisolatin1" => SOME Iso8859_1
+      | "iso-8859-15" => SOME Iso8859_15
+      | "iso_8859-15" => SOME Iso8859_15
+      | "latin9" => SOME Iso8859_15
+      | "latin-9" => SOME Iso8859_15
+      | "l9" => SOME Iso8859_15
+      | "windows-1252" => SOME Windows1252
+      | "cp1252" => SOME Windows1252
+      | "macintosh" => SOME MacRoman
+      | "mac" => SOME MacRoman
+      | "csmacintosh" => SOME MacRoman
+      | "x-mac-roman" => SOME MacRoman
+      | "macroman" => SOME MacRoman
+      | "mac-roman" => SOME MacRoman
+      | "ibm437" => SOME Cp437
+      | "cp437" => SOME Cp437
+      | "437" => SOME Cp437
+      | "cspc8codepage437" => SOME Cp437
+      | "dos-437" => SOME Cp437
+      | "shift_jis" => SOME ShiftJis
+      | "shift-jis" => SOME ShiftJis
+      | "sjis" => SOME ShiftJis
+      | "x-sjis" => SOME ShiftJis
+      | "csshiftjis" => SOME ShiftJis
+      | "ms_kanji" => SOME ShiftJis
+      | "ms932" => SOME ShiftJis
+      | "cp932" => SOME ShiftJis
+      | "windows-31j" => SOME ShiftJis
+      | _ =>
+          (case lookupWhatwgLabel lower of
+             SOME Windows1252 => NONE
+           | SOME Utf16LE => NONE
+           | SOME Macintosh => NONE
+           | other => other)
+    end
 
   fun byteAt (sl, i) = Word8.toInt (Word8VectorSlice.sub (sl, i))
 
@@ -554,14 +571,33 @@ struct
     | EUCJP_0212_1
     | EUCJP_0212_2 of int
 
-  datatype iso_mode =
-      ISO_MODE_ASCII
-    | ISO_MODE_ROMAN
-    | ISO_MODE_KATAKANA
-    | ISO_MODE_JIS0208
+  datatype iso_out_state =
+      ISO_OUT_ASCII
+    | ISO_OUT_ROMAN
+    | ISO_OUT_KATAKANA
+    | ISO_OUT_LEAD
+
+  datatype iso_dec_state =
+      ISO_DEC_ASCII
+    | ISO_DEC_ROMAN
+    | ISO_DEC_KATAKANA
+    | ISO_DEC_LEAD
+    | ISO_DEC_TRAIL of int
+    | ISO_DEC_ESC_START
+    | ISO_DEC_ESC of int
 
   datatype iso_state =
-      ISO_STATE of iso_mode * int option * int option
+      ISO_STATE of iso_dec_state * iso_out_state * bool
+
+  datatype iso_enc_state =
+      ISO_ENC_ASCII
+    | ISO_ENC_ROMAN
+    | ISO_ENC_JIS0208
+
+  fun isoOutToDec ISO_OUT_ASCII = ISO_DEC_ASCII
+    | isoOutToDec ISO_OUT_ROMAN = ISO_DEC_ROMAN
+    | isoOutToDec ISO_OUT_KATAKANA = ISO_DEC_KATAKANA
+    | isoOutToDec ISO_OUT_LEAD = ISO_DEC_LEAD
 
   datatype codec_state =
       STATE_UTF8 of utf8_state
@@ -611,7 +647,7 @@ struct
     | initialState ShiftJis = STATE_SJIS NONE
     | initialState EucJp = STATE_EUCJP EUCJP_INIT
     | initialState EucKr = STATE_EUCKR NONE
-    | initialState Iso2022Jp = STATE_ISO2022JP (ISO_STATE (ISO_MODE_ASCII, NONE, NONE))
+    | initialState Iso2022Jp = STATE_ISO2022JP (ISO_STATE (ISO_DEC_ASCII, ISO_OUT_ASCII, false))
     | initialState enc =
         (case singleTableOpt enc of
            SOME tbl => STATE_SINGLE tbl
@@ -634,6 +670,15 @@ struct
     in
       if len = 0 then ("", dec)
       else
+        case #st dec of
+          STATE_REPLACE true =>
+            ("", {enc = enc, mode = mode, offset = #offset dec + len, st = STATE_REPLACE true})
+        | STATE_REPLACE false =>
+            (case mode of
+               Strict => fail (#offset dec, enc, "replacement encoding")
+             | Replace =>
+                 (fffd, {enc = enc, mode = mode, offset = #offset dec + len, st = STATE_REPLACE true}))
+        | _ =>
         let
           val curOffset = ref (#offset dec)
           val bufArr = ref (CharArray.array (len, #"\000"))
@@ -643,10 +688,8 @@ struct
             let
               val cur = !bufArr
               val curCap = CharArray.length cur
-              val doubled =
-                case Int.maxInt of
-                  SOME m => if curCap > m div 2 then m else curCap * 2
-                | NONE => curCap * 2
+              val maxCap = CharArray.maxLen
+              val doubled = if curCap >= maxCap div 2 then maxCap else curCap * 2
               val newCap = Int.max (need, doubled)
               val next = CharArray.array (newCap, #"\000")
               val () = CharArraySlice.copy {
@@ -670,25 +713,50 @@ struct
                 in CharArray.update (!bufArr, pos, ch); bufLen := pos + 1 end
             end
 
-          fun pushStr (s : string) : unit =
-            let
-              val n = String.size s
-              val pos = !bufLen
-              val need = pos + n
-              val () = if need > CharArray.length (!bufArr) then growTo need else ()
-              val arr = !bufArr
-              fun cp i =
-                if i >= n then ()
-                else (CharArray.update (arr, pos + i, String.sub (s, i)); cp (i + 1))
-            in
-              cp 0;
-              bufLen := need
-            end
+          fun pushCodePoint (cp : int) : unit =
+            if cp <= 0x7F then
+              pushChar (Char.chr cp)
+            else if cp <= 0x7FF then
+              let
+                val pos = !bufLen
+                val need = pos + 2
+                val () = if need > CharArray.length (!bufArr) then growTo need else ()
+                val arr = !bufArr
+              in
+                CharArray.update (arr, pos, Char.chr (0xC0 + cp div 64));
+                CharArray.update (arr, pos + 1, Char.chr (0x80 + cp mod 64));
+                bufLen := need
+              end
+            else if cp <= 0xFFFF then
+              let
+                val pos = !bufLen
+                val need = pos + 3
+                val () = if need > CharArray.length (!bufArr) then growTo need else ()
+                val arr = !bufArr
+              in
+                CharArray.update (arr, pos, Char.chr (0xE0 + cp div 4096));
+                CharArray.update (arr, pos + 1, Char.chr (0x80 + (cp div 64) mod 64));
+                CharArray.update (arr, pos + 2, Char.chr (0x80 + cp mod 64));
+                bufLen := need
+              end
+            else
+              let
+                val pos = !bufLen
+                val need = pos + 4
+                val () = if need > CharArray.length (!bufArr) then growTo need else ()
+                val arr = !bufArr
+              in
+                CharArray.update (arr, pos, Char.chr (0xF0 + cp div 262144));
+                CharArray.update (arr, pos + 1, Char.chr (0x80 + (cp div 4096) mod 64));
+                CharArray.update (arr, pos + 2, Char.chr (0x80 + (cp div 64) mod 64));
+                CharArray.update (arr, pos + 3, Char.chr (0x80 + cp mod 64));
+                bufLen := need
+              end
 
           fun emitErr (msg : string) : unit =
             case mode of
               Strict => fail (!curOffset, enc, msg)
-            | Replace => pushStr fffd
+            | Replace => pushCodePoint 0xFFFD
 
           fun stepByte (b : int, st : codec_state) : codec_state =
             case st of
@@ -721,7 +789,7 @@ struct
                          val cp' = cp * 64 + (b mod 64)
                        in
                          if needed = 1 then
-                           (pushStr (Utf8.encode cp'); STATE_UTF8 U8_INIT)
+                           (pushCodePoint cp'; STATE_UTF8 U8_INIT)
                          else
                            STATE_UTF8 (U8_MORE (needed - 1, 0x80, 0xBF, cp'))
                        end
@@ -735,7 +803,7 @@ struct
 
             | STATE_LATIN1 =>
                 if b <= 0x7F then (pushChar (Char.chr b); st)
-                else (pushStr (Utf8.encode b); st)
+                else (pushCodePoint b; st)
 
             | STATE_MAC_ROMAN =>
                 if b <= 0x7F then
@@ -751,28 +819,28 @@ struct
                            SOME c => c
                          | NONE => 0xFFFD)
                   in
-                    pushStr (Utf8.encode cp); st
+                    pushCodePoint cp; st
                   end
 
             | STATE_CP437 =>
                 if b <= 0x7F then
                   (pushChar (Char.chr b); st)
                 else
-                  (pushStr (Utf8.encode (Vector.sub (cp437Table, b - 0x80))); st)
+                  (pushCodePoint (Vector.sub (cp437Table, b - 0x80)); st)
 
             | STATE_SINGLE table =>
                 if b <= 0x7F then
                   (pushChar (Char.chr b); st)
                 else
                   (case WhatwgSingleByteData.lookup (table, b) of
-                     SOME cp => (pushStr (Utf8.encode cp); st)
+                     SOME cp => (pushCodePoint cp; st)
                    | NONE => (emitErr "unmapped byte in single-byte encoding"; st))
 
             | STATE_XUSER =>
                 if b <= 0x7F then
                   (pushChar (Char.chr b); st)
                 else
-                  (pushStr (Utf8.encode (0xF700 + b)); st)
+                  (pushCodePoint (0xF700 + b); st)
 
             | STATE_REPLACE hasSeen =>
                 if not hasSeen then
@@ -810,13 +878,13 @@ struct
                              (emitErr "lone low surrogate in UTF-16";
                               STATE_UTF16 (isBE, U16_STATE (NONE, NONE)))
                            else
-                             (pushStr (Utf8.encode w); STATE_UTF16 (isBE, U16_STATE (NONE, NONE)))
+                             (pushCodePoint w; STATE_UTF16 (isBE, U16_STATE (NONE, NONE)))
                        | SOME high =>
                            if w >= 0xDC00 andalso w <= 0xDFFF then
                              let
                                val cp = 0x10000 + (high - 0xD800) * 0x400 + (w - 0xDC00)
                              in
-                               pushStr (Utf8.encode cp);
+                               pushCodePoint cp;
                                STATE_UTF16 (isBE, U16_STATE (NONE, NONE))
                              end
                            else
@@ -825,11 +893,8 @@ struct
                              in
                                if w >= 0xD800 andalso w <= 0xDBFF then
                                  STATE_UTF16 (isBE, U16_STATE (NONE, SOME w))
-                               else if w >= 0xDC00 andalso w <= 0xDFFF then
-                                 (emitErr "lone low surrogate in UTF-16";
-                                  STATE_UTF16 (isBE, U16_STATE (NONE, NONE)))
                                else
-                                 (pushStr (Utf8.encode w); STATE_UTF16 (isBE, U16_STATE (NONE, NONE)))
+                                 (pushCodePoint w; STATE_UTF16 (isBE, U16_STATE (NONE, NONE)))
                              end
                      end)
 
@@ -865,7 +930,7 @@ struct
                            else if cp >= 0xD800 andalso cp <= 0xDFFF then
                              (emitErr "surrogate code point in UTF-32"; STATE_UTF32 (isBE, U32_0))
                            else
-                             (pushStr (Utf8.encode cp); STATE_UTF32 (isBE, U32_0))
+                             (pushCodePoint cp; STATE_UTF32 (isBE, U32_0))
                          end
                      end)
 
@@ -875,7 +940,7 @@ struct
                      if b <= 0x7F then
                        (pushChar (Char.chr b); STATE_GB GB_INIT)
                      else if b = 0x80 then
-                       (pushStr (Utf8.encode 0x20AC); STATE_GB GB_INIT)
+                       (pushCodePoint 0x20AC; STATE_GB GB_INIT)
                      else if b >= 0x81 andalso b <= 0xFE then
                        STATE_GB (GB_LEAD b)
                      else
@@ -890,14 +955,16 @@ struct
                          val cp = WhatwgCjkData.gb18030_2byteLookup ptr
                        in
                          if cp <> 0 then
-                           (pushStr (Utf8.encode cp); STATE_GB GB_INIT)
+                           (pushCodePoint cp; STATE_GB GB_INIT)
                          else
                            (emitErr "unassigned GB pointer";
-                            stepByte (b, STATE_GB GB_INIT))
+                            if b <= 0x7F then stepByte (b, STATE_GB GB_INIT)
+                            else STATE_GB GB_INIT)
                        end
                      else
                        (emitErr "invalid GB trail byte";
-                        stepByte (b, STATE_GB GB_INIT))
+                        if b <= 0x7F then stepByte (b, STATE_GB GB_INIT)
+                        else STATE_GB GB_INIT)
                  | GB_4BYTE_2 (b1, b2) =>
                      if b >= 0x81 andalso b <= 0xFE then
                        STATE_GB (GB_4BYTE_3 (b1, b2, b))
@@ -914,15 +981,10 @@ struct
                          val ptr = (((b1 - 0x81) * 10 + (b2 - 0x30)) * 126 + (b3 - 0x81)) * 10 + (b - 0x30)
                        in
                          case WhatwgCjkData.gb18030_4byte_lookup ptr of
-                           SOME cp => (pushStr (Utf8.encode cp); STATE_GB GB_INIT)
+                           SOME cp => (pushCodePoint cp; STATE_GB GB_INIT)
                          | NONE =>
-                             let
-                               val () = emitErr "invalid GB 4-byte pointer"
-                               val st1 = stepByte (b2, STATE_GB GB_INIT)
-                               val st2 = stepByte (b3, st1)
-                             in
-                               stepByte (b, st2)
-                             end
+                             (emitErr "invalid GB 4-byte pointer";
+                              STATE_GB GB_INIT)
                        end
                      else
                        let
@@ -949,33 +1011,37 @@ struct
                          val ptr = (b1 - 0x81) * 157 + (b - trailOffset)
                        in
                          if ptr = 1133 then
-                           (pushStr (Utf8.encode 0x00CA); pushStr (Utf8.encode 0x0304); STATE_BIG5 NONE)
+                           (pushCodePoint 0x00CA; pushCodePoint 0x0304; STATE_BIG5 NONE)
                          else if ptr = 1135 then
-                           (pushStr (Utf8.encode 0x00CA); pushStr (Utf8.encode 0x030C); STATE_BIG5 NONE)
+                           (pushCodePoint 0x00CA; pushCodePoint 0x030C; STATE_BIG5 NONE)
                          else if ptr = 1164 then
-                           (pushStr (Utf8.encode 0x00EA); pushStr (Utf8.encode 0x0304); STATE_BIG5 NONE)
+                           (pushCodePoint 0x00EA; pushCodePoint 0x0304; STATE_BIG5 NONE)
                          else if ptr = 1166 then
-                           (pushStr (Utf8.encode 0x00EA); pushStr (Utf8.encode 0x030C); STATE_BIG5 NONE)
+                           (pushCodePoint 0x00EA; pushCodePoint 0x030C; STATE_BIG5 NONE)
                          else
                            let val cp = WhatwgCjkData.big5Lookup ptr in
                              if cp <> 0 then
-                               (pushStr (Utf8.encode cp); STATE_BIG5 NONE)
+                               (pushCodePoint cp; STATE_BIG5 NONE)
                              else
                                (emitErr "unassigned Big5 pointer";
-                                stepByte (b, STATE_BIG5 NONE))
+                                if b <= 0x7F then stepByte (b, STATE_BIG5 NONE)
+                                else STATE_BIG5 NONE)
                            end
                        end
                      else
                        (emitErr "invalid Big5 trail byte";
-                        stepByte (b, STATE_BIG5 NONE)))
+                        if b <= 0x7F then stepByte (b, STATE_BIG5 NONE)
+                        else STATE_BIG5 NONE))
 
             | STATE_SJIS leadOpt =>
                 (case leadOpt of
                    NONE =>
                      if b <= 0x7F then
                        (pushChar (Char.chr b); STATE_SJIS NONE)
+                     else if b = 0x80 then
+                       (pushCodePoint 0x0080; STATE_SJIS NONE)
                      else if b >= 0xA1 andalso b <= 0xDF then
-                       (pushStr (Utf8.encode (0xFF61 + b - 0xA1)); STATE_SJIS NONE)
+                       (pushCodePoint (0xFF61 + b - 0xA1); STATE_SJIS NONE)
                      else if (b >= 0x81 andalso b <= 0x9F) orelse (b >= 0xE0 andalso b <= 0xFC) then
                        STATE_SJIS (SOME b)
                      else
@@ -987,20 +1053,22 @@ struct
                          val trailOffset = if b < 0x7F then 0x40 else 0x41
                          val ptr = (b1 - leadOffset) * 188 + (b - trailOffset)
                        in
-                         if ptr >= 8272 andalso ptr <= 8835 then
-                           (pushStr (Utf8.encode (0xE000 + ptr - 8272)); STATE_SJIS NONE)
+                         if ptr >= 8836 andalso ptr <= 10715 then
+                           (pushCodePoint (0xE000 + ptr - 8836); STATE_SJIS NONE)
                          else
                            let val cp = WhatwgCjkData.jis0208Lookup ptr in
                              if cp <> 0 then
-                               (pushStr (Utf8.encode cp); STATE_SJIS NONE)
+                               (pushCodePoint cp; STATE_SJIS NONE)
                              else
                                (emitErr "unassigned Shift_JIS pointer";
-                                stepByte (b, STATE_SJIS NONE))
+                                if b <= 0x7F then stepByte (b, STATE_SJIS NONE)
+                                else STATE_SJIS NONE)
                            end
                        end
                      else
                        (emitErr "invalid Shift_JIS trail byte";
-                        stepByte (b, STATE_SJIS NONE)))
+                        if b <= 0x7F then stepByte (b, STATE_SJIS NONE)
+                        else STATE_SJIS NONE))
 
             | STATE_EUCJP eucst =>
                 (case eucst of
@@ -1017,10 +1085,11 @@ struct
                        (emitErr "invalid EUC-JP lead byte"; STATE_EUCJP EUCJP_INIT)
                  | EUCJP_KANA =>
                      if b >= 0xA1 andalso b <= 0xDF then
-                       (pushStr (Utf8.encode (0xFF61 + b - 0xA1)); STATE_EUCJP EUCJP_INIT)
+                       (pushCodePoint (0xFF61 + b - 0xA1); STATE_EUCJP EUCJP_INIT)
                      else
                        (emitErr "invalid EUC-JP kana byte";
-                        stepByte (b, STATE_EUCJP EUCJP_INIT))
+                        if b <= 0x7F then stepByte (b, STATE_EUCJP EUCJP_INIT)
+                        else STATE_EUCJP EUCJP_INIT)
                  | EUCJP_LEAD b1 =>
                      if b >= 0xA1 andalso b <= 0xFE then
                        let
@@ -1028,20 +1097,22 @@ struct
                          val cp = WhatwgCjkData.jis0208Lookup ptr
                        in
                          if cp <> 0 then
-                           (pushStr (Utf8.encode cp); STATE_EUCJP EUCJP_INIT)
+                           (pushCodePoint cp; STATE_EUCJP EUCJP_INIT)
                          else
                            (emitErr "unassigned EUC-JP jis0208 pointer";
-                            stepByte (b, STATE_EUCJP EUCJP_INIT))
+                            STATE_EUCJP EUCJP_INIT)
                        end
                      else
                        (emitErr "invalid EUC-JP jis0208 trail byte";
-                        stepByte (b, STATE_EUCJP EUCJP_INIT))
+                        if b <= 0x7F then stepByte (b, STATE_EUCJP EUCJP_INIT)
+                        else STATE_EUCJP EUCJP_INIT)
                  | EUCJP_0212_1 =>
                      if b >= 0xA1 andalso b <= 0xFE then
                        STATE_EUCJP (EUCJP_0212_2 b)
                      else
                        (emitErr "invalid EUC-JP jis0212 lead byte";
-                        stepByte (b, STATE_EUCJP EUCJP_INIT))
+                        if b <= 0x7F then stepByte (b, STATE_EUCJP EUCJP_INIT)
+                        else STATE_EUCJP EUCJP_INIT)
                  | EUCJP_0212_2 b2 =>
                      if b >= 0xA1 andalso b <= 0xFE then
                        let
@@ -1049,22 +1120,15 @@ struct
                          val cp = WhatwgCjkData.jis0212Lookup ptr
                        in
                          if cp <> 0 then
-                           (pushStr (Utf8.encode cp); STATE_EUCJP EUCJP_INIT)
+                           (pushCodePoint cp; STATE_EUCJP EUCJP_INIT)
                          else
-                           let
-                             val () = emitErr "unassigned EUC-JP jis0212 pointer"
-                             val st1 = stepByte (b2, STATE_EUCJP EUCJP_INIT)
-                           in
-                             stepByte (b, st1)
-                           end
+                           (emitErr "unassigned EUC-JP jis0212 pointer";
+                            STATE_EUCJP EUCJP_INIT)
                        end
                      else
-                       let
-                         val () = emitErr "invalid EUC-JP jis0212 trail byte"
-                         val st1 = stepByte (b2, STATE_EUCJP EUCJP_INIT)
-                       in
-                         stepByte (b, st1)
-                       end)
+                       (emitErr "invalid EUC-JP jis0212 trail byte";
+                        if b <= 0x7F then stepByte (b, STATE_EUCJP EUCJP_INIT)
+                        else STATE_EUCJP EUCJP_INIT))
 
             | STATE_EUCKR leadOpt =>
                 (case leadOpt of
@@ -1082,90 +1146,110 @@ struct
                          val cp = WhatwgCjkData.euckrLookup ptr
                        in
                          if cp <> 0 then
-                           (pushStr (Utf8.encode cp); STATE_EUCKR NONE)
+                           (pushCodePoint cp; STATE_EUCKR NONE)
                          else
                            (emitErr "unassigned EUC-KR pointer";
-                            stepByte (b, STATE_EUCKR NONE))
+                            if b <= 0x7F then stepByte (b, STATE_EUCKR NONE)
+                            else STATE_EUCKR NONE)
                        end
                      else
                        (emitErr "invalid EUC-KR trail byte";
-                        stepByte (b, STATE_EUCKR NONE)))
+                        if b <= 0x7F then stepByte (b, STATE_EUCKR NONE)
+                        else STATE_EUCKR NONE))
 
-            | STATE_ISO2022JP (ISO_STATE (imode, leadOpt, escOpt)) =>
-                (case escOpt of
-                   SOME 1 =>
-                     if b = 0x24 then
-                       STATE_ISO2022JP (ISO_STATE (imode, leadOpt, SOME 2))
-                     else if b = 0x28 then
-                       STATE_ISO2022JP (ISO_STATE (imode, leadOpt, SOME 3))
-                     else
-                       (emitErr "invalid ISO-2022-JP escape sequence";
-                        stepByte (b, STATE_ISO2022JP (ISO_STATE (imode, leadOpt, NONE))))
-                 | SOME 2 =>
-                     if b = 0x40 orelse b = 0x42 then
-                       STATE_ISO2022JP (ISO_STATE (ISO_MODE_JIS0208, NONE, NONE))
-                     else
-                       (emitErr "invalid ISO-2022-JP escape sequence";
-                        stepByte (b, STATE_ISO2022JP (ISO_STATE (imode, leadOpt, NONE))))
-                 | SOME 3 =>
-                     if b = 0x42 then
-                       STATE_ISO2022JP (ISO_STATE (ISO_MODE_ASCII, NONE, NONE))
-                     else if b = 0x4A then
-                       STATE_ISO2022JP (ISO_STATE (ISO_MODE_ROMAN, NONE, NONE))
-                     else if b = 0x49 then
-                       STATE_ISO2022JP (ISO_STATE (ISO_MODE_KATAKANA, NONE, NONE))
-                     else
-                       (emitErr "invalid ISO-2022-JP escape sequence";
-                        stepByte (b, STATE_ISO2022JP (ISO_STATE (imode, leadOpt, NONE))))
-                 | SOME _ =>
-                     (emitErr "invalid ISO-2022-JP escape sequence";
-                      stepByte (b, STATE_ISO2022JP (ISO_STATE (imode, leadOpt, NONE))))
-                 | NONE =>
+            | STATE_ISO2022JP (ISO_STATE (decSt, outSt, outFlag)) =>
+                (case decSt of
+                   ISO_DEC_ASCII =>
                      if b = 0x1B then
-                       STATE_ISO2022JP (ISO_STATE (imode, leadOpt, SOME 1))
+                       STATE_ISO2022JP (ISO_STATE (ISO_DEC_ESC_START, outSt, outFlag))
+                     else if b <= 0x7F andalso b <> 0x0E andalso b <> 0x0F then
+                       (pushChar (Char.chr b);
+                        STATE_ISO2022JP (ISO_STATE (ISO_DEC_ASCII, outSt, false)))
                      else
-                       (case imode of
-                          ISO_MODE_ASCII =>
-                            if b <= 0x7F then (pushChar (Char.chr b); st)
-                            else (emitErr "non-ASCII in ISO-2022-JP ASCII mode"; st)
-                        | ISO_MODE_ROMAN =>
-                            if b = 0x5C then
-                              (pushStr (Utf8.encode 0x00A5); st)
-                            else if b = 0x7E then
-                              (pushStr (Utf8.encode 0x203E); st)
-                            else if b <= 0x7F then
-                              (pushChar (Char.chr b); st)
-                            else
-                              (emitErr "non-ASCII in ISO-2022-JP Roman mode"; st)
-                        | ISO_MODE_KATAKANA =>
-                            if b >= 0x21 andalso b <= 0x5F then
-                              (pushStr (Utf8.encode (0xFF61 + b - 0x21)); st)
-                            else
-                              (emitErr "invalid katakana byte in ISO-2022-JP"; st)
-                        | ISO_MODE_JIS0208 =>
-                            (case leadOpt of
-                               NONE =>
-                                 if b = 0x0A then
-                                   (pushChar #"\n"; STATE_ISO2022JP (ISO_STATE (ISO_MODE_ASCII, NONE, NONE)))
-                                 else if b >= 0x21 andalso b <= 0x7E then
-                                   STATE_ISO2022JP (ISO_STATE (ISO_MODE_JIS0208, SOME b, NONE))
-                                 else
-                                   (emitErr "invalid JIS0208 lead byte in ISO-2022-JP"; st)
-                             | SOME b1 =>
-                                 if b >= 0x21 andalso b <= 0x7E then
-                                   let
-                                     val ptr = (b1 - 0x21) * 94 + (b - 0x21)
-                                     val cp = WhatwgCjkData.jis0208Lookup ptr
-                                   in
-                                     if cp <> 0 then
-                                       (pushStr (Utf8.encode cp); STATE_ISO2022JP (ISO_STATE (ISO_MODE_JIS0208, NONE, NONE)))
-                                     else
-                                       (emitErr "unassigned JIS0208 pointer in ISO-2022-JP";
-                                        STATE_ISO2022JP (ISO_STATE (ISO_MODE_JIS0208, NONE, NONE)))
-                                   end
-                                 else
-                                   (emitErr "invalid JIS0208 trail byte in ISO-2022-JP";
-                                    stepByte (b, STATE_ISO2022JP (ISO_STATE (ISO_MODE_JIS0208, NONE, NONE)))))))
+                       (emitErr "invalid byte in ISO-2022-JP ASCII state";
+                        STATE_ISO2022JP (ISO_STATE (ISO_DEC_ASCII, outSt, false)))
+                 | ISO_DEC_ROMAN =>
+                     if b = 0x1B then
+                       STATE_ISO2022JP (ISO_STATE (ISO_DEC_ESC_START, outSt, outFlag))
+                     else if b = 0x5C then
+                       (pushCodePoint 0x00A5;
+                        STATE_ISO2022JP (ISO_STATE (ISO_DEC_ROMAN, outSt, false)))
+                     else if b = 0x7E then
+                       (pushCodePoint 0x203E;
+                        STATE_ISO2022JP (ISO_STATE (ISO_DEC_ROMAN, outSt, false)))
+                     else if b <= 0x7F andalso b <> 0x0E andalso b <> 0x0F then
+                       (pushChar (Char.chr b);
+                        STATE_ISO2022JP (ISO_STATE (ISO_DEC_ROMAN, outSt, false)))
+                     else
+                       (emitErr "invalid byte in ISO-2022-JP Roman state";
+                        STATE_ISO2022JP (ISO_STATE (ISO_DEC_ROMAN, outSt, false)))
+                 | ISO_DEC_KATAKANA =>
+                     if b = 0x1B then
+                       STATE_ISO2022JP (ISO_STATE (ISO_DEC_ESC_START, outSt, outFlag))
+                     else if b >= 0x21 andalso b <= 0x5F then
+                       (pushCodePoint (0xFF61 + b - 0x21);
+                        STATE_ISO2022JP (ISO_STATE (ISO_DEC_KATAKANA, outSt, false)))
+                     else
+                       (emitErr "invalid katakana byte in ISO-2022-JP";
+                        STATE_ISO2022JP (ISO_STATE (ISO_DEC_KATAKANA, outSt, false)))
+                 | ISO_DEC_LEAD =>
+                     if b = 0x1B then
+                       STATE_ISO2022JP (ISO_STATE (ISO_DEC_ESC_START, outSt, outFlag))
+                     else if b >= 0x21 andalso b <= 0x7E then
+                       STATE_ISO2022JP (ISO_STATE (ISO_DEC_TRAIL b, outSt, false))
+                     else
+                       (emitErr "invalid JIS0208 lead byte in ISO-2022-JP";
+                        STATE_ISO2022JP (ISO_STATE (ISO_DEC_LEAD, outSt, false)))
+                 | ISO_DEC_TRAIL b1 =>
+                     if b = 0x1B then
+                       (emitErr "unexpected ESC in ISO-2022-JP trail byte";
+                        STATE_ISO2022JP (ISO_STATE (ISO_DEC_ESC_START, outSt, outFlag)))
+                     else if b >= 0x21 andalso b <= 0x7E then
+                       let
+                         val ptr = (b1 - 0x21) * 94 + (b - 0x21)
+                         val cp = WhatwgCjkData.jis0208Lookup ptr
+                       in
+                         if cp <> 0 then pushCodePoint cp
+                         else emitErr "unassigned JIS0208 pointer in ISO-2022-JP";
+                         STATE_ISO2022JP (ISO_STATE (ISO_DEC_LEAD, outSt, false))
+                       end
+                     else
+                       (emitErr "invalid JIS0208 trail byte in ISO-2022-JP";
+                        STATE_ISO2022JP (ISO_STATE (ISO_DEC_LEAD, outSt, false)))
+                 | ISO_DEC_ESC_START =>
+                     if b = 0x24 orelse b = 0x28 then
+                       STATE_ISO2022JP (ISO_STATE (ISO_DEC_ESC b, outSt, outFlag))
+                     else
+                       let
+                         val () = emitErr "invalid ISO-2022-JP escape start"
+                       in
+                         stepByte (b, STATE_ISO2022JP (ISO_STATE (isoOutToDec outSt, outSt, false)))
+                       end
+                 | ISO_DEC_ESC lead =>
+                     let
+                       val targetOpt =
+                         if lead = 0x28 andalso b = 0x42 then SOME ISO_OUT_ASCII
+                         else if lead = 0x28 andalso b = 0x4A then SOME ISO_OUT_ROMAN
+                         else if lead = 0x28 andalso b = 0x49 then SOME ISO_OUT_KATAKANA
+                         else if lead = 0x24 andalso (b = 0x40 orelse b = 0x42) then SOME ISO_OUT_LEAD
+                         else NONE
+                     in
+                       case targetOpt of
+                         SOME newOut =>
+                           let
+                             val () = if outFlag then emitErr "empty ISO-2022-JP escape sequence" else ()
+                           in
+                             STATE_ISO2022JP (ISO_STATE (isoOutToDec newOut, newOut, true))
+                           end
+                       | NONE =>
+                           let
+                             val () = emitErr "invalid ISO-2022-JP escape sequence"
+                             val st0 = STATE_ISO2022JP (ISO_STATE (isoOutToDec outSt, outSt, false))
+                             val st1 = stepByte (lead, st0)
+                           in
+                             stepByte (b, st1)
+                           end
+                     end)
 
           fun loop (i, st) =
             if i >= len then st
@@ -1228,15 +1312,7 @@ struct
       | STATE_GB gbst =>
           (case gbst of
              GB_INIT => ""
-           | GB_LEAD _ => err "truncated GB multi-byte sequence"
-           | GB_4BYTE_2 (_, b2) =>
-               (case mode of
-                  Strict => fail (off, enc, "truncated GB 4-byte sequence")
-                | Replace => fffd ^ String.str (Char.chr b2))
-           | GB_4BYTE_3 (_, b2, _) =>
-               (case mode of
-                  Strict => fail (off, enc, "truncated GB 4-byte sequence")
-                | Replace => fffd ^ String.str (Char.chr b2) ^ fffd))
+           | _ => err "truncated GB multi-byte sequence")
       | STATE_BIG5 NONE => ""
       | STATE_BIG5 (SOME _) => err "truncated Big5 sequence"
       | STATE_SJIS NONE => ""
@@ -1245,9 +1321,23 @@ struct
       | STATE_EUCJP _ => err "truncated EUC-JP sequence"
       | STATE_EUCKR NONE => ""
       | STATE_EUCKR (SOME _) => err "truncated EUC-KR sequence"
-      | STATE_ISO2022JP (ISO_STATE (_, leadOpt, escOpt)) =>
-          if leadOpt <> NONE orelse escOpt <> NONE then err "truncated ISO-2022-JP sequence"
-          else ""
+      | STATE_ISO2022JP (ISO_STATE (decSt, outSt, _)) =>
+          (case decSt of
+             ISO_DEC_ASCII => ""
+           | ISO_DEC_ROMAN => ""
+           | ISO_DEC_KATAKANA => ""
+           | ISO_DEC_LEAD => ""
+           | ISO_DEC_TRAIL _ => err "truncated ISO-2022-JP sequence"
+           | ISO_DEC_ESC_START => err "truncated ISO-2022-JP escape sequence"
+           | ISO_DEC_ESC lead =>
+               (case mode of
+                  Strict => fail (off, enc, "truncated ISO-2022-JP escape sequence")
+                | Replace =>
+                    (case outSt of
+                       ISO_OUT_ASCII => fffd ^ String.str (Char.chr lead)
+                     | ISO_OUT_ROMAN => fffd ^ String.str (Char.chr lead)
+                     | ISO_OUT_KATAKANA => fffd ^ Utf8.encode (0xFF61 + lead - 0x21)
+                     | ISO_OUT_LEAD => fffd ^ fffd)))
     end
 
   fun decodeBytesWith (enc, mode, bytes) =
@@ -1255,7 +1345,9 @@ struct
       val dec = decoderWith (enc, mode)
       val (s, dec') = decodeChunk (dec, Word8VectorSlice.full bytes)
     in
-      s ^ finishDecode dec'
+      case finishDecode dec' of
+        "" => s
+      | tail => s ^ tail
     end
 
   fun decodeBytes (enc, bytes) = decodeBytesWith (enc, Strict, bytes)
@@ -1269,10 +1361,19 @@ struct
           let
             val detected = bomToScheme b
             val rest = Word8VectorSlice.subslice (slice, skip, NONE)
-            val dec = decoderWith (detected, Strict)
+            val dec = {
+              enc = detected,
+              mode = Strict,
+              offset = skip,
+              st = initialState detected
+            }
             val (s, dec') = decodeChunk (dec, rest)
+            val text =
+              case finishDecode dec' of
+                "" => s
+              | tail => s ^ tail
           in
-            (detected, s ^ finishDecode dec')
+            (detected, text)
           end
       | NONE =>
           (fallback, decodeBytesWith (fallback, Strict, bytes))
@@ -1327,7 +1428,7 @@ struct
       let
         val pairs = List.tabulate (128, fn i => (Vector.sub (cp437Table, i), 0x80 + i))
       in
-        Vector.fromList (WhatwgSingleByteData.sortPairs pairs)
+        Vector.fromList (WhatwgSingleByteData.dedupPairs (fn _ => false) (WhatwgSingleByteData.sortPairs pairs))
       end)
 
   fun getSingleRev Ibm866 = revIbm866 ()
@@ -1360,7 +1461,7 @@ struct
     | getSingleRev XMacCyrillic = revXMacCyrillic ()
     | getSingleRev _ = revWindows1252 ()
 
-  fun makeCjkRev (maxPtr : int, lookup : int -> int) =
+  fun makeCjkRev (startPtr : int, maxPtr : int, lookup : int -> int, keepLast : int -> bool) =
     once (fn () =>
       let
         fun collect (p, acc) =
@@ -1371,315 +1472,380 @@ struct
               else collect (p + 1, acc)
             end
       in
-        Vector.fromList (WhatwgSingleByteData.sortPairs (collect (0, [])))
+        Vector.fromList (WhatwgSingleByteData.dedupPairs keepLast (WhatwgSingleByteData.sortPairs (collect (startPtr, []))))
       end)
 
-  val revJis0208 = makeCjkRev (8836, WhatwgCjkData.jis0208Lookup)
-  val revJis0212 = makeCjkRev (8836, WhatwgCjkData.jis0212Lookup)
-  val revEuckr = makeCjkRev (23940, WhatwgCjkData.euckrLookup)
-  val revGb18030 = makeCjkRev (23940, WhatwgCjkData.gb18030_2byteLookup)
-  val revBig5 = makeCjkRev (19782, WhatwgCjkData.big5Lookup)
+  val revJis0208 = makeCjkRev (0, 8836, WhatwgCjkData.jis0208Lookup, fn _ => false)
+
+  val revShiftJis =
+    once (fn () =>
+      let
+        fun collectRange (p, hi, acc) =
+          if p >= hi then acc
+          else
+            let val cp = WhatwgCjkData.jis0208Lookup p in
+              if cp <> 0 then collectRange (p + 1, hi, (cp, p) :: acc)
+              else collectRange (p + 1, hi, acc)
+            end
+        val pairs = collectRange (10716, 11104, collectRange (0, 8272, []))
+      in
+        Vector.fromList (WhatwgSingleByteData.dedupPairs (fn _ => false) (WhatwgSingleByteData.sortPairs pairs))
+      end)
+
+  val revEuckr = makeCjkRev (0, 23940, WhatwgCjkData.euckrLookup, fn _ => false)
+  val revGb18030 = makeCjkRev (0, 23940, WhatwgCjkData.gb18030_2byteLookup, fn _ => false)
+
+  fun isBig5KeepLast cp =
+    cp = 0x2550 orelse cp = 0x255E orelse cp = 0x2561 orelse
+    cp = 0x256A orelse cp = 0x5341 orelse cp = 0x5345
+
+  val revBig5 = makeCjkRev (5024, 19782, WhatwgCjkData.big5Lookup, isBig5KeepLast)
 
   fun encodeStringWith (enc : scheme, mode : encode_error_mode, s : string) : Word8Vector.vector =
     let
       val n = size s
-      val outBytes = ref ([] : Word8.word list)
-      fun emitByte w = outBytes := w :: (!outBytes)
-      fun emitWord8 i = emitByte (Word8.fromInt i)
-      fun emitBytes (b1, b2) = (emitWord8 b1; emitWord8 b2)
-      fun emit4Bytes (b1, b2, b3, b4) = (emitWord8 b1; emitWord8 b2; emitWord8 b3; emitWord8 b4)
-
-      val () =
-        case enc of
-          Utf16 => emitBytes (0xFE, 0xFF)
-        | Utf32 => emit4Bytes (0x00, 0x00, 0xFE, 0xFF)
-        | _ => ()
-
-      fun handleError (off, cp) =
-        case mode of
-          EncodeFatal => fail (off, enc, "character cannot be encoded in target encoding")
-        | EncodeHtmlNumeric =>
-            let
-              val ent = "&#" ^ Int.toString cp ^ ";"
-              fun emitChars i =
-                if i >= size ent then ()
-                else (emitWord8 (Char.ord (String.sub (ent, i))); emitChars (i + 1))
-            in
-              emitChars 0
-            end
-
-      fun emitUtf16Unit (isBE, u) =
-        if isBE then emitBytes (u div 256, u mod 256)
-        else emitBytes (u mod 256, u div 256)
-
-      fun emitUtf16 (isBE, cp) =
-        if cp <= 0xFFFF then
-          emitUtf16Unit (isBE, cp)
-        else
-          let
-            val cp' = cp - 0x10000
-            val high = 0xD800 + (cp' div 0x400)
-            val low = 0xDC00 + (cp' mod 0x400)
-          in
-            emitUtf16Unit (isBE, high);
-            emitUtf16Unit (isBE, low)
-          end
-
-      fun emitUtf32 (isBE, cp) =
+    in
+      if enc = Utf8 then
         let
-          val b1 = cp div 65536
-          val b2 = (cp div 256) mod 256
-          val b3 = cp mod 256
+          fun validate i =
+            if i >= n then Byte.stringToBytes s
+            else
+              case Utf8.decode (s, i) of
+                SOME (_, len) => validate (i + len)
+              | NONE => fail (i, Utf8, "ill-formed UTF-8 in input string")
         in
-          if isBE then emit4Bytes (0, b1, b2, b3)
-          else emit4Bytes (b3, b2, b1, 0)
+          validate 0
         end
+      else
+        let
+          val initCap = Int.max (16, n)
+          val outArr = ref (Word8Array.array (initCap, 0wx0))
+          val outLen = ref 0
+          val isoState = ref ISO_ENC_ASCII
 
-      fun encodeOne (off, cp) =
-        case enc of
-          Utf8 =>
+          fun growOut (need : int) : unit =
             let
-              val chunk = Utf8.encode cp
-              fun loop i =
-                if i >= size chunk then ()
-                else (emitWord8 (Char.ord (String.sub (chunk, i))); loop (i + 1))
+              val cur = !outArr
+              val curCap = Word8Array.length cur
+              val maxCap = Word8Array.maxLen
+              val doubled = if curCap >= maxCap div 2 then maxCap else curCap * 2
+              val newCap = Int.max (need, doubled)
+              val next = Word8Array.array (newCap, 0wx0)
+              val () = Word8ArraySlice.copy {
+                src = Word8ArraySlice.slice (cur, 0, SOME (!outLen)),
+                dst = next,
+                di = 0
+              }
             in
-              loop 0
+              outArr := next
             end
 
-        | Utf16 => emitUtf16 (true, cp)
-        | Utf16BE => emitUtf16 (true, cp)
-        | Utf16LE => emitUtf16 (false, cp)
-        | Utf32 => emitUtf32 (true, cp)
-        | Utf32BE => emitUtf32 (true, cp)
-        | Utf32LE => emitUtf32 (false, cp)
+          fun emitByte (w : Word8.word) : unit =
+            let
+              val pos = !outLen
+              val arr0 = !outArr
+            in
+              if pos < Word8Array.length arr0 then
+                (Word8Array.update (arr0, pos, w); outLen := pos + 1)
+              else
+                let val () = growOut (pos + 1)
+                in Word8Array.update (!outArr, pos, w); outLen := pos + 1 end
+            end
 
-        | Ascii =>
-            if cp <= 0x7F then emitWord8 cp
-            else handleError (off, cp)
+          fun emitWord8 i = emitByte (Word8.fromInt i)
+          fun emitBytes (b1, b2) = (emitWord8 b1; emitWord8 b2)
+          fun emit3Bytes (b1, b2, b3) = (emitWord8 b1; emitWord8 b2; emitWord8 b3)
+          fun emit4Bytes (b1, b2, b3, b4) = (emitWord8 b1; emitWord8 b2; emitWord8 b3; emitWord8 b4)
 
-        | Iso8859_1 =>
-            if cp <= 0xFF then emitWord8 cp
-            else handleError (off, cp)
+          val () =
+            case enc of
+              Utf16 => emitBytes (0xFE, 0xFF)
+            | Utf32 => emit4Bytes (0x00, 0x00, 0xFE, 0xFF)
+            | _ => ()
 
-        | MacRoman =>
-            if cp <= 0x7F then emitWord8 cp
-            else if cp = 0x03A9 then emitWord8 0xBD
-            else if cp = 0x20AC then emitWord8 0xDB
-            else if cp = 0xF8FF then emitWord8 0xF0
-            else if cp = 0x2126 orelse cp = 0x00A4 then handleError (off, cp)
+          fun handleError (off, cp) =
+            case mode of
+              EncodeFatal => fail (off, enc, "character cannot be encoded in target encoding")
+            | EncodeHtmlNumeric =>
+                let
+                  val ent = "&#" ^ Int.toString cp ^ ";"
+                  val entLen = size ent
+                  fun emitChars i =
+                    if i >= entLen then ()
+                    else (emitWord8 (Char.ord (String.sub (ent, i))); emitChars (i + 1))
+                in
+                  emitChars 0
+                end
+
+          fun emitUtf16Unit (isBE, u) =
+            if isBE then emitBytes (u div 256, u mod 256)
+            else emitBytes (u mod 256, u div 256)
+
+          fun emitUtf16 (isBE, cp) =
+            if cp <= 0xFFFF then
+              emitUtf16Unit (isBE, cp)
             else
-              (case WhatwgSingleByteData.reverseLookup (revMacintosh (), cp) of
-                 SOME b => emitWord8 b
-               | NONE => handleError (off, cp))
+              let
+                val cp' = cp - 0x10000
+                val high = 0xD800 + (cp' div 0x400)
+                val low = 0xDC00 + (cp' mod 0x400)
+              in
+                emitUtf16Unit (isBE, high);
+                emitUtf16Unit (isBE, low)
+              end
 
-        | Cp437 =>
-            if cp <= 0x7F then emitWord8 cp
-            else
-              (case WhatwgSingleByteData.reverseLookup (revCp437 (), cp) of
-                 SOME b => emitWord8 b
-               | NONE => handleError (off, cp))
+          fun emitUtf32 (isBE, cp) =
+            let
+              val b1 = cp div 65536
+              val b2 = (cp div 256) mod 256
+              val b3 = cp mod 256
+            in
+              if isBE then emit4Bytes (0, b1, b2, b3)
+              else emit4Bytes (b3, b2, b1, 0)
+            end
 
-        | XUserDefined =>
-            if cp <= 0x7F then emitWord8 cp
-            else if cp >= 0xF780 andalso cp <= 0xF7FF then emitWord8 (cp - 0xF700)
-            else handleError (off, cp)
-
-        | Replacement =>
-            handleError (off, cp)
-
-        | Gbk =>
-            if cp <= 0x7F then emitWord8 cp
-            else if cp = 0xE5E5 then handleError (off, cp)
-            else
-              (case WhatwgSingleByteData.reverseLookup (revGb18030 (), cp) of
-                 SOME ptr =>
-                   let
-                     val lead = ptr div 190 + 0x81
-                     val trail = ptr mod 190
-                     val trailByte = if trail < 63 then trail + 0x40 else trail + 0x41
-                   in
-                     emitBytes (lead, trailByte)
-                   end
-               | NONE => handleError (off, cp))
-
-        | Gb18030 =>
-            if cp <= 0x7F then emitWord8 cp
-            else if cp = 0xE5E5 then handleError (off, cp)
-            else if cp = 0x20AC then emitWord8 0x80
-            else
-              (case WhatwgSingleByteData.reverseLookup (revGb18030 (), cp) of
-                 SOME ptr =>
-                   let
-                     val lead = ptr div 190 + 0x81
-                     val trail = ptr mod 190
-                     val trailByte = if trail < 63 then trail + 0x40 else trail + 0x41
-                   in
-                     emitBytes (lead, trailByte)
-                   end
-               | NONE =>
-                   (case WhatwgCjkData.gb18030_4byte_reverse cp of
+          fun encodeIso2022Jp (off, cp) =
+            case (!isoState, cp) of
+              (ISO_ENC_ASCII, 0x0E) => handleError (off, 0xFFFD)
+            | (ISO_ENC_ASCII, 0x0F) => handleError (off, 0xFFFD)
+            | (ISO_ENC_ASCII, 0x1B) => handleError (off, 0xFFFD)
+            | (ISO_ENC_ROMAN, 0x0E) => handleError (off, 0xFFFD)
+            | (ISO_ENC_ROMAN, 0x0F) => handleError (off, 0xFFFD)
+            | (ISO_ENC_ROMAN, 0x1B) => handleError (off, 0xFFFD)
+            | _ =>
+                if !isoState = ISO_ENC_ASCII andalso cp <= 0x7F then
+                  emitWord8 cp
+                else if !isoState = ISO_ENC_ROMAN andalso cp <= 0x7F
+                        andalso cp <> 0x5C andalso cp <> 0x7E then
+                  emitWord8 cp
+                else if cp <= 0x7F then
+                  (isoState := ISO_ENC_ASCII;
+                   emit3Bytes (0x1B, 0x28, 0x42);
+                   if cp = 0x0E orelse cp = 0x0F orelse cp = 0x1B then
+                     handleError (off, 0xFFFD)
+                   else
+                     emitWord8 cp)
+                else if cp = 0x00A5 orelse cp = 0x203E then
+                  let
+                    val () =
+                      if !isoState <> ISO_ENC_ROMAN then
+                        (isoState := ISO_ENC_ROMAN; emit3Bytes (0x1B, 0x28, 0x4A))
+                      else ()
+                  in
+                    emitWord8 (if cp = 0x00A5 then 0x5C else 0x7E)
+                  end
+                else
+                  let
+                    val mapped =
+                      if cp = 0x2212 then 0xFF0D
+                      else if cp >= 0xFF61 andalso cp <= 0xFF9F then
+                        WhatwgCjkData.iso2022jpKatakanaLookup cp
+                      else cp
+                  in
+                    case WhatwgSingleByteData.reverseLookup (revJis0208 (), mapped) of
                       SOME ptr =>
                         let
-                          val b4 = ptr mod 10 + 0x30
-                          val p3 = ptr div 10
-                          val b3 = p3 mod 126 + 0x81
-                          val p2 = p3 div 126
-                          val b2 = p2 mod 10 + 0x30
-                          val b1 = p2 div 10 + 0x81
+                          val () =
+                            if !isoState <> ISO_ENC_JIS0208 then
+                              (isoState := ISO_ENC_JIS0208; emit3Bytes (0x1B, 0x24, 0x42))
+                            else ()
+                          val lead = ptr div 94 + 0x21
+                          val trail = ptr mod 94 + 0x21
                         in
-                          emit4Bytes (b1, b2, b3, b4)
+                          emitBytes (lead, trail)
                         end
-                    | NONE => handleError (off, cp)))
+                    | NONE =>
+                        let
+                          val () =
+                            if !isoState <> ISO_ENC_ASCII then
+                              (isoState := ISO_ENC_ASCII; emit3Bytes (0x1B, 0x28, 0x42))
+                            else ()
+                        in
+                          handleError (off, cp)
+                        end
+                  end
 
-        | Big5 =>
-            if cp <= 0x7F then emitWord8 cp
-            else
-              (case WhatwgSingleByteData.reverseLookup (revBig5 (), cp) of
-                 SOME ptr =>
-                   let
-                     val lead = ptr div 157 + 0x81
-                     val trail = ptr mod 157
-                     val trailByte = if trail < 63 then trail + 0x40 else trail + 0x62
-                   in
-                     emitBytes (lead, trailByte)
-                   end
-               | NONE => handleError (off, cp))
+          fun encodeOne (off, cp) =
+            case enc of
+              Utf8 => ()
+            | Utf16 => emitUtf16 (true, cp)
+            | Utf16BE => emitUtf16 (true, cp)
+            | Utf16LE => emitUtf16 (false, cp)
+            | Utf32 => emitUtf32 (true, cp)
+            | Utf32BE => emitUtf32 (true, cp)
+            | Utf32LE => emitUtf32 (false, cp)
 
-        | ShiftJis =>
-            if cp <= 0x7F then emitWord8 cp
-            else if cp = 0x00A5 then emitWord8 0x5C
-            else if cp = 0x203E then emitWord8 0x7E
-            else if cp >= 0xFF61 andalso cp <= 0xFF9F then emitWord8 (0xA1 + cp - 0xFF61)
-            else if cp >= 0xE000 andalso cp <= 0xE22B then
-              let
-                val ptr = cp - 0xE000 + 8272
-                val lead = ptr div 188
-                val leadByte = if lead < 0x1F then lead + 0x81 else lead + 0xC1
-                val trail = ptr mod 188
-                val trailByte = if trail < 0x3F then trail + 0x40 else trail + 0x41
-              in
-                emitBytes (leadByte, trailByte)
-              end
-            else
-              (case WhatwgSingleByteData.reverseLookup (revJis0208 (), cp) of
-                 SOME ptr =>
-                   if ptr < 8272 then
-                     let
-                       val lead = ptr div 188
-                       val leadByte = if lead < 0x1F then lead + 0x81 else lead + 0xC1
-                       val trail = ptr mod 188
-                       val trailByte = if trail < 0x3F then trail + 0x40 else trail + 0x41
-                     in
-                       emitBytes (leadByte, trailByte)
-                     end
-                   else handleError (off, cp)
-               | NONE => handleError (off, cp))
+            | Ascii =>
+                if cp <= 0x7F then emitWord8 cp
+                else handleError (off, cp)
 
-        | EucJp =>
-            if cp <= 0x7F then emitWord8 cp
-            else if cp = 0x00A5 then emitWord8 0x5C
-            else if cp = 0x203E then emitWord8 0x7E
-            else if cp >= 0xFF61 andalso cp <= 0xFF9F then
-              emitBytes (0x8E, 0xA1 + cp - 0xFF61)
-            else
-              (case WhatwgSingleByteData.reverseLookup (revJis0208 (), cp) of
-                 SOME ptr =>
-                   let
-                     val lead = ptr div 94 + 0xA1
-                     val trail = ptr mod 94 + 0xA1
-                   in
-                     emitBytes (lead, trail)
-                   end
-               | NONE =>
-                   (case WhatwgSingleByteData.reverseLookup (revJis0212 (), cp) of
+            | Iso8859_1 =>
+                if cp <= 0xFF then emitWord8 cp
+                else handleError (off, cp)
+
+            | MacRoman =>
+                if cp <= 0x7F then emitWord8 cp
+                else if cp = 0x03A9 then emitWord8 0xBD
+                else if cp = 0x20AC then emitWord8 0xDB
+                else if cp = 0xF8FF then emitWord8 0xF0
+                else if cp = 0x2126 orelse cp = 0x00A4 then handleError (off, cp)
+                else
+                  (case WhatwgSingleByteData.reverseLookup (revMacintosh (), cp) of
+                     SOME b => emitWord8 b
+                   | NONE => handleError (off, cp))
+
+            | Cp437 =>
+                if cp <= 0x7F then emitWord8 cp
+                else
+                  (case WhatwgSingleByteData.reverseLookup (revCp437 (), cp) of
+                     SOME b => emitWord8 b
+                   | NONE => handleError (off, cp))
+
+            | XUserDefined =>
+                if cp <= 0x7F then emitWord8 cp
+                else if cp >= 0xF780 andalso cp <= 0xF7FF then emitWord8 (cp - 0xF700)
+                else handleError (off, cp)
+
+            | Replacement =>
+                handleError (off, cp)
+
+            | Gbk =>
+                if cp <= 0x7F then emitWord8 cp
+                else if cp = 0xE5E5 then handleError (off, cp)
+                else if cp = 0x20AC then emitWord8 0x80
+                else
+                  (case WhatwgSingleByteData.reverseLookup (revGb18030 (), cp) of
+                     SOME ptr =>
+                       let
+                         val lead = ptr div 190 + 0x81
+                         val trail = ptr mod 190
+                         val trailByte = if trail < 63 then trail + 0x40 else trail + 0x41
+                       in
+                         emitBytes (lead, trailByte)
+                       end
+                   | NONE => handleError (off, cp))
+
+            | Gb18030 =>
+                if cp <= 0x7F then emitWord8 cp
+                else if cp = 0xE5E5 then handleError (off, cp)
+                else
+                  (case WhatwgSingleByteData.reverseLookup (revGb18030 (), cp) of
+                     SOME ptr =>
+                       let
+                         val lead = ptr div 190 + 0x81
+                         val trail = ptr mod 190
+                         val trailByte = if trail < 63 then trail + 0x40 else trail + 0x41
+                       in
+                         emitBytes (lead, trailByte)
+                       end
+                   | NONE =>
+                       (case WhatwgCjkData.gb18030_4byte_reverse cp of
+                          SOME ptr =>
+                            let
+                              val b4 = ptr mod 10 + 0x30
+                              val p3 = ptr div 10
+                              val b3 = p3 mod 126 + 0x81
+                              val p2 = p3 div 126
+                              val b2 = p2 mod 10 + 0x30
+                              val b1 = p2 div 10 + 0x81
+                            in
+                              emit4Bytes (b1, b2, b3, b4)
+                            end
+                        | NONE => handleError (off, cp)))
+
+            | Big5 =>
+                if cp <= 0x7F then emitWord8 cp
+                else
+                  (case WhatwgSingleByteData.reverseLookup (revBig5 (), cp) of
+                     SOME ptr =>
+                       let
+                         val lead = ptr div 157 + 0x81
+                         val trail = ptr mod 157
+                         val trailByte = if trail < 63 then trail + 0x40 else trail + 0x62
+                       in
+                         emitBytes (lead, trailByte)
+                       end
+                   | NONE => handleError (off, cp))
+
+            | ShiftJis =>
+                if cp <= 0x7F orelse cp = 0x0080 then emitWord8 cp
+                else if cp = 0x00A5 then emitWord8 0x5C
+                else if cp = 0x203E then emitWord8 0x7E
+                else if cp >= 0xFF61 andalso cp <= 0xFF9F then emitWord8 (0xA1 + cp - 0xFF61)
+                else
+                  let
+                    val mapped = if cp = 0x2212 then 0xFF0D else cp
+                  in
+                    case WhatwgSingleByteData.reverseLookup (revShiftJis (), mapped) of
+                      SOME ptr =>
+                        let
+                          val lead = ptr div 188
+                          val leadByte = if lead < 0x1F then lead + 0x81 else lead + 0xC1
+                          val trail = ptr mod 188
+                          val trailByte = if trail < 0x3F then trail + 0x40 else trail + 0x41
+                        in
+                          emitBytes (leadByte, trailByte)
+                        end
+                    | NONE => handleError (off, cp)
+                  end
+
+            | EucJp =>
+                if cp <= 0x7F then emitWord8 cp
+                else if cp = 0x00A5 then emitWord8 0x5C
+                else if cp = 0x203E then emitWord8 0x7E
+                else if cp >= 0xFF61 andalso cp <= 0xFF9F then
+                  emitBytes (0x8E, 0xA1 + cp - 0xFF61)
+                else
+                  let
+                    val mapped = if cp = 0x2212 then 0xFF0D else cp
+                  in
+                    case WhatwgSingleByteData.reverseLookup (revJis0208 (), mapped) of
                       SOME ptr =>
                         let
                           val lead = ptr div 94 + 0xA1
                           val trail = ptr mod 94 + 0xA1
                         in
-                          emitWord8 0x8F;
                           emitBytes (lead, trail)
                         end
-                    | NONE => handleError (off, cp)))
+                    | NONE => handleError (off, cp)
+                  end
 
-        | EucKr =>
-            if cp <= 0x7F then emitWord8 cp
+            | EucKr =>
+                if cp <= 0x7F then emitWord8 cp
+                else
+                  (case WhatwgSingleByteData.reverseLookup (revEuckr (), cp) of
+                     SOME ptr =>
+                       let
+                         val lead = ptr div 190 + 0x81
+                         val trail = ptr mod 190 + 0x41
+                       in
+                         emitBytes (lead, trail)
+                       end
+                   | NONE => handleError (off, cp))
+
+            | Iso2022Jp => encodeIso2022Jp (off, cp)
+
+            | singleEnc =>
+                if cp <= 0x7F then emitWord8 cp
+                else
+                  (case WhatwgSingleByteData.reverseLookup (getSingleRev singleEnc, cp) of
+                     SOME b => emitWord8 b
+                   | NONE => handleError (off, cp))
+
+          fun scan i =
+            if i >= n then ()
             else
-              (case WhatwgSingleByteData.reverseLookup (revEuckr (), cp) of
-                 SOME ptr =>
-                   let
-                     val lead = ptr div 190 + 0x81
-                     val trail = ptr mod 190 + 0x41
-                   in
-                     emitBytes (lead, trail)
-                   end
-               | NONE => handleError (off, cp))
+              case Utf8.decode (s, i) of
+                SOME (cp, len) => (encodeOne (i, cp); scan (i + len))
+              | NONE => fail (i, enc, "ill-formed UTF-8 in input string")
 
-        | Iso2022Jp =>
-            if cp <= 0x7F then emitWord8 cp
-            else if cp = 0x00A5 then (emitBytes (0x1B, 0x28); emitBytes (0x4A, 0x5C); emitBytes (0x1B, 0x28); emitWord8 0x42)
-            else if cp = 0x203E then (emitBytes (0x1B, 0x28); emitBytes (0x4A, 0x7E); emitBytes (0x1B, 0x28); emitWord8 0x42)
-            else
-              (case WhatwgSingleByteData.reverseLookup (revJis0208 (), cp) of
-                 SOME ptr =>
-                   let
-                     val lead = ptr div 94 + 0x21
-                     val trail = ptr mod 94 + 0x21
-                   in
-                     emitBytes (0x1B, 0x24); emitWord8 0x42;
-                     emitBytes (lead, trail);
-                     emitBytes (0x1B, 0x28); emitWord8 0x42
-                   end
-               | NONE => handleError (off, cp))
-
-        | singleEnc =>
-            if cp <= 0x7F then emitWord8 cp
-            else
-              (case WhatwgSingleByteData.reverseLookup (getSingleRev singleEnc, cp) of
-                 SOME b => emitWord8 b
-               | NONE => handleError (off, cp))
-
-      fun scan (i, curOff) =
-        if i >= n then ()
-        else
-          case Utf8.decode (s, i) of
-            SOME (cp, len) =>
-              if enc = Big5 andalso (cp = 0x00CA orelse cp = 0x00EA) andalso (i + len < n) then
-                case Utf8.decode (s, i + len) of
-                  SOME (cp2, len2) =>
-                    let
-                      val optPtr =
-                        if cp = 0x00CA andalso cp2 = 0x0304 then SOME 1133
-                        else if cp = 0x00CA andalso cp2 = 0x030C then SOME 1135
-                        else if cp = 0x00EA andalso cp2 = 0x0304 then SOME 1164
-                        else if cp = 0x00EA andalso cp2 = 0x030C then SOME 1166
-                        else NONE
-                    in
-                      case optPtr of
-                        SOME ptr =>
-                          let
-                            val lead = ptr div 157 + 0x81
-                            val trail = ptr mod 157
-                            val trailByte = if trail < 63 then trail + 0x40 else trail + 0x62
-                          in
-                            emitBytes (lead, trailByte);
-                            scan (i + len + len2, curOff + len + len2)
-                          end
-                      | NONE =>
-                          (encodeOne (curOff, cp); scan (i + len, curOff + len))
-                    end
-                | NONE =>
-                    (encodeOne (curOff, cp); scan (i + len, curOff + len))
-              else
-                (encodeOne (curOff, cp); scan (i + len, curOff + len))
-          | NONE =>
-              if enc = Utf8 then
-                fail (curOff, enc, "ill-formed UTF-8 in input string")
-              else
-                (handleError (curOff, 0xFFFD); scan (i + 1, curOff + 1))
-    in
-      scan (0, 0);
-      Word8Vector.fromList (rev (!outBytes))
+          val () = scan 0
+          val () =
+            if enc = Iso2022Jp andalso !isoState <> ISO_ENC_ASCII then
+              (isoState := ISO_ENC_ASCII; emit3Bytes (0x1B, 0x28, 0x42))
+            else ()
+        in
+          Word8ArraySlice.vector (Word8ArraySlice.slice (!outArr, 0, SOME (!outLen)))
+        end
     end
 end

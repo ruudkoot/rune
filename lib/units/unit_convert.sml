@@ -1,7 +1,5 @@
-(* Unit conversion planning and execution across linear, affine (Point vs
-   Delta), logarithmic, UCUM special, and context-equivalent units, plus
-   smart simplification, auto-prefixing, system conversion, and mixed-unit
-   decomposition.
+(* Unit conversion planning and execution across linear, affine, and non-linear
+   scales, plus simplification, auto-prefixing, and mixed-unit decomposition.
 
    Implements: UNIT_CONVERT *)
 structure UnitConvert :> UNIT_CONVERT =
@@ -101,6 +99,37 @@ struct
       UnitError.fail (UnitError.DimensionMismatch,
         "Incompatible dimensions: " ^ Dimension.toString d1 ^ " vs " ^ Dimension.toString d2)
 
+  val maxExactIntRealInf : IntInf.int = IntInf.fromLarge 9007199254740992
+
+  fun applyLinearScale (scale : Unit.factor, value : real) : real =
+    case scale of
+      Unit.ExactFactor {rat, piExp} =>
+        if Rational.isZero piExp
+           andalso Rational.num rat = 1
+           andalso Rational.den rat <= maxExactIntRealInf then
+          value / Real.fromLargeInt (Rational.den rat)
+        else
+          Unit.factorToReal scale * value
+    | Unit.MeasuredFactor _ =>
+        Unit.factorToReal scale * value
+
+  fun ensureLinearScale (opName : string, u : Unit.t) : unit =
+    case Unit.scale u of
+      Unit.ScaleLinear => ()
+    | Unit.ScaleAffine _ =>
+        UnitError.fail (UnitError.AffineScaleError,
+          opName ^ " requires linear units, got affine unit " ^ Unit.symbol u)
+    | Unit.ScaleLog _ =>
+        UnitError.fail (UnitError.LogScaleError,
+          opName ^ " requires linear units, got logarithmic unit " ^ Unit.symbol u)
+    | Unit.ScaleSpecial {id, ...} =>
+        if String.isPrefix "affine_neg:" id then
+          UnitError.fail (UnitError.AffineScaleError,
+            opName ^ " requires linear units, got affine unit " ^ Unit.symbol u)
+        else
+          UnitError.fail (UnitError.LogScaleError,
+            opName ^ " requires linear units, got special unit " ^ Unit.symbol u)
+
   (* BFS across context equivalency rules (max 4 hops) *)
   fun findContextPath (kindPol, ctx : UnitRegistry.context, srcDim, dstDim)
       : ((real -> real) * (real -> real)) option =
@@ -109,43 +138,50 @@ struct
       val maxHops = 4
       fun composeFwd (f1, f2) x = f2 (f1 x)
       fun composeBwd (b1, b2) y = b1 (b2 y)
-      fun bfs queue visited =
-        case queue of
-          [] => NONE
+      fun sameVisited (d1, d2) =
+        case kindPol of
+          Dimension.StrictKinds => Dimension.equal (d1, d2)
+        | Dimension.IgnoreKinds => Dimension.sameExponents (d1, d2)
+      fun bfs (front, back, visited) =
+        case front of
+          [] =>
+            (case back of
+              [] => NONE
+            | _ => bfs (List.rev back, [], visited))
         | (dim, depth, fwd, bwd) :: rest =>
             if Dimension.compatibleWith kindPol (dim, dstDim) then
               SOME (fwd, bwd)
             else if depth >= maxHops then
-              bfs rest visited
+              bfs (rest, back, visited)
             else
               let
-                fun tryRules ([], qAcc, vAcc) = bfs (rest @ qAcc) vAcc
-                  | tryRules ((r : UnitRegistry.equivalency_rule) :: rs, qAcc, vAcc) =
+                fun tryRules ([], bAcc, vAcc) = bfs (rest, bAcc, vAcc)
+                  | tryRules ((r : UnitRegistry.equivalency_rule) :: rs, bAcc, vAcc) =
                       let
-                        fun maybeEnqueue (nextDim, stepFwd, stepBwd, qA, vA) =
-                          if List.exists (fn vd => Dimension.compatibleWith kindPol (vd, nextDim)) vA then
-                            (qA, vA)
+                        fun maybeEnqueue (nextDim, stepFwd, stepBwd, bA, vA) =
+                          if List.exists (fn vd => sameVisited (vd, nextDim)) vA then
+                            (bA, vA)
                           else
-                            (qA @ [(nextDim, depth + 1,
-                                    composeFwd (fwd, stepFwd),
-                                    composeBwd (bwd, stepBwd))],
+                            ((nextDim, depth + 1,
+                              composeFwd (fwd, stepFwd),
+                              composeBwd (bwd, stepBwd)) :: bA,
                              nextDim :: vA)
-                        val (q1, v1) =
+                        val (b1, v1) =
                           if Dimension.compatibleWith kindPol (dim, #srcDim r) then
-                            maybeEnqueue (#dstDim r, #forward r, #backward r, qAcc, vAcc)
-                          else (qAcc, vAcc)
-                        val (q2, v2) =
+                            maybeEnqueue (#dstDim r, #forward r, #backward r, bAcc, vAcc)
+                          else (bAcc, vAcc)
+                        val (b2, v2) =
                           if Dimension.compatibleWith kindPol (dim, #dstDim r) then
-                            maybeEnqueue (#srcDim r, #backward r, #forward r, q1, v1)
-                          else (q1, v1)
+                            maybeEnqueue (#srcDim r, #backward r, #forward r, b1, v1)
+                          else (b1, v1)
                       in
-                        tryRules (rs, q2, v2)
+                        tryRules (rs, b2, v2)
                       end
               in
-                tryRules (rules, [], visited)
+                tryRules (rules, back, visited)
               end
     in
-      bfs [(srcDim, 0, fn x => x, fn y => y)] [srcDim]
+      bfs ([(srcDim, 0, fn x => x, fn y => y)], [], [srcDim])
     end
 
   fun directAffinePlan (src : Unit.t, dst : Unit.t) : conversion_plan =
@@ -286,9 +322,9 @@ struct
       let
         val res =
           case p of
-            ConvLinear {scale} => Unit.factorToReal scale * value
+            ConvLinear {scale} => applyLinearScale (scale, value)
           | ConvAffine {scale, offset} =>
-              Unit.factorToReal scale * value + Unit.factorToReal offset
+              applyLinearScale (scale, value) + Unit.factorToReal offset
           | ConvNonLinear {forward, ...} => forward value
       in
         if Real.isFinite res then res
@@ -375,25 +411,47 @@ struct
 
   fun buildDimInUnits (reg : UnitRegistry.t, pool : Unit.t list, dim : Dimension.t) : Unit.t =
     let
-      fun findBase bd =
-        let
-          fun matches u =
-            case Dimension.exponents (Unit.dimension u) of
-              [(b, e)] => b = bd andalso e = Rational.one
-            | _ => false
-        in
-          case List.find matches pool of
-            SOME u => u
-          | NONE => siBaseUnitFor (reg, bd)
-        end
+      val (singles, composites) =
+        List.foldr (fn (u, (ss, cs)) =>
+          case Dimension.exponents (Unit.dimension u) of
+            [(b, e)] => ((b, e, u) :: ss, cs)
+          | _ :: _ :: _ => (ss, u :: cs)
+          | [] => (ss, cs)) ([], []) pool
+      fun findSingle bd = List.find (fn (b, _, _) => b = bd) singles
+      (* First match composite system base units (e.g. Atomic e_charge = I*T)
+         via any base dimension they introduce that is absent from `singles`. *)
+      val (uComp, remDim) =
+        List.foldl (fn (cu, (uAcc, rDim)) =>
+          let
+            val cExps = Dimension.exponents (Unit.dimension cu)
+            val pivotOpt =
+              List.find (fn (b, _) => not (Option.isSome (findSingle b))) cExps
+          in
+            case pivotOpt of
+              NONE => (uAcc, rDim)
+            | SOME (pivB, pivE) =>
+                let
+                  val needE = Dimension.exponentOf (rDim, pivB)
+                in
+                  if Rational.isZero needE then (uAcc, rDim)
+                  else
+                    let
+                      val k = Rational./ (needE, pivE)
+                      val termU = Unit.powRat (cu, k)
+                      val rDim' = Dimension.divOp (rDim, Dimension.powRat (Unit.dimension cu, k))
+                    in
+                      (Unit.mul (uAcc, termU), rDim')
+                    end
+                end
+          end) (Unit.dimensionless, Dimension.stripKind dim) composites
       val acc =
         List.foldl (fn ((bd, e), uAcc) =>
-          let
-            val bu = findBase bd
-            val termU = Unit.powRat (bu, e)
-          in
-            Unit.mul (uAcc, termU)
-          end) Unit.dimensionless (Dimension.exponents dim)
+          case findSingle bd of
+            SOME (_, buExp, bu) =>
+              Unit.mul (uAcc, Unit.powRat (bu, Rational./ (e, buExp)))
+          | NONE =>
+              Unit.mul (uAcc, Unit.powRat (siBaseUnitFor (reg, bd), e)))
+          uComp (Dimension.exponents remDim)
     in
       Unit.withKind (Dimension.kind dim, acc)
     end
@@ -465,7 +523,10 @@ struct
             Unit.withKind (Unit.kind u, Unit.dimensionless)
           else if List.length ts = nTerms
                   andalso Unit.factorToRationalOpt totalScale = SOME Rational.one
-                  andalso List.all (fn (t1, t2) => #symbol t1 = #symbol t2 andalso #exp t1 = #exp t2)
+                  andalso List.all (fn (t1, t2) =>
+                            #symbol t1 = #symbol t2
+                            andalso #prefix t1 = #prefix t2
+                            andalso #exp t1 = #exp t2)
                             (ListPair.zip (ts, keptTerms)) then
             u
           else
@@ -476,18 +537,20 @@ struct
                 | buildSym [t] =
                     let
                       val baseSym = #symbol t
+                      val e = #exp t
+                      val invE = Rational.inv e
                       val baseU = Unit.derived {
                         name = baseSym,
                         symbol = baseSym,
-                        factor = Unit.factorDiv (reducedFactor, keptAllPref),
-                        dim = Unit.dimension u
+                        factor = Unit.factorPowRat (baseUnpref, invE),
+                        dim = Dimension.powRat (Dimension.stripKind (Unit.dimension u), invE)
                       }
                       val prefU =
                         case #prefix t of
                           NONE => baseU
                         | SOME p => Unit.withPrefix (p, baseU)
                     in
-                      Unit.powRat (prefU, #exp t)
+                      Unit.powRat (prefU, e)
                     end
                 | buildSym _ =
                     (* Multi-symbol compound where symbols cancelled or merged:
@@ -540,7 +603,7 @@ struct
           if #exp t <> Rational.one then {value = value, unit = unit}
           else
             let
-              val (baseU, vBase) =
+              val (baseU, curBase, curExp) =
                 if #symbol t = "kg" andalso not (Option.isSome (#prefix t)) andalso not binary then
                   let
                     val gramU = Unit.derived {
@@ -549,11 +612,11 @@ struct
                       dim = Unit.dimension unit
                     }
                   in
-                    (gramU, value * 1000.0)
+                    (gramU, 10, 3)
                   end
                 else
                   case #prefix t of
-                    NONE => (unit, value)
+                    NONE => (unit, if binary then 2 else 10, 0)
                   | SOME p =>
                       let
                         val pf = Unit.factorFromRational (Unit.prefixFactor p)
@@ -565,44 +628,87 @@ struct
                           factor = baseFac,
                           dim = Unit.dimension unit
                         }
-                        val v0 = value * Rational.toReal (Unit.prefixFactor p)
                       in
-                        (u0, v0)
+                        (u0, #base p, #exponent p)
                       end
-              val candidates : (Unit.prefix option * real) list =
+              val targetBase = if binary then 2 else 10
+              val targetBaseReal = Real.fromInt targetBase
+              val candidates : (Unit.prefix option * int) list =
                 if binary then
-                  (NONE, 1.0) ::
-                  List.map (fn p => (SOME p, Rational.toReal (Unit.prefixFactor p))) Unit.iecPrefixes
+                  (NONE, 0) :: List.map (fn p => (SOME p, #exponent p)) Unit.iecPrefixes
                 else
                   let
                     val engPrefixes =
                       List.filter (fn p => (#exponent p) mod 3 = 0) Unit.siPrefixes
                   in
-                    (NONE, 1.0) ::
-                    List.map (fn p => (SOME p, Rational.toReal (Unit.prefixFactor p))) engPrefixes
+                    (NONE, 0) :: List.map (fn p => (SOME p, #exponent p)) engPrefixes
                   end
               val sorted =
-                ListSort.sort (fn ((_, s1), (_, s2)) => Real.compare (s1, s2)) candidates
+                Vector.fromList
+                  (ListSort.sort (fn ((_, e1), (_, e2)) => Int.compare (e1, e2)) candidates)
+              val nCand = Vector.length sorted
               val limit = if binary then 1024.0 else 1000.0
-              val absV = Real.abs vBase
-              fun pick [] = hd (List.rev sorted)
-                | pick [(pOpt, sc)] = (pOpt, sc)
-                | pick ((pOpt, sc) :: rest) =
-                    let
-                      val scaled = absV / sc
-                    in
-                      if scaled >= 1.0 andalso scaled < limit then (pOpt, sc)
-                      else if scaled < 1.0 then (pOpt, sc)
-                      else pick rest
-                    end
-              val (bestP, bestScale) = pick sorted
-              val outVal = vBase / bestScale
+              val absVal = Real.abs value
+              val logAbsBase =
+                let
+                  val logV = Math.ln absVal / Math.ln targetBaseReal
+                  val logPref =
+                    if curBase = targetBase then Real.fromInt curExp
+                    else Real.fromInt curExp * (Math.ln (Real.fromInt curBase) / Math.ln targetBaseReal)
+                in
+                  logV + logPref
+                end
+              fun scaleToExp (targetExp : int) : real =
+                if curBase = targetBase then
+                  value * Math.pow (targetBaseReal, Real.fromInt (curExp - targetExp))
+                else
+                  let
+                    val curMult = Math.pow (Real.fromInt curBase, Real.fromInt curExp)
+                    val tgtDiv = Math.pow (targetBaseReal, Real.fromInt targetExp)
+                    val direct = (value * curMult) / tgtDiv
+                  in
+                    if Real.isFinite direct then direct
+                    else
+                      let
+                        val sign = if value < 0.0 then ~1.0 else 1.0
+                        val lnOut =
+                          Math.ln absVal
+                          + Real.fromInt curExp * Math.ln (Real.fromInt curBase)
+                          - Real.fromInt targetExp * Math.ln targetBaseReal
+                      in
+                        sign * Math.exp lnOut
+                      end
+                  end
+              fun findIdx i =
+                if i + 1 >= nCand then nCand - 1
+                else
+                  let
+                    val (_, eNext) = Vector.sub (sorted, i + 1)
+                  in
+                    if logAbsBase < Real.fromInt eNext then i
+                    else findIdx (i + 1)
+                  end
+              val idx0 = findIdx 0
+              fun stepUp idx =
+                if idx + 1 >= nCand then idx
+                else
+                  let val (_, e) = Vector.sub (sorted, idx)
+                  in if Real.abs (scaleToExp e) >= limit then stepUp (idx + 1) else idx end
+              fun stepDown idx =
+                if idx <= 0 then idx
+                else
+                  let val (_, e) = Vector.sub (sorted, idx)
+                  in if Real.abs (scaleToExp e) < 1.0 then stepDown (idx - 1) else idx end
+              val bestIdx = stepDown (stepUp idx0)
+              val (bestP, bestExp) = Vector.sub (sorted, bestIdx)
+              val outVal = scaleToExp bestExp
               val outUnit =
                 case bestP of
                   NONE => baseU
                 | SOME p => Unit.withPrefix (p, baseU)
             in
-              {value = outVal, unit = outUnit}
+              if Real.isFinite outVal then {value = outVal, unit = outUnit}
+              else UnitError.fail (UnitError.Overflow, "toCompactPrefix overflowed IEEE-754 real")
             end
       | _ => {value = value, unit = unit}
 
@@ -627,47 +733,62 @@ struct
       UnitError.fail (UnitError.Overflow, "decomposeReal received non-finite value")
     else
       let
+        val () = ensureLinearScale ("decomposeReal", src)
         val () =
           List.app (fn dst =>
-            if not (Unit.isLinear dst) then
-              UnitError.fail (UnitError.AffineScaleError, "decomposeReal targets must be linear units")
-            else if not (Unit.isCompatible (src, dst)) then
-              raiseIncompatible (Unit.dimension src, Unit.dimension dst)
-            else ()) targets
-        val () =
-          if not (Unit.isLinear src) then
-            UnitError.fail (UnitError.AffineScaleError, "decomposeReal src must be a linear unit")
-          else ()
-        val startBase = value * Unit.factorToReal (Unit.factor src)
-        fun loop (remBase, [last]) =
-              [(remBase / Unit.factorToReal (Unit.factor last), last)]
-          | loop (remBase, t :: rest) =
+            (ensureLinearScale ("decomposeReal", dst);
+             if not (Unit.isCompatible (src, dst)) then
+               raiseIncompatible (Unit.dimension src, Unit.dimension dst)
+             else ())) targets
+        fun loop (curVal, curU, [last]) =
               let
-                val ft = Unit.factorToReal (Unit.factor t)
-                val v = remBase / ft
-                val whole = Real.realTrunc v
-                val remBase' = remBase - whole * ft
+                val v = applyLinearScale (Unit.factorDiv (Unit.factor curU, Unit.factor last), curVal)
               in
-                (whole, t) :: loop (remBase', rest)
+                if Real.isFinite v then [(v, last)]
+                else UnitError.fail (UnitError.Overflow, "decomposeReal overflowed")
               end
-          | loop (_, []) = []
+          | loop (curVal, curU, t :: rest) =
+              let
+                val v = applyLinearScale (Unit.factorDiv (Unit.factor curU, Unit.factor t), curVal)
+                val () =
+                  if Real.isFinite v then ()
+                  else UnitError.fail (UnitError.Overflow, "decomposeReal overflowed")
+                val whole = Real.realTrunc v
+                val remInT = v - whole
+              in
+                (whole, t) :: loop (remInT, t, rest)
+              end
+          | loop (_, _, []) = []
       in
-        loop (startBase, targets)
+        loop (value, src, targets)
       end
 
   fun composeReal {parts : (real * Unit.t) list, dst : Unit.t} : real =
-    List.foldl (fn ((v, u), acc) =>
-      acc + convertReal {src = u, dst = dst, value = v}) 0.0 parts
+    let
+      val () = ensureLinearScale ("composeReal", dst)
+      val total =
+        List.foldl (fn ((v, u), acc) =>
+          let
+            val () = ensureLinearScale ("composeReal", u)
+            val s = acc + convertReal {src = u, dst = dst, value = v}
+          in
+            if Real.isFinite s then s
+            else UnitError.fail (UnitError.Overflow, "composeReal sum overflowed")
+          end) 0.0 parts
+    in
+      total
+    end
 
   fun requireExactLinearFactor (ctx, u : Unit.t) : Rational.t =
-    if not (Unit.isLinear u) then
-      UnitError.fail (UnitError.AffineScaleError, ctx ^ " requires linear units")
-    else
+    let
+      val () = ensureLinearScale (ctx, u)
+    in
       case Unit.factorToRationalOpt (Unit.factor u) of
         SOME q => q
       | NONE =>
           UnitError.fail (UnitError.NonExactConversion,
             ctx ^ " requires exact rational conversion factors (not " ^ Unit.symbol u ^ ")")
+    end
 
   fun decomposeRational {value : Rational.t, src : Unit.t, targets : Unit.t list}
       : (Rational.t * Unit.t) list =
@@ -703,11 +824,19 @@ struct
       end
 
   fun composeRational {parts : (Rational.t * Unit.t) list, dst : Unit.t} : Rational.t =
-    List.foldl (fn ((v, u), acc) =>
-      case convertRationalOpt {src = u, dst = dst, value = v} of
-        SOME q => Rational.+ (acc, q)
-      | NONE =>
-          UnitError.fail (UnitError.NonExactConversion,
-            "Non-exact conversion from " ^ Unit.symbol u ^ " to " ^ Unit.symbol dst))
-      Rational.zero parts
+    let
+      val () = ensureLinearScale ("composeRational", dst)
+    in
+      List.foldl (fn ((v, u), acc) =>
+        let
+          val () = ensureLinearScale ("composeRational", u)
+        in
+          case convertRationalOpt {src = u, dst = dst, value = v} of
+            SOME q => Rational.+ (acc, q)
+          | NONE =>
+              UnitError.fail (UnitError.NonExactConversion,
+                "Non-exact conversion from " ^ Unit.symbol u ^ " to " ^ Unit.symbol dst)
+        end)
+        Rational.zero parts
+    end
 end

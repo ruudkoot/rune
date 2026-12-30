@@ -27,16 +27,27 @@ struct
   fun allDigit s = String.size s > 0 andalso CharVector.all Ascii.isDigit s
   fun allAlnum s = String.size s > 0 andalso CharVector.all Ascii.isAlphaNum s
 
-  (* RFC 5646 section 2.1 irregular + regular grandfathered tags (lowercased) *)
-  val grandfatheredTags : string list = [
-    "en-gb-oed", "i-ami", "i-bnn", "i-default", "i-enochian", "i-hak",
-    "i-klingon", "i-lux", "i-mingo", "i-navajo", "i-pwn", "i-tao", "i-tay",
-    "i-tsu", "sgn-be-fr", "sgn-be-nl", "sgn-ch-de",
-    "art-lojban", "cel-gaulish", "no-bok", "no-nyn", "zh-guoyu", "zh-hakka",
-    "zh-min", "zh-min-nan", "zh-xiang"
+  (* RFC 5646 section 2.1 irregular + regular grandfathered tags:
+     (lowercased, RFC 5646 section 2.1.1 recommended canonical casing) *)
+  val grandfatheredTags : (string * string) list = [
+    ("en-gb-oed", "en-GB-oed"),
+    ("i-ami", "i-ami"), ("i-bnn", "i-bnn"), ("i-default", "i-default"),
+    ("i-enochian", "i-enochian"), ("i-hak", "i-hak"), ("i-klingon", "i-klingon"),
+    ("i-lux", "i-lux"), ("i-mingo", "i-mingo"), ("i-navajo", "i-navajo"),
+    ("i-pwn", "i-pwn"), ("i-tao", "i-tao"), ("i-tay", "i-tay"), ("i-tsu", "i-tsu"),
+    ("sgn-be-fr", "sgn-BE-FR"), ("sgn-be-nl", "sgn-BE-NL"), ("sgn-ch-de", "sgn-CH-DE"),
+    ("art-lojban", "art-lojban"), ("cel-gaulish", "cel-gaulish"),
+    ("no-bok", "no-bok"), ("no-nyn", "no-nyn"),
+    ("zh-guoyu", "zh-guoyu"), ("zh-hakka", "zh-hakka"),
+    ("zh-min", "zh-min"), ("zh-min-nan", "zh-min-nan"), ("zh-xiang", "zh-xiang")
   ]
 
-  fun isGrandfathered low = List.exists (fn g => g = low) grandfatheredTags
+  fun findGrandfathered low =
+    case List.find (fn (g, _) => g = low) grandfatheredTags of
+      SOME (_, canon) => SOME canon
+    | NONE => NONE
+
+  fun isGrandfathered low = Option.isSome (findGrandfathered low)
 
   fun isXsdLanguage (s : string) : bool =
     let
@@ -188,7 +199,8 @@ struct
     case parse s of
       NONE => NONE
     | SOME t =>
-        if #grandfathered t then SOME (#language t)
+        if #grandfathered t then
+          SOME (case findGrandfathered (#language t) of SOME c => c | NONE => #language t)
         else
           let
             val parts =

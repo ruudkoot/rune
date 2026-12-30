@@ -432,23 +432,38 @@ struct
 
   fun fromBinStream cfg ins =
     let
-      val maxB = Option.map IntInf.fromInt (#maxInputBytes (JsonConfig.limitsOf cfg))
-      val pb = PullBuf.fromInstream {instream = ins, chunkSize = 16384, maxBytes = maxB}
-      fun refill () =
+      fun mkReader (pb : PullBuf.t) =
         let
-          val v =
-            PullBuf.takeUpTo (pb, 16384)
-            handle PullBuf.StreamLimitExceeded {limit} =>
+          fun refill () =
+            let
+              val v =
+                PullBuf.takeUpTo (pb, 16384)
+                handle PullBuf.StreamLimitExceeded {limit} =>
+                  raise JsonPos.JsonError {
+                    category = JsonPos.Limit,
+                    code = "E_MAX_INPUT_BYTES",
+                    message = "input exceeds maxInputBytes limit (" ^ IntInf.toString limit ^ ")",
+                    span = {source = JsonConfig.sourceNameOf cfg, startPos = JsonPos.start, endPos = JsonPos.start},
+                    context = NONE
+                  }
+            in if Word8Vector.length v = 0 then NONE else SOME (Word8VectorSlice.full v) end
+        in
+          fromChunksMode SingleValue cfg refill
+        end
+    in
+      case #maxInputBytes (JsonConfig.limitsOf cfg) of
+        SOME m =>
+          if m < 0 then
+            fromChunksMode SingleValue cfg (fn () =>
               raise JsonPos.JsonError {
                 category = JsonPos.Limit,
                 code = "E_MAX_INPUT_BYTES",
-                message = "input exceeds maxInputBytes limit (" ^ IntInf.toString limit ^ ")",
+                message = "input exceeds maxInputBytes limit (" ^ Int.toString m ^ ")",
                 span = {source = JsonConfig.sourceNameOf cfg, startPos = JsonPos.start, endPos = JsonPos.start},
                 context = NONE
-              }
-        in if Word8Vector.length v = 0 then NONE else SOME (Word8VectorSlice.full v) end
-    in
-      fromChunksMode SingleValue cfg refill
+              })
+          else mkReader (PullBuf.fromInstream {instream = ins, chunkSize = 16384, maxBytes = SOME (IntInf.fromInt m)})
+      | NONE => mkReader (PullBuf.fromInstream {instream = ins, chunkSize = 16384, maxBytes = NONE})
     end
 
   fun fromTextStream cfg ins =
@@ -528,12 +543,13 @@ struct
     opts : JsonConfig.emit_config,
     sink : string -> unit,
     stack : wframe list ref,
+    depth : int ref,
     wroteRoot : bool ref,
     finished : bool ref
   }
 
   fun writerToSink opts sink =
-    Writer {opts = opts, sink = sink, stack = ref [], wroteRoot = ref false, finished = ref false}
+    Writer {opts = opts, sink = sink, stack = ref [], depth = ref 0, wroteRoot = ref false, finished = ref false}
 
   fun writerToTextStream opts outs =
     writerToSink opts (fn s => TextIO.output (outs, s))
@@ -553,14 +569,19 @@ struct
   fun writeIndent (opts : JsonConfig.emit_config, sink, depth) =
     case #indent opts of
       NONE => ()
-    | SOME step =>
-        (sink (#lineEnding opts);
-         sink (CharVector.tabulate (step * depth, fn _ => #" ")))
+    | SOME rawStep =>
+        let val step = Int.max (0, rawStep)
+            val total = if depth <= 0 then 0 else step * depth
+        in
+          sink (#lineEnding opts);
+          if total > 0 then sink (CharVector.tabulate (total, fn _ => #" ")) else ()
+        end
 
-  fun writeEvent (Writer {opts, sink, stack, wroteRoot, finished}, ev) : unit =
+  fun writeEvent (Writer {opts, sink, stack, depth, wroteRoot, finished}, ev) : unit =
     let
       val () = if !finished then serFail "cannot write to a finished writer" else ()
       val escOpts = {canonical = #canonical opts, asciiOnly = #asciiOnly opts, latin1Fallback = false}
+      val useTrailing = #trailingComma opts andalso not (#canonical opts)
       fun beforeValue () =
         case !stack of
           [] =>
@@ -568,7 +589,7 @@ struct
             else wroteRoot := true
         | WArr c :: rest =>
             (if c > 0 then sink "," else ();
-             writeIndent (opts, sink, List.length rest + 1);
+             writeIndent (opts, sink, !depth);
              stack := WArr (c + 1) :: rest)
         | WObj (c, true) :: rest =>
             stack := WObj (c, false) :: rest
@@ -577,9 +598,29 @@ struct
     in
       case ev of
         Comment {kind, text} =>
-          (case kind of
-             LineComment => (sink "//"; sink text; sink (#lineEnding opts))
-           | BlockComment => (sink "/*"; sink text; sink "*/"))
+          let
+            val () =
+              if #canonical opts then serFail "comments are not allowed in canonical JSON"
+              else if not (Utf8.isValid text) then
+                raise JsonPos.JsonError {
+                  category = JsonPos.Utf8,
+                  code = "E_UTF8",
+                  message = "invalid UTF-8 byte sequence in JSON comment",
+                  span = JsonPos.emptySpan,
+                  context = NONE
+                }
+              else ()
+          in
+            case kind of
+              LineComment =>
+                if CharVector.exists (fn c => c = #"\n" orelse c = #"\r") text then
+                  serFail "line comment cannot contain newline characters"
+                else (sink "//"; sink text; sink (#lineEnding opts))
+            | BlockComment =>
+                if String.isSubstring "*/" text then
+                  serFail "block comment cannot contain '*/'"
+                else (sink "/*"; sink text; sink "*/")
+          end
       | NullVal => (beforeValue (); sink "null")
       | BoolVal b => (beforeValue (); sink (if b then "true" else "false"))
       | NumberVal s =>
@@ -594,37 +635,54 @@ struct
           in
             beforeValue (); sink out
           end
-      | StringVal s => (beforeValue (); sink (JsonUtil.escapeString escOpts s))
+      | StringVal s =>
+          let val escaped = JsonUtil.escapeString escOpts s
+          in beforeValue (); sink escaped end
       | ArrayStart =>
           (beforeValue ();
            sink "[";
-           stack := WArr 0 :: (!stack))
+           stack := WArr 0 :: (!stack);
+           depth := !depth + 1)
       | ArrayEnd =>
           (case !stack of
              WArr c :: rest =>
-               (if c > 0 then writeIndent (opts, sink, List.length rest) else ();
-                sink "]";
-                stack := rest)
+               let val d' = !depth - 1
+               in
+                 if c > 0 andalso useTrailing then sink "," else ();
+                 if c > 0 then writeIndent (opts, sink, d') else ();
+                 sink "]";
+                 stack := rest;
+                 depth := d'
+               end
            | _ => serFail "unexpected ArrayEnd")
       | ObjectStart =>
           (beforeValue ();
            sink "{";
-           stack := WObj (0, false) :: (!stack))
+           stack := WObj (0, false) :: (!stack);
+           depth := !depth + 1)
       | ObjectKey k =>
           (case !stack of
              WObj (c, false) :: rest =>
-               (if c > 0 then sink "," else ();
-                writeIndent (opts, sink, List.length rest + 1);
-                sink (JsonUtil.escapeString escOpts k);
-                sink (if Option.isSome (#indent opts) then ": " else ":");
-                stack := WObj (c + 1, true) :: rest)
+               let val escaped = JsonUtil.escapeString escOpts k
+               in
+                 if c > 0 then sink "," else ();
+                 writeIndent (opts, sink, !depth);
+                 sink escaped;
+                 sink (if Option.isSome (#indent opts) then ": " else ":");
+                 stack := WObj (c + 1, true) :: rest
+               end
            | _ => serFail "unexpected ObjectKey")
       | ObjectEnd =>
           (case !stack of
              WObj (c, false) :: rest =>
-               (if c > 0 then writeIndent (opts, sink, List.length rest) else ();
-                sink "}";
-                stack := rest)
+               let val d' = !depth - 1
+               in
+                 if c > 0 andalso useTrailing then sink "," else ();
+                 if c > 0 then writeIndent (opts, sink, d') else ();
+                 sink "}";
+                 stack := rest;
+                 depth := d'
+               end
            | WObj (_, true) :: _ => serFail "missing value after ObjectKey before ObjectEnd"
            | _ => serFail "unexpected ObjectEnd")
     end

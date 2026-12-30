@@ -36,21 +36,20 @@ struct
     if maxBytes < 0 then raise Domain
     else
       let
-        val buffer = Word8Array.array (65536, 0w0)
+        val bufCap = if maxBytes >= 65535 then 65536 else maxBytes + 1
+        val buffer = Word8Array.array (bufCap, 0w0)
         fun loop (total, acc) =
           let
-            val want = Int.min (65536, maxBytes - total + 1)
+            val rem = maxBytes - total
+            val want = if rem >= 65536 then 65536 else rem + 1
           in
             case read (s, Word8ArraySlice.slice (buffer, 0, SOME want)) of
               0 => Word8Vector.concat (List.rev acc)
             | n =>
-                let val total' = total + n
-                in
-                  if total' > maxBytes then
-                    NetError.raiseKind (NetError.LimitExceeded, "readAll", NONE)
-                  else
-                    loop (total', Word8ArraySlice.vector (Word8ArraySlice.slice (buffer, 0, SOME n)) :: acc)
-                end
+                if n > rem then
+                  NetError.raiseKind (NetError.LimitExceeded, "readAll", NONE)
+                else
+                  loop (total + n, Word8ArraySlice.vector (Word8ArraySlice.slice (buffer, 0, SOME n)) :: acc)
           end
       in loop (0, []) end
 
@@ -70,7 +69,12 @@ struct
                         handle NetError.Error {kind, operation, address, transferred} =>
                           raise NetError.Error {kind = kind, operation = operation, address = address,
                                                 transferred = moved + transferred}
-            in loop (drop (left, n), moved + n) end
+            in
+              if n <= 0 then
+                raise NetError.Error {kind = NetError.UnexpectedEnd, operation = "write " ^ name s,
+                                      address = NONE, transferred = moved}
+              else loop (drop (left, n), moved + n)
+            end
     in loop (slices, 0) end
 
   fun writeString (s, text) = writeAll (s, [Word8VectorSlice.full (Byte.stringToBytes text)])
@@ -132,6 +136,7 @@ struct
 
   structure Reader =
   struct
+    val streamRead = read
     datatype reader = R of {stream : stream, size : int, buf : Word8Array.array ref, lo : int ref, hi : int ref,
                             ended : bool ref}
 
@@ -141,27 +146,41 @@ struct
 
     fun buffered (R {lo, hi, ...}) = !hi - !lo
 
-    (* the held bytes moved to the start of a buffer with room for `room` more *)
-    fun compact (R {buf, lo, hi, ...}, room) =
+    (* ensure at least `room` free bytes exist at the end of `buf` *)
+    fun ensureRoom (R {buf, lo, hi, ...}, room) =
       let
         val held = !hi - !lo
         val length = Word8Array.length (!buf)
-        val target = if held + room > length then Word8Array.array (Int.max (held + room, 2 * length), 0w0) else !buf
       in
-        if !lo > 0 orelse held + room > length then
-          (Word8ArraySlice.copy {src = Word8ArraySlice.slice (!buf, !lo, SOME held), dst = target, di = 0};
-           buf := target; lo := 0; hi := held)
-        else ()
+        if length - !hi >= room then ()
+        else if held = 0 andalso room <= length then (lo := 0; hi := 0)
+        else if length - held >= room then
+          (Word8ArraySlice.copy {src = Word8ArraySlice.slice (!buf, !lo, SOME held), dst = !buf, di = 0};
+           lo := 0; hi := held)
+        else
+          let
+            val minNeed =
+              if room > Word8Array.maxLen - held then raise Size
+              else held + room
+            val doubled = if length > Word8Array.maxLen div 2 then Word8Array.maxLen else 2 * length
+            val newLen = Int.max (minNeed, doubled)
+            val target = Word8Array.array (newLen, 0w0)
+          in
+            if held > 0 then
+              Word8ArraySlice.copy {src = Word8ArraySlice.slice (!buf, !lo, SOME held), dst = target, di = 0}
+            else ();
+            buf := target; lo := 0; hi := held
+          end
       end
 
-    (* one more read of the stream into the buffer, with room for at least
-       `atLeast` held: false at the end *)
-    fun more (r as R {stream, size, buf, lo, hi, ended}, atLeast) =
+    (* one more read of the stream into the buffer, ensuring room for at least
+       `room` more bytes: false at the end *)
+    fun moreRoom (r as R {stream, buf, hi, ended, ...}, room) =
       if !ended then false
       else
         let
-          val () = compact (r, Int.max (size, atLeast - (!hi - !lo)))
-          val n = read (stream, Word8ArraySlice.slice (!buf, !hi, NONE))
+          val () = ensureRoom (r, Int.max (room, 1))
+          val n = streamRead (stream, Word8ArraySlice.slice (!buf, !hi, NONE))
         in if n = 0 then (ended := true; false) else (hi := !hi + n; true) end
 
     fun take (R {buf, lo, ...}, n) =
@@ -181,82 +200,159 @@ struct
             lo := !lo + n;
             n
           end
-        else if want >= size then read (stream, sl)
-        else if more (r, 1) then readR (r, sl)
+        else if want >= size then streamRead (stream, sl)
+        else if moreRoom (r, size) then readR (r, sl)
         else 0
       end
     val read = readR
 
-    (* the place of the first `delim` at or after `from` in what is held *)
-    fun find (R {buf, lo, hi, ...}, delim, from) =
+    fun buildLps (delim : Word8Vector.vector) : int array =
       let
         val d = Word8Vector.length delim
-        fun matches i =
-          let fun go k = k >= d orelse (Word8Array.sub (!buf, i + k) = Word8Vector.sub (delim, k) andalso go (k + 1))
-          in go 0 end
-        fun scan i = if i + d > !hi then NONE else if matches i then SOME i else scan (i + 1)
-      in scan (Int.max (!lo, from)) end
+        val lps = Array.array (d, 0)
+        fun go (i, len) =
+          if i >= d then lps
+          else if Word8Vector.sub (delim, i) = Word8Vector.sub (delim, len) then
+            (Array.update (lps, i, len + 1); go (i + 1, len + 1))
+          else if len > 0 then go (i, Array.sub (lps, len - 1))
+          else (Array.update (lps, i, 0); go (i + 1, 0))
+      in go (1, 0) end
+
+    (* the place of the first `delim` at or after `from` in what is held *)
+    fun findWith (R {buf, lo, hi, ...}, delim, lpsOpt, from) =
+      let
+        val d = Word8Vector.length delim
+        val start = Int.max (!lo, from)
+        val stop = !hi
+      in
+        if d = 0 then SOME start
+        else if d = 1 then
+          let
+            val b0 = Word8Vector.sub (delim, 0)
+            fun scan i = if i >= stop then NONE else if Word8Array.sub (!buf, i) = b0 then SOME i else scan (i + 1)
+          in scan start end
+        else
+          case lpsOpt of
+            NONE =>
+              let
+                val b0 = Word8Vector.sub (delim, 0)
+                fun matches i =
+                  let fun go k = k >= d orelse (Word8Array.sub (!buf, i + k) = Word8Vector.sub (delim, k) andalso go (k + 1))
+                  in go 1 end
+                fun scan i =
+                  if i + d > stop then NONE
+                  else if Word8Array.sub (!buf, i) = b0 andalso matches i then SOME i
+                  else scan (i + 1)
+              in scan start end
+          | SOME lps =>
+              let
+                fun kmp (i, j) =
+                  if j >= d then SOME (i - d)
+                  else if i >= stop then NONE
+                  else if Word8Array.sub (!buf, i) = Word8Vector.sub (delim, j) then kmp (i + 1, j + 1)
+                  else if j > 0 then kmp (i, Array.sub (lps, j - 1))
+                  else kmp (i + 1, 0)
+              in kmp (start, 0) end
+      end
 
     fun limited (R {stream, ...}, what, max) =
       raise NetError.Error {kind = NetError.LimitExceeded, operation = what ^ " " ^ name stream, address = NONE,
                             transferred = max}
 
-    fun until (r as R {stream, lo, hi, ...}, delim, max) =
-      let
-        val d = Word8Vector.length delim
-        fun loop from =
-          case find (r, delim, from) of
-            SOME i =>
-              let val n = i - !lo
-              in if n > max then limited (r, "until", max) else SOME (take (r, n)) before lo := !lo + d end
-          | NONE =>
-              if !hi - !lo > max + d then limited (r, "until", max)
+    fun until (r as R {stream, size, lo, hi, ...}, delim, max) =
+      if max < 0 then raise Domain
+      else
+        let
+          val d = Word8Vector.length delim
+          val lpsOpt = if d > 16 then SOME (buildLps delim) else NONE
+          fun loop from =
+            case findWith (r, delim, lpsOpt, from) of
+              SOME i =>
+                let val n = i - !lo
+                in if n > max then limited (r, "until", max) else SOME (take (r, n)) before lo := !lo + d end
+            | NONE =>
+                if !hi - !lo - max >= d then limited (r, "until", max)
+                else
+                  let val next = Int.max (!lo, !hi - d + 1) - !lo
+                  in
+                    if moreRoom (r, size) then loop (!lo + next)
+                    else if !hi = !lo then NONE
+                    else unexpected (stream, !hi - !lo)
+                  end
+        in if d = 0 then SOME (Word8Vector.fromList []) else loop (!lo) end
+
+    fun line (r as R {size = chunkSize, lo, hi, ...}, max) =
+      if max < 0 then raise Domain
+      else
+        let
+          val newline = Word8Vector.fromList [0w10]
+          fun text v =
+            let val s = Byte.bytesToString v
+            in
+              if String.size s > 0 andalso String.sub (s, String.size s - 1) = #"\r"
+              then String.substring (s, 0, String.size s - 1)
+              else s
+            end
+          fun loop from =
+            case findWith (r, newline, NONE, from) of
+              SOME i =>
+                let val n = i - !lo
+                in if n > max then limited (r, "line", max) else SOME (text (take (r, n))) before lo := !lo + 1 end
+            | NONE =>
+                if !hi - !lo > max then limited (r, "line", max)
+                else
+                  let val scanned = !hi - !lo
+                  in
+                    if moreRoom (r, chunkSize) then loop (!lo + scanned)
+                    else if !hi = !lo then NONE
+                    else SOME (text (take (r, !hi - !lo)))
+                  end
+        in loop (!lo) end
+
+    fun exactly (r as R {stream, lo, hi, ended, ...}, n) =
+      if n < 0 then raise Size
+      else if n = 0 then Word8Vector.fromList []
+      else if !hi - !lo >= n then take (r, n)
+      else
+        let
+          val held = !hi - !lo
+          val initChunks = if held > 0 then [take (r, held)] else []
+          val () = if !lo = !hi then (lo := 0; hi := 0) else ()
+          val scratchCap = Int.min (65536, n - held)
+          val scratch = Word8Array.array (scratchCap, 0w0)
+          fun loop (got, acc) =
+            if got >= n then Word8Vector.concat (List.rev acc)
+            else if !ended then unexpected (stream, got)
+            else
+              let
+                val want = Int.min (scratchCap, n - got)
+                val k = streamRead (stream, Word8ArraySlice.slice (scratch, 0, SOME want))
+              in
+                if k = 0 then (ended := true; unexpected (stream, got))
+                else
+                  let val v = Word8ArraySlice.vector (Word8ArraySlice.slice (scratch, 0, SOME k))
+                  in loop (got + k, v :: acc) end
+              end
+        in loop (held, initChunks) end
+
+    fun peek (r as R {size, buf, lo, hi, ...}, n) =
+      if n < 0 then raise Size
+      else if n = 0 then Word8Vector.fromList []
+      else
+        let
+          fun loop () =
+            let val held = !hi - !lo
+            in
+              if held >= n then
+                Word8ArraySlice.vector (Word8ArraySlice.slice (!buf, !lo, SOME n))
               else
-                let val next = Int.max (!lo, !hi - d + 1) - !lo
+                let val step = Int.min (n - held, Int.max (size, 65536))
                 in
-                  if more (r, !hi - !lo + 1) then loop (!lo + next)
-                  else if !hi = !lo then NONE
-                  else unexpected (stream, !hi - !lo)
+                  if moreRoom (r, step) then loop ()
+                  else Word8ArraySlice.vector (Word8ArraySlice.slice (!buf, !lo, SOME (!hi - !lo)))
                 end
-      in if d = 0 then SOME (Word8Vector.fromList []) else loop (!lo) end
-
-    fun line (r as R {lo, hi, ...}, max) =
-      let
-        val newline = Word8Vector.fromList [0w10]
-        fun text v =
-          let val s = Byte.bytesToString v
-          in if size s > 0 andalso String.sub (s, size s - 1) = #"\r" then String.substring (s, 0, size s - 1) else s end
-        fun loop from =
-          case find (r, newline, from) of
-            SOME i =>
-              let val n = i - !lo
-              in if n > max then limited (r, "line", max) else SOME (text (take (r, n))) before lo := !lo + 1 end
-          | NONE =>
-              if !hi - !lo > max then limited (r, "line", max)
-              else
-                let val scanned = !hi - !lo
-                in
-                  if more (r, !hi - !lo + 1) then loop (!lo + scanned)
-                  else if !hi = !lo then NONE
-                  else SOME (text (take (r, !hi - !lo)))
-                end
-      in loop (!lo) end
-
-    fun exactly (r as R {stream, lo, hi, ...}, n) =
-      let
-        fun loop () =
-          if !hi - !lo >= n then take (r, n)
-          else if more (r, n) then loop ()
-          else unexpected (stream, !hi - !lo)
-      in if n < 0 then raise Size else loop () end
-
-    fun peek (r as R {buf, lo, hi, ...}, n) =
-      let
-        fun loop () =
-          if !hi - !lo >= n orelse not (more (r, n)) then
-            Word8ArraySlice.vector (Word8ArraySlice.slice (!buf, !lo, SOME (Int.min (n, !hi - !lo))))
-          else loop ()
-      in if n < 0 then raise Size else loop () end
+            end
+        in loop () end
 
     fun rest (r as R {stream = Stream s, ...}) =
       Stream {name = #name s, read = fn sl => readR (r, sl), write = #write s, shutdownWrite = #shutdownWrite s,
@@ -270,14 +366,28 @@ struct
     fun new (s, size) = W {stream = s, buf = Word8Array.array (Int.max (size, 1), 0w0), used = ref 0}
     fun buffered (W {used, ...}) = !used
     fun flush (W {stream, buf, used}) =
-      if !used = 0 then ()
-      else
-        let val v = Word8ArraySlice.vector (Word8ArraySlice.slice (buf, 0, SOME (!used)))
-        in used := 0; writeAll (stream, [Word8VectorSlice.full v]) end
+      let val n = !used
+      in
+        if n = 0 then ()
+        else
+          let val v = Word8ArraySlice.vector (Word8ArraySlice.slice (buf, 0, SOME n))
+          in
+            (writeAll (stream, [Word8VectorSlice.full v]); used := 0)
+            handle e as NetError.Error {transferred, ...} =>
+              let val moved = Int.max (0, Int.min (n, transferred))
+              in
+                if moved > 0 andalso moved < n then
+                  Word8ArraySlice.copy {src = Word8ArraySlice.slice (buf, moved, SOME (n - moved)), dst = buf, di = 0}
+                else ();
+                used := n - moved;
+                raise e
+              end
+          end
+      end
     fun write (w as W {stream, buf, used}, sl) =
       let val n = Word8VectorSlice.length sl
       in
-        if !used + n <= Word8Array.length buf then
+        if n <= Word8Array.length buf - !used then
           (Word8ArraySlice.copyVec {src = sl, dst = buf, di = !used}; used := !used + n)
         else if n >= Word8Array.length buf then (flush w; writeAll (stream, [sl]))
         else (flush w; Word8ArraySlice.copyVec {src = sl, dst = buf, di = 0}; used := n)

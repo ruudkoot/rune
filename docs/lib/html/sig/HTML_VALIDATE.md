@@ -21,9 +21,11 @@ structure HtmlValidate :> HTML_VALIDATE
 | --- | --- | --- |
 | [`HtmlValidate`](../str/HtmlValidate.md) |  | [lib/html/html\_validate.sml](../../../../lib/html/html_validate.sml) |
 
-Static HTML Living Standard conformance validator covering document structure,
-content models, transparent models, forbidden descendants, attribute types,
-duplicate IDs, obsolete features, and microsyntaxes.
+Static HTML Living Standard conformance validator.
+
+Checks document structure, content models, transparent models, forbidden
+descendants, attribute types, duplicate IDs, obsolete features, and
+microsyntaxes.
 
 ## Interface
 

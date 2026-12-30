@@ -21,9 +21,11 @@ structure NlpTag :> NLP_TAG
 | --- | --- | --- |
 | [`NlpTag`](../str/NlpTag.md) | Sequence labeling for POS tagging and NER: BIO/BILOU/IOBES span codecs, Averaged Structured Perceptron, HMM, First-Order Linear-Chain CRF with self-contained L-BFGS + L2, and Aho-Corasick / PcreLite entity matchers (docs/plans/lib/nlp.md, M10). | [lib/nlp/nlp\_tag.sml](../../../../lib/nlp/nlp_tag.sml) |
 
-Sequence labeling for POS tagging and NER: BIO/BILOU/IOBES span codecs,
-Averaged Structured Perceptron, HMM, First-Order Linear-Chain CRF with
-L-BFGS + L2 regularization, and Aho-Corasick / PcreLite entity matchers.
+Sequence labeling for POS tagging, NER, and rule-based entity matching.
+
+Provides BIO/BILOU/IOBES span codecs, Averaged Structured Perceptron, HMM,
+First-Order Linear-Chain CRF with L-BFGS + L2 regularization, and
+Aho-Corasick / PcreLite entity matchers.
 
 ## Interface
 

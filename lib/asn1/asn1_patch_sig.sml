@@ -1,6 +1,7 @@
-(* Structural ASN.1 diff and atomic patch engine over `Asn1.tlv`, `Asn1.value`,
-   and lossless `Asn1Doc.doc` trees (`Add`, `Remove`, `Replace`, `Move`, `Copy`,
-   and `Test`).
+(* Structural ASN.1 diff and atomic patch engine for TLV, value, and CST trees.
+
+   Supports `Add`, `Remove`, `Replace`, `Move`, `Copy`, and `Test` over
+   `Asn1.tlv`, `Asn1.value`, and lossless `Asn1Doc.doc` trees.
 
    Area: Data formats *)
 signature ASN1_PATCH =

@@ -208,12 +208,38 @@ struct
         H3.cellsToDirectedEdge (sf, sf))
     end
 
+  fun testLimitsFineResAndAntimeridianRegressions () =
+    let
+      val np0 = H3.fromString "8001fffffffffff"
+      val sf = H3.fromString "8928308280fffff"
+      val fullRes0 = H3.gridDisk (np0, 100)
+      val sf14 = H3.latLngToCell ({latDeg = 37.77667, lonDeg = ~122.41848}, 14)
+      val disk14 = H3.gridDisk (sf14, 1)
+      val mp14 = H3.cellsToMultiPolygon disk14
+      val antiCell = H3.latLngToCell ({latDeg = 0.0, lonDeg = 180.0}, 5)
+      val antiDisk = H3.gridDisk (antiCell, 1)
+      val mpAnti = H3.cellsToMultiPolygon antiDisk
+    in
+      raises ("gridDisk with huge k enforces maxGridCells in O(1)",
+        isErr E.LimitExceeded, fn () => H3.gridDisk (sf, 1000000));
+      raises ("cellToChildren res 0 -> 15 enforces maxGridCells in O(1)",
+        isErr E.LimitExceeded, fn () => H3.cellToChildren (np0, 15));
+      raises ("pentagon invalid digit 1 cell index rejected",
+        isErr E.InvalidGridCell, fn () => H3.fromWord64 0wx81087ffffffffff);
+      eq ("res 0 gridDisk k=100 returns all 122 base cells", Vector.length fullRes0, 122);
+      check ("cellsToMultiPolygon succeeds at fine resolution 14 without vertex collapse",
+        GeoGeom.geomTypeName mp14 = "MultiPolygon" andalso GeoGeom.partCount mp14 = 1);
+      check ("cellsToMultiPolygon succeeds across antimeridian +-180",
+        GeoGeom.geomTypeName mpAnti = "MultiPolygon" andalso GeoGeom.partCount mpAnti >= 1)
+    end
+
   val tests =
     Test.describe "gis/h3"
       [Test.it "bit-exact-reference-cells" testBitExactReferenceCells,
        Test.it "pentagons-boundary-and-area" testPentagonsBoundaryAndArea,
        Test.it "traversal-and-hierarchy" testTraversalAndHierarchy,
-       Test.it "polygon-edges-and-vertices" testPolygonEdgesAndVertices]
+       Test.it "polygon-edges-and-vertices" testPolygonEdgesAndVertices,
+       Test.it "limits-fine-res-and-antimeridian-regressions" testLimitsFineResAndAntimeridianRegressions]
 end
 
 structure GisH3Main = Main (struct val name = "gis/h3" val tests = GisH3Tests.tests end)

@@ -13,11 +13,6 @@ struct
 
   (* ---- Internal Helpers ---- *)
 
-  fun isAffineNegScale (s : Unit.scale) : bool =
-    case s of
-      Unit.ScaleSpecial {id, ...} => String.isPrefix "affine_neg:" id
-    | _ => false
-
   fun ensureLinearUnit (opName : string, u : Unit.t) : unit =
     case Unit.scale u of
       Unit.ScaleLinear => ()
@@ -28,9 +23,7 @@ struct
         UnitError.fail (UnitError.LogScaleError,
           opName ^ " does not accept logarithmic unit " ^ Unit.symbol u)
     | Unit.ScaleSpecial {id, ...} =>
-        if isAffineNegScale (Unit.ScaleSpecial {
-             id = id, name = "", toLinear = fn x => x, fromLinear = fn x => x
-           }) then
+        if String.isPrefix "affine_neg:" id then
           UnitError.fail (UnitError.AffineScaleError,
             opName ^ " does not accept affine unit " ^ Unit.symbol u)
         else
@@ -39,10 +32,35 @@ struct
 
   fun ensureFiniteReal (opName : string, x : real) : real =
     if Real.isFinite x then x
-    else UnitError.fail (UnitError.Overflow, opName ^ " produced non-finite value")
+    else UnitError.fail (UnitError.Overflow, opName ^ " produced or received non-finite value")
+
+  fun compileLinearScale (scale : Unit.factor) : real -> real =
+    let
+      val s = Unit.factorToReal scale
+      val invR = Unit.factorToReal (Unit.factorInv scale)
+    in
+      if Real.== (s, 1.0) then (fn x => x)
+      else if Unit.factorIsExact scale
+              andalso Real.isFinite invR
+              andalso invR >= 2.0
+              andalso invR <= 9007199254740992.0
+              andalso Real.== (Real.realTrunc invR, invR) then
+        (fn x => x / invR)
+      else
+        (fn x => s * x)
+    end
+
+  fun ensureKRealCol (opName : string, col : real RelCol.col) : unit =
+    case RelCol.kind col of
+      RelCol.KReal => ()
+    | k =>
+        UnitError.fail (UnitError.InvalidArgument,
+          opName ^ ": column handle '" ^ RelCol.name col ^ "' has kind "
+          ^ RelCol.kindToString k ^ ", expected real")
 
   fun requireColData (opName : string, ur : t, col : real RelCol.col) : RelCol.col_data * Unit.t =
     let
+      val () = ensureKRealCol (opName, col)
       val nm = RelCol.name col
       val () =
         if Rel.hasCol (#rel ur, nm) then ()
@@ -132,6 +150,7 @@ struct
 
   fun fromQuantityVec (col : real RelCol.col, qv : QuantityVec.t) : t =
     let
+      val () = ensureKRealCol ("UnitRel.fromQuantityVec", col)
       val cd = RelCol.fromRealVector col (QuantityVec.toVector qv)
       val r = Rel.fromColumns [cd]
       val sch = StringMap.singleton (RelCol.name col, QuantityVec.unit qv)
@@ -177,27 +196,32 @@ struct
       val convPlan = UnitConvert.plan {src = src, dst = dst, policy = policy}
       val colExpr = RelExpr.col col
       val newExpr =
-        if Unit.sameUnit (src, dst) then colExpr
+        if Unit.sameUnit (src, dst) then
+          RelExpr.mapOpt (Option.map (fn x =>
+            ensureFiniteReal ("UnitRel.convertCol", x))) colExpr
         else
           case convPlan of
             UnitConvert.ConvLinear {scale} =>
               let
-                val s = Unit.factorToReal scale
+                val applyScale = compileLinearScale scale
               in
                 RelExpr.mapOpt (Option.map (fn x =>
-                  ensureFiniteReal ("UnitRel.convertCol", s * x))) colExpr
+                  ensureFiniteReal ("UnitRel.convertCol",
+                    applyScale (ensureFiniteReal ("UnitRel.convertCol", x))))) colExpr
               end
           | UnitConvert.ConvAffine {scale, offset} =>
               let
-                val s = Unit.factorToReal scale
+                val applyScale = compileLinearScale scale
                 val oVal = Unit.factorToReal offset
               in
                 RelExpr.mapOpt (Option.map (fn x =>
-                  ensureFiniteReal ("UnitRel.convertCol", s * x + oVal))) colExpr
+                  ensureFiniteReal ("UnitRel.convertCol",
+                    applyScale (ensureFiniteReal ("UnitRel.convertCol", x)) + oVal))) colExpr
               end
           | UnitConvert.ConvNonLinear {forward, ...} =>
               RelExpr.mapOpt (Option.map (fn x =>
-                ensureFiniteReal ("UnitRel.convertCol", forward x))) colExpr
+                ensureFiniteReal ("UnitRel.convertCol",
+                  forward (ensureFiniteReal ("UnitRel.convertCol", x))))) colExpr
       val rel' = Rel.materialize (Rel.withCol (col, newExpr) (#rel ur))
       val sch' = StringMap.insert (#schema ur, RelCol.name col, dst)
     in
@@ -209,16 +233,30 @@ struct
 
   fun deriveAdd {ur : t, left : real RelCol.col, right : real RelCol.col, dst : real RelCol.col} : t =
     let
+      val () = ensureKRealCol ("UnitRel.deriveAdd", dst)
       val (_, uL) = requireColData ("UnitRel.deriveAdd", ur, left)
       val (_, uR) = requireColData ("UnitRel.deriveAdd", ur, right)
       val () = ensureLinearUnit ("UnitRel.deriveAdd", uL)
       val () = ensureLinearUnit ("UnitRel.deriveAdd", uR)
-      val _ = UnitConvert.plan {src = uR, dst = uL, policy = UnitConvert.defaultPolicy}
+      val applyScaleR =
+        if Unit.sameUnit (uR, uL) then (fn y => y)
+        else
+          case UnitConvert.plan {src = uR, dst = uL, policy = UnitConvert.defaultPolicy} of
+            UnitConvert.ConvLinear {scale} => compileLinearScale scale
+          | _ =>
+              UnitError.fail (UnitError.AffineScaleError,
+                "UnitRel.deriveAdd requires linear conversion")
       val expr =
         RelExpr.map2Opt (fn (optL, optR) =>
           case (optL, optR) of
             (SOME x, SOME y) =>
-              SOME (Quantity.value (Quantity.add (Quantity.make (x, uL), Quantity.make (y, uR))))
+              let
+                val fx = ensureFiniteReal ("UnitRel.deriveAdd", x)
+                val fy = ensureFiniteReal ("UnitRel.deriveAdd",
+                  applyScaleR (ensureFiniteReal ("UnitRel.deriveAdd", y)))
+              in
+                SOME (ensureFiniteReal ("UnitRel.deriveAdd", fx + fy))
+              end
           | _ => NONE) (RelExpr.col left, RelExpr.col right)
       val rel' = Rel.materialize (Rel.withCol (dst, expr) (#rel ur))
       val sch' = StringMap.insert (#schema ur, RelCol.name dst, uL)
@@ -228,16 +266,30 @@ struct
 
   fun deriveSub {ur : t, left : real RelCol.col, right : real RelCol.col, dst : real RelCol.col} : t =
     let
+      val () = ensureKRealCol ("UnitRel.deriveSub", dst)
       val (_, uL) = requireColData ("UnitRel.deriveSub", ur, left)
       val (_, uR) = requireColData ("UnitRel.deriveSub", ur, right)
       val () = ensureLinearUnit ("UnitRel.deriveSub", uL)
       val () = ensureLinearUnit ("UnitRel.deriveSub", uR)
-      val _ = UnitConvert.plan {src = uR, dst = uL, policy = UnitConvert.defaultPolicy}
+      val applyScaleR =
+        if Unit.sameUnit (uR, uL) then (fn y => y)
+        else
+          case UnitConvert.plan {src = uR, dst = uL, policy = UnitConvert.defaultPolicy} of
+            UnitConvert.ConvLinear {scale} => compileLinearScale scale
+          | _ =>
+              UnitError.fail (UnitError.AffineScaleError,
+                "UnitRel.deriveSub requires linear conversion")
       val expr =
         RelExpr.map2Opt (fn (optL, optR) =>
           case (optL, optR) of
             (SOME x, SOME y) =>
-              SOME (Quantity.value (Quantity.sub (Quantity.make (x, uL), Quantity.make (y, uR))))
+              let
+                val fx = ensureFiniteReal ("UnitRel.deriveSub", x)
+                val fy = ensureFiniteReal ("UnitRel.deriveSub",
+                  applyScaleR (ensureFiniteReal ("UnitRel.deriveSub", y)))
+              in
+                SOME (ensureFiniteReal ("UnitRel.deriveSub", fx - fy))
+              end
           | _ => NONE) (RelExpr.col left, RelExpr.col right)
       val rel' = Rel.materialize (Rel.withCol (dst, expr) (#rel ur))
       val sch' = StringMap.insert (#schema ur, RelCol.name dst, uL)
@@ -247,6 +299,7 @@ struct
 
   fun deriveMul {ur : t, left : real RelCol.col, right : real RelCol.col, dst : real RelCol.col} : t =
     let
+      val () = ensureKRealCol ("UnitRel.deriveMul", dst)
       val (_, uL) = requireColData ("UnitRel.deriveMul", ur, left)
       val (_, uR) = requireColData ("UnitRel.deriveMul", ur, right)
       val () = ensureLinearUnit ("UnitRel.deriveMul", uL)
@@ -267,6 +320,7 @@ struct
 
   fun deriveDiv {ur : t, left : real RelCol.col, right : real RelCol.col, dst : real RelCol.col} : t =
     let
+      val () = ensureKRealCol ("UnitRel.deriveDiv", dst)
       val (_, uL) = requireColData ("UnitRel.deriveDiv", ur, left)
       val (_, uR) = requireColData ("UnitRel.deriveDiv", ur, right)
       val () = ensureLinearUnit ("UnitRel.deriveDiv", uL)
@@ -338,13 +392,53 @@ struct
       val (d, u) = requireColData ("UnitRel.meanCol", ur, col)
       val () = ensureLinearUnit ("UnitRel.meanCol", u)
       val optVec = toOptVecChecked ("UnitRel.meanCol", col, d)
-      val (total, cnt) = neumaierSumNonNull optVec
+      val n = Vector.length optVec
+      val avg =
+        let
+          val (total, cnt) = neumaierSumNonNull optVec
+        in
+          if cnt = 0 then
+            UnitError.fail (UnitError.InvalidArgument,
+              "UnitRel.meanCol: column '" ^ RelCol.name col ^ "' has no non-null entries")
+          else
+            ensureFiniteReal ("UnitRel.meanCol", total / Real.fromInt cnt)
+        end
+        handle UnitError.Error {code = UnitError.Overflow, ...} =>
+          let
+            fun findMax (i, m, cnt) =
+              if i >= n then (m, cnt)
+              else
+                case Vector.sub (optVec, i) of
+                  NONE => findMax (i + 1, m, cnt)
+                | SOME x =>
+                    let val _ = ensureFiniteReal ("UnitRel.meanCol", x)
+                    in findMax (i + 1, Real.max (m, Real.abs x), cnt + 1) end
+            val (maxAbs, cnt) = findMax (0, 0.0, 0)
+            fun loop (i, s, c) =
+              if i >= n then
+                ensureFiniteReal ("UnitRel.meanCol", maxAbs * ((s + c) / Real.fromInt cnt))
+              else
+                case Vector.sub (optVec, i) of
+                  NONE => loop (i + 1, s, c)
+                | SOME x =>
+                    let
+                      val y = x / maxAbs
+                      val t = s + y
+                      val c' =
+                        if Real.abs s >= Real.abs y then c + ((s - t) + y)
+                        else c + ((y - t) + s)
+                    in
+                      loop (i + 1, t, c')
+                    end
+          in
+            if cnt = 0 then
+              UnitError.fail (UnitError.InvalidArgument,
+                "UnitRel.meanCol: column '" ^ RelCol.name col ^ "' has no non-null entries")
+            else if Real.== (maxAbs, 0.0) then 0.0
+            else loop (0, 0.0, 0.0)
+          end
     in
-      if cnt = 0 then
-        UnitError.fail (UnitError.InvalidArgument,
-          "UnitRel.meanCol: column '" ^ RelCol.name col ^ "' has no non-null entries")
-      else
-        Quantity.make (ensureFiniteReal ("UnitRel.meanCol", total / Real.fromInt cnt), u)
+      Quantity.make (avg, u)
     end
 
   (* ---- CF / UDUNITS Metadata & Pretty Formatting ---- *)
@@ -430,15 +524,11 @@ struct
             val grid =
               List.tabulate (shownRows, fn i =>
                 List.map (fn d => showCell (fmtConfig, d, i)) cols)
+            val initWidths = List.map String.size headers
             val widths =
-              ListPair.map (fn (hdr, colIdx) =>
-                let
-                  val w0 = String.size hdr
-                in
-                  List.foldl (fn (rowCells, acc) =>
-                    Int.max (acc, String.size (List.nth (rowCells, colIdx))))
-                    w0 grid
-                end) (headers, List.tabulate (List.length cols, fn i => i))
+              List.foldl (fn (rowCells, ws) =>
+                ListPair.map (fn (cell, w) => Int.max (w, String.size cell)) (rowCells, ws))
+                initWidths grid
             fun formatRow (cells : string list) : unit Pretty.doc =
               let
                 val padded = ListPair.map padRight (cells, widths)
@@ -448,19 +538,24 @@ struct
             val headerDoc = formatRow headers
             val sepDoc =
               Pretty.text (String.concatWith "-+-" (List.map repeatDash widths))
-            val rowDocs = List.map formatRow grid
-            val baseLines = headerDoc :: sepDoc :: rowDocs
-            val allLines =
+            val revRowDocs =
+              List.foldl (fn (rowCells, acc) => formatRow rowCells :: acc) [] grid
+            val revLines =
               if shownRows < totalRows then
-                baseLines @ [
-                  Pretty.text ("... (" ^ Int.toString (totalRows - shownRows) ^ " more rows)")
-                ]
-              else baseLines
-            fun joinHardlines [] = Pretty.empty
-              | joinHardlines [d] = d
-              | joinHardlines (d :: ds) = Pretty.concat [d, Pretty.hardline, joinHardlines ds]
+                Pretty.text ("... (" ^ Int.toString (totalRows - shownRows) ^ " more rows)")
+                :: revRowDocs
+              else revRowDocs
+            val allLines = headerDoc :: sepDoc :: List.rev revLines
+            fun interleaveHardlines [] = []
+              | interleaveHardlines (d0 :: rest) =
+                  let
+                    fun loop ([], acc) = List.rev acc
+                      | loop (d :: ds, acc) = loop (ds, d :: Pretty.hardline :: acc)
+                  in
+                    loop (rest, [d0])
+                  end
           in
-            joinHardlines allLines
+            Pretty.concat (interleaveHardlines allLines)
           end
       end
 end

@@ -60,7 +60,7 @@ sig
   (* `withAllowDuplicateNames b p` controls whether duplicate JSON object keys are permitted. *)
   val withAllowDuplicateNames : bool -> params -> params
 
-  (* `withNormalizationForm nf p` sets Unicode normalization (`"NFC"`, `"NFD"`, `"fully-normalized"` or `"none"`). *)
+  (* `withNormalizationForm nf p` sets Unicode normalization (`"NFC"`, `"NFD"`, `"NFKC"`, `"NFKD"`, `"fully-normalized"` or `"none"`). *)
   val withNormalizationForm : string option -> params -> params
 
   (* `withByteOrderMark b p` controls whether `serializeBytes` prepends a BOM. *)

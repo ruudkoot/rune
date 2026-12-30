@@ -1,6 +1,7 @@
-(* Full ITU-T X.680 / X.681 / X.682 / X.683 ASN.1 module parser, multi-module
-   linker, tag-environment resolver, subtype constraint evaluator, validator,
-   and `lib/pretty` `.asn` module printer.
+(* Full ITU-T X.680-X.683 ASN.1 module parser, compiler, and validator.
+
+   Provides multi-module linking, tag-environment resolution, subtype
+   constraint evaluation, value validation, and `lib/pretty` `.asn` printing.
 
    Area: Data formats *)
 signature ASN1_SCHEMA =
@@ -185,9 +186,10 @@ sig
   (* `effectiveBounds (s, typ)` computes effective PER/OER integer or `SIZE` bounds. *)
   val effectiveBounds : schema * asn_type -> effective_bounds
 
-  (* `validate {schema, typeName, value}` checks that `value` conforms to
-     `typeName` and all its subtype constraints, returning diagnostic errors
-     (empty list means valid). *)
+  (* `validate {schema, typeName, value}` checks `value` against `typeName`.
+
+     Returns diagnostic errors for any type or subtype constraint violation
+     (the empty list indicates a valid value). *)
   val validate : {schema : schema, typeName : string, value : Asn1.value} -> Asn1Pos.error list
 
   (* `moduleToDoc emit m` renders `m` as a syntax-annotated `Asn1.role Pretty.doc`. *)

@@ -98,6 +98,7 @@ struct
   structure SymSet = LogicUtil.SymSet
   structure VarMap = LogicUtil.VarMap
   structure VarSet = LogicUtil.VarSet
+  structure TermPairMap = LogicUtil.TermPairMap
 
   structure IntPairMap = OrdMapFn(struct
     type ord_key = int * int
@@ -300,9 +301,39 @@ struct
         let
           val m2 = List.foldl (fn (v, m) => Int.max (#index v, m)) 0 vs2
           val m1 = List.foldl (fn (v, m) => Int.min (#index v, m)) 0 vs1
-          val offset = (if m2 >= 0 then m2 else 0) - (if m1 < 0 then m1 else 0) + 1
+          val m1Max = List.foldl (fn (v, m) => Int.max (#index v, m)) 0 vs1
+          val offsetBig =
+            IntInf.+ (IntInf.- (IntInf.fromInt (if m2 >= 0 then m2 else 0),
+                                IntInf.fromInt (if m1 < 0 then m1 else 0)),
+                      IntInf.fromInt 1)
+          val maxTargetBig = IntInf.+ (IntInf.fromInt m1Max, offsetBig)
         in
-          shiftLitsVars (offset, lits1)
+          case Int.maxInt of
+            SOME hi =>
+              if IntInf.<= (maxTargetBig, IntInf.fromInt hi) then
+                shiftLitsVars (IntInf.toInt offsetBig, lits1)
+              else
+                let
+                  val avoid = VarSet.fromList vs2
+                  fun renameAll ([], _, acc) = acc
+                    | renameAll (v :: rest, nextK, acc) =
+                        let
+                          fun findFree k =
+                            let
+                              val cand : Term.var = {name = #name v, index = k, sort = #sort v}
+                            in
+                              if VarSet.member (avoid, cand) then findFree (k + 1)
+                              else (cand, k + 1)
+                            end
+                          val (v', k') = findFree nextK
+                        in
+                          renameAll (rest, k', (v, Term.Var v') :: acc)
+                        end
+                  val renSub = Term.substFromList (renameAll (vs1, 0, []))
+                in
+                  applySubstLits (renSub, lits1)
+                end
+          | NONE => shiftLitsVars (IntInf.toInt offsetBig, lits1)
         end
     end
 
@@ -503,8 +534,37 @@ struct
     | FForall (u, body) => not (eqVar (u, v)) andalso occursFreeInFormula (v, body)
     | FExists (u, body) => not (eqVar (u, v)) andalso occursFreeInFormula (v, body)
 
+  fun maxVarIndexTerm (tm : Term.t, acc : int) : int =
+    case tm of
+      Term.Var v => Int.max (#index v, acc)
+    | Term.App (_, args) => List.foldl maxVarIndexTerm acc args
+
+  fun maxVarIndexAtom (a : atom, acc : int) : int =
+    case a of
+      Pred (_, args) => List.foldl maxVarIndexTerm acc args
+    | Eq (s, t) => maxVarIndexTerm (t, maxVarIndexTerm (s, acc))
+
+  fun maxVarIndexFormula (phi : formula, acc : int) : int =
+    case phi of
+      FTrue => acc
+    | FFalse => acc
+    | FAtom a => maxVarIndexAtom (a, acc)
+    | FNot a => maxVarIndexFormula (a, acc)
+    | FAnd (a, b) => maxVarIndexFormula (b, maxVarIndexFormula (a, acc))
+    | FOr (a, b) => maxVarIndexFormula (b, maxVarIndexFormula (a, acc))
+    | FImpl (a, b) => maxVarIndexFormula (b, maxVarIndexFormula (a, acc))
+    | FIff (a, b) => maxVarIndexFormula (b, maxVarIndexFormula (a, acc))
+    | FForall (v, body) => maxVarIndexFormula (body, Int.max (#index v, acc))
+    | FExists (v, body) => maxVarIndexFormula (body, Int.max (#index v, acc))
+
   fun substFormula (sub : Term.subst, phi : formula) : formula =
     let
+      fun rangeVars (s : Term.subst) : VarSet.set =
+        List.foldl
+          (fn ((_, rhs), acc) => addTermVars (rhs, acc))
+          VarSet.empty
+          (Term.substToList s)
+
       fun go (s : Term.subst, f : formula) : formula =
         case f of
           FTrue => FTrue
@@ -520,16 +580,38 @@ struct
               val s' =
                 Term.substFromList
                   (List.filter (fn (u, _) => not (eqVar (u, v))) (Term.substToList s))
+              val rvs = rangeVars s'
             in
-              FForall (v, go (s', body))
+              if VarSet.member (rvs, v) then
+                let
+                  val maxR = List.foldl (fn (u, m) => Int.max (#index u, m)) 0 (VarSet.toList rvs)
+                  val maxB = maxVarIndexFormula (body, Int.max (#index v, maxR))
+                  val v' : Term.var = {name = #name v, index = maxB + 1, sort = #sort v}
+                  val s'' = Term.extendSubst (s', v, Term.Var v')
+                in
+                  FForall (v', go (s'', body))
+                end
+              else
+                FForall (v, go (s', body))
             end
         | FExists (v, body) =>
             let
               val s' =
                 Term.substFromList
                   (List.filter (fn (u, _) => not (eqVar (u, v))) (Term.substToList s))
+              val rvs = rangeVars s'
             in
-              FExists (v, go (s', body))
+              if VarSet.member (rvs, v) then
+                let
+                  val maxR = List.foldl (fn (u, m) => Int.max (#index u, m)) 0 (VarSet.toList rvs)
+                  val maxB = maxVarIndexFormula (body, Int.max (#index v, maxR))
+                  val v' : Term.var = {name = #name v, index = maxB + 1, sort = #sort v}
+                  val s'' = Term.extendSubst (s', v, Term.Var v')
+                in
+                  FExists (v', go (s'', body))
+                end
+              else
+                FExists (v, go (s', body))
             end
     in
       go (sub, phi)
@@ -589,7 +671,8 @@ struct
       val sigRef : Signature.t ref = ref sig0
       val skCounter : int ref = ref 0
       val defCounter : int ref = ref 0
-      val varCounter : int ref = ref 1
+      val initMaxIdx = List.foldl maxVarIndexFormula 0 formulas
+      val varCounter : int ref = ref (if initMaxIdx >= 0 then initMaxIdx + 1 else 1)
       val defPropSortRef : Signature.sort_id option ref =
         ref (findPredSortInFormulas (sig0, formulas))
 
@@ -851,6 +934,24 @@ struct
         | FTrue => 0
         | _ => 1
 
+      fun flattenOr (FOr (a, b), acc) = flattenOr (a, flattenOr (b, acc))
+        | flattenOr (f, acc) = f :: acc
+
+      fun rebuildOr ([] : formula list) : formula = FFalse
+        | rebuildOr [x] = x
+        | rebuildOr (x :: xs) = FOr (x, rebuildOr xs)
+
+      fun splitFirstAnd ([] : formula list, _ : formula list)
+            : ((formula * formula) * formula list) option = NONE
+        | splitFirstAnd (FAnd (x, y) :: rest, revPrev) =
+            SOME ((x, y), List.revAppend (revPrev, rest))
+        | splitFirstAnd (d :: rest, revPrev) =
+            splitFirstAnd (rest, d :: revPrev)
+
+      fun hasAnd ([] : formula list) : bool = false
+        | hasAnd (FAnd _ :: _) = true
+        | hasAnd (_ :: rest) = hasAnd rest
+
       fun distributeCnf (phi : formula) : literal list list =
         case phi of
           FTrue => []
@@ -861,14 +962,44 @@ struct
         | FOr (a, b) =>
             if cnfClauseCount (64, phi) > 64 then
               let
-                val fvs = freeVarsFormula a
-                val pSort = ensureDefPropSort ()
-                val sym = addFreshSym ("$def_", defCounter, List.map #sort fvs, pSort)
-                val defAtom = Pred (sym, List.map Term.Var fvs)
-                val c1 = distributeCnf (FOr (FNot (FAtom defAtom), a))
-                val c2 = distributeCnf (FOr (FAtom defAtom, b))
+                val disjuncts0 = flattenOr (phi, [])
               in
-                c1 @ c2
+                if List.exists (fn FTrue => true | _ => false) disjuncts0 then
+                  []
+                else
+                  let
+                    val disjuncts =
+                      List.filter (fn FFalse => false | _ => true) disjuncts0
+                  in
+                    case splitFirstAnd (disjuncts, []) of
+                      NONE =>
+                        let
+                          val lits =
+                            List.map
+                              (fn FAtom at => {positive = true, atom = at}
+                                | FNot (FAtom at) => {positive = false, atom = at}
+                                | _ => raise Signature.LogicError "Fol.clausify: unexpected connective in CNF")
+                              disjuncts
+                        in
+                          [lits]
+                        end
+                    | SOME ((x, y), others) =>
+                        if not (hasAnd others) andalso List.length others <= 1 then
+                          distributeCnf (rebuildOr (x :: others))
+                          @ distributeCnf (rebuildOr (y :: others))
+                        else
+                          let
+                            val fvs = freeVarsFormula (FAnd (x, y))
+                            val pSort = ensureDefPropSort ()
+                            val sym = addFreshSym ("$def_", defCounter, List.map #sort fvs, pSort)
+                            val defAtom = Pred (sym, List.map Term.Var fvs)
+                            val c1 = distributeCnf (FOr (FNot (FAtom defAtom), x))
+                            val c2 = distributeCnf (FOr (FNot (FAtom defAtom), y))
+                            val c3 = distributeCnf (rebuildOr (FAtom defAtom :: others))
+                          in
+                            c1 @ c2 @ c3
+                          end
+                  end
               end
             else
               let
@@ -1618,6 +1749,17 @@ struct
               | (TokNeq, _) => FNot (FAtom (Eq (lhs, parseTerm (d + 1))))
               | (_, sp) => failTptp (sp, "expected '=' or '!=' after variable")
             end
+        | (TokInt k, sp) =>
+            let
+              val _ = advance ()
+              val sym = ensureSym (sp, k, 0, false)
+              val lhs = Term.App (sym, [])
+            in
+              case advanceSpanned () of
+                (TokEq, _) => FAtom (Eq (lhs, parseTerm (d + 1)))
+              | (TokNeq, _) => FNot (FAtom (Eq (lhs, parseTerm (d + 1))))
+              | (_, sp2) => failTptp (sp2, "expected '=' or '!=' after integer constant")
+            end
         | (TokLower name, sp) =>
             let
               val _ = advance ()
@@ -1708,17 +1850,26 @@ struct
         | (TokUpper s, _) => s
         | (_, sp) => failTptp (sp, "expected formula name")
 
-      fun skipAnnotations (depth : int) : unit =
-        case peekSpanned () of
-          (TokRParen, _) => if depth = 0 then () else (ignore (advance ()); skipAnnotations (depth - 1))
-        | (TokLParen, _) => (ignore (advance ()); skipAnnotations (depth + 1))
-        | (TokLBrack, _) => (ignore (advance ()); skipAnnotations (depth + 1))
-        | (TokRBrack, sp) =>
-            if depth = 0 then
-              failTptp (sp, "unexpected ']'")
-            else (ignore (advance ()); skipAnnotations (depth - 1))
-        | (TokEof, sp) => failTptp (sp, "unexpected EOF in annotations")
-        | _ => (ignore (advance ()); skipAnnotations depth)
+      fun skipAnnotations (closers : tptp_tok list, depth : int) : unit =
+        if depth > maxTptpDepth then
+          failTptp (peekSpan (), "maximum annotation nesting depth exceeded")
+        else
+          case peekSpanned () of
+            (TokRParen, sp) =>
+              (case closers of
+                 [] => ()
+               | TokRParen :: rest => (ignore (advance ()); skipAnnotations (rest, depth - 1))
+               | _ => failTptp (sp, "mismatched ')' in annotations"))
+          | (TokRBrack, sp) =>
+              (case closers of
+                 TokRBrack :: rest => (ignore (advance ()); skipAnnotations (rest, depth - 1))
+               | _ => failTptp (sp, "mismatched ']' in annotations"))
+          | (TokLParen, _) =>
+              (ignore (advance ()); skipAnnotations (TokRParen :: closers, depth + 1))
+          | (TokLBrack, _) =>
+              (ignore (advance ()); skipAnnotations (TokRBrack :: closers, depth + 1))
+          | (TokEof, sp) => failTptp (sp, "unexpected EOF in annotations")
+          | _ => (ignore (advance ()); skipAnnotations (closers, depth))
 
       fun isAxiomRole r =
         r = "axiom" orelse r = "hypothesis" orelse r = "definition"
@@ -1753,7 +1904,7 @@ struct
                 val rawPhi = parseFormula 0
                 val () =
                   case peek () of
-                    TokComma => (ignore (advance ()); skipAnnotations 0)
+                    TokComma => (ignore (advance ()); skipAnnotations ([], 0))
                   | _ => ()
                 val () = expect (TokRParen, "')'")
                 val () = expect (TokDot, "'.'")
@@ -1847,42 +1998,47 @@ struct
     in
       if #index v = 0 then base
       else if #index v > 0 then base ^ "_" ^ Int.toString (#index v)
-      else base ^ "_m" ^ Int.toString (~(#index v))
+      else base ^ "_m" ^ IntInf.toString (IntInf.~ (IntInf.fromInt (#index v)))
     end
-
-  fun joinWith (sep : string, xs : string list) : string =
-    case xs of
-      [] => ""
-    | [x] => x
-    | x :: rest => x ^ sep ^ joinWith (sep, rest)
 
   fun toTptp {sign : Signature.t,
               axioms : (string * formula) list,
               conjecture : (string * formula) option} : string =
     let
-      fun fmtTerm (tm : Term.t) : string =
+      val buf : string list ref = ref ([] : string list)
+      fun out s = buf := s :: !buf
+
+      fun emitSep (sep : string, emitItem : 'a -> unit, xs : 'a list) : unit =
+        case xs of
+          [] => ()
+        | [x] => emitItem x
+        | x :: rest => (emitItem x; out sep; emitSep (sep, emitItem, rest))
+
+      fun emitTerm (tm : Term.t) : unit =
         case tm of
-          Term.Var v => fmtTptpVar v
+          Term.Var v => out (fmtTptpVar v)
         | Term.App (sym, args) =>
             let
               val nm = fmtTptpLower (#name (Signature.symbolInfo (sign, sym)))
             in
+              out nm;
               case args of
-                [] => nm
-              | _ => nm ^ "(" ^ joinWith (", ", List.map fmtTerm args) ^ ")"
+                [] => ()
+              | _ => (out "("; emitSep (", ", emitTerm, args); out ")")
             end
 
-      fun fmtAtom (a : atom) : string =
+      fun emitAtom (a : atom) : unit =
         case a of
           Pred (p, args) =>
             let
               val nm = fmtTptpLower (#name (Signature.symbolInfo (sign, p)))
             in
+              out nm;
               case args of
-                [] => nm
-              | _ => nm ^ "(" ^ joinWith (", ", List.map fmtTerm args) ^ ")"
+                [] => ()
+              | _ => (out "("; emitSep (", ", emitTerm, args); out ")")
             end
-        | Eq (s, t) => "(" ^ fmtTerm s ^ " = " ^ fmtTerm t ^ ")"
+        | Eq (s, t) => (out "("; emitTerm s; out " = "; emitTerm t; out ")")
 
       fun collectForall (FForall (v, body), revVs) = collectForall (body, v :: revVs)
         | collectForall (body, revVs) = (List.rev revVs, body)
@@ -1890,44 +2046,58 @@ struct
       fun collectExists (FExists (v, body), revVs) = collectExists (body, v :: revVs)
         | collectExists (body, revVs) = (List.rev revVs, body)
 
-      fun fmtFormula (phi : formula) : string =
+      fun emitFormula (phi : formula) : unit =
         case phi of
-          FTrue => "$true"
-        | FFalse => "$false"
-        | FAtom a => fmtAtom a
-        | FNot (FAtom (Eq (s, t))) => "(" ^ fmtTerm s ^ " != " ^ fmtTerm t ^ ")"
-        | FNot (FAtom (Pred (p, args))) => "~" ^ fmtAtom (Pred (p, args))
-        | FNot f => "~(" ^ fmtFormula f ^ ")"
-        | FAnd (a, b) => "(" ^ fmtFormula a ^ " & " ^ fmtFormula b ^ ")"
-        | FOr (a, b) => "(" ^ fmtFormula a ^ " | " ^ fmtFormula b ^ ")"
-        | FImpl (a, b) => "(" ^ fmtFormula a ^ " => " ^ fmtFormula b ^ ")"
-        | FIff (a, b) => "(" ^ fmtFormula a ^ " <=> " ^ fmtFormula b ^ ")"
+          FTrue => out "$true"
+        | FFalse => out "$false"
+        | FAtom a => emitAtom a
+        | FNot (FAtom (Eq (s, t))) =>
+            (out "("; emitTerm s; out " != "; emitTerm t; out ")")
+        | FNot (FAtom (Pred (p, args))) =>
+            (out "~"; emitAtom (Pred (p, args)))
+        | FNot f => (out "~("; emitFormula f; out ")")
+        | FAnd (a, b) => (out "("; emitFormula a; out " & "; emitFormula b; out ")")
+        | FOr (a, b) => (out "("; emitFormula a; out " | "; emitFormula b; out ")")
+        | FImpl (a, b) => (out "("; emitFormula a; out " => "; emitFormula b; out ")")
+        | FIff (a, b) => (out "("; emitFormula a; out " <=> "; emitFormula b; out ")")
         | FForall _ =>
             let
               val (vs, body) = collectForall (phi, [])
             in
-              "(![ " ^ joinWith (", ", List.map fmtTptpVar vs) ^ " ] : "
-              ^ fmtFormula body ^ ")"
+              out "(![ ";
+              emitSep (", ", fn v => out (fmtTptpVar v), vs);
+              out " ] : ";
+              emitFormula body;
+              out ")"
             end
         | FExists _ =>
             let
               val (vs, body) = collectExists (phi, [])
             in
-              "(?[ " ^ joinWith (", ", List.map fmtTptpVar vs) ^ " ] : "
-              ^ fmtFormula body ^ ")"
+              out "(?[ ";
+              emitSep (", ", fn v => out (fmtTptpVar v), vs);
+              out " ] : ";
+              emitFormula body;
+              out ")"
             end
 
-      fun fmtEntry (role : string) (name : string, phi : formula) : string =
+      fun emitEntry (role : string) (name : string, phi : formula) : unit =
         (validateFormula ("Fol.toTptp", sign, phi);
-         "fof(" ^ fmtTptpLower name ^ ", " ^ role ^ ", " ^ fmtFormula phi ^ ").\n")
+         out "fof(";
+         out (fmtTptpLower name);
+         out ", ";
+         out role;
+         out ", ";
+         emitFormula phi;
+         out ").\n")
 
-      val axStrs = List.map (fmtEntry "axiom") axioms
-      val conjStrs =
+      val () = List.app (emitEntry "axiom") axioms
+      val () =
         case conjecture of
-          NONE => []
-        | SOME entry => [fmtEntry "conjecture" entry]
+          NONE => ()
+        | SOME entry => emitEntry "conjecture" entry
     in
-      String.concat (axStrs @ conjStrs)
+      String.concat (List.rev (!buf))
     end
 
   (* ---- Section 4: Fast Precompiled Term & Literal Ordering ---- *)
@@ -2037,6 +2207,7 @@ struct
       case cord of
         CompLpo ranks =>
           let
+            val memo : bool TermPairMap.map ref = ref TermPairMap.empty
             fun gt (s : Term.t, t : Term.t) : bool =
               case s of
                 Term.Var _ => false
@@ -2045,14 +2216,24 @@ struct
                      Term.Var x => Term.occurs (x, s)
                    | Term.App (g, ts) =>
                        if Term.equal (s, t) then false
-                       else if List.exists (fn si => Term.equal (si, t) orelse gt (si, t)) ss then
-                         true
-                       else if precGt (ranks, f, g) then
-                         List.all (fn tj => gt (s, tj)) ts
-                       else if f = g then
-                         gtLex (s, ss, ts)
                        else
-                         false)
+                         case TermPairMap.find (!memo, (s, t)) of
+                           SOME ans => ans
+                         | NONE =>
+                             let
+                               val ans =
+                                 if List.exists (fn si => Term.equal (si, t) orelse gt (si, t)) ss then
+                                   true
+                                 else if precGt (ranks, f, g) then
+                                   List.all (fn tj => gt (s, tj)) ts
+                                 else if f = g then
+                                   gtLex (s, ss, ts)
+                                 else
+                                   false
+                             in
+                               memo := TermPairMap.insert (!memo, (s, t), ans);
+                               ans
+                             end)
             and gtLex (_, [], []) = false
               | gtLex (s, si :: sRest, ti :: tRest) =
                   if Term.equal (si, ti) then gtLex (s, sRest, tRest)
@@ -2064,6 +2245,7 @@ struct
           end
       | CompMpo ranks =>
           let
+            val memo : bool TermPairMap.map ref = ref TermPairMap.empty
             fun removeOne (_, []) = NONE
               | removeOne (x, y :: ys) =
                   if Term.equal (x, y) then SOME ys
@@ -2084,24 +2266,36 @@ struct
                      Term.Var x => Term.occurs (x, s)
                    | Term.App (g, ts) =>
                        if Term.equal (s, t) then false
-                       else if List.exists (fn si => Term.equal (si, t) orelse gt (si, t)) ss then
-                         true
-                       else if precGt (ranks, f, g) then
-                         List.all (fn tj => gt (s, tj)) ts
-                       else if f = g then
-                         let
-                           val (md, nd) = mDiff (ss, ts, [])
-                         in
-                           not (null md)
-                           andalso List.all (fn y => List.exists (fn x => gt (x, y)) md) nd
-                         end
                        else
-                         false)
+                         case TermPairMap.find (!memo, (s, t)) of
+                           SOME ans => ans
+                         | NONE =>
+                             let
+                               val ans =
+                                 if List.exists (fn si => Term.equal (si, t) orelse gt (si, t)) ss then
+                                   true
+                                 else if precGt (ranks, f, g) then
+                                   List.all (fn tj => gt (s, tj)) ts
+                                 else if f = g then
+                                   let
+                                     val (md, nd) = mDiff (ss, ts, [])
+                                   in
+                                     not (null md)
+                                     andalso List.all (fn y => List.exists (fn x => gt (x, y)) md) nd
+                                   end
+                                 else
+                                   false
+                             in
+                               memo := TermPairMap.insert (!memo, (s, t), ans);
+                               ans
+                             end)
           in
             gt (s0, t0)
           end
       | CompKbo {ranks, wMap, varWeight, defaultWeight} =>
           let
+            val w0Big = IntInf.fromInt varWeight
+            val zeroBig = IntInf.fromInt 0
             fun weightOf sym =
               case SymMap.find (wMap, sym) of
                 SOME w => w
@@ -2117,12 +2311,22 @@ struct
                 VarMap.insert (counts, v, prev + d)
               end
 
-            fun analyze (tm, sign, wAcc, counts) =
+            fun analyze (tm, sign : int, wAcc : IntInf.int, counts) =
               case tm of
-                Term.Var v => (wAcc + sign * varWeight, addCount (v, sign, counts))
+                Term.Var v =>
+                  let
+                    val w1 =
+                      if sign > 0 then IntInf.+ (wAcc, w0Big)
+                      else IntInf.- (wAcc, w0Big)
+                  in
+                    (w1, addCount (v, sign, counts))
+                  end
               | Term.App (f, args) =>
                   let
-                    val w1 = wAcc + sign * weightOf f
+                    val wf = IntInf.fromInt (weightOf f)
+                    val w1 =
+                      if sign > 0 then IntInf.+ (wAcc, wf)
+                      else IntInf.- (wAcc, wf)
                   in
                     List.foldl (fn (a, (w, cs)) => analyze (a, sign, w, cs)) (w1, counts) args
                   end
@@ -2140,12 +2344,12 @@ struct
               if Term.equal (s, t) then false
               else
                 let
-                  val (wS, cS) = analyze (s, 1, 0, VarMap.empty)
+                  val (wS, cS) = analyze (s, 1, zeroBig, VarMap.empty)
                   val (wDiff, cDiff) = analyze (t, ~1, wS, cS)
                 in
                   if not (allNonNeg cDiff) then false
-                  else if wDiff > 0 then true
-                  else if wDiff < 0 then false
+                  else if IntInf.> (wDiff, zeroBig) then true
+                  else if IntInf.< (wDiff, zeroBig) then false
                   else if isUnaryZeroPower (s, t) then true
                   else
                     case (s, t) of

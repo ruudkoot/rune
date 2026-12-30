@@ -7,6 +7,19 @@ struct
     test : Tensor.i64
   }
 
+  fun checkSplitAlloc (nFolds : int, nSamples : int) : unit =
+    let
+      val lim = MlError.defaultLimits
+      val bytes = IntInf.* (IntInf.* (IntInf.fromInt nFolds, IntInf.fromInt nSamples), IntInf.fromInt 8)
+    in
+      if nFolds > #maxIter lim then
+        MlError.fail (MlError.LimitExceeded, "split count exceeds maxIter")
+      else if IntInf.> (bytes, #maxBytes lim) then
+        MlError.fail (MlError.LimitExceeded, "split index buffers exceed maxBytes")
+      else
+        ()
+    end
+
   fun mkI64 (xs : int list) : Tensor.i64 =
     Tensor.fromList TensorDtype.i64 ([List.length xs], List.map Int64.fromInt xs)
 
@@ -61,7 +74,7 @@ struct
         else if nSamples > #maxSamples MlError.defaultLimits then
           MlError.fail (MlError.LimitExceeded, "nSamples exceeds maxSamples")
         else
-          ()
+          checkSplitAlloc (nSplits, nSamples)
       val idxArr = Array.tabulate (nSamples, fn i => i)
       val _ = if shuffle then shuffleIntArray (idxArr, Random.fromSeed seed) else Random.fromSeed seed
       val baseSz = nSamples div nSplits
@@ -105,7 +118,7 @@ struct
         else if nSamples < nSplits then
           MlError.fail (MlError.InvalidConfig, "nSamples must be >= nSplits")
         else
-          ()
+          checkSplitAlloc (nSplits, nSamples)
       val {classes, ...} = MlMatrix.validateLabels (nSamples, y)
       val cv = Tensor.toVector classes
       val k = Vector.length cv
@@ -126,6 +139,7 @@ struct
           lp 0
         end
       val foldTests = Array.array (nSplits, [] : int list)
+      val cursor = ref 0
       val g0 = Random.fromSeed seed
       val _ =
         let
@@ -141,8 +155,9 @@ struct
                   if i >= m then ()
                   else
                     let
-                      val f = (c + i) mod nSplits
+                      val f = !cursor
                     in
+                      cursor := (f + 1) mod nSplits;
                       Array.update (foldTests, f, Array.sub (arr, i) :: Array.sub (foldTests, f));
                       assign (i + 1)
                     end
@@ -198,7 +213,7 @@ struct
             "number of groups (" ^ Int.toString nGroups ^ ") must be >= nSplits (" ^
             Int.toString nSplits ^ ")")
         else
-          ()
+          checkSplitAlloc (nSplits, nSamples)
       val ugv = Tensor.toVector uniqGroups
       val gv = Tensor.toVector groups
       val groupMembers = Array.array (nGroups, [] : int list)
@@ -288,7 +303,7 @@ struct
           MlError.fail (MlError.InvalidConfig,
             "number of groups (" ^ Int.toString nGroups ^ ") must be >= nSplits")
         else
-          ()
+          checkSplitAlloc (nSplits, nSamples)
       val cv = Tensor.toVector classes
       val cc = Tensor.toVector classCounts
       val ugv = Tensor.toVector uniqGroups
@@ -313,6 +328,7 @@ struct
         in
           lp 0
         end
+      val groupSizes = Array.tabulate (nGroups, fn gi => List.length (Array.sub (groupMembers, gi)))
       val groupOrder = Array.tabulate (nGroups, fn gi => gi)
       val () =
         if shuffle then
@@ -320,8 +336,8 @@ struct
         else
           ArraySort.sort (fn (g1, g2) =>
             let
-              val s1 = List.length (Array.sub (groupMembers, g1))
-              val s2 = List.length (Array.sub (groupMembers, g2))
+              val s1 = Array.sub (groupSizes, g1)
+              val s2 = Array.sub (groupSizes, g2)
             in
               case Int.compare (s2, s1) of EQUAL => Int.compare (g1, g2) | ord => ord
             end) groupOrder
@@ -337,12 +353,17 @@ struct
             if ci >= nClasses then acc
             else
               let
-                val tgt = Array.sub (targetClassPerFold, ci)
-                val next = Real.fromInt (Array.sub (fc, ci) + Array.sub (gc, ci))
-                val d = next - tgt
-                val cur = Real.fromInt (Array.sub (fc, ci)) - tgt
+                val g = Array.sub (gc, ci)
               in
-                lp (ci + 1, acc + (d * d - cur * cur))
+                if g = 0 then lp (ci + 1, acc)
+                else
+                  let
+                    val rg = Real.fromInt g
+                    val tgt = Array.sub (targetClassPerFold, ci)
+                    val cur = Real.fromInt (Array.sub (fc, ci)) - tgt
+                  in
+                    lp (ci + 1, acc + rg * (2.0 * cur + rg))
+                  end
               end
         in
           lp (0, 0.0)
@@ -375,7 +396,7 @@ struct
                   else (Array.update (fc, ci, Array.sub (fc, ci) + Array.sub (gc, ci)); addC (ci + 1))
               in
                 addC 0;
-                Array.update (foldSizes, bestF, Array.sub (foldSizes, bestF) + List.length ms);
+                Array.update (foldSizes, bestF, Array.sub (foldSizes, bestF) + Array.sub (groupSizes, gi));
                 List.app (fn sIdx => Array.update (foldOf, sIdx, bestF)) ms;
                 lp (idx + 1)
               end
@@ -400,7 +421,24 @@ struct
     let
       val () =
         if nRepeats < 1 then MlError.fail (MlError.InvalidConfig, "nRepeats must be >= 1")
-        else ()
+        else if nSplits < 2 then MlError.fail (MlError.InvalidConfig, "nSplits must be >= 2")
+        else if nSamples < nSplits then
+          MlError.fail (MlError.InvalidConfig,
+            "nSamples (" ^ Int.toString nSamples ^ ") must be >= nSplits (" ^
+            Int.toString nSplits ^ ")")
+        else if nSamples > #maxSamples MlError.defaultLimits then
+          MlError.fail (MlError.LimitExceeded, "nSamples exceeds maxSamples")
+        else
+          let
+            val lim = MlError.defaultLimits
+            val totalFolds = IntInf.* (IntInf.fromInt nSplits, IntInf.fromInt nRepeats)
+            val bytes = IntInf.* (IntInf.* (totalFolds, IntInf.fromInt nSamples), IntInf.fromInt 8)
+          in
+            if IntInf.> (totalFolds, IntInf.fromInt (#maxIter lim))
+               orelse IntInf.> (bytes, #maxBytes lim) then
+              MlError.fail (MlError.LimitExceeded, "repeatedKFold exceeds resource limits")
+            else ()
+          end
       val g0 = Random.fromSeed seed
       fun lp (r, g, accRev) =
         if r >= nRepeats then
@@ -419,9 +457,29 @@ struct
   fun repeatedStratifiedKFold {y : Tensor.i64, nSplits : int, nRepeats : int, seed : Word64.word}
       : split_indices vector =
     let
+      val nSamples =
+        case Tensor.shape y of
+          [n] =>
+            if n <= 0 then MlError.fail (MlError.EmptyData, "y is empty")
+            else n
+        | s =>
+            MlError.fail (MlError.ShapeMismatch,
+              "y must be 1-D, got rank " ^ Int.toString (List.length s))
       val () =
         if nRepeats < 1 then MlError.fail (MlError.InvalidConfig, "nRepeats must be >= 1")
-        else ()
+        else if nSplits < 2 then MlError.fail (MlError.InvalidConfig, "nSplits must be >= 2")
+        else if nSamples < nSplits then MlError.fail (MlError.InvalidConfig, "nSamples must be >= nSplits")
+        else
+          let
+            val lim = MlError.defaultLimits
+            val totalFolds = IntInf.* (IntInf.fromInt nSplits, IntInf.fromInt nRepeats)
+            val bytes = IntInf.* (IntInf.* (totalFolds, IntInf.fromInt nSamples), IntInf.fromInt 8)
+          in
+            if IntInf.> (totalFolds, IntInf.fromInt (#maxIter lim))
+               orelse IntInf.> (bytes, #maxBytes lim) then
+              MlError.fail (MlError.LimitExceeded, "repeatedStratifiedKFold exceeds resource limits")
+            else ()
+          end
       val g0 = Random.fromSeed seed
       fun lp (r, g, accRev) =
         if r >= nRepeats then
@@ -445,7 +503,7 @@ struct
         else if nSamples > #maxSamples MlError.defaultLimits then
           MlError.fail (MlError.LimitExceeded, "nSamples exceeds maxSamples")
         else
-          ()
+          checkSplitAlloc (nSamples, nSamples)
     in
       Vector.tabulate (nSamples, fn i =>
         let
@@ -472,7 +530,7 @@ struct
         if nGroups < 2 then
           MlError.fail (MlError.InvalidConfig, "leaveOneGroupOut requires >= 2 distinct groups")
         else
-          ()
+          checkSplitAlloc (nGroups, nSamples)
       val ugv = Tensor.toVector uniqGroups
       val gv = Tensor.toVector groups
     in
@@ -500,7 +558,7 @@ struct
         else if nSamples > #maxSamples MlError.defaultLimits then
           MlError.fail (MlError.LimitExceeded, "nSamples exceeds maxSamples")
         else
-          ()
+          checkSplitAlloc (nSplits, nSamples)
       val nTest = Int.max (1, Int.min (nSamples - 1, Real.round (testSize * Real.fromInt nSamples)))
       val nTrain = nSamples - nTest
       val g0 = Random.fromSeed seed
@@ -655,7 +713,7 @@ struct
         else if not (Real.isFinite testSize) orelse testSize <= 0.0 orelse testSize >= 1.0 then
           MlError.fail (MlError.InvalidConfig, "testSize must be finite in (0, 1)")
         else
-          ()
+          checkSplitAlloc (nSplits, nSamples)
       val _ = MlMatrix.validateLabels (nSamples, y)
       val yv = Tensor.toVector y
       val g0 = Random.fromSeed seed
@@ -682,7 +740,7 @@ struct
         else if nSamples > #maxSamples MlError.defaultLimits then
           MlError.fail (MlError.LimitExceeded, "nSamples exceeds maxSamples")
         else
-          ()
+          checkSplitAlloc (nSplits, nSamples)
       val tSize =
         case testSize of
           SOME ts =>
@@ -697,10 +755,10 @@ struct
                if m < 1 then MlError.fail (MlError.InvalidConfig, "maxTrainSize must be >= 1")
                else ()
            | NONE => ())
-      val firstTestStart = nSamples - nSplits * tSize
-      val firstTrainEnd = firstTestStart - gap
+      val totalTestInf = IntInf.* (IntInf.fromInt nSplits, IntInf.fromInt tSize)
+      val firstTrainEndInf = IntInf.- (IntInf.- (IntInf.fromInt nSamples, totalTestInf), IntInf.fromInt gap)
       val () =
-        if firstTrainEnd <= 0 then
+        if IntInf.<= (firstTrainEndInf, IntInf.fromInt 0) then
           MlError.fail (MlError.InvalidConfig,
             "too many splits or gap for nSamples=" ^ Int.toString nSamples)
         else

@@ -9,11 +9,22 @@ struct
   open XProcAst
   open XProcUtil
 
-  val genCounter = ref 0
+  val maxImports = 256
+  val maxCompileDepth = 128
 
-  fun freshName (prefix : string) : string =
-    let val n = !genCounter + 1
-    in genCounter := n; "!" ^ prefix ^ Int.toString n end
+  type compile_state = {
+    genCounter : int ref,
+    visitedImports : string list ref,
+    importCount : int ref
+  }
+
+  fun freshName (st : compile_state, prefix : string) : string =
+    let val r = #genCounter st
+        val n = !r + 1
+    in r := n; "!" ^ prefix ^ Int.toString n end
+
+  fun insertDecl (q : XmlName.qname, d : step_decl, decls : (XmlName.qname * step_decl) list) : (XmlName.qname * step_decl) list =
+    (q, d) :: List.filter (fn (q', _) => not (XmlName.equalExpanded (q', q))) decls
 
   fun isReservedStepAttr (a : Xml.attribute) : bool =
     let
@@ -24,12 +35,11 @@ struct
         SOME ns =>
           ns = XmlName.xmlNamespace orelse ns = pNs
       | NONE =>
-          loc = "name" orelse loc = "type" orelse loc = "version" orelse
+          loc = "name" orelse
           loc = "expand-text" orelse loc = "inline-expand-text" orelse
           loc = "exclude-inline-prefixes" orelse loc = "use-when" orelse
           loc = "message" orelse loc = "depends" orelse loc = "timeout" orelse
-          loc = "psvi-required" orelse loc = "xpath-version" orelse
-          loc = "visibility"
+          loc = "psvi-required" orelse loc = "xpath-version"
     end
 
   fun resolveExpandText (el : Xml.element, cur : bool) : bool =
@@ -143,11 +153,16 @@ struct
                   case attrOf (c, "expand-text") of
                     SOME v => parseBoolAttr ("expand-text", v)
                   | NONE => cInExp
+                val exclPref =
+                  case attrOf (c, "exclude-inline-prefixes") of
+                    SOME v => SOME v
+                  | NONE => attrOfNs (c, pNs, "exclude-inline-prefixes")
               in
                 SOME (InlineBinding {
                   contentType = attrOf (c, "content-type"),
                   expandText = inExp,
                   encoding = attrOf (c, "encoding"),
+                  excludeInlinePrefixes = exclPref,
                   nodes = #children c,
                   nsCtx = cNs,
                   baseUri = cBase
@@ -213,7 +228,7 @@ struct
       }
     end
 
-  fun checkUseWhen (el : Xml.element, nsCtx : (string * string) list, baseUri : string option) : bool =
+  fun checkUseWhen (cfg : config, el : Xml.element, nsCtx : (string * string) list, baseUri : string option) : bool =
     let
       val uwOpt =
         case attrOf (el, "use-when") of
@@ -232,7 +247,9 @@ struct
               iterPos = 1,
               iterSize = 1,
               resolver = NONE,
-              isStepAvailable = fn q => isSome (lookupBuiltinSig q),
+              isStepAvailable = fn q =>
+                isSome (lookupBuiltinSig q) orelse
+                List.exists (fn (cq, _) => XmlName.equalExpanded (cq, q)) (#customSteps cfg),
               nsCtx = nsCtx
             }
           in
@@ -433,11 +450,14 @@ struct
             List.map #value (#attributes el) @
             List.concat (List.map nodeStrs (#children el))
         | nodeStrs _ = []
+      fun optList NONE = [] | optList (SOME s) = [s]
     in
       List.concat (List.map (fn b =>
         case b of
-          InlineBinding {nodes, ...} => List.concat (List.map nodeStrs nodes)
-        | DocumentBinding {href, ...} => [href]
+          InlineBinding {contentType, nodes, ...} =>
+            optList contentType @ List.concat (List.map nodeStrs nodes)
+        | DocumentBinding {href, contentType, ...} =>
+            href :: optList contentType
         | _ => []) bs)
     end
 
@@ -447,6 +467,9 @@ struct
     | SOME wi =>
         (case #select wi of SOME s => [s] | NONE => []) @
         stringsInBindings (#bindings wi)
+
+  fun stringsInOutputs (outs : output_decl list) : string list =
+    List.concat (List.map (fn od => stringsInBindings (#bindings od)) outs)
 
   fun stringsInSub (sub : subpipeline) : string list =
     List.concat (List.map stringsInItem (#items sub))
@@ -462,31 +485,50 @@ struct
                (case #select wo of SOME s => [s] | NONE => []) @
                (case #avt wo of SOME s => [s] | NONE => []) @
                stringsInWithInput (#withInput wo)) withOptions)
-         | ForEachStep {withInput, subpipeline, ...} =>
-             stringsInWithInput withInput @ stringsInSub subpipeline
-         | ViewportStep {match, withInput, subpipeline, ...} =>
-             match :: stringsInWithInput withInput @ stringsInSub subpipeline
-         | ChooseStep {withInput, branches, otherwise, ...} =>
-             stringsInWithInput withInput @
+         | ForEachStep {withInput, outputs, subpipeline, ...} =>
+             stringsInWithInput withInput @ stringsInOutputs outputs @ stringsInSub subpipeline
+         | ViewportStep {match, withInput, outputs, subpipeline, ...} =>
+             match :: stringsInWithInput withInput @ stringsInOutputs outputs @ stringsInSub subpipeline
+         | ChooseStep {withInput, branches, otherwise, outputs, ...} =>
+             stringsInWithInput withInput @ stringsInOutputs outputs @
              List.concat (List.map (fn br =>
-               #test br :: stringsInWithInput (#withInput br) @ stringsInSub (#subpipeline br)) branches) @
-             (case otherwise of NONE => [] | SOME ow => stringsInSub (#subpipeline ow))
-         | IfStep {test, withInput, subpipeline, ...} =>
-             test :: stringsInWithInput withInput @ stringsInSub subpipeline
-         | GroupStep {subpipeline, ...} => stringsInSub subpipeline
-         | TryStep {body, catches, finally, ...} =>
-             stringsInSub body @
-             List.concat (List.map (fn cb => stringsInSub (#subpipeline cb)) catches) @
-             (case finally of NONE => [] | SOME fb => stringsInSub (#subpipeline fb)))
+               #test br :: stringsInWithInput (#withInput br) @ stringsInOutputs (#outputs br) @ stringsInSub (#subpipeline br)) branches) @
+             (case otherwise of NONE => [] | SOME ow => stringsInOutputs (#outputs ow) @ stringsInSub (#subpipeline ow))
+         | IfStep {test, withInput, outputs, subpipeline, ...} =>
+             test :: stringsInWithInput withInput @ stringsInOutputs outputs @ stringsInSub subpipeline
+         | GroupStep {outputs, subpipeline, ...} => stringsInOutputs outputs @ stringsInSub subpipeline
+         | TryStep {outputs, body, catches, finally, ...} =>
+             stringsInOutputs outputs @ stringsInSub body @
+             List.concat (List.map (fn cb => stringsInOutputs (#outputs cb) @ stringsInSub (#subpipeline cb)) catches) @
+             (case finally of NONE => [] | SOME fb => stringsInOutputs (#outputs fb) @ stringsInSub (#subpipeline fb)))
+
+  fun isNcNameCont (c : char) : bool =
+    Char.isAlphaNum c orelse c = #"_" orelse c = #"-" orelse c = #"." orelse Char.ord c >= 128
+
+  fun containsBounded (needle : string, s : string) : bool =
+    let
+      val m = size needle
+      val n = size s
+      fun matchAt (i, j) =
+        if j >= m then true
+        else if String.sub (s, i + j) = String.sub (needle, j) then matchAt (i, j + 1)
+        else false
+      fun scan i =
+        if i + m > n then false
+        else if matchAt (i, 0) andalso (i + m = n orelse not (isNcNameCont (String.sub (s, i + m)))) then
+          true
+        else scan (i + 1)
+    in
+      m > 0 andalso scan 0
+    end
 
   fun mentionsVar (varLocal : string, texts : string list) : bool =
     let
-      val needle = "$" ^ varLocal
+      val dollarLocal = "$" ^ varLocal
+      val colonLocal = ":" ^ varLocal
       fun checkStr s =
-        if String.isSubstring needle s then true
-        else
-          (* Also match prefixed variable reference like $p:foo *)
-          String.isSubstring (":" ^ varLocal) s andalso String.isSubstring "$" s
+        containsBounded (dollarLocal, s) orelse
+        (String.isSubstring "$" s andalso containsBounded (colonLocal, s))
     in
       List.exists checkStr texts
     end
@@ -589,15 +631,15 @@ struct
 
   (* ---- Step & Pipeline Compiler ---- *)
 
-  fun resolveStepSig (cfg : config, declared : (XmlName.qname * step_decl) list, q : XmlName.qname) : step_sig =
+  fun resolveStepSig (cfg : config, declared : (XmlName.qname * step_decl) list, q : XmlName.qname) : step_sig * bool =
     case List.find (fn (dq, _) => XmlName.equalExpanded (dq, q)) declared of
-      SOME (_, d) => stepDeclToSig d
+      SOME (_, d) => (stepDeclToSig d, false)
     | NONE =>
         (case lookupBuiltinSig q of
-           SOME s => s
+           SOME s => (s, false)
          | NONE =>
              (case List.find (fn (cq, _) => XmlName.equalExpanded (cq, q)) (#customSteps cfg) of
-                SOME _ => defaultCustomSig
+                SOME _ => (defaultCustomSig, true)
               | NONE => fail ("XS0044", "Unknown step type: " ^ XmlName.qualifiedName q)))
 
   fun finalizePrimaryDecls (kind : string, errCode : string, rawList : ('a * bool option) list, setPri : 'a * bool -> 'a) : 'a list =
@@ -776,12 +818,13 @@ struct
   (* Inspect a compound step element's explicit <p:output> names, or infer default ["result"]. *)
   fun compoundStepPortSummary (el : Xml.element, nsCtx0, baseUri0, exp0, inExp0, declared, cfg) : string list * string option =
     let
+      val _ = declared
       val loc = #localName (#name el)
       val nsCtx = collectNsCtx (nsCtx0, el)
       val baseUri = resolveElemBase (baseUri0, el)
       val exp = resolveExpandText (el, exp0)
       val inExp = resolveInlineExpandText (el, inExp0)
-      val kids = List.filter (fn c => checkUseWhen (c, nsCtx, baseUri)) (childElems el)
+      val kids = List.filter (fn c => checkUseWhen (cfg, c, nsCtx, baseUri)) (childElems el)
       fun explicitOutsOf elems =
         let
           val raw = List.mapPartial (fn c =>
@@ -790,39 +833,42 @@ struct
         in
           finalizeOutputs raw
         end
+      fun implicitSummary elems =
+        let val stepKids = List.filter isStepElement elems
+        in
+          case List.rev stepKids of
+            [] => (["result"], SOME "result")
+          | lastEl :: _ =>
+              if isPElem (lastEl, "sink") then ([], NONE)
+              else (["result"], SOME "result")
+        end
     in
       if loc = "choose" then
         let
           val branches = List.filter (fn c => isPElem (c, "when") orelse isPElem (c, "otherwise")) kids
-          val brOuts =
-            case branches of
-              b :: _ => explicitOutsOf (childElems b)
-            | [] => []
         in
-          case brOuts of
-            [] => (["result"], SOME "result")
-          | _ =>
+          case branches of
+            b :: _ =>
               let
-                val names = List.map #port brOuts
-                val pri = Option.map #port (List.find #primary brOuts)
-              in (names, pri) end
+                val bKids = List.filter (fn c => checkUseWhen (cfg, c, collectNsCtx (nsCtx, b), resolveElemBase (baseUri, b))) (childElems b)
+                val brOuts = explicitOutsOf bKids
+              in
+                case brOuts of
+                  [] => implicitSummary bKids
+                | _ =>
+                    let
+                      val names = List.map #port brOuts
+                      val pri = Option.map #port (List.find #primary brOuts)
+                    in (names, pri) end
+              end
+          | [] => (["result"], SOME "result")
         end
       else
         let
           val outs = explicitOutsOf kids
         in
           case outs of
-            [] =>
-              (* Check if subpipeline ends with a step that has NO primary output (like p:sink) *)
-              let
-                val stepKids = List.filter isStepElement kids
-              in
-                case List.rev stepKids of
-                  [] => (["result"], SOME "result")
-                | lastEl :: _ =>
-                    if isPElem (lastEl, "sink") then ([], NONE)
-                    else (["result"], SOME "result")
-              end
+            [] => implicitSummary kids
           | _ =>
               let
                 val names = List.map #port outs
@@ -841,7 +887,7 @@ struct
         (case #resolver cfg of
            SOME r =>
              (case #loadDoc r uri of
-                SOME nd => Xdm.toXmlDocument nd
+                SOME nd => safeToXmlDocument ("XS0052", "Imported XProc document has no document element: " ^ Uri.toString uri, nd)
               | NONE => fail ("XS0052", "Failed to load imported XProc document: " ^ Uri.toString uri))
          | NONE =>
              fail ("XS0052", "No import resolver configured for <p:import href=\"" ^ Uri.toString uri ^ "\"/>"))
@@ -849,10 +895,12 @@ struct
   (* Compile a subpipeline and wire its container outputs. *)
   fun compileSubpipeline
       (cfg : config,
+       st : compile_state,
+       depth : int,
        declared : (XmlName.qname * step_decl) list,
        containerName : string,
        containerOutputs : output_decl list,
-       allowImplicitResult : bool,
+       implicitPortNameOpt : string option,
        implicitResultSeq : bool,
        enclosing : port_info list,
        outerSteps : port_info list,
@@ -863,7 +911,11 @@ struct
        expandText : bool,
        inlineExpandText : bool) : subpipeline * output_decl list =
     let
-      val activeKids = List.filter (fn c => checkUseWhen (c, nsCtx, baseUri)) childElements
+      val () =
+        if depth > maxCompileDepth then
+          fail ("XD0030", "Maximum pipeline nesting depth (" ^ Int.toString maxCompileDepth ^ ") exceeded during compilation")
+        else ()
+      val activeKids = List.filter (fn c => checkUseWhen (cfg, c, nsCtx, baseUri)) childElements
 
       (* First pass: assign names and collect sibling step port summaries *)
       datatype raw_entry =
@@ -878,13 +930,13 @@ struct
 
       fun classify el : raw_entry option =
         if isPElem (el, "variable") then
-          SOME (RawVar (freshName "var", el))
+          SOME (RawVar (freshName (st, "var"), el))
         else if isStepElement el then
           let
             val nm =
               case attrOf (el, "name") of
                 SOME s => (checkUniqueName s; s)
-              | NONE => freshName "step"
+              | NONE => freshName (st, "step")
             val (outNames, priOut) =
               if #uri (#name el) = SOME pNs andalso
                  (#localName (#name el) = "for-each" orelse
@@ -895,7 +947,7 @@ struct
                   #localName (#name el) = "try") then
                 compoundStepPortSummary (el, nsCtx, baseUri, expandText, inlineExpandText, declared, cfg)
               else
-                let val s = resolveStepSig (cfg, declared, #name el)
+                let val (s, _) = resolveStepSig (cfg, declared, #name el)
                 in (List.map #port (#outputs s), primaryOutputOfSig s) end
           in
             SOME (RawStep (nm, el, outNames, priOut))
@@ -967,7 +1019,7 @@ struct
                 case attrOf (el, "depends") of
                   SOME d => splitTokens d
                 | NONE => []
-              val kids = List.filter (fn c => checkUseWhen (c, sNs, sBase)) (childElems el)
+              val kids = List.filter (fn c => checkUseWhen (cfg, c, sNs, sBase)) (childElems el)
 
               fun parseCompoundWithInput (required : bool) : with_input option =
                 let
@@ -1004,7 +1056,7 @@ struct
                     val expOuts = parseExplicitOutputs (kids, sNs, sBase, sExp, sInExp)
                     val enc' = {stepName = nm, ports = ["current"], primary = SOME "current"} :: enclosing
                     val (sub, wiredOuts) =
-                      compileSubpipeline (cfg, declared, nm, expOuts, true, true, enc', childOuterSteps,
+                      compileSubpipeline (cfg, st, depth + 1, declared, nm, expOuts, SOME "result", true, enc', childOuterSteps,
                                           SOME (nm, "current"), kids, sNs, sBase, sExp, sInExp)
                   in
                     (ForEachStep {withInput = wiOpt, outputs = wiredOuts, subpipeline = sub, nsCtx = sNs},
@@ -1022,7 +1074,7 @@ struct
                     val expOuts = parseExplicitOutputs (kids, sNs, sBase, sExp, sInExp)
                     val enc' = {stepName = nm, ports = ["current"], primary = SOME "current"} :: enclosing
                     val (sub, wiredOuts) =
-                      compileSubpipeline (cfg, declared, nm, expOuts, true, false, enc', childOuterSteps,
+                      compileSubpipeline (cfg, st, depth + 1, declared, nm, expOuts, SOME "result", false, enc', childOuterSteps,
                                           SOME (nm, "current"), kids, sNs, sBase, sExp, sInExp)
                   in
                     (ViewportStep {match = matchPat, withInput = wiOpt, outputs = wiredOuts, subpipeline = sub, nsCtx = sNs},
@@ -1034,7 +1086,7 @@ struct
                   let
                     val expOuts = parseExplicitOutputs (kids, sNs, sBase, sExp, sInExp)
                     val (sub, wiredOuts) =
-                      compileSubpipeline (cfg, declared, nm, expOuts, true, true, enclosing, childOuterSteps,
+                      compileSubpipeline (cfg, st, depth + 1, declared, nm, expOuts, SOME "result", true, enclosing, childOuterSteps,
                                           drp, kids, sNs, sBase, sExp, sInExp)
                   in
                     (GroupStep {outputs = wiredOuts, subpipeline = sub, nsCtx = sNs},
@@ -1051,7 +1103,7 @@ struct
                     val wiOpt = parseCompoundWithInput false
                     val expOuts = parseExplicitOutputs (kids, sNs, sBase, sExp, sInExp)
                     val (sub, wiredOuts) =
-                      compileSubpipeline (cfg, declared, nm, expOuts, true, true, enclosing, childOuterSteps,
+                      compileSubpipeline (cfg, st, depth + 1, declared, nm, expOuts, SOME "result", true, enclosing, childOuterSteps,
                                           drp, kids, sNs, sBase, sExp, sInExp)
                   in
                     (IfStep {test = testExpr, withInput = wiOpt, outputs = wiredOuts, subpipeline = sub, nsCtx = sNs},
@@ -1077,19 +1129,19 @@ struct
                         val wBase = resolveElemBase (sBase, wEl)
                         val wExp = resolveExpandText (wEl, sExp)
                         val wInExp = resolveInlineExpandText (wEl, sInExp)
-                        val wName = Option.getOpt (attrOf (wEl, "name"), freshName "when")
+                        val wName = Option.getOpt (attrOf (wEl, "name"), freshName (st, "when"))
                         val testExpr =
                           case attrOf (wEl, "test") of
                             SOME t => t
                           | NONE => fail ("XS0038", "<p:when> requires a 'test' attribute")
-                        val wKids = List.filter (fn c => checkUseWhen (c, wNs, wBase)) (childElems wEl)
+                        val wKids = List.filter (fn c => checkUseWhen (cfg, c, wNs, wBase)) (childElems wEl)
                         val wWiOpt =
                           case List.filter (fn c => isPElem (c, "with-input")) wKids of
                             [wiEl] => SOME (resolveWithInput (env, drp, parseWithInput (wiEl, wNs, wBase, wExp, wInExp)))
                           | _ => NONE
                         val wOuts = parseExplicitOutputs (wKids, wNs, wBase, wExp, wInExp)
                         val (wSub, wiredOuts) =
-                          compileSubpipeline (cfg, declared, wName, wOuts, true, true, enclosing, childOuterSteps,
+                          compileSubpipeline (cfg, st, depth + 1, declared, wName, wOuts, SOME "result", true, enclosing, childOuterSteps,
                                               drp, wKids, wNs, wBase, wExp, wInExp)
                       in
                         {name = wName, test = testExpr, withInput = wWiOpt, outputs = wiredOuts,
@@ -1097,6 +1149,15 @@ struct
                       end
 
                     val branches = List.map compileWhen whenEls
+
+                    val chooseOuts =
+                      case branches of
+                        b :: _ => #outputs b
+                      | [] => []
+                    val fallbackPortName =
+                      case List.find #primary chooseOuts of
+                        SOME od => SOME (#port od)
+                      | NONE => SOME "result"
 
                     val otherwiseOpt =
                       case otherEls of
@@ -1106,21 +1167,32 @@ struct
                             val oBase = resolveElemBase (sBase, oEl)
                             val oExp = resolveExpandText (oEl, sExp)
                             val oInExp = resolveInlineExpandText (oEl, sInExp)
-                            val oName = Option.getOpt (attrOf (oEl, "name"), freshName "otherwise")
-                            val oKids = List.filter (fn c => checkUseWhen (c, oNs, oBase)) (childElems oEl)
+                            val oName = Option.getOpt (attrOf (oEl, "name"), freshName (st, "otherwise"))
+                            val oKids = List.filter (fn c => checkUseWhen (cfg, c, oNs, oBase)) (childElems oEl)
                             val oOuts = parseExplicitOutputs (oKids, oNs, oBase, oExp, oInExp)
                             val (oSub, wiredOuts) =
-                              compileSubpipeline (cfg, declared, oName, oOuts, true, true, enclosing, childOuterSteps,
+                              compileSubpipeline (cfg, st, depth + 1, declared, oName, oOuts, fallbackPortName, true, enclosing, childOuterSteps,
                                                   drp, oKids, oNs, oBase, oExp, oInExp)
                           in
                             SOME {name = oName, outputs = wiredOuts, subpipeline = oSub, nsCtx = oNs}
                           end
                       | _ => NONE
 
-                    val chooseOuts =
-                      case branches of
-                        b :: _ => #outputs b
-                      | [] => []
+                    (* Verify all p:choose branches declare identical output port sets (XS0009) *)
+                    val expectedPortNames = ListSort.sort String.compare (List.map #port chooseOuts)
+                    fun checkBranchOuts (brName : string, outs : output_decl list) =
+                      let val got = ListSort.sort String.compare (List.map #port outs)
+                      in
+                        if got = expectedPortNames then ()
+                        else fail ("XS0009", "p:choose branch '" ^ brName ^ "' outputs [" ^
+                                             String.concatWith ", " got ^ "] do not match [" ^
+                                             String.concatWith ", " expectedPortNames ^ "]")
+                      end
+                    val () = List.app (fn br => checkBranchOuts (#name br, #outputs br)) branches
+                    val () =
+                      case otherwiseOpt of
+                        SOME ow => checkBranchOuts (#name ow, #outputs ow)
+                      | NONE => ()
                   in
                     (ChooseStep {withInput = chooseWi, branches = branches, otherwise = otherwiseOpt,
                                  outputs = chooseOuts, nsCtx = sNs},
@@ -1138,8 +1210,13 @@ struct
                       else ()
                     val bodyKids = List.filter (fn c => not (isPElem (c, "catch") orelse isPElem (c, "finally"))) kids
                     val (bodySub, wiredBodyOuts) =
-                      compileSubpipeline (cfg, declared, nm, expOuts, true, true, enclosing, childOuterSteps,
+                      compileSubpipeline (cfg, st, depth + 1, declared, nm, expOuts, SOME "result", true, enclosing, childOuterSteps,
                                           drp, bodyKids, sNs, sBase, sExp, sInExp)
+
+                    val catchImplicitPort =
+                      case List.find #primary wiredBodyOuts of
+                        SOME od => SOME (#port od)
+                      | NONE => SOME "result"
 
                     fun compileCatch cEl : catch_branch =
                       let
@@ -1147,7 +1224,7 @@ struct
                         val cBase = resolveElemBase (sBase, cEl)
                         val cExp = resolveExpandText (cEl, sExp)
                         val cInExp = resolveInlineExpandText (cEl, sInExp)
-                        val cName = Option.getOpt (attrOf (cEl, "name"), freshName "catch")
+                        val cName = Option.getOpt (attrOf (cEl, "name"), freshName (st, "catch"))
                         val codesOpt =
                           case attrOf (cEl, "code") of
                             NONE => NONE
@@ -1157,11 +1234,11 @@ struct
                                 if null toks then NONE
                                 else SOME (List.map (fn t => parseQNameNoDefault (cNs, t)) toks)
                               end
-                        val cKids = List.filter (fn c => checkUseWhen (c, cNs, cBase)) (childElems cEl)
+                        val cKids = List.filter (fn c => checkUseWhen (cfg, c, cNs, cBase)) (childElems cEl)
                         val cOuts = parseExplicitOutputs (cKids, cNs, cBase, cExp, cInExp)
                         val encC = {stepName = cName, ports = ["error"], primary = SOME "error"} :: enclosing
                         val (cSub, wiredCOuts) =
-                          compileSubpipeline (cfg, declared, cName, cOuts, true, true, encC, childOuterSteps,
+                          compileSubpipeline (cfg, st, depth + 1, declared, cName, cOuts, catchImplicitPort, true, encC, childOuterSteps,
                                               SOME (cName, "error"), cKids, cNs, cBase, cExp, cInExp)
                       in
                         {name = cName, codes = codesOpt, outputs = wiredCOuts, subpipeline = cSub, nsCtx = cNs}
@@ -1177,12 +1254,12 @@ struct
                             val fBase = resolveElemBase (sBase, fEl)
                             val fExp = resolveExpandText (fEl, sExp)
                             val fInExp = resolveInlineExpandText (fEl, sInExp)
-                            val fName = Option.getOpt (attrOf (fEl, "name"), freshName "finally")
-                            val fKids = List.filter (fn c => checkUseWhen (c, fNs, fBase)) (childElems fEl)
+                            val fName = Option.getOpt (attrOf (fEl, "name"), freshName (st, "finally"))
+                            val fKids = List.filter (fn c => checkUseWhen (cfg, c, fNs, fBase)) (childElems fEl)
                             val fOuts = parseExplicitOutputs (fKids, fNs, fBase, fExp, fInExp)
                             val encF = {stepName = fName, ports = ["error"], primary = SOME "error"} :: enclosing
                             val (fSub, wiredFOuts) =
-                              compileSubpipeline (cfg, declared, fName, fOuts, false, true, encF, childOuterSteps,
+                              compileSubpipeline (cfg, st, depth + 1, declared, fName, fOuts, NONE, true, encF, childOuterSteps,
                                                   SOME (fName, "error"), fKids, fNs, fBase, fExp, fInExp)
                           in
                             SOME {name = fName, outputs = wiredFOuts, subpipeline = fSub, nsCtx = fNs}
@@ -1199,7 +1276,7 @@ struct
                   (* Atomic step (built-in, user-defined declared step, or custom step) *)
                   let
                     val stepType = #name el
-                    val stepSig = resolveStepSig (cfg, declared, stepType)
+                    val (stepSig, isWildcardCustom) = resolveStepSig (cfg, declared, stepType)
                     val priInOpt = primaryInputOfSig stepSig
 
                     val rawWithInputs =
@@ -1209,7 +1286,11 @@ struct
                             val wi0 = parseWithInput (c, sNs, sBase, sExp, sInExp)
                             val portResolved =
                               case #port wi0 of
-                                SOME p => SOME p
+                                SOME p =>
+                                  (if (not isWildcardCustom) andalso
+                                      not (List.exists (fn ps => #port ps = p) (#inputs stepSig)) then
+                                     fail ("XS0010", "Unknown input port '" ^ p ^ "' on step '" ^ nm ^ "'")
+                                   else SOME p)
                               | NONE =>
                                   (case priInOpt of
                                      SOME p => SOME p
@@ -1343,14 +1424,12 @@ struct
       val effectiveOutputs : output_decl list =
         case containerOutputs of
           [] =>
-            if allowImplicitResult then
-              (case finalDrp of
-                 SOME (s, p) =>
-                   [{port = "result", primary = true, sequence = implicitResultSeq,
-                     contentTypes = [], bindings = [PipeBinding {step = SOME s, port = SOME p}],
-                     nsCtx = nsCtx}]
-               | NONE => [])
-            else []
+            (case (implicitPortNameOpt, finalDrp) of
+               (SOME portNm, SOME (s, p)) =>
+                 [{port = portNm, primary = true, sequence = implicitResultSeq,
+                   contentTypes = [], bindings = [PipeBinding {step = SOME s, port = SOME p}],
+                   nsCtx = nsCtx}]
+             | _ => [])
         | outs =>
             List.map (fn od =>
               let
@@ -1386,7 +1465,8 @@ struct
 
   fun compileDeclareStep
       (cfg : config,
-       visitedImports : string list ref,
+       st : compile_state,
+       depth : int,
        outerDeclared : (XmlName.qname * step_decl) list,
        el : Xml.element,
        nsCtx0 : (string * string) list,
@@ -1394,16 +1474,20 @@ struct
        expandText0 : bool,
        inlineExpandText0 : bool) : step_decl * (XmlName.qname * step_decl) list =
     let
+      val () =
+        if depth > maxCompileDepth then
+          fail ("XD0030", "Maximum pipeline nesting depth (" ^ Int.toString maxCompileDepth ^ ") exceeded during compilation")
+        else ()
       val () = checkVersion (el, false)
       val nsCtx = collectNsCtx (nsCtx0, el)
       val baseUri = resolveElemBase (baseUri0, el)
       val expandText = resolveExpandText (el, expandText0)
       val inlineExpandText = resolveInlineExpandText (el, inlineExpandText0)
-      val name = Option.getOpt (attrOf (el, "name"), freshName "pipeline")
+      val name = Option.getOpt (attrOf (el, "name"), freshName (st, "pipeline"))
       val stepTypeOpt = Option.map (fn t => parseQName (nsCtx, t)) (attrOf (el, "type"))
-      val kids = List.filter (fn c => checkUseWhen (c, nsCtx, baseUri)) (childElems el)
+      val kids = List.filter (fn c => checkUseWhen (cfg, c, nsCtx, baseUri)) (childElems el)
 
-      (* Process <p:import> elements first *)
+      (* Process <p:import> elements first (deduplicated linearly -- no exponential list doubling!) *)
       val importedDecls =
         List.foldl (fn (c, acc) =>
           if isPElem (c, "import") then
@@ -1414,14 +1498,17 @@ struct
                 | NONE => fail ("XS0038", "<p:import> requires an 'href' attribute")
               val u = resolveUriStr (baseUri, href)
               val uStr = Uri.toString u
+              val vis = #visitedImports st
+              val cnt = #importCount st
             in
-              if List.exists (fn x => x = uStr) (!visitedImports) then acc
+              if List.exists (fn x => x = uStr) (!vis) then acc
+              else if !cnt >= maxImports then
+                fail ("XS0052", "Maximum <p:import> count (" ^ Int.toString maxImports ^ ") exceeded")
               else
-                (visitedImports := uStr :: !visitedImports;
-                 let
-                   val doc = loadImportDoc (cfg, u)
-                   val more = compileImportDoc (cfg, visitedImports, acc, doc, SOME uStr)
-                 in more @ acc end)
+                (vis := uStr :: !vis;
+                 cnt := !cnt + 1;
+                 let val doc = loadImportDoc (cfg, u)
+                 in compileImportDoc (cfg, st, depth + 1, acc, doc, SOME uStr) end)
             end
           else acc
         ) outerDeclared kids
@@ -1464,21 +1551,20 @@ struct
       }
       val declsWithSelf =
         case stepTypeOpt of
-          SOME q => (q, stubDecl) :: importedDecls
+          SOME q => insertDecl (q, stubDecl, importedDecls)
         | NONE => importedDecls
 
-      (* Compile nested <p:declare-step> declarations *)
+      (* Compile nested <p:declare-step> declarations linearly without duplicating outer declarations *)
       val allDeclared =
         List.foldl (fn (c, acc) =>
           if isPElem (c, "declare-step") then
             let
-              val (d, nestedDecls) =
-                compileDeclareStep (cfg, visitedImports, acc, c, nsCtx, baseUri, expandText, inlineExpandText)
-              val acc' = nestedDecls @ acc
+              val (d, acc1) =
+                compileDeclareStep (cfg, st, depth + 1, acc, c, nsCtx, baseUri, expandText, inlineExpandText)
             in
               case #stepType d of
-                SOME q => (q, d) :: acc'
-              | NONE => acc'
+                SOME q => insertDecl (q, d, acc1)
+              | NONE => acc1
             end
           else acc
         ) declsWithSelf kids
@@ -1504,7 +1590,7 @@ struct
         else
           let
             val (sub, wiredOuts) =
-              compileSubpipeline (cfg, allDeclared, name, outputs0, false, true, [encSelf], [],
+              compileSubpipeline (cfg, st, depth + 1, allDeclared, name, outputs0, NONE, true, [encSelf], [],
                                   initDrp, bodyKids, nsCtx, baseUri, expandText, inlineExpandText)
           in
             (SOME sub, wiredOuts)
@@ -1523,7 +1609,7 @@ struct
 
       val updatedDeclared =
         case stepTypeOpt of
-          SOME q => (q, finalDecl) :: List.filter (fn (q', _) => not (XmlName.equalExpanded (q', q))) allDeclared
+          SOME q => insertDecl (q, finalDecl, allDeclared)
         | NONE => allDeclared
     in
       (finalDecl, updatedDeclared)
@@ -1531,11 +1617,16 @@ struct
 
   and compileImportDoc
       (cfg : config,
-       visitedImports : string list ref,
+       st : compile_state,
+       depth : int,
        outerDeclared : (XmlName.qname * step_decl) list,
        doc : Xml.document,
        baseUriOpt : string option) : (XmlName.qname * step_decl) list =
     let
+      val () =
+        if depth > maxCompileDepth then
+          fail ("XS0052", "Maximum import nesting depth (" ^ Int.toString maxCompileDepth ^ ") exceeded")
+        else ()
       val root = #root doc
       val baseUri = case baseUriOpt of SOME _ => baseUriOpt | NONE => #baseUri doc
       val nsCtx = collectNsCtx ([], root)
@@ -1543,12 +1634,12 @@ struct
       val inExp = resolveInlineExpandText (root, exp)
     in
       if isPElem (root, "declare-step") then
-        let val (_, decls) = compileDeclareStep (cfg, visitedImports, outerDeclared, root, [], baseUri, exp, inExp)
+        let val (_, decls) = compileDeclareStep (cfg, st, depth + 1, outerDeclared, root, [], baseUri, exp, inExp)
         in decls end
       else if isPElem (root, "library") then
         let
           val () = checkVersion (root, false)
-          val kids = List.filter (fn c => checkUseWhen (c, nsCtx, baseUri)) (childElems root)
+          val kids = List.filter (fn c => checkUseWhen (cfg, c, nsCtx, baseUri)) (childElems root)
           val afterImports =
             List.foldl (fn (c, acc) =>
               if isPElem (c, "import") then
@@ -1559,19 +1650,24 @@ struct
                     | NONE => fail ("XS0038", "<p:import> requires an 'href' attribute")
                   val u = resolveUriStr (baseUri, href)
                   val uStr = Uri.toString u
+                  val vis = #visitedImports st
+                  val cnt = #importCount st
                 in
-                  if List.exists (fn x => x = uStr) (!visitedImports) then acc
+                  if List.exists (fn x => x = uStr) (!vis) then acc
+                  else if !cnt >= maxImports then
+                    fail ("XS0052", "Maximum <p:import> count (" ^ Int.toString maxImports ^ ") exceeded")
                   else
-                    (visitedImports := uStr :: !visitedImports;
+                    (vis := uStr :: !vis;
+                     cnt := !cnt + 1;
                      let val d = loadImportDoc (cfg, u)
-                     in compileImportDoc (cfg, visitedImports, acc, d, SOME uStr) @ acc end)
+                     in compileImportDoc (cfg, st, depth + 1, acc, d, SOME uStr) end)
                 end
               else acc
             ) outerDeclared kids
         in
           List.foldl (fn (c, acc) =>
             if isPElem (c, "declare-step") then
-              let val (_, ds) = compileDeclareStep (cfg, visitedImports, acc, c, nsCtx, baseUri, exp, inExp)
+              let val (_, ds) = compileDeclareStep (cfg, st, depth + 1, acc, c, nsCtx, baseUri, exp, inExp)
               in ds end
             else acc
           ) afterImports kids
@@ -1585,19 +1681,23 @@ struct
     let
       val root = #root doc
       val baseUri = #baseUri doc
-      val visited = ref (case baseUri of SOME u => [u] | NONE => [])
+      val st : compile_state = {
+        genCounter = ref 0,
+        visitedImports = ref (case baseUri of SOME u => [u] | NONE => []),
+        importCount = ref 0
+      }
     in
       if isPElem (root, "declare-step") then
         let
           val () = checkVersion (root, true)
           val (mainDecl, allDecls) =
-            compileDeclareStep (cfg, visited, [], root, [], baseUri, true, true)
+            compileDeclareStep (cfg, st, 0, [], root, [], baseUri, true, true)
         in
           {config = cfg, main = mainDecl, declaredSteps = allDecls}
         end
       else if isPElem (root, "library") then
         let
-          val decls = compileImportDoc (cfg, visited, [], doc, baseUri)
+          val decls = compileImportDoc (cfg, st, 0, [], doc, baseUri)
         in
           case decls of
             (_, d) :: _ => {config = cfg, main = d, declaredSteps = decls}

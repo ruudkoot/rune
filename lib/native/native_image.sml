@@ -40,7 +40,9 @@ struct
 
   fun encode ({layoutKey, programHash, programSize, nprog, funcs, code, helpers, reals, flags} : image) =
     let
-      val b = ByteBuf.new (headerSize + Word8Vector.length code + 64 * List.length funcs + 256)
+      val est = Word8Vector.length code
+      val cap = if est > 1073741823 - headerSize - 256 then est else headerSize + est + 256
+      val b = ByteBuf.new cap
     in
       ByteBuf.pushString (b, "RNAT");
       List.app (fn n => u32 (b, n))
@@ -65,7 +67,7 @@ struct
   fun decode (v : Word8Vector.vector) : image =
     let
       val len = Word8Vector.length v
-      fun need (at, n) = if at + n > len then raise Fail "native image: cut short" else ()
+      fun need (at, n) = if at < 0 orelse n < 0 orelse n > len - at then raise Fail "native image: cut short" else ()
       (* every word of an image is below 2^30, which a 31-bit int holds *)
       fun w at =
         let val () = need (at, 4) val x = Binary.getU32LE (v, at)
@@ -74,45 +76,58 @@ struct
       val () = if len < headerSize orelse str (0, 4) <> "RNAT" orelse w 4 <> version
                then raise Fail "native image: not an image of this version" else ()
       val nfuncs = w 24 and ncode = w 28 and nhelp = w 32 and nreal = w 36
-      fun list (0, at, _) = ([], at)
-        | list (k, at, one) =
-            let val (x, at') = one at
-                val (xs, at'') = list (k - 1, at', one)
-            in (x :: xs, at'') end
-      val (helpers, at) = list (nhelp, headerSize, fn at => let val n = w (at + 4) in ((w at, str (at + 8, n)), at + 8 + n) end)
-      val (reals, at) = list (nreal, at, fn at => ((w at, w (at + 4)), at + 8))
-      val (funcs, at) =
-        list (nfuncs, at, fn at =>
+      fun list (k, at, minBytes, one) =
+        if k < 0 orelse (minBytes > 0 andalso k > (len - at) div minBytes) then raise Fail "native image: cut short"
+        else
           let
-            val length = setLength (w (at + 16))
+            fun go (0, at, acc) = (List.rev acc, at)
+              | go (rem, at, acc) =
+                  let val (x, at') = one at
+                  in go (rem - 1, at', x :: acc) end
+          in go (k, at, []) end
+      val (helpers, at) = list (nhelp, headerSize, 8, fn at => let val n = w (at + 4) in ((w at, str (at + 8, n)), at + 8 + n) end)
+      val (reals, at) = list (nreal, at, 8, fn at => ((w at, w (at + 4)), at + 8))
+      val maxSetElems = Int.max (65536, if len > 268435455 then 1073741823 else 4 * len)
+      val usedSetElems = ref 0
+      val (funcs, at) =
+        list (nfuncs, at, 28, fn at =>
+          let
+            val () = need (at, 28)
+            val frame = w (at + 16)
+            val () = if frame > 1048576 then raise Fail "native image: a frame too large" else ()
+            val length = setLength frame
             val (landings, at') =
-              list (w (at + 24), at + 28, fn a => (need (a, 16); ((w a, w (a + 4), Binary.getU64LE (v, a + 8)), a + 16)))
+              list (w (at + 24), at + 28, 16, fn a => (need (a, 16); ((w a, w (a + 4), Binary.getU64LE (v, a + 8)), a + 16)))
             fun landing ((offset, pc, mask), set) = {offset = offset, pc = pc, mask = mask, set = set}
             fun set a =
               let
+                val () = if length > maxSetElems - !usedSetElems then raise Fail "native image: too many frame sets" else ()
+                val () = usedSetElems := !usedSetElems + length
                 val parts = Array.array (length, 0)
+                val nwords = length div 4
                 fun word a =
-                  let val k = w a
+                  let val () = need (a, 12) val k = w a
                   in
-                    need (a, 12);
-                    if 4 * k >= length then raise Fail "native image: a slot past the frame" else ();
+                    if k >= nwords then raise Fail "native image: a slot past the frame" else ();
                     List.app (fn i => Array.update (parts, 4 * k + i, Binary.getU16LE (v, a + 4 + 2 * i))) [0, 1, 2, 3];
                     ((), a + 12)
                   end
-                val (_, a) = list (w a, a + 4, word)
+                val (_, a) = list (w a, a + 4, 12, word)
               in (Array.vector parts, a) end
             val (landings, syncs, sets, at') =
               if length = 0 then (List.map (fn l => landing (l, 0)) landings, [], [], at')
               else
                 let
+                  val () = need (at', 8)
+                  val nsyncs = w at'
                   val n = w (at' + 4)
-                  val (sets, a) = list (n, at' + 8, set)
+                  val (sets, a) = list (n, at' + 8, 4, set)
                   fun number a = let val k = w a in if k < n then k else raise Fail "native image: no such set" end
-                  val (numbers, a) = list (List.length landings, a, fn a => (number a, a + 4))
-                  val (syncs, a) = list (w at', a, fn a => ({pc = w a, set = number (a + 4)}, a + 8))
+                  val (numbers, a) = list (List.length landings, a, 4, fn a => (number a, a + 4))
+                  val (syncs, a) = list (nsyncs, a, 8, fn a => ({pc = w a, set = number (a + 4)}, a + 8))
                 in (ListPair.map landing (landings, numbers), syncs, sets, a) end
           in
-            ({id = w at, start = w (at + 4), size = w (at + 8), regEntry = w (at + 12), frame = w (at + 16),
+            ({id = w at, start = w (at + 4), size = w (at + 8), regEntry = w (at + 12), frame = frame,
               need = w (at + 20), landings = landings, syncs = syncs, sets = sets}, at')
           end)
       val () = if len - at <> ncode then raise Fail "native image: its sizes do not add up" else ()

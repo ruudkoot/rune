@@ -198,70 +198,11 @@ struct
       end
 
     (* Rule: (reversedEnding, intactOnly, delCount, appendStr, continueFlag) *)
-    val lancasterRules : (string * bool * int * string * bool) list = [
-      ("ai", true, 2, "", false),
-      ("a", true, 1, "", false),
-      ("bb", false, 1, "", false),
-      ("citys", false, 3, "s", false),
-      ("ci", false, 2, "", true),
-      ("cnc", false, 1, "t", true),
-      ("c", false, 1, "", false),
-      ("dd", false, 1, "", false),
-      ("dei", false, 3, "y", true),
-      ("deec", false, 2, "ss", false),
-      ("dee", false, 1, "", false),
-      ("de", false, 2, "", true),
-      ("do", false, 1, "t", true),
-      ("e", false, 1, "", true),
-      ("feil", false, 1, "v", false),
-      ("fi", false, 2, "", true),
-      ("gni", false, 3, "", true),
-      ("gai", false, 3, "y", false),
-      ("ga", false, 2, "", true),
-      ("gg", false, 1, "", false),
-      ("ht", true, 2, "", false),
-      ("hsiug", false, 5, "ct", false),
-      ("hsi", false, 2, "", true),
-      ("i", true, 1, "", false),
-      ("i", false, 1, "y", true),
-      ("j", false, 1, "d", false),
-      ("k", false, 1, "c", false),
-      ("la", false, 2, "", true),
-      ("ll", false, 1, "", false),
-      ("l", false, 1, "", false),
-      ("mm", false, 1, "", false),
-      ("m", true, 1, "", false),
-      ("nois", false, 4, "j", true),
-      ("no", false, 2, "", true),
-      ("nn", false, 1, "", false),
-      ("n", false, 1, "", false),
-      ("pp", false, 1, "", false),
-      ("p", false, 1, "", false),
-      ("r", false, 1, "", false),
-      ("re", false, 2, "", true),
-      ("ra", false, 2, "", true),
-      ("rr", false, 1, "", false),
-      ("s", false, 1, "", true),
-      ("si", false, 2, "", true),
-      ("ss", false, 1, "", false),
-      ("ta", false, 2, "", true),
-      ("te", false, 2, "", true),
-      ("ti", false, 2, "", true),
-      ("tt", false, 1, "", false),
-      ("t", false, 1, "", false),
-      ("u", true, 1, "", false),
-      ("u", false, 1, "", true),
-      ("v", false, 1, "f", false),
-      ("yl", false, 2, "", true),
-      ("y", false, 1, "", true),
-      ("z", false, 1, "s", false)
-    ]
-
     val fullLancaster : (string * bool * int * string * bool) list = [
       ("ai", true, 2, "", false),
       ("a", true, 1, "", false),
       ("bb", false, 1, "", false),
-      ("citys", false, 3, "s", false),
+      ("city", false, 3, "s", false),
       ("ci", false, 2, "", true),
       ("cnc", false, 1, "t", true),
       ("c", false, 1, "", false),
@@ -376,8 +317,6 @@ struct
       ("zy", false, 1, "s", false)
     ]
 
-    val _ = lancasterRules
-
     fun revStr s =
       let
         val n = String.size s
@@ -430,11 +369,11 @@ struct
         if n < 3 orelse not (containsAnyVowel word) then word
         else
           let
-            fun step (w, intact) =
+            fun step (w, intact, remSteps) =
               let
                 val wn = String.size w
               in
-                if wn = 0 then w
+                if wn = 0 orelse remSteps <= 0 then w
                 else
                   let
                     val last = String.sub (w, wn - 1)
@@ -452,7 +391,7 @@ struct
                                     val next = String.substring (w, 0, wn - del) ^ app
                                   in
                                     if isAcceptable next then
-                                      if cont then step (next, false) else next
+                                      if cont then step (next, false, remSteps - 1) else next
                                     else tryRules rest
                                   end
                                 else tryRules rest
@@ -463,31 +402,17 @@ struct
                   end
               end
           in
-            step (word, true)
+            step (word, true, 64)
           end
       end
   end
 
   (* ---- Lovins (1968) longest-match stemmer ---- *)
   local
-    fun isVow c =
-      c = #"a" orelse c = #"e" orelse c = #"i" orelse c = #"o" orelse c = #"u"
-
     fun checkCond (cond : string, stem : string) : bool =
       let
         val m = String.size stem
         fun ch i = String.sub (stem, i)
-        fun hasVowAt k =
-          isVow (ch k) orelse (ch k = #"y" andalso k > 0 andalso not (isVow (ch (k - 1))))
-        fun hasVowelBefore idx =
-          let
-            fun lp k =
-              if k >= idx then false
-              else if hasVowAt k then true
-              else lp (k + 1)
-          in
-            lp 0
-          end
       in
         if m < 2 then false
         else
@@ -539,7 +464,7 @@ struct
               m >= 3 andalso not (ch (m - 1) = #"t" andalso ch (m - 2) = #"e" andalso ch (m - 3) = #"m")
               andalso not (m >= 4 andalso String.substring (stem, m - 4, 4) = "ryst")
           | "CC" => ch (m - 1) = #"l"
-          | _ => (ignore hasVowelBefore; false)
+          | _ => false
       end
 
     val endings : (string * string) list = [

@@ -32,12 +32,15 @@ struct
   fun formatEq (a : Audio.sample_format, b : Audio.sample_format) : bool = (a = b)
 
   fun convertWith ({format, packing, dither, scale, seed} : options) (a : Audio.t) : Audio.t =
-    if formatEq (Audio.sampleFormat a, format)
-       andalso Audio.packing a = packing
-       andalso (dither = RoundNearest orelse dither = Truncate orelse Audio.isFloatFormat format) then
+    let
+      val fastOk =
+        formatEq (Audio.sampleFormat a, format)
+        andalso (dither = RoundNearest orelse dither = Truncate orelse Audio.isFloatFormat format)
+        andalso (scale = AsymmetricFullScale orelse Audio.isFloatFormat format)
+    in
+    if fastOk andalso Audio.packing a = packing then
       a
-    else if formatEq (Audio.sampleFormat a, format)
-            andalso (dither = RoundNearest orelse dither = Truncate orelse Audio.isFloatFormat format) then
+    else if fastOk then
       Audio.repack packing a
     else
       let
@@ -46,14 +49,28 @@ struct
         val sr = Audio.sampleRate a
         val lay = Audio.channelLayout a
         val bps = Audio.bytesPerSample format
-        val bpf = ch * bps
-        val planeLen = fr * bps
-        val out = Word8Array.array (fr * bpf, 0w0)
+        val bpf =
+          case P.safeMul (ch, bps) of
+            SOME k => k
+          | NONE => raise Audio.AudioError {code = Audio.InvalidFrameCount, message = "convertWith frame byte size overflow"}
+        val planeLen =
+          case P.safeMul (fr, bps) of
+            SOME k => k
+          | NONE => raise Audio.AudioError {code = Audio.InvalidFrameCount, message = "convertWith plane byte size overflow"}
+        val totalBytes =
+          case P.safeMul (fr, bpf) of
+            SOME k => k
+          | NONE => raise Audio.AudioError {code = Audio.InvalidFrameCount, message = "convertWith buffer byte size overflow"}
+        val out = Word8Array.array (totalBytes, 0w0)
         val rngRef = ref (Random.fromSeed (Option.getOpt (seed, defaultDitherSeed)))
-        val prevRand = Array.array (ch, 0.5)
+        fun nextReal () =
+          let val (r, g') = Random.real (!rngRef)
+          in rngRef := g'; r end
+        val prevRand = Array.tabulate (ch, fn _ => nextReal ())
         val prevErr = Array.array (ch, 0.0)
         val isTrunc = (dither = Truncate)
         val isFloat = Audio.isFloatFormat format
+        val pFmt = toPackFmt format
         val fullScale =
           case (format, scale) of
             (Audio.U8, AsymmetricFullScale) => 128.0
@@ -70,46 +87,41 @@ struct
           | (Audio.S32, Symmetric) => 2147483647.0
           | _ => 1.0
 
-        fun nextReal () =
-          let val (r, g') = Random.real (!rngRef)
-          in rngRef := g'; r end
-
-        fun ditherOffset (c : int) : real =
-          if isFloat then 0.0
-          else
-            case dither of
-              Truncate => 0.0
-            | RoundNearest => 0.0
-            | Rpdf => nextReal () - 0.5
-            | Tpdf => (nextReal () + nextReal ()) - 1.0
-            | TpdfHighPass =>
-                let
-                  val u = nextReal ()
-                  val p = Array.sub (prevRand, c)
-                  val e = Array.sub (prevErr, c)
-                in
-                  Array.update (prevRand, c, u);
-                  (u - p) - 0.5 * e
-                end
-
         fun writeAt (i : int, c : int) =
           let
             val x = Audio.getSampleF64 (a, i, c)
-            val dOff = ditherOffset c
             val off =
               case packing of
                 Audio.Interleaved => i * bpf + c * bps
               | Audio.Planar => c * planeLen + i * bps
-            val pFmt = toPackFmt format
-            val () = P.writeSampleF64ArrWith (scale, pFmt, out, off, x, dOff, isTrunc)
-            val () =
-              if dither = TpdfHighPass andalso not isFloat then
-                let
-                  val qx = P.readSampleF64Arr (pFmt, out, off)
-                  val errLsb = (qx - P.clampReal (~1.0, 1.0, x)) * fullScale
-                in Array.update (prevErr, c, P.clampReal (~1.0, 1.0, errLsb)) end
-              else ()
-          in () end
+          in
+            if isFloat then
+              P.writeSampleF64ArrWith (scale, pFmt, out, off, x, 0.0, isTrunc)
+            else
+              case dither of
+                Truncate =>
+                  P.writeSampleF64ArrWith (scale, pFmt, out, off, x, 0.0, true)
+              | RoundNearest =>
+                  P.writeSampleF64ArrWith (scale, pFmt, out, off, x, 0.0, false)
+              | Rpdf =>
+                  P.writeSampleF64ArrWith (scale, pFmt, out, off, x, nextReal () - 0.5, false)
+              | Tpdf =>
+                  P.writeSampleF64ArrWith (scale, pFmt, out, off, x, (nextReal () + nextReal ()) - 1.0, false)
+              | TpdfHighPass =>
+                  let
+                    val u = nextReal ()
+                    val p = Array.sub (prevRand, c)
+                    val e = Array.sub (prevErr, c)
+                    val () = Array.update (prevRand, c, u)
+                    val cx = P.clampReal (~1.0, 1.0, x)
+                    val targetLsb = cx * fullScale - 0.5 * e
+                    val dOff = (u - p) - 0.5 * e
+                    val qLsb = P.writeSampleQuantizedArrWith (scale, pFmt, out, off, cx, dOff, false)
+                    val errLsb = qLsb - targetLsb
+                  in
+                    Array.update (prevErr, c, P.clampReal (~1.0, 1.0, errLsb))
+                  end
+          end
 
         fun lpF i =
           if i >= fr then ()
@@ -123,6 +135,7 @@ struct
           layout = lay, packing = packing, bytes = Word8Array.vector out
         }
       end
+    end
 
   fun convertFormat fmt a =
     convertWith {
@@ -138,6 +151,10 @@ struct
     let
       val srcCh = Audio.channelCount a
       val dstCh = Audio.layoutChannelCount layout
+      val () =
+        if dstCh < 1 orelse dstCh > 65535 then
+          raise Audio.AudioError {code = Audio.InvalidChannelLayout, message = "target channelCount must be in 1..65535"}
+        else ()
       val () =
         if length matrix <> dstCh orelse List.exists (fn row => length row <> srcCh) matrix then
           raise Audio.AudioError {code = Audio.IncompatibleSpec, message = "remixMatrix dimensions do not match layouts"}
@@ -161,6 +178,10 @@ struct
       val srcLay = Audio.channelLayout a
       val srcCh = Audio.channelCount a
       val dstCh = Audio.layoutChannelCount target
+      val () =
+        if dstCh < 1 orelse dstCh > 65535 then
+          raise Audio.AudioError {code = Audio.InvalidChannelLayout, message = "target channelCount must be in 1..65535"}
+        else ()
     in
       if srcLay = target then a
       else if srcCh = dstCh then Audio.retagChannelLayout target a
@@ -189,6 +210,10 @@ struct
               [k, 0.0, k * invSqrt2, 0.0, k * invSqrt2, 0.0],
               [0.0, k, k * invSqrt2, 0.0, 0.0, k * invSqrt2]
             ]} a end
+        | (Audio.Surround51, Audio.Mono) =>
+            remixChannels Audio.Mono (remixChannels Audio.Stereo a)
+        | (Audio.Surround51Side, Audio.Mono) =>
+            remixChannels Audio.Mono (remixChannels Audio.Stereo a)
         | (Audio.Surround71, Audio.Surround51) =>
             (* 7.1 (FL,FR,FC,LFE,BL,BR,SL,SR) -> 5.1 (FL,FR,FC,LFE,0.5*BL+0.5*SL,0.5*BR+0.5*SR) *)
             remixMatrix {layout = Audio.Surround51, matrix = [
@@ -201,6 +226,8 @@ struct
             ]} a
         | (Audio.Surround71, Audio.Stereo) =>
             remixChannels Audio.Stereo (remixChannels Audio.Surround51 a)
+        | (Audio.Surround71, Audio.Mono) =>
+            remixChannels Audio.Mono (remixChannels Audio.Stereo a)
         | (_, Audio.Mono) =>
             let val w = 1.0 / Real.fromInt srcCh
             in remixMatrix {layout = Audio.Mono, matrix = [List.tabulate (srcCh, fn _ => w)]} a end
@@ -228,7 +255,7 @@ struct
   fun normalizePeak {targetDbfs} (a : Audio.t) : Audio.t =
     let val pk = Audio.peakAmplitude a
     in
-      if pk <= 0.0 then a
+      if not (Real.isFinite pk) orelse pk <= 0.0 orelse not (Real.isFinite targetDbfs) then a
       else applyGainLinear (Math.pow (10.0, targetDbfs / 20.0) / pk) a
     end
 
@@ -278,7 +305,16 @@ struct
               raise Audio.AudioError {code = Audio.IncompatibleSpec, message = "mix tracks must share sampleRate and channelCount"}
             else ()) tracks
           val maxFr = List.foldl (fn ((_, c), m) => Int.max (m, Audio.frameCount c)) 0 tracks
-          val acc = Array.array (maxFr * ch, 0.0)
+          val bps = Audio.bytesPerSample fmt
+          val totalSamples =
+            case P.safeMul (maxFr, ch) of
+              SOME n => n
+            | NONE => raise Audio.AudioError {code = Audio.InvalidFrameCount, message = "mix sample count overflow"}
+          val () =
+            case P.safeMul (totalSamples, bps) of
+              SOME _ => ()
+            | NONE => raise Audio.AudioError {code = Audio.InvalidFrameCount, message = "mix output byte size overflow"}
+          val acc = Array.array (totalSamples, 0.0)
           val () =
             List.app (fn (g, c) =>
               let
@@ -308,7 +344,15 @@ struct
       val fr = Audio.frameCount a
       val ch = Audio.channelCount a
       fun frameLoud i =
-        let fun lp c = if c >= ch then false else if Real.abs (Audio.getSampleF64 (a, i, c)) > threshold then true else lp (c + 1)
+        let
+          fun lp c =
+            if c >= ch then false
+            else
+              let val x = Audio.getSampleF64 (a, i, c)
+              in
+                if Real.isNan x orelse Real.abs x > threshold then true
+                else lp (c + 1)
+              end
         in lp 0 end
       fun findFirst i = if i >= fr then fr else if frameLoud i then i else findFirst (i + 1)
       fun findLast i = if i < 0 then ~1 else if frameLoud i then i else findLast (i - 1)

@@ -134,6 +134,33 @@ struct
         raisesLogicError (fn () => Term.validate (s, dag30)))
       val () = check ("2^30 shared-DAG term rejected by Term.sortOf in microseconds",
         raisesLogicError (fn () => Term.sortOf (s, dag30)))
+
+      (* 1e. Exponential HO inferred-type DAG bomb & 30-step Arrow type DAG bomb *)
+      fun mkTyDag (0, acc) = acc
+        | mkTyDag (k, acc) = mkTyDag (k - 1, HoTerm.Arrow (acc, acc))
+      val tyDag30 = mkTyDag (30, tyI)
+      val () = check ("2^30 Arrow type DAG bomb rejected by HoTerm.addConst",
+        raisesLogicError (fn () =>
+          HoTerm.addConst (hs, {name = "dagTy", ty = tyDag30, syntax = NONE, binder = NONE})))
+      val () = check ("2^30 Arrow type DAG bomb rejected by HoTerm.typeOf",
+        raisesLogicError (fn () =>
+          HoTerm.typeOf (hs, HoTerm.Free {name = "v", index = 0, ty = tyDag30})))
+      val tyBombParams = String.concatWith " " (List.tabulate (21, fn k => "x" ^ Int.toString k))
+      val tyBombBody =
+        String.concatWith " + "
+          (List.tabulate (20, fn k =>
+             let
+               val cur = "x" ^ Int.toString (k + 1)
+               val prev = "x" ^ Int.toString k
+             in
+               cur ^ " " ^ prev ^ " " ^ prev
+             end))
+      val tyBombInput = "\\" ^ tyBombParams ^ ". " ^ tyBombBody
+      val () = check ("HO exponential type-inference bomb stopped cleanly with LimitExceeded",
+        isLimit (Mixfix.parseHoTerm
+          {maxInputBytes = 65536, maxTokens = 8192, maxChartItems = 200000,
+           defaultTy = SOME tyI, freeEnv = [], metaEnv = []}
+          (hs, tyBombInput)))
     in
       ()
     end
@@ -213,6 +240,20 @@ struct
           case Unify.unifyList (s, dagEqs) of
             NONE => ()
           | SOME sub => ignore (Term.applySubst (sub, Term.Var (xVar 30)))))
+
+      fun yVar k = Term.mkVar ("y" ^ Int.toString k, iSort)
+      val yDagEqs =
+        List.tabulate (30, fn k =>
+          let val prev = Term.Var (yVar k)
+          in (Term.Var (yVar (k + 1)), Term.App (fSym, [prev, prev])) end)
+      val z0 = Term.mkConst zSym
+      val twinUnsatEqs =
+        dagEqs @ yDagEqs
+        @ [(Term.Var (xVar 30), Term.Var (yVar 30)),
+           (Term.Var (xVar 0), z0),
+           (Term.Var (yVar 0), Term.App (fSym, [z0, z0]))]
+      val () = check ("30-step twin-DAG unsat unification returns NONE in linear time",
+        not (Option.isSome (Unify.unifyList (s, twinUnsatEqs))))
 
       (* 3b. Massive AC Diophantine problem: x1+x2+x3+x4 = y1+y2+y3+y4+y5 *)
       fun plus (a, b) = Term.App (plusSym, [a, b])

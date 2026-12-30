@@ -224,10 +224,17 @@ struct
         ruleId : int
       }
 
-  fun parseCalcMemberTarget (mun : MdxAst.mun_segment list, slots : CubeMdxFns.hier_slot list,
+  fun stripCurrentCube (segs : MdxAst.mun_segment list) : MdxAst.mun_segment list =
+    case segs of
+      MdxAst.SegName s :: (rest as _ :: _) =>
+        if upperAscii s = "CURRENTCUBE" then rest else segs
+    | _ => segs
+
+  fun parseCalcMemberTarget (munRaw : MdxAst.mun_segment list, slots : CubeMdxFns.hier_slot list,
                              dimSlots : CubeMdxFns.hier_slot list StringMap.map)
       : string * string * CubeDim.member_id option * int * string =
     let
+      val mun = stripCurrentCube munRaw
       fun segName (MdxAst.SegName s) = s
         | segName (MdxAst.SegKey ks) = "&" ^ String.concatWith "&" ks
       val names = List.map segName mun
@@ -375,11 +382,12 @@ struct
               end
           | MdxAst.CreateMemberStmt {mun, expr, solveOrder, formatString} =>
               let
-                val (dr, hn, pid, ld, nm) = parseCalcMemberTarget (mun, slots, dimSlots)
+                val munClean = stripCurrentCube mun
+                val (dr, hn, pid, ld, nm) = parseCalcMemberTarget (munClean, slots, dimSlots)
                 val rid = freshId ()
                 val entry : CubeMdxFns.calc_member_entry = {
-                  mun = mun,
-                  uniqueName = MdxAst.munToString mun,
+                  mun = munClean,
+                  uniqueName = MdxAst.munToString munClean,
                   name = nm,
                   dimRole = dr,
                   hierName = hn,
@@ -387,7 +395,7 @@ struct
                   levelDepth = ld,
                   expr = expr,
                   solveOrder = Option.getOpt (solveOrder, 0),
-                  priority = 3,
+                  priority = 2,
                   formatString = formatString,
                   nonEmptyBehavior = [],
                   visible = true,
@@ -398,10 +406,11 @@ struct
               end
           | MdxAst.CreateSetStmt {name, expr} =>
               let
+                val nameClean = stripCurrentCube name
                 val nm =
-                  case name of
+                  case nameClean of
                     [MdxAst.SegName s] => s
-                  | _ => MdxAst.munToString name
+                  | _ => MdxAst.munToString nameClean
               in
                 namedSetsRef := StringMap.insert (!namedSetsRef, lowerAscii nm, {name = nm, expr = expr})
               end) stmts
@@ -414,11 +423,12 @@ struct
           case wi of
             MdxAst.WithMember {mun, expr, solveOrder, formatString, nonEmptyBehavior, ...} =>
               let
-                val (dr, hn, pid, ld, nm) = parseCalcMemberTarget (mun, slots, dimSlots)
+                val munClean = stripCurrentCube mun
+                val (dr, hn, pid, ld, nm) = parseCalcMemberTarget (munClean, slots, dimSlots)
                 val rid = freshId ()
                 val entry : CubeMdxFns.calc_member_entry = {
-                  mun = mun,
-                  uniqueName = MdxAst.munToString mun,
+                  mun = munClean,
+                  uniqueName = MdxAst.munToString munClean,
                   name = nm,
                   dimRole = dr,
                   hierName = hn,
@@ -458,9 +468,24 @@ struct
                     ruleId = rid
                   } :: (!cellCalcsRev)
               end) withItems
+
+      (* Deduplicate calcMembers so later/higher-priority query WITH MEMBERs cleanly shadow earlier schema/script ones *)
+      val dedupedCalcs =
+        let
+          fun go ([], _, acc) = acc
+            | go ((cm : CubeMdxFns.calc_member_entry) :: rest, seen, acc) =
+                let
+                  val k = lowerAscii (#dimRole cm) ^ "\000" ^ lowerAscii (#hierName cm) ^ "\000" ^ lowerAscii (#name cm)
+                in
+                  if StringSet.member (seen, k) then go (rest, seen, acc)
+                  else go (rest, StringSet.add (seen, k), cm :: acc)
+                end
+        in
+          go (!calcEntriesRev, StringSet.empty, [])
+        end
     in
       {
-        calcMembers = List.rev (!calcEntriesRev),
+        calcMembers = dedupedCalcs,
         namedSets = !namedSetsRef,
         cellCalcs = List.rev (!cellCalcsRev),
         scriptRules = List.rev (!scriptRulesRev),
@@ -1494,7 +1519,24 @@ struct
           SOME v => v
         | NONE =>
             let
+              val roleDenied =
+                case #roleOpt cube of
+                  NONE => false
+                | SOME r =>
+                    (case measOpt of
+                       SOME (md, _) => not (CubeSecurity.canAccessMeasure (r, #name md))
+                     | NONE => false)
+                    orelse
+                    CubeMdxFns.HierMap.foldli (fn (hk, mid, denied) =>
+                      if denied then true
+                      else if mid < 0 then false
+                      else
+                        case CubeMdxFns.HierMap.find (slotMap, hk) of
+                          SOME sl => not (CubeSecurity.isMemberAllowed (r, #hier sl, mid))
+                        | NONE => false) false (#coords ctx)
               val v =
+                if roleDenied then CubeVal.VError CubeVal.SecurityDenied
+                else
                 case measOpt of
                   NONE => CubeVal.Empty
                 | SOME (md, mgName) =>
@@ -1827,6 +1869,12 @@ struct
           case r of
             RuleScriptAssign a => exprUsesOneArgProperties (#expr a)
           | _ => false) (#scriptRules rules)
+        orelse (case #roleOpt cube of
+                  SOME r =>
+                    (case #readExpr (#cellGrant r) of
+                       SOME re => exprUsesOneArgProperties re
+                     | NONE => false)
+                | NONE => false)
 
       fun baseMeasureFormatOpt (measOpt : (CubeSchema.measure_def * string) option) : string option =
         case measOpt of
@@ -1842,6 +1890,16 @@ struct
       val maxRecDepth = #maxRecursionDepth (#limits cube)
       val scriptPassPfxVec = Vector.tabulate (#maxScriptPass rules + 1, fn p => Int.toString p ^ "|")
 
+      val cellCalcIdSet : IntSet.set =
+        List.foldl (fn (RuleWithCellCalc cc, s) => IntSet.add (s, #ruleId cc)
+                     | (_, s) => s) IntSet.empty (#cellCalcs rules)
+
+      fun encodeVisItem (ch : CubeMdxFns.member_item) : string =
+        case ch of
+          CubeMdxFns.DimMember {info, visChildren = SOME sub, ...} =>
+            Int.toString (#id info) ^ "(" ^ String.concatWith "," (List.map encodeVisItem sub) ^ ")"
+        | _ => Int.toString (#id (CubeMdxFns.memberItemInfo ch))
+
       fun evalCellFull (ctx : CubeMdxFns.coord_ctx) : CubeVal.cell_val * string option * int =
         let
           val depth = List.length (#activeStack ctx)
@@ -1851,397 +1909,432 @@ struct
             (cycleOrLimitHitRef := !cycleOrLimitHitRef + 1;
              (CubeVal.VError (CubeVal.LimitExceeded "maxRecursionDepth"), NONE, 0))
           else
-            (* Check VisualTotals / visMap overrides first *)
             let
-              val visMatchOpt =
-                if CubeMdxFns.HierMap.isEmpty (#visMap ctx) then NONE
+              val (mLow, measOpt) = resolveMeasRaw (#measName ctx)
+              val cKey = ctxCoordKeyWith (mLow, ctx)
+              val curStack = #activeStack ctx
+              val inSecCheck =
+                not (List.null curStack)
+                andalso List.exists (fn (_, r) => r = ~999999) curStack
+              val cKeyInStack =
+                not (List.null curStack)
+                andalso List.exists (fn (ck, _) => ck = cKey) curStack
+              val inCellCalcGuard =
+                not (IntSet.isEmpty cellCalcIdSet)
+                andalso List.exists (fn (_, r) =>
+                  (r <= ~800000 andalso r > ~900000) orelse IntSet.member (cellCalcIdSet, r))
+                  curStack
+              val canMemo = not hasOneArgProperties andalso not inSecCheck andalso not inCellCalcGuard
+              val visTag =
+                if CubeMdxFns.HierMap.isEmpty (#visMap ctx) then ""
                 else
-                  CubeMdxFns.HierMap.foldli (fn (hk, im, acc) =>
-                    case acc of
-                      SOME _ => acc
-                    | NONE =>
-                        (case CubeMdxFns.HierMap.find (#coords ctx, hk) of
-                           NONE => NONE
-                         | SOME curId =>
-                             (case IntMap.find (im, curId) of
-                                SOME chList => SOME (hk, curId, chList)
-                              | NONE => NONE))) NONE (#visMap ctx)
-            in
-              case visMatchOpt of
-                SOME (hk, curId, chList) =>
                   let
-                    val ck = ctxCoordKey ctx
-                    val stackKey = (ck, ~9000 - curId)
+                    val parts =
+                      CubeMdxFns.HierMap.foldri (fn ((r, h), im, acc) =>
+                        IntMap.foldri (fn (pid, chs, acc2) =>
+                          let
+                            val cIds = String.concatWith "," (List.map encodeVisItem chs)
+                          in
+                            (r ^ "." ^ h ^ ":" ^ Int.toString pid ^ "=[" ^ cIds ^ "]") :: acc2
+                          end) acc im) [] (#visMap ctx)
                   in
-                    if List.exists (fn p => p = stackKey) (#activeStack ctx) then
-                      (cycleOrLimitHitRef := !cycleOrLimitHitRef + 1;
-                       (CubeVal.VError (CubeVal.Cycle "VisualTotals"), NONE, 0))
-                    else
-                      let
-                        val env = !curEnvRef
-                        val (_, measOpt) = resolveMeasRaw (#measName ctx)
-                        val aggKind =
-                          case measOpt of
-                            SOME (md, _) => #aggKind md
-                          | NONE => CubeSchema.AggSum
-                        val vals =
-                          List.map (fn ch =>
-                            let
-                              val cSub = CubeMdxFns.overlayTuple (env, ctx, [ch])
-                              val cSub2 : CubeMdxFns.coord_ctx = {
-                                coords = #coords cSub,
-                                measName = #measName cSub,
-                                visMap = #visMap cSub,
-                                curTuple = #curTuple cSub,
-                                scriptPass = #scriptPass ctx,
-                                activeStack = stackKey :: (#activeStack ctx)
-                              }
-                            in
-                              #1 (evalCellFull cSub2)
-                            end) chList
-                        val nonEmps = List.filter (fn v => not (CubeVal.isEmpty v)) vals
-                        val aggVal =
-                          case aggKind of
-                            CubeSchema.AggMin => CubeMdxFns.minCellVals nonEmps
-                          | CubeSchema.AggMax => CubeMdxFns.maxCellVals nonEmps
-                          | CubeSchema.AggAvg => CubeMdxFns.avgCellVals nonEmps
-                          | _ => CubeMdxFns.sumCellVals nonEmps
-                      in
-                        (aggVal, baseMeasureFormatOpt measOpt, 0)
-                      end
+                    "|V:" ^ String.concatWith ";" parts
                   end
+              val memoKey =
+                if canMemo then
+                  let
+                    val sp = #scriptPass ctx
+                    val pfx =
+                      if sp >= 0 andalso sp < Vector.length scriptPassPfxVec then
+                        Vector.sub (scriptPassPfxVec, sp)
+                      else Int.toString sp ^ "|"
+                  in
+                    if visTag = "" then pfx ^ cKey
+                    else pfx ^ cKey ^ visTag
+                  end
+                else ""
+              val earlyHitOpt =
+                if canMemo andalso not cKeyInStack then
+                  case StringTable.find (!cellMemoRef, memoKey) of
+                    SOME (cachedRes, subDepth) =>
+                      if depth + subDepth < maxRecDepth then
+                        (if depth + subDepth > !maxDepthReachedRef then
+                           maxDepthReachedRef := depth + subDepth
+                         else ();
+                         SOME cachedRes)
+                      else NONE
+                  | NONE => NONE
+                else NONE
+            in
+              case earlyHitOpt of
+                SOME hit => hit
               | NONE =>
                   let
-                    val (mLow, measOpt) = resolveMeasRaw (#measName ctx)
-                    val cKey = ctxCoordKeyWith (mLow, ctx)
-                    val curStack = #activeStack ctx
-                    val inSecCheck =
-                      not (List.null curStack)
-                      andalso List.exists (fn (_, r) => r = ~999999) curStack
-                    val canMemo = not hasOneArgProperties andalso not inSecCheck
-                    val cKeyInStack =
-                      not (List.null curStack)
-                      andalso List.exists (fn (ck, _) => ck = cKey) curStack
-                    val visTag =
-                      if CubeMdxFns.HierMap.isEmpty (#visMap ctx) then ""
-                      else
-                        let
-                          val parts =
-                            CubeMdxFns.HierMap.foldri (fn ((r, h), im, acc) =>
-                              IntMap.foldri (fn (pid, chs, acc2) =>
-                                let
-                                  val cIds =
-                                    String.concatWith ","
-                                      (List.map (fn ch => Int.toString (#id (CubeMdxFns.memberItemInfo ch))) chs)
-                                in
-                                  (r ^ "." ^ h ^ ":" ^ Int.toString pid ^ "=[" ^ cIds ^ "]") :: acc2
-                                end) acc im) [] (#visMap ctx)
-                        in
-                          "|V:" ^ String.concatWith ";" parts
-                        end
-                    val memoKey =
-                      if canMemo then
-                        let
-                          val sp = #scriptPass ctx
-                          val pfx =
-                            if sp >= 0 andalso sp < Vector.length scriptPassPfxVec then
-                              Vector.sub (scriptPassPfxVec, sp)
-                            else Int.toString sp ^ "|"
-                        in
-                          if visTag = "" then pfx ^ cKey
-                          else pfx ^ cKey ^ visTag
-                        end
-                      else ""
-                    val earlyHitOpt =
-                      if canMemo andalso not cKeyInStack then
-                        case StringTable.find (!cellMemoRef, memoKey) of
-                          SOME (cachedRes, subDepth) =>
-                            if depth + subDepth < maxRecDepth then
-                              (if depth + subDepth > !maxDepthReachedRef then
-                                 maxDepthReachedRef := depth + subDepth
-                               else ();
-                               SOME cachedRes)
-                            else NONE
-                        | NONE => NONE
-                      else NONE
+                    (* Enforce role cellGrant.readExpr before calc members / SCOPE / VisualTotals / Pass 0 *)
+                    val secAllowed =
+                      case #roleOpt cube of
+                        NONE => true
+                      | SOME r =>
+                          (case #readExpr (#cellGrant r) of
+                             NONE => true
+                           | SOME re =>
+                               if inSecCheck then true
+                               else
+                                 let
+                                   val secKey = ("__sec__", ~999999)
+                                   val ctxSec : CubeMdxFns.coord_ctx = {
+                                     coords = #coords ctx,
+                                     measName = #measName ctx,
+                                     visMap = #visMap ctx,
+                                     curTuple = #curTuple ctx,
+                                     scriptPass = #scriptPass ctx,
+                                     activeStack = secKey :: curStack
+                                   }
+                                   val rv = CubeMdxFns.coerceToScalar (!curEnvRef, ctxSec, (!evalExprRef) ctxSec re)
+                                 in
+                                   CubeMdxFns.cellToBool rv
+                                 end)
                   in
-                    case earlyHitOpt of
-                      SOME hit => hit
-                    | NONE =>
-                  let
-                    fun axisRank (hk : CubeMdxFns.hier_key) : int =
-                      Option.getOpt (CubeMdxFns.HierMap.find (!axisPriorityRef, hk), 9999)
+                    if not secAllowed then
+                      let val deniedRes = (CubeVal.VError CubeVal.SecurityDenied, NONE, 0)
+                      in
+                        if canMemo then StringTable.insert (!cellMemoRef, memoKey, (deniedRes, 0)) else ();
+                        deniedRes
+                      end
+                    else
+                      let
+                        fun axisRank (hk : CubeMdxFns.hier_key) : int =
+                          Option.getOpt (CubeMdxFns.HierMap.find (!axisPriorityRef, hk), 9999)
 
-                    fun betterCand ((so1, pr1, ax1, id1, _, _, _), (so2, pr2, ax2, id2, _, _, _)) =
-                      case Int.compare (so1, so2) of
-                        GREATER => true
-                      | LESS => false
-                      | EQUAL =>
-                          (case Int.compare (pr1, pr2) of
-                             GREATER => true
-                           | LESS => false
-                           | EQUAL =>
-                               (case Int.compare (ax1, ax2) of
-                                  LESS => true
-                                | GREATER => false
-                                | EQUAL => id1 > id2))
+                        fun betterCand ((so1, pr1, ax1, id1, _, _, _), (so2, pr2, ax2, id2, _, _, _)) =
+                          case Int.compare (so1, so2) of
+                            GREATER => true
+                          | LESS => false
+                          | EQUAL =>
+                              (case Int.compare (pr1, pr2) of
+                                 GREATER => true
+                               | LESS => false
+                               | EQUAL =>
+                                   (case Int.compare (ax1, ax2) of
+                                      LESS => true
+                                    | GREATER => false
+                                    | EQUAL => id1 > id2))
 
-                    fun pickBest (cand, NONE) = SOME cand
-                      | pickBest (cand, SOME b) = if betterCand (cand, b) then SOME cand else SOME b
+                        fun pickBest (cand, NONE) = SOME cand
+                          | pickBest (cand, SOME b) = if betterCand (cand, b) then SOME cand else SOME b
 
-                    (* Active WithCellCalc *)
-                    val bestFromCellCalcs =
-                      if List.null (#cellCalcs rules) then NONE
-                      else
-                        List.foldl (fn (r, best) =>
-                          case r of
-                            RuleWithCellCalc cc =>
-                              if matchesSubcubes (mLow, ctx, #ruleId cc, [#subcube cc]) then
-                                let
-                                  val condOk =
-                                    case #condition cc of
-                                      NONE => true
-                                    | SOME ce =>
-                                        CubeMdxFns.cellToBool ((#evalScalar (!curEnvRef)) ctx ce)
-                                in
-                                  if condOk then
-                                    pickBest ((#solveOrder cc, 4, ~1, #ruleId cc, #name cc,
-                                               #formatString cc, r), best)
-                                  else best
-                                end
-                              else best
-                          | _ => best) NONE (#cellCalcs rules)
+                        (* Active WithCellCalc (skipping rules already active on cKey to allow CONDITION & pass-0 self-refs) *)
+                        val bestFromCellCalcs =
+                          if List.null (#cellCalcs rules) then NONE
+                          else
+                            List.foldl (fn (r, best) =>
+                              case r of
+                                RuleWithCellCalc cc =>
+                                  let
+                                    val rid = #ruleId cc
+                                    val condTag = ~800000 - rid
+                                    val alreadyActive =
+                                      cKeyInStack
+                                      andalso List.exists (fn (ck, rk) =>
+                                        ck = cKey andalso (rk = rid orelse rk = condTag)) curStack
+                                  in
+                                    if alreadyActive then best
+                                    else if matchesSubcubes (mLow, ctx, rid, [#subcube cc]) then
+                                      let
+                                        val condOk =
+                                          case #condition cc of
+                                            NONE => true
+                                          | SOME ce =>
+                                              let
+                                                val ctxCond : CubeMdxFns.coord_ctx = {
+                                                  coords = #coords ctx,
+                                                  measName = #measName ctx,
+                                                  visMap = #visMap ctx,
+                                                  curTuple = #curTuple ctx,
+                                                  scriptPass = #scriptPass ctx,
+                                                  activeStack = (cKey, condTag) :: curStack
+                                                }
+                                              in
+                                                CubeMdxFns.cellToBool ((#evalScalar (!curEnvRef)) ctxCond ce)
+                                              end
+                                      in
+                                        if condOk then
+                                          pickBest ((#solveOrder cc, 4, ~1, rid, #name cc,
+                                                     #formatString cc, r), best)
+                                        else best
+                                      end
+                                    else best
+                                  end
+                              | _ => best) NONE (#cellCalcs rules)
 
-                    (* Active calcMembers (WithMember / CreateMember / SchemaCalc) *)
-                    val bestFromMeas =
-                      case StringMap.find (measCalcByName, mLow) of
-                        NONE => bestFromCellCalcs
-                      | SOME cms =>
-                          let val rk = axisRank ("measures", "measures")
-                          in
-                            List.foldl (fn (cm : CubeMdxFns.calc_member_entry, best) =>
-                              pickBest ((#solveOrder cm, #priority cm, rk,
-                                         #ruleId cm, #uniqueName cm, #formatString cm,
-                                         RuleWithMember {entry = cm, axisOrder = rk}), best))
-                              bestFromCellCalcs cms
-                          end
-
-                    val bestCalcOpt =
-                      if List.null dimCalcList then bestFromMeas
-                      else
-                        List.foldl (fn ((cm : CubeMdxFns.calc_member_entry, hk, negId), best) =>
-                          case CubeMdxFns.HierMap.find (#coords ctx, hk) of
-                            SOME mid =>
-                              if mid = negId then
-                                let val rk = axisRank hk
-                                in
+                        (* Active calcMembers (WithMember / CreateMember / SchemaCalc) *)
+                        val bestFromMeas =
+                          case StringMap.find (measCalcByName, mLow) of
+                            NONE => bestFromCellCalcs
+                          | SOME cms =>
+                              let val rk = axisRank ("measures", "measures")
+                              in
+                                List.foldl (fn (cm : CubeMdxFns.calc_member_entry, best) =>
                                   pickBest ((#solveOrder cm, #priority cm, rk,
                                              #ruleId cm, #uniqueName cm, #formatString cm,
-                                             RuleWithMember {entry = cm, axisOrder = rk}), best)
-                                end
-                              else best
-                          | NONE => best) bestFromMeas dimCalcList
-
-                    val calcBeatsScript =
-                      case bestCalcOpt of
-                        SOME (so, pr, _, _, _, _, _) => so > 0 orelse (so = 0 andalso pr > 1)
-                      | NONE => false
-
-                    (* Active ScriptScope: only check if calc member didn't already strictly beat script (0, 1) *)
-                    val winnerOpt =
-                      if calcBeatsScript orelse List.null revScriptRules then bestCalcOpt
-                      else
-                        let
-                          val curPass = #scriptPass ctx
-                          fun findFirst [] = NONE
-                            | findFirst (r :: rest) =
-                                case r of
-                                  RuleScriptAssign a =>
-                                    if #passNum a <= curPass andalso matchesSubcubes (mLow, ctx, #ruleId a, #subcubes a) then
-                                      SOME (0, 1, 9999, #ruleId a, "SCOPE", NONE, r)
-                                    else findFirst rest
-                                | RuleScriptFreeze f =>
-                                    if #passNum f <= curPass andalso matchesSubcubes (mLow, ctx, #ruleId f, #subcubes f) then
-                                      SOME (0, 1, 9999, #ruleId f, "FREEZE", NONE, r)
-                                    else findFirst rest
-                                | _ => findFirst rest
-                        in
-                          case findFirst revScriptRules of
-                            NONE => bestCalcOpt
-                          | SOME sc => pickBest (sc, bestCalcOpt)
-                        end
-                  in
-                    case winnerOpt of
-                      SOME (so, _, _, rid, rName, fsOpt, rule) =>
-                        if cKeyInStack andalso List.exists (fn (ck, r) => ck = cKey andalso r = rid) curStack then
-                          (cycleOrLimitHitRef := !cycleOrLimitHitRef + 1;
-                           (CubeVal.VError (CubeVal.Cycle rName), fsOpt, so))
-                        else
-                          let
-                            val memoHitOpt =
-                              if canMemo andalso cKeyInStack then
-                                case StringTable.find (!cellMemoRef, memoKey) of
-                                  SOME (cachedRes, subDepth) =>
-                                    if depth + subDepth < maxRecDepth then
-                                      (if depth + subDepth > !maxDepthReachedRef then
-                                         maxDepthReachedRef := depth + subDepth
-                                       else ();
-                                       SOME cachedRes)
-                                    else NONE
-                                | NONE => NONE
-                              else NONE
-                          in
-                            case memoHitOpt of
-                              SOME hit => hit
-                            | NONE =>
-                                let
-                                  val prevHits = !cycleOrLimitHitRef
-                                  val prevMaxD = !maxDepthReachedRef
-                                  val () = maxDepthReachedRef := depth
-                                  val nextStack = (cKey, rid) :: curStack
-                                  val () = calcPassesRunRef := !calcPassesRunRef + 1
-                                  val res =
-                                    case rule of
-                                      RuleWithMember {entry, ...} =>
-                                        let
-                                          val ctx' : CubeMdxFns.coord_ctx = {
-                                            coords = #coords ctx,
-                                            measName = #measName ctx,
-                                            visMap = #visMap ctx,
-                                            curTuple = #curTuple ctx,
-                                            scriptPass = #scriptPass ctx,
-                                            activeStack = nextStack
-                                          }
-                                          val v = CubeMdxFns.coerceToScalar (!curEnvRef, ctx', (!evalExprRef) ctx' (#expr entry))
-                                          val effFs =
-                                            case fsOpt of
-                                              SOME _ => fsOpt
-                                            | NONE => baseMeasureFormatOpt measOpt
-                                        in
-                                          (v, effFs, so)
-                                        end
-                                    | RuleWithCellCalc cc =>
-                                        let
-                                          val ctx' : CubeMdxFns.coord_ctx = {
-                                            coords = #coords ctx,
-                                            measName = #measName ctx,
-                                            visMap = #visMap ctx,
-                                            curTuple = #curTuple ctx,
-                                            scriptPass = #scriptPass ctx,
-                                            activeStack = nextStack
-                                          }
-                                          val v = CubeMdxFns.coerceToScalar (!curEnvRef, ctx', (!evalExprRef) ctx' (#expr cc))
-                                          val effFs =
-                                            case fsOpt of
-                                              SOME _ => fsOpt
-                                            | NONE => baseMeasureFormatOpt measOpt
-                                        in
-                                          (v, effFs, so)
-                                        end
-                                    | RuleScriptAssign a =>
-                                        let
-                                          val ctx' : CubeMdxFns.coord_ctx = {
-                                            coords = #coords ctx,
-                                            measName = #measName ctx,
-                                            visMap = #visMap ctx,
-                                            curTuple = #curTuple ctx,
-                                            scriptPass = #passNum a,
-                                            activeStack = nextStack
-                                          }
-                                          val v = CubeMdxFns.coerceToScalar (!curEnvRef, ctx', (!evalExprRef) ctx' (#expr a))
-                                        in
-                                          (v, baseMeasureFormatOpt measOpt, so)
-                                        end
-                                    | RuleScriptFreeze f =>
-                                        let
-                                          val ctx' : CubeMdxFns.coord_ctx = {
-                                            coords = #coords ctx,
-                                            measName = #measName ctx,
-                                            visMap = #visMap ctx,
-                                            curTuple = #curTuple ctx,
-                                            scriptPass = #passNum f - 1,
-                                            activeStack = nextStack
-                                          }
-                                        in
-                                          evalCellFull ctx'
-                                        end
-                                  val subtreeMaxD = Int.max (depth, !maxDepthReachedRef)
-                                  val () = maxDepthReachedRef := Int.max (prevMaxD, subtreeMaxD)
-                                  val noErr =
-                                    case #1 res of
-                                      CubeVal.VError (CubeVal.Cycle _) => false
-                                    | CubeVal.VError (CubeVal.LimitExceeded _) => false
-                                    | _ => true
-                                in
-                                  if canMemo andalso !cycleOrLimitHitRef = prevHits andalso noErr then
-                                    StringTable.insert (!cellMemoRef, memoKey, (res, subtreeMaxD - depth))
-                                  else ();
-                                  res
-                                end
-                          end
-                    | NONE =>
-                        (* Pass 0: check role cellGrant.readExpr, then base + scenario *)
-                        let
-                          val memoHitOpt =
-                            if canMemo andalso cKeyInStack then
-                              case StringTable.find (!cellMemoRef, memoKey) of
-                                SOME (cachedRes, subDepth) =>
-                                  if depth + subDepth < maxRecDepth then
-                                    (if depth + subDepth > !maxDepthReachedRef then
-                                       maxDepthReachedRef := depth + subDepth
-                                     else ();
-                                     SOME cachedRes)
-                                  else NONE
-                              | NONE => NONE
-                            else NONE
-                        in
-                          case memoHitOpt of
-                            SOME hit => hit
-                          | NONE =>
-                              let
-                                val prevHits = !cycleOrLimitHitRef
-                                val prevMaxD = !maxDepthReachedRef
-                                val () = maxDepthReachedRef := depth
-                                val secAllowed =
-                                  case #roleOpt cube of
-                                    NONE => true
-                                  | SOME r =>
-                                      (case #readExpr (#cellGrant r) of
-                                         NONE => true
-                                       | SOME re =>
-                                           let val secKey = ("__sec__", ~999999)
-                                           in
-                                             if List.exists (fn p => p = secKey) curStack then true
-                                             else
-                                               let
-                                                 val ctxSec : CubeMdxFns.coord_ctx = {
-                                                   coords = #coords ctx,
-                                                   measName = #measName ctx,
-                                                   visMap = #visMap ctx,
-                                                   curTuple = #curTuple ctx,
-                                                   scriptPass = #scriptPass ctx,
-                                                   activeStack = secKey :: curStack
-                                                 }
-                                                 val rv = CubeMdxFns.coerceToScalar (!curEnvRef, ctxSec, (!evalExprRef) ctxSec re)
-                                               in
-                                                 CubeMdxFns.cellToBool rv
-                                               end
-                                           end)
-                                val res =
-                                  if not secAllowed then
-                                    (CubeVal.VError CubeVal.SecurityDenied, NONE, 0)
-                                  else
-                                    (lookupPass0With (mLow, measOpt, cKey, ctx), baseMeasureFormatOpt measOpt, 0)
-                                val subtreeMaxD = Int.max (depth, !maxDepthReachedRef)
-                                val () = maxDepthReachedRef := Int.max (prevMaxD, subtreeMaxD)
-                              in
-                                if canMemo andalso !cycleOrLimitHitRef = prevHits then
-                                  StringTable.insert (!cellMemoRef, memoKey, (res, subtreeMaxD - depth))
-                                else ();
-                                res
+                                             RuleWithMember {entry = cm, axisOrder = rk}), best))
+                                  bestFromCellCalcs cms
                               end
-                        end
-                  end
+
+                        val bestCalcOpt =
+                          if List.null dimCalcList then bestFromMeas
+                          else
+                            List.foldl (fn ((cm : CubeMdxFns.calc_member_entry, hk, negId), best) =>
+                              case CubeMdxFns.HierMap.find (#coords ctx, hk) of
+                                SOME mid =>
+                                  if mid = negId then
+                                    let val rk = axisRank hk
+                                    in
+                                      pickBest ((#solveOrder cm, #priority cm, rk,
+                                                 #ruleId cm, #uniqueName cm, #formatString cm,
+                                                 RuleWithMember {entry = cm, axisOrder = rk}), best)
+                                    end
+                                  else best
+                              | NONE => best) bestFromMeas dimCalcList
+
+                        val calcBeatsScript =
+                          case bestCalcOpt of
+                            SOME (so, pr, _, _, _, _, _) => so > 0 orelse (so = 0 andalso pr > 1)
+                          | NONE => false
+
+                        (* Active ScriptScope: only check if calc member didn't already strictly beat script (0, 1) *)
+                        val winnerOpt =
+                          if calcBeatsScript orelse List.null revScriptRules then bestCalcOpt
+                          else
+                            let
+                              val curPass = #scriptPass ctx
+                              fun findFirst [] = NONE
+                                | findFirst (r :: rest) =
+                                    case r of
+                                      RuleScriptAssign a =>
+                                        if #passNum a <= curPass andalso matchesSubcubes (mLow, ctx, #ruleId a, #subcubes a) then
+                                          SOME (0, 1, 9999, #ruleId a, "SCOPE", NONE, r)
+                                        else findFirst rest
+                                    | RuleScriptFreeze f =>
+                                        if #passNum f <= curPass andalso matchesSubcubes (mLow, ctx, #ruleId f, #subcubes f) then
+                                          SOME (0, 1, 9999, #ruleId f, "FREEZE", NONE, r)
+                                        else findFirst rest
+                                    | _ => findFirst rest
+                            in
+                              case findFirst revScriptRules of
+                                NONE => bestCalcOpt
+                              | SOME sc => pickBest (sc, bestCalcOpt)
+                            end
+                      in
+                        case winnerOpt of
+                          SOME (so, _, _, rid, rName, fsOpt, rule) =>
+                            if cKeyInStack andalso List.exists (fn (ck, r) => ck = cKey andalso r = rid) curStack then
+                              (cycleOrLimitHitRef := !cycleOrLimitHitRef + 1;
+                               (CubeVal.VError (CubeVal.Cycle rName), fsOpt, so))
+                            else
+                              let
+                                val memoHitOpt =
+                                  if canMemo andalso cKeyInStack then
+                                    case StringTable.find (!cellMemoRef, memoKey) of
+                                      SOME (cachedRes, subDepth) =>
+                                        if depth + subDepth < maxRecDepth then
+                                          (if depth + subDepth > !maxDepthReachedRef then
+                                             maxDepthReachedRef := depth + subDepth
+                                           else ();
+                                           SOME cachedRes)
+                                        else NONE
+                                    | NONE => NONE
+                                  else NONE
+                              in
+                                case memoHitOpt of
+                                  SOME hit => hit
+                                | NONE =>
+                                    let
+                                      val prevHits = !cycleOrLimitHitRef
+                                      val prevMaxD = !maxDepthReachedRef
+                                      val () = maxDepthReachedRef := depth
+                                      val nextStack = (cKey, rid) :: curStack
+                                      val () = calcPassesRunRef := !calcPassesRunRef + 1
+                                      val res =
+                                        case rule of
+                                          RuleWithMember {entry, ...} =>
+                                            let
+                                              val ctx' : CubeMdxFns.coord_ctx = {
+                                                coords = #coords ctx,
+                                                measName = #measName ctx,
+                                                visMap = #visMap ctx,
+                                                curTuple = #curTuple ctx,
+                                                scriptPass = #scriptPass ctx,
+                                                activeStack = nextStack
+                                              }
+                                              val v = CubeMdxFns.coerceToScalar (!curEnvRef, ctx', (!evalExprRef) ctx' (#expr entry))
+                                              val effFs =
+                                                case fsOpt of
+                                                  SOME _ => fsOpt
+                                                | NONE => baseMeasureFormatOpt measOpt
+                                            in
+                                              (v, effFs, so)
+                                            end
+                                        | RuleWithCellCalc cc =>
+                                            let
+                                              val ctx' : CubeMdxFns.coord_ctx = {
+                                                coords = #coords ctx,
+                                                measName = #measName ctx,
+                                                visMap = #visMap ctx,
+                                                curTuple = #curTuple ctx,
+                                                scriptPass = #scriptPass ctx,
+                                                activeStack = nextStack
+                                              }
+                                              val v = CubeMdxFns.coerceToScalar (!curEnvRef, ctx', (!evalExprRef) ctx' (#expr cc))
+                                              val effFs =
+                                                case fsOpt of
+                                                  SOME _ => fsOpt
+                                                | NONE => baseMeasureFormatOpt measOpt
+                                            in
+                                              (v, effFs, so)
+                                            end
+                                        | RuleScriptAssign a =>
+                                            let
+                                              val ctx' : CubeMdxFns.coord_ctx = {
+                                                coords = #coords ctx,
+                                                measName = #measName ctx,
+                                                visMap = #visMap ctx,
+                                                curTuple = #curTuple ctx,
+                                                scriptPass = #passNum a,
+                                                activeStack = nextStack
+                                              }
+                                              val v = CubeMdxFns.coerceToScalar (!curEnvRef, ctx', (!evalExprRef) ctx' (#expr a))
+                                            in
+                                              (v, baseMeasureFormatOpt measOpt, so)
+                                            end
+                                        | RuleScriptFreeze f =>
+                                            let
+                                              val ctx' : CubeMdxFns.coord_ctx = {
+                                                coords = #coords ctx,
+                                                measName = #measName ctx,
+                                                visMap = #visMap ctx,
+                                                curTuple = #curTuple ctx,
+                                                scriptPass = #passNum f - 1,
+                                                activeStack = nextStack
+                                              }
+                                            in
+                                              evalCellFull ctx'
+                                            end
+                                      val subtreeMaxD = Int.max (depth, !maxDepthReachedRef)
+                                      val () = maxDepthReachedRef := Int.max (prevMaxD, subtreeMaxD)
+                                      val noErr =
+                                        case #1 res of
+                                          CubeVal.VError (CubeVal.Cycle _) => false
+                                        | CubeVal.VError (CubeVal.LimitExceeded _) => false
+                                        | _ => true
+                                    in
+                                      if canMemo andalso !cycleOrLimitHitRef = prevHits andalso noErr then
+                                        StringTable.insert (!cellMemoRef, memoKey, (res, subtreeMaxD - depth))
+                                      else ();
+                                      res
+                                    end
+                              end
+                        | NONE =>
+                            (* Pass 0: VisualTotals / subselect visMap override, else base storage + writeback scenario *)
+                            let
+                              val visMatchOpt =
+                                if CubeMdxFns.HierMap.isEmpty (#visMap ctx) then NONE
+                                else
+                                  CubeMdxFns.HierMap.foldli (fn (hk, im, acc) =>
+                                    case acc of
+                                      SOME _ => acc
+                                    | NONE =>
+                                        (case CubeMdxFns.HierMap.find (#coords ctx, hk) of
+                                           NONE => NONE
+                                         | SOME curId =>
+                                             (case IntMap.find (im, curId) of
+                                                SOME chList => SOME (hk, curId, chList)
+                                              | NONE => NONE))) NONE (#visMap ctx)
+                              val memoHitOpt =
+                                if canMemo andalso cKeyInStack then
+                                  case StringTable.find (!cellMemoRef, memoKey) of
+                                    SOME (cachedRes, subDepth) =>
+                                      if depth + subDepth < maxRecDepth then
+                                        (if depth + subDepth > !maxDepthReachedRef then
+                                           maxDepthReachedRef := depth + subDepth
+                                         else ();
+                                         SOME cachedRes)
+                                      else NONE
+                                  | NONE => NONE
+                                else NONE
+                            in
+                              case memoHitOpt of
+                                SOME hit => hit
+                              | NONE =>
+                                  let
+                                    val prevHits = !cycleOrLimitHitRef
+                                    val prevMaxD = !maxDepthReachedRef
+                                    val () = maxDepthReachedRef := depth
+                                    val res =
+                                      case visMatchOpt of
+                                        SOME (_, curId, chList) =>
+                                          let
+                                            val stackKey = (cKey, ~9000 - curId)
+                                          in
+                                            if cKeyInStack andalso List.exists (fn p => p = stackKey) curStack then
+                                              (cycleOrLimitHitRef := !cycleOrLimitHitRef + 1;
+                                               (CubeVal.VError (CubeVal.Cycle "VisualTotals"), NONE, 0))
+                                            else
+                                              let
+                                                val env = !curEnvRef
+                                                val aggKind =
+                                                  case measOpt of
+                                                    SOME (md, _) => #aggKind md
+                                                  | NONE => CubeSchema.AggSum
+                                                val vals =
+                                                  List.map (fn ch =>
+                                                    let
+                                                      val cSub = CubeMdxFns.overlayTuple (env, ctx, [ch])
+                                                      val cSub2 : CubeMdxFns.coord_ctx = {
+                                                        coords = #coords cSub,
+                                                        measName = #measName cSub,
+                                                        visMap = #visMap cSub,
+                                                        curTuple = #curTuple cSub,
+                                                        scriptPass = #scriptPass ctx,
+                                                        activeStack = stackKey :: curStack
+                                                      }
+                                                    in
+                                                      #1 (evalCellFull cSub2)
+                                                    end) chList
+                                                val aggVal =
+                                                  case List.find CubeVal.isError vals of
+                                                    SOME errV => errV
+                                                  | NONE =>
+                                                      let
+                                                        val nonEmps = List.filter (fn v => not (CubeVal.isEmpty v)) vals
+                                                      in
+                                                        case aggKind of
+                                                          CubeSchema.AggMin => CubeMdxFns.minCellVals nonEmps
+                                                        | CubeSchema.AggMax => CubeMdxFns.maxCellVals nonEmps
+                                                        | CubeSchema.AggAvg => CubeMdxFns.avgCellVals nonEmps
+                                                        | _ => CubeMdxFns.sumCellVals nonEmps
+                                                      end
+                                              in
+                                                (aggVal, baseMeasureFormatOpt measOpt, 0)
+                                              end
+                                          end
+                                      | NONE =>
+                                          (lookupPass0With (mLow, measOpt, cKey, ctx), baseMeasureFormatOpt measOpt, 0)
+                                    val subtreeMaxD = Int.max (depth, !maxDepthReachedRef)
+                                    val () = maxDepthReachedRef := Int.max (prevMaxD, subtreeMaxD)
+                                    val noErr =
+                                      case #1 res of
+                                        CubeVal.VError (CubeVal.Cycle _) => false
+                                      | CubeVal.VError (CubeVal.LimitExceeded _) => false
+                                      | _ => true
+                                  in
+                                    if canMemo andalso !cycleOrLimitHitRef = prevHits andalso noErr then
+                                      StringTable.insert (!cellMemoRef, memoKey, (res, subtreeMaxD - depth))
+                                    else ();
+                                    res
+                                  end
+                            end
+                      end
                   end
             end
         end
@@ -2338,9 +2431,12 @@ struct
                         | matchBranch ((kE, vE) :: rest) =
                             let val kv = CubeMdxFns.coerceToScalar (env, ctx, evalExprImpl ctx kE)
                             in
-                              case CubeMdxFns.mdxCompareVals (sv, kv) of
-                                SOME EQUAL => evalExprImpl ctx vE
-                              | _ => matchBranch rest
+                              case kv of
+                                CubeVal.VError err => CubeMdxFns.ValScalar (CubeVal.VError err)
+                              | _ =>
+                                  (case CubeMdxFns.mdxCompareVals (sv, kv) of
+                                     SOME EQUAL => evalExprImpl ctx vE
+                                   | _ => matchBranch rest)
                             end
                     in
                       matchBranch branches
@@ -2355,8 +2451,11 @@ struct
                   | matchBranch ((pE, vE) :: rest) =
                       let val pv = CubeMdxFns.coerceToScalar (env, ctx, evalExprImpl ctx pE)
                       in
-                        if CubeMdxFns.cellToBool pv then evalExprImpl ctx vE
-                        else matchBranch rest
+                        case pv of
+                          CubeVal.VError err => CubeMdxFns.ValScalar (CubeVal.VError err)
+                        | _ =>
+                            if CubeMdxFns.cellToBool pv then evalExprImpl ctx vE
+                            else matchBranch rest
                       end
               in
                 matchBranch branches
@@ -2374,11 +2473,19 @@ struct
 
       val defaultMeas =
         case #defaultMeasure (#schema cube) of
-          SOME dm => dm
+          SOME dm =>
+            if CubeMdxFns.isMeasureVisibleInEnv (!curEnvRef, dm) then dm
+            else
+              (case CubeMdxFns.allMeasureMembers (!curEnvRef, true) of
+                 m :: _ => #name (CubeMdxFns.memberItemInfo m)
+               | [] => "")
         | NONE =>
             (case CubeMdxFns.allMeasureMembers (!curEnvRef, false) of
                m :: _ => #name (CubeMdxFns.memberItemInfo m)
-             | [] => "")
+             | [] =>
+                 (case CubeMdxFns.allMeasureMembers (!curEnvRef, true) of
+                    m :: _ => #name (CubeMdxFns.memberItemInfo m)
+                  | [] => ""))
 
       val initCtx : CubeMdxFns.coord_ctx = {
         coords = defaultCoords,
@@ -2396,15 +2503,62 @@ struct
             let
               val env = !curEnvRef
               val sv = evalExprImpl initCtx se
-              val t =
-                case sv of
-                  CubeMdxFns.ValMember m => [m]
-                | CubeMdxFns.ValTuple tu => tu
-                | CubeMdxFns.ValSet [tu] => tu
-                | CubeMdxFns.ValSet (tu :: _) => tu
-                | _ => raise EvalError "WHERE slicer must evaluate to a member or tuple"
             in
-              (t, CubeMdxFns.overlayTuple (env, initCtx, t))
+              case sv of
+                CubeMdxFns.ValMember m => ([m], CubeMdxFns.overlayTuple (env, initCtx, [m]))
+              | CubeMdxFns.ValTuple tu => (tu, CubeMdxFns.overlayTuple (env, initCtx, tu))
+              | CubeMdxFns.ValSet [] => ([], initCtx)
+              | CubeMdxFns.ValSet [tu] => (tu, CubeMdxFns.overlayTuple (env, initCtx, tu))
+              | CubeMdxFns.ValSet (ts as (_ :: _ :: _)) =>
+                  let
+                    val deduped = CubeMdxFns.dedupTuples ts
+                    val singleDimMembersOpt =
+                      let
+                        fun check ([], hkOpt, acc) =
+                              (case hkOpt of
+                                 SOME hk => SOME (hk, List.rev acc)
+                               | NONE => NONE)
+                          | check ([m as CubeMdxFns.DimMember {roleName, hierName, isCalc = false, ...}] :: rest, hkOpt, acc) =
+                              let val hk = (lowerAscii roleName, lowerAscii hierName)
+                              in
+                                case hkOpt of
+                                  NONE => check (rest, SOME hk, m :: acc)
+                                | SOME hk0 =>
+                                    if hk = hk0 then check (rest, SOME hk0, m :: acc)
+                                    else NONE
+                              end
+                          | check _ = NONE
+                      in
+                        check (deduped, NONE, [])
+                      end
+                  in
+                    case singleDimMembersOpt of
+                      SOME (hk, ms) =>
+                        (case CubeMdxFns.HierMap.find (slotMap, hk) of
+                           SOME sl =>
+                             let
+                               val defId = #defaultId sl
+                               val prevIm = Option.getOpt (CubeMdxFns.HierMap.find (#visMap initCtx, hk), IntMap.empty)
+                               val nextVisMap = CubeMdxFns.HierMap.insert (#visMap initCtx, hk, IntMap.insert (prevIm, defId, ms))
+                               val nextCoords = CubeMdxFns.HierMap.insert (#coords initCtx, hk, defId)
+                               val ctx' : CubeMdxFns.coord_ctx = {
+                                 coords = nextCoords,
+                                 measName = #measName initCtx,
+                                 visMap = nextVisMap,
+                                 curTuple = NONE,
+                                 scriptPass = #scriptPass initCtx,
+                                 activeStack = []
+                               }
+                             in
+                               (ms, ctx')
+                             end
+                         | NONE => raise EvalError "WHERE slicer hierarchy not found")
+                    | NONE =>
+                        raise EvalError "Multi-tuple WHERE slicer must reference a single hierarchy"
+                  end
+              | CubeMdxFns.ValScalar (CubeVal.VError CubeVal.SecurityDenied) =>
+                  raise EvalError "WHERE slicer denied by role security"
+              | _ => raise EvalError "WHERE slicer must evaluate to a member, tuple, or single-hierarchy set"
             end
 
       val sortedAxisSpecs =
@@ -2527,13 +2681,25 @@ struct
           let
             val axisVec = Vector.fromList evaledAxesRaw
             val nAxs = Vector.length axisVec
+            val maxProbesInf =
+              IntInf.max (IntInf.* (IntInf.fromInt (#maxCells (#limits cube)), IntInf.fromInt 4), IntInf.fromInt 10000)
+            val probesRef = ref (IntInf.fromInt 0)
             fun evalTupleCellAt (aIdx : int, t : CubeMdxFns.mdx_tuple) : bool =
               let
                 val env = !curEnvRef
                 val c0 = CubeMdxFns.overlayTuple (env, slicerCtx, t)
                 fun checkOther (j : int, curCtx : CubeMdxFns.coord_ctx) : bool =
                   if j >= nAxs then
-                    not (CubeVal.isEmpty (#1 (evalCellFull curCtx)))
+                    let
+                      val nextP = IntInf.+ (!probesRef, IntInf.fromInt 1)
+                      val () = probesRef := nextP
+                      val () =
+                        if IntInf.> (nextP, maxProbesInf) then
+                          raise EvalError ("NON EMPTY evaluation exceeded maxCells probe budget (" ^ IntInf.toString maxProbesInf ^ ")")
+                        else ()
+                    in
+                      not (CubeVal.isEmpty (#1 (evalCellFull curCtx)))
+                    end
                   else if j = aIdx then
                     checkOther (j + 1, curCtx)
                   else
@@ -2725,7 +2891,9 @@ struct
       val () =
         case #roleOpt cube of
           SOME r =>
-            if not (#drillthroughAllowed r) then
+            if not (CubeSecurity.canAccessCube (r, #name (#schema cube))) then
+              raise EvalError ("Role '" ^ #name r ^ "' denies access to cube '" ^ #name (#schema cube) ^ "'")
+            else if not (#drillthroughAllowed r) then
               raise EvalError ("Role '" ^ #name r ^ "' denies DRILLTHROUGH")
             else ()
         | NONE => ()
@@ -2744,7 +2912,61 @@ struct
                     md :: _ => #name md
                   | [] => raise EvalError "No measures in cube for DRILLTHROUGH"))
 
+      val () =
+        case #roleOpt cube of
+          SOME r =>
+            if not (CubeSecurity.canAccessMeasure (r, mName)) then
+              raise EvalError ("Role '" ^ #name r ^ "' denies access to measure '" ^ mName ^ "'")
+            else ()
+        | NONE => ()
+
       val slotsInfo = buildSlotInfo cube
+
+      (* Enforce member-level and cellGrant.readExpr security on DRILLTHROUGH target *)
+      val () =
+        case #roleOpt cube of
+          NONE => ()
+        | SOME r =>
+            (List.app (fn (mi : CubeDim.member_info) =>
+               if lowerAscii (#dimName mi) = "measures" then ()
+               else
+                 case CubeMdxFns.HierMap.find (#slotMap slotsInfo, (lowerAscii (#dimName mi), lowerAscii (#hierName mi))) of
+                   SOME sl =>
+                     if CubeSecurity.isMemberAllowed (r, #hier sl, #id mi) then ()
+                     else raise EvalError ("Role '" ^ #name r ^ "' denies DRILLTHROUGH on member '" ^ #uniqueName mi ^ "'")
+                 | NONE => ()) members;
+             case #readExpr (#cellGrant r) of
+               NONE => ()
+             | SOME _ =>
+                 let
+                   val tupleExprs =
+                     MdxAst.MunRef [MdxAst.SegName "Measures", MdxAst.SegName mName] ::
+                     List.mapPartial (fn (mi : CubeDim.member_info) =>
+                       if lowerAscii (#dimName mi) = "measures" then NONE
+                       else SOME (MdxAst.MunRef (MdxParse.parseMun (#uniqueName mi)))) members
+                   val probeQ = MdxAst.SelectQuery {
+                     withItems = [],
+                     axes = [{
+                       axis = MdxAst.AxisColumns,
+                       nonEmpty = false,
+                       expr = MdxAst.SetExpr [MdxAst.TupleExpr tupleExprs],
+                       having = NONE,
+                       dimProps = []
+                     }],
+                     from = MdxAst.FromCube (#name (#schema cube)),
+                     whereSlicer = NONE,
+                     cellProps = []
+                   }
+                   val csProbe = executeSelect cube probeQ
+                 in
+                   if CellSet.cellCount csProbe > 0 then
+                     case CellSet.valueAt (csProbe, [0]) of
+                       CubeVal.VError CubeVal.SecurityDenied =>
+                         raise EvalError ("Role '" ^ #name r ^ "' cellGrant.readExpr denies DRILLTHROUGH")
+                     | _ => ()
+                   else ()
+                 end)
+
       val mgName =
         case StringMap.find (#measMap slotsInfo, lowerAscii mName) of
           SOME (_, mn) => mn
@@ -2761,16 +2983,132 @@ struct
 
       val fact = findFact (#facts cube, #name mg)
 
-      (* Build dimFilters from non-measure members *)
-      val dimFilters =
-        List.mapPartial (fn (mi : CubeDim.member_info) =>
-          if lowerAscii (#dimName mi) = "measures" orelse #isAll mi then NONE
-          else SOME (#dimName mi, [#id mi])) members
+      fun contribIdsInHier (h : CubeDim.hierarchy, id : CubeDim.member_id) : CubeDim.member_id list =
+        if CubeDim.hierKind h = CubeDim.ParentChild then
+          id :: Vector.foldr op:: [] (CubeDim.descendants (h, id, NONE))
+        else
+          Vector.foldr (fn ((lid, _), acc) => lid :: acc) [] (CubeDim.leaves (h, id))
 
+      (* Build security-filtered dimFilters across all dimUsages (including non-default hierarchies) *)
+      val dimFilters =
+        List.mapPartial (fn (du : CubeSchema.dim_usage) =>
+          let
+            val rName = #roleName du
+            val rLow = lowerAscii rName
+            val dim = findDimForUsage (#dimMap cube, du)
+            val defH = CubeDim.defaultHierarchy dim
+            val defHLow = lowerAscii (CubeDim.hierName defH)
+            val queried =
+              List.filter (fn (mi : CubeDim.member_info) => lowerAscii (#dimName mi) = rLow) members
+            val hasRoleGrantOnDim =
+              case #roleOpt cube of
+                NONE => false
+              | SOME r =>
+                  List.exists (fn h =>
+                    Option.isSome (CubeSecurity.grantForHierarchy (r, rName, CubeDim.hierName h)))
+                    (CubeDim.hierarchies dim)
+            val allOnDefaultOnly =
+              List.all (fn (mi : CubeDim.member_info) => lowerAscii (#hierName mi) = defHLow) queried
+          in
+            if not hasRoleGrantOnDim andalso allOnDefaultOnly then
+              let
+                val nonAll = List.filter (fn (mi : CubeDim.member_info) => not (#isAll mi)) queried
+              in
+                case nonAll of
+                  [] => NONE
+                | [mi] => SOME (rName, [#id mi])
+                | ms =>
+                    let
+                      fun leafSetOf (mi : CubeDim.member_info) =
+                        IntSet.fromList (contribIdsInHier (defH, #id mi))
+                      val inter =
+                        List.foldl (fn (mi, acc) => IntSet.intersection (acc, leafSetOf mi))
+                          (leafSetOf (hd ms)) (tl ms)
+                    in
+                      SOME (rName, IntSet.foldr op:: [] inter)
+                    end
+              end
+            else
+              let
+                val allDefContrib =
+                  let
+                    val rootId = #id (CubeDim.defaultMember defH)
+                    val baseIds =
+                      if Option.isSome (CubeDim.allMember defH) then contribIdsInHier (defH, rootId)
+                      else
+                        Vector.foldr (fn (mi : CubeDim.member_info, acc) =>
+                          if CubeDim.hierKind defH = CubeDim.ParentChild orelse #isLeaf mi then #id mi :: acc
+                          else acc) [] (CubeDim.allMembers defH)
+                  in
+                    IntSet.fromList baseIds
+                  end
+
+                fun mapHierMemberToDefIds (mi : CubeDim.member_info) : IntSet.set =
+                  if lowerAscii (#hierName mi) = defHLow then
+                    IntSet.fromList (contribIdsInHier (defH, #id mi))
+                  else
+                    case CubeDim.findHierarchy (dim, #hierName mi) of
+                      NONE => IntSet.empty
+                    | SOME h =>
+                        let val cids = contribIdsInHier (h, #id mi)
+                        in
+                          List.foldl (fn (cid, st) =>
+                            let val cmi = CubeDim.memberById (h, cid)
+                            in
+                              case CubeDim.memberByKey (defH, NONE, #key cmi) of
+                                SOME dmi => IntSet.add (st, #id dmi)
+                              | NONE => st
+                            end) IntSet.empty cids
+                        end
+
+                val afterQueried =
+                  List.foldl (fn (mi, acc) =>
+                    IntSet.intersection (acc, mapHierMemberToDefIds mi)) allDefContrib queried
+
+                val afterSec =
+                  case #roleOpt cube of
+                    NONE => afterQueried
+                  | SOME r =>
+                      let
+                        val grantedHiers =
+                          List.filter (fn h =>
+                            Option.isSome (CubeSecurity.grantForHierarchy (r, rName, CubeDim.hierName h)))
+                            (CubeDim.hierarchies dim)
+                        fun defIdAllowed (did : CubeDim.member_id) : bool =
+                          CubeSecurity.isMemberAllowed (r, defH, did)
+                          andalso
+                          let val dmi = CubeDim.memberById (defH, did)
+                          in
+                            List.all (fn h =>
+                              if lowerAscii (CubeDim.hierName h) = defHLow then true
+                              else
+                                case CubeDim.memberByKey (h, NONE, #key dmi) of
+                                  SOME hmi => CubeSecurity.isMemberAllowed (r, h, #id hmi)
+                                | NONE => true) grantedHiers
+                          end
+                      in
+                        IntSet.foldl (fn (did, st) =>
+                          if defIdAllowed did then IntSet.add (st, did) else st) IntSet.empty afterQueried
+                      end
+              in
+                SOME (rName, IntSet.foldr op:: [] afterSec)
+              end
+          end) (#dimUsages mg)
+
+      val maxIntCap = Option.getOpt (Int.maxInt, 1073741823)
       val effectiveLimit =
         case (firstRowset, maxRows) of
-          (SOME k, SOME n) => if k > 0 then SOME (k + n) else SOME n
-        | _ => maxRows
+          (SOME k, SOME n) =>
+            let
+              val k0 = Int.max (0, k)
+              val n0 = Int.max (0, n)
+              val sumInf = IntInf.+ (IntInf.fromInt k0, IntInf.fromInt n0)
+            in
+              if IntInf.> (sumInf, IntInf.fromInt maxIntCap) then SOME maxIntCap
+              else SOME (IntInf.toInt sumInf)
+            end
+        | (NONE, SOME n) => SOME (Int.max (0, n))
+        | _ => NONE
 
       val {rel, ...} =
         CubeRolap.drillthroughFact {
@@ -2790,11 +3128,11 @@ struct
               let
                 val nr = Rel.nrows rel
                 val startIdx = Int.min (nr, k)
-                val endIdx =
+                val remRows = Int.max (0, nr - startIdx)
+                val keepCount =
                   case maxRows of
-                    NONE => nr
-                  | SOME mx => Int.min (nr, startIdx + Int.max (0, mx))
-                val keepCount = Int.max (0, endIdx - startIdx)
+                    NONE => remRows
+                  | SOME mx => Int.min (remRows, Int.max (0, mx))
                 val cols = Rel.columns rel
                 val sliced =
                   List.map (fn cd =>
@@ -2913,7 +3251,9 @@ struct
       val () =
         case #roleOpt cube of
           SOME r =>
-            if not (#writebackAllowed r) then
+            if not (CubeSecurity.canAccessCube (r, #name (#schema cube))) then
+              raise CubeWriteback.WritebackError ("Role '" ^ #name r ^ "' denies access to cube '" ^ #name (#schema cube) ^ "'")
+            else if not (#writebackAllowed r) then
               raise CubeWriteback.WritebackError ("Role '" ^ #name r ^ "' denies UPDATE CUBE writeback")
             else ()
         | NONE => ()
@@ -3340,6 +3680,8 @@ struct
             case tupleVal of
               CubeMdxFns.ValMember m => [m]
             | CubeMdxFns.ValTuple t => t
+            | CubeMdxFns.ValScalar (CubeVal.VError CubeVal.SecurityDenied) =>
+                raise CubeWriteback.WritebackError "Role denies writeback to target cell"
             | _ => raise CubeWriteback.WritebackError "UPDATE CUBE target must be a member or tuple"
 
           val targetMeas =
@@ -3356,19 +3698,38 @@ struct
               SOME p => p
             | NONE => raise CubeWriteback.WritebackError ("Measure '" ^ targetMeas ^ "' not found")
 
+          val () =
+            case #roleOpt cube of
+              SOME r =>
+                if not (CubeSecurity.canAccessMeasure (r, #name measDef)) then
+                  raise CubeWriteback.WritebackError ("Role '" ^ #name r ^ "' denies writeback to measure '" ^ #name measDef ^ "'")
+                else ()
+            | NONE => ()
+
           val mg =
             case List.find (fn (g : CubeSchema.measure_group) => #name g = mgName) (#measureGroups (#schema cube)) of
               SOME g => g
             | NONE => raise CubeWriteback.WritebackError ("Measure group '" ^ mgName ^ "' not found")
 
-          (* Build target coordinate per dimUsage *)
+          (* Build target coordinate per dimUsage and verify role member permissions *)
           val targetCoordsMap =
             List.foldl (fn (item, mp) =>
               case item of
                 CubeMdxFns.MeasMember _ => mp
               | CubeMdxFns.DimMember {roleName, hierName, info, isCalc, ...} =>
                   if isCalc then raise CubeWriteback.WritebackError "Cannot writeback to calculated dimension member"
-                  else CubeMdxFns.HierMap.insert (mp, (lowerAscii roleName, lowerAscii hierName), #id info))
+                  else
+                    let
+                      val hk = (lowerAscii roleName, lowerAscii hierName)
+                      val () =
+                        case (#roleOpt cube, CubeMdxFns.HierMap.find (slotMap, hk)) of
+                          (SOME r, SOME sl) =>
+                            if CubeSecurity.isMemberAllowed (r, #hier sl, #id info) then ()
+                            else raise CubeWriteback.WritebackError ("Role '" ^ #name r ^ "' denies writeback to member '" ^ #uniqueName info ^ "'")
+                        | _ => ()
+                    in
+                      CubeMdxFns.HierMap.insert (mp, hk, #id info)
+                    end)
               defaultCoords tupleItems
 
           (* Verify cellGrant.writeExpr if present *)
@@ -3549,20 +3910,41 @@ struct
 
           val leafTuples : ((string * int) list * Rational.t) list =
             if useWeightedOnly andalso IntInf.> (totalLeafProdInf, IntInf.fromInt maxLeaves) then
-              (* Only non-empty leaves in fact + scenario can have non-zero weight *)
+              (* Stream non-empty leaves without materializing huge Cartesian list *)
               let
-                val nonEmptyCoords = ref ([] : (string * int) list list)
-                fun checkCand (dp, w) =
-                  let val v = readLeafBasePlusScen dp
-                  in if CubeVal.isEmpty v then NONE else SOME (dp, w) end
-                val _ = nonEmptyCoords
-                (* If product is still manageable check; otherwise fail cleanly *)
+                val maxCandInf = IntInf.* (IntInf.fromInt maxLeaves, IntInf.fromInt 4)
+                val checkedRef = ref (IntInf.fromInt 0)
+                val keptCntRef = ref 0
+                val keptRevRef = ref ([] : ((string * int) list * Rational.t) list)
+                fun streamChoices ([], dpRev, wAcc) =
+                      let
+                        val nextC = IntInf.+ (!checkedRef, IntInf.fromInt 1)
+                        val () = checkedRef := nextC
+                        val () =
+                          if IntInf.> (nextC, maxCandInf) then
+                            raise CubeWriteback.WritebackError
+                              ("Writeback leaf count exceeds maxWritebackLeaves " ^ Int.toString maxLeaves)
+                          else ()
+                        val dp = List.rev dpRev
+                      in
+                        if CubeVal.isEmpty (readLeafBasePlusScen dp) then ()
+                        else
+                          let val k' = !keptCntRef + 1
+                          in
+                            if k' > maxLeaves then
+                              raise CubeWriteback.WritebackError
+                                ("Writeback leaf count exceeds maxWritebackLeaves " ^ Int.toString maxLeaves)
+                            else
+                              (keptCntRef := k';
+                               keptRevRef := (dp, wAcc) :: (!keptRevRef))
+                          end
+                      end
+                  | streamChoices ((sl : CubeMdxFns.hier_slot, ls) :: rest, dpRev, wAcc) =
+                      List.app (fn (lid, wq) =>
+                        streamChoices (rest, (#roleName sl, lid) :: dpRev, Rational.* (wq, wAcc))) ls
               in
-                if IntInf.> (totalLeafProdInf, IntInf.fromInt (maxLeaves * 10)) then
-                  raise CubeWriteback.WritebackError
-                    ("Writeback leaf count exceeds maxWritebackLeaves " ^ Int.toString maxLeaves)
-                else
-                  List.mapPartial checkCand (cartesianLeafChoices dimLeafChoices)
+                streamChoices (dimLeafChoices, [], Rational.one);
+                List.rev (!keptRevRef)
               end
             else
               cartesianLeafChoices dimLeafChoices
@@ -3635,15 +4017,23 @@ struct
                   leaves = allocInputLeaves,
                   maxLeaves = maxLeaves
                 } (CubeWriteback.empty (CubeWriteback.name curSc))
+              fun dpSignKey (dp : (string * int) list) : string =
+                let
+                  val sorted =
+                    ListSort.sort (fn ((r1, i1), (r2, i2)) =>
+                      case String.compare (lowerAscii r1, lowerAscii r2) of
+                        EQUAL => Int.compare (i1, i2)
+                      | ord => ord) dp
+                in
+                  String.concatWith "," (List.map (fn (r, i) => lowerAscii r ^ "=" ^ Int.toString i) sorted)
+                end
               val signMap =
                 List.foldl (fn ((dp, wq), mp) =>
-                  let val k = String.concatWith "," (List.map (fn (r, i) => lowerAscii r ^ "=" ^ Int.toString i) dp)
-                  in StringMap.insert (mp, k, wq) end) StringMap.empty leafTuples
+                  StringMap.insert (mp, dpSignKey dp, wq)) StringMap.empty leafTuples
               val updatedSc =
                 List.foldl (fn ((lc as (_, dp), dEff), scAcc) =>
                   let
-                    val k = String.concatWith "," (List.map (fn (r, i) => lowerAscii r ^ "=" ^ Int.toString i) dp)
-                    val wq = Option.getOpt (StringMap.find (signMap, k), Rational.one)
+                    val wq = Option.getOpt (StringMap.find (signMap, dpSignKey dp), Rational.one)
                     val dSigned =
                       if wq = Rational.one then dEff
                       else if wq = Rational.~ Rational.one then CubeVal.neg dEff

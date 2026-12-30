@@ -72,6 +72,10 @@ struct
         case Exif.dpi (Exif.parse (Exif.toBytes Exif.BigEndian eHighPrec)) of
           SOME {x, y} => approx (x, 300.1234, 1e~6) andalso approx (y, 144.0005, 1e~6)
         | NONE => false);
+      check ("dpi preserves very small positive fractional DPI",
+        case Exif.dpi (Exif.setDpi (Exif.empty, {x = 0.00005, y = 0.0001})) of
+          SOME {x, y} => approx (x, 0.00005, 1e~9) andalso approx (y, 0.0001, 1e~9)
+        | NONE => false);
       check ("dpi converts ResolutionUnit=3 (px/cm) by * 2.54",
         case Exif.dpi eCm of
           SOME {x, y} => approx (x, 254.0, 1e~9) andalso approx (y, 508.0, 1e~9)

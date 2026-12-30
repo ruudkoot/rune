@@ -1018,13 +1018,116 @@ struct
         fn () => Rnf.kummer (bnf5, (id1, Vector.fromList []), trivialSubg))
     end
 
+  (* ---- 6. Audit regression tests (dedekind, nfHnfMod, equation, idealMul, normGroup, isNorm) ---- *)
+  fun testAuditRegressions () =
+    let
+      val kQ = Nf.init {poly = intPoly [0, 1], prec = 128, partialMaxOrder = false}
+      val bnfQ = Bnf.certify (Bnf.init {poly = intPoly [0, 1], prec = 128, tech = NONE})
+      val k2 = Nf.init {poly = intPoly [~2, 0, 1], prec = 128, partialMaxOrder = false}
+      val k5 = Nf.init {poly = intPoly [5, 0, 1], prec = 128, partialMaxOrder = false}
+      val kI = Nf.init {poly = intPoly [1, 0, 1], prec = 128, partialMaxOrder = false}
+
+      (* 6A. Rnf.dedekind on ramified maximal & non-maximal equation orders *)
+      val prQ2 = List.hd (Ideal.primeDec (kQ, z 2, NONE))
+      val dQMax = Rnf.dedekind (kQ, relPolyInts (kQ, [~2, 0, 1]), prQ2)
+      val dQNonMax = Rnf.dedekind (kQ, relPolyInts (kQ, [~8, 0, 1]), prQ2)
+      val pr2_2 = List.hd (Ideal.primeDec (k2, z 2, NONE))
+      val sqrt2 = algInt (k2, [0, 1])
+      val negSqrt2 = Nf.eltSub (k2, Nf.zero k2, sqrt2)
+      val neg2Sqrt2 = Nf.eltMul (k2, constNf (k2, ~2), sqrt2)
+      val dK2Max = Rnf.dedekind (k2, relPolyElts (k2, [negSqrt2, Nf.zero k2, Nf.one k2]), pr2_2)
+      val dK2NonMax = Rnf.dedekind (k2, relPolyElts (k2, [neg2Sqrt2, Nf.zero k2, Nf.one k2]), pr2_2)
+      val pr5_3 = List.hd (Ideal.primeDec (k5, z 3, NONE))
+      val dK5Max = Rnf.dedekind (k5, relPolyInts (k5, [~3, 0, 1]), pr5_3)
+
+      (* 6B. Rnf.nfHnfMod batching regression when m > r + 4 *)
+      val id5_1 = Ideal.fromInt (k5, z 1)
+      val c2 = constNf (k5, 2)
+      val c3 = constNf (k5, 3)
+      val pmBatch : Rnf.pseudo_mat = {
+        mat = Vector.fromList [Vector.fromList [c2, c2, c2, c2, c2, c2, c3]],
+        ideals = Vector.tabulate (7, fn _ => id5_1)
+      }
+      val hBatch = Rnf.nfHnfMod (k5, pmBatch, id5_1)
+
+      (* 6C. Rnf.idealMul on un-normalized 1-column relative ideal *)
+      val rBiq = Rnf.init (k2, relPolyInts (k2, [~3, 0, 1]))
+      val oneCol2 : Rnf.rel_ideal = {
+        mat = Vector.fromList [
+          Vector.fromList [constNf (k2, 2)],
+          Vector.fromList [Nf.zero k2]
+        ],
+        ideals = Vector.fromList [Ideal.fromInt (k2, z 1)]
+      }
+      val mulOneCol = Rnf.idealMul (rBiq, oneCol2, oneCol2)
+      val expUp4 = Rnf.idealUp (rBiq, Ideal.fromInt (k2, z 4))
+
+      (* 6D. Rnf.conductor on fractional relPoly whose denominator 3 cancels from disc = 5 *)
+      val pFrac = relPolyElts (kQ, [
+        algRat (kQ, [q (~11, 9)]),
+        algRat (kQ, [q (1, 3)]),
+        Nf.one kQ
+      ])
+      val condFrac = Rnf.conductor (bnfQ, pFrac)
+
+      (* 6E. Rnf.isNorm on (1+2i)/(1-2i) whose Q-norm is 1 (split primes above 5 cancel in norm;
+             prove = false ensures 5 is not in basePrimes, directly exercising Ideal.numDen extraction) *)
+      val xSplit = Nf.eltDiv (kI, algInt (kI, [1, 2]), algInt (kI, [1, ~2]))
+      val pI6 = relPolyInts (kI, [~6, 0, 1])
+      val pI2 = relPolyInts (kI, [~2, 0, 1])
+      val rI6 = Rnf.init (kI, pI6)
+      val rI2 = Rnf.init (kI, pI2)
+      val ctxI6 = Rnf.isNormInit (kI, pI6, false)
+      val ctxI2 = Rnf.isNormInit (kI, pI2, false)
+      val (yI6, qI6) = Rnf.isNorm (ctxI6, xSplit)
+      val (yI2, qI2) = Rnf.isNorm (ctxI2, xSplit)
+    in
+      Expect.that ("audit-dedekind-Q-x2-2-maximal", #isMaximal dQMax);
+      Expect.that ("audit-dedekind-Q-x2-8-nonmaximal", not (#isMaximal dQNonMax));
+      Expect.that ("audit-dedekind-Qsqrt2-eisenstein-maximal", #isMaximal dK2Max);
+      Expect.that ("audit-dedekind-Qsqrt2-2sqrt2-nonmaximal", not (#isMaximal dK2NonMax));
+      Expect.that ("audit-dedekind-Qsqrt-5-split3-maximal", #isMaximal dK5Max);
+
+      Expect.that ("audit-nfHnfMod-batch-preserves-gcd1",
+        Vector.length (#ideals hBatch) = 1 andalso
+        Vector.sub (#ideals hBatch, 0) = id5_1);
+
+      Expect.that ("audit-idealMul-1col-closes-under-OL",
+        Vector.length (#ideals mulOneCol) = 2 andalso
+        #ideals mulOneCol = #ideals expUp4);
+
+      Expect.that ("audit-conductor-frac-poly-den3",
+        case condFrac of
+          SOME {modulus = (m, mask), normSubgroup} =>
+            m = Ideal.fromInt (kQ, z 5) andalso
+            vecToList mask = [false] andalso
+            #index normSubgroup = z 2
+        | NONE => false);
+
+      Expect.that ("audit-isNorm-split-cancel-is-norm",
+        qI6 = Nf.one kI andalso Rnf.eltNorm (rI6, yI6) = xSplit);
+      Expect.that ("audit-isNorm-split-cancel-non-norm-identity",
+        qI2 <> Nf.one kI andalso
+        Nf.eltMul (kI, Rnf.eltNorm (rI2, yI2), qI2) = xSplit);
+
+      expectMathError ("audit-err-eq-reducible-over-Q", MathError.NotIrreducible,
+        fn () => Rnf.equation (kQ, relPolyInts (kQ, [~1, 0, 1])));
+      expectAnyMathError ("audit-err-eq-nonsquarefree", [MathError.NotIrreducible, MathError.Domain],
+        fn () => Rnf.equation (k2, relPolyInts (k2, [1, ~2, 1])));
+      expectMathError ("audit-err-eq-deg0", MathError.Domain,
+        fn () => Rnf.equation (k2, relPolyInts (k2, [5])));
+      expectMathError ("audit-err-isNorm-wrong-field", MathError.DimensionMismatch,
+        fn () => Rnf.isNorm (ctxI6, Nf.one kQ))
+    end
+
   val tests =
     Test.describe "math/nf/rnf_suite"
       [Test.it "pseudo-matrices" testPseudoMatrices,
        Test.it "relative-extensions" testRelativeExtensions,
        Test.it "elements-and-ideals" testElementsAndIdeals,
        Test.it "class-field-galois-reduction" testClassFieldGaloisAndReduction,
-       Test.it "errors" testErrors]
+       Test.it "errors" testErrors,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure RnfSuiteTestMain =

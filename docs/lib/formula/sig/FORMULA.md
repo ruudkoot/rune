@@ -21,13 +21,11 @@ structure Formula :> FORMULA
 | --- | --- | --- |
 | [`Formula`](../str/Formula.md) | Shared spreadsheet formula lexer, parser, AST, dialect converter, relative address shifter, dependency extractor, and pure-SML evaluator for both ECMA-376 SpreadsheetML ([`ExcelA1`](#con-excela1)) and OASIS OpenFormula ([`OpenFormula`](#con-openformula)). | [lib/formula/formula.sml](../../../../lib/formula/formula.sml) |
 
-Shared spreadsheet formula lexer, parser, AST, dialect converter, relative
-address shifter, dependency extractor, and pure-SML evaluator for both
-ECMA-376 SpreadsheetML ([`ExcelA1`](#con-excela1)) and OASIS OpenFormula ([`OpenFormula`](#con-openformula)).
+Spreadsheet formula parser, AST, dialect converter, shifter, and evaluator.
 
-Cell coordinates use canonical 0-based indices (`col = 0` is `"A"`,
-`row = 0` is row `1`), eliminating the 0-based vs 1-based drift between
-`lib/ooxml` and `lib/odf`.
+Supports both ECMA-376 SpreadsheetML ([`ExcelA1`](#con-excela1)) and OASIS OpenFormula
+([`OpenFormula`](#con-openformula)) dialects over canonical 0-based worksheet coordinates
+(`col = 0` is `"A"`, `row = 0` is row `1`).
 
 ## Interface
 

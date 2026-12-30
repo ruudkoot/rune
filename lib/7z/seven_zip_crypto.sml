@@ -37,7 +37,8 @@ struct
           val saltFlag = (b0 div 128) mod 2
         in
           if ivFlag = 0 andalso saltFlag = 0 then
-            {numCyclesPower = cycles, salt = Word8Vector.fromList [], iv = Word8Vector.tabulate (16, fn _ => 0w0)}
+            if len <> 1 then fail ("CRYPTO-PROPS", "unexpected trailing bytes in 7zAES property block")
+            else {numCyclesPower = cycles, salt = Word8Vector.fromList [], iv = Word8Vector.tabulate (16, fn _ => 0w0)}
           else if len < 2 then
             fail ("CRYPTO-PROPS", "truncated 7zAES salt/IV length byte")
           else
@@ -46,8 +47,8 @@ struct
               val saltLen = saltFlag + (b1 div 16)
               val ivLen = ivFlag + (b1 mod 16)
             in
-              if 2 + saltLen + ivLen > len then
-                fail ("CRYPTO-PROPS", "truncated 7zAES salt/IV bytes")
+              if 2 + saltLen + ivLen <> len then
+                fail ("CRYPTO-PROPS", "7zAES salt/IV length mismatch")
               else
                 let
                   val salt = Word8VectorSlice.vector (Word8VectorSlice.slice (v, 2, SOME saltLen))
@@ -103,7 +104,11 @@ struct
       val saltLen = Word8Vector.length salt
       val pwdLen = Word8Vector.length pwdBytes
     in
-      if cycles = 63 then
+      if cycles < 0 orelse cycles > 63 then
+        fail ("CRYPTO-PROPS", "numCyclesPower must be 0..63")
+      else if saltLen > 16 then
+        fail ("CRYPTO-PROPS", "7zAES salt exceeds 16 bytes")
+      else if cycles = 63 then
         let
           val raw = Word8Vector.concat [salt, pwdBytes]
           val n = Word8Vector.length raw
@@ -114,8 +119,9 @@ struct
         let
           val totalRounds = IntInf.<< (IntInf.fromInt 1, Word.fromInt cycles)
           val unitLen = saltLen + pwdLen + 8
+          val batchCap = Int.min (256, Int.max (1, 65536 div Int.max (1, unitLen)))
           val batchSize =
-            if IntInf.< (totalRounds, IntInf.fromInt 256) then IntInf.toInt totalRounds else 256
+            if IntInf.< (totalRounds, IntInf.fromInt batchCap) then IntInf.toInt totalRounds else batchCap
           val buf = Word8Array.array (batchSize * unitLen, 0w0)
           fun initSlot s =
             if s >= batchSize then ()
@@ -180,7 +186,11 @@ struct
           Aes.cbcDecrypt {key = key, iv = iv, data = data}
           handle CryptoError.CryptoError {code, message} => fail (code, message)
         val pLen = Word8Vector.length plainPad
-        val uLen = IntInf.toInt (IntInf.min (unpackSize, IntInf.fromInt pLen))
+        val () =
+          if IntInf.< (IntInf.fromInt pLen, unpackSize) then
+            fail ("AES-TRUNCATED", "7zAES ciphertext shorter than unpackSize")
+          else ()
+        val uLen = IntInf.toInt unpackSize
       in
         if uLen = pLen then plainPad
         else Word8VectorSlice.vector (Word8VectorSlice.slice (plainPad, 0, SOME uLen))

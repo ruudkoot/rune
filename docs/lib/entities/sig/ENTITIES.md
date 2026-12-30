@@ -213,8 +213,9 @@ val resolveCatalog : {publicId : string option, systemId : string} -> set option
 `resolveCatalog {publicId, systemId}` matches standard W3C Public IDs or
 System URIs to their offline entity set.
 
-Recognises W3C Public IDs and `http://www.w3.org/2003/entities/2007/*.ent`
-(or `xhtml-*.ent`) System URIs, returning `NONE` when unrecognised.
+Recognises W3C and ISO 8879 / ISO 9573-13 Public IDs, and
+`http://www.w3.org/2003/entities/2007/*.ent` (or `xhtml-*.ent`) System
+URIs, returning `NONE` when unrecognised.
 
 **Example** `resolveCatalog {publicId = SOME "-//W3C//ENTITIES Combined Set//EN//XML", systemId = ""} = SOME W3cAll`
 

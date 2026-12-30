@@ -99,32 +99,41 @@ struct
         else v
 
   fun fmtFixed (prec : int, x : real) : string =
-    let
-      val v = if Real.abs x < 1.0e~12 then 0.0 else x
-      val s = Real.fmt (StringCvt.FIX (SOME prec)) v
-    in
-      String.map (fn #"~" => #"-" | c => c) s
-    end
+    if Real.isNan x then "NaN"
+    else if not (Real.isFinite x) then (if x < 0.0 then "-Inf" else "Inf")
+    else
+      let
+        val v = if Real.abs x < 1.0e~12 then 0.0 else x
+        val s = Real.fmt (StringCvt.FIX (SOME prec)) v
+      in
+        String.map (fn #"~" => #"-" | c => c) s
+      end
 
   fun fmtSigned (prec : int, x : real) : string =
-    let
-      val v = if Real.abs x < 1.0e~12 then 0.0 else x
-      val s = fmtFixed (prec, v)
-    in
-      if v > 0.0 then "+" ^ s else s
-    end
+    if Real.isNan x then "NaN"
+    else if not (Real.isFinite x) then (if x < 0.0 then "-Inf" else "+Inf")
+    else
+      let
+        val v = if Real.abs x < 1.0e~12 then 0.0 else x
+        val s = fmtFixed (prec, v)
+      in
+        if v > 0.0 then "+" ^ s else s
+      end
 
   fun fmtCompact (x : real) : string =
-    let
-      val v = if Real.abs x < 1.0e~12 then 0.0 else x
-      val ax = Real.abs v
-    in
-      if Real.== (ax, 0.0) then "0"
-      else if ax >= 100.0 orelse ax < 0.01 then
-        String.map (fn #"~" => #"-" | c => c) (Real.fmt (StringCvt.SCI (SOME 2)) v)
-      else if ax >= 10.0 then fmtFixed (1, v)
-      else fmtFixed (2, v)
-    end
+    if Real.isNan x then "NaN"
+    else if not (Real.isFinite x) then (if x < 0.0 then "-Inf" else "Inf")
+    else
+      let
+        val v = if Real.abs x < 1.0e~12 then 0.0 else x
+        val ax = Real.abs v
+      in
+        if Real.== (ax, 0.0) then "0"
+        else if ax >= 100.0 orelse ax < 0.01 then
+          String.map (fn #"~" => #"-" | c => c) (Real.fmt (StringCvt.SCI (SOME 2)) v)
+        else if ax >= 10.0 then fmtFixed (1, v)
+        else fmtFixed (2, v)
+      end
 
   fun palColor (th : MlPlotTheme.t, idx : int) : Color.t =
     let
@@ -156,33 +165,213 @@ struct
     else if x >= 1.0 then 1.0
     else x
 
+  (* O(n log n) stable bottom-up merge sort returning indices sorted by descending score. *)
   fun sortIndicesDescBy (scoreAt : int -> real, n : int) : int vector =
-    let
-      val arr = Array.tabulate (n, fn i => i)
-      fun ins i =
-        if i >= n then ()
-        else
+    if n <= 1 then Vector.tabulate (n, fn i => i)
+    else
+      let
+        val scores = RealVector.tabulate (n, scoreAt)
+        val src = Array.tabulate (n, fn i => i)
+        val tmp = Array.array (n, 0)
+        fun merge (a : int array, b : int array, lo : int, mid : int, hi : int) : unit =
           let
-            val key = Array.sub (arr, i)
-            val ks = scoreAt key
-            fun shift j =
-              if j <= 0 then Array.update (arr, 0, key)
+            fun lp (i, j, k) =
+              if k >= hi then ()
+              else if i >= mid then
+                (Array.update (b, k, Array.sub (a, j)); lp (i, j + 1, k + 1))
+              else if j >= hi then
+                (Array.update (b, k, Array.sub (a, i)); lp (i + 1, j, k + 1))
               else
-                let val prev = Array.sub (arr, j - 1)
+                let
+                  val idxI = Array.sub (a, i)
+                  val idxJ = Array.sub (a, j)
+                  val si = RealVector.sub (scores, idxI)
+                  val sj = RealVector.sub (scores, idxJ)
                 in
-                  if scoreAt prev < ks then
-                    (Array.update (arr, j, prev); shift (j - 1))
+                  if si < sj then
+                    (Array.update (b, k, idxJ); lp (i, j + 1, k + 1))
                   else
-                    Array.update (arr, j, key)
+                    (Array.update (b, k, idxI); lp (i + 1, j, k + 1))
                 end
           in
-            shift i;
-            ins (i + 1)
+            lp (lo, mid, lo)
           end
-      val () = ins 1
+        fun pass (a : int array, b : int array, width : int) : int array =
+          if width >= n then a
+          else
+            let
+              fun step lo =
+                if lo >= n then ()
+                else
+                  let
+                    val mid = Int.min (lo + width, n)
+                    val hi = Int.min (lo + 2 * width, n)
+                  in
+                    merge (a, b, lo, mid, hi);
+                    step (lo + 2 * width)
+                  end
+            in
+              step 0;
+              pass (b, a, width * 2)
+            end
+        val resArr = pass (src, tmp, 1)
+      in
+        Array.vector resArr
+      end
+
+  (* O(n log n) sorted unique Int64 extraction + O(log k) binary search. *)
+  fun sortedUniqueI64 (v : Int64.int vector) : Int64.int vector =
+    let
+      val n = Vector.length v
     in
-      Array.vector arr
+      if n <= 1 then v
+      else
+        let
+          val src = Array.tabulate (n, fn i => Vector.sub (v, i))
+          val tmp = Array.array (n, Int64.fromInt 0)
+          fun merge (a : Int64.int array, b : Int64.int array, lo : int, mid : int, hi : int) : unit =
+            let
+              fun lp (i, j, k) =
+                if k >= hi then ()
+                else if i >= mid then
+                  (Array.update (b, k, Array.sub (a, j)); lp (i, j + 1, k + 1))
+                else if j >= hi then
+                  (Array.update (b, k, Array.sub (a, i)); lp (i + 1, j, k + 1))
+                else
+                  let
+                    val vi = Array.sub (a, i)
+                    val vj = Array.sub (a, j)
+                  in
+                    case Int64.compare (vi, vj) of
+                      GREATER => (Array.update (b, k, vj); lp (i, j + 1, k + 1))
+                    | _ => (Array.update (b, k, vi); lp (i + 1, j, k + 1))
+                  end
+            in
+              lp (lo, mid, lo)
+            end
+          fun pass (a : Int64.int array, b : Int64.int array, width : int) : Int64.int array =
+            if width >= n then a
+            else
+              let
+                fun step lo =
+                  if lo >= n then ()
+                  else
+                    let
+                      val mid = Int.min (lo + width, n)
+                      val hi = Int.min (lo + 2 * width, n)
+                    in
+                      merge (a, b, lo, mid, hi);
+                      step (lo + 2 * width)
+                    end
+              in
+                step 0;
+                pass (b, a, width * 2)
+              end
+          val sorted = pass (src, tmp, 1)
+          fun dedup (i, prev, acc) =
+            if i >= n then Vector.fromList (List.rev acc)
+            else
+              let val cur = Array.sub (sorted, i)
+              in
+                if cur = prev then dedup (i + 1, prev, acc)
+                else dedup (i + 1, cur, cur :: acc)
+              end
+          val first = Array.sub (sorted, 0)
+        in
+          dedup (1, first, [first])
+        end
     end
+
+  fun bsearchI64 (u : Int64.int vector, x : Int64.int) : int =
+    let
+      fun go (lo, hi) =
+        if lo > hi then 0
+        else
+          let
+            val mid = lo + (hi - lo) div 2
+            val mv = Vector.sub (u, mid)
+          in
+            case Int64.compare (x, mv) of
+              EQUAL => mid
+            | LESS => go (lo, mid - 1)
+            | GREATER => go (mid + 1, hi)
+          end
+    in
+      go (0, Vector.length u - 1)
+    end
+
+  fun hypot2 (dx : real, dy : real) : real =
+    let
+      val ax = Real.abs dx
+      val ay = Real.abs dy
+      val hi = Real.max (ax, ay)
+      val lo = Real.min (ax, ay)
+    in
+      if not (Real.isFinite hi) then hi
+      else if Real.== (hi, 0.0) then 0.0
+      else
+        let val r = lo / hi
+        in hi * Math.sqrt (1.0 + r * r) end
+    end
+
+  fun safeCanvasSize (overrideOpt : (real * real) option, defW : real, defH : real,
+                      minW : real, minH : real) : real * real =
+    let
+      val (cw, ch) = Option.getOpt (overrideOpt, (defW, defH))
+      val w = if Real.isFinite cw then Real.max (minW, cw) else Real.max (minW, defW)
+      val h = if Real.isFinite ch then Real.max (minH, ch) else Real.max (minH, defH)
+    in
+      (w, h)
+    end
+
+  fun safePlotBox (safeW : real, safeH : real,
+                   leftM : real, rightM : real, topM : real, botM : real,
+                   minW : real, minH : real)
+      : {pMinX : real, pMaxX : real, pMinY : real, pMaxY : real, pW : real, pH : real} =
+    let
+      val pMinX = Real.max (8.0, Real.min (safeW - rightM - minW, leftM))
+      val pMaxX = Real.max (pMinX + minW, safeW - rightM)
+      val pMinY = Real.max (8.0, Real.min (safeH - botM - minH, topM))
+      val pMaxY = Real.max (pMinY + minH, safeH - botM)
+    in
+      {
+        pMinX = pMinX,
+        pMaxX = pMaxX,
+        pMinY = pMinY,
+        pMaxY = pMaxY,
+        pW = pMaxX - pMinX,
+        pH = pMaxY - pMinY
+      }
+    end
+
+  fun fracInRange (v : real, lo : real, hi : real) : real =
+    if not (Real.isFinite v) orelse not (Real.isFinite lo) orelse not (Real.isFinite hi) then 0.0
+    else
+      let val span = hi - lo
+      in
+        if Real.isFinite span andalso span > 0.0 then
+          let val d = v - lo
+          in
+            if Real.isFinite d then d / span
+            else
+              let val sc = Real.max (Real.abs lo, Real.abs hi)
+              in if sc > 0.0 then (v / sc - lo / sc) / (hi / sc - lo / sc) else 0.0 end
+          end
+        else if hi > lo then
+          let val sc = Real.max (Real.abs lo, Real.abs hi)
+          in if sc > 0.0 then (v / sc - lo / sc) / (hi / sc - lo / sc) else 0.0 end
+        else 0.0
+      end
+
+  fun hasNonZeroSpan (lo : real, hi : real) : bool =
+    if not (Real.isFinite lo) orelse not (Real.isFinite hi) orelse hi <= lo then false
+    else
+      let
+        val span = hi - lo
+        val mag = Real.max (Real.abs lo, Real.abs hi)
+      in
+        not (Real.isFinite span) orelse span > Real.max (1.0e~300, mag * 1.0e~12)
+      end
 
   (* ---- Shared Cartesian Custom Panel Helpers ---- *)
 
@@ -214,7 +403,7 @@ struct
     let
       val dx = #x p1 - #x p0
       val dy = #y p1 - #y p0
-      val len = Math.sqrt (dx * dx + dy * dy)
+      val len = hypot2 (dx, dy)
     in
       if not (Real.isFinite len) orelse len < 0.5 then Draw.Empty
       else
@@ -261,28 +450,70 @@ struct
       end
 
   fun paddedRange (lo : real, hi : real, frac : real) : real * real =
-    let
-      val span = hi - lo
-    in
-      if not (Real.isFinite lo) orelse not (Real.isFinite hi) then (~1.0, 1.0)
-      else if span <= 1.0e~12 then
-        let val d = Real.max (0.5, Real.abs lo * 0.1)
-        in (lo - d, hi + d) end
-      else
-        let val p = span * frac
-        in (lo - p, hi + p) end
-    end
+    if not (Real.isFinite lo) orelse not (Real.isFinite hi) then (~1.0, 1.0)
+    else if not (hasNonZeroSpan (lo, hi)) then
+      let
+        val d = Real.max (0.5, Real.abs lo * 0.1)
+        val lo' = lo - d
+        val hi' = hi + d
+      in
+        if Real.isFinite lo' andalso Real.isFinite hi' andalso hi' > lo' then (lo', hi')
+        else
+          let
+            val d2 = Real.max (0.5, Real.abs lo * 1.0e~6)
+            val lo2 = lo - d2
+            val hi2 = hi + d2
+          in
+            if Real.isFinite lo2 andalso Real.isFinite hi2 andalso hi2 > lo2 then (lo2, hi2)
+            else (~1.0, 1.0)
+          end
+      end
+    else
+      let
+        val span = hi - lo
+      in
+        if not (Real.isFinite span) then (lo, hi)
+        else
+          let
+            val p = span * frac
+            val lo' = lo - p
+            val hi' = hi + p
+          in
+            if Real.isFinite lo' andalso Real.isFinite hi' andalso hi' > lo' then (lo', hi')
+            else (lo, hi)
+          end
+      end
 
   (* ---- 1. rocCurvePlot ---- *)
 
   fun rocCurvePlot (opts : plot_opts) {yTrue, yScore, label} : Plot.figure =
     let
       val _ = validateOpts opts
+      val ytV = check1dI64 ("yTrue", yTrue)
+      val classes = sortedUniqueI64 ytV
+      val () =
+        if Vector.length classes <> 2 then
+          MlError.fail (MlError.InvalidLabel,
+            "rocCurvePlot requires exactly 2 distinct classes in yTrue")
+        else ()
       val {fpr, tpr, ...} = MlMetrics.rocCurve {yTrue = yTrue, yScore = yScore}
-      val auc = MlMetrics.rocAuc {yTrue = yTrue, yScore = yScore}
       val fprV = Tensor.toRealVector (Tensor.contiguous fpr)
       val tprV = Tensor.toRealVector (Tensor.contiguous tpr)
       val n = RealVector.length fprV
+      val auc =
+        let
+          fun trapz (i, acc) =
+            if i >= n - 1 then acc
+            else
+              let
+                val dx = RealVector.sub (fprV, i + 1) - RealVector.sub (fprV, i)
+                val avgY = 0.5 * (RealVector.sub (tprV, i + 1) + RealVector.sub (tprV, i))
+              in
+                trapz (i + 1, acc + dx * avgY)
+              end
+        in
+          if n < 2 then 0.0 else trapz (0, 0.0)
+        end
       val pts = Vector.tabulate (n, fn i => (RealVector.sub (fprV, i), RealVector.sub (tprV, i)))
       val th = #theme opts
       val curveLbl = Option.getOpt (label, "ROC") ^ " (AUC = " ^ fmtFixed (3, auc) ^ ")"
@@ -314,15 +545,31 @@ struct
   fun prCurvePlot (opts : plot_opts) {yTrue, yScore, label} : Plot.figure =
     let
       val _ = validateOpts opts
+      val ytV = check1dI64 ("yTrue", yTrue)
+      val classes = sortedUniqueI64 ytV
+      val () =
+        if Vector.length classes <> 2 then
+          MlError.fail (MlError.InvalidLabel,
+            "prCurvePlot requires exactly 2 distinct classes in yTrue")
+        else ()
+      val posLbl = Vector.sub (classes, 1)
       val {precision, recall, ...} = MlMetrics.prCurve {yTrue = yTrue, yScore = yScore}
-      val ap = MlMetrics.averagePrecision {yTrue = yTrue, yScore = yScore}
       val precV = Tensor.toRealVector (Tensor.contiguous precision)
       val recV = Tensor.toRealVector (Tensor.contiguous recall)
       val n = RealVector.length recV
+      val ap =
+        let
+          fun lp (i, acc) =
+            if i >= n - 1 then acc
+            else
+              let val dr = RealVector.sub (recV, i) - RealVector.sub (recV, i + 1)
+              in lp (i + 1, acc + dr * RealVector.sub (precV, i)) end
+        in
+          if n < 2 then 0.0 else lp (0, 0.0)
+        end
       val pts = Vector.tabulate (n, fn i => (RealVector.sub (recV, i), RealVector.sub (precV, i)))
-      val ytV = Tensor.toVector yTrue
       val nTot = Vector.length ytV
-      val nPos = Vector.foldl (fn (v, acc) => if v = Int64.fromInt 1 then acc + 1 else acc) 0 ytV
+      val nPos = Vector.foldl (fn (v, acc) => if v = posLbl then acc + 1 else acc) 0 ytV
       val posRate = if nTot > 0 then Real.fromInt nPos / Real.fromInt nTot else 0.5
       val th = #theme opts
       val curveLbl = Option.getOpt (label, "PR") ^ " (AP = " ^ fmtFixed (3, ap) ^ ")"
@@ -378,13 +625,13 @@ struct
                 let
                   fun sumC (c, acc) =
                     if c >= k then acc
-                    else sumC (c + 1, acc + Real.fromInt (Int64.toInt (Vector.sub (matV, srcR * k + c))))
+                    else sumC (c + 1, acc + Real.fromLargeInt (Int64.toLarge (Vector.sub (matV, srcR * k + c))))
                 in
                   sumC (0, 0.0)
                 end
           in
             Vector.tabulate (k, fn c =>
-              let val raw = Real.fromInt (Int64.toInt (Vector.sub (matV, srcR * k + c)))
+              let val raw = Real.fromLargeInt (Int64.toLarge (Vector.sub (matV, srcR * k + c)))
               in
                 if not normalize then raw
                 else if rowSum <= 0.0 then 0.0
@@ -474,16 +721,30 @@ struct
       Vector.tabulate (m, fn i =>
         let
           val base = i * nFolds
-          fun sumR (j, acc) =
-            if j >= nFolds then acc
-            else sumR (j + 1, acc + RealVector.sub (rv, base + j))
-          val mu = sumR (0, 0.0) / Real.fromInt nFolds
-          fun varR (j, acc) =
-            if j >= nFolds then acc
+          (* Welford running mean avoids overflow on large magnitudes. *)
+          fun meanR (j, mu) =
+            if j >= nFolds then mu
             else
-              let val d = RealVector.sub (rv, base + j) - mu
-              in varR (j + 1, acc + d * d) end
-          val sd = Math.sqrt (Real.max (0.0, varR (0, 0.0) / Real.fromInt nFolds))
+              let val x = RealVector.sub (rv, base + j)
+              in meanR (j + 1, mu + (x - mu) / Real.fromInt (j + 1)) end
+          val mu = meanR (0, 0.0)
+          fun maxDiff (j, md) =
+            if j >= nFolds then md
+            else maxDiff (j + 1, Real.max (md, Real.abs (RealVector.sub (rv, base + j) - mu)))
+          val md = maxDiff (0, 0.0)
+          val sd =
+            if Real.== (md, 0.0) orelse not (Real.isFinite md) then 0.0
+            else
+              let
+                fun varScaled (j, acc) =
+                  if j >= nFolds then acc
+                  else
+                    let val r = (RealVector.sub (rv, base + j) - mu) / md
+                    in varScaled (j + 1, acc + r * r) end
+                val s = md * Math.sqrt (Real.max (0.0, varScaled (0, 0.0) / Real.fromInt nFolds))
+              in
+                if Real.isFinite s then s else 0.0
+              end
         in
           {mean = mu, std = sd}
         end)
@@ -522,7 +783,7 @@ struct
       val _ = validateOpts opts
       val szV = check1dI64 ("trainSizes", trainSizes)
       val m = Vector.length szV
-      val xs = RealVector.tabulate (m, fn i => Real.fromInt (Int64.toInt (Vector.sub (szV, i))))
+      val xs = RealVector.tabulate (m, fn i => Real.fromLargeInt (Int64.toLarge (Vector.sub (szV, i))))
       val trStats = summarizeScoreRows ("trainScores", m, trainScores)
       val teStats = summarizeScoreRows ("testScores", m, testScores)
       val th = #theme opts
@@ -579,7 +840,15 @@ struct
           failCfg "decisionBoundaryPlot resolution must be in [5, 512]"
         else if not (Real.isFinite padding) orelse padding < 0.0 then
           failCfg "decisionBoundaryPlot padding must be finite and >= 0.0"
-        else ()
+        else
+          let
+            val resInf = IntInf.fromInt resolution
+            val gridBytes = IntInf.* (IntInf.* (resInf, resInf), IntInf.fromInt 16)
+          in
+            if IntInf.> (gridBytes, #maxBytes MlError.defaultLimits) then
+              MlError.fail (MlError.LimitExceeded, "decisionBoundaryPlot grid exceeds maxBytes")
+            else ()
+          end
       val (n, p, xv) = check2dF64 ("x", x)
       val () =
         if p <> 2 then
@@ -608,27 +877,47 @@ struct
         in
           lp (1, x0, x0, y0, y0)
         end
-      val dx = Real.max (1.0, xMax0 - xMin0)
-      val dy = Real.max (1.0, yMax0 - yMin0)
-      val xLo = xMin0 - padding * dx
-      val xHi = xMax0 + padding * dx
-      val yLo = yMin0 - padding * dy
-      val yHi = yMax0 + padding * dy
+      fun axisBounds (lo0 : real, hi0 : real) : real * real =
+        if not (hasNonZeroSpan (lo0, hi0)) then
+          paddedRange (lo0, hi0, Real.max (padding, 0.1))
+        else
+          let
+            val span = hi0 - lo0
+            val eff = if Real.isFinite span then Real.max (1.0, span) else span
+            val pad = if Real.isFinite eff then padding * eff else 0.0
+            val lo = lo0 - pad
+            val hi = hi0 + pad
+          in
+            if Real.isFinite lo andalso Real.isFinite hi andalso hi > lo then (lo, hi)
+            else (lo0, hi0)
+          end
+      val (xLo, xHi) = axisBounds (xMin0, xMax0)
+      val (yLo, yHi) = axisBounds (yMin0, yMax0)
 
       val totalPts = resolution * resolution
       val gridArr = RealArray.array (totalPts * 2, 0.0)
-      val stepX = (xHi - xLo) / Real.fromInt (resolution - 1)
-      val stepY = (yHi - yLo) / Real.fromInt (resolution - 1)
+      val resM1 = Real.fromInt (resolution - 1)
+      fun lerpAxis (lo : real, hi : real, idx : int) : real =
+        if idx <= 0 then lo
+        else if idx >= resolution - 1 then hi
+        else
+          let
+            val t = Real.fromInt idx / resM1
+            val d = hi - lo
+          in
+            if Real.isFinite d then lo + t * d
+            else (1.0 - t) * lo + t * hi
+          end
       fun fillG iy =
         if iy >= resolution then ()
         else
           let
-            val yy = yLo + Real.fromInt iy * stepY
+            val yy = lerpAxis (yLo, yHi, iy)
             fun fillX ix =
               if ix >= resolution then ()
               else
                 let
-                  val xx = xLo + Real.fromInt ix * stepX
+                  val xx = lerpAxis (xLo, xHi, ix)
                   val idx = (iy * resolution + ix) * 2
                 in
                   RealArray.update (gridArr, idx, xx);
@@ -690,10 +979,8 @@ struct
 
       fun evalInterp (px : real, py : real) : real =
         let
-          val fx = (px - xLo) / Real.max (1.0e~12, stepX)
-          val fy = (py - yLo) / Real.max (1.0e~12, stepY)
-          val cx = Real.max (0.0, Real.min (Real.fromInt (resolution - 1), fx))
-          val cy = Real.max (0.0, Real.min (Real.fromInt (resolution - 1), fy))
+          val cx = clamp01 (fracInRange (px, xLo, xHi)) * resM1
+          val cy = clamp01 (fracInRange (py, yLo, yHi)) * resM1
         in
           if isDiscrete then
             let
@@ -706,8 +993,8 @@ struct
             let
               val ix0 = Int.max (0, Int.min (resolution - 2, Real.floor cx))
               val iy0 = Int.max (0, Int.min (resolution - 2, Real.floor cy))
-              val tx = cx - Real.fromInt ix0
-              val ty = cy - Real.fromInt iy0
+              val tx = clamp01 (cx - Real.fromInt ix0)
+              val ty = clamp01 (cy - Real.fromInt iy0)
               val f00 = RealVector.sub (fieldV, iy0 * resolution + ix0)
               val f10 = RealVector.sub (fieldV, iy0 * resolution + ix0 + 1)
               val f01 = RealVector.sub (fieldV, (iy0 + 1) * resolution + ix0)
@@ -719,33 +1006,31 @@ struct
             end
         end
 
-      (* Collect sorted unique class labels *)
-      val uniqueClasses =
+      (* Collect sorted unique class labels and bucket samples in O(n log k). *)
+      val uniqueClasses = sortedUniqueI64 yv
+      val kClasses = Vector.length uniqueClasses
+      val buckets = Array.array (kClasses, ([] : (real * real) list))
+      val () =
         let
-          fun insertSorted (c : Int64.int, []) = [c]
-            | insertSorted (c, x0 :: xs) =
-                case Int64.compare (c, x0) of
-                  EQUAL => x0 :: xs
-                | LESS => c :: x0 :: xs
-                | GREATER => x0 :: insertSorted (c, xs)
+          fun lp i =
+            if i >= n then ()
+            else
+              let
+                val ci = bsearchI64 (uniqueClasses, Vector.sub (yv, i))
+                val pt = (RealVector.sub (xv, 2 * i), RealVector.sub (xv, 2 * i + 1))
+              in
+                Array.update (buckets, ci, pt :: Array.sub (buckets, ci));
+                lp (i + 1)
+              end
         in
-          Vector.foldl insertSorted [] yv
+          lp 0
         end
       val th = #theme opts
       val scatterLayers =
-        List.tabulate (List.length uniqueClasses, fn ci =>
+        List.tabulate (kClasses, fn ci =>
           let
-            val cls = List.nth (uniqueClasses, ci)
-            val pts =
-              let
-                fun lp (i, acc) =
-                  if i >= n then Vector.fromList (List.rev acc)
-                  else if Vector.sub (yv, i) = cls then
-                    lp (i + 1, (RealVector.sub (xv, 2 * i), RealVector.sub (xv, 2 * i + 1)) :: acc)
-                  else lp (i + 1, acc)
-              in
-                lp (0, [])
-              end
+            val cls = Vector.sub (uniqueClasses, ci)
+            val pts = Vector.fromList (List.rev (Array.sub (buckets, ci)))
             val col = palColor (th, ci)
           in
             Plot.withLabel ("Class " ^ Int64.toString cls)
@@ -756,9 +1041,9 @@ struct
           end)
 
       val bgLayer =
-        if !zMaxR - !zMinR > 1.0e~12 then
+        if hasNonZeroSpan (!zMinR, !zMaxR) then
           let
-            val nLevels = if isDiscrete then Int.max (2, List.length uniqueClasses + 1) else 9
+            val nLevels = if isDiscrete then Int.max (2, Int.max (kOut, kClasses) + 1) else 9
           in
             [Plot.withOpacity 0.45
               (Plot.withColormap (#shapDivergingCmap th)
@@ -784,6 +1069,10 @@ struct
     end
 
   (* ---- 8. dendrogramPlot ---- *)
+
+  datatype dend_frame =
+      DendEnter of int
+    | DendExit of int * int * int
 
   fun dendrogramPlot (opts : plot_opts)
                      {linkage, labels, colorThreshold, leafRotationDeg} : Plot.figure =
@@ -811,6 +1100,12 @@ struct
       val mergeDist = RealArray.array (rows, 0.0)
       val used = Array.array (2 * n - 1, false)
       val maxDistR = ref 0.0
+      fun parseNodeIdx (vf : real, limit : int) : int =
+        if not (Real.isFinite vf) orelse vf < 0.0 orelse vf >= Real.fromInt limit
+           orelse not (Real.== (vf, Real.realRound vf)) then
+          failInput "dendrogramPlot linkage contains invalid or non-integer node indices"
+        else
+          Real.round vf
       val () =
         let
           fun lp r =
@@ -818,13 +1113,13 @@ struct
             else
               let
                 val base = r * 4
-                val c1 = Real.round (RealVector.sub (zv, base))
-                val c2 = Real.round (RealVector.sub (zv, base + 1))
+                val newId = n + r
+                val c1 = parseNodeIdx (RealVector.sub (zv, base), newId)
+                val c2 = parseNodeIdx (RealVector.sub (zv, base + 1), newId)
                 val d = RealVector.sub (zv, base + 2)
                 val cnt = RealVector.sub (zv, base + 3)
-                val newId = n + r
               in
-                if c1 < 0 orelse c1 >= newId orelse c2 < 0 orelse c2 >= newId orelse c1 = c2 then
+                if c1 = c2 then
                   failInput "dendrogramPlot linkage contains invalid or cyclic node indices"
                 else if Array.sub (used, c1) orelse Array.sub (used, c2) then
                   failInput "dendrogramPlot linkage node merged multiple times"
@@ -849,31 +1144,39 @@ struct
       val nodeH = RealArray.array (2 * n - 1, 0.0)
       val nextLeafX = ref 0
 
-      fun traverse (id : int) : unit =
-        if id < n then
-          let val xi = !nextLeafX
-          in
-            nextLeafX := xi + 1;
-            leafOrderRev := id :: !leafOrderRev;
-            RealArray.update (nodeX, id, Real.fromInt xi);
-            RealArray.update (nodeH, id, 0.0)
-          end
-        else
-          let
-            val r = id - n
-            val l = Array.sub (leftChild, r)
-            val rt = Array.sub (rightChild, r)
-            val () = traverse l
-            val () = traverse rt
-            val xl = RealArray.sub (nodeX, l)
-            val xr = RealArray.sub (nodeX, rt)
-          in
-            RealArray.update (nodeX, id, 0.5 * (xl + xr));
-            RealArray.update (nodeH, id, RealArray.sub (mergeDist, r))
-          end
+      (* Iterative post-order traversal: O(1) call stack even on deep caterpillar trees. *)
+      fun runTraverse [] = ()
+        | runTraverse (DendEnter id :: rest) =
+            if id < n then
+              let val xi = !nextLeafX
+              in
+                nextLeafX := xi + 1;
+                leafOrderRev := id :: !leafOrderRev;
+                RealArray.update (nodeX, id, Real.fromInt xi);
+                RealArray.update (nodeH, id, 0.0);
+                runTraverse rest
+              end
+            else
+              let
+                val r = id - n
+                val l = Array.sub (leftChild, r)
+                val rt = Array.sub (rightChild, r)
+              in
+                runTraverse (DendEnter l :: DendEnter rt :: DendExit (id, l, rt) :: rest)
+              end
+        | runTraverse (DendExit (id, l, rt) :: rest) =
+            let
+              val r = id - n
+              val xl = RealArray.sub (nodeX, l)
+              val xr = RealArray.sub (nodeX, rt)
+            in
+              RealArray.update (nodeX, id, 0.5 * (xl + xr));
+              RealArray.update (nodeH, id, RealArray.sub (mergeDist, r));
+              runTraverse rest
+            end
 
       val rootId = 2 * n - 2
-      val () = traverse rootId
+      val () = runTraverse [DendEnter rootId]
       val leafOrder = Vector.fromList (List.rev (!leafOrderRev))
 
       val th = #theme opts
@@ -884,34 +1187,39 @@ struct
       val nextClusterCol = ref 0
       val branchColor = Array.array (rows, mutedCol)
 
-      fun assignColors (id : int, inheritedCol : Color.t option) : unit =
-        if id < n then ()
-        else
-          let
-            val r = id - n
-            val h = RealArray.sub (mergeDist, r)
-            val colOpt =
-              case inheritedCol of
-                SOME c => SOME c
-              | NONE =>
-                  if h < thresh orelse (Real.<= (thresh, 0.0) andalso Real.<= (h, 0.0)) then
-                    let
-                      val ci = !nextClusterCol
-                      val () = nextClusterCol := ci + 1
-                    in
-                      SOME (palColor (th, ci))
-                    end
-                  else NONE
-            val col = Option.getOpt (colOpt, mutedCol)
-          in
-            Array.update (branchColor, r, col);
-            assignColors (Array.sub (leftChild, r), colOpt);
-            assignColors (Array.sub (rightChild, r), colOpt)
-          end
-      val () = assignColors (rootId, NONE)
+      (* Iterative pre-order color propagation: stack-safe on deep trees. *)
+      fun runColors [] = ()
+        | runColors ((id, inheritedCol) :: rest) =
+            if id < n then runColors rest
+            else
+              let
+                val r = id - n
+                val hv = RealArray.sub (mergeDist, r)
+                val colOpt =
+                  case inheritedCol of
+                    SOME c => SOME c
+                  | NONE =>
+                      if hv < thresh orelse (Real.<= (thresh, 0.0) andalso Real.<= (hv, 0.0)) then
+                        let
+                          val ci = !nextClusterCol
+                          val () = nextClusterCol := ci + 1
+                        in
+                          SOME (palColor (th, ci))
+                        end
+                      else NONE
+                val col = Option.getOpt (colOpt, mutedCol)
+                val l = Array.sub (leftChild, r)
+                val rt = Array.sub (rightChild, r)
+              in
+                Array.update (branchColor, r, col);
+                runColors ((l, colOpt) :: (rt, colOpt) :: rest)
+              end
+      val () = runColors [(rootId, NONE)]
 
       val yMax =
-        if !maxDistR <= 1.0e~12 then 1.0 else !maxDistR * 1.08
+        if !maxDistR <= 0.0 then 1.0
+        else if Real.isFinite (!maxDistR * 1.08) then !maxDistR * 1.08
+        else !maxDistR
       val xLo = ~0.6
       val xHi = Real.fromInt (n - 1) + 0.6
       val titleStr = Option.getOpt (#title opts, "Hierarchical Dendrogram")
@@ -922,9 +1230,7 @@ struct
         sizePt = (w, h),
         render = fn book => fn {panelId = _, nextTag, overrideSizePt} =>
           let
-            val (cw, ch) = Option.getOpt (overrideSizePt, (w, h))
-            val safeW = Real.max (100.0, cw)
-            val safeH = Real.max (90.0, ch)
+            val (safeW, safeH) = safeCanvasSize (overrideSizePt, w, h, 100.0, 90.0)
             val titleP =
               if String.size titleStr > 0 then
                 SOME (layoutText (book, pt, #titleSizePt baseTheme, SOME (safeW - 24.0), FontLayout.AlignCenter, titleStr))
@@ -955,25 +1261,32 @@ struct
                   let val p = layoutText (book, pt, #tickLabelSizePt pt, NONE, FontLayout.AlignRight, #label tk)
                   in Real.max (mw, #widthPt p) end) 18.0 yTicks
             val rotRad = Real.abs leafRotationDeg * 3.141592653589793 / 180.0
+            val stepStride = Int.max (1, n div 24)
             val maxLeafW =
-              Vector.foldl (fn (lbl, mw) =>
-                let val p = layoutText (book, pt, #tickLabelSizePt pt, NONE, FontLayout.AlignCenter, lbl)
-                in Real.max (mw, #widthPt p) end) 10.0 leafNames
+              let
+                fun scanPos (pos, mw) =
+                  if pos >= n then mw
+                  else if pos mod stepStride <> 0 andalso n > 28 then scanPos (pos + 1, mw)
+                  else
+                    let
+                      val leafId = Vector.sub (leafOrder, pos)
+                      val p = layoutText (book, pt, #tickLabelSizePt pt, NONE, FontLayout.AlignCenter,
+                                          Vector.sub (leafNames, leafId))
+                    in scanPos (pos + 1, Real.max (mw, #widthPt p)) end
+              in scanPos (0, 10.0) end
             val leafH =
-              Real.min (64.0, #tickLabelSizePt pt * 1.4 * Math.cos rotRad + maxLeafW * Math.sin rotRad)
+              Real.max (#tickLabelSizePt pt * 1.2,
+                Real.min (64.0, #tickLabelSizePt pt * 1.4 * Real.abs (Math.cos rotRad)
+                                + maxLeafW * Real.abs (Math.sin rotRad)))
             val leftM = 10.0 + (case yLabP of SOME yp => #heightPt yp + 6.0 | NONE => 0.0) + maxYT + 8.0
             val botM = 12.0 + leafH + (case xLabP of SOME xp => #heightPt xp + 5.0 | NONE => 0.0)
             val rightM = 14.0
-            val pMinX = Real.min (safeW - 30.0, leftM)
-            val pMaxX = Real.max (pMinX + 30.0, safeW - rightM)
-            val pMinY = Real.min (safeH - 30.0, topM)
-            val pMaxY = Real.max (pMinY + 30.0, safeH - botM)
-            val pW = pMaxX - pMinX
-            val pH = pMaxY - pMinY
+            val {pMinX, pMaxX, pMinY, pMaxY, pW, pH} =
+              safePlotBox (safeW, safeH, leftM, rightM, topM, botM, 30.0, 30.0)
 
             fun toScr (dx : real, dy : real) : G2.point =
-              G2.pt (pMinX + ((dx - xLo) / (xHi - xLo)) * pW,
-                     pMaxY - (dy / yMax) * pH)
+              G2.pt (pMinX + fracInRange (dx, xLo, xHi) * pW,
+                     pMaxY - fracInRange (dy, 0.0, yMax) * pH)
 
             val yNodes = List.concat (List.map (fn tk =>
               if not (#major tk) then []
@@ -991,7 +1304,6 @@ struct
                     ]
                 end) yTicks)
 
-            val stepStride = Int.max (1, n div 24)
             val leafNodes = List.tabulate (n, fn pos =>
               if pos mod stepStride <> 0 andalso n > 28 then Draw.Empty
               else
@@ -1089,8 +1401,13 @@ struct
         Plot.withLabel "Individual"
           (Plot.withFillColor (palColor (th, 0))
             (Plot.bar barItems))
-      val layers =
-        if not showCumulative then [barLayer]
+      val (layers, maxY) =
+        if not showCumulative then
+          let
+            val maxSingle = RealVector.foldl Real.max 0.0 evr
+          in
+            ([barLayer], maxSingle)
+          end
         else
           let
             val cumR = ref 0.0
@@ -1105,10 +1422,14 @@ struct
                       (Plot.withLineWidth 1.8
                         (Plot.line cumPts)))))
           in
-            [barLayer, cumLayer]
+            ([barLayer, cumLayer], !cumR)
           end
+      val yTop =
+        if Real.isFinite maxY andalso maxY * 1.05 > 1.05 andalso Real.isFinite (maxY * 1.05) then
+          maxY * 1.05
+        else 1.05
       val p =
-        Plot.withYLim (0.0, 1.05)
+        Plot.withYLim (0.0, yTop)
           (Plot.withLegend Plot.LegendAuto
             (applyBaseOpts (opts, "PCA Scree Plot", "Principal Component",
                             "Explained Variance Ratio", Plot.plot2d layers)))
@@ -1158,7 +1479,7 @@ struct
                 lp (i + 1, Real.max (acc, Real.max (s1, s2)))
               end
         in
-          Real.max (1.0e~9, lp (0, 0.0))
+          lp (0, 0.0)
         end
       val maxLoadAbs =
         let
@@ -1172,9 +1493,13 @@ struct
                 lp (j + 1, Real.max (acc, Real.max (l1, l2)))
               end
         in
-          Real.max (1.0e~9, lp (0, 0.0))
+          lp (0, 0.0)
         end
-      val arrowScale = scaleArrows * 0.85 * (maxScoreAbs / maxLoadAbs)
+      val arrowScale =
+        if maxLoadAbs <= 0.0 orelse maxScoreAbs <= 0.0 then 0.0
+        else
+          let val sc = scaleArrows * 0.85 * (maxScoreAbs / maxLoadAbs)
+          in if Real.isFinite sc then sc else scaleArrows end
 
       val (xMin0, xMax0, yMin0, yMax0) =
         let
@@ -1207,22 +1532,10 @@ struct
 
       val uniqueClasses =
         case lblOpt of
-          NONE => []
-        | SOME lv =>
-            let
-              fun ins (c, []) = [c]
-                | ins (c, h0 :: t) =
-                    case Int64.compare (c, h0) of
-                      EQUAL => h0 :: t
-                    | LESS => c :: h0 :: t
-                    | GREATER => h0 :: ins (c, t)
-            in Vector.foldl ins [] lv end
+          NONE => Vector.fromList []
+        | SOME lv => sortedUniqueI64 lv
 
-      fun classIndexOf c =
-        let
-          fun find (_, []) = 0
-            | find (idx, h0 :: t) = if h0 = c then idx else find (idx + 1, t)
-        in find (0, uniqueClasses) end
+      fun classIndexOf c = bsearchI64 (uniqueClasses, c)
 
       val th = #theme opts
       val pt = #plotTheme th
@@ -1236,9 +1549,7 @@ struct
         sizePt = (w, h),
         render = fn book => fn {panelId = _, nextTag, overrideSizePt} =>
           let
-            val (cw, ch) = Option.getOpt (overrideSizePt, (w, h))
-            val safeW = Real.max (100.0, cw)
-            val safeH = Real.max (90.0, ch)
+            val (safeW, safeH) = safeCanvasSize (overrideSizePt, w, h, 100.0, 90.0)
             val titleP =
               if String.size titleStr > 0 then
                 SOME (layoutText (book, pt, #titleSizePt baseTheme, SOME (safeW - 24.0), FontLayout.AlignCenter, titleStr))
@@ -1252,9 +1563,9 @@ struct
                 SOME (layoutText (book, pt, #axisLabelSizePt pt, NONE, FontLayout.AlignCenter, yLblStr))
               else NONE
             val legEntries =
-              List.tabulate (List.length uniqueClasses, fn ci =>
+              List.tabulate (Vector.length uniqueClasses, fn ci =>
                 {
-                  label = "Class " ^ Int64.toString (List.nth (uniqueClasses, ci)),
+                  label = "Class " ^ Int64.toString (Vector.sub (uniqueClasses, ci)),
                   color = palColor (th, ci),
                   dash = [],
                   isPatch = false,
@@ -1280,20 +1591,16 @@ struct
             val leftM = 10.0 + (case yLabP of SOME yp => #heightPt yp + 6.0 | NONE => 0.0) + maxYT + 8.0
             val botM = 10.0 + (case xLabP of SOME xp => #heightPt xp + 5.0 | NONE => 0.0) + #tickLabelSizePt pt * 1.45 + 8.0
             val rightM = 12.0 + (case legMeas of SOME lm => #widthPt lm + 10.0 | NONE => 0.0)
-            val pMinX = Real.min (safeW - 30.0, leftM)
-            val pMaxX = Real.max (pMinX + 30.0, safeW - rightM)
-            val pMinY = Real.min (safeH - 30.0, topM)
-            val pMaxY = Real.max (pMinY + 30.0, safeH - botM)
-            val pW = pMaxX - pMinX
-            val pH = pMaxY - pMinY
+            val {pMinX, pMaxX, pMinY, pMaxY, pW, pH} =
+              safePlotBox (safeW, safeH, leftM, rightM, topM, botM, 30.0, 30.0)
             val xTicks = VizScale.ticks {
               scale = VizScale.Linear, minVal = xLo, maxVal = xHi,
               targetCount = Int.max (3, Int.min (8, Real.round (pW / 55.0))),
               availablePt = pW, labelSizePt = #tickLabelSizePt pt
             }
             fun toScr (vx : real, vy : real) : G2.point =
-              G2.pt (pMinX + ((vx - xLo) / (xHi - xLo)) * pW,
-                     pMaxY - ((vy - yLo) / (yHi - yLo)) * pH)
+              G2.pt (pMinX + fracInRange (vx, xLo, xHi) * pW,
+                     pMaxY - fracInRange (vy, yLo, yHi) * pH)
 
             val xGridTicks = List.concat (List.map (fn tk =>
               if not (#major tk) then []
@@ -1430,16 +1737,8 @@ struct
               if Vector.length lv <> n then
                 failShape "labels length must match embedding sample count"
               else ()
-            val uniqueClasses =
-              let
-                fun ins (c, []) = [c]
-                  | ins (c, h0 :: t) =
-                      case Int64.compare (c, h0) of
-                        EQUAL => h0 :: t
-                      | LESS => c :: h0 :: t
-                      | GREATER => h0 :: ins (c, t)
-              in Vector.foldl ins [] lv end
-            val k = List.length uniqueClasses
+            val uniqueClasses = sortedUniqueI64 lv
+            val k = Vector.length uniqueClasses
             val cNamesOpt =
               case classNames of
                 NONE => NONE
@@ -1447,18 +1746,26 @@ struct
                   if Vector.length cn <> k then
                     failShape "classNames length does not match number of unique labels"
                   else SOME cn
+            val buckets = Array.array (k, ([] : (real * real) list))
+            val () =
+              let
+                fun lp i =
+                  if i >= n then ()
+                  else
+                    let
+                      val ci = bsearchI64 (uniqueClasses, Vector.sub (lv, i))
+                      val pt = (RealVector.sub (embV, i * d + d0), RealVector.sub (embV, i * d + d1))
+                    in
+                      Array.update (buckets, ci, pt :: Array.sub (buckets, ci));
+                      lp (i + 1)
+                    end
+              in
+                lp 0
+              end
             val layers = List.tabulate (k, fn ci =>
               let
-                val cls = List.nth (uniqueClasses, ci)
-                val pts =
-                  let
-                    fun lp (i, acc) =
-                      if i >= n then Vector.fromList (List.rev acc)
-                      else if Vector.sub (lv, i) = cls then
-                        lp (i + 1, (RealVector.sub (embV, i * d + d0),
-                                    RealVector.sub (embV, i * d + d1)) :: acc)
-                      else lp (i + 1, acc)
-                  in lp (0, []) end
+                val cls = Vector.sub (uniqueClasses, ci)
+                val pts = Vector.fromList (List.rev (Array.sub (buckets, ci)))
                 val col = palColor (th, ci)
                 val lbl =
                   case cNamesOpt of
@@ -1504,7 +1811,9 @@ struct
               in lp (1, x0, x0, y0, y0, v0, v0) end
             val (xLo, xHi) = paddedRange (xMin0, xMax0, 0.06)
             val (yLo, yHi) = paddedRange (yMin0, yMax0, 0.06)
-            val (vLo, vHi) = if vMax0 - vMin0 <= 1.0e~12 then (vMin0 - 0.5, vMax0 + 0.5) else (vMin0, vMax0)
+            val (vLo, vHi) =
+              if hasNonZeroSpan (vMin0, vMax0) then (vMin0, vMax0)
+              else paddedRange (vMin0, vMax0, 0.0)
             val pt = #plotTheme th
             val baseTheme = #base pt
             val fg = #foreground baseTheme
@@ -1518,9 +1827,7 @@ struct
               sizePt = (w, h),
               render = fn book => fn {panelId = _, nextTag, overrideSizePt} =>
                 let
-                  val (cw, ch) = Option.getOpt (overrideSizePt, (w, h))
-                  val safeW = Real.max (100.0, cw)
-                  val safeH = Real.max (90.0, ch)
+                  val (safeW, safeH) = safeCanvasSize (overrideSizePt, w, h, 100.0, 90.0)
                   val titleP =
                     if String.size titleStr > 0 then
                       SOME (layoutText (book, pt, #titleSizePt baseTheme, SOME (safeW - 24.0), FontLayout.AlignCenter, titleStr))
@@ -1549,20 +1856,16 @@ struct
                   val leftM = 10.0 + (case yLabP of SOME yp => #heightPt yp + 6.0 | NONE => 0.0) + maxYT + 8.0
                   val botM = 10.0 + (case xLabP of SOME xp => #heightPt xp + 5.0 | NONE => 0.0) + #tickLabelSizePt pt * 1.45 + 8.0
                   val rightM = 66.0
-                  val pMinX = Real.min (safeW - 80.0, leftM)
-                  val pMaxX = Real.max (pMinX + 30.0, safeW - rightM)
-                  val pMinY = Real.min (safeH - 30.0, topM)
-                  val pMaxY = Real.max (pMinY + 30.0, safeH - botM)
-                  val pW = pMaxX - pMinX
-                  val pH = pMaxY - pMinY
+                  val {pMinX, pMaxX, pMinY, pMaxY, pW, pH} =
+                    safePlotBox (safeW, safeH, leftM, rightM, topM, botM, 30.0, 30.0)
                   val xTicks = VizScale.ticks {
                     scale = VizScale.Linear, minVal = xLo, maxVal = xHi,
                     targetCount = Int.max (3, Int.min (8, Real.round (pW / 55.0))),
                     availablePt = pW, labelSizePt = #tickLabelSizePt pt
                   }
                   fun toScr (vx : real, vy : real) : G2.point =
-                    G2.pt (pMinX + ((vx - xLo) / (xHi - xLo)) * pW,
-                           pMaxY - ((vy - yLo) / (yHi - yLo)) * pH)
+                    G2.pt (pMinX + fracInRange (vx, xLo, xHi) * pW,
+                           pMaxY - fracInRange (vy, yLo, yHi) * pH)
 
                   val xGridTicks = List.concat (List.map (fn tk =>
                     if not (#major tk) then []
@@ -1680,18 +1983,25 @@ struct
                 val j = Vector.sub (shown, i)
                 val v = RealVector.sub (impV, j)
                 val e = case stdOpt of NONE => 0.0 | SOME sv => RealVector.sub (sv, j)
+                val vLo = if Real.isFinite (v - e) then v - e else v
+                val vHi = if Real.isFinite (v + e) then v + e else v
               in
-                lp (i + 1, Real.min (lo, v - e), Real.max (hi, v + e))
+                lp (i + 1, Real.min (lo, vLo), Real.max (hi, vHi))
               end
         in lp (0, 0.0, 0.0) end
       val (xLo, xHi) =
-        let
-          val span = Real.max (1.0e~6, xMax0 - xMin0)
-          val lo = if xMin0 < 0.0 then xMin0 - 0.14 * span else 0.0
-          val hi = if xMax0 > 0.0 then xMax0 + 0.14 * span else 0.0
-        in
-          if hi - lo <= 1.0e~12 then (0.0, 1.0) else (lo, hi)
-        end
+        if not (hasNonZeroSpan (xMin0, xMax0)) then (0.0, 1.0)
+        else
+          let
+            val span = xMax0 - xMin0
+            val pad = if Real.isFinite span then 0.14 * span else 0.0
+            val lo0 = if xMin0 < 0.0 then xMin0 - pad else 0.0
+            val hi0 = if xMax0 > 0.0 then xMax0 + pad else 0.0
+            val lo = if Real.isFinite lo0 then lo0 else xMin0
+            val hi = if Real.isFinite hi0 then hi0 else xMax0
+          in
+            if hi > lo then (lo, hi) else (0.0, 1.0)
+          end
       val th = #theme opts
       val pt = #plotTheme th
       val baseTheme = #base pt
@@ -1705,9 +2015,7 @@ struct
         sizePt = (w, h),
         render = fn book => fn {panelId = _, nextTag, overrideSizePt} =>
           let
-            val (cw, ch) = Option.getOpt (overrideSizePt, (w, h))
-            val safeW = Real.max (120.0, cw)
-            val safeH = Real.max (90.0, ch)
+            val (safeW, safeH) = safeCanvasSize (overrideSizePt, w, h, 120.0, 90.0)
             val titleP =
               if String.size titleStr > 0 then
                 SOME (layoutText (book, pt, #titleSizePt baseTheme, SOME (safeW - 24.0), FontLayout.AlignCenter, titleStr))
@@ -1728,19 +2036,15 @@ struct
             val leftM = 12.0 + (case yLabP of SOME yp => #heightPt yp + 6.0 | NONE => 0.0) + Real.min (safeW * 0.36, maxYNameW) + 8.0
             val botM = 10.0 + (case xLabP of SOME xp => #heightPt xp + 5.0 | NONE => 0.0) + #tickLabelSizePt pt * 1.45 + 8.0
             val rightM = 18.0
-            val pMinX = Real.min (safeW - 40.0, leftM)
-            val pMaxX = Real.max (pMinX + 40.0, safeW - rightM)
-            val pMinY = Real.min (safeH - 30.0, topM)
-            val pMaxY = Real.max (pMinY + 30.0, safeH - botM)
-            val pW = pMaxX - pMinX
-            val pH = pMaxY - pMinY
+            val {pMinX, pMaxX, pMinY, pMaxY, pW, pH} =
+              safePlotBox (safeW, safeH, leftM, rightM, topM, botM, 40.0, 30.0)
 
             val xTicks = VizScale.ticks {
               scale = VizScale.Linear, minVal = xLo, maxVal = xHi,
               targetCount = Int.max (3, Int.min (8, Real.round (pW / 55.0))),
               availablePt = pW, labelSizePt = #tickLabelSizePt pt
             }
-            fun xScr vx = pMinX + ((vx - xLo) / (xHi - xLo)) * pW
+            fun xScr vx = pMinX + fracInRange (vx, xLo, xHi) * pW
             val xZero = xScr 0.0
             val rowH = pH / Real.fromInt mDisp
             val barHalfH = Real.min (12.0, 0.33 * rowH)
@@ -1967,33 +2271,42 @@ struct
               in lpY 0; lpX (ix + 1) end
         in lpX 0 end
 
+      fun checkStrictlyIncreasing (what : string, v : RealVector.vector, len : int) : unit =
+        let
+          fun lp i =
+            if i >= len - 1 then ()
+            else if RealVector.sub (v, i + 1) <= RealVector.sub (v, i) then
+              failInput (what ^ " must be strictly increasing")
+            else lp (i + 1)
+        in
+          lp 0
+        end
+      val () = (checkStrictlyIncreasing ("gridX", gxV, gx);
+                checkStrictlyIncreasing ("gridY", gyV, gy))
       val xLo = RealVector.sub (gxV, 0)
       val xHi = RealVector.sub (gxV, gx - 1)
       val yLo = RealVector.sub (gyV, 0)
       val yHi = RealVector.sub (gyV, gy - 1)
-      val () =
-        if xHi <= xLo orelse yHi <= yLo then
-          failInput "gridX and gridY endpoints must be strictly increasing"
-        else ()
 
       fun locate (v : RealVector.vector, len : int, q : real) : int * real =
-        if q <= RealVector.sub (v, 0) then (0, 0.0)
+        if not (Real.isFinite q) orelse q <= RealVector.sub (v, 0) then (0, 0.0)
         else if q >= RealVector.sub (v, len - 1) then (len - 2, 1.0)
         else
           let
-            fun lp i =
-              if i >= len - 2 then (len - 2, 1.0)
+            fun bsearch (lo, hi) =
+              if lo + 1 >= hi then lo
               else
-                let
-                  val a = RealVector.sub (v, i)
-                  val b = RealVector.sub (v, i + 1)
+                let val mid = lo + (hi - lo) div 2
                 in
-                  if q <= b then
-                    let val d = b - a
-                    in (i, if d <= 1.0e~18 then 0.0 else (q - a) / d) end
-                  else lp (i + 1)
+                  if RealVector.sub (v, mid) <= q then bsearch (mid, hi)
+                  else bsearch (lo, mid)
                 end
-          in lp 0 end
+            val i = bsearch (0, len - 1)
+            val a = RealVector.sub (v, i)
+            val b = RealVector.sub (v, i + 1)
+          in
+            (i, clamp01 (fracInRange (q, a, b)))
+          end
 
       fun evalInterp (px : real, py : real) : real =
         let
@@ -2010,12 +2323,12 @@ struct
         end
 
       val layers =
-        if !zMaxR - !zMinR > 1.0e~12 then
+        if hasNonZeroSpan (!zMinR, !zMaxR) then
           [Plot.contour2d ({
             xRange = (xLo, xHi),
             yRange = (yLo, yHi),
-            grid = (Int.max (gx, 24), Int.max (gy, 24)),
-            levels = levels,
+            grid = (Int.min (128, Int.max (gx, 24)), Int.min (128, Int.max (gy, 24))),
+            levels = Int.min (64, levels),
             filled = true,
             showLabels = false
           }, evalInterp)]
@@ -2081,7 +2394,12 @@ struct
               let
                 fun lp (k, acc) =
                   if k >= p then acc
-                  else lp (k + 1, acc + RealVector.sub (phiV, Vector.sub (order, k)))
+                  else
+                    let val acc' = acc + RealVector.sub (phiV, Vector.sub (order, k))
+                    in
+                      if Real.isFinite acc' then lp (k + 1, acc')
+                      else failNonFin "shapWaterfallPlot cumulative SHAP value overflowed"
+                    end
               in lp (nShown, 0.0) end
             val restLbl = Int.toString (p - nShown) ^ " other features"
             val topEntries = List.tabulate (nShown, fn idx =>
@@ -2111,7 +2429,10 @@ struct
               val (lbl, dv) = Vector.sub (entries, r)
               val s0 = !cur
               val s1 = s0 + dv
-              val () = cur := s1
+              val () =
+                if not (Real.isFinite s1) then
+                  failNonFin "shapWaterfallPlot cumulative output overflowed"
+                else cur := s1
             in
               {label = lbl, dv = dv, x0 = s0, x1 = s1}
             end)
@@ -2140,9 +2461,7 @@ struct
         sizePt = (w, h),
         render = fn book => fn {panelId = _, nextTag, overrideSizePt} =>
           let
-            val (cw, ch) = Option.getOpt (overrideSizePt, (w, h))
-            val safeW = Real.max (140.0, cw)
-            val safeH = Real.max (110.0, ch)
+            val (safeW, safeH) = safeCanvasSize (overrideSizePt, w, h, 140.0, 110.0)
             val titleP =
               if String.size titleStr > 0 then
                 SOME (layoutText (book, pt, #titleSizePt baseTheme, SOME (safeW - 24.0), FontLayout.AlignCenter, titleStr))
@@ -2159,13 +2478,9 @@ struct
             val leftM = 12.0 + Real.min (safeW * 0.42, maxYNameW) + 8.0
             val botM = 16.0 + (case xLabP of SOME xp => #heightPt xp + 5.0 | NONE => 0.0) + #tickLabelSizePt pt * 1.45 + 12.0
             val rightM = 20.0
-            val pMinX = Real.min (safeW - 50.0, leftM)
-            val pMaxX = Real.max (pMinX + 50.0, safeW - rightM)
-            val pMinY = Real.min (safeH - 40.0, topM)
-            val pMaxY = Real.max (pMinY + 40.0, safeH - botM)
-            val pW = pMaxX - pMinX
-            val pH = pMaxY - pMinY
-            fun xScr vx = pMinX + ((vx - xLo) / (xHi - xLo)) * pW
+            val {pMinX, pMaxX, pMinY, pMaxY, pW, pH} =
+              safePlotBox (safeW, safeH, leftM, rightM, topM, botM, 50.0, 40.0)
+            fun xScr vx = pMinX + fracInRange (vx, xLo, xHi) * pW
             val rowH = pH / Real.fromInt nRows
             val barHalfH = Real.min (11.0, 0.32 * rowH)
 
@@ -2288,8 +2603,10 @@ struct
       val meanAbs = RealVector.tabulate (p, fn j =>
         let
           fun lp (i, acc) =
-            if i >= n then acc / Real.fromInt n
-            else lp (i + 1, acc + Real.abs (RealVector.sub (shapV, i * p + j)))
+            if i >= n then acc
+            else
+              let val av = Real.abs (RealVector.sub (shapV, i * p + j))
+              in lp (i + 1, acc + (av - acc) / Real.fromInt (i + 1)) end
         in lp (0, 0.0) end)
       val order = sortIndicesDescBy (fn j => RealVector.sub (meanAbs, j), p)
       val mDisp = Int.min (p, maxDisplay)
@@ -2345,9 +2662,7 @@ struct
               sizePt = (w, h),
               render = fn book => fn {panelId = _, nextTag, overrideSizePt} =>
                 let
-                  val (cw, ch) = Option.getOpt (overrideSizePt, (w, h))
-                  val safeW = Real.max (140.0, cw)
-                  val safeH = Real.max (110.0, ch)
+                  val (safeW, safeH) = safeCanvasSize (overrideSizePt, w, h, 140.0, 110.0)
                   val titleP =
                     if String.size titleStr > 0 then
                       SOME (layoutText (book, pt, #titleSizePt baseTheme, SOME (safeW - 24.0), FontLayout.AlignCenter, titleStr))
@@ -2364,13 +2679,9 @@ struct
                   val leftM = 12.0 + Real.min (safeW * 0.36, maxYNameW) + 8.0
                   val botM = 10.0 + (case xLabP of SOME xp => #heightPt xp + 5.0 | NONE => 0.0) + #tickLabelSizePt pt * 1.45 + 8.0
                   val rightM = case featOpt of SOME _ => 66.0 | NONE => 16.0
-                  val pMinX = Real.min (safeW - 80.0, leftM)
-                  val pMaxX = Real.max (pMinX + 40.0, safeW - rightM)
-                  val pMinY = Real.min (safeH - 30.0, topM)
-                  val pMaxY = Real.max (pMinY + 30.0, safeH - botM)
-                  val pW = pMaxX - pMinX
-                  val pH = pMaxY - pMinY
-                  fun xScr vx = pMinX + ((vx - xLo) / (xHi - xLo)) * pW
+                  val {pMinX, pMaxX, pMinY, pMaxY, pW, pH} =
+                    safePlotBox (safeW, safeH, leftM, rightM, topM, botM, 40.0, 30.0)
+                  fun xScr vx = pMinX + fracInRange (vx, xLo, xHi) * pW
                   val xZero = xScr 0.0
                   val rowH = pH / Real.fromInt mDisp
                   val maxJitter = 0.34 * rowH
@@ -2412,12 +2723,12 @@ struct
                                   in fmm (i + 1, Real.min (a, v), Real.max (b, v)) end
                               val f0 = RealVector.sub (fv, j)
                             in fmm (1, f0, f0) end
-                      val fSpan = fHi - fLo
+                      val fHasSpan = hasNonZeroSpan (fLo, fHi)
                       val dots = List.tabulate (n, fn i =>
                         let
                           val sv = RealVector.sub (shapV, i * p + j)
-                          val bIdx = Int.max (0, Int.min (nBins - 1,
-                            Real.floor (((sv - xLo) / (xHi - xLo)) * Real.fromInt nBins)))
+                          val rawBin = clamp01 (fracInRange (sv, xLo, xHi)) * Real.fromInt nBins
+                          val bIdx = Int.max (0, Int.min (nBins - 1, Real.floor rawBin))
                           val c = Array.sub (binCounts, bIdx)
                           val () = Array.update (binCounts, bIdx, c + 1)
                           val level = (c + 1) div 2
@@ -2433,8 +2744,8 @@ struct
                             | SOME fv =>
                                 let
                                   val t =
-                                    if fSpan <= 1.0e~12 then 0.5
-                                    else clamp01 ((RealVector.sub (fv, i * p + j) - fLo) / fSpan)
+                                    if not fHasSpan then 0.5
+                                    else clamp01 (fracInRange (RealVector.sub (fv, i * p + j), fLo, fHi))
                                 in
                                   VizScale.sampleColor (cs, (0.0, 1.0)) t
                                 end

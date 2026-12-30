@@ -157,6 +157,50 @@ struct
         check ("only 1 block rewritten", #rewrittenNodes st = 1);
         check ("atomic updateFile persisted", String.isSubstring "Appended." (MdDoc.toString reloaded));
         check ("updateFile preserved original bytes", #preservedBytes ustats > 0)
+      end),
+
+    Test.it "Audit regressions: nested/quoted/fenced setTaskChecked, fenced/no-eol setLinkDef, DefList rewrite, TOC brackets" (fn () =>
+      let
+        (* 1. Nested task list order matches extractTasks *)
+        val nestedMd = "- [ ] parent1\n  - [ ] child1\n- [ ] parent2\n"
+        val dNested = MdDoc.setTaskChecked (MdDoc.parse nestedMd, 1, true)
+        val nestedOut = MdDoc.toString dNested
+
+        (* 2. Quoted task & fenced fake task skipped *)
+        val quotedMd = "> - [ ] quoted task\n"
+        val dQuoted = MdDoc.setTaskChecked (MdDoc.parse quotedMd, 0, true)
+        val fencedTaskMd = "- item\n\n  ```\n  - [ ] fake\n  ```\n\n- [ ] real\n"
+        val dFencedTask = MdDoc.setTaskChecked (MdDoc.parse fencedTaskMd, 0, true)
+        val fencedOut = MdDoc.toString dFencedTask
+
+        (* 3. setLinkDef ignores fenced code blocks & separates from paragraph without trailing newline *)
+        val fencedDefMd = "```\n[k]: /in-code\n```\n\nSee [k][k]."
+        val dDef = MdDoc.setLinkDef (MdDoc.parse fencedDefMd, "k", "https://real.example", NONE)
+        val defAst = MdDoc.toAst dDef
+
+        (* 4. rewriteLinks traverses DefList *)
+        val dlMd = "[Term](old.md)\n: See [Def](old.md)\n"
+        val dDl = MdDoc.rewriteLinks (MdDoc.parse dlMd, fn u => if u = "old.md" then "new.md" else u)
+        val dlOut = MdDoc.toString dDl
+
+        (* 5. updateToc escapes brackets in heading title *)
+        val tocMd = "<!-- TOC -->\n<!-- /TOC -->\n\n# Array [T]\n"
+        val dToc = MdDoc.updateToc (MdDoc.parse tocMd, 2)
+        val tocHtml = Md.toHtml (MdDoc.toAst dToc)
+      in
+        check ("nested setTaskChecked(1) checks child1, not parent2",
+          nestedOut = "- [ ] parent1\n  - [x] child1\n- [ ] parent2\n");
+        check ("quoted task checkbox flipped in place",
+          MdDoc.toString dQuoted = "> - [x] quoted task\n");
+        check ("fenced code fake checkbox skipped; real checkbox flipped",
+          String.isSubstring "- [ ] fake\n" fencedOut andalso String.isSubstring "- [x] real\n" fencedOut);
+        check ("setLinkDef skips fenced code & creates valid link def after no-newline paragraph",
+          String.isSubstring "[k]: /in-code\n" (MdDoc.toString dDef)
+          andalso List.exists (fn l => #destination l = "https://real.example") (MdAst.extractLinks defAst));
+        check ("rewriteLinks rewrites links inside DefList term and definition",
+          not (String.isSubstring "old.md" dlOut) andalso String.isSubstring "new.md" dlOut);
+        check ("updateToc escapes brackets so TOC link renders cleanly",
+          String.isSubstring "<a href=\"#array-t\">Array [T]</a>" tocHtml)
       end)
   ]
 

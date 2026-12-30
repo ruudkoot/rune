@@ -603,7 +603,7 @@ val norm3 : vec3 -> real
 val normalize3 : vec3 -> vec3
 ```
 
-`normalize3 v` returns the unit vector in the direction of `v`, or [`zeroVec3`](#val-zerovec3) when zero.
+`normalize3 v` returns the unit vector in the direction of `v`, or [`zeroVec3`](#val-zerovec3) when zero or non-finite.
 
 **Example** `Real.abs (norm3 (normalize3 (vec3 (3.0, 4.0, 12.0))) - 1.0) < 1.0e~12`
 
@@ -1047,6 +1047,8 @@ val projMatrix : camera -> mat4
 
 `projMatrix cam` returns the OpenGL symmetric NDC `[-1, 1]^3` projection matrix of `cam`.
 
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if any projection parameter is non-finite, if [`Perspective`](#con-perspective) violates `0 < fovYRad < pi`, `aspect > 0`, or `0 < near < far`, if [`Orthographic`](#con-orthographic) has `left = right`, `bottom = top`, or `near = far`, if [`Isometric`](#con-isometric) has `scale <= 0`, `aspect <= 0`, or `near = far`, or if any entry of the resulting matrix overflows.
+
 **Example** `let val c = {eye = pt3 (0.0, 0.0, 5.0), target = origin3, up = unitY, projection = Perspective {fovYRad = Math.pi / 2.0, aspect = 1.0, near = 1.0, far = 10.0}} val p = transformPoint4 (projMatrix c, pt3 (0.0, 0.0, ~1.0)) in Real.abs (#z p + 1.0) < 1.0e~12 end`
 
 ### <a name="val-viewprojmatrix"></a>`viewProjMatrix`
@@ -1056,6 +1058,8 @@ val viewProjMatrix : camera -> mat4
 ```
 
 `viewProjMatrix cam` returns `mul4 (projMatrix cam, viewMatrix cam)`.
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `projMatrix cam` raises [`Domain`](../../basis/sig/GENERAL.md#exn-domain).
 
 **Example** `let val c = {eye = pt3 (0.0, 0.0, 5.0), target = origin3, up = unitY, projection = Perspective {fovYRad = Math.pi / 2.0, aspect = 1.0, near = 1.0, far = 10.0}} val p = transformPoint4 (viewProjMatrix c, pt3 (0.0, 0.0, 4.0)) in Real.abs (#z p + 1.0) < 1.0e~12 end`
 

@@ -16,10 +16,8 @@
 structure UnitFormat :> UNIT_FORMAT
 ```
 
-Human / Pint / SI expression parser and multi-style formatter supporting
-ASCII, Unicode superscripts and symbols, `lib/pretty` documents, LaTeX
-math, LaTeX `siunitx` (`\qty{...}{...}`), UCUM, UDUNITS-2, mixed compound
-quantities (`5 ft 11 in`), and metrological uncertainty notation.
+Human / Pint / SI expression parser and multi-style formatter for units and
+quantities.
 
 ## Members
 

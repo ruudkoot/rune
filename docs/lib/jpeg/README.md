@@ -23,7 +23,7 @@ length-limited optimal Huffman coding.
 
 | Signature |  |
 | --- | --- |
-| [`JPEG`](sig/JPEG.md) | ITU-T T.81 (SOF0, SOF1 8/12-bit, SOF2 Progressive decode and encode, SOF3 Lossless DPCM), JFIF 1.02, Exif APP1, multi-chunk ICC APP2, and Adobe APP14 (RGB, YCbCr, inverted CMYK, inverted YCCK) codec. |
+| [`JPEG`](sig/JPEG.md) | ITU-T T.81 JPEG, JFIF 1.02, Exif APP1, multi-chunk ICC APP2, and Adobe APP14 image codec. |
 | [`JPEG_STREAM`](sig/JPEG_STREAM.md) | Constant-memory MCU-row streaming JPEG file reader and writer. |
 
 ---

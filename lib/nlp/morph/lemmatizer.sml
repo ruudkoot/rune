@@ -6,7 +6,7 @@ structure Lemmatizer :> LEMMATIZER =
 struct
   datatype pos = Noun | Verb | Adj | Adv | Other
 
-  fun toLowerAscii s = String.map Char.toLower s
+  fun toLowerWord s = CaseFold.toLowerString s
   fun toUpperAscii s = String.map Char.toUpper s
 
   fun uposToPos tag =
@@ -144,8 +144,6 @@ struct
           else if n >= 3 andalso endsWith (w, "s") andalso
                   not (endsWith (w, "ss") orelse endsWith (w, "us") orelse endsWith (w, "is")) then
             stripSuf (w, "s")
-          else if n >= 5 andalso endsWith (w, "ying") then
-            stripSuf (w, "ying") ^ "ie"
           else if n >= 5 andalso endsWith (w, "ing") then
             let
               val stem = stripSuf (w, "ing")
@@ -217,7 +215,7 @@ struct
 
   fun lemmatizeEnglish p word =
     let
-      val w = toLowerAscii word
+      val w = toLowerWord word
     in
       if w = "" then ""
       else
@@ -231,7 +229,8 @@ struct
 
   val nounRules = [
     ("s", ""), ("ses", "s"), ("xes", "x"), ("zes", "z"),
-    ("ches", "ch"), ("shes", "sh"), ("men", "man"), ("ies", "y")
+    ("ches", "ch"), ("shes", "sh"), ("men", "man"), ("ies", "y"),
+    ("ves", "f"), ("ves", "fe")
   ]
 
   val verbRules = [
@@ -247,7 +246,7 @@ struct
 
   fun morphy {lookup} p word =
     let
-      val w = toLowerAscii word
+      val w = toLowerWord word
       fun lookupExc () =
         case p of
           Noun => NlpLemmaData.lookupNoun w
@@ -289,7 +288,7 @@ struct
 
   fun fromStemFn stemFn p word =
     let
-      val low = toLowerAscii word
+      val low = toLowerWord word
       val cands0 = stemFn word
       val cands =
         case cands0 of
@@ -303,7 +302,7 @@ struct
           let
             val heuristic = lemmatizeEnglish p word
             fun findMatch [] = first
-              | findMatch (c :: cs) = if toLowerAscii c = heuristic then c else findMatch cs
+              | findMatch (c :: cs) = if toLowerWord c = heuristic then c else findMatch cs
           in
             findMatch cands
           end

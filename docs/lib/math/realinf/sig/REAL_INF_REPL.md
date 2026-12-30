@@ -21,13 +21,13 @@ structure RealInfRepl :> REAL_INF_REPL
 | --- | --- | --- |
 | [`RealInfRepl`](../str/RealInfRepl.md) | REPL display precision controls, canonical [`print_options`](#type-print_options), and `Compiler.addPrettyPrinter` hooks for [`BigFloat.t`](../sig/BIG_FLOAT.md#type-t), [`RealBall.t`](../sig/REAL_BALL.md#type-t), [`ComplexBall.t`](../sig/COMPLEX_BALL.md#type-t), [`RealInf.t`](../sig/REAL_INF.md#type-t), and [`ComplexInf.t`](../sig/COMPLEX_INF.md#type-t) backed by `PrettyRepl`. | [lib/math/realinf/real\_inf\_repl.sml](../../../../../lib/math/realinf/real_inf_repl.sml) |
 
-REPL display precision controls, canonical [`print_options`](#type-print_options), and
-[`Compiler.addPrettyPrinter`](../../../basis/sig/COMPILER.md#val-addprettyprinter) hooks for [`BigFloat.t`](../sig/BIG_FLOAT.md#type-t), [`RealBall.t`](../sig/REAL_BALL.md#type-t),
-[`ComplexBall.t`](../sig/COMPLEX_BALL.md#type-t), [`RealInf.t`](../sig/REAL_INF.md#type-t), and [`ComplexInf.t`](../sig/COMPLEX_INF.md#type-t) backed by [`PrettyRepl`](../../../pretty-repl/str/PrettyRepl.md).
+REPL display precision controls, [`print_options`](#type-print_options), and
+[`Compiler.addPrettyPrinter`](../../../basis/sig/COMPILER.md#val-addprettyprinter) hooks for the five `realinf` numeric types.
 
 When `lib/math/realinf` is loaded in `rune-repl` via `--library math/realinf` or
 `:load math/realinf`, [`RealInfRepl`](../str/RealInfRepl.md) automatically installs custom pretty-printers
-for all five numeric types. In batch programs compiled by `rune`, printer
+for [`BigFloat.t`](../sig/BIG_FLOAT.md#type-t), [`RealBall.t`](../sig/REAL_BALL.md#type-t), [`ComplexBall.t`](../sig/COMPLEX_BALL.md#type-t), [`RealInf.t`](../sig/REAL_INF.md#type-t), and [`ComplexInf.t`](../sig/COMPLEX_INF.md#type-t)
+backed by [`PrettyRepl`](../../../pretty-repl/str/PrettyRepl.md). In batch programs compiled by `rune`, printer
 registration is a zero-cost no-op.
 
 **Equivalents** Arb `arb_printn` / `acb_printn`; SymPy `mpmath.mp.dps` REPL

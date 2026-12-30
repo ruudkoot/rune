@@ -1,7 +1,9 @@
-(* Complete NIST CODATA 2022 fundamental physical constants (~354 entries with
-   exact 2019 SI defining values and measured standard uncertainties) plus
-   IAU 2015 nominal astronomical constants, exposed as typed `Quantity.t`,
-   `UncertainQuantity.t`, and (where exact) `ExactQuantity.t`.
+(* Complete NIST CODATA 2022 fundamental physical constants and IAU 2012/2015
+   nominal astronomical constants.
+
+   Exposes ~397 entries with exact 2019 SI defining values and measured
+   standard uncertainties as `Quantity.t`, `UncertainQuantity.t`, and
+   (where exact) `ExactQuantity.t`.
 
    Area: Science and engineering *)
 signature PHYS_CONST =

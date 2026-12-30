@@ -37,6 +37,13 @@ struct
     minSilenceMs = 120
   }
 
+  fun mapFftExn (f : unit -> 'a) : 'a =
+    f ()
+    handle FftError.FftError {code = FftError.LimitExceeded, message, ...} =>
+             SpeechError.fail (SpeechError.LimitExceeded, message)
+         | FftError.FftError {message, ...} =>
+             SpeechError.fail (SpeechError.AudioFormat, message)
+
   fun validateOptions (opts : options) : unit =
     if #frameMs opts <= 0 orelse #hopMs opts <= 0 then
       SpeechError.fail (SpeechError.AudioFormat, "VAD frameMs and hopMs must be positive")
@@ -44,34 +51,22 @@ struct
       SpeechError.fail (SpeechError.AudioFormat, "VAD onsetFrames >= 1 and hangoverFrames >= 0 required")
     else if #minSpeechMs opts < 0 orelse #minSilenceMs opts < 0 then
       SpeechError.fail (SpeechError.AudioFormat, "VAD minSpeechMs and minSilenceMs must be non-negative")
-    else if #flatnessMax opts <= 0.0 orelse #zcrMin opts < 0.0 orelse #zcrMax opts < #zcrMin opts then
-      SpeechError.fail (SpeechError.AudioFormat, "VAD spectral flatness / ZCR bounds are invalid")
+    else if not (Real.isFinite (#energyThresholdDb opts))
+            orelse not (Real.isFinite (#flatnessMax opts))
+            orelse not (Real.isFinite (#zcrMin opts))
+            orelse not (Real.isFinite (#zcrMax opts))
+            orelse #flatnessMax opts <= 0.0
+            orelse #zcrMin opts < 0.0
+            orelse #zcrMax opts < #zcrMin opts then
+      SpeechError.fail (SpeechError.AudioFormat, "VAD spectral flatness / ZCR / threshold bounds are invalid")
     else ()
 
   fun sortReals (arr : real array) : real vector =
-    let
-      val n = Array.length arr
-      fun insort i =
-        if i >= n then ()
-        else
-          let
-            val key = Array.sub (arr, i)
-            fun shift j =
-              if j < 0 then Array.update (arr, 0, key)
-              else
-                let val v = Array.sub (arr, j)
-                in
-                  if v > key then (Array.update (arr, j + 1, v); shift (j - 1))
-                  else Array.update (arr, j + 1, key)
-                end
-          in
-            shift (i - 1);
-            insort (i + 1)
-          end
-    in
-      insort 0;
-      Array.vector arr
-    end
+    (ArraySort.sortInPlace Real.compare arr;
+     Array.vector arr)
+
+  fun msToSamplesInf (sr : int, ms : int) : IntInf.int =
+    IntInf.div (IntInf.* (IntInf.fromInt sr, IntInf.fromInt ms), IntInf.fromInt 1000)
 
   fun extractMonoSamples (a : Audio.t) : RealVector.vector =
     let
@@ -97,9 +92,12 @@ struct
       val totalSamples = Audio.frameCount a
       val () = SpeechLimits.checkCap ("sampleRate", #maxSampleRate lim, sr)
       val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames lim, totalSamples)
-      val frameLen = Int.max (16, (sr * #frameMs opts) div 1000)
-      val hopLen = Int.max (1, (sr * #hopMs opts) div 1000)
-      val () = SpeechLimits.checkCap ("fftSize", #maxFftSize lim, frameLen)
+      val frameLenInf = IntInf.max (IntInf.fromInt 16, msToSamplesInf (sr, #frameMs opts))
+      val () = SpeechLimits.checkCapInf ("fftSize", IntInf.fromInt (#maxFftSize lim), frameLenInf)
+      val frameLen = IntInf.toInt frameLenInf
+      val hopLenInf = IntInf.max (IntInf.fromInt 1, msToSamplesInf (sr, #hopMs opts))
+      val () = SpeechLimits.checkCapInf ("audioFrames", IntInf.fromInt (#maxAudioFrames lim), hopLenInf)
+      val hopLen = IntInf.toInt hopLenInf
       val hopSec = Real.fromInt hopLen / Real.fromInt sr
     in
       if totalSamples < frameLen then
@@ -108,8 +106,11 @@ struct
         let
           val samples = extractMonoSamples a
           val nFrames = 1 + (totalSamples - frameLen) div hopLen
-          val win = Tensor.toRealVector
-            (SpectralWindow.window (SpectralWindow.Hann, frameLen, SpectralWindow.Periodic))
+          val () = SpeechLimits.checkCapInf ("audioFrames", IntInf.fromInt (#maxAudioFrames lim),
+            IntInf.* (IntInf.fromInt nFrames, IntInf.fromInt frameLen))
+          val win = mapFftExn (fn () =>
+            Tensor.toRealVector
+              (SpectralWindow.window (SpectralWindow.Hann, frameLen, SpectralWindow.Periodic)))
           val framed = RealArray.array (nFrames * frameLen, 0.0)
           val eDbArr = RealArray.array (nFrames, ~120.0)
           val zcrArr = RealArray.array (nFrames, 0.0)
@@ -126,7 +127,8 @@ struct
                   if i >= frameLen then (eSum, zcCount)
                   else
                     let
-                      val s = RealVector.sub (samples, start + i)
+                      val rawS = RealVector.sub (samples, start + i)
+                      val s = if Real.isFinite rawS then rawS else 0.0
                       val curPos = s >= 0.0
                       val zc = if i > 0 andalso curPos <> prevPos then zcCount + 1 else zcCount
                     in
@@ -135,7 +137,9 @@ struct
                     end
                 val (eSum, zcCount) = loop (0, 0.0, 0, true)
                 val meanSq = eSum / frameLenR
-                val eDb = 10.0 * Math.log10 (if meanSq < 1.0e~12 then 1.0e~12 else meanSq)
+                val eDb =
+                  if not (Real.isFinite meanSq) orelse meanSq < 1.0e~12 then ~120.0
+                  else 10.0 * Math.log10 meanSq
               in
                 RealArray.update (eDbArr, t, eDb);
                 RealArray.update (zcrArr, t, Real.fromInt zcCount / zcrDenom);
@@ -143,7 +147,8 @@ struct
               end
           val () = prepFrame 0
 
-          val spec = Fft.rfft (Tensor.fromRealVector ([nFrames, frameLen], RealArray.vector framed))
+          val spec = mapFftExn (fn () =>
+            Fft.rfft (Tensor.fromRealVector ([nFrames, frameLen], RealArray.vector framed)))
           val nBins = frameLen div 2 + 1
           val mag = Tensor.absC128 spec
           val powAll = Tensor.mul (mag, mag)
@@ -151,9 +156,12 @@ struct
             if nBins > 2 then
               Tensor.slice (powAll, [Tensor.All, Tensor.Range {start = SOME 1, stop = SOME (nBins - 1), step = NONE}])
             else powAll
-          val sfmVec = Tensor.toRealVector
-            (Spectral.spectralFlatness {amin = 1.0e~18, power = 1.0, axis = 1} powBand)
-          val meanSfm = RealVector.foldl op + 0.0 sfmVec / Real.fromInt nFrames
+          val sfmVec = mapFftExn (fn () =>
+            Tensor.toRealVector
+              (Spectral.spectralFlatness {amin = 1.0e~18, power = 1.0, axis = 1} powBand))
+          val meanSfm =
+            RealVector.foldl (fn (x, acc) => acc + (if Real.isFinite x then Real.min (1.0, x) else 1.0)) 0.0 sfmVec
+            / Real.fromInt nFrames
 
           val sortedEDb = sortReals (Array.tabulate (nFrames, fn i => RealArray.sub (eDbArr, i)))
           val p10Idx = Int.min (nFrames - 1, nFrames div 10)
@@ -176,7 +184,8 @@ struct
               let
                 val eDb = RealArray.sub (eDbArr, t)
                 val zcr = RealArray.sub (zcrArr, t)
-                val sfm = Real.min (1.0, RealVector.sub (sfmVec, t))
+                val rawSfm = RealVector.sub (sfmVec, t)
+                val sfm = if Real.isFinite rawSfm then Real.min (1.0, rawSfm) else 1.0
                 val nf = !noiseFloor
                 val rawActive =
                   eDb >= nf + #energyThresholdDb opts
@@ -259,8 +268,8 @@ struct
       val nFrames = Vector.length active
       val sr = Audio.sampleRate a
       val totalSamples = Audio.frameCount a
-      val frameLen = Int.max (16, (sr * #frameMs opts) div 1000)
-      val hopLen = Int.max (1, (sr * #hopMs opts) div 1000)
+      val frameLen = IntInf.toInt (IntInf.max (IntInf.fromInt 16, msToSamplesInf (sr, #frameMs opts)))
+      val hopLen = IntInf.toInt (IntInf.max (IntInf.fromInt 1, msToSamplesInf (sr, #hopMs opts)))
       val srR = Real.fromInt sr
 
       (* Collect contiguous active frame intervals (startIdx, endIdxExclusive). *)
@@ -281,7 +290,6 @@ struct
       val rawRuns = collectRuns (0, NONE, [])
 
       (* Merge runs separated by less than minSilenceMs. *)
-      val minGapFrames = (#minSilenceMs opts * sr) div (1000 * hopLen)
       fun mergeRuns [] = []
         | mergeRuns [r] = [r]
         | mergeRuns ((s1, e1) :: (s2, e2) :: rest) =
@@ -290,21 +298,21 @@ struct
               val sampleStart2 = s2 * hopLen
               val gapMs = Real.fromInt (sampleStart2 - sampleEnd1) * 1000.0 / srR
             in
-              if gapMs < Real.fromInt (#minSilenceMs opts) andalso s2 - e1 <= minGapFrames + frameLen div hopLen then
+              if #minSilenceMs opts > 0 andalso gapMs < Real.fromInt (#minSilenceMs opts) then
                 mergeRuns ((s1, e2) :: rest)
               else
                 (s1, e1) :: mergeRuns ((s2, e2) :: rest)
             end
 
       val merged = mergeRuns rawRuns
-      val minSpeechSamples = (#minSpeechMs opts * sr) div 1000
+      val minSpeechSamplesInf = msToSamplesInf (sr, #minSpeechMs opts)
 
       fun toSegment (sIdx, eIdx) : segment option =
         let
           val startFrame = sIdx * hopLen
           val endFrame = Int.min (totalSamples, (eIdx - 1) * hopLen + frameLen)
         in
-          if endFrame - startFrame < minSpeechSamples then NONE
+          if IntInf.< (IntInf.fromInt (endFrame - startFrame), minSpeechSamplesInf) then NONE
           else
             let
               fun sumE (t, acc) =

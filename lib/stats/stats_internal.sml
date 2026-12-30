@@ -140,9 +140,16 @@ struct
             else if Real.isFinite (RealVector.sub (x, i)) then chk (i + 1)
             else StatsError.fail (StatsError.NonFiniteInput, "StatsInternal.autocovarianceFft: non-finite value")
           val () = chk 0
-          val sum = RealVector.foldl (op +) 0.0 x
-          val mean = sum / Real.fromInt n
-          val m = FftPlan.nextFastLen (2 * n)
+          val sum0 = RealVector.foldl (op +) 0.0 x
+          val mean0 = sum0 / Real.fromInt n
+          val corrSum = RealVector.foldl (fn (v, acc) => acc + (v - mean0)) 0.0 x
+          val mean = mean0 + corrSum / Real.fromInt n
+          val mInf = IntInf.* (IntInf.fromInt 2, IntInf.fromInt n)
+          val () =
+            if mInf > IntInf.fromInt (#maxSamples StatsLimits.default * 2) then
+              StatsError.fail (StatsError.LimitExceeded, "StatsInternal.autocovarianceFft: FFT size exceeds limit")
+            else ()
+          val m = FftPlan.nextFastLen (IntInf.toInt mInf)
           val plan = FftPlan.planRfftWithLimits (fftLimits StatsLimits.default) m
           val scratch = FftPlan.allocRfftScratch plan
           val padArr = RealArray.array (m, 0.0)
@@ -183,6 +190,12 @@ struct
   fun sortRealVec (v : RealVector.vector) : RealVector.vector =
     let
       val n = RealVector.length v
+      fun chk i =
+        if i >= n then ()
+        else if Real.isNan (RealVector.sub (v, i)) then
+          StatsError.fail (StatsError.NonFiniteInput, "StatsInternal.sortRealVec: NaN value")
+        else chk (i + 1)
+      val () = chk 0
       val arr = Array.tabulate (n, fn i => RealVector.sub (v, i))
       val () = ArraySort.sortInPlace Real.compare arr
     in
@@ -221,11 +234,14 @@ struct
     let
       val n = RealVector.length sorted
     in
-      if n <= 0 then 0.0
+      if Real.isNan p then
+        StatsError.fail (StatsError.NonFiniteInput, "StatsInternal.quantileSortedR7: NaN probability")
+      else if n <= 0 then 0.0
       else if n = 1 then RealVector.sub (sorted, 0)
       else
         let
-          val pos = p * Real.fromInt (n - 1)
+          val pc = if p < 0.0 then 0.0 else if p > 1.0 then 1.0 else p
+          val pos = pc * Real.fromInt (n - 1)
           val lo = Int.max (0, Int.min (n - 1, Real.floor pos))
           val hi = Int.min (n - 1, lo + 1)
           val frac = pos - Real.fromInt lo
@@ -238,18 +254,22 @@ struct
     end
 
   fun quantileSortedArrR7 (sorted : RealArray.array, n : int, p : real) : real =
-    if n <= 0 then 0.0
+    if Real.isNan p then
+      StatsError.fail (StatsError.NonFiniteInput, "StatsInternal.quantileSortedArrR7: NaN probability")
+    else if n <= 0 then 0.0
     else if n = 1 then RealArray.sub (sorted, 0)
     else
       let
-        val pos = p * Real.fromInt (n - 1)
+        val pc = if p < 0.0 then 0.0 else if p > 1.0 then 1.0 else p
+        val pos = pc * Real.fromInt (n - 1)
         val lo = Int.max (0, Int.min (n - 1, Real.floor pos))
         val hi = Int.min (n - 1, lo + 1)
         val frac = pos - Real.fromInt lo
         val vlo = RealArray.sub (sorted, lo)
         val vhi = RealArray.sub (sorted, hi)
       in
-        vlo + frac * (vhi - vlo)
+        if lo = hi then vlo
+        else vlo + frac * (vhi - vlo)
       end
 
   fun medianSorted (sv : RealVector.vector) : real =
@@ -365,15 +385,21 @@ struct
           SOME (clamp (1.0e~15, 1.0 - 1.0e~15, 0.5 + Math.atan eta / Math.pi))
       | ELInverse =>
           if Real.abs eta <= 1.0e~300 then NONE
-          else SOME (1.0 / eta)
+          else
+            let val v = 1.0 / eta
+            in if Real.isFinite v then SOME v else NONE end
       | ELInverseSq =>
           if eta <= 0.0 then NONE
-          else SOME (1.0 / Math.sqrt eta)
+          else
+            let val v = 1.0 / Math.sqrt eta
+            in if Real.isFinite v then SOME v else NONE end
       | ELSqrt =>
           if eta <= 0.0 then NONE
-          else SOME (eta * eta)
+          else
+            let val v = eta * eta
+            in if Real.isFinite v then SOME v else NONE end
       | ELPower q =>
-          if eta <= 0.0 then NONE
+          if eta <= 0.0 orelse Real.== (q, 0.0) then NONE
           else
             let val v = Math.pow (eta, 1.0 / q)
             in if Real.isFinite v andalso v > 0.0 then SOME v else NONE end
@@ -387,14 +413,16 @@ struct
         in Real.max (1.0e~30, p * (1.0 - p)) end
     | ELProbit => Real.max (1.0e~300, invSqrt2Pi * safeExp (~0.5 * eta * eta))
     | ELCloglog =>
-        if eta > 3.6 then 1.0e~30
+        if eta > 4.3 then 1.0e~30
         else if eta < ~500.0 then 0.0
-        else Real.max (1.0e~300, Math.exp (eta - Math.exp eta))
+        else Real.max (1.0e~30, Math.exp (eta - Math.exp eta))
     | ELCauchit => 1.0 / (Math.pi * (1.0 + eta * eta))
     | ELInverse => ~(mu * mu)
     | ELInverseSq => ~0.5 * mu * mu * mu
     | ELSqrt => 2.0 * eta
-    | ELPower q => mu / (q * eta)
+    | ELPower q =>
+        if Real.== (q, 0.0) orelse Real.== (eta, 0.0) then 0.0
+        else mu / (q * eta)
 
   fun linkSecondDeriv (el : eff_link, eta : real, mu : real) : real =
     case el of
@@ -405,7 +433,7 @@ struct
         in p * (1.0 - p) * (1.0 - 2.0 * p) end
     | ELProbit => ~(eta * invSqrt2Pi * safeExp (~0.5 * eta * eta))
     | ELCloglog =>
-        if eta > 3.6 orelse eta < ~500.0 then 0.0
+        if eta > 6.5 orelse eta < ~500.0 then 0.0
         else let val e = Math.exp eta in (1.0 - e) * Math.exp (eta - e) end
     | ELCauchit =>
         let val d = 1.0 + eta * eta
@@ -413,7 +441,9 @@ struct
     | ELInverse => 2.0 * mu * mu * mu
     | ELInverseSq => 0.75 * mu * mu * mu * mu * mu
     | ELSqrt => 2.0
-    | ELPower q => ((1.0 - q) / (q * q)) * Math.pow (mu, 1.0 - 2.0 * q)
+    | ELPower q =>
+        if Real.== (q, 0.0) then 0.0
+        else ((1.0 - q) / (q * q)) * Math.pow (mu, 1.0 - 2.0 * q)
 
   (* ---- Shared Column-Equilibrated Pivoted QR Least Squares ---- *)
 
@@ -435,16 +465,18 @@ struct
   }
 
   fun isColConstant (n : int, p : int, xv : RealVector.vector, j : int) : bool =
-    let
-      val v0 = RealVector.sub (xv, j)
-      val tol = 1.0e~12 * Real.max (1.0, Real.abs v0)
-      fun loop i =
-        if i >= n then true
-        else if Real.abs (RealVector.sub (xv, i * p + j) - v0) <= tol then loop (i + 1)
-        else false
-    in
-      loop 1
-    end
+    if n <= 1 then true
+    else
+      let
+        val v0 = RealVector.sub (xv, j)
+        val tol = 1.0e~12 * Real.max (1.0, Real.abs v0)
+        fun loop i =
+          if i >= n then true
+          else if Real.abs (RealVector.sub (xv, i * p + j) - v0) <= tol then loop (i + 1)
+          else false
+      in
+        loop 1
+      end
 
   fun qrLeastSquares {
     n : int,
@@ -608,7 +640,17 @@ struct
                     else dot (j + 1, acc + RealVector.sub (x, i * p + j) * RealVector.sub (betaVec, j))
                 in dot (0, 0.0) end)
               val rv = RealVector.tabulate (n, fn i => RealVector.sub (y, i) - RealVector.sub (fv, i))
-              val rSum = RealVector.foldl (fn (e, acc) => acc + e * e) 0.0 rv
+              val rSum =
+                case sqrtWeights of
+                  NONE => RealVector.foldl (fn (e, acc) => acc + e * e) 0.0 rv
+                | SOME sqrtW =>
+                    let
+                      fun wLoop (i, acc) =
+                        if i >= n then acc
+                        else
+                          let val we = RealVector.sub (sqrtW, i) * RealVector.sub (rv, i)
+                          in wLoop (i + 1, acc + we * we) end
+                    in wLoop (0, 0.0) end
             in
               (fv, rv, rSum)
             end

@@ -96,6 +96,37 @@ struct
     end
     | mapMeshError ex = raise ex
 
+  fun isFinitePt3 (p : G3.point3) : bool =
+    Real.isFinite (#x p) andalso Real.isFinite (#y p) andalso Real.isFinite (#z p)
+
+  fun isFiniteVec3 (v : G3.vec3) : bool =
+    Real.isFinite (#dx v) andalso Real.isFinite (#dy v) andalso Real.isFinite (#dz v)
+
+  fun checkFiniteAxes (orig : G3.point3, (ax, ay, az) : G3.vec3 * G3.vec3 * G3.vec3, code : string) : unit =
+    if isFinitePt3 orig andalso isFiniteVec3 ax andalso isFiniteVec3 ay andalso isFiniteVec3 az then ()
+    else ChemError.fail (ChemError.Format, code, "non-finite cube grid origin or axes")
+
+  fun checkNonSingularAxes ((ax, ay, az) : G3.vec3 * G3.vec3 * G3.vec3) : unit =
+    let
+      val lx = G3.norm3 ax
+      val ly = G3.norm3 ay
+      val lz = G3.norm3 az
+      val ux = G3.normalize3 ax
+      val uy = G3.normalize3 ay
+      val uz = G3.normalize3 az
+      val unitDet = G3.det3x3 (
+        (#dx ux, #dx uy, #dx uz),
+        (#dy ux, #dy uy, #dy uz),
+        (#dz ux, #dz uy, #dz uz)
+      )
+    in
+      if lx > 0.0 andalso ly > 0.0 andalso lz > 0.0
+         andalso Real.isFinite lx andalso Real.isFinite ly andalso Real.isFinite lz
+         andalso Real.isFinite unitDet andalso Real.abs unitDet > 1.0e~12
+      then ()
+      else ChemError.fail (ChemError.Format, "MC-AXES", "cube grid axes are singular or degenerate")
+    end
+
   fun marchingCubes {isoLevel : real} (grid : cube_grid) : isosurface =
     let
       val (nx, ny, nz) = #counts grid
@@ -122,6 +153,11 @@ struct
               ChemError.fail (ChemError.Format, "MC-LEN", "cube values vector length mismatches counts")
             else ()
           end
+      val () = checkFiniteAxes (#origin grid, #axes grid, "MC-AXES")
+      val () = checkNonSingularAxes (#axes grid)
+      val () =
+        if Vector.all Real.isFinite vals then ()
+        else ChemError.fail (ChemError.Format, "MC-NAN", "non-finite scalar value in cube grid")
     in
       if nx < 2 orelse ny < 2 orelse nz < 2 then
         {vertices = Vector.fromList [], normals = Vector.fromList [], triangles = Vector.fromList []}
@@ -255,6 +291,7 @@ struct
                        (doc : molden_doc) (moIdx : int) : cube_grid =
     let
       val (nx, ny, nz) = checkGridBounds (limits, IntInf.fromInt nx, IntInf.fromInt ny, IntInf.fromInt nz)
+      val () = checkFiniteAxes (origin, (ax, ay, az), "MOLDEN-AXES")
       val mos = #mos doc
       val numMos = List.length mos
       val () =
@@ -271,9 +308,23 @@ struct
         if Vector.length coeffs < nAo then
           ChemError.fail (ChemError.Format, "MOLDEN-COEFF-LEN",
             "MO coefficient vector shorter than AO basis count")
-        else ()
+        else
+          let
+            fun chkCoeff i =
+              if i >= nAo then ()
+              else if Real.isFinite (Vector.sub (coeffs, i)) then chkCoeff (i + 1)
+              else ChemError.fail (ChemError.Format, "MOLDEN-COEFF-NAN",
+                "non-finite MO coefficient at index " ^ Int.toString i)
+          in
+            chkCoeff 0
+          end
       val atoms = #atoms doc
       val nAtoms = Vector.length atoms
+      val () =
+        Vector.appi (fn (i, a) =>
+          if isFinitePt3 (#pos a) then ()
+          else ChemError.fail (ChemError.Format, "MOLDEN-ATOM-NAN",
+            "non-finite atom coordinate at index " ^ Int.toString i)) atoms
 
       fun doubleFactOdd L =
         if L <= 0 then 1.0
@@ -302,12 +353,17 @@ struct
             val dfL = Math.sqrt (doubleFactOdd L)
             val prims =
               List.map (fn {alpha, coeff} =>
-                let
-                  val a = if alpha > 0.0 then alpha else 0.0
-                  val n0 = norm2OverPi34 * Math.pow (a, 0.75) * Math.pow (4.0 * a, 0.5 * Real.fromInt L) / dfL
-                in
-                  (a, coeff * n0)
-                end) (#primitives sh)
+                if not (Real.isFinite alpha) orelse alpha <= 0.0 orelse not (Real.isFinite coeff) then
+                  ChemError.fail (ChemError.Format, "MOLDEN-PRIM",
+                    "GTO primitive exponent must be finite and positive with finite coefficient")
+                else
+                  let
+                    val n0 = norm2OverPi34 * Math.pow (alpha, 0.75) * Math.pow (4.0 * alpha, 0.5 * Real.fromInt L) / dfL
+                  in
+                    if Real.isFinite (coeff * n0) then (alpha, coeff * n0)
+                    else ChemError.fail (ChemError.Format, "MOLDEN-PRIM",
+                      "GTO primitive normalization overflowed")
+                  end) (#primitives sh)
             val cnt = shellBasisCount sph k
           in
             (aoOff + cnt, (aIdx, #pos (Vector.sub (atoms, aIdx)), k, aoOff, prims) :: acc)
@@ -522,12 +578,14 @@ struct
       fun isBasePiAtom a =
         let val at = ChemMol.atom (mol, a)
         in
-          #aromatic at
-          orelse #hybridization at = ChemMol.Sp2
-          orelse List.exists (fn (_, b) =>
-            let val ord = #order (ChemMol.bond (mol, b))
-            in ord = ChemMol.Double orelse ord = ChemMol.Aromatic
-            end) (ChemMol.neighbors (mol, a))
+          #atomicNum at > 1
+          andalso (
+            #aromatic at
+            orelse #hybridization at = ChemMol.Sp2
+            orelse List.exists (fn (_, b) =>
+              let val ord = #order (ChemMol.bond (mol, b))
+              in ord = ChemMol.Double orelse ord = ChemMol.Aromatic
+              end) (ChemMol.neighbors (mol, a)))
         end
 
       val inPiMask = Array.tabulate (n, isBasePiAtom)
@@ -589,6 +647,12 @@ struct
         }
       else
         let
+          val maxHmoPiAtoms = 4096
+          val () =
+            if numPi > maxHmoPiAtoms then
+              ChemError.fail (ChemError.LimitExceeded, "HMO-MAX-PI",
+                "Huckel pi-system size " ^ Int.toString numPi ^ " exceeds limit " ^ Int.toString maxHmoPiAtoms)
+            else ()
           val piAtoms = DynArray.toVector piAtomsDyn
 
           fun classifyPiAtom (a : int) : real * int * int =
@@ -602,7 +666,7 @@ struct
               val sigma = List.length nbrs + #explicitH at + #implicitH at
             in
               if z = 6 orelse z = 14 orelse z = 32 then
-                let val nE = Int.max (0, 1 - q)
+                let val nE = Int.min (2, Int.max (0, 1 - q))
                 in (0.0, nE, 0)
                 end
               else if z = 5 then
@@ -671,7 +735,8 @@ struct
                     val lu = Array.sub (globalToLocal, u)
                     val lv = Array.sub (globalToLocal, v)
                   in
-                    if lu >= 0 andalso lv >= 0 andalso lu <> lv then
+                    if lu >= 0 andalso lv >= 0 andalso lu <> lv
+                       andalso #order bd <> ChemMol.Hydrogen then
                       let
                         val k = kParam (#3 (Vector.sub (atomInfo, lu)), #3 (Vector.sub (atomInfo, lv)))
                         val hij = k * beta
@@ -712,18 +777,13 @@ struct
                 val g = kEnd - k
                 val cap = 2 * g
                 val use = Int.min (rem, cap)
-                val firstPass = Int.min (use, g)
-                val secondPass = Int.max (0, use - g)
+                (* Evenly occupy degenerate shells to preserve symmetry-invariant charges and bond orders. *)
+                val occPerOrb = Real.fromInt use / Real.fromInt g
                 fun setOcc j =
                   if j >= g then ()
                   else
-                    let
-                      val o1 = if j < firstPass then 1.0 else 0.0
-                      val o2 = if j < secondPass then 1.0 else 0.0
-                    in
-                      Array.update (occArr, k + j, o1 + o2);
-                      setOcc (j + 1)
-                    end
+                    (Array.update (occArr, k + j, occPerOrb);
+                     setOcc (j + 1))
               in
                 setOcc 0;
                 fillShells (kEnd, rem - use)

@@ -199,11 +199,95 @@ struct
         andalso #widthPt (#scene compDash) >= 420.0)
     end
 
+  fun testHardeningRegressions () =
+    let
+      val nan = 0.0 / 0.0
+      val emptyV = Vector.fromList ([] : real list)
+      val nanV = Vector.fromList [nan, Real.posInf, Real.negInf]
+      val constV = Vector.fromList [7.0, 7.0, 7.0, 7.0]
+      val methods = [
+        GS.ClassEqual, GS.ClassQuantile, GS.ClassJenks,
+        GS.ClassStdDev, GS.ClassHeadTail,
+        GS.ClassManual (Vector.fromList [10.0, nan, 2.0]),
+        GS.ClassManual emptyV,
+        GS.ClassContinuous
+      ]
+      val edgeScalesOk = List.all (fn xs =>
+        List.all (fn meth =>
+          let
+            val sc = GS.classifyScale {
+              values = xs, method = meth, numClasses = 0,
+              palette = Vector.fromList [], colormap = []
+            }
+            val (lo, hi) = #domain sc
+          in
+            Real.isFinite lo andalso Real.isFinite hi
+          end) methods) [emptyV, nanV, constV]
+
+      val emptyArcs = GS.arcsBy {
+        layerId = "emptyCmap",
+        arcId = fn _ => "a",
+        fromLonLat = fn _ => (0.0, 0.0),
+        toLonLat = fn _ => (10.0, 10.0),
+        value = fn _ => SOME 1.0,
+        colormap = SOME [],
+        defaultColor = Color.black,
+        widthPt = 1.0,
+        arrow = NONE,
+        arrowSizePt = 4.0,
+        segments = 8
+      } (Vector.fromList [()]) (GM.withSize (160.0, 100.0) GM.empty)
+
+      val hugePts = Vector.fromList [
+        {lon = 2.35, lat = 48.85, w = 1.0e308},
+        {lon = 2.35, lat = 48.85, w = 1.0e308}
+      ]
+      val mOverflowH3 = GS.h3BinBy {
+        layerId = "h3ovf",
+        lonLat = fn r => (#lon r, #lat r),
+        weight = SOME #w,
+        resolution = 2,
+        agg = GS.AggSum,
+        method = GS.ClassEqual,
+        numClasses = 3,
+        colormap = [],
+        stroke = NONE,
+        strokeWidthPt = 0.4,
+        legendTitle = NONE
+      } hugePts (GM.withSize (160.0, 100.0) GM.empty)
+
+      val maxCols = Option.getOpt (Int.maxInt, 1000000)
+      val subset = Vector.fromList (List.take (W.worldCountries, 2))
+      val figEdge = GS.facetMaps {
+        facetBy = #iso3,
+        cols = maxCols,
+        gapPt = nan,
+        title = NONE,
+        theme = NONE,
+        panelSize = SOME (120.0, 80.0),
+        sharedExtent = true,
+        buildMap = fn (_, _, baseM) => baseM
+      } subset GM.empty
+      val compEdge = VizFigure.compile (FontBook.default ()) figEdge
+      val scArc = GM.toDraw emptyArcs
+      val scH3 = GM.toDraw mOverflowH3
+    in
+      check ("classifyScale handles empty, all-NaN, constant, and manual degenerate inputs",
+        edgeScalesOk);
+      check ("arcsBy with SOME [] colormap falls back to viridis and compiles",
+        Real.== (#widthPt scArc, 160.0));
+      check ("h3BinBy filters out overflowing AggSum buckets safely",
+        Real.== (#widthPt scH3, 160.0));
+      check ("facetMaps handles cols=Int.maxInt and NaN gapPt without Overflow",
+        Vector.length (#panels compEdge) = 2)
+    end
+
   val tests =
     Test.describe "gis/viz/stat_facet"
       [Test.it "classify-and-choroplethBy" testClassifyAndChoroplethBy,
        Test.it "bubbles-arcs-h3BinBy" testBubblesByArcsByH3BinBy,
-       Test.it "facetMaps-and-vizfigure" testFacetMapsAndHeterogeneousVizFigure]
+       Test.it "facetMaps-and-vizfigure" testFacetMapsAndHeterogeneousVizFigure,
+       Test.it "hardening-regressions" testHardeningRegressions]
 end
 
 structure GisVizStatFacetMain = Main (struct val name = "gis/viz/stat_facet" val tests = GisVizStatFacetTests.tests end)

@@ -106,6 +106,11 @@ struct
   fun rmatmat (op1 : 'a t, y : 'a T.t) : 'a T.t =
     let
       val k = checkMat (#dtype op1, #nrows op1, y, "LinearOp.rmatmat")
+      val () =
+        case (#rmm op1, #rmv op1) of
+          (NONE, NONE) =>
+            E.fail (E.UnsupportedOperation, "LinearOp has no adjoint (rmatmat) implementation")
+        | _ => ()
     in
       if k = 0 orelse #ncols op1 = 0 then T.zeros (#dtype op1) [#ncols op1, k]
       else
@@ -288,13 +293,14 @@ struct
         else ()
       val rmvOpt =
         case (#rmv a, #rmv b) of
-          (SOME fa, SOME fb) => SOME (fn y => T.add (fa y, fb y))
+          (SOME _, SOME _) => SOME (fn y => T.add (rmatvec (a, y), rmatvec (b, y)))
         | _ => NONE
+      val hasRmm =
+        (Option.isSome (#rmm a) orelse Option.isSome (#rmv a))
+        andalso (Option.isSome (#rmm b) orelse Option.isSome (#rmv b))
       val rmmOpt =
-        case (rmvOpt, #rmm a, #rmm b) of
-          (NONE, _, _) => NONE
-        | (SOME _, SOME fa, SOME fb) => SOME (fn y => T.add (fa y, fb y))
-        | (SOME _, _, _) => SOME (fn y => T.add (rmatmat (a, y), rmatmat (b, y)))
+        if hasRmm then SOME (fn y => T.add (rmatmat (a, y), rmatmat (b, y)))
+        else NONE
     in
       {
         dtype = #dtype a,
@@ -312,18 +318,21 @@ struct
       val dt = #dtype a
       val () = S.checkSameDtype (dt, #dtype b)
       val () =
-        if #nrows a <> #nrows b orelse #ncols a <> #ncols b then
+        if not (Option.isSome (D.ringOps dt)) then
+          E.fail (E.InvalidDtype, ("LinearOp.sub: dtype " ^ D.name dt ^ " has no subtraction"))
+        else if #nrows a <> #nrows b orelse #ncols a <> #ncols b then
           E.fail (E.DimensionMismatch, "LinearOp.sub shape mismatch")
         else ()
       val rmvOpt =
         case (#rmv a, #rmv b) of
-          (SOME fa, SOME fb) => SOME (fn y => T.sub (fa y, fb y))
+          (SOME _, SOME _) => SOME (fn y => T.sub (rmatvec (a, y), rmatvec (b, y)))
         | _ => NONE
+      val hasRmm =
+        (Option.isSome (#rmm a) orelse Option.isSome (#rmv a))
+        andalso (Option.isSome (#rmm b) orelse Option.isSome (#rmv b))
       val rmmOpt =
-        case (rmvOpt, #rmm a, #rmm b) of
-          (NONE, _, _) => NONE
-        | (SOME _, SOME fa, SOME fb) => SOME (fn y => T.sub (fa y, fb y))
-        | (SOME _, _, _) => SOME (fn y => T.sub (rmatmat (a, y), rmatmat (b, y)))
+        if hasRmm then SOME (fn y => T.sub (rmatmat (a, y), rmatmat (b, y)))
+        else NONE
     in
       {
         dtype = dt,
@@ -339,13 +348,18 @@ struct
   fun scale (alpha : 'a, op1 : 'a t) : 'a t =
     let
       val dt = #dtype op1
+      val ops = S.algOps dt
+      val () =
+        if not (#isFinite ops alpha) then
+          E.fail (E.NonFiniteInput, "LinearOp.scale: non-finite scalar")
+        else ()
       val s = T.scalar dt alpha
       val sConj = T.conj s
-      val rmvOpt = Option.map (fn f => fn y => T.mul (sConj, f y)) (#rmv op1)
+      val rmvOpt = Option.map (fn _ => fn y => T.mul (sConj, rmatvec (op1, y))) (#rmv op1)
       val rmmOpt =
-        case rmvOpt of
-          NONE => NONE
-        | SOME _ => SOME (fn y => T.mul (sConj, rmatmat (op1, y)))
+        if Option.isSome (#rmm op1) orelse Option.isSome (#rmv op1) then
+          SOME (fn y => T.mul (sConj, rmatmat (op1, y)))
+        else NONE
     in
       {
         dtype = dt,
@@ -365,11 +379,11 @@ struct
         if not (Option.isSome (D.ringOps dt)) then
           E.fail (E.InvalidDtype, ("LinearOp.neg: dtype " ^ D.name dt ^ " has no negation"))
         else ()
-      val rmvOpt = Option.map (fn f => fn y => T.neg (f y)) (#rmv op1)
+      val rmvOpt = Option.map (fn _ => fn y => T.neg (rmatvec (op1, y))) (#rmv op1)
       val rmmOpt =
-        case rmvOpt of
-          NONE => NONE
-        | SOME _ => SOME (fn y => T.neg (rmatmat (op1, y)))
+        if Option.isSome (#rmm op1) orelse Option.isSome (#rmv op1) then
+          SOME (fn y => T.neg (rmatmat (op1, y)))
+        else NONE
     in
       {
         dtype = dt,
@@ -393,12 +407,14 @@ struct
         else ()
       val rmvOpt =
         case (#rmv a, #rmv b) of
-          (SOME fa, SOME fb) => SOME (fn y => fb (fa y))
+          (SOME _, SOME _) => SOME (fn y => rmatvec (b, rmatvec (a, y)))
         | _ => NONE
+      val hasRmm =
+        (Option.isSome (#rmm a) orelse Option.isSome (#rmv a))
+        andalso (Option.isSome (#rmm b) orelse Option.isSome (#rmv b))
       val rmmOpt =
-        case rmvOpt of
-          NONE => NONE
-        | SOME _ => SOME (fn y => rmatmat (b, rmatmat (a, y)))
+        if hasRmm then SOME (fn y => rmatmat (b, rmatmat (a, y)))
+        else NONE
     in
       {
         dtype = #dtype a,
@@ -413,22 +429,22 @@ struct
 
   fun adjoint (op1 : 'a t) : 'a t =
     let
+      val () =
+        if not (Option.isSome (#rmv op1)) andalso not (Option.isSome (#rmm op1)) then
+          E.fail (E.UnsupportedOperation, "LinearOp.adjoint: underlying operator has no adjoint")
+        else ()
       val mvFn =
         case #rmv op1 of
-          SOME f => f
+          SOME _ => (fn x => rmatvec (op1, x))
         | NONE => (fn _ => E.fail (E.UnsupportedOperation, "LinearOp.adjoint: underlying operator has no rmatvec"))
-      val mmOpt =
-        case (#rmm op1, #rmv op1) of
-          (SOME f, _) => SOME f
-        | (NONE, SOME _) => SOME (fn y => rmatmat (op1, y))
-        | (NONE, NONE) => NONE
+      val mmOpt = SOME (fn y => rmatmat (op1, y))
     in
       {
         dtype = #dtype op1,
         nrows = #ncols op1,
         ncols = #nrows op1,
         mv = mvFn,
-        rmv = SOME (#mv op1),
+        rmv = SOME (fn y => matvec (op1, y)),
         mm = mmOpt,
         rmm = SOME (fn x => matmat (op1, x))
       }
@@ -440,14 +456,15 @@ struct
     in
       if D.isComplex (D.id dt) then
         let
+          val () =
+            if not (Option.isSome (#rmv op1)) andalso not (Option.isSome (#rmm op1)) then
+              E.fail (E.UnsupportedOperation, "LinearOp.transpose: underlying operator has no adjoint")
+            else ()
           val mvFn =
             case #rmv op1 of
-              SOME f => (fn x => T.conj (f (T.conj x)))
+              SOME _ => (fn x => T.conj (rmatvec (op1, T.conj x)))
             | NONE => (fn _ => E.fail (E.UnsupportedOperation, "LinearOp.transpose: underlying operator has no rmatvec"))
-          val mmOpt =
-            case #rmv op1 of
-              SOME _ => SOME (fn x => T.conj (rmatmat (op1, T.conj x)))
-            | NONE => NONE
+          val mmOpt = SOME (fn x => T.conj (rmatmat (op1, T.conj x)))
         in
           {
             dtype = dt,
@@ -479,11 +496,11 @@ struct
         let
           fun iter (f, rem, v) =
             if rem <= 0 then v else iter (f, rem - 1, f v)
-          val rmvOpt = Option.map (fn rf => fn y => iter (rf, k, y)) (#rmv op1)
+          val rmvOpt = Option.map (fn _ => fn y => iter (fn z => rmatvec (op1, z), k, y)) (#rmv op1)
           val rmmOpt =
-            case rmvOpt of
-              NONE => NONE
-            | SOME _ => SOME (fn y => iter (fn z => rmatmat (op1, z), k, y))
+            if Option.isSome (#rmm op1) orelse Option.isSome (#rmv op1) then
+              SOME (fn y => iter (fn z => rmatmat (op1, z), k, y))
+            else NONE
         in
           {
             dtype = dt,
@@ -499,18 +516,23 @@ struct
 
   fun shift (op1 : 'a t, sigma : 'a) : 'a t =
     let
+      val dt = #dtype op1
+      val ops = S.algOps dt
       val () =
         if #nrows op1 <> #ncols op1 then
           E.fail (E.NotSquare, "LinearOp.shift requires a square operator")
+        else if not (Option.isSome (D.ringOps dt)) then
+          E.fail (E.InvalidDtype, ("LinearOp.shift: dtype " ^ D.name dt ^ " has no subtraction"))
+        else if not (#isFinite ops sigma) then
+          E.fail (E.NonFiniteInput, "LinearOp.shift: non-finite shift scalar")
         else ()
-      val dt = #dtype op1
       val s = T.scalar dt sigma
       val sConj = T.conj s
-      val rmvOpt = Option.map (fn rf => fn y => T.sub (rf y, T.mul (sConj, y))) (#rmv op1)
+      val rmvOpt = Option.map (fn _ => fn y => T.sub (rmatvec (op1, y), T.mul (sConj, y))) (#rmv op1)
       val rmmOpt =
-        case rmvOpt of
-          NONE => NONE
-        | SOME _ => SOME (fn y => T.sub (rmatmat (op1, y), T.mul (sConj, y)))
+        if Option.isSome (#rmm op1) orelse Option.isSome (#rmv op1) then
+          SOME (fn y => T.sub (rmatmat (op1, y), T.mul (sConj, y)))
+        else NONE
     in
       {
         dtype = dt,
@@ -566,6 +588,7 @@ struct
         let
           val isCpx = D.isComplex id
           val tEff = Int.min (t, n)
+          val _ = S.validateDenseBytes L.default dt (Int.max (m, n), tEff)
 
           fun toF64 (ten : 'a T.t) : T.f64 =
             let
@@ -695,7 +718,7 @@ struct
                     if j >= tEff then ()
                     else
                       let
-                        fun drawCol () =
+                        fun drawCol tries =
                           let
                             fun fillR i =
                               if i >= n then ()
@@ -714,10 +737,10 @@ struct
                                   d >= Real.fromInt n * invN * invN * (1.0 - 1.0e~12) orelse isPar (k + 1)
                                 end
                           in
-                            if n > 1 andalso isPar 0 then drawCol () else ()
+                            if n > 1 andalso tries < 16 andalso isPar 0 then drawCol (tries + 1) else ()
                           end
                       in
-                        drawCol ();
+                        drawCol 0;
                         fillCol (j + 1)
                       end
                   val () = fillCol 1
@@ -762,6 +785,22 @@ struct
                     in
                       chk 0
                     end
+                  fun colParallelToPrev j =
+                    let
+                      fun chk k =
+                        if k >= j then false
+                        else
+                          let
+                            fun dot (i, acc) =
+                              if i >= m then acc
+                              else dot (i + 1, acc + RealArray.sub (sArr, i * tEff + j)
+                                                    * RealArray.sub (sArr, i * tEff + k))
+                          in
+                            Real.abs (dot (0, 0.0)) >= Real.fromInt m - 0.5 orelse chk (k + 1)
+                          end
+                    in
+                      chk 0
+                    end
                   fun allParallel () =
                     if not (!hasSOld) then false
                     else
@@ -776,10 +815,10 @@ struct
                     let
                       fun resampleCol j =
                         if j >= tEff then ()
-                        else if (!hasSOld andalso colParallelToOld j) then
+                        else if m > 1 andalso ((!hasSOld andalso colParallelToOld j) orelse colParallelToPrev j) then
                           let
                             fun tryResample tries =
-                              if tries >= 8 then ()
+                              if tries >= 16 then ()
                               else
                                 let
                                   fun fillR i =
@@ -787,7 +826,9 @@ struct
                                     else (RealArray.update (sArr, i * tEff + j, nextSign ()); fillR (i + 1))
                                   val () = fillR 0
                                 in
-                                  if colParallelToOld j then tryResample (tries + 1) else ()
+                                  if ((!hasSOld andalso colParallelToOld j) orelse colParallelToPrev j) then
+                                    tryResample (tries + 1)
+                                  else ()
                                 end
                           in
                             tryResample 0;
@@ -845,6 +886,27 @@ struct
                     in
                       chk 0
                     end
+                  fun colParallelToPrev j =
+                    let
+                      fun chk k =
+                        if k >= j then false
+                        else
+                          let
+                            fun dot (i, dr, di) =
+                              if i >= m then S.hypot (dr, di)
+                              else
+                                let
+                                  val {re = ar, im = ai} = Array.sub (sArr, i * tEff + j)
+                                  val {re = br, im = bi} = Array.sub (sArr, i * tEff + k)
+                                in
+                                  dot (i + 1, dr + (ar * br + ai * bi), di + (ai * br - ar * bi))
+                                end
+                          in
+                            dot (0, 0.0, 0.0) >= Real.fromInt m - 1.0e~6 orelse chk (k + 1)
+                          end
+                    in
+                      chk 0
+                    end
                   fun allParallel () =
                     if not (!hasSOld) then false
                     else
@@ -857,6 +919,30 @@ struct
                 in
                   if not stopNow then
                     let
+                      fun resampleCol j =
+                        if j >= tEff then ()
+                        else if m > 1 andalso ((!hasSOld andalso colParallelToOld j) orelse colParallelToPrev j) then
+                          let
+                            fun tryResample tries =
+                              if tries >= 16 then ()
+                              else
+                                let
+                                  fun fillR i =
+                                    if i >= m then ()
+                                    else (Array.update (sArr, i * tEff + j, {re = nextSign (), im = 0.0});
+                                          fillR (i + 1))
+                                  val () = fillR 0
+                                in
+                                  if ((!hasSOld andalso colParallelToOld j) orelse colParallelToPrev j) then
+                                    tryResample (tries + 1)
+                                  else ()
+                                end
+                          in
+                            tryResample 0;
+                            resampleCol (j + 1)
+                          end
+                        else resampleCol (j + 1)
+                      val () = if tEff > 1 then resampleCol 0 else ()
                       fun saveS i =
                         if i >= m * tEff then ()
                         else

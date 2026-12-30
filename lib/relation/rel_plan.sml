@@ -319,7 +319,13 @@ struct
               val itemTbl = StringTable.new (List.length items * 2 + 4)
               val () =
                 List.app (fn ProjItem r =>
-                  StringTable.insert (itemTbl, RelCol.anyName (#outCol r), SOME (RelCol.anyKind (#outCol r)))) items
+                  let val nm = RelCol.anyName (#outCol r)
+                  in
+                    if StringTable.member (itemTbl, nm) then
+                      raise SchemaViolation ("withCols: duplicate target column '" ^ nm ^ "'")
+                    else
+                      StringTable.insert (itemTbl, nm, SOME (RelCol.anyKind (#outCol r)))
+                  end) items
               val updated =
                 List.map (fn (n, k) =>
                   case StringTable.find (itemTbl, n) of
@@ -393,8 +399,16 @@ struct
               val rs' =
                 List.map (fn (rn, k) =>
                   if hasName (ls, rn) then (rn ^ rightSuffix, k) else (rn, k)) rs
+              val combined = ls' @ rs'
+              val seen = StringTable.new (List.length combined * 2 + 4)
+              val () =
+                List.app (fn (nm, _) =>
+                  if StringTable.member (seen, nm) then
+                    raise SchemaViolation ("crossJoinWithSuffix: column collision '" ^ nm ^ "' after suffixing")
+                  else
+                    StringTable.insert (seen, nm, ())) combined
             in
-              ls' @ rs'
+              combined
             end
         | Divide {left, right} =>
             let

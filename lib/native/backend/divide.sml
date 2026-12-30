@@ -85,7 +85,7 @@ struct
           [Copy (Z, X), Neg Z, Sar (Z, 63)]
           @ (if quotient then [Add (N, Z)] else [And (Z, c), Add (X, Z), Copy (N, X)])
     in
-      if c = 0 orelse (signed andalso c = ~1) then NONE
+      if c = 0 orelse (signed andalso c = ~1) orelse (not signed andalso negative) then NONE
       else if c = 1 then SOME (if quotient then [] else [Set (N, 0)])
       else if IntInf.andb (size, IntInf.- (size, 1)) = 0 then
         let val k = IntInf.log2 size

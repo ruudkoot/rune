@@ -21,9 +21,16 @@ struct
     else buildError (YamlPos.Anchor, "B102", "invalid YAML anchor name: '" ^ name ^ "'")
 
   fun checkTag tag =
-    if String.size tag > 0 andalso Utf8.isValid tag
-       andalso not (CharVector.exists (fn c => c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r") tag) then ()
-    else buildError (YamlPos.Tag, "B103", "invalid YAML tag: '" ^ tag ^ "'")
+    let
+      fun badChar c =
+        let val b = Char.ord c in
+          b <= 0x20 orelse b = 0x7F orelse c = #"<" orelse c = #">"
+        end
+    in
+      if String.size tag > 0 andalso Utf8.isValid tag
+         andalso not (CharVector.exists badChar tag) then ()
+      else buildError (YamlPos.Tag, "B103", "invalid YAML tag: '" ^ tag ^ "'")
+    end
 
   val null = Yaml.Null
   fun bool b = Yaml.Bool b

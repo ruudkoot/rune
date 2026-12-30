@@ -58,6 +58,44 @@ struct
       go (b, e, oneI)
     end
 
+  fun samePrime (nf : Nf.t, p1 : Nf.prime_ideal, p2 : Nf.prime_ideal) : bool =
+    #p p1 = #p p2 andalso #e p1 = #e p2 andalso #f p1 = #f p2 andalso
+    Ideal.fromPrime (nf, p1) = Ideal.fromPrime (nf, p2)
+
+  fun isZeroIdl (idl : Ideal.t) : bool =
+    let val (h, _) = Ideal.toMatrix idl in
+      IntMat.rows h = 0 orelse IntMat.sub (h, 0, 0) = zeroI
+    end
+
+  fun checkNonZeroIdeal (oper : string, nf : Nf.t, idl : Ideal.t) : unit =
+    let val (h, _) = Ideal.toMatrix idl in
+      if IntMat.rows h <> Nf.degree nf orelse IntMat.cols h <> Nf.degree nf then
+        MathError.raiseError (MathError.DimensionMismatch, oper,
+          "ideal degree does not match base field")
+      else if isZeroIdl idl then
+        MathError.raiseError (MathError.Domain, oper, "ideal cannot be zero")
+      else ()
+    end
+
+  fun eltPowModHnf (nf : Nf.t, base : Nf.elt, exp : IntInf.int, hnfMat : IntMat.t) : Nf.elt =
+    let
+      fun go (b, e, acc) =
+        if IntInf.<= (e, zeroI) then acc
+        else
+          let
+            val acc' =
+              if IntInf.andb (e, oneI) <> zeroI then
+                Nf.eltReduce (nf, Nf.eltMul (nf, acc, b), hnfMat)
+              else acc
+            val eHalf = IntInf.~>> (e, 0w1)
+          in
+            if IntInf.<= (eHalf, zeroI) then acc'
+            else go (Nf.eltReduce (nf, Nf.eltMul (nf, b, b), hnfMat), eHalf, acc')
+          end
+    in
+      go (Nf.eltReduce (nf, base, hnfMat), exp, Nf.one nf)
+    end
+
   fun fracPartBall (prec : int, x : RealBall.t) : RealBall.t =
     case RealBall.floor x of
       SOME f => RealBall.sub prec (x, RealBall.fromIntInf f)
@@ -405,14 +443,24 @@ struct
             if col >= m then ()
             else
               let
-                fun findPiv (i, bestI, bestAbs) =
+                fun findPiv (i, bestI, bestAbsOpt : BigFloat.t option) =
                   if i >= m then bestI
                   else
-                    let val a = RealBall.toReal (RealBall.abs (get (i, col))) in
-                      if bestI < 0 orelse a > bestAbs then findPiv (i + 1, i, a)
-                      else findPiv (i + 1, bestI, bestAbs)
+                    let
+                      val v = get (i, col)
+                    in
+                      if RealBall.containsZero v then findPiv (i + 1, bestI, bestAbsOpt)
+                      else
+                        let val a = RealBall.mid (RealBall.abs v) in
+                          case bestAbsOpt of
+                            NONE => findPiv (i + 1, i, SOME a)
+                          | SOME ba =>
+                              if BigFloat.compare (a, ba) = GREATER then
+                                findPiv (i + 1, i, SOME a)
+                              else findPiv (i + 1, bestI, bestAbsOpt)
+                        end
                     end
-                val pr = findPiv (col, ~1, 0.0)
+                val pr = findPiv (col, ~1, NONE)
                 val () =
                   if pr < 0 orelse RealBall.containsZero (get (pr, col)) then
                     MathError.raiseError (MathError.Precision, "GChar", "singular or low-precision period matrix")
@@ -508,11 +556,25 @@ struct
       val tuLog = (zmLogVec tuGen, nfEmbedLog (pWork, nf, tuGen))
 
       (* Column indices in M0:
-         0..ns-1 : S_i^{d_i} = (alpha_i)
-         ns..ns+nu-1 : fundamental units u_j
+         0..ns-1 : S_i^{d_i} = (alpha_i), relation (d_i e_i, +zm(alpha_i), +arch(alpha_i))
+         ns..ns+nu-1 : fundamental units u_j, relation (0, -zm(u_j), -arch(u_j))
          ns+nu..ns+nu+nc-1 : bidCyc_k * e_{ns+k}
-         ns+nu+nc : zeta_K
+         ns+nu+nc : zeta_K, relation (0, -zm(zeta_K), -arch(zeta_K))
          ns+nu+nc+1..nm-1 : r2 arg shifts *)
+      fun m0IntEntry (ri : int, k : int) : IntInf.int =
+        if k < ns then
+          (if ri < ns then (if ri = k then List.nth (clCyc, k) else zeroI)
+           else Vector.sub (#1 (Vector.sub (sLogs, k)), ri - ns))
+        else if k < ns + nu then
+          (if ri < ns then zeroI
+           else IntInf.~ (Vector.sub (#1 (Vector.sub (fuLogs, k - ns)), ri - ns)))
+        else if k < ns + nu + nc then
+          (if ri = ns + (k - ns - nu) then List.nth (bidCyc, k - ns - nu) else zeroI)
+        else if k = ns + nu + nc then
+          (if ri < ns then zeroI
+           else IntInf.~ (Vector.sub (#1 tuLog, ri - ns)))
+        else zeroI
+
       fun getM0Col (c : int) : RealBall.t vector =
         if c < ns then
           let
@@ -521,8 +583,8 @@ struct
           in
             Vector.tabulate (nm, fn r =>
               if r < ns then (if r = c then RealBall.fromIntInf di else RealBall.zero)
-              else if r < ns + nc then RealBall.fromIntInf (IntInf.~ (Vector.sub (zm, r - ns)))
-              else RealBall.neg (Vector.sub (arch, r - ns - nc)))
+              else if r < ns + nc then RealBall.fromIntInf (Vector.sub (zm, r - ns))
+              else Vector.sub (arch, r - ns - nc))
           end
         else if c < ns + nu then
           let val (zm, arch) = Vector.sub (fuLogs, c - ns) in
@@ -580,7 +642,8 @@ struct
                           in
                             case RealBall.roundInt scaled of
                               SOME v => v
-                            | NONE => zeroI
+                            | NONE => MathError.raiseError (MathError.Precision, "GChar.init",
+                                        "insufficient precision for torsion unit argument")
                           end
                         else
                           if c - (ns + nu + nc + 1) = sIdx then wK else zeroI
@@ -611,24 +674,7 @@ struct
                           val uVal = Vector.sub (Vector.sub (colsStepA, k), ci)
                         in
                           if uVal = zeroI then sum (k + 1, acc)
-                          else
-                            let
-                              val m0Entry =
-                                if k < ns then
-                                  (if ri < ns then (if ri = k then List.nth (clCyc, k) else zeroI)
-                                   else IntInf.~ (Vector.sub (#1 (Vector.sub (sLogs, k)), ri - ns)))
-                                else if k < ns + nu then
-                                  (if ri < ns then zeroI
-                                   else IntInf.~ (Vector.sub (#1 (Vector.sub (fuLogs, k - ns)), ri - ns)))
-                                else if k < ns + nu + nc then
-                                  (if ri = ns + (k - ns - nu) then List.nth (bidCyc, k - ns - nu) else zeroI)
-                                else if k = ns + nu + nc then
-                                  (if ri < ns then zeroI
-                                   else IntInf.~ (Vector.sub (#1 tuLog, ri - ns)))
-                                else zeroI
-                            in
-                              sum (k + 1, IntInf.+ (acc, IntInf.* (m0Entry, uVal)))
-                            end
+                          else sum (k + 1, IntInf.+ (acc, IntInf.* (m0IntEntry (ri, k), uVal)))
                         end
                   in
                     sum (0, zeroI)
@@ -668,13 +714,21 @@ struct
             sum (0, RealBall.zero)
           end))
 
-      (* Exact integer top-left H_tors = M[0..ns+nc-1, 0..ns+nc-1] *)
+      (* Exact integer top-left H_tors = M[0..ns+nc-1, 0..ns+nc-1] computed directly in IntInf *)
       val n0 = ns + nc
       val hTors = IntMat.fromRows (Vector.tabulate (n0, fn i =>
         Vector.tabulate (n0, fn j =>
-          case RealBall.roundInt (Vector.sub (Vector.sub (mMat, i), j)) of
-            SOME v => v
-          | NONE => zeroI)))
+          let
+            fun sum (k, acc) =
+              if k >= nm then acc
+              else
+                let val uVal = IntMat.sub (u0, k, j) in
+                  if uVal = zeroI then sum (k + 1, acc)
+                  else sum (k + 1, IntInf.+ (acc, IntInf.* (m0IntEntry (i, k), uVal)))
+                end
+          in
+            sum (0, zeroI)
+          end)))
       val hTorsT = IntMat.transpose hTors
       val (snfCycRaw, uSnfRaw, uiSnfRaw) = snfWithLeftTransform hTorsT
       val keptIdxs =
@@ -863,13 +917,24 @@ struct
 
   fun init (prec : int) (baseBnf : Bnf.t, modl : Ideal.modulus) : t =
     let
+      val () =
+        if prec <= 0 then
+          MathError.raiseError (MathError.Precision, "GChar.init", "precision must be positive")
+        else ()
       val pWork = Int.max (prec, 128)
       val nf0 = Bnf.nf baseBnf
       val nf = Nf.newPrec (nf0, pWork)
-      val (r1, r2) = Nf.sign nf
+      val (r1, _) = Nf.sign nf
       val (fIdl, archMask) = modl
+      val (hF, denF) = Ideal.toMatrix fIdl
       val () =
-        if Vector.length archMask <> r1 then
+        if IntMat.rows hF <> Nf.degree nf orelse IntMat.cols hF <> Nf.degree nf then
+          MathError.raiseError (MathError.DimensionMismatch, "GChar.init",
+            "modulus ideal degree does not match base field")
+        else if isZeroIdl fIdl orelse denF <> oneI then
+          MathError.raiseError (MathError.Domain, "GChar.init",
+            "modulus ideal must be nonzero and integral")
+        else if Vector.length archMask <> r1 then
           MathError.raiseError (MathError.DimensionMismatch, "GChar.init", "archMask length must equal r1")
         else ()
       val fFacs = Ideal.factor (nf, fIdl)
@@ -929,6 +994,10 @@ struct
 
   fun newPrec (gc : t, prec : int) : t =
     let
+      val () =
+        if prec <= 0 then
+          MathError.raiseError (MathError.Precision, "GChar.newPrec", "precision must be positive")
+        else ()
       val pWork = Int.max (prec, 128)
       val nf = Nf.newPrec (#nf gc, pWork)
       val fus = Bnf.fundUnits (#bnf gc)
@@ -969,6 +1038,7 @@ struct
     let
       val pWork = Int.max (prec, 128) + 64
       val nf = if pWork > #prec gc then Nf.newPrec (#nf gc, pWork) else #nf gc
+      val () = checkNonZeroIdeal ("GChar.log", nf, idl)
       val {classCoords, ...} = Bnf.isPrincipal (#bnf gc, idl)
       val ns = Vector.length (#sPrimes gc)
       val prodS =
@@ -992,24 +1062,31 @@ struct
       val zm = if List.null bidCyc then [] else Ideal.log (nf, alpha, #bid gc)
       val arch = nfEmbedLog (pWork, nf, alpha)
       val normIdl = Ideal.norm (nf, idl)
-      val logNormDiv2Pi = RealBall.divide pWork (RealElem.ln pWork (RealBall.fromRational pWork normIdl), RealConst.tau pWork)
+      val logNorm = RealElem.ln pWork (RealBall.fromRational pWork normIdl)
       val vPart = Vector.fromList (List.map RealBall.fromIntInf classCoords)
       val zmPart = Vector.fromList (List.map (fn x => RealBall.fromIntInf (IntInf.~ x)) zm)
       val archPart = Vector.map RealBall.neg arch
     in
-      (Vector.concat [vPart, zmPart, archPart], logNormDiv2Pi)
+      (Vector.concat [vPart, zmPart, archPart], logNorm)
     end
 
   fun log (prec : int) (gc : t, idl : Ideal.t) : RealBall.t vector =
     let
-      val (vec, normComp) = logInternal (prec, gc, idl)
+      val () =
+        if prec <= 0 then
+          MathError.raiseError (MathError.Precision, "GChar.log", "precision must be positive")
+        else ()
+      val pWork = Int.max (prec, 128) + 64
+      val (vec, logNorm) = logInternal (prec, gc, idl)
+      val normComp = RealBall.divide pWork (logNorm, RealConst.tau pWork)
     in
       Vector.concat [vec, Vector.fromList [normComp]]
     end
 
-  fun dualLogParts (prec : int, gc : t, c : chi) : RealBall.t vector * RealBall.t =
+  fun dualLogParts (prec : int, gc0 : t, c : chi) : RealBall.t vector * RealBall.t =
     let
       val pWork = Int.max (prec, 128) + 64
+      val gc = if prec > #prec gc0 then newPrec (gc0, prec) else gc0
       val ntors = #ntors gc
       val nfree = #nfree gc
       val ns = Vector.length (#sPrimes gc)
@@ -1059,34 +1136,49 @@ struct
     end
 
   fun dualLog (prec : int) (gc : t, c : chi) : RealBall.t vector =
-    let val (vec, sBall) = dualLogParts (prec, gc, c)
-    in Vector.concat [vec, Vector.fromList [sBall]] end
+    let
+      val () =
+        if prec <= 0 then
+          MathError.raiseError (MathError.Precision, "GChar.dualLog", "precision must be positive")
+        else ()
+      val (vec, sBall) = dualLogParts (prec, gc, c)
+    in
+      Vector.concat [vec, Vector.fromList [sBall]]
+    end
 
   fun eval (prec : int) (gc : t, c : chi, idl : Ideal.t) : ComplexBall.t =
-    if not (isCoprimeToMod (gc, idl)) then ComplexBall.zero
-    else
-      let
-        val pWork = Int.max (prec, 128) + 64
-        val (dl, sBall) = dualLogParts (pWork, gc, c)
-        val (lx, logNormDiv2Pi) = logInternal (pWork, gc, idl)
-        val nm = Vector.length dl
-        val phaseSum =
-          let
-            fun go (i, acc) =
-              if i >= nm then acc
-              else go (i + 1, RealBall.add pWork (acc,
-                RealBall.mul pWork (Vector.sub (dl, i), Vector.sub (lx, i))))
-          in
-            go (0, RealBall.zero)
-          end
-        val phaseMod1 = fracPartBall (pWork, phaseSum)
-        val unitPhase = ComplexElem.expPiI pWork (ComplexBall.fromRealBall (RealBall.mul2Exp (phaseMod1, oneI)))
-        (* Norm factor: exp(-s * log N(idl)) = exp(-2*pi * s * (log N(idl) / 2*pi)) *)
-        val normExp = RealBall.neg (RealBall.mul pWork (RealBall.mul pWork (sBall, logNormDiv2Pi), RealConst.tau pWork))
-        val normFactor = RealElem.exp pWork normExp
-      in
-        ComplexBall.scale pWork (normFactor, unitPhase)
-      end
+    let
+      val () =
+        if prec <= 0 then
+          MathError.raiseError (MathError.Precision, "GChar.eval", "precision must be positive")
+        else ()
+      val () = checkNonZeroIdeal ("GChar.eval", #nf gc, idl)
+    in
+      if not (isCoprimeToMod (gc, idl)) then ComplexBall.zero
+      else
+        let
+          val pWork = Int.max (prec, 128) + 64
+          val (dl, sBall) = dualLogParts (pWork, gc, c)
+          val (lx, logNorm) = logInternal (pWork, gc, idl)
+          val nm = Vector.length dl
+          val phaseSum =
+            let
+              fun go (i, acc) =
+                if i >= nm then acc
+                else go (i + 1, RealBall.add pWork (acc,
+                  RealBall.mul pWork (Vector.sub (dl, i), Vector.sub (lx, i))))
+            in
+              go (0, RealBall.zero)
+            end
+          val phaseMod1 = fracPartBall (pWork, phaseSum)
+          val unitPhase = ComplexElem.expPiI pWork (ComplexBall.fromRealBall (RealBall.mul2Exp (phaseMod1, oneI)))
+          (* Norm factor: exp(-s * log N(idl)) *)
+          val normExp = RealBall.neg (RealBall.mul pWork (sBall, logNorm))
+          val normFactor = RealElem.exp pWork normExp
+        in
+          ComplexBall.scale pWork (normFactor, unitPhase)
+        end
+    end
 
   fun conductor (gc : t, c : chi) : Ideal.t =
     let
@@ -1095,7 +1187,15 @@ struct
       val ntors = #ntors gc
       val nfree = #nfree gc
       val coordsVec = Vector.fromList (#coords c)
-      val n0 = Vector.length (#sPrimes gc) + List.length (AbelianGroup.cyc (Ideal.bidGroup (#bid gc)))
+      val bid = #bid gc
+      val bidCyc = AbelianGroup.cyc (Ideal.bidGroup bid)
+      val nc = List.length bidCyc
+      val n0 = ns + nc
+      val () =
+        if List.length (#coords c) <> ntors + nfree then
+          MathError.raiseError (MathError.DimensionMismatch, "GChar.conductor",
+            "character coordinate length mismatch")
+        else ()
       val torsInt = Vector.tabulate (n0, fn i =>
         let
           fun sum (j, acc) =
@@ -1105,18 +1205,19 @@ struct
         in
           sum (0, zeroI)
         end)
-      (* Exact rational discrete components dl_0..dl_{n0-1} if c_free = 0, else use RealBall + bestAppr *)
       val allFreeZero =
         let
           fun chk i = if i >= nfree then true else Vector.sub (coordsVec, ntors + i) = zeroI andalso chk (i + 1)
         in
           chk 0
         end
-      val (dlVec, _) = dualLogParts (#prec gc, gc, c)
-      val dlFinRats : Rational.t vector =
-        if allFreeZero then
-          Vector.tabulate (n0, fn col =>
+      (* Exact finite bid character coordinates dl[ns + j] in (1/bidCyc[j]) * Z / Z *)
+      val dlBidRats : Rational.t vector =
+        if nc = 0 then Vector.fromList []
+        else if allFreeZero then
+          Vector.tabulate (nc, fn j =>
             let
+              val col = ns + j
               fun sumTors (r, acc) =
                 if r >= n0 then acc
                 else
@@ -1132,16 +1233,38 @@ struct
               Rational.make (numMod, Rational.den rSum)
             end)
         else
-          Vector.tabulate (n0, fn col =>
-            let val r = BallAnalysis.bestAppr (Vector.sub (dlVec, col), IntInf.fromInt 100000) in
-              r
-            end)
+          let
+            val bidCycVec = Vector.fromList bidCyc
+            fun extractAt (pTry : int) : Rational.t vector =
+              let
+                val (dlVec, _) = dualLogParts (pTry, gc, c)
+                fun collect (j, acc) =
+                  if j >= nc then SOME (Vector.fromList (List.rev acc))
+                  else
+                    let
+                      val cj = Vector.sub (bidCycVec, j)
+                      val scaled = RealBall.mul (pTry + 64) (RealBall.fromIntInf cj, Vector.sub (dlVec, ns + j))
+                    in
+                      case RealBall.roundInt scaled of
+                        SOME kv =>
+                          if RealBall.containsInt (scaled, kv) then
+                            collect (j + 1, Rational.make (IntInf.mod (kv, cj), cj) :: acc)
+                          else NONE
+                      | NONE => NONE
+                    end
+              in
+                case collect (0, []) of
+                  SOME v => v
+                | NONE =>
+                    if pTry >= 2048 then
+                      MathError.raiseError (MathError.Precision, "GChar.conductor",
+                        "insufficient precision to recover exact finite character coordinates")
+                    else extractAt (pTry * 2)
+              end
+          in
+            extractAt (Int.max (#prec gc, 128))
+          end
       val fFacs = #fFacs gc
-      val bid = #bid gc
-      val (fIdl, _) = #modl gc
-      val bidCyc = AbelianGroup.cyc (Ideal.bidGroup bid)
-      val nc = List.length bidCyc
-      val _ = fIdl
       fun primeConductor ((pr, e) : Nf.prime_ideal * int) : int =
         let
           fun charValOnElt (elt : Nf.elt) : Rational.t =
@@ -1151,7 +1274,7 @@ struct
                 if j >= nc then acc
                 else
                   let
-                    val dlj = Vector.sub (dlFinRats, ns + j)
+                    val dlj = Vector.sub (dlBidRats, j)
                     val lj = Vector.sub (lg, j)
                   in
                     sum (j + 1, Rational.+ (acc, Rational.* (dlj, Rational.fromIntInf lj)))
@@ -1161,7 +1284,7 @@ struct
             end
           fun isRatInt q = Rational.den q = oneI
           val otherCongs = List.mapPartial (fn (pr2, e2) =>
-            if pr2 = pr then NONE else SOME (pr2, e2, Nf.one nf)) fFacs
+            if samePrime (nf, pr2, pr) then NONE else SOME (pr2, e2, Nf.one nf)) fFacs
           val (r1Sign, _) = Nf.sign nf
           val signPos = if r1Sign = 0 then NONE else SOME (Vector.tabulate (r1Sign, fn _ => 1))
           fun liftLocal elt =
@@ -1232,10 +1355,6 @@ struct
             "infType length must equal r1+r2 or 2*(r1+r2)")
       val (p0, q0) = Vector.sub (pairs, 0)
       val w = p0 + q0
-      val () = Vector.app (fn (pi, qi) =>
-        if pi + qi <> w then
-          MathError.raiseError (MathError.Domain, "GChar.algebraic", "infinity weights p + q must be constant")
-        else ()) pairs
       val torsCyc = List.take (#cyc gc, ntors)
       val torsCoords = List.tabulate (ntors, fn i =>
         let val di = List.nth (torsCyc, i) in
@@ -1250,14 +1369,20 @@ struct
               fun chk i =
                 if i >= nPlaces then ()
                 else
-                  let val (pi, qi) = Vector.sub (pairs, r1 + i - r1) in
-                    if i >= r1 andalso (pi <> w orelse qi <> w) then
-                      MathError.raiseError (MathError.Domain, "GChar.algebraic",
-                        "non-totally-complex algebraic character must have p=q=w at complex places")
-                    else chk (i + 1)
+                  let val (pi, qi) = Vector.sub (pairs, i) in
+                    if i < r1 then
+                      if pi + qi <> w then
+                        MathError.raiseError (MathError.Domain, "GChar.algebraic",
+                          "infinity weights p + q must be constant across real places")
+                      else chk (i + 1)
+                    else
+                      if pi <> w orelse qi <> w then
+                        MathError.raiseError (MathError.Domain, "GChar.algebraic",
+                          "non-totally-complex algebraic character must have p=q=w at complex places")
+                      else chk (i + 1)
                   end
             in
-              chk r1
+              chk 0
             end
           val freeZero = List.tabulate (nfree, fn _ => zeroI)
         in
@@ -1265,6 +1390,11 @@ struct
         end
       else
         let
+          val () = Vector.app (fn (pi, qi) =>
+            if pi + qi <> w then
+              MathError.raiseError (MathError.Domain, "GChar.algebraic",
+                "infinity weights p + q must be constant")
+            else ()) pairs
           val pWork = Int.max (#prec gc, 128) + 64
           val n0 = Vector.length (#sPrimes gc) + List.length (AbelianGroup.cyc (Ideal.bidGroup (#bid gc)))
           val lEnd = n0 + r2
@@ -1385,14 +1515,23 @@ struct
 
   fun localComponent (prec : int) (gc : t, c : chi, pr : Nf.prime_ideal, x : Nf.elt) : ComplexBall.t =
     let
+      val () =
+        if prec <= 0 then
+          MathError.raiseError (MathError.Precision, "GChar.localComponent", "precision must be positive")
+        else ()
       val pWork = Int.max (prec, 128) + 64
       val nf = if pWork > #prec gc then Nf.newPrec (#nf gc, pWork) else #nf gc
+      val () =
+        if Vector.length (Nf.toCoords x) <> Nf.degree nf then
+          MathError.raiseError (MathError.DimensionMismatch, "GChar.localComponent",
+            "element degree does not match base field")
+        else ()
       val v =
         case Nf.eltVal (nf, x, pr) of
           SOME k => k
         | NONE => MathError.raiseError (MathError.DivByZero, "GChar.localComponent", "element is zero")
       val fFacs = #fFacs gc
-      val prMatch = List.find (fn (q, _) => q = pr) fFacs
+      val prMatch = List.find (fn (q, _) => samePrime (nf, q, pr)) fFacs
     in
       case prMatch of
         NONE =>
@@ -1406,14 +1545,11 @@ struct
             val pi =
               case Nf.eltVal (nf, #gen pr, pr) of
                 SOME 1 => #gen pr
-              | _ => Nf.eltAdd (nf, #gen pr, Nf.algToBasis (nf, RatPoly.const (Rational.fromIntInf (#p pr))))
+              | _ => Ideal.appr (nf, Ideal.fromPrime (nf, pr))
             val uElt =
               if v = 0 then x
               else Nf.eltDiv (nf, x, Nf.eltPow (nf, pi, IntInf.fromInt v))
-            (* Make uElt integral modulo pr^e *)
-            val pPowDen = Rational.den (Nf.eltNorm (nf, uElt))
-            val _ = pPowDen
-            val (uNum, _) =
+            val uNum =
               let
                 val peIdl = Ideal.pow (nf, Ideal.fromPrime (nf, pr), IntInf.fromInt e)
                 val (peHnf, _) = Ideal.toMatrix peIdl
@@ -1421,15 +1557,14 @@ struct
                 val bidPr = Ideal.star (nf, (peIdl, archZ))
                 val lgPr = Ideal.log (nf, uElt, bidPr)
                 val gensPr = Ideal.bidGens bidPr
-                val uInt = ListPair.foldl (fn (g, ex, acc) =>
-                  if ex = zeroI then acc
-                  else Nf.eltReduce (nf, Nf.eltMul (nf, acc, Nf.eltPow (nf, g, ex)), peHnf))
-                  (Nf.one nf) (gensPr, lgPr)
               in
-                (uInt, oneI)
+                ListPair.foldl (fn (g, ex, acc) =>
+                  if ex = zeroI then acc
+                  else Nf.eltReduce (nf, Nf.eltMul (nf, acc, eltPowModHnf (nf, g, ex, peHnf)), peHnf))
+                  (Nf.one nf) (gensPr, lgPr)
               end
             val otherCongs = List.mapPartial (fn (pr2, e2) =>
-              if pr2 = pr then NONE else SOME (pr2, e2, Nf.one nf)) fFacs
+              if samePrime (nf, pr2, pr) then NONE else SOME (pr2, e2, Nf.one nf)) fFacs
             val (dl, sBall) = dualLogParts (pWork, gc, c)
             val ns = Vector.length (#sPrimes gc)
             val bid = #bid gc
@@ -1477,8 +1612,18 @@ struct
 
   fun identify (prec : int) (gc : t, c : chi) : RealBall.t vector =
     let
+      val () =
+        if prec <= 0 then
+          MathError.raiseError (MathError.Precision, "GChar.identify", "precision must be positive")
+        else ()
       val pWork = Int.max (prec, 128)
       val ntors = #ntors gc
+      val nfree = #nfree gc
+      val () =
+        if List.length (#coords c) <> ntors + nfree then
+          MathError.raiseError (MathError.DimensionMismatch, "GChar.identify",
+            "character coordinate length mismatch")
+        else ()
       val cycVec = Vector.fromList (#cyc gc)
       val cs = Vector.fromList (#coords c)
       val discBalls = Vector.tabulate (Vector.length cs, fn i =>

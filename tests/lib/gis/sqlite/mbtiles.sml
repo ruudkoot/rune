@@ -150,7 +150,42 @@ struct
             MbTiles.putTile (strictM, {z = 0, x = 0, y = 0}, bigTile));
           MbTiles.setMetadataValue (mem, "bounds", "bad,bounds");
           raises ("malformed bounds rejected", isCode E.FormatError, fn () =>
-            ignore (MbTiles.getMetadata mem))
+            ignore (MbTiles.getMetadata mem));
+          MbTiles.setMetadataValue (mem, "bounds", "0abc,0,1,1");
+          raises ("trailing garbage in bounds rejected", isCode E.FormatError, fn () =>
+            ignore (MbTiles.getMetadata mem));
+          MbTiles.setMetadataValue (mem, "bounds", "10,0,-10,10");
+          raises ("inverted bounds rejected", isCode E.FormatError, fn () =>
+            ignore (MbTiles.getMetadata mem));
+          MbTiles.setMetadataValue (mem, "bounds", "0,0,1,1");
+          MbTiles.setMetadataValue (mem, "minzoom", "99999999999999999999999999999");
+          raises ("overflowing minzoom rejected with FormatError (not Overflow)", isCode E.FormatError, fn () =>
+            ignore (MbTiles.getMetadata mem));
+          MbTiles.setMetadataValue (mem, "minzoom", "2xyz");
+          raises ("trailing garbage in minzoom rejected", isCode E.FormatError, fn () =>
+            ignore (MbTiles.getMetadata mem));
+          MbTiles.setMetadataValue (mem, "minzoom", "0");
+          raises ("setMetadata rejects minzoom > maxzoom", isCode E.FormatError, fn () =>
+            MbTiles.setMetadata (mem, {
+              name = NONE, format = NONE, bounds = NONE, center = NONE,
+              minzoom = SOME 10, maxzoom = SOME 5, attribution = NONE,
+              description = NONE, layerType = NONE, version = NONE,
+              tileJson = NONE, extra = []
+            }));
+          (* Huge 64-bit SQLite zoom_level must raise InvalidGridCell instead of Overflow *)
+          Sqlite.execParams (MbTiles.db mem,
+            "INSERT INTO tiles (zoom_level, tile_column, tile_row, tile_data) VALUES (?, 0, 0, ?)",
+            [SqliteValue.Int (Option.valOf Int64.maxInt), SqliteValue.Blob (Byte.stringToBytes "z")]);
+          raises ("Int64.maxInt zoom_level in tiles raises InvalidGridCell", isCode E.InvalidGridCell, fn () =>
+            ignore (MbTiles.foldTiles (mem, fn (_, n) => n + 1, 0)));
+          (* Oversized TileJSON metadata rejected under strict limits *)
+          let
+            val bigJson = "\"" ^ CharVector.tabulate (IntInf.toInt (#maxInputBytes GisLimits.strict) + 10, fn _ => #"a") ^ "\""
+          in
+            MbTiles.setMetadataValue (mem, "json", bigJson);
+            raises ("oversized TileJSON metadata rejected under strict limits", isCode E.LimitExceeded, fn () =>
+              ignore (MbTiles.getMetadata strictM))
+          end
         end)
     end
 

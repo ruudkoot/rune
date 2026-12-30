@@ -22,6 +22,7 @@ struct
 
   fun perceiveRings (lim : ChemLimits.limits) (mol : ChemMol.t) : ChemMol.ring_info =
     let
+      val () = ChemLimits.validate lim
       val n = ChemMol.atomCount mol
       val m = ChemMol.bondCount mol
       val () =
@@ -42,36 +43,82 @@ struct
         }
       else
         let
-          val csr = ChemMol.toGraphCsr mol
-          val vw = GraphCsr.fullView csr
-          val mcb = GraphStruct.minimumCycleBasis vw
-          val rel = GraphStruct.relevantCycles vw
+          (* Compute exact cyclomatic number (SSSR rank) = m - n + numComps in O(n + m)
+             before running cycle-basis algorithms so acyclic molecules fast-path and
+             dense graphs exceeding maxRings are rejected immediately. *)
+          val vis = Array.array (n, false)
+          val q = DynArray.new (16, 0)
+          val numComps = ref 0
+          fun bfs start =
+            let
+              val () = numComps := !numComps + 1
+              val () = Array.update (vis, start, true)
+              val () = DynArray.clear q
+              val () = DynArray.push (q, start)
+              fun step h =
+                if h >= DynArray.length q then ()
+                else
+                  let val u = DynArray.sub (q, h)
+                  in
+                    List.app (fn (v, _) =>
+                      if not (Array.sub (vis, v)) then
+                        (Array.update (vis, v, true); DynArray.push (q, v))
+                      else ()) (ChemMol.neighbors (mol, u));
+                    step (h + 1)
+                  end
+            in
+              step 0
+            end
+          fun countComps a =
+            if a >= n then ()
+            else (if not (Array.sub (vis, a)) then bfs a else (); countComps (a + 1))
+          val () = countComps 0
+          val cyclomatic = m - n + !numComps
           val maxR = #maxRings lim
           val maxSz = #maxRingSize lim
-          val () =
-            if List.length (#cycles mcb) > maxR orelse List.length (#cycles rel) > maxR then
-              ChemError.fail (ChemError.LimitExceeded, "LIM-RINGS",
-                "ring count exceeds maxRings " ^ Int.toString maxR)
-            else ()
-          fun convCycles (cs : GraphStruct.cycle list) =
-            List.mapPartial (fn {nodes, edges} =>
-              if List.length nodes <= maxSz then SOME {atoms = nodes, bonds = edges}
-              else NONE) cs
-          val sssr = convCycles (#cycles mcb)
-          val relCycles = convCycles (#cycles rel)
-          val aMem = Array.array (n, false)
-          val bMem = Array.array (m, false)
-          val () =
-            List.app (fn {atoms, bonds} =>
-              (List.app (fn a => Array.update (aMem, a, true)) atoms;
-               List.app (fn b => Array.update (bMem, b, true)) bonds)) relCycles
         in
-          {
-            sssr = sssr,
-            relevantCycles = relCycles,
-            atomRingMembership = Array.vector aMem,
-            bondRingMembership = Array.vector bMem
-          }
+          if cyclomatic <= 0 then
+            {
+              sssr = [],
+              relevantCycles = [],
+              atomRingMembership = Vector.tabulate (n, fn _ => false),
+              bondRingMembership = Vector.tabulate (m, fn _ => false)
+            }
+          else if cyclomatic > maxR then
+            ChemError.fail (ChemError.LimitExceeded, "LIM-RINGS",
+              "cyclomatic ring count " ^ Int.toString cyclomatic
+              ^ " exceeds maxRings " ^ Int.toString maxR)
+          else
+            let
+              val csr = ChemMol.toGraphCsr mol
+              val vw = GraphCsr.fullView csr
+              val mcb = GraphStruct.minimumCycleBasis vw
+              val rel = GraphStruct.relevantCycles vw
+              val () =
+                if List.length (#cycles mcb) > maxR orelse List.length (#cycles rel) > maxR then
+                  ChemError.fail (ChemError.LimitExceeded, "LIM-RINGS",
+                    "ring count exceeds maxRings " ^ Int.toString maxR)
+                else ()
+              fun convCycles (cs : GraphStruct.cycle list) =
+                List.mapPartial (fn {nodes, edges} =>
+                  if List.length nodes <= maxSz then SOME {atoms = nodes, bonds = edges}
+                  else NONE) cs
+              val sssr = convCycles (#cycles mcb)
+              val relCycles = convCycles (#cycles rel)
+              val aMem = Array.array (n, false)
+              val bMem = Array.array (m, false)
+              val () =
+                List.app (fn {atoms, bonds} =>
+                  (List.app (fn a => Array.update (aMem, a, true)) atoms;
+                   List.app (fn b => Array.update (bMem, b, true)) bonds)) relCycles
+            in
+              {
+                sssr = sssr,
+                relevantCycles = relCycles,
+                atomRingMembership = Array.vector aMem,
+                bondRingMembership = Array.vector bMem
+              }
+            end
         end
     end
 
@@ -177,10 +224,13 @@ struct
       val impH =
         if #implicitH at > 0 then #implicitH at
         else if hasArom then
-          if (z = 6 orelse z = 14 orelse z = 32) andalso q = 0 andalso not hasNonAromMult then
-            Int.max (0, 4 - (expBondsVal + 1 + expH))
+          if (z = 6 orelse z = 14 orelse z = 32) andalso q = 0 then
+            if not hasNonAromMult then
+              Int.max (0, 4 - (expBondsVal + 1 + expH + #radicals at))
+            else
+              Int.max (0, 4 - (expBondsVal + expH + #radicals at))
           else if z = 5 andalso q = 0 then
-            Int.max (0, 3 - (expBondsVal + expH))
+            Int.max (0, 3 - (expBondsVal + expH + #radicals at))
           else 0
         else
           (computeImplicitHForAtom (at, expBondsVal + expH)
@@ -410,99 +460,110 @@ struct
           in ord = ChemMol.Triple orelse ord = ChemMol.Quadruple
           end) nbrs
     in
-      if hasTripleOrQuad orelse rad > 0 then NONE
+      if hasTripleOrQuad orelse rad > 1 then NONE
       else
         let
           val (sigmaDeg, hSum) = tentativeSigmaAndH (mol, a)
-          val hasInRingDoubleOrArom =
-            List.exists (fn (nbr, b) =>
-              IntSet.member (cycleAtomSet, nbr) andalso
-              let val ord = #order (ChemMol.bond (mol, b))
-              in ord = ChemMol.Double orelse ord = ChemMol.Aromatic
-              end) nbrs
-          val exoDoubleTargets =
-            List.mapPartial (fn (nbr, b) =>
-              if not (IntSet.member (cycleAtomSet, nbr))
-                 andalso #order (ChemMol.bond (mol, b)) = ChemMol.Double
-              then SOME (nbr, #atomicNum (ChemMol.atom (mol, nbr)))
-              else NONE) nbrs
-          val hasExoDouble = not (List.null exoDoubleTargets)
-          val exoAllMoreEN =
-            hasExoDouble andalso List.all (fn (nbr, zExo) =>
-              not (Vector.sub (ringAtomMask, nbr)) andalso isMoreElectronegative (z, zExo))
-              exoDoubleTargets
+          val isArylCarbonRad = (rad = 1 andalso z = 6 andalso q = 0 andalso sigmaDeg = 2)
         in
-          case model of
-            ChemMol.AromaticityMdl =>
-              if hasExoDouble then NONE
-              else if z = 6 andalso q = 0 andalso sigmaDeg = 3 then SOME 1
-              else if z = 7 andalso q = 0 andalso sigmaDeg = 2 andalso hasInRingDoubleOrArom then SOME 1
-              else NONE
-          | ChemMol.AromaticityOpenSmiles =>
-              let
-                val allowedEl =
-                  z = 5 orelse z = 6 orelse z = 7 orelse z = 8
-                  orelse z = 15 orelse z = 16 orelse z = 33 orelse z = 34
-              in
-                if not allowedEl then NONE
-                else if hasExoDouble andalso not exoAllMoreEN then NONE
-                else if hasExoDouble andalso exoAllMoreEN then SOME 0
-                else if z = 6 then
-                  if q = 0 andalso sigmaDeg = 3 then SOME 1
-                  else if q = 1 andalso sigmaDeg <= 3 then SOME 0
-                  else if q = ~1 andalso sigmaDeg <= 3 then SOME 2
+          if rad > 0 andalso not isArylCarbonRad then NONE
+          else
+            let
+              val hasInRingDouble =
+                List.exists (fn (nbr, b) =>
+                  IntSet.member (cycleAtomSet, nbr) andalso
+                  #order (ChemMol.bond (mol, b)) = ChemMol.Double) nbrs
+              val hasInRingDoubleOrArom =
+                hasInRingDouble orelse
+                List.exists (fn (nbr, b) =>
+                  IntSet.member (cycleAtomSet, nbr) andalso
+                  #order (ChemMol.bond (mol, b)) = ChemMol.Aromatic) nbrs
+              val exoDoubleTargets =
+                List.mapPartial (fn (nbr, b) =>
+                  if not (IntSet.member (cycleAtomSet, nbr))
+                     andalso #order (ChemMol.bond (mol, b)) = ChemMol.Double
+                  then SOME (nbr, #atomicNum (ChemMol.atom (mol, nbr)))
+                  else NONE) nbrs
+              val hasExoDouble = not (List.null exoDoubleTargets)
+              val exoAllMoreEN =
+                hasExoDouble andalso List.all (fn (nbr, zExo) =>
+                  not (Vector.sub (ringAtomMask, nbr)) andalso isMoreElectronegative (z, zExo))
+                  exoDoubleTargets
+            in
+              case model of
+                ChemMol.AromaticityMdl =>
+                  if hasExoDouble orelse rad > 0 then NONE
+                  else if z = 6 andalso q = 0 andalso sigmaDeg = 3 then SOME 1
+                  else if z = 7 andalso q = 0 andalso sigmaDeg = 2 andalso hasInRingDoubleOrArom then SOME 1
                   else NONE
-                else if z = 7 orelse z = 15 orelse z = 33 then
-                  if q = 0 andalso sigmaDeg = 3 then
-                    if hasInRingDoubleOrArom andalso hSum = 0 then NONE else SOME 2
-                  else if q = 0 andalso sigmaDeg = 2 andalso hasInRingDoubleOrArom then SOME 1
-                  else if q = 1 andalso sigmaDeg = 3 then SOME 1
-                  else if q = ~1 andalso sigmaDeg = 2 then SOME 2
-                  else NONE
-                else if z = 8 orelse z = 16 orelse z = 34 then
-                  if q = 0 andalso sigmaDeg = 2 then SOME 2
-                  else if q = 1 andalso sigmaDeg = 2 andalso hasInRingDoubleOrArom then SOME 1
-                  else NONE
-                else if z = 5 then
-                  if q = 0 andalso sigmaDeg = 3 then SOME 0
-                  else if q = ~1 andalso sigmaDeg = 3 then SOME 1
-                  else NONE
-                else NONE
-              end
-          | ChemMol.AromaticityRdkit =>
-              let
-                val allowedEl =
-                  z = 5 orelse z = 6 orelse z = 7 orelse z = 8
-                  orelse z = 14 orelse z = 15 orelse z = 16
-                  orelse z = 32 orelse z = 33 orelse z = 34 orelse z = 52
-              in
-                if not allowedEl then NONE
-                else if hasExoDouble andalso not exoAllMoreEN then NONE
-                else if hasExoDouble andalso exoAllMoreEN then
-                  if (z = 6 orelse z = 7 orelse z = 15 orelse z = 16) andalso sigmaDeg <= 3 then SOME 0
-                  else NONE
-                else if z = 6 orelse z = 14 orelse z = 32 then
-                  if q = 0 andalso sigmaDeg = 3 then SOME 1
-                  else if q = 1 andalso sigmaDeg <= 3 then SOME 0
-                  else if q = ~1 andalso sigmaDeg <= 3 then SOME 2
-                  else NONE
-                else if z = 7 orelse z = 15 orelse z = 33 then
-                  if q = 0 andalso sigmaDeg = 3 then
-                    if hasInRingDoubleOrArom andalso hSum = 0 then NONE else SOME 2
-                  else if q = 0 andalso sigmaDeg = 2 andalso hasInRingDoubleOrArom then SOME 1
-                  else if q = 1 andalso sigmaDeg = 3 then SOME 1
-                  else if q = ~1 andalso sigmaDeg = 2 then SOME 2
-                  else NONE
-                else if z = 8 orelse z = 16 orelse z = 34 orelse z = 52 then
-                  if q = 0 andalso sigmaDeg = 2 then SOME 2
-                  else if q = 1 andalso sigmaDeg = 2 andalso hasInRingDoubleOrArom then SOME 1
-                  else NONE
-                else if z = 5 then
-                  if q = 0 andalso sigmaDeg = 3 then SOME 0
-                  else if q = ~1 andalso sigmaDeg = 3 then SOME 1
-                  else NONE
-                else NONE
-              end
+              | ChemMol.AromaticityOpenSmiles =>
+                  let
+                    val allowedEl =
+                      z = 5 orelse z = 6 orelse z = 7 orelse z = 8
+                      orelse z = 15 orelse z = 16 orelse z = 33 orelse z = 34
+                  in
+                    if not allowedEl then NONE
+                    else if hasExoDouble andalso not exoAllMoreEN then NONE
+                    else if hasExoDouble andalso exoAllMoreEN then SOME 0
+                    else if isArylCarbonRad then SOME 1
+                    else if z = 6 then
+                      if q = 0 andalso sigmaDeg = 3 then SOME 1
+                      else if q = 1 andalso sigmaDeg <= 3 then SOME 0
+                      else if q = ~1 andalso sigmaDeg <= 3 then SOME 2
+                      else NONE
+                    else if z = 7 orelse z = 15 orelse z = 33 then
+                      if q = 0 andalso sigmaDeg = 3 then
+                        if hasInRingDouble andalso hSum = 0 then NONE else SOME 2
+                      else if q = 0 andalso sigmaDeg = 2 andalso hasInRingDoubleOrArom then SOME 1
+                      else if q = 1 andalso sigmaDeg = 3 then SOME 1
+                      else if q = ~1 andalso sigmaDeg = 2 then SOME 2
+                      else NONE
+                    else if z = 8 orelse z = 16 orelse z = 34 then
+                      if q = 0 andalso sigmaDeg = 2 then SOME 2
+                      else if q = 1 andalso sigmaDeg = 2 andalso hasInRingDoubleOrArom then SOME 1
+                      else NONE
+                    else if z = 5 then
+                      if q = 0 andalso sigmaDeg = 3 then SOME 0
+                      else if q = ~1 andalso sigmaDeg = 3 then SOME 1
+                      else NONE
+                    else NONE
+                  end
+              | ChemMol.AromaticityRdkit =>
+                  let
+                    val allowedEl =
+                      z = 5 orelse z = 6 orelse z = 7 orelse z = 8
+                      orelse z = 14 orelse z = 15 orelse z = 16
+                      orelse z = 32 orelse z = 33 orelse z = 34 orelse z = 52
+                  in
+                    if not allowedEl then NONE
+                    else if hasExoDouble andalso not exoAllMoreEN then NONE
+                    else if hasExoDouble andalso exoAllMoreEN then
+                      if (z = 6 orelse z = 7 orelse z = 15 orelse z = 16) andalso sigmaDeg <= 3 then SOME 0
+                      else NONE
+                    else if isArylCarbonRad then SOME 1
+                    else if z = 6 orelse z = 14 orelse z = 32 then
+                      if q = 0 andalso sigmaDeg = 3 then SOME 1
+                      else if q = 1 andalso sigmaDeg <= 3 then SOME 0
+                      else if q = ~1 andalso sigmaDeg <= 3 then SOME 2
+                      else NONE
+                    else if z = 7 orelse z = 15 orelse z = 33 then
+                      if q = 0 andalso sigmaDeg = 3 then
+                        if hasInRingDouble andalso hSum = 0 then NONE else SOME 2
+                      else if q = 0 andalso sigmaDeg = 2 andalso hasInRingDoubleOrArom then SOME 1
+                      else if q = 1 andalso sigmaDeg = 3 then SOME 1
+                      else if q = ~1 andalso sigmaDeg = 2 then SOME 2
+                      else NONE
+                    else if z = 8 orelse z = 16 orelse z = 34 orelse z = 52 then
+                      if q = 0 andalso sigmaDeg = 2 then SOME 2
+                      else if q = 1 andalso sigmaDeg = 2 andalso hasInRingDoubleOrArom then SOME 1
+                      else NONE
+                    else if z = 5 then
+                      if q = 0 andalso sigmaDeg = 3 then SOME 0
+                      else if q = ~1 andalso sigmaDeg = 3 then SOME 1
+                      else NONE
+                    else NONE
+                  end
+            end
         end
     end
 
@@ -621,32 +682,35 @@ struct
         Vector.app (fn {atoms, bonds} =>
           if checkCycleAromatic (model, mol, ringAtomMask, atoms) then markRing (atoms, bonds) else ()) cycVec
 
+      val ringsForBond = Array.array (m, [] : int list)
+      val () =
+        Vector.appi (fn (riIdx, {bonds, ...}) =>
+          List.app (fn b =>
+            Array.update (ringsForBond, b, riIdx :: Array.sub (ringsForBond, b))) bonds) cycVec
+
       (* Fused ring perimeter checks for RDKit and OpenSMILES models (e.g. azulene, porphyrin). *)
       val () =
         if model = ChemMol.AromaticityMdl orelse numCyc < 2 then ()
         else
           let
-            val ringBondSets = Vector.map (fn {bonds, ...} =>
-              List.foldl (fn (b, s) => IntSet.add (s, b)) IntSet.empty bonds) cycVec
-            val rAdj = Array.array (numCyc, [])
-            fun findAdj i =
-              if i >= numCyc then ()
+            val rAdjSet = Array.array (numCyc, IntSet.empty)
+            fun buildBondAdj b =
+              if b >= m then ()
               else
                 let
-                  val si = Vector.sub (ringBondSets, i)
-                  fun scanJ j =
-                    if j >= numCyc then ()
-                    else
-                      (if not (IntSet.disjoint (si, Vector.sub (ringBondSets, j))) then
-                         (Array.update (rAdj, i, j :: Array.sub (rAdj, i));
-                          Array.update (rAdj, j, i :: Array.sub (rAdj, j)))
-                       else ();
-                       scanJ (j + 1))
+                  val rs = Array.sub (ringsForBond, b)
+                  fun linkPairs [] = ()
+                    | linkPairs (i :: rest) =
+                        (List.app (fn j =>
+                           (Array.update (rAdjSet, i, IntSet.add (Array.sub (rAdjSet, i), j));
+                            Array.update (rAdjSet, j, IntSet.add (Array.sub (rAdjSet, j), i)))) rest;
+                         linkPairs rest)
                 in
-                  scanJ (i + 1);
-                  findAdj (i + 1)
+                  linkPairs rs;
+                  buildBondAdj (b + 1)
                 end
-            val () = findAdj 0
+            val () = buildBondAdj 0
+            val rAdj = Array.tabulate (numCyc, fn i => IntSet.toList (Array.sub (rAdjSet, i)))
 
             val compSeen = Array.array (numCyc, false)
             fun getComp start =
@@ -728,10 +792,6 @@ struct
         if model = ChemMol.AromaticityMdl then ()
         else
           let
-            val ringsForBond = Array.array (m, [])
-            val () = Vector.appi (fn (riIdx, {bonds, ...}) =>
-              List.app (fn b =>
-                Array.update (ringsForBond, b, riIdx :: Array.sub (ringsForBond, b))) bonds) cycVec
             fun checkChord b =
               if b >= m then ()
               else
@@ -888,32 +948,37 @@ struct
         }
       end
 
-  fun makeDupDNode (mol : ChemMol.t, a : int, dupDist : int, dist : int,
-                    zNum : IntInf.int, zDen : IntInf.int) : cip_dnode =
+  fun atomCipMass (mol : ChemMol.t, a : int) : real =
     let
       val at = ChemMol.atom (mol, a)
       val z = #atomicNum at
-      val m =
-        case #isotope at of
-          NONE => ChemElement.atomicWeight z
-        | SOME mn =>
-            (case ChemElement.isotopeMass (z, mn) of
-               SOME im => im
-             | NONE => Real.fromInt mn)
     in
-      DAtom {
-        atom = a,
-        zNum = zNum,
-        zDen = zDen,
-        mass = m,
-        isDup = true,
-        dupDist = dupDist,
-        dist = dist,
-        inBond = ~1,
-        parentAtom = ~1,
-        ancestors = IntMap.empty
-      }
+      case #isotope at of
+        NONE => ChemElement.atomicWeight z
+      | SOME mn =>
+          (case ChemElement.isotopeMass (z, mn) of
+             SOME im => im
+           | NONE => Real.fromInt mn)
     end
+
+  fun makeDupDNodeWithMass (a : int, dupDist : int, dist : int,
+                            zNum : IntInf.int, zDen : IntInf.int, mass : real) : cip_dnode =
+    DAtom {
+      atom = a,
+      zNum = zNum,
+      zDen = zDen,
+      mass = mass,
+      isDup = true,
+      dupDist = dupDist,
+      dist = dist,
+      inBond = ~1,
+      parentAtom = ~1,
+      ancestors = IntMap.empty
+    }
+
+  fun makeDupDNode (mol : ChemMol.t, a : int, dupDist : int, dist : int,
+                    zNum : IntInf.int, zDen : IntInf.int) : cip_dnode =
+    makeDupDNodeWithMass (a, dupDist, dist, zNum, zDen, atomCipMass (mol, a))
 
   fun makePhantom0 (dist : int) : cip_dnode =
     DAtom {
@@ -946,9 +1011,10 @@ struct
   fun dnodeChildren (mol : ChemMol.t, nd : cip_dnode) : cip_dnode list =
     case nd of
       DAtom {atom, isDup, dist, inBond, parentAtom, ancestors, ...} =>
-        if atom < 0 then []
+        if atom = ~1 orelse atom = ~2 then []
         else if isDup then
           [makePhantom0 (dist + 1), makePhantom0 (dist + 1), makePhantom0 (dist + 1)]
+        else if atom < 0 then []
         else
           let
             val at = ChemMol.atom (mol, atom)
@@ -987,10 +1053,12 @@ struct
                   val zSum = List.foldl (fn ((nbr, _), s) =>
                     IntInf.+ (s, IntInf.fromInt (#atomicNum (ChemMol.atom (mol, nbr)))))
                     (IntInf.fromInt 0) aromNbrs
-                  val cnt = IntInf.fromInt (List.length aromNbrs)
-                  val repNbr = #1 (hd aromNbrs)
+                  val mSum = List.foldl (fn ((nbr, _), s) => s + atomCipMass (mol, nbr)) 0.0 aromNbrs
+                  val nCnt = List.length aromNbrs
+                  val cnt = IntInf.fromInt nCnt
+                  val avgMass = mSum / Real.fromInt nCnt
                 in
-                  acc := makeDupDNode (mol, repNbr, dist + 1, dist + 1, zSum, cnt) :: !acc
+                  acc := makeDupDNodeWithMass (~3, dist + 1, dist + 1, zSum, cnt, avgMass) :: !acc
                 end
               else ()
 
@@ -1179,6 +1247,7 @@ struct
 
   val maxCipDepth = 32
   val maxCipFrontier = 1024
+  val maxCipSteps = 8000
 
   fun compareTreesByRule (mol : ChemMol.t,
                           cipAtoms : ChemMol.cip_label option array,
@@ -1190,48 +1259,78 @@ struct
                           n1 : cip_dnode,
                           n2 : cip_dnode) : order =
     let
+      val stepsLeft = ref maxCipSteps
+      fun cmpMetric (r, x, y) =
+        compareNodeMetric (mol, cipAtoms, cipBonds, isSterAtom, isSterBond, rootAtom, r, x, y)
+
+      fun isTerminalLeaf (DAtom x) = #atom x < 0 orelse #isDup x
+
       fun cmpLayerWithRule (r, layer1, layer2, depth) =
-        let
-          fun scan ([], []) = EQUAL
-            | scan ([], _) = LESS
-            | scan (_, []) = GREATER
-            | scan (x :: xs, y :: ys) =
-                case compareNodeMetric (mol, cipAtoms, cipBonds, isSterAtom, isSterBond, rootAtom, r, x, y) of
-                  EQUAL => scan (xs, ys)
-                | ord => ord
-        in
-          case scan (layer1, layer2) of
-            GREATER => GREATER
-          | LESS => LESS
-          | EQUAL =>
-              if depth >= maxCipDepth orelse List.null layer1 then EQUAL
-              else
-                let
-                  val pref = rulePrefix r
-                  fun cmpChildPair (c1, c2) =
-                    let
-                      fun tryPref [] = EQUAL
-                        | tryPref (pr :: rest) =
-                            case cmpLayerWithRule (pr, [c2], [c1], depth + 1) of
-                              EQUAL => tryPref rest
-                            | ord => ord
-                    in
-                      tryPref pref
-                    end
-                  fun expandLayer layer =
-                    List.concat (List.map (fn nd =>
-                      let val cs = dnodeChildren (mol, nd)
-                      in if List.length cs <= 1 then cs else ListSort.sort cmpChildPair cs
-                      end) layer)
-                  val next1 = expandLayer layer1
-                  val next2 = expandLayer layer2
-                in
-                  if List.length next1 > maxCipFrontier orelse List.length next2 > maxCipFrontier then
-                    EQUAL
-                  else
-                    cmpLayerWithRule (r, next1, next2, depth + 1)
-                end
-        end
+        if !stepsLeft <= 0 then EQUAL
+        else
+          let
+            val () = stepsLeft := !stepsLeft - 1
+            fun scan ([], []) = EQUAL
+              | scan ([], _) = LESS
+              | scan (_, []) = GREATER
+              | scan (x :: xs, y :: ys) =
+                  case cmpMetric (r, x, y) of
+                    EQUAL => scan (xs, ys)
+                  | ord => ord
+          in
+            case scan (layer1, layer2) of
+              GREATER => GREATER
+            | LESS => LESS
+            | EQUAL =>
+                if depth >= maxCipDepth orelse List.null layer1 orelse !stepsLeft <= 0 then EQUAL
+                else if List.all isTerminalLeaf layer1 andalso List.all isTerminalLeaf layer2 then EQUAL
+                else
+                  let
+                    val pref = rulePrefix r
+                    fun cmpChildPair (c1 as DAtom a1, c2 as DAtom a2) =
+                      if (#atom a1 = ~1 orelse #atom a1 = ~2) andalso #atom a1 = #atom a2 then EQUAL
+                      else if isTerminalLeaf c1 andalso isTerminalLeaf c2 then
+                        let
+                          fun tryLeaf [] = EQUAL
+                            | tryLeaf (pr :: rest) =
+                                case cmpMetric (pr, c2, c1) of
+                                  EQUAL => tryLeaf rest
+                                | ord => ord
+                        in
+                          tryLeaf pref
+                        end
+                      else
+                        let
+                          fun tryPref [] = EQUAL
+                            | tryPref (pr :: rest) =
+                                case cmpLayerWithRule (pr, [c2], [c1], depth + 1) of
+                                  EQUAL => tryPref rest
+                                | ord => ord
+                        in
+                          tryPref pref
+                        end
+                    fun expandLayer layer =
+                      List.concat (List.map (fn nd =>
+                        let val cs = dnodeChildren (mol, nd)
+                        in
+                          case cs of
+                            [] => []
+                          | [_] => cs
+                          | [c1, c2] =>
+                              (case cmpChildPair (c1, c2) of
+                                 GREATER => [c2, c1]
+                               | _ => cs)
+                          | _ => ListSort.sort cmpChildPair cs
+                        end) layer)
+                    val next1 = expandLayer layer1
+                    val next2 = expandLayer layer2
+                  in
+                    if List.length next1 > maxCipFrontier orelse List.length next2 > maxCipFrontier then
+                      EQUAL
+                    else
+                      cmpLayerWithRule (r, next1, next2, depth + 1)
+                  end
+          end
     in
       cmpLayerWithRule (rule, [n1], [n2], 0)
     end
@@ -1244,16 +1343,20 @@ struct
                     rootAtom : int,
                     startNode : cip_dnode) : ChemMol.cip_label list =
     let
+      val bfsSteps = ref maxCipSteps
       fun cmpDesc x y =
-        let
-          fun try [] = EQUAL
-            | try (r :: rs) =
-                case compareTreesByRule (mol, cipAtoms, cipBonds, isSterAtom, isSterBond, rootAtom, r, y, x) of
-                  EQUAL => try rs
-                | ord => ord
-        in
-          try [Rule1a, Rule1b, Rule2, Rule3, Rule4a, Rule4c, Rule5]
-        end
+        if !bfsSteps <= 0 then EQUAL
+        else
+          let
+            val () = bfsSteps := !bfsSteps - 1
+            fun try [] = EQUAL
+              | try (r :: rs) =
+                  case compareTreesByRule (mol, cipAtoms, cipBonds, isSterAtom, isSterBond, rootAtom, r, y, x) of
+                    EQUAL => try rs
+                  | ord => ord
+          in
+            try [Rule1a, Rule1b, Rule2, Rule3, Rule4a, Rule4c, Rule5]
+          end
       fun loop ([], _, acc) = List.rev acc
         | loop (layer, depth, acc) =
             let
@@ -1266,13 +1369,15 @@ struct
                     | SOME (c as ChemMol.CipS) => c :: aList
                     | _ => aList) acc layer
             in
-              if depth >= maxCipDepth orelse List.length layer > maxCipFrontier then
+              if depth >= maxCipDepth orelse List.length layer > maxCipFrontier orelse !bfsSteps <= 0 then
                 List.rev acc'
               else
                 let
                   val nextL =
                     List.concat (List.map (fn nd =>
-                      ListSort.sort (fn (a, b) => cmpDesc a b) (dnodeChildren (mol, nd))) layer)
+                      let val cs = dnodeChildren (mol, nd)
+                      in if List.length cs <= 1 then cs else ListSort.sort (fn (a, b) => cmpDesc a b) cs
+                      end) layer)
                 in
                   loop (nextL, depth + 1, acc')
                 end
@@ -1462,18 +1567,28 @@ struct
                 if List.null uNbrs orelse List.null vNbrs then ()
                 else
                   let
-                    val uDirOpt = List.find (fn (x, bu) => relDir (u, x, ChemMol.bond (mol, bu)) <> 0) uNbrs
-                    val vDirOpt = List.find (fn (y, bv) => relDir (v, y, ChemMol.bond (mol, bv)) <> 0) vNbrs
+                    val uDirs = List.mapPartial (fn (x, bu) =>
+                      let val d = relDir (u, x, ChemMol.bond (mol, bu))
+                      in if d <> 0 then SOME (x, d) else NONE
+                      end) uNbrs
+                    val vDirs = List.mapPartial (fn (y, bv) =>
+                      let val d = relDir (v, y, ChemMol.bond (mol, bv))
+                      in if d <> 0 then SOME (y, d) else NONE
+                      end) vNbrs
+                    fun dirsConsistent [] = true
+                      | dirsConsistent [_] = true
+                      | dirsConsistent [(_, d1), (_, d2)] = (d1 = ~d2)
+                      | dirsConsistent _ = false
                   in
-                    case (uDirOpt, vDirOpt) of
-                      (SOME (s1, bu), SOME (s2, bv)) =>
-                        let
-                          val d1 = relDir (u, s1, ChemMol.bond (mol, bu))
-                          val d2 = relDir (v, s2, ChemMol.bond (mol, bv))
-                          val st = if d1 * d2 > 0 then ChemMol.StereoCis else ChemMol.StereoTrans
-                        in
-                          Array.update (bSt, b, (st, SOME (s1, s2)))
-                        end
+                    case (uDirs, vDirs) of
+                      ((s1, d1) :: _, (s2, d2) :: _) =>
+                        if dirsConsistent uDirs andalso dirsConsistent vDirs then
+                          let
+                            val st = if d1 * d2 > 0 then ChemMol.StereoCis else ChemMol.StereoTrans
+                          in
+                            Array.update (bSt, b, (st, SOME (s1, s2)))
+                          end
+                        else ()
                     | _ =>
                         (case confOpt of
                            NONE => ()
@@ -1489,12 +1604,22 @@ struct
                              in
                                if #is3d conf then
                                  let
-                                   val dih = Real.abs (Geom3d.dihedral3 (p1, pu, pv, p2))
+                                   val v1 = Geom3d.diff3 (pu, p1)
+                                   val v2 = Geom3d.diff3 (pv, pu)
+                                   val v3 = Geom3d.diff3 (p2, pv)
+                                   val n1 = Geom3d.cross3 (v1, v2)
+                                   val n2 = Geom3d.cross3 (v2, v3)
                                  in
-                                   if dih < 0.7 then
-                                     Array.update (bSt, b, (ChemMol.StereoCis, SOME (s1, s2)))
-                                   else if dih > Math.pi - 0.7 then
-                                     Array.update (bSt, b, (ChemMol.StereoTrans, SOME (s1, s2)))
+                                   if Geom3d.norm3 n1 > 1.0e~6 andalso Geom3d.norm3 n2 > 1.0e~6 then
+                                     let
+                                       val dih = Real.abs (Geom3d.dihedral3 (p1, pu, pv, p2))
+                                     in
+                                       if dih < 0.7 then
+                                         Array.update (bSt, b, (ChemMol.StereoCis, SOME (s1, s2)))
+                                       else if dih > Math.pi - 0.7 then
+                                         Array.update (bSt, b, (ChemMol.StereoTrans, SOME (s1, s2)))
+                                       else ()
+                                     end
                                    else ()
                                  end
                                else
@@ -1562,8 +1687,14 @@ struct
                               end
                           end
                         val pts = List.map (fn (x, b) => ptOf (x, ChemMol.bond (mol, b))) nbrs
-                        val hasWedgeOrHash =
+                        val hasWavy =
                           not (#is3d conf) andalso
+                          List.exists (fn (_, b) =>
+                            let val bd = ChemMol.bond (mol, b)
+                            in #src bd = a andalso #dir bd = ChemMol.DirWavy
+                            end) nbrs
+                        val hasWedgeOrHash =
+                          not (#is3d conf) andalso not hasWavy andalso
                           List.exists (fn (_, b) =>
                             let val bd = ChemMol.bond (mol, b)
                             in #src bd = a andalso (#dir bd = ChemMol.DirWedge orelse #dir bd = ChemMol.DirHash)
@@ -1582,7 +1713,7 @@ struct
                               end
                           | [p0, p1, p2] =>
                               let
-                                val p3 =
+                                val p3Opt =
                                   if #is3d conf then
                                     let
                                       val u0 = Geom3d.normalize3 (Geom3d.diff3 (p0, pC))
@@ -1590,20 +1721,26 @@ struct
                                       val u2 = Geom3d.normalize3 (Geom3d.diff3 (p2, pC))
                                       val sumU = Geom3d.addVec3 (u0, Geom3d.addVec3 (u1, u2))
                                     in
-                                      Geom3d.sub3 (pC, sumU)
+                                      if Geom3d.norm3 sumU > 1.0e~6 then SOME (Geom3d.sub3 (pC, sumU))
+                                      else NONE
                                     end
                                   else
                                     (* In 2D with wedge/hash, virtual H sits opposite wedge z *)
                                     let
                                       val zSum = (#z p0 - #z pC) + (#z p1 - #z pC) + (#z p2 - #z pC)
                                     in
-                                      Geom3d.pt3 (#x pC, #y pC, #z pC - zSum)
+                                      SOME (Geom3d.pt3 (#x pC, #y pC, #z pC - zSum))
                                     end
-                                val v = signedTetraVol (pC, p0, p1, p2, p3)
                               in
-                                if v > 1.0e~3 then Array.update (aSt, a, ChemMol.TetraCW)
-                                else if v < ~1.0e~3 then Array.update (aSt, a, ChemMol.TetraCCW)
-                                else ()
+                                case p3Opt of
+                                  NONE => ()
+                                | SOME p3 =>
+                                    let val v = signedTetraVol (pC, p0, p1, p2, p3)
+                                    in
+                                      if v > 1.0e~3 then Array.update (aSt, a, ChemMol.TetraCW)
+                                      else if v < ~1.0e~3 then Array.update (aSt, a, ChemMol.TetraCCW)
+                                      else ()
+                                    end
                               end
                           | _ => ()
                         else ()
@@ -1718,11 +1855,21 @@ struct
                                     | _ => NONE)
                                | SOME (s1, s2) =>
                                    let
-                                     val sameSide = (uHi = s1) = (vHi = s2)
+                                     val (s1', s2') =
+                                       if (s1 >= 0 andalso isSome (ChemMol.bondBetween (mol, u, s1)))
+                                          orelse (s2 >= 0 andalso isSome (ChemMol.bondBetween (mol, v, s2)))
+                                       then (s1, s2)
+                                       else if (s2 >= 0 andalso isSome (ChemMol.bondBetween (mol, u, s2)))
+                                               orelse (s1 >= 0 andalso isSome (ChemMol.bondBetween (mol, v, s1)))
+                                       then (s2, s1)
+                                       else (s1, s2)
+                                     val sameSide = (uHi = s1') = (vHi = s2')
                                    in
                                      case bSt of
-                                       ChemMol.StereoE => SOME ChemMol.CipE
-                                     | ChemMol.StereoZ => SOME ChemMol.CipZ
+                                       ChemMol.StereoE =>
+                                         SOME (if sameSide then ChemMol.CipE else ChemMol.CipZ)
+                                     | ChemMol.StereoZ =>
+                                         SOME (if sameSide then ChemMol.CipZ else ChemMol.CipE)
                                      | ChemMol.StereoCis =>
                                          SOME (if sameSide then ChemMol.CipZ else ChemMol.CipE)
                                      | ChemMol.StereoTrans =>
@@ -1744,6 +1891,32 @@ struct
                            end)
                 end
             end
+
+          fun canHaveTetraLonePair (at : ChemMol.atom, nbrs : (int * int) list) : bool =
+            if #aromatic at then false
+            else
+              let
+                val z = #atomicNum at
+                val q = #formalCharge at
+                val multCount =
+                  List.foldl (fn ((_, b), acc) =>
+                    let val ord = #order (ChemMol.bond (mol, b))
+                    in
+                      if ord = ChemMol.Double orelse ord = ChemMol.Triple
+                         orelse ord = ChemMol.Quadruple orelse ord = ChemMol.Aromatic
+                      then acc + 1 else acc
+                    end) 0 nbrs
+              in
+                if z = 16 orelse z = 34 then
+                  (q = 0 andalso multCount <= 1) orelse (q = 1 andalso multCount = 0)
+                else if z = 15 orelse z = 33 then
+                  q = 0 andalso multCount = 0
+                else if z = 7 then
+                  q = 0 andalso multCount = 0
+                else if z = 6 orelse z = 14 orelse z = 32 then
+                  q < 0 andalso multCount = 0
+                else false
+              end
 
           fun evalPass allowStereoRules =
             let
@@ -1769,7 +1942,7 @@ struct
                           if deg = 4 then rawLigands
                           else if deg = 3 andalso hTot = 1 then
                             rawLigands @ [(~1, makeRealDNode (mol, ~1, 1, ~1, a, baseAnc))]
-                          else if deg = 3 andalso hTot = 0 then
+                          else if deg = 3 andalso hTot = 0 andalso canHaveTetraLonePair (at, nbrs) then
                             rawLigands @ [(~2, makeLonePair 1)]
                           else []
                       in
@@ -1892,6 +2065,7 @@ struct
   fun sanitize (opts : sanitize_options) (mol : ChemMol.t) : ChemMol.t =
     let
       val lim = #limits opts
+      val () = ChemLimits.validate lim
       val n = ChemMol.atomCount mol
       val m = ChemMol.bondCount mol
       val () =
@@ -1902,6 +2076,24 @@ struct
           ChemError.fail (ChemError.LimitExceeded, "LIM-BONDS",
             "bond count exceeds maxBonds")
         else ()
+      val () =
+        let
+          fun checkAtomFields a =
+            if a >= n then ()
+            else
+              let val at = ChemMol.atom (mol, a)
+              in
+                if #explicitH at < 0 then
+                  ChemError.fail (ChemError.Valence, "VAL-NEG-H",
+                    "negative explicitH on atom " ^ Int.toString a)
+                else if #radicals at < 0 then
+                  ChemError.fail (ChemError.Valence, "VAL-NEG-RAD",
+                    "negative radicals on atom " ^ Int.toString a)
+                else checkAtomFields (a + 1)
+              end
+        in
+          checkAtomFields 0
+        end
 
       val ri = perceiveRings lim mol
       val molWithRings =
@@ -2186,9 +2378,11 @@ struct
                       else
                         let val bd = ChemMol.bond (mol0, b)
                         in
-                          if #order bd = ChemMol.Double
-                             andalso #stereo bd <> ChemMol.BondStereoNone
-                             andalso not (isSome (#cip bd))
+                          if (#order bd = ChemMol.Double
+                              andalso #stereo bd <> ChemMol.BondStereoNone
+                              andalso not (isSome (#cip bd)))
+                             orelse #dir bd = ChemMol.DirUp
+                             orelse #dir bd = ChemMol.DirDown
                           then true
                           else checkB (b + 1)
                         end
@@ -2282,9 +2476,12 @@ struct
             nodeCount = totalNodes,
             edges = subEdges
           }
-          val nauty = GraphIso.canonicalNauty
-            {limits = GraphLimits.defaultLimits, nodeColors = SOME initColors}
-            (GraphCsr.fullView subCsr)
+          val nauty =
+            GraphIso.canonicalNauty
+              {limits = GraphLimits.defaultLimits, nodeColors = SOME initColors}
+              (GraphCsr.fullView subCsr)
+            handle GraphError.GraphError {code = GraphError.LimitExceeded, message} =>
+              ChemError.fail (ChemError.LimitExceeded, "RANK-LIMIT", message)
           val rawOrder = #canonicalOrder nauty
           val atomOrder = Vector.fromList (List.filter (fn u => u < n) (Vector.foldr op:: [] rawOrder))
         in

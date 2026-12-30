@@ -107,8 +107,9 @@ struct
   fun allElements () : element list =
     List.tabulate (Vector.length table, fn i => Vector.sub (table, i))
 
-  fun normalizeCounts (counts : formula_counts) : (int * int) list =
+  fun normalizeCounts (counts : formula_counts) : (int * IntInf.int) list =
     let
+      val zeroInf = IntInf.fromInt 0
       fun add ((z, c), acc) =
         let
           val _ = get z
@@ -119,9 +120,9 @@ struct
           else if c = 0 then acc
           else
             let
-              val prev = case IntMap.find (acc, z) of SOME k => k | NONE => 0
+              val prev = case IntMap.find (acc, z) of SOME k => k | NONE => zeroInf
             in
-              IntMap.insert (acc, z, prev + c)
+              IntMap.insert (acc, z, IntInf.+ (prev, IntInf.fromInt c))
             end
         end
       val mp = List.foldl add IntMap.empty counts
@@ -132,10 +133,11 @@ struct
   fun hillFormula (counts : formula_counts) : string =
     let
       val norm = normalizeCounts counts
+      val oneInf = IntInf.fromInt 1
       val hasC = List.exists (fn (z, _) => z = 6) norm
       fun fmtTerm (z, c) =
         let val s = symbol z
-        in if c = 1 then s else s ^ Int.toString c
+        in if c = oneInf then s else s ^ IntInf.toString c
         end
     in
       if hasC then
@@ -162,14 +164,14 @@ struct
     let
       val norm = normalizeCounts counts
     in
-      List.foldl (fn ((z, c), acc) => acc + Real.fromInt c * monoisotopicMass z) 0.0 norm
+      List.foldl (fn ((z, c), acc) => acc + Real.fromLargeInt c * monoisotopicMass z) 0.0 norm
     end
 
   fun averageMass (counts : formula_counts) : real =
     let
       val norm = normalizeCounts counts
     in
-      List.foldl (fn ((z, c), acc) => acc + Real.fromInt c * atomicWeight z) 0.0 norm
+      List.foldl (fn ((z, c), acc) => acc + Real.fromLargeInt c * atomicWeight z) 0.0 norm
     end
 
   fun isotopicEnvelope {threshold : real, resolution : real} (counts : formula_counts)
@@ -183,32 +185,47 @@ struct
         else ()
       val norm = normalizeCounts counts
       val effRes = Real.max (1.0e~7, resolution)
-      val pruneCut = if threshold > 0.0 then threshold * 1.0e~4 else 0.0
+      val pruneCut = if threshold > 0.0 then Real.min (1.0e~12, threshold * 1.0e~8) else 0.0
+      val maxIsoPeaks = 4096
+      val zeroInf = IntInf.fromInt 0
+      val oneInf = IntInf.fromInt 1
+      val twoInf = IntInf.fromInt 2
 
-      fun mergePeaks (peaks : (real * real) list) : (real * real) list =
+      fun mergePeaks (doPrune : bool) (peaks : (real * real) list) : (real * real) list =
         let
           val sorted = ListSort.sort (fn ((m1, _), (m2, _)) => Real.compare (m1, m2)) peaks
-          fun loop ([], acc) = List.rev acc
-            | loop ((m, p) :: rest, []) =
-                if p <= 0.0 orelse p < pruneCut then loop (rest, [])
-                else loop (rest, [(m, p)])
-            | loop ((m, p) :: rest, (am, ap) :: accRest) =
-                if p <= 0.0 orelse p < pruneCut then loop (rest, (am, ap) :: accRest)
+          fun loop ([], acc, cnt) = (ignore cnt; List.rev acc)
+            | loop ((m, p) :: rest, [], cnt) =
+                if p <= 0.0 orelse (doPrune andalso p < pruneCut) then loop (rest, [], cnt)
+                else loop (rest, [(m, p)], cnt + 1)
+            | loop ((m, p) :: rest, (am, ap) :: accRest, cnt) =
+                if p <= 0.0 orelse (doPrune andalso p < pruneCut) then
+                  loop (rest, (am, ap) :: accRest, cnt)
                 else if Real.abs (m - am) <= effRes then
                   let
                     val pSum = ap + p
                     val mAvg = (am * ap + m * p) / pSum
                   in
-                    loop (rest, (mAvg, pSum) :: accRest)
+                    loop (rest, (mAvg, pSum) :: accRest, cnt)
                   end
+                else if cnt >= maxIsoPeaks then
+                  ChemError.fail (ChemError.LimitExceeded, "ISO-PEAKS",
+                    "isotopic envelope peak count exceeds " ^ Int.toString maxIsoPeaks)
                 else
-                  loop (rest, (m, p) :: (am, ap) :: accRest)
+                  loop (rest, (m, p) :: (am, ap) :: accRest, cnt + 1)
         in
-          loop (sorted, [])
+          loop (sorted, [], 0)
         end
 
       fun polyMul (a : (real * real) list, b : (real * real) list) : (real * real) list =
         let
+          val () =
+            if IntInf.> (IntInf.* (IntInf.fromInt (List.length a), IntInf.fromInt (List.length b)),
+                         IntInf.fromInt (maxIsoPeaks * 64))
+            then
+              ChemError.fail (ChemError.LimitExceeded, "ISO-PEAKS",
+                "isotopic convolution product size exceeds limit")
+            else ()
           val raw =
             List.foldl (fn ((ma, pa), acc1) =>
               List.foldl (fn ((mb, pb), acc2) =>
@@ -216,19 +233,19 @@ struct
                 in if p < pruneCut then acc2 else (ma + mb, p) :: acc2
                 end) acc1 b) [] a
         in
-          mergePeaks raw
+          mergePeaks true raw
         end
 
-      fun polyPow (base : (real * real) list, n : int) : (real * real) list =
+      fun polyPow (base : (real * real) list, n : IntInf.int) : (real * real) list =
         let
           fun loop (b, k, acc) =
-            if k <= 0 then acc
+            if IntInf.<= (k, zeroInf) then acc
             else
               let
-                val acc' = if k mod 2 = 1 then polyMul (acc, b) else acc
-                val k' = k div 2
+                val acc' = if IntInf.mod (k, twoInf) = oneInf then polyMul (acc, b) else acc
+                val k' = IntInf.div (k, twoInf)
               in
-                if k' = 0 then acc'
+                if k' = zeroInf then acc'
                 else loop (polyMul (b, b), k', acc')
               end
         in
@@ -246,11 +263,11 @@ struct
               let
                 val raw = List.map (fn iso => (#mass iso, #abundance iso)) nat
               in
-                mergePeaks raw
+                mergePeaks false raw
               end
         end
     in
-      if List.null norm then []
+      if List.null norm orelse threshold > 1.0 then []
       else
         let
           val full =

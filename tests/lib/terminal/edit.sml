@@ -289,14 +289,44 @@ struct
       v ("s", typed "abc" @ [esc] @ typed "0sX", ("Xbc", 1));
       v ("k into the history", typed "x" @ [esc] @ typed "k", ("first entry", 10));
       v ("gg and G", typed "a" @ [ctrl #"j"] @ typed "b" @ [esc] @ typed "gg", ("a\nb", 0));
-      v ("Escape in the normal mode does nothing", typed "ab" @ [esc, esc], ("ab", 1))
+      v ("Escape in the normal mode does nothing", typed "ab" @ [esc, esc], ("ab", 1));
+      (* UTF-8 grapheme safety in Vi normal mode *)
+      v ("x deletes full UTF-8 char", typed "caf\195\169" @ [esc] @ typed "x", ("caf", 2));
+      v ("r replaces full UTF-8 char", typed "caf\195\169" @ [esc] @ typed "rz", ("cafz", 3));
+      v ("a inserts after full UTF-8 char", typed "caf\195\169" @ [esc] @ typed "a!", ("caf\195\169!", 6));
+      v ("de deletes full UTF-8 word", typed "caf\195\169 bar" @ [esc] @ typed "0de", (" bar", 0));
+      v ("huge Vi count does not overflow", typed "abc" @ [esc] @ typed "0999999999999999999999l", ("abc", 2))
+    end
+
+  fun cacheAndUtf8Menu () =
+    let
+      (* Moving cursor up off a hinted last line must not keep a ghost hint in laidOut cache *)
+      val c = {prompt = "> ", continuation = ". ", isComplete = fn _ => false, complete = #complete L.defaults,
+               hint = fn t => if String.isSuffix "pri" t then SOME "nt" else NONE,
+               highlight = #highlight L.defaults, styles = #styles L.defaults, bindings = #bindings L.defaults,
+               escapeTimeout = #escapeTimeout L.defaults, policy = #policy L.defaults, basic = false, keys = L.Emacs}
+      val (s1, _) = run (c, [], typed "top" @ [ctrl #"j"] @ typed "pri")
+      val f1 = L.layout (c, s1, 40)
+      val (s2, _) = L.step (c, s1, key Key.Up)
+      val f2 = L.layout (c, s2, 40)
+      fun rowText (f : L.frame, k) = String.concat (map #text (Vector.sub (#rows f, k)))
+      (* Fuzzy search menu truncates wide CJK history entries on UTF-8 cluster boundaries *)
+      val cjkEntry = "\230\188\162\230\188\162\230\188\162\230\188\162\230\188\162"
+      val (sSearch, _) = run (L.defaults, [cjkEntry], [ctrl #"r"] @ typed "\230\188\162")
+      val fSearch = L.layout (L.defaults, sSearch, 8)
+      val menuRow = rowText (fSearch, 2)
+    in
+      check ("hint shown on last line at end", rowText (f1, 1) = ". print");
+      check ("hint cleared when cursor moves up (no stale cache)", rowText (f2, 1) = ". pri");
+      check ("fuzzy menu CJK truncation keeps valid UTF-8 and fits width",
+             Utf8.isValid menuRow andalso Grapheme.width Grapheme.ByCluster menuRow <= 8)
     end
 
   val tests =
     Test.describe "terminal/edit"
       [Test.it "vi" vi, Test.it "editing" editing, Test.it "outcomes" outcomes, Test.it "history" history,
        Test.it "completion" completion, Test.it "prompts" prompts, Test.it "property" property,
-       Test.it "prompt-mark" promptMark]
+       Test.it "prompt-mark" promptMark, Test.it "cache-and-utf8-menu" cacheAndUtf8Menu]
 end
 
 structure EditMain = Main (struct val name = "terminal/edit" val tests = EditTest.tests end)

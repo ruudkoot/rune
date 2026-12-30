@@ -9,37 +9,48 @@ struct
 
   fun toBytes (M v) = v
 
-  (* the value of a run of hexadecimal digits *)
-  fun hexValue s =
-    if s = "" orelse not (CharVector.all Char.isHexDigit s) then NONE
-    else SOME (CharVector.foldl (fn (c, n) => n * 16 + valOf (NetAddrText.hexValue c)) 0 s)
+  fun byteAt (s, i) =
+    case (NetAddrText.hexValue (String.sub (s, i)), NetAddrText.hexValue (String.sub (s, i + 1))) of
+      (SOME hi, SOME lo) => SOME (Word8.fromInt (hi * 16 + lo))
+    | _ => NONE
 
-  (* the bytes that the groups of `digits` hexadecimal digits each write *)
-  fun groups (fields, digits) =
-    if List.all (fn f => String.size f = digits) fields then
-      let
-        val values = List.mapPartial hexValue fields
-        fun bytes v = if digits = 4 then [Word8.fromInt (v div 256), Word8.fromInt (v mod 256)] else [Word8.fromInt v]
-      in
-        if List.length values = List.length fields then fromBytes (Word8Vector.fromList (List.concat (List.map bytes values)))
-        else NONE
-      end
+  fun parsePairs (s, sep) =
+    if String.sub (s, 2) = sep andalso String.sub (s, 5) = sep andalso String.sub (s, 8) = sep
+       andalso String.sub (s, 11) = sep andalso String.sub (s, 14) = sep
+    then
+      case (byteAt (s, 0), byteAt (s, 3), byteAt (s, 6), byteAt (s, 9), byteAt (s, 12), byteAt (s, 15)) of
+        (SOME b0, SOME b1, SOME b2, SOME b3, SOME b4, SOME b5) =>
+          SOME (M (Word8Vector.fromList [b0, b1, b2, b3, b4, b5]))
+      | _ => NONE
+    else NONE
+
+  fun parseDots s =
+    if String.sub (s, 4) = #"." andalso String.sub (s, 9) = #"." then
+      case (byteAt (s, 0), byteAt (s, 2), byteAt (s, 5), byteAt (s, 7), byteAt (s, 10), byteAt (s, 12)) of
+        (SOME b0, SOME b1, SOME b2, SOME b3, SOME b4, SOME b5) =>
+          SOME (M (Word8Vector.fromList [b0, b1, b2, b3, b4, b5]))
+      | _ => NONE
     else NONE
 
   fun fromString s =
-    let fun on c = String.fields (fn d => d = c) s
-    in
-      case (on #":", on #"-", on #".") of
-        (fs as [_, _, _, _, _, _], [_], [_]) => groups (fs, 2)
-      | ([_], fs as [_, _, _, _, _, _], [_]) => groups (fs, 2)
-      | ([_], [_], fs as [_, _, _]) => groups (fs, 4)
-      | _ => NONE
-    end
+    case String.size s of
+      17 =>
+        (case String.sub (s, 2) of
+           #":" => parsePairs (s, #":")
+         | #"-" => parsePairs (s, #"-")
+         | _ => NONE)
+    | 14 => parseDots s
+    | _ => NONE
 
   fun toString (M v) =
-    String.concatWith ":" (List.tabulate (6, fn i =>
-      let val b = Word8.toInt (Word8Vector.sub (v, i))
-      in String.str (String.sub ("0123456789abcdef", b div 16)) ^ String.str (String.sub ("0123456789abcdef", b mod 16)) end))
+    let
+      val digits = "0123456789abcdef"
+      fun charAt i =
+        if i mod 3 = 2 then #":"
+        else
+          let val b = Word8.toInt (Word8Vector.sub (v, i div 3))
+          in String.sub (digits, if i mod 3 = 0 then b div 16 else b mod 16) end
+    in CharVector.tabulate (17, charAt) end
 
   val broadcast = M (Word8Vector.tabulate (6, fn _ => 0wxFF))
 

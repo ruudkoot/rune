@@ -490,6 +490,161 @@ struct
         } {blankId = 0, isLogits = false} tinyVocab ctcTen)
     end
 
+  fun testSecurityAndEdgeRegressions () =
+    let
+      val nanVal = 0.0 / 0.0
+      val infVal = 1.0 / 0.0
+
+      (* 1. SpeechTranscript JSON strict RFC 8259 numbers, -0.0, SRT/VTT sanitization, mean confidence, WER/CER edge cases *)
+      val negZeroTr = ST.fromSegments {
+        language = NONE,
+        segments = [{id = 0, startSec = ~0.0, endSec = 1.0, text = "ok", speaker = NONE, confidence = SOME ~0.0, words = []}]
+      }
+      val negZeroJson = ST.toJsonString negZeroTr
+      val negZeroRt = ST.fromJsonString negZeroJson
+
+      val dirtyTr = ST.fromSegments {
+        language = SOME "en\nINJECT",
+        segments = [{id = 0, startSec = 0.0, endSec = 1.0, text = "line1\n\nline2", speaker = SOME "Al>ice\nX", confidence = NONE, words = []}]
+      }
+      val srtDirtyRt = ST.fromSrtString (ST.toSrtString dirtyTr)
+      val vttDirtyRt = ST.fromVttString (ST.toVttString dirtyTr)
+
+      val threeSegTr = ST.fromSegments {
+        language = NONE,
+        segments = [
+          {id = 0, startSec = 0.0, endSec = 1.0, text = "a", speaker = NONE, confidence = SOME 0.6, words = []},
+          {id = 1, startSec = 1.1, endSec = 2.0, text = "b", speaker = NONE, confidence = SOME 0.9, words = []},
+          {id = 2, startSec = 2.1, endSec = 3.0, text = "c", speaker = NONE, confidence = SOME 0.9, words = []}
+        ]
+      }
+      val merged3 = ST.mergeAdjacent {maxGapSec = 0.2, sameSpeakerOnly = true} threeSegTr
+      val meanConf3 =
+        case ST.segments merged3 of
+          [s] => Option.getOpt (#confidence s, 0.0)
+        | _ => 0.0
+
+      val emptyRefWer = ST.evaluateWerText {reference = "", hypothesis = ST.empty}
+      val emptyRefNonEmptyHyp = ST.evaluateWerText {
+        reference = "",
+        hypothesis = ST.fromSegments {language = NONE, segments = [{id = 0, startSec = 0.0, endSec = 1.0, text = "hi", speaker = NONE, confidence = NONE, words = []}]}
+      }
+      val utf8Cer = ST.evaluateCerText {
+        reference = "caf\195\169",
+        hypothesis = ST.fromSegments {language = NONE, segments = [{id = 0, startSec = 0.0, endSec = 1.0, text = "cafe", speaker = NONE, confidence = NONE, words = []}]}
+      }
+
+      (* 2. DTW rolling-row distance equals full alignment distance & rejects NaN *)
+      val dtwA = Tensor.fromList TensorDtype.f64 ([2, 4], [0.0, 1.0, 2.0, 3.0,  1.0, 0.5, 0.0, ~0.5])
+      val dtwB = Tensor.fromList TensorDtype.f64 ([2, 5], [0.0, 0.5, 1.0, 2.0, 3.0,  1.0, 0.8, 0.5, 0.0, ~0.5])
+      val dtwDist = SA.dtwDistance {bandWidth = SOME 2} (dtwA, dtwB)
+      val dtwAl = SA.dtwAlign {bandWidth = SOME 2} (dtwA, dtwB)
+      val dtwNan = Tensor.fromList TensorDtype.f64 ([1, 2], [0.0, nanVal])
+
+      (* 3. ARPA LM: UTF-8 BOM, out-of-order 2-grams before 1-grams, strict float & int parsing *)
+      val arpaBomAndOrder =
+        "\239\187\191\\data\\\n"
+        ^ "ngram 1=2\nngram 2=1\n\n"
+        ^ "\\2-grams:\n-0.30\talpha beta\n\n"
+        ^ "\\1-grams:\n-0.40\talpha\t-0.10\n-0.60\tbeta\n\n"
+        ^ "\\end\\\n"
+      val lmOop = SA.loadArpaString arpaBomAndOrder
+      val sAlpha = SA.scoreArpaNgram lmOop ["alpha"]
+      val sBeta = SA.scoreArpaNgram lmOop ["beta"]
+      val sBigram = SA.scoreArpaNgram lmOop ["alpha", "beta"]
+
+      (* 4. GMM extreme finite obs & NaN rejection *)
+      val gmm1 = SA.makeGmm {
+        weights = Vector.fromList [1.0],
+        means = Tensor.fromList TensorDtype.f64 ([1, 1], [0.0]),
+        vars = Tensor.fromList TensorDtype.f64 ([1, 1], [1.0])
+      }
+      val extremeGmmScore = SA.scoreGmm gmm1 (Vector.fromList [1.0e160])
+
+      (* 5. CTC exact oracle marginals (T=3, V=3) + empty T=0 + invalid options *)
+      val vocab3 = Vector.fromList ["-", "a", "b"]
+      val lpOracle = Tensor.fromList TensorDtype.f64 ([3, 3], [
+        Math.ln 0.2, Math.ln 0.5, Math.ln 0.3,
+        Math.ln 0.5, Math.ln 0.3, Math.ln 0.2,
+        Math.ln 0.2, Math.ln 0.6, Math.ln 0.2
+      ])
+      val beamOracle = SA.ctcPrefixBeam {
+        blankId = 0, beamWidth = 16, isLogits = false,
+        lm = NONE, lmWeight = 0.0, wordInsertionBonus = 0.0, wordDelimiter = NONE
+      } vocab3 lpOracle
+      fun findScore (toks : string list) : real option =
+        Option.map #score (List.find (fn r => #tokens r = toks) (#nbest beamOracle))
+
+      val emptyScores = Tensor.zeros TensorDtype.f64 [0, 3]
+      val emptyBeam = SA.ctcPrefixBeam SA.defaultCtcBeamOptions vocab3 emptyScores
+    in
+      raises ("vtt rejects comma millisecond separator", isCat SE.Decode, fn () =>
+        ST.fromVttString "WEBVTT\n\n00:00,500 --> 00:01,500\nbad\n");
+      raises ("json rejects RFC 8259 invalid number 1.e5", isCat SE.Decode, fn () =>
+        ST.fromJsonString "{\"segments\":[{\"id\":0,\"start\":0.0,\"end\":1.e5,\"text\":\"x\"}]}");
+      raises ("json rejects leading zero 01", isCat SE.Decode, fn () =>
+        ST.fromJsonString "{\"segments\":[{\"id\":01,\"start\":0.0,\"end\":1.0,\"text\":\"x\"}]}");
+      raises ("json rejects huge segment id overflow as Decode", isCat SE.Decode, fn () =>
+        ST.fromJsonString "{\"segments\":[{\"id\":1e30,\"start\":0.0,\"end\":1.0,\"text\":\"x\"}]}");
+      check ("toJsonString formats -0.0 without '~' and round-trips",
+        not (String.isSubstring "~" negZeroJson) andalso ST.fullText negZeroRt = "ok");
+      check ("toSrtString/toVttString sanitize blank lines and speaker tags for clean roundtrip",
+        List.length (ST.segments srtDirtyRt) = 1 andalso List.length (ST.segments vttDirtyRt) = 1);
+      raises ("alignSegmentWords rejects inverted segment", isCat SE.Decode, fn () =>
+        ST.alignSegmentWords {id = 0, startSec = 2.0, endSec = 1.0, text = "bad", speaker = NONE, confidence = NONE, words = []});
+      check ("mergeAdjacent computes exact arithmetic mean confidence across 3 segments",
+        approx (meanConf3, 0.8, 1e~9));
+      check ("WER/CER empty ref and UTF-8 scalar CER",
+        approx (#rate emptyRefWer, 0.0, 1e~9)
+        andalso approx (#rate emptyRefNonEmptyHyp, 1.0, 1e~9)
+        andalso approx (#rate utf8Cer, 0.25, 1e~9));
+
+      check ("dtwDistance rolling buffer matches dtwAlign exactly",
+        approx (dtwDist, #distance dtwAl, 1e~12));
+      raises ("dtw rejects NaN feature matrix", isCat SE.AudioFormat, fn () =>
+        SA.dtwDistance SA.defaultDtwOptions (dtwNan, dtwNan));
+
+      check ("arpa handles BOM and out-of-order 2-grams before 1-grams without unigram corruption",
+        approx (sAlpha, ~0.40, 1e~9)
+        andalso approx (sBeta, ~0.60, 1e~9)
+        andalso approx (sBigram, ~0.30, 1e~9));
+      raises ("arpa rejects trailing junk in float", isCat SE.ModelFormat, fn () =>
+        SA.loadArpaString "\\data\\\nngram 1=1\n\n\\1-grams:\n-0.5abc\thello\n\n\\end\\\n");
+      raises ("arpa rejects huge count overflow as LimitExceeded", isCat SE.LimitExceeded, fn () =>
+        SA.loadArpaStringWithLimits SL.strict "\\data\\\nngram 1=9999999999999999999999999\n\n\\1-grams:\n\n\\end\\\n");
+
+      check ("scoreGmm extreme finite obs returns finite clamped log-prob",
+        Real.isFinite extremeGmmScore);
+      raises ("scoreGmm rejects NaN observation", isCat SE.AudioFormat, fn () =>
+        SA.scoreGmm gmm1 (Vector.fromList [nanVal]));
+
+      check ("ctcPrefixBeam exact oracle marginal for ['a']",
+        case findScore ["a"] of SOME s => approx (s, ~1.280134165292, 1e~9) | NONE => false);
+      check ("ctcPrefixBeam exact oracle marginal for ['b','a']",
+        case findScore ["b", "a"] of SOME s => approx (s, ~1.505077897110, 1e~9) | NONE => false);
+      check ("ctcPrefixBeam exact oracle marginal for blank-separated ['a','a']",
+        case findScore ["a", "a"] of SOME s => approx (s, ~1.897119984886, 1e~9) | NONE => false);
+      check ("ctcPrefixBeam exact oracle marginal for []",
+        case findScore [] of SOME s => approx (s, ~3.912023005428, 1e~9) | NONE => false);
+      check ("ctcPrefixBeam T=0 returns empty tokens",
+        null (#tokens (#best emptyBeam)));
+      raises ("ctcPrefixBeam rejects beamWidth = 0", isCat SE.Decode, fn () =>
+        SA.ctcPrefixBeam {
+          blankId = 0, beamWidth = 0, isLogits = false,
+          lm = NONE, lmWeight = 0.0, wordInsertionBonus = 0.0, wordDelimiter = NONE
+        } vocab3 lpOracle);
+      raises ("ctcPrefixBeam rejects NaN lmWeight", isCat SE.Decode, fn () =>
+        SA.ctcPrefixBeam {
+          blankId = 0, beamWidth = 4, isLogits = false,
+          lm = NONE, lmWeight = nanVal, wordInsertionBonus = 0.0, wordDelimiter = NONE
+        } vocab3 lpOracle);
+      raises ("ctcPrefixBeam rejects +inf wordInsertionBonus", isCat SE.Decode, fn () =>
+        SA.ctcPrefixBeam {
+          blankId = 0, beamWidth = 4, isLogits = false,
+          lm = NONE, lmWeight = 0.0, wordInsertionBonus = infVal, wordDelimiter = NONE
+        } vocab3 lpOracle)
+    end
+
   val tests =
     Test.describe "nlp/speech/asr_transcript"
       [Test.it "srt-and-vtt-roundtrips" testSrtAndVttRoundTrips,
@@ -498,7 +653,8 @@ struct
        Test.it "arpa-lm-backoff" testArpaLmExactScoring,
        Test.it "hmm-gmm-viterbi-beam" testHmmGmmAndBeamDecoder,
        Test.it "ctc-greedy-prefix-beam-lm" testCtcGreedyAndPrefixBeamWithLm,
-       Test.it "limits-bombs" testLimitsAndBombs]
+       Test.it "limits-bombs" testLimitsAndBombs,
+       Test.it "security-and-edge-regressions" testSecurityAndEdgeRegressions]
 end
 
 structure SpeechAsrTranscriptMain = Main (struct val name = "nlp/speech/asr_transcript" val tests = SpeechAsrTranscriptTests.tests end)

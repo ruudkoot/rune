@@ -100,9 +100,97 @@ struct
       check ("toTikz rejects non-positive scale", badScaleRaised)
     end
 
+  fun testInjectionAndSanitization () =
+    let
+      val nan : real = 0.0 / 0.0
+      val posInf : real = 1.0 / 0.0
+      val g = Graph.fromEdges Graph.Directed {
+        nodes = [
+          "$\\write18{id}$",
+          "$\\directlua{os.execute('id')}$",
+          "$x} \\draw (0,0)--(1,1); \\node {$",
+          "$a%\n\\input{/etc/passwd}$",
+          "$a^^5cwrite18{x}$",
+          "line1\n[evil]\000\012\r\nend",
+          "$\\write18{bad}$ and $y^2$"
+        ],
+        edges = [(0, 1, "$$\\alpha$$"), (1, 2, "$\\left(x\\right)$")]
+      }
+      val lay = GraphGeom.makeLayout {
+        nodes = Vector.fromList [
+          {node = ~1, box = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 10.0}, center = G.pt (10.0, 5.0), shape = GraphShape.Box},
+          {node = 0, box = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 10.0}, center = G.pt (nan, posInf), shape = GraphShape.Box},
+          {node = 1, box = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 10.0}, center = G.pt (1.0e300, ~1.0e~7), shape = GraphShape.Box},
+          {node = 2, box = {minX = 40.0, minY = 0.0, maxX = 60.0, maxY = 10.0}, center = G.pt (50.0, 5.0), shape = GraphShape.Box},
+          {node = 3, box = {minX = 80.0, minY = 0.0, maxX = 100.0, maxY = 10.0}, center = G.pt (90.0, 5.0), shape = GraphShape.Box},
+          {node = 4, box = {minX = 120.0, minY = 0.0, maxX = 140.0, maxY = 10.0}, center = G.pt (130.0, 5.0), shape = GraphShape.Box},
+          {node = 5, box = {minX = 160.0, minY = 0.0, maxX = 180.0, maxY = 10.0}, center = G.pt (170.0, 5.0), shape = GraphShape.Box},
+          {node = 6, box = {minX = 200.0, minY = 0.0, maxX = 220.0, maxY = 10.0}, center = G.pt (210.0, 5.0), shape = GraphShape.Box}
+        ],
+        ports = Vector.fromList [],
+        clusters = Vector.fromList [],
+        edges = Vector.fromList [
+          {edge = 0, segments = [G.SegLine (G.pt (10.0, 5.0), G.pt (50.0, 5.0))], bendPoints = [], junctionPoints = [], srcPort = NONE, dstPort = NONE},
+          {edge = 1, segments = [G.SegLine (G.pt (50.0, 5.0), G.pt (90.0, 5.0))], bendPoints = [], junctionPoints = [], srcPort = NONE, dstPort = NONE}
+        ],
+        labels = Vector.fromList [
+          {owner = GraphGeom.LabelEdge 0, text = "$$\\alpha$$", box = {minX = 20.0, minY = 0.0, maxX = 40.0, maxY = 10.0}, anchor = G.pt (30.0, 5.0), angleRad = 0.0, followPath = NONE},
+          {owner = GraphGeom.LabelEdge 1, text = "$\\left(x\\right)$", box = {minX = 60.0, minY = 0.0, maxX = 80.0, maxY = 10.0}, anchor = G.pt (70.0, 5.0), angleRad = 0.0, followPath = NONE}
+        ]
+      }
+      val tex = GVT.toTikzFromLayout GVT.standaloneTikzOptions {
+        graph = g, layout = lay,
+        nodeLabel = fn (_, s) => SOME s,
+        edgeLabel = fn (_, s) => SOME s
+      }
+      fun raisesInvalid opts =
+        (ignore (GVT.toTikzFromLayout opts {
+          graph = g, layout = lay, nodeLabel = fn _ => NONE, edgeLabel = fn _ => NONE
+        }); false)
+        handle GraphError.GraphError {code = GraphError.InvalidArgument, ...} => true
+             | _ => false
+      val badDocClass = raisesInvalid {
+        standalone = true, documentClass = "article}\\write18{id}{", scale = 1.0,
+        unit = "pt", emitPreambleLibraries = true, nodeFillDefault = NONE,
+        nodeStrokeDefault = NONE, edgeStrokeDefault = NONE, useCalcCoords = false,
+        flipY = true, showPorts = true, showClusters = true, title = NONE
+      }
+      val badUnit = raisesInvalid {
+        standalone = false, documentClass = "article", scale = 1.0,
+        unit = "pt]\\write18{id}", emitPreambleLibraries = true, nodeFillDefault = NONE,
+        nodeStrokeDefault = NONE, edgeStrokeDefault = NONE, useCalcCoords = false,
+        flipY = true, showPorts = true, showClusters = true, title = NONE
+      }
+      val hasControl = CharVector.exists (fn c =>
+        let val k = Char.ord c in (k < 32 andalso c <> #"\n") orelse k = 127 end) tex
+    in
+      check ("dangerous LaTeX commands inside math spans are escaped, not emitted raw",
+        not (String.isSubstring "\\write18" tex)
+        andalso not (String.isSubstring "\\directlua" tex)
+        andalso not (String.isSubstring "\\input" tex)
+        andalso not (String.isSubstring "^^5c" tex)
+        andalso not (String.isSubstring "$$" tex));
+      check ("unbalanced braces and newline optional-arg injection are neutralized",
+        not (String.isSubstring "\\draw (0,0)--(1,1)" tex)
+        andalso String.isSubstring "\\\\{}[evil]" tex
+        andalso not hasControl);
+      check ("valid math span after rejected math span and balanced \\left/\\right are preserved",
+        String.isSubstring "$y^2$" tex
+        andalso String.isSubstring "$\\left(x\\right)$" tex);
+      check ("negative node ids avoid SML ~ and non-finite coords sanitize cleanly",
+        String.isSubstring "(nm1)" tex
+        andalso not (String.isSubstring "(n~1)" tex)
+        andalso not (String.isSubstring "nan" tex)
+        andalso not (String.isSubstring "inf" tex)
+        andalso not (String.isSubstring "~" tex));
+      check ("malicious documentClass and unit options are rejected with InvalidArgument",
+        badDocClass andalso badUnit)
+    end
+
   val tests =
     Test.describe "graphviz/tikz"
-      [Test.it "tikz-pgf-export" testTikzExport]
+      [Test.it "tikz-pgf-export" testTikzExport,
+       Test.it "latex-injection-and-sanitization" testInjectionAndSanitization]
 end
 
 structure GraphVizTikzTestsMain =

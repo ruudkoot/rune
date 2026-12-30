@@ -17,7 +17,7 @@ structure HttpCookie :> HTTP_COOKIE
 ```
 
 HttpCookie: RFC 6265bis Set-Cookie / Cookie codecs and Secure/Domain/Path/
-SameSite cookie jar (docs/plans/lib/http.md, M4).
+SameSite/\_\_Host-/\_\_Secure- cookie jar (docs/plans/lib/http.md, M4).
 
 ## Members
 

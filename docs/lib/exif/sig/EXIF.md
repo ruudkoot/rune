@@ -208,7 +208,7 @@ Category of a failure reported through [`ExifError`](#exn-exiferror).
 | <a name="con-invalidbyteorder"></a>`InvalidByteOrder` |  | TIFF byte-order mark is neither 'II' (0x4949) nor 'MM' (0x4D4D). |
 | <a name="con-invalidoffset"></a>`InvalidOffset` |  | IFD or out-of-line data offset lies outside the TIFF payload. |
 | <a name="con-cyclicifd"></a>`CyclicIfd` |  | An IFD link or sub-IFD pointer forms a loop to an already visited IFD. |
-| <a name="con-limitexceeded"></a>`LimitExceeded` |  | Total IFD entry count exceeds the 4096-entry safety limit. |
+| <a name="con-limitexceeded"></a>`LimitExceeded` |  | Total IFD entry count (4096), IFD count (1024), or decoded byte budget exceeded. |
 | <a name="con-truncateddata"></a>`TruncatedData` |  | Payload ends before a header, IFD directory, or field value completes. |
 | <a name="con-invalidapp1prefix"></a>`InvalidApp1Prefix` |  | JPEG APP1 payload does not begin with the 6-byte "Exif\\000\\000" prefix. |
 
@@ -546,6 +546,9 @@ field elements starting at `offset` in byte order `order`.
 
 Returns `NONE` if `fieldType` is not in `{1..10, 13}`.
 
+**Raises** [`ExifError`](#exn-exiferror) ([`TruncatedData`](#con-truncateddata)) if `count < 0`, `offset < 0`, or the
+requested byte span exceeds `bytes`.
+
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-decodefield.fieldtype"></a>`fieldType` | `int` |  |
@@ -560,6 +563,9 @@ val encodeField : byte_order -> value -> {fieldType : int, count : int, bytes : 
 ```
 
 `encodeField order v` encodes `v` into its TIFF `(fieldType, count, bytes)` representation in byte order `order`.
+
+**Raises** [`ExifError`](#exn-exiferror) ([`InvalidHeader`](#con-invalidheader)) if a [`Shorts`](#con-shorts), [`SBytes`](#con-sbytes), or [`SShorts`](#con-sshorts)
+element is out of its TIFF integer range.
 
 **Example** `decodeField LittleEndian {fieldType = 3, count = 1, bytes = #bytes (encodeField LittleEndian (Shorts (Vector.fromList [6]))), offset = 0} = SOME (Shorts (Vector.fromList [6]))`
 

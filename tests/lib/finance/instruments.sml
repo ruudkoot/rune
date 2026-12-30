@@ -1384,6 +1384,50 @@ struct
         rejectAll)
     end
 
+  fun testAuditRegressions () =
+    let
+      val d1Y = ymd (2027, 6, 15)
+      val d1YSettle = ymd (2027, 6, 17)
+
+      (* Multi-currency CustomContract referencing foreign equity SX5E and EUR cashflow reported in USD *)
+      val multiCustom = Instrument.CustomContract {
+        label = "EUR-SX5E-LINKED",
+        productClass = Legal.HybridProduct,
+        reportingCcy = Money.usd,
+        contract = Contract.When (
+          Contract.AtDate d1Y,
+          Contract.Scale (Contract.EquitySpotObs "SX5E", Contract.One Money.eur))
+      }
+      val mcDeps = Instrument.dependencies (mkt0, multiCustom)
+
+      (* Quanto EquityBasketOption with foreign EUR asset SX5E settled in USD *)
+      val qBasket = Instrument.EquityBasketOption {
+        tickers = Vector.fromList ["SPX", "SX5E"],
+        payoff = Instrument.WeightedSumBasket (Vector.fromList [0.5, 0.5]),
+        optionKind = Instrument.Call,
+        exercise = Instrument.EuropeanExercise,
+        currency = Money.usd,
+        notional = 100000.0,
+        strike = 5200.0,
+        expiryDate = d1Y,
+        settlementDate = d1YSettle
+      }
+      val qbDeps = Instrument.dependencies (mkt0, qBasket)
+    in
+      check ("CustomContract dependencies include FX spot, FX vol, and referenced equity dividend/vol/discount curves",
+        Money.idMember (mcDeps, Money.EquitySpotId "SX5E")
+        andalso Money.idMember (mcDeps, Money.DividendCurveId "SX5E")
+        andalso Money.idMember (mcDeps, Money.VolSurfaceId "SX5E-VOL")
+        andalso Money.idMember (mcDeps, Money.YieldCurveId "EUR-ESTR")
+        andalso Money.idMember (mcDeps, Money.YieldCurveId "USD-SOFR")
+        andalso Money.idMember (mcDeps, Money.FxSpotId (Money.eur, Money.usd))
+        andalso Money.idMember (mcDeps, Money.VolSurfaceId "EURUSD-VOL"));
+      check ("Quanto EquityBasketOption dependencies include FX vol surface",
+        Money.idMember (qbDeps, Money.FxSpotId (Money.eur, Money.usd))
+        andalso Money.idMember (qbDeps, Money.VolSurfaceId "EURUSD-VOL")
+        andalso Money.idMember (qbDeps, Money.CorrelationMatrixId))
+    end
+
   val tests =
     Test.describe "finance/instruments"
       [Test.it "metadata-and-dependencies" metadataAndDependencies,
@@ -1391,7 +1435,8 @@ struct
        Test.it "equity-and-basket-lowering" equityAndBasketLowering,
        Test.it "rates-credit-and-custom-lowering" ratesCreditAndCustomLowering,
        Test.it "portfolio-validation-and-legal-roundtrip" portfolioValidationAndLegalRoundTrip,
-       Test.it "edge-cases-and-validation-rejections" edgeCasesAndValidationRejections]
+       Test.it "edge-cases-and-validation-rejections" edgeCasesAndValidationRejections,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure FinanceInstrumentsTestsMain =

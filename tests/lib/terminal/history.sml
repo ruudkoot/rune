@@ -95,12 +95,31 @@ struct
       check ("PosixDevice satisfies DEVICE including clearScreen", true)
     end
 
+  fun testSafetyAndBounds () =
+    let
+      val hNeg = PromptHistory.load {file = NONE, limit = ~5}
+      val () = PromptHistory.add (hNeg, "abc")
+      val hZero = PromptHistory.load {file = NONE, limit = 0}
+      val () = PromptHistory.add (hZero, "abc")
+    in
+      check ("defaultFileFor rejects path traversal and separators",
+             not (isSome (PromptHistory.defaultFileFor ".."))
+             andalso not (isSome (PromptHistory.defaultFileFor "."))
+             andalso not (isSome (PromptHistory.defaultFileFor "../evil"))
+             andalso not (isSome (PromptHistory.defaultFileFor "a/b"))
+             andalso not (isSome (PromptHistory.defaultFileFor "a\\b")));
+      check ("negative and zero limits do not raise Subscript",
+             Vector.length (PromptHistory.entries hNeg) = 0
+             andalso Vector.length (PromptHistory.entries hZero) = 0)
+    end
+
   val tests =
     Test.describe "terminal/history"
       [Test.it "default-file-for" testDefaultFileFor,
        Test.it "escape-roundtrip" testEscapeRoundTrip,
        Test.it "file-persistence-and-atomic-trim" testFilePersistenceAndAtomicTrim,
-       Test.it "clear-screen-signature" testClearScreenSignature]
+       Test.it "clear-screen-signature" testClearScreenSignature,
+       Test.it "safety-and-bounds" testSafetyAndBounds]
 end
 
 structure TerminalHistoryMain = Main (struct val name = "terminal/history" val tests = TerminalHistoryTest.tests end)

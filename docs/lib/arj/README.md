@@ -25,9 +25,9 @@ escapes, and device-node injection.
 | Signature |  |
 | --- | --- |
 | [`ARJ`](sig/ARJ.md) | Safe-by-default random-access ARJ archive reader, validator, inspector, multi-volume and chapter query engine, and one-shot creator. |
-| [`ARJ_CRYPTO`](sig/ARJ_CRYPTO.md) | Pure Standard ML ARJ entry encryption and decryption codecs: Standard ARJ Garble (version 0/1), GOST-40 (version 4, `-hg!`), and GOST-256 / GOST-256-Long (version 2/3, `ARJCRYPT` `-hg`) over pure `Word32` GOST 28147-89 CFB with ARJ's exact S-boxes and 2048-round KDF. |
+| [`ARJ_CRYPTO`](sig/ARJ_CRYPTO.md) | Pure Standard ML ARJ entry encryption and decryption codecs. |
 | [`ARJ_EDITOR`](sig/ARJ_EDITOR.md) | Surgical lossless ARJ archive updater. |
-| [`ARJ_FORMAT`](sig/ARJ_FORMAT.md) | ARJ wire-format types, main/local header codecs, extended header sub-blocks (`'U'` UNIX special, `'O'`/`'o'` owner, `'E'` OS/2 EA, lossless `ExtUnknown`), DOS/Unix timestamp dispatch via `ArchiveTime`, and path safety via `ArchivePath`. |
+| [`ARJ_FORMAT`](sig/ARJ_FORMAT.md) | ARJ wire-format types, main and local header codecs, and extended headers. |
 | [`ARJ_FS`](sig/ARJ_FS.md) | Safe filesystem extraction and deterministic directory packing for `lib/arj` built over `ArchiveFs`. |
 | [`ARJ_PROTECT`](sig/ARJ_PROTECT.md) | Pure Standard ML ARJ-PROTECT (`"PSigx\0"` trailer and standalone `.xrj`) dual-parity error-correcting recovery records. |
 | [`ARJ_STREAM`](sig/ARJ_STREAM.md) | Constant-memory sequential ARJ streaming writer (including multi-volume splitting and zero-recompression raw entry copying) and pull-based reader. |

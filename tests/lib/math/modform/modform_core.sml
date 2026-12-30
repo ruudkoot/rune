@@ -974,12 +974,183 @@ struct
            fn () => MF.fromEtaQuo [(0, 24)])))
     end
 
+  fun testAuditRegressionsCore () =
+    let
+      val ell11a1 = Ell.initQ {
+        model = {a1 = R.zero, a2 = R.fromInt ~1, a3 = R.one,
+                 a4 = R.fromInt ~10, a6 = R.fromInt ~20},
+        prec = 64
+      }
+      val f11 = MF.fromEll ell11a1
+    in
+      (* cuspIsRegular half-integral r2=3, s2=3 and huge denominator overflow safety *)
+      tryBlock ("audit-cuspIsRegular-half-r2-3", fn () =>
+        let
+          val p8_32_5 = mkParams (8, q (3, 2), conrey (8, 5))
+          val bigDen = Z.<< (z 1, 0w80)
+        in
+          Expect.that ("M_{3/2}(8,chi5) cusp oo regular", MF.cuspIsRegular (p8_32_5, NONE));
+          Expect.that ("M_{3/2}(8,chi5) cusp 0 regular", MF.cuspIsRegular (p8_32_5, SOME R.zero));
+          Expect.that ("M_{3/2}(8,chi5) cusp 1/2 regular", MF.cuspIsRegular (p8_32_5, SOME (q (1, 2))));
+          Expect.that ("M_{3/2}(8,chi5) cusp 1/4 irregular", not (MF.cuspIsRegular (p8_32_5, SOME (q (1, 4)))));
+          Expect.that ("cuspIsRegular huge den no overflow",
+            MF.cuspIsRegular (mkTrivParams (12, 2), SOME (R.make (z 1, bigDen))))
+        end);
+
+      (* theta with odd order-6 psi whose nebentypus has odd order 3 *)
+      tryBlock ("audit-theta-odd-order6", fn () =>
+        let
+          val (g28, c11) = conrey (28, 11)
+          val th = MF.theta (SOME (g28, c11))
+          val (tp, fp) = MF.params th
+          val cs = MF.coefs (th, 9, NONE)
+          val a1 = Vector.sub (cs, 1)
+          val a9 = Vector.sub (cs, 9)
+          val modP = RP.fromIntPoly fp
+          val r3 = ZS.charEvalRat (g28, c11, z 3)
+          val expA9 =
+            if r3 = q (1, 6) then
+              RP.fromCoeffs (Vector.fromList [R.fromInt 6, R.fromInt 6])
+            else
+              RP.fromCoeffs (Vector.fromList [R.zero, R.fromInt ~6])
+        in
+          Expect.eq Int.toString ("theta(28,11) level", 3136, fn () => #level tp);
+          Expect.eq R.toString ("theta(28,11) weight", q (3, 2), fn () => #weight tp);
+          Expect.eq Int.toString ("theta(28,11) field deg", 2, fn () => IP.degree fp);
+          expectRatCoef ("theta(28,11) a_1", R.fromInt 2, a1);
+          Expect.that ("theta(28,11) a_9 = 6*psi(3) in Q(zeta_3)",
+            polyModEqZero (RP.sub (a9, expA9), modP))
+        end);
+
+      (* Non-squarefree Eisenstein spaces + cyclotomic projection + toBasis *)
+      tryBlock ("audit-nonsquarefree-eisenstein-and-toBasis", fn () =>
+        let
+          val e2_9 = MF.init (mkTrivParams (9, 2), MF.Eisenstein)
+          val e2_16 = MF.init (mkTrivParams (16, 2), MF.Eisenstein)
+          val e2_25 = MF.init (mkTrivParams (25, 2), MF.Eisenstein)
+          val (g7, c6) = conrey (7, 6)
+          val e1_49 = MF.init (mkParams (49, R.one, ZS.charInduce (g7, c6, z 49)), MF.Eisenstein)
+          val s13_cusp = MF.init (mkParams (13, R.fromInt 2, conrey (13, 4)), MF.Cuspidal)
+          val b13 = List.hd (MF.basis s13_cusp)
+          val tb13 = MF.toBasis (s13_cusp, b13)
+        in
+          Expect.eq Int.toString ("dim E_2(9)", 3, fn () => List.length (MF.basis e2_9));
+          Expect.eq Int.toString ("dim E_2(16)", 5, fn () => List.length (MF.basis e2_16));
+          Expect.eq Int.toString ("dim E_2(25)", 5, fn () => List.length (MF.basis e2_25));
+          Expect.eq Int.toString ("dim E_1(49,-7)", 4, fn () => List.length (MF.basis e1_49));
+          Expect.that ("toBasis E_2(25) basis[0]",
+            case MF.toBasis (e2_25, List.hd (MF.basis e2_25)) of SOME _ => true | NONE => false);
+          Expect.that ("toBasis cyclotomic S_2(13,chi4) basis[0] = #[1]",
+            case tb13 of
+              SOME v => Vector.length v = 1 andalso Vector.sub (v, 0) = R.one
+            | NONE => false)
+        end);
+
+      (* Half-integral cuspidality at N = 8 mod 16 with 8 | cond(chi) *)
+      tryBlock ("audit-half-int-cuspidal-r2-3", fn () =>
+        let
+          val p8_52_5 = mkParams (8, q (5, 2), conrey (8, 5))
+          val sC = MF.init (p8_52_5, MF.Cuspidal)
+          val sE = MF.init (p8_52_5, MF.Eisenstein)
+          val p24_32_11 = mkParams (24, q (3, 2), conrey (24, 11))
+          val sC24 = MF.init (p24_32_11, MF.Cuspidal)
+        in
+          Expect.eq Int.toString ("S_{5/2}(8,chi5) basis len", 0, fn () => List.length (MF.basis sC));
+          Expect.eq Int.toString ("E_{5/2}(8,chi5) basis len", 3, fn () => List.length (MF.basis sE));
+          Expect.eq Int.toString ("S_{3/2}(24,chi11) basis len", 0, fn () => List.length (MF.basis sC24))
+        end);
+
+      (* Half-integral Hecke T_{p^2} and T_{p^4} at weight k = 1/2 *)
+      tryBlock ("audit-hecke-weight-1-2", fn () =>
+        let
+          val s12_4 = MF.init (mkHalfParams (4, 1), MF.FullSpace)
+          val th = MF.theta NONE
+          val t9 = MF.hecke (s12_4, th, 9)
+          val t25 = MF.hecke (s12_4, th, 25)
+          val t81 = MF.hecke (s12_4, th, 81)
+        in
+          expectRatCoefs ("T_9(Theta)(0..9)",
+            [q (4, 3), q (8, 3), R.zero, R.zero, q (8, 3), R.zero, R.zero, R.zero, R.zero, q (8, 3)], t9);
+          expectRatCoefs ("T_25(Theta)(0..9)",
+            [q (6, 5), q (12, 5), R.zero, R.zero, q (12, 5), R.zero, R.zero, R.zero, R.zero, q (12, 5)], t25);
+          expectRatCoefs ("T_81(Theta)(0..4)",
+            [q (13, 9), q (26, 9), R.zero, R.zero, q (26, 9)], t81)
+        end);
+
+      (* Weight-1 traceForm *)
+      tryBlock ("audit-traceForm-weight-1", fn () =>
+        let
+          val tr23 = MF.traceForm (mkParams (23, R.one, conrey (23, 22)))
+          val tr124 = MF.traceForm (mkParams (124, R.one, conrey (124, 67)))
+          val (_, fp124) = MF.params tr124
+          val mod124 = RP.fromIntPoly fp124
+          val cs124 = MF.coefs (tr124, 10, NONE)
+          val a5 = Vector.sub (cs124, 5)
+          val a6 = Vector.sub (cs124, 6)
+        in
+          expectIntCoefs ("traceForm S_1(23,-23)(0..15)",
+            [0, 1, ~1, ~1, 0, 0, 1, 0, 1, 0, 0, 0, 0, ~1, 0, 0], tr23);
+          expectRatCoef ("traceForm S_1(124,chi67) a_0", R.zero, Vector.sub (cs124, 0));
+          expectRatCoef ("traceForm S_1(124,chi67) a_1", R.fromInt 2, Vector.sub (cs124, 1));
+          expectRatCoef ("traceForm S_1(124,chi67) a_2", R.zero, Vector.sub (cs124, 2));
+          expectRatCoef ("traceForm S_1(124,chi67) a_4", R.fromInt ~2, Vector.sub (cs124, 4));
+          Expect.that ("traceForm S_1(124,chi67) a_5^2 + 2*a_5 + 4 = 0",
+            polyModEqZero (evalRatPolyAtPoly ([R.one, R.fromInt 2, R.fromInt 4], a5), mod124));
+          expectRatCoef ("traceForm S_1(124,chi67) a_5 + a_6 = -2", R.fromInt ~2, RP.add (a5, a6))
+        end);
+
+      (* Atkin-Lehner on non-squarefree Eisenstein and weight 0 *)
+      tryBlock ("audit-atkin-nonsquarefree-and-w0", fn () =>
+        let
+          val e2_9 = MF.init (mkTrivParams (9, 2), MF.Eisenstein)
+          val e4_9 = MF.init (mkTrivParams (9, 4), MF.Eisenstein)
+          val ad2 = MF.atkinInit (e2_9, 9)
+          val ad4 = MF.atkinInit (e4_9, 9)
+          val m0_3 = MF.init (mkTrivParams (3, 0), MF.FullSpace)
+          val ad0 = MF.atkinInit (m0_3, 3)
+          val b0 = List.hd (MF.basis m0_3)
+        in
+          Expect.that ("W_9^2 = I on E_2(9)",
+            List.all (fn b => MF.isEqual (MF.atkin (ad2, MF.atkin (ad2, b)), b)) (MF.basis e2_9));
+          Expect.that ("W_9^2 = I on E_4(9)",
+            List.all (fn b => MF.isEqual (MF.atkin (ad4, MF.atkin (ad4, b)), b)) (MF.basis e4_9));
+          Expect.that ("W_3(1) = 1 on M_0(3)", MF.isEqual (MF.atkin (ad0, b0), b0))
+        end);
+
+      (* isEtaQuo on non-cached forms, conductor on degree-2 eigenform, twist, large-exp fromEtaQuo *)
+      tryBlock ("audit-isEtaQuo-conductor-twist-eta", fn () =>
+        let
+          val dLin = MF.linear ([MF.delta ()], [R.one])
+          val s23_new = MF.init (mkTrivParams (23, 2), MF.NewCuspidal)
+          val f23 = List.hd (MF.eigenBasis s23_new)
+          val s46_full = MF.init (mkTrivParams (46, 2), MF.FullSpace)
+          val tw4 = MF.twist (f11, z 4)
+          val (pTw4, _) = MF.params tw4
+          val bigEta = MF.fromEtaQuo [(1, 240)]
+          val (pBig, _) = MF.params bigEta
+        in
+          Expect.that ("isEtaQuo(fromEll 11a1) = SOME [(1,2),(11,2)]",
+            MF.isEtaQuo f11 = SOME [(1, 2), (11, 2)]);
+          Expect.that ("isEtaQuo(linear Delta) = SOME [(1,24)]",
+            MF.isEtaQuo dLin = SOME [(1, 24)]);
+          Expect.eq Int.toString ("conductor(f23 in M_2(46))", 23, fn () => MF.conductor (s46_full, f23));
+          Expect.eq Int.toString ("twist(f11, 4) level", 44, fn () => #level pTw4);
+          expectIntCoefs ("twist(f11, 4)(0..10)", [0, 1, 0, ~1, 0, 1, 0, ~2, 0, ~2, 0], tw4);
+          expectMathError ("err-twist-zero", MathError.Domain, fn () => MF.twist (f11, z 0));
+          Expect.eq Int.toString ("fromEtaQuo [(1,240)] level", 1, fn () => #level pBig);
+          Expect.eq R.toString ("fromEtaQuo [(1,240)] weight", R.fromInt 120, fn () => #weight pBig);
+          expectRatCoef ("fromEtaQuo [(1,240)] a_10", R.one, MF.coef (bigEta, 10));
+          expectRatCoef ("fromEtaQuo [(1,240)] a_11", R.fromInt ~240, MF.coef (bigEta, 11))
+        end)
+    end
+
   val tests =
     Test.describe "math/modform/modform_core"
       [Test.it "dimensions-and-sturm" testDimensionsAndSturm,
        Test.it "spaces-trace-basis-split" testSpacesTraceBasisSplit,
        Test.it "standard-forms-hecke-atkin" testStandardFormsAndHeckeAtkin,
-       Test.it "cusps-cosets-algebra-errors" testCuspsCosetsAlgebraAndErrors]
+       Test.it "cusps-cosets-algebra-errors" testCuspsCosetsAlgebraAndErrors,
+       Test.it "audit-regressions-core" testAuditRegressionsCore]
 end
 
 structure ModFormCoreTestMain =

@@ -514,13 +514,227 @@ struct
         fn () => MlNeighbors.fitNearestCentroid {metric = MlNeighbors.MetricEuclidean, shrinkThreshold = SOME ~1.0} (x, y))
     end
 
+  fun testAuditEdgeCasesAndNumericalStability () =
+    let
+      (* 1. Extreme-scale (1e200 and 1e-200) Euclidean & Cosine parity across Brute/KdTree/BallTree/Sparse *)
+      val xBig = Tensor.fromList TensorDtype.f64 ([4, 2], [
+        0.0, 0.0,
+        3.0e200, 4.0e200,
+        6.0e200, 8.0e200,
+        ~4.0e200, 3.0e200
+      ])
+      val qBig = Tensor.fromList TensorDtype.f64 ([2, 2], [
+        0.0, 0.0,
+        3.0e200, 4.0e200
+      ])
+      val xSmall = Tensor.fromList TensorDtype.f64 ([4, 2], [
+        0.0, 0.0,
+        3.0e~200, 4.0e~200,
+        6.0e~200, 8.0e~200,
+        ~4.0e~200, 3.0e~200
+      ])
+      val qSmall = Tensor.fromList TensorDtype.f64 ([2, 2], [
+        0.0, 0.0,
+        3.0e~200, 4.0e~200
+      ])
+      val bigBruteEuc = MlNeighbors.kneighbors
+        (MlNeighbors.fitIndex {algo = MlNeighbors.Brute, metric = MlNeighbors.MetricEuclidean, leafSize = 1} (MlMatrix.Dense xBig))
+        {x = MlMatrix.Dense qBig, nNeighbors = 3}
+      val bigKdEuc = MlNeighbors.kneighbors
+        (MlNeighbors.fitIndex {algo = MlNeighbors.KdTree, metric = MlNeighbors.MetricEuclidean, leafSize = 1} (MlMatrix.Dense xBig))
+        {x = MlMatrix.Dense qBig, nNeighbors = 3}
+      val bigBallEuc = MlNeighbors.kneighbors
+        (MlNeighbors.fitIndex {algo = MlNeighbors.BallTree, metric = MlNeighbors.MetricEuclidean, leafSize = 1} (MlMatrix.Dense xBig))
+        {x = MlMatrix.Dense qBig, nNeighbors = 3}
+      val bigSpEuc = MlNeighbors.kneighbors
+        (MlNeighbors.fitIndex {algo = MlNeighbors.Brute, metric = MlNeighbors.MetricEuclidean, leafSize = 1}
+          (MlMatrix.Sparse (SparseMat.fromTensor {tol = 0.0} xBig)))
+        {x = MlMatrix.Sparse (SparseMat.fromTensor {tol = 0.0} qBig), nNeighbors = 3}
+      val smallBruteEuc = MlNeighbors.kneighbors
+        (MlNeighbors.fitIndex {algo = MlNeighbors.Brute, metric = MlNeighbors.MetricEuclidean, leafSize = 1} (MlMatrix.Dense xSmall))
+        {x = MlMatrix.Dense qSmall, nNeighbors = 3}
+      val smallKdEuc = MlNeighbors.kneighbors
+        (MlNeighbors.fitIndex {algo = MlNeighbors.KdTree, metric = MlNeighbors.MetricEuclidean, leafSize = 1} (MlMatrix.Dense xSmall))
+        {x = MlMatrix.Dense qSmall, nNeighbors = 3}
+      val smallBallEuc = MlNeighbors.kneighbors
+        (MlNeighbors.fitIndex {algo = MlNeighbors.BallTree, metric = MlNeighbors.MetricEuclidean, leafSize = 1} (MlMatrix.Dense xSmall))
+        {x = MlMatrix.Dense qSmall, nNeighbors = 3}
+      val smallSpEuc = MlNeighbors.kneighbors
+        (MlNeighbors.fitIndex {algo = MlNeighbors.Brute, metric = MlNeighbors.MetricEuclidean, leafSize = 1}
+          (MlMatrix.Sparse (SparseMat.fromTensor {tol = 0.0} xSmall)))
+        {x = MlMatrix.Sparse (SparseMat.fromTensor {tol = 0.0} qSmall), nNeighbors = 3}
+
+      val bigBruteCos = MlNeighbors.kneighbors
+        (MlNeighbors.fitIndex {algo = MlNeighbors.Brute, metric = MlNeighbors.MetricCosine, leafSize = 1} (MlMatrix.Dense xBig))
+        {x = MlMatrix.Dense qBig, nNeighbors = 4}
+      val bigBallCos = MlNeighbors.kneighbors
+        (MlNeighbors.fitIndex {algo = MlNeighbors.BallTree, metric = MlNeighbors.MetricCosine, leafSize = 1} (MlMatrix.Dense xBig))
+        {x = MlMatrix.Dense qBig, nNeighbors = 4}
+      val bigSpCos = MlNeighbors.kneighbors
+        (MlNeighbors.fitIndex {algo = MlNeighbors.Brute, metric = MlNeighbors.MetricCosine, leafSize = 1}
+          (MlMatrix.Sparse (SparseMat.fromTensor {tol = 0.0} xBig)))
+        {x = MlMatrix.Sparse (SparseMat.fromTensor {tol = 0.0} qBig), nNeighbors = 4}
+      val smallBruteCos = MlNeighbors.kneighbors
+        (MlNeighbors.fitIndex {algo = MlNeighbors.Brute, metric = MlNeighbors.MetricCosine, leafSize = 1} (MlMatrix.Dense xSmall))
+        {x = MlMatrix.Dense qSmall, nNeighbors = 4}
+      val smallBallCos = MlNeighbors.kneighbors
+        (MlNeighbors.fitIndex {algo = MlNeighbors.BallTree, metric = MlNeighbors.MetricCosine, leafSize = 1} (MlMatrix.Dense xSmall))
+        {x = MlMatrix.Dense qSmall, nNeighbors = 4}
+      val smallSpCos = MlNeighbors.kneighbors
+        (MlNeighbors.fitIndex {algo = MlNeighbors.Brute, metric = MlNeighbors.MetricCosine, leafSize = 1}
+          (MlMatrix.Sparse (SparseMat.fromTensor {tol = 0.0} xSmall)))
+        {x = MlMatrix.Sparse (SparseMat.fromTensor {tol = 0.0} qSmall), nNeighbors = 4}
+
+      (* 2. DistanceWeights with subnormal tiny distances (1e-312, 1/d = +Inf) and all-+Inf distances (SqEuclidean on 1e200) *)
+      val xTiny = Tensor.fromList TensorDtype.f64 ([3, 1], [1.0e~312, 2.0e~312, 4.0e~312])
+      val yCls3 = Tensor.fromList TensorDtype.i64 ([3], List.map Int64.fromInt [0, 1, 1])
+      val yReg3 = Tensor.fromList TensorDtype.f64 ([3], [10.0, 20.0, 40.0])
+      val qZero = Tensor.fromList TensorDtype.f64 ([1, 1], [0.0])
+      val clfTiny = MlNeighbors.fitKnnClassifier {
+        nNeighbors = 3, weights = MlNeighbors.DistanceWeights,
+        algo = MlNeighbors.Brute, metric = MlNeighbors.MetricEuclidean, leafSize = 5
+      } (xTiny, yCls3)
+      val regTiny = MlNeighbors.fitKnnRegressor {
+        nNeighbors = 3, weights = MlNeighbors.DistanceWeights,
+        algo = MlNeighbors.Brute, metric = MlNeighbors.MetricEuclidean, leafSize = 5
+      } (xTiny, yReg3)
+      val probaTiny = MlNeighbors.predictProbaKnn clfTiny qZero
+      val predClsTiny = MlNeighbors.predictKnnClassifier clfTiny qZero
+      val predRegTiny = MlNeighbors.predictKnnRegressor regTiny qZero
+
+      val xInfDist = Tensor.fromList TensorDtype.f64 ([3, 1], [1.0e200, 2.0e200, 3.0e200])
+      val clfInf = MlNeighbors.fitKnnClassifier {
+        nNeighbors = 3, weights = MlNeighbors.DistanceWeights,
+        algo = MlNeighbors.Brute, metric = MlNeighbors.MetricSqEuclidean, leafSize = 5
+      } (xInfDist, yCls3)
+      val regInf = MlNeighbors.fitKnnRegressor {
+        nNeighbors = 3, weights = MlNeighbors.DistanceWeights,
+        algo = MlNeighbors.Brute, metric = MlNeighbors.MetricSqEuclidean, leafSize = 5
+      } (xInfDist, yReg3)
+      val probaInf = MlNeighbors.predictProbaKnn clfInf qZero
+      val predRegInf = MlNeighbors.predictKnnRegressor regInf qZero
+
+      (* 3. Collinear & exact-boundary radius queries (Euclidean, Minkowski 3, Haversine) *)
+      val xCol = Tensor.fromList TensorDtype.f64 ([6, 2], [
+        0.0, 0.0,
+        1.0, 0.0,
+        2.0, 0.0,
+        3.0, 0.0,
+        4.0, 0.0,
+        5.0, 0.0
+      ])
+      val qCol = Tensor.fromList TensorDtype.f64 ([2, 2], [1.0, 0.0, 2.5, 0.0])
+      val xGeo = Tensor.fromList TensorDtype.f64 ([5, 2], [
+        0.0, 0.0,
+        0.0, 0.5,
+        0.5, 0.0,
+        0.5, 0.5,
+        ~0.5, ~0.5
+      ])
+      val qGeo = Tensor.fromList TensorDtype.f64 ([2, 2], [0.0, 0.0, 0.25, 0.25])
+
+      (* 4. NearestCentroid Manhattan with shrinkThreshold = SOME 0.0 matches NONE (median) *)
+      val xNc = Tensor.fromList TensorDtype.f64 ([6, 2], [
+        0.0, 0.0,
+        1.0, 1.0,
+        100.0, 100.0,
+        10.0, 10.0,
+        11.0, 11.0,
+        12.0, 12.0
+      ])
+      val yNc = Tensor.fromList TensorDtype.i64 ([6], List.map Int64.fromInt [0, 0, 0, 1, 1, 1])
+      val ncNone = MlNeighbors.fitNearestCentroid {metric = MlNeighbors.MetricManhattan, shrinkThreshold = NONE} (xNc, yNc)
+      val ncZero = MlNeighbors.fitNearestCentroid {metric = MlNeighbors.MetricManhattan, shrinkThreshold = SOME 0.0} (xNc, yNc)
+
+      (* 5. BallTree 1e308 center overflow guard + 1-point & all-duplicate trees *)
+      val xMax = Tensor.fromList TensorDtype.f64 ([4, 2], [
+        1.0e308, ~1.0e308,
+        1.0e308, ~1.0e308,
+        ~1.0e308, 1.0e308,
+        0.0, 0.0
+      ])
+      val ballMax = MlNeighbors.fitIndex {algo = MlNeighbors.BallTree, metric = MlNeighbors.MetricEuclidean, leafSize = 1}
+                      (MlMatrix.Dense xMax)
+      val resMax = MlNeighbors.kneighbors ballMax {x = MlMatrix.Dense (Tensor.fromList TensorDtype.f64 ([1, 2], [0.0, 0.0])), nNeighbors = 2}
+      val xOne = Tensor.fromList TensorDtype.f64 ([1, 2], [3.0, 4.0])
+      val resOneKd = MlNeighbors.kneighbors
+        (MlNeighbors.fitIndex {algo = MlNeighbors.KdTree, metric = MlNeighbors.MetricEuclidean, leafSize = 1} (MlMatrix.Dense xOne))
+        {x = MlMatrix.Dense xOne, nNeighbors = 1}
+      val resOneBall = MlNeighbors.kneighbors
+        (MlNeighbors.fitIndex {algo = MlNeighbors.BallTree, metric = MlNeighbors.MetricEuclidean, leafSize = 1} (MlMatrix.Dense xOne))
+        {x = MlMatrix.Dense xOne, nNeighbors = 1}
+    in
+      check ("Euclidean 1e200 Brute exact distance",
+        approx (1.0e188, Tensor.get (#distances bigBruteEuc, [0, 1]), 5.0e200));
+      check ("Euclidean 1e200 KdTree parity",
+        Tensor.allClose {rtol = 1.0e~11, atol = 0.0, equalNan = false} (#distances bigBruteEuc, #distances bigKdEuc));
+      check ("Euclidean 1e200 BallTree parity",
+        Tensor.allClose {rtol = 1.0e~11, atol = 0.0, equalNan = false} (#distances bigBruteEuc, #distances bigBallEuc));
+      check ("Euclidean 1e200 Sparse parity",
+        Tensor.allClose {rtol = 1.0e~11, atol = 0.0, equalNan = false} (#distances bigBruteEuc, #distances bigSpEuc));
+      check ("Euclidean 1e-200 Brute exact distance (no underflow)",
+        approx (1.0e~212, Tensor.get (#distances smallBruteEuc, [0, 1]), 5.0e~200));
+      check ("Euclidean 1e-200 KdTree parity",
+        Tensor.allClose {rtol = 1.0e~11, atol = 0.0, equalNan = false} (#distances smallBruteEuc, #distances smallKdEuc));
+      check ("Euclidean 1e-200 BallTree parity",
+        Tensor.allClose {rtol = 1.0e~11, atol = 0.0, equalNan = false} (#distances smallBruteEuc, #distances smallBallEuc));
+      check ("Euclidean 1e-200 Sparse parity",
+        Tensor.allClose {rtol = 1.0e~11, atol = 0.0, equalNan = false} (#distances smallBruteEuc, #distances smallSpEuc));
+
+      check ("Cosine 1e200 BallTree parity",
+        Tensor.allClose {rtol = 1.0e~11, atol = 1.0e~11, equalNan = false} (#distances bigBruteCos, #distances bigBallCos));
+      check ("Cosine 1e200 Sparse parity",
+        Tensor.allClose {rtol = 1.0e~11, atol = 1.0e~11, equalNan = false} (#distances bigBruteCos, #distances bigSpCos));
+      check ("Cosine 1e-200 BallTree parity",
+        Tensor.allClose {rtol = 1.0e~11, atol = 1.0e~11, equalNan = false} (#distances smallBruteCos, #distances smallBallCos));
+      check ("Cosine 1e-200 Sparse parity",
+        Tensor.allClose {rtol = 1.0e~11, atol = 1.0e~11, equalNan = false} (#distances smallBruteCos, #distances smallSpCos));
+      check ("Cosine 1e-200 parallel query distance ~ 0",
+        approx (1.0e~11, Tensor.get (#distances smallBallCos, [1, 0]), 0.0));
+
+      (* Subnormal DistanceWeights: weights proportional to [1, 1/2, 1/4] -> sum 7/4, p0=4/7, p1=3/7, y=(10+10+10)/1.75=120/7 *)
+      check ("DistanceWeights subnormal proba finite & exact",
+        approx (1.0e~7, Tensor.get (probaTiny, [0, 0]), 4.0 / 7.0)
+        andalso approx (1.0e~7, Tensor.get (probaTiny, [0, 1]), 3.0 / 7.0));
+      check ("DistanceWeights subnormal class prediction",
+        Tensor.get (predClsTiny, [0]) = Int64.fromInt 0);
+      check ("DistanceWeights subnormal regressor exact",
+        approx (1.0e~7, Tensor.get (predRegTiny, [0]), 120.0 / 7.0));
+
+      (* All-posInf DistanceWeights: uniform fallback [1/3, 2/3] and mean 70/3 *)
+      check ("DistanceWeights all-posInf proba finite & uniform",
+        approx (1.0e~9, Tensor.get (probaInf, [0, 0]), 1.0 / 3.0)
+        andalso approx (1.0e~9, Tensor.get (probaInf, [0, 1]), 2.0 / 3.0));
+      check ("DistanceWeights all-posInf regressor finite & mean",
+        approx (1.0e~9, Tensor.get (predRegInf, [0]), 70.0 / 3.0));
+
+      assertRadiusParity ("Collinear boundary Euclidean", MlNeighbors.MetricEuclidean,
+        [MlNeighbors.KdTree, MlNeighbors.BallTree], xCol, qCol, 1.5, 1);
+      assertRadiusParity ("Collinear boundary Minkowski3", MlNeighbors.MetricMinkowski 3.0,
+        [MlNeighbors.KdTree, MlNeighbors.BallTree], xCol, qCol, 2.0, 1);
+      assertRadiusParity ("Haversine boundary BallTree", MlNeighbors.MetricHaversine,
+        [MlNeighbors.BallTree], xGeo, qGeo, 0.5, 1);
+
+      check ("NearestCentroid Manhattan shrinkThreshold=SOME 0 matches NONE",
+        Tensor.allClose {rtol = 1.0e~12, atol = 1.0e~12, equalNan = false}
+          (#centroids (MlNeighbors.centroids ncNone), #centroids (MlNeighbors.centroids ncZero)));
+
+      check ("BallTree 1e308 query exact self-match",
+        Tensor.get (#indices resMax, [0, 0]) = Int64.fromInt 3
+        andalso approx (1.0e~12, Tensor.get (#distances resMax, [0, 0]), 0.0));
+      check ("1-point KdTree and BallTree exact match",
+        Tensor.get (#indices resOneKd, [0, 0]) = Int64.fromInt 0
+        andalso Tensor.get (#indices resOneBall, [0, 0]) = Int64.fromInt 0)
+    end
+
   val tests =
     Test.describe "ml/neighbors"
       [Test.it "tree-brute-parity-minkowski" testTreeBruteParityMinkowski,
        Test.it "balltree-brute-special-metrics" testBallTreeAndBruteSpecialMetrics,
        Test.it "sparse-csr-and-graph" testSparseCsrQueriesAndGraph,
        Test.it "classifiers-regressors-centroid" testClassifiersRegressorsAndNearestCentroid,
-       Test.it "error-handling" testErrorHandling]
+       Test.it "error-handling" testErrorHandling,
+       Test.it "audit-edge-cases-and-numerical-stability" testAuditEdgeCasesAndNumericalStability]
 end
 
 structure MlNeighborsTestsMain =

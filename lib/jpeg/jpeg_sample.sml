@@ -34,6 +34,13 @@ struct
         JpegBits.fail (JpegBits.EUnsupportedImageLayout, NONE,
                        "unsupported JPEG component count: " ^ Int.toString nComp)
 
+  fun safeMulChecked (a : int, b : int, cap : int, msg : string) : int =
+    if a < 0 orelse b < 0 then
+      JpegBits.fail (JpegBits.ELimitExceeded, NONE, msg)
+    else if a > 0 andalso b > cap div a then
+      JpegBits.fail (JpegBits.ELimitExceeded, NONE, msg)
+    else a * b
+
   (* Upsample a decoded component plane to full width x height. *)
   fun upsamplePlane (plane : int array, planeStride : int,
                      compW : int, compH : int,
@@ -41,7 +48,8 @@ struct
                      width : int, height : int,
                      fancy : bool) : int array =
     let
-      val out = Array.array (width * height, 0)
+      val nPix = safeMulChecked (width, height, Array.maxLen, "upsampled JPEG plane exceeds maximum array length")
+      val out = Array.array (nPix, 0)
     in
       if hi = maxH andalso vi = maxV then
         let
@@ -284,7 +292,10 @@ struct
       val is16 = precision > 8
       val maxVal = JpegBits.pow2 precision - 1
       val center = JpegBits.pow2 (precision - 1)
-      val nPix = width * height
+      val nPix = safeMulChecked (width, height, Array.maxLen, "JPEG pixel count exceeds maximum array length")
+      fun allocBytes (bpp : int) : Word8Array.array =
+        let val sz = safeMulChecked (nPix, bpp, Word8Array.maxLen, "decoded JPEG image exceeds maximum byte buffer size")
+        in Word8Array.array (sz, 0w0) end
 
       fun chooseCs (wantSpace : Icc.color_space, fallback : Image.color_space) : Image.color_space =
         case iccOpt of
@@ -302,7 +313,7 @@ struct
           in
             if is16 then
               let
-                val out = Word8Array.array (nPix * 2, 0w0)
+                val out = allocBytes 2
                 fun loop i =
                   if i >= nPix then ()
                   else (
@@ -319,7 +330,7 @@ struct
               end
             else
               let
-                val out = Word8Array.array (nPix, 0w0)
+                val out = allocBytes 1
                 fun loop i =
                   if i >= nPix then ()
                   else (
@@ -344,7 +355,7 @@ struct
           in
             if is16 then
               let
-                val out = Word8Array.array (nPix * 6, 0w0)
+                val out = allocBytes 6
                 fun loop i =
                   if i >= nPix then ()
                   else
@@ -368,7 +379,7 @@ struct
               end
             else
               let
-                val out = Word8Array.array (nPix * 3, 0w0)
+                val out = allocBytes 3
                 fun loop i =
                   if i >= nPix then ()
                   else
@@ -400,7 +411,7 @@ struct
           in
             if is16 then
               let
-                val out = Word8Array.array (nPix * 6, 0w0)
+                val out = allocBytes 6
                 fun loop i =
                   if i >= nPix then ()
                   else
@@ -421,7 +432,7 @@ struct
               end
             else
               let
-                val out = Word8Array.array (nPix * 3, 0w0)
+                val out = allocBytes 3
                 fun loop i =
                   if i >= nPix then ()
                   else
@@ -454,7 +465,7 @@ struct
           in
             if is16 then
               let
-                val out = Word8Array.array (nPix * 8, 0w0)
+                val out = allocBytes 8
                 fun loop i =
                   if i >= nPix then ()
                   else
@@ -480,7 +491,7 @@ struct
               end
             else
               let
-                val out = Word8Array.array (nPix * 4, 0w0)
+                val out = allocBytes 4
                 fun loop i =
                   if i >= nPix then ()
                   else
@@ -515,7 +526,7 @@ struct
           in
             if is16 then
               let
-                val out = Word8Array.array (nPix * 8, 0w0)
+                val out = allocBytes 8
                 fun loop i =
                   if i >= nPix then ()
                   else
@@ -537,7 +548,7 @@ struct
               end
             else
               let
-                val out = Word8Array.array (nPix * 4, 0w0)
+                val out = allocBytes 4
                 fun loop i =
                   if i >= nPix then ()
                   else
@@ -568,7 +579,7 @@ struct
           in
             if is16 then
               let
-                val out = Word8Array.array (nPix * 8, 0w0)
+                val out = allocBytes 8
                 fun loop i =
                   if i >= nPix then ()
                   else
@@ -590,7 +601,7 @@ struct
               end
             else
               let
-                val out = Word8Array.array (nPix * 4, 0w0)
+                val out = allocBytes 4
                 fun loop i =
                   if i >= nPix then ()
                   else

@@ -436,14 +436,156 @@ struct
           featureNames = NONE,
           maxDisplay = 3,
           kind = MlPlot.ShapBeeswarm
+        });
+      Expect.raises ("rocCurvePlot single-class all-zeros rejected", isMlErr MlError.InvalidLabel,
+        fn () => MlPlot.rocCurvePlot opts {
+          yTrue = Tensor.fromList TensorDtype.i64 ([4], List.map Int64.fromInt [0, 0, 0, 0]),
+          yScore = yScore,
+          label = NONE
+        });
+      Expect.raises ("prCurvePlot single-class all-ones rejected", isMlErr MlError.InvalidLabel,
+        fn () => MlPlot.prCurvePlot opts {
+          yTrue = Tensor.fromList TensorDtype.i64 ([4], List.map Int64.fromInt [1, 1, 1, 1]),
+          yScore = yScore,
+          label = NONE
+        });
+      Expect.raises ("decisionBoundaryPlot resolution > 512 rejected", isMlErr MlError.InvalidConfig,
+        fn () => MlPlot.decisionBoundaryPlot opts {
+          x = Tensor.fromList TensorDtype.f64 ([2, 2], [0.0, 0.0, 1.0, 1.0]),
+          y = Tensor.fromList TensorDtype.i64 ([2], List.map Int64.fromInt [0, 1]),
+          predictFn = fn gx => Tensor.zeros TensorDtype.f64 [List.hd (Tensor.shape gx)],
+          resolution = 1000,
+          padding = 0.1
+        });
+      Expect.raises ("dendrogramPlot fractional node index rejected", isMlErr MlError.InvalidInput,
+        fn () => MlPlot.dendrogramPlot opts {
+          linkage = Tensor.fromList TensorDtype.f64 ([1, 4], [0.4, 1.0, 1.0, 2.0]),
+          labels = NONE,
+          colorThreshold = NONE,
+          leafRotationDeg = 0.0
+        });
+      Expect.raises ("dendrogramPlot overflowing node index rejected cleanly", isMlErr MlError.InvalidInput,
+        fn () => MlPlot.dendrogramPlot opts {
+          linkage = Tensor.fromList TensorDtype.f64 ([1, 4], [1.0e20, 1.0, 1.0, 2.0]),
+          labels = NONE,
+          colorThreshold = NONE,
+          leafRotationDeg = 0.0
+        });
+      Expect.raises ("pdpPlot2d non-monotonic interior gridX rejected", isMlErr MlError.InvalidInput,
+        fn () => MlPlot.pdpPlot2d opts {
+          gridX = Tensor.fromList TensorDtype.f64 ([4], [0.0, 2.0, 1.0, 3.0]),
+          gridY = Tensor.fromList TensorDtype.f64 ([2], [0.0, 1.0]),
+          average = Tensor.zeros TensorDtype.f64 [4, 2],
+          targetIndex = NONE,
+          levels = 4
+        });
+      Expect.raises ("shapWaterfallPlot cumulative overflow rejected", isMlErr MlError.NonFiniteInput,
+        fn () => MlPlot.shapWaterfallPlot opts {
+          baseValue = 1.0e308,
+          shapValues = Tensor.fromList TensorDtype.f64 ([2], [1.0e308, 1.0]),
+          featureValues = NONE,
+          featureNames = NONE,
+          maxDisplay = 2
         })
+    end
+
+  fun testEdgeCasesAndHardening () =
+    let
+      val book = FontBook.default ()
+      val opts = MlPlot.defaultOpts
+      val nan = 0.0 / 0.0
+
+      (* 1. Non-{0,1} binary labels {-1, 0} in PR curve: positive label is 0 -> baseline = 0.50 *)
+      val yNegZero = Tensor.fromList TensorDtype.i64 ([4], List.map Int64.fromInt [~1, ~1, 0, 0])
+      val sc4 = Tensor.fromList TensorDtype.f64 ([4], [0.1, 0.3, 0.7, 0.9])
+      val figPrCustom = MlPlot.prCurvePlot opts {yTrue = yNegZero, yScore = sc4, label = SOME "M"}
+      val cfPr = Plot.compile book figPrCustom
+      val hasBase050 = Vector.exists (fn (_, h) =>
+        case h of Plot.HitLegendItem {series, ...} => String.isSubstring "0.50" series | _ => false) (#hits cfPr)
+
+      (* 2. Normalized confusion matrix with an all-zero row (absent class 2) *)
+      val figCmZeroRow = MlPlot.confusionMatrixPlot opts {
+        yTrue = Tensor.fromList TensorDtype.i64 ([4], List.map Int64.fromInt [0, 0, 1, 1]),
+        yPred = Tensor.fromList TensorDtype.i64 ([4], List.map Int64.fromInt [0, 1, 1, 1]),
+        labels = SOME (Tensor.fromList TensorDtype.i64 ([3], List.map Int64.fromInt [0, 1, 2])),
+        classNames = SOME (Vector.fromList ["A", "B", "Absent"]),
+        normalize = true
+      }
+
+      (* 3. Decision boundary with constant feature + padding=0.0, tiny scale, and multiclass kOut=3 *)
+      val constX = Tensor.fromList TensorDtype.f64 ([4, 2], [5.0, 1.0, 5.0, 2.0, 5.0, 3.0, 5.0, 4.0])
+      val y3 = Tensor.fromList TensorDtype.i64 ([4], List.map Int64.fromInt [0, 1, 2, 0])
+      val figDbConst = MlPlot.decisionBoundaryPlot opts {
+        x = constX,
+        y = y3,
+        predictFn = fn gx =>
+          let
+            val m = List.hd (Tensor.shape gx)
+            val rv = Tensor.toRealVector (Tensor.contiguous gx)
+          in
+            Tensor.fromRealVector ([m, 3], RealVector.tabulate (m * 3, fn idx =>
+              let val row = idx div 3 val c = idx mod 3 val yv = RealVector.sub (rv, row * 2 + 1)
+              in if c = 0 then yv else if c = 1 then 2.5 else 5.0 - yv end))
+          end,
+        resolution = 10,
+        padding = 0.0
+      }
+
+      (* 4. Deep caterpillar dendrogram (500 merges, iterative stack-safe!) + 180-deg rotation *)
+      val nDeep = 500
+      val deepLink = Tensor.fromRealVector ([nDeep - 1, 4], RealVector.tabulate ((nDeep - 1) * 4, fn idx =>
+        let
+          val r = idx div 4
+          val c = idx mod 4
+        in
+          if c = 0 then Real.fromInt (if r = 0 then 0 else nDeep + r - 1)
+          else if c = 1 then Real.fromInt (r + 1)
+          else if c = 2 then Real.fromInt (r + 1) * 0.1
+          else Real.fromInt (r + 2)
+        end))
+      val figDendDeep = MlPlot.dendrogramPlot opts {
+        linkage = deepLink,
+        labels = NONE,
+        colorThreshold = NONE,
+        leafRotationDeg = 180.0
+      }
+
+      (* 5. Feature importance with all zeros and tiny 1e-9 importances *)
+      val figImpZero = MlPlot.featureImportancePlot opts {
+        importances = Tensor.zeros TensorDtype.f64 [3],
+        std = NONE, featureNames = NONE, maxDisplay = NONE
+      }
+      val figImpTiny = MlPlot.featureImportancePlot opts {
+        importances = Tensor.fromList TensorDtype.f64 ([3], [1.0e~9, 3.0e~9, 2.0e~9]),
+        std = NONE, featureNames = NONE, maxDisplay = NONE
+      }
+
+      (* 6. SHAP beeswarm with constant features & all-zero SHAP values + MlPlotTheme.withSizePt NaN guard *)
+      val figShapConst = MlPlot.shapSummaryPlot opts {
+        shapValues = Tensor.zeros TensorDtype.f64 [6, 3],
+        features = SOME (Tensor.full TensorDtype.f64 ([6, 3], 42.0)),
+        featureNames = NONE, maxDisplay = 3, kind = MlPlot.ShapBeeswarm
+      }
+      val safeTheme = MlPlotTheme.withSizePt (nan, ~20.0) MlPlotTheme.publication
+    in
+      check ("prCurvePlot non-{0,1} labels baseline = 0.50", hasBase050);
+      check ("confusionMatrixPlot normalized zero row", verifyFigure (book, "cm-zero-row", figCmZeroRow));
+      check ("decisionBoundaryPlot constant feature & multiclass", verifyFigure (book, "db-const", figDbConst));
+      check ("dendrogramPlot deep 500-chain + 180deg", verifyFigure (book, "dend-deep", figDendDeep));
+      check ("featureImportancePlot all zeros", verifyFigure (book, "imp-zero", figImpZero));
+      check ("featureImportancePlot tiny scale", verifyFigure (book, "imp-tiny", figImpTiny));
+      check ("shapSummaryPlot constant features & zero SHAP", verifyFigure (book, "shap-const", figShapConst));
+      check ("MlPlotTheme.withSizePt sanitizes NaN/negative",
+        Real.isFinite (#widthPt (#plotTheme safeTheme)) andalso #widthPt (#plotTheme safeTheme) >= 40.0
+        andalso #heightPt (#plotTheme safeTheme) >= 40.0)
     end
 
   val tests =
     Test.describe "ml/plot"
       [Test.it "themes" (fn () => wrapDiag testThemes),
        Test.it "all-16-plots" (fn () => wrapDiag testAll16Plots),
-       Test.it "validation-errors" (fn () => wrapDiag testValidationErrors)]
+       Test.it "validation-errors" (fn () => wrapDiag testValidationErrors),
+       Test.it "edge-cases-and-hardening" (fn () => wrapDiag testEdgeCasesAndHardening)]
 end
 
 structure MlPlotTestsMain =

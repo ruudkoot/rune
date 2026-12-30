@@ -3,12 +3,20 @@
    Implements the complete RFC 9535 grammar, I-JSON 53-bit integer index bounds,
    strict ValueType / LogicalType / NodesType filter type checking, built-in
    functions (length, count, match, search, value) powered by lib/regex
-   RFC 9485 I-Regexp, and RFC 9535 section 2.7 normalized paths. *)
+   RFC 9485 I-Regexp (precompiled for literal patterns), RFC 9535 section 2.7
+   normalized paths, iterative stack-safe descendant traversal, and parser
+   depth / evaluation node limits. *)
 
 (* Implements: JSON_PATH *)
 structure JsonPath :> JSON_PATH =
 struct
   type node = {normalizedPath : string, value : Json.value}
+  type limits = {maxDepth : int, maxEvalNodes : int}
+
+  val defaultLimits : limits = {maxDepth = 256, maxEvalNodes = 100000}
+
+  fun checkLimits ({maxDepth, maxEvalNodes} : limits) : unit =
+    if maxDepth <= 0 orelse maxEvalNodes <= 0 then raise Domain else ()
 
   (* ---- AST ---- *)
 
@@ -16,7 +24,11 @@ struct
 
   datatype func_ret = RetValue | RetLogical | RetNodes
 
-  datatype selector =
+  datatype compiled_re =
+      ReCompiled of Regex.regex option
+    | ReDynamic of val_expr
+
+  and selector =
       NameSel of string
     | WildcardSel
     | IndexSel of IntInf.int
@@ -52,24 +64,49 @@ struct
     | VFunc of func_call
 
   and logical_expr =
-      LOr of logical_expr * logical_expr
-    | LAnd of logical_expr * logical_expr
+      LOr of logical_expr list
+    | LAnd of logical_expr list
     | LNot of logical_expr
     | LCmp of val_expr * cmp_op * val_expr
     | LTestQuery of query_ref
+    | LMatch of val_expr * compiled_re
+    | LSearch of val_expr * compiled_re
     | LTestFunc of func_call
 
   datatype query = Query of {source : string, segments : segment list}
 
   val minIJsonInt = valOf (IntInf.fromString "~9007199254740991")
   val maxIJsonInt = valOf (IntInf.fromString "9007199254740991")
+  val maxIntInf = Option.map IntInf.fromInt Int.maxInt
 
-  fun failAt (src : string, pos : int, code : string, msg : string) =
+  fun posAt (src : string, target : int) : JsonPos.pos =
     let
-      val p : JsonPos.pos = {byteOffset = IntInf.fromInt pos, bitOffset = 0, line = 1, column = pos + 1}
+      val lim = Int.min (Int.max (0, target), size src)
+      fun go (i, line, col) =
+        if i >= lim then
+          {byteOffset = IntInf.fromInt lim, bitOffset = 0, line = line, column = col}
+        else
+          let val c = String.sub (src, i) in
+            if c = #"\n" then go (i + 1, line + 1, 1)
+            else if c = #"\r" then
+              if i + 1 < lim andalso String.sub (src, i + 1) = #"\n" then go (i + 2, line + 1, 1)
+              else go (i + 1, line + 1, 1)
+            else if Char.ord c < 0x80 then go (i + 1, line, col + 1)
+            else
+              case Utf8.decode (src, i) of
+                SOME (_, k) => go (i + k, line, col + 1)
+              | NONE => go (i + 1, line, col + 1)
+          end
+    in
+      go (0, 1, 1)
+    end
+
+  fun failCatAt (cat : JsonPos.error_category, src : string, pos : int, code : string, msg : string) =
+    let
+      val p = posAt (src, pos)
     in
       raise JsonPos.JsonError {
-        category = JsonPos.Path,
+        category = cat,
         code = code,
         message = msg,
         span = {source = NONE, startPos = p, endPos = p},
@@ -77,16 +114,20 @@ struct
       }
     end
 
+  fun failAt (src, pos, code, msg) = failCatAt (JsonPos.Path, src, pos, code, msg)
+  fun failLimit (src, pos, code, msg) = failCatAt (JsonPos.Limit, src, pos, code, msg)
+
   (* ---- RFC 9535 s.2.7 Normalized Path Escaping ---- *)
+
+  datatype path_step = PName of string | PIdx of int
 
   fun hexLow n = if n < 10 then Char.chr (48 + n) else Char.chr (87 + n)
 
-  fun escapeNormName (s : string) : string =
+  fun pushEscapedNormName (buf : CharBuf.t, s : string) : unit =
     let
       val n = size s
-      val buf = CharBuf.new (n + 2)
       fun go i =
-        if i >= n then CharBuf.toString buf
+        if i >= n then ()
         else
           let val c = String.sub (s, i)
               val b = Char.ord c
@@ -111,11 +152,24 @@ struct
       go 0
     end
 
-  fun normChild (base : string, k : string) : string =
-    base ^ "['" ^ escapeNormName k ^ "']"
-
-  fun normIndex (base : string, i : int) : string =
-    base ^ "[" ^ Int.toString i ^ "]"
+  fun formatNormPath (revSteps : path_step list) : string =
+    let
+      val buf = CharBuf.new 32
+      val () = CharBuf.pushChar (buf, #"$")
+      fun go [] = CharBuf.toString buf
+        | go (PName k :: rest) =
+            (CharBuf.pushString (buf, "['");
+             pushEscapedNormName (buf, k);
+             CharBuf.pushString (buf, "']");
+             go rest)
+        | go (PIdx i :: rest) =
+            (CharBuf.pushChar (buf, #"[");
+             CharBuf.pushString (buf, Int.toString i);
+             CharBuf.pushChar (buf, #"]");
+             go rest)
+    in
+      go (List.rev revSteps)
+    end
 
   (* ---- RFC 9535 Parser ---- *)
 
@@ -144,12 +198,42 @@ struct
     | "value"  => SOME ([RetNodes], RetValue)
     | _ => NONE
 
-  fun parse (src : string) : query =
+  fun precompileRegex (dialect : Regex.dialect, pat : string) : Regex.regex option =
+    SOME (Regex.compile {dialect = dialect, flags = Regex.defaultFlags, maxSteps = NONE} pat)
+    handle Regex.RegexError _ => NONE
+
+  fun makeTestFunc (fc as FCall (name, args) : func_call) : logical_expr =
+    case (name, args) of
+      ("match", [ArgVal a, ArgVal (VLit (Json.String pat))]) =>
+        LMatch (a, ReCompiled (precompileRegex (Regex.IRegexp, pat)))
+    | ("match", [ArgVal a, ArgVal b]) =>
+        LMatch (a, ReDynamic b)
+    | ("search", [ArgVal a, ArgVal (VLit (Json.String pat))]) =>
+        LSearch (a, ReCompiled (precompileRegex (Regex.IRegexpSearch, pat)))
+    | ("search", [ArgVal a, ArgVal b]) =>
+        LSearch (a, ReDynamic b)
+    | _ => LTestFunc fc
+
+  fun parseWith (lim : limits) (src : string) : query =
     let
+      val () = checkLimits lim
+      val maxDepth = #maxDepth lim
       val n = size src
       val pos = ref 0
+      val depth = ref 0
 
       fun fail (code, msg) = failAt (src, !pos, code, msg)
+      fun withDepth (f : unit -> 'a) : 'a =
+        let val d = !depth + 1 in
+          if d > maxDepth then
+            failLimit (src, !pos, "E_PATH_DEPTH",
+                       "JSONPath query exceeds maximum nesting depth (" ^ Int.toString maxDepth ^ ")")
+          else
+            (depth := d;
+             (f () before depth := d - 1)
+             handle e => (depth := d - 1; raise e))
+        end
+
       fun atEnd () = !pos >= n
       fun peek () = if !pos < n then SOME (String.sub (src, !pos)) else NONE
       fun peekAt k = if !pos + k < n then SOME (String.sub (src, !pos + k)) else NONE
@@ -261,7 +345,6 @@ struct
       (* Strict RFC 9535 s.2.3.3.1 int: "0" / (["-"] DIGIT1 *DIGIT), bounded to I-JSON safe range *)
       fun parseIndexInt () : IntInf.int =
         let
-          val startPos = !pos
           val neg =
             case peek () of
               SOME #"-" => (pos := !pos + 1; true)
@@ -285,10 +368,14 @@ struct
                   in digits () end
                 else fail ("E_PATH_INT", "expected integer")
             | NONE => fail ("E_PATH_INT", "expected integer")
-          val raw = String.substring (src, dStart, !pos - dStart)
+          val dLen = !pos - dStart
+          val () =
+            if dLen > 16 then
+              fail ("E_PATH_INT_RANGE", "JSONPath index integer outside I-JSON safe range")
+            else ()
+          val raw = String.substring (src, dStart, dLen)
           val mag = valOf (IntInf.fromString raw)
           val v = if neg then IntInf.~ mag else mag
-          val _ = startPos
         in
           if IntInf.< (v, minIJsonInt) orelse IntInf.> (v, maxIJsonInt) then
             fail ("E_PATH_INT_RANGE", "JSONPath index integer outside I-JSON safe range")
@@ -417,7 +504,7 @@ struct
           SOME #"\"" => NameSel (parseString ())
         | SOME #"'"  => NameSel (parseString ())
         | SOME #"*"  => (pos := !pos + 1; WildcardSel)
-        | SOME #"?"  => (pos := !pos + 1; skipS (); FilterSel (parseLogicalOr ()))
+        | SOME #"?"  => (pos := !pos + 1; skipS (); withDepth (fn () => FilterSel (parseLogicalOr ())))
         | SOME #":"  => parseSlice NONE
         | SOME c =>
             if c = #"-" orelse Ascii.isDigit c then
@@ -458,32 +545,38 @@ struct
 
       and parseLogicalOr () : logical_expr =
         let
-          val lhs = parseLogicalAnd ()
+          val first = parseLogicalAnd ()
           fun loop acc =
             let val saved = !pos
                 val () = skipS ()
             in
               if peek () = SOME #"|" andalso peekAt 1 = SOME #"|" then
-                (pos := !pos + 2; skipS (); loop (LOr (acc, parseLogicalAnd ())))
-              else (pos := saved; acc)
+                (pos := !pos + 2; skipS (); loop (parseLogicalAnd () :: acc))
+              else (pos := saved;
+                    case acc of
+                      [single] => single
+                    | _ => LOr (List.rev acc))
             end
         in
-          loop lhs
+          loop [first]
         end
 
       and parseLogicalAnd () : logical_expr =
         let
-          val lhs = parseBasicExpr ()
+          val first = parseBasicExpr ()
           fun loop acc =
             let val saved = !pos
                 val () = skipS ()
             in
               if peek () = SOME #"&" andalso peekAt 1 = SOME #"&" then
-                (pos := !pos + 2; skipS (); loop (LAnd (acc, parseBasicExpr ())))
-              else (pos := saved; acc)
+                (pos := !pos + 2; skipS (); loop (parseBasicExpr () :: acc))
+              else (pos := saved;
+                    case acc of
+                      [single] => single
+                    | _ => LAnd (List.rev acc))
             end
         in
-          loop lhs
+          loop [first]
         end
 
       and peekCmpOp () : (cmp_op * int) option =
@@ -550,46 +643,47 @@ struct
         | NONE => false
 
       and parseFuncCall () : func_call * func_ret =
-        let
-          val startPos = !pos
-          fun scanName () =
-            case peek () of
-              SOME c => if isFuncChar c then (pos := !pos + 1; scanName ()) else ()
-            | NONE => ()
-          val () = scanName ()
-          val name = String.substring (src, startPos, !pos - startPos)
-          val (paramTypes, retType) =
-            case funcSignature name of
-              SOME sigInfo => sigInfo
-            | NONE => fail ("E_PATH_FUNC", "unknown JSONPath function '" ^ name ^ "'")
-          val () =
-            case peek () of
-              SOME #"(" => pos := !pos + 1
-            | _ => fail ("E_PATH_FUNC", "expected '(' immediately after function name '" ^ name ^ "'")
-          val () = skipS ()
-          fun parseArgs ([], acc) =
-                (case peek () of
-                   SOME #")" => (pos := !pos + 1; List.rev acc)
-                 | _ => fail ("E_PATH_FUNC_ARITY", "too many arguments to function '" ^ name ^ "'"))
-            | parseArgs (pt :: pts, acc) =
-                let
-                  val arg = parseTypedFuncArg (name, pt)
-                  val () = skipS ()
-                in
-                  case pts of
-                    [] =>
-                      (case peek () of
-                         SOME #")" => (pos := !pos + 1; List.rev (arg :: acc))
-                       | _ => fail ("E_PATH_FUNC_ARITY", "expected ')' after arguments to '" ^ name ^ "'"))
-                  | _ =>
-                      (case peek () of
-                         SOME #"," => (pos := !pos + 1; skipS (); parseArgs (pts, arg :: acc))
-                       | _ => fail ("E_PATH_FUNC_ARITY", "expected ',' and more arguments to '" ^ name ^ "'"))
-                end
-          val args = parseArgs (paramTypes, [])
-        in
-          (FCall (name, args), retType)
-        end
+        withDepth (fn () =>
+          let
+            val startPos = !pos
+            fun scanName () =
+              case peek () of
+                SOME c => if isFuncChar c then (pos := !pos + 1; scanName ()) else ()
+              | NONE => ()
+            val () = scanName ()
+            val name = String.substring (src, startPos, !pos - startPos)
+            val (paramTypes, retType) =
+              case funcSignature name of
+                SOME sigInfo => sigInfo
+              | NONE => fail ("E_PATH_FUNC", "unknown JSONPath function '" ^ name ^ "'")
+            val () =
+              case peek () of
+                SOME #"(" => pos := !pos + 1
+              | _ => fail ("E_PATH_FUNC", "expected '(' immediately after function name '" ^ name ^ "'")
+            val () = skipS ()
+            fun parseArgs ([], acc) =
+                  (case peek () of
+                     SOME #")" => (pos := !pos + 1; List.rev acc)
+                   | _ => fail ("E_PATH_FUNC_ARITY", "too many arguments to function '" ^ name ^ "'"))
+              | parseArgs (pt :: pts, acc) =
+                  let
+                    val arg = parseTypedFuncArg (name, pt)
+                    val () = skipS ()
+                  in
+                    case pts of
+                      [] =>
+                        (case peek () of
+                           SOME #")" => (pos := !pos + 1; List.rev (arg :: acc))
+                         | _ => fail ("E_PATH_FUNC_ARITY", "expected ')' after arguments to '" ^ name ^ "'"))
+                    | _ =>
+                        (case peek () of
+                           SOME #"," => (pos := !pos + 1; skipS (); parseArgs (pts, arg :: acc))
+                         | _ => fail ("E_PATH_FUNC_ARITY", "expected ',' and more arguments to '" ^ name ^ "'"))
+                  end
+            val args = parseArgs (paramTypes, [])
+          in
+            (FCall (name, args), retType)
+          end)
 
       and parseTypedFuncArg (fname : string, expected : func_ret) : func_arg =
         case expected of
@@ -657,40 +751,37 @@ struct
               end
             else VLit (parseLiteral ())
 
+      and parseParenExpr () : logical_expr =
+        withDepth (fn () =>
+          let
+            val _ = bump () (* '(' *)
+            val () = skipS ()
+            val inner = parseLogicalOr ()
+            val () = skipS ()
+          in
+            case peek () of
+              SOME #")" => (pos := !pos + 1; inner)
+            | _ => fail ("E_PATH_PAREN", "expected ')' closing parenthesized filter expression")
+          end)
+
       and parseBasicExpr () : logical_expr =
         case peek () of
           SOME #"!" =>
             (pos := !pos + 1;
              skipS ();
              case peek () of
-               SOME #"(" =>
-                 (pos := !pos + 1; skipS ();
-                  let val inner = parseLogicalOr ()
-                      val () = skipS ()
-                  in
-                    case peek () of
-                      SOME #")" => (pos := !pos + 1; LNot inner)
-                    | _ => fail ("E_PATH_PAREN", "expected ')' closing parenthesized filter expression")
-                  end)
+               SOME #"(" => LNot (parseParenExpr ())
              | SOME #"$" => LNot (LTestQuery (parseQueryRef ()))
              | SOME #"@" => LNot (LTestQuery (parseQueryRef ()))
              | _ =>
                  if isFuncCallAhead () then
                    let val (fc, rt) = parseFuncCall ()
                    in
-                     if rt = RetLogical orelse rt = RetNodes then LNot (LTestFunc fc)
+                     if rt = RetLogical orelse rt = RetNodes then LNot (makeTestFunc fc)
                      else fail ("E_PATH_TYPE", "ValueType function cannot be used as test expression")
                    end
                  else fail ("E_PATH_NOT", "expected '(', query, or logical function after '!'"))
-        | SOME #"(" =>
-            (pos := !pos + 1; skipS ();
-             let val inner = parseLogicalOr ()
-                 val () = skipS ()
-             in
-               case peek () of
-                 SOME #")" => (pos := !pos + 1; inner)
-               | _ => fail ("E_PATH_PAREN", "expected ')' closing parenthesized filter expression")
-             end)
+        | SOME #"(" => parseParenExpr ()
         | SOME #"$" => parseQueryOrCmp ()
         | SOME #"@" => parseQueryOrCmp ()
         | _ =>
@@ -707,7 +798,7 @@ struct
                     else fail ("E_PATH_TYPE", "non-ValueType function cannot appear in comparison")
                 | NONE =>
                     (pos := saved;
-                     if rt = RetLogical orelse rt = RetNodes then LTestFunc fc
+                     if rt = RetLogical orelse rt = RetNodes then makeTestFunc fc
                      else fail ("E_PATH_TYPE", "ValueType function cannot be used directly as test expression"))
               end
             else
@@ -747,11 +838,32 @@ struct
       Query {source = src, segments = segs}
     end
 
+  fun parse src = parseWith defaultLimits src
+
   fun toString (Query {source, ...}) = source
 
   (* ---- RFC 9535 Evaluator ---- *)
 
   datatype eval_val = Val of Json.value | Nothing
+
+  type inode = {steps : path_step list, value : Json.value}
+
+  type eval_ctx = {
+    root : Json.value,
+    source : string,
+    budget : int ref,
+    maxNodes : int
+  }
+
+  fun charge (ctx : eval_ctx, k : int) : unit =
+    let
+      val rem = !(#budget ctx) - k
+    in
+      if rem < 0 then
+        failLimit (#source ctx, 0, "E_PATH_LIMIT",
+                   "JSONPath evaluation exceeded node limit (" ^ Int.toString (#maxNodes ctx) ^ ")")
+      else #budget ctx := rem
+    end
 
   fun utf8ScalarCount (s : string) : int =
     let
@@ -775,7 +887,9 @@ struct
         | _ => false
       fun lt (x, y) =
         case (x, y) of
-          (Val (Json.Number na), Val (Json.Number nb)) => Json.compareNumber (na, nb) = LESS
+          (Val (Json.Number na), Val (Json.Number nb)) =>
+            Json.equalNumber (na, na) andalso Json.equalNumber (nb, nb)
+            andalso Json.compareNumber (na, nb) = LESS
         | (Val (Json.String sa), Val (Json.String sb)) => String.compare (sa, sb) = LESS
         | _ => false
     in
@@ -788,22 +902,65 @@ struct
       | CmpGe => lt (b, a) orelse eq ()
     end
 
-  (* Pre-order descendant traversal *)
-  fun collectDescendants (nd : node, acc : node list) : node list =
+  fun arrayGetNonNeg (xs : Json.value list, idx : IntInf.int) : (int * Json.value) option =
     let
-      val acc1 = nd :: acc
+      val fits = case maxIntInf of SOME m => IntInf.<= (idx, m) | NONE => true
     in
-      case #value nd of
-        Json.Array xs =>
-          let
-            fun go (_, [], a) = a
-              | go (i, x :: rest, a) =
-                  go (i + 1, rest, collectDescendants ({normalizedPath = normIndex (#normalizedPath nd, i), value = x}, a))
-          in go (0, xs, acc1) end
-      | Json.Object ms =>
-          List.foldl (fn ((k, v), a) =>
-            collectDescendants ({normalizedPath = normChild (#normalizedPath nd, k), value = v}, a)) acc1 ms
-      | _ => acc1
+      if not fits then NONE
+      else
+        let
+          val target = IntInf.toInt idx
+          fun go (_, []) = NONE
+            | go (i, x :: rest) = if i = target then SOME (target, x) else go (i + 1, rest)
+        in go (0, xs) end
+    end
+
+  fun arrayGetIndex (xs : Json.value list, idx : IntInf.int) : (int * Json.value) option =
+    if IntInf.>= (idx, IntInf.fromInt 0) then arrayGetNonNeg (xs, idx)
+    else
+      let
+        val len = IntInf.fromInt (List.length xs)
+        val normIdx = IntInf.+ (len, idx)
+      in
+        if IntInf.< (normIdx, IntInf.fromInt 0) then NONE
+        else arrayGetNonNeg (xs, normIdx)
+      end
+
+  (* Iterative pre-order DFS descendant traversal with lazy worklist frames. *)
+  datatype desc_frame =
+      DFNode of inode
+    | DFArr of path_step list * int * Json.value list
+    | DFObj of path_step list * (string * Json.value) list
+
+  fun collectDescendants (ctx : eval_ctx, trackPath : bool, startNode : inode) : inode list =
+    let
+      fun loop ([], acc) = List.rev acc
+        | loop (DFNode nd :: stack, acc) =
+            (charge (ctx, 1);
+             let
+               val st = #steps nd
+               val stack' =
+                 case #value nd of
+                   Json.Array [] => stack
+                 | Json.Array xs => DFArr (st, 0, xs) :: stack
+                 | Json.Object [] => stack
+                 | Json.Object ms => DFObj (st, ms) :: stack
+                 | _ => stack
+             in loop (stack', nd :: acc) end)
+        | loop (DFArr (_, _, []) :: stack, acc) = loop (stack, acc)
+        | loop (DFArr (st, i, x :: rest) :: stack, acc) =
+            let
+              val child = {steps = if trackPath then PIdx i :: st else [], value = x}
+              val stack' = case rest of [] => stack | _ => DFArr (st, i + 1, rest) :: stack
+            in loop (DFNode child :: stack', acc) end
+        | loop (DFObj (_, []) :: stack, acc) = loop (stack, acc)
+        | loop (DFObj (st, (k, v) :: rest) :: stack, acc) =
+            let
+              val child = {steps = if trackPath then PName k :: st else [], value = v}
+              val stack' = case rest of [] => stack | _ => DFObj (st, rest) :: stack
+            in loop (DFNode child :: stack', acc) end
+    in
+      loop ([DFNode startNode], [])
     end
 
   fun evalSingular (rootVal : Json.value, curVal : Json.value, sq : singular_query) : eval_val =
@@ -818,28 +975,21 @@ struct
                SOME v' => walk (rest, v')
              | NONE => Nothing)
         | walk (SingIndex idx :: rest, Json.Array xs) =
-            let
-              val len = IntInf.fromInt (List.length xs)
-              val normIdx = if IntInf.< (idx, IntInf.fromInt 0) then IntInf.+ (len, idx) else idx
-            in
-              if IntInf.< (normIdx, IntInf.fromInt 0) orelse IntInf.>= (normIdx, len) then Nothing
-              else
-                case Json.getIndex (IntInf.toInt normIdx, Json.Array xs) of
-                  SOME v' => walk (rest, v')
-                | NONE => Nothing
-            end
+            (case arrayGetIndex (xs, idx) of
+               SOME (_, v') => walk (rest, v')
+             | NONE => Nothing)
         | walk _ = Nothing
     in
       walk (steps, startVal)
     end
 
-  fun evalSlice (xs : Json.value list, basePath : string,
-                 {start, stop, step} : {start : IntInf.int option, stop : IntInf.int option, step : IntInf.int option})
-      : node list =
+  fun evalSlice (ctx : eval_ctx, trackPath : bool, xs : Json.value list, baseSteps : path_step list,
+                 {start, stop, step} : {start : IntInf.int option, stop : IntInf.int option, step : IntInf.int option},
+                 acc : inode list) : inode list =
     let
       val stp = case step of SOME s => s | NONE => IntInf.fromInt 1
     in
-      if IntInf.compare (stp, IntInf.fromInt 0) = EQUAL then []
+      if IntInf.compare (stp, IntInf.fromInt 0) = EQUAL then acc
       else
         let
           val vec = Vector.fromList xs
@@ -859,28 +1009,36 @@ struct
               val nEnd = case stop of SOME e => norm e | NONE => len
               val lower = clamp (nStart, zero, len)
               val upper = clamp (nEnd, zero, len)
-              fun loop (i, acc) =
-                if IntInf.>= (i, upper) then List.rev acc
+              fun loop (i, a) =
+                if IntInf.>= (i, upper) then a
                 else
-                  let val idx = IntInf.toInt i
-                  in loop (IntInf.+ (i, stp), {normalizedPath = normIndex (basePath, idx), value = Vector.sub (vec, idx)} :: acc) end
-            in loop (lower, []) end
+                  let
+                    val () = charge (ctx, 1)
+                    val idx = IntInf.toInt i
+                    val nd = {steps = if trackPath then PIdx idx :: baseSteps else [],
+                              value = Vector.sub (vec, idx)}
+                  in loop (IntInf.+ (i, stp), nd :: a) end
+            in loop (lower, acc) end
           else
             let
               val nStart = case start of SOME s => norm s | NONE => IntInf.- (len, IntInf.fromInt 1)
               val nEnd = case stop of SOME e => norm e | NONE => IntInf.- (IntInf.~ len, IntInf.fromInt 1)
               val upper = clamp (nStart, negOne, IntInf.- (len, IntInf.fromInt 1))
               val lower = clamp (nEnd, negOne, IntInf.- (len, IntInf.fromInt 1))
-              fun loop (i, acc) =
-                if IntInf.<= (i, lower) then List.rev acc
+              fun loop (i, a) =
+                if IntInf.<= (i, lower) then a
                 else
-                  let val idx = IntInf.toInt i
-                  in loop (IntInf.+ (i, stp), {normalizedPath = normIndex (basePath, idx), value = Vector.sub (vec, idx)} :: acc) end
-            in loop (upper, []) end
+                  let
+                    val () = charge (ctx, 1)
+                    val idx = IntInf.toInt i
+                    val nd = {steps = if trackPath then PIdx idx :: baseSteps else [],
+                              value = Vector.sub (vec, idx)}
+                  in loop (IntInf.+ (i, stp), nd :: a) end
+            in loop (upper, acc) end
         end
     end
 
-  fun evalRegex (dialect : Regex.dialect, s : string, pat : string) : bool =
+  fun evalRegexDynamic (dialect : Regex.dialect, s : string, pat : string) : bool =
     let
       val re = Regex.compile {dialect = dialect, flags = Regex.defaultFlags, maxSteps = NONE} pat
     in
@@ -888,134 +1046,160 @@ struct
     end
     handle Regex.RegexError _ => false
 
-  fun evalSegments (rootVal : Json.value, segs : segment list, nodes : node list) : node list =
+  fun evalRegex (dialect : Regex.dialect, ctx : eval_ctx, curVal : Json.value,
+                 strExpr : val_expr, reSpec : compiled_re) : bool =
+    case evalVal (ctx, curVal, strExpr) of
+      Val (Json.String s) =>
+        (case reSpec of
+           ReCompiled (SOME re) => (Regex.isMatch (re, s) handle Regex.RegexError _ => false)
+         | ReCompiled NONE => false
+         | ReDynamic patExpr =>
+             (case evalVal (ctx, curVal, patExpr) of
+                Val (Json.String pat) => evalRegexDynamic (dialect, s, pat)
+              | _ => false))
+    | _ => false
+
+  and evalSegments (ctx : eval_ctx, trackPath : bool, segs : segment list, nodes : inode list) : inode list =
     List.foldl (fn (seg, curNodes) =>
       case seg of
         ChildSeg (sels, _) =>
-          List.concat (List.map (fn nd => evalSelectors (rootVal, sels, nd)) curNodes)
+          List.rev (List.foldl (fn (nd, acc) => evalSelectors (ctx, trackPath, sels, nd, acc)) [] curNodes)
       | DescendantSeg sels =>
-          List.concat (List.map (fn nd =>
-            let val descs = List.rev (collectDescendants (nd, []))
-            in List.concat (List.map (fn d => evalSelectors (rootVal, sels, d)) descs) end) curNodes))
+          List.rev (List.foldl (fn (nd, acc) =>
+            let val descs = collectDescendants (ctx, trackPath, nd)
+            in List.foldl (fn (d, a) => evalSelectors (ctx, trackPath, sels, d, a)) acc descs end)
+            [] curNodes))
       nodes segs
 
-  and evalSelectors (rootVal : Json.value, sels : selector list, nd : node) : node list =
-    List.concat (List.map (fn sel => evalSelector (rootVal, sel, nd)) sels)
+  and evalSelectors (ctx : eval_ctx, trackPath : bool, sels : selector list, nd : inode, acc : inode list) : inode list =
+    List.foldl (fn (sel, a) => evalSelector (ctx, trackPath, sel, nd, a)) acc sels
 
-  and evalSelector (rootVal : Json.value, sel : selector, nd : node) : node list =
+  and evalSelector (ctx : eval_ctx, trackPath : bool, sel : selector, nd : inode, acc : inode list) : inode list =
     let
       val v = #value nd
-      val bp = #normalizedPath nd
+      val bs = #steps nd
     in
       case sel of
         NameSel k =>
           (case v of
              Json.Object ms =>
-               List.mapPartial (fn (k0, v0) =>
-                 if k0 = k then SOME {normalizedPath = normChild (bp, k0), value = v0} else NONE) ms
-           | _ => [])
+               List.foldl (fn ((k0, v0), a) =>
+                 if k0 = k then
+                   (charge (ctx, 1);
+                    {steps = if trackPath then PName k0 :: bs else [], value = v0} :: a)
+                 else a) acc ms
+           | _ => acc)
       | WildcardSel =>
           (case v of
              Json.Object ms =>
-               List.map (fn (k0, v0) => {normalizedPath = normChild (bp, k0), value = v0}) ms
+               List.foldl (fn ((k0, v0), a) =>
+                 (charge (ctx, 1);
+                  {steps = if trackPath then PName k0 :: bs else [], value = v0} :: a)) acc ms
            | Json.Array xs =>
                let
-                 fun go (_, [], acc) = List.rev acc
-                   | go (i, x :: rest, acc) = go (i + 1, rest, {normalizedPath = normIndex (bp, i), value = x} :: acc)
-               in go (0, xs, []) end
-           | _ => [])
+                 fun go (_, [], a) = a
+                   | go (i, x :: rest, a) =
+                       (charge (ctx, 1);
+                        go (i + 1, rest, {steps = if trackPath then PIdx i :: bs else [], value = x} :: a))
+               in go (0, xs, acc) end
+           | _ => acc)
       | IndexSel idx =>
           (case v of
              Json.Array xs =>
-               let
-                 val len = IntInf.fromInt (List.length xs)
-                 val normIdx = if IntInf.< (idx, IntInf.fromInt 0) then IntInf.+ (len, idx) else idx
-               in
-                 if IntInf.< (normIdx, IntInf.fromInt 0) orelse IntInf.>= (normIdx, len) then []
-                 else
-                   let val i = IntInf.toInt normIdx
-                   in
-                     case Json.getIndex (i, Json.Array xs) of
-                       SOME x => [{normalizedPath = normIndex (bp, i), value = x}]
-                     | NONE => []
-                   end
-               end
-           | _ => [])
+               (case arrayGetIndex (xs, idx) of
+                  SOME (i, x) =>
+                    (charge (ctx, 1);
+                     {steps = if trackPath then PIdx i :: bs else [], value = x} :: acc)
+                | NONE => acc)
+           | _ => acc)
       | SliceSel sl =>
           (case v of
-             Json.Array xs => evalSlice (xs, bp, sl)
-           | _ => [])
+             Json.Array xs => evalSlice (ctx, trackPath, xs, bs, sl, acc)
+           | _ => acc)
       | FilterSel lexpr =>
           (case v of
              Json.Array xs =>
                let
-                 fun go (_, [], acc) = List.rev acc
-                   | go (i, x :: rest, acc) =
-                       if evalLogical (rootVal, x, lexpr) then
-                         go (i + 1, rest, {normalizedPath = normIndex (bp, i), value = x} :: acc)
-                       else go (i + 1, rest, acc)
-               in go (0, xs, []) end
+                 fun go (_, [], a) = a
+                   | go (i, x :: rest, a) =
+                       (charge (ctx, 1);
+                        if evalLogical (ctx, x, lexpr) then
+                          go (i + 1, rest, {steps = if trackPath then PIdx i :: bs else [], value = x} :: a)
+                        else go (i + 1, rest, a))
+               in go (0, xs, acc) end
            | Json.Object ms =>
-               List.mapPartial (fn (k0, v0) =>
-                 if evalLogical (rootVal, v0, lexpr) then
-                   SOME {normalizedPath = normChild (bp, k0), value = v0}
-                 else NONE) ms
-           | _ => [])
+               List.foldl (fn ((k0, v0), a) =>
+                 (charge (ctx, 1);
+                  if evalLogical (ctx, v0, lexpr) then
+                    {steps = if trackPath then PName k0 :: bs else [], value = v0} :: a
+                  else a)) acc ms
+           | _ => acc)
     end
 
-  and evalQueryRef (rootVal : Json.value, curVal : Json.value, qr : query_ref) : node list =
+  and evalQueryRef (ctx : eval_ctx, curVal : Json.value, qr : query_ref) : inode list =
     case qr of
-      RootQuery segs => evalSegments (rootVal, segs, [{normalizedPath = "$", value = rootVal}])
-    | CurrentQuery segs => evalSegments (rootVal, segs, [{normalizedPath = "$", value = curVal}])
+      RootQuery segs => evalSegments (ctx, false, segs, [{steps = [], value = #root ctx}])
+    | CurrentQuery segs => evalSegments (ctx, false, segs, [{steps = [], value = curVal}])
 
-  and evalVal (rootVal : Json.value, curVal : Json.value, ve : val_expr) : eval_val =
+  and evalVal (ctx : eval_ctx, curVal : Json.value, ve : val_expr) : eval_val =
     case ve of
       VLit v => Val v
-    | VSing sq => evalSingular (rootVal, curVal, sq)
+    | VSing sq => evalSingular (#root ctx, curVal, sq)
     | VFunc (FCall (name, args)) =>
         (case (name, args) of
            ("length", [ArgVal a]) =>
-             (case evalVal (rootVal, curVal, a) of
+             (case evalVal (ctx, curVal, a) of
                 Val (Json.String s) => Val (Json.int (utf8ScalarCount s))
               | Val (Json.Array xs) => Val (Json.int (List.length xs))
               | Val (Json.Object ms) => Val (Json.int (List.length ms))
               | _ => Nothing)
          | ("count", [ArgNodes q]) =>
-             Val (Json.int (List.length (evalQueryRef (rootVal, curVal, q))))
+             Val (Json.int (List.length (evalQueryRef (ctx, curVal, q))))
          | ("value", [ArgNodes q]) =>
-             (case evalQueryRef (rootVal, curVal, q) of
+             (case evalQueryRef (ctx, curVal, q) of
                 [nd] => Val (#value nd)
               | _ => Nothing)
          | _ => Nothing)
 
-  and evalLogical (rootVal : Json.value, curVal : Json.value, le : logical_expr) : bool =
+  and evalLogical (ctx : eval_ctx, curVal : Json.value, le : logical_expr) : bool =
     case le of
-      LOr (a, b) => evalLogical (rootVal, curVal, a) orelse evalLogical (rootVal, curVal, b)
-    | LAnd (a, b) => evalLogical (rootVal, curVal, a) andalso evalLogical (rootVal, curVal, b)
-    | LNot a => not (evalLogical (rootVal, curVal, a))
-    | LCmp (a, opK, b) => evalCmp (opK, evalVal (rootVal, curVal, a), evalVal (rootVal, curVal, b))
-    | LTestQuery q => not (List.null (evalQueryRef (rootVal, curVal, q)))
-    | LTestFunc (FCall (name, args)) =>
-        (case (name, args) of
-           ("match", [ArgVal a, ArgVal b]) =>
-             (case (evalVal (rootVal, curVal, a), evalVal (rootVal, curVal, b)) of
-                (Val (Json.String s), Val (Json.String pat)) => evalRegex (Regex.IRegexp, s, pat)
-              | _ => false)
-         | ("search", [ArgVal a, ArgVal b]) =>
-             (case (evalVal (rootVal, curVal, a), evalVal (rootVal, curVal, b)) of
-                (Val (Json.String s), Val (Json.String pat)) => evalRegex (Regex.IRegexpSearch, s, pat)
-              | _ => false)
-         | _ => false)
+      LOr xs => List.exists (fn x => evalLogical (ctx, curVal, x)) xs
+    | LAnd xs => List.all (fn x => evalLogical (ctx, curVal, x)) xs
+    | LNot a => not (evalLogical (ctx, curVal, a))
+    | LCmp (a, opK, b) => evalCmp (opK, evalVal (ctx, curVal, a), evalVal (ctx, curVal, b))
+    | LTestQuery q => not (List.null (evalQueryRef (ctx, curVal, q)))
+    | LMatch (a, reSpec) => evalRegex (Regex.IRegexp, ctx, curVal, a, reSpec)
+    | LSearch (a, reSpec) => evalRegex (Regex.IRegexpSearch, ctx, curVal, a, reSpec)
+    | LTestFunc _ => false
 
-  fun queryNodes (Query {segments, ...}, doc : Json.value) : node list =
-    evalSegments (doc, segments, [{normalizedPath = "$", value = doc}])
+  fun evalTop (lim : limits, trackPath : bool, Query {source, segments}, doc : Json.value) : inode list =
+    let
+      val () = checkLimits lim
+      val ctx : eval_ctx = {
+        root = doc,
+        source = source,
+        budget = ref (#maxEvalNodes lim),
+        maxNodes = #maxEvalNodes lim
+      }
+    in
+      evalSegments (ctx, trackPath, segments, [{steps = [], value = doc}])
+    end
 
-  fun query (q, doc) = List.map #value (queryNodes (q, doc))
+  fun queryNodesWith lim (q, doc) =
+    List.map (fn {steps, value} => {normalizedPath = formatNormPath steps, value = value})
+             (evalTop (lim, true, q, doc))
+
+  fun queryWith lim (q, doc) =
+    List.map #value (evalTop (lim, false, q, doc))
+
+  fun queryNodes (q, doc) = queryNodesWith defaultLimits (q, doc)
+
+  fun query (q, doc) = queryWith defaultLimits (q, doc)
 
   fun queryFirst (q, doc) =
-    case queryNodes (q, doc) of
+    case evalTop (defaultLimits, false, q, doc) of
       nd :: _ => SOME (#value nd)
     | [] => NONE
 
-  fun exists (q, doc) = not (List.null (queryNodes (q, doc)))
+  fun exists (q, doc) = not (List.null (evalTop (defaultLimits, false, q, doc)))
 end

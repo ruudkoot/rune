@@ -23,21 +23,25 @@ struct
       [] => {valid = false, verifiedChain = [], validPolicies = [], ocspStatus = NONE, validScts = 0,
              errors = [{kind = PkiConfig.UntrustedRoot, depth = 0, message = "empty server certificate chain"}]}
     | leaf :: inters =>
-        let
-          val base = PkiVerify.defaultWebPkiOptions {trustStore = trustStore, verifyTime = verifyTime}
-          val opts : PkiVerify.verify_options = {
-            profile = PkiVerify.WebPkiProfile, verifyTime = verifyTime, trustStore = trustStore,
-            intermediates = inters, requiredEku = SOME PkiOid.ekuServerAuth,
-            host = SOME (PkiHost.parseHostId hostName), allowCommonNameFallback = false,
-            minRsaBits = #minRsaBits base, allowSha1 = false,
-            requireCtScts = requireCtScts, ctLogs = ctLogs,
-            stapledOcsp = stapledOcsp, tlsSctList = tlsSctList, crls = [],
-            revocationMode = PkiVerify.StapledOcspOnly, fetchCrl = NONE, fetchOcsp = NONE,
-            spkiPinsSha256 = spkiPinsSha256, initialPolicySet = [PkiOid.anyPolicy],
-            requireExplicitPolicy = false, inhibitPolicyMapping = false, inhibitAnyPolicy = false,
-            limits = PkiConfig.defaultLimits
-          }
-        in PkiVerify.verify opts leaf end
+        (let
+           val hostId = PkiHost.parseHostId hostName
+           val base = PkiVerify.defaultWebPkiOptions {trustStore = trustStore, verifyTime = verifyTime}
+           val opts : PkiVerify.verify_options = {
+             profile = PkiVerify.WebPkiProfile, verifyTime = verifyTime, trustStore = trustStore,
+             intermediates = inters, requiredEku = SOME PkiOid.ekuServerAuth,
+             host = SOME hostId, allowCommonNameFallback = false,
+             minRsaBits = #minRsaBits base, allowSha1 = false,
+             requireCtScts = requireCtScts, ctLogs = ctLogs,
+             stapledOcsp = stapledOcsp, tlsSctList = tlsSctList, crls = [],
+             revocationMode = PkiVerify.StapledOcspOnly, fetchCrl = NONE, fetchOcsp = NONE,
+             spkiPinsSha256 = spkiPinsSha256, initialPolicySet = [PkiOid.anyPolicy],
+             requireExplicitPolicy = false, inhibitPolicyMapping = false, inhibitAnyPolicy = false,
+             limits = PkiConfig.defaultLimits
+           }
+         in PkiVerify.verify opts leaf end
+         handle PkiConfig.PkiError {kind, message, ...} =>
+           {valid = false, verifiedChain = [], validPolicies = [], ocspStatus = NONE, validScts = 0,
+            errors = [{kind = kind, depth = 0, message = message}]})
 
   fun verifyTlsClient {chain, trustStore, verifyTime} =
     case chain of
@@ -76,12 +80,18 @@ struct
     let val b = PkiPkcs12.parse {password = password, der = p12Der, limits = PkiConfig.defaultLimits}
     in
       case (#privateKey b, #leafCert b) of
-        (SOME pk, SOME leaf) => {privateKey = pk, chain = leaf :: #caCerts b}
+        (SOME pk, SOME leaf) =>
+          if PkiKey.equalPublic (#publicKey leaf, PkiKey.publicOf pk) then
+            {privateKey = pk, chain = leaf :: #caCerts b}
+          else fail (PkiConfig.KeyMismatch, "PKI-ID-MISMATCH", "PKCS#12 private key does not match leaf certificate public key")
       | _ => fail (PkiConfig.MalformedDer, "PKI-ID-P12", "PKCS#12 bundle missing private key or leaf certificate")
     end
 
   fun inspectPem {pem, password} : pki_object =
-    let val blk = Asn1.parsePem pem handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedPem, "PKI-INSPECT", message)
+    let
+      val pemCfg = Asn1Config.withPemMode Asn1Config.PemLenient (PkiConfig.asn1ConfigFor (PkiConfig.WebPkiCompat, PkiConfig.defaultLimits))
+      val blk = Asn1.parsePemWith pemCfg pem
+        handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedPem, "PKI-INSPECT", message)
     in
       case #label blk of
         "CERTIFICATE" => ObjCertificate (X509.parseDerWith (PkiConfig.WebPkiCompat, PkiConfig.defaultLimits) (#bytes blk))

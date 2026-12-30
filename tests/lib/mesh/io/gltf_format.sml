@@ -553,11 +553,391 @@ struct
         andalso gzBombRejected andalso zstBombRejected)
     end
 
+  fun testGltfHardeningAndSpec () =
+    let
+      val strictRead : MeshGltf.read_options = {
+        limits = MeshIoLimits.default,
+        resolver = MeshGltf.denyExternal,
+        decodeImages = false,
+        decodeCompressed = true,
+        strictSpec = true
+      }
+
+      (* 1. Duplicate JSON keys rejected in both decode and decodeString *)
+      val dupKeyJson = "{\"asset\":{\"version\":\"2.0\",\"version\":\"2.0\"}}"
+      val dupKeyStrRej = expectMeshError (MeshError.Format, fn () =>
+        MeshGltf.decodeString MeshGltf.defaultReadOptions dupKeyJson)
+      val dupKeyBytesRej = expectMeshError (MeshError.Format, fn () =>
+        MeshGltf.decode MeshGltf.defaultReadOptions (Byte.stringToBytes dupKeyJson))
+
+      (* 2. Tiny 200-byte accessor OOB pre-allocation bomb & bufferView int overflow & invalid byteStride *)
+      val buf16B64 = Base64.encode (Word8Vector.tabulate (16, fn _ => 0w0))
+      val accBombJson = String.concat [
+        "{\"asset\":{\"version\":\"2.0\"},",
+        "\"buffers\":[{\"byteLength\":16,\"uri\":\"data:application/octet-stream;base64,", buf16B64, "\"}],",
+        "\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":16}],",
+        "\"accessors\":[{\"bufferView\":0,\"componentType\":5121,\"count\":10000000,\"type\":\"VEC3\"}],",
+        "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}],",
+        "\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}"
+      ]
+      val accBombRej = expectMeshErrorAny ([MeshError.Format, MeshError.LimitExceeded], fn () =>
+        MeshGltf.decodeString MeshGltf.defaultReadOptions accBombJson)
+
+      val nearMaxIntStr = Int.toString (Option.valOf Int.maxInt - 10)
+      val bvOvJson = String.concat [
+        "{\"asset\":{\"version\":\"2.0\"},",
+        "\"buffers\":[{\"byteLength\":16,\"uri\":\"data:application/octet-stream;base64,", buf16B64, "\"}],",
+        "\"bufferViews\":[{\"buffer\":0,\"byteOffset\":", nearMaxIntStr, ",\"byteLength\":100}]}"
+      ]
+      val bvOvRej = expectMeshError (MeshError.Format, fn () =>
+        MeshGltf.decodeString MeshGltf.defaultReadOptions bvOvJson)
+
+      val badStrideJson = String.concat [
+        "{\"asset\":{\"version\":\"2.0\"},",
+        "\"buffers\":[{\"byteLength\":16,\"uri\":\"data:application/octet-stream;base64,", buf16B64, "\"}],",
+        "\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":16,\"byteStride\":6}]}"
+      ]
+      val badStrideRej = expectMeshError (MeshError.Format, fn () =>
+        MeshGltf.decodeString MeshGltf.defaultReadOptions badStrideJson)
+
+      (* 3. strictSpec checks: matrix+TRS, signed indices, normalized FLOAT, GLB BOM, dup JSON chunk *)
+      val matAndTrsJson = String.concat [
+        "{\"asset\":{\"version\":\"2.0\"},",
+        "\"nodes\":[{\"matrix\":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],\"translation\":[1,0,0]}],",
+        "\"scenes\":[{\"nodes\":[0]}],\"scene\":0}"
+      ]
+      val matAndTrsRej = expectMeshError (MeshError.Format, fn () =>
+        MeshGltf.decodeString strictRead matAndTrsJson)
+
+      val buf36 = ByteBuf.new 48
+      val () = List.app (fn x => ByteBuf.pushF32LE (buf36, x))
+        [0.0, 0.0, 0.0,  1.0, 0.0, 0.0,  0.0, 1.0, 0.0]
+      val () = List.app (fn k => ByteBuf.pushU16LE (buf36, k)) [0, 1, 2]
+      val buf42B64 = Base64.encode (ByteBuf.toVector buf36)
+      val signedIdxJson = String.concat [
+        "{\"asset\":{\"version\":\"2.0\"},",
+        "\"buffers\":[{\"byteLength\":42,\"uri\":\"data:application/octet-stream;base64,", buf42B64, "\"}],",
+        "\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":6}],",
+        "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},",
+        "{\"bufferView\":1,\"componentType\":5122,\"count\":3,\"type\":\"SCALAR\"}],",
+        "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1}]}],",
+        "\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}"
+      ]
+      val signedIdxRej = expectMeshError (MeshError.InvalidAttribute, fn () =>
+        MeshGltf.decodeString strictRead signedIdxJson)
+
+      val normFloatJson = String.concat [
+        "{\"asset\":{\"version\":\"2.0\"},",
+        "\"buffers\":[{\"byteLength\":42,\"uri\":\"data:application/octet-stream;base64,", buf42B64, "\"}],",
+        "\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36}],",
+        "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"normalized\":true,\"count\":3,\"type\":\"VEC3\"}],",
+        "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}],",
+        "\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}"
+      ]
+      val normFloatRej = expectMeshError (MeshError.InvalidAttribute, fn () =>
+        MeshGltf.decodeString strictRead normFloatJson)
+
+      fun mkGlbWithChunks (chunks : (Word32.word * Word8Vector.vector) list) : Word8Vector.vector =
+        let
+          val payloadLen = List.foldl (fn ((_, v), acc) => acc + 8 + Word8Vector.length v) 0 chunks
+          val b = ByteBuf.new (12 + payloadLen)
+          val () = ByteBuf.pushU32LE (b, 0wx46546C67)
+          val () = ByteBuf.pushU32LE (b, 0w2)
+          val () = ByteBuf.pushU32LE (b, Word32.fromInt (12 + payloadLen))
+          val () = List.app (fn (ct, v) =>
+            (ByteBuf.pushU32LE (b, Word32.fromInt (Word8Vector.length v));
+             ByteBuf.pushU32LE (b, ct);
+             ByteBuf.pushBytes (b, v))) chunks
+        in
+          ByteBuf.toVector b
+        end
+      fun expectMeshCode (code : string, f : unit -> 'a) : bool =
+        (f (); false)
+        handle MeshError.MeshError e => #code e = code
+
+      val bomJsonChunk = Word8Vector.concat [
+        Word8Vector.fromList [0wxEF, 0wxBB, 0wxBF],
+        Byte.stringToBytes "{\"asset\":{\"version\":\"2.0\"}}  "
+      ] (* 3 + 27 + 2 = 32 bytes, 4-byte aligned *)
+      val glbBomRej = expectMeshCode ("GLB_JSON_BOM", fn () =>
+        MeshGltf.decode strictRead (mkGlbWithChunks [(0wx4E4F534A, bomJsonChunk)]))
+      val okJsonChunk = Byte.stringToBytes "{\"asset\":{\"version\":\"2.0\"}} " (* 27 + 1 = 28 bytes *)
+      val glbDupJsonRej = expectMeshCode ("GLB_DUP_JSON", fn () =>
+        MeshGltf.decode strictRead (mkGlbWithChunks [(0wx4E4F534A, okJsonChunk), (0wx4E4F534A, okJsonChunk)]))
+
+      (* 4. validateAsset catches NaN in material factors & node TransformMatrix *)
+      val nanVal = Option.valOf (Real.fromString "nan")
+      val baseMat = MeshScene.defaultMaterial
+      val nanMat : MeshScene.pbr_material = {
+        name = SOME "nan_mat",
+        baseColorFactor = #baseColorFactor baseMat,
+        baseColorTexture = NONE,
+        metallicFactor = nanVal,
+        roughnessFactor = nanVal,
+        metallicRoughnessTexture = NONE,
+        normalTexture = NONE,
+        occlusionTexture = NONE,
+        emissiveFactor = #emissiveFactor baseMat,
+        emissiveStrength = nanVal,
+        emissiveTexture = NONE,
+        alphaMode = #alphaMode baseMat,
+        doubleSided = false,
+        unlit = false,
+        ior = nanVal,
+        specularFactor = #specularFactor baseMat,
+        specularColorFactor = #specularColorFactor baseMat,
+        transmissionFactor = #transmissionFactor baseMat,
+        clearcoatFactor = #clearcoatFactor baseMat,
+        clearcoatRoughnessFactor = #clearcoatRoughnessFactor baseMat,
+        sheenColorFactor = #sheenColorFactor baseMat,
+        sheenRoughnessFactor = #sheenRoughnessFactor baseMat
+      }
+      val nanMatAsset : MeshGltf.gltf_asset = {
+        scene = {
+          name = NONE,
+          meshes = Vector.fromList [],
+          materials = Vector.fromList [nanMat],
+          images = Vector.fromList [],
+          textures = Vector.fromList [],
+          samplers = Vector.fromList [],
+          cameras = Vector.fromList [],
+          lights = Vector.fromList [],
+          nodes = Vector.fromList [],
+          roots = Vector.fromList [],
+          skins = Vector.fromList [],
+          animations = Vector.fromList []
+        },
+        images = Vector.fromList [],
+        extensionsUsed = [],
+        extensionsRequired = [],
+        assetVersion = "2.0",
+        generator = NONE,
+        copyright = NONE,
+        extras = NONE
+      }
+      val nanMatIssues = MeshGltf.validateAsset nanMatAsset
+
+      (* 5. EXT_meshopt_compression glTF JSON emits spec-compliant fallback buffer (buffers.length = 2) *)
+      val sph = MeshPrim.icoSphere {radius = 1.0, subdivisions = 1}
+      val moptGltfBytes = MeshGltf.encodeMesh {
+        binaryGlb = false,
+        embedDataUris = true,
+        prettyJson = false,
+        imageCodec = MeshGltf.EncodePng,
+        compression = MeshGltf.CompressMeshopt {filterNormals = false},
+        quantizePositions = false,
+        generator = "RuneTest"
+      } sph
+      val moptRootJson = Json.parseBytes JsonConfig.default moptGltfBytes
+      val moptBufCount =
+        case Json.getField ("buffers", moptRootJson) of
+          SOME (Json.Array bs) => List.length bs
+        | _ => 0
+      val moptGltfDec = MeshGltf.decode MeshGltf.defaultReadOptions moptGltfBytes
+
+      (* 6. quantizePositions=true on instanced node preserves exact instance translation (not scaled by halfExt!) *)
+      val smallBox = MeshPrim.box {width = 0.5, height = 0.5, depth = 0.5}
+      val instXforms = Vector.fromList [
+        Geom3d.mat4Compose {translation = Geom3d.vec3 (0.0, 0.0, 0.0), rotation = Geom3d.quatIdentity, scale = Geom3d.vec3 (1.0, 1.0, 1.0)},
+        Geom3d.mat4Compose {translation = Geom3d.vec3 (3.0, 0.0, 0.0), rotation = Geom3d.quatIdentity, scale = Geom3d.vec3 (1.0, 1.0, 1.0)}
+      ]
+      val instScene : MeshScene.scene = {
+        name = SOME "inst_quant",
+        meshes = Vector.fromList [smallBox],
+        materials = Vector.fromList [MeshScene.defaultMaterial],
+        images = Vector.fromList [],
+        textures = Vector.fromList [],
+        samplers = Vector.fromList [],
+        cameras = Vector.fromList [],
+        lights = Vector.fromList [],
+        nodes = Vector.fromList [{
+          name = SOME "inst_node",
+          transform = MeshScene.identityTransform,
+          children = Vector.fromList [],
+          meshIndex = SOME 0,
+          skinIndex = NONE,
+          cameraIndex = NONE,
+          lightIndex = NONE,
+          morphWeights = NONE,
+          instanceTransforms = SOME instXforms
+        }],
+        roots = Vector.fromList [0],
+        skins = Vector.fromList [],
+        animations = Vector.fromList []
+      }
+      val instQuantBytes = MeshGltf.encode {
+        binaryGlb = true,
+        embedDataUris = true,
+        prettyJson = false,
+        imageCodec = MeshGltf.EncodePng,
+        compression = MeshGltf.CompressNone,
+        quantizePositions = true,
+        generator = "RuneTest"
+      } {
+        scene = instScene,
+        images = Vector.fromList [],
+        extensionsUsed = [],
+        extensionsRequired = [],
+        assetVersion = "2.0",
+        generator = NONE,
+        copyright = NONE,
+        extras = NONE
+      }
+      val instQuantFlat = MeshGltf.decodeMesh MeshGltf.defaultReadOptions instQuantBytes
+      val maxInstX =
+        let
+          val nv = Mesh.vertexCount instQuantFlat
+          fun lp (i, mx) =
+            if i >= nv then mx
+            else
+              let val x = #x (Mesh.vertexPos (instQuantFlat, i))
+              in lp (i + 1, if x > mx then x else mx) end
+        in
+          lp (0, ~1.0e30)
+        end
+
+      (* 7. decodeMesh instancing flattening bomb rejected pre-flattening *)
+      val manyInsts = Vector.tabulate (50, fn i =>
+        Geom3d.mat4Compose {
+          translation = Geom3d.vec3 (Real.fromInt i, 0.0, 0.0),
+          rotation = Geom3d.quatIdentity,
+          scale = Geom3d.vec3 (1.0, 1.0, 1.0)
+        })
+      val bombInstScene : MeshScene.scene = {
+        name = NONE,
+        meshes = Vector.fromList [smallBox],
+        materials = Vector.fromList [MeshScene.defaultMaterial],
+        images = Vector.fromList [],
+        textures = Vector.fromList [],
+        samplers = Vector.fromList [],
+        cameras = Vector.fromList [],
+        lights = Vector.fromList [],
+        nodes = Vector.fromList [{
+          name = NONE,
+          transform = MeshScene.identityTransform,
+          children = Vector.fromList [],
+          meshIndex = SOME 0,
+          skinIndex = NONE,
+          cameraIndex = NONE,
+          lightIndex = NONE,
+          morphWeights = NONE,
+          instanceTransforms = SOME manyInsts
+        }],
+        roots = Vector.fromList [0],
+        skins = Vector.fromList [],
+        animations = Vector.fromList []
+      }
+      val bombInstGlb = MeshGltf.encode MeshGltf.defaultWriteOptions {
+        scene = bombInstScene,
+        images = Vector.fromList [],
+        extensionsUsed = [],
+        extensionsRequired = [],
+        assetVersion = "2.0",
+        generator = NONE,
+        copyright = NONE,
+        extras = NONE
+      }
+      val tightFlatLim : MeshIoLimits.limits = {
+        core = {
+          maxVertices = 500,
+          maxTriangles = 500,
+          maxPolygons = 500,
+          maxPolygonArity = 64,
+          maxAttributes = 16,
+          maxMorphTargets = 4,
+          maxSceneNodes = 64,
+          maxSceneDepth = 16,
+          maxBuffers = 16,
+          maxBvhDepth = 32,
+          maxOctreeDepth = 16,
+          maxCsgTriangles = 1000,
+          maxVoxelCells = 1000
+        },
+        maxBufferBytes = IntInf.fromInt 1048576,
+        maxDecompressedBytes = IntInf.fromInt 1048576,
+        maxTextureBytes = IntInf.fromInt 1048576,
+        maxZipEntries = 32,
+        maxDracoSymbols = 1024
+      }
+      val instBombRej = expectMeshError (MeshError.LimitExceeded, fn () =>
+        MeshGltf.decodeMesh {
+          limits = tightFlatLim, resolver = MeshGltf.denyExternal,
+          decodeImages = false, decodeCompressed = true, strictSpec = false
+        } bombInstGlb)
+
+      (* 8. encode rejects NaN material factors via fmtReal; sandboxDirResolver rejects percent-encoded URI scheme *)
+      val nanEncodeRej = expectMeshError (MeshError.Degenerate, fn () =>
+        MeshGltf.encode MeshGltf.defaultWriteOptions nanMatAsset)
+
+      val tmpDir = "/tmp/rune_gltf_sandbox_test"
+      val () = if OS.FileSys.isDir tmpDir handle OS.SysErr _ => false then ()
+               else OS.FileSys.mkDir tmpDir
+      val gltfSb = MeshGltf.sandboxDirResolver tmpDir
+      val pctSchemeRej = expectMeshError (MeshError.ExternalRef, fn () =>
+        gltfSb "file%3A///etc/passwd")
+    in
+      check ("glTF rejects duplicate JSON keys, accessor OOB pre-allocation bomb, bv overflow, bad byteStride",
+        dupKeyStrRej andalso dupKeyBytesRej andalso accBombRej andalso bvOvRej andalso badStrideRej);
+      check ("glTF strictSpec rejects matrix+TRS, signed indices, normalized FLOAT, GLB BOM, dup JSON chunk",
+        matAndTrsRej andalso signedIdxRej andalso normFloatRej andalso glbBomRej andalso glbDupJsonRej);
+      check ("glTF validateAsset catches NaN factors, meshopt emits fallback buffer, quantizePositions preserves instancing",
+        List.length nanMatIssues >= 4
+        andalso moptBufCount = 2
+        andalso Mesh.triangleCount (Vector.sub (#meshes (#scene moptGltfDec), 0)) = Mesh.triangleCount sph
+        andalso approx (0.01, maxInstX, 3.25));
+      check ("glTF rejects instancing flattening bomb, NaN encode, and percent-encoded URI scheme",
+        instBombRej andalso nanEncodeRej andalso pctSchemeRej)
+    end
+
+  fun testMeshFormatHardening () =
+    let
+      val box = MeshPrim.box {width = 1.0, height = 1.0, depth = 1.0}
+
+      (* 1. .stl.gz wrapping binary STL whose header starts with "solid facet_box\0..." *)
+      val solidBinStl = MeshStl.encode {
+        format = MeshStl.StlBinary,
+        header = "solid facet_box",
+        encodeVisCamColors = false
+      } box
+      val solidBinGz = Gzip.compress Deflate.Default solidBinStl
+      val solidBinSniff = MeshFormat.detectBytes {filenameHint = SOME "box.stl.gz"} solidBinGz
+      val solidBinSniffNoHint = MeshFormat.detectBytes {filenameHint = NONE} solidBinGz
+      val solidBinMesh = MeshFormat.loadMesh {limits = MeshIoLimits.default, formatHint = NONE} solidBinGz
+      val solidBinScene = MeshFormat.loadScene {
+        limits = MeshIoLimits.default, formatHint = NONE, resolver = MeshGltf.denyExternal
+      } solidBinGz
+
+      (* 2. .stl.gz wrapping binary STL whose 80-byte header starts with gzip magic 0x1F 0x8B *)
+      val gzMagicHeader = Byte.bytesToString (Word8Vector.fromList [0wx1F, 0wx8B, 0wx08, 0wx00])
+      val magicBinStl = MeshStl.encode {
+        format = MeshStl.StlBinary,
+        header = gzMagicHeader,
+        encodeVisCamColors = false
+      } box
+      val magicBinGz = Gzip.compress Deflate.Default magicBinStl
+      val magicScene = MeshFormat.loadScene {
+        limits = MeshIoLimits.default, formatHint = SOME MeshFormat.FmtStlBinary,
+        resolver = MeshGltf.denyExternal
+      } magicBinGz
+    in
+      check ("MeshFormat detects .stl.gz binary STL starting with 'solid facet' (with & without hint) and loads cleanly",
+        solidBinSniff = SOME MeshFormat.FmtStlBinary
+        andalso solidBinSniffNoHint = SOME MeshFormat.FmtStlBinary
+        andalso Mesh.triangleCount solidBinMesh = 12
+        andalso #format solidBinScene = MeshFormat.FmtStlBinary
+        andalso Vector.length (#meshes (#scene solidBinScene)) = 1);
+      check ("MeshFormat loadScene does not double-decompress .stl.gz whose STL header starts with 0x1F 0x8B",
+        #format magicScene = MeshFormat.FmtStlBinary
+        andalso Mesh.triangleCount (Vector.sub (#meshes (#scene magicScene), 0)) = 12)
+    end
+
   val tests =
     Test.describe "mesh/io/gltf-format"
       [Test.it "MeshGltf-roundtrip-and-extensions" testGltfRoundTripsAndExtensions,
        Test.it "MeshGltf-comptypes-sparse-modes" testGltfAllCompTypesSparseAndModes,
-       Test.it "MeshFormat-all-9-and-compression" testMeshFormat]
+       Test.it "MeshGltf-hardening-and-spec" testGltfHardeningAndSpec,
+       Test.it "MeshFormat-all-9-and-compression" testMeshFormat,
+       Test.it "MeshFormat-hardening" testMeshFormatHardening]
 end
 
 structure MeshIoGltfFormatTestsMain =

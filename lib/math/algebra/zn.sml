@@ -108,15 +108,7 @@ struct
       val n = #n r
     in
       if n = oneI then zeroI
-      else
-        case #mont r of
-          NoMont => IntInf.mod (IntInf.* (a, b), n)
-        | Mont {k, mask, nPrime, r2} =>
-            let
-              val t1 = montRedc (n, k, mask, nPrime, IntInf.* (a, b))
-            in
-              montRedc (n, k, mask, nPrime, IntInf.* (t1, r2))
-            end
+      else IntInf.mod (IntInf.* (a, b), n)
     end
 
   fun invOpt (r : ring, a : elem) : elem option =
@@ -144,20 +136,20 @@ struct
       val n = #n r
     in
       if n = oneI then zeroI
-      else if e = zeroI then oneI
+      else if e = zeroI orelse a = oneI then oneI
+      else if a = zeroI then zeroI
       else
         case #mont r of
           NoMont =>
             let
               fun go (base, exp, acc) =
-                if exp = zeroI then acc
-                else
-                  let
-                    val acc' = if IntInf.andb (exp, oneI) <> zeroI then IntInf.mod (IntInf.* (acc, base), n) else acc
-                    val base' = IntInf.mod (IntInf.* (base, base), n)
-                  in
-                    go (base', IntInf.~>> (exp, 0w1), acc')
-                  end
+                let
+                  val acc' = if IntInf.andb (exp, oneI) <> zeroI then IntInf.mod (IntInf.* (acc, base), n) else acc
+                  val exp' = IntInf.~>> (exp, 0w1)
+                in
+                  if exp' = zeroI then acc'
+                  else go (IntInf.mod (IntInf.* (base, base), n), exp', acc')
+                end
             in
               go (a, e, oneI)
             end
@@ -166,17 +158,16 @@ struct
               val aM = montRedc (n, k, mask, nPrime, IntInf.* (a, r2))
               val accM0 = montRedc (n, k, mask, nPrime, r2)
               fun go (baseM, exp, accM) =
-                if exp = zeroI then montRedc (n, k, mask, nPrime, accM)
-                else
-                  let
-                    val accM' =
-                      if IntInf.andb (exp, oneI) <> zeroI then
-                        montRedc (n, k, mask, nPrime, IntInf.* (accM, baseM))
-                      else accM
-                    val baseM' = montRedc (n, k, mask, nPrime, IntInf.* (baseM, baseM))
-                  in
-                    go (baseM', IntInf.~>> (exp, 0w1), accM')
-                  end
+                let
+                  val accM' =
+                    if IntInf.andb (exp, oneI) <> zeroI then
+                      montRedc (n, k, mask, nPrime, IntInf.* (accM, baseM))
+                    else accM
+                  val exp' = IntInf.~>> (exp, 0w1)
+                in
+                  if exp' = zeroI then montRedc (n, k, mask, nPrime, accM')
+                  else go (montRedc (n, k, mask, nPrime, IntInf.* (baseM, baseM)), exp', accM')
+                end
             in
               go (aM, e, accM0)
             end

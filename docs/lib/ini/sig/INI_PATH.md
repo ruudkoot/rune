@@ -21,9 +21,8 @@ structure IniPath :> INI_PATH
 | --- | --- | --- |
 | [`IniPath`](../str/IniPath.md) |  | [lib/ini/ini\_path.sml](../../../../lib/ini/ini_path.sml) |
 
-Structured path expressions for addressing root keys, sections, Git
-subsections, keys, and multi-valued entry occurrences in INI documents,
-with RFC 6901 JSON Pointer interoperability.
+Structured path expressions for addressing INI root keys, sections,
+subsections, keys, and indexed entries, with RFC 6901 JSON Pointer support.
 
 ## Interface
 

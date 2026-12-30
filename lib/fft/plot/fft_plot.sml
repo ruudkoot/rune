@@ -154,6 +154,20 @@ struct
   fun toDbAmp (x : real) : real =
     20.0 * Math.log10 (Real.max (1.0e~300, x))
 
+  fun hypot2 (re : real, im : real) : real =
+    let
+      val ar = Real.abs re
+      val ai = Real.abs im
+      val mx = Real.max (ar, ai)
+      val mn = Real.min (ar, ai)
+    in
+      if mx <= 0.0 then 0.0
+      else if not (Real.isFinite mx) then mx
+      else
+        let val r = mn / mx
+        in mx * Math.sqrt (1.0 + r * r) end
+    end
+
   fun applyBaseOpts (opts : plot_opts, defTitle : string, defX : string, defY : string,
                      p : Plot.plot2d) : Plot.plot2d =
     let
@@ -299,7 +313,7 @@ struct
                 val v0 = RealVector.sub (rv, i0)
                 val v1 = RealVector.sub (rv, i1)
                 val denom = v1 - v0
-                val t = if Real.abs denom < 1.0e~30 then 0.0 else clamp01 ((target - v0) / denom)
+                val t = if denom <= 0.0 then 0.0 else clamp01 ((target - v0) / denom)
               in
                 (i0, i1, t)
               end
@@ -320,7 +334,7 @@ struct
                 val v0 = RealVector.sub (rv, i0)
                 val v1 = RealVector.sub (rv, i1)
                 val denom = v0 - v1
-                val t = if Real.abs denom < 1.0e~30 then 0.0 else clamp01 ((v0 - target) / denom)
+                val t = if denom <= 0.0 then 0.0 else clamp01 ((v0 - target) / denom)
               in
                 (i0, i1, t)
               end
@@ -358,23 +372,23 @@ struct
       val xLo0 = RealVector.sub (xCoords, 0)
       val xHi0 = RealVector.sub (xCoords, nCols - 1)
       val (xLo, xHi) =
-        if nCols = 1 orelse Real.abs (xHi0 - xLo0) < 1.0e~15 then (xLo0 - 0.5, xLo0 + 0.5)
+        if nCols = 1 orelse xHi0 <= xLo0 then (xLo0 - 0.5, xLo0 + 0.5)
         else (xLo0, xHi0)
 
       val yEndA = RealVector.sub (yCoords, 0)
       val yEndB = RealVector.sub (yCoords, nRows - 1)
       val (yLo0, yHi0) = if yEndA <= yEndB then (yEndA, yEndB) else (yEndB, yEndA)
       val (yLo, yHi) =
-        if nRows = 1 orelse Real.abs (yHi0 - yLo0) < 1.0e~15 then
+        if nRows = 1 orelse yHi0 <= yLo0 then
           if logY then (yLo0 * 0.5, yLo0 * 2.0) else (yLo0 - 0.5, yLo0 + 0.5)
         else (yLo0, yHi0)
 
       val yScale = if logY then VizScale.Log10 else VizScale.Linear
       val uLo = VizScale.forward yScale yLo
       val uHi = VizScale.forward yScale yHi
-      val uSpan = Real.max (1.0e~12, uHi - uLo)
+      val uSpan = if uHi <= uLo then 1.0 else uHi - uLo
 
-      val zSpan = if zHi - zLo < 1.0e~15 then 1.0 else zHi - zLo
+      val zSpan = if zHi <= zLo then 1.0 else zHi - zLo
       val lut = buildColormapLut cmap
 
       val pixW = Int.min (512, Int.max (1, nCols))
@@ -454,7 +468,7 @@ struct
       }
 
       val (zCbLo, zCbHi) =
-        if Real.abs (zHi - zLo) < 1.0e~12 then (zLo - 0.5, zLo + 0.5)
+        if zHi <= zLo then (zLo - 0.5, zLo + 0.5)
         else (zLo, zHi)
     in
       VizFigure.single (VizFigure.makePanel {
@@ -518,8 +532,9 @@ struct
               labelSizePt = #tickLabelSizePt pt
             }
 
+            val xSpan = if xHi <= xLo then 1.0 else xHi - xLo
             fun toScrX x =
-              pMinX + ((x - xLo) / Real.max (1.0e~15, xHi - xLo)) * pW
+              pMinX + ((x - xLo) / xSpan) * pW
 
             fun toScrY y =
               let val u = VizScale.forward yScale y
@@ -831,7 +846,7 @@ struct
         let
           val re = RealVector.sub (respRv, 2 * i)
           val im = RealVector.sub (respRv, 2 * i + 1)
-          val mag = Math.sqrt (re * re + im * im)
+          val mag = hypot2 (re, im)
         in
           (RealVector.sub (fRv, i), toDbAmp mag)
         end) activeIdxs
@@ -1086,8 +1101,12 @@ struct
               let
                 val re = RealVector.sub (cRv, 2 * i)
                 val im = RealVector.sub (cRv, 2 * i + 1)
-                val mag2 = re * re + im * im
-                val v = if power then mag2 else Math.sqrt mag2
+                val mag = hypot2 (re, im)
+                val v = if power then mag * mag else mag
+                val () =
+                  if not (Real.isFinite v) then
+                    failArg (ctx, "scalogram power overflows finite floating-point range")
+                  else ()
               in
                 RealArray.update (matArr, i, v);
                 if v < !zMinR then zMinR := v else ();
@@ -1197,7 +1216,16 @@ struct
       val sameLen = (minLen = maxLen)
       val nf =
         case nfft of
-          NONE => Int.max (512, Fft.nextFastLen (8 * maxLen))
+          NONE =>
+            let
+              val eightMax = IntInf.* (IntInf.fromInt 8, IntInf.fromInt maxLen)
+              val targetInf = IntInf.max (IntInf.fromInt 512, eightMax)
+            in
+              if IntInf.> (targetInf, #maxElements FftError.defaultLimits) then
+                FftError.fail (FftError.LimitExceeded, ctx,
+                  "automatic nfft exceeds default element limits")
+              else Fft.nextFastLen (IntInf.toInt targetInf)
+            end
         | SOME v =>
             if v < maxLen orelse v <= 0 then
               failArg (ctx, "nfft must be >= max window length (" ^ Int.toString maxLen ^ ")")
@@ -1243,7 +1271,7 @@ struct
                 val re = RealVector.sub (specRv, 2 * k)
                 val im = RealVector.sub (specRv, 2 * k + 1)
               in
-                Math.sqrt (re * re + im * im)
+                hypot2 (re, im)
               end)
             val dcIdx = nf div 2
             val dcMag = RealVector.sub (mags, dcIdx)
@@ -1310,7 +1338,7 @@ struct
               let
                 val re = RealVector.sub (cRv, 2 * i)
                 val im = RealVector.sub (cRv, 2 * i + 1)
-                val mag = Math.sqrt (re * re + im * im)
+                val mag = hypot2 (re, im)
                 val v = if logMagnitude then Math.log10 (1.0 + mag) else mag
               in
                 RealArray.update (matArr, i, v);

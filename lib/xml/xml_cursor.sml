@@ -244,7 +244,8 @@ struct
               (fn {prefix = NONE, uri} =>
                     defRef := (if size uri = 0 then NONE else SOME uri)
                 | {prefix = SOME p, uri} =>
-                    if size uri = 0 then prefRef := XmlMap.remove (!prefRef, p)
+                    if p = "xml" then ()
+                    else if size uri = 0 then prefRef := XmlMap.remove (!prefRef, p)
                     else prefRef := XmlMap.insert (!prefRef, p, uri))
               nsList)
           chain
@@ -302,7 +303,7 @@ struct
              in
                case acc of
                  NONE => SOME r
-               | SOME b => SOME (Uri.resolve {base = b, reference = r})
+               | SOME b => SOME (Uri.resolveSchemeless {base = b, reference = r})
              end
              handle Uri.InvalidUri _ => acc)
     in
@@ -344,13 +345,24 @@ struct
 
   fun findById (doc : Xml.document, target : string) : cursor option =
     let
-      fun search [] = NONE
-        | search (cur :: rest) =
-            (case currentElement cur of
-               SOME e => if hasMatchingId (e, target) then SOME cur else search rest
-             | NONE => search rest)
+      fun searchSubtree (cur : cursor) : cursor option =
+        case #focus cur of
+          Xml.Element e =>
+            if hasMatchingId (e, target) then SOME cur
+            else
+              (case firstChild cur of
+                 NONE => NONE
+               | SOME ch => searchSiblings ch)
+        | _ => NONE
+      and searchSiblings (cur : cursor) : cursor option =
+        case searchSubtree cur of
+          SOME found => SOME found
+        | NONE =>
+            (case nextSibling cur of
+               NONE => NONE
+             | SOME nxt => searchSiblings nxt)
     in
-      search (descendantsOrSelf (fromDocument doc))
+      searchSubtree (fromDocument doc)
     end
 
   fun cursorErr (code, msg) =
@@ -440,11 +452,17 @@ struct
   fun setAttr (q : XmlName.qname, v : string) (c : cursor) : cursor =
     modifyElement (fn e =>
       let
-        val newAttr : Xml.attribute = {name = q, value = v, attrType = XmlDtd.CData, specified = true}
+        val defaultType =
+          if (#uri q = SOME XmlName.xmlNamespace andalso #localName q = "id")
+             orelse (#prefix q = NONE andalso #localName q = "xml:id")
+          then XmlDtd.Id
+          else XmlDtd.CData
+        val newAttr : Xml.attribute = {name = q, value = v, attrType = defaultType, specified = true}
         fun go ([], replaced) = if replaced then [] else [newAttr]
           | go (a :: rest, replaced) =
               if XmlName.equalExpanded (#name a, q) then
-                if replaced then go (rest, true) else newAttr :: go (rest, true)
+                if replaced then go (rest, true)
+                else {name = q, value = v, attrType = #attrType a, specified = true} :: go (rest, true)
               else a :: go (rest, replaced)
       in
         {name = #name e, namespaces = #namespaces e, attributes = go (#attributes e, false), children = #children e}

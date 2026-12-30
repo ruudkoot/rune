@@ -49,7 +49,54 @@ struct
 
   fun degToRad deg = deg * radPerDeg
 
-  fun clamp (lo, hi) x = Real.max (lo, Real.min (hi, x))
+  fun minR (a : real, b : real) : real =
+    if Real.isNan a orelse Real.isNan b then 0.0 / 0.0
+    else if a < b then a
+    else b
+
+  fun maxR (a : real, b : real) : real =
+    if Real.isNan a orelse Real.isNan b then 0.0 / 0.0
+    else if a > b then a
+    else b
+
+  fun clamp (lo, hi) x =
+    if Real.isNan x orelse Real.isNan lo orelse Real.isNan hi then 0.0 / 0.0
+    else if x < lo then lo
+    else if x > hi then hi
+    else x
+
+  fun midpoint1 (lo : real, hi : real) : real =
+    let val s = lo + hi
+    in if Real.isFinite s then 0.5 * s else 0.5 * lo + 0.5 * hi end
+
+  fun crossParam (a : real, b : real) : real =
+    let val denom = a - b
+    in
+      if Real.isFinite denom then a / denom
+      else (0.5 * a) / (0.5 * a - 0.5 * b)
+    end
+
+  fun hypot2 (x : real, y : real) : real =
+    if Real.isNan x orelse Real.isNan y then 0.0 / 0.0
+    else
+      let
+        val ax = Real.abs x
+        val ay = Real.abs y
+        val hi = Real.max (ax, ay)
+        val lo = Real.min (ax, ay)
+      in
+        if Real.== (hi, 0.0) then 0.0
+        else if not (Real.isFinite hi) then hi
+        else
+          let val r = lo / hi
+          in hi * Math.sqrt (1.0 + r * r) end
+      end
+
+  fun isFinitePt3 ({x, y, z} : point3) : bool =
+    Real.isFinite x andalso Real.isFinite y andalso Real.isFinite z
+
+  fun isFiniteVec3 ({dx, dy, dz} : vec3) : bool =
+    Real.isFinite dx andalso Real.isFinite dy andalso Real.isFinite dz
 
   fun finite4 (a, b, c, d) =
     Real.isFinite a andalso Real.isFinite b andalso Real.isFinite c andalso Real.isFinite d
@@ -108,51 +155,62 @@ struct
   fun normSq3 (v : vec3) : real = dot3 (v, v)
 
   fun norm3 ({dx, dy, dz} : vec3) : real =
-    let
-      val ax = Real.abs dx
-      val ay = Real.abs dy
-      val az = Real.abs dz
-      val hi = Real.max (ax, Real.max (ay, az))
-    in
-      if Real.== (hi, 0.0) then 0.0
-      else if not (Real.isFinite hi) then hi
-      else
-        let
-          val rx = ax / hi
-          val ry = ay / hi
-          val rz = az / hi
-        in
-          hi * Math.sqrt (rx * rx + ry * ry + rz * rz)
-        end
-    end
+    if Real.isNan dx orelse Real.isNan dy orelse Real.isNan dz then 0.0 / 0.0
+    else
+      let
+        val ax = Real.abs dx
+        val ay = Real.abs dy
+        val az = Real.abs dz
+        val hi = Real.max (ax, Real.max (ay, az))
+      in
+        if Real.== (hi, 0.0) then 0.0
+        else if not (Real.isFinite hi) then hi
+        else
+          let
+            val rx = ax / hi
+            val ry = ay / hi
+            val rz = az / hi
+          in
+            hi * Math.sqrt (rx * rx + ry * ry + rz * rz)
+          end
+      end
 
   fun normalize3 ({dx, dy, dz} : vec3) : vec3 =
-    let
-      val ax = Real.abs dx
-      val ay = Real.abs dy
-      val az = Real.abs dz
-      val hi = Real.max (ax, Real.max (ay, az))
-    in
-      if Real.== (hi, 0.0) orelse not (Real.isFinite hi) then zeroVec3
-      else
-        let
-          val sx = dx / hi
-          val sy = dy / hi
-          val sz = dz / hi
-          val len = Math.sqrt (sx * sx + sy * sy + sz * sz)
-        in
-          {dx = sx / len, dy = sy / len, dz = sz / len}
-        end
-    end
+    if not (Real.isFinite dx andalso Real.isFinite dy andalso Real.isFinite dz) then zeroVec3
+    else
+      let
+        val ax = Real.abs dx
+        val ay = Real.abs dy
+        val az = Real.abs dz
+        val hi = Real.max (ax, Real.max (ay, az))
+      in
+        if Real.== (hi, 0.0) then zeroVec3
+        else
+          let
+            val sx = dx / hi
+            val sy = dy / hi
+            val sz = dz / hi
+            val len = Math.sqrt (sx * sx + sy * sy + sz * sz)
+          in
+            {dx = sx / len, dy = sy / len, dz = sz / len}
+          end
+      end
 
   fun dist3 (p1 : point3, p2 : point3) : real = norm3 (diff3 (p1, p2))
+
+  fun lerp1 (a : real, b : real, t : real) : real =
+    if Real.isNan t then t
+    else if Real.== (a, b) then a
+    else
+      let val d = b - a
+      in if Real.isFinite d then a + t * d else (1.0 - t) * a + t * b end
 
   fun lerp3 (p0 as {x = x0, y = y0, z = z0} : point3,
              p1 as {x = x1, y = y1, z = z1} : point3,
              t : real) : point3 =
     if Real.== (t, 0.0) then p0
     else if Real.== (t, 1.0) then p1
-    else {x = x0 + t * (x1 - x0), y = y0 + t * (y1 - y0), z = z0 + t * (z1 - z0)}
+    else {x = lerp1 (x0, x1, t), y = lerp1 (y0, y1, t), z = lerp1 (z0, z1, t)}
 
   fun lerpPt3 t (p0, p1) = lerp3 (p0, p1, t)
 
@@ -170,8 +228,8 @@ struct
                 Box3 {minX = minX, minY = minY, minZ = minZ, maxX = maxX, maxY = maxY, maxZ = maxZ}
             | go ({x = px, y = py, z = pz} :: ps, minX, minY, minZ, maxX, maxY, maxZ) =
                 go (ps,
-                    Real.min (minX, px), Real.min (minY, py), Real.min (minZ, pz),
-                    Real.max (maxX, px), Real.max (maxY, py), Real.max (maxZ, pz))
+                    minR (minX, px), minR (minY, py), minR (minZ, pz),
+                    maxR (maxX, px), maxR (maxY, py), maxR (maxZ, pz))
         in
           go (rest, x, y, z, x, y, z)
         end
@@ -180,24 +238,24 @@ struct
     | unionBox3 (a, EmptyBox3) = a
     | unionBox3 (Box3 a, Box3 b) =
         Box3 {
-          minX = Real.min (#minX a, #minX b),
-          minY = Real.min (#minY a, #minY b),
-          minZ = Real.min (#minZ a, #minZ b),
-          maxX = Real.max (#maxX a, #maxX b),
-          maxY = Real.max (#maxY a, #maxY b),
-          maxZ = Real.max (#maxZ a, #maxZ b)
+          minX = minR (#minX a, #minX b),
+          minY = minR (#minY a, #minY b),
+          minZ = minR (#minZ a, #minZ b),
+          maxX = maxR (#maxX a, #maxX b),
+          maxY = maxR (#maxY a, #maxY b),
+          maxZ = maxR (#maxZ a, #maxZ b)
         }
 
   val unionBBox3 = unionBox3
 
   fun intersectBox3 (a : box3, b : box3) : box3 option =
     let
-      val minX = Real.max (#minX a, #minX b)
-      val minY = Real.max (#minY a, #minY b)
-      val minZ = Real.max (#minZ a, #minZ b)
-      val maxX = Real.min (#maxX a, #maxX b)
-      val maxY = Real.min (#maxY a, #maxY b)
-      val maxZ = Real.min (#maxZ a, #maxZ b)
+      val minX = maxR (#minX a, #minX b)
+      val minY = maxR (#minY a, #minY b)
+      val minZ = maxR (#minZ a, #minZ b)
+      val maxX = minR (#maxX a, #maxX b)
+      val maxY = minR (#maxY a, #maxY b)
+      val maxZ = minR (#maxZ a, #maxZ b)
     in
       if minX <= maxX andalso minY <= maxY andalso minZ <= maxZ then
         SOME {minX = minX, minY = minY, minZ = minZ, maxX = maxX, maxY = maxY, maxZ = maxZ}
@@ -206,13 +264,16 @@ struct
     end
 
   fun padAxis3 (lo, hi, d) =
-    let
-      val lo' = lo - d
-      val hi' = hi + d
-    in
-      if lo' <= hi' then (lo', hi')
-      else let val mid = 0.5 * (lo + hi) in (mid, mid) end
-    end
+    if Real.isNan lo orelse Real.isNan hi orelse Real.isNan d then
+      let val nan = 0.0 / 0.0 in (nan, nan) end
+    else
+      let
+        val lo' = lo - d
+        val hi' = hi + d
+      in
+        if lo' <= hi' then (lo', hi')
+        else let val mid = midpoint1 (lo, hi) in (mid, mid) end
+      end
 
   fun padBox3 d ({minX, minY, minZ, maxX, maxY, maxZ} : box3) : box3 =
     let
@@ -234,37 +295,39 @@ struct
   fun expandBox3 (EmptyBox3, p) = pointBox3 p
     | expandBox3 (Box3 b, {x, y, z}) =
         Box3 {
-          minX = Real.min (#minX b, x),
-          minY = Real.min (#minY b, y),
-          minZ = Real.min (#minZ b, z),
-          maxX = Real.max (#maxX b, x),
-          maxY = Real.max (#maxY b, y),
-          maxZ = Real.max (#maxZ b, z)
+          minX = minR (#minX b, x),
+          minY = minR (#minY b, y),
+          minZ = minR (#minZ b, z),
+          maxX = maxR (#maxX b, x),
+          maxY = maxR (#maxY b, y),
+          maxZ = maxR (#maxZ b, z)
         }
 
   fun boxCenter3 ({minX, minY, minZ, maxX, maxY, maxZ} : box3) : point3 =
-    {x = 0.5 * (minX + maxX), y = 0.5 * (minY + maxY), z = 0.5 * (minZ + maxZ)}
+    {x = midpoint1 (minX, maxX), y = midpoint1 (minY, maxY), z = midpoint1 (minZ, maxZ)}
 
   (* ---- Unit quaternions ---- *)
 
   val quatIdentity : quat = {w = 1.0, x = 0.0, y = 0.0, z = 0.0}
 
   fun quatNormalize ({w, x, y, z} : quat) : quat =
-    let
-      val hi = Real.max (Real.max (Real.abs w, Real.abs x), Real.max (Real.abs y, Real.abs z))
-    in
-      if Real.== (hi, 0.0) orelse not (Real.isFinite hi) then quatIdentity
-      else
-        let
-          val sw = w / hi
-          val sx = x / hi
-          val sy = y / hi
-          val sz = z / hi
-          val len = Math.sqrt (sw * sw + sx * sx + sy * sy + sz * sz)
-        in
-          {w = sw / len, x = sx / len, y = sy / len, z = sz / len}
-        end
-    end
+    if not (finite4 (w, x, y, z)) then quatIdentity
+    else
+      let
+        val hi = Real.max (Real.max (Real.abs w, Real.abs x), Real.max (Real.abs y, Real.abs z))
+      in
+        if Real.== (hi, 0.0) then quatIdentity
+        else
+          let
+            val sw = w / hi
+            val sx = x / hi
+            val sy = y / hi
+            val sz = z / hi
+            val len = Math.sqrt (sw * sw + sx * sx + sy * sy + sz * sz)
+          in
+            {w = sw / len, x = sx / len, y = sy / len, z = sz / len}
+          end
+      end
 
   fun quatFromAxisAngle (axis : vec3, angleRad : real) : quat =
     let
@@ -499,32 +562,42 @@ struct
             else ();
             elimAll (col, r + 1)
           )
-        fun eliminate (col, det) =
-          if col >= 4 then SOME det
+        fun mulDet ((m, e) : real * int, pivAbs : real) : real * int =
+          let
+            val {man = pm, exp = pe} = Real.toManExp pivAbs
+            val {man = nm, exp = ne} = Real.toManExp (m * pm)
+          in
+            (nm, e + pe + ne)
+          end
+        fun detAtLeastEps (m : real, e : int) : bool =
+          if e > 1000 then true
+          else if e < ~1000 then false
+          else Real.fromManExp {man = m, exp = e} >= detEps
+        fun eliminate (col, detME) =
+          if col >= 4 then SOME detME
           else
             let
               val piv = findPivot (col, col + 1, col, Real.abs (get (col, col)))
               val pivVal = get (piv, col)
+              val pivAbs = Real.abs pivVal
             in
-              if Real.abs pivVal <= 1.0e~300 orelse not (Real.isFinite pivVal) then NONE
+              if pivAbs <= 1.0e~300 orelse not (Real.isFinite pivVal) then NONE
               else
                 let
-                  val det1 =
-                    if piv <> col then (swapRows (col, piv, 0); ~det)
-                    else det
-                  val det2 = det1 * pivVal
+                  val () = if piv <> col then swapRows (col, piv, 0) else ()
+                  val detME2 = mulDet (detME, pivAbs)
                 in
                   scaleRow (col, pivVal, col);
                   set (col, col, 1.0);
                   elimAll (col, 0);
-                  eliminate (col + 1, det2)
+                  eliminate (col + 1, detME2)
                 end
             end
       in
-        case eliminate (0, 1.0) of
+        case eliminate (0, (0.5, 1)) of
           NONE => NONE
-        | SOME det =>
-            if not (Real.isFinite det) orelse Real.abs det < detEps then NONE
+        | SOME detME =>
+            if not (detAtLeastEps detME) then NONE
             else
               let
                 val inv : mat4 = {
@@ -572,9 +645,18 @@ struct
 
   fun lookAt ({eye, target, up} : {eye : point3, target : point3, up : vec3}) : mat4 =
     let
-      val f0 = normalize3 (diff3 (target, eye))
+      val rawDiff = diff3 (target, eye)
+      val safeDiff =
+        if isFiniteVec3 rawDiff then rawDiff
+        else if isFinitePt3 eye andalso isFinitePt3 target then
+          {dx = 0.5 * #x target - 0.5 * #x eye,
+           dy = 0.5 * #y target - 0.5 * #y eye,
+           dz = 0.5 * #z target - 0.5 * #z eye}
+        else rawDiff
+      val f0 = normalize3 safeDiff
       val f = if Real.== (normSq3 f0, 0.0) then {dx = 0.0, dy = 0.0, dz = ~1.0} else f0
-      val s0 = cross3 (f, up)
+      val upN = normalize3 up
+      val s0 = cross3 (f, upN)
       val s =
         if norm3 s0 <= 1.0e~12 then
           let
@@ -606,7 +688,10 @@ struct
         projection : projection
       }) : camera =
     let
-      val d = if distance > 1.0e~9 then distance else 1.0e~9
+      val d =
+        if Real.isNan distance then distance
+        else if distance > 1.0e~9 then distance
+        else 1.0e~9
       val elDeg = clamp (~89.9, 89.9) elevationDeg
       val azRad = degToRad azimuthDeg
       val elRad = degToRad elDeg
@@ -624,57 +709,86 @@ struct
   fun viewMatrix ({eye, target, up, ...} : camera) : mat4 =
     lookAt {eye = eye, target = target, up = up}
 
-  fun orthoMat4 {left, right, bottom, top, near, far} : mat4 =
-    let
-      val rl = right - left
-      val tb = top - bottom
-      val fnDiff = far - near
-      val invRl = if Real.abs rl <= 1.0e~15 then 0.0 else 1.0 / rl
-      val invTb = if Real.abs tb <= 1.0e~15 then 0.0 else 1.0 / tb
-      val invFn = if Real.abs fnDiff <= 1.0e~15 then 0.0 else 1.0 / fnDiff
+  fun orthoOffset (a : real, b : real, diff : real) : real =
+    let val s = a + b
     in
-      {
-        m00 = 2.0 * invRl, m10 = 0.0,         m20 = 0.0,           m30 = 0.0,
-        m01 = 0.0,         m11 = 2.0 * invTb, m21 = 0.0,           m31 = 0.0,
-        m02 = 0.0,         m12 = 0.0,         m22 = ~2.0 * invFn,  m32 = 0.0,
-        m03 = ~(right + left) * invRl,
-        m13 = ~(top + bottom) * invTb,
-        m23 = ~(far + near) * invFn,
-        m33 = 1.0
-      }
+      if Real.isFinite s then ~s / diff
+      else ~(0.5 * a + 0.5 * b) / (0.5 * diff)
     end
+
+  fun orthoMat4 {left, right, bottom, top, near, far} : mat4 =
+    if not (finite4 (left, right, bottom, top) andalso Real.isFinite near andalso Real.isFinite far) then
+      raise Domain
+    else
+      let
+        val rl = right - left
+        val tb = top - bottom
+        val fnDiff = far - near
+      in
+        if Real.== (rl, 0.0) orelse Real.== (tb, 0.0) orelse Real.== (fnDiff, 0.0) then
+          raise Domain
+        else
+          let
+            val m : mat4 = {
+              m00 = 2.0 / rl, m10 = 0.0,      m20 = 0.0,           m30 = 0.0,
+              m01 = 0.0,      m11 = 2.0 / tb, m21 = 0.0,           m31 = 0.0,
+              m02 = 0.0,      m12 = 0.0,      m22 = ~2.0 / fnDiff, m32 = 0.0,
+              m03 = orthoOffset (right, left, rl),
+              m13 = orthoOffset (top, bottom, tb),
+              m23 = orthoOffset (far, near, fnDiff),
+              m33 = 1.0
+            }
+          in
+            if finiteMat4 m then m else raise Domain
+          end
+      end
 
   fun projMatrix ({projection, ...} : camera) : mat4 =
     case projection of
       Perspective {fovYRad, aspect, near, far} =>
-        let
-          val half = 0.5 * fovYRad
-          val s = Math.sin half
-          val c = Math.cos half
-          val t = if Real.abs s <= 1.0e~15 then 0.0 else c / s
-          val fnDiff = far - near
-          val m00 = if Real.abs aspect <= 1.0e~15 then 0.0 else t / aspect
-          val m22 = if Real.abs fnDiff <= 1.0e~15 then 0.0 else ~(far + near) / fnDiff
-          val m23 = if Real.abs fnDiff <= 1.0e~15 then 0.0 else ~(2.0 * far * near) / fnDiff
-        in
-          {
-            m00 = m00, m10 = 0.0, m20 = 0.0, m30 = 0.0,
-            m01 = 0.0, m11 = t,   m21 = 0.0, m31 = 0.0,
-            m02 = 0.0, m12 = 0.0, m22 = m22, m32 = ~1.0,
-            m03 = 0.0, m13 = 0.0, m23 = m23, m33 = 0.0
-          }
-        end
+        if not (finite4 (fovYRad, aspect, near, far))
+           orelse fovYRad <= 0.0 orelse fovYRad >= Math.pi
+           orelse aspect <= 0.0
+           orelse near <= 0.0 orelse far <= near then
+          raise Domain
+        else
+          let
+            val half = 0.5 * fovYRad
+            val s = Math.sin half
+            val c = Math.cos half
+            val t = c / s
+            val fnDiff = far - near
+            val m00 = t / aspect
+            val m22 = orthoOffset (far, near, fnDiff)
+            val prod2fn = 2.0 * far * near
+            val m23 =
+              if Real.isFinite prod2fn then ~prod2fn / fnDiff
+              else ~(2.0 * near) * (far / fnDiff)
+            val m : mat4 = {
+              m00 = m00, m10 = 0.0, m20 = 0.0, m30 = 0.0,
+              m01 = 0.0, m11 = t,   m21 = 0.0, m31 = 0.0,
+              m02 = 0.0, m12 = 0.0, m22 = m22, m32 = ~1.0,
+              m03 = 0.0, m13 = 0.0, m23 = m23, m33 = 0.0
+            }
+          in
+            if finiteMat4 m then m else raise Domain
+          end
     | Orthographic cfg => orthoMat4 cfg
     | Isometric {scale, aspect, near, far} =>
-        let
-          val halfW = scale * aspect
-        in
-          orthoMat4 {
-            left = ~halfW, right = halfW,
-            bottom = ~scale, top = scale,
-            near = near, far = far
-          }
-        end
+        if not (finite4 (scale, aspect, near, far))
+           orelse scale <= 0.0 orelse aspect <= 0.0
+           orelse Real.== (near, far) then
+          raise Domain
+        else
+          let
+            val halfW = scale * aspect
+          in
+            orthoMat4 {
+              left = ~halfW, right = halfW,
+              bottom = ~scale, top = scale,
+              near = near, far = far
+            }
+          end
 
   fun viewProjMatrix (cam : camera) : mat4 =
     mul4 (projMatrix cam, viewMatrix cam)
@@ -768,7 +882,7 @@ struct
               else if inA andalso inB then clipAll (rest, t0, t1)
               else if not inA then
                 let
-                  val t = if b <= 0.0 then 1.0 else a / (a - b)
+                  val t = if b <= 0.0 then 1.0 else crossParam (a, b)
                   val t0' = Real.max (t0, t)
                 in
                   if t0' > t1 + 1.0e~12 then NONE
@@ -776,7 +890,7 @@ struct
                 end
               else
                 let
-                  val t = if a <= 0.0 then 0.0 else a / (a - b)
+                  val t = if a <= 0.0 then 0.0 else crossParam (a, b)
                   val t1' = Real.min (t1, t)
                 in
                   if t0 > t1' + 1.0e~12 then NONE
@@ -798,14 +912,18 @@ struct
             end
     end
 
-  fun samePointApprox (a : point3, b : point3) : bool =
+  fun sameCoordApprox (a : real, b : real) : bool =
     let
-      val maxA = Real.max (Real.abs (#x a), Real.max (Real.abs (#y a), Real.abs (#z a)))
-      val maxB = Real.max (Real.abs (#x b), Real.max (Real.abs (#y b), Real.abs (#z b)))
-      val scale = Real.max (1.0, Real.max (maxA, maxB))
+      val diff = Real.abs (a - b)
+      val scale = maxR (1.0, maxR (Real.abs a, Real.abs b))
     in
-      dist3 (a, b) <= 1.0e~12 * scale
+      Real.isFinite diff andalso diff <= 1.0e~12 * scale
     end
+
+  fun samePointApprox (a : point3, b : point3) : bool =
+    sameCoordApprox (#x a, #x b)
+    andalso sameCoordApprox (#y a, #y b)
+    andalso sameCoordApprox (#z a, #z b)
 
   fun dedupRing (getPt : 'a -> point3) (xs : 'a list) : 'a list =
     let
@@ -856,12 +974,12 @@ struct
                     if inA andalso inB then cur :: acc
                     else if inA andalso not inB then
                       if dA <= 0.0 then acc
-                      else interpClip (prev, cur, dA / (dA - dB)) :: acc
+                      else interpClip (prev, cur, crossParam (dA, dB)) :: acc
                     else if not inA andalso inB then
                       let
                         val acc1 =
                           if dB <= 0.0 then acc
-                          else interpClip (prev, cur, dA / (dA - dB)) :: acc
+                          else interpClip (prev, cur, crossParam (dA, dB)) :: acc
                       in
                         cur :: acc1
                       end
@@ -911,21 +1029,28 @@ struct
   (* ---- 3D planes and BSP plane splitting ---- *)
 
   fun planeFromTriangle (a : point3, b : point3, c : point3) : plane3 option =
-    let
-      val e1 = diff3 (b, a)
-      val e2 = diff3 (c, a)
-      val rawN = cross3 (e1, e2)
-      val len = norm3 rawN
-    in
-      if len <= planeDegenerateEps orelse not (Real.isFinite len) then NONE
-      else
-        let
-          val n = normalize3 rawN
-          val d = ~(dot3 (n, {dx = #x a, dy = #y a, dz = #z a}))
-        in
-          if Real.isFinite d then SOME {normal = n, d = d} else NONE
-        end
-    end
+    if not (isFinitePt3 a andalso isFinitePt3 b andalso isFinitePt3 c) then NONE
+    else
+      let
+        val u1 = normalize3 (diff3 (b, a))
+        val u2 = normalize3 (diff3 (c, a))
+      in
+        if Real.== (normSq3 u1, 0.0) orelse Real.== (normSq3 u2, 0.0) then NONE
+        else
+          let
+            val rawN = cross3 (u1, u2)
+            val len = norm3 rawN
+          in
+            if len <= planeDegenerateEps orelse not (Real.isFinite len) then NONE
+            else
+              let
+                val n = normalize3 rawN
+                val d = ~(dot3 (n, {dx = #x a, dy = #y a, dz = #z a}))
+              in
+                if Real.isFinite d then SOME {normal = n, d = d} else NONE
+              end
+          end
+      end
 
   fun signedPlaneDist ({normal, d} : plane3, {x, y, z} : point3) : real =
     dot3 (normal, {dx = x, dy = y, dz = z}) + d
@@ -967,13 +1092,13 @@ struct
                           (SideFront, SideFront) => (pB :: fAcc, bAcc)
                         | (SideFront, SideOn) => (pB :: fAcc, pB :: bAcc)
                         | (SideFront, SideBack) =>
-                            let val mid = lerp3 (pA, pB, sA / (sA - sB))
+                            let val mid = lerp3 (pA, pB, crossParam (sA, sB))
                             in (mid :: fAcc, pB :: mid :: bAcc) end
                         | (SideOn, SideFront) => (pB :: fAcc, bAcc)
                         | (SideOn, SideOn) => (pB :: fAcc, pB :: bAcc)
                         | (SideOn, SideBack) => (fAcc, pB :: bAcc)
                         | (SideBack, SideFront) =>
-                            let val mid = lerp3 (pA, pB, sA / (sA - sB))
+                            let val mid = lerp3 (pA, pB, crossParam (sA, sB))
                             in (pB :: mid :: fAcc, mid :: bAcc) end
                         | (SideBack, SideOn) => (pB :: fAcc, pB :: bAcc)
                         | (SideBack, SideBack) => (fAcc, pB :: bAcc)
@@ -1004,10 +1129,10 @@ struct
     in
       case (c0, c1) of
         (SideFront, SideBack) =>
-          let val mid = lerp3 (p0, p1, s0 / (s0 - s1))
+          let val mid = lerp3 (p0, p1, crossParam (s0, s1))
           in {front = SOME (p0, mid), back = SOME (mid, p1)} end
       | (SideBack, SideFront) =>
-          let val mid = lerp3 (p0, p1, s0 / (s0 - s1))
+          let val mid = lerp3 (p0, p1, crossParam (s0, s1))
           in {front = SOME (mid, p1), back = SOME (p0, mid)} end
       | (SideBack, SideBack) => {front = NONE, back = SOME (p0, p1)}
       | (SideBack, SideOn) => {front = NONE, back = SOME (p0, p1)}
@@ -1016,9 +1141,6 @@ struct
     end
 
   (* ---- Angles, rotations, and Kabsch alignment ---- *)
-
-  fun isFinitePt3 ({x, y, z} : point3) : bool =
-    Real.isFinite x andalso Real.isFinite y andalso Real.isFinite z
 
   fun angle3 (u : vec3, v : vec3) : real =
     let
@@ -1047,12 +1169,14 @@ struct
       then 0.0
       else
         let
-          val n1 = normalize3 (cross3 (b1, b2))
-          val n2 = normalize3 (cross3 (b2, b3))
+          val rawN1 = cross3 (b1, b2)
+          val rawN2 = cross3 (b2, b3)
         in
-          if Real.== (normSq3 n1, 0.0) orelse Real.== (normSq3 n2, 0.0) then 0.0
+          if norm3 rawN1 <= 1.0e~12 orelse norm3 rawN2 <= 1.0e~12 then 0.0
           else
             let
+              val n1 = normalize3 rawN1
+              val n2 = normalize3 rawN2
               val y = dot3 (cross3 (n1, n2), b2)
               val x = dot3 (n1, n2)
               val yPos = if Real.== (y, 0.0) then 0.0 else y
@@ -1100,10 +1224,21 @@ struct
       if n = 0 then origin3
       else
         let
+          val fn_ = Real.fromInt n
           fun loop (i, sx, sy, sz) =
             if i >= n then
-              let val fn_ = Real.fromInt n
-              in {x = sx / fn_, y = sy / fn_, z = sz / fn_} end
+              if Real.isFinite sx andalso Real.isFinite sy andalso Real.isFinite sz then
+                {x = sx / fn_, y = sy / fn_, z = sz / fn_}
+              else
+                let
+                  fun safeLoop (j, mx, my, mz) =
+                    if j >= n then {x = mx, y = my, z = mz}
+                    else
+                      let val {x, y, z} = Vector.sub (pts, j)
+                      in safeLoop (j + 1, mx + x / fn_, my + y / fn_, mz + z / fn_) end
+                in
+                  safeLoop (0, 0.0, 0.0, 0.0)
+                end
             else
               let val {x, y, z} = Vector.sub (pts, i)
               in loop (i + 1, sx + x, sy + y, sz + z) end
@@ -1129,166 +1264,185 @@ struct
         let
           val cm = centroid3 mobile
           val ct = centroid3 target
-          fun accumS (i, sxx, sxy, sxz, syx, syy, syz, szx, szy, szz) =
-            if i >= n then (sxx, sxy, sxz, syx, syy, syz, szx, szy, szz)
+          fun maxCentered (v : point3 vector, c : point3, i, acc) =
+            if i >= n then acc
             else
               let
-                val mp = Vector.sub (mobile, i)
-                val tp = Vector.sub (target, i)
-                val mx = #x mp - #x cm
-                val my = #y mp - #y cm
-                val mz = #z mp - #z cm
-                val tx = #x tp - #x ct
-                val ty = #y tp - #y ct
-                val tz = #z tp - #z ct
+                val p = Vector.sub (v, i)
+                val dx = Real.abs (#x p - #x c)
+                val dy = Real.abs (#y p - #y c)
+                val dz = Real.abs (#z p - #z c)
               in
-                accumS (i + 1,
-                  sxx + mx * tx, sxy + mx * ty, sxz + mx * tz,
-                  syx + my * tx, syy + my * ty, syz + my * tz,
-                  szx + mz * tx, szy + mz * ty, szz + mz * tz)
+                maxCentered (v, c, i + 1, maxR (acc, maxR (dx, maxR (dy, dz))))
               end
-          val (sxx, sxy, sxz, syx, syy, syz, szx, szy, szz) =
-            accumS (0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-          val n00 = sxx + syy + szz
-          val n01 = syz - szy
-          val n02 = szx - sxz
-          val n03 = sxy - syx
-          val n11 = sxx - syy - szz
-          val n12 = sxy + syx
-          val n13 = szx + sxz
-          val n22 = ~sxx + syy - szz
-          val n23 = syz + szy
-          val n33 = ~sxx - syy + szz
-          val maxAbs =
-            Real.max (
-              Real.max (Real.abs n00, Real.abs n11),
-              Real.max (
-                Real.max (Real.abs n22, Real.abs n33),
-                Real.max (
-                  Real.max (Real.abs n01, Real.abs n02),
-                  Real.max (
-                    Real.max (Real.abs n03, Real.abs n12),
-                    Real.max (Real.abs n13, Real.abs n23)))))
+          val scaleM = maxCentered (mobile, cm, 0, 0.0)
+          val scaleT = maxCentered (target, ct, 0, 0.0)
           val qOpt =
-            if not (Real.isFinite maxAbs) then raise Domain
-            else if maxAbs <= 0.0 then quatIdentity
+            if not (Real.isFinite scaleM andalso Real.isFinite scaleT) then raise Domain
+            else if Real.== (scaleM, 0.0) orelse Real.== (scaleT, 0.0) then quatIdentity
             else
               let
-                val invScale = 1.0 / maxAbs
-                val a = Array.array (16, 0.0)
-                val v = Array.array (16, 0.0)
-                fun getA (r, c) = Array.sub (a, r * 4 + c)
-                fun setA (r, c, x) = Array.update (a, r * 4 + c, x)
-                fun getV (r, c) = Array.sub (v, r * 4 + c)
-                fun setV (r, c, x) = Array.update (v, r * 4 + c, x)
-                val () = (
-                  setA (0, 0, n00 * invScale); setA (0, 1, n01 * invScale);
-                  setA (0, 2, n02 * invScale); setA (0, 3, n03 * invScale);
-                  setA (1, 0, n01 * invScale); setA (1, 1, n11 * invScale);
-                  setA (1, 2, n12 * invScale); setA (1, 3, n13 * invScale);
-                  setA (2, 0, n02 * invScale); setA (2, 1, n12 * invScale);
-                  setA (2, 2, n22 * invScale); setA (2, 3, n23 * invScale);
-                  setA (3, 0, n03 * invScale); setA (3, 1, n13 * invScale);
-                  setA (3, 2, n23 * invScale); setA (3, 3, n33 * invScale);
-                  setV (0, 0, 1.0); setV (1, 1, 1.0);
-                  setV (2, 2, 1.0); setV (3, 3, 1.0)
-                )
-                fun maxOffDiag () =
-                  let
-                    val m01 = Real.abs (getA (0, 1))
-                    val m02 = Real.abs (getA (0, 2))
-                    val m03 = Real.abs (getA (0, 3))
-                    val m12 = Real.abs (getA (1, 2))
-                    val m13 = Real.abs (getA (1, 3))
-                    val m23 = Real.abs (getA (2, 3))
-                  in
-                    Real.max (
-                      Real.max (m01, m02),
-                      Real.max (Real.max (m03, m12), Real.max (m13, m23)))
-                  end
-                fun rotatePair (p, q) =
-                  let
-                    val apq = getA (p, q)
-                  in
-                    if Real.abs apq <= 1.0e~15 then ()
-                    else
-                      let
-                        val app = getA (p, p)
-                        val aqq = getA (q, q)
-                        val tau = (aqq - app) / (2.0 * apq)
-                        val t =
-                          if tau >= 0.0 then 1.0 / (tau + Math.sqrt (1.0 + tau * tau))
-                          else ~1.0 / (~tau + Math.sqrt (1.0 + tau * tau))
-                        val c = 1.0 / Math.sqrt (1.0 + t * t)
-                        val s = t * c
-                        val rho = s / (1.0 + c)
-                        fun updA k =
-                          if k >= 4 then ()
-                          else (
-                            if k <> p andalso k <> q then
-                              let
-                                val g = getA (k, p)
-                                val h = getA (k, q)
-                                val g' = g - s * (h + rho * g)
-                                val h' = h + s * (g - rho * h)
-                              in
-                                setA (k, p, g'); setA (p, k, g');
-                                setA (k, q, h'); setA (q, k, h')
-                              end
-                            else ();
-                            updA (k + 1)
-                          )
-                        fun updV k =
-                          if k >= 4 then ()
-                          else
-                            let
-                              val g = getV (k, p)
-                              val h = getV (k, q)
-                            in
-                              setV (k, p, g - s * (h + rho * g));
-                              setV (k, q, h + s * (g - rho * h));
-                              updV (k + 1)
-                            end
-                      in
-                        setA (p, p, app - t * apq);
-                        setA (q, q, aqq + t * apq);
-                        setA (p, q, 0.0);
-                        setA (q, p, 0.0);
-                        updA 0;
-                        updV 0
-                      end
-                  end
-                fun sweep iter =
-                  if iter >= 50 orelse maxOffDiag () <= 1.0e~15 then ()
-                  else (
-                    rotatePair (0, 1);
-                    rotatePair (0, 2);
-                    rotatePair (0, 3);
-                    rotatePair (1, 2);
-                    rotatePair (1, 3);
-                    rotatePair (2, 3);
-                    sweep (iter + 1)
-                  )
-                val () = sweep 0
-                fun bestEigenCol (col, bestC, bestVal) =
-                  if col >= 4 then bestC
+                fun accumS (i, sxx, sxy, sxz, syx, syy, syz, szx, szy, szz) =
+                  if i >= n then (sxx, sxy, sxz, syx, syy, syz, szx, szy, szz)
                   else
-                    let val ev = getA (col, col)
+                    let
+                      val mp = Vector.sub (mobile, i)
+                      val tp = Vector.sub (target, i)
+                      val mx = (#x mp - #x cm) / scaleM
+                      val my = (#y mp - #y cm) / scaleM
+                      val mz = (#z mp - #z cm) / scaleM
+                      val tx = (#x tp - #x ct) / scaleT
+                      val ty = (#y tp - #y ct) / scaleT
+                      val tz = (#z tp - #z ct) / scaleT
                     in
-                      if ev > bestVal then bestEigenCol (col + 1, col, ev)
-                      else bestEigenCol (col + 1, bestC, bestVal)
+                      accumS (i + 1,
+                        sxx + mx * tx, sxy + mx * ty, sxz + mx * tz,
+                        syx + my * tx, syy + my * ty, syz + my * tz,
+                        szx + mz * tx, szy + mz * ty, szz + mz * tz)
                     end
-                val bc = bestEigenCol (1, 0, getA (0, 0))
-                val qw = getV (0, bc)
-                val qx = getV (1, bc)
-                val qy = getV (2, bc)
-                val qz = getV (3, bc)
-                val qn = quatNormalize {w = qw, x = qx, y = qy, z = qz}
+                val (sxx, sxy, sxz, syx, syy, syz, szx, szy, szz) =
+                  accumS (0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+                val n00 = sxx + syy + szz
+                val n01 = syz - szy
+                val n02 = szx - sxz
+                val n03 = sxy - syx
+                val n11 = sxx - syy - szz
+                val n12 = sxy + syx
+                val n13 = szx + sxz
+                val n22 = ~sxx + syy - szz
+                val n23 = syz + szy
+                val n33 = ~sxx - syy + szz
+                val maxAbs =
+                  maxR (
+                    maxR (Real.abs n00, Real.abs n11),
+                    maxR (
+                      maxR (Real.abs n22, Real.abs n33),
+                      maxR (
+                        maxR (Real.abs n01, Real.abs n02),
+                        maxR (
+                          maxR (Real.abs n03, Real.abs n12),
+                          maxR (Real.abs n13, Real.abs n23)))))
               in
-                if #w qn < 0.0 then
-                  {w = ~(#w qn), x = ~(#x qn), y = ~(#y qn), z = ~(#z qn)}
+                if not (Real.isFinite maxAbs) then raise Domain
+                else if maxAbs <= 0.0 then quatIdentity
                 else
-                  qn
+                  let
+                    val invScale = 1.0 / maxAbs
+                    val a = Array.array (16, 0.0)
+                    val v = Array.array (16, 0.0)
+                    fun getA (r, c) = Array.sub (a, r * 4 + c)
+                    fun setA (r, c, x) = Array.update (a, r * 4 + c, x)
+                    fun getV (r, c) = Array.sub (v, r * 4 + c)
+                    fun setV (r, c, x) = Array.update (v, r * 4 + c, x)
+                    val () = (
+                      setA (0, 0, n00 * invScale); setA (0, 1, n01 * invScale);
+                      setA (0, 2, n02 * invScale); setA (0, 3, n03 * invScale);
+                      setA (1, 0, n01 * invScale); setA (1, 1, n11 * invScale);
+                      setA (1, 2, n12 * invScale); setA (1, 3, n13 * invScale);
+                      setA (2, 0, n02 * invScale); setA (2, 1, n12 * invScale);
+                      setA (2, 2, n22 * invScale); setA (2, 3, n23 * invScale);
+                      setA (3, 0, n03 * invScale); setA (3, 1, n13 * invScale);
+                      setA (3, 2, n23 * invScale); setA (3, 3, n33 * invScale);
+                      setV (0, 0, 1.0); setV (1, 1, 1.0);
+                      setV (2, 2, 1.0); setV (3, 3, 1.0)
+                    )
+                    fun maxOffDiag () =
+                      let
+                        val m01 = Real.abs (getA (0, 1))
+                        val m02 = Real.abs (getA (0, 2))
+                        val m03 = Real.abs (getA (0, 3))
+                        val m12 = Real.abs (getA (1, 2))
+                        val m13 = Real.abs (getA (1, 3))
+                        val m23 = Real.abs (getA (2, 3))
+                      in
+                        Real.max (
+                          Real.max (m01, m02),
+                          Real.max (Real.max (m03, m12), Real.max (m13, m23)))
+                      end
+                    fun rotatePair (p, q) =
+                      let
+                        val apq = getA (p, q)
+                      in
+                        if Real.abs apq <= 1.0e~15 then ()
+                        else
+                          let
+                            val app = getA (p, p)
+                            val aqq = getA (q, q)
+                            val tau = (aqq - app) / (2.0 * apq)
+                            val t =
+                              if tau >= 0.0 then 1.0 / (tau + hypot2 (1.0, tau))
+                              else ~1.0 / (~tau + hypot2 (1.0, tau))
+                            val c = 1.0 / hypot2 (1.0, t)
+                            val s = t * c
+                            val rho = s / (1.0 + c)
+                            fun updA k =
+                              if k >= 4 then ()
+                              else (
+                                if k <> p andalso k <> q then
+                                  let
+                                    val g = getA (k, p)
+                                    val h = getA (k, q)
+                                    val g' = g - s * (h + rho * g)
+                                    val h' = h + s * (g - rho * h)
+                                  in
+                                    setA (k, p, g'); setA (p, k, g');
+                                    setA (k, q, h'); setA (q, k, h')
+                                  end
+                                else ();
+                                updA (k + 1)
+                              )
+                            fun updV k =
+                              if k >= 4 then ()
+                              else
+                                let
+                                  val g = getV (k, p)
+                                  val h = getV (k, q)
+                                in
+                                  setV (k, p, g - s * (h + rho * g));
+                                  setV (k, q, h + s * (g - rho * h));
+                                  updV (k + 1)
+                                end
+                          in
+                            setA (p, p, app - t * apq);
+                            setA (q, q, aqq + t * apq);
+                            setA (p, q, 0.0);
+                            setA (q, p, 0.0);
+                            updA 0;
+                            updV 0
+                          end
+                      end
+                    fun sweep iter =
+                      if iter >= 50 orelse maxOffDiag () <= 1.0e~15 then ()
+                      else (
+                        rotatePair (0, 1);
+                        rotatePair (0, 2);
+                        rotatePair (0, 3);
+                        rotatePair (1, 2);
+                        rotatePair (1, 3);
+                        rotatePair (2, 3);
+                        sweep (iter + 1)
+                      )
+                    val () = sweep 0
+                    fun bestEigenCol (col, bestC, bestVal) =
+                      if col >= 4 then bestC
+                      else
+                        let val ev = getA (col, col)
+                        in
+                          if ev > bestVal then bestEigenCol (col + 1, col, ev)
+                          else bestEigenCol (col + 1, bestC, bestVal)
+                        end
+                    val bc = bestEigenCol (1, 0, getA (0, 0))
+                    val qw = getV (0, bc)
+                    val qx = getV (1, bc)
+                    val qy = getV (2, bc)
+                    val qz = getV (3, bc)
+                    val qn = quatNormalize {w = qw, x = qx, y = qy, z = qz}
+                  in
+                    if #w qn < 0.0 then
+                      {w = ~(#w qn), x = ~(#x qn), y = ~(#y qn), z = ~(#z qn)}
+                    else
+                      qn
+                  end
               end
           val rot = quatToMat4 qOpt
           val cmVec = {dx = #x cm, dy = #y cm, dz = #z cm}
@@ -1299,19 +1453,39 @@ struct
             dz = #z ct - #dz rcm
           }
           val xform = mul4 (translate4 (#dx trans, #dy trans, #dz trans), rot)
-          fun sumSqErr (i, acc) =
+          fun maxAbsErr (i, acc) =
             if i >= n then acc
             else
               let
                 val aligned = transformPoint4 (xform, Vector.sub (mobile, i))
                 val tgt = Vector.sub (target, i)
-                val dx = #x aligned - #x tgt
-                val dy = #y aligned - #y tgt
-                val dz = #z aligned - #z tgt
+                val dx = Real.abs (#x aligned - #x tgt)
+                val dy = Real.abs (#y aligned - #y tgt)
+                val dz = Real.abs (#z aligned - #z tgt)
               in
-                sumSqErr (i + 1, acc + dx * dx + dy * dy + dz * dz)
+                maxAbsErr (i + 1, maxR (acc, maxR (dx, maxR (dy, dz))))
               end
-          val rmsd = Math.sqrt (sumSqErr (0, 0.0) / Real.fromInt n)
+          val maxErr = maxAbsErr (0, 0.0)
+          val rmsd =
+            if Real.== (maxErr, 0.0) then 0.0
+            else if not (Real.isFinite maxErr) then maxErr
+            else
+              let
+                fun sumSqErr (i, acc) =
+                  if i >= n then acc
+                  else
+                    let
+                      val aligned = transformPoint4 (xform, Vector.sub (mobile, i))
+                      val tgt = Vector.sub (target, i)
+                      val dx = (#x aligned - #x tgt) / maxErr
+                      val dy = (#y aligned - #y tgt) / maxErr
+                      val dz = (#z aligned - #z tgt) / maxErr
+                    in
+                      sumSqErr (i + 1, acc + dx * dx + dy * dy + dz * dz)
+                    end
+              in
+                maxErr * Math.sqrt (sumSqErr (0, 0.0) / Real.fromInt n)
+              end
         in
           {rotation = rot, quat = qOpt, translation = trans, rmsd = rmsd}
         end
@@ -1394,6 +1568,9 @@ struct
       dyadicToReal det
     end
 
+  fun noUnderflowProd (u : real, v : real, p : real) : bool =
+    Real.== (u, 0.0) orelse Real.== (v, 0.0) orelse Real.abs p >= 1.0e~306
+
   fun orient3d (a : point3, b : point3, c : point3, d : point3) : real =
     if not (isFinitePt3 a andalso isFinitePt3 b
             andalso isFinitePt3 c andalso isFinitePt3 d) then
@@ -1415,17 +1592,27 @@ struct
         val adxcdy = adx * cdy
         val adxbdy = adx * bdy
         val bdxady = bdx * ady
-        val det =
-          adz * (bdxcdy - cdxbdy)
-          + bdz * (cdxady - adxcdy)
-          + cdz * (adxbdy - bdxady)
+        val d1 = bdxcdy - cdxbdy
+        val d2 = cdxady - adxcdy
+        val d3 = adxbdy - bdxady
+        val t1 = adz * d1
+        val t2 = bdz * d2
+        val t3 = cdz * d3
+        val det = t1 + t2 + t3
         val permanent =
           (Real.abs bdxcdy + Real.abs cdxbdy) * Real.abs adz
           + (Real.abs cdxady + Real.abs adxcdy) * Real.abs bdz
           + (Real.abs adxbdy + Real.abs bdxady) * Real.abs cdz
+        val noUf =
+          noUnderflowProd (bdx, cdy, bdxcdy) andalso noUnderflowProd (cdx, bdy, cdxbdy)
+          andalso noUnderflowProd (cdx, ady, cdxady) andalso noUnderflowProd (adx, cdy, adxcdy)
+          andalso noUnderflowProd (adx, bdy, adxbdy) andalso noUnderflowProd (bdx, ady, bdxady)
+          andalso noUnderflowProd (adz, d1, t1)
+          andalso noUnderflowProd (bdz, d2, t2)
+          andalso noUnderflowProd (cdz, d3, t3)
         val errBound = 1.0e~14 * permanent + 1.0e~290
       in
-        if Real.isFinite permanent andalso Real.abs det > errBound then det
+        if noUf andalso Real.isFinite permanent andalso Real.abs det > errBound then det
         else orient3dExact (a, b, c, d)
       end
 
@@ -1497,17 +1684,29 @@ struct
         val axcy = ax * cy val aycx = ay * cx val ac = axcy - aycx
         val bxdy = bx * dy val bydx = by * dx val bd = bxdy - bydx
 
-        val alift = ax * ax + ay * ay + az * az
-        val blift = bx * bx + by * by + bz * bz
-        val clift = cx * cx + cy * cy + cz * cz
-        val dlift = dx * dx + dy * dy + dz * dz
+        val ax2 = ax * ax val ay2 = ay * ay val az2 = az * az
+        val bx2 = bx * bx val by2 = by * by val bz2 = bz * bz
+        val cx2 = cx * cx val cy2 = cy * cy val cz2 = cz * cz
+        val dx2 = dx * dx val dy2 = dy * dy val dz2 = dz * dz
+        val alift = ax2 + ay2 + az2
+        val blift = bx2 + by2 + bz2
+        val clift = cx2 + cy2 + cz2
+        val dlift = dx2 + dy2 + dz2
 
-        val detAbc = az * bc - bz * ac + cz * ab
-        val detAbd = az * bd - bz * ad + dz * ab
-        val detAcd = az * cd - cz * ad + dz * ac
-        val detBcd = bz * cd - cz * bd + dz * bc
+        val azbc = az * bc val bzac = bz * ac val czab = cz * ab
+        val azbd = az * bd val bzad = bz * ad val dzab = dz * ab
+        val azcd = az * cd val czad = cz * ad val dzac = dz * ac
+        val bzcd = bz * cd val czbd = cz * bd val dzbc = dz * bc
+        val detAbc = azbc - bzac + czab
+        val detAbd = azbd - bzad + dzab
+        val detAcd = azcd - czad + dzac
+        val detBcd = bzcd - czbd + dzbc
 
-        val det = dlift * detAbc - clift * detAbd + blift * detAcd - alift * detBcd
+        val termD = dlift * detAbc
+        val termC = clift * detAbd
+        val termB = blift * detAcd
+        val termA = alift * detBcd
+        val det = termD - termC + termB - termA
 
         val abAbs = Real.abs axby + Real.abs aybx
         val bcAbs = Real.abs bxcy + Real.abs bycx
@@ -1523,9 +1722,28 @@ struct
 
         val permanent =
           dlift * abcPerm + clift * abdPerm + blift * acdPerm + alift * bcdPerm
+        val noUf =
+          noUnderflowProd (ax, by, axby) andalso noUnderflowProd (ay, bx, aybx)
+          andalso noUnderflowProd (bx, cy, bxcy) andalso noUnderflowProd (by, cx, bycx)
+          andalso noUnderflowProd (cx, dy, cxdy) andalso noUnderflowProd (cy, dx, cydx)
+          andalso noUnderflowProd (ax, dy, axdy) andalso noUnderflowProd (ay, dx, aydx)
+          andalso noUnderflowProd (ax, cy, axcy) andalso noUnderflowProd (ay, cx, aycx)
+          andalso noUnderflowProd (bx, dy, bxdy) andalso noUnderflowProd (by, dx, bydx)
+          andalso noUnderflowProd (ax, ax, ax2) andalso noUnderflowProd (ay, ay, ay2) andalso noUnderflowProd (az, az, az2)
+          andalso noUnderflowProd (bx, bx, bx2) andalso noUnderflowProd (by, by, by2) andalso noUnderflowProd (bz, bz, bz2)
+          andalso noUnderflowProd (cx, cx, cx2) andalso noUnderflowProd (cy, cy, cy2) andalso noUnderflowProd (cz, cz, cz2)
+          andalso noUnderflowProd (dx, dx, dx2) andalso noUnderflowProd (dy, dy, dy2) andalso noUnderflowProd (dz, dz, dz2)
+          andalso noUnderflowProd (az, bc, azbc) andalso noUnderflowProd (bz, ac, bzac) andalso noUnderflowProd (cz, ab, czab)
+          andalso noUnderflowProd (az, bd, azbd) andalso noUnderflowProd (bz, ad, bzad) andalso noUnderflowProd (dz, ab, dzab)
+          andalso noUnderflowProd (az, cd, azcd) andalso noUnderflowProd (cz, ad, czad) andalso noUnderflowProd (dz, ac, dzac)
+          andalso noUnderflowProd (bz, cd, bzcd) andalso noUnderflowProd (cz, bd, czbd) andalso noUnderflowProd (dz, bc, dzbc)
+          andalso noUnderflowProd (dlift, detAbc, termD)
+          andalso noUnderflowProd (clift, detAbd, termC)
+          andalso noUnderflowProd (blift, detAcd, termB)
+          andalso noUnderflowProd (alift, detBcd, termA)
         val errBound = 2.0e~14 * permanent + 1.0e~285
       in
-        if Real.isFinite permanent andalso Real.abs det > errBound then det
+        if noUf andalso Real.isFinite permanent andalso Real.abs det > errBound then det
         else insphereExact (a, b, c, d, e)
       end
 
@@ -1619,15 +1837,17 @@ struct
   fun orthonormalizeCols (c0in : vec3, c1in : vec3) : (vec3 * vec3 * vec3) option =
     let
       val c0 = normalize3 c0in
+      val c1u = normalize3 c1in
     in
-      if Real.== (normSq3 c0, 0.0) then NONE
+      if Real.== (normSq3 c0, 0.0) orelse Real.== (normSq3 c1u, 0.0) then NONE
       else
         let
-          val c1 = normalize3 (subVec3 (c1in, scale3 (dot3 (c0, c1in), c0)))
+          val c1perp = subVec3 (c1u, scale3 (dot3 (c0, c1u), c0))
         in
-          if Real.== (normSq3 c1, 0.0) then NONE
+          if norm3 c1perp <= 1.0e~12 then NONE
           else
             let
+              val c1 = normalize3 c1perp
               val c2 = normalize3 (cross3 (c0, c1))
             in
               if Real.== (normSq3 c2, 0.0) then NONE
@@ -1664,12 +1884,13 @@ struct
         val sy0 = norm3 c1
         val sz0 = norm3 c2
       in
-        if sx0 <= 1.0e~12 orelse sy0 <= 1.0e~12 orelse sz0 <= 1.0e~12 then NONE
+        if not (Real.isFinite sx0 andalso Real.isFinite sy0 andalso Real.isFinite sz0)
+           orelse sx0 <= 1.0e~12 orelse sy0 <= 1.0e~12 orelse sz0 <= 1.0e~12 then NONE
         else
           let
-            val r0 = scale3 (1.0 / sx0, c0)
-            val r1 = scale3 (1.0 / sy0, c1)
-            val r2 = scale3 (1.0 / sz0, c2)
+            val r0 = normalize3 c0
+            val r1 = normalize3 c1
+            val r2 = normalize3 c2
             val det3 = dot3 (r0, cross3 (r1, r2))
           in
             if Real.abs det3 <= 1.0e~12 orelse not (Real.isFinite det3) then NONE
@@ -1738,18 +1959,18 @@ struct
 
   fun boxSurfaceArea3 ({minX, minY, minZ, maxX, maxY, maxZ} : box3) : real =
     let
-      val dx = Real.max (0.0, maxX - minX)
-      val dy = Real.max (0.0, maxY - minY)
-      val dz = Real.max (0.0, maxZ - minZ)
+      val dx = maxR (0.0, maxX - minX)
+      val dy = maxR (0.0, maxY - minY)
+      val dz = maxR (0.0, maxZ - minZ)
     in
       2.0 * (dx * dy + dy * dz + dz * dx)
     end
 
   fun boxVolume3 ({minX, minY, minZ, maxX, maxY, maxZ} : box3) : real =
     let
-      val dx = Real.max (0.0, maxX - minX)
-      val dy = Real.max (0.0, maxY - minY)
-      val dz = Real.max (0.0, maxZ - minZ)
+      val dx = maxR (0.0, maxX - minX)
+      val dy = maxR (0.0, maxY - minY)
+      val dz = maxR (0.0, maxZ - minZ)
     in
       dx * dy * dz
     end
@@ -1758,40 +1979,65 @@ struct
     cross3 (diff3 (b, a), diff3 (c, a))
 
   fun triangleArea3 (a : point3, b : point3, c : point3) : real =
-    0.5 * norm3 (triangleNormal3 (a, b, c))
+    if not (isFinitePt3 a andalso isFinitePt3 b andalso isFinitePt3 c) then
+      0.5 * norm3 (triangleNormal3 (a, b, c))
+    else
+      let
+        val e1 = diff3 (b, a)
+        val e2 = diff3 (c, a)
+        val l1 = norm3 e1
+        val l2 = norm3 e2
+      in
+        if Real.== (l1, 0.0) orelse Real.== (l2, 0.0) then 0.0
+        else if not (Real.isFinite l1 andalso Real.isFinite l2) then
+          0.5 * norm3 (cross3 (e1, e2))
+        else
+          let
+            val u1 = {dx = #dx e1 / l1, dy = #dy e1 / l1, dz = #dz e1 / l1}
+            val u2 = {dx = #dx e2 / l2, dy = #dy e2 / l2, dz = #dz e2 / l2}
+            val sinT = norm3 (cross3 (u1, u2))
+          in
+            (0.5 * l1) * (l2 * sinT)
+          end
+      end
 
   fun barycentric3 ((a : point3, b : point3, c : point3), p : point3) : real * real * real =
-    let
-      val v0 = diff3 (b, a)
-      val v1 = diff3 (c, a)
-      val v2 = diff3 (p, a)
-      val maxLen = Real.max (norm3 v0, norm3 v1)
-    in
-      if Real.== (maxLen, 0.0) orelse not (Real.isFinite maxLen) then (1.0, 0.0, 0.0)
-      else
-        let
-          val s = 1.0 / maxLen
-          val u0 = scale3 (s, v0)
-          val u1 = scale3 (s, v1)
-          val u2 = scale3 (s, v2)
-          val d00 = dot3 (u0, u0)
-          val d01 = dot3 (u0, u1)
-          val d11 = dot3 (u1, u1)
-          val d20 = dot3 (u2, u0)
-          val d21 = dot3 (u2, u1)
-          val denom = d00 * d11 - d01 * d01
-        in
-          if Real.abs denom <= 1.0e~24 orelse not (Real.isFinite denom) then (1.0, 0.0, 0.0)
-          else
-            let
-              val v = (d11 * d20 - d01 * d21) / denom
-              val w = (d00 * d21 - d01 * d20) / denom
-              val u = 1.0 - v - w
-            in
-              (u, v, w)
-            end
-        end
-    end
+    if not (isFinitePt3 a andalso isFinitePt3 b andalso isFinitePt3 c andalso isFinitePt3 p) then
+      (1.0, 0.0, 0.0)
+    else
+      let
+        val v0 = diff3 (b, a)
+        val v1 = diff3 (c, a)
+        val v2 = diff3 (p, a)
+        val l0 = norm3 v0
+        val l1 = norm3 v1
+      in
+        if Real.== (l0, 0.0) orelse Real.== (l1, 0.0)
+           orelse not (Real.isFinite l0 andalso Real.isFinite l1) then
+          (1.0, 0.0, 0.0)
+        else
+          let
+            val e0 = {dx = #dx v0 / l0, dy = #dy v0 / l0, dz = #dz v0 / l0}
+            val e1 = {dx = #dx v1 / l1, dy = #dy v1 / l1, dz = #dz v1 / l1}
+            val cosT = dot3 (e0, e1)
+            val sin2 = normSq3 (cross3 (e0, e1))
+          in
+            if sin2 <= 1.0e~24 orelse not (Real.isFinite sin2) then (1.0, 0.0, 0.0)
+            else
+              let
+                val p0 = dot3 (v2, e0)
+                val p1 = dot3 (v2, e1)
+                val v = ((p0 - cosT * p1) / sin2) / l0
+                val w = ((p1 - cosT * p0) / sin2) / l1
+                val u = 1.0 - v - w
+              in
+                if Real.isFinite u andalso Real.isFinite v andalso Real.isFinite w then
+                  (u, v, w)
+                else
+                  (1.0, 0.0, 0.0)
+              end
+          end
+      end
 
   fun rayBox3 ({origin, dir} : ray3,
                {minX, minY, minZ, maxX, maxY, maxZ} : box3,
@@ -1802,18 +2048,17 @@ struct
           if orig < bmin orelse orig > bmax then NONE else SOME (t0, t1)
         else
           let
-            val invD = 1.0 / d
-            val ta = (bmin - orig) * invD
-            val tb = (bmax - orig) * invD
+            val ta = (bmin - orig) / d
+            val tb = (bmax - orig) / d
             val (tNear, tFar) = if ta <= tb then (ta, tb) else (tb, ta)
-            val t0' = Real.max (t0, tNear)
-            val t1' = Real.min (t1, tFar)
+            val t0' = maxR (t0, tNear)
+            val t1' = minR (t1, tFar)
           in
-            if t0' > t1' then NONE else SOME (t0', t1')
+            if t0' <= t1' then SOME (t0', t1') else NONE
           end
     in
       if not (isFinitePt3 origin
-              andalso Real.isFinite (#dx dir) andalso Real.isFinite (#dy dir) andalso Real.isFinite (#dz dir)
+              andalso isFiniteVec3 dir
               andalso Real.isFinite minX andalso Real.isFinite minY andalso Real.isFinite minZ
               andalso Real.isFinite maxX andalso Real.isFinite maxY andalso Real.isFinite maxZ
               andalso minX <= maxX andalso minY <= maxY andalso minZ <= maxZ
@@ -1841,7 +2086,7 @@ struct
       }) : {t : real, u : real, v : real, frontFace : bool} option =
     if not (isFinitePt3 origin
             andalso isFinitePt3 v0 andalso isFinitePt3 v1 andalso isFinitePt3 v2
-            andalso Real.isFinite (#dx dir) andalso Real.isFinite (#dy dir) andalso Real.isFinite (#dz dir)
+            andalso isFiniteVec3 dir
             andalso not (Real.isNan tMin) andalso not (Real.isNan tMax)
             andalso tMin <= tMax) then
       NONE
@@ -1871,191 +2116,239 @@ struct
               end
             val sx = compVec (dir, kx) / dk
             val sy = compVec (dir, ky) / dk
-            val sz = 1.0 / dk
 
             val a = diff3 (v0, origin)
             val b = diff3 (v1, origin)
             val c = diff3 (v2, origin)
-
-            val ax = compVec (a, kx) - sx * compVec (a, kz)
-            val ay = compVec (a, ky) - sy * compVec (a, kz)
-            val bx = compVec (b, kx) - sx * compVec (b, kz)
-            val by = compVec (b, ky) - sy * compVec (b, kz)
-            val cx = compVec (c, kx) - sx * compVec (c, kz)
-            val cy = compVec (c, ky) - sy * compVec (c, kz)
-
-            val uScaled = cx * by - cy * bx
-            val vScaled = ax * cy - ay * cx
-            val wScaled = bx * ay - by * ax
           in
-            if cullBackface then
-              if uScaled < 0.0 orelse vScaled < 0.0 orelse wScaled < 0.0 then NONE
-              else
-                let
-                  val det = uScaled + vScaled + wScaled
-                in
-                  if Real.== (det, 0.0) then NONE
+            if not (isFiniteVec3 a andalso isFiniteVec3 b andalso isFiniteVec3 c) then NONE
+            else
+              let
+                val ax0 = compVec (a, kx) - sx * compVec (a, kz)
+                val ay0 = compVec (a, ky) - sy * compVec (a, kz)
+                val bx0 = compVec (b, kx) - sx * compVec (b, kz)
+                val by0 = compVec (b, ky) - sy * compVec (b, kz)
+                val cx0 = compVec (c, kx) - sx * compVec (c, kz)
+                val cy0 = compVec (c, ky) - sy * compVec (c, kz)
+
+                val u0 = cx0 * by0 - cy0 * bx0
+                val v0s = ax0 * cy0 - ay0 * cx0
+                val w0 = bx0 * ay0 - by0 * ax0
+                val det0 = u0 + v0s + w0
+
+                val maxC =
+                  maxR (
+                    maxR (Real.abs ax0, Real.abs ay0),
+                    maxR (maxR (Real.abs bx0, Real.abs by0), maxR (Real.abs cx0, Real.abs cy0)))
+                val needPow2Scale =
+                  Real.isFinite maxC andalso maxC > 0.0
+                  andalso (not (finite4 (u0, v0s, w0, det0)) orelse maxC < 1.0e~140)
+                val (uScaled, vScaled, wScaled, det) =
+                  if not needPow2Scale then (u0, v0s, w0, det0)
                   else
                     let
-                      val az = sz * compVec (a, kz)
-                      val bz = sz * compVec (b, kz)
-                      val cz = sz * compVec (c, kz)
+                      val {exp, ...} = Real.toManExp maxC
+                      val shift = ~exp
+                      fun sc x = Real.fromManExp {man = x, exp = shift}
+                      val ax = sc ax0 val ay = sc ay0
+                      val bx = sc bx0 val by = sc by0
+                      val cx = sc cx0 val cy = sc cy0
+                      val us = cx * by - cy * bx
+                      val vs = ax * cy - ay * cx
+                      val ws = bx * ay - by * ax
+                    in
+                      (us, vs, ws, us + vs + ws)
+                    end
+
+                fun finish (frontFace : bool) =
+                  if Real.== (det, 0.0) orelse not (Real.isFinite det) then NONE
+                  else
+                    let
+                      val az = compVec (a, kz) / dk
+                      val bz = compVec (b, kz) / dk
+                      val cz = compVec (c, kz) / dk
                       val tScaled = uScaled * az + vScaled * bz + wScaled * cz
-                      val invDet = 1.0 / det
-                      val t = tScaled * invDet
+                      val t =
+                        if Real.isFinite tScaled then tScaled / det
+                        else (uScaled / det) * az + (vScaled / det) * bz + (wScaled / det) * cz
                     in
                       if Real.isFinite t andalso t >= tMin andalso t <= tMax then
                         let
-                          val u = vScaled * invDet
-                          val v = wScaled * invDet
+                          val u = vScaled / det
+                          val v = wScaled / det
                         in
                           SOME {
                             t = if Real.== (t, 0.0) then 0.0 else t,
                             u = if Real.== (u, 0.0) then 0.0 else u,
                             v = if Real.== (v, 0.0) then 0.0 else v,
-                            frontFace = true
+                            frontFace = frontFace
                           }
                         end
                       else NONE
                     end
-                end
-            else if (uScaled < 0.0 orelse vScaled < 0.0 orelse wScaled < 0.0)
-                    andalso (uScaled > 0.0 orelse vScaled > 0.0 orelse wScaled > 0.0) then
-              NONE
-            else
-              let
-                val det = uScaled + vScaled + wScaled
               in
-                if Real.== (det, 0.0) then NONE
+                if cullBackface then
+                  if uScaled < 0.0 orelse vScaled < 0.0 orelse wScaled < 0.0 then NONE
+                  else finish true
+                else if (uScaled < 0.0 orelse vScaled < 0.0 orelse wScaled < 0.0)
+                        andalso (uScaled > 0.0 orelse vScaled > 0.0 orelse wScaled > 0.0) then
+                  NONE
                 else
-                  let
-                    val az = sz * compVec (a, kz)
-                    val bz = sz * compVec (b, kz)
-                    val cz = sz * compVec (c, kz)
-                    val tScaled = uScaled * az + vScaled * bz + wScaled * cz
-                    val invDet = 1.0 / det
-                    val t = tScaled * invDet
-                  in
-                    if Real.isFinite t andalso t >= tMin andalso t <= tMax then
-                      let
-                        val u = vScaled * invDet
-                        val v = wScaled * invDet
-                      in
-                        SOME {
-                          t = if Real.== (t, 0.0) then 0.0 else t,
-                          u = if Real.== (u, 0.0) then 0.0 else u,
-                          v = if Real.== (v, 0.0) then 0.0 else v,
-                          frontFace = det > 0.0
-                        }
-                      end
-                    else NONE
-                  end
+                  finish (det > 0.0)
               end
           end
       end
 
   fun closestPointTriangle3 ((a : point3, b : point3, c : point3), p : point3)
       : {point : point3, bary : real * real * real, distSq : real} =
-    let
-      fun mkResult (pt, bary) =
-        {point = pt, bary = bary, distSq = normSq3 (diff3 (pt, p))}
-      fun closestSeg (p0, p1, mkBary) =
-        let
-          val e = diff3 (p1, p0)
-          val lenSq = dot3 (e, e)
-          val t =
-            if lenSq <= 0.0 then 0.0
-            else clamp (0.0, 1.0) (dot3 (diff3 (p, p0), e) / lenSq)
-        in
-          mkResult (add3 (p0, scale3 (t, e)), mkBary t)
-        end
-      val ab = diff3 (b, a)
-      val ac = diff3 (c, a)
-      val ap = diff3 (p, a)
-      val d1 = dot3 (ab, ap)
-      val d2 = dot3 (ac, ap)
-    in
-      if d1 <= 0.0 andalso d2 <= 0.0 then
-        mkResult (a, (1.0, 0.0, 0.0))
-      else
-        let
-          val bp = diff3 (p, b)
-          val d3 = dot3 (ab, bp)
-          val d4 = dot3 (ac, bp)
-        in
-          if d3 >= 0.0 andalso d4 <= d3 then
-            mkResult (b, (0.0, 1.0, 0.0))
+    if not (isFinitePt3 a andalso isFinitePt3 b andalso isFinitePt3 c andalso isFinitePt3 p) then
+      let val nan = 0.0 / 0.0
+      in {point = {x = nan, y = nan, z = nan}, bary = (nan, nan, nan), distSq = nan} end
+    else
+      let
+        fun fromBary (u, v, w) =
+          let
+            val pt =
+              if Real.== (v, 0.0) andalso Real.== (w, 0.0) then a
+              else if Real.== (u, 0.0) andalso Real.== (w, 0.0) then b
+              else if Real.== (u, 0.0) andalso Real.== (v, 0.0) then c
+              else {
+                x = u * #x a + v * #x b + w * #x c,
+                y = u * #y a + v * #y b + w * #y c,
+                z = u * #z a + v * #z b + w * #z c
+              }
+          in
+            {point = pt, bary = (u, v, w), distSq = normSq3 (diff3 (pt, p))}
+          end
+        val ab0 = diff3 (b, a)
+        val ac0 = diff3 (c, a)
+        val ap0 = diff3 (p, a)
+        val (abRaw, acRaw, apRaw) =
+          if isFiniteVec3 ab0 andalso isFiniteVec3 ac0 andalso isFiniteVec3 ap0 then
+            (ab0, ac0, ap0)
           else
             let
-              val vc = d1 * d4 - d3 * d2
+              fun qPt ({x, y, z} : point3) : point3 = {x = 0.25 * x, y = 0.25 * y, z = 0.25 * z}
+              val qa = qPt a
             in
-              if vc <= 0.0 andalso d1 >= 0.0 andalso d3 <= 0.0 then
-                let
-                  val denom = d1 - d3
-                  val v = if denom <= 0.0 then 0.0 else clamp (0.0, 1.0) (d1 / denom)
-                in
-                  mkResult (add3 (a, scale3 (v, ab)), (1.0 - v, v, 0.0))
-                end
-              else
-                let
-                  val cp = diff3 (p, c)
-                  val d5 = dot3 (ab, cp)
-                  val d6 = dot3 (ac, cp)
-                in
-                  if d6 >= 0.0 andalso d5 <= d6 then
-                    mkResult (c, (0.0, 0.0, 1.0))
-                  else
-                    let
-                      val vb = d5 * d2 - d1 * d6
-                    in
-                      if vb <= 0.0 andalso d2 >= 0.0 andalso d6 <= 0.0 then
-                        let
-                          val denom = d2 - d6
-                          val w = if denom <= 0.0 then 0.0 else clamp (0.0, 1.0) (d2 / denom)
-                        in
-                          mkResult (add3 (a, scale3 (w, ac)), (1.0 - w, 0.0, w))
-                        end
-                      else
-                        let
-                          val va = d3 * d6 - d5 * d4
-                        in
-                          if va <= 0.0 andalso (d4 - d3) >= 0.0 andalso (d5 - d6) >= 0.0 then
-                            let
-                              val denom = (d4 - d3) + (d5 - d6)
-                              val w = if denom <= 0.0 then 0.0 else clamp (0.0, 1.0) ((d4 - d3) / denom)
-                            in
-                              mkResult (add3 (b, scale3 (w, diff3 (c, b))), (0.0, 1.0 - w, w))
-                            end
-                          else
-                            let
-                              val denom = va + vb + vc
-                            in
-                              if denom <= 0.0 orelse not (Real.isFinite denom) then
-                                let
-                                  val rAB = closestSeg (a, b, fn t => (1.0 - t, t, 0.0))
-                                  val rAC = closestSeg (a, c, fn t => (1.0 - t, 0.0, t))
-                                  val rBC = closestSeg (b, c, fn t => (0.0, 1.0 - t, t))
-                                  val best1 = if #distSq rAB <= #distSq rAC then rAB else rAC
-                                in
-                                  if #distSq best1 <= #distSq rBC then best1 else rBC
-                                end
-                              else
-                                let
-                                  val invDenom = 1.0 / denom
-                                  val v = clamp (0.0, 1.0) (vb * invDenom)
-                                  val w = clamp (0.0, 1.0) (vc * invDenom)
-                                  val u = Real.max (0.0, 1.0 - v - w)
-                                  val pt = add3 (a, addVec3 (scale3 (v, ab), scale3 (w, ac)))
-                                in
-                                  mkResult (pt, (u, v, w))
-                                end
-                            end
-                        end
-                    end
-                end
+              (diff3 (qPt b, qa), diff3 (qPt c, qa), diff3 (qPt p, qa))
             end
-        end
-    end
+        val s0 = maxR (norm3 abRaw, maxR (norm3 acRaw, norm3 apRaw))
+        val (ab, ac, ap, scale) =
+          if Real.isFinite s0 then (abRaw, acRaw, apRaw, s0)
+          else
+            let
+              val abQ = scale3 (0.25, abRaw)
+              val acQ = scale3 (0.25, acRaw)
+              val apQ = scale3 (0.25, apRaw)
+            in
+              (abQ, acQ, apQ, maxR (norm3 abQ, maxR (norm3 acQ, norm3 apQ)))
+            end
+      in
+        if Real.== (scale, 0.0) then
+          fromBary (1.0, 0.0, 0.0)
+        else
+          let
+            fun divS ({dx, dy, dz} : vec3) : vec3 = {dx = dx / scale, dy = dy / scale, dz = dz / scale}
+            val ab' = divS ab
+            val ac' = divS ac
+            val ap' = divS ap
+            val d1 = dot3 (ab', ap')
+            val d2 = dot3 (ac', ap')
+          in
+            if d1 <= 0.0 andalso d2 <= 0.0 then
+              fromBary (1.0, 0.0, 0.0)
+            else
+              let
+                val bp' = subVec3 (ap', ab')
+                val d3 = dot3 (ab', bp')
+                val d4 = dot3 (ac', bp')
+              in
+                if d3 >= 0.0 andalso d4 <= d3 then
+                  fromBary (0.0, 1.0, 0.0)
+                else
+                  let
+                    val vc = d1 * d4 - d3 * d2
+                  in
+                    if vc <= 0.0 andalso d1 >= 0.0 andalso d3 <= 0.0 then
+                      let
+                        val denom = d1 - d3
+                        val v = if denom <= 0.0 then 0.0 else clamp (0.0, 1.0) (d1 / denom)
+                      in
+                        fromBary (1.0 - v, v, 0.0)
+                      end
+                    else
+                      let
+                        val cp' = subVec3 (ap', ac')
+                        val d5 = dot3 (ab', cp')
+                        val d6 = dot3 (ac', cp')
+                      in
+                        if d6 >= 0.0 andalso d5 <= d6 then
+                          fromBary (0.0, 0.0, 1.0)
+                        else
+                          let
+                            val vb = d5 * d2 - d1 * d6
+                          in
+                            if vb <= 0.0 andalso d2 >= 0.0 andalso d6 <= 0.0 then
+                              let
+                                val denom = d2 - d6
+                                val w = if denom <= 0.0 then 0.0 else clamp (0.0, 1.0) (d2 / denom)
+                              in
+                                fromBary (1.0 - w, 0.0, w)
+                              end
+                            else
+                              let
+                                val va = d3 * d6 - d5 * d4
+                              in
+                                if va <= 0.0 andalso (d4 - d3) >= 0.0 andalso (d5 - d6) >= 0.0 then
+                                  let
+                                    val denom = (d4 - d3) + (d5 - d6)
+                                    val w = if denom <= 0.0 then 0.0 else clamp (0.0, 1.0) ((d4 - d3) / denom)
+                                  in
+                                    fromBary (0.0, 1.0 - w, w)
+                                  end
+                                else
+                                  let
+                                    val denom = va + vb + vc
+                                  in
+                                    if denom <= 0.0 orelse not (Real.isFinite denom) then
+                                      let
+                                        fun closestSegScaled (v0s, v1s, mkBary) =
+                                          let
+                                            val e = subVec3 (v1s, v0s)
+                                            val lenSq = dot3 (e, e)
+                                            val t =
+                                              if lenSq <= 0.0 then 0.0
+                                              else clamp (0.0, 1.0) (dot3 (subVec3 (ap', v0s), e) / lenSq)
+                                            val ptS = addVec3 (v0s, scale3 (t, e))
+                                            val dSq = normSq3 (subVec3 (ptS, ap'))
+                                          in
+                                            (dSq, mkBary t)
+                                          end
+                                        val rAB = closestSegScaled (zeroVec3, ab', fn t => (1.0 - t, t, 0.0))
+                                        val rAC = closestSegScaled (zeroVec3, ac', fn t => (1.0 - t, 0.0, t))
+                                        val rBC = closestSegScaled (ab', ac', fn t => (0.0, 1.0 - t, t))
+                                        val best1 = if #1 rAB <= #1 rAC then rAB else rAC
+                                        val best = if #1 best1 <= #1 rBC then best1 else rBC
+                                      in
+                                        fromBary (#2 best)
+                                      end
+                                    else
+                                      let
+                                        val v = clamp (0.0, 1.0) (vb / denom)
+                                        val w = clamp (0.0, 1.0) (vc / denom)
+                                        val u = maxR (0.0, 1.0 - v - w)
+                                      in
+                                        fromBary (u, v, w)
+                                      end
+                                  end
+                              end
+                          end
+                      end
+                  end
+              end
+          end
+      end
 
   (* ---- 2x2 and 3x3 small matrix linear algebra ---- *)
 
@@ -2117,20 +2410,6 @@ struct
       dz = a20 * dx + a21 * dy + a22 * dz
     }
 
-  fun hypot2 (x : real, y : real) : real =
-    let
-      val ax = Real.abs x
-      val ay = Real.abs y
-      val hi = Real.max (ax, ay)
-      val lo = Real.min (ax, ay)
-    in
-      if Real.== (hi, 0.0) then 0.0
-      else if not (Real.isFinite hi) then hi
-      else
-        let val r = lo / hi
-        in hi * Math.sqrt (1.0 + r * r) end
-    end
-
   fun det3x3 ((a00, a01, a02) : real * real * real,
               (a10, a11, a12) : real * real * real,
               (a20, a21, a22) : real * real * real) : real =
@@ -2143,7 +2422,7 @@ struct
       raise Domain
     else
       let
-        val m = Real.max (Real.max (Real.abs a, Real.abs b), Real.max (Real.abs c, Real.abs d))
+        val m = maxR (maxR (Real.abs a, Real.abs b), maxR (Real.abs c, Real.abs d))
       in
         if Real.== (m, 0.0) then
         {u = (1.0, 0.0, 0.0, 1.0), s1 = 0.0, s2 = 0.0, vt = (1.0, 0.0, 0.0, 1.0)}
@@ -2159,8 +2438,12 @@ struct
           val h = 0.5 * (sc - sb)
           val q = hypot2 (e, h)
           val r = hypot2 (f, g)
-          val s1 = (q + r) * m
-          val s2 = Real.abs (q - r) * m
+          val s1Scaled = q + r
+          val detS = sa * sd - sb * sc
+          val s1 = s1Scaled * m
+          val s2 =
+            if s1Scaled > 0.0 then (Real.abs detS / s1Scaled) * m
+            else 0.0
           val a1 = Math.atan2 (g, f)
           val a2 = Math.atan2 (h, e)
           val theta = 0.5 * (a1 - a2)
@@ -2169,7 +2452,7 @@ struct
           val sp = Math.sin phi
           val ct = Math.cos theta
           val st = Math.sin theta
-          val sgn = if q >= r then 1.0 else ~1.0
+          val sgn = if detS >= 0.0 then 1.0 else ~1.0
         in
           {u = (cp, ~sp * sgn, sp, cp * sgn),
            s1 = s1,
@@ -2199,9 +2482,9 @@ struct
       val s02 = 0.5 * (a02 + a20)
       val s12 = 0.5 * (a12 + a21)
       val maxAbs =
-        Real.max (
-          Real.max (Real.abs a00, Real.max (Real.abs a11, Real.abs a22)),
-          Real.max (Real.abs s01, Real.max (Real.abs s02, Real.abs s12)))
+        maxR (
+          maxR (Real.abs a00, maxR (Real.abs a11, Real.abs a22)),
+          maxR (Real.abs s01, maxR (Real.abs s02, Real.abs s12)))
     in
       if Real.== (maxAbs, 0.0) then
         {values = (0.0, 0.0, 0.0),
@@ -2233,9 +2516,9 @@ struct
                   val aqq = getA (q, q)
                   val tau = (aqq - app) / (2.0 * apq)
                   val t =
-                    if tau >= 0.0 then 1.0 / (tau + Math.sqrt (1.0 + tau * tau))
-                    else ~1.0 / (~tau + Math.sqrt (1.0 + tau * tau))
-                  val c = 1.0 / Math.sqrt (1.0 + t * t)
+                    if tau >= 0.0 then 1.0 / (tau + hypot2 (1.0, tau))
+                    else ~1.0 / (~tau + hypot2 (1.0, tau))
+                  val c = 1.0 / hypot2 (1.0, t)
                   val s = t * c
                   val rho = s / (1.0 + c)
                   fun updA k =
@@ -2308,7 +2591,7 @@ struct
           let val v = Vector.sub (data, k)
           in
             if not (Real.isFinite v) then raise Domain
-            else checkAll (k + 1, Real.max (mx, Real.abs v))
+            else checkAll (k + 1, maxR (mx, Real.abs v))
           end
       val scale = checkAll (0, 0.0)
       val id3 : mat3 = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
@@ -2317,31 +2600,121 @@ struct
         {u = id3, s = (0.0, 0.0, 0.0), vt = id3}
       else
         let
-          val b00 = a00 / scale val b01 = a01 / scale val b02 = a02 / scale
-          val b10 = a10 / scale val b11 = a11 / scale val b12 = a12 / scale
-          val b20 = a20 / scale val b21 = a21 / scale val b22 = a22 / scale
-          val ata00 = b00 * b00 + b10 * b10 + b20 * b20
-          val ata01 = b00 * b01 + b10 * b11 + b20 * b21
-          val ata02 = b00 * b02 + b10 * b12 + b20 * b22
-          val ata11 = b01 * b01 + b11 * b11 + b21 * b21
-          val ata12 = b01 * b02 + b11 * b12 + b21 * b22
-          val ata22 = b02 * b02 + b12 * b12 + b22 * b22
-          val {vectors = ((vx0, vx1, vx2), (vy0, vy1, vy2), (vz0, vz1, vz2)), ...} =
-            symEigen3x3 ((ata00, ata01, ata02), (ata01, ata11, ata12), (ata02, ata12, ata22))
+          val bArr = Array.array (9, 0.0)
+          val vArr = Array.array (9, 0.0)
+          fun getM (arr, r, c) = Array.sub (arr, r * 3 + c)
+          fun setM (arr, r, c, x) = Array.update (arr, r * 3 + c, x)
+          fun colOf (arr, c) = (getM (arr, 0, c), getM (arr, 1, c), getM (arr, 2, c))
+          fun setCol (arr, c, (x, y, z)) = (
+            setM (arr, 0, c, x);
+            setM (arr, 1, c, y);
+            setM (arr, 2, c, z)
+          )
+          val () = (
+            setM (bArr, 0, 0, a00 / scale); setM (bArr, 0, 1, a01 / scale); setM (bArr, 0, 2, a02 / scale);
+            setM (bArr, 1, 0, a10 / scale); setM (bArr, 1, 1, a11 / scale); setM (bArr, 1, 2, a12 / scale);
+            setM (bArr, 2, 0, a20 / scale); setM (bArr, 2, 1, a21 / scale); setM (bArr, 2, 2, a22 / scale);
+            setM (vArr, 0, 0, 1.0); setM (vArr, 1, 1, 1.0); setM (vArr, 2, 2, 1.0)
+          )
 
           fun dotT ((x0, y0, z0) : real * real * real, (x1, y1, z1) : real * real * real) : real =
             x0 * x1 + y0 * y1 + z0 * z1
           fun addT ((x0, y0, z0), (x1, y1, z1)) = (x0 + x1, y0 + y1, z0 + z1)
           fun subT ((x0, y0, z0), (x1, y1, z1)) = (x0 - x1, y0 - y1, z0 - z1)
           fun scaleT (s : real, (x, y, z)) = (s * x, s * y, s * z)
-          fun normT v = Math.sqrt (dotT (v, v))
+          fun divT ((x, y, z), d : real) = (x / d, y / d, z / d)
+          fun normT (x, y, z) = norm3 {dx = x, dy = y, dz = z}
           fun crossT ((x0, y0, z0), (x1, y1, z1)) =
             (y0 * z1 - z0 * y1, z0 * x1 - x0 * z1, x0 * y1 - y0 * x1)
 
-          fun mulB (vx, vy, vz) =
-            (b00 * vx + b01 * vy + b02 * vz,
-             b10 * vx + b11 * vy + b12 * vz,
-             b20 * vx + b21 * vy + b22 * vz)
+          fun rotateCols (p, q) : bool =
+            let
+              val bp = colOf (bArr, p)
+              val bq = colOf (bArr, q)
+              val np_ = normT bp
+              val nq_ = normT bq
+            in
+              if np_ <= 0.0 orelse nq_ <= 0.0 then false
+              else
+                let
+                  val up = divT (bp, np_)
+                  val uq = divT (bq, nq_)
+                  val cosA = dotT (up, uq)
+                in
+                  if Real.abs cosA <= 1.0e~15 then false
+                  else
+                    let
+                      val t =
+                        if np_ >= nq_ then
+                          let
+                            val r = nq_ / np_
+                            val denom = 2.0 * r * cosA
+                            val zeta =
+                              if Real.abs denom > 0.0 then (r * r - 1.0) / denom
+                              else 0.0 / 0.0
+                          in
+                            if Real.isFinite zeta then
+                              if zeta >= 0.0 then 1.0 / (zeta + hypot2 (1.0, zeta))
+                              else ~1.0 / (~zeta + hypot2 (1.0, zeta))
+                            else ~r * cosA
+                          end
+                        else
+                          let
+                            val r = np_ / nq_
+                            val denom = 2.0 * r * cosA
+                            val zeta =
+                              if Real.abs denom > 0.0 then (1.0 - r * r) / denom
+                              else 0.0 / 0.0
+                          in
+                            if Real.isFinite zeta then
+                              if zeta >= 0.0 then 1.0 / (zeta + hypot2 (1.0, zeta))
+                              else ~1.0 / (~zeta + hypot2 (1.0, zeta))
+                            else r * cosA
+                          end
+                      val c = 1.0 / hypot2 (1.0, t)
+                      val s = c * t
+                      val vp = colOf (vArr, p)
+                      val vq = colOf (vArr, q)
+                      fun rot2 ((x0, y0, z0), (x1, y1, z1)) =
+                        ((c * x0 - s * x1, c * y0 - s * y1, c * z0 - s * z1),
+                         (s * x0 + c * x1, s * y0 + c * y1, s * z0 + c * z1))
+                      val (bp', bq') = rot2 (bp, bq)
+                      val (vp', vq') = rot2 (vp, vq)
+                    in
+                      setCol (bArr, p, bp');
+                      setCol (bArr, q, bq');
+                      setCol (vArr, p, vp');
+                      setCol (vArr, q, vq');
+                      true
+                    end
+                end
+            end
+
+          fun sweep iter =
+            if iter >= 50 then ()
+            else
+              let
+                val r01 = rotateCols (0, 1)
+                val r02 = rotateCols (0, 2)
+                val r12 = rotateCols (1, 2)
+              in
+                if r01 orelse r02 orelse r12 then sweep (iter + 1) else ()
+              end
+          val () = sweep 0
+
+          fun sort3 (p0 as (sa : real, _, _), p1 as (sb : real, _, _), p2 as (sc : real, _, _)) =
+            let
+              val (a1, b1) = if sa >= sb then (p0, p1) else (p1, p0)
+              val (b2, c2') = if #1 b1 >= sc then (b1, p2) else (p2, b1)
+              val (a2, b3) = if #1 a1 >= #1 b2 then (a1, b2) else (b2, a1)
+            in
+              (a2, b3, c2')
+            end
+
+          val bc0 = colOf (bArr, 0) val bc1 = colOf (bArr, 1) val bc2 = colOf (bArr, 2)
+          val vc0 = colOf (vArr, 0) val vc1 = colOf (vArr, 1) val vc2 = colOf (vArr, 2)
+          val ((n0, bv0, v0), (n1, bv1, v1), (_, bv2, v2)) =
+            sort3 ((normT bc0, bc0, vc0), (normT bc1, bc1, vc1), (normT bc2, bc2, vc2))
 
           fun orthUnit1 (u0 : real * real * real) : real * real * real =
             let
@@ -2356,34 +2729,30 @@ struct
               val w = subT (e, scaleT (dotT (u0, e), u0))
               val nw = normT w
             in
-              scaleT (1.0 / nw, w)
+              divT (w, nw)
             end
 
-          val v0 = (vx2, vy2, vz2)
-          val v1 = (vx1, vy1, vz1)
-          val v2 = (vx0, vy0, vz0)
+          val u0 = if n0 > 0.0 then divT (bv0, n0) else (1.0, 0.0, 0.0)
+          val sig0 = maxR (0.0, dotT (u0, bv0))
 
-          val bv0 = mulB v0
-          val bv1 = mulB v1
-          val bv2 = mulB v2
-
-          val n0 = normT bv0
-          val u0 =
-            if n0 > 0.0 then scaleT (1.0 / n0, bv0)
-            else (1.0, 0.0, 0.0)
-          val sig0 = Real.max (0.0, dotT (u0, bv0))
-
-          val w1a = subT (bv1, scaleT (dotT (u0, bv1), u0))
-          val nw1a = normT w1a
           val u1Raw =
-            if nw1a > 1.0e~14 then
+            if n1 > 0.0 then
               let
-                val u1a = scaleT (1.0 / nw1a, w1a)
-                val w1b = subT (u1a, scaleT (dotT (u0, u1a), u0))
-                val nw1b = normT w1b
+                val u1init = divT (bv1, n1)
+                val w1a = subT (u1init, scaleT (dotT (u0, u1init), u0))
+                val nw1a = normT w1a
               in
-                if nw1b > 1.0e~14 then scaleT (1.0 / nw1b, w1b)
-                else orthUnit1 u0
+                if nw1a > 1.0e~14 then
+                  let
+                    val u1a = divT (w1a, nw1a)
+                    val w1b = subT (u1a, scaleT (dotT (u0, u1a), u0))
+                    val nw1b = normT w1b
+                  in
+                    if nw1b > 1.0e~14 then divT (w1b, nw1b)
+                    else u1a
+                  end
+                else
+                  orthUnit1 u0
               end
             else
               orthUnit1 u0
@@ -2395,20 +2764,11 @@ struct
           val c2a = crossT (u0, u1)
           val c2b = subT (c2a, addT (scaleT (dotT (u0, c2a), u0), scaleT (dotT (u1, c2a), u1)))
           val nc2 = normT c2b
-          val c2 = if nc2 > 0.0 then scaleT (1.0 / nc2, c2b) else crossT (u0, u1)
+          val c2 = if nc2 > 0.0 then divT (c2b, nc2) else crossT (u0, u1)
           val d2 = dotT (c2, bv2)
           val (u2, sig2) =
             if d2 < 0.0 then (scaleT (~1.0, c2), ~d2)
             else (c2, d2)
-
-          fun sort3 (p0 as (sa : real, _, _), p1 as (sb : real, _, _), p2 as (sc : real, _, _)) =
-            let
-              val (a1, b1) = if sa >= sb then (p0, p1) else (p1, p0)
-              val (b2, c2') = if #1 b1 >= sc then (b1, p2) else (p2, b1)
-              val (a2, b3) = if #1 a1 >= #1 b2 then (a1, b2) else (b2, a1)
-            in
-              (a2, b3, c2')
-            end
 
           val ((s0', u0', v0'), (s1', u1', v1'), (s2', u2', v2')) =
             sort3 ((sig0, u0, v0), (sig1, u1, v1), (sig2, u2, v2))

@@ -1,6 +1,8 @@
-(* LHA / LHarc / LArc / PMarc wire-format types, Header Levels 0-3 codecs,
-   extended header sub-blocks (0x00..0xCC + ExtUnknown), Shift_JIS-safe path
-   decoding, Unix symlinks, and `ArchiveTime` / `ArchivePath` bridges.
+(* LHA / LHarc / LArc / PMarc wire-format types and Header Levels 0-3 codecs.
+
+   Supports extended header sub-blocks (0x00..0xCC plus `ExtUnknown`),
+   Shift_JIS-safe path decoding, Unix symlinks, and `ArchiveTime` /
+   `ArchivePath` bridges.
 
    Area: Compression and archives *)
 signature LHA_FORMAT =

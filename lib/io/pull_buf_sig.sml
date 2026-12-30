@@ -43,7 +43,9 @@ sig
   (* `ensure (pb, n)` pulls chunks until at least `n` bytes are buffered or EOF is reached; returns actual buffered count. *)
   val ensure : t * int -> int
 
-  (* `peekByte (pb, i)` peeks at buffered byte `i` (`0`-based), pulling chunks if needed, or `NONE` at EOF. *)
+  (* `peekByte (pb, i)` peeks at buffered byte `i` (`0`-based), pulling chunks if needed, or `NONE` at EOF.
+
+     Raises: `Subscript` if `i < 0`. *)
   val peekByte : t * int -> Word8.word option
 
   (* `takeExact (pb, n)` consumes and returns exactly `n` bytes.
@@ -51,9 +53,13 @@ sig
      Raises: `UnexpectedEof` if fewer than `n` bytes remain; `Domain` if `n < 0`. *)
   val takeExact : t * int -> Word8Vector.vector
 
-  (* `takeUpTo (pb, n)` consumes and returns up to `n` bytes (`0` bytes only at EOF). *)
+  (* `takeUpTo (pb, n)` consumes and returns up to `n` bytes (`0` bytes only at EOF).
+
+     Raises: `Domain` if `n < 0`. *)
   val takeUpTo : t * int -> Word8Vector.vector
 
-  (* `drop (pb, n)` skips up to `n` bytes and returns the number of bytes actually skipped. *)
+  (* `drop (pb, n)` skips up to `n` bytes and returns the number of bytes actually skipped.
+
+     Raises: `Domain` if `n < 0`. *)
   val drop : t * IntInf.int -> IntInf.int
 end

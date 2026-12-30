@@ -86,7 +86,9 @@ struct
                       raise WindowError ("cannot override ORDER BY clause of window: " ^ bn)
                     else ()
                   val () =
-                    if Option.isSome (#frame base) andalso Option.isSome frame then
+                    if Option.isSome (#frame base) andalso
+                       (Option.isSome frame orelse not (List.null orderBy))
+                    then
                       raise WindowError ("cannot override frame specification of window: " ^ bn)
                     else ()
                 in
@@ -303,7 +305,8 @@ struct
             Q.EInSelect {value = rewrite value, negated = negated, query = query}
         | Q.EInTable {value, negated, schema, table, args} =>
             Q.EInTable {value = rewrite value, negated = negated,
-                        schema = schema, table = table, args = args}
+                        schema = schema, table = table,
+                        args = Option.map (List.map rewrite) args}
         | Q.ELike {value, negated, pattern, escape, isGlob} =>
             Q.ELike {value = rewrite value, negated = negated,
                      pattern = rewrite pattern,
@@ -350,31 +353,61 @@ struct
   val valToJson = SqliteUtil.valToJson WindowError
   val valToJsonTagged = SqliteUtil.valToJsonTagged WindowError
 
-  fun makeJsonGroupArrayWindowTagged () :
+  fun maxLenLimitOf (hooks : SqliteExpr.eval_hooks) : int option =
+    case #getLimits hooks of
+      NONE => NONE
+    | SOME f => #maxLength (f ())
+
+  fun checkWindowLenLimit (maxLenOpt : int option, n : int) : unit =
+    case maxLenOpt of
+      NONE => ()
+    | SOME lim =>
+        if n > lim then raise WindowError "string or blob too big"
+        else ()
+
+  fun makeJsonGroupArrayWindowTagged (maxLenOpt : int option) () :
       {step : (SqliteValue.value * bool) list -> unit,
        value : (unit -> SqliteValue.value) option,
        final : unit -> SqliteValue.value} =
     let
       val itemsRev : Json.value list ref = ref []
+      val minBytes = ref 2
       fun getVal () =
-        SqliteValue.Text (Json.encode (Json.Array (List.rev (!itemsRev))))
+        let val s = Json.encode (Json.Array (List.rev (!itemsRev)))
+        in
+          checkWindowLenLimit (maxLenOpt, String.size s);
+          SqliteValue.Text s
+        end
     in
       {step = fn vs =>
          (case vs of
-            [(v, isJson)] => itemsRev := valToJsonTagged (v, isJson) :: !itemsRev
+            [(v, isJson)] =>
+              let
+                val jv = valToJsonTagged (v, isJson)
+                val nextMin = !minBytes + (if List.null (!itemsRev) then 1 else 2)
+              in
+                checkWindowLenLimit (maxLenOpt, nextMin);
+                minBytes := nextMin;
+                itemsRev := jv :: !itemsRev
+              end
           | _ => raise WindowError "wrong number of arguments to function json_group_array()"),
        value = SOME getVal,
        final = getVal}
     end
 
-  fun makeJsonGroupObjectWindowTagged () :
+  fun makeJsonGroupObjectWindowTagged (maxLenOpt : int option) () :
       {step : (SqliteValue.value * bool) list -> unit,
        value : (unit -> SqliteValue.value) option,
        final : unit -> SqliteValue.value} =
     let
       val pairsRev : (string * Json.value) list ref = ref []
+      val minBytes = ref 2
       fun getVal () =
-        SqliteValue.Text (Json.encode (Json.Object (List.rev (!pairsRev))))
+        let val s = Json.encode (Json.Object (List.rev (!pairsRev)))
+        in
+          checkWindowLenLimit (maxLenOpt, String.size s);
+          SqliteValue.Text s
+        end
     in
       {step = fn vs =>
          (case vs of
@@ -384,16 +417,31 @@ struct
                | SqliteValue.Blob _ =>
                    raise WindowError "json_group_object() labels must be TEXT"
                | kn =>
-                   pairsRev := (SqliteValue.toText kn, valToJsonTagged (vV, isJson)) :: !pairsRev)
+                   let
+                     val ks = SqliteValue.toText kn
+                     val jv = valToJsonTagged (vV, isJson)
+                     val nextMin = !minBytes + String.size ks + 4
+                   in
+                     checkWindowLenLimit (maxLenOpt, nextMin);
+                     minBytes := nextMin;
+                     pairsRev := (ks, jv) :: !pairsRev
+                   end)
           | _ => raise WindowError "wrong number of arguments to function json_group_object()"),
        value = SOME getVal,
        final = getVal}
     end
 
-  fun makeBuiltinWindowAcc (ctx : eval_ctx, name : string, star : bool) : window_acc =
+  fun isBuiltinWinAggName (ln : string) : bool =
+    ln = "count" orelse ln = "sum" orelse ln = "total" orelse ln = "avg" orelse
+    ln = "min" orelse ln = "max" orelse ln = "group_concat" orelse ln = "string_agg" orelse
+    ln = "json_group_array" orelse ln = "json_group_object"
+
+  fun makeBuiltinWindowAcc (ctx : eval_ctx, name : string, star : bool, argCount : int,
+                            argColl : SqliteValue.collation) : window_acc =
     let
       val ln = norm name
       val hooks = #hooks ctx
+      val maxLenOpt = maxLenLimitOf hooks
       val customWinOpt =
         case #mkWindow ctx of
           SOME mk => mk name
@@ -402,252 +450,271 @@ struct
       case customWinOpt of
         SOME mkAcc => mkAcc ()
       | NONE =>
-          let
-            val customTaggedOpt =
-              case #mkAggregateWithSubtypes ctx of
-                SOME mk => mk name
-              | NONE => NONE
-          in
-            case customTaggedOpt of
-              SOME mkTagged =>
-                let val tAcc = mkTagged ()
-                in
-                  {step = fn vs => (#step tAcc) (List.map (fn v => (v, false)) vs),
-                   inverse = NONE,
-                   value = NONE,
-                   final = #final tAcc}
-                end
-            | NONE =>
-                let
-                  val customAggOpt =
-                    case #mkAggregate ctx of
-                      SOME mk => mk name
-                    | NONE => NONE
-                in
-                  case customAggOpt of
-                    SOME mkAgg =>
-                      let val aAcc = mkAgg ()
+          if ln = "count" then
+            if star orelse argCount = 0 then
+              let
+                val cnt = ref (0 : Int64.int)
+              in
+                {step = fn _ => cnt := !cnt + 1,
+                 inverse = SOME (fn _ => cnt := !cnt - 1),
+                 value = SOME (fn () => SqliteValue.Int (!cnt)),
+                 final = fn () => SqliteValue.Int (!cnt)}
+              end
+            else if argCount = 1 then
+              let
+                val cnt = ref (0 : Int64.int)
+              in
+                {step = fn vs =>
+                   (case vs of
+                      v :: _ => if SqliteValue.isNull (normVal v) then () else cnt := !cnt + 1
+                    | [] => ()),
+                 inverse = SOME (fn vs =>
+                   (case vs of
+                      v :: _ => if SqliteValue.isNull (normVal v) then () else cnt := !cnt - 1
+                    | [] => ())),
+                 value = SOME (fn () => SqliteValue.Int (!cnt)),
+                 final = fn () => SqliteValue.Int (!cnt)}
+              end
+            else
+              raise WindowError "wrong number of arguments to function count()"
+          else if ln = "sum" then
+            if star orelse argCount <> 1 then
+              raise WindowError "wrong number of arguments to function sum()"
+            else
+              let
+                val nonNullCnt = ref 0
+                val intSum = ref (0 : Int64.int)
+                val isReal = ref false
+                val realSum = ref 0.0
+                fun addVal v =
+                  case normVal v of
+                    SqliteValue.Null => ()
+                  | SqliteValue.Int i =>
+                      (nonNullCnt := !nonNullCnt + 1;
+                       if !isReal then realSum := !realSum + Real.fromLargeInt (Int64.toLarge i)
+                       else
+                         intSum := !intSum + i
+                         handle Overflow => raise WindowError "integer overflow")
+                  | SqliteValue.Real r =>
+                      (nonNullCnt := !nonNullCnt + 1;
+                       if not (!isReal) then
+                         (isReal := true;
+                          realSum := Real.fromLargeInt (Int64.toLarge (!intSum)) + r)
+                       else realSum := !realSum + r)
+                  | other =>
+                      let val num = SqliteValue.applyAffinity (SqliteValue.AffinityNumeric, other)
                       in
-                        {step = #step aAcc,
-                         inverse = NONE,
-                         value = NONE,
-                         final = #final aAcc}
+                        case num of
+                          SqliteValue.Int _ => addVal num
+                        | SqliteValue.Real _ => addVal num
+                        | _ => addVal (SqliteValue.Real (SqliteValue.toReal other))
                       end
-                  | NONE =>
-                if ln = "count" andalso star then
+                fun getVal () =
+                  if !nonNullCnt = 0 then SqliteValue.Null
+                  else if !isReal then
+                    if Real.isNan (!realSum) then SqliteValue.Null else SqliteValue.Real (!realSum)
+                  else SqliteValue.Int (!intSum)
+              in
+                {step = fn vs => (case vs of v :: _ => addVal v | [] => ()),
+                 inverse = NONE,
+                 value = SOME getVal,
+                 final = getVal}
+              end
+          else if ln = "total" then
+            if star orelse argCount <> 1 then
+              raise WindowError "wrong number of arguments to function total()"
+            else
+              let
+                val sum = ref 0.0
+                fun addVal v =
+                  case normVal v of
+                    SqliteValue.Null => ()
+                  | vn =>
+                      let val r = SqliteValue.toReal vn
+                      in if Real.isNan r then () else sum := !sum + r
+                      end
+              in
+                {step = fn vs => (case vs of v :: _ => addVal v | [] => ()),
+                 inverse = NONE,
+                 value = SOME (fn () => SqliteValue.Real (!sum)),
+                 final = fn () => SqliteValue.Real (!sum)}
+              end
+          else if ln = "avg" then
+            if star orelse argCount <> 1 then
+              raise WindowError "wrong number of arguments to function avg()"
+            else
+              let
+                val cnt = ref (0 : Int64.int)
+                val sum = ref 0.0
+                fun addVal v =
+                  case normVal v of
+                    SqliteValue.Null => ()
+                  | vn =>
+                      let val r = SqliteValue.toReal vn
+                      in if Real.isNan r then () else (cnt := !cnt + 1; sum := !sum + r)
+                      end
+                fun getVal () =
+                  if !cnt = 0 then SqliteValue.Null
+                  else SqliteValue.Real (!sum / Real.fromLargeInt (Int64.toLarge (!cnt)))
+              in
+                {step = fn vs => (case vs of v :: _ => addVal v | [] => ()),
+                 inverse = NONE,
+                 value = SOME getVal,
+                 final = getVal}
+              end
+          else if ln = "min" then
+            if star orelse argCount <> 1 then
+              raise WindowError "wrong number of arguments to function min()"
+            else
+              let
+                val best : SqliteValue.value option ref = ref NONE
+              in
+                {step = fn vs =>
+                   (case vs of
+                      v :: _ =>
+                        let val vn = normVal v
+                        in
+                          if SqliteValue.isNull vn then ()
+                          else
+                            case !best of
+                              NONE => best := SOME vn
+                            | SOME b =>
+                                if SqliteValue.compareWith argColl (vn, b) = LESS then best := SOME vn
+                                else ()
+                        end
+                    | [] => ()),
+                 inverse = NONE,
+                 value = SOME (fn () => Option.getOpt (!best, SqliteValue.Null)),
+                 final = fn () => Option.getOpt (!best, SqliteValue.Null)}
+              end
+          else if ln = "max" then
+            if star orelse argCount <> 1 then
+              raise WindowError "wrong number of arguments to function max()"
+            else
+              let
+                val best : SqliteValue.value option ref = ref NONE
+              in
+                {step = fn vs =>
+                   (case vs of
+                      v :: _ =>
+                        let val vn = normVal v
+                        in
+                          if SqliteValue.isNull vn then ()
+                          else
+                            case !best of
+                              NONE => best := SOME vn
+                            | SOME b =>
+                                if SqliteValue.compareWith argColl (vn, b) = GREATER then best := SOME vn
+                                else ()
+                        end
+                    | [] => ()),
+                 inverse = NONE,
+                 value = SOME (fn () => Option.getOpt (!best, SqliteValue.Null)),
+                 final = fn () => Option.getOpt (!best, SqliteValue.Null)}
+              end
+          else if ln = "group_concat" orelse ln = "string_agg" then
+            if star orelse
+               (ln = "string_agg" andalso argCount <> 2) orelse
+               (ln = "group_concat" andalso argCount <> 1 andalso argCount <> 2)
+            then
+              raise WindowError ("wrong number of arguments to function " ^ name ^ "()")
+            else
+              let
+                val buf = CharBuf.new 64
+                val hasAny = ref false
+                fun appendItem (sep : string, txt : string) : unit =
                   let
-                    val cnt = ref (0 : Int64.int)
+                    val extra = (if !hasAny then String.size sep else 0) + String.size txt
                   in
-                    {step = fn _ => cnt := !cnt + 1,
-                     inverse = SOME (fn _ => cnt := !cnt - 1),
-                     value = SOME (fn () => SqliteValue.Int (!cnt)),
-                     final = fn () => SqliteValue.Int (!cnt)}
+                    checkWindowLenLimit (maxLenOpt, CharBuf.length buf + extra);
+                    if !hasAny then CharBuf.pushString (buf, sep) else hasAny := true;
+                    CharBuf.pushString (buf, txt)
                   end
-                else if ln = "count" then
-                  let
-                    val cnt = ref (0 : Int64.int)
-                  in
-                    {step = fn vs =>
-                       (case vs of
-                          v :: _ => if SqliteValue.isNull (normVal v) then () else cnt := !cnt + 1
-                        | [] => ()),
-                     inverse = SOME (fn vs =>
-                       (case vs of
-                          v :: _ => if SqliteValue.isNull (normVal v) then () else cnt := !cnt - 1
-                        | [] => ())),
-                     value = SOME (fn () => SqliteValue.Int (!cnt)),
-                     final = fn () => SqliteValue.Int (!cnt)}
-                  end
-                else if ln = "sum" then
-                  let
-                    val nonNullCnt = ref 0
-                    val intSum = ref (0 : Int64.int)
-                    val isReal = ref false
-                    val realSum = ref 0.0
-                    fun addVal v =
-                      case normVal v of
-                        SqliteValue.Null => ()
-                      | SqliteValue.Int i =>
-                          (nonNullCnt := !nonNullCnt + 1;
-                           if !isReal then realSum := !realSum + Real.fromLargeInt (Int64.toLarge i)
-                           else
-                             intSum := !intSum + i
-                             handle Overflow => raise WindowError "integer overflow")
-                      | SqliteValue.Real r =>
-                          (nonNullCnt := !nonNullCnt + 1;
-                           if not (!isReal) then
-                             (isReal := true;
-                              realSum := Real.fromLargeInt (Int64.toLarge (!intSum)) + r)
-                           else realSum := !realSum + r)
-                      | other =>
-                          let val num = SqliteValue.applyAffinity (SqliteValue.AffinityNumeric, other)
-                          in
-                            case num of
-                              SqliteValue.Int _ => addVal num
-                            | SqliteValue.Real _ => addVal num
-                            | _ => addVal (SqliteValue.Real (SqliteValue.toReal other))
-                          end
-                    fun getVal () =
-                      if !nonNullCnt = 0 then SqliteValue.Null
-                      else if !isReal then
-                        if Real.isNan (!realSum) then SqliteValue.Null else SqliteValue.Real (!realSum)
-                      else SqliteValue.Int (!intSum)
-                  in
-                    {step = fn vs => (case vs of v :: _ => addVal v | [] => ()),
-                     inverse = NONE,
-                     value = SOME getVal,
-                     final = getVal}
-                  end
-                else if ln = "total" then
-                  let
-                    val sum = ref 0.0
-                    fun addVal v =
-                      case normVal v of
-                        SqliteValue.Null => ()
-                      | vn =>
-                          let val r = SqliteValue.toReal vn
-                          in if Real.isNan r then () else sum := !sum + r
-                          end
-                  in
-                    {step = fn vs => (case vs of v :: _ => addVal v | [] => ()),
-                     inverse = NONE,
-                     value = SOME (fn () => SqliteValue.Real (!sum)),
-                     final = fn () => SqliteValue.Real (!sum)}
-                  end
-                else if ln = "avg" then
-                  let
-                    val cnt = ref (0 : Int64.int)
-                    val sum = ref 0.0
-                    fun addVal v =
-                      case normVal v of
-                        SqliteValue.Null => ()
-                      | vn =>
-                          let val r = SqliteValue.toReal vn
-                          in if Real.isNan r then () else (cnt := !cnt + 1; sum := !sum + r)
-                          end
-                    fun getVal () =
-                      if !cnt = 0 then SqliteValue.Null
-                      else SqliteValue.Real (!sum / Real.fromLargeInt (Int64.toLarge (!cnt)))
-                  in
-                    {step = fn vs => (case vs of v :: _ => addVal v | [] => ()),
-                     inverse = NONE,
-                     value = SOME getVal,
-                     final = getVal}
-                  end
-                else if ln = "min" then
-                  let
-                    val best : SqliteValue.value option ref = ref NONE
-                    val coll = #getCollation hooks "BINARY"
-                  in
-                    {step = fn vs =>
-                       (case vs of
-                          v :: _ =>
-                            let val vn = normVal v
-                            in
-                              if SqliteValue.isNull vn then ()
-                              else
-                                case !best of
-                                  NONE => best := SOME vn
-                                | SOME b =>
-                                    if SqliteValue.compareWith coll (vn, b) = LESS then best := SOME vn
-                                    else ()
+                fun getVal () =
+                  if not (!hasAny) then SqliteValue.Null
+                  else
+                    let val s = CharBuf.toString buf
+                    in
+                      checkWindowLenLimit (maxLenOpt, String.size s);
+                      SqliteValue.Text s
+                    end
+              in
+                {step = fn vs =>
+                   (case vs of
+                      [v] =>
+                        let val vn = normVal v
+                        in if SqliteValue.isNull vn then ()
+                           else appendItem (",", SqliteValue.toText vn)
+                        end
+                    | [v, sepV] =>
+                        let
+                          val vn = normVal v
+                          val sn = normVal sepV
+                        in
+                          if SqliteValue.isNull vn then ()
+                          else
+                            let val sep = if SqliteValue.isNull sn then "" else SqliteValue.toText sn
+                            in appendItem (sep, SqliteValue.toText vn)
                             end
-                        | [] => ()),
-                     inverse = NONE,
-                     value = SOME (fn () => Option.getOpt (!best, SqliteValue.Null)),
-                     final = fn () => Option.getOpt (!best, SqliteValue.Null)}
-                  end
-                else if ln = "max" then
-                  let
-                    val best : SqliteValue.value option ref = ref NONE
-                    val coll = #getCollation hooks "BINARY"
+                        end
+                    | _ => raise WindowError ("wrong number of arguments to function " ^ name ^ "()")),
+                 inverse = NONE,
+                 value = SOME getVal,
+                 final = getVal}
+              end
+          else if ln = "json_group_array" then
+            let
+              val tAcc = makeJsonGroupArrayWindowTagged maxLenOpt ()
+            in
+              {step = fn vs => (#step tAcc) (List.map (fn v => (v, false)) vs),
+               inverse = NONE,
+               value = #value tAcc,
+               final = #final tAcc}
+            end
+          else if ln = "json_group_object" then
+            let
+              val tAcc = makeJsonGroupObjectWindowTagged maxLenOpt ()
+            in
+              {step = fn vs => (#step tAcc) (List.map (fn v => (v, false)) vs),
+               inverse = NONE,
+               value = #value tAcc,
+               final = #final tAcc}
+            end
+          else
+            let
+              val customTaggedOpt =
+                case #mkAggregateWithSubtypes ctx of
+                  SOME mk => mk name
+                | NONE => NONE
+            in
+              case customTaggedOpt of
+                SOME mkTagged =>
+                  let val tAcc = mkTagged ()
                   in
-                    {step = fn vs =>
-                       (case vs of
-                          v :: _ =>
-                            let val vn = normVal v
-                            in
-                              if SqliteValue.isNull vn then ()
-                              else
-                                case !best of
-                                  NONE => best := SOME vn
-                                | SOME b =>
-                                    if SqliteValue.compareWith coll (vn, b) = GREATER then best := SOME vn
-                                    else ()
-                            end
-                        | [] => ()),
+                    {step = fn vs => (#step tAcc) (List.map (fn v => (v, false)) vs),
                      inverse = NONE,
-                     value = SOME (fn () => Option.getOpt (!best, SqliteValue.Null)),
-                     final = fn () => Option.getOpt (!best, SqliteValue.Null)}
+                     value = NONE,
+                     final = #final tAcc}
                   end
-                else if ln = "group_concat" orelse ln = "string_agg" then
+              | NONE =>
                   let
-                    val itemsRev : string list ref = ref []
-                    val sepRef = ref ","
-                    fun getVal () =
-                      if List.null (!itemsRev) then SqliteValue.Null
-                      else SqliteValue.Text (String.concatWith (!sepRef) (List.rev (!itemsRev)))
+                    val customAggOpt =
+                      case #mkAggregate ctx of
+                        SOME mk => mk name
+                      | NONE => NONE
                   in
-                    {step = fn vs =>
-                       (case vs of
-                          [v] =>
-                            let val vn = normVal v
-                            in if SqliteValue.isNull vn then ()
-                               else itemsRev := SqliteValue.toText vn :: !itemsRev
-                            end
-                        | [v, sepV] =>
-                            let
-                              val vn = normVal v
-                              val sn = normVal sepV
-                            in
-                              if SqliteValue.isNull vn then ()
-                              else
-                                (sepRef := (if SqliteValue.isNull sn then "" else SqliteValue.toText sn);
-                                 itemsRev := SqliteValue.toText vn :: !itemsRev)
-                            end
-                        | _ => raise WindowError ("wrong number of arguments to function " ^ name ^ "()")),
-                     inverse = NONE,
-                     value = SOME getVal,
-                     final = getVal}
+                    case customAggOpt of
+                      SOME mkAgg =>
+                        let val aAcc = mkAgg ()
+                        in
+                          {step = #step aAcc,
+                           inverse = NONE,
+                           value = NONE,
+                           final = #final aAcc}
+                        end
+                    | NONE => raise WindowError ("no such window function: " ^ name)
                   end
-                else if ln = "json_group_array" then
-                  let
-                    val itemsRev : Json.value list ref = ref []
-                    fun getVal () =
-                      SqliteValue.Text (Json.encode (Json.Array (List.rev (!itemsRev))))
-                  in
-                    {step = fn vs =>
-                       (case vs of
-                          [v] => itemsRev := valToJson v :: !itemsRev
-                        | _ => raise WindowError "wrong number of arguments to function json_group_array()"),
-                     inverse = NONE,
-                     value = SOME getVal,
-                     final = getVal}
-                  end
-                else if ln = "json_group_object" then
-                  let
-                    val pairsRev : (string * Json.value) list ref = ref []
-                    fun getVal () =
-                      SqliteValue.Text (Json.encode (Json.Object (List.rev (!pairsRev))))
-                  in
-                    {step = fn vs =>
-                       (case vs of
-                          [kV, vV] =>
-                            (case normVal kV of
-                               SqliteValue.Null => ()
-                             | SqliteValue.Blob _ =>
-                                 raise WindowError "json_group_object() labels must be TEXT"
-                             | kn =>
-                                 pairsRev := (SqliteValue.toText kn, valToJson vV) :: !pairsRev)
-                        | _ => raise WindowError "wrong number of arguments to function json_group_object()"),
-                     inverse = NONE,
-                     value = SOME getVal,
-                     final = getVal}
-                  end
-                else
-                  raise WindowError ("no such window function: " ^ name)
-                end
-          end
+            end
     end
 
   (* ====================================================================== *)
@@ -660,11 +727,17 @@ struct
       val vn = normVal v
       fun bad () =
         raise WindowError ("frame " ^ which ^ " offset must be a non-negative integer")
+      fun exactIntFromReal (r : real) : int =
+        if not (Real.isFinite r) orelse r < 0.0 orelse not (Real.== (Real.realTrunc r, r)) then
+          bad ()
+        else if r >= 2147483647.0 then 2147483647
+        else Int.fromLarge (Real.toLargeInt IEEEReal.TO_ZERO r)
     in
       case vn of
         SqliteValue.Int i =>
           if i < 0 then bad ()
           else Int64.toInt (Int64.min (i, 2147483647))
+      | SqliteValue.Real r => exactIntFromReal r
       | SqliteValue.Text s =>
           let
             val num = SqliteValue.applyAffinity (SqliteValue.AffinityNumeric, SqliteValue.Text s)
@@ -673,6 +746,7 @@ struct
               SqliteValue.Int i =>
                 if i < 0 then bad ()
                 else Int64.toInt (Int64.min (i, 2147483647))
+            | SqliteValue.Real r => exactIntFromReal r
             | _ => bad ()
           end
       | _ => bad ()
@@ -796,14 +870,21 @@ struct
     | _ => false
 
   fun parsePositiveIntArg (v : SqliteValue.value, msg : string) : Int64.int =
-    let val vn = normVal v
+    let
+      val vn = normVal v
+      fun exactPosFromReal (r : real) : Int64.int =
+        if not (Real.isFinite r) orelse r < 1.0 orelse r >= 9223372036854775808.0 orelse
+           not (Real.== (Real.realTrunc r, r))
+        then raise WindowError msg
+        else Int64.fromLarge (Real.toLargeInt IEEEReal.TO_ZERO r)
     in
       case vn of
         SqliteValue.Int i => if i >= 1 then i else raise WindowError msg
-      | SqliteValue.Real _ => raise WindowError msg
+      | SqliteValue.Real r => exactPosFromReal r
       | SqliteValue.Text s =>
           (case SqliteValue.applyAffinity (SqliteValue.AffinityNumeric, SqliteValue.Text s) of
              SqliteValue.Int i => if i >= 1 then i else raise WindowError msg
+           | SqliteValue.Real r => exactPosFromReal r
            | _ => raise WindowError msg)
       | _ => raise WindowError msg
     end
@@ -1408,6 +1489,12 @@ struct
                         | WfAgg _ =>
                             let
                               val ln = norm (#name wc)
+                              val nArgs = List.length (#args wc)
+                              val maxLenOpt = maxLenLimitOf hooks
+                              val argColl =
+                                case #args wc of
+                                  arg0 :: _ => exprCollationFor (hooks, sampleEnv, arg0)
+                                | [] => #getCollation hooks "BINARY"
                               val passFilter =
                                 case #filter wc of
                                   NONE => Vector.tabulate (m, fn _ => true)
@@ -1422,6 +1509,11 @@ struct
                                             value : (unit -> SqliteValue.value) option,
                                             final : unit -> SqliteValue.value}) option =
                                 if hasCustomWin then NONE
+                                else if ln = "json_group_array" then
+                                  SOME (makeJsonGroupArrayWindowTagged maxLenOpt)
+                                else if ln = "json_group_object" then
+                                  SOME (makeJsonGroupObjectWindowTagged maxLenOpt)
+                                else if isBuiltinWinAggName ln then NONE
                                 else
                                   case (case #mkAggregateWithSubtypes ctx of
                                           SOME mk => mk (#name wc)
@@ -1430,20 +1522,7 @@ struct
                                       let val a = mkT ()
                                       in {step = #step a, value = NONE, final = #final a}
                                       end)
-                                  | NONE =>
-                                      let
-                                        val hasCustomAgg =
-                                          case #mkAggregate ctx of
-                                            SOME mk => Option.isSome (mk (#name wc))
-                                          | NONE => false
-                                      in
-                                        if hasCustomAgg then NONE
-                                        else if ln = "json_group_array" then
-                                          SOME makeJsonGroupArrayWindowTagged
-                                        else if ln = "json_group_object" then
-                                          SOME makeJsonGroupObjectWindowTagged
-                                        else NONE
-                                      end
+                                  | NONE => NONE
                             in
                               case mkTaggedWinOpt of
                                 SOME mkTaggedWin =>
@@ -1454,35 +1533,55 @@ struct
                                         else if #star wc then []
                                         else List.map (SqliteExpr.evalWithSubtypes hooks (rowEnvAt k)) (#args wc))
                                     val probeT = mkTaggedWin ()
-                                    val isMonoUnb =
+                                    val isUnbStart =
                                       (case startB of Q.UnboundedPreceding => true | _ => false) andalso
                                       excl = Q.ExcludeNoOthers andalso
-                                      Option.isSome (#value probeT) andalso
-                                      (case finishB of
-                                         Q.UnboundedFollowing => true
-                                       | Q.CurrentRow => true
-                                       | _ => false)
+                                      Option.isSome (#value probeT)
                                   in
-                                    if isMonoUnb then
+                                    if isUnbStart then
                                       let
-                                        val valFn = Option.valOf (#value probeT)
+                                        val accRef = ref probeT
                                         val curHi = ref ~1
                                         fun stepMono j =
                                           if j >= m then ()
                                           else
                                             let
                                               val () = #progressCheck ctx ()
-                                              val (_, hi) = frameRangeFor j
-                                              fun adv k =
-                                                if k > hi then ()
+                                              val (_, hiRaw) = frameRangeFor j
+                                              val hi = Int.max (~1, hiRaw)
+                                              val () =
+                                                if hi < !curHi then
+                                                  let
+                                                    val fresh = mkTaggedWin ()
+                                                    fun refeed k =
+                                                      if k > hi then ()
+                                                      else
+                                                        (if Vector.sub (passFilter, k) then
+                                                           (#step fresh) (Vector.sub (evaledTagged, k))
+                                                         else ();
+                                                         refeed (k + 1))
+                                                  in
+                                                    refeed 0;
+                                                    accRef := fresh;
+                                                    curHi := hi
+                                                  end
                                                 else
-                                                  (if Vector.sub (passFilter, k) then
-                                                     (#step probeT) (Vector.sub (evaledTagged, k))
-                                                   else ();
-                                                   adv (k + 1))
-                                              val () = adv (!curHi + 1)
-                                              val () = if hi > !curHi then curHi := hi else ()
-                                              val res = if j = m - 1 then (#final probeT) () else valFn ()
+                                                  let
+                                                    val acc = !accRef
+                                                    fun adv k =
+                                                      if k > hi then ()
+                                                      else
+                                                        (if Vector.sub (passFilter, k) then
+                                                           (#step acc) (Vector.sub (evaledTagged, k))
+                                                         else ();
+                                                         adv (k + 1))
+                                                  in
+                                                    adv (!curHi + 1);
+                                                    curHi := hi
+                                                  end
+                                              val acc = !accRef
+                                              val valFn = Option.valOf (#value acc)
+                                              val res = if j = m - 1 then (#final acc) () else valFn ()
                                             in
                                               setRes (j, res);
                                               stepMono (j + 1)
@@ -1522,53 +1621,165 @@ struct
                                   if not (Vector.sub (passFilter, k)) then []
                                   else if #star wc then []
                                   else List.map (SqliteExpr.eval hooks (rowEnvAt k)) (#args wc))
-                              val probeAcc = makeBuiltinWindowAcc (ctx, #name wc, #star wc)
+                              val probeAcc = makeBuiltinWindowAcc (ctx, #name wc, #star wc, nArgs, argColl)
                               val hasInverse = Option.isSome (#inverse probeAcc) andalso Option.isSome (#value probeAcc)
-                              val isMonotonicUnbounded =
+                              val isUnbStart =
                                 (case startB of Q.UnboundedPreceding => true | _ => false) andalso
                                 excl = Q.ExcludeNoOthers andalso
-                                Option.isSome (#value probeAcc) andalso
-                                (case finishB of
-                                   Q.UnboundedFollowing => true
-                                 | Q.CurrentRow => true
-                                 | _ => false)
+                                Option.isSome (#value probeAcc)
+                              val canUseSwag =
+                                not hasCustomWin andalso
+                                not hasInverse andalso
+                                not isUnbStart andalso
+                                excl = Q.ExcludeNoOthers andalso
+                                (ln = "min" orelse ln = "max" orelse ln = "total" orelse
+                                 ln = "avg" orelse ln = "sum")
+
+                              fun evalSingleRowFallback (j : int, lo : int, hi : int) : SqliteValue.value =
+                                let
+                                  val acc = makeBuiltinWindowAcc (ctx, #name wc, #star wc, nArgs, argColl)
+                                  fun feed k =
+                                    if k > hi then ()
+                                    else
+                                      (if Vector.sub (passFilter, k) andalso not (isExcluded (j, k)) then
+                                         (#step acc) (Vector.sub (evaledArgs, k))
+                                       else ();
+                                       feed (k + 1))
+                                in
+                                  feed lo;
+                                  (#final acc) ()
+                                end
+
+                              fun runSwag {empty : 's,
+                                           fromArgs : SqliteValue.value list -> 's,
+                                           combine : 's * 's -> 's,
+                                           toValue : 's -> SqliteValue.value} : unit =
+                                let
+                                  val front : ('s * 's) list ref = ref []
+                                  val back : 's list ref = ref []
+                                  val backAgg : 's ref = ref empty
+                                  val curLo = ref 0
+                                  val curHi = ref ~1
+                                  fun clearQ () = (front := []; back := []; backAgg := empty)
+                                  fun itemState (k : int) : 's =
+                                    if Vector.sub (passFilter, k) then fromArgs (Vector.sub (evaledArgs, k))
+                                    else empty
+                                  fun pushBack (s : 's) =
+                                    (back := s :: !back;
+                                     backAgg := combine (!backAgg, s))
+                                  fun popFront () =
+                                    case !front of
+                                      _ :: rest => front := rest
+                                    | [] =>
+                                        let
+                                          fun xfer ([], _, acc) = acc
+                                            | xfer (x :: xs, run, acc) =
+                                                let val nxt = combine (x, run)
+                                                in xfer (xs, nxt, (x, nxt) :: acc)
+                                                end
+                                          val moved = xfer (!back, empty, [])
+                                        in
+                                          back := [];
+                                          backAgg := empty;
+                                          case moved of
+                                            _ :: rest => front := rest
+                                          | [] => front := []
+                                        end
+                                  fun pushRange (a, b) =
+                                    let fun lp k = if k > b then () else (pushBack (itemState k); lp (k + 1))
+                                    in lp a
+                                    end
+                                  fun popN n = if n <= 0 then () else (popFront (); popN (n - 1))
+                                  fun queryQ () : 's =
+                                    case !front of
+                                      [] => !backAgg
+                                    | (_, fAgg) :: _ => combine (fAgg, !backAgg)
+                                  fun loop j =
+                                    if j >= m then ()
+                                    else
+                                      let
+                                        val () = #progressCheck ctx ()
+                                        val (lo, hi) = frameRangeFor j
+                                        val () =
+                                          if lo > hi then
+                                            (clearQ (); curLo := lo; curHi := lo - 1)
+                                          else if !curLo > !curHi then
+                                            (clearQ (); pushRange (lo, hi); curLo := lo; curHi := hi)
+                                          else if lo >= !curLo andalso hi >= !curHi then
+                                            if lo > !curHi then
+                                              (clearQ (); pushRange (lo, hi); curLo := lo; curHi := hi)
+                                            else
+                                              (pushRange (!curHi + 1, hi);
+                                               popN (lo - !curLo);
+                                               curLo := lo;
+                                               curHi := hi)
+                                          else
+                                            (clearQ (); pushRange (lo, hi); curLo := lo; curHi := hi)
+                                      in
+                                        setRes (j, toValue (queryQ ()));
+                                        loop (j + 1)
+                                      end
+                                in
+                                  loop 0
+                                end
                             in
                               if hasInverse then
                                 let
                                   val invFn = Option.valOf (#inverse probeAcc)
                                   val valFn = Option.valOf (#value probeAcc)
                                   val active = Array.array (m, false)
-                                  fun updateRange (lo : int, hi : int, j : int) =
-                                    let
-                                      fun setActive (k : int, want : bool) =
-                                        let val cur = Array.sub (active, k)
-                                        in
-                                          if cur = want then ()
-                                          else if want then
-                                            (Array.update (active, k, true);
-                                             (#step probeAcc) (Vector.sub (evaledArgs, k)))
-                                          else
-                                            (Array.update (active, k, false);
-                                             invFn (Vector.sub (evaledArgs, k)))
-                                        end
-                                      fun loopOff (k : int) =
-                                        if k >= m then ()
-                                        else
-                                          let
-                                            val want =
-                                              k >= lo andalso k <= hi andalso
-                                              Vector.sub (passFilter, k) andalso
-                                              not (isExcluded (j, k))
-                                          in
-                                            setActive (k, want);
-                                            loopOff (k + 1)
-                                          end
-                                    in
-                                      (* Track incremental range when ExcludeNoOthers *)
-                                      loopOff 0
-                                    end
                                   val prevLo = ref 0
                                   val prevHi = ref ~1
+                                  fun setActive (k : int, want : bool) =
+                                    let val cur = Array.sub (active, k)
+                                    in
+                                      if cur = want then ()
+                                      else if want then
+                                        (Array.update (active, k, true);
+                                         (#step probeAcc) (Vector.sub (evaledArgs, k)))
+                                      else
+                                        (Array.update (active, k, false);
+                                         invFn (Vector.sub (evaledArgs, k)))
+                                    end
+                                  fun updateRangeBounded (lo : int, hi : int, j : int) =
+                                    let
+                                      val pL = !prevLo
+                                      val pH = !prevHi
+                                      fun scanRange (a : int, b : int) =
+                                        if a > b then ()
+                                        else
+                                          let
+                                            val loC = Int.max (0, a)
+                                            val hiC = Int.min (m - 1, b)
+                                            fun lp k =
+                                              if k > hiC then ()
+                                              else
+                                                let
+                                                  val want =
+                                                    k >= lo andalso k <= hi andalso
+                                                    Vector.sub (passFilter, k) andalso
+                                                    not (isExcluded (j, k))
+                                                in
+                                                  setActive (k, want);
+                                                  lp (k + 1)
+                                                end
+                                          in
+                                            lp loC
+                                          end
+                                    in
+                                      if pL <= pH andalso lo <= hi then
+                                        if pH < lo orelse hi < pL then
+                                          (scanRange (pL, pH); scanRange (lo, hi))
+                                        else
+                                          scanRange (Int.min (pL, lo), Int.max (pH, hi))
+                                      else if pL <= pH then
+                                        scanRange (pL, pH)
+                                      else if lo <= hi then
+                                        scanRange (lo, hi)
+                                      else ();
+                                      prevLo := lo;
+                                      prevHi := hi
+                                    end
                                   fun stepSliding (j : int) =
                                     if j >= m then ()
                                     else
@@ -1622,7 +1833,7 @@ struct
                                               prevHi := hi
                                             end
                                           else
-                                            updateRange (lo, hi, j)
+                                            updateRangeBounded (lo, hi, j)
                                         val res =
                                           if j = m - 1 then (#final probeAcc) ()
                                           else valFn ()
@@ -1633,26 +1844,50 @@ struct
                                 in
                                   stepSliding 0
                                 end
-                              else if isMonotonicUnbounded then
+                              else if isUnbStart then
                                 let
-                                  val valFn = Option.valOf (#value probeAcc)
+                                  val accRef = ref probeAcc
                                   val curHi = ref ~1
                                   fun stepMono j =
                                     if j >= m then ()
                                     else
                                       let
                                         val () = #progressCheck ctx ()
-                                        val (_, hi) = frameRangeFor j
-                                        fun adv k =
-                                          if k > hi then ()
+                                        val (_, hiRaw) = frameRangeFor j
+                                        val hi = Int.max (~1, hiRaw)
+                                        val () =
+                                          if hi < !curHi then
+                                            let
+                                              val fresh = makeBuiltinWindowAcc (ctx, #name wc, #star wc, nArgs, argColl)
+                                              fun refeed k =
+                                                if k > hi then ()
+                                                else
+                                                  (if Vector.sub (passFilter, k) then
+                                                     (#step fresh) (Vector.sub (evaledArgs, k))
+                                                   else ();
+                                                   refeed (k + 1))
+                                            in
+                                              refeed 0;
+                                              accRef := fresh;
+                                              curHi := hi
+                                            end
                                           else
-                                            (if Vector.sub (passFilter, k) then
-                                               (#step probeAcc) (Vector.sub (evaledArgs, k))
-                                             else ();
-                                             adv (k + 1))
-                                        val () = adv (!curHi + 1)
-                                        val () = if hi > !curHi then curHi := hi else ()
-                                        val res = if j = m - 1 then (#final probeAcc) () else valFn ()
+                                            let
+                                              val acc = !accRef
+                                              fun adv k =
+                                                if k > hi then ()
+                                                else
+                                                  (if Vector.sub (passFilter, k) then
+                                                     (#step acc) (Vector.sub (evaledArgs, k))
+                                                   else ();
+                                                   adv (k + 1))
+                                            in
+                                              adv (!curHi + 1);
+                                              curHi := hi
+                                            end
+                                        val acc = !accRef
+                                        val valFn = Option.valOf (#value acc)
+                                        val res = if j = m - 1 then (#final acc) () else valFn ()
                                       in
                                         setRes (j, res);
                                         stepMono (j + 1)
@@ -1660,6 +1895,178 @@ struct
                                 in
                                   stepMono 0
                                 end
+                              else if canUseSwag then
+                                if ln = "min" then
+                                  runSwag
+                                    {empty = NONE,
+                                     fromArgs = fn vs =>
+                                       (case vs of
+                                          v :: _ =>
+                                            let val vn = normVal v
+                                            in if SqliteValue.isNull vn then NONE else SOME vn
+                                            end
+                                        | [] => NONE),
+                                     combine = fn (a, b) =>
+                                       (case (a, b) of
+                                          (NONE, x) => x
+                                        | (x, NONE) => x
+                                        | (SOME va, SOME vb) =>
+                                            if SqliteValue.compareWith argColl (vb, va) = LESS then SOME vb
+                                            else SOME va),
+                                     toValue = fn opt => Option.getOpt (opt, SqliteValue.Null)}
+                                else if ln = "max" then
+                                  runSwag
+                                    {empty = NONE,
+                                     fromArgs = fn vs =>
+                                       (case vs of
+                                          v :: _ =>
+                                            let val vn = normVal v
+                                            in if SqliteValue.isNull vn then NONE else SOME vn
+                                            end
+                                        | [] => NONE),
+                                     combine = fn (a, b) =>
+                                       (case (a, b) of
+                                          (NONE, x) => x
+                                        | (x, NONE) => x
+                                        | (SOME va, SOME vb) =>
+                                            if SqliteValue.compareWith argColl (vb, va) = GREATER then SOME vb
+                                            else SOME va),
+                                     toValue = fn opt => Option.getOpt (opt, SqliteValue.Null)}
+                                else if ln = "total" then
+                                  runSwag
+                                    {empty = 0.0,
+                                     fromArgs = fn vs =>
+                                       (case vs of
+                                          v :: _ =>
+                                            (case normVal v of
+                                               SqliteValue.Null => 0.0
+                                             | vn =>
+                                                 let val r = SqliteValue.toReal vn
+                                                 in if Real.isNan r then 0.0 else r
+                                                 end)
+                                        | [] => 0.0),
+                                     combine = fn (a, b) => a + b,
+                                     toValue = fn s => SqliteValue.Real s}
+                                else if ln = "sum" then
+                                  let
+                                    datatype sum_agg =
+                                        SEmpty
+                                      | SInt of Int64.int
+                                      | SReal of real
+                                      | SOverflow
+                                    fun valToSum (v : SqliteValue.value) : sum_agg =
+                                      case normVal v of
+                                        SqliteValue.Null => SEmpty
+                                      | SqliteValue.Int i => SInt i
+                                      | SqliteValue.Real r => SReal r
+                                      | other =>
+                                          let val num = SqliteValue.applyAffinity (SqliteValue.AffinityNumeric, other)
+                                          in
+                                            case num of
+                                              SqliteValue.Int i => SInt i
+                                            | SqliteValue.Real r => SReal r
+                                            | _ => SReal (SqliteValue.toReal other)
+                                          end
+                                    fun combineSum (a : sum_agg, b : sum_agg) : sum_agg =
+                                      case (a, b) of
+                                        (SEmpty, x) => x
+                                      | (x, SEmpty) => x
+                                      | (SOverflow, _) => SOverflow
+                                      | (_, SOverflow) => SOverflow
+                                      | (SInt x, SInt y) =>
+                                          (SInt (Int64.+ (x, y)) handle Overflow => SOverflow)
+                                      | (SInt x, SReal y) => SReal (Real.fromLargeInt (Int64.toLarge x) + y)
+                                      | (SReal x, SInt y) => SReal (x + Real.fromLargeInt (Int64.toLarge y))
+                                      | (SReal x, SReal y) => SReal (x + y)
+                                    val front : (sum_agg * sum_agg) list ref = ref []
+                                    val back : sum_agg list ref = ref []
+                                    val backAgg : sum_agg ref = ref SEmpty
+                                    val curLo = ref 0
+                                    val curHi = ref ~1
+                                    fun clearQ () = (front := []; back := []; backAgg := SEmpty)
+                                    fun itemState k =
+                                      if Vector.sub (passFilter, k) then
+                                        (case Vector.sub (evaledArgs, k) of
+                                           v :: _ => valToSum v
+                                         | [] => SEmpty)
+                                      else SEmpty
+                                    fun pushBack s = (back := s :: !back; backAgg := combineSum (!backAgg, s))
+                                    fun popFront () =
+                                      case !front of
+                                        _ :: rest => front := rest
+                                      | [] =>
+                                          let
+                                            fun xfer ([], _, acc) = acc
+                                              | xfer (x :: xs, run, acc) =
+                                                  let val nxt = combineSum (x, run)
+                                                  in xfer (xs, nxt, (x, nxt) :: acc)
+                                                  end
+                                            val moved = xfer (!back, SEmpty, [])
+                                          in
+                                            back := [];
+                                            backAgg := SEmpty;
+                                            case moved of _ :: rest => front := rest | [] => front := []
+                                          end
+                                    fun pushRange (a, b) =
+                                      let fun lp k = if k > b then () else (pushBack (itemState k); lp (k + 1))
+                                      in lp a
+                                      end
+                                    fun popN n = if n <= 0 then () else (popFront (); popN (n - 1))
+                                    fun queryQ () =
+                                      case !front of
+                                        [] => !backAgg
+                                      | (_, fAgg) :: _ => combineSum (fAgg, !backAgg)
+                                    fun loop j =
+                                      if j >= m then ()
+                                      else
+                                        let
+                                          val () = #progressCheck ctx ()
+                                          val (lo, hi) = frameRangeFor j
+                                          val () =
+                                            if lo > hi then
+                                              (clearQ (); curLo := lo; curHi := lo - 1)
+                                            else if !curLo > !curHi then
+                                              (clearQ (); pushRange (lo, hi); curLo := lo; curHi := hi)
+                                            else if lo >= !curLo andalso hi >= !curHi then
+                                              if lo > !curHi then
+                                                (clearQ (); pushRange (lo, hi); curLo := lo; curHi := hi)
+                                              else
+                                                (pushRange (!curHi + 1, hi);
+                                                 popN (lo - !curLo);
+                                                 curLo := lo;
+                                                 curHi := hi)
+                                            else
+                                              (clearQ (); pushRange (lo, hi); curLo := lo; curHi := hi)
+                                          val res =
+                                            case queryQ () of
+                                              SEmpty => SqliteValue.Null
+                                            | SInt i => SqliteValue.Int i
+                                            | SReal r => if Real.isNan r then SqliteValue.Null else SqliteValue.Real r
+                                            | SOverflow => evalSingleRowFallback (j, lo, hi)
+                                        in
+                                          setRes (j, res);
+                                          loop (j + 1)
+                                        end
+                                  in
+                                    loop 0
+                                  end
+                                else (* avg *)
+                                  runSwag
+                                    {empty = (0 : Int64.int, 0.0),
+                                     fromArgs = fn vs =>
+                                       (case vs of
+                                          v :: _ =>
+                                            (case normVal v of
+                                               SqliteValue.Null => (0 : Int64.int, 0.0)
+                                             | vn =>
+                                                 let val r = SqliteValue.toReal vn
+                                                 in if Real.isNan r then (0 : Int64.int, 0.0) else (1 : Int64.int, r)
+                                                 end)
+                                        | [] => (0 : Int64.int, 0.0)),
+                                     combine = fn ((c1, s1), (c2, s2)) => (Int64.+ (c1, c2), s1 + s2),
+                                     toValue = fn (c, s) =>
+                                       if c = 0 then SqliteValue.Null
+                                       else SqliteValue.Real (s / Real.fromLargeInt (Int64.toLarge c))}
                               else
                                 let
                                   fun stepPerRow j =
@@ -1668,17 +2075,8 @@ struct
                                       let
                                         val () = #progressCheck ctx ()
                                         val (lo, hi) = frameRangeFor j
-                                        val acc = makeBuiltinWindowAcc (ctx, #name wc, #star wc)
-                                        fun feed k =
-                                          if k > hi then ()
-                                          else
-                                            (if Vector.sub (passFilter, k) andalso not (isExcluded (j, k)) then
-                                               (#step acc) (Vector.sub (evaledArgs, k))
-                                             else ();
-                                             feed (k + 1))
-                                        val () = feed lo
                                       in
-                                        setRes (j, (#final acc) ());
+                                        setRes (j, evalSingleRowFallback (j, lo, hi));
                                         stepPerRow (j + 1)
                                       end
                                 in

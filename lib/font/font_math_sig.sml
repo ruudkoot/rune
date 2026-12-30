@@ -88,8 +88,7 @@ sig
     emptyAscDescFallback : bool
   } -> {advancePt : real, ascentPt : real, descentPt : real, italicCorrPt : real}
 
-  (* `stretchGlyph cfg` selects a discrete size variant or builds a multi-part
-     `GlyphAssembly` from `mathTable` for `glyphId` (horizontal or vertical) to cover `targetPt`. *)
+  (* `stretchGlyph cfg` selects a discrete variant or builds a multi-part `GlyphAssembly` from `mathTable` to cover `targetPt`. *)
   val stretchGlyph : {
     mathFont : OpenType.font,
     mathTable : OpenTypeMath.math_table,

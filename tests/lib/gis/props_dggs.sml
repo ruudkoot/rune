@@ -109,6 +109,8 @@ struct
           val qk = TG.tileToQuadkey t
           val qkBack = TG.quadkeyToTile qk
           val b = TG.tileToBounds t
+          val cov = TG.tilesForBounds (#z t) b
+          val covExact = Vector.length cov = 1 andalso Vector.sub (cov, 0) = t
           val midLon = 0.5 * (#minX b + #maxX b)
           val midLat = 0.5 * (#minY b + #maxY b)
           val olc = TG.encodeOlc 10 (midLon, midLat)
@@ -118,7 +120,7 @@ struct
             midLat >= #minY bb - 1.0e~9 andalso midLat <= #maxY bb + 1.0e~9
             andalso midLon >= #minX bb - 1.0e~9 andalso midLon <= #maxX bb + 1.0e~9
         in
-          Prop.holds (xyzBack = t andalso qkBack = t andalso TG.isFullOlc olc andalso olcContains)
+          Prop.holds (xyzBack = t andalso qkBack = t andalso covExact andalso TG.isFullOlc olc andalso olcContains)
         end))))
 
   fun propS2Cell () =

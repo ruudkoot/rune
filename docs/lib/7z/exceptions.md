@@ -5,6 +5,7 @@
 From the **Raises** paragraphs of the documented entries.
 
 - `CryptoError`: [`deriveKey`](sig/SEVEN_ZIP_CRYPTO.md#val-derivekey) of SEVEN_ZIP_CRYPTO
+- `Subscript`: [`folderAt`](sig/SEVEN_ZIP.md#val-folderat) of SEVEN_ZIP
 
 ---
 

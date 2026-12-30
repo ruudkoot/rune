@@ -19,12 +19,14 @@ structure UnitFormat :> UNIT_FORMAT
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`UnitFormat`](../str/UnitFormat.md) | Human / Pint / SI expression parser and multi-style formatter supporting ASCII, Unicode superscripts and symbols, `lib/pretty` documents, LaTeX math, LaTeX `siunitx` (`\qty{...}{...}`), UCUM, UDUNITS-2, mixed compound quantities (`5 ft 11 in`), and metrological uncertainty notation. | [lib/units/unit\_format.sml](../../../../lib/units/unit_format.sml) |
+| [`UnitFormat`](../str/UnitFormat.md) | Human / Pint / SI expression parser and multi-style formatter for units and quantities. | [lib/units/unit\_format.sml](../../../../lib/units/unit_format.sml) |
 
-Human / Pint / SI expression parser and multi-style formatter supporting
-ASCII, Unicode superscripts and symbols, `lib/pretty` documents, LaTeX
-math, LaTeX `siunitx` (`\qty{...}{...}`), UCUM, UDUNITS-2, mixed compound
-quantities (`5 ft 11 in`), and metrological uncertainty notation.
+Human / Pint / SI expression parser and multi-style formatter for units and
+quantities.
+
+Supports ASCII, Unicode superscripts and symbols, `lib/pretty` documents,
+LaTeX math, LaTeX `siunitx` (`\qty{...}{...}`), UCUM, UDUNITS-2, mixed
+compound quantities (`5 ft 11 in`), and metrological uncertainty notation.
 
 ## Contents
 

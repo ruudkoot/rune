@@ -22,8 +22,7 @@ structure Audio :> AUDIO
 | [`Audio`](../str/Audio.md) | Immutable unboxed strided audio buffers, scoped mutable sample buffers, lossless frame/channel operations, and signal metrics (docs/plans/lib/audio.md, M2). | [lib/audio/audio.sml](../../../../lib/audio/audio.sml) |
 
 Immutable unboxed strided audio buffers, scoped mutable sample buffers,
-orthogonal sample-format, packing, and speaker-layout descriptors, lossless
-discrete frame/channel operations, and signal quality metrics.
+orthogonal format/layout descriptors, lossless transforms, and metrics.
 
 Counterpart to `IMAGE`: each [`Audio.t`](#type-t) stores samples in a contiguous unboxed
 [`Word8Vector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector) with explicit byte `offset` and `planeStride`, enabling

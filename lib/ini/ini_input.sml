@@ -35,6 +35,10 @@ struct
           let val c0 = Char.ord (String.sub (s, i)) in
             if c0 < 0x80 then
               if c0 = 0x0A then loop (i + 1, line + 1, 1)
+              else if c0 = 0x0D then
+                if i + 1 < n andalso Char.ord (String.sub (s, i + 1)) = 0x0A then
+                  loop (i + 2, line + 1, 1)
+                else loop (i + 1, line + 1, 1)
               else loop (i + 1, line, col + 1)
             else
               case Utf8.decode (s, i) of
@@ -96,7 +100,7 @@ struct
     forced : Encoding.scheme option,
     allowBom : bool,
     maxInputBytes : int option,
-    totalBytes : int,
+    totalBytes : IntInf.int,
     phase : phase
   }
 
@@ -105,27 +109,34 @@ struct
     forced = IniConfig.encodingOf cfg,
     allowBom = IniConfig.allowBomOf cfg,
     maxInputBytes = #maxInputBytes (IniConfig.limitsOf cfg),
-    totalBytes = 0,
+    totalBytes = IntInf.fromInt 0,
     phase = Sniffing (Word8Vector.fromList [])
   }
 
-  fun checkMaxInput (d : byte_decoder, extra : int) : int =
+  fun failAtInf (src, off : IntInf.int, line, col, cat, code, msg) =
     let
-      val nextTotal = #totalBytes d + extra
+      val p : IniPos.pos = {byteOffset = off, bitOffset = 0, line = line, column = col}
+    in
+      raise mkError (cat, code, msg, {source = src, startPos = p, endPos = p}, NONE)
+    end
+
+  fun checkMaxInput (d : byte_decoder, extra : int) : IntInf.int =
+    let
+      val nextTotal = IntInf.+ (#totalBytes d, IntInf.fromInt extra)
     in
       case #maxInputBytes d of
         SOME lim =>
-          if nextTotal > lim then
-            failAt (#source d, nextTotal, 1, 1, IniPos.Limit, "L001",
-                    "input size exceeds maxInputBytes (" ^ Int.toString lim ^ ")")
+          if lim < 0 orelse IntInf.> (nextTotal, IntInf.fromInt lim) then
+            failAtInf (#source d, nextTotal, 1, 1, IniPos.Limit, "L001",
+                       "input size exceeds maxInputBytes (" ^ Int.toString lim ^ ")")
           else nextTotal
       | NONE => nextTotal
     end
 
-  fun resolveSniff (d : byte_decoder, buf : Word8Vector.vector)
+  fun resolveSniffSlice (d : byte_decoder, bufSlice : Word8VectorSlice.slice)
       : string * {encoding : Encoding.scheme, hasBom : bool} * phase =
     let
-      val bomOpt = Encoding.sniffBom (Word8VectorSlice.full buf)
+      val bomOpt = Encoding.sniffBom bufSlice
       val (scheme, hasBom, skip) =
         case (bomOpt, #forced d) of
           (SOME (bom, bomLen), NONE) =>
@@ -156,7 +167,7 @@ struct
             end
         | (NONE, NONE) => (Encoding.Utf8, false, 0)
       val dec0 = Encoding.decoder scheme
-      val restSlice = Word8VectorSlice.slice (buf, skip, NONE)
+      val restSlice = Word8VectorSlice.subslice (bufSlice, skip, NONE)
       val (text, dec1) =
         Encoding.decodeChunk (dec0, restSlice)
         handle Encoding.EncodingError {offset, message, ...} =>
@@ -173,6 +184,7 @@ struct
       : string * {encoding : Encoding.scheme, hasBom : bool} option * byte_decoder =
     let
       val len = Word8VectorSlice.length slice
+      val baseBytes = #totalBytes d
       val nextTotal = checkMaxInput (d, len)
       fun upd ph : byte_decoder = {
         source = #source d,
@@ -188,15 +200,48 @@ struct
         case #phase d of
           Sniffing prev =>
             let
-              val combined = Word8Vector.concat [prev, Word8VectorSlice.vector slice]
+              val prevLen = Word8Vector.length prev
             in
-              if Word8Vector.length combined < 4 then
-                ("", NONE, upd (Sniffing combined))
-              else
+              if prevLen = 0 andalso len >= 4 then
+                (* Zero-copy fast path for slices >= 4 bytes *)
                 let
-                  val (text, info, ph) = resolveSniff (d, combined)
+                  val (text, info, ph) = resolveSniffSlice (d, slice)
                 in
                   (text, SOME info, upd ph)
+                end
+              else if prevLen + len < 4 then
+                let
+                  val combined = Word8Vector.concat [prev, Word8VectorSlice.vector slice]
+                in
+                  ("", NONE, upd (Sniffing combined))
+                end
+              else
+                let
+                  val takeFromSlice = Int.min (len, 4 - prevLen)
+                  val headPart = Word8VectorSlice.vector (Word8VectorSlice.subslice (slice, 0, SOME takeFromSlice))
+                  val headerVec = Word8Vector.concat [prev, headPart]
+                  val (text1, info, ph1) = resolveSniffSlice (d, Word8VectorSlice.full headerVec)
+                  val remSlice = Word8VectorSlice.subslice (slice, takeFromSlice, NONE)
+                in
+                  if Word8VectorSlice.length remSlice = 0 then
+                    (text1, SOME info, upd ph1)
+                  else
+                    case ph1 of
+                      Active {scheme, hasBom, dec} =>
+                        let
+                          val (text2, dec2) =
+                            Encoding.decodeChunk (dec, remSlice)
+                            handle Encoding.EncodingError {offset, message, ...} =>
+                              let
+                                val cat = if scheme = Encoding.Utf8 then IniPos.Utf8 else IniPos.Encoding
+                              in
+                                failAtInf (#source d, IntInf.+ (IntInf.fromInt (prevLen + takeFromSlice), IntInf.fromInt offset),
+                                           1, 1, cat, "E003", message)
+                              end
+                        in
+                          (text1 ^ text2, SOME info, upd (Active {scheme = scheme, hasBom = hasBom, dec = dec2}))
+                        end
+                    | Sniffing _ => (text1, SOME info, upd ph1)
                 end
             end
         | Active {scheme, hasBom, dec} =>
@@ -207,7 +252,7 @@ struct
                   let
                     val cat = if scheme = Encoding.Utf8 then IniPos.Utf8 else IniPos.Encoding
                   in
-                    failAt (#source d, offset, 1, 1, cat, "E003", message)
+                    failAtInf (#source d, IntInf.+ (baseBytes, IntInf.fromInt offset), 1, 1, cat, "E003", message)
                   end
             in
               (text, NONE, upd (Active {scheme = scheme, hasBom = hasBom, dec = dec1}))
@@ -219,14 +264,14 @@ struct
     case #phase d of
       Sniffing prev =>
         let
-          val (text1, info, ph) = resolveSniff (d, prev)
+          val (text1, info, ph) = resolveSniffSlice (d, Word8VectorSlice.full prev)
           val text2 =
             case ph of
               Active {scheme, dec, ...} =>
                 (Encoding.finishDecode dec
                  handle Encoding.EncodingError {offset, message, ...} =>
                    let val cat = if scheme = Encoding.Utf8 then IniPos.Utf8 else IniPos.Encoding
-                   in failAt (#source d, offset, 1, 1, cat, "E004", message) end)
+                   in failAtInf (#source d, IntInf.+ (#totalBytes d, IntInf.fromInt offset), 1, 1, cat, "E004", message) end)
             | Sniffing _ => ""
         in
           (text1 ^ text2, SOME info)
@@ -237,7 +282,7 @@ struct
             Encoding.finishDecode dec
             handle Encoding.EncodingError {offset, message, ...} =>
               let val cat = if scheme = Encoding.Utf8 then IniPos.Utf8 else IniPos.Encoding
-              in failAt (#source d, offset, 1, 1, cat, "E004", message) end
+              in failAtInf (#source d, IntInf.+ (#totalBytes d, IntInf.fromInt offset), 1, 1, cat, "E004", message) end
         in
           (tail, NONE)
         end

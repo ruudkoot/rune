@@ -380,12 +380,69 @@ struct
       check ("Filtered P4 subgraph has |Aut| = 2", #groupSize filtRes = 2)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. 1-WL hash must be strictly permutation-invariant at rounds = 0, 1, 2 before stabilization *)
+      val p5 = GraphGen.path (GraphCsr.Undirected, 5)
+      val p5Swap12 = permuteCsr (p5, Vector.fromList [0, 2, 1, 3, 4])
+      fun wlEq r =
+        #hash (GraphIso.wl1Hash {rounds = r, nodeColors = NONE} (GraphCsr.fullView p5))
+        = #hash (GraphIso.wl1Hash {rounds = r, nodeColors = NONE} (GraphCsr.fullView p5Swap12))
+
+      (* 2. Disjoint 2-regular union C3 U C4 U C5: all 12 vertices in 1 initial cell, |Aut| = 6*8*10 = 480 *)
+      val c345 = GraphCsr.fromEdgesUnweighted {
+        direction = GraphCsr.Undirected,
+        nodeCount = 12,
+        edges = [
+          (0, 1), (1, 2), (2, 0),
+          (3, 4), (4, 5), (5, 6), (6, 3),
+          (7, 8), (8, 9), (9, 10), (10, 11), (11, 7)
+        ]
+      }
+      val opts = {limits = GraphLimits.defaultLimits, nodeColors = NONE}
+      val r345 = GraphIso.canonicalNauty opts (GraphCsr.fullView c345)
+      val c345P = permuteCsr (c345, Vector.fromList [7, 3, 0, 11, 8, 4, 1, 9, 5, 2, 10, 6])
+      val r345P = GraphIso.canonicalNauty opts (GraphCsr.fullView c345P)
+      val cf345 = GraphIso.canonicalForm (GraphCsr.fullView c345, #canonicalOrder r345)
+      val cf345P = GraphIso.canonicalForm (GraphCsr.fullView c345P, #canonicalOrder r345P)
+
+      (* 3. Self-loops and multi-edges in nauty canonical labeling *)
+      val multiLoop = GraphCsr.fromEdgesUnweighted {
+        direction = GraphCsr.Undirected,
+        nodeCount = 4,
+        edges = [(0, 0), (1, 1), (0, 1), (0, 1), (2, 3), (2, 3), (0, 2), (1, 3)]
+      }
+      val mlP = permuteCsr (multiLoop, Vector.fromList [3, 2, 1, 0])
+      val rMl = GraphIso.canonicalNauty opts (GraphCsr.fullView multiLoop)
+      val rMlP = GraphIso.canonicalNauty opts (GraphCsr.fullView mlP)
+      val cfMl = GraphIso.canonicalForm (GraphCsr.fullView multiLoop, #canonicalOrder rMl)
+      val cfMlP = GraphIso.canonicalForm (GraphCsr.fullView mlP, #canonicalOrder rMlP)
+
+      (* 4. Disjoint 6*K2: |Aut| = 6! * 2^6 = 46080, verifies fast orbit pruning *)
+      val k2x6 = GraphCsr.fromEdgesUnweighted {
+        direction = GraphCsr.Undirected,
+        nodeCount = 12,
+        edges = [(0, 1), (2, 3), (4, 5), (6, 7), (8, 9), (10, 11)]
+      }
+      val rK2x6 = GraphIso.canonicalNauty opts (GraphCsr.fullView k2x6)
+    in
+      check ("WL-1 permutation-invariant on P5 at rounds 0, 1, 2 (pre-stabilization)",
+        wlEq 0 andalso wlEq 1 andalso wlEq 2);
+      check ("nauty on C3 U C4 U C5 gives |Aut| = 480 and canonicalForm invariant under perm",
+        #groupSize r345 = 480 andalso #groupSize r345P = 480 andalso csrByteEqual (cf345, cf345P));
+      check ("nauty on multigraph with self-loops gives |Aut| = 2 and invariant canonicalForm",
+        #groupSize rMl = 2 andalso #groupSize rMlP = 2 andalso csrByteEqual (cfMl, cfMlP));
+      check ("nauty on 6*K2 gives exact |Aut| = 46080",
+        #groupSize rK2x6 = 46080)
+    end
+
   val tests =
     Test.describe "graph/iso_nauty"
       [Test.it "vf2-iso-and-subgraph" testVf2IsoAndSubgraph,
        Test.it "wl1-hash" testWl1Hash,
        Test.it "nauty-group-orders-and-canonical-forms" testNautyGroupOrdersAndPermutations,
-       Test.it "nauty-strongly-regular-and-colored" testStronglyRegularAndColoredNauty]
+       Test.it "nauty-strongly-regular-and-colored" testStronglyRegularAndColoredNauty,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure GraphIsoTestsMain =

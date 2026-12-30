@@ -463,7 +463,7 @@ val newZipDeflater : encode_options -> deflater
 val newAloneDeflater : encode_options -> deflater
 ```
 
-`newAloneDeflater opts` allocates a streaming standalone `.lzma` encoder (writes unknown-size header + EOPM).
+`newAloneDeflater opts` allocates a streaming standalone `.lzma` encoder configured by `opts`.
 
 ### <a name="val-newrawdeflater"></a>`newRawDeflater`
 

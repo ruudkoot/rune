@@ -378,8 +378,11 @@ struct
     end
 
   fun sampleSpectrogram (th : t) (t : real) : Color.t =
-    let val u = if Real.isFinite t then Real.max (0.0, Real.min (1.0, t)) else 0.0
-    in ColorPalette.ramp ColorPalette.InterpOklab (#spectrogramCmap th) u end
+    case #spectrogramCmap th of
+      [] => #defaultTagColor th
+    | cmap =>
+        let val u = if Real.isFinite t then Real.max (0.0, Real.min (1.0, t)) else 0.0
+        in ColorPalette.ramp ColorPalette.InterpOklab cmap u end
 
   fun withSpectrogramCmap (cmap : (real * Color.t) list) (th : t) : t = {
     name = #name th,

@@ -35,7 +35,7 @@ sig
   val string : string co
 
   (* `real` observes a real by its bits: `0.0` and `~0.0` are told apart,
-     and so are NaNs of different bits. *)
+     while all NaNs are mapped to one canonical word. *)
   val real : real co
 
   (* `option c` observes an option, and what it holds by `c`. *)

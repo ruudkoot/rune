@@ -1,6 +1,7 @@
-(* Eagerly validating SML '97 combinators for constructing valid ASN.1 values,
-   canonical DER collections, named bit strings, validated restricted character
-   strings, tagged wrappers, and RFC 7468 PEM blocks.
+(* Eagerly validating SML '97 combinators for building ASN.1 values and PEM blocks.
+
+   Supports canonical DER collections, named bit strings, validated restricted
+   character strings, tagged wrappers, and RFC 7468 PEM blocks.
 
    Area: Data formats *)
 signature ASN1_BUILD =

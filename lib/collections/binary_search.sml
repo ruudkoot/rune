@@ -4,7 +4,7 @@
 structure BinarySearch :> BINARY_SEARCH =
 struct
   fun midpoint (l : int, r : int) : int =
-    if l < 0 andalso r > 0 then (l + r) div 2
+    if l < 0 andalso r >= 0 then (l + r) div 2
     else l + (r - l) div 2
 
   fun partitionPoint pred (lo, hi) =

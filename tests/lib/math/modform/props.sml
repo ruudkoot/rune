@@ -193,7 +193,9 @@ struct
         end
     in
       Vector.fromList [
+        mk (9, 2, [9], [2, 5]),
         mk (11, 2, [11], [2, 3, 5]),
+        mk (12, 2, [3, 4, 12], [5, 7]),
         mk (14, 2, [2, 7, 14], [3, 5]),
         mk (15, 2, [3, 5, 15], [2, 7]),
         mk (5, 4, [5], [2, 3])
@@ -288,12 +290,73 @@ struct
           end))
     end
 
+  (* Law 5: ModSym pathLog exact PSL_2(Z) roundtrip on random words across elliptic & composite levels *)
+  val pathLogSpaces : (int * MS.space * Qfb.sl2 vector) vector =
+    Vector.fromList (List.map (fn n =>
+      let
+        val m = MS.init {level = n, weight = 2, sign = 0}
+        val (gens, _) = MS.pathGens m
+      in
+        (n, m, gens)
+      end) [1, 3, 5, 7, 9, 11, 13])
+
+  fun sl2Mul (a : Qfb.sl2, b : Qfb.sl2) : Qfb.sl2 =
+    {u00 = Z.+ (Z.* (#u00 a, #u00 b), Z.* (#u01 a, #u10 b)),
+     u01 = Z.+ (Z.* (#u00 a, #u01 b), Z.* (#u01 a, #u11 b)),
+     u10 = Z.+ (Z.* (#u10 a, #u00 b), Z.* (#u11 a, #u10 b)),
+     u11 = Z.+ (Z.* (#u10 a, #u01 b), Z.* (#u11 a, #u11 b))}
+
+  fun sl2Inv (g : Qfb.sl2) : Qfb.sl2 =
+    {u00 = #u11 g, u01 = Z.~ (#u01 g), u10 = Z.~ (#u10 g), u11 = #u00 g}
+
+  val sl2Id : Qfb.sl2 = {u00 = z 1, u01 = z 0, u10 = z 0, u11 = z 1}
+
+  fun sl2PslEq (a : Qfb.sl2, b : Qfb.sl2) : bool =
+    (#u00 a = #u00 b andalso #u01 a = #u01 b andalso #u10 a = #u10 b andalso #u11 a = #u11 b)
+    orelse
+    (#u00 a = Z.~ (#u00 b) andalso #u01 a = Z.~ (#u01 b) andalso
+     #u10 a = Z.~ (#u10 b) andalso #u11 a = Z.~ (#u11 b))
+
+  fun evalPathWord (gens : Qfb.sl2 vector, word : int list) : Qfb.sl2 =
+    List.foldl (fn (k, acc) =>
+      if k > 0 then sl2Mul (acc, Vector.sub (gens, k - 1))
+      else sl2Mul (acc, sl2Inv (Vector.sub (gens, ~k - 1)))) sl2Id word
+
+  fun lawModSymPathLogRoundtrip () =
+    let
+      val gen = Gen.pair (Gen.intRange (0, Vector.length pathLogSpaces - 1),
+                          Gen.listOf (Gen.intRange (0, 6)) (Gen.intRange (~10, 10)))
+      fun show (si, rawSteps) =
+        let val (n, _, _) = Vector.sub (pathLogSpaces, si) in
+          "N=" ^ Int.toString n ^ " len=" ^ Int.toString (List.length rawSteps)
+        end
+    in
+      runProp ("modform-modsym-pathlog-roundtrip", 50,
+        Prop.forAllGen (gen, show) (fn (si, rawSteps) =>
+          let
+            val (_, m, gens) = Vector.sub (pathLogSpaces, si)
+            val ng = Vector.length gens
+            val word = List.mapPartial (fn s =>
+              if s = 0 then NONE
+              else
+                let val idx = ((Int.abs s - 1) mod ng) + 1 in
+                  SOME (if s > 0 then idx else ~idx)
+                end) rawSteps
+            val mat = evalPathWord (gens, word)
+            val logged = MS.pathLog (m, mat)
+            val rebuilt = evalPathWord (gens, logged)
+          in
+            Prop.holds (sl2PslEq (mat, rebuilt))
+          end))
+    end
+
   val tests =
     Test.describe "math/modform/props"
       [Test.it "law-modform-hecke-comm-eigen" lawModFormHeckeAndEigen,
        Test.it "law-modform-sturm-mul" lawModFormSturmAndMul,
        Test.it "law-modform-modsym-manin-star-hecke" lawModSymManinStarHeckeAtkin,
-       Test.it "law-modform-modsym-petersson-skew" lawModSymPeterssonSkew]
+       Test.it "law-modform-modsym-petersson-skew" lawModSymPeterssonSkew,
+       Test.it "law-modform-modsym-pathlog-roundtrip" lawModSymPathLogRoundtrip]
 end
 
 structure ModFormPropsTestsMain =

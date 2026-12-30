@@ -419,7 +419,9 @@ val ed25519Sign : {seed32 : Word8Vector.vector, message : Word8Vector.vector} ->
 val ed25519Verify : {publicKey32 : Word8Vector.vector, message : Word8Vector.vector, signature64 : Word8Vector.vector} -> bool
 ```
 
-`ed25519Verify {publicKey32, message, signature64}` verifies an Ed25519 signature strictly enforcing canonical `R`, canonical `A`, and `S < L`.
+`ed25519Verify {publicKey32, message, signature64}` verifies an Ed25519 signature strictly.
+
+Enforces canonical `R`, canonical `A`, small-order `A`/`R` rejection, and `S < L`.
 
 **Example** `let val kp = Ec.ed25519GenerateKey (CryptoRandom.drbgFromSeed (Byte.stringToBytes "ed")) val m = Byte.stringToBytes "hi" val s = Ec.ed25519Sign {seed32 = #seed kp, message = m} in Ec.ed25519Verify {publicKey32 = #publicKey kp, message = m, signature64 = s} end`
 
@@ -435,7 +437,9 @@ val ed25519Verify : {publicKey32 : Word8Vector.vector, message : Word8Vector.vec
 val ed25519CtxSign : {seed32 : Word8Vector.vector, context : Word8Vector.vector, prehash : bool, message : Word8Vector.vector} -> Word8Vector.vector
 ```
 
-`ed25519CtxSign {seed32, context, prehash, message}` signs under RFC 8032 `Ed25519ctx` (`prehash = false`) or `Ed25519ph` (`prehash = true`).
+`ed25519CtxSign {seed32, context, prehash, message}` signs under RFC 8032 `Ed25519ctx` or `Ed25519ph`.
+
+Requires non-empty `context` (`1..255` bytes) when `prehash = false`, and `0..255` bytes when `prehash = true`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -450,7 +454,7 @@ val ed25519CtxSign : {seed32 : Word8Vector.vector, context : Word8Vector.vector,
 val ed25519CtxVerify : {publicKey32 : Word8Vector.vector, context : Word8Vector.vector, prehash : bool, message : Word8Vector.vector, signature64 : Word8Vector.vector} -> bool
 ```
 
-`ed25519CtxVerify {publicKey32, context, prehash, message, signature64}` verifies an `Ed25519ctx` or `Ed25519ph` signature.
+`ed25519CtxVerify {publicKey32, context, prehash, message, signature64}` strictly verifies an `Ed25519ctx` or `Ed25519ph` signature.
 
 | Field | Type | Description |
 | --- | --- | --- |

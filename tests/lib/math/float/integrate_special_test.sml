@@ -446,6 +446,41 @@ struct
         fn () => Integrate.gaussLaguerre (4, ~1.0))
     end
 
+  fun testIntegrateAuditRegressions () =
+    let
+      val tightOpts : Integrate.quad_opts = {
+        absTol = 1.0e~12,
+        relTol = 1.0e~12,
+        maxSubdivisions = 200
+      }
+      (* 1. Semi-infinite & infinite Gaussian with tight tolerances (exercises t near 0 / +-1 where f=0 and t^2 underflows) *)
+      val rHalfGauss = Integrate.quad tightOpts
+        (fn x => Math.exp (~(x * x)), Integrate.Finite 0.0, Integrate.PosInf)
+      val rNegGauss = Integrate.quad tightOpts
+        (fn x => Math.exp (~(x * x)), Integrate.NegInf, Integrate.Finite 0.0)
+      val rFullGauss = Integrate.quad tightOpts
+        (fn x => Math.exp (~(x * x)), Integrate.NegInf, Integrate.PosInf)
+
+      (* 2. Singular integrand exercising Wynn epsilon extrapolation convergence (formerly corrupted to 0.0!) *)
+      val rSingCube = Integrate.quad {absTol = 1.0e~11, relTol = 1.0e~11, maxSubdivisions = 200}
+        (fn x => Math.pow (x, ~0.75), Integrate.Finite 0.0, Integrate.Finite 1.0)
+
+      (* 3. Identically zero integrand *)
+      val rZeroFn = Integrate.quad tightOpts
+        (fn _ => 0.0, Integrate.Finite 0.0, Integrate.Finite 10.0)
+    in
+      check ("quad [0, +inf) exp(-x^2) tight tol no 0/0 NaN",
+        #converged rHalfGauss andalso approx (1.0e~10, #value rHalfGauss, 0.5 * Math.sqrt Math.pi));
+      check ("quad (-inf, 0] exp(-x^2) tight tol no 0/0 NaN",
+        #converged rNegGauss andalso approx (1.0e~10, #value rNegGauss, 0.5 * Math.sqrt Math.pi));
+      check ("quad (-inf, +inf) exp(-x^2) tight tol no 0/0 NaN",
+        #converged rFullGauss andalso approx (1.0e~10, #value rFullGauss, Math.sqrt Math.pi));
+      check ("quad x^(-3/4) on (0, 1) = 4 via Wynn extrapolation",
+        #converged rSingCube andalso approx (1.0e~7, #value rSingCube, 4.0) andalso #absError rSingCube >= 0.0);
+      check ("quad zero integrand returns 0 with 0 error",
+        #converged rZeroFn andalso Real.== (#value rZeroFn, 0.0) andalso Real.== (#absError rZeroFn, 0.0))
+    end
+
   fun testSpecialClgamma () =
     let
       val pi = Math.pi
@@ -605,6 +640,7 @@ struct
        Test.it "special-owensT-and-bessel" testSpecialOwensTAndBessel,
        Test.it "special-clgamma" testSpecialClgamma,
        Test.it "integrate-quad-and-orthogonal-rules" testIntegrateQuadAndOrthogonalRules,
+       Test.it "integrate-audit-regressions" testIntegrateAuditRegressions,
        Test.it "integrate-golub-welsch-high-order" testGolubWelschHighOrder]
 end
 

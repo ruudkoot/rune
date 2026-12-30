@@ -109,40 +109,213 @@ struct
     padEps = 1.0e~6
   }
 
+  fun isZeroVec3 ({dx, dy, dz} : Geom3d.vec3) : bool =
+    Real.== (dx, 0.0) andalso Real.== (dy, 0.0) andalso Real.== (dz, 0.0)
+
+  fun boxOverlaps (a : Geom3d.box3, b : Geom3d.box3) : bool =
+    #minX a <= #maxX b andalso #maxX a >= #minX b
+    andalso #minY a <= #maxY b andalso #maxY a >= #minY b
+    andalso #minZ a <= #maxZ b andalso #maxZ a >= #minZ b
+
+  fun boxDist ({x, y, z} : Geom3d.point3, b : Geom3d.box3) : real =
+    let
+      val dx = if x < #minX b then #minX b - x else if x > #maxX b then x - #maxX b else 0.0
+      val dy = if y < #minY b then #minY b - y else if y > #maxY b then y - #maxY b else 0.0
+      val dz = if z < #minZ b then #minZ b - z else if z > #maxZ b then z - #maxZ b else 0.0
+    in
+      Geom3d.norm3 {dx = dx, dy = dy, dz = dz}
+    end
+
+  fun midpoint (lo : real, hi : real) : real =
+    0.5 * lo + 0.5 * hi
+
+  datatype oct_node =
+      OctLeaf of {box : Geom3d.box3, depth : int, items : int vector}
+    | OctInternal of {box : Geom3d.box3, depth : int, children : oct_node vector}
+
   type octree = {
-    tree : Geom3dSpatial.octree,
+    root : oct_node option,
+    items : (int * Geom3d.box3) vector,
     bounds : Geom3d.bbox3,
-    itemCount : int
+    stats : octree_stats
   }
 
   fun buildBoxOctree (cfg : octree_config) (items : (int * Geom3d.box3) vector) : octree =
     let
       val n = Vector.length items
-      val maxDepth = Int.max (1, #maxDepth cfg)
-      val maxLeafItems = Int.max (1, #leafCapacity cfg)
+      val maxDepth = Int.max (0, Int.min (24, #maxDepth cfg))
+      val leafCap = Int.max (1, #leafCapacity cfg)
       val padEps = if Real.isFinite (#padEps cfg) andalso #padEps cfg > 0.0 then #padEps cfg else 0.0
     in
       if n = 0 then
         {
-          tree = Geom3dSpatial.buildOctree {maxDepth = maxDepth, maxLeafItems = maxLeafItems} (Vector.fromList []),
+          root = NONE,
+          items = items,
           bounds = Geom3d.EmptyBox3,
-          itemCount = 0
+          stats = {itemCount = 0, nodeCount = 0, leafCount = 0, maxDepthReached = 0}
         }
       else
         let
+          val (_, b0) = Vector.sub (items, 0)
           val () =
-            Vector.appi (fn (i, (_, b)) =>
-              if isFiniteBox3 b then ()
-              else MeshError.fail (MeshError.Degenerate, "SPATIAL_NONFINITE",
-                     "buildBoxOctree received invalid or non-finite box at index " ^ Int.toString i))
-              items
-          val tree = Geom3dSpatial.buildOctree {maxDepth = maxDepth, maxLeafItems = maxLeafItems} items
-          val bounds =
-            case Geom3dSpatial.octreeBounds tree of
-              NONE => Geom3d.EmptyBox3
-            | SOME b => Geom3d.Box3 (Geom3d.padBox3 padEps b)
+            if isFiniteBox3 b0 then ()
+            else MeshError.fail (MeshError.Degenerate, "SPATIAL_NONFINITE",
+                   "buildBoxOctree received invalid or non-finite box at index 0")
+          fun unionAll (i, minX, minY, minZ, maxX, maxY, maxZ) : Geom3d.box3 =
+            if i >= n then
+              {minX = minX, minY = minY, minZ = minZ, maxX = maxX, maxY = maxY, maxZ = maxZ}
+            else
+              let val (_, b) = Vector.sub (items, i)
+              in
+                if not (isFiniteBox3 b) then
+                  MeshError.fail (MeshError.Degenerate, "SPATIAL_NONFINITE",
+                    "buildBoxOctree received invalid or non-finite box at index " ^ Int.toString i)
+                else
+                  unionAll (i + 1,
+                    Real.min (minX, #minX b), Real.min (minY, #minY b), Real.min (minZ, #minZ b),
+                    Real.max (maxX, #maxX b), Real.max (maxY, #maxY b), Real.max (maxZ, #maxZ b))
+              end
+          val tightRoot = unionAll (1, #minX b0, #minY b0, #minZ b0, #maxX b0, #maxY b0, #maxZ b0)
+          val rootBox =
+            if padEps > 0.0 then
+              let val padded = Geom3d.padBox3 padEps tightRoot
+              in if isFiniteBox3 padded then padded else tightRoot end
+            else tightRoot
+
+          val nodeCountRef = ref 0
+          val leafCountRef = ref 0
+          val maxDepthRef = ref 0
+
+          fun makeLeaf (box : Geom3d.box3, depth : int, idxs : int list) : oct_node =
+            (nodeCountRef := !nodeCountRef + 1;
+             leafCountRef := !leafCountRef + 1;
+             if depth > !maxDepthRef then maxDepthRef := depth else ();
+             OctLeaf {box = box, depth = depth, items = Vector.fromList idxs})
+
+          fun splitSides (lo : real, hi : real, mid : real, boxMax : real) : bool * bool =
+            if Real.== (lo, hi) then
+              if lo < mid orelse Real.== (mid, boxMax) then (true, false)
+              else (false, true)
+            else
+              (lo < mid, hi > mid)
+
+          fun buildNode (box : Geom3d.box3, depth : int, idxs : int list, cnt : int) : oct_node =
+            if cnt <= leafCap orelse depth >= maxDepth
+               orelse (Real.== (#minX box, #maxX box)
+                       andalso Real.== (#minY box, #maxY box)
+                       andalso Real.== (#minZ box, #maxZ box))
+            then
+              makeLeaf (box, depth, idxs)
+            else
+              let
+                val mx = midpoint (#minX box, #maxX box)
+                val my = midpoint (#minY box, #maxY box)
+                val mz = midpoint (#minZ box, #maxZ box)
+                val buckets = Array.array (8, [] : int list)
+                val counts = Array.array (8, 0)
+                fun assign idx =
+                  let
+                    val (_, ib) = Vector.sub (items, idx)
+                    val (lx, rx) = splitSides (#minX ib, #maxX ib, mx, #maxX box)
+                    val (ly, ry) = splitSides (#minY ib, #maxY ib, my, #maxY box)
+                    val (lz, rz) = splitSides (#minZ ib, #maxZ ib, mz, #maxZ box)
+                    fun add c =
+                      (Array.update (buckets, c, idx :: Array.sub (buckets, c));
+                       Array.update (counts, c, Array.sub (counts, c) + 1))
+                  in
+                    if lx andalso ly andalso lz then add 0 else ();
+                    if rx andalso ly andalso lz then add 1 else ();
+                    if lx andalso ry andalso lz then add 2 else ();
+                    if rx andalso ry andalso lz then add 3 else ();
+                    if lx andalso ly andalso rz then add 4 else ();
+                    if rx andalso ly andalso rz then add 5 else ();
+                    if lx andalso ry andalso rz then add 6 else ();
+                    if rx andalso ry andalso rz then add 7 else ()
+                  end
+                val () = List.app assign idxs
+                fun stats (c, nonEmpty, maxC, sumC) =
+                  if c >= 8 then (nonEmpty, maxC, sumC)
+                  else
+                    let val cc = Array.sub (counts, c)
+                    in
+                      stats (c + 1,
+                        if cc > 0 then nonEmpty + 1 else nonEmpty,
+                        Int.max (maxC, cc),
+                        sumC + cc)
+                    end
+                val (nonEmpty, maxChild, totalAssigned) = stats (0, 0, 0, 0)
+                (* Stop subdividing if items duplicate excessively across children without shrinking,
+                   or if all items occupy a single zero-extent cluster. *)
+                val shouldStop =
+                  nonEmpty = 0
+                  orelse (nonEmpty > 1 andalso maxChild >= cnt)
+                  orelse (totalAssigned >= 2 * cnt andalso maxChild * 4 >= cnt * 3)
+                  orelse (nonEmpty = 1 andalso
+                    let
+                      val (_, firstB) = Vector.sub (items, hd idxs)
+                      fun allZeroSpan [] = true
+                        | allZeroSpan (k :: rest) =
+                            let val (_, kb) = Vector.sub (items, k)
+                            in
+                              Real.== (#minX kb, #minX firstB)
+                              andalso Real.== (#maxX kb, #maxX firstB)
+                              andalso Real.== (#minY kb, #minY firstB)
+                              andalso Real.== (#maxY kb, #maxY firstB)
+                              andalso Real.== (#minZ kb, #minZ firstB)
+                              andalso Real.== (#maxZ kb, #maxZ firstB)
+                              andalso allZeroSpan rest
+                            end
+                    in
+                      allZeroSpan (tl idxs)
+                    end)
+              in
+                if shouldStop then
+                  makeLeaf (box, depth, idxs)
+                else
+                  let
+                    fun childBox c : Geom3d.box3 =
+                      let
+                        val (x0, x1) = if c mod 2 = 0 then (#minX box, mx) else (mx, #maxX box)
+                        val (y0, y1) = if (c div 2) mod 2 = 0 then (#minY box, my) else (my, #maxY box)
+                        val (z0, z1) = if c div 4 = 0 then (#minZ box, mz) else (mz, #maxZ box)
+                      in
+                        {minX = x0, minY = y0, minZ = z0, maxX = x1, maxY = y1, maxZ = z1}
+                      end
+                    val () = nodeCountRef := !nodeCountRef + 1
+                    val () = if depth > !maxDepthRef then maxDepthRef := depth else ()
+                    fun buildChildren (c, acc) =
+                      if c >= 8 then Vector.fromList (List.rev acc)
+                      else
+                        let val cc = Array.sub (counts, c)
+                        in
+                          if cc = 0 then buildChildren (c + 1, acc)
+                          else
+                            let
+                              val child = buildNode (childBox c, depth + 1, List.rev (Array.sub (buckets, c)), cc)
+                            in
+                              buildChildren (c + 1, child :: acc)
+                            end
+                        end
+                    val children = buildChildren (0, [])
+                  in
+                    OctInternal {box = box, depth = depth, children = children}
+                  end
+              end
+
+          val allIdxs = List.tabulate (n, fn i => i)
+          val rootNode = buildNode (rootBox, 0, allIdxs, n)
         in
-          {tree = tree, bounds = bounds, itemCount = n}
+          {
+            root = SOME rootNode,
+            items = items,
+            bounds = Geom3d.Box3 rootBox,
+            stats = {
+              itemCount = n,
+              nodeCount = !nodeCountRef,
+              leafCount = !leafCountRef,
+              maxDepthReached = !maxDepthRef
+            }
+          }
         end
     end
 
@@ -194,43 +367,91 @@ struct
 
   fun octreeBounds (oct : octree) : Geom3d.bbox3 = #bounds oct
 
-  fun octreeStats (oct : octree) : octree_stats =
-    let val n = #itemCount oct
-    in
-      if n = 0 then {itemCount = 0, nodeCount = 0, leafCount = 0, maxDepthReached = 0}
-      else {itemCount = n, nodeCount = 1, leafCount = 1, maxDepthReached = 0}
-    end
+  fun octreeStats (oct : octree) : octree_stats = #stats oct
 
   fun octreeLeafBoxes (oct : octree) : (int * Geom3d.box3) list =
-    case #bounds oct of
-      Geom3d.EmptyBox3 => []
-    | Geom3d.Box3 b => [(0, b)]
+    case #root oct of
+      NONE => []
+    | SOME rootNode =>
+        let
+          fun walk (OctLeaf {box, depth, ...}, acc) = (depth, box) :: acc
+            | walk (OctInternal {children, ...}, acc) =
+                Vector.foldl (fn (ch, a) => walk (ch, a)) acc children
+        in
+          List.rev (walk (rootNode, []))
+        end
 
   fun octreeQueryBox (oct : octree, box : Geom3d.box3) : int list =
-    if #itemCount oct = 0 orelse not (isFiniteBox3 box) then []
-    else Geom3dSpatial.octreeQueryBox (#tree oct, box)
+    case #root oct of
+      NONE => []
+    | SOME rootNode =>
+        if not (isFiniteBox3 box) then []
+        else
+          let
+            val items = #items oct
+            fun walk (OctLeaf {box = nb, items = leafItems, ...}, acc) =
+                  if not (boxOverlaps (nb, box)) then acc
+                  else
+                    Vector.foldl (fn (idx, a) =>
+                      let val (id, ib) = Vector.sub (items, idx)
+                      in if boxOverlaps (ib, box) then id :: a else a end) acc leafItems
+              | walk (OctInternal {box = nb, children, ...}, acc) =
+                  if not (boxOverlaps (nb, box)) then acc
+                  else Vector.foldl (fn (ch, a) => walk (ch, a)) acc children
+          in
+            ListSort.sortUnique Int.compare (walk (rootNode, []))
+          end
 
   fun octreeQuerySphere (oct : octree, center : Geom3d.point3, radius : real) : int list =
-    if #itemCount oct = 0 orelse not (isFinitePt3 center) orelse Real.isNan radius orelse radius < 0.0 then []
-    else if not (Real.isFinite radius) then
-      (case #bounds oct of
-         Geom3d.EmptyBox3 => []
-       | Geom3d.Box3 b => Geom3dSpatial.octreeQueryBox (#tree oct, b))
-    else
-      Geom3dSpatial.octreeQuerySphere (#tree oct, center, radius)
+    case #root oct of
+      NONE => []
+    | SOME rootNode =>
+        if not (isFinitePt3 center) orelse Real.isNan radius orelse radius < 0.0 then []
+        else
+          let
+            val items = #items oct
+            fun walk (OctLeaf {box = nb, items = leafItems, ...}, acc) =
+                  if boxDist (center, nb) > radius then acc
+                  else
+                    Vector.foldl (fn (idx, a) =>
+                      let val (id, ib) = Vector.sub (items, idx)
+                      in if boxDist (center, ib) <= radius then id :: a else a end) acc leafItems
+              | walk (OctInternal {box = nb, children, ...}, acc) =
+                  if boxDist (center, nb) > radius then acc
+                  else Vector.foldl (fn (ch, a) => walk (ch, a)) acc children
+          in
+            ListSort.sortUnique Int.compare (walk (rootNode, []))
+          end
 
   fun octreeQueryRay (oct : octree, ray : Geom3d.ray3, (tMin : real, tMax : real)) : int list =
-    if #itemCount oct = 0 orelse Real.isNan tMin orelse Real.isNan tMax orelse tMin > tMax then []
-    else if not (isFinitePt3 (#origin ray)) orelse not (isFiniteVec3 (#dir ray)) then []
-    else
-      let
-        val (origin', tSpan) =
-          if tMin < 0.0 then
-            (Geom3d.add3 (#origin ray, Geom3d.scale3 (tMin, #dir ray)), tMax - tMin)
-          else
-            (#origin ray, tMax)
-      in
-        if not (isFinitePt3 origin') then []
-        else Geom3dSpatial.octreeQueryRay (#tree oct, origin', #dir ray, tSpan)
-      end
+    case #root oct of
+      NONE => []
+    | SOME rootNode =>
+        if Real.isNan tMin orelse Real.isNan tMax orelse tMin > tMax
+           orelse not (isFinitePt3 (#origin ray))
+           orelse not (isFiniteVec3 (#dir ray))
+           orelse isZeroVec3 (#dir ray)
+        then []
+        else
+          let
+            val items = #items oct
+            val tRange = (tMin, tMax)
+            fun walk (OctLeaf {box = nb, items = leafItems, ...}, acc) =
+                  (case Geom3d.rayBox3 (ray, nb, tRange) of
+                     NONE => acc
+                   | SOME _ =>
+                       Vector.foldl (fn (idx, a) =>
+                         let val (id, ib) = Vector.sub (items, idx)
+                         in
+                           case Geom3d.rayBox3 (ray, ib, tRange) of
+                             SOME _ => id :: a
+                           | NONE => a
+                         end) acc leafItems)
+              | walk (OctInternal {box = nb, children, ...}, acc) =
+                  (case Geom3d.rayBox3 (ray, nb, tRange) of
+                     NONE => acc
+                   | SOME _ => Vector.foldl (fn (ch, a) => walk (ch, a)) acc children)
+          in
+            ListSort.sortUnique Int.compare (walk (rootNode, []))
+          end
 end

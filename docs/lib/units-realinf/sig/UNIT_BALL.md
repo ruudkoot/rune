@@ -21,9 +21,9 @@ structure UnitBall :> UNIT_BALL
 | --- | --- | --- |
 | [`UnitBall`](../str/UnitBall.md) | Certified arbitrary-precision midpoint-radius ball (`RealBall.t`) and demand-driven exact real (`RealInf.t`) physical quantities over `lib/units`, `lib/rational`, and `lib/math/realinf`. | [lib/units/realinf/unit\_ball.sml](../../../../lib/units/realinf/unit_ball.sml) |
 
-Certified arbitrary-precision midpoint-radius ball ([`RealBall.t`](../../math/realinf/sig/REAL_BALL.md#type-t)) and
-demand-driven exact real ([`RealInf.t`](../../math/realinf/sig/REAL_INF.md#type-t)) physical quantities over
-`lib/units`, `lib/rational`, and `lib/math/realinf`.
+Certified arbitrary-precision ball ([`RealBall.t`](../../math/realinf/sig/REAL_BALL.md#type-t)) and exact real
+([`RealInf.t`](../../math/realinf/sig/REAL_INF.md#type-t)) physical quantities over `lib/units`, `lib/rational`, and
+`lib/math/realinf`.
 
 Evaluates symbolic `(Rational.t * pi^p)` conversion factors at arbitrary
 bit precision using certified [`RealConst.pi`](../../math/realinf/sig/REAL_CONST.md#val-pi) enclosures and wraps CODATA

@@ -990,6 +990,206 @@ struct
       ()
     end
 
+  (* ---- 9. Audit Regressions: FOL Variable Capture, CNF Splitting, TPTP, Orders, Modal ---- *)
+
+  fun testAuditRegressions () =
+    let
+      (* 9a. Fol.clausify variable-capture regression *)
+      val (s0, iSort) = Signature.addSort (Signature.empty, "i")
+      val (s1, oSort) = Signature.addSort (s0, "o")
+      val (s2, rSym) = addSym (s1, "R", [iSort, iSort], oSort)
+      val (s3, fSym) = addSym (s2, "f", [iSort], iSort)
+      val (s4, bSym) = addSym (s3, "b", [iSort, iSort], iSort)
+      val (s5, aSym) = addSym (s4, "a", [], iSort)
+      val (s6, cSym) = addSym (s5, "c", [], iSort)
+
+      val y0 : Term.var = {name = "y", index = 0, sort = iSort}
+      val y1 : Term.var = {name = "y", index = 1, sort = iSort}
+      val ty0 = Term.Var y0
+      val ty1 = Term.Var y1
+
+      (* exists y0. y0 != y1 (y1 free) MUST stay satisfiable (Saturated, NOT Refuted!) *)
+      val phiExistCap = Fol.FExists (y0, Fol.FNot (Fol.FAtom (Fol.Eq (ty0, ty1))))
+      val csExistCap = Fol.clausify (s6, [phiExistCap])
+      val () =
+        check ("clausify avoids variable capture in exists y0. y0 != y1",
+               case Fol.prove Fol.defaultBudget
+                      {mode = Fol.Superposition,
+                       order = TermOrder.defaultKbo (#sign csExistCap),
+                       clauses = csExistCap} of
+                 Fol.Saturated _ => true
+               | _ => false)
+
+      (* forall y0. R(y0, y1) (y1 free) MUST keep the two arguments distinct variables *)
+      val phiForallCap = Fol.FForall (y0, Fol.FAtom (Fol.Pred (rSym, [ty0, ty1])))
+      val csForallCap = Fol.clausify (s6, [phiForallCap])
+      val () =
+        check ("clausify preserves distinctness of bound y0 and free y1 in forall y0. R(y0, y1)",
+               case #clauses csForallCap of
+                 [{literals = [{positive = true, atom = Fol.Pred (_, [u, v])}], ...}] =>
+                   not (Term.equal (u, v))
+               | _ => false)
+
+      (* 9b. Fol.clausify distributeCnf termination & equisatisfiability on wide FOr/FAnd *)
+      fun addNullaryPreds (sig0, prefix, count) =
+        let
+          fun loop (k, s, revSyms) =
+            if k >= count then (s, List.rev revSyms)
+            else
+              let
+                val (s', sym) = addSym (s, prefix ^ Int.toString k, [], oSort)
+              in
+                loop (k + 1, s', sym :: revSyms)
+              end
+        in
+          loop (0, sig0, [])
+        end
+      val (sWide0, pSyms) = addNullaryPreds (s6, "wp", 80)
+      val (sWide1, qWideSym) = addSym (sWide0, "wq", [], oSort)
+      val qWide = Fol.FAtom (Fol.Pred (qWideSym, []))
+      val pAtoms = List.map (fn sym => Fol.FAtom (Fol.Pred (sym, []))) pSyms
+      val conj80 =
+        case pAtoms of
+          [] => Fol.FTrue
+        | h :: t => List.foldl (fn (a, acc) => Fol.FAnd (acc, a)) h t
+      val pFirst = List.hd pAtoms
+      val csWideL = Fol.clausify (sWide1, [Fol.FOr (conj80, qWide)])
+      val csWideR = Fol.clausify (sWide1, [Fol.FOr (qWide, conj80)])
+      val () = check ("clausify FOr(conj80, q) terminates cleanly", not (List.null (#clauses csWideL)))
+      val () = check ("clausify FOr(q, conj80) terminates cleanly", not (List.null (#clauses csWideR)))
+      val _ =
+        expectRefutedVerified
+          ("wide FOr(conj80, q) /\\ ~q |- wp0",
+           Fol.defaultBudget, sWide1, Fol.OrderedResolution,
+           TermOrder.defaultKbo sWide1,
+           [Fol.FOr (conj80, qWide), Fol.FNot qWide], pFirst)
+
+      (* 8-disjunct DNF exceeding 64-clause distributivity cap (2^8 = 256 > 64) *)
+      val (sDnf0, aSyms) = addNullaryPreds (s6, "da", 8)
+      val (sDnf1, bSyms) = addNullaryPreds (sDnf0, "db", 8)
+      val aAtoms = List.map (fn sym => Fol.FAtom (Fol.Pred (sym, []))) aSyms
+      val bAtoms = List.map (fn sym => Fol.FAtom (Fol.Pred (sym, []))) bSyms
+      val dnfTerms = ListPair.map (fn (a, b) => Fol.FAnd (a, b)) (aAtoms, bAtoms)
+      val dnf8 =
+        case dnfTerms of
+          [] => Fol.FFalse
+        | h :: t => List.foldl (fn (d, acc) => Fol.FOr (acc, d)) h t
+      val _ =
+        expectRefutedVerified
+          ("8-disjunct DNF with all ~a_i refutes",
+           Fol.defaultBudget, sDnf1, Fol.OrderedResolution,
+           TermOrder.defaultKbo sDnf1,
+           dnf8 :: List.map Fol.FNot aAtoms, Fol.FFalse)
+
+      (* 9c. Fol.parseTptp integer LHS of equality & delimiter-stack annotations *)
+      val tptpIntEq = Fol.parseTptp "cnf(c1, axiom, 0 = 0).\ncnf(c2, axiom, 1 != 2).\nfof(c3, conjecture, 0 = 0).\n"
+      val () = check ("TPTP parses integer LHS of = and !=",
+                      List.length (#axioms tptpIntEq) = 2 andalso Option.isSome (#conjecture tptpIntEq))
+      val tptpAnnOk = Fol.parseTptp "fof(a, axiom, p, src([x, y]))."
+      val () = check ("TPTP accepts balanced nested annotation", List.length (#axioms tptpAnnOk) = 1)
+      val () = check ("TPTP rejects mismatched annotation delimiters ([)]",
+                      raisesLogicError (fn () => Fol.parseTptp "fof(a, axiom, p, src([x, y)])."))
+      val deepAnn =
+        "fof(a, axiom, p, "
+        ^ String.concat (List.tabulate (300, fn _ => "("))
+        ^ "x"
+        ^ String.concat (List.tabulate (300, fn _ => ")"))
+        ^ ")."
+      val () = check ("TPTP rejects deep annotation nesting bomb",
+                      raisesLogicError (fn () => Fol.parseTptp deepAnn))
+
+      (* 9d. Memoized LPO/MPO on deep binary terms & IntInf KBO weight safety *)
+      val ta = Term.mkConst aSym
+      val tc = Term.mkConst cSym
+      fun mkBinTree (0, leaf) = leaf
+        | mkBinTree (k, leaf) =
+            let val sub = mkBinTree (k - 1, leaf)
+            in Term.App (bSym, [sub, sub]) end
+      val deepA = mkBinTree (11, ta)
+      val deepC = mkBinTree (11, tc)
+      val lpoDeep = TermOrder.Lpo [bSym, fSym, rSym, aSym, cSym]
+      val mpoDeep = TermOrder.Mpo [bSym, fSym, rSym, aSym, cSym]
+      val _ =
+        expectRefutedVerified
+          ("memoized LPO on depth-11 binary trees",
+           Fol.defaultBudget, s6, Fol.Superposition, lpoDeep,
+           [Fol.FAtom (Fol.Eq (deepA, deepC))], Fol.FAtom (Fol.Eq (deepA, deepC)))
+      val _ =
+        expectRefutedVerified
+          ("memoized MPO on depth-11 binary trees",
+           Fol.defaultBudget, s6, Fol.Superposition, mpoDeep,
+           [Fol.FAtom (Fol.Eq (deepA, deepC))], Fol.FAtom (Fol.Eq (deepA, deepC)))
+
+      val bigW = case Int.maxInt of SOME m => m div 2 | NONE => 1000000000
+      val bigKbo = TermOrder.Kbo {
+        precedence = [bSym, fSym, rSym, aSym, cSym],
+        weights = {varWeight = 1,
+                   symbolWeights = [(fSym, bigW), (aSym, bigW), (cSym, bigW)],
+                   defaultWeight = bigW}
+      }
+      val ffa = Term.App (fSym, [Term.App (fSym, [ta])])
+      val ffc = Term.App (fSym, [Term.App (fSym, [tc])])
+      val _ =
+        expectRefutedVerified
+          ("IntInf KBO weights avoid overflow on large weights",
+           Fol.defaultBudget, s6, Fol.Superposition, bigKbo,
+           [Fol.FAtom (Fol.Eq (ffa, ffc)), Fol.FAtom (Fol.Eq (ffc, ta))],
+           Fol.FAtom (Fol.Eq (ffa, ta)))
+
+      (* 9e. Modal nested MIff no-blowup, toTerm budget guard, verifyTableauProof overflow safety, evalKripke dup worlds *)
+      fun mkIffChain (i : int, n : int) : Modal.formula =
+        if i >= n then Modal.MVar ("p" ^ Int.toString i)
+        else Modal.MIff (Modal.MVar ("p" ^ Int.toString i), mkIffChain (i + 1, n))
+      val iffChain30 = mkIffChain (0, 29)
+      val () =
+        case Modal.decide Modal.defaultBudget (Modal.SysK, iffChain30) of
+          Modal.Countermodel m =>
+            check ("Modal 30-deep MIff countermodel verified without 2^30 blowup",
+                   Modal.verifyCountermodel (Modal.SysK, iffChain30, m))
+        | _ => check ("Modal 30-deep MIff expected Countermodel", false)
+
+      (* Modal.toTerm rejects exponential MIff expansion cleanly when iffSym = NONE *)
+      val (sm0, mpSort) = Signature.addSort (Signature.empty, "o")
+      val (sm1, mNot) = addSym (sm0, "not", [mpSort], mpSort)
+      val (sm2, mAnd) = addSym (sm1, "and", [mpSort, mpSort], mpSort)
+      val (sm3, mOr) = addSym (sm2, "or", [mpSort, mpSort], mpSort)
+      val (sm4, mBox) = addSym (sm3, "box", [mpSort], mpSort)
+      val minModalEnc : Modal.modal_encoding = {
+        sign = sm4, propSort = mpSort,
+        topSym = NONE, botSym = NONE,
+        notSym = mNot, andSym = mAnd, orSym = mOr,
+        implSym = NONE, iffSym = NONE,
+        boxSyms = [("", mBox)], diamondSyms = []
+      }
+      val () = check ("Modal.toTerm enforces maxTermNodes on nested MIff without iffSym",
+                      raisesLogicError (fn () => Modal.toTerm (minModalEnc, mkIffChain (0, 24))))
+
+      (* Modal.verifyTableauProof returns false cleanly on huge label ints and wNew = Int.maxInt *)
+      val maxW = Option.getOpt (Int.maxInt, 1000000000)
+      val () = check ("verifyTableauProof handles huge integer rule label without Overflow",
+                      not (Modal.verifyTableauProof
+                             (Modal.SysK, Modal.MTop,
+                              Modal.TAlpha ("and:99999999999999999999999999999999:0",
+                                            Modal.TClosed {world = 0, atom = "p"}))))
+      val () = check ("verifyTableauProof handles dia wNew = Int.maxInt without Overflow",
+                      not (Modal.verifyTableauProof
+                             (Modal.SysK, Modal.MBox ("", Modal.MVar "p"),
+                              Modal.TAlpha ("dia:0:" ^ Int.toString maxW ^ ":1",
+                                            Modal.TClosed {world = 0, atom = "p"}))))
+
+      (* Modal.evalKripke unions duplicate world entries in valuation *)
+      val dupValModel : Modal.kripke_model = {
+        worlds = [0],
+        relations = [],
+        valuation = [(0, ["p"]), (0, ["q"])],
+        rootWorld = 0
+      }
+      val () = check ("evalKripke merges duplicate world valuation entries",
+                      Modal.evalKripke (dupValModel, 0, Modal.MAnd (Modal.MVar "p", Modal.MVar "q")))
+    in
+      ()
+    end
+
   val tests =
     Test.describe "logic/fol_modal"
       [Test.it "fol-clausify-and-ho-bridge" testFolClausifyAndHoBridge,
@@ -999,7 +1199,8 @@ struct
        Test.it "fol-verifier-tampering-and-budgets" testFolTamperingAndBudgets,
        Test.it "modal-cube-all-8-systems" testModalCubeAllSystems,
        Test.it "modal-standard-translation-parity" testModalStandardTranslationParity,
-       Test.it "modal-term-bridge-and-budgets" testModalTermBridgeAndBudgets]
+       Test.it "modal-term-bridge-and-budgets" testModalTermBridgeAndBudgets,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure LogicFolModalTestsMain =

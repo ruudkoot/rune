@@ -1194,6 +1194,134 @@ struct
       end
     end
 
+  (* ---- 6. Audit regression tests ---- *)
+  fun testAuditRegressions () =
+    let
+      val prec = 96
+
+      (* Qfb: sqrtModTwoPower off-by-one at 2^7 = 128 -> cornacchia, cornacchia4, solve *)
+      val () = Expect.that ("qfb-cornacchia-119-128", Qfb.cornacchia (z 119, z 128) = SOME (z 3, z 1))
+      val () = Expect.that ("qfb-cornacchia4-7-32", Qfb.cornacchia4 (z 7, z 32) = SOME (z 11, z 1))
+      val q107 = Qfb.make (z 1, z 0, z 7)
+      val sols32 = Qfb.solve (q107, z 32, true)
+      val () = Expect.that ("qfb-solve-32-nonempty", not (List.null sols32))
+      val () = Expect.that ("qfb-solve-32-valid",
+        List.all (fn (x, y) => Qfb.eval (q107, x, y) = z 32 andalso FactorInt.gcd (x, y) = z 1) sols32)
+      val sols64 = Qfb.solve (q107, z 64, true)
+      val () = Expect.that ("qfb-solve-64-nonempty", not (List.null sols64))
+      val () = Expect.that ("qfb-solve-64-valid",
+        List.all (fn (x, y) => Qfb.eval (q107, x, y) = z 64 andalso FactorInt.gcd (x, y) = z 1) sols64)
+
+      (* Qfb.primeForm rejects non-primitive forms when p divides conductor *)
+      val () = Expect.that ("qfb-primeForm--12-2-NONE", Qfb.primeForm (z ~12, z 2) = NONE)
+      val () = Expect.that ("qfb-primeForm--16-2-NONE", Qfb.primeForm (z ~16, z 2) = NONE)
+      val () = Expect.that ("qfb-primeForm--27-3-NONE", Qfb.primeForm (z ~27, z 3) = NONE)
+      val () = Expect.that ("qfb-primeForm--8-2-prim",
+        case Qfb.primeForm (z ~8, z 2) of SOME f => Qfb.coeffs f = (z 2, z 0, z 1) | NONE => false)
+      val () = Expect.that ("qfb-primeForm--4-2-prim",
+        case Qfb.primeForm (z ~4, z 2) of SOME f => Qfb.coeffs f = (z 2, z 2, z 1) | NONE => false)
+
+      (* Qfb.classNo on non-cyclic negative discriminants |d| > 20000 (previously crashed) *)
+      val () = List.app
+        (fn (d, expected) =>
+          Expect.eq IntInf.toString ("qfb-classNo-noncyc-" ^ IntInf.toString d, expected,
+            fn () => Qfb.classNo d))
+        [(z ~20020, z 32),
+         (z ~60060, z 96),
+         (z ~92820, z 128),
+         (z ~120120, z 128)]
+
+      (* Qfb.classNo on large positive discriminants with small regulator (Lavrik exact L(1, chi)) *)
+      val () = List.app
+        (fn (d, expected) =>
+          Expect.eq IntInf.toString ("qfb-classNo-poslarge-" ^ IntInf.toString d, expected,
+            fn () => Qfb.classNo d))
+        [(z 251005, z 36),
+         (z 25010005, z 344),
+         (z 100020005, z 216)]
+
+      (* ZnStar.elemOrder rejects invalid order hints instead of looping or returning bogus order *)
+      val () = expectMathError ("elemOrder-hint-p1", MathError.Domain,
+        fn () => ZnStar.elemOrder (z 3, z 17, SOME [(z 1, 1)]))
+      val () = expectMathError ("elemOrder-hint-negexp", MathError.Domain,
+        fn () => ZnStar.elemOrder (z 3, z 17, SOME [(z 2, ~1)]))
+      val () = expectMathError ("elemOrder-hint-not-mult", MathError.Domain,
+        fn () => ZnStar.elemOrder (z 3, z 17, SOME [(z 2, 1)]))
+
+      (* ZnStar.dlog non-membership in large prime subgroup (ell > 2.5e9) returns NONE immediately *)
+      val () = Expect.that ("dlog-nonmember-large-ell",
+        ZnStar.dlog (z 5, z 4, zs "5000001023", SOME [(zs "2500000511", 1)]) = NONE)
+
+      (* ZnStar.charGauss on prime powers (p=2, odd p) and composite moduli, a=0 and a<>0 *)
+      val g4 = ZnStar.init (z 4)
+      val chi4_3 = ZnStar.conreyChar (g4, z 3)
+      val () = cballEnclosesExact ("charGauss-4-3-1", prec,
+        ZnStar.charGauss prec (g4, chi4_3, z 1), CB.rect (RB.zero, RB.fromInt 2))
+      val () = cballEnclosesExact ("charGauss-4-3-3", prec,
+        ZnStar.charGauss prec (g4, chi4_3, z 3), CB.rect (RB.zero, RB.fromInt ~2))
+      val () = cballEnclosesExact ("charGauss-4-3-0", prec,
+        ZnStar.charGauss prec (g4, chi4_3, z 0), CB.zero)
+
+      val g16 = ZnStar.init (z 16)
+      val chi16_5 = ZnStar.conreyChar (g16, z 5)
+      val () = ballEnclosesRational ("charGauss-16-5-normSq-16", prec,
+        CB.absSq prec (ZnStar.charGauss prec (g16, chi16_5, z 1)), R.fromInt 16)
+      val g25 = ZnStar.init (z 25)
+      val chi25_2 = ZnStar.conreyChar (g25, z 2)
+      val () = ballEnclosesRational ("charGauss-25-2-normSq-25", prec,
+        CB.absSq prec (ZnStar.charGauss prec (g25, chi25_2, z 1)), R.fromInt 25)
+      val g24 = ZnStar.init (z 24)
+      val chi24_5 = ZnStar.conreyChar (g24, z 5)
+      val () = cballEnclosesExact ("charGauss-24-5-a0", prec,
+        ZnStar.charGauss prec (g24, chi24_5, z 0), CB.zero)
+
+      (* ZnStar.coppersmith with large-denominator beta avoids IntInf.toInt overflow / OOM *)
+      val cp = zs "1000000033"
+      val cq = zs "1000000007"
+      val cN = IntInf.* (cp, cq)
+      val bigBeta = R.make (zs "10000000001", zs "20000000003")
+      val rootsBigBeta = ZnStar.coppersmith {
+        polyCoeffs = Vector.fromList [IntInf.- (cp, z 7), z 1],
+        modulus = cN,
+        xBound = z 10,
+        betaOpt = SOME bigBeta
+      }
+      val () = Expect.equal (fn (a, b) => a = b, intListShow) ("coppersmith-large-den-beta",
+        [z 7], fn () => rootsBigBeta)
+
+      (* ArithFn.dirEuler fast multiples path (c0 = 1) and general path (c0 = 2) *)
+      val ratRing = #ring RingCtx.ratFieldCtx
+      val zeta200 = ArithFn.dirEuler ratRing (fn _ => Vector.fromList [R.one, R.fromInt ~1], 200)
+      val () = Expect.that ("dirEuler-zeta-200-all-ones",
+        List.all (fn x => x = R.one) (vecToList zeta200))
+      val scaled8 = ArithFn.dirEuler ratRing (fn _ => Vector.fromList [R.fromInt 2, R.fromInt ~2], 8)
+      (* 4 primes <= 8: 2, 3, 5, 7 -> each divides by 2 => 1/16 * zeta *)
+      val () = Expect.that ("dirEuler-nonunit-c0-8",
+        List.all (fn x => x = q (1, 16)) (vecToList scaled8))
+
+      (* Comb.eulerFrac 242 and high-precision Comb.eulerReal 2000 242 (no hang/overflow) *)
+      val e242 = Comb.eulerFrac 242
+      val () = Expect.that ("eulerFrac-242-neg", IntInf.< (e242, z 0))
+      val () = Expect.eq IntInf.toString ("eulerFrac-242-mod", z 950057220,
+        fn () => IntInf.mod (e242, z 1000000007))
+      val () = Expect.eq IntInf.toString ("eulerFrac-242-low18", zs "993354569944533201",
+        fn () => IntInf.rem (IntInf.abs e242, zs "1000000000000000000"))
+      val e242Ball = Comb.eulerReal 2000 242
+      val () = Expect.that ("eulerReal-2000-242-exact", RB.isExact e242Ball)
+      val () = Expect.that ("eulerReal-2000-242-matches",
+        RB.roundInt e242Ball = SOME e242)
+
+      (* Comb.partitions & MathIter.parts tight minLen/maxLen pruning *)
+      val pOpts : Comb.part_opts =
+        {minPart = SOME 2, maxPart = SOME 4, minLen = SOME 2, maxLen = SOME 3}
+      val pList8 = Comb.partitions pOpts 8
+      val pStream8 = MathIter.take (100, MathIter.parts (pOpts, 8))
+      val () = Expect.eq Int.toString ("partitions-8-constrained-count", 3, fn () => List.length pList8)
+      val () = Expect.that ("parts-8-matches-partitions", pList8 = pStream8)
+    in
+      ()
+    end
+
   val tests =
     Test.describe "math/nt/arith_znstar_qfb"
       [Test.it "arith-fn" testArithFn,
@@ -1201,7 +1329,8 @@ struct
        Test.it "zn-star" testZnStar,
        Test.it "comb" testComb,
        Test.it "math-iter" testMathIter,
-       Test.it "qfb" testQfb]
+       Test.it "qfb" testQfb,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure ArithZnStarQfbTestMain =

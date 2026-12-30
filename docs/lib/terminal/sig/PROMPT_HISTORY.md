@@ -89,9 +89,10 @@ that is set.
 val load : {file : string option, limit : int} -> history
 ```
 
-`load {file, limit}` is the history of `file`, its last `limit`
-entries; an empty one when the file does not exist yet, and one that
-is not kept when `file` is `NONE`.
+`load {file, limit}` loads the last `limit` entries from `file`, or an
+empty history when `file` is absent or `NONE`.
+
+Non-positive `limit` values are clamped to `0`.
 
 | Field | Type | Description |
 | --- | --- | --- |

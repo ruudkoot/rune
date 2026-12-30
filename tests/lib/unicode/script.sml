@@ -155,11 +155,20 @@ struct
       Expect.that ("Script.blocks and blockRange match all 353 Blocks.txt entries", allMatch);
       Expect.that ("UAX #44 LM2 loose block matching",
                    Script.blockRange "basic_latin" = SOME (0x0000, 0x007F)
+                   andalso Script.blockRange "Basic\tLatin" = SOME (0x0000, 0x007F)
                    andalso Script.blockRange "Latin-1Supplement" = SOME (0x0080, 0x00FF)
                    andalso Script.blockRange "NoSuchBlock" = NONE);
       Expect.that ("resolveScripts adopts concrete script and pairs brackets",
                    Script.resolveScripts (Vector.fromList [0x03B1, 0x20, 0x03B2]) = Vector.fromList ["Grek", "Grek", "Grek"]
-                   andalso Script.resolveScripts (Vector.fromList [0x03B1, 0x28, 0x0430, 0x29]) = Vector.fromList ["Grek", "Grek", "Cyrl", "Grek"])
+                   andalso Script.resolveScripts (Vector.fromList [0x03B1, 0x28, 0x0430, 0x29]) = Vector.fromList ["Grek", "Grek", "Cyrl", "Grek"]);
+      Expect.that ("resolveScripts preserves open brackets across unmatched close and propagates to trailing punctuation",
+                   Script.resolveScripts (Vector.fromList [0x03B1, 0x28, 0x5D, 0x0430, 0x29, 0x2E])
+                   = Vector.fromList ["Grek", "Grek", "Grek", "Cyrl", "Grek", "Grek"]);
+      Expect.that ("resolveScripts handles deep brackets + many unmatched closers in O(n)",
+                   let
+                     val v = Vector.tabulate (1000, fn i => if i < 500 then 0x28 else 0x5D)
+                     val r = Script.resolveScripts v
+                   in Vector.length r = 1000 andalso Vector.sub (r, 0) = "Latn" end)
     end
 
   val tests =

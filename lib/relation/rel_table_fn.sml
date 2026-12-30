@@ -26,7 +26,6 @@ struct
     else Rel.withFds combinedFds emptyBase
 
   val expectedCols : RelCol.col_data list = RelInternal.columnsOf empty
-  val expectedColNames : string list = List.map RelCol.dataName expectedCols
 
   fun attachSchemaFdsAndKey (r : Rel.t) : Rel.t =
     let

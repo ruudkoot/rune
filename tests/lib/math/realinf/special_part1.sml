@@ -81,7 +81,10 @@ struct
 
       Expect.that ("bernoulli-ball-2", RB.overlaps (SB.bernoulli 256 2, RB.fromRational 256 (q (1, 6))));
       Expect.that ("bernoulli-ball-40", RB.overlaps (SB.bernoulli 256 40, RB.fromRational 256 b40));
-      Expect.that ("bernoulli-ball-60", RB.overlaps (SB.bernoulli 256 60, RB.fromRational 256 b60))
+      Expect.that ("bernoulli-ball-60", RB.overlaps (SB.bernoulli 256 60, RB.fromRational 256 b60));
+      (* Regression: B_n for n > 4000 must use full Stirling accuracy without truncating at B_2 *)
+      expectRBMatch ("bernoulli-ball-4002", 110, SB.bernoulli 128 4002,
+        "2.830147944628245701563100751519760845642398068012105912146796265674827953237497599251234805579804889164984876498909748336694311317110715297e+9486")
     end
 
   (* ---- 2. Gamma, rgamma, lgamma, digamma, polygamma, beta, factorial, incomplete ---- *)
@@ -202,6 +205,39 @@ struct
       in
         Expect.that ("lgamma-cut-widens-up", CB.contains (bc, SB.lgammaComplex 128 lgUp));
         Expect.that ("lgamma-cut-widens-dn", CB.contains (bc, SB.lgammaComplex 128 lgDn))
+      end;
+
+      (* Regressions: risingFactorial near pole, negative-s upperGamma in LHP, regGamma at (0, [0,0.1]), regBetaI a>>b *)
+      let
+        val xNearNeg = RB.add 384 (RB.fromInt ~2001, RB.fromBigFloat (BF.from2Exp (z ~300)))
+        val rfNear = SB.risingFactorialReal 64 (xNearNeg, 2001)
+        val rfNegExact = SB.risingFactorialReal 64 (RB.fromInt ~2001, 2001)
+        val negFactStr =
+          "-6.6358664599937171155919621545332244006005155334196665695384428095578219388910724562294673495032491710306010823539289405262542771964800288606e+5738"
+        val ugNeg = SB.upperGammaComplex 128
+          (CB.fromRationalPair 128 (q (~21, 2), R.zero), CB.fromRationalPair 128 (q (~80, 1), q (40, 1)))
+        val xZeroPos = RB.fromInterval 64 (BF.zero, BF.fromRational (64, BF.ToPosInf, q (1, 10)))
+        val betaHigh = SB.regBetaI 128 (RB.fromInt 1000, RB.one, RB.fromRational 256 (q (3, 5)))
+        val betaHighRef = RB.powInt 256 (RB.fromRational 256 (q (3, 5)), z 1000)
+        val xSplitStraddle = RB.fromInterval 128 (BF.fromRational (128, BF.ToNegInf, q (2, 5)),
+                                                  BF.fromRational (128, BF.ToPosInf, q (3, 5)))
+        val betaStraddle = SB.regBetaI 128 (RB.fromInt 2, RB.fromInt 3, xSplitStraddle)
+      in
+        expectRBMatch ("risingFactorial-near-neg-int-n2001", 50, rfNear, negFactStr);
+        expectRBMatch ("risingFactorial-exact-neg-int-n2001", 50, rfNegExact, negFactStr);
+        expectCBMatch ("upperGammaComplex-neg-s-LHP", 100, ugNeg,
+          "-99241025985.044845110896385387617558603570417158144433645765884805636755615676749073142468874806605152447576613232463999717632148788548778022",
+          "-2253718167147.3454235799147318868558517961491465983144938735348262055651329671540223530301823647167706423031600072102885540389439070112229686");
+        expectRBIndet ("regGammaP-0-[0,0.1]", SB.regGammaP 64 (RB.zero, xZeroPos));
+        expectRBIndet ("regGammaQ-0-[0,0.1]", SB.regGammaQ 64 (RB.zero, xZeroPos));
+        Expect.that ("regBetaI-a>>b-finite", RB.isFinite betaHigh);
+        Expect.that ("regBetaI-a>>b-acc", RB.relAccuracyBits betaHigh >= 110);
+        Expect.that ("regBetaI-a>>b-overlaps", RB.overlaps (betaHigh, betaHighRef));
+        Expect.that ("regBetaI-straddle-finite", RB.isFinite betaStraddle);
+        Expect.that ("regBetaI-straddle-contains-0.4",
+          RB.contains (betaStraddle, SB.regBetaI 128 (RB.fromInt 2, RB.fromInt 3, RB.fromRational 128 (q (2, 5)))));
+        Expect.that ("regBetaI-straddle-contains-0.6",
+          RB.contains (betaStraddle, SB.regBetaI 128 (RB.fromInt 2, RB.fromInt 3, RB.fromRational 128 (q (3, 5)))))
       end
     end
 
@@ -289,7 +325,34 @@ struct
         Expect.that ("E1-cut-widens-up", CB.contains (bc, SB.expIntE1 128 e1Up));
         Expect.that ("E1-cut-widens-dn", CB.contains (bc, SB.expIntE1 128 e1Dn))
       end;
-      expectCBIndet ("E1-0", SB.expIntE1 64 CB.zero)
+      expectCBIndet ("E1-0", SB.expIntE1 64 CB.zero);
+
+      (* Regressions: erfcinv near 1, fresnel wide ball termination, expIntEn n > 5001 sign, expIntEn near-0 enclosure *)
+      let
+        val yNear1 = RB.sub 256 (RB.one, RB.fromBigFloat (BF.from2Exp (z ~100)))
+        val xWideHuge = RB.fromInterval 64 (BF.one, BF.fromInt 1000)
+        val xWideMod = RB.fromInterval 64 (BF.one, BF.fromInt 5)
+        val fsHuge = SB.fresnelS 64 xWideHuge
+        val fsMod = SB.fresnelS 64 xWideMod
+        val enLargeN = SB.expIntEn 128 (5002, CB.fromRationalPair 128 (q (1, 10), R.zero))
+        val zHalfBall = CB.rect (RB.fromMidRad (BF.zero, M.fromReal 0.5), RB.zero)
+        val enZeroBall = SB.expIntEn 128 (3, zHalfBall)
+        val enAtNegHalf = SB.expIntEn 128 (3, CB.fromRationalPair 128 (q (~1, 2), R.zero))
+        val enAtPosHalf = SB.expIntEn 128 (3, CB.fromRationalPair 128 (q (1, 2), R.zero))
+      in
+        expectRBMatch ("erfcinv-near-1", 110, SB.erfcinv 128 yNear1,
+          "0.00000000000000000000000000000069910977464389683419201798423147154379745049971194430980348329613340747862732015429690421887818899000672850424148058938358454010757760017032");
+        Expect.that ("fresnelS-wide-huge-overlaps-1", RB.overlaps (fsHuge, SB.fresnelS 64 RB.one));
+        Expect.that ("fresnelS-wide-mod-finite", RB.isFinite fsMod);
+        Expect.that ("fresnelS-wide-mod-contains-1", RB.contains (fsMod, SB.fresnelS 64 RB.one));
+        Expect.that ("fresnelS-wide-mod-contains-5", RB.contains (fsMod, SB.fresnelS 64 (RB.fromInt 5)));
+        expectCBMatch ("expIntEn-5002-0.1", 105, enLargeN,
+          "0.00018092767879416096375950021761270131637142816000805863095144569014257083712150602595352165376589282611274954654945925121772717609391978716773",
+          "0.0");
+        Expect.that ("expIntEn-3-zeroBall-finite", CB.isFinite enZeroBall);
+        Expect.that ("expIntEn-3-zeroBall-contains--0.5", CB.contains (enZeroBall, enAtNegHalf));
+        Expect.that ("expIntEn-3-zeroBall-contains-0.5", CB.contains (enZeroBall, enAtPosHalf))
+      end
     end
 
   val tests =

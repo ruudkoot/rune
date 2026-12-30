@@ -9,12 +9,12 @@ signature TENSOR_REALINF =
 sig
   (* `realBallDtype prec` constructs a `RealBall.t` field witness operating at `prec` bits.
 
-     Raises: `TensorError` with `InvalidShape` if `prec <= 0`. *)
+     Raises: `TensorError` with `InvalidShape` if `prec <= 0` or `LimitExceeded` if `prec > BigFloat.maxPrecBits`. *)
   val realBallDtype : int -> RealBall.t TensorDtype.dtype
 
   (* `complexBallDtype prec` constructs a `ComplexBall.t` field witness operating at `prec` bits.
 
-     Raises: `TensorError` with `InvalidShape` if `prec <= 0`. *)
+     Raises: `TensorError` with `InvalidShape` if `prec <= 0` or `LimitExceeded` if `prec > BigFloat.maxPrecBits`. *)
   val complexBallDtype : int -> ComplexBall.t TensorDtype.dtype
 
   (* `toBallMat t` converts a non-empty 2-D `RealBall.t` tensor to `BallLinAlg.real_mat`.

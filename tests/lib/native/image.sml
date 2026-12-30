@@ -65,13 +65,28 @@ struct
       val v = I.encode image
       fun cut n = Word8VectorSlice.vector (Word8VectorSlice.slice (v, 0, SOME n))
       fun refused (what, f) = Expect.raises (what, fn Fail _ => true | _ => false, fn () => I.decode (f ()))
+      fun words ws =
+        let val b = ByteBuf.new (4 * List.length ws + 4)
+        in ByteBuf.pushString (b, "RNAT");
+           List.app (fn w => ByteBuf.pushU32LE (b, Word32.fromInt w)) ws;
+           ByteBuf.toVector b
+        end
     in
       refused ("an empty file", fn () => bytes []);
       refused ("another magic", fn () => Word8Vector.mapi (fn (0, _) => 0w0 | (_, b) => b) v);
       refused ("another version", fn () => Word8Vector.mapi (fn (4, _) => Word8.fromInt (I.version + 1) | (_, b) => b) v);
       refused ("a file cut in its functions", fn () => cut 100);
       refused ("a byte too many", fn () => Word8Vector.concat [v, bytes [0]]);
-      refused ("a word past 2^30 (the layout's key)", fn () => Word8Vector.mapi (fn (11, _) => 0wx40 | (_, b) => b) v)
+      refused ("a word past 2^30 (the layout's key)", fn () => Word8Vector.mapi (fn (11, _) => 0wx40 | (_, b) => b) v);
+      refused ("a helper string length past EOF near 2^30",
+               fn () => words [I.version, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0x3FFFFFFF]);
+      refused ("a frame above the cap",
+               fn () => words [I.version, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1048577, 0, 0]);
+      refused ("an OOM frame set bomb",
+               fn () => words ([I.version, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1048576, 0, 0, 0, 10]
+                               @ List.tabulate (10, fn _ => 0)));
+      refused ("a set word index near 2^30",
+               fn () => words [I.version, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 128, 0, 0, 0, 1, 1, 0x3FFFFFFF, 0, 0])
     end
 
   (* movRI takes the shortest of mov r32, mov r64 sign-extended and movabs *)
@@ -79,13 +94,17 @@ struct
     let
       fun code n =
         let val a = NativeAsm.new () in NativeAsm.movRI (a, 0, n); #code (X64Buffer.finish (a, fn _ => true)) end
+      val min64 = IntInf.~ (IntInf.pow (2, 63))
     in
       eqBytes ("5: mov $5, %eax", bytes [0xB8, 5, 0, 0, 0], fn () => code (IntInf.fromInt 5));
       eqBytes ("2^32 - 1: still mov to %eax", bytes [0xB8, 0xFF, 0xFF, 0xFF, 0xFF], fn () => code (IntInf.- (IntInf.pow (2, 32), 1)));
       eqBytes ("~1: mov $-1, %rax", bytes [0x48, 0xC7, 0xC0, 0xFF, 0xFF, 0xFF, 0xFF], fn () => code (IntInf.fromInt ~1));
       eqBytes ("2^40: movabs", bytes [0x48, 0xB8, 0, 0, 0, 0, 0, 1, 0, 0], fn () => code (IntInf.pow (2, 40)));
       eqBytes ("2^64 - 1: movabs of every bit", bytes [0x48, 0xB8, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF],
-               fn () => code (IntInf.- (IntInf.pow (2, 64), 1)))
+               fn () => code (IntInf.- (IntInf.pow (2, 64), 1)));
+      eqBytes ("~2^63: movabs", bytes [0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0x80], fn () => code min64);
+      Expect.raises ("below ~2^63 refused", fn X64.Encode _ => true | _ => false, fn () => code (IntInf.- (min64, 1)));
+      Expect.raises ("2^64 refused", fn X64.Encode _ => true | _ => false, fn () => code (IntInf.pow (2, 64)))
     end
 
   val tests =

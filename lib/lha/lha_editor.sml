@@ -141,11 +141,14 @@ struct
     method = case #method b of SOME _ => #method b | NONE => #method a
   }
 
+  fun ensureOpen (ed : editor) =
+    if !(#closed ed) then fail (Lha.IoError, NONE, "LhaEditor is closed") else ()
+
   fun addBytes (ed : editor) (hdr : Lha.entry_header, data : Word8Vector.vector) =
-    #additionsRev ed := (hdr, PayBytes data) :: !(#additionsRev ed)
+    (ensureOpen ed; #additionsRev ed := (hdr, PayBytes data) :: !(#additionsRev ed))
 
   fun addFile (ed : editor) (hdr : Lha.entry_header, diskPath : string) =
-    #additionsRev ed := (hdr, PayFile diskPath) :: !(#additionsRev ed)
+    (ensureOpen ed; #additionsRev ed := (hdr, PayFile diskPath) :: !(#additionsRev ed))
 
   fun addDirectory (ed : editor) (name : string) =
     let
@@ -169,21 +172,45 @@ struct
       }
     in addBytes ed (eh, Word8Vector.fromList []) end
 
+  fun applyPatchToHeader (h0 : Lha.entry_header, newName : string option, p : metadata_patch) : Lha.entry_header = {
+    name = Option.getOpt (newName, #name h0),
+    kind = #kind h0,
+    method = case #method p of SOME _ => #method p | NONE => #method h0,
+    level = case #level p of SOME _ => #level p | NONE => #level h0,
+    mtime = case #mtime p of SOME _ => #mtime p | NONE => #mtime h0,
+    atime = case #atime p of SOME _ => #atime p | NONE => #atime h0,
+    ctime = case #ctime p of SOME _ => #ctime p | NONE => #ctime h0,
+    dosTime = #dosTime h0,
+    unixMode = case #unixMode p of SOME _ => #unixMode p | NONE => #unixMode h0,
+    dosAttrs = #dosAttrs h0, uid = #uid h0, gid = #gid h0,
+    userName = #userName h0, groupName = #groupName h0,
+    comment = Option.getOpt (#comment p, #comment h0),
+    extraHeaders = Option.getOpt (#extraHeaders p, #extraHeaders h0)
+  }
+
   fun replaceSlot (ed : editor, name : string, src : payload_src) =
-    case findLastSlotByName (ed, name) of
-      NONE => fail (Lha.IoError, SOME name, "entry not found for replace: " ^ name)
-    | SOME i =>
-        let
-          val e = Vector.sub (#orig ed, i)
-          val eh0 = entryToHeader e
-          val eh = {
-            name = name, kind = LhaFormat.File, method = #method eh0, level = #level eh0,
-            mtime = #mtime eh0, atime = #atime eh0, ctime = #ctime eh0, dosTime = #dosTime eh0,
-            unixMode = #unixMode eh0, dosAttrs = #dosAttrs eh0, uid = #uid eh0, gid = #gid eh0,
-            userName = #userName eh0, groupName = #groupName eh0, comment = #comment eh0,
-            extraHeaders = #extraHeaders eh0
-          }
-        in Array.update (#slots ed, i, SlotReplace {hdr = eh, src = src}) end
+    let val () = ensureOpen ed
+    in
+      case findLastSlotByName (ed, name) of
+        NONE => fail (Lha.IoError, SOME name, "entry not found for replace: " ^ name)
+      | SOME i =>
+          let
+            val e = Vector.sub (#orig ed, i)
+            val eh0 =
+              case Array.sub (#slots ed, i) of
+                SlotKeep => entryToHeader e
+              | SlotEdit {newName, patch} => applyPatchToHeader (entryToHeader e, newName, patch)
+              | SlotReplace {hdr, ...} => hdr
+              | SlotRemoved => entryToHeader e
+            val eh = {
+              name = name, kind = LhaFormat.File, method = #method eh0, level = #level eh0,
+              mtime = #mtime eh0, atime = #atime eh0, ctime = #ctime eh0, dosTime = #dosTime eh0,
+              unixMode = #unixMode eh0, dosAttrs = #dosAttrs eh0, uid = #uid eh0, gid = #gid eh0,
+              userName = #userName eh0, groupName = #groupName eh0, comment = #comment eh0,
+              extraHeaders = #extraHeaders eh0
+            }
+          in Array.update (#slots ed, i, SlotReplace {hdr = eh, src = src}) end
+    end
 
   fun replaceBytes (ed : editor) (name : string, data : Word8Vector.vector) =
     replaceSlot (ed, name, PayBytes data)
@@ -202,29 +229,36 @@ struct
     in newer orelse diffSize orelse diffCrc end
 
   fun updateBytes (ed : editor) (hdr : Lha.entry_header, data : Word8Vector.vector) : bool =
-    case findLastSlotByName (ed, #name hdr) of
-      NONE => (addBytes ed (hdr, data); true)
-    | SOME i =>
-        let val e = Vector.sub (#orig ed, i)
-        in
-          if isNewerOrDiff (e, hdr, data) then
-            (Array.update (#slots ed, i, SlotReplace {hdr = hdr, src = PayBytes data}); true)
-          else false
-        end
+    let val () = ensureOpen ed
+    in
+      case findLastSlotByName (ed, #name hdr) of
+        NONE => (addBytes ed (hdr, data); true)
+      | SOME i =>
+          let val e = Vector.sub (#orig ed, i)
+          in
+            if isNewerOrDiff (e, hdr, data) then
+              (Array.update (#slots ed, i, SlotReplace {hdr = hdr, src = PayBytes data}); true)
+            else false
+          end
+    end
 
   fun freshenBytes (ed : editor) (hdr : Lha.entry_header, data : Word8Vector.vector) : bool =
-    case findLastSlotByName (ed, #name hdr) of
-      NONE => false
-    | SOME i =>
-        let val e = Vector.sub (#orig ed, i)
-        in
-          if isNewerOrDiff (e, hdr, data) then
-            (Array.update (#slots ed, i, SlotReplace {hdr = hdr, src = PayBytes data}); true)
-          else false
-        end
+    let val () = ensureOpen ed
+    in
+      case findLastSlotByName (ed, #name hdr) of
+        NONE => false
+      | SOME i =>
+          let val e = Vector.sub (#orig ed, i)
+          in
+            if isNewerOrDiff (e, hdr, data) then
+              (Array.update (#slots ed, i, SlotReplace {hdr = hdr, src = PayBytes data}); true)
+            else false
+          end
+    end
 
   fun remove (ed : editor) (name : string) : bool =
     let
+      val () = ensureOpen ed
       val n = Vector.length (#orig ed)
       val hit = ref false
       fun lp i =
@@ -240,11 +274,13 @@ struct
     in !hit end
 
   fun removeByIndex (ed : editor) (idx : int) : unit =
-    if idx < 0 orelse idx >= Vector.length (#orig ed) then raise Subscript
-    else Array.update (#slots ed, idx, SlotRemoved)
+    (ensureOpen ed;
+     if idx < 0 orelse idx >= Vector.length (#orig ed) then raise Subscript
+     else Array.update (#slots ed, idx, SlotRemoved))
 
   fun removeMatching (ed : editor) (pred : Lha.entry -> bool) : int =
     let
+      val () = ensureOpen ed
       val n = Vector.length (#orig ed)
       val cnt = ref 0
       fun lp i =
@@ -257,21 +293,24 @@ struct
     in lp 0 end
 
   fun rename (ed : editor) {from : string, to : string} : unit =
-    case findLastSlotByName (ed, from) of
-      NONE => fail (Lha.IoError, SOME from, "entry not found for rename: " ^ from)
-    | SOME i =>
-        (case Array.sub (#slots ed, i) of
-           SlotKeep => Array.update (#slots ed, i, SlotEdit {newName = SOME to, patch = emptyMetadataPatch})
-         | SlotEdit {patch, ...} => Array.update (#slots ed, i, SlotEdit {newName = SOME to, patch = patch})
-         | SlotReplace {hdr, src} =>
-             let val h' = {
-               name = to, kind = #kind hdr, method = #method hdr, level = #level hdr,
-               mtime = #mtime hdr, atime = #atime hdr, ctime = #ctime hdr, dosTime = #dosTime hdr,
-               unixMode = #unixMode hdr, dosAttrs = #dosAttrs hdr, uid = #uid hdr, gid = #gid hdr,
-               userName = #userName hdr, groupName = #groupName hdr, comment = #comment hdr,
-               extraHeaders = #extraHeaders hdr
-             } in Array.update (#slots ed, i, SlotReplace {hdr = h', src = src}) end
-         | SlotRemoved => fail (Lha.IoError, SOME from, "entry removed: " ^ from))
+    let val () = ensureOpen ed
+    in
+      case findLastSlotByName (ed, from) of
+        NONE => fail (Lha.IoError, SOME from, "entry not found for rename: " ^ from)
+      | SOME i =>
+          (case Array.sub (#slots ed, i) of
+             SlotKeep => Array.update (#slots ed, i, SlotEdit {newName = SOME to, patch = emptyMetadataPatch})
+           | SlotEdit {patch, ...} => Array.update (#slots ed, i, SlotEdit {newName = SOME to, patch = patch})
+           | SlotReplace {hdr, src} =>
+               let val h' = {
+                 name = to, kind = #kind hdr, method = #method hdr, level = #level hdr,
+                 mtime = #mtime hdr, atime = #atime hdr, ctime = #ctime hdr, dosTime = #dosTime hdr,
+                 unixMode = #unixMode hdr, dosAttrs = #dosAttrs hdr, uid = #uid hdr, gid = #gid hdr,
+                 userName = #userName hdr, groupName = #groupName hdr, comment = #comment hdr,
+                 extraHeaders = #extraHeaders hdr
+               } in Array.update (#slots ed, i, SlotReplace {hdr = h', src = src}) end
+           | SlotRemoved => fail (Lha.IoError, SOME from, "entry removed: " ^ from))
+    end
 
   fun stripName (s : string) : string =
     let
@@ -281,6 +320,7 @@ struct
 
   fun stripPaths (ed : editor) : int =
     let
+      val () = ensureOpen ed
       val n = Vector.length (#orig ed)
       val cnt = ref 0
       fun lp i =
@@ -312,35 +352,38 @@ struct
     in !cnt end
 
   fun setMetadata (ed : editor) (name : string, patch : metadata_patch) : unit =
-    case findLastSlotByName (ed, name) of
-      NONE => fail (Lha.IoError, SOME name, "entry not found for setMetadata: " ^ name)
-    | SOME i =>
-        (case Array.sub (#slots ed, i) of
-           SlotKeep => Array.update (#slots ed, i, SlotEdit {newName = NONE, patch = patch})
-         | SlotEdit {newName, patch = p0} =>
-             Array.update (#slots ed, i, SlotEdit {newName = newName, patch = mergePatch (p0, patch)})
-         | SlotReplace {hdr, src} =>
-             let val h' = {
-               name = #name hdr, kind = #kind hdr,
-               method = case #method patch of SOME _ => #method patch | NONE => #method hdr,
-               level = case #level patch of SOME _ => #level patch | NONE => #level hdr,
-               mtime = case #mtime patch of SOME _ => #mtime patch | NONE => #mtime hdr,
-               atime = case #atime patch of SOME _ => #atime patch | NONE => #atime hdr,
-               ctime = case #ctime patch of SOME _ => #ctime patch | NONE => #ctime hdr,
-               dosTime = #dosTime hdr,
-               unixMode = case #unixMode patch of SOME _ => #unixMode patch | NONE => #unixMode hdr,
-               dosAttrs = #dosAttrs hdr, uid = #uid hdr, gid = #gid hdr,
-               userName = #userName hdr, groupName = #groupName hdr,
-               comment = Option.getOpt (#comment patch, #comment hdr),
-               extraHeaders = Option.getOpt (#extraHeaders patch, #extraHeaders hdr)
-             } in Array.update (#slots ed, i, SlotReplace {hdr = h', src = src}) end
-         | SlotRemoved => fail (Lha.IoError, SOME name, "entry removed: " ^ name))
+    let val () = ensureOpen ed
+    in
+      case findLastSlotByName (ed, name) of
+        NONE => fail (Lha.IoError, SOME name, "entry not found for setMetadata: " ^ name)
+      | SOME i =>
+          (case Array.sub (#slots ed, i) of
+             SlotKeep => Array.update (#slots ed, i, SlotEdit {newName = NONE, patch = patch})
+           | SlotEdit {newName, patch = p0} =>
+               Array.update (#slots ed, i, SlotEdit {newName = newName, patch = mergePatch (p0, patch)})
+           | SlotReplace {hdr, src} =>
+               let val h' = {
+                 name = #name hdr, kind = #kind hdr,
+                 method = case #method patch of SOME _ => #method patch | NONE => #method hdr,
+                 level = case #level patch of SOME _ => #level patch | NONE => #level hdr,
+                 mtime = case #mtime patch of SOME _ => #mtime patch | NONE => #mtime hdr,
+                 atime = case #atime patch of SOME _ => #atime patch | NONE => #atime hdr,
+                 ctime = case #ctime patch of SOME _ => #ctime patch | NONE => #ctime hdr,
+                 dosTime = #dosTime hdr,
+                 unixMode = case #unixMode patch of SOME _ => #unixMode patch | NONE => #unixMode hdr,
+                 dosAttrs = #dosAttrs hdr, uid = #uid hdr, gid = #gid hdr,
+                 userName = #userName hdr, groupName = #groupName hdr,
+                 comment = Option.getOpt (#comment patch, #comment hdr),
+                 extraHeaders = Option.getOpt (#extraHeaders patch, #extraHeaders hdr)
+               } in Array.update (#slots ed, i, SlotReplace {hdr = h', src = src}) end
+           | SlotRemoved => fail (Lha.IoError, SOME name, "entry removed: " ^ name))
+    end
 
   fun convertHeaderLevel (ed : editor) (lvl : LhaFormat.header_level) : unit =
-    #convertLevel ed := SOME lvl
+    (ensureOpen ed; #convertLevel ed := SOME lvl)
 
   fun setPrefix (ed : editor) (p : Word8Vector.vector) : unit =
-    #prefixOverride ed := SOME p
+    (ensureOpen ed; #prefixOverride ed := SOME p)
 
   fun needsRecompress (e : Lha.entry, patch : metadata_patch) : bool =
     case #method patch of
@@ -381,7 +424,7 @@ struct
                       | NONE =>
                           (case (case #level patch of SOME l => SOME l | NONE => gLvl) of
                              SOME lvl =>
-                               if lvl <> #level e andalso not (Option.isSome (#mtime patch) orelse Option.isSome (#unixMode patch) orelse Option.isSome (#comment patch) orelse Option.isSome (#extraHeaders patch))
+                               if lvl <> #level e andalso not (Option.isSome (#mtime patch) orelse Option.isSome (#atime patch) orelse Option.isSome (#ctime patch) orelse Option.isSome (#unixMode patch) orelse Option.isSome (#comment patch) orelse Option.isSome (#extraHeaders patch))
                                then actsRev := ConvertLevelRaw {name = nm, toLevel = lvl} :: !actsRev
                                else actsRev := UpdateMetaRaw nm :: !actsRev
                            | NONE => actsRev := UpdateMetaRaw nm :: !actsRev))
@@ -417,6 +460,7 @@ struct
 
   fun commitToSink (opts : Lha.write_options, ed : editor, sink : ByteSink.sink) : unit =
     let
+      val () = ensureOpen ed
       val pref =
         case !(#prefixOverride ed) of
           SOME p => p
@@ -478,14 +522,28 @@ struct
                      }
                    in LhaStream.addEntry w (h1, data) end
                  else
-                   LhaStream.copyRawEntryWith w (#arch ed, e, {
-                     name = newName,
-                     level = case #level patch of SOME l => SOME l | NONE => gLvl,
-                     comment = #comment patch,
-                     mtime = #mtime patch,
-                     unixMode = #unixMode patch,
-                     extraHeaders = #extraHeaders patch
-                   })
+                   let
+                     val hasAcTime = Option.isSome (#atime patch) orelse Option.isSome (#ctime patch)
+                     val extraOpt =
+                       if hasAcTime then
+                         let
+                           val baseExts = Option.getOpt (#extraHeaders patch, #extendedHeaders (#header e))
+                           val filtered = List.filter (fn LhaFormat.ExtWindowsTimestamps _ => false | _ => true) baseExts
+                           val effM = Option.getOpt (#mtime patch, Lha.effectiveUtcTime e)
+                           val effA = case #atime patch of SOME t => t | NONE => Option.getOpt (#atimeUtc e, effM)
+                           val effC = case #ctime patch of SOME t => t | NONE => Option.getOpt (#ctimeUtc e, effM)
+                         in SOME (LhaFormat.ExtWindowsTimestamps {ctime = effC, mtime = effM, atime = effA} :: filtered) end
+                       else #extraHeaders patch
+                   in
+                     LhaStream.copyRawEntryWith w (#arch ed, e, {
+                       name = newName,
+                       level = case #level patch of SOME l => SOME l | NONE => gLvl,
+                       comment = #comment patch,
+                       mtime = #mtime patch,
+                       unixMode = #unixMode patch,
+                       extraHeaders = extraOpt
+                     })
+                   end
              | SlotReplace {hdr, src} =>
                  let
                    val h' = case gLvl of
@@ -540,26 +598,40 @@ struct
     else if null additions then ()
     else
       let
-        val arch = Lha.openFile path
-        val eoaPos =
-          case List.rev (Lha.entries arch) of
-            [] => Lha.prefixLength arch
-          | last :: _ => IntInf.+ (#dataOffset last, #compressedSize last)
-        val () = Lha.close arch
-        val src = ByteSource.fromFile path
-        val fSize = ByteSource.size src
-        val cleanEoa =
-          fSize = IntInf.+ (eoaPos, IntInf.fromInt 1) andalso
-          Word8Vector.sub (ByteSource.readExact (src, eoaPos, 1), 0) = 0w0
-        val () = ByteSource.close src
+        val canFast =
+          not (#sortEntries opts) andalso not (#reproducible opts)
+          andalso Word8Vector.length (#prefix opts) = 0
+        val fastEoaOpt =
+          if not canFast then NONE
+          else
+            let
+              val eoaPos =
+                Lha.withArchive path (fn arch =>
+                  case List.rev (Lha.entries arch) of
+                    [] => Lha.prefixLength arch
+                  | last :: _ => IntInf.+ (#dataOffset last, #compressedSize last))
+              val src = ByteSource.fromFile path handle ex => fail (Lha.IoError, NONE, exnMessage ex)
+              val cleanEoa =
+                (let
+                   val fSize = ByteSource.size src
+                   val ok =
+                     fSize = IntInf.+ (eoaPos, IntInf.fromInt 1) andalso
+                     Word8Vector.sub (ByteSource.readExact (src, eoaPos, 1), 0) = 0w0
+                   val () = ByteSource.close src
+                 in ok end)
+                handle ex => (ByteSource.close src handle _ => (); raise ex)
+            in
+              if cleanEoa then SOME eoaPos else NONE
+            end
       in
-        if not cleanEoa then
-          let
-            val ed = openFile path
-            val () = List.app (fn sp : Lha.entry_spec => addBytes ed (#header sp, #data sp)) additions
-            val () = commitAtomic opts ed path handle ex => (close ed; raise ex)
-          in close ed end
-        else
+        case fastEoaOpt of
+          NONE =>
+            let
+              val ed = openFile path
+              val () = List.app (fn sp : Lha.entry_spec => addBytes ed (#header sp, #data sp)) additions
+              val () = commitAtomic opts ed path handle ex => (close ed; raise ex)
+            in close ed end
+        | SOME eoaPos =>
           let
             val noPrefOpts : Lha.write_options = {
               headerLevel = #headerLevel opts, defaultMethod = #defaultMethod opts,

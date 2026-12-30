@@ -468,7 +468,8 @@ struct
                 end
               val sumPairs = pairLoop (1, p0, p0)
               val tauHat = ~1.0 + 2.0 * sumPairs
-              val maxEss = sTotalReal * 10.0
+              val log10S = Math.ln sTotalReal / Math.ln 10.0
+              val maxEss = sTotalReal * Real.max (1.0, log10S)
               val minTau = sTotalReal / maxEss
             in
               if tauHat <= minTau then maxEss
@@ -566,7 +567,7 @@ struct
             val () = sortRealArrayInPlace (sorted, s)
             val (mean, sdRaw) = arrayMeanAndSd (arr, s)
             val sd =
-              if isExactConstantArr (arr, s) orelse sdRaw <= 1.0e~12 * Real.abs mean then 0.0
+              if isExactConstantArr (arr, s) orelse sdRaw <= 1.0e~14 * Real.abs mean then 0.0
               else sdRaw
             val (hdiLo, hdiHi) = sortedHdi (sorted, s, hdiProb)
             val q05 = sortedQuantileR7 (sorted, s, 0.05)
@@ -948,139 +949,168 @@ struct
         if mTailRaw >= 5 then mTailRaw
         else Int.min (s - 1, 5)
       val cutPos = s - mTail
-      val uShifted = RealArray.sub (lwRaw, Array.sub (idxs, cutPos - 1)) - maxLw
-      val expU = Math.exp uShifted
+      val uRaw = RealArray.sub (lwRaw, Array.sub (idxs, cutPos - 1))
+      val uShifted = uRaw - maxLw
 
-      val xTail = RealArray.tabulate (mTail, fn j =>
-        let
-          val lwj = RealArray.sub (lwRaw, Array.sub (idxs, cutPos + j)) - maxLw
-          val diff = Math.exp lwj - expU
-        in
-          if diff > 0.0 then diff else 0.0
-        end)
-      val xMax = RealArray.sub (xTail, mTail - 1)
-    in
-      if xMax <= 1.0e~300 then
+      fun copyShifted () =
         let
           fun cp i =
             if i >= s then ()
             else (RealArray.update (outSmoothed, i, RealArray.sub (lwRaw, i) - maxLw); cp (i + 1))
         in
-          cp 0; 0.0
+          cp 0
         end
+    in
+      if maxLw - uRaw <= 1.0e~15 then
+        (copyShifted (); 0.0)
       else
         let
-          val q25Idx = Int.min (mTail - 1, Int.max (0, (mTail + 1) div 4 - 1))
-          val x25Raw = RealArray.sub (xTail, q25Idx)
-          val x25 = if x25Raw > 1.0e~300 then x25Raw else xMax * 1.0e~12
-          val mGrid = 30 + Real.floor (Math.sqrt (Real.fromInt mTail))
-          val mTailReal = Real.fromInt mTail
-          val mGridReal = Real.fromInt mGrid
-
-          val thetaArr = RealArray.array (mGrid, 0.0)
-          val profArr = RealArray.array (mGrid, 0.0)
-          val invXMax = 1.0 / xMax
-
-          fun evalGrid j =
-            if j >= mGrid then ()
+          fun scanPos (j, cnt, sumDiff) =
+            if j >= mTail then (cnt, sumDiff)
             else
-              let
-                val th = invXMax + (1.0 - Math.sqrt (mGridReal / (Real.fromInt j + 0.5))) / (3.0 * x25)
-                fun sumLog (i, acc) =
-                  if i >= mTail then acc
-                  else
-                    let val v = 1.0 - th * RealArray.sub (xTail, i)
-                    in sumLog (i + 1, acc + Math.ln (if v > 1.0e~300 then v else 1.0e~300)) end
-                val kj = sumLog (0, 0.0) / mTailReal
-                val prof =
-                  if Real.abs kj <= 1.0e~12 orelse Real.abs th <= 1.0e~300 then Real.negInf
-                  else
-                    let val sigmaJ = ~kj / th
-                    in
-                      if sigmaJ > 0.0 then ~mTailReal * (Math.ln sigmaJ + kj + 1.0)
-                      else Real.negInf
-                    end
+              let val diff = RealArray.sub (lwRaw, Array.sub (idxs, cutPos + j)) - uRaw
               in
-                RealArray.update (thetaArr, j, th);
-                RealArray.update (profArr, j, prof);
-                evalGrid (j + 1)
+                if diff > 0.0 then scanPos (j + 1, cnt + 1, sumDiff + diff)
+                else scanPos (j + 1, cnt, sumDiff)
               end
-          val () = evalGrid 0
-
-          val maxProf =
-            let
-              fun lp (j, mp) =
-                if j >= mGrid then mp
-                else
-                  let val p = RealArray.sub (profArr, j)
-                  in if Real.isFinite p then lp (j + 1, Real.max (mp, p)) else lp (j + 1, mp) end
-            in
-              lp (0, Real.negInf)
-            end
-
-          val (thetaHat, kMle, sigmaHat) =
-            if not (Real.isFinite maxProf) then (0.0, 0.0, xMax)
-            else
-              let
-                fun sumW (j, accW, accTh) =
-                  if j >= mGrid then (accW, accTh)
-                  else
-                    let val p = RealArray.sub (profArr, j)
-                    in
-                      if Real.isFinite p then
-                        let val wj = Math.exp (p - maxProf)
-                        in sumW (j + 1, accW + wj, accTh + wj * RealArray.sub (thetaArr, j)) end
-                      else sumW (j + 1, accW, accTh)
-                    end
-                val (sw, sth) = sumW (0, 0.0, 0.0)
-                val thH = if sw > 0.0 then sth / sw else 0.0
-                fun sumLog (i, acc) =
-                  if i >= mTail then acc
-                  else
-                    let val v = 1.0 - thH * RealArray.sub (xTail, i)
-                    in sumLog (i + 1, acc + Math.ln (if v > 1.0e~300 then v else 1.0e~300)) end
-                val kH = sumLog (0, 0.0) / mTailReal
-                val sigH = if Real.abs thH > 1.0e~300 then ~kH / thH else xMax
-              in
-                (thH, kH, if sigH > 0.0 then sigH else xMax)
-              end
-          val _ = thetaHat
-          (* Weakly informative empirical-Bayes shrinkage toward k = 0.5 (Vehtari et al. 2024). *)
-          val kHat = (kMle * mTailReal + 10.0 * 0.5) / (mTailReal + 10.0)
-
-          fun qGpd p =
-            if Real.abs kHat < 1.0e~8 then ~sigmaHat * Math.ln (1.0 - p)
-            else (sigmaHat / kHat) * (Math.pow (1.0 - p, ~kHat) - 1.0)
-
-          (* Copy body weights (already shifted by maxLw), smooth the M largest tail weights. *)
-          fun cpBody k =
-            if k >= cutPos then ()
-            else
-              let val idx = Array.sub (idxs, k)
-              in
-                RealArray.update (outSmoothed, idx, RealArray.sub (lwRaw, idx) - maxLw);
-                cpBody (k + 1)
-              end
-          val () = cpBody 0
-
-          fun smoothTail j =
-            if j >= mTail then ()
-            else
-              let
-                val idx = Array.sub (idxs, cutPos + j)
-                val pj = (Real.fromInt j + 0.5) / mTailReal
-                val qj = qGpd pj
-                val wSmooth = expU + (if qj > 0.0 then qj else 0.0)
-                val lwSmooth =
-                  if wSmooth > 0.0 then Real.min (0.0, Math.ln wSmooth)
-                  else Real.negInf
-              in
-                RealArray.update (outSmoothed, idx, lwSmooth);
-                smoothTail (j + 1)
-              end
-          val () = smoothTail 0
+          val (mPos, sumPosDiff) = scanPos (0, 0, 0.0)
         in
-          kHat
+          if mPos = 0 then
+            (copyShifted (); 0.0)
+          else
+            let
+              val expU = Math.exp uShifted
+              val xTail = RealArray.tabulate (mTail, fn j =>
+                let
+                  val lwj = RealArray.sub (lwRaw, Array.sub (idxs, cutPos + j)) - maxLw
+                  val diff = Math.exp lwj - expU
+                in
+                  if diff > 0.0 then diff else 0.0
+                end)
+              val xMax = RealArray.sub (xTail, mTail - 1)
+              val q25Idx = Int.min (mTail - 1, Int.max (0, (mTail + 1) div 4 - 1))
+              val x25Raw = RealArray.sub (xTail, q25Idx)
+              val hillK = sumPosDiff / Real.fromInt mPos
+            in
+              if xMax <= 1.0e~300 orelse x25Raw <= 1.0e~300 orelse (maxLw - uRaw) > 500.0 then
+                let
+                  val () = copyShifted ()
+                  val mPosReal = Real.fromInt mPos
+                in
+                  if mPos >= 5 then (hillK * mPosReal + 10.0 * 0.5) / (mPosReal + 10.0)
+                  else hillK
+                end
+              else
+                let
+                  val x25 = x25Raw
+                  val mGrid = 30 + Real.floor (Math.sqrt (Real.fromInt mTail))
+                  val mTailReal = Real.fromInt mTail
+                  val mGridReal = Real.fromInt mGrid
+
+                  val thetaArr = RealArray.array (mGrid, 0.0)
+                  val profArr = RealArray.array (mGrid, 0.0)
+                  val invXMax = 1.0 / xMax
+
+                  fun evalGrid j =
+                    if j >= mGrid then ()
+                    else
+                      let
+                        val th = invXMax + (1.0 - Math.sqrt (mGridReal / (Real.fromInt j + 0.5))) / (3.0 * x25)
+                        fun sumLog (i, acc) =
+                          if i >= mTail then acc
+                          else
+                            let val v = 1.0 - th * RealArray.sub (xTail, i)
+                            in sumLog (i + 1, acc + Math.ln (if v > 1.0e~300 then v else 1.0e~300)) end
+                        val kj = sumLog (0, 0.0) / mTailReal
+                        val prof =
+                          if Real.abs kj <= 1.0e~12 orelse Real.abs th <= 1.0e~300 then Real.negInf
+                          else
+                            let val sigmaJ = ~kj / th
+                            in
+                              if sigmaJ > 0.0 then ~mTailReal * (Math.ln sigmaJ + kj + 1.0)
+                              else Real.negInf
+                            end
+                      in
+                        RealArray.update (thetaArr, j, th);
+                        RealArray.update (profArr, j, prof);
+                        evalGrid (j + 1)
+                      end
+                  val () = evalGrid 0
+
+                  val maxProf =
+                    let
+                      fun lp (j, mp) =
+                        if j >= mGrid then mp
+                        else
+                          let val p = RealArray.sub (profArr, j)
+                          in if Real.isFinite p then lp (j + 1, Real.max (mp, p)) else lp (j + 1, mp) end
+                    in
+                      lp (0, Real.negInf)
+                    end
+                in
+                  if not (Real.isFinite maxProf) then
+                    (copyShifted (); hillK)
+                  else
+                    let
+                      fun sumW (j, accW, accTh) =
+                        if j >= mGrid then (accW, accTh)
+                        else
+                          let val p = RealArray.sub (profArr, j)
+                          in
+                            if Real.isFinite p then
+                              let val wj = Math.exp (p - maxProf)
+                              in sumW (j + 1, accW + wj, accTh + wj * RealArray.sub (thetaArr, j)) end
+                            else sumW (j + 1, accW, accTh)
+                          end
+                      val (sw, sth) = sumW (0, 0.0, 0.0)
+                      val thH = if sw > 0.0 then sth / sw else 0.0
+                      fun sumLog (i, acc) =
+                        if i >= mTail then acc
+                        else
+                          let val v = 1.0 - thH * RealArray.sub (xTail, i)
+                          in sumLog (i + 1, acc + Math.ln (if v > 1.0e~300 then v else 1.0e~300)) end
+                      val kMle = sumLog (0, 0.0) / mTailReal
+                      val sigRaw = if Real.abs thH > 1.0e~300 then ~kMle / thH else xMax
+                      val sigmaHat = if sigRaw > 0.0 then sigRaw else xMax
+                      (* Weakly informative empirical-Bayes shrinkage toward k = 0.5 (Vehtari et al. 2024). *)
+                      val kHat = (kMle * mTailReal + 10.0 * 0.5) / (mTailReal + 10.0)
+
+                      fun qGpd p =
+                        if Real.abs kHat < 1.0e~8 then ~sigmaHat * Math.ln (1.0 - p)
+                        else (sigmaHat / kHat) * (Math.pow (1.0 - p, ~kHat) - 1.0)
+
+                      (* Copy body weights (already shifted by maxLw), smooth the M largest tail weights. *)
+                      fun cpBody k =
+                        if k >= cutPos then ()
+                        else
+                          let val idx = Array.sub (idxs, k)
+                          in
+                            RealArray.update (outSmoothed, idx, RealArray.sub (lwRaw, idx) - maxLw);
+                            cpBody (k + 1)
+                          end
+                      val () = cpBody 0
+
+                      fun smoothTail j =
+                        if j >= mTail then ()
+                        else
+                          let
+                            val idx = Array.sub (idxs, cutPos + j)
+                            val pj = (Real.fromInt j + 0.5) / mTailReal
+                            val qj = qGpd pj
+                            val wSmooth = expU + (if qj > 0.0 then qj else 0.0)
+                            val lwSmooth =
+                              if wSmooth > 0.0 then Real.min (0.0, Math.ln wSmooth)
+                              else Real.negInf
+                          in
+                            RealArray.update (outSmoothed, idx, lwSmooth);
+                            smoothTail (j + 1)
+                          end
+                      val () = smoothTail 0
+                    in
+                      kHat
+                    end
+                end
+            end
         end
     end
 
@@ -1407,17 +1437,24 @@ struct
                           accObs (i + 1)
                         end
                     val () = accObs 0
+                    fun sumNextW (k, acc) =
+                      if k >= nModels then acc
+                      else sumNextW (k + 1, acc + RealArray.sub (wNext, k))
+                    val wNextSum = sumNextW (0, 0.0)
                     fun normAndDiff (k, maxD) =
                       if k >= nModels then maxD
                       else
                         let
-                          val wkNew = RealArray.sub (wNext, k) / nObsReal
+                          val wkNew =
+                            if wNextSum > 1.0e~300 then RealArray.sub (wNext, k) / wNextSum
+                            else 1.0 / Real.fromInt nModels
                           val wkOld = RealArray.sub (wArr, k)
                         in
                           RealArray.update (wArr, k, wkNew);
                           normAndDiff (k + 1, Real.max (maxD, Real.abs (wkNew - wkOld)))
                         end
                     val maxDiff = normAndDiff (0, 0.0)
+                    val _ = nObsReal
                   in
                     if maxDiff <= 1.0e~12 then () else emStep (iter + 1)
                   end
@@ -1753,6 +1790,7 @@ struct
         (* Sample N2 = S2 proposal draws and compute l2 = log p*(z) - log g(z). *)
         val n2 = s2
         val l2Arr = RealArray.array (n2, 0.0)
+        val finiteL2CountRef = ref 0
         val () =
           let
             val rng0 = Random.fromSeed seed
@@ -1771,6 +1809,7 @@ struct
                       RealVector.sub (muVec, row) + dotL (0, 0.0)
                     end)
                   val lDiff = safeEvalLogTarget z - logProposal z
+                  val () = if Real.isFinite lDiff then finiteL2CountRef := !finiteL2CountRef + 1 else ()
                 in
                   RealArray.update (l2Arr, j, lDiff);
                   sampleLoop (j + 1, r')
@@ -1778,6 +1817,11 @@ struct
           in
             sampleLoop (0, rng0)
           end
+        val () =
+          if !finiteL2CountRef = 0 then
+            StatsError.fail (StatsError.ConvergenceFailure,
+              "McmcDiag.bridgeSampling: proposal samples have zero finite overlap with target")
+          else ()
 
         (* Initialize log r at median of finite l1 values. *)
         val l1Sorted = RealArray.tabulate (s2, fn i => RealArray.sub (l1Arr, i))
@@ -1843,6 +1887,11 @@ struct
               else iterate (iter + 1, logRNext)
             end
         val logMl = iterate (0, initLogR)
+        val () =
+          if not (Real.isFinite logMl) then
+            StatsError.fail (StatsError.ConvergenceFailure,
+              "McmcDiag.bridgeSampling: bridge iteration produced non-finite log marginal likelihood")
+          else ()
 
         (* Relative error estimate (Gronau et al. 2017 / Fruhwirth-Schnatter 2004). *)
         val s1W = s2Real / (s2Real + n2Real)
@@ -1903,12 +1952,35 @@ struct
         val baseRng = Random.fromSeed seed
         val paramDimRef : int option ref = ref NONE
         val rankListsRef : int list ref = ref []
+        val expectedBins = RealArray.array (nRanks, 0.0)
+
+        fun accumExpectedForDraws (nPostDraws : int) : unit =
+          let
+            val lp1 = nPostDraws + 1
+            val invLp1 = 1.0 / Real.fromInt lp1
+            fun loop b =
+              if b >= nRanks then ()
+              else
+                let
+                  val rMin = Int.min (lp1, (b * lp1 + nRanks - 1) div nRanks)
+                  val rMax =
+                    if b + 1 >= nRanks then lp1
+                    else Int.min (lp1, ((b + 1) * lp1 + nRanks - 1) div nRanks)
+                  val cnt = Int.max (0, rMax - rMin)
+                in
+                  RealArray.update (expectedBins, b, RealArray.sub (expectedBins, b) + Real.fromInt cnt * invLp1);
+                  loop (b + 1)
+                end
+          in
+            loop 0
+          end
 
         fun simLoop (simIdx : int, rng : Random.gen) : unit =
           if simIdx >= nSims then ()
           else
             let
               val (rngRest, rngSim) = Random.split rng
+              val rngTie0 = Random.fromSeed (Word64.+ (seed, Word64.fromInt (simIdx + 1)))
               val (thetaT, r1) = priorSample rngSim
               val thetaV = T.toRealVector thetaT
               val () = checkFiniteVec ("McmcDiag.sbc.priorSample", thetaV)
@@ -1935,30 +2007,37 @@ struct
                     "McmcDiag.sbc: fitPosterior size is not a positive multiple of prior dimension")
                 else ()
               val nPostDraws = totalPost div d
+              val () = accumExpectedForDraws nPostDraws
               val () =
                 let
-                  fun coordLoop coord =
+                  fun coordLoop (coord, rTie) =
                     if coord >= d then ()
                     else
                       let
                         val th = RealVector.sub (thetaV, coord)
-                        fun countLess (j, cnt) =
-                          if j >= nPostDraws then cnt
+                        fun countLessEq (j, cntLess, cntEq) =
+                          if j >= nPostDraws then (cntLess, cntEq)
                           else
                             let val pj = RealVector.sub (postV, j * d + coord)
                             in
-                              if pj < th then countLess (j + 1, cnt + 1)
-                              else countLess (j + 1, cnt)
+                              if pj < th then countLessEq (j + 1, cntLess + 1, cntEq)
+                              else if Real.== (pj, th) then countLessEq (j + 1, cntLess, cntEq + 1)
+                              else countLessEq (j + 1, cntLess, cntEq)
                             end
-                        val rawRank = countLess (0, 0)
+                        val (nLess, nEq) = countLessEq (0, 0, 0)
+                        val (rawRank, rTie') =
+                          if nEq = 0 then (nLess, rTie)
+                          else
+                            let val (kTie, rt') = Random.int (0, nEq) rTie
+                            in (nLess + kTie, rt') end
                         val binned = (rawRank * nRanks) div (nPostDraws + 1)
                         val rankClamped = Int.max (0, Int.min (nRanks - 1, binned))
                       in
                         rankListsRef := rankClamped :: !rankListsRef;
-                        coordLoop (coord + 1)
+                        coordLoop (coord + 1, rTie')
                       end
                 in
-                  coordLoop 0
+                  coordLoop (0, rngTie0)
                 end
             in
               simLoop (simIdx + 1, rngRest)
@@ -1971,7 +2050,15 @@ struct
         val ranksTensor = T.fromVector D.i64
           (ranksShape, Vector.map Int64.fromInt ranksChrono)
 
-        val expected = Real.fromInt nSims / Real.fromInt nRanks
+        val activeBins =
+          let
+            fun cntActive (b, acc) =
+              if b >= nRanks then acc
+              else if RealArray.sub (expectedBins, b) > 0.0 then cntActive (b + 1, acc + 1)
+              else cntActive (b + 1, acc)
+          in
+            cntActive (0, 0)
+          end
         val bins = Array.array (nRanks, 0)
         fun sumChi2Coord coord =
           let
@@ -1986,8 +2073,13 @@ struct
             fun chi (b, acc) =
               if b >= nRanks then acc
               else
-                let val diff = Real.fromInt (Array.sub (bins, b)) - expected
-                in chi (b + 1, acc + (diff * diff) / expected) end
+                let val expB = RealArray.sub (expectedBins, b)
+                in
+                  if expB <= 0.0 then chi (b + 1, acc)
+                  else
+                    let val diff = Real.fromInt (Array.sub (bins, b)) - expB
+                    in chi (b + 1, acc + (diff * diff) / expB) end
+                end
           in
             chi (0, 0.0)
           end
@@ -1995,7 +2087,7 @@ struct
           if coord >= d then acc
           else totalChi (coord + 1, acc + sumChi2Coord coord)
         val chi2Stat = totalChi (0, 0.0)
-        val df = Real.fromInt (d * (nRanks - 1))
+        val df = Real.fromInt (d * Int.max (1, activeBins - 1))
         val pValue = Dist.sf (Dist.ChiSquare {df = df}) chi2Stat
       in
         {

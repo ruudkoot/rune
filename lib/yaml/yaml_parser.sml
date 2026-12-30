@@ -75,7 +75,8 @@ struct
     states : pstate list,
     marks : YamlPos.pos list,
     tagDirectives : (string * string) list,
-    docHadExplicitEnd : bool
+    docHadExplicitEnd : bool,
+    pendingComments : (event * YamlPos.span) list
   }
 
   type parser = {
@@ -96,7 +97,8 @@ struct
     states = [],
     marks = [],
     tagDirectives = defaultTagDirectives,
-    docHadExplicitEnd = true
+    docHadExplicitEnd = true,
+    pendingComments = []
   }
 
   fun new (cfg : YamlConfig.config, sc : YamlScanner.scanner) : parser =
@@ -119,7 +121,8 @@ struct
       #pst p := {
         source = #source s, maxDocuments = #maxDocuments s, docCount = #docCount s,
         curState = nextSt, states = #states s, marks = #marks s,
-        tagDirectives = #tagDirectives s, docHadExplicitEnd = #docHadExplicitEnd s
+        tagDirectives = #tagDirectives s, docHadExplicitEnd = #docHadExplicitEnd s,
+        pendingComments = #pendingComments s
       }
     end
 
@@ -128,7 +131,8 @@ struct
       #pst p := {
         source = #source s, maxDocuments = #maxDocuments s, docCount = #docCount s,
         curState = #curState s, states = st :: #states s, marks = #marks s,
-        tagDirectives = #tagDirectives s, docHadExplicitEnd = #docHadExplicitEnd s
+        tagDirectives = #tagDirectives s, docHadExplicitEnd = #docHadExplicitEnd s,
+        pendingComments = #pendingComments s
       }
     end
 
@@ -139,7 +143,8 @@ struct
           (#pst p := {
              source = #source s, maxDocuments = #maxDocuments s, docCount = #docCount s,
              curState = st, states = rest, marks = #marks s,
-             tagDirectives = #tagDirectives s, docHadExplicitEnd = #docHadExplicitEnd s
+             tagDirectives = #tagDirectives s, docHadExplicitEnd = #docHadExplicitEnd s,
+             pendingComments = #pendingComments s
            };
            st)
       | [] => (setNext (p, ParseEnd); ParseEnd)
@@ -150,7 +155,8 @@ struct
       #pst p := {
         source = #source s, maxDocuments = #maxDocuments s, docCount = #docCount s,
         curState = #curState s, states = #states s, marks = pos :: #marks s,
-        tagDirectives = #tagDirectives s, docHadExplicitEnd = #docHadExplicitEnd s
+        tagDirectives = #tagDirectives s, docHadExplicitEnd = #docHadExplicitEnd s,
+        pendingComments = #pendingComments s
       }
     end
 
@@ -161,7 +167,8 @@ struct
           (#pst p := {
              source = #source s, maxDocuments = #maxDocuments s, docCount = #docCount s,
              curState = #curState s, states = #states s, marks = rest,
-             tagDirectives = #tagDirectives s, docHadExplicitEnd = #docHadExplicitEnd s
+             tagDirectives = #tagDirectives s, docHadExplicitEnd = #docHadExplicitEnd s,
+             pendingComments = #pendingComments s
            };
            m)
       | [] => YamlPos.start
@@ -172,7 +179,8 @@ struct
       #pst p := {
         source = #source s, maxDocuments = #maxDocuments s, docCount = #docCount s,
         curState = #curState s, states = #states s, marks = #marks s,
-        tagDirectives = dirs, docHadExplicitEnd = explicitEnd
+        tagDirectives = dirs, docHadExplicitEnd = explicitEnd,
+        pendingComments = #pendingComments s
       }
     end
 
@@ -192,9 +200,50 @@ struct
       #pst p := {
         source = #source s, maxDocuments = #maxDocuments s, docCount = next,
         curState = #curState s, states = #states s, marks = #marks s,
-        tagDirectives = #tagDirectives s, docHadExplicitEnd = #docHadExplicitEnd s
+        tagDirectives = #tagDirectives s, docHadExplicitEnd = #docHadExplicitEnd s,
+        pendingComments = #pendingComments s
       }
     end
+
+  fun enqueueComment (p : parser, ev : event * YamlPos.span) =
+    let val s = !(#pst p) in
+      #pst p := {
+        source = #source s, maxDocuments = #maxDocuments s, docCount = #docCount s,
+        curState = #curState s, states = #states s, marks = #marks s,
+        tagDirectives = #tagDirectives s, docHadExplicitEnd = #docHadExplicitEnd s,
+        pendingComments = #pendingComments s @ [ev]
+      }
+    end
+
+  fun dequeueComment (p : parser) : (event * YamlPos.span) option =
+    let val s = !(#pst p) in
+      case #pendingComments s of
+        [] => NONE
+      | ev :: rest =>
+          (#pst p := {
+             source = #source s, maxDocuments = #maxDocuments s, docCount = #docCount s,
+             curState = #curState s, states = #states s, marks = #marks s,
+             tagDirectives = #tagDirectives s, docHadExplicitEnd = #docHadExplicitEnd s,
+             pendingComments = rest
+           };
+           SOME ev)
+    end
+
+  fun peekNonComment (p : parser) : YamlScanner.spanned_token =
+    let val sc = #scanner p in
+      case YamlScanner.peekToken sc of
+        (YamlScanner.Comment c, sp) =>
+          (ignore (YamlScanner.consumeToken sc);
+           enqueueComment (p, (Comment c, sp));
+           peekNonComment p)
+      | tok => tok
+    end
+
+  fun endPointSpan (sp : YamlPos.span) : YamlPos.span =
+    {source = #source sp, startPos = #endPos sp, endPos = #endPos sp}
+
+  fun startPointSpan (sp : YamlPos.span) : YamlPos.span =
+    {source = #source sp, startPos = #startPos sp, endPos = #startPos sp}
 
   fun emptyScalarEvent (anchor : string option, tag : string option, sp : YamlPos.span) : event * YamlPos.span =
     let
@@ -210,6 +259,12 @@ struct
         quotedImplicit = false
       }, sp)
     end
+
+  fun emptyScalarAfter (sp : YamlPos.span) : event * YamlPos.span =
+    emptyScalarEvent (NONE, NONE, endPointSpan sp)
+
+  fun emptyScalarBefore (sp : YamlPos.span) : event * YamlPos.span =
+    emptyScalarEvent (NONE, NONE, startPointSpan sp)
 
   fun resolveTag (p : parser, handleName : string, suffix : string, sp : YamlPos.span) : string =
     if handleName = "" then suffix (* verbatim !<uri> *)
@@ -232,7 +287,7 @@ struct
       val customTagsRev = ref ([] : tag_directive list)
       val seenHandles = ref ([] : string list)
       fun loop () =
-        case #1 (YamlScanner.peekToken sc) of
+        case #1 (peekNonComment p) of
           YamlScanner.VersionDirective (maj, min) =>
             let val (_, sp) = YamlScanner.consumeToken sc in
               case !verRef of
@@ -248,6 +303,8 @@ struct
                  customTagsRev := {handleName = h, prefix = pref} :: !customTagsRev;
                  loop ())
             end
+        | YamlScanner.ReservedDirective _ =>
+            (ignore (YamlScanner.consumeToken sc); loop ())
         | _ => ()
       val () = loop ()
       val customTags = List.rev (!customTagsRev)
@@ -271,7 +328,7 @@ struct
   fun parseNode (p : parser, isBlock : bool, indentlessSeq : bool) : event * YamlPos.span =
     let
       val sc = #scanner p
-      val (tok0, sp0) = YamlScanner.peekToken sc
+      val (tok0, sp0) = peekNonComment p
     in
       case tok0 of
         YamlScanner.Alias name =>
@@ -288,7 +345,7 @@ struct
             val sawProp = ref false
 
             fun readProps () =
-              case YamlScanner.peekToken sc of
+              case peekNonComment p of
                 (YamlScanner.Anchor name, sp) =>
                   (case !anchorRef of
                      SOME _ => parseError (sp, YamlPos.Anchor, "A002", "duplicate anchor on node")
@@ -317,7 +374,7 @@ struct
                 NONE => NONE
               | SOME (h, suf, sp) => SOME (resolveTag (p, h, suf, sp))
 
-            val (tok, sp) = YamlScanner.peekToken sc
+            val (tok, sp) = peekNonComment p
             val src = #source (!(#pst p))
             val fullSpan =
               if !sawProp then {source = src, startPos = !startPosRef, endPos = #endPos sp}
@@ -337,7 +394,9 @@ struct
               end
             else
               case tok of
-                YamlScanner.Scalar {value, style, chomp, plainImplicit, quotedImplicit} =>
+                YamlScanner.Alias _ =>
+                  parseError (sp, YamlPos.Alias, "A003", "alias cannot have anchor or tag properties")
+              | YamlScanner.Scalar {value, style, chomp, plainImplicit, quotedImplicit} =>
                   let
                     val (_, ssp) = YamlScanner.consumeToken sc
                     val () = ignore (popState p)
@@ -448,314 +507,263 @@ struct
       val sc = #scanner p
       val cur = #curState (!(#pst p))
     in
-      if cur = ParseEnd then NONE
-      else
-        case peekSkipComments p of
-          SOME ev => SOME ev
-        | NONE =>
-            case cur of
-              ParseEnd => NONE
-            | ParseStreamStart =>
-                (case YamlScanner.consumeToken sc of
-                   (YamlScanner.StreamStart enc, sp) =>
-                     (setNext (p, ParseImplicitDocumentStart);
-                      SOME (StreamStart {encoding = enc}, sp))
-                 | (_, sp) => parseError (sp, YamlPos.Syntax, "Y006", "expected stream start"))
+      case dequeueComment p of
+        SOME ev => SOME ev
+      | NONE =>
+          if cur = ParseEnd then NONE
+          else
+            case peekSkipComments p of
+              SOME ev => SOME ev
+            | NONE =>
+                case cur of
+                  ParseEnd => NONE
+                | ParseStreamStart =>
+                    (case YamlScanner.consumeToken sc of
+                       (YamlScanner.StreamStart enc, sp) =>
+                         (setNext (p, ParseImplicitDocumentStart);
+                          SOME (StreamStart {encoding = enc}, sp))
+                     | (_, sp) => parseError (sp, YamlPos.Syntax, "Y006", "expected stream start"))
 
-            | ParseImplicitDocumentStart =>
-                let val (tok, sp) = YamlScanner.peekToken sc in
-                  case tok of
-                    YamlScanner.VersionDirective _ => (setNext (p, ParseDocumentStart); step p)
-                  | YamlScanner.TagDirective _ => (setNext (p, ParseDocumentStart); step p)
-                  | YamlScanner.DocumentStart => (setNext (p, ParseDocumentStart); step p)
-                  | YamlScanner.DocumentEnd => (setNext (p, ParseDocumentStart); step p)
-                  | YamlScanner.StreamEnd =>
-                      let val (_, esp) = YamlScanner.consumeToken sc in
-                        setNext (p, ParseEnd);
-                        SOME (StreamEnd, esp)
-                      end
-                  | _ =>
-                      (incDocCount (p, sp);
-                       setTagDirectives (p, defaultTagDirectives, false);
-                       pushState (p, ParseDocumentEnd);
-                       setNext (p, ParseBlockNode);
-                       SOME (DocumentStart {version = NONE, tags = [], implicit = true}, sp))
-                end
+                | ParseImplicitDocumentStart =>
+                    let val (tok, sp) = peekNonComment p in
+                      case tok of
+                        YamlScanner.VersionDirective _ => (setNext (p, ParseDocumentStart); step p)
+                      | YamlScanner.TagDirective _ => (setNext (p, ParseDocumentStart); step p)
+                      | YamlScanner.ReservedDirective _ => (setNext (p, ParseDocumentStart); step p)
+                      | YamlScanner.DocumentStart => (setNext (p, ParseDocumentStart); step p)
+                      | YamlScanner.DocumentEnd => (setNext (p, ParseDocumentStart); step p)
+                      | YamlScanner.StreamEnd =>
+                          let val (_, esp) = YamlScanner.consumeToken sc in
+                            setNext (p, ParseEnd);
+                            SOME (StreamEnd, esp)
+                          end
+                      | _ =>
+                          (incDocCount (p, sp);
+                           setTagDirectives (p, defaultTagDirectives, false);
+                           pushState (p, ParseDocumentEnd);
+                           setNext (p, ParseBlockNode);
+                           SOME (DocumentStart {version = NONE, tags = [], implicit = true}, sp))
+                    end
 
-            | ParseDocumentStart =>
-                let
-                  (* Skip extra '...' document-end markers between documents *)
-                  fun skipExtraEnds () =
-                    case YamlScanner.peekToken sc of
-                      (YamlScanner.DocumentEnd, _) =>
-                        (ignore (YamlScanner.consumeToken sc);
-                         setTagDirectives (p, defaultTagDirectives, true);
-                         skipExtraEnds ())
-                    | _ => ()
-                  val () = skipExtraEnds ()
-                  val (tok, sp) = YamlScanner.peekToken sc
-                in
-                  case tok of
-                    YamlScanner.StreamEnd =>
-                      let val (_, esp) = YamlScanner.consumeToken sc in
-                        setNext (p, ParseEnd);
-                        SOME (StreamEnd, esp)
-                      end
-                  | YamlScanner.VersionDirective _ =>
-                      let
-                        val () =
-                          if not (#docHadExplicitEnd (!(#pst p))) then
-                            parseError (sp, YamlPos.Directive, "D016",
-                                        "directive without preceding '...' document end")
-                          else ()
-                        val (ver, tags) = processDirectives p
-                        val (t2, sp2) = YamlScanner.peekToken sc
-                      in
-                        case t2 of
-                          YamlScanner.DocumentStart =>
-                            let val (_, dsp) = YamlScanner.consumeToken sc in
-                              incDocCount (p, dsp);
-                              pushState (p, ParseDocumentEnd);
-                              setNext (p, ParseDocumentContent);
-                              SOME (DocumentStart {version = ver, tags = tags, implicit = false},
-                                    {source = #source sp, startPos = #startPos sp, endPos = #endPos dsp})
-                            end
-                        | _ => parseError (sp2, YamlPos.Directive, "D017", "expected '---' after directive")
-                      end
-                  | YamlScanner.TagDirective _ =>
-                      let
-                        val () =
-                          if not (#docHadExplicitEnd (!(#pst p))) then
-                            parseError (sp, YamlPos.Directive, "D016",
-                                        "directive without preceding '...' document end")
-                          else ()
-                        val (ver, tags) = processDirectives p
-                        val (t2, sp2) = YamlScanner.peekToken sc
-                      in
-                        case t2 of
-                          YamlScanner.DocumentStart =>
-                            let val (_, dsp) = YamlScanner.consumeToken sc in
-                              incDocCount (p, dsp);
-                              pushState (p, ParseDocumentEnd);
-                              setNext (p, ParseDocumentContent);
-                              SOME (DocumentStart {version = ver, tags = tags, implicit = false},
-                                    {source = #source sp, startPos = #startPos sp, endPos = #endPos dsp})
-                            end
-                        | _ => parseError (sp2, YamlPos.Directive, "D017", "expected '---' after directive")
-                      end
-                  | YamlScanner.DocumentStart =>
-                      let val (_, dsp) = YamlScanner.consumeToken sc in
-                        incDocCount (p, dsp);
-                        setTagDirectives (p, defaultTagDirectives, false);
-                        pushState (p, ParseDocumentEnd);
-                        setNext (p, ParseDocumentContent);
-                        SOME (DocumentStart {version = NONE, tags = [], implicit = false}, dsp)
-                      end
-                  | _ =>
-                      (* Bare document after '...' *)
-                      if #docHadExplicitEnd (!(#pst p)) then
-                        (incDocCount (p, sp);
-                         setTagDirectives (p, defaultTagDirectives, false);
-                         pushState (p, ParseDocumentEnd);
-                         setNext (p, ParseBlockNode);
-                         SOME (DocumentStart {version = NONE, tags = [], implicit = true}, sp))
-                      else
-                        parseError (sp, YamlPos.Syntax, "Y007", "expected '---' or '...' between documents")
-                end
-
-            | ParseDocumentContent =>
-                let val (tok, sp) = YamlScanner.peekToken sc in
-                  case tok of
-                    YamlScanner.VersionDirective _ =>
-                      (ignore (popState p); SOME (emptyScalarEvent (NONE, NONE, sp)))
-                  | YamlScanner.TagDirective _ =>
-                      (ignore (popState p); SOME (emptyScalarEvent (NONE, NONE, sp)))
-                  | YamlScanner.DocumentStart =>
-                      (ignore (popState p); SOME (emptyScalarEvent (NONE, NONE, sp)))
-                  | YamlScanner.DocumentEnd =>
-                      (ignore (popState p); SOME (emptyScalarEvent (NONE, NONE, sp)))
-                  | YamlScanner.StreamEnd =>
-                      (ignore (popState p); SOME (emptyScalarEvent (NONE, NONE, sp)))
-                  | _ => SOME (parseNode (p, true, false))
-                end
-
-            | ParseDocumentEnd =>
-                let val (tok, sp) = YamlScanner.peekToken sc in
-                  case tok of
-                    YamlScanner.DocumentEnd =>
-                      let val (_, esp) = YamlScanner.consumeToken sc in
-                        setTagDirectives (p, defaultTagDirectives, true);
-                        setNext (p, ParseDocumentStart);
-                        SOME (DocumentEnd {implicit = false}, esp)
-                      end
-                  | _ =>
-                      (setTagDirectives (p, defaultTagDirectives, false);
-                       setNext (p, ParseDocumentStart);
-                       SOME (DocumentEnd {implicit = true}, sp))
-                end
-
-            | ParseBlockNode => SOME (parseNode (p, true, false))
-            | ParseBlockNodeOrIndentlessSeq => SOME (parseNode (p, true, true))
-            | ParseFlowNode => SOME (parseNode (p, false, false))
-
-            | ParseBlockSeqFirstEntry =>
-                let val (_, sp) = YamlScanner.peekToken sc in
-                  pushMark (p, #startPos sp);
-                  setNext (p, ParseBlockSeqEntry);
-                  step p
-                end
-
-            | ParseBlockSeqEntry =>
-                let val (tok, sp) = YamlScanner.peekToken sc in
-                  case tok of
-                    YamlScanner.BlockEntry =>
-                      let
-                        val (_, bsp) = YamlScanner.consumeToken sc
-                        val (nextTok, nsp) = YamlScanner.peekToken sc
-                      in
-                        case nextTok of
-                          YamlScanner.BlockEntry => SOME (emptyScalarEvent (NONE, NONE, bsp))
-                        | YamlScanner.BlockEnd => SOME (emptyScalarEvent (NONE, NONE, bsp))
-                        | _ =>
-                            (pushState (p, ParseBlockSeqEntry);
-                             SOME (parseNode (p, true, false)))
-                      end
-                  | YamlScanner.BlockEnd =>
-                      let
-                        val (_, esp) = YamlScanner.consumeToken sc
-                        val _ = popMark p
-                      in
-                        ignore (popState p);
-                        SOME (SequenceEnd, esp)
-                      end
-                  | _ => parseError (sp, YamlPos.Syntax, "Y008", "expected '-' or end of block sequence")
-                end
-
-            | ParseIndentlessSeqEntry =>
-                let val (tok, sp) = YamlScanner.peekToken sc in
-                  case tok of
-                    YamlScanner.BlockEntry =>
-                      let
-                        val (_, bsp) = YamlScanner.consumeToken sc
-                        val (nextTok, _) = YamlScanner.peekToken sc
-                      in
-                        case nextTok of
-                          YamlScanner.BlockEntry => SOME (emptyScalarEvent (NONE, NONE, bsp))
-                        | YamlScanner.Key => SOME (emptyScalarEvent (NONE, NONE, bsp))
-                        | YamlScanner.Value => SOME (emptyScalarEvent (NONE, NONE, bsp))
-                        | YamlScanner.BlockEnd => SOME (emptyScalarEvent (NONE, NONE, bsp))
-                        | _ =>
-                            (pushState (p, ParseIndentlessSeqEntry);
-                             SOME (parseNode (p, true, false)))
-                      end
-                  | _ =>
-                      (ignore (popState p);
-                       SOME (SequenceEnd, sp))
-                end
-
-            | ParseBlockMapFirstKey =>
-                let val (_, sp) = YamlScanner.peekToken sc in
-                  pushMark (p, #startPos sp);
-                  setNext (p, ParseBlockMapKey);
-                  step p
-                end
-
-            | ParseBlockMapKey =>
-                let val (tok, sp) = YamlScanner.peekToken sc in
-                  case tok of
-                    YamlScanner.Key =>
-                      let
-                        val (_, ksp) = YamlScanner.consumeToken sc
-                        val (nextTok, _) = YamlScanner.peekToken sc
-                      in
-                        case nextTok of
-                          YamlScanner.Key => (setNext (p, ParseBlockMapValue); SOME (emptyScalarEvent (NONE, NONE, ksp)))
-                        | YamlScanner.Value => (setNext (p, ParseBlockMapValue); SOME (emptyScalarEvent (NONE, NONE, ksp)))
-                        | YamlScanner.BlockEnd => (setNext (p, ParseBlockMapValue); SOME (emptyScalarEvent (NONE, NONE, ksp)))
-                        | _ =>
-                            (pushState (p, ParseBlockMapValue);
-                             SOME (parseNode (p, true, true)))
-                      end
-                  | YamlScanner.Value =>
-                      (setNext (p, ParseBlockMapValue);
-                       SOME (emptyScalarEvent (NONE, NONE, sp)))
-                  | YamlScanner.BlockEnd =>
-                      let
-                        val (_, esp) = YamlScanner.consumeToken sc
-                        val _ = popMark p
-                      in
-                        ignore (popState p);
-                        SOME (MappingEnd, esp)
-                      end
-                  | _ => parseError (sp, YamlPos.Syntax, "Y009", "expected mapping key or end of block mapping")
-                end
-
-            | ParseBlockMapValue =>
-                let val (tok, sp) = YamlScanner.peekToken sc in
-                  case tok of
-                    YamlScanner.Value =>
-                      let
-                        val (_, vsp) = YamlScanner.consumeToken sc
-                        val (nextTok, _) = YamlScanner.peekToken sc
-                      in
-                        case nextTok of
-                          YamlScanner.Key => (setNext (p, ParseBlockMapKey); SOME (emptyScalarEvent (NONE, NONE, vsp)))
-                        | YamlScanner.Value => (setNext (p, ParseBlockMapKey); SOME (emptyScalarEvent (NONE, NONE, vsp)))
-                        | YamlScanner.BlockEnd => (setNext (p, ParseBlockMapKey); SOME (emptyScalarEvent (NONE, NONE, vsp)))
-                        | _ =>
-                            (pushState (p, ParseBlockMapKey);
-                             SOME (parseNode (p, true, true)))
-                      end
-                  | _ =>
-                      (setNext (p, ParseBlockMapKey);
-                       SOME (emptyScalarEvent (NONE, NONE, sp)))
-                end
-
-            | ParseFlowSeqFirstEntry =>
-                let val (_, sp) = YamlScanner.peekToken sc in
-                  pushMark (p, #startPos sp);
-                  setNext (p, ParseFlowSeqEntry);
-                  let val (tok, _) = YamlScanner.peekToken sc in
-                    case tok of
-                      YamlScanner.FlowSequenceEnd =>
-                        let val (_, esp) = YamlScanner.consumeToken sc in
-                          ignore (popMark p);
-                          ignore (popState p);
-                          SOME (SequenceEnd, esp)
+                | ParseDocumentStart =>
+                    let
+                      (* Skip extra '...' document-end markers between documents *)
+                      fun skipExtraEnds () =
+                        case peekNonComment p of
+                          (YamlScanner.DocumentEnd, _) =>
+                            (ignore (YamlScanner.consumeToken sc);
+                             setTagDirectives (p, defaultTagDirectives, true);
+                             skipExtraEnds ())
+                        | _ => ()
+                      val () = skipExtraEnds ()
+                      val (tok, sp) = peekNonComment p
+                      fun handleDirectives () =
+                        let
+                          val () =
+                            if not (#docHadExplicitEnd (!(#pst p))) then
+                              parseError (sp, YamlPos.Directive, "D016",
+                                          "directive without preceding '...' document end")
+                            else ()
+                          val (ver, tags) = processDirectives p
+                          val (t2, sp2) = peekNonComment p
+                        in
+                          case t2 of
+                            YamlScanner.DocumentStart =>
+                              let val (_, dsp) = YamlScanner.consumeToken sc in
+                                incDocCount (p, dsp);
+                                pushState (p, ParseDocumentEnd);
+                                setNext (p, ParseDocumentContent);
+                                SOME (DocumentStart {version = ver, tags = tags, implicit = false},
+                                      {source = #source sp, startPos = #startPos sp, endPos = #endPos dsp})
+                              end
+                          | _ => parseError (sp2, YamlPos.Directive, "D017", "expected '---' after directive")
                         end
-                    | YamlScanner.Key =>
-                        (setNext (p, ParseFlowSeqEntryMapKey);
-                         SOME (MappingStart {
-                           anchor = NONE, tag = NONE,
-                           style = YamlSchema.Flow, implicit = true
-                         }, sp))
-                    | YamlScanner.Value =>
-                        (setNext (p, ParseFlowSeqEntryMapEmptyKey);
-                         SOME (MappingStart {
-                           anchor = NONE, tag = NONE,
-                           style = YamlSchema.Flow, implicit = true
-                         }, sp))
-                    | _ =>
-                        (pushState (p, ParseFlowSeqEntry);
-                         SOME (parseNode (p, false, false)))
-                  end
-                end
+                    in
+                      case tok of
+                        YamlScanner.StreamEnd =>
+                          let val (_, esp) = YamlScanner.consumeToken sc in
+                            setNext (p, ParseEnd);
+                            SOME (StreamEnd, esp)
+                          end
+                      | YamlScanner.VersionDirective _ => handleDirectives ()
+                      | YamlScanner.TagDirective _ => handleDirectives ()
+                      | YamlScanner.ReservedDirective _ => handleDirectives ()
+                      | YamlScanner.DocumentStart =>
+                          let val (_, dsp) = YamlScanner.consumeToken sc in
+                            incDocCount (p, dsp);
+                            setTagDirectives (p, defaultTagDirectives, false);
+                            pushState (p, ParseDocumentEnd);
+                            setNext (p, ParseDocumentContent);
+                            SOME (DocumentStart {version = NONE, tags = [], implicit = false}, dsp)
+                          end
+                      | _ =>
+                          (* Bare document after '...' *)
+                          if #docHadExplicitEnd (!(#pst p)) then
+                            (incDocCount (p, sp);
+                             setTagDirectives (p, defaultTagDirectives, false);
+                             pushState (p, ParseDocumentEnd);
+                             setNext (p, ParseBlockNode);
+                             SOME (DocumentStart {version = NONE, tags = [], implicit = true}, sp))
+                          else
+                            parseError (sp, YamlPos.Syntax, "Y007", "expected '---' or '...' between documents")
+                    end
 
-            | ParseFlowSeqEntry =>
-                let val (tok, sp) = YamlScanner.peekToken sc in
-                  case tok of
-                    YamlScanner.FlowSequenceEnd =>
-                      let val (_, esp) = YamlScanner.consumeToken sc in
-                        ignore (popMark p);
-                        ignore (popState p);
-                        SOME (SequenceEnd, esp)
-                      end
-                  | YamlScanner.FlowEntry =>
-                      let
-                        val _ = YamlScanner.consumeToken sc
-                        val (nextTok, nsp) = YamlScanner.peekToken sc
-                      in
-                        case nextTok of
+                | ParseDocumentContent =>
+                    let val (tok, sp) = peekNonComment p in
+                      case tok of
+                        YamlScanner.VersionDirective _ =>
+                          (ignore (popState p); SOME (emptyScalarBefore sp))
+                      | YamlScanner.TagDirective _ =>
+                          (ignore (popState p); SOME (emptyScalarBefore sp))
+                      | YamlScanner.ReservedDirective _ =>
+                          (ignore (popState p); SOME (emptyScalarBefore sp))
+                      | YamlScanner.DocumentStart =>
+                          (ignore (popState p); SOME (emptyScalarBefore sp))
+                      | YamlScanner.DocumentEnd =>
+                          (ignore (popState p); SOME (emptyScalarBefore sp))
+                      | YamlScanner.StreamEnd =>
+                          (ignore (popState p); SOME (emptyScalarBefore sp))
+                      | _ => SOME (parseNode (p, true, false))
+                    end
+
+                | ParseDocumentEnd =>
+                    let val (tok, sp) = peekNonComment p in
+                      case tok of
+                        YamlScanner.DocumentEnd =>
+                          let val (_, esp) = YamlScanner.consumeToken sc in
+                            setTagDirectives (p, defaultTagDirectives, true);
+                            setNext (p, ParseDocumentStart);
+                            SOME (DocumentEnd {implicit = false}, esp)
+                          end
+                      | _ =>
+                          (setTagDirectives (p, defaultTagDirectives, false);
+                           setNext (p, ParseDocumentStart);
+                           SOME (DocumentEnd {implicit = true}, sp))
+                    end
+
+                | ParseBlockNode => SOME (parseNode (p, true, false))
+                | ParseBlockNodeOrIndentlessSeq => SOME (parseNode (p, true, true))
+                | ParseFlowNode => SOME (parseNode (p, false, false))
+
+                | ParseBlockSeqFirstEntry =>
+                    let val (_, sp) = peekNonComment p in
+                      pushMark (p, #startPos sp);
+                      setNext (p, ParseBlockSeqEntry);
+                      step p
+                    end
+
+                | ParseBlockSeqEntry =>
+                    let val (tok, sp) = peekNonComment p in
+                      case tok of
+                        YamlScanner.BlockEntry =>
+                          let
+                            val (_, bsp) = YamlScanner.consumeToken sc
+                            val (nextTok, _) = peekNonComment p
+                          in
+                            case nextTok of
+                              YamlScanner.BlockEntry => SOME (emptyScalarAfter bsp)
+                            | YamlScanner.BlockEnd => SOME (emptyScalarAfter bsp)
+                            | _ =>
+                                (pushState (p, ParseBlockSeqEntry);
+                                 SOME (parseNode (p, true, false)))
+                          end
+                      | YamlScanner.BlockEnd =>
+                          let
+                            val (_, esp) = YamlScanner.consumeToken sc
+                            val _ = popMark p
+                          in
+                            ignore (popState p);
+                            SOME (SequenceEnd, esp)
+                          end
+                      | _ => parseError (sp, YamlPos.Syntax, "Y008", "expected '-' or end of block sequence")
+                    end
+
+                | ParseIndentlessSeqEntry =>
+                    let val (tok, sp) = peekNonComment p in
+                      case tok of
+                        YamlScanner.BlockEntry =>
+                          let
+                            val (_, bsp) = YamlScanner.consumeToken sc
+                            val (nextTok, _) = peekNonComment p
+                          in
+                            case nextTok of
+                              YamlScanner.BlockEntry => SOME (emptyScalarAfter bsp)
+                            | YamlScanner.Key => SOME (emptyScalarAfter bsp)
+                            | YamlScanner.Value => SOME (emptyScalarAfter bsp)
+                            | YamlScanner.BlockEnd => SOME (emptyScalarAfter bsp)
+                            | _ =>
+                                (pushState (p, ParseIndentlessSeqEntry);
+                                 SOME (parseNode (p, true, false)))
+                          end
+                      | _ =>
+                          (ignore (popState p);
+                           SOME (SequenceEnd, sp))
+                    end
+
+                | ParseBlockMapFirstKey =>
+                    let val (_, sp) = peekNonComment p in
+                      pushMark (p, #startPos sp);
+                      setNext (p, ParseBlockMapKey);
+                      step p
+                    end
+
+                | ParseBlockMapKey =>
+                    let val (tok, sp) = peekNonComment p in
+                      case tok of
+                        YamlScanner.Key =>
+                          let
+                            val (_, ksp) = YamlScanner.consumeToken sc
+                            val (nextTok, _) = peekNonComment p
+                          in
+                            case nextTok of
+                              YamlScanner.Key => (setNext (p, ParseBlockMapValue); SOME (emptyScalarAfter ksp))
+                            | YamlScanner.Value => (setNext (p, ParseBlockMapValue); SOME (emptyScalarAfter ksp))
+                            | YamlScanner.BlockEnd => (setNext (p, ParseBlockMapValue); SOME (emptyScalarAfter ksp))
+                            | _ =>
+                                (pushState (p, ParseBlockMapValue);
+                                 SOME (parseNode (p, true, true)))
+                          end
+                      | YamlScanner.Value =>
+                          (setNext (p, ParseBlockMapValue);
+                           SOME (emptyScalarBefore sp))
+                      | YamlScanner.BlockEnd =>
+                          let
+                            val (_, esp) = YamlScanner.consumeToken sc
+                            val _ = popMark p
+                          in
+                            ignore (popState p);
+                            SOME (MappingEnd, esp)
+                          end
+                      | _ => parseError (sp, YamlPos.Syntax, "Y009", "expected mapping key or end of block mapping")
+                    end
+
+                | ParseBlockMapValue =>
+                    let val (tok, sp) = peekNonComment p in
+                      case tok of
+                        YamlScanner.Value =>
+                          let
+                            val (_, vsp) = YamlScanner.consumeToken sc
+                            val (nextTok, _) = peekNonComment p
+                          in
+                            case nextTok of
+                              YamlScanner.Key => (setNext (p, ParseBlockMapKey); SOME (emptyScalarAfter vsp))
+                            | YamlScanner.Value => (setNext (p, ParseBlockMapKey); SOME (emptyScalarAfter vsp))
+                            | YamlScanner.BlockEnd => (setNext (p, ParseBlockMapKey); SOME (emptyScalarAfter vsp))
+                            | _ =>
+                                (pushState (p, ParseBlockMapKey);
+                                 SOME (parseNode (p, true, true)))
+                          end
+                      | _ =>
+                          (setNext (p, ParseBlockMapKey);
+                           SOME (emptyScalarBefore sp))
+                    end
+
+                | ParseFlowSeqFirstEntry =>
+                    let val (_, sp) = peekNonComment p in
+                      pushMark (p, #startPos sp);
+                      setNext (p, ParseFlowSeqEntry);
+                      let val (tok, _) = peekNonComment p in
+                        case tok of
                           YamlScanner.FlowSequenceEnd =>
                             let val (_, esp) = YamlScanner.consumeToken sc in
                               ignore (popMark p);
@@ -767,112 +775,111 @@ struct
                              SOME (MappingStart {
                                anchor = NONE, tag = NONE,
                                style = YamlSchema.Flow, implicit = true
-                             }, nsp))
+                             }, sp))
                         | YamlScanner.Value =>
                             (setNext (p, ParseFlowSeqEntryMapEmptyKey);
                              SOME (MappingStart {
                                anchor = NONE, tag = NONE,
                                style = YamlSchema.Flow, implicit = true
-                             }, nsp))
+                             }, sp))
                         | _ =>
                             (pushState (p, ParseFlowSeqEntry);
                              SOME (parseNode (p, false, false)))
                       end
-                  | _ => parseError (sp, YamlPos.Syntax, "Y010", "expected ',' or ']' in flow sequence")
-                end
+                    end
 
-            | ParseFlowSeqEntryMapKey =>
-                let
-                  val (_, ksp) = YamlScanner.consumeToken sc (* consume Key *)
-                  val (nextTok, _) = YamlScanner.peekToken sc
-                in
-                  case nextTok of
-                    YamlScanner.Value => (setNext (p, ParseFlowSeqEntryMapValue); SOME (emptyScalarEvent (NONE, NONE, ksp)))
-                  | YamlScanner.FlowEntry => (setNext (p, ParseFlowSeqEntryMapValue); SOME (emptyScalarEvent (NONE, NONE, ksp)))
-                  | YamlScanner.FlowSequenceEnd => (setNext (p, ParseFlowSeqEntryMapValue); SOME (emptyScalarEvent (NONE, NONE, ksp)))
-                  | _ =>
-                      (pushState (p, ParseFlowSeqEntryMapValue);
-                       SOME (parseNode (p, false, false)))
-                end
+                | ParseFlowSeqEntry =>
+                    let val (tok, sp) = peekNonComment p in
+                      case tok of
+                        YamlScanner.FlowSequenceEnd =>
+                          let val (_, esp) = YamlScanner.consumeToken sc in
+                            ignore (popMark p);
+                            ignore (popState p);
+                            SOME (SequenceEnd, esp)
+                          end
+                      | YamlScanner.FlowEntry =>
+                          let
+                            val _ = YamlScanner.consumeToken sc
+                            val (nextTok, nsp) = peekNonComment p
+                          in
+                            case nextTok of
+                              YamlScanner.FlowSequenceEnd =>
+                                let val (_, esp) = YamlScanner.consumeToken sc in
+                                  ignore (popMark p);
+                                  ignore (popState p);
+                                  SOME (SequenceEnd, esp)
+                                end
+                            | YamlScanner.Key =>
+                                (setNext (p, ParseFlowSeqEntryMapKey);
+                                 SOME (MappingStart {
+                                   anchor = NONE, tag = NONE,
+                                   style = YamlSchema.Flow, implicit = true
+                                 }, nsp))
+                            | YamlScanner.Value =>
+                                (setNext (p, ParseFlowSeqEntryMapEmptyKey);
+                                 SOME (MappingStart {
+                                   anchor = NONE, tag = NONE,
+                                   style = YamlSchema.Flow, implicit = true
+                                 }, nsp))
+                            | _ =>
+                                (pushState (p, ParseFlowSeqEntry);
+                                 SOME (parseNode (p, false, false)))
+                          end
+                      | _ => parseError (sp, YamlPos.Syntax, "Y010", "expected ',' or ']' in flow sequence")
+                    end
 
-            | ParseFlowSeqEntryMapEmptyKey =>
-                let val (_, sp) = YamlScanner.peekToken sc in
-                  setNext (p, ParseFlowSeqEntryMapValue);
-                  SOME (emptyScalarEvent (NONE, NONE, sp))
-                end
+                | ParseFlowSeqEntryMapKey =>
+                    let
+                      val (_, ksp) = YamlScanner.consumeToken sc (* consume Key *)
+                      val (nextTok, _) = peekNonComment p
+                    in
+                      case nextTok of
+                        YamlScanner.Value => (setNext (p, ParseFlowSeqEntryMapValue); SOME (emptyScalarAfter ksp))
+                      | YamlScanner.FlowEntry => (setNext (p, ParseFlowSeqEntryMapValue); SOME (emptyScalarAfter ksp))
+                      | YamlScanner.FlowSequenceEnd => (setNext (p, ParseFlowSeqEntryMapValue); SOME (emptyScalarAfter ksp))
+                      | _ =>
+                          (pushState (p, ParseFlowSeqEntryMapValue);
+                           SOME (parseNode (p, false, false)))
+                    end
 
-            | ParseFlowSeqEntryMapValue =>
-                let val (tok, sp) = YamlScanner.peekToken sc in
-                  case tok of
-                    YamlScanner.Value =>
-                      let
-                        val (_, vsp) = YamlScanner.consumeToken sc
-                        val (nextTok, _) = YamlScanner.peekToken sc
-                      in
-                        case nextTok of
-                          YamlScanner.FlowEntry => (setNext (p, ParseFlowSeqEntryMapEnd); SOME (emptyScalarEvent (NONE, NONE, vsp)))
-                        | YamlScanner.FlowSequenceEnd => (setNext (p, ParseFlowSeqEntryMapEnd); SOME (emptyScalarEvent (NONE, NONE, vsp)))
-                        | _ =>
-                            (pushState (p, ParseFlowSeqEntryMapEnd);
-                             SOME (parseNode (p, false, false)))
-                      end
-                  | _ =>
-                      (setNext (p, ParseFlowSeqEntryMapEnd);
-                       SOME (emptyScalarEvent (NONE, NONE, sp)))
-                end
+                | ParseFlowSeqEntryMapEmptyKey =>
+                    let val (_, sp) = peekNonComment p in
+                      setNext (p, ParseFlowSeqEntryMapValue);
+                      SOME (emptyScalarBefore sp)
+                    end
 
-            | ParseFlowSeqEntryMapEnd =>
-                let val (_, sp) = YamlScanner.peekToken sc in
-                  setNext (p, ParseFlowSeqEntry);
-                  SOME (MappingEnd, sp)
-                end
+                | ParseFlowSeqEntryMapValue =>
+                    let val (tok, sp) = peekNonComment p in
+                      case tok of
+                        YamlScanner.Value =>
+                          let
+                            val (_, vsp) = YamlScanner.consumeToken sc
+                            val (nextTok, _) = peekNonComment p
+                          in
+                            case nextTok of
+                              YamlScanner.FlowEntry => (setNext (p, ParseFlowSeqEntryMapEnd); SOME (emptyScalarAfter vsp))
+                            | YamlScanner.FlowSequenceEnd => (setNext (p, ParseFlowSeqEntryMapEnd); SOME (emptyScalarAfter vsp))
+                            | _ =>
+                                (pushState (p, ParseFlowSeqEntryMapEnd);
+                                 SOME (parseNode (p, false, false)))
+                          end
+                      | _ =>
+                          (setNext (p, ParseFlowSeqEntryMapEnd);
+                           SOME (emptyScalarBefore sp))
+                    end
 
-            | ParseFlowMapFirstKey =>
-                let val (_, sp) = YamlScanner.peekToken sc in
-                  pushMark (p, #startPos sp);
-                  setNext (p, ParseFlowMapKey);
-                  let val (tok, _) = YamlScanner.peekToken sc in
-                    case tok of
-                      YamlScanner.FlowMappingEnd =>
-                        let val (_, esp) = YamlScanner.consumeToken sc in
-                          ignore (popMark p);
-                          ignore (popState p);
-                          SOME (MappingEnd, esp)
-                        end
-                    | YamlScanner.Key =>
-                        let
-                          val (_, ksp) = YamlScanner.consumeToken sc
-                          val (nt, _) = YamlScanner.peekToken sc
-                        in
-                          case nt of
-                            YamlScanner.Value => (setNext (p, ParseFlowMapValue); SOME (emptyScalarEvent (NONE, NONE, ksp)))
-                          | YamlScanner.FlowEntry => (setNext (p, ParseFlowMapValue); SOME (emptyScalarEvent (NONE, NONE, ksp)))
-                          | YamlScanner.FlowMappingEnd => (setNext (p, ParseFlowMapValue); SOME (emptyScalarEvent (NONE, NONE, ksp)))
-                          | _ => (pushState (p, ParseFlowMapValue); SOME (parseNode (p, false, false)))
-                        end
-                    | YamlScanner.Value =>
-                        (setNext (p, ParseFlowMapValue); SOME (emptyScalarEvent (NONE, NONE, sp)))
-                    | _ =>
-                        (pushState (p, ParseFlowMapEmptyValue);
-                         SOME (parseNode (p, false, false)))
-                  end
-                end
+                | ParseFlowSeqEntryMapEnd =>
+                    let val (_, sp) = peekNonComment p in
+                      setNext (p, ParseFlowSeqEntry);
+                      SOME (MappingEnd, sp)
+                    end
 
-            | ParseFlowMapKey =>
-                let val (tok, sp) = YamlScanner.peekToken sc in
-                  case tok of
-                    YamlScanner.FlowMappingEnd =>
-                      let val (_, esp) = YamlScanner.consumeToken sc in
-                        ignore (popMark p);
-                        ignore (popState p);
-                        SOME (MappingEnd, esp)
-                      end
-                  | YamlScanner.FlowEntry =>
-                      let
-                        val _ = YamlScanner.consumeToken sc
-                        val (nextTok, nsp) = YamlScanner.peekToken sc
-                      in
-                        case nextTok of
+                | ParseFlowMapFirstKey =>
+                    let val (_, sp) = peekNonComment p in
+                      pushMark (p, #startPos sp);
+                      setNext (p, ParseFlowMapKey);
+                      let val (tok, _) = peekNonComment p in
+                        case tok of
                           YamlScanner.FlowMappingEnd =>
                             let val (_, esp) = YamlScanner.consumeToken sc in
                               ignore (popMark p);
@@ -882,46 +889,86 @@ struct
                         | YamlScanner.Key =>
                             let
                               val (_, ksp) = YamlScanner.consumeToken sc
-                              val (nt, _) = YamlScanner.peekToken sc
+                              val (nt, _) = peekNonComment p
                             in
                               case nt of
-                                YamlScanner.Value => (setNext (p, ParseFlowMapValue); SOME (emptyScalarEvent (NONE, NONE, ksp)))
-                              | YamlScanner.FlowEntry => (setNext (p, ParseFlowMapValue); SOME (emptyScalarEvent (NONE, NONE, ksp)))
-                              | YamlScanner.FlowMappingEnd => (setNext (p, ParseFlowMapValue); SOME (emptyScalarEvent (NONE, NONE, ksp)))
+                                YamlScanner.Value => (setNext (p, ParseFlowMapValue); SOME (emptyScalarAfter ksp))
+                              | YamlScanner.FlowEntry => (setNext (p, ParseFlowMapValue); SOME (emptyScalarAfter ksp))
+                              | YamlScanner.FlowMappingEnd => (setNext (p, ParseFlowMapValue); SOME (emptyScalarAfter ksp))
                               | _ => (pushState (p, ParseFlowMapValue); SOME (parseNode (p, false, false)))
                             end
                         | YamlScanner.Value =>
-                            (setNext (p, ParseFlowMapValue); SOME (emptyScalarEvent (NONE, NONE, nsp)))
+                            (setNext (p, ParseFlowMapValue); SOME (emptyScalarBefore sp))
                         | _ =>
                             (pushState (p, ParseFlowMapEmptyValue);
                              SOME (parseNode (p, false, false)))
                       end
-                  | _ => parseError (sp, YamlPos.Syntax, "Y011", "expected ',' or '}' in flow mapping")
-                end
+                    end
 
-            | ParseFlowMapValue =>
-                let val (tok, sp) = YamlScanner.peekToken sc in
-                  case tok of
-                    YamlScanner.Value =>
-                      let
-                        val (_, vsp) = YamlScanner.consumeToken sc
-                        val (nt, _) = YamlScanner.peekToken sc
-                      in
-                        case nt of
-                          YamlScanner.FlowEntry => (setNext (p, ParseFlowMapKey); SOME (emptyScalarEvent (NONE, NONE, vsp)))
-                        | YamlScanner.FlowMappingEnd => (setNext (p, ParseFlowMapKey); SOME (emptyScalarEvent (NONE, NONE, vsp)))
-                        | _ => (pushState (p, ParseFlowMapKey); SOME (parseNode (p, false, false)))
-                      end
-                  | _ =>
-                      (setNext (p, ParseFlowMapKey);
-                       SOME (emptyScalarEvent (NONE, NONE, sp)))
-                end
+                | ParseFlowMapKey =>
+                    let val (tok, sp) = peekNonComment p in
+                      case tok of
+                        YamlScanner.FlowMappingEnd =>
+                          let val (_, esp) = YamlScanner.consumeToken sc in
+                            ignore (popMark p);
+                            ignore (popState p);
+                            SOME (MappingEnd, esp)
+                          end
+                      | YamlScanner.FlowEntry =>
+                          let
+                            val _ = YamlScanner.consumeToken sc
+                            val (nextTok, nsp) = peekNonComment p
+                          in
+                            case nextTok of
+                              YamlScanner.FlowMappingEnd =>
+                                let val (_, esp) = YamlScanner.consumeToken sc in
+                                  ignore (popMark p);
+                                  ignore (popState p);
+                                  SOME (MappingEnd, esp)
+                                end
+                            | YamlScanner.Key =>
+                                let
+                                  val (_, ksp) = YamlScanner.consumeToken sc
+                                  val (nt, _) = peekNonComment p
+                                in
+                                  case nt of
+                                    YamlScanner.Value => (setNext (p, ParseFlowMapValue); SOME (emptyScalarAfter ksp))
+                                  | YamlScanner.FlowEntry => (setNext (p, ParseFlowMapValue); SOME (emptyScalarAfter ksp))
+                                  | YamlScanner.FlowMappingEnd => (setNext (p, ParseFlowMapValue); SOME (emptyScalarAfter ksp))
+                                  | _ => (pushState (p, ParseFlowMapValue); SOME (parseNode (p, false, false)))
+                                end
+                            | YamlScanner.Value =>
+                                (setNext (p, ParseFlowMapValue); SOME (emptyScalarBefore nsp))
+                            | _ =>
+                                (pushState (p, ParseFlowMapEmptyValue);
+                                 SOME (parseNode (p, false, false)))
+                          end
+                      | _ => parseError (sp, YamlPos.Syntax, "Y011", "expected ',' or '}' in flow mapping")
+                    end
 
-            | ParseFlowMapEmptyValue =>
-                let val (_, sp) = YamlScanner.peekToken sc in
-                  setNext (p, ParseFlowMapKey);
-                  SOME (emptyScalarEvent (NONE, NONE, sp))
-                end
+                | ParseFlowMapValue =>
+                    let val (tok, sp) = peekNonComment p in
+                      case tok of
+                        YamlScanner.Value =>
+                          let
+                            val (_, vsp) = YamlScanner.consumeToken sc
+                            val (nt, _) = peekNonComment p
+                          in
+                            case nt of
+                              YamlScanner.FlowEntry => (setNext (p, ParseFlowMapKey); SOME (emptyScalarAfter vsp))
+                            | YamlScanner.FlowMappingEnd => (setNext (p, ParseFlowMapKey); SOME (emptyScalarAfter vsp))
+                            | _ => (pushState (p, ParseFlowMapKey); SOME (parseNode (p, false, false)))
+                          end
+                      | _ =>
+                          (setNext (p, ParseFlowMapKey);
+                           SOME (emptyScalarBefore sp))
+                    end
+
+                | ParseFlowMapEmptyValue =>
+                    let val (_, sp) = peekNonComment p in
+                      setNext (p, ParseFlowMapKey);
+                      SOME (emptyScalarBefore sp)
+                    end
     end
 
   (* ---- Official yaml-test-suite `.event` format encoder & parser ---- *)

@@ -791,22 +791,31 @@ struct
                         else
                           let
                             val lcb = leadU b
-                            fun step cur =
-                              let val dc = degU cur in
-                                if dc < db then cur
-                                else
-                                  let
-                                    val lcc = leadU cur
-                                    val sh = dc - db
-                                    val curScaled = scaleU (lcb, cur)
-                                    val bShifted = Vector.tabulate (dc + 1, fn i =>
-                                      if i < sh then zero spec else Vector.sub (b, i - sh))
-                                  in
-                                    step (subU (curScaled, scaleU (lcc, bShifted)))
-                                  end
-                              end
+                            fun step (k, cur) =
+                              if k < db then cur
+                              else
+                                let
+                                  val dc = degU cur
+                                in
+                                  if dc < 0 then cur
+                                  else
+                                    let
+                                      val curScaled = scaleU (lcb, cur)
+                                    in
+                                      if dc < k then step (k - 1, curScaled)
+                                      else
+                                        let
+                                          val lcc = Vector.sub (cur, k)
+                                          val sh = k - db
+                                          val bShifted = Vector.tabulate (k + 1, fn i =>
+                                            if i < sh then zero spec else Vector.sub (b, i - sh))
+                                        in
+                                          step (k - 1, subU (curScaled, scaleU (lcc, bShifted)))
+                                        end
+                                    end
+                                end
                           in
-                            step a
+                            step (da, a)
                           end
                       end
                     fun exactDivU (v, d) =
@@ -1041,37 +1050,69 @@ struct
                       end
                   end
 
-                fun findGoodPoint bound =
+                fun findBestPoint () =
                   let
-                    fun genWithTuple (idx, cur) =
-                      if idx >= numOther then
-                        let val v = Vector.fromList (List.rev cur) in
-                          Option.map (fn ip => (v, ip)) (evalAtTuple v)
-                        end
-                      else
-                        let
-                          fun tryVal k =
-                            if k > bound then NONE
+                    val maxGood = 3
+                    fun better (cand as (_, _, nC), bestOpt) =
+                      case bestOpt of
+                        NONE => SOME cand
+                      | SOME (best as (_, _, nB)) =>
+                          if nC < nB then SOME cand else SOME best
+                    fun searchAtBound (bound : IntInf.int, bestOpt, goodCount) =
+                      let
+                        fun visit (idx, cur, hitB, best, cnt) =
+                          if cnt >= maxGood then (best, cnt)
+                          else if (case best of SOME (_, _, nB) => nB <= 1 | NONE => false) then (best, cnt)
+                          else if idx >= numOther then
+                            if not hitB then (best, cnt)
                             else
-                              case genWithTuple (idx + 1, k :: cur) of
-                                SOME r => SOME r
-                              | NONE =>
-                                  if k = 0 then tryVal 1
-                                  else
-                                    case genWithTuple (idx + 1, (~k) :: cur) of
-                                      SOME r => SOME r
-                                    | NONE => tryVal (k + 1)
-                        in
-                          tryVal 0
-                        end
+                              let val v = Vector.fromList (List.rev cur) in
+                                case evalAtTuple v of
+                                  NONE => (best, cnt)
+                                | SOME ip =>
+                                    let
+                                      val (_, facs) = PolyFactor.factorIntPoly ip
+                                      val nf = List.length facs
+                                    in
+                                      (better ((v, facs, nf), best), cnt + 1)
+                                    end
+                              end
+                          else
+                            let
+                              fun tryVal (k : IntInf.int, b, c) =
+                                if c >= maxGood then (b, c)
+                                else if (case b of SOME (_, _, nB) => nB <= 1 | NONE => false) then (b, c)
+                                else if IntInf.> (k, bound) then (b, c)
+                                else
+                                  let
+                                    val hit1 = hitB orelse k = bound
+                                    val (b1, c1) = visit (idx + 1, k :: cur, hit1, b, c)
+                                  in
+                                    if k = zeroI then tryVal (oneI, b1, c1)
+                                    else
+                                      let
+                                        val (b2, c2) = visit (idx + 1, (IntInf.~ k) :: cur, hit1, b1, c1)
+                                      in
+                                        tryVal (IntInf.+ (k, oneI), b2, c2)
+                                      end
+                                  end
+                            in
+                              tryVal (zeroI, best, cnt)
+                            end
+                        val (best', cnt') = visit (0, [], bound = zeroI, bestOpt, goodCount)
+                      in
+                        case best' of
+                          SOME (v, facs, nf) =>
+                            if nf <= 1 orelse cnt' >= maxGood then (v, facs)
+                            else searchAtBound (IntInf.+ (bound, oneI), best', cnt')
+                        | NONE =>
+                            searchAtBound (IntInf.+ (bound, oneI), NONE, 0)
+                      end
                   in
-                    case genWithTuple (0, []) of
-                      SOME res => res
-                    | NONE => findGoodPoint (bound + 2)
+                    searchAtBound (zeroI, NONE, 0)
                   end
 
-                val (aTuple, f0) = findGoodPoint 0
-                val (_, uFacs) = PolyFactor.factorIntPoly f0
+                val (aTuple, uFacs) = findBestPoint ()
               in
                 if List.length uFacs <= 1 then [normalizeSignInt f]
                 else
@@ -1341,6 +1382,8 @@ struct
                         normalizeSignInt (substVec intCtx (gShifted, shiftVars, unshiftReps))
                       end
 
+                    val maxTrials = #maxIters MathBudget.default
+                    val trials = ref 0
                     fun recombine (curF : IntInf.int mpoly, remLifted : Rational.t mpoly vector list,
                                    acc : IntInf.int mpoly list) : IntInf.int mpoly list =
                       let
@@ -1358,6 +1401,12 @@ struct
                                   fun choose (startIdx, left, idxs) =
                                     if left = 0 then
                                       let
+                                        val t = !trials + 1
+                                        val () =
+                                          if t > maxTrials then
+                                            MathError.raiseError (MathError.Budget, "MPoly.factorIntMPoly",
+                                              "subset recombination budget exceeded")
+                                          else trials := t
                                         val oneW = Vector.fromList [const ratCtx (subSpec, Rational.one)]
                                         val prodW =
                                           List.foldl (fn (idx, pAcc) =>

@@ -178,13 +178,66 @@ struct
           (#value (XQuery.evaluate XPath.defaultDynamic (XQuery.compile updCfg qCoalesce))) = "1:helloworld")
     end
 
+  fun testUpdateHardeningAndSemantics () =
+    let
+      val qDynNamed =
+        "declare %updating function local:u($x) { delete node $x }; " ^
+        "let $f := local:u#1 return $f(<a/>)"
+      val qDynInline =
+        "let $f := %updating function($x) { delete node $x } return $f(<a/>)"
+      val qDynPartial =
+        "declare %updating function local:u($x) { delete node $x }; " ^
+        "let $f := local:u(?) return $f(<a/>)"
+      val qPartialSimple =
+        "declare %updating function local:u($x) { delete node $x }; " ^
+        "function-arity(local:u(?))"
+      val qPhaseOrder =
+        "copy $c := <r><a/></r> " ^
+        "modify (replace node $c/a with <new/>, delete node $c/a) " ^
+        "return $c"
+      val qCopyLeftToRight =
+        "copy $a := <x>hi</x>, $b := <y>{$a/text()}</y> " ^
+        "modify (replace value of node $a with 'changed') " ^
+        "return <out>{$a}{$b}</out>"
+      val qLargePul =
+        "copy $c := <r/> " ^
+        "modify (for $i in 1 to 500 return insert node element item { $i } into $c) " ^
+        "return count($c/item)"
+    in
+      expectError ("XUDY0038: dynamic call to %updating named function ref",
+        updCfg, NONE, qDynNamed, "XUDY0038");
+      expectError ("XUDY0038: dynamic call to %updating inline function",
+        updCfg, NONE, qDynInline, "XUDY0038");
+      expectError ("XUDY0038: dynamic call to partially applied %updating function",
+        updCfg, NONE, qDynPartial, "XUDY0038");
+      check ("creating partial application of %updating function is simple",
+        evalXml (updCfg, NONE, qPartialSimple) = "1");
+      check ("XUF 3.0 phase order: replace node (phase 4) runs before delete (phase 5)",
+        evalXml (updCfg, NONE, qPhaseOrder) = "<r><new/></r>");
+      check ("copy clause bindings evaluate left-to-right",
+        evalXml (updCfg, NONE, qCopyLeftToRight) = "<out><x>changed</x><y>hi</y></out>");
+      expectError ("UpdReplaceValue rejects '--' in comment (XQDY0072)", updCfg, NONE,
+        "copy $c := <r><!-- ok --></r> modify (replace value of node $c/comment() with 'bad--comment') return $c", "XQDY0072");
+      expectError ("UpdReplaceValue rejects '?>' in PI (XQDY0026)", updCfg, NONE,
+        "copy $c := <r><?pi ok?></r> modify (replace value of node $c/processing-instruction() with 'bad?>pi') return $c", "XQDY0026");
+      expectError ("UpdRename rejects xmlns namespace on element (XQDY0096)", updCfg, NONE,
+        "copy $c := <r><a/></r> modify (rename node $c/a as QName('http://www.w3.org/2000/xmlns/', 'p:x')) return $c", "XQDY0096");
+      expectError ("UpdRename rejects 'xmlns' attribute name (XQDY0044)", updCfg, NONE,
+        "copy $c := <r><a k=\"1\"/></r> modify (rename node $c/a/@k as 'xmlns') return $c", "XQDY0044");
+      expectError ("UpdRename rejects namespaced PI target (XQDY0064)", updCfg, NONE,
+        "copy $c := <r><?pi ok?></r> modify (rename node $c/processing-instruction() as QName('urn:a', 'p:target')) return $c", "XQDY0064");
+      check ("large 500-primitive PUL validates and applies cleanly",
+        evalXml (updCfg, NONE, qLargePul) = "500")
+    end
+
   val tests =
     Test.describe "xquery/update"
       [Test.it "five-primitives-and-transforms" testAllFivePrimitivesAndTransforms,
        Test.it "standalone-pul-apply-updates" testStandalonePulApplyUpdates,
        Test.it "static-classification-xust0001-xust0002" testStaticClassificationErrors,
        Test.it "pul-conflict-detection-xudy0014-xudy0021" testPulConflictDetection,
-       Test.it "revalidation-and-text-coalescing" testRevalidationAndCoalescing]
+       Test.it "revalidation-and-text-coalescing" testRevalidationAndCoalescing,
+       Test.it "update-hardening-and-semantics" testUpdateHardeningAndSemantics]
 end
 
 structure XQueryUpdateTestsMain = Main (struct val name = "xquery/update" val tests = XQueryUpdateTests.tests end)

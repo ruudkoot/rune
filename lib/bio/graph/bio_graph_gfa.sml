@@ -152,16 +152,18 @@ struct
           val v = vertexIdOf (segMap, (#toSeg l, #toOrient l))
           val ov = #overlap l
           val ovRef = BioSam.cigarRefLength ov
-          val () = edgesRev := (u, v, {overlap = ov, overlapLen = ovRef}) :: !edgesRev
+          val ovQry = Int64.fromInt (BioSam.cigarQueryLength ov)
+          (* On directed edge u -> v, `ovQry` is the overlap consumed on target v;
+             on reverse dual v- -> u-, `ovRef` is the overlap consumed on target u-. *)
+          val () = edgesRev := (u, v, {overlap = ov, overlapLen = ovQry}) :: !edgesRev
           val uDual = vertexIdOf (segMap, (#toSeg l, flipOrient (#toOrient l)))
           val vDual = vertexIdOf (segMap, (#fromSeg l, flipOrient (#fromOrient l)))
         in
           if uDual <> u orelse vDual <> v then
             let
               val revOv = flipCigar ov
-              val ovQry = Int64.fromInt (BioSam.cigarQueryLength ov)
             in
-              edgesRev := (uDual, vDual, {overlap = revOv, overlapLen = ovQry}) :: !edgesRev
+              edgesRev := (uDual, vDual, {overlap = revOv, overlapLen = ovRef}) :: !edgesRev
             end
           else ()
         end) (#links g)
@@ -178,9 +180,9 @@ struct
               val uDual = vertexIdOf (segMap, (nm2, flipOrient o2))
               val vDual = vertexIdOf (segMap, (nm1, flipOrient o1))
             in
-              edgesRev := (u, v, {overlap = [], overlapLen = ov1}) :: !edgesRev;
+              edgesRev := (u, v, {overlap = [], overlapLen = ov2}) :: !edgesRev;
               if uDual <> u orelse vDual <> v then
-                edgesRev := (uDual, vDual, {overlap = [], overlapLen = ov2}) :: !edgesRev
+                edgesRev := (uDual, vDual, {overlap = [], overlapLen = ov1}) :: !edgesRev
               else ()
             end) (#edges2 g)
         else ()
@@ -228,17 +230,27 @@ struct
       val segOrderRev = ref ([] : string list)
       val segLenMap = ref (StringMap.empty : Int64.int StringMap.map)
       val () = Graph.foldNodes (fn (_, lbl : vertex_label, ()) =>
-        let val nm = #segmentName lbl in
+        let
+          val nm = #segmentName lbl
+          val len = #length lbl
+        in
           if nm = "" then
             failBio (BioError.Format, "EMPTY_SEGMENT_NAME", "vertex segmentName must not be empty")
+          else if Int64.< (len, zero64) then
+            failBio (BioError.Coordinate, "NEGATIVE_SEGMENT_LENGTH",
+                     "vertex '" ^ nm ^ "' has negative length")
           else
             case StringMap.find (!segLenMap, nm) of
               NONE =>
                 (segOrderRev := nm :: !segOrderRev;
-                 segLenMap := StringMap.insert (!segLenMap, nm, #length lbl))
+                 segLenMap := StringMap.insert (!segLenMap, nm, len))
             | SOME prev =>
-                if prev <> #length lbl then
-                  segLenMap := StringMap.insert (!segLenMap, nm, Int64.max (prev, #length lbl))
+                if prev <> len then
+                  if Int64.> (prev, zero64) andalso Int64.> (len, zero64) then
+                    failBio (BioError.Format, "SEGMENT_LENGTH_MISMATCH",
+                             "conflicting lengths for segment '" ^ nm ^ "' across orientations")
+                  else
+                    segLenMap := StringMap.insert (!segLenMap, nm, Int64.max (prev, len))
                 else ()
         end) () gr
       val segments =
@@ -283,7 +295,10 @@ struct
             case #overlap (#data info) of
               [] =>
                 let val olen = #overlapLen (#data info) in
-                  if Int64.<= (olen, zero64) then []
+                  if Int64.< (olen, zero64) then
+                    failBio (BioError.Coordinate, "NEGATIVE_OVERLAP_LENGTH",
+                             "edge overlapLen must be non-negative")
+                  else if olen = zero64 then []
                   else [BioSam.Match (Int64.toInt olen)]
                 end
             | ops => ops
@@ -492,7 +507,17 @@ struct
                   in
                     if Queue.isEmpty qRest andalso !seenCount = 0 then
                       if List.null (!uList) then NONE
-                      else SOME (s, u, List.rev (!uList))
+                      else
+                        let
+                          (* Acyclicity check (Onodera et al. 2013): sink `u` must have no
+                             edge back to `s`, `u`, or any interior vertex of the bubble. *)
+                          val hasBackEdge =
+                            GraphCsr.foldOut (fn (nbr, _, bad) =>
+                              bad orelse Array.sub (stampArr, nbr) = st) false (csr, u)
+                        in
+                          if hasBackEdge then NONE
+                          else SOME (s, u, List.rev (!uList))
+                        end
                     else if GraphCsr.outDegree (csr, u) = 0 then
                       NONE
                     else
@@ -555,18 +580,12 @@ struct
       if maxTipLength = zero64 orelse nSegs = 0 then g
       else
         let
-          val segMap =
-            Vector.foldli (fn (i, seg : BioGfa.segment, m) =>
-              StringMap.insert (m, #name seg, i)) StringMap.empty segs
+          val (segMap, _) = buildIndexAndVertices g
           val segLens = Vector.map segLenOf segs
           val alive = Array.array (nSegs, true)
 
           fun vertexId (nm : string, ornt : BioGfa.orient) : int =
-            case StringMap.find (segMap, nm) of
-              SOME idx => (case ornt of BioGfa.Fwd => 2 * idx | BioGfa.Rev => 2 * idx + 1)
-            | NONE =>
-                failBio (BioError.Format, "UNKNOWN_GFA_SEGMENT",
-                         "GFA link references unknown segment '" ^ nm ^ "'")
+            vertexIdOf (segMap, (nm, ornt))
 
           val nVerts = 2 * nSegs
           val linkPairsRev = ref ([] : (int * int * Int64.int) list)
@@ -579,11 +598,30 @@ struct
               val uDual = vertexId (#toSeg l, flipOrient (#toOrient l))
               val vDual = vertexId (#fromSeg l, flipOrient (#fromOrient l))
             in
-              linkPairsRev := (u, v, ovRef) :: !linkPairsRev;
+              linkPairsRev := (u, v, ovQry) :: !linkPairsRev;
               if uDual <> u orelse vDual <> v then
-                linkPairsRev := (uDual, vDual, ovQry) :: !linkPairsRev
+                linkPairsRev := (uDual, vDual, ovRef) :: !linkPairsRev
               else ()
             end) (#links g)
+          val () =
+            if Vector.length (#links g) = 0 andalso Vector.length (#edges2 g) > 0 then
+              Vector.app (fn (e : BioGfa.gfa2_edge) =>
+                let
+                  val u = vertexIdOf (segMap, #sid1 e)
+                  val v = vertexIdOf (segMap, #sid2 e)
+                  val ov1 = Int64.max (zero64, Int64.- (#end1 e, #beg1 e))
+                  val ov2 = Int64.max (zero64, Int64.- (#end2 e, #beg2 e))
+                  val (nm1, o1) = #sid1 e
+                  val (nm2, o2) = #sid2 e
+                  val uDual = vertexIdOf (segMap, (nm2, flipOrient o2))
+                  val vDual = vertexIdOf (segMap, (nm1, flipOrient o1))
+                in
+                  linkPairsRev := (u, v, ov2) :: !linkPairsRev;
+                  if uDual <> u orelse vDual <> v then
+                    linkPairsRev := (uDual, vDual, ov1) :: !linkPairsRev
+                  else ()
+                end) (#edges2 g)
+            else ()
           val allEdges = List.rev (!linkPairsRev)
 
           fun activeAdj () =
@@ -657,13 +695,16 @@ struct
               val (outAdj, inAdj) = activeAdj ()
               val cands = findCandidateTips (outAdj, inAdj)
               val prunedAny = ref false
-              fun countAliveOut (v : int) : int =
-                List.length (List.filter (fn (nbr, _) => Array.sub (alive, nbr div 2))
-                                         (Array.sub (outAdj, v)))
+              fun hasAlternativeOut (juncV : int, tipSegs : int list) : bool =
+                List.exists (fn (nbr, _) =>
+                  let val nSeg = nbr div 2 in
+                    Array.sub (alive, nSeg) andalso
+                    not (List.exists (fn s => s = nSeg) tipSegs)
+                  end) (Array.sub (outAdj, juncV))
               val () = List.app (fn (_, juncV, tipSegs) =>
                 if Array.sub (alive, juncV div 2) andalso
                    List.all (fn s => Array.sub (alive, s)) tipSegs andalso
-                   countAliveOut juncV >= 2 then
+                   hasAlternativeOut (juncV, tipSegs) then
                   (List.app (fn s => Array.update (alive, s, false)) tipSegs;
                    prunedAny := true)
                 else ()) cands

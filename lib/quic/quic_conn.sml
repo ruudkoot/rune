@@ -78,6 +78,8 @@ struct
     localCid : Word8Vector.vector,
     remoteCid : Word8Vector.vector ref,
     origDcid : Word8Vector.vector,
+    peerInitialScid : Word8Vector.vector option ref,
+    retryScid : Word8Vector.vector option ref,
     retryToken : Word8Vector.vector ref,
     retryReceived : bool ref,
     localParams : QuicTypes.transport_params,
@@ -89,7 +91,12 @@ struct
     appReadSecret : Word8Vector.vector option ref,
     appSuite : TlsTypes.cipher_suite option ref,
     appKeyPhase : bool ref,
+    appKeyUpdatePending : bool ref,
+    appMinPnInPhase : IntInf.int option ref,
+    appSealedInPhase : IntInf.int ref,
     appPrevRecvCipher : QuicCrypto.packet_cipher option ref,
+    appPrevDiscardAt : Time.time option ref,
+    aeadDecryptFails : IntInf.int ref,
     recovery : QuicRecovery.state,
     streams : stream_state list ref,
     nextBidiSeq : IntInf.int ref,
@@ -101,10 +108,15 @@ struct
     connSendData : IntInf.int ref,
     peerMaxData : IntInf.int ref,
     connRecvData : IntInf.int ref,
+    connConsumedData : IntInf.int ref,
     localMaxData : IntInf.int ref,
+    peerResetTokens : Word8Vector.vector list ref,
+    peerActiveCids : (IntInf.int * Word8Vector.vector * Word8Vector.vector) list ref,
+    peerRetirePriorTo : IntInf.int ref,
     pendingAppCtrl : QuicFrame.frame Queue.t ref,
     pendingDatagrams : Word8Vector.vector Queue.t ref,
     recvDatagrams : Word8Vector.vector Queue.t ref,
+    recvDatagramCount : int ref,
     events : event list ref,
     established : bool ref,
     handshakeConfirmed : bool ref,
@@ -113,8 +125,8 @@ struct
     closeSent : bool ref,
     pendingClose : QuicFrame.frame option ref,
     addrValidated : bool ref,
-    bytesRecvUnval : int ref,
-    bytesSentUnval : int ref,
+    bytesRecvUnval : IntInf.int ref,
+    bytesSentUnval : IntInf.int ref,
     lastActivity : Time.time option ref,
     ptoProbeSpace : QuicFrame.pn_space option ref,
     ptoProbesLeft : int ref,
@@ -134,6 +146,38 @@ struct
   val i1 = IntInf.fromInt 1
   val maxCryptoBuf = 65536
   val maxChunkPayload = 1000
+  val maxOooChunks = 1024
+  val maxRecvDatagrams = 256
+
+  fun aeadConfidentialityLimit (suiteOpt : TlsTypes.cipher_suite option) : IntInf.int =
+    case suiteOpt of
+      SOME TlsTypes.Tls13ChaCha20Poly1305Sha256 => IntInf.<< (i1, 0w62)
+    | _ => IntInf.<< (i1, 0w23)
+
+  fun aeadIntegrityLimit (suiteOpt : TlsTypes.cipher_suite option) : IntInf.int =
+    case suiteOpt of
+      SOME TlsTypes.Tls13ChaCha20Poly1305Sha256 => IntInf.<< (i1, 0w36)
+    | SOME TlsTypes.Tls13Aes128CcmSha256 => IntInf.<< (i1, 0w21)
+    | SOME TlsTypes.Tls13Aes128Ccm8Sha256 => IntInf.<< (i1, 0w21)
+    | _ => IntInf.<< (i1, 0w52)
+
+  fun recordAeadFail (c : conn) : unit =
+    let
+      val nextFails = IntInf.+ (!(#aeadDecryptFails c), i1)
+      val () = #aeadDecryptFails c := nextFails
+      val lim = aeadIntegrityLimit (!(#appSuite c))
+    in
+      if IntInf.>= (nextFails, lim) then
+        if not (!(#closed c)) then
+          (#closed c := true;
+           #pendingClose c := SOME (QuicFrame.ConnectionClose {
+             isApp = false, errorCode = QuicTypes.aeadLimitReached, frameType = NONE,
+             reason = "AEAD integrity limit reached"
+           });
+           #events c := Closed {isApp = false, errorCode = QuicTypes.aeadLimitReached, reason = "AEAD integrity limit reached"} :: !(#events c))
+        else ()
+      else ()
+    end
 
   fun newLevel () : level_state = {
     sendCipher = ref NONE,
@@ -202,6 +246,61 @@ struct
           (NONE, SOME rawTp) =>
             (let
                val tp = QuicTypes.decodeTransportParams {isServerParams = #isClient c, bytes = rawTp}
+               (* RFC 9000 section 7.3: authenticate peer Connection IDs *)
+               val () =
+                 case (!(#peerInitialScid c), #initialSourceCid tp) of
+                   (SOME expScid, SOME gotScid) =>
+                     if expScid <> gotScid then
+                       raise QuicTypes.QuicError {
+                         code = QuicTypes.transportParameterError, frameType = NONE,
+                         message = "peer initial_source_connection_id mismatch"
+                       }
+                     else ()
+                 | (SOME _, NONE) =>
+                     raise QuicTypes.QuicError {
+                       code = QuicTypes.transportParameterError, frameType = NONE,
+                       message = "peer omitted required initial_source_connection_id"
+                     }
+                 | _ => ()
+               val () =
+                 if #isClient c then
+                   (case #originalDcid tp of
+                      SOME od =>
+                        if od <> #origDcid c then
+                          raise QuicTypes.QuicError {
+                            code = QuicTypes.transportParameterError, frameType = NONE,
+                            message = "server original_destination_connection_id mismatch"
+                          }
+                        else ()
+                    | NONE =>
+                        raise QuicTypes.QuicError {
+                          code = QuicTypes.transportParameterError, frameType = NONE,
+                          message = "server omitted required original_destination_connection_id"
+                        };
+                    case (!(#retryScid c), #retrySourceCid tp) of
+                      (NONE, NONE) => ()
+                    | (SOME expRetry, SOME gotRetry) =>
+                        if expRetry <> gotRetry then
+                          raise QuicTypes.QuicError {
+                            code = QuicTypes.transportParameterError, frameType = NONE,
+                            message = "server retry_source_connection_id mismatch"
+                          }
+                        else ()
+                    | (NONE, SOME _) =>
+                        raise QuicTypes.QuicError {
+                          code = QuicTypes.transportParameterError, frameType = NONE,
+                          message = "server sent unexpected retry_source_connection_id without Retry"
+                        }
+                    | (SOME _, NONE) =>
+                        raise QuicTypes.QuicError {
+                          code = QuicTypes.transportParameterError, frameType = NONE,
+                          message = "server omitted required retry_source_connection_id after Retry"
+                        })
+                 else ()
+               val () =
+                 case #statelessResetToken tp of
+                   SOME tok => #peerResetTokens c := tok :: !(#peerResetTokens c)
+                 | NONE => ()
              in
                #peerParams c := SOME tp;
                #peerMaxData c := #initialMaxData tp;
@@ -264,6 +363,8 @@ struct
         localCid = localCid,
         remoteCid = ref remoteCid,
         origDcid = origDcid,
+        peerInitialScid = ref (if isClient then NONE else SOME remoteCid),
+        retryScid = ref NONE,
         retryToken = ref (Word8Vector.fromList []),
         retryReceived = ref false,
         localParams = localParams,
@@ -275,7 +376,12 @@ struct
         appReadSecret = ref NONE,
         appSuite = ref NONE,
         appKeyPhase = ref false,
+        appKeyUpdatePending = ref false,
+        appMinPnInPhase = ref NONE,
+        appSealedInPhase = ref i0,
         appPrevRecvCipher = ref NONE,
+        appPrevDiscardAt = ref NONE,
+        aeadDecryptFails = ref i0,
         recovery = QuicRecovery.new {
           initialRtt = Time.fromMilliseconds (IntInf.fromInt 100),
           maxDatagramSize = 1200,
@@ -291,10 +397,15 @@ struct
         connSendData = ref i0,
         peerMaxData = ref i0,
         connRecvData = ref i0,
+        connConsumedData = ref i0,
         localMaxData = ref (#initialMaxData localParams),
+        peerResetTokens = ref [],
+        peerActiveCids = ref [(i0, remoteCid, Word8Vector.fromList [])],
+        peerRetirePriorTo = ref i0,
         pendingAppCtrl = ref Queue.empty,
         pendingDatagrams = ref Queue.empty,
         recvDatagrams = ref Queue.empty,
+        recvDatagramCount = ref 0,
         events = ref [],
         established = ref false,
         handshakeConfirmed = ref false,
@@ -303,8 +414,8 @@ struct
         closeSent = ref false,
         pendingClose = ref NONE,
         addrValidated = ref addrValidated,
-        bytesRecvUnval = ref 0,
-        bytesSentUnval = ref 0,
+        bytesRecvUnval = ref i0,
+        bytesSentUnval = ref i0,
         lastActivity = ref NONE,
         ptoProbeSpace = ref NONE,
         ptoProbesLeft = ref 0,
@@ -352,8 +463,9 @@ struct
                  {clientDcid, clientScid}) : conn =
     let
       val lcid = CryptoRandom.bytes rng 8
+      val effectiveOrigDcid = Option.getOpt (#originalDcid transportParams, clientDcid)
       val tp : QuicTypes.transport_params = {
-        originalDcid = SOME clientDcid,
+        originalDcid = SOME effectiveOrigDcid,
         maxIdleTimeoutMs = #maxIdleTimeoutMs transportParams,
         statelessResetToken = #statelessResetToken transportParams,
         maxUdpPayloadSize = #maxUdpPayloadSize transportParams,
@@ -440,14 +552,67 @@ struct
           }
         in #streams c := s :: !(#streams c); s end
 
-  (* Insert (offset, bytes) into ascending-offset list & drain contiguous bytes from contigOff *)
-  fun insertChunk (off : IntInf.int, data : Word8Vector.vector, chunks : (IntInf.int * Word8Vector.vector) list)
-      : (IntInf.int * Word8Vector.vector) list =
-    case chunks of
-      [] => [(off, data)]
-    | (o0, d0) :: rest =>
-        if IntInf.<= (off, o0) then (off, data) :: (o0, d0) :: rest
-        else (o0, d0) :: insertChunk (off, data, rest)
+  (* Iterative non-overlapping chunk insertion: drops bytes <= contig or already covered
+     by existing chunks, keeping chunks sorted and disjoint (immune to overlap OOM & stack overflow). *)
+  fun insertChunkNonOverlap (contig : IntInf.int, off0 : IntInf.int, data0 : Word8Vector.vector,
+                             chunks : (IntInf.int * Word8Vector.vector) list)
+      : (IntInf.int * Word8Vector.vector) list * bool =
+    let
+      val len0 = IntInf.fromInt (Word8Vector.length data0)
+      val end0 = IntInf.+ (off0, len0)
+    in
+      if Word8Vector.length data0 = 0 orelse IntInf.<= (end0, contig) then (chunks, true)
+      else
+        let
+          val (startOff, startData) =
+            if IntInf.< (off0, contig) then
+              let val skip = IntInf.toInt (IntInf.- (contig, off0))
+              in (contig, Word8VectorSlice.vector (Word8VectorSlice.slice (data0, skip, NONE))) end
+            else (off0, data0)
+          fun loop (curOff, curData, remChunks, accRev, count) =
+            let val curLen = Word8Vector.length curData
+            in
+              if curLen = 0 then
+                (List.revAppend (accRev, remChunks), count + length remChunks <= maxOooChunks)
+              else
+                case remChunks of
+                  [] =>
+                    if count + 1 > maxOooChunks then (List.rev accRev, false)
+                    else (List.rev ((curOff, curData) :: accRev), true)
+                | (cOff, cData) :: rest =>
+                    let
+                      val cEnd = IntInf.+ (cOff, IntInf.fromInt (Word8Vector.length cData))
+                      val curEnd = IntInf.+ (curOff, IntInf.fromInt curLen)
+                    in
+                      if IntInf.<= (cEnd, curOff) then
+                        loop (curOff, curData, rest, (cOff, cData) :: accRev, count + 1)
+                      else if IntInf.<= (curEnd, cOff) then
+                        if count + 1 + length remChunks > maxOooChunks then (List.revAppend (accRev, remChunks), false)
+                        else (List.revAppend ((curOff, curData) :: accRev, remChunks), true)
+                      else
+                        let
+                          val (accRev1, count1) =
+                            if IntInf.< (curOff, cOff) then
+                              let
+                                val prefixLen = IntInf.toInt (IntInf.- (cOff, curOff))
+                                val prefix = Word8VectorSlice.vector (Word8VectorSlice.slice (curData, 0, SOME prefixLen))
+                              in ((curOff, prefix) :: accRev, count + 1) end
+                            else (accRev, count)
+                          val accRev2 = (cOff, cData) :: accRev1
+                          val count2 = count1 + 1
+                        in
+                          if IntInf.<= (curEnd, cEnd) then
+                            (List.revAppend (accRev2, rest), count2 + length rest <= maxOooChunks)
+                          else
+                            let
+                              val skip = IntInf.toInt (IntInf.- (cEnd, curOff))
+                              val tail = Word8VectorSlice.vector (Word8VectorSlice.slice (curData, skip, NONE))
+                            in loop (cEnd, tail, rest, accRev2, count2) end
+                        end
+                    end
+            end
+        in loop (startOff, startData, chunks, [], 0) end
+    end
 
   fun drainContigChunks (contig : IntInf.int, chunks : (IntInf.int * Word8Vector.vector) list,
                          onBytes : Word8VectorSlice.slice -> unit)
@@ -563,12 +728,26 @@ struct
 
   (* ---- Incoming Frame Dispatch ---- *)
 
+  fun streamPrevHigh (s : stream_state) : IntInf.int =
+    List.foldl (fn ((o0, d0), mx) => IntInf.max (mx, IntInf.+ (o0, IntInf.fromInt (Word8Vector.length d0))))
+      (!(#recvContigOff s)) (!(#recvChunks s))
+
   fun handleFrame (c : conn, sp : QuicFrame.pn_space, f : QuicFrame.frame, now : Time.time) : unit =
     case f of
       QuicFrame.Padding _ => ()
     | QuicFrame.Ping => ()
     | QuicFrame.Ack {largest, delay, firstRange, ranges, ...} =>
         let
+          val lvl = levelOf (c, sp)
+          (* RFC 9000 s13.1: ACK for an unsent packet number is a PROTOCOL_VIOLATION *)
+          val () =
+            if IntInf.>= (largest, !(#nextSendPn lvl)) then
+              raise QuicTypes.QuicError {
+                code = QuicTypes.protocolViolation,
+                frameType = SOME (QuicFrame.frameTypeId f),
+                message = "ACK acknowledges unsent packet number"
+              }
+            else ()
           val exp = case !(#peerParams c) of SOME pp => #ackDelayExponent pp | NONE => 3
           val {lost, ...} = QuicRecovery.onAckReceived (#recovery c, {
             space = sp, largest = largest, delay = delay,
@@ -587,15 +766,22 @@ struct
     | QuicFrame.Crypto {offset, data} =>
         let
           val lvl = levelOf (c, sp)
-          val offInt = IntInf.toInt offset
           val contig = !(#cryptoInContig lvl)
+          val contigInf = IntInf.fromInt contig
+          val endOffInf = IntInf.+ (offset, IntInf.fromInt (Word8Vector.length data))
+          (* Check CRYPTO buffer bound in IntInf before any IntInf.toInt conversion (prevents Overflow DoS) *)
           val () =
-            if offInt + Word8Vector.length data - contig > maxCryptoBuf then
+            if IntInf.> (IntInf.- (endOffInf, contigInf), IntInf.fromInt maxCryptoBuf) then
               raise QuicTypes.QuicError {code = QuicTypes.cryptoBufferExceeded, frameType = SOME (IntInf.fromInt 0x06), message = "CRYPTO reassembly buffer exceeded"}
             else ()
-          val ins = insertChunk (offset, data, List.map (fn (o0, d0) => (IntInf.fromInt o0, d0)) (!(#cryptoInChunks lvl)))
+          val (ins, okChunks) =
+            insertChunkNonOverlap (contigInf, offset, data, List.map (fn (o0, d0) => (IntInf.fromInt o0, d0)) (!(#cryptoInChunks lvl)))
+          val () =
+            if not okChunks then
+              raise QuicTypes.QuicError {code = QuicTypes.cryptoBufferExceeded, frameType = SOME (IntInf.fromInt 0x06), message = "CRYPTO out-of-order chunk limit exceeded"}
+            else ()
           val readyBuf = ByteBuf.new 256
-          val (newContig, remChunks) = drainContigChunks (IntInf.fromInt contig, ins, fn sl => ByteBuf.pushSlice (readyBuf, sl))
+          val (newContig, remChunks) = drainContigChunks (contigInf, ins, fn sl => ByteBuf.pushSlice (readyBuf, sl))
           val () = #cryptoInContig lvl := IntInf.toInt newContig
           val () = #cryptoInChunks lvl := List.map (fn (o0, d0) => (IntInf.toInt o0, d0)) remChunks
           val ready = ByteBuf.toVector readyBuf
@@ -623,16 +809,15 @@ struct
         end
     | QuicFrame.Stream {streamId, offset, fin, data} =>
         let
-          (* Check peer isn't sending on our own unidirectional stream *)
           val peerInit = (QuicTypes.isClientInitiated streamId <> #isClient c)
+          val seq = IntInf.div (streamId, IntInf.fromInt 4)
           val () =
             if QuicTypes.isUni streamId andalso not peerInit then
               raise QuicTypes.QuicError {code = QuicTypes.streamStateError, frameType = SOME (QuicFrame.frameTypeId f), message = "peer sent STREAM frame on locally-initiated unidirectional stream"}
-            else ()
-          val () =
-            if peerInit then
+            else if not peerInit andalso IntInf.>= (seq, !(#nextBidiSeq c)) then
+              raise QuicTypes.QuicError {code = QuicTypes.streamStateError, frameType = SOME (QuicFrame.frameTypeId f), message = "peer sent STREAM frame on unopened locally-initiated stream"}
+            else if peerInit then
               let
-                val seq = IntInf.div (streamId, IntInf.fromInt 4)
                 val lim = if QuicTypes.isBidi streamId then !(#localMaxBidiStreams c) else !(#localMaxUniStreams c)
               in
                 if IntInf.>= (seq, lim) then
@@ -644,9 +829,15 @@ struct
           val dataLen = IntInf.fromInt (Word8Vector.length data)
           val endOff = IntInf.+ (offset, dataLen)
           (* Validate FINAL_SIZE_ERROR (RFC 9000 section 4.5) *)
+          val prevHigh = streamPrevHigh s
           val () =
             case !(#recvFinalSize s) of
-              NONE => if fin then #recvFinalSize s := SOME endOff else ()
+              NONE =>
+                if fin then
+                  (if IntInf.< (endOff, prevHigh) then
+                     raise QuicTypes.QuicError {code = QuicTypes.finalSizeError, frameType = SOME (QuicFrame.frameTypeId f), message = "stream FIN final size below previously received offset"}
+                   else #recvFinalSize s := SOME endOff)
+                else ()
             | SOME fs =>
                 if (fin andalso endOff <> fs) orelse IntInf.> (endOff, fs) then
                   raise QuicTypes.QuicError {code = QuicTypes.finalSizeError, frameType = SOME (QuicFrame.frameTypeId f), message = "conflicting or exceeded stream final size"}
@@ -656,9 +847,6 @@ struct
             if IntInf.> (endOff, !(#recvMaxData s)) then
               raise QuicTypes.QuicError {code = QuicTypes.flowControlError, frameType = SOME (QuicFrame.frameTypeId f), message = "peer exceeded stream MAX_STREAM_DATA"}
             else ()
-          val prevHigh =
-            List.foldl (fn ((o0, d0), mx) => IntInf.max (mx, IntInf.+ (o0, IntInf.fromInt (Word8Vector.length d0))))
-              (!(#recvContigOff s)) (!(#recvChunks s))
           val newHigh = IntInf.max (prevHigh, endOff)
           val delta = IntInf.- (newHigh, prevHigh)
           val () =
@@ -667,8 +855,14 @@ struct
                  raise QuicTypes.QuicError {code = QuicTypes.flowControlError, frameType = SOME (QuicFrame.frameTypeId f), message = "peer exceeded connection MAX_DATA"}
                else #connRecvData c := IntInf.+ (!(#connRecvData c), delta))
             else ()
-          val ins = if Word8Vector.length data > 0 then insertChunk (offset, data, !(#recvChunks s)) else !(#recvChunks s)
           val prevContig = !(#recvContigOff s)
+          val (ins, okChunks) =
+            if Word8Vector.length data > 0 then insertChunkNonOverlap (prevContig, offset, data, !(#recvChunks s))
+            else (!(#recvChunks s), true)
+          val () =
+            if not okChunks then
+              raise QuicTypes.QuicError {code = QuicTypes.flowControlError, frameType = SOME (QuicFrame.frameTypeId f), message = "STREAM out-of-order chunk limit exceeded"}
+            else ()
           val (newContig, rem) = drainContigChunks (prevContig, ins, fn sl => ByteBuf.pushSlice (#recvReady s, sl))
           val () = #recvContigOff s := newContig
           val () = #recvChunks s := rem
@@ -683,7 +877,29 @@ struct
         in () end
     | QuicFrame.ResetStream {streamId, appErrorCode, finalSize} =>
         let
+          val peerInit = (QuicTypes.isClientInitiated streamId <> #isClient c)
+          val seq = IntInf.div (streamId, IntInf.fromInt 4)
+          val () =
+            if QuicTypes.isUni streamId andalso not peerInit then
+              raise QuicTypes.QuicError {code = QuicTypes.streamStateError, frameType = SOME (IntInf.fromInt 0x04), message = "RESET_STREAM on locally-initiated unidirectional stream"}
+            else if not peerInit andalso IntInf.>= (seq, !(#nextBidiSeq c)) then
+              raise QuicTypes.QuicError {code = QuicTypes.streamStateError, frameType = SOME (IntInf.fromInt 0x04), message = "RESET_STREAM on unopened locally-initiated stream"}
+            else if peerInit then
+              let val lim = if QuicTypes.isBidi streamId then !(#localMaxBidiStreams c) else !(#localMaxUniStreams c)
+              in
+                if IntInf.>= (seq, lim) then
+                  raise QuicTypes.QuicError {code = QuicTypes.streamLimitError, frameType = SOME (IntInf.fromInt 0x04), message = "RESET_STREAM exceeded MAX_STREAMS limit"}
+                else ()
+              end
+            else ()
           val s = getOrCreateStream (c, streamId)
+          val prevHigh = streamPrevHigh s
+          val () =
+            if IntInf.< (finalSize, prevHigh) then
+              raise QuicTypes.QuicError {code = QuicTypes.finalSizeError, frameType = SOME (IntInf.fromInt 0x04), message = "RESET_STREAM final size below received data"}
+            else if IntInf.> (finalSize, !(#recvMaxData s)) then
+              raise QuicTypes.QuicError {code = QuicTypes.flowControlError, frameType = SOME (IntInf.fromInt 0x04), message = "RESET_STREAM final size exceeds MAX_STREAM_DATA"}
+            else ()
           val () =
             case !(#recvFinalSize s) of
               SOME fs =>
@@ -691,14 +907,51 @@ struct
                   raise QuicTypes.QuicError {code = QuicTypes.finalSizeError, frameType = SOME (IntInf.fromInt 0x04), message = "RESET_STREAM final size mismatch"}
                 else ()
             | NONE => #recvFinalSize s := SOME finalSize
+          val delta = IntInf.- (finalSize, prevHigh)
+          val () =
+            if IntInf.> (delta, i0) then
+              (if IntInf.> (IntInf.+ (!(#connRecvData c), delta), !(#localMaxData c)) then
+                 raise QuicTypes.QuicError {code = QuicTypes.flowControlError, frameType = SOME (IntInf.fromInt 0x04), message = "RESET_STREAM final size exceeds connection MAX_DATA"}
+               else
+                 (#connRecvData c := IntInf.+ (!(#connRecvData c), delta);
+                  #connConsumedData c := IntInf.+ (!(#connConsumedData c), delta)))
+            else ()
           val () = #recvReset s := SOME appErrorCode
         in pushEvent (c, StreamReset (streamId, appErrorCode)) end
     | QuicFrame.StopSending {streamId, appErrorCode} =>
-        pushEvent (c, StopSending (streamId, appErrorCode))
+        let
+          val peerInit = (QuicTypes.isClientInitiated streamId <> #isClient c)
+          val seq = IntInf.div (streamId, IntInf.fromInt 4)
+          val () =
+            if QuicTypes.isUni streamId andalso peerInit then
+              raise QuicTypes.QuicError {code = QuicTypes.streamStateError, frameType = SOME (IntInf.fromInt 0x05), message = "STOP_SENDING on receive-only stream"}
+            else if not peerInit then
+              let val nextLocal = if QuicTypes.isBidi streamId then !(#nextBidiSeq c) else !(#nextUniSeq c)
+              in
+                if IntInf.>= (seq, nextLocal) then
+                  raise QuicTypes.QuicError {code = QuicTypes.streamStateError, frameType = SOME (IntInf.fromInt 0x05), message = "STOP_SENDING on unopened locally-initiated stream"}
+                else ()
+              end
+            else ()
+        in pushEvent (c, StopSending (streamId, appErrorCode)) end
     | QuicFrame.MaxData md =>
         if IntInf.> (md, !(#peerMaxData c)) then #peerMaxData c := md else ()
     | QuicFrame.MaxStreamData {streamId, maxData} =>
-        let val s = getOrCreateStream (c, streamId)
+        let
+          val peerInit = (QuicTypes.isClientInitiated streamId <> #isClient c)
+          val seq = IntInf.div (streamId, IntInf.fromInt 4)
+          val () =
+            if QuicTypes.isUni streamId andalso peerInit then
+              raise QuicTypes.QuicError {code = QuicTypes.streamStateError, frameType = SOME (IntInf.fromInt 0x11), message = "MAX_STREAM_DATA on receive-only stream"}
+            else if not peerInit then
+              let val nextLocal = if QuicTypes.isBidi streamId then !(#nextBidiSeq c) else !(#nextUniSeq c)
+              in
+                if IntInf.>= (seq, nextLocal) then
+                  raise QuicTypes.QuicError {code = QuicTypes.streamStateError, frameType = SOME (IntInf.fromInt 0x11), message = "MAX_STREAM_DATA on unopened locally-initiated stream"}
+                else ()
+              end
+            else ()
+          val s = getOrCreateStream (c, streamId)
         in if IntInf.> (maxData, !(#sendMaxData s)) then #sendMaxData s := maxData else () end
     | QuicFrame.MaxStreams {bidi, maxStreams} =>
         if bidi then
@@ -724,184 +977,324 @@ struct
            pushEvent (c, Closed {isApp = isApp, errorCode = errorCode, reason = reason}))
         else ()
     | QuicFrame.Datagram d =>
-        (#recvDatagrams c := Queue.enqueue (!(#recvDatagrams c), d);
-         pushEvent (c, DatagramReceived d))
-    | QuicFrame.NewToken _ => ()
+        (case #maxDatagramFrameSize (#localParams c) of
+           NONE =>
+             raise QuicTypes.QuicError {code = QuicTypes.protocolViolation, frameType = SOME (IntInf.fromInt 0x31), message = "DATAGRAM received when max_datagram_frame_size not advertised"}
+         | SOME maxSz =>
+             let
+               val dLen = Word8Vector.length d
+               val frameSize = IntInf.fromInt (1 + QuicTypes.varIntSize (IntInf.fromInt dLen) + dLen)
+             in
+               if maxSz = i0 orelse IntInf.> (frameSize, maxSz) then
+                 raise QuicTypes.QuicError {code = QuicTypes.protocolViolation, frameType = SOME (IntInf.fromInt 0x31), message = "DATAGRAM frame exceeds max_datagram_frame_size"}
+               else if !(#recvDatagramCount c) < maxRecvDatagrams then
+                 (#recvDatagrams c := Queue.enqueue (!(#recvDatagrams c), d);
+                  #recvDatagramCount c := !(#recvDatagramCount c) + 1;
+                  pushEvent (c, DatagramReceived d))
+               else ()
+             end)
+    | QuicFrame.NewToken _ =>
+        if not (#isClient c) then
+          raise QuicTypes.QuicError {code = QuicTypes.protocolViolation, frameType = SOME (IntInf.fromInt 0x07), message = "client sent NEW_TOKEN"}
+        else ()
     | QuicFrame.DataBlocked _ => ()
     | QuicFrame.StreamDataBlocked _ => ()
     | QuicFrame.StreamsBlocked _ => ()
-    | QuicFrame.NewConnectionId _ => ()
-    | QuicFrame.RetireConnectionId _ => ()
+    | QuicFrame.NewConnectionId {seqNum, retirePriorTo, cid, resetToken} =>
+        let
+          val () =
+            if IntInf.> (retirePriorTo, !(#peerRetirePriorTo c)) then
+              (#peerRetirePriorTo c := retirePriorTo;
+               #peerActiveCids c := List.filter (fn (sn, _, _) => IntInf.>= (sn, retirePriorTo)) (!(#peerActiveCids c)))
+            else ()
+          val already = List.find (fn (sn, _, _) => sn = seqNum) (!(#peerActiveCids c))
+        in
+          case already of
+            SOME (_, oldCid, oldTok) =>
+              if oldCid <> cid orelse oldTok <> resetToken then
+                raise QuicTypes.QuicError {code = QuicTypes.protocolViolation, frameType = SOME (IntInf.fromInt 0x18), message = "conflicting NEW_CONNECTION_ID for existing sequence number"}
+              else ()
+          | NONE =>
+              if IntInf.< (seqNum, !(#peerRetirePriorTo c)) then ()
+              else
+                let val nextActive = (seqNum, cid, resetToken) :: !(#peerActiveCids c)
+                in
+                  if length nextActive > #activeConnectionIdLimit (#localParams c) then
+                    raise QuicTypes.QuicError {code = QuicTypes.connectionIdLimitError, frameType = SOME (IntInf.fromInt 0x18), message = "peer exceeded active_connection_id_limit"}
+                  else
+                    (#peerActiveCids c := nextActive;
+                     #peerResetTokens c := resetToken :: !(#peerResetTokens c))
+                end
+        end
+    | QuicFrame.RetireConnectionId seq =>
+        if IntInf.> (seq, i0) then
+          raise QuicTypes.QuicError {code = QuicTypes.protocolViolation, frameType = SOME (IntInf.fromInt 0x19), message = "RETIRE_CONNECTION_ID references unissued sequence number"}
+        else ()
 
   (* ---- Incoming Datagram Processing ---- *)
 
-  fun tryOpenPacket (c : conn, pktBytes : Word8Vector.vector, sp : QuicFrame.pn_space) : QuicPacket.opened_packet option =
+  fun isStatelessReset (c : conn, datagram : Word8Vector.vector) : bool =
+    let
+      val len = Word8Vector.length datagram
+      val tokens = !(#peerResetTokens c)
+    in
+      if null tokens orelse len < 21 then false
+      else
+        let
+          val b0 = Word8.toInt (Word8Vector.sub (datagram, 0))
+          val isShortForm = b0 < 128 andalso (b0 div 64) mod 2 = 1
+        in
+          if not isShortForm then false
+          else
+            let
+              val tail16 = Word8VectorSlice.vector (Word8VectorSlice.slice (datagram, len - 16, SOME 16))
+            in
+              List.foldl (fn (tok, acc) =>
+                let val eq = ConstantTime.equalBytes (tok, tail16)
+                in acc orelse eq end) false tokens
+            end
+        end
+    end
+
+  fun scheduleOldKeyDiscard (c : conn, now : Time.time) : unit =
+    let
+      val pto3 = Time.fromMicroseconds (IntInf.* (IntInf.fromInt 3, Time.toMicroseconds (QuicRecovery.ptoDuration (#recovery c, true))))
+    in
+      #appPrevDiscardAt c := SOME (Time.+ (now, pto3))
+    end
+
+  fun expireOldKeys (c : conn, now : Time.time) : unit =
+    case !(#appPrevDiscardAt c) of
+      SOME t =>
+        if Time.>= (now, t) then
+          (#appPrevRecvCipher c := NONE; #appPrevDiscardAt c := NONE)
+        else ()
+    | NONE => ()
+
+  fun tryOpenPacket (c : conn, pktBytes : Word8Vector.vector, sp : QuicFrame.pn_space, now : Time.time) : QuicPacket.opened_packet option =
     let
       val lvl = levelOf (c, sp)
       val scidLen = Word8Vector.length (#localCid c)
+      val () = if sp = QuicFrame.AppSpace then expireOldKeys (c, now) else ()
     in
       case !(#recvCipher lvl) of
         NONE => NONE
       | SOME rc =>
-          (case QuicPacket.openProtectedPacket {
-             cipher = rc, bytes = pktBytes, shortDcidLen = scidLen, largestPn = !(#largestRecvPn lvl)
-           } of
-             SOME opkt =>
-               (* Check 1-RTT key phase update from peer, keeping header-protection key constant (RFC 9001 s6.1) *)
-               (if sp = QuicFrame.AppSpace andalso #keyPhase opkt <> !(#appKeyPhase c) then
-                  (case (!(#appReadSecret c), !(#appWriteSecret c), !(#appSuite c), !(#sendCipher lvl)) of
-                     (SOME rs, SOME ws, SOME suite, SOME wc) =>
-                       let
-                         val nextRs = QuicCrypto.nextPacketSecret {version = #version c, suite = suite, secret = rs}
-                         val nextWs = QuicCrypto.nextPacketSecret {version = #version c, suite = suite, secret = ws}
-                         val nextRc = QuicCrypto.rotatePacketCipher {version = #version c, suite = suite, secret = nextRs, keepHpFrom = rc}
-                         val nextWc = QuicCrypto.rotatePacketCipher {version = #version c, suite = suite, secret = nextWs, keepHpFrom = wc}
-                       in
-                         #appPrevRecvCipher c := SOME rc;
-                         #appReadSecret c := SOME nextRs;
-                         #appWriteSecret c := SOME nextWs;
-                         #recvCipher lvl := SOME nextRc;
-                         #sendCipher lvl := SOME nextWc;
-                         #appKeyPhase c := #keyPhase opkt
-                       end
-                   | _ => ())
-                else ();
-                SOME opkt)
-           | NONE =>
-               (* Try next key phase ONLY when unprotected key-phase bit differs (RFC 9001 s6.1, no CPU amplification) *)
-               if sp = QuicFrame.AppSpace then
-                 let
-                   fun tryPrev () =
-                     case !(#appPrevRecvCipher c) of
-                       SOME prc => QuicPacket.openProtectedPacket {
-                         cipher = prc, bytes = pktBytes, shortDcidLen = scidLen, largestPn = !(#largestRecvPn lvl)
-                       }
-                     | NONE => NONE
-                 in
-                   case QuicPacket.peekUnprotectedKeyPhase {cipher = rc, bytes = pktBytes, shortDcidLen = scidLen} of
-                     SOME pktKp =>
-                       if pktKp <> !(#appKeyPhase c) then
-                         (case (!(#appReadSecret c), !(#appWriteSecret c), !(#appSuite c), !(#sendCipher lvl)) of
-                            (SOME rs, SOME ws, SOME suite, SOME wc) =>
-                              let
-                                val nextRs = QuicCrypto.nextPacketSecret {version = #version c, suite = suite, secret = rs}
-                                val nextRc = QuicCrypto.rotatePacketCipher {version = #version c, suite = suite, secret = nextRs, keepHpFrom = rc}
-                              in
-                                case QuicPacket.openProtectedPacket {
-                                  cipher = nextRc, bytes = pktBytes, shortDcidLen = scidLen, largestPn = !(#largestRecvPn lvl)
-                                } of
-                                  SOME opkt =>
-                                    let
-                                      val nextWs = QuicCrypto.nextPacketSecret {version = #version c, suite = suite, secret = ws}
-                                      val nextWc = QuicCrypto.rotatePacketCipher {version = #version c, suite = suite, secret = nextWs, keepHpFrom = wc}
-                                    in
-                                      #appPrevRecvCipher c := SOME rc;
-                                      #appReadSecret c := SOME nextRs;
-                                      #appWriteSecret c := SOME nextWs;
-                                      #recvCipher lvl := SOME nextRc;
-                                      #sendCipher lvl := SOME nextWc;
-                                      #appKeyPhase c := #keyPhase opkt;
-                                      SOME opkt
-                                    end
-                                | NONE => tryPrev ()
-                              end
-                          | _ => tryPrev ())
-                       else tryPrev ()
-                   | NONE => NONE
-                 end
-               else NONE)
+          if sp <> QuicFrame.AppSpace then
+            (case QuicPacket.openProtectedPacket {
+               cipher = rc, bytes = pktBytes, shortDcidLen = scidLen, largestPn = !(#largestRecvPn lvl)
+             } of
+               SOME opkt => SOME opkt
+             | NONE => (recordAeadFail c; NONE))
+          else
+            (* 1-RTT Short packet: check unprotected key phase bit first (RFC 9001 s6.1) *)
+            case QuicPacket.peekUnprotectedKeyPhase {cipher = rc, bytes = pktBytes, shortDcidLen = scidLen} of
+              NONE => NONE
+            | SOME pktKp =>
+                if pktKp = !(#appKeyPhase c) then
+                  (case QuicPacket.openProtectedPacket {
+                     cipher = rc, bytes = pktBytes, shortDcidLen = scidLen, largestPn = !(#largestRecvPn lvl)
+                   } of
+                     SOME opkt =>
+                       (if !(#appKeyUpdatePending c) then
+                          (#appKeyUpdatePending c := false;
+                           scheduleOldKeyDiscard (c, now))
+                        else ();
+                        (case !(#appMinPnInPhase c) of
+                           NONE => #appMinPnInPhase c := SOME (#packetNumber opkt)
+                         | SOME m => if IntInf.< (#packetNumber opkt, m) then #appMinPnInPhase c := SOME (#packetNumber opkt) else ());
+                        SOME opkt)
+                   | NONE => (recordAeadFail c; NONE))
+                else
+                  (* Differing key phase: first try retained previous-phase key (reordered or in-flight peer packet) *)
+                  let
+                    val prevHit =
+                      case !(#appPrevRecvCipher c) of
+                        SOME prc => QuicPacket.openProtectedPacket {
+                          cipher = prc, bytes = pktBytes, shortDcidLen = scidLen, largestPn = !(#largestRecvPn lvl)
+                        }
+                      | NONE => NONE
+                  in
+                    case prevHit of
+                      SOME opkt => SOME opkt
+                    | NONE =>
+                        (* Peer-initiated key update: try next key phase *)
+                        (case (!(#appReadSecret c), !(#appWriteSecret c), !(#appSuite c), !(#sendCipher lvl)) of
+                           (SOME rs, SOME ws, SOME suite, SOME wc) =>
+                             let
+                               val nextRs = QuicCrypto.nextPacketSecret {version = #version c, suite = suite, secret = rs}
+                               val nextRc = QuicCrypto.rotatePacketCipher {version = #version c, suite = suite, secret = nextRs, keepHpFrom = rc}
+                             in
+                               case QuicPacket.openProtectedPacket {
+                                 cipher = nextRc, bytes = pktBytes, shortDcidLen = scidLen, largestPn = !(#largestRecvPn lvl)
+                               } of
+                                 SOME opkt =>
+                                   (* RFC 9001 s6.2: key update before handshake confirmed is KEY_UPDATE_ERROR *)
+                                   if not (!(#handshakeConfirmed c)) then
+                                     (queueClose (c, false, QuicTypes.keyUpdateError, NONE, "peer initiated key update before handshake confirmation");
+                                      NONE)
+                                   else
+                                     let
+                                       val pnOk =
+                                         case !(#appMinPnInPhase c) of
+                                           NONE => true
+                                         | SOME m => IntInf.> (#packetNumber opkt, m)
+                                     in
+                                       if not pnOk then
+                                         (queueClose (c, false, QuicTypes.keyUpdateError, NONE, "key update triggered by old packet number");
+                                          NONE)
+                                       else
+                                         let
+                                           val nextWs = QuicCrypto.nextPacketSecret {version = #version c, suite = suite, secret = ws}
+                                           val nextWc = QuicCrypto.rotatePacketCipher {version = #version c, suite = suite, secret = nextWs, keepHpFrom = wc}
+                                         in
+                                           #appPrevRecvCipher c := SOME rc;
+                                           scheduleOldKeyDiscard (c, now);
+                                           #appReadSecret c := SOME nextRs;
+                                           #appWriteSecret c := SOME nextWs;
+                                           #recvCipher lvl := SOME nextRc;
+                                           #sendCipher lvl := SOME nextWc;
+                                           #appKeyPhase c := #keyPhase opkt;
+                                           #appKeyUpdatePending c := false;
+                                           #appMinPnInPhase c := SOME (#packetNumber opkt);
+                                           #appSealedInPhase c := i0;
+                                           SOME opkt
+                                         end
+                                     end
+                               | NONE => (recordAeadFail c; NONE)
+                             end
+                         | _ => (recordAeadFail c; NONE))
+                  end
     end
 
   fun feedDatagram (c : conn, datagram : Word8Vector.vector, now : Time.time) : unit =
     if !(#closed c) then ()
     else
       let
-        val () = #lastActivity c := SOME now
-        val () = if not (!(#addrValidated c)) then
-                   #bytesRecvUnval c := !(#bytesRecvUnval c) + Word8Vector.length datagram
-                 else ()
+        val dgramLen = Word8Vector.length datagram
         val scidLen = Word8Vector.length (#localCid c)
         val pkts = QuicPacket.splitCoalescedDatagram {datagram = datagram, shortDcidLen = scidLen}
-      in
-        List.app (fn pktBytes =>
-          if !(#closed c) then ()
-          else
-            case QuicPacket.peekHeader {bytes = pktBytes, shortDcidLen = scidLen} of
-              NONE => ()
-            | SOME hdr =>
-                case #pktType hdr of
-                  QuicPacket.Retry =>
-                    if #isClient c andalso not (!(#retryReceived c)) andalso not (isSome (!(#largestRecvPn (#initLvl c)))) then
-                      (case QuicPacket.verifyRetry {bytes = pktBytes, origDcid = #origDcid c} of
-                         NONE => ()
-                       | SOME {scid, token, ...} =>
-                           (#retryReceived c := true;
-                            #remoteCid c := scid;
-                            #retryToken c := token;
-                            installInitialKeys (c, scid);
-                            (* Re-send Initial CRYPTO from offset 0 with Retry token! *)
-                            #cryptoOutOff (#initLvl c) := 0;
-                            #cryptoRetransmitHead (#initLvl c) := NONE;
-                            #cryptoRetransmit (#initLvl c) := Queue.empty))
-                    else ()
-                | QuicPacket.VersionNegotiation => ()
-                | QuicPacket.ZeroRtt => ()
-                | pt =>
-                    let
-                      val sp =
-                        case pt of
-                          QuicPacket.Initial => QuicFrame.InitialSpace
-                        | QuicPacket.Handshake => QuicFrame.HandshakeSpace
-                        | _ => QuicFrame.AppSpace
-                      val lvl = levelOf (c, sp)
-                    in
-                      if !(#discarded lvl) then ()
-                      else
-                        case tryOpenPacket (c, pktBytes, sp) of
-                          NONE => ()
-                        | SOME opkt =>
-                            let
-                              (* Server validates peer address on first valid Handshake packet *)
-                              val () =
-                                if not (#isClient c) andalso sp = QuicFrame.HandshakeSpace then
-                                  #addrValidated c := true
-                                else ()
-                              (* Client adopts server's SCID on first valid Initial packet *)
-                              val () =
-                                if #isClient c andalso sp = QuicFrame.InitialSpace andalso not (isSome (!(#largestRecvPn lvl))) then
-                                  (case #scid opkt of SOME s => #remoteCid c := s | NONE => ())
-                                else ()
-                              val isNew = recordRecvPn (lvl, #packetNumber opkt, now)
-                              val () = if isNew then #recvAuthCount c := !(#recvAuthCount c) + 1 else ()
-                            in
-                              if not isNew then ()
-                              else
-                                (let
-                                   val frames = QuicFrame.decodeAllFrames (sp, #payload opkt)
-                                   val ackEliciting = List.exists QuicFrame.isAckEliciting frames
-                                   val () = if ackEliciting then #ackNeeded lvl := true else ()
-                                   val () = List.app (fn f => handleFrame (c, sp, f, now)) frames
-                                   (* Client discards Initial keys once it receives a Handshake packet and has Handshake write keys *)
-                                   val () =
-                                     if #isClient c andalso sp = QuicFrame.HandshakeSpace
-                                        andalso isSome (!(#sendCipher (#hsLvl c)))
-                                        andalso not (!(#discarded (#initLvl c))) then
-                                       (#discarded (#initLvl c) := true;
-                                        QuicRecovery.discardSpace (#recovery c, QuicFrame.InitialSpace))
-                                     else ()
-                                   (* Server discards Initial keys upon receiving valid Handshake packet *)
-                                   val () =
-                                     if not (#isClient c) andalso sp = QuicFrame.HandshakeSpace
-                                        andalso not (!(#discarded (#initLvl c))) then
-                                       (#discarded (#initLvl c) := true;
-                                        QuicRecovery.discardSpace (#recovery c, QuicFrame.InitialSpace))
-                                     else ()
-                                 in () end
-                                 handle QuicTypes.QuicError {code, frameType, message} =>
-                                   queueClose (c, false, code, frameType, message))
-                            end
-                    end) pkts
-      end
+        val anyAuthed = ref false
+        val anyValidInitOrOther = ref false
+        val () =
+          List.app (fn pktBytes =>
+            if !(#closed c) then ()
+            else
+              case QuicPacket.peekHeader {bytes = pktBytes, shortDcidLen = scidLen} of
+                NONE => ()
+              | SOME hdr =>
+                  case #pktType hdr of
+                    QuicPacket.Retry =>
+                      if #isClient c andalso not (!(#retryReceived c)) andalso not (isSome (!(#largestRecvPn (#initLvl c))))
+                         andalso #version hdr = SOME (#version c)
+                         andalso #dcid hdr = #localCid c
+                      then
+                        (case QuicPacket.verifyRetry {bytes = pktBytes, origDcid = #origDcid c} of
+                           NONE => ()
+                         | SOME {scid, token, ...} =>
+                             if scid = #origDcid c then ()
+                             else
+                               (#retryReceived c := true;
+                                #retryScid c := SOME scid;
+                                #remoteCid c := scid;
+                                #retryToken c := token;
+                                installInitialKeys (c, scid);
+                                (* Re-send Initial CRYPTO from offset 0 with Retry token! *)
+                                #cryptoOutOff (#initLvl c) := 0;
+                                #cryptoRetransmitHead (#initLvl c) := NONE;
+                                #cryptoRetransmit (#initLvl c) := Queue.empty;
+                                anyAuthed := true))
+                      else ()
+                  | QuicPacket.VersionNegotiation => ()
+                  | QuicPacket.ZeroRtt => ()
+                  | pt =>
+                      let
+                        val verOk =
+                          case #version hdr of
+                            NONE => true
+                          | SOME v => v = #version c
+                        val dcidOk =
+                          if #isClient c then #dcid hdr = #localCid c
+                          else
+                            case pt of
+                              QuicPacket.Initial => #dcid hdr = #origDcid c orelse #dcid hdr = #localCid c
+                            | _ => #dcid hdr = #localCid c
+                        (* RFC 9000 s14.1: server MUST discard Initial packets in UDP datagrams < 1200 bytes *)
+                        val initSizeOk =
+                          if not (#isClient c) andalso pt = QuicPacket.Initial then dgramLen >= 1200
+                          else true
+                        val sp =
+                          case pt of
+                            QuicPacket.Initial => QuicFrame.InitialSpace
+                          | QuicPacket.Handshake => QuicFrame.HandshakeSpace
+                          | _ => QuicFrame.AppSpace
+                        val lvl = levelOf (c, sp)
+                      in
+                        if not verOk orelse not dcidOk orelse not initSizeOk orelse !(#discarded lvl) then ()
+                        else
+                          (anyValidInitOrOther := true;
+                           case tryOpenPacket (c, pktBytes, sp, now) of
+                             NONE => ()
+                           | SOME opkt =>
+                               let
+                                 val () = anyAuthed := true
+                                 (* Server validates peer address on first valid Handshake packet *)
+                                 val () =
+                                   if not (#isClient c) andalso sp = QuicFrame.HandshakeSpace then
+                                     #addrValidated c := true
+                                   else ()
+                                 (* Client adopts server's SCID on first valid Initial packet *)
+                                 val () =
+                                   if #isClient c andalso sp = QuicFrame.InitialSpace andalso not (isSome (!(#largestRecvPn lvl))) then
+                                     (case #scid opkt of
+                                        SOME s => (#remoteCid c := s; #peerInitialScid c := SOME s)
+                                      | NONE => ())
+                                   else ()
+                                 val isNew = recordRecvPn (lvl, #packetNumber opkt, now)
+                                 val () = if isNew then #recvAuthCount c := !(#recvAuthCount c) + 1 else ()
+                               in
+                                 if not isNew then ()
+                                 else
+                                   (let
+                                      val frames = QuicFrame.decodeAllFrames (sp, #payload opkt)
+                                      val ackEliciting = List.exists QuicFrame.isAckEliciting frames
+                                      val () = if ackEliciting then #ackNeeded lvl := true else ()
+                                      val () = List.app (fn f => handleFrame (c, sp, f, now)) frames
+                                      (* Client discards Initial keys once it receives a Handshake packet and has Handshake write keys *)
+                                      val () =
+                                        if #isClient c andalso sp = QuicFrame.HandshakeSpace
+                                           andalso isSome (!(#sendCipher (#hsLvl c)))
+                                           andalso not (!(#discarded (#initLvl c))) then
+                                          (#discarded (#initLvl c) := true;
+                                           QuicRecovery.discardSpace (#recovery c, QuicFrame.InitialSpace))
+                                        else ()
+                                      (* Server discards Initial keys upon receiving valid Handshake packet *)
+                                      val () =
+                                        if not (#isClient c) andalso sp = QuicFrame.HandshakeSpace
+                                           andalso not (!(#discarded (#initLvl c))) then
+                                          (#discarded (#initLvl c) := true;
+                                           QuicRecovery.discardSpace (#recovery c, QuicFrame.InitialSpace))
+                                        else ()
+                                    in () end
+                                    handle QuicTypes.QuicError {code, frameType, message} =>
+                                      queueClose (c, false, code, frameType, message))
+                               end)
+                      end) pkts
+        val () =
+          if !anyAuthed then
+            #lastActivity c := SOME now
+          else if not (!(#closed c)) andalso isStatelessReset (c, datagram) then
+            (* RFC 9000 s10.3: silent close on verified Stateless Reset, never sending a packet back *)
+            (#closed c := true;
+             #closeSent c := true;
+             #pendingClose c := NONE;
+             pushEvent (c, Closed {isApp = false, errorCode = QuicTypes.noError, reason = "stateless reset"}))
+          else ()
+        val () =
+          if not (!(#addrValidated c)) andalso (!anyAuthed orelse (!anyValidInitOrOther andalso dgramLen >= 1200)) then
+            #bytesRecvUnval c := IntInf.+ (!(#bytesRecvUnval c), IntInf.fromInt dgramLen)
+          else ()
+      in () end
 
   (* ---- Outgoing Packet Assembly & Coalescing ---- *)
 
@@ -993,39 +1386,102 @@ struct
       | NONE => findFresh (!(#streams c))
     end
 
+  fun initiateKeyUpdate (c : conn) : unit =
+    if not (!(#handshakeConfirmed c)) then ()
+    else
+      case (!(#appWriteSecret c), !(#appReadSecret c), !(#appSuite c),
+            !(#sendCipher (#appLvl c)), !(#recvCipher (#appLvl c))) of
+        (SOME ws, SOME rs, SOME suite, SOME wc, SOME rc) =>
+          let
+            val nextWs = QuicCrypto.nextPacketSecret {version = #version c, suite = suite, secret = ws}
+            val nextRs = QuicCrypto.nextPacketSecret {version = #version c, suite = suite, secret = rs}
+            val nextWc = QuicCrypto.rotatePacketCipher {version = #version c, suite = suite, secret = nextWs, keepHpFrom = wc}
+            val nextRc = QuicCrypto.rotatePacketCipher {version = #version c, suite = suite, secret = nextRs, keepHpFrom = rc}
+          in
+            #appPrevRecvCipher c := SOME rc;
+            #appPrevDiscardAt c := NONE;
+            #appWriteSecret c := SOME nextWs;
+            #appReadSecret c := SOME nextRs;
+            #sendCipher (#appLvl c) := SOME nextWc;
+            #recvCipher (#appLvl c) := SOME nextRc;
+            #appKeyPhase c := not (!(#appKeyPhase c));
+            #appKeyUpdatePending c := true;
+            #appMinPnInPhase c := NONE;
+            #appSealedInPhase c := i0
+          end
+      | _ => ()
+
   fun buildSpacePacket (c : conn, sp : QuicFrame.pn_space, now : Time.time, maxBudget : int, forceProbe : bool)
       : (Word8Vector.vector * QuicRecovery.sent_packet) option =
     let
       val lvl = levelOf (c, sp)
+      (* RFC 9001 s6.6: check AEAD confidentiality limit before sealing 1-RTT packet *)
+      val () =
+        if sp = QuicFrame.AppSpace then
+          let val confLim = aeadConfidentialityLimit (!(#appSuite c))
+          in
+            if IntInf.>= (!(#appSealedInPhase c), confLim) then
+              if !(#handshakeConfirmed c) andalso not (!(#appKeyUpdatePending c)) then
+                initiateKeyUpdate c
+              else
+                queueClose (c, false, QuicTypes.aeadLimitReached, NONE, "AEAD confidentiality limit reached")
+            else ()
+          end
+        else ()
+      val hdrOverhead =
+        case sp of
+          QuicFrame.AppSpace => 1 + Word8Vector.length (!(#remoteCid c)) + 4 + 16 + 4
+        | QuicFrame.InitialSpace =>
+            1 + 4 + 1 + Word8Vector.length (!(#remoteCid c)) + 1 + Word8Vector.length (#localCid c)
+            + QuicTypes.varIntSize (IntInf.fromInt (Word8Vector.length (!(#retryToken c))))
+            + Word8Vector.length (!(#retryToken c)) + 2 + 4 + 16 + 4
+        | QuicFrame.HandshakeSpace =>
+            1 + 4 + 1 + Word8Vector.length (!(#remoteCid c)) + 1 + Word8Vector.length (#localCid c)
+            + 2 + 4 + 16 + 4
+      val initRem = maxBudget - hdrOverhead
     in
-      if !(#discarded lvl) then NONE
+      if !(#discarded lvl) orelse initRem <= 0 then NONE
       else
         case !(#sendCipher lvl) of
           NONE => NONE
         | SOME sc =>
             let
               val framesRev = ref ([] : QuicFrame.frame list)
-              val rem = ref (Int.max (64, maxBudget - 64))
+              val rem = ref initRem
               (* 1. Pending CONNECTION_CLOSE *)
               val () =
                 case !(#pendingClose c) of
                   SOME (cc as QuicFrame.ConnectionClose {isApp, ...}) =>
                     if not (!(#closeSent c)) andalso (not isApp orelse sp = QuicFrame.AppSpace) then
-                      (framesRev := cc :: !framesRev; #closeSent c := true)
+                      let val ccLen = Word8Vector.length (QuicFrame.encodeFrame cc)
+                      in
+                        if ccLen <= !rem orelse !(#addrValidated c) then
+                          (framesRev := cc :: !framesRev; rem := Int.max (0, !rem - ccLen); #closeSent c := true)
+                        else ()
+                      end
                     else ()
                 | _ => ()
               (* 2. Pending ACK *)
               val () =
-                if !(#ackNeeded lvl) then
+                if !(#ackNeeded lvl) andalso !rem >= 8 then
                   (case buildAckFrame (c, lvl, now) of
-                     SOME ackF => (framesRev := ackF :: !framesRev; #ackNeeded lvl := false)
+                     SOME ackF =>
+                       let val ackLen = Word8Vector.length (QuicFrame.encodeFrame ackF)
+                       in
+                         if ackLen <= !rem then
+                           (framesRev := ackF :: !framesRev; rem := !rem - ackLen; #ackNeeded lvl := false)
+                         else ()
+                       end
                    | NONE => ())
                 else ()
               (* 3. Pending CRYPTO *)
               val () =
-                if not (!(#closed c)) then
-                  (case popCryptoFrame (lvl, Int.min (maxChunkPayload, !rem)) of
-                     SOME cf => (framesRev := cf :: !framesRev; rem := !rem - 32)
+                if not (!(#closed c)) andalso !rem >= 16 then
+                  (case popCryptoFrame (lvl, Int.min (maxChunkPayload, !rem - 12)) of
+                     SOME (cf as QuicFrame.Crypto {data, ...}) =>
+                       (framesRev := cf :: !framesRev;
+                        rem := Int.max (0, !rem - (Word8Vector.length data + 12)))
+                   | SOME cf => (framesRev := cf :: !framesRev; rem := Int.max (0, !rem - 12))
                    | NONE => ())
                 else ()
               (* 4. Application-space control frames, streams, and datagrams *)
@@ -1034,38 +1490,46 @@ struct
                   let
                     (* Control frames *)
                     fun drainCtrl () =
-                      if !rem <= 40 then ()
+                      if !rem <= 32 then ()
                       else
                         case Queue.dequeue (!(#pendingAppCtrl c)) of
                           NONE => ()
                         | SOME (f, rest) =>
-                            (#pendingAppCtrl c := rest; framesRev := f :: !framesRev; rem := !rem - 24; drainCtrl ())
+                            let val fLen = Word8Vector.length (QuicFrame.encodeFrame f)
+                            in
+                              if fLen <= !rem then
+                                (#pendingAppCtrl c := rest; framesRev := f :: !framesRev; rem := !rem - fLen; drainCtrl ())
+                              else ()
+                            end
                     val () = drainCtrl ()
                     (* Stream frames *)
                     fun drainStreams () =
-                      if !rem < 64 then ()
+                      if !rem < 36 then ()
                       else
                         case popStreamFrame (c, Int.min (maxChunkPayload, !rem - 24)) of
                           NONE => ()
                         | SOME (sf as QuicFrame.Stream {data, ...}) =>
                             (framesRev := sf :: !framesRev;
-                             rem := !rem - (Word8Vector.length data + 20);
+                             rem := Int.max (0, !rem - (Word8Vector.length data + 24));
                              drainStreams ())
-                        | SOME sf => (framesRev := sf :: !framesRev; rem := !rem - 20)
+                        | SOME sf => (framesRev := sf :: !framesRev; rem := Int.max (0, !rem - 24))
                     val () = drainStreams ()
                     (* RFC 9221 Datagrams *)
                     val () =
                       case Queue.dequeue (!(#pendingDatagrams c)) of
                         NONE => ()
                       | SOME (d, rest) =>
-                          if Word8Vector.length d + 8 <= !rem then
-                            (#pendingDatagrams c := rest; framesRev := QuicFrame.Datagram d :: !framesRev)
-                          else ()
+                          let val dLen = Word8Vector.length d + 4
+                          in
+                            if dLen <= !rem then
+                              (#pendingDatagrams c := rest; framesRev := QuicFrame.Datagram d :: !framesRev; rem := !rem - dLen)
+                            else ()
+                          end
                   in () end
                 else ()
               (* 5. PTO probe fallback: emit PING if nothing else was queued *)
               val () =
-                if forceProbe andalso null (!framesRev) then
+                if forceProbe andalso null (!framesRev) andalso !rem >= 1 then
                   framesRev := [QuicFrame.Ping]
                 else ()
               val frames = List.rev (!framesRev)
@@ -1074,37 +1538,48 @@ struct
               else
                 let
                   val pn = !(#nextSendPn lvl)
-                  val () = #nextSendPn lvl := IntInf.+ (pn, i1)
-                  val payload = QuicFrame.encodeFrames frames
-                  val pktType =
-                    case sp of
-                      QuicFrame.InitialSpace => QuicPacket.Initial
-                    | QuicFrame.HandshakeSpace => QuicPacket.Handshake
-                    | QuicFrame.AppSpace => QuicPacket.Short
-                  val minSize =
-                    if #isClient c andalso sp = QuicFrame.InitialSpace then SOME 1200 else NONE
-                  val wire = QuicPacket.sealProtectedPacket {
-                    cipher = sc,
-                    pktType = pktType,
-                    version = #version c,
-                    dcid = !(#remoteCid c),
-                    scid = #localCid c,
-                    token = !(#retryToken c),
-                    packetNumber = pn,
-                    largestAcked = QuicRecovery.largestAcked (#recovery c, sp),
-                    keyPhase = !(#appKeyPhase c),
-                    spinBit = false,
-                    payload = payload,
-                    minTotalSize = minSize
-                  }
-                  val ackEl = List.exists QuicFrame.isAckEliciting frames
-                  val inFl = ackEl orelse List.exists (fn QuicFrame.Padding _ => true | _ => false) frames
-                  val sentRec : QuicRecovery.sent_packet = {
-                    pn = pn, space = sp, timeSent = now,
-                    bytes = Word8Vector.length wire,
-                    ackEliciting = ackEl, inFlight = inFl, frames = frames
-                  }
-                in SOME (wire, sentRec) end
+                in
+                  if IntInf.>= (pn, QuicTypes.maxVarInt) then
+                    (queueClose (c, false, QuicTypes.internalError, NONE, "packet number space exhausted"); NONE)
+                  else
+                    let
+                      val () = #nextSendPn lvl := IntInf.+ (pn, i1)
+                      val () =
+                        if sp = QuicFrame.AppSpace then
+                          #appSealedInPhase c := IntInf.+ (!(#appSealedInPhase c), i1)
+                        else ()
+                      val payload = QuicFrame.encodeFrames frames
+                      val pktType =
+                        case sp of
+                          QuicFrame.InitialSpace => QuicPacket.Initial
+                        | QuicFrame.HandshakeSpace => QuicPacket.Handshake
+                        | QuicFrame.AppSpace => QuicPacket.Short
+                      val minSize =
+                        if #isClient c andalso sp = QuicFrame.InitialSpace then SOME 1200 else NONE
+                      val wire = QuicPacket.sealProtectedPacket {
+                        cipher = sc,
+                        pktType = pktType,
+                        version = #version c,
+                        dcid = !(#remoteCid c),
+                        scid = #localCid c,
+                        token = !(#retryToken c),
+                        packetNumber = pn,
+                        largestAcked = QuicRecovery.largestAcked (#recovery c, sp),
+                        keyPhase = !(#appKeyPhase c),
+                        spinBit = false,
+                        payload = payload,
+                        minTotalSize = minSize
+                      }
+                      val ackEl = List.exists QuicFrame.isAckEliciting frames
+                      val () = if ackEl then #lastActivity c := SOME now else ()
+                      val inFl = ackEl orelse List.exists (fn QuicFrame.Padding _ => true | _ => false) frames
+                      val sentRec : QuicRecovery.sent_packet = {
+                        pn = pn, space = sp, timeSent = now,
+                        bytes = Word8Vector.length wire,
+                        ackEliciting = ackEl, inFlight = inFl, frames = frames
+                      }
+                    in SOME (wire, sentRec) end
+                end
             end
     end
 
@@ -1112,9 +1587,18 @@ struct
     let
       val outRev = ref ([] : Word8Vector.vector list)
       val maxBurst = 32
-      fun antiAmpBudget () =
+      val i3 = IntInf.fromInt 3
+      val i1200 = IntInf.fromInt 1200
+      fun antiAmpBudget () : int =
         if !(#addrValidated c) then 1200
-        else Int.min (1200, Int.max (0, 3 * !(#bytesRecvUnval c) - !(#bytesSentUnval c)))
+        else
+          let
+            val cap = IntInf.- (IntInf.* (i3, !(#bytesRecvUnval c)), !(#bytesSentUnval c))
+          in
+            if IntInf.<= (cap, i0) then 0
+            else if IntInf.>= (cap, i1200) then 1200
+            else IntInf.toInt cap
+          end
 
       fun sendLoop count =
         if count >= maxBurst then ()
@@ -1162,10 +1646,9 @@ struct
                     | parts =>
                         let
                           val dgram = Word8Vector.concat parts
-                          (* Ensure client Initial datagram is always >= 1200 bytes even if coalesced *)
                           val () =
                             if not (!(#addrValidated c)) then
-                              #bytesSentUnval c := !(#bytesSentUnval c) + Word8Vector.length dgram
+                              #bytesSentUnval c := IntInf.+ (!(#bytesSentUnval c), IntInf.fromInt (Word8Vector.length dgram))
                             else ()
                           val () = outRev := dgram :: !outRev
                         in sendLoop (count + 1) end
@@ -1176,6 +1659,11 @@ struct
     in List.rev (!outRev) end
 
   (* ---- Timers ---- *)
+
+  fun peerCompletedAddrValidation (c : conn) : bool =
+    (not (#isClient c))
+    orelse !(#handshakeConfirmed c)
+    orelse (!(#discarded (#initLvl c)) andalso !(#discarded (#hsLvl c)))
 
   fun effectiveIdleTimeoutMs (c : conn) : IntInf.int =
     let
@@ -1192,7 +1680,7 @@ struct
     else
       let
         val lossT = QuicRecovery.lossDetectionTimer (#recovery c, {
-          peerCompletedAddrValidation = #isClient c orelse !(#addrValidated c)
+          peerCompletedAddrValidation = peerCompletedAddrValidation c
         })
         val idleMs = effectiveIdleTimeoutMs c
         val idleT =
@@ -1214,6 +1702,7 @@ struct
     if !(#closed c) then ()
     else
       let
+        val () = expireOldKeys (c, now)
         (* Check idle timeout *)
         val idleMs = effectiveIdleTimeoutMs c
         val idleExpired =
@@ -1230,7 +1719,7 @@ struct
            pushEvent (c, Closed {isApp = false, errorCode = QuicTypes.noError, reason = "idle timeout"}))
         else
           case QuicRecovery.onLossDetectionTimeout (#recovery c, {
-            now = now, peerCompletedAddrValidation = #isClient c orelse !(#addrValidated c)
+            now = now, peerCompletedAddrValidation = peerCompletedAddrValidation c
           }) of
             QuicRecovery.LossDetected lost => List.app (fn lp => requeueLostPacket (c, lp)) lost
           | QuicRecovery.Pto sp =>
@@ -1311,8 +1800,9 @@ struct
                 val () =
                   if newPos = total then (ByteBuf.clear (#recvReady s); #recvReadyPos s := 0)
                   else #recvReadyPos s := newPos
+                val () = #connConsumedData c := IntInf.+ (!(#connConsumedData c), IntInf.fromInt take)
               in chunk end
-          (* Flow-control auto-window replenishment *)
+          (* Flow-control auto-window replenishment based on consumed bytes *)
           val consumed = IntInf.- (!(#recvContigOff s), IntInf.fromInt (ByteBuf.length (#recvReady s) - !(#recvReadyPos s)))
           val halfWin = IntInf.div (#recvWindow s, IntInf.fromInt 2)
           val () =
@@ -1325,8 +1815,8 @@ struct
             else ()
           val connWin = #initialMaxData (#localParams c)
           val () =
-            if IntInf.> (IntInf.+ (!(#connRecvData c), IntInf.div (connWin, IntInf.fromInt 2)), !(#localMaxData c)) then
-              let val newMax = IntInf.+ (!(#connRecvData c), connWin)
+            if IntInf.> (IntInf.+ (!(#connConsumedData c), IntInf.div (connWin, IntInf.fromInt 2)), !(#localMaxData c)) then
+              let val newMax = IntInf.+ (!(#connConsumedData c), connWin)
               in
                 #localMaxData c := newMax;
                 #pendingAppCtrl c := Queue.enqueue (!(#pendingAppCtrl c), QuicFrame.MaxData newMax)
@@ -1358,32 +1848,16 @@ struct
   fun recvDatagram (c : conn) : Word8Vector.vector option =
     case Queue.dequeue (!(#recvDatagrams c)) of
       NONE => NONE
-    | SOME (d, rest) => (#recvDatagrams c := rest; SOME d)
+    | SOME (d, rest) =>
+        (#recvDatagrams c := rest;
+         #recvDatagramCount c := Int.max (0, !(#recvDatagramCount c) - 1);
+         SOME d)
 
   fun sendPathChallenge (c : conn, data8 : Word8Vector.vector) : unit =
     if Word8Vector.length data8 <> 8 then
       raise QuicTypes.QuicError {code = QuicTypes.internalError, frameType = NONE, message = "PATH_CHALLENGE must be 8 bytes"}
     else
       #pendingAppCtrl c := Queue.enqueue (!(#pendingAppCtrl c), QuicFrame.PathChallenge data8)
-
-  fun initiateKeyUpdate (c : conn) : unit =
-    case (!(#appWriteSecret c), !(#appReadSecret c), !(#appSuite c),
-          !(#sendCipher (#appLvl c)), !(#recvCipher (#appLvl c))) of
-      (SOME ws, SOME rs, SOME suite, SOME wc, SOME rc) =>
-        let
-          val nextWs = QuicCrypto.nextPacketSecret {version = #version c, suite = suite, secret = ws}
-          val nextRs = QuicCrypto.nextPacketSecret {version = #version c, suite = suite, secret = rs}
-          val nextWc = QuicCrypto.rotatePacketCipher {version = #version c, suite = suite, secret = nextWs, keepHpFrom = wc}
-          val nextRc = QuicCrypto.rotatePacketCipher {version = #version c, suite = suite, secret = nextRs, keepHpFrom = rc}
-        in
-          #appPrevRecvCipher c := SOME rc;
-          #appWriteSecret c := SOME nextWs;
-          #appReadSecret c := SOME nextRs;
-          #sendCipher (#appLvl c) := SOME nextWc;
-          #recvCipher (#appLvl c) := SOME nextRc;
-          #appKeyPhase c := not (!(#appKeyPhase c))
-        end
-    | _ => ()
 
   fun pollEvents (c : conn) : event list =
     let val evs = List.rev (!(#events c))
@@ -1396,7 +1870,9 @@ struct
   fun isEstablished (c : conn) = !(#established c)
   fun connectionInfo (c : conn) = TlsQuic.connectionInfo (#tls c)
   fun peerTransportParams (c : conn) = !(#peerParams c)
-  fun bytesSentUnvalidated (c : conn) = !(#bytesSentUnval c)
+  fun bytesSentUnvalidated (c : conn) =
+    let val v = !(#bytesSentUnval c)
+    in if IntInf.> (v, IntInf.fromInt 1073741823) then 1073741823 else IntInf.toInt v end
   fun authenticatedPackets (c : conn) = !(#recvAuthCount c)
   fun popPathResponses (c : conn) =
     let val rs = Queue.toList (!(#recvPathResponses c))

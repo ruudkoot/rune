@@ -152,6 +152,17 @@ struct
     z = w * #z p0 + u * #z p1 + v * #z p2
   }
 
+  fun isZeroVec3 (v : Geom3d.vec3) : bool =
+    Real.== (#dx v, 0.0) andalso Real.== (#dy v, 0.0) andalso Real.== (#dz v, 0.0)
+
+  fun safeUnitTriNormal (p0 : Geom3d.point3, p1 : Geom3d.point3, p2 : Geom3d.point3) : Geom3d.vec3 =
+    let
+      val e1 = Geom3d.normalize3 (Geom3d.diff3 (p1, p0))
+      val e2 = Geom3d.normalize3 (Geom3d.diff3 (p2, p0))
+    in
+      Geom3d.normalize3 (Geom3d.cross3 (e1, e2))
+    end
+
   fun interpShadingNormal (nsOpt : RealVector.vector option,
                            i0 : int, i1 : int, i2 : int,
                            w : real, u : real, v : real,
@@ -168,7 +179,7 @@ struct
           val nz = w * RealVector.sub (ns, b0 + 2) + u * RealVector.sub (ns, b1 + 2) + v * RealVector.sub (ns, b2 + 2)
           val n = Geom3d.normalize3 {dx = nx, dy = ny, dz = nz}
         in
-          if Real.== (Geom3d.normSq3 n, 0.0) then fallback else n
+          if isZeroVec3 n then fallback else n
         end
 
   (* ---- Morton 30-bit encoding ---- *)
@@ -187,17 +198,37 @@ struct
   fun clampInt (lo : int, hi : int, x : int) : int =
     if x < lo then lo else if x > hi then hi else x
 
+  fun safeFrac (v : real, lo : real, hi : real) : real =
+    let val span = hi - lo
+    in
+      if Real.isFinite span then
+        if span <= 0.0 then 0.5
+        else
+          let val r = (v - lo) / span
+          in if Real.isFinite r then r else 0.5 end
+      else
+        let val halfSpan = hi * 0.5 - lo * 0.5
+        in
+          if halfSpan <= 0.0 orelse not (Real.isFinite halfSpan) then 0.5
+          else
+            let val r = (v * 0.5 - lo * 0.5) / halfSpan
+            in if Real.isFinite r then r else 0.5 end
+        end
+    end
+
+  fun safeBinIndex (t : real, maxBin : int) : int =
+    if not (Real.isFinite t) orelse t <= 0.0 then 0
+    else if t >= Real.fromInt maxBin then maxBin
+    else clampInt (0, maxBin, Real.floor t)
+
   fun morton30 (c : Geom3d.point3, cBox : Geom3d.box3) : Word32.word =
     let
-      val dx = #maxX cBox - #minX cBox
-      val dy = #maxY cBox - #minY cBox
-      val dz = #maxZ cBox - #minZ cBox
-      val nx = if dx > 0.0 then (#x c - #minX cBox) / dx else 0.5
-      val ny = if dy > 0.0 then (#y c - #minY cBox) / dy else 0.5
-      val nz = if dz > 0.0 then (#z c - #minZ cBox) / dz else 0.5
-      val ix = clampInt (0, 1023, Real.floor (nx * 1023.0))
-      val iy = clampInt (0, 1023, Real.floor (ny * 1023.0))
-      val iz = clampInt (0, 1023, Real.floor (nz * 1023.0))
+      val nx = safeFrac (#x c, #minX cBox, #maxX cBox)
+      val ny = safeFrac (#y c, #minY cBox, #maxY cBox)
+      val nz = safeFrac (#z c, #minZ cBox, #maxZ cBox)
+      val ix = safeBinIndex (nx * 1023.0, 1023)
+      val iy = safeBinIndex (ny * 1023.0, 1023)
+      val iz = safeBinIndex (nz * 1023.0, 1023)
     in
       Word32.orb (Word32.<< (expandBits10 ix, 0w2),
         Word32.orb (Word32.<< (expandBits10 iy, 0w1), expandBits10 iz))
@@ -209,13 +240,14 @@ struct
     let
       val () = MeshLimits.validate limits
       val triCount = Mesh.triangleCount m
-      val maxDepth = #maxBvhDepth limits
+      val maxDepthRaw = #maxBvhDepth limits
       val () = MeshLimits.checkTriangles (limits, triCount)
       val () =
-        if maxDepth < 0 then
+        if maxDepthRaw < 0 then
           MeshError.fail (MeshError.LimitExceeded, "LIMIT_BVH_DEPTH",
-            "maxBvhDepth (" ^ Int.toString maxDepth ^ ") must be non-negative")
+            "maxBvhDepth (" ^ Int.toString maxDepthRaw ^ ") must be non-negative")
         else ()
+      val maxDepth = Int.min (maxDepthRaw, 256)
     in
       if triCount = 0 then
         {
@@ -392,7 +424,7 @@ struct
                       let
                         val t = Array.sub (orderArr, l)
                         val v = coordPt (Array.sub (triCentroidsArr, t), axis)
-                        val b = clampInt (0, numBuckets - 1, Real.floor ((v - cMin) * scale))
+                        val b = safeBinIndex ((v - cMin) * scale, numBuckets - 1)
                       in
                         if b <= splitBin then go (l + 1, r)
                         else (swap (l, r); go (l, r - 1))
@@ -407,11 +439,16 @@ struct
                 let
                   val (cMin, cMax) = boxAxisSpan (cBox, axis)
                   val span = cMax - cMin
+                  val scale = if span > 0.0 then Real.fromInt numBuckets / span else 0.0
+                  val invNodeArea = if nodeArea > 0.0 then 1.0 / nodeArea else 0.0
                 in
-                  if span <= 1.0e~15 orelse nodeArea <= 0.0 then NONE
+                  if span <= 0.0 orelse not (Real.isFinite span)
+                     orelse not (Real.isFinite scale) orelse scale <= 0.0
+                     orelse nodeArea <= 0.0 orelse not (Real.isFinite nodeArea)
+                     orelse not (Real.isFinite invNodeArea) orelse invNodeArea <= 0.0
+                  then NONE
                   else
                     let
-                      val scale = Real.fromInt numBuckets / span
                       fun clearBuckets k =
                         if k >= numBuckets then ()
                         else (
@@ -426,7 +463,7 @@ struct
                           let
                             val t = Array.sub (orderArr, i)
                             val v = coordPt (Array.sub (triCentroidsArr, t), axis)
-                            val b = clampInt (0, numBuckets - 1, Real.floor ((v - cMin) * scale))
+                            val b = safeBinIndex ((v - cMin) * scale, numBuckets - 1)
                             val tb = Array.sub (triBoundsArr, t)
                             val c = Array.sub (bCounts, b)
                           in
@@ -476,7 +513,6 @@ struct
                           end
                       val () = scanRight (numBuckets - 2, 0, false, dummyBox)
 
-                      val invNodeArea = 1.0 / nodeArea
                       fun findBest (k, bestCost, bestBin) =
                         if k >= numBuckets - 1 then (bestCost, bestBin)
                         else
@@ -813,7 +849,8 @@ struct
         tMax : real,
         cullBackface : bool
       }) (bvh : t) : ray_hit option =
-    if #triCount bvh = 0 orelse Real.isNan tMin orelse Real.isNan tMax orelse tMin > tMax then
+    if #triCount bvh = 0 orelse isZeroVec3 (#dir ray)
+       orelse Real.isNan tMin orelse Real.isNan tMax orelse tMin > tMax then
       NONE
     else
       let
@@ -888,7 +925,7 @@ struct
                   let
                     val (i0, i1, i2, p0, p1, p2) = triVerts (pos, idxs, tIdx)
                     val w = 1.0 - u - v
-                    val gNorm = Geom3d.normalize3 (Geom3d.triangleNormal3 (p0, p1, p2))
+                    val gNorm = safeUnitTriNormal (p0, p1, p2)
                     val sNorm = interpShadingNormal (nsOpt, i0, i1, i2, w, u, v, gNorm)
                     val pt = interpBaryPt (p0, p1, p2, w, u, v)
                   in
@@ -912,7 +949,8 @@ struct
         tMax : real,
         cullBackface : bool
       }) (bvh : t) : bool =
-    if #triCount bvh = 0 orelse Real.isNan tMin orelse Real.isNan tMax orelse tMin > tMax then
+    if #triCount bvh = 0 orelse isZeroVec3 (#dir ray)
+       orelse Real.isNan tMin orelse Real.isNan tMax orelse tMin > tMax then
       false
     else
       let
@@ -963,7 +1001,8 @@ struct
         tMax : real,
         cullBackface : bool
       }) (bvh : t) : ray_hit list =
-    if #triCount bvh = 0 orelse Real.isNan tMin orelse Real.isNan tMax orelse tMin > tMax then
+    if #triCount bvh = 0 orelse isZeroVec3 (#dir ray)
+       orelse Real.isNan tMin orelse Real.isNan tMax orelse tMin > tMax then
       []
     else
       let
@@ -1001,7 +1040,7 @@ struct
                             | SOME {t, u, v, frontFace} =>
                                 let
                                   val w = 1.0 - u - v
-                                  val gNorm = Geom3d.normalize3 (Geom3d.triangleNormal3 (p0, p1, p2))
+                                  val gNorm = safeUnitTriNormal (p0, p1, p2)
                                   val sNorm = interpShadingNormal (nsOpt, i0, i1, i2, w, u, v, gNorm)
                                   val pt = interpBaryPt (p0, p1, p2, w, u, v)
                                   val hit : ray_hit = {
@@ -1099,7 +1138,7 @@ struct
             | SOME (tIdx, pt, bary as (u, v, w), distSq) =>
                 let
                   val (i0, i1, i2, p0, p1, p2) = triVerts (pos, idxs, tIdx)
-                  val gNorm = Geom3d.normalize3 (Geom3d.triangleNormal3 (p0, p1, p2))
+                  val gNorm = safeUnitTriNormal (p0, p1, p2)
                   val n = interpShadingNormal (nsOpt, i0, i1, i2, u, v, w, gNorm)
                 in
                   SOME {
@@ -1123,27 +1162,33 @@ struct
       val k0 = 3 * Vector.sub (idxs, b)
       val k1 = 3 * Vector.sub (idxs, b + 1)
       val k2 = 3 * Vector.sub (idxs, b + 2)
-      val ax = RealVector.sub (pos, k0) - px
-      val ay = RealVector.sub (pos, k0 + 1) - py
-      val az = RealVector.sub (pos, k0 + 2) - pz
-      val bx = RealVector.sub (pos, k1) - px
-      val by = RealVector.sub (pos, k1 + 1) - py
-      val bz = RealVector.sub (pos, k1 + 2) - pz
-      val cx = RealVector.sub (pos, k2) - px
-      val cy = RealVector.sub (pos, k2 + 1) - py
-      val cz = RealVector.sub (pos, k2 + 2) - pz
-      val la = Math.sqrt (ax * ax + ay * ay + az * az)
-      val lb = Math.sqrt (bx * bx + by * by + bz * bz)
-      val lc = Math.sqrt (cx * cx + cy * cy + cz * cz)
+      val a = Geom3d.normalize3 {
+        dx = RealVector.sub (pos, k0) - px,
+        dy = RealVector.sub (pos, k0 + 1) - py,
+        dz = RealVector.sub (pos, k0 + 2) - pz
+      }
+      val bv = Geom3d.normalize3 {
+        dx = RealVector.sub (pos, k1) - px,
+        dy = RealVector.sub (pos, k1 + 1) - py,
+        dz = RealVector.sub (pos, k1 + 2) - pz
+      }
+      val c = Geom3d.normalize3 {
+        dx = RealVector.sub (pos, k2) - px,
+        dy = RealVector.sub (pos, k2 + 1) - py,
+        dz = RealVector.sub (pos, k2 + 2) - pz
+      }
     in
-      if Real.== (la, 0.0) orelse Real.== (lb, 0.0) orelse Real.== (lc, 0.0) then 0.0
+      if isZeroVec3 a orelse isZeroVec3 bv orelse isZeroVec3 c then 0.0
       else
         let
+          val ax = #dx a val ay = #dy a val az = #dz a
+          val bx = #dx bv val by = #dy bv val bz = #dz bv
+          val cx = #dx c val cy = #dy c val cz = #dz c
           val det = ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)
           val ab = ax * bx + ay * by + az * bz
           val bc = bx * cx + by * cy + bz * cz
           val ca = cx * ax + cy * ay + cz * az
-          val denom = la * lb * lc + ab * lc + bc * la + ca * lb
+          val denom = 1.0 + ab + bc + ca
         in
           if Real.== (det, 0.0) andalso Real.== (denom, 0.0) then 0.0
           else 2.0 * Math.atan2 (det, denom)
@@ -1169,15 +1214,34 @@ struct
             val dx = #x c - px
             val dy = #y c - py
             val dz = #z c - pz
-            val d2 = dx * dx + dy * dy + dz * dz
-            val d = Math.sqrt d2
+            val d = Geom3d.norm3 {dx = dx, dy = dy, dz = dz}
+            val d3 = d * d * d
             val r = #maxRadius nd
+            val ta = #totalArea nd
+            val an = #areaNormal nd
           in
-            if d > 0.0 andalso r < 1.0e~5 * d
-               andalso (#totalArea nd * r) < 1.0e~14 * Math.pi * d * d2
+            if d > 0.0 andalso Real.isFinite d3 andalso d3 > 0.0
+               andalso Real.isFinite r andalso Real.isFinite ta
+               andalso Real.isFinite (#dx an) andalso Real.isFinite (#dy an) andalso Real.isFinite (#dz an)
+               andalso r < 1.0e~5 * d
+               andalso (ta * r) < 1.0e~14 * Math.pi * d3
             then
-              let val an = #areaNormal nd
-              in (dx * #dx an + dy * #dy an + dz * #dz an) / (d * d2) end
+              let val num = dx * #dx an + dy * #dy an + dz * #dz an
+              in
+                if Real.isFinite num then num / d3
+                else
+                  case #data nd of
+                    NodeLeaf (first, count) =>
+                      let
+                        val stop = first + count
+                        fun scan (k, acc) =
+                          if k >= stop then acc
+                          else scan (k + 1, acc + triSolidAngle (px, py, pz, pos, idxs, Vector.sub (order, k)))
+                      in
+                        scan (first, 0.0)
+                      end
+                  | NodeInternal (l, rChild) => visit l + visit rChild
+              end
             else
               case #data nd of
                 NodeLeaf (first, count) =>
@@ -1189,7 +1253,7 @@ struct
                   in
                     scan (first, 0.0)
                   end
-              | NodeInternal (l, r) => visit l + visit r
+              | NodeInternal (l, rChild) => visit l + visit rChild
           end
       in
         visit 0 / (4.0 * Math.pi)
@@ -1365,7 +1429,7 @@ struct
 
   fun triDegenerate (p0 : Geom3d.point3, p1 : Geom3d.point3, p2 : Geom3d.point3) : bool =
     samePt (p0, p1) orelse samePt (p1, p2) orelse samePt (p2, p0)
-    orelse Real.== (Geom3d.normSq3 (Geom3d.triangleNormal3 (p0, p1, p2)), 0.0)
+    orelse isZeroVec3 (safeUnitTriNormal (p0, p1, p2))
 
   fun projectDropAxis (p : Geom3d.point3, drop : int) : Geom2d.point =
     case drop of
@@ -1375,7 +1439,7 @@ struct
 
   fun dominantDropAxis (p0 : Geom3d.point3, p1 : Geom3d.point3, p2 : Geom3d.point3) : int =
     let
-      val n = Geom3d.triangleNormal3 (p0, p1, p2)
+      val n = safeUnitTriNormal (p0, p1, p2)
       val ax = Real.abs (#dx n)
       val ay = Real.abs (#dy n)
       val az = Real.abs (#dz n)
@@ -1505,36 +1569,44 @@ struct
         | Straddle (p1, q1, r1, dp1) => straddleCheck (p1, q1, r1, dp1)
       end
 
-  fun transformBox (xform : Geom3d.mat4, b : Geom3d.box3) : Geom3d.box3 =
-    let
-      val xs = [#minX b, #maxX b]
-      val ys = [#minY b, #maxY b]
-      val zs = [#minZ b, #maxZ b]
-      fun expandPt (p : Geom3d.point3, acc : Geom3d.box3 option) =
-        case acc of
-          NONE => SOME {
-            minX = #x p, minY = #y p, minZ = #z p,
-            maxX = #x p, maxY = #y p, maxZ = #z p
-          }
-        | SOME box => SOME {
-            minX = Real.min (#minX box, #x p),
-            minY = Real.min (#minY box, #y p),
-            minZ = Real.min (#minZ box, #z p),
-            maxX = Real.max (#maxX box, #x p),
-            maxY = Real.max (#maxY box, #y p),
-            maxZ = Real.max (#maxZ box, #z p)
-          }
-      val res =
-        List.foldl (fn (x, accX) =>
-          List.foldl (fn (y, accY) =>
-            List.foldl (fn (z, accZ) =>
-              expandPt (Geom3d.transformPoint4 (xform, {x = x, y = y, z = z}), accZ)
-            ) accY zs
-          ) accX ys
-        ) NONE xs
-    in
-      valOf res
-    end
+  fun transformBoxCols (c : real vector, isAffine : bool, xform : Geom3d.mat4, b : Geom3d.box3) : Geom3d.box3 =
+    if isAffine then
+      let
+        fun axisRange (m0, m1, m2, t) =
+          let
+            val x0 = m0 * #minX b val x1 = m0 * #maxX b
+            val y0 = m1 * #minY b val y1 = m1 * #maxY b
+            val z0 = m2 * #minZ b val z1 = m2 * #maxZ b
+          in
+            (t + Real.min (x0, x1) + Real.min (y0, y1) + Real.min (z0, z1),
+             t + Real.max (x0, x1) + Real.max (y0, y1) + Real.max (z0, z1))
+          end
+        val (minX, maxX) = axisRange (Vector.sub (c, 0), Vector.sub (c, 4), Vector.sub (c, 8), Vector.sub (c, 12))
+        val (minY, maxY) = axisRange (Vector.sub (c, 1), Vector.sub (c, 5), Vector.sub (c, 9), Vector.sub (c, 13))
+        val (minZ, maxZ) = axisRange (Vector.sub (c, 2), Vector.sub (c, 6), Vector.sub (c, 10), Vector.sub (c, 14))
+      in
+        {minX = minX, minY = minY, minZ = minZ, maxX = maxX, maxY = maxY, maxZ = maxZ}
+      end
+    else
+      let
+        val p0 = Geom3d.transformPoint4 (xform, {x = #minX b, y = #minY b, z = #minZ b})
+        fun step (mask, minX, minY, minZ, maxX, maxY, maxZ) =
+          if mask >= 8 then
+            {minX = minX, minY = minY, minZ = minZ, maxX = maxX, maxY = maxY, maxZ = maxZ}
+          else
+            let
+              val x = if mask mod 2 = 0 then #minX b else #maxX b
+              val y = if (mask div 2) mod 2 = 0 then #minY b else #maxY b
+              val z = if (mask div 4) mod 2 = 0 then #minZ b else #maxZ b
+              val p = Geom3d.transformPoint4 (xform, {x = x, y = y, z = z})
+            in
+              step (mask + 1,
+                Real.min (minX, #x p), Real.min (minY, #y p), Real.min (minZ, #z p),
+                Real.max (maxX, #x p), Real.max (maxY, #y p), Real.max (maxZ, #z p))
+            end
+      in
+        step (1, #x p0, #y p0, #z p0, #x p0, #y p0, #z p0)
+      end
 
   fun intersectBvh ({bvhA, bvhB, bToA} : {bvhA : t, bvhB : t, bToA : Geom3d.mat4})
       : (int * int) list =
@@ -1550,14 +1622,22 @@ struct
         val posB = Mesh.positions (#mesh bvhB)
         val idxB = Mesh.indices (#mesh bvhB)
         val tBoundsA = #triBounds bvhA
+        val cols = Geom3d.toCols4 bToA
+        val isAffine =
+          Real.== (Vector.sub (cols, 3), 0.0)
+          andalso Real.== (Vector.sub (cols, 7), 0.0)
+          andalso Real.== (Vector.sub (cols, 11), 0.0)
+          andalso Real.== (Vector.sub (cols, 15), 1.0)
+        fun xformBox b = transformBoxCols (cols, isAffine, bToA, b)
 
-        fun triVertsXformB (tB) =
+        fun triVertsXformB tB =
           let
             val (_, _, _, q0, q1, q2) = triVerts (posB, idxB, tB)
+            val b0 = Geom3d.transformPoint4 (bToA, q0)
+            val b1 = Geom3d.transformPoint4 (bToA, q1)
+            val b2 = Geom3d.transformPoint4 (bToA, q2)
           in
-            (Geom3d.transformPoint4 (bToA, q0),
-             Geom3d.transformPoint4 (bToA, q1),
-             Geom3d.transformPoint4 (bToA, q2))
+            (tB, b0, b1, b2, triBoxOf (b0, b1, b2))
           end
 
         fun traverse (nA : int, nB : int, boxB_inA : Geom3d.box3, acc : (int * int) list) =
@@ -1571,7 +1651,7 @@ struct
                 (NodeLeaf (fA, cA), NodeLeaf (fB, cB)) =>
                   let
                     val stopA = fA + cA
-                    val stopB = fB + cB
+                    val leafB = Vector.tabulate (cB, fn k => triVertsXformB (Vector.sub (orderB, fB + k)))
                     fun loopA (ia, cur) =
                       if ia >= stopA then cur
                       else
@@ -1580,12 +1660,10 @@ struct
                           val bA = Vector.sub (tBoundsA, tA)
                           val (_, _, _, a0, a1, a2) = triVerts (posA, idxA, tA)
                           fun loopB (ib, cur2) =
-                            if ib >= stopB then cur2
+                            if ib >= cB then cur2
                             else
                               let
-                                val tB = Vector.sub (orderB, ib)
-                                val (b0, b1, b2) = triVertsXformB tB
-                                val bB = triBoxOf (b0, b1, b2)
+                                val (tB, b0, b1, b2, bB) = Vector.sub (leafB, ib)
                               in
                                 if boxOverlaps (bA, bB) andalso triTriIntersect (a0, a1, a2, b0, b1, b2) then
                                   loopB (ib + 1, (tA, tB) :: cur2)
@@ -1593,15 +1671,15 @@ struct
                                   loopB (ib + 1, cur2)
                               end
                         in
-                          loopA (ia + 1, loopB (fB, cur))
+                          loopA (ia + 1, loopB (0, cur))
                         end
                   in
                     loopA (fA, acc)
                   end
               | (NodeLeaf _, NodeInternal (lB, rB)) =>
                   let
-                    val boxL = transformBox (bToA, #box (Vector.sub (nodesB, lB)))
-                    val boxR = transformBox (bToA, #box (Vector.sub (nodesB, rB)))
+                    val boxL = xformBox (#box (Vector.sub (nodesB, lB)))
+                    val boxR = xformBox (#box (Vector.sub (nodesB, rB)))
                     val acc1 = traverse (nA, lB, boxL, acc)
                   in
                     traverse (nA, rB, boxR, acc1)
@@ -1617,14 +1695,14 @@ struct
                     traverse (rA, nB, boxB_inA, traverse (lA, nB, boxB_inA, acc))
                   else
                     let
-                      val boxL = transformBox (bToA, #box (Vector.sub (nodesB, lB)))
-                      val boxR = transformBox (bToA, #box (Vector.sub (nodesB, rB)))
+                      val boxL = xformBox (#box (Vector.sub (nodesB, lB)))
+                      val boxR = xformBox (#box (Vector.sub (nodesB, rB)))
                     in
                       traverse (nA, rB, boxR, traverse (nA, lB, boxL, acc))
                     end
           end
 
-        val rootB_inA = transformBox (bToA, #box (Vector.sub (nodesB, 0)))
+        val rootB_inA = xformBox (#box (Vector.sub (nodesB, 0)))
         val raw = traverse (0, 0, rootB_inA, [])
       in
         ListSort.sortUnique (fn ((a1, b1), (a2, b2)) =>
@@ -1678,6 +1756,8 @@ struct
     let
       fun mid2 (u : Geom2d.point, v : Geom2d.point) =
         Geom2d.pt (0.5 * (#x u + #x v), 0.5 * (#y u + #y v))
+      fun centroid2 (u : Geom2d.point, v : Geom2d.point, w : Geom2d.point) =
+        Geom2d.pt ((#x u + #x v + #x w) / 3.0, (#y u + #y v + #y w) / 3.0)
       val edgesA = [(a0, a1), (a1, a2), (a2, a0)]
       val edgesB = [(b0, b1), (b1, b2), (b2, b0)]
       val anyEdgeCross =
@@ -1685,6 +1765,8 @@ struct
           List.exists (fn (v0, v1) => segCrossStrict2d (u0, u1, v0, v1)) edgesB) edgesA
     in
       anyEdgeCross
+      orelse pointStrictlyInTri2d (centroid2 (a0, a1, a2), b0, b1, b2)
+      orelse pointStrictlyInTri2d (centroid2 (b0, b1, b2), a0, a1, a2)
       orelse pointStrictlyInTri2d (a0, b0, b1, b2)
       orelse pointStrictlyInTri2d (a1, b0, b1, b2)
       orelse pointStrictlyInTri2d (a2, b0, b1, b2)

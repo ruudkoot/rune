@@ -385,7 +385,9 @@ struct
                   val infoN = GN.edgeInfo (net, nextE)
                   val b1 = edgeExitBearing (net, prevE)
                   val b2 = edgeEntryBearing (net, nextE)
-                  val dir = classifyTurn (wrapAngle180 (b2 - b1))
+                  val dir =
+                    if GN.edgeReverse (net, prevE) = SOME nextE then UTurn
+                    else classifyTurn (wrapAngle180 (b2 - b1))
                   val eDist = #lengthMeters infoN * Real.max (0.0, fnE - fnS)
                   val eDur = #travelTimeSec infoN * Real.max (0.0, fnE - fnS)
                   val sameName = (#name infoN = curName)
@@ -419,17 +421,22 @@ struct
                           totalCost : real,
                           explored : int) : route_result =
     let
-      val (distSum, durSum, slices) =
-        List.foldl (fn ((eid, fs, fe), (dAcc, tAcc, slAcc)) =>
+      val (distSum, durSum, _, slices) =
+        List.foldl (fn ((eid, fs, fe), (dAcc, tAcc, prevOpt, slAcc)) =>
           let
             val info = GN.edgeInfo (net, eid)
             val fracLen = Real.max (0.0, fe - fs)
             val sl = sliceCoords (edgeCoords (net, eid), fs, fe)
+            val pen =
+              case prevOpt of
+                NONE => 0.0
+              | SOME pe => turnPenaltySec (net, opts, pe, eid)
           in
             (dAcc + #lengthMeters info * fracLen,
-             tAcc + #travelTimeSec info * fracLen,
+             tAcc + #travelTimeSec info * fracLen + pen,
+             SOME eid,
              sl :: slAcc)
-          end) (0.0, 0.0, []) edgeSlices
+          end) (0.0, 0.0, NONE, []) edgeSlices
       val geom = mergeCoordSlices (List.rev slices)
       val cs =
         case #geom geom of
@@ -603,6 +610,14 @@ struct
       NONE => [(#edge sr, #fraction sr)]
     | SOME revE => [(#edge sr, #fraction sr), (revE, 1.0 - #fraction sr)]
 
+  fun snapVertexOpt (net : GN.t, sr : GN.snap_result) : GN.node_id option =
+    let val info = GN.edgeInfo (net, #edge sr)
+    in
+      if #fraction sr <= 1.0e~9 then SOME (#src info)
+      else if #fraction sr >= 1.0 - 1.0e~9 then SOME (#dst info)
+      else NONE
+    end
+
   fun route (net : GN.t) (opts : route_options) (srcCoord : G.coord, dstCoord : G.coord) : route_result option =
     let
       val () = validateOptions opts
@@ -610,175 +625,231 @@ struct
     in
       case (snapCoord net maxSnap srcCoord, snapCoord net maxSnap dstCoord) of
         (SOME sSnap, SOME dSnap) =>
-          let
-            val sOpts = startSnapOptions (net, sSnap)
-            val dOpts = startSnapOptions (net, dSnap)
-            val directBest =
-              List.foldl (fn ((se, sf), acc) =>
-                List.foldl (fn ((de, df), acc2) =>
-                  if se = de andalso sf <= df then
-                    let
-                      val c = (df - sf) * edgeWeight (net, #costMode opts, se)
-                    in
-                      case acc2 of
-                        NONE => SOME (se, sf, df, c)
-                      | SOME (_, _, _, bc) => if c < bc then SOME (se, sf, df, c) else acc2
-                    end
-                  else acc2) acc dOpts) NONE sOpts
+          (case (snapVertexOpt (net, sSnap), snapVertexOpt (net, dSnap)) of
+             (SOME uSrc, SOME uDst) => routeNodes net opts (uSrc, uDst)
+           | (sVertOpt, dVertOpt) =>
+               let
+                 val sOpts = startSnapOptions (net, sSnap)
+                 val dOpts = startSnapOptions (net, dSnap)
+                 val nEdges = GN.edgeCount net
+                 val nNodes = GN.nodeCount net
+                 val g = case #costMode opts of TravelTime => GN.graph net | Distance => GN.distanceGraph net
+                 val dstAnchor =
+                   case dVertOpt of
+                     SOME uDst => GN.nodeCoord (net, uDst)
+                   | NONE => #coord dSnap
+                 val goalId = nEdges
 
-            val nEdges = GN.edgeCount net
-            val g = case #costMode opts of TravelTime => GN.graph net | Distance => GN.distanceGraph net
-            val dstAnchor = #coord dSnap
-            val goalId = nEdges
+                 val targetsAtNode = Array.array (nNodes, [] : (GN.edge_id * real) list)
+                 val () =
+                   case dVertOpt of
+                     SOME _ => ()
+                   | NONE =>
+                       List.app (fn (de, df) =>
+                         let val u = #src (GN.edgeInfo (net, de))
+                         in Array.update (targetsAtNode, u, (de, df) :: Array.sub (targetsAtNode, u)) end) dOpts
 
-            (* Target lookup per incoming node src(de). *)
-            val nNodes = GN.nodeCount net
-            val targetsAtNode = Array.array (nNodes, [] : (GN.edge_id * real) list)
-            val () = List.app (fn (de, df) =>
-              let val u = #src (GN.edgeInfo (net, de))
-              in Array.update (targetsAtNode, u, (de, df) :: Array.sub (targetsAtNode, u)) end) dOpts
+                 val dist = Array.array (nEdges + 1, Real.posInf)
+                 val parentEdge = Array.array (nEdges, ~1)
+                 val startFrac = Array.array (nEdges, 0.0)
+                 val settled = Array.array (nEdges + 1, false)
+                 val goalArrival : (GN.edge_id * GN.edge_id * real) option ref = ref NONE
+                 val pq = PriorityQueue.new (fn ((f1 : real, s1 : int), (f2 : real, s2 : int)) =>
+                   case Real.compare (f1, f2) of
+                     EQUAL => Int.compare (s1, s2)
+                   | ord => ord)
 
-            val dist = Array.array (nEdges + 1, Real.posInf)
-            val parentEdge = Array.array (nEdges, ~1)
-            val startFrac = Array.array (nEdges, 0.0)
-            val settled = Array.array (nEdges + 1, false)
-            val goalArrival : (GN.edge_id * GN.edge_id * real) option ref = ref NONE
-            val pq = PriorityQueue.new (fn ((f1 : real, s1 : int), (f2 : real, s2 : int)) =>
-              case Real.compare (f1, f2) of
-                EQUAL => Int.compare (s1, s2)
-              | ord => ord)
-
-            val () = List.app (fn (se, sf) =>
-              let
-                val w = (1.0 - sf) * edgeWeight (net, #costMode opts, se)
-                val v = #dst (GN.edgeInfo (net, se))
-                val h = heuristic (net, opts, GN.nodeCoord (net, v), dstAnchor)
-              in
-                if w < Array.sub (dist, se) then
-                  (Array.update (dist, se, w);
-                   Array.update (startFrac, se, sf);
-                   PriorityQueue.push (pq, (w + h, se)))
-                else ()
-              end) sOpts
-
-            val () =
-              case directBest of
-                SOME (se, sf, df, c) =>
-                  (Array.update (dist, goalId, c);
-                   goalArrival := SOME (~1, se, df);
-                   Array.update (startFrac, se, sf);
-                   PriorityQueue.push (pq, (c, goalId)))
-              | NONE => ()
-
-            val explored = ref 0
-            val found = ref false
-
-            fun loop () =
-              case PriorityQueue.pop pq of
-                NONE => ()
-              | SOME (_, st) =>
-                  if Array.sub (settled, st) then loop ()
-                  else if st = goalId then found := true
-                  else
-                    let
-                      val () = Array.update (settled, st, true)
-                      val () = explored := !explored + 1
-                      val eIn = st
-                      val dIn = Array.sub (dist, eIn)
-                      val u = #dst (GN.edgeInfo (net, eIn))
-                      (* Check target edges starting at u. *)
-                      val () = List.app (fn (de, df) =>
-                        if #respectTurnRestrictions opts andalso not (GN.isTurnAllowed (net, eIn, u, de)) then ()
-                        else
-                          let
-                            val pen = turnPenaltySec (net, opts, eIn, de)
-                            val candCost = dIn + pen + df * edgeWeight (net, #costMode opts, de)
-                          in
-                            if candCost < Array.sub (dist, goalId) then
-                              (Array.update (dist, goalId, candCost);
-                               goalArrival := SOME (eIn, de, df);
-                               PriorityQueue.push (pq, (candCost, goalId)))
-                            else ()
-                          end) (Array.sub (targetsAtNode, u))
-                      (* Expand outgoing edges from u. *)
-                      val () = C.foldOut (fn (v, eOut, ()) =>
-                        if Array.sub (settled, eOut) then ()
-                        else if #respectTurnRestrictions opts andalso not (GN.isTurnAllowed (net, eIn, u, eOut)) then ()
-                        else
+                 (* Seed outgoing search edges and direct 1-edge shortcuts. *)
+                 val () =
+                   case sVertOpt of
+                     SOME uSrc =>
+                       (C.foldOut (fn (v, eOut, ()) =>
                           let
                             val w = C.edgeWeight (g, eOut)
-                            val pen = turnPenaltySec (net, opts, eIn, eOut)
-                            val alt = dIn + w + pen
+                            val h = heuristic (net, opts, GN.nodeCoord (net, v), dstAnchor)
                           in
-                            if alt < Array.sub (dist, eOut) then
-                              (Array.update (dist, eOut, alt);
-                               Array.update (parentEdge, eOut, eIn);
-                               PriorityQueue.push (pq, (alt + heuristic (net, opts, GN.nodeCoord (net, v), dstAnchor), eOut)))
+                            if w < Array.sub (dist, eOut) then
+                              (Array.update (dist, eOut, w);
+                               Array.update (startFrac, eOut, 0.0);
+                               PriorityQueue.push (pq, (w + h, eOut)))
                             else ()
-                          end) () (g, u)
-                    in
-                      loop ()
-                    end
+                          end) () (g, uSrc);
+                        List.app (fn (de, df) =>
+                          let val c = df * edgeWeight (net, #costMode opts, de)
+                          in
+                            if c < Array.sub (dist, goalId) then
+                              (Array.update (dist, goalId, c);
+                               goalArrival := SOME (~1, de, df);
+                               Array.update (startFrac, de, 0.0);
+                               PriorityQueue.push (pq, (c, goalId)))
+                            else ()
+                          end) (Array.sub (targetsAtNode, uSrc)))
+                   | NONE =>
+                       (List.app (fn (se, sf) =>
+                          let
+                            val w = (1.0 - sf) * edgeWeight (net, #costMode opts, se)
+                            val v = #dst (GN.edgeInfo (net, se))
+                            val h = heuristic (net, opts, GN.nodeCoord (net, v), dstAnchor)
+                          in
+                            if w < Array.sub (dist, se) then
+                              (Array.update (dist, se, w);
+                               Array.update (startFrac, se, sf);
+                               PriorityQueue.push (pq, (w + h, se)))
+                            else ()
+                          end) sOpts;
+                        case dVertOpt of
+                          SOME _ => ()
+                        | NONE =>
+                            List.app (fn (se, sf) =>
+                              List.app (fn (de, df) =>
+                                if se = de andalso sf <= df then
+                                  let val c = (df - sf) * edgeWeight (net, #costMode opts, se)
+                                  in
+                                    if c < Array.sub (dist, goalId) then
+                                      (Array.update (dist, goalId, c);
+                                       goalArrival := SOME (~1, se, df);
+                                       Array.update (startFrac, se, sf);
+                                       PriorityQueue.push (pq, (c, goalId)))
+                                    else ()
+                                  end
+                                else ()) dOpts) sOpts)
 
-            val () = loop ()
-          in
-            if not (!found) then NONE
-            else
-              case !goalArrival of
-                NONE => NONE
-              | SOME (~1, se, df) =>
-                  let
-                    val sf = Array.sub (startFrac, se)
-                    val info = GN.edgeInfo (net, se)
-                  in
-                    SOME (finalizeFromSlices (net, opts, [#src info, #dst info], [(se, sf, df)],
-                                              Array.sub (dist, goalId), !explored))
-                  end
-              | SOME (lastIn, de, df) =>
-                  let
-                    fun trace (e, nAcc, eAcc) =
-                      let
-                        val info = GN.edgeInfo (net, e)
-                        val pe = Array.sub (parentEdge, e)
-                      in
-                        if pe < 0 then
-                          let val sf = Array.sub (startFrac, e)
-                          in (#src info :: #dst info :: nAcc, (e, sf, 1.0) :: eAcc) end
-                        else
-                          trace (pe, #dst info :: nAcc, (e, 0.0, 1.0) :: eAcc)
-                      end
-                    val (nodes0, slices0) = trace (lastIn, [], [])
-                    val deInfo = GN.edgeInfo (net, de)
-                    val nodes = nodes0 @ [#dst deInfo]
-                    val slices = slices0 @ [(de, 0.0, df)]
-                  in
-                    SOME (finalizeFromSlices (net, opts, nodes, slices, Array.sub (dist, goalId), !explored))
-                  end
-          end
+                 val explored = ref 0
+                 val found = ref false
+
+                 fun loop () =
+                   case PriorityQueue.pop pq of
+                     NONE => ()
+                   | SOME (_, st) =>
+                       if Array.sub (settled, st) then loop ()
+                       else if st = goalId then found := true
+                       else
+                         let
+                           val () = Array.update (settled, st, true)
+                           val () = explored := !explored + 1
+                           val eIn = st
+                           val dIn = Array.sub (dist, eIn)
+                           val u = #dst (GN.edgeInfo (net, eIn))
+                           val () =
+                             case dVertOpt of
+                               SOME uDst =>
+                                 if u = uDst andalso dIn < Array.sub (dist, goalId) then
+                                   (Array.update (dist, goalId, dIn);
+                                    goalArrival := SOME (eIn, ~1, 0.0);
+                                    PriorityQueue.push (pq, (dIn, goalId)))
+                                 else ()
+                             | NONE =>
+                                 List.app (fn (de, df) =>
+                                   if #respectTurnRestrictions opts andalso not (GN.isTurnAllowed (net, eIn, u, de)) then ()
+                                   else
+                                     let
+                                       val pen = turnPenaltySec (net, opts, eIn, de)
+                                       val candCost = dIn + pen + df * edgeWeight (net, #costMode opts, de)
+                                     in
+                                       if candCost < Array.sub (dist, goalId) then
+                                         (Array.update (dist, goalId, candCost);
+                                          goalArrival := SOME (eIn, de, df);
+                                          PriorityQueue.push (pq, (candCost, goalId)))
+                                       else ()
+                                     end) (Array.sub (targetsAtNode, u))
+                           val () = C.foldOut (fn (v, eOut, ()) =>
+                             if Array.sub (settled, eOut) then ()
+                             else if #respectTurnRestrictions opts andalso not (GN.isTurnAllowed (net, eIn, u, eOut)) then ()
+                             else
+                               let
+                                 val w = C.edgeWeight (g, eOut)
+                                 val pen = turnPenaltySec (net, opts, eIn, eOut)
+                                 val alt = dIn + w + pen
+                               in
+                                 if alt < Array.sub (dist, eOut) then
+                                   (Array.update (dist, eOut, alt);
+                                    Array.update (parentEdge, eOut, eIn);
+                                    PriorityQueue.push (pq, (alt + heuristic (net, opts, GN.nodeCoord (net, v), dstAnchor), eOut)))
+                                 else ()
+                               end) () (g, u)
+                         in
+                           loop ()
+                         end
+
+                 val () = loop ()
+               in
+                 if not (!found) then NONE
+                 else
+                   case !goalArrival of
+                     NONE => NONE
+                   | SOME (~1, se, df) =>
+                       let
+                         val sf = Array.sub (startFrac, se)
+                         val info = GN.edgeInfo (net, se)
+                       in
+                         SOME (finalizeFromSlices (net, opts, [#src info, #dst info], [(se, sf, df)],
+                                                   Array.sub (dist, goalId), !explored))
+                       end
+                   | SOME (lastIn, ~1, _) =>
+                       let
+                         fun trace (e, nAcc, eAcc) =
+                           let
+                             val info = GN.edgeInfo (net, e)
+                             val pe = Array.sub (parentEdge, e)
+                           in
+                             if pe < 0 then
+                               let val sf = Array.sub (startFrac, e)
+                               in (#src info :: #dst info :: nAcc, (e, sf, 1.0) :: eAcc) end
+                             else
+                               trace (pe, #dst info :: nAcc, (e, 0.0, 1.0) :: eAcc)
+                           end
+                         val (nodes, slices) = trace (lastIn, [], [])
+                       in
+                         SOME (finalizeFromSlices (net, opts, nodes, slices, Array.sub (dist, goalId), !explored))
+                       end
+                   | SOME (lastIn, de, df) =>
+                       let
+                         fun trace (e, nAcc, eAcc) =
+                           let
+                             val info = GN.edgeInfo (net, e)
+                             val pe = Array.sub (parentEdge, e)
+                           in
+                             if pe < 0 then
+                               let val sf = Array.sub (startFrac, e)
+                               in (#src info :: #dst info :: nAcc, (e, sf, 1.0) :: eAcc) end
+                             else
+                               trace (pe, #dst info :: nAcc, (e, 0.0, 1.0) :: eAcc)
+                           end
+                         val (nodes0, slices0) = trace (lastIn, [], [])
+                         val deInfo = GN.edgeInfo (net, de)
+                         val nodes = nodes0 @ [#dst deInfo]
+                         val slices = slices0 @ [(de, 0.0, df)]
+                       in
+                         SOME (finalizeFromSlices (net, opts, nodes, slices, Array.sub (dist, goalId), !explored))
+                       end
+               end)
       | _ => NONE
     end
 
   fun routeCoords (net : GN.t) (opts : route_options) (waypoints : G.coord vector) : route_result option =
     let
       val () = validateOptions opts
+      val () = Vector.app (fn c =>
+        if G.isFiniteCoord c then ()
+        else E.fail (E.InvalidGeometry, "non-finite waypoint coordinate")) waypoints
       val n = Vector.length waypoints
     in
       if n < 2 then NONE
       else
         let
-          fun loop (i, accNodes, accEdges, accCost, accDist, accDur, accSlices, accExplored, accMans) =
+          fun loop (i, accNodesRev, accEdgesRev, accCost, accDist, accDur, accSlicesRev, accExplored, accMansRev) =
             if i + 1 >= n then
               let
-                val geom = mergeCoordSlices (List.rev accSlices)
+                val geom = mergeCoordSlices (List.rev accSlicesRev)
               in
                 SOME {
-                  nodes = accNodes,
-                  edges = accEdges,
+                  nodes = List.rev accNodesRev,
+                  edges = List.rev accEdgesRev,
                   cost = accCost,
                   distanceMeters = accDist,
                   durationSec = accDur,
                   geom = geom,
-                  maneuvers = accMans,
+                  maneuvers = List.rev accMansRev,
                   exploredCount = accExplored
                 }
               end
@@ -791,28 +862,21 @@ struct
                       case #geom (#geom leg) of
                         G.LineString v => v
                       | _ => Vector.fromList []
-                    val nextNodes =
-                      if List.null accNodes then #nodes leg
-                      else
-                        case #nodes leg of
-                          [] => accNodes
-                        | h :: t =>
-                            if h = List.last accNodes then accNodes @ t
-                            else accNodes @ (h :: t)
-                    val nextMans =
-                      if List.null accMans then #maneuvers leg
-                      else
-                        let
-                          fun dropLast [] = []
-                            | dropLast [_] = []
-                            | dropLast (x :: xs) = x :: dropLast xs
-                        in
-                          dropLast accMans @ #maneuvers leg
-                        end
+                    val nextNodesRev =
+                      case (accNodesRev, #nodes leg) of
+                        ([], ns) => List.rev ns
+                      | (prevLast :: _, h :: t) =>
+                          if h = prevLast then List.revAppend (t, accNodesRev)
+                          else List.revAppend (h :: t, accNodesRev)
+                      | (_, []) => accNodesRev
+                    val nextMansRev =
+                      case accMansRev of
+                        [] => List.rev (#maneuvers leg)
+                      | _ :: prevTail => List.revAppend (#maneuvers leg, prevTail)
                   in
-                    loop (i + 1, nextNodes, accEdges @ #edges leg, accCost + #cost leg,
-                          accDist + #distanceMeters leg, accDur + #durationSec leg,
-                          legCs :: accSlices, accExplored + #exploredCount leg, nextMans)
+                    loop (i + 1, nextNodesRev, List.revAppend (#edges leg, accEdgesRev),
+                          accCost + #cost leg, accDist + #distanceMeters leg, accDur + #durationSec leg,
+                          legCs :: accSlicesRev, accExplored + #exploredCount leg, nextMansRev)
                   end
         in
           loop (0, [], [], 0.0, 0.0, 0.0, [], 0, [])
@@ -913,45 +977,79 @@ struct
       val nEdges = GN.edgeCount net
       val nNodes = GN.nodeCount net
 
+      fun optVert NONE = NONE
+        | optVert (SOME sr) = snapVertexOpt (net, sr)
+      val oVerts = Vector.map optVert oSnaps
+      val dVerts = Vector.map optVert dSnaps
+
       val dAllOpts = Vector.map (fn opt =>
         case opt of NONE => [] | SOME sr => startSnapOptions (net, sr)) dSnaps
 
+      val vertexTargetsAtNode = Array.array (nNodes, [] : int list)
       val targetsAtNode = Array.array (nNodes, [] : (int * GN.edge_id * real) list)
-      val () = Vector.appi (fn (di, dOpts) =>
-        List.app (fn (de, df) =>
-          let val u = #src (GN.edgeInfo (net, de))
-          in Array.update (targetsAtNode, u, (di, de, df) :: Array.sub (targetsAtNode, u)) end) dOpts) dAllOpts
+      val () = Vector.appi (fn (di, dVert) =>
+        case dVert of
+          SOME uDst => Array.update (vertexTargetsAtNode, uDst, di :: Array.sub (vertexTargetsAtNode, uDst))
+        | NONE =>
+            List.app (fn (de, df) =>
+              let val u = #src (GN.edgeInfo (net, de))
+              in Array.update (targetsAtNode, u, (di, de, df) :: Array.sub (targetsAtNode, u)) end)
+              (Vector.sub (dAllOpts, di))) dVerts
 
       fun runOrigin oi =
         case Vector.sub (oSnaps, oi) of
           NONE => ()
         | SOME sSnap =>
             let
-              val sOpts = startSnapOptions (net, sSnap)
               val eDist = Array.array (nEdges, Real.posInf)
               val eSettled = Array.array (nEdges, false)
               val pq = PriorityQueue.new (fn ((d1 : real, e1 : int), (d2 : real, e2 : int)) =>
                 case Real.compare (d1, d2) of EQUAL => Int.compare (e1, e2) | ord => ord)
-              val () = List.app (fn (se, sf) =>
-                let val w = (1.0 - sf) * edgeWeight (net, #costMode opts, se)
-                in
-                  if w < Array.sub (eDist, se) then
-                    (Array.update (eDist, se, w); PriorityQueue.push (pq, (w, se)))
-                  else ()
-                end) sOpts
-
-              (* Direct same-edge shortcuts. *)
-              val () = Vector.appi (fn (di, dOpts) =>
-                List.app (fn (se, sf) =>
-                  List.app (fn (de, df) =>
-                    if se = de andalso sf <= df then
-                      let
-                        val c = (df - sf) * edgeWeight (net, #costMode opts, se)
-                        val idx = oi * nd + di
-                      in
-                        if c < Array.sub (mat, idx) then Array.update (mat, idx, c) else ()
-                      end
-                    else ()) dOpts) sOpts) dAllOpts
+              val () =
+                case Vector.sub (oVerts, oi) of
+                  SOME uSrc =>
+                    (List.app (fn di =>
+                       Array.update (mat, oi * nd + di, 0.0)) (Array.sub (vertexTargetsAtNode, uSrc));
+                     List.app (fn (di, de, df) =>
+                       let
+                         val c = df * edgeWeight (net, #costMode opts, de)
+                         val idx = oi * nd + di
+                       in
+                         if c < Array.sub (mat, idx) then Array.update (mat, idx, c) else ()
+                       end) (Array.sub (targetsAtNode, uSrc));
+                     C.foldOut (fn (_, eOut, ()) =>
+                       let val w = C.edgeWeight (g, eOut)
+                       in
+                         if w < Array.sub (eDist, eOut) then
+                           (Array.update (eDist, eOut, w); PriorityQueue.push (pq, (w, eOut)))
+                         else ()
+                       end) () (g, uSrc))
+                | NONE =>
+                    let val sOpts = startSnapOptions (net, sSnap)
+                    in
+                      List.app (fn (se, sf) =>
+                        let val w = (1.0 - sf) * edgeWeight (net, #costMode opts, se)
+                        in
+                          if w < Array.sub (eDist, se) then
+                            (Array.update (eDist, se, w); PriorityQueue.push (pq, (w, se)))
+                          else ()
+                        end) sOpts;
+                      (* Direct same-edge shortcuts for interior-snapped destinations. *)
+                      Vector.appi (fn (di, dVert) =>
+                        case dVert of
+                          SOME _ => ()
+                        | NONE =>
+                            List.app (fn (se, sf) =>
+                              List.app (fn (de, df) =>
+                                if se = de andalso sf <= df then
+                                  let
+                                    val c = (df - sf) * edgeWeight (net, #costMode opts, se)
+                                    val idx = oi * nd + di
+                                  in
+                                    if c < Array.sub (mat, idx) then Array.update (mat, idx, c) else ()
+                                  end
+                                else ()) (Vector.sub (dAllOpts, di))) sOpts) dVerts
+                    end
 
               fun loop () =
                 case PriorityQueue.pop pq of
@@ -963,6 +1061,10 @@ struct
                         val () = Array.update (eSettled, eIn, true)
                         val dIn = Array.sub (eDist, eIn)
                         val u = #dst (GN.edgeInfo (net, eIn))
+                        val () = List.app (fn di =>
+                          let val idx = oi * nd + di
+                          in if dIn < Array.sub (mat, idx) then Array.update (mat, idx, dIn) else () end)
+                          (Array.sub (vertexTargetsAtNode, u))
                         val () = List.app (fn (di, de, df) =>
                           if #respectTurnRestrictions opts andalso not (GN.isTurnAllowed (net, eIn, u, de)) then ()
                           else

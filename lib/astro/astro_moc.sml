@@ -280,6 +280,12 @@ struct
         if order < 0 orelse order > maxSmocOrder then
           outOfRange (ctx, "order must be in [0, 29]")
         else ()
+      val latRad = AstroConst.toRad lat
+      val halfPi = 0.5 * AstroConst.pi
+      val () =
+        if latRad < ~halfPi - 1.0e~12 orelse latRad > halfPi + 1.0e~12 then
+          outOfRange (ctx, "latitude outside [-pi/2, pi/2]")
+        else ()
       val nside = AstroHealpixCore.orderToNside order
       val center = AstroConst.sphericalToUnit {lon = lon, lat = lat}
       val rad = AstroConst.toRad radius
@@ -406,6 +412,11 @@ struct
     let
       val tcb = AstroTime.convert AstroTime.defaultContext AstroTime.TCB tm
       val (jd1, jd2) = AstroTime.toJd2 tcb
+      val () =
+        if not (Real.isFinite jd1) orelse not (Real.isFinite jd2)
+           orelse jd1 < ~2.0 orelse jd1 > 2.7e7 then
+          outOfRange (ctx, "time outside TMOC [0, 2^61) microsecond JD TCB range")
+        else ()
       val halfDays = Real.toLargeInt IEEEReal.TO_NEAREST (jd1 * 2.0)
       val us1 = IntInf.* (halfDays, usPerHalfDayInf)
       val us2 = Real.toLargeInt IEEEReal.TO_NEGINF (jd2 * usPerDayReal)
@@ -588,23 +599,36 @@ struct
     let
       val n = String.size s
       val () = if n = 0 then formatErr (ctx, "expected unsigned integer") else ()
-      fun loop (i, acc : IntInf.int) =
+      fun loop (i, sigDigits, acc : IntInf.int) =
         if i >= n then acc
         else
           let val c = String.sub (s, i) in
             if c >= #"0" andalso c <= #"9" then
-              loop (i + 1, IntInf.+ (IntInf.* (acc, 10), IntInf.fromInt (Char.ord c - Char.ord #"0")))
+              let
+                val d = Char.ord c - Char.ord #"0"
+                val sigCnt' = if sigDigits = 0 andalso d = 0 then 0 else sigDigits + 1
+                val () =
+                  if sigCnt' > 22 then
+                    outOfRange (ctx, "MOC integer token exceeds maximum valid 62-bit index")
+                  else ()
+              in
+                loop (i + 1, sigCnt', IntInf.+ (IntInf.* (acc, 10), IntInf.fromInt d))
+              end
             else
               formatErr (ctx, "invalid integer token: " ^ s)
           end
     in
-      loop (0, 0)
+      loop (0, 0, 0)
     end
 
   fun smocFromAscii (lim : AstroLimits.t) (text : string) : smoc =
     let
       val ctx = "AstroMoc.smocFromAscii"
       val () = AstroLimits.validate lim
+      val () =
+        if IntInf.fromInt (String.size text) > #maxFileBytes lim then
+          limitErr (ctx, "SMOC ASCII input exceeds limits.maxFileBytes")
+        else ()
       val maxRanges = #maxMocRanges lim
       val maxRangesInf = IntInf.fromInt maxRanges
       val toks = String.tokens Ascii.isSpace text
@@ -727,6 +751,10 @@ struct
     let
       val ctx = "AstroMoc.tmocFromAscii"
       val () = AstroLimits.validate lim
+      val () =
+        if IntInf.fromInt (String.size text) > #maxFileBytes lim then
+          limitErr (ctx, "TMOC ASCII input exceeds limits.maxFileBytes")
+        else ()
       val maxRanges = #maxMocRanges lim
       val maxRangesInf = IntInf.fromInt maxRanges
       val toks = String.tokens Ascii.isSpace text

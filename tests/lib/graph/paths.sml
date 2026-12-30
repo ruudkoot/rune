@@ -572,12 +572,125 @@ struct
         approx (1.0e~9, uDiam, 4999.0))
     end
 
+  fun testPathAuditRegressions () =
+    let
+      (* 1. Catastrophic cancellation negative cycle: 1e16 + (-1e16) + (-0.5) = -0.5 *)
+      val cancelNeg = GraphCsr.fromEdges {
+        direction = GraphCsr.Directed,
+        nodeCount = 3,
+        edges = [
+          {src = 0, dst = 1, weight = 1.0e16, directed = true},
+          {src = 1, dst = 2, weight = ~1.0e16, directed = true},
+          {src = 2, dst = 0, weight = ~0.5, directed = true}
+        ]
+      }
+      val bfNeg = GraphPath.bellmanFord (GraphCsr.fullView cancelNeg, 0)
+      val spfaNeg = GraphPath.spfa (GraphCsr.fullView cancelNeg, 0)
+
+      (* 1b. Prefixed cancellation negative cycle where (-1.0) + 1e16 absorbs in single-double *)
+      val prefixCancelNeg = GraphCsr.fromEdges {
+        direction = GraphCsr.Directed,
+        nodeCount = 4,
+        edges = [
+          {src = 0, dst = 1, weight = ~1.0, directed = true},
+          {src = 1, dst = 2, weight = 1.0e16, directed = true},
+          {src = 2, dst = 3, weight = ~1.0e16, directed = true},
+          {src = 3, dst = 1, weight = ~0.5, directed = true}
+        ]
+      }
+      val bfPrefNeg = GraphPath.bellmanFord (GraphCsr.fullView prefixCancelNeg, 0)
+      val spfaPrefNeg = GraphPath.spfa (GraphCsr.fullView prefixCancelNeg, 0)
+
+      (* 2. Zero-weight cancellation cycle must terminate cleanly without infinite loop *)
+      val cancelZero = GraphCsr.fromEdges {
+        direction = GraphCsr.Directed,
+        nodeCount = 3,
+        edges = [
+          {src = 0, dst = 1, weight = 1.0, directed = true},
+          {src = 1, dst = 2, weight = 1.0e16, directed = true},
+          {src = 2, dst = 1, weight = ~1.0e16, directed = true}
+        ]
+      }
+      val spfaZero = GraphPath.spfa (GraphCsr.fullView cancelZero, 0)
+
+      (* 3. diameterAndRadius on connected 0-weight graph sets diameterPair = SOME _ *)
+      val zeroG = GraphCsr.fromEdges {
+        direction = GraphCsr.Undirected,
+        nodeCount = 4,
+        edges = [
+          {src = 0, dst = 1, weight = 0.0, directed = false},
+          {src = 1, dst = 2, weight = 0.0, directed = false},
+          {src = 2, dst = 3, weight = 0.0, directed = false}
+        ]
+      }
+      val drZero = GraphPath.diameterAndRadius (GraphCsr.fullView zeroG)
+
+      (* 4. Yen's k-shortest on 4-stage diamond chain (2^4 = 16 distinct simple paths) *)
+      val diamEdges =
+        let
+          fun stage i =
+            let
+              val a = 3 * i
+              val b = 3 * i + 1
+              val c = 3 * i + 2
+              val d = 3 * i + 3
+            in
+              [{src = a, dst = b, weight = 1.0, directed = true},
+               {src = b, dst = d, weight = 1.0, directed = true},
+               {src = a, dst = c, weight = 1.0 + Real.fromInt i * 0.1, directed = true},
+               {src = c, dst = d, weight = 1.0, directed = true}]
+            end
+        in
+          stage 0 @ stage 1 @ stage 2 @ stage 3
+        end
+      val diamG = GraphCsr.fromEdges {
+        direction = GraphCsr.Directed,
+        nodeCount = 13,
+        edges = diamEdges
+      }
+      val yenPaths = GraphPath.yenKShortest (GraphCsr.fullView diamG, 0, 12, 20)
+      fun nonDecreasing [] = true
+        | nonDecreasing [_] = true
+        | nonDecreasing (p1 :: (rest as p2 :: _)) =
+            #cost p1 <= #cost p2 + 1.0e~12 andalso nonDecreasing rest
+    in
+      check ("bellmanFord detects catastrophic-cancellation negative cycle",
+        case bfNeg of
+          GraphPath.NegativeCycle {cost, ...} => approx (1.0e~9, cost, ~0.5)
+        | _ => false);
+      check ("spfa detects catastrophic-cancellation negative cycle",
+        case spfaNeg of
+          GraphPath.NegativeCycle {cost, ...} => approx (1.0e~9, cost, ~0.5)
+        | _ => false);
+      check ("bellmanFord & spfa detect prefixed catastrophic-cancellation negative cycle",
+        (case bfPrefNeg of
+           GraphPath.NegativeCycle {cost, ...} => approx (1.0e~9, cost, ~0.5)
+         | _ => false)
+        andalso
+        (case spfaPrefNeg of
+           GraphPath.NegativeCycle {cost, ...} => approx (1.0e~9, cost, ~0.5)
+         | _ => false));
+      check ("spfa terminates cleanly on zero-weight float-snapping cycle",
+        case spfaZero of
+          GraphPath.ShortestPaths _ => true
+        | _ => false);
+      check ("diameterAndRadius on 0-weight connected graph has SOME diameterPair",
+        approx (1.0e~12, #diameter drZero, 0.0)
+        andalso approx (1.0e~12, #radius drZero, 0.0)
+        andalso Option.isSome (#diameterPair drZero));
+      check ("yenKShortest finds all 16 distinct paths in sorted order",
+        length yenPaths = 16
+        andalso nonDecreasing yenPaths
+        andalso List.all (fn p => verifyPathValid (GraphCsr.fullView diamG, 0, 12, p)) yenPaths)
+    end
+
   val tests =
     Test.describe "graph/paths"
       [Test.it "sssp-differential" testSsspDifferential,
        Test.it "astar-and-neg-cycles" testAstarHeuristicAndNegCycles,
        Test.it "dag-and-apsp" testDagAndApsp,
        Test.it "yen-and-ifub" testYenAndIfub,
+       Test.it "audit-regressions" testPathAuditRegressions,
        Test.it "100k-stack-safety" test100kStackSafety]
 end
 

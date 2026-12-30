@@ -47,23 +47,30 @@ struct
     | (QInt4, true) => (~7, 7, 7.0)
     | (QInt4, false) => (~8, 7, 15.0)
 
-  fun makeStrides (shp : int list) : int vector =
-    let
-      fun go ([], _) = []
-        | go (d :: ds, acc) =
-            let val rest = go (ds, acc)
-                val s = case rest of [] => 1 | r :: _ => r * hd ds
-            in ignore acc; s :: rest end
-      val rk = List.length shp
-      val arr = Array.array (rk, 1)
-      fun fill (i, cur) =
-        if i < 0 then ()
-        else (Array.update (arr, i, cur); fill (i - 1, cur * List.nth (shp, i)))
-      val () = fill (rk - 1, 1)
-      val _ = go
-    in
-      Array.vector arr
-    end
+  fun checkAllFinite (opName : string, xv : RealVector.vector) : unit =
+    RealVector.app (fn v =>
+      if Real.isFinite v then ()
+      else NnError.numericalError (opName, "calibration input contains non-finite value")) xv
+
+  fun toCheckedZp (opName : string, zp64 : Int64.int) : int =
+    Int64.toInt zp64
+    handle Overflow => NnError.argError (opName, "zeroPoint overflows int")
+
+  fun safeQuantizeScalar (v : real, sc : real, zp : int, qmin : int, qmax : int) : int =
+    if Real.isNan v then Int.min (qmax, Int.max (qmin, zp))
+    else
+      let
+        val lo = Real.fromInt qmin - Real.fromInt zp
+        val hi = Real.fromInt qmax - Real.fromInt zp
+        val r = v / sc
+      in
+        if r <= lo then qmin
+        else if r >= hi then qmax
+        else if zp >= ~1000000 andalso zp <= 1000000 then
+          Int.min (qmax, Int.max (qmin, Real.round r + zp))
+        else
+          Int.min (qmax, Int.max (qmin, Real.round (r + Real.fromInt zp)))
+      end
 
   fun sliceCountAndMapper (opName : string, scheme : qscheme, shp : int list)
     : int * int list * (int -> int) =
@@ -182,6 +189,7 @@ struct
       val shp = Tensor.shape x
       val (nSlices, pShp, mapper) = sliceCountAndMapper (opName, scheme, shp)
       val xv = toF64Vec x
+      val () = checkAllFinite (opName, xv)
       val n = RealVector.length xv
     in
       if n = 0 then
@@ -228,6 +236,7 @@ struct
       val shp = Tensor.shape x
       val (nSlices, pShp, mapper) = sliceCountAndMapper (opName, scheme, shp)
       val xv = toF64Vec x
+      val () = checkAllFinite (opName, xv)
       val buckets = bucketValues (nSlices, mapper, xv)
       val pFrac = percentile / 100.0
       val pairs =
@@ -250,8 +259,10 @@ struct
                   val arr = Array.fromList xs
                   val () = ArraySort.sort Real.compare arr
                   val len = Array.length arr
-                  val hiIdx = Int.min (len - 1, Int.max (0, Real.floor (pFrac * Real.fromInt (len - 1))))
-                  val loIdx = Int.min (len - 1, Int.max (0, Real.floor ((1.0 - pFrac) * Real.fromInt (len - 1))))
+                  val i1 = Int.min (len - 1, Int.max (0, Real.floor (pFrac * Real.fromInt (len - 1))))
+                  val i2 = Int.min (len - 1, Int.max (0, Real.floor ((1.0 - pFrac) * Real.fromInt (len - 1))))
+                  val loIdx = Int.min (i1, i2)
+                  val hiIdx = Int.max (i1, i2)
                 in
                   rangeToQParams (qdtype, false, Array.sub (arr, loIdx), Array.sub (arr, hiIdx))
                 end)
@@ -266,32 +277,41 @@ struct
       if maxAbs <= 1.0e~12 then 1.0e~12
       else
         let
-          val hist = Array.array (numBins, 0.0)
+          val hist = RealArray.array (numBins, 0.0)
           val binWidth = maxAbs / Real.fromInt numBins
           val () =
             List.app (fn v =>
               let
                 val b = Int.min (numBins - 1, Int.max (0, Real.floor (Real.abs v / binWidth)))
               in
-                Array.update (hist, b, Array.sub (hist, b) + 1.0)
+                RealArray.update (hist, b, RealArray.sub (hist, b) + 1.0)
               end) xs
+          val suffix = RealArray.array (numBins + 1, 0.0)
+          fun buildSuffix k =
+            if k < 0 then ()
+            else
+              (RealArray.update (suffix, k, RealArray.sub (suffix, k + 1) + RealArray.sub (hist, k));
+               buildSuffix (k - 1))
+          val () = buildSuffix (numBins - 1)
+
           val startBin = Int.min (numBins, targetBins)
           val bestThresh = ref maxAbs
           val bestKl = ref Real.posInf
           val qDist = RealArray.array (targetBins, 0.0)
+          val nzCount = Array.array (targetBins, 0)
 
           fun evalThreshold i =
             if i > numBins then ()
             else
               let
-                (* Reference P: bins 0..i-2 plus tail sum of bins i-1..numBins-1 *)
-                fun sumTail (k, acc) =
-                  if k >= numBins then acc else sumTail (k + 1, acc + Array.sub (hist, k))
-                val tail = sumTail (i - 1, 0.0)
+                val tail = RealArray.sub (suffix, i - 1)
                 val step = Real.fromInt i / Real.fromInt targetBins
                 fun clearQ k =
                   if k >= targetBins then ()
-                  else (RealArray.update (qDist, k, 0.0); clearQ (k + 1))
+                  else
+                    (RealArray.update (qDist, k, 0.0);
+                     Array.update (nzCount, k, 0);
+                     clearQ (k + 1))
                 val () = clearQ 0
 
                 fun fillQ b =
@@ -299,38 +319,46 @@ struct
                   else
                     let
                       val qb = Int.min (targetBins - 1, Real.floor (Real.fromInt b / step))
-                      val c = Array.sub (hist, b)
+                      val c = RealArray.sub (hist, b)
+                      val pv = if b = i - 1 then tail else c
                     in
                       RealArray.update (qDist, qb, RealArray.sub (qDist, qb) + c);
+                      if pv > 0.0 then Array.update (nzCount, qb, Array.sub (nzCount, qb) + 1)
+                      else ();
                       fillQ (b + 1)
                     end
                 val () = fillQ 0
 
-                (* Count non-zero source bins mapping into each quantized bucket *)
-                fun klSum (b, pTot, qTot, acc) =
-                  if b >= i then (pTot, qTot, acc)
+                fun klSum (b, pTot, qTot, acc, zeroQ) =
+                  if b >= i then (pTot, qTot, acc, zeroQ)
                   else
                     let
-                      val pv = if b = i - 1 then tail else Array.sub (hist, b)
-                      val qb = Int.min (targetBins - 1, Real.floor (Real.fromInt b / step))
-                      val qBucketSum = RealArray.sub (qDist, qb)
-                      val bStart = Real.ceil (Real.fromInt qb * step)
-                      val bEnd = Int.min (i, Real.ceil (Real.fromInt (qb + 1) * step))
-                      fun countNz (k, cnt) =
-                        if k >= bEnd then cnt
-                        else countNz (k + 1, if Array.sub (hist, k) > 0.0 then cnt + 1 else cnt)
-                      val nz = Int.max (1, countNz (bStart, 0))
-                      val qv = qBucketSum / Real.fromInt nz
+                      val pv = if b = i - 1 then tail else RealArray.sub (hist, b)
                     in
-                      if pv > 0.0 andalso qv > 0.0 then
-                        klSum (b + 1, pTot + pv, qTot + qv, acc + pv * Math.ln (pv / qv))
+                      if pv <= 0.0 then
+                        klSum (b + 1, pTot, qTot, acc, zeroQ)
                       else
-                        klSum (b + 1, pTot + pv, qTot + qv, acc)
+                        let
+                          val qb = Int.min (targetBins - 1, Real.floor (Real.fromInt b / step))
+                          val nz = Array.sub (nzCount, qb)
+                          val qv =
+                            if nz > 0 then RealArray.sub (qDist, qb) / Real.fromInt nz
+                            else 0.0
+                        in
+                          if qv <= 0.0 then
+                            klSum (b + 1, pTot + pv, qTot, acc, true)
+                          else
+                            klSum (b + 1, pTot + pv, qTot + qv,
+                                   acc + pv * Math.ln (pv / qv), zeroQ)
+                        end
                     end
-                val (_, _, kl) = klSum (0, 0.0, 0.0, 0.0)
+                val (pTot, qTot, rawAcc, zeroQ) = klSum (0, 0.0, 0.0, 0.0, false)
+                val kl =
+                  if zeroQ orelse pTot <= 0.0 orelse qTot <= 0.0 then Real.posInf
+                  else Real.max (0.0, rawAcc / pTot + Math.ln (qTot / pTot))
               in
                 if kl < !bestKl then
-                  (bestKl := kl; bestThresh := (Real.fromInt i + 0.5) * binWidth)
+                  (bestKl := kl; bestThresh := Real.min (maxAbs, Real.fromInt i * binWidth))
                 else ();
                 evalThreshold (i + 1)
               end
@@ -350,6 +378,7 @@ struct
       val shp = Tensor.shape x
       val (nSlices, pShp, mapper) = sliceCountAndMapper (opName, scheme, shp)
       val xv = toF64Vec x
+      val () = checkAllFinite (opName, xv)
       val buckets = bucketValues (nSlices, mapper, xv)
       val targetBins = case qdtype of QInt4 => 8 | _ => 128
       val pairs =
@@ -386,7 +415,9 @@ struct
             if Real.isFinite sc andalso sc > 0.0 then ()
             else NnError.argError (opName, "quantization scale must be finite and > 0.0"))
           sVec
-      val zpVec = Tensor.toVector (Tensor.contiguous (#zeroPoint qp))
+      val zpVec =
+        Vector.map (fn z => toCheckedZp (opName, z))
+          (Tensor.toVector (Tensor.contiguous (#zeroPoint qp)))
       val () =
         if RealVector.length sVec <> nSlices then
           NnError.shapeError (opName, "qparams slice count mismatch")
@@ -398,9 +429,8 @@ struct
           let
             val sIdx = mapper i
             val sc = RealVector.sub (sVec, sIdx)
-            val zp = Int64.toInt (Vector.sub (zpVec, sIdx))
-            val q0 = Real.round (RealVector.sub (xv, i) / sc) + zp
-            val q = Int.min (qmax, Int.max (qmin, q0))
+            val zp = Vector.sub (zpVec, sIdx)
+            val q = safeQuantizeScalar (RealVector.sub (xv, i), sc, zp, qmin, qmax)
           in
             Int64.fromInt q
           end)
@@ -416,8 +446,20 @@ struct
         else NnError.dtypeError (opName, "target dtype must be floating-point")
       val qp = #params qt
       val shp = #shape qt
-      val (_, _, mapper) = sliceCountAndMapper (opName, #scheme qp, shp)
+      val () =
+        if Tensor.shape (#data qt) = shp then ()
+        else NnError.shapeError (opName, "qtensor data shape does not match logical shape")
+      val (_, pShp, mapper) = sliceCountAndMapper (opName, #scheme qp, shp)
+      val () =
+        if Tensor.shape (#scale qp) = pShp andalso Tensor.shape (#zeroPoint qp) = pShp then ()
+        else NnError.shapeError (opName, "qparams scale/zeroPoint shape mismatch with qtensor")
       val sVec = toF64Vec (#scale qp)
+      val () =
+        RealVector.app
+          (fn sc =>
+            if Real.isFinite sc andalso sc > 0.0 then ()
+            else NnError.argError (opName, "quantization scale must be finite and > 0.0"))
+          sVec
       val zpVec = Tensor.toVector (Tensor.contiguous (#zeroPoint qp))
       val qVec = Tensor.toVector (Tensor.contiguous (#data qt))
       val n = Vector.length qVec
@@ -426,10 +468,10 @@ struct
           let
             val sIdx = mapper i
             val sc = RealVector.sub (sVec, sIdx)
-            val zp = Int64.toInt (Vector.sub (zpVec, sIdx))
-            val q = Int64.toInt (Vector.sub (qVec, i))
+            val zp = Int64.toLarge (Vector.sub (zpVec, sIdx))
+            val q = Int64.toLarge (Vector.sub (qVec, i))
           in
-            Real.fromInt (q - zp) * sc
+            Real.fromLargeInt (IntInf.- (q, zp)) * sc
           end)
     in
       Tensor.cast dt (Tensor.fromRealVector (shp, outVec))
@@ -454,7 +496,9 @@ struct
             if Real.isFinite sc andalso sc > 0.0 then ()
             else NnError.argError (opName, "quantization scale must be finite and > 0.0"))
           sVec
-      val zpVec = Tensor.toVector (Tensor.contiguous (#zeroPoint qp))
+      val zpVec =
+        Vector.map (fn z => toCheckedZp (opName, z))
+          (Tensor.toVector (Tensor.contiguous (#zeroPoint qp)))
       val _ = nSlices
     in
       A.customVjp {
@@ -465,22 +509,30 @@ struct
             val n = RealVector.length xv
             val yArr = RealArray.array (n, 0.0)
             val maskArr = Array.array (n, true)
+            val nanArr = Array.array (n, false)
             fun loop i =
               if i >= n then ()
               else
                 let
                   val sIdx = mapper i
                   val sc = RealVector.sub (sVec, sIdx)
-                  val zp = Int64.toInt (Vector.sub (zpVec, sIdx))
+                  val zp = Vector.sub (zpVec, sIdx)
                   val v = RealVector.sub (xv, i)
-                  val xMin = Real.fromInt (qmin - zp) * sc
-                  val xMax = Real.fromInt (qmax - zp) * sc
-                  val q0 = Real.round (v / sc) + zp
-                  val q = Int.min (qmax, Int.max (qmin, q0))
-                  val y = Real.fromInt (q - zp) * sc
                 in
-                  RealArray.update (yArr, i, y);
-                  Array.update (maskArr, i, v >= xMin andalso v <= xMax);
+                  if Real.isNan v then
+                    (RealArray.update (yArr, i, v);
+                     Array.update (maskArr, i, false);
+                     Array.update (nanArr, i, true))
+                  else
+                    let
+                      val xMin = (Real.fromInt qmin - Real.fromInt zp) * sc
+                      val xMax = (Real.fromInt qmax - Real.fromInt zp) * sc
+                      val q = safeQuantizeScalar (v, sc, zp, qmin, qmax)
+                      val y = (Real.fromInt q - Real.fromInt zp) * sc
+                    in
+                      RealArray.update (yArr, i, y);
+                      Array.update (maskArr, i, v >= xMin andalso v <= xMax)
+                    end;
                   loop (i + 1)
                 end
             val () = loop 0
@@ -490,7 +542,9 @@ struct
                 val gv = toF64Vec gY
                 val gxVec =
                   RealVector.tabulate (n, fn i =>
-                    if Array.sub (maskArr, i) then RealVector.sub (gv, i) else 0.0)
+                    if Array.sub (nanArr, i) then 0.0 / 0.0
+                    else if Array.sub (maskArr, i) then RealVector.sub (gv, i)
+                    else 0.0)
               in
                 [Tensor.cast dt (Tensor.fromRealVector (shp, gxVec))]
               end
@@ -521,12 +575,15 @@ struct
   fun linearQuantizedForward {qweight : qtensor, bias : 'a Tensor.t option}
       (x : 'a Tensor.t) : 'a Tensor.t =
     let
+      val opName = "NnQuant.linearQuantizedForward"
+      val () = checkFloatTensor (opName, x)
+      val () =
+        case #shape qweight of
+          [_, _] => ()
+        | _ => NnError.shapeError (opName, "qweight must be 2-D [outFeatures, inFeatures]")
       val dt = Tensor.dtype x
       val wDequant = dequantize dt qweight
-      val y = Blas.matmul (x, Tensor.transpose2d wDequant)
     in
-      case bias of
-        NONE => y
-      | SOME b => Tensor.add (y, b)
+      NnOps.linear {weight = wDequant, bias = bias} x
     end
 end

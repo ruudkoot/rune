@@ -175,11 +175,96 @@ struct
         andalso Color.contrastRatio (#nodeFill darkAdapted, #labelColor darkAdapted) >= 7.0)
     end
 
+  fun testHardeningAndDiffDetails () =
+    let
+      val nan = Real.posInf - Real.posInf
+      (* 3D layout bounds skip non-finite points; transformLayout3d ignores non-finite matrix *)
+      val lay3dBad = GG.makeLayout3d {
+        nodes = Vector.fromList [
+          {node = 0, pos = G3.pt3 (1.0, 2.0, 3.0), radius = 1.0, shape = GraphShape.Circle},
+          {node = 1, pos = G3.pt3 (nan, 2.0, 3.0), radius = 1.0, shape = GraphShape.Circle}
+        ],
+        edges = Vector.fromList [],
+        labels = Vector.fromList []
+      }
+      val lay3dUnchanged = GG.transformLayout3d (G3.translate4 (nan, 0.0, 0.0)) lay3dBad
+      val p0BadT = #pos (Vector.sub (#nodes lay3dUnchanged, 0))
+
+      (* fitToBox ignores non-finite targetBox and centers degenerate point layouts cleanly *)
+      val ptNode : GG.node_geom = {
+        node = 0,
+        box = {minX = 50.0, minY = 50.0, maxX = 50.0, maxY = 50.0},
+        center = G.pt (50.0, 50.0),
+        shape = GraphShape.Point
+      }
+      val degLay = GG.makeLayout {
+        nodes = Vector.fromList [ptNode],
+        ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [], labels = Vector.fromList []
+      }
+      val badTargetLay = GG.fitToBox ({minX = nan, minY = 0.0, maxX = 100.0, maxY = 100.0},
+                                      {marginPt = 5.0, preserveAspect = true}) degLay
+      val badTargetCenter = #center (Vector.sub (#nodes badTargetLay, 0))
+      val fittedDeg = GG.fitToBox ({minX = 0.0, minY = 0.0, maxX = 100.0, maxY = 100.0},
+                                   {marginPt = 10.0, preserveAspect = true}) degLay
+      val degCenter = #center (Vector.sub (#nodes fittedDeg, 0))
+
+      (* layoutDiff distinguishes Polygon parameters, cluster labelPos, and multi-label text *)
+      val p5 = GraphShape.Polygon {sides = 5, peripheries = 1, orientationDeg = 0.0, skew = 0.0, distortion = 0.0}
+      val p6 = GraphShape.Polygon {sides = 6, peripheries = 1, orientationDeg = 0.0, skew = 0.0, distortion = 0.0}
+      val b0 = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 20.0}
+      val lPoly5 = GG.makeLayout {
+        nodes = Vector.fromList [{node = 0, box = b0, center = G.pt (10.0, 10.0), shape = p5}],
+        ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [], labels = Vector.fromList []
+      }
+      val lPoly6 = GG.makeLayout {
+        nodes = Vector.fromList [{node = 0, box = b0, center = G.pt (10.0, 10.0), shape = p6}],
+        ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [], labels = Vector.fromList []
+      }
+      val lLabA = GG.makeLayout {
+        nodes = Vector.fromList [], ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [],
+        labels = Vector.fromList [
+          {owner = GG.LabelNode 0, text = "alpha", box = b0, anchor = G.pt (10.0, 10.0), angleRad = 0.0, followPath = NONE},
+          {owner = GG.LabelNode 0, text = "beta", box = {minX = 30.0, minY = 0.0, maxX = 50.0, maxY = 20.0},
+           anchor = G.pt (40.0, 10.0), angleRad = 0.0, followPath = NONE}
+        ]
+      }
+      val lLabB = GG.makeLayout {
+        nodes = Vector.fromList [], ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [],
+        labels = Vector.fromList [
+          {owner = GG.LabelNode 0, text = "beta", box = {minX = 30.0, minY = 0.0, maxX = 50.0, maxY = 20.0},
+           anchor = G.pt (40.0, 10.0), angleRad = 0.0, followPath = NONE},
+          {owner = GG.LabelNode 0, text = "alpha", box = b0, anchor = G.pt (10.0, 10.0), angleRad = 0.0, followPath = NONE}
+        ]
+      }
+    in
+      check ("3D bounds skip non-finite points and transformLayout3d ignores non-finite matrix",
+        (case #bounds lay3dBad of
+           G3.Box3 b => Real.isFinite (#minX b) andalso approx (1.0e~9, #minX b, 0.0)
+         | G3.EmptyBox3 => false)
+        andalso approx (1.0e~9, #x p0BadT, 1.0)
+        andalso approx (1.0e~9, #y p0BadT, 2.0)
+        andalso approx (1.0e~9, #z p0BadT, 3.0));
+      check ("fitToBox ignores non-finite targetBox and centers degenerate point layout",
+        approx (1.0e~6, #x badTargetCenter, 50.0)
+        andalso approx (1.0e~6, #y badTargetCenter, 50.0)
+        andalso approx (1.0e~6, #x degCenter, 50.0)
+        andalso approx (1.0e~6, #y degCenter, 50.0));
+      check ("layoutDiff detects Polygon parameter differences and matches reordered same-owner labels",
+        (case GG.layoutDiff (lPoly5, lPoly6) of G.Box _ => true | G.EmptyBox => false)
+        andalso (case GG.layoutDiff (lLabA, lLabB) of G.EmptyBox => true | G.Box _ => false))
+    end
+
   val tests =
     Test.describe "graphviz/geom"
       [Test.it "limits" testLimits,
        Test.it "geom-2d-and-3d" testGeom2dAnd3d,
-       Test.it "themes" testThemes]
+       Test.it "themes" testThemes,
+       Test.it "hardening-and-diff-details" testHardeningAndDiffDetails]
 end
 
 structure GraphGeomTestsMain =

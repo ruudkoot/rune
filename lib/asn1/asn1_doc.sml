@@ -20,14 +20,15 @@ struct
     let
       val items =
         List.map (fn blk : Asn1.pem_block =>
-          C.PemEntry {
-            label = #label blk,
-            headers = #headers blk,
-            rawText = NONE,
-            lineWidth = 64,
-            lineEnding = "\n",
-            binDoc = C.parseBinary (Asn1Config.ber, #bytes blk)
-          }) blocks
+          (Asn1Util.pemValidateLabel (#label blk, 1);
+           C.PemEntry {
+             label = #label blk,
+             headers = #headers blk,
+             rawText = NONE,
+             lineWidth = 64,
+             lineEnding = "\n",
+             binDoc = C.parseBinary (Asn1Config.ber, #bytes blk)
+           })) blocks
     in
       C.DocPem {originalLen = 0, items = items, inserted = 0, deleted = 0}
     end
@@ -194,6 +195,7 @@ struct
         C.DocBinary _ => C.cstFail (Asn1Pos.Pem, "E_NOT_PEM", "document is not a PEM bundle", 0)
       | C.DocPem {originalLen, items, inserted, deleted} =>
           let
+            val () = Asn1Util.pemValidateLabel (#label blk, 1)
             val items' = mapPemEntry (items, idx, fn e =>
               {label = #label blk, headers = #headers blk, rawText = NONE,
                lineWidth = #lineWidth e, lineEnding = #lineEnding e,
@@ -205,6 +207,7 @@ struct
         C.DocBinary _ => C.cstFail (Asn1Pos.Pem, "E_NOT_PEM", "document is not a PEM bundle", 0)
       | C.DocPem {originalLen, items, inserted, deleted} =>
           let
+            val () = Asn1Util.pemValidateLabel (#label blk, 1)
             val entry = C.PemEntry {
               label = #label blk, headers = #headers blk, rawText = NONE,
               lineWidth = 64, lineEnding = "\n",

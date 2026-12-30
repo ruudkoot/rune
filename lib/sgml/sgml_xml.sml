@@ -89,17 +89,20 @@ struct
               specified = #specified a
             }) (#attributes e)
           val rawKids = List.mapPartial convNode (#children e)
-          (* Coalesce adjacent Xml.Text nodes per XDM 3.1 invariant *)
-          fun coalesce ([], acc) = List.rev acc
-            | coalesce (Xml.Text "" :: rest, acc) = coalesce (rest, acc)
-            | coalesce (Xml.Text a :: rest, Xml.Text b :: accRest) = coalesce (rest, Xml.Text (b ^ a) :: accRest)
-            | coalesce (x :: rest, acc) = coalesce (rest, x :: acc)
+          (* Coalesce adjacent Xml.Text nodes in O(n) per XDM 3.1 invariant *)
+          fun flushTxt ([], acc) = acc
+            | flushTxt ([s], acc) = if s = "" then acc else Xml.Text s :: acc
+            | flushTxt (partsRev, acc) = Xml.Text (String.concat (List.rev partsRev)) :: acc
+          fun coalesce ([], txtRev, acc) = List.rev (flushTxt (txtRev, acc))
+            | coalesce (Xml.Text "" :: rest, txtRev, acc) = coalesce (rest, txtRev, acc)
+            | coalesce (Xml.Text a :: rest, txtRev, acc) = coalesce (rest, a :: txtRev, acc)
+            | coalesce (x :: rest, txtRev, acc) = coalesce (rest, [], x :: flushTxt (txtRev, acc))
         in
           {
             name = mkQName (#gi e),
             namespaces = [],
             attributes = attrs,
-            children = coalesce (rawKids, [])
+            children = coalesce (rawKids, [], [])
           }
         end
 

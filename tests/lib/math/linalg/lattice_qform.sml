@@ -1241,6 +1241,120 @@ struct
         fn () => BallLinAlg.normLp 128 (Vector.fromList [CB.one], SOME RB.zero))
     end
 
+  (* ---- 9. Audit regression tests ---- *)
+  fun testAuditRegressions () =
+    let
+      (* High-precision qfCvp (prec = 256) with non-dyadic Cholesky entries *)
+      val g31 = intMatFromList [[3, 1], [1, 3]]
+      val target256 = Vector.fromList [RB.fromRational 256 (q (1, 3)), RB.fromRational 256 (q (1, 5))]
+      val cvp256 = Lattice.qfCvp 256 {gram = g31, target = target256, boundOpt = NONE, maxVecsOpt = NONE}
+      val cvp256Bnd = Lattice.qfCvp 256
+        {gram = g31, target = target256, boundOpt = SOME (RB.fromRational 256 (q (1, 1))), maxVecsOpt = NONE}
+      val cvp0Neg = Lattice.qfCvp 128
+        {gram = IntMat.zero (0, 0), target = Vector.fromList [],
+         boundOpt = SOME (RB.fromInt ~1), maxVecsOpt = NONE}
+
+      (* Huge-entry Gram matrix (entries ~ 2^100): verifies dynamic Cholesky wp *)
+      val scale100 = IntInf.pow (z 2, 100)
+      val gHuge = IntMat.scale (scale100, intMatFromList [[2, 1], [1, 2]])
+      val hugeMin = Lattice.qfMinim {gram = gHuge, boundOpt = NONE, maxVecsOpt = NONE}
+      val hugeStream = MathIter.take (20, Lattice.forQfVec (gHuge, IntInf.* (z 2, scale100)))
+
+      (* qfOrbits dimension mismatch validation *)
+      val autoZ2 = Lattice.qfAuto (IntMat.identity 2, [])
+
+      (* QuadForm.solve regressions *)
+      val g1Zero = intMatFromList [[0]]
+      val g1Pos = intMatFromList [[5]]
+      val g2Iso = intMatFromList [[1, 0], [0, ~4]]
+      val g2Obs = intMatFromList [[1, 0], [0, ~2]]
+      val g3Sing = intMatFromList [[1, 2, 3], [2, 4, 6], [3, 6, 9]]
+      val g3EvenP2 = intMatFromList [[2, 1, 0], [1, 2, 0], [0, 0, ~6]]
+      val mBig3 = makeUnimodular (3,
+        [(0, 1, 13), (1, 2, ~17), (2, 0, 19), (0, 2, ~11),
+         (1, 0, 23), (2, 1, ~29), (0, 1, 31), (1, 2, ~37)])
+      val g3BigScram = symCongruence (mBig3, intMatFromList [[1, 0, 0], [0, 1, 0], [0, 0, ~1]])
+      val g4LeadSing3 = intMatFromList
+        [[2, 1, 3, 0],
+         [1, 2, 3, 0],
+         [3, 3, 6, 1],
+         [0, 0, 1, ~3]]
+      val g4Sub3Alt = IntMat.diagonal (infVecFromList [1, ~3, 7, 2])
+
+      fun checkIso (tag : string, g : IntMat.t) =
+        case QuadForm.solve g of
+          QuadForm.Isotropic v =>
+            Expect.that (tag ^ "-valid",
+              not (isZeroIntVec v) andalso evalQuadInt (g, v) = z 0)
+        | QuadForm.LocalObstruction p =>
+            Expect.fail (tag ^ ": unexpected LocalObstruction " ^ IntInf.toString p)
+
+      fun checkObs (tag : string, g : IntMat.t, expP : IntInf.int) =
+        case QuadForm.solve g of
+          QuadForm.LocalObstruction p =>
+            Expect.eq IntInf.toString (tag ^ "-prime", expP, fn () => p)
+        | QuadForm.Isotropic v =>
+            Expect.fail (tag ^ ": unexpected Isotropic " ^ infVecShow v)
+    in
+      (* High-precision CVP *)
+      Expect.eq IntInf.toString ("reg-qfCvp-256-count", z 1, fn () => #count cvp256);
+      Expect.that ("reg-qfCvp-256-exact-44/75",
+        RB.overlaps (#maxDist cvp256, RB.fromRational 256 (q (44, 75))));
+      Expect.that ("reg-qfCvp-256-accuracy",
+        RB.relAccuracyBits (#maxDist cvp256) >= 200);
+      Expect.eq IntInf.toString ("reg-qfCvp-256-bnd-count", z 1, fn () => #count cvp256Bnd);
+      Expect.eq IntInf.toString ("reg-qfCvp-0d-neg-bound", z 0, fn () => #count cvp0Neg);
+      Expect.that ("reg-qfCvp-0d-neg-bound-empty", List.null (#vectors cvp0Neg));
+
+      (* Non-finite validation in qfCvp and linDep *)
+      expectMathError ("reg-qfCvp-inf-target", MathError.Precision,
+        fn () => Lattice.qfCvp 128
+          {gram = IntMat.identity 2,
+           target = Vector.fromList [RB.posInf, RB.zero],
+           boundOpt = NONE, maxVecsOpt = NONE});
+      expectMathError ("reg-qfCvp-indet-target", MathError.Precision,
+        fn () => Lattice.qfCvp 128
+          {gram = IntMat.identity 2,
+           target = Vector.fromList [RB.zero, RB.indeterminate],
+           boundOpt = NONE, maxVecsOpt = NONE});
+      expectMathError ("reg-qfCvp-inf-bound", MathError.Precision,
+        fn () => Lattice.qfCvp 128
+          {gram = IntMat.identity 2,
+           target = Vector.fromList [RB.zero, RB.zero],
+           boundOpt = SOME RB.posInf, maxVecsOpt = NONE});
+      expectMathError ("reg-qfCvp-0d-indet-bound", MathError.Precision,
+        fn () => Lattice.qfCvp 128
+          {gram = IntMat.zero (0, 0),
+           target = Vector.fromList [],
+           boundOpt = SOME RB.indeterminate, maxVecsOpt = NONE});
+      expectMathError ("reg-linDep-n1-nonfinite", MathError.Precision,
+        fn () => Lattice.linDep 128 {bitDrop = NONE} (Vector.fromList [CB.indeterminate]));
+
+      (* Huge-entry Gram qfMinim & forQfVec *)
+      Expect.eq IntInf.toString ("reg-qfMinim-huge-count", z 6, fn () => #count hugeMin);
+      Expect.eq R.toString ("reg-qfMinim-huge-norm", R.fromIntInf (IntInf.* (z 2, scale100)),
+        fn () => #maxNorm hugeMin);
+      Expect.that ("reg-qfMinim-huge-vecs-valid",
+        List.length (#vectors hugeMin) = 3 andalso
+        List.all (fn v => evalQuadInt (gHuge, v) = IntInf.* (z 2, scale100)) (#vectors hugeMin));
+      Expect.eq Int.toString ("reg-forQfVec-huge-len", 3, fn () => List.length hugeStream);
+
+      (* qfOrbits dimension mismatch *)
+      expectMathError ("reg-qfOrbits-dim-mismatch", MathError.DimensionMismatch,
+        fn () => Lattice.qfOrbits (autoZ2, [infVecFromList [1, 0, 0]]));
+
+      (* QuadForm.solve edge cases & regressions *)
+      checkIso ("reg-solve-1d-zero", g1Zero);
+      checkObs ("reg-solve-1d-pos", g1Pos, z ~1);
+      checkIso ("reg-solve-2d-iso", g2Iso);
+      checkObs ("reg-solve-2d-obs2", g2Obs, z 2);
+      checkIso ("reg-solve-3d-singular", g3Sing);
+      checkIso ("reg-solve-3d-even-p2", g3EvenP2);
+      checkIso ("reg-solve-3d-big-unimod", g3BigScram);
+      checkIso ("reg-solve-4d-lead-sing3", g4LeadSing3);
+      checkIso ("reg-solve-4d-sub3-alt", g4Sub3Alt)
+    end
+
   val tests =
     Test.describe "math/linalg/lattice_qform"
       [Test.it "lattice-lll" testLatticeLll,
@@ -1253,7 +1367,8 @@ struct
        Test.it "quadform-exact" testQuadFormExact,
        Test.it "quadform-numerical" testQuadFormNumerical,
        Test.it "quadform-arithmetic" testQuadFormArithmetic,
-       Test.it "errors" testErrors]
+       Test.it "errors" testErrors,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure LatticeQFormTestMain =

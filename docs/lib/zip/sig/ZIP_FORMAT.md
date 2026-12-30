@@ -21,9 +21,10 @@ structure ZipFormat :> ZIP_FORMAT
 | --- | --- | --- |
 | [`ZipFormat`](../str/ZipFormat.md) | PKWARE APPNOTE.TXT 6.3.10 wire-format types, structured extra fields, MS-DOS / Info-ZIP / NTFS `lib/calendar` timestamp codecs, POSIX/DOS file attributes, and Zip-Slip path hygiene. | [lib/zip/zip\_format.sml](../../../../lib/zip/zip_format.sml) |
 
-PKWARE APPNOTE.TXT 6.3.10 wire-format types, structured extra fields,
-MS-DOS / Info-ZIP / NTFS `lib/calendar` timestamp codecs, POSIX/DOS file
-attributes, and Zip-Slip path hygiene.
+PKWARE APPNOTE 6.3.10 wire-format types, extra fields, and file attributes.
+
+Covers MS-DOS, Info-ZIP, and NTFS `lib/calendar` timestamp codecs, POSIX/DOS
+permissions, and structured ZIP extra fields.
 
 ## Contents
 

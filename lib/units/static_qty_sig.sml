@@ -1,9 +1,9 @@
 (* Ergonomic Standard ML '97 compile-time static dimensional layer using
-   concrete phantom types (`'d qty` for linear/relative quantities and
-   `'d point` for affine absolute scales) across 38 standard SI/engineering
-   dimensions, avoiding HM difference-list occurs-check and value-restriction
-   hazards while providing curated cross-dimension combinators and lossless
-   bridges to dynamic `Quantity.t`.
+   concrete phantom types (`'d qty` and `'d point`).
+
+   Covers 38 standard SI/engineering dimensions while avoiding HM
+   difference-list occurs-check and value-restriction hazards, with curated
+   cross-dimension combinators and lossless bridges to dynamic `Quantity.t`.
 
    Area: Science and engineering *)
 signature STATIC_QTY =

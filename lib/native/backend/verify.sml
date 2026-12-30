@@ -32,7 +32,7 @@ struct
   fun fail (what, m) = raise Error.Bug ("native verifier: " ^ what ^ ": " ^ m)
 
   fun bitsOf (m : IntInf.int) : int list =
-    let fun go (k, m, acc) = if m = 0 then List.rev acc
+    let fun go (k, m, acc) = if IntInf.<= (m, 0) then List.rev acc
                              else go (k + 1, IntInf.~>> (m, 0w1), if IntInf.andb (m, 1) = 1 then k :: acc else acc)
     in go (0, m, []) end
   fun slotsOf (mask, set : NativeImage.set) =
@@ -83,17 +83,19 @@ struct
                                          else ()) (r @ w)) effs
 
       (* ---- the landings ---- *)
+      val setVec = Vector.fromList sets
       fun landings ([], _, _) = ()
         | landings ({offset, pc, mask, set} :: rest, offs, pcs) =
             (if (offset mod 2 = 1) <> oddLandings orelse offset <= 0 orelse offset >= size
              then bad ("a landing at offset " ^ Int.toString offset ^ " of " ^ Int.toString size) else ();
-             if List.exists (fn o' => o' = offset) offs then bad ("two landings at offset " ^ Int.toString offset) else ();
+             if IntMap.member (offs, offset) then bad ("two landings at offset " ^ Int.toString offset) else ();
              if pc <= cstart then bad ("a landing's pc " ^ Int.toString pc ^ " before the function's code") else ();
-             if List.exists (fn p => p = pc) pcs then bad ("two landings with pc " ^ Int.toString pc) else ();
-             let val slots = slotsOf (mask, if null sets then noSet else List.nth (sets, set) handle Subscript => bad "a landing of no set")
+             if IntMap.member (pcs, pc) then bad ("two landings with pc " ^ Int.toString pc) else ();
+             let val slots = slotsOf (mask, if Vector.length setVec = 0 then noSet
+                                            else Vector.sub (setVec, set) handle Subscript => bad "a landing of no set")
              in if List.exists (fn s => s >= frame) slots then bad ("a landing's mask past the frame: " ^ showSlots slots) else () end;
-             landings (rest, offset :: offs, pc :: pcs))
-      val () = landings (lands, [], [])
+             landings (rest, IntMap.insert (offs, offset, ()), IntMap.insert (pcs, pc, ())))
+      val () = landings (lands, IntMap.empty, IntMap.empty)
 
       (* ---- the labels ---- *)
       val labIx = A.labelIndex its
@@ -102,23 +104,30 @@ struct
       val () = List.app (bound "a handler's label") handlers
 
       (* ---- the tables, each after the one before ---- *)
+      val handlerSet = List.foldl (fn (h, m) => IntMap.insert (m, h, ())) IntMap.empty handlers
       fun table ({item, at, entries}, from) =
         let
           fun wrong m = bad ("the table of item " ^ Int.toString item ^ " " ^ m)
           val targets = case Vector.sub (its, item) of Op {targets, ...} => targets | Lab _ => wrong "of no jump"
-          val () = if at < from orelse at mod 4 <> 0 orelse entries < 1 orelse at + 4 * entries > total
+          val () = if at < from orelse at > total orelse at mod 4 <> 0 orelse entries < 1 orelse entries > (total - at) div 4
                    then wrong ("at offset " ^ Int.toString at ^ " of " ^ Int.toString total) else ()
-          val () = List.app (fn l => if List.exists (fn h => h = l) handlers then wrong "of a handler's block" else ()) targets
+          val () = List.app (fn l => if IntMap.member (handlerSet, l) then wrong "of a handler's block" else ()) targets
+          val targetSet = List.foldl (fn (t, m) => IntMap.insert (m, t, ())) IntMap.empty targets
           (* where the blocks start that it may name *)
-          val starts = List.foldl (fn ((l, k), m) => if List.exists (fn t => t = l) targets then IntMap.insert (m, k, l) else m)
+          val starts = List.foldl (fn ((l, k), m) => if IntMap.member (targetSet, l) then IntMap.insert (m, k, l) else m)
                                   IntMap.empty blocks
           fun entry (k, seen) =
             if k = entries then seen
             else
-              let val to = at + Word32.toIntX (Binary.getU32LE (code, at + 4 * k))
-              in case IntMap.find (starts, to) of
+              let
+                val toInf = IntInf.+ (IntInf.fromInt at, Word32.toLargeIntX (Binary.getU32LE (code, at + 4 * k)))
+                val found =
+                  if IntInf.>= (toInf, 0) andalso IntInf.<= (toInf, IntInf.fromInt total)
+                  then IntMap.find (starts, IntInf.toInt toInf)
+                  else NONE
+              in case found of
                    SOME l => entry (k + 1, IntMap.insert (seen, l, ()))
-                 | NONE => wrong ("has its entry " ^ Int.toString k ^ " at offset " ^ Int.toString to ^ ", no block of its item's")
+                 | NONE => wrong ("has its entry " ^ Int.toString k ^ " at offset " ^ IntInf.toString toInf ^ ", no block of its item's")
               end
           val seen = entry (0, IntMap.empty)
         in
@@ -209,14 +218,14 @@ struct
         | go (({id, start, size = s, ...} : NativeImage.func) :: rest, at, ids) =
             (if id < 0 orelse id >= nprog then bad ("function " ^ Int.toString id ^ " of " ^ Int.toString nprog) else ();
              if IntMap.member (ids, id) then bad ("function " ^ Int.toString id ^ " twice") else ();
-             if start < at orelse start mod 16 <> 0 orelse s <= 0 orelse start + s > size
+             if start < at orelse start mod 16 <> 0 orelse s <= 0 orelse start > size orelse s > size - start
              then bad ("function " ^ Int.toString id ^ " at " ^ Int.toString start ^ ", size " ^ Int.toString s) else ();
              go (rest, start + s, IntMap.insert (ids, id, ())))
       val () = go (funcs, 0, IntMap.empty)
       val codeEnd = List.foldl (fn ({start, size = s, ...} : NativeImage.func, e) => Int.max (e, start + s)) 0 funcs
-      val () = List.app (fn (at, h) => if at < codeEnd orelse at mod 8 <> 0 orelse at + 8 > size
+      val () = List.app (fn (at, h) => if at < codeEnd orelse at mod 8 <> 0 orelse size < 8 orelse at > size - 8
                                        then bad ("helper " ^ h ^ "'s slot at " ^ Int.toString at) else ()) helpers
-      val () = List.app (fn (at, r) => if at < codeEnd orelse at mod 8 <> 0 orelse at + 8 > size
+      val () = List.app (fn (at, r) => if at < codeEnd orelse at mod 8 <> 0 orelse size < 8 orelse at > size - 8
                                        then bad ("real " ^ Int.toString r ^ "'s slot at " ^ Int.toString at) else ()) reals
     in () end
 end

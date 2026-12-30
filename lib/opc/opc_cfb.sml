@@ -110,6 +110,7 @@ struct
   type cfb = {
     src : ByteSource.source,
     closed : bool ref,
+    totalRead : IntInf.int ref,
     limits : limits,
     version : version,
     sectorSize : int,
@@ -126,7 +127,7 @@ struct
 
   fun readSector (src : ByteSource.source, sectorSize : int, secIdx : int) : Word8Vector.vector =
     let
-      val off = IntInf.* (IntInf.fromInt (secIdx + 1), IntInf.fromInt sectorSize)
+      val off = IntInf.* (IntInf.+ (IntInf.fromInt secIdx, IntInf.fromInt 1), IntInf.fromInt sectorSize)
       val fileSz = ByteSource.size src
     in
       if IntInf.< (off, IntInf.fromInt 0) orelse IntInf.>= (off, fileSz) then
@@ -175,17 +176,35 @@ struct
 
   fun decodeUtf16LeName (raw : Word8Vector.vector, off : int, byteLen : int) : string =
     let
-      val usable = Int.min (64, Int.max (0, byteLen))
-      val withoutNul =
-        if usable >= 2
-           andalso Word8Vector.sub (raw, off + usable - 2) = 0w0
-           andalso Word8Vector.sub (raw, off + usable - 1) = 0w0
-        then usable - 2
-        else usable
-      val slice = Word8VectorSlice.slice (raw, off, SOME withoutNul)
+      val () =
+        if byteLen < 2 orelse byteLen > 64 orelse byteLen mod 2 <> 0 then
+          fail (CorruptDirectory, "invalid CFB directory entry name byte length " ^ Int.toString byteLen)
+        else if Word8Vector.sub (raw, off + byteLen - 2) <> 0w0
+                orelse Word8Vector.sub (raw, off + byteLen - 1) <> 0w0 then
+          fail (CorruptDirectory, "CFB directory entry name is not NUL-terminated")
+        else ()
+      val usable = byteLen - 2
+      fun checkNoInnerNul i =
+        if i >= usable then ()
+        else if Word8Vector.sub (raw, off + i) = 0w0 andalso Word8Vector.sub (raw, off + i + 1) = 0w0 then
+          fail (CorruptDirectory, "CFB directory entry name contains embedded NUL")
+        else checkNoInnerNul (i + 2)
+      val () = checkNoInnerNul 0
+      val slice = Word8VectorSlice.slice (raw, off, SOME usable)
+      val nm = Encoding.decodeBytesWith (Encoding.Utf16LE, Encoding.Replace, Word8VectorSlice.vector slice)
+      val () =
+        if String.size nm = 0 then
+          fail (CorruptDirectory, "CFB directory entry name is empty")
+        else if CharVector.exists (fn c => c = #"/" orelse c = #"\\") nm then
+          fail (CorruptDirectory, "CFB directory entry name contains forbidden path separator")
+        else ()
     in
-      Encoding.decodeBytesWith (Encoding.Utf16LE, Encoding.Replace, Word8VectorSlice.vector slice)
+      nm
     end
+
+  datatype walk_item =
+      WalkNode of string * Word32.word
+    | EmitNode of string * raw_dir
 
   fun openSource (lim : limits) (src : ByteSource.source) : cfb =
     let
@@ -212,15 +231,45 @@ struct
         | (4, 12) => (V4, 4096)
         | _ => fail (CorruptHeader, "unsupported CFB version/sectorShift " ^ Int.toString majorVer ^ "/" ^ Int.toString sectorShift)
       val numFatSects = Binary.getU32LE (hdr, 44)
+      val () =
+        if numFatSects = 0w0 then fail (CorruptHeader, "CFB header declares zero FAT sectors")
+        else ()
       val firstDirSect = Binary.getU32LE (hdr, 48)
-      val miniCutoff = IntInf.fromInt (Option.getOpt (Binary.u32ToInt (Binary.getU32LE (hdr, 56)), 4096))
+      val miniCutoffRaw = Binary.getU32LE (hdr, 56)
+      val () =
+        if miniCutoffRaw <> 0wx00001000 then
+          fail (CorruptHeader, "CFB mini-stream cutoff must be 4096 (0x1000)")
+        else ()
+      val miniCutoff = IntInf.fromInt 4096
       val firstMiniFatSect = Binary.getU32LE (hdr, 60)
       val numMiniFatSects = Binary.getU32LE (hdr, 64)
       val firstDifatSect = Binary.getU32LE (hdr, 68)
       val numDifatSects = Binary.getU32LE (hdr, 72)
 
-      (* Build DIFAT list of FAT sector locations *)
+      val entriesPerSector = sectorSize div 4
+      val maxFatEntries = #maxFatChainSteps lim
+      val maxFatLimitInf = IntInf.* (IntInf.fromInt maxFatEntries, IntInf.fromInt 4)
+      val () =
+        if IntInf.< (maxFatLimitInf, IntInf.fromInt 0) then
+          fail (LimitExceeded, "invalid negative maxFatChainSteps")
+        else ()
+
+      (* Build DIFAT list of FAT sector locations with incremental limit enforcement *)
       val fatSectsRev = ref ([] : int list)
+      val fatSectCount = ref 0
+      fun pushFatSect (idx : int) =
+        let
+          val nextCount = !fatSectCount + 1
+          val nextEntriesInf = IntInf.* (IntInf.fromInt nextCount, IntInf.fromInt entriesPerSector)
+        in
+          if IntInf.> (nextEntriesInf, maxFatLimitInf)
+             orelse IntInf.> (nextEntriesInf, IntInf.fromInt Array.maxLen) then
+            fail (LimitExceeded, "CFB FAT size exceeds limit")
+          else
+            (fatSectCount := nextCount;
+             fatSectsRev := idx :: !fatSectsRev)
+        end
+
       fun readInlineDifat i =
         if i >= 109 then ()
         else
@@ -230,7 +279,7 @@ struct
             else if Word32.> (s, MAXREGSECT) then fail (CorruptFat, "invalid DIFAT entry")
             else
               (case Binary.u32ToInt s of
-                 SOME idx => (fatSectsRev := idx :: !fatSectsRev; readInlineDifat (i + 1))
+                 SOME idx => (pushFatSect idx; readInlineDifat (i + 1))
                | NONE => fail (CorruptFat, "DIFAT sector index out of range"))
           end
       val () = readInlineDifat 0
@@ -238,8 +287,10 @@ struct
       (* Follow chained DIFAT sectors if any *)
       val difatEntriesPerSector = (sectorSize div 4) - 1
       val difatVisited = ref IntSet.empty
-      fun followDifat (cur : Word32.word, rem : Word32.word) =
+      fun followDifat (cur : Word32.word, rem : Word32.word, steps : int) =
         if cur = ENDOFCHAIN orelse cur = FREESECT orelse rem = 0w0 then ()
+        else if steps >= #maxFatChainSteps lim then
+          fail (LimitExceeded, "CFB DIFAT chain exceeded maxFatChainSteps")
         else if Word32.> (cur, MAXREGSECT) then fail (CorruptFat, "invalid DIFAT chain pointer")
         else
           let
@@ -260,25 +311,31 @@ struct
                       else if Word32.> (s, MAXREGSECT) then fail (CorruptFat, "invalid chained DIFAT entry")
                       else
                         (case Binary.u32ToInt s of
-                           SOME si => (fatSectsRev := si :: !fatSectsRev; scan (j + 1))
+                           SOME si => (pushFatSect si; scan (j + 1))
                          | NONE => fail (CorruptFat, "chained DIFAT sector overflow"))
                     end
                 val () = scan 0
                 val next = Binary.getU32LE (sec, difatEntriesPerSector * 4)
               in
-                followDifat (next, Word32.- (rem, 0w1))
+                followDifat (next, Word32.- (rem, 0w1), steps + 1)
               end
           end
-      val () = followDifat (firstDifatSect, numDifatSects)
+      val () = followDifat (firstDifatSect, numDifatSects, 0)
 
       val fatSectList = List.rev (!fatSectsRev)
-      val entriesPerSector = sectorSize div 4
-      val maxFatEntries = #maxFatChainSteps lim
-      val totalFatEntriesInf = IntInf.* (IntInf.fromInt (length fatSectList), IntInf.fromInt entriesPerSector)
-      val maxFatLimitInf = IntInf.* (IntInf.fromInt maxFatEntries, IntInf.fromInt 4)
+      (* Reject duplicate FAT sector pointers after limit checks *)
       val () =
-        if IntInf.< (maxFatLimitInf, IntInf.fromInt 0)
-           orelse IntInf.> (totalFatEntriesInf, maxFatLimitInf)
+        let
+          fun checkUnique ([], _) = ()
+            | checkUnique (s :: rest, seen) =
+                if IntSet.member (seen, s) then
+                  fail (CorruptFat, "duplicate FAT sector " ^ Int.toString s ^ " in DIFAT")
+                else checkUnique (rest, IntSet.add (seen, s))
+        in checkUnique (fatSectList, IntSet.empty) end
+
+      val totalFatEntriesInf = IntInf.* (IntInf.fromInt (length fatSectList), IntInf.fromInt entriesPerSector)
+      val () =
+        if IntInf.> (totalFatEntriesInf, maxFatLimitInf)
            orelse IntInf.> (totalFatEntriesInf, IntInf.fromInt Array.maxLen) then
           fail (LimitExceeded, "CFB FAT size exceeds limit")
         else ()
@@ -334,8 +391,16 @@ struct
       (* Load Directory stream *)
       val dirSects = followChain (fat, firstDirSect, #maxFatChainSteps lim)
       val dirEntriesPerSector = sectorSize div 128
+      val totalDirSlotsInf = IntInf.* (IntInf.fromInt (length dirSects), IntInf.fromInt dirEntriesPerSector)
+      val maxDirSlotsInf = IntInf.max (IntInf.* (IntInf.fromInt (#maxEntries lim), IntInf.fromInt 8), IntInf.fromInt 4096)
+      val () =
+        if IntInf.> (totalDirSlotsInf, maxDirSlotsInf)
+           orelse IntInf.> (totalDirSlotsInf, IntInf.fromInt Vector.maxLen) then
+          fail (LimitExceeded, "CFB directory stream exceeds entry limit")
+        else ()
       val rawDirsRev = ref ([] : raw_dir option list)
       val didCounter = ref 0
+      val activeDirCount = ref 0
       fun parseDirSectors [] = ()
         | parseDirSectors (secIdx :: rest) =
             let
@@ -353,13 +418,21 @@ struct
                         0 => NONE
                       | 1 => SOME Storage
                       | 2 => SOME Stream
-                      | 5 => SOME RootStorage
-                      | _ => NONE
+                      | 5 =>
+                          if did = 0 then SOME RootStorage
+                          else fail (CorruptDirectory, "unexpected RootStorage at non-zero DID " ^ Int.toString did)
+                      | _ => fail (CorruptDirectory, "invalid CFB directory object type " ^ Int.toString objType)
                   in
                     case recOpt of
                       NONE => (rawDirsRev := NONE :: !rawDirsRev; parseOne (j + 1))
                     | SOME kind =>
                         let
+                          val () =
+                            if did > 0 then
+                              (if !activeDirCount >= #maxEntries lim then
+                                 fail (LimitExceeded, "CFB directory entry count exceeds maxEntries")
+                               else activeDirCount := !activeDirCount + 1)
+                            else ()
                           val nameLen = Binary.getU16LE (sec, off + 64)
                           val nm = decodeUtf16LeName (sec, off, nameLen)
                           val leftSid = Binary.getU32LE (sec, off + 68)
@@ -406,20 +479,35 @@ struct
         then Vector.fromList []
         else Vector.fromList (followChain (fat, #startSect rootDir, #maxFatChainSteps lim))
 
-      (* Traverse directory tree safely with visited set *)
+      (* Traverse directory tree iteratively (immune to deep-BST stack overflow) with visited set *)
       val visitedDids = ref (IntSet.singleton 0)
       val entriesRev = ref ([] : entry_rec list)
       val mapRef = ref (StringMap.empty : entry_rec StringMap.map)
       val countRef = ref 0
+      val totalStreamBytesRef = ref (IntInf.fromInt 0)
 
       fun addEntry (parentPrefix : string, rd : raw_dir) =
         let
           val () =
             if !countRef >= #maxEntries lim then fail (LimitExceeded, "CFB directory entry count exceeds maxEntries")
             else countRef := !countRef + 1
+          val () =
+            if #kind rd = Stream then
+              let val nextTotal = IntInf.+ (!totalStreamBytesRef, #size rd)
+              in
+                if IntInf.> (nextTotal, #maxTotalBytes lim) then
+                  fail (LimitExceeded, "CFB cumulative declared stream bytes exceeds maxTotalBytes")
+                else totalStreamBytesRef := nextTotal
+              end
+            else ()
           val fullPath =
             if String.size parentPrefix = 0 then #name rd
             else parentPrefix ^ "/" ^ #name rd
+          val key = pathKey fullPath
+          val () =
+            if isSome (StringMap.find (!mapRef, key)) then
+              fail (CorruptDirectory, "duplicate CFB directory path '" ^ fullPath ^ "'")
+            else ()
           val useMini = #kind rd = Stream andalso IntInf.< (#size rd, miniCutoff) andalso IntInf.> (#size rd, IntInf.fromInt 0)
           val info : dir_entry = {
             path = fullPath, name = #name rd, kind = #kind rd, size = #size rd,
@@ -428,40 +516,45 @@ struct
           val erec : entry_rec = {info = info, startSect = #startSect rd, useMini = useMini}
         in
           entriesRev := erec :: !entriesRev;
-          mapRef := StringMap.insert (!mapRef, pathKey fullPath, erec);
+          mapRef := StringMap.insert (!mapRef, key, erec);
           fullPath
         end
 
-      fun walkTree (parentPrefix : string, sid : Word32.word) =
-        if sid = NOSTREAM then ()
-        else
-          let
-            val idx =
-              case Binary.u32ToInt sid of
-                SOME i => i
-              | NONE => fail (CorruptDirectory, "CFB directory sibling ID overflow")
-          in
-            if idx < 0 orelse idx >= Vector.length rawDirs then
-              fail (CorruptDirectory, "CFB directory ID " ^ Int.toString idx ^ " out of bounds")
-            else if IntSet.member (!visitedDids, idx) then
-              fail (CycleDetected, "cyclic CFB directory tree at DID " ^ Int.toString idx)
+      fun walkIter [] = ()
+        | walkIter (WalkNode (parentPrefix, sid) :: rest) =
+            if sid = NOSTREAM then walkIter rest
             else
               let
-                val () = visitedDids := IntSet.add (!visitedDids, idx)
+                val idx =
+                  case Binary.u32ToInt sid of
+                    SOME i => i
+                  | NONE => fail (CorruptDirectory, "CFB directory sibling ID overflow")
               in
-                case Vector.sub (rawDirs, idx) of
-                  NONE => ()
-                | SOME rd =>
-                    (walkTree (parentPrefix, #leftSid rd);
-                     let val myPath = addEntry (parentPrefix, rd)
-                     in
-                       if #kind rd = Storage then walkTree (myPath, #childSid rd) else ();
-                       walkTree (parentPrefix, #rightSid rd)
-                     end)
+                if idx < 0 orelse idx >= Vector.length rawDirs then
+                  fail (CorruptDirectory, "CFB directory ID " ^ Int.toString idx ^ " out of bounds")
+                else if IntSet.member (!visitedDids, idx) then
+                  fail (CycleDetected, "cyclic CFB directory tree at DID " ^ Int.toString idx)
+                else
+                  let
+                    val () = visitedDids := IntSet.add (!visitedDids, idx)
+                  in
+                    case Vector.sub (rawDirs, idx) of
+                      NONE => fail (CorruptDirectory, "CFB directory points to unallocated DID " ^ Int.toString idx)
+                    | SOME rd =>
+                        walkIter (WalkNode (parentPrefix, #leftSid rd)
+                                  :: EmitNode (parentPrefix, rd)
+                                  :: WalkNode (parentPrefix, #rightSid rd)
+                                  :: rest)
+                  end
               end
-          end
+        | walkIter (EmitNode (parentPrefix, rd) :: rest) =
+            let val myPath = addEntry (parentPrefix, rd)
+            in
+              if #kind rd = Storage then walkIter (WalkNode (myPath, #childSid rd) :: rest)
+              else walkIter rest
+            end
 
-      val () = walkTree ("", #childSid rootDir)
+      val () = walkIter [WalkNode ("", #childSid rootDir)]
       val notes =
         if Word32.toLargeInt numFatSects <> IntInf.fromInt (length fatSectList) then
           ["header numFatSectors (" ^ Word32.toString numFatSects ^ ") differs from DIFAT count (" ^ Int.toString (length fatSectList) ^ ")"]
@@ -470,6 +563,7 @@ struct
       {
         src = src,
         closed = ref false,
+        totalRead = ref (IntInf.fromInt 0),
         limits = lim,
         version = ver,
         sectorSize = sectorSize,
@@ -502,70 +596,94 @@ struct
   fun find (c : cfb, path : string) = Option.map #info (StringMap.find (#entryMap c, pathKey path))
 
   fun streamStream (c : cfb, path : string, emit : Word8VectorSlice.slice -> unit) : unit =
-    case StringMap.find (#entryMap c, pathKey path) of
-      NONE => fail (StreamNotFound, "CFB stream not found: '" ^ path ^ "'")
-    | SOME erec =>
-        let
-          val () =
-            if #kind (#info erec) <> Stream then
-              fail (StreamNotFound, "CFB entry '" ^ path ^ "' is not a stream")
-            else ()
-          val sz = #size (#info erec)
-          val () =
-            if IntInf.> (sz, #maxStreamBytes (#limits c)) then
-              fail (LimitExceeded, "CFB stream '" ^ path ^ "' exceeds maxStreamBytes")
-            else ()
-        in
-          if IntInf.<= (sz, IntInf.fromInt 0) then ()
-          else if #useMini erec then
-            let
-              val chain = followChain (#miniFat c, #startSect erec, #maxFatChainSteps (#limits c))
-              val secSize = #sectorSize c
-              val minisPerSec = secSize div 64
-              val miniSecs = #miniStreamSectors c
-              fun emitMini ([], rem) =
-                    if IntInf.> (rem, IntInf.fromInt 0) then fail (Truncated, "CFB mini-stream chain shorter than declared size")
-                    else ()
-                | emitMini (msIdx :: rest, rem) =
-                    if IntInf.<= (rem, IntInf.fromInt 0) then ()
-                    else
-                      let
-                        val containerIdx = msIdx div minisPerSec
-                        val offInSec = (msIdx mod minisPerSec) * 64
-                        val () =
-                          if containerIdx < 0 orelse containerIdx >= Vector.length miniSecs then
-                            fail (CorruptFat, "mini-sector " ^ Int.toString msIdx ^ " outside MiniStream")
-                          else ()
-                        val sec = readSector (#src c, secSize, Vector.sub (miniSecs, containerIdx))
-                        val take = IntInf.toInt (IntInf.min (IntInf.fromInt 64, rem))
-                      in
-                        emit (Word8VectorSlice.slice (sec, offInSec, SOME take));
-                        emitMini (rest, IntInf.- (rem, IntInf.fromInt take))
-                      end
-            in
-              emitMini (chain, sz)
-            end
-          else
-            let
-              val chain = followChain (#fat c, #startSect erec, #maxFatChainSteps (#limits c))
-              val secSize = #sectorSize c
-              fun emitSec ([], rem) =
-                    if IntInf.> (rem, IntInf.fromInt 0) then fail (Truncated, "CFB regular stream chain shorter than declared size")
-                    else ()
-                | emitSec (secIdx :: rest, rem) =
-                    if IntInf.<= (rem, IntInf.fromInt 0) then ()
-                    else
-                      let
-                        val sec = readSector (#src c, secSize, secIdx)
-                        val take = IntInf.toInt (IntInf.min (IntInf.fromInt secSize, rem))
-                      in
-                        emit (Word8VectorSlice.slice (sec, 0, SOME take));
-                        emitSec (rest, IntInf.- (rem, IntInf.fromInt take))
-                      end
-            in
-              emitSec (chain, sz)
-            end
-        end
+    let
+      val () =
+        if !(#closed c) then fail (IoError, "CFB container is closed")
+        else ()
+    in
+      case StringMap.find (#entryMap c, pathKey path) of
+        NONE => fail (StreamNotFound, "CFB stream not found: '" ^ path ^ "'")
+      | SOME erec =>
+          let
+            val () =
+              if #kind (#info erec) <> Stream then
+                fail (StreamNotFound, "CFB entry '" ^ path ^ "' is not a stream")
+              else ()
+            val sz = #size (#info erec)
+            val () =
+              if IntInf.> (sz, #maxStreamBytes (#limits c)) then
+                fail (LimitExceeded, "CFB stream '" ^ path ^ "' exceeds maxStreamBytes")
+              else if IntInf.> (IntInf.+ (!(#totalRead c), sz), #maxTotalBytes (#limits c)) then
+                fail (LimitExceeded, "CFB cumulative read bytes exceeds maxTotalBytes")
+              else ()
+          in
+            if IntInf.<= (sz, IntInf.fromInt 0) then ()
+            else if #useMini erec then
+              let
+                val chain = followChain (#miniFat c, #startSect erec, #maxFatChainSteps (#limits c))
+                val secSize = #sectorSize c
+                val minisPerSec = secSize div 64
+                val miniSecs = #miniStreamSectors c
+                val miniSz = #miniStreamSize c
+                val cachedSec = ref (NONE : (int * Word8Vector.vector) option)
+                fun getContainerSec (cIdx : int) : Word8Vector.vector =
+                  case !cachedSec of
+                    SOME (idx, bv) => if idx = cIdx then bv else
+                      let val bv' = readSector (#src c, secSize, Vector.sub (miniSecs, cIdx))
+                      in cachedSec := SOME (cIdx, bv'); bv' end
+                  | NONE =>
+                      let val bv' = readSector (#src c, secSize, Vector.sub (miniSecs, cIdx))
+                      in cachedSec := SOME (cIdx, bv'); bv' end
+                fun emitMini ([], rem) =
+                      if IntInf.> (rem, IntInf.fromInt 0) then fail (Truncated, "CFB mini-stream chain shorter than declared size")
+                      else ()
+                  | emitMini (msIdx :: rest, rem) =
+                      if IntInf.<= (rem, IntInf.fromInt 0) then ()
+                      else
+                        let
+                          val containerIdx = msIdx div minisPerSec
+                          val offInSec = (msIdx mod minisPerSec) * 64
+                          val take = IntInf.toInt (IntInf.min (IntInf.fromInt 64, rem))
+                          val byteStart = IntInf.* (IntInf.fromInt msIdx, IntInf.fromInt 64)
+                          val byteEnd = IntInf.+ (byteStart, IntInf.fromInt take)
+                          val () =
+                            if containerIdx < 0 orelse containerIdx >= Vector.length miniSecs then
+                              fail (CorruptFat, "mini-sector " ^ Int.toString msIdx ^ " outside MiniStream")
+                            else if IntInf.> (byteEnd, miniSz) then
+                              fail (Truncated, "mini-sector " ^ Int.toString msIdx ^ " extends past MiniStream size")
+                            else ()
+                          val sec = getContainerSec containerIdx
+                        in
+                          #totalRead c := IntInf.+ (!(#totalRead c), IntInf.fromInt take);
+                          emit (Word8VectorSlice.slice (sec, offInSec, SOME take));
+                          emitMini (rest, IntInf.- (rem, IntInf.fromInt take))
+                        end
+              in
+                emitMini (chain, sz)
+              end
+            else
+              let
+                val chain = followChain (#fat c, #startSect erec, #maxFatChainSteps (#limits c))
+                val secSize = #sectorSize c
+                fun emitSec ([], rem) =
+                      if IntInf.> (rem, IntInf.fromInt 0) then fail (Truncated, "CFB regular stream chain shorter than declared size")
+                      else ()
+                  | emitSec (secIdx :: rest, rem) =
+                      if IntInf.<= (rem, IntInf.fromInt 0) then ()
+                      else
+                        let
+                          val sec = readSector (#src c, secSize, secIdx)
+                          val take = IntInf.toInt (IntInf.min (IntInf.fromInt secSize, rem))
+                        in
+                          #totalRead c := IntInf.+ (!(#totalRead c), IntInf.fromInt take);
+                          emit (Word8VectorSlice.slice (sec, 0, SOME take));
+                          emitSec (rest, IntInf.- (rem, IntInf.fromInt take))
+                        end
+              in
+                emitSec (chain, sz)
+              end
+          end
+    end
 
   fun readStream (c : cfb, path : string) : Word8Vector.vector =
     let
@@ -578,14 +696,47 @@ struct
   fun validate (c : cfb) : string list =
     let
       val errsRev = ref (List.rev (#validationNotes c))
+      val secSize = #sectorSize c
+      val minisPerSec = secSize div 64
+      val miniSecsLen = Vector.length (#miniStreamSectors c)
+      val miniSz = #miniStreamSize c
       val () =
         List.app
           (fn erec =>
-            if #kind (#info erec) = Stream andalso IntInf.> (#size (#info erec), IntInf.fromInt 0) then
-              (ignore (if #useMini erec then followChain (#miniFat c, #startSect erec, #maxFatChainSteps (#limits c))
-                       else followChain (#fat c, #startSect erec, #maxFatChainSteps (#limits c))))
-              handle CfbError {message, ...} => errsRev := (#path (#info erec) ^ ": " ^ message) :: !errsRev
-            else ())
+            let val sz = #size (#info erec)
+            in
+              if #kind (#info erec) = Stream andalso IntInf.> (sz, IntInf.fromInt 0) then
+                (if #useMini erec then
+                   let
+                     val chain = followChain (#miniFat c, #startSect erec, #maxFatChainSteps (#limits c))
+                     val cap = IntInf.* (IntInf.fromInt (length chain), IntInf.fromInt 64)
+                     val () =
+                       if IntInf.< (cap, sz) then
+                         errsRev := (#path (#info erec) ^ ": mini-stream chain shorter than declared size") :: !errsRev
+                       else ()
+                     val outOfBounds =
+                       List.exists (fn msIdx =>
+                         let val cIdx = msIdx div minisPerSec
+                         in cIdx < 0 orelse cIdx >= miniSecsLen
+                            orelse IntInf.>= (IntInf.* (IntInf.fromInt msIdx, IntInf.fromInt 64), miniSz)
+                         end) chain
+                   in
+                     if outOfBounds then
+                       errsRev := (#path (#info erec) ^ ": mini-sector lies outside MiniStream bounds") :: !errsRev
+                     else ()
+                   end
+                 else
+                   let
+                     val chain = followChain (#fat c, #startSect erec, #maxFatChainSteps (#limits c))
+                     val cap = IntInf.* (IntInf.fromInt (length chain), IntInf.fromInt secSize)
+                   in
+                     if IntInf.< (cap, sz) then
+                       errsRev := (#path (#info erec) ^ ": regular stream chain shorter than declared size") :: !errsRev
+                     else ()
+                   end)
+                handle CfbError {message, ...} => errsRev := (#path (#info erec) ^ ": " ^ message) :: !errsRev
+              else ()
+            end)
           (#entryList c)
     in
       List.rev (!errsRev)
@@ -788,15 +939,20 @@ struct
         let
           val sorted = Vector.fromList (ListSort.sort (fn (a, b) => cmpCfbName (nodeName a, nodeName b)) nodes)
           val n = Vector.length sorted
+          fun calcMaxDepth (lo : int, hi : int, depth : int) : int =
+            if lo > hi then depth - 1
+            else
+              let val mid = (lo + hi) div 2
+              in Int.max (calcMaxDepth (lo, mid - 1, depth + 1), calcMaxDepth (mid + 1, hi, depth + 1)) end
+          val maxDepth = calcMaxDepth (0, n - 1, 0)
           fun buildRange (lo : int, hi : int, depth : int) : Word32.word =
             if lo > hi then NOSTREAM
             else
               let
                 val mid = (lo + hi) div 2
                 val node = Vector.sub (sorted, mid)
-                (* Leaf level red, internal black satisfies valid RB invariants *)
-                val isLeaf = lo = hi andalso depth > 0
-                val col = if isLeaf then 0 else 1
+                (* Only deepest-level leaves are red, ensuring uniform black-height *)
+                val col = if depth = maxDepth andalso depth > 0 then 0 else 1
                 val left = buildRange (lo, mid - 1, depth + 1)
                 val right = buildRange (mid + 1, hi, depth + 1)
               in

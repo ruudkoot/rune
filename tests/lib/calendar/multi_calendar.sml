@@ -761,7 +761,81 @@ struct
           andalso (ignore (CalendarSystem.isLeapYear (sys, 1, bigInt));
                    ignore (CalendarSystem.isLeapYear (sys, 0, minInt));
                    true))
-          allSystems)
+          allSystems);
+      let
+        val boundaryDates = [
+          CivilDate.minDate,
+          CivilDate.addDays (CivilDate.minDate, 1),
+          CivilDate.addDays (CivilDate.maxDate, ~1),
+          CivilDate.maxDate
+        ]
+        val janFiscal = CalendarSystem.Fiscal (CalendarSystem.FiscalMonthly {startMonth = 1, labelByEndYear = false})
+        val fastStepSystems = [
+          CalendarSystem.Gregorian,
+          CalendarSystem.Julian,
+          CalendarSystem.IsoWeek,
+          usFederalFiscal,
+          nrf454Fiscal,
+          CalendarSystem.Hebrew,
+          CalendarSystem.IslamicTabularCivil,
+          CalendarSystem.IslamicTabularAstro,
+          CalendarSystem.IslamicUmmAlQura,
+          CalendarSystem.PersianAstro,
+          CalendarSystem.PersianArithmetic,
+          CalendarSystem.Coptic,
+          CalendarSystem.Ethiopic,
+          CalendarSystem.IndianCivil
+        ]
+        val stepGrains = [
+          CalendarSystem.GrainYear,
+          CalendarSystem.GrainHalfYear,
+          CalendarSystem.GrainQuarter,
+          CalendarSystem.GrainMonth
+        ]
+        fun stepOneByOne (b, k) =
+          if k = 0 then b
+          else stepOneByOne (CalendarSystem.stepBucket (b, 1), k - 1)
+        val hM0 = CalendarSystem.bucketOf (CalendarSystem.Hebrew, CalendarSystem.GrainMonth) d2024Feb29
+        val copM0 = CalendarSystem.bucketOf (CalendarSystem.Coptic, CalendarSystem.GrainMonth) d2024Feb29
+      in
+        check ("IndianCivil and IslamicUmmAlQura lossless round-trip at minDate and maxDate",
+          List.all (fn d =>
+            CalendarSystem.toCivilDate (CalendarSystem.fromCivilDate CalendarSystem.IndianCivil d) = d
+            andalso CalendarSystem.toCivilDate (CalendarSystem.fromCivilDate CalendarSystem.IslamicUmmAlQura d) = d)
+            boundaryDates);
+        check ("FiscalMonthly and FiscalRetail445 isLeapYear accurate at minYear and maxYear",
+          CalendarSystem.isLeapYear (janFiscal, 1, 1000000000)
+          andalso not (CalendarSystem.isLeapYear (janFiscal, 1, 999999999))
+          andalso CalendarSystem.isLeapYear (janFiscal, 0, ~1000000000)
+          andalso CalendarSystem.isLeapYear (retail445DecFri, 1, 999999999)
+          andalso DateRange.dayCount (CalendarSystem.bucketRange
+                    (CalendarSystem.bucketOf (retail445DecFri, CalendarSystem.GrainYear) (ymd (999999999, 6, 15)))) = 371
+          andalso not (CalendarSystem.isLeapYear (retail445DecFri, 1, 1000000000)));
+        check ("stepBucket O(1) large-jump round-trips (+/-50000) and Int.minInt/Int.maxInt safety",
+          List.all (fn sys =>
+            List.all (fn g =>
+              let
+                val b = CalendarSystem.bucketOf (sys, g) d2024Feb29
+                val fwd = CalendarSystem.stepBucket (b, 50000)
+                val bwd = CalendarSystem.stepBucket (b, ~50000)
+              in
+                CalendarSystem.stepBucket (fwd, ~50000) = b
+                andalso CalendarSystem.stepBucket (bwd, 50000) = b
+              end) stepGrains) fastStepSystems
+          andalso List.all (fn sys =>
+            List.all (fn g =>
+              let
+                val b = CalendarSystem.bucketOf (sys, g) d2024Feb29
+              in
+                raisesCalendarError (fn () => CalendarSystem.stepBucket (b, minInt))
+                andalso raisesCalendarError (fn () => CalendarSystem.stepBucket (b, bigInt))
+              end) [CalendarSystem.GrainYear, CalendarSystem.GrainQuarter, CalendarSystem.GrainMonth]) allSystems
+          andalso CalendarSystem.stepBucket (hM0, 30) = stepOneByOne (hM0, 30)
+          andalso #year (CalendarSystem.bucketParts (CalendarSystem.stepBucket (copM0, 13)))
+                  = #year (CalendarSystem.bucketParts copM0) + 1
+          andalso #index (CalendarSystem.bucketParts (CalendarSystem.stepBucket (copM0, 13)))
+                  = #index (CalendarSystem.bucketParts copM0))
+      end
     end
 
   val tests =

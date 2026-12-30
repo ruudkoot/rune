@@ -1,6 +1,7 @@
-(* Pure Standard ML reversible pre-compression executable and signal filters
-   (7z and XZ BCJ x86/ARM/ARMThumb/ARM64/PPC/SPARC/IA64/RISC-V, Delta,
-   Swap2/Swap4, and 4-stream BCJ2).
+(* Pure Standard ML reversible pre-compression executable and signal filters.
+
+   Covers 7z and XZ BCJ (x86, ARM, ARMThumb, ARM64, PowerPC, SPARC, IA64,
+   RISC-V), Delta, Swap2/Swap4, and 4-stream BCJ2.
 
    Area: Compression and archives *)
 signature BCJ =

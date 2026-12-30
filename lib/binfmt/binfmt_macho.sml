@@ -96,8 +96,18 @@ struct
   type obj_symbol_spec = {name : string, sectionIndex : int, isExternal : bool, value : IntInf.int}
   type obj_reloc_spec = {sectionIndex : int, address : int, symName : string, kind : A.reloc_kind}
 
+  val zeroInf = IntInf.fromInt 0
+  val noBytes = Word8Vector.fromList []
+
+  fun addFits (a : int, b : int, limit : int) : bool =
+    a >= 0 andalso b >= 0 andalso a <= limit andalso b <= limit - a
+
+  fun mulAddFits (base : int, count : int, stride : int, limit : int) : bool =
+    base >= 0 andalso base <= limit andalso count >= 0 andalso stride >= 0
+    andalso (stride = 0 orelse count <= (limit - base) div stride)
+
   fun subVec (v, s, len) =
-    if len <= 0 orelse s < 0 orelse s >= Word8Vector.length v then Word8Vector.fromList []
+    if len <= 0 orelse s < 0 orelse s >= Word8Vector.length v then noBytes
     else Word8VectorSlice.vector (Word8VectorSlice.slice (v, s, SOME (Int.min (len, Word8Vector.length v - s))))
 
   (* A 64-bit offset or size from the file as an int, clamped to
@@ -108,14 +118,44 @@ struct
     else if IntInf.< (n, IntInf.fromInt ~1) then ~1
     else IntInf.toInt n
 
-  fun readCString (v, off) =
-    let val n = Word8Vector.length v
-        fun find i = if i >= n orelse Word8Vector.sub (v, i) = 0w0 then i else find (i + 1)
-    in if off < 0 orelse off >= n then "" else Byte.bytesToString (subVec (v, off, find off - off)) end
+  fun readCStringBounded (v : Word8Vector.vector, off : int, limit : int) : string =
+    let val hi = Int.min (limit, Word8Vector.length v)
+        fun find i = if i >= hi orelse Word8Vector.sub (v, i) = 0w0 then i else find (i + 1)
+    in if off < 0 orelse off >= hi then "" else Byte.bytesToString (subVec (v, off, find off - off)) end
 
   fun readFixed16 (v, off) =
-    let fun stop i = if i >= 16 orelse Word8Vector.sub (v, off + i) = 0w0 then i else stop (i + 1)
-    in Byte.bytesToString (subVec (v, off, stop 0)) end
+    if not (addFits (off, 16, Word8Vector.length v)) then ""
+    else
+      let fun stop i = if i >= 16 orelse Word8Vector.sub (v, off + i) = 0w0 then i else stop (i + 1)
+      in Byte.bytesToString (subVec (v, off, stop 0)) end
+
+  fun hashStr (s : string) : Word32.word =
+    let
+      val n = String.size s
+      fun lp (i, h) =
+        if i >= n then h
+        else lp (i + 1, Word32.* (Word32.xorb (h, Word32.fromInt (Char.ord (String.sub (s, i)))), 0wx01000193))
+    in lp (0, 0wx811C9DC5) end
+
+  fun nextPow2 n =
+    let fun lp p = if p >= n orelse p >= 65536 then p else lp (p * 2)
+    in lp 16 end
+
+  fun makeStrMap (hint : int) =
+    let
+      val nb = nextPow2 (if hint >= 32768 then 65536 else Int.max (16, hint * 2))
+      val mask = Word32.fromInt (nb - 1)
+      val buckets = Array.array (nb, [] : (string * int) list)
+      fun bucketIdx s = Word32.toInt (Word32.andb (hashStr s, mask))
+      fun find s =
+        let
+          fun lp [] = NONE
+            | lp ((k, v) :: rest) = if k = s then SOME v else lp rest
+        in lp (Array.sub (buckets, bucketIdx s)) end
+      fun insert (s, v) =
+        let val i = bucketIdx s
+        in Array.update (buckets, i, (s, v) :: Array.sub (buckets, i)) end
+    in {find = find, insert = insert} end
 
   fun pushFixed16 (b, s) =
     let val raw = Byte.stringToBytes s val take = Int.min (16, Word8Vector.length raw)
@@ -175,6 +215,8 @@ struct
   fun parse (lim : BinfmtLimits.limits) (v : Word8Vector.vector) : macho =
     let
       val n = Word8Vector.length v
+      val nInf = IntInf.fromInt n
+      val isStrict = (#mode lim = BinfmtLimits.Strict)
       val () =
         if n > #maxFileBytes lim then E.fail (E.LimitExceeded, "MACHO-SIZE", "Mach-O exceeds maxFileBytes")
         else if n < 28 then E.failAt (E.TruncatedData, "MACHO-HDR", SOME 0, "truncated Mach-O header")
@@ -195,16 +237,22 @@ struct
       val ft =
         case Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, 12)), 0) of
           1 => MhObject | 2 => MhExecute | 6 => MhDylib | 8 => MhBundle | 10 => MhDsym | k => MhOther k
-      val ncmds = Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, 16)), 0)
-      val szCmds = Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, 20)), 0)
-      val flags = Binary.getU32 ord (v, 24)
+      val ncmdsW = Binary.getU32 ord (v, 16)
+      val maxCmdsInf = IntInf.min (IntInf.fromInt 0x3FFFFFFF, IntInf.* (IntInf.fromInt (#maxSegments lim), IntInf.fromInt 4))
       val () =
-        if ncmds > #maxSegments lim * 4 then E.fail (E.LimitExceeded, "MACHO-NCMDS", "too many Mach-O load commands")
-        else if hdrSz + szCmds > n then E.fail (E.TruncatedData, "MACHO-CMDS", "load commands exceed EOF")
+        if IntInf.> (Word32.toLargeInt ncmdsW, maxCmdsInf) then
+          E.fail (E.LimitExceeded, "MACHO-NCMDS", "too many Mach-O load commands")
         else ()
+      val ncmds = IntInf.toInt (Word32.toLargeInt ncmdsW)
+      val szCmds =
+        case Binary.u32ToInt (Binary.getU32 ord (v, 20)) of
+          SOME s => if addFits (hdrSz, s, n) then s else E.fail (E.TruncatedData, "MACHO-CMDS", "load commands exceed EOF")
+        | NONE => E.fail (E.TruncatedData, "MACHO-CMDS", "load commands exceed EOF")
+      val cmdsEnd = hdrSz + szCmds
+      val flags = Binary.getU32 ord (v, 24)
 
-      val symOffRef = ref 0 val nSymsRef = ref 0 val strOffRef = ref 0 val strSzRef = ref 0
-      val rawSegsRev = ref ([] : (segment * (int * int * int) list) list)
+      val symOffRef = ref ~1 val nSymsRef = ref 0 val strOffRef = ref ~1 val strSzRef = ref 0
+      val rawSegsRev = ref ([] : (segment * (section * int * Word32.word) list) list)
       val dylibsRev = ref ([] : string list)
       val rpathsRev = ref ([] : string list)
       val uuidRef = ref (NONE : Word8Vector.vector option)
@@ -212,96 +260,163 @@ struct
       val fnStartsRef = ref ([] : IntInf.int list)
       val hasSigRef = ref false
       val secOrd = ref 0
+      val secDataBudget =
+        IntInf.min (IntInf.fromInt (#maxFileBytes lim),
+                    IntInf.max (IntInf.fromInt 65536, IntInf.* (nInf, IntInf.fromInt 2)))
+      val totalSecBytes = ref zeroInf
 
       fun walkCmds (i, off) =
-        if i >= ncmds orelse off + 8 > hdrSz + szCmds then ()
+        if i >= ncmds orelse not (addFits (off, 8, cmdsEnd)) then ()
         else
           let
             val cmd = Binary.getU32 ord (v, off)
-            val cmdSz = Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, off + 4)), 0)
-            val () = if cmdSz < 8 orelse off + cmdSz > n then E.fail (E.TruncatedData, "MACHO-LC", "truncated load command") else ()
+            val cmdSz =
+              case Binary.u32ToInt (Binary.getU32 ord (v, off + 4)) of
+                SOME cs =>
+                  if cs < 8 orelse not (addFits (off, cs, cmdsEnd)) then
+                    E.fail (E.TruncatedData, "MACHO-LC", "truncated load command")
+                  else cs
+              | NONE => E.fail (E.TruncatedData, "MACHO-LC", "truncated load command")
             val () =
               if cmd = 0wx19 orelse cmd = 0wx01 then (* LC_SEGMENT_64 / LC_SEGMENT *)
                 let
                   val isSeg64 = (cmd = 0wx19)
                   val segHdrSz = if isSeg64 then 72 else 56
                   val secEntSz = if isSeg64 then 80 else 68
+                  val () =
+                    if cmdSz < segHdrSz then E.fail (E.TruncatedData, "MACHO-SEG", "truncated segment load command")
+                    else ()
                   val segName = readFixed16 (v, off + 8)
-                  val (vmA, vmS, fOff, fSz, maxP, initP, nSects, sFl) =
+                  val (vmA, vmS, fOff, fSz, maxP, initP, nSectsW, sFl) =
                     if isSeg64 then
                       (Binary.getU64 ord (v, off + 24), Binary.getU64 ord (v, off + 32),
                        Binary.getU64 ord (v, off + 40), Binary.getU64 ord (v, off + 48),
                        Binary.getU32 ord (v, off + 56), Binary.getU32 ord (v, off + 60),
-                       Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, off + 64)), 0),
-                       Binary.getU32 ord (v, off + 68))
+                       Binary.getU32 ord (v, off + 64), Binary.getU32 ord (v, off + 68))
                     else
                       (Word32.toLargeInt (Binary.getU32 ord (v, off + 24)), Word32.toLargeInt (Binary.getU32 ord (v, off + 28)),
                        Word32.toLargeInt (Binary.getU32 ord (v, off + 32)), Word32.toLargeInt (Binary.getU32 ord (v, off + 36)),
                        Binary.getU32 ord (v, off + 40), Binary.getU32 ord (v, off + 44),
-                       Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, off + 48)), 0),
-                       Binary.getU32 ord (v, off + 52))
+                       Binary.getU32 ord (v, off + 48), Binary.getU32 ord (v, off + 52))
+                  val remSecs = #maxSections lim - !secOrd
+                  val () =
+                    if IntInf.> (Word32.toLargeInt nSectsW, IntInf.fromInt remSecs) then
+                      E.fail (E.LimitExceeded, "MACHO-SECS", "section count exceeds maxSections")
+                    else ()
+                  val nSects = IntInf.toInt (Word32.toLargeInt nSectsW)
+                  val () =
+                    if not (mulAddFits (segHdrSz, nSects, secEntSz, cmdSz)) then
+                      E.fail (E.TruncatedData, "MACHO-SECTBL", "segment sections exceed load command")
+                    else ()
                   val secsAndRel =
-                    List.tabulate (Int.min (#maxSections lim, nSects), fn k =>
+                    List.tabulate (nSects, fn k =>
                       let
                         val so = off + segHdrSz + k * secEntSz
                         val () = secOrd := !secOrd + 1
                         val idx = !secOrd
                         val sNm = readFixed16 (v, so)
                         val sgNm = readFixed16 (v, so + 16)
-                        val (ad, sz, fO, al, relO, nRel, fl) =
+                        val (ad, sz, fOOpt, al, relOOpt, nRelW, fl) =
                           if isSeg64 then
                             (Binary.getU64 ord (v, so + 32), Binary.getU64 ord (v, so + 40),
-                             Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, so + 48)), 0),
+                             Binary.u32ToInt (Binary.getU32 ord (v, so + 48)),
                              Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, so + 52)), 0),
-                             Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, so + 56)), 0),
-                             Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, so + 60)), 0),
+                             Binary.u32ToInt (Binary.getU32 ord (v, so + 56)),
+                             Binary.getU32 ord (v, so + 60),
                              Binary.getU32 ord (v, so + 64))
                           else
                             (Word32.toLargeInt (Binary.getU32 ord (v, so + 32)), Word32.toLargeInt (Binary.getU32 ord (v, so + 36)),
-                             Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, so + 40)), 0),
+                             Binary.u32ToInt (Binary.getU32 ord (v, so + 40)),
                              Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, so + 44)), 0),
-                             Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, so + 48)), 0),
-                             Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, so + 52)), 0),
+                             Binary.u32ToInt (Binary.getU32 ord (v, so + 48)),
+                             Binary.getU32 ord (v, so + 52),
                              Binary.getU32 ord (v, so + 56))
-                        val sDat = if fO > 0 andalso IntInf.> (sz, IntInf.fromInt 0) andalso fO < n then subVec (v, fO, clampInt sz) else Word8Vector.fromList []
+                        val fO = Option.getOpt (fOOpt, 0)
+                        val relO = Option.getOpt (relOOpt, ~1)
+                        val sDat =
+                          case fOOpt of
+                            SOME fo =>
+                              if fo > 0 andalso IntInf.> (sz, zeroInf) then
+                                if IntInf.> (IntInf.+ (IntInf.fromInt fo, sz), nInf) then
+                                  if isStrict then E.fail (E.TruncatedData, "MACHO-SECDATA", "section extends past EOF")
+                                  else if fo < n then
+                                    let
+                                      val copyLen = n - fo
+                                      val nextTotal = IntInf.+ (!totalSecBytes, IntInf.fromInt copyLen)
+                                      val () =
+                                        if IntInf.> (nextTotal, secDataBudget) then
+                                          E.fail (E.LimitExceeded, "MACHO-SECBOMB", "cumulative section bytes exceed limit")
+                                        else totalSecBytes := nextTotal
+                                    in subVec (v, fo, copyLen) end
+                                  else noBytes
+                                else
+                                  let
+                                    val copyLen = IntInf.toInt sz
+                                    val nextTotal = IntInf.+ (!totalSecBytes, IntInf.fromInt copyLen)
+                                    val () =
+                                      if IntInf.> (nextTotal, secDataBudget) then
+                                        E.fail (E.LimitExceeded, "MACHO-SECBOMB", "cumulative section bytes exceed limit")
+                                      else totalSecBytes := nextTotal
+                                  in subVec (v, fo, copyLen) end
+                              else noBytes
+                          | NONE =>
+                              if isStrict andalso IntInf.> (sz, zeroInf) then
+                                E.fail (E.TruncatedData, "MACHO-SECDATA", "section offset out of range")
+                              else noBytes
                         val sec : section = {index = idx, sectName = sNm, segName = sgNm, addr = ad, size = sz, offset = fO, alignLog2 = al, flags = fl, data = sDat, relocations = []}
-                      in (sec, (idx, relO, nRel)) end)
+                      in (sec, relO, nRelW) end)
                   val seg : segment = {segName = segName, vmAddr = vmA, vmSize = vmS, fileOff = fOff, fileSize = fSz, maxProt = maxP, initProt = initP, flags = sFl, sections = List.map #1 secsAndRel}
-                in rawSegsRev := (seg, List.map #2 secsAndRel) :: !rawSegsRev end
+                in rawSegsRev := (seg, secsAndRel) :: !rawSegsRev end
               else if cmd = 0wx02 andalso cmdSz >= 24 then (* LC_SYMTAB *)
-                (symOffRef := Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, off + 8)), 0);
-                 nSymsRef := Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, off + 12)), 0);
-                 strOffRef := Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, off + 16)), 0);
-                 strSzRef := Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, off + 20)), 0))
-              else if (cmd = 0wx0C orelse cmd = 0wx0D orelse cmd = 0wx80000018) andalso cmdSz >= 24 then
-                let val nmOff = Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, off + 8)), 24)
-                in dylibsRev := readCString (v, off + nmOff) :: !dylibsRev end
+                let
+                  val nSymsW = Binary.getU32 ord (v, off + 12)
+                  val ns =
+                    if IntInf.> (Word32.toLargeInt nSymsW, IntInf.fromInt (#maxSymbols lim)) then
+                      if isStrict then E.fail (E.LimitExceeded, "MACHO-SYMS", "symbol count exceeds maxSymbols")
+                      else #maxSymbols lim
+                    else IntInf.toInt (Word32.toLargeInt nSymsW)
+                in
+                  symOffRef := Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, off + 8)), ~1);
+                  nSymsRef := ns;
+                  strOffRef := Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, off + 16)), ~1);
+                  strSzRef := Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, off + 20)), ~1)
+                end
+              else if (cmd = 0wx0C orelse cmd = 0wx0D orelse cmd = 0wx80000018 orelse cmd = 0wx8000001F) andalso cmdSz >= 24 then
+                (case Binary.u32ToInt (Binary.getU32 ord (v, off + 8)) of
+                   SOME nmOff =>
+                     if nmOff >= 8 andalso nmOff < cmdSz then
+                       dylibsRev := readCStringBounded (v, off + nmOff, off + cmdSz) :: !dylibsRev
+                     else ()
+                 | NONE => ())
               else if cmd = 0wx8000001C andalso cmdSz >= 12 then
-                let val nmOff = Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, off + 8)), 12)
-                in rpathsRev := readCString (v, off + nmOff) :: !rpathsRev end
+                (case Binary.u32ToInt (Binary.getU32 ord (v, off + 8)) of
+                   SOME nmOff =>
+                     if nmOff >= 8 andalso nmOff < cmdSz then
+                       rpathsRev := readCStringBounded (v, off + nmOff, off + cmdSz) :: !rpathsRev
+                     else ()
+                 | NONE => ())
               else if cmd = 0wx1B andalso cmdSz >= 24 then
                 uuidRef := SOME (subVec (v, off + 8, 16))
               else if cmd = 0wx80000028 andalso cmdSz >= 24 then
                 entryRef := SOME (Binary.getU64 ord (v, off + 8))
               else if cmd = 0wx26 andalso cmdSz >= 16 then (* LC_FUNCTION_STARTS *)
-                let
-                  val dOff = Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, off + 8)), 0)
-                  val dSz = Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, off + 12)), 0)
-                  val stop = Int.min (n, dOff + dSz)
-                  fun hasLebEnd (p, maxB) =
-                    let fun ck i = if i >= maxB orelse p + i >= stop then false
-                                   else if Word8.andb (Word8Vector.sub (v, p + i), 0wx80) = 0w0 then true
-                                   else ck (i + 1)
-                    in p >= 0 andalso ck 0 end
-                  fun lp (p, cur, acc) =
-                    if p >= stop orelse not (hasLebEnd (p, 10)) then List.rev acc
-                    else
-                      case Leb128.decodeUnsigned (v, p) of
-                        NONE => List.rev acc
-                      | SOME (d, nxt) =>
-                          if d = IntInf.fromInt 0 then List.rev acc
-                          else let val cur' = IntInf.+ (cur, d) in lp (nxt, cur', cur' :: acc) end
-                in fnStartsRef := lp (dOff, IntInf.fromInt 0, []) end
+                (case (Binary.u32ToInt (Binary.getU32 ord (v, off + 8)), Binary.u32ToInt (Binary.getU32 ord (v, off + 12))) of
+                   (SOME dOff, SOME dSz) =>
+                     if dOff > 0 andalso dOff < n andalso dSz > 0 then
+                       let
+                         val stop = if addFits (dOff, dSz, n) then dOff + dSz else n
+                         val maxFns = #maxSymbols lim
+                         fun lp (p, cur, cnt, acc) =
+                           if p >= stop orelse cnt >= maxFns then List.rev acc
+                           else
+                             case Leb128.decodeUnsignedBounded {maxBytes = 10, allowNonMinimal = true} (v, p) of
+                               NONE => List.rev acc
+                             | SOME (d, nxt) =>
+                                 if nxt > stop orelse d = zeroInf then List.rev acc
+                                 else let val cur' = IntInf.+ (cur, d) in lp (nxt, cur', cnt + 1, cur' :: acc) end
+                       in fnStartsRef := lp (dOff, zeroInf, 0, []) end
+                     else ()
+                 | _ => ())
               else if cmd = 0wx1D then hasSigRef := true
               else ()
           in walkCmds (i + 1, off + cmdSz) end
@@ -309,62 +424,96 @@ struct
       val () = walkCmds (0, hdrSz)
 
       (* Decode symbols *)
-      val symOff = !symOffRef val nSyms = Int.min (#maxSymbols lim, !nSymsRef)
+      val symOff = !symOffRef val nSyms = !nSymsRef
       val strOff = !strOffRef val strSz = !strSzRef
+      val strEnd =
+        if strOff > 0 andalso strOff < n then
+          if strSz >= 0 andalso addFits (strOff, strSz, n) then strOff + strSz else n
+        else 0
       val entSz = if is64 then 16 else 12
       val symbols : symbol list =
-        if symOff <= 0 orelse nSyms <= 0 orelse symOff + nSyms * entSz > n then []
+        if nSyms <= 0 then []
+        else if symOff <= 0 orelse not (mulAddFits (symOff, nSyms, entSz, n)) then
+          if isStrict then E.fail (E.TruncatedData, "MACHO-SYMTBL", "truncated Mach-O symbol table")
+          else []
         else
           List.tabulate (nSyms, fn i =>
             let
               val o1 = symOff + i * entSz
-              val strX = Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, o1)), 0)
+              val strXOpt = Binary.u32ToInt (Binary.getU32 ord (v, o1))
               val nType = Word8.toInt (Word8Vector.sub (v, o1 + 4))
               val nSect = Word8.toInt (Word8Vector.sub (v, o1 + 5))
               val nDesc = Binary.getU16 ord (v, o1 + 6)
               val vl = if is64 then Binary.getU64 ord (v, o1 + 8) else Word32.toLargeInt (Binary.getU32 ord (v, o1 + 8))
-              val nm = if strOff > 0 andalso strX < strSz then readCString (v, strOff + strX) else ""
-              val isExt = (nType mod 2 = 1)
+              val nm =
+                case strXOpt of
+                  SOME sx =>
+                    if strOff > 0 andalso sx < strEnd - strOff then readCStringBounded (v, strOff + sx, strEnd)
+                    else ""
+                | NONE => ""
+              val isStab = nType >= 0x20
+              val isExt = (not isStab) andalso (nType mod 2 = 1)
               val nTypeKind = (nType div 2) mod 8
-              val isDef = (nTypeKind = 7 orelse nTypeKind = 1) andalso nSect > 0
+              val isDef = (not isStab) andalso ((nTypeKind = 7 andalso nSect > 0) orelse nTypeKind = 1)
             in {index = i, name = nm, nType = nType, isExternal = isExt, isDefined = isDef, nSect = nSect, nDesc = nDesc, value = vl} end)
 
       val symVec = Vector.fromList symbols
-      fun parseRels (relOff, nRel) : relocation list =
-        if relOff <= 0 orelse nRel <= 0 orelse relOff + nRel * 8 > n then []
-        else
-          List.tabulate (Int.min (#maxRelocations lim, nRel), fn i =>
-            let
-              val o1 = relOff + i * 8
-              val addr = Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, o1)), 0)
-              val info = Binary.getU32 ord (v, o1 + 4)
-              val (sNum, pcRel, lenL2, ext, rtp) =
-                case ord of
-                  Binary.LittleEndian =>
-                    (Word32.toInt (Word32.andb (info, 0wxFFFFFF)),
-                     Word32.andb (Word32.>> (info, 0w24), 0w1) <> 0w0,
-                     Word32.toInt (Word32.andb (Word32.>> (info, 0w25), 0w3)),
-                     Word32.andb (Word32.>> (info, 0w27), 0w1) <> 0w0,
-                     Word32.toInt (Word32.andb (Word32.>> (info, 0w28), 0wxF)))
-                | Binary.BigEndian =>
-                    (Word32.toInt (Word32.>> (info, 0w8)),
-                     Word32.andb (Word32.>> (info, 0w7), 0w1) <> 0w0,
-                     Word32.toInt (Word32.andb (Word32.>> (info, 0w5), 0w3)),
-                     Word32.andb (Word32.>> (info, 0w4), 0w1) <> 0w0,
-                     Word32.toInt (Word32.andb (info, 0wxF)))
-              val sNm = if ext andalso sNum >= 0 andalso sNum < Vector.length symVec then #name (Vector.sub (symVec, sNum)) else ""
-            in {
-              address = addr, symbolNum = sNum, symbolName = sNm, pcRel = pcRel,
-              lengthLog2 = lenL2, isExtern = ext, rawType = rtp,
-              kind = relocKindFromMacho (arch, pcRel, rtp)
-            } end)
+      val remRels = ref (#maxRelocations lim)
+      fun decodeRelocSlice (relOff : int, cnt : int) : relocation list =
+        List.tabulate (cnt, fn i =>
+          let
+            val o1 = relOff + i * 8
+            val addr = Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, o1)), 0)
+            val info = Binary.getU32 ord (v, o1 + 4)
+            val (sNum, pcRel, lenL2, ext, rtp) =
+              case ord of
+                Binary.LittleEndian =>
+                  (Word32.toInt (Word32.andb (info, 0wxFFFFFF)),
+                   Word32.andb (Word32.>> (info, 0w24), 0w1) <> 0w0,
+                   Word32.toInt (Word32.andb (Word32.>> (info, 0w25), 0w3)),
+                   Word32.andb (Word32.>> (info, 0w27), 0w1) <> 0w0,
+                   Word32.toInt (Word32.andb (Word32.>> (info, 0w28), 0wxF)))
+              | Binary.BigEndian =>
+                  (Word32.toInt (Word32.>> (info, 0w8)),
+                   Word32.andb (Word32.>> (info, 0w7), 0w1) <> 0w0,
+                   Word32.toInt (Word32.andb (Word32.>> (info, 0w5), 0w3)),
+                   Word32.andb (Word32.>> (info, 0w4), 0w1) <> 0w0,
+                   Word32.toInt (Word32.andb (info, 0wxF)))
+            val sNm = if ext andalso sNum >= 0 andalso sNum < Vector.length symVec then #name (Vector.sub (symVec, sNum)) else ""
+          in {
+            address = addr, symbolNum = sNum, symbolName = sNm, pcRel = pcRel,
+            lengthLog2 = lenL2, isExtern = ext, rawType = rtp,
+            kind = relocKindFromMacho (arch, pcRel, rtp)
+          } end)
+      fun parseRels (relOff : int, nRelW : Word32.word) : relocation list =
+        let val nRelInf = Word32.toLargeInt nRelW
+        in
+          if relOff <= 0 orelse nRelInf = zeroInf then []
+          else if IntInf.> (nRelInf, IntInf.fromInt (!remRels)) then
+            if isStrict then E.fail (E.LimitExceeded, "MACHO-RELS", "relocation count exceeds maxRelocations")
+            else
+              let val cnt = !remRels
+              in
+                if not (mulAddFits (relOff, cnt, 8, n)) then []
+                else (remRels := 0; decodeRelocSlice (relOff, cnt))
+              end
+          else
+            let val nRel = IntInf.toInt nRelInf
+            in
+              if not (mulAddFits (relOff, nRel, 8, n)) then
+                if isStrict then E.fail (E.TruncatedData, "MACHO-RELTBL", "truncated Mach-O relocations")
+                else []
+              else (remRels := !remRels - nRel; decodeRelocSlice (relOff, nRel))
+            end
+        end
 
       val segments =
-        List.map (fn (seg, relMeta) =>
+        List.map (fn (seg, secsAndRel) =>
           let
-            val secs' = List.map (fn s =>
-              let val rels = case List.find (fn (idx, _, _) => idx = #index s) relMeta of SOME (_, ro, nr) => parseRels (ro, nr) | NONE => []
-              in {index = #index s, sectName = #sectName s, segName = #segName s, addr = #addr s, size = #size s, offset = #offset s, alignLog2 = #alignLog2 s, flags = #flags s, data = #data s, relocations = rels} end) (#sections seg)
+            val secs' = List.map (fn (s, ro, nr) =>
+              {index = #index s, sectName = #sectName s, segName = #segName s, addr = #addr s, size = #size s,
+               offset = #offset s, alignLog2 = #alignLog2 s, flags = #flags s, data = #data s,
+               relocations = parseRels (ro, nr)}) secsAndRel
           in {segName = #segName seg, vmAddr = #vmAddr seg, vmSize = #vmSize seg, fileOff = #fileOff seg, fileSize = #fileSize seg, maxProt = #maxProt seg, initProt = #initProt seg, flags = #flags seg, sections = secs'} end) (List.rev (!rawSegsRev))
 
       val allSections = List.concat (List.map #sections segments)
@@ -382,12 +531,22 @@ struct
   fun parseFat (lim : BinfmtLimits.limits) (v : Word8Vector.vector) : fat_slice list =
     let
       val n = Word8Vector.length v
-      val () = if n < 8 orelse not (isFat v) then E.failAt (E.InvalidMagic, "MACHO-FAT", SOME 0, "not a Mach-O Fat binary") else ()
+      val nInf = IntInf.fromInt n
+      val isStrict = (#mode lim = BinfmtLimits.Strict)
+      val () =
+        if n > #maxFileBytes lim then E.fail (E.LimitExceeded, "MACHO-SIZE", "Mach-O Fat exceeds maxFileBytes")
+        else if n < 8 orelse not (isFat v) then E.failAt (E.InvalidMagic, "MACHO-FAT", SOME 0, "not a Mach-O Fat binary")
+        else ()
       val is64 = (Binary.getU32BE (v, 0) = 0wxCAFEBABF)
-      val cnt = Option.getOpt (Binary.u32ToInt (Binary.getU32BE (v, 4)), 0)
-      val () = if cnt > 64 then E.fail (E.LimitExceeded, "MACHO-FATCNT", "too many Fat slices") else ()
+      val cntW = Binary.getU32BE (v, 4)
+      val () = if IntInf.> (Word32.toLargeInt cntW, IntInf.fromInt 64) then E.fail (E.LimitExceeded, "MACHO-FATCNT", "too many Fat slices") else ()
+      val cnt = IntInf.toInt (Word32.toLargeInt cntW)
       val entSz = if is64 then 32 else 20
-      val () = if 8 + cnt * entSz > n then E.fail (E.TruncatedData, "MACHO-FATTBL", "truncated Fat header") else ()
+      val () = if not (mulAddFits (8, cnt, entSz, n)) then E.fail (E.TruncatedData, "MACHO-FATTBL", "truncated Fat header") else ()
+      val sliceBudget =
+        IntInf.min (IntInf.fromInt (#maxFileBytes lim),
+                    IntInf.max (IntInf.fromInt 65536, IntInf.* (nInf, IntInf.fromInt 2)))
+      val totalSliceBytes = ref zeroInf
     in
       List.tabulate (cnt, fn i =>
         let
@@ -397,7 +556,23 @@ struct
           val (fOff, fSz, al) =
             if is64 then (Binary.getU64BE (v, o1 + 8), Binary.getU64BE (v, o1 + 16), Option.getOpt (Binary.u32ToInt (Binary.getU32BE (v, o1 + 24)), 12))
             else (Word32.toLargeInt (Binary.getU32BE (v, o1 + 8)), Word32.toLargeInt (Binary.getU32BE (v, o1 + 12)), Option.getOpt (Binary.u32ToInt (Binary.getU32BE (v, o1 + 16)), 12))
-          val dat = subVec (v, clampInt fOff, clampInt fSz)
+          val () =
+            if isStrict andalso IntInf.> (IntInf.+ (fOff, fSz), nInf) then
+              E.fail (E.TruncatedData, "MACHO-FATSLICE", "Fat slice extends past EOF")
+            else ()
+          val offI = clampInt fOff
+          val szI = clampInt fSz
+          val copyLen = if offI >= 0 andalso offI < n andalso szI > 0 then Int.min (szI, n - offI) else 0
+          val () =
+            if copyLen > 0 then
+              let val nextTotal = IntInf.+ (!totalSliceBytes, IntInf.fromInt copyLen)
+              in
+                if IntInf.> (nextTotal, sliceBudget) then
+                  E.fail (E.LimitExceeded, "MACHO-FATBOMB", "cumulative Fat slice bytes exceed limit")
+                else totalSliceBytes := nextTotal
+              end
+            else ()
+          val dat = subVec (v, offI, copyLen)
         in {cpuType = ct, cpuSubType = cst, arch = cpuTypeToArch ct, offset = fOff, size = fSz, alignLog2 = al, data = dat} end)
     end
 
@@ -418,40 +593,68 @@ struct
       val szCmds = segCmdSz + symCmdSz
       val dataStart = 32 + szCmds
 
+      val () = List.app (fn s : obj_symbol_spec =>
+        if #sectionIndex s < 0 orelse #sectionIndex s > nSecs then
+          E.fail (E.InvalidSymbol, "MACHO-SYM-SEC", "Mach-O symbol sectionIndex out of range")
+        else ()) symbols
+      val () = List.app (fn r : obj_reloc_spec =>
+        if #sectionIndex r < 1 orelse #sectionIndex r > nSecs then
+          E.fail (E.InvalidRelocation, "MACHO-REL-SEC", "Mach-O relocation sectionIndex out of range")
+        else ()) relocations
+
       val allSyms =
         let
-          fun addM (r : obj_reloc_spec, acc) =
-            if List.exists (fn s => #name s = #symName r) acc then acc
-            else acc @ [{name = #symName r, sectionIndex = 0, isExternal = true, value = IntInf.fromInt 0}]
-        in List.foldl addM symbols relocations end
+          val {find = hasSym, insert = addSym} = makeStrMap (length symbols + length relocations)
+          val () = List.app (fn s : obj_symbol_spec => addSym (#name s, 1)) symbols
+          val extraRev =
+            List.foldl (fn (r : obj_reloc_spec, acc) =>
+              case hasSym (#symName r) of
+                SOME _ => acc
+              | NONE =>
+                  (addSym (#symName r, 1);
+                   {name = #symName r, sectionIndex = 0, isExternal = true, value = zeroInf} :: acc)) [] relocations
+        in symbols @ List.rev extraRev end
 
-      fun symIdx nm =
-        let fun lp (_, []) = 0 | lp (i, s :: ss) = if #name s = nm then i else lp (i + 1, ss)
-        in lp (0, allSyms) end
+      val {find = findSym, insert = insertSym} = makeStrMap (length allSyms)
+      val _ = List.foldl (fn (s : obj_symbol_spec, i) =>
+        (case findSym (#name s) of NONE => insertSym (#name s, i) | SOME _ => (); i + 1)) 0 allSyms
+      fun symIdx nm = Option.getOpt (findSym nm, 0)
+
+      val relsBySec = Array.array (nSecs + 1, [] : obj_reloc_spec list)
+      val () = List.app (fn r : obj_reloc_spec =>
+        Array.update (relsBySec, #sectionIndex r, r :: Array.sub (relsBySec, #sectionIndex r))) relocations
 
       val buf = ByteBuf.new 1024
       val () = ByteBuf.pushZeros (buf, dataStart)
 
-      val curVm = ref (IntInf.fromInt 0)
-      val secLaid =
-        List.tabulate (nSecs, fn i =>
+      fun alignOf (s : obj_section_spec) =
+        Word.toInt (Word.<< (0w1, Word.fromInt (Int.min (12, Int.max (0, #alignLog2 s)))))
+      val maxAl = List.foldl (fn (s, m) => Int.max (m, alignOf s)) 1 sections
+      val () = ByteBuf.padAlign (buf, maxAl)
+      val segFileOff = ByteBuf.length buf
+      val curVm = ref zeroInf
+      fun alignUpInf (x : IntInf.int, a : int) : IntInf.int =
+        let val aInf = IntInf.fromInt a
+        in IntInf.* (IntInf.div (IntInf.+ (x, IntInf.fromInt (a - 1)), aInf), aInf) end
+      val (_, secLaidRev) =
+        List.foldl (fn (s : obj_section_spec, (idx, acc)) =>
           let
-            val s = List.nth (sections, i)
-            val al = Word.toInt (Word.<< (0w1, Word.fromInt (Int.min (12, Int.max (0, #alignLog2 s)))))
+            val al = alignOf s
             val () = ByteBuf.padAlign (buf, al)
             val fOff = ByteBuf.length buf
-            val () = ByteBuf.pushBytes (buf, #data s)
-            val vm = !curVm
+            val vm = alignUpInf (!curVm, al)
             val sz = Word8Vector.length (#data s)
-            val () = curVm := IntInf.+ (vm, IntInf.fromInt (((sz + al - 1) div al) * al))
-          in (i + 1, s, vm, fOff, sz) end)
+            val () = ByteBuf.pushBytes (buf, #data s)
+            val () = curVm := IntInf.+ (vm, IntInf.fromInt sz)
+          in (idx + 1, (idx, s, vm, fOff, sz) :: acc) end) (1, []) sections
+      val secLaid = List.rev secLaidRev
       val totalVmSize = !curVm
-      val totalFileSize = ByteBuf.length buf - dataStart
+      val totalFileSize = ByteBuf.length buf - segFileOff
 
       val secRelLaid =
         List.map (fn (idx, s, vm, fOff, sz) =>
           let
-            val rs = List.filter (fn r => #sectionIndex r = idx) relocations
+            val rs = List.rev (Array.sub (relsBySec, idx))
             val () = ByteBuf.padAlign (buf, 4)
             val relOff = if null rs then 0 else ByteBuf.length buf
             val () = List.app (fn r =>
@@ -473,7 +676,8 @@ struct
       val symOff = ByteBuf.length buf
       val strBuf = ByteBuf.new 128
       val () = ByteBuf.pushByte (strBuf, 0w0)
-      fun addStr s = let val o1 = ByteBuf.length strBuf in ByteBuf.pushString (strBuf, s); ByteBuf.pushByte (strBuf, 0w0); o1 end
+      fun addStr "" = 0
+        | addStr s = let val o1 = ByteBuf.length strBuf in ByteBuf.pushString (strBuf, s); ByteBuf.pushByte (strBuf, 0w0); o1 end
 
       val () = List.app (fn s =>
         let
@@ -506,9 +710,9 @@ struct
         ByteBuf.pushU32LE (hBuf, 0wx19);
         ByteBuf.pushU32LE (hBuf, Word32.fromInt segCmdSz);
         pushFixed16 (hBuf, "");
-        ByteBuf.pushU64LE (hBuf, IntInf.fromInt 0);
+        ByteBuf.pushU64LE (hBuf, zeroInf);
         ByteBuf.pushU64LE (hBuf, totalVmSize);
-        ByteBuf.pushU64LE (hBuf, IntInf.fromInt dataStart);
+        ByteBuf.pushU64LE (hBuf, IntInf.fromInt segFileOff);
         ByteBuf.pushU64LE (hBuf, IntInf.fromInt totalFileSize);
         ByteBuf.pushU32LE (hBuf, 0w7); ByteBuf.pushU32LE (hBuf, 0w7);
         ByteBuf.pushU32LE (hBuf, Word32.fromInt nSecs);
@@ -543,8 +747,10 @@ struct
     let
       val nSlices = length slices
       val page = 4096
-      val buf = ByteBuf.new (page * (1 + nSlices))
-      val () = ByteBuf.pushZeros (buf, page)
+      val hdrBytes = 8 + nSlices * 20
+      val hdrPages = Int.max (page, ((hdrBytes + page - 1) div page) * page)
+      val buf = ByteBuf.new (hdrPages + page * nSlices)
+      val () = ByteBuf.pushZeros (buf, hdrPages)
       val meta =
         List.map (fn sl =>
           let
@@ -553,7 +759,7 @@ struct
             val off = ByteBuf.length buf
             val () = ByteBuf.pushBytes (buf, sl)
           in (#cpuType (#header m), #cpuSubType (#header m), off, Word8Vector.length sl) end) slices
-      val hBuf = ByteBuf.new (8 + nSlices * 20)
+      val hBuf = ByteBuf.new hdrBytes
       val () = (
         ByteBuf.pushU32BE (hBuf, 0wxCAFEBABE);
         ByteBuf.pushU32BE (hBuf, Word32.fromInt nSlices);
@@ -575,9 +781,9 @@ struct
     let
       val pageSz = 4096
       val n = Word8Vector.length imageBytes
-      val nPages = (n + pageSz - 1) div pageSz
+      val nPages = if n = 0 then 0 else (n - 1) div pageSz + 1
       val idBytes = Byte.stringToBytes (identifier ^ "\000")
-      val cdHdrLen = 44
+      val cdHdrLen = 88 (* version 0x00020400 CodeDirectory header *)
       val idOff = cdHdrLen
       val hashOff = idOff + Word8Vector.length idBytes
       val cdLen = hashOff + nPages * 32
@@ -596,7 +802,14 @@ struct
         ByteBuf.pushIntByte (cd, 2);  (* hashType = SHA-256 *)
         ByteBuf.pushIntByte (cd, 0);  (* platform *)
         ByteBuf.pushIntByte (cd, 12); (* pageSize = 2^12 *)
-        ByteBuf.pushU32BE (cd, 0w0);
+        ByteBuf.pushU32BE (cd, 0w0); (* spare2 *)
+        ByteBuf.pushU32BE (cd, 0w0); (* scatterOffset *)
+        ByteBuf.pushU32BE (cd, 0w0); (* teamOffset *)
+        ByteBuf.pushU32BE (cd, 0w0); (* spare3 *)
+        ByteBuf.pushU64BE (cd, zeroInf); (* codeLimit64 *)
+        ByteBuf.pushU64BE (cd, zeroInf); (* execSegBase *)
+        ByteBuf.pushU64BE (cd, zeroInf); (* execSegLimit *)
+        ByteBuf.pushU64BE (cd, zeroInf); (* execSegFlags *)
         ByteBuf.pushBytes (cd, idBytes);
         let
           fun hashPages p =

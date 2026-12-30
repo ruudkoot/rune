@@ -16,7 +16,8 @@ struct
     | ReducibleKind of {
         origPoly : IntPoly.t,
         content : IntInf.int,
-        factors : (IntPoly.t * int) list
+        factors : (IntPoly.t * int) list,
+        unconditional : bool
       }
     | IrreducibleKind of {
         origPoly : IntPoly.t,
@@ -104,21 +105,6 @@ struct
            fill (i - 1, IntInf.* (yPow, y)))
     in
       fill (d, oneI);
-      IntPoly.fromCoeffs (Array.vector arr)
-    end
-
-  (* Evaluate F(x, y) as IntPoly.t in y for fixed integer x *)
-  fun evalAtX (poly : IntPoly.t, x : IntInf.int) : IntPoly.t =
-    let
-      val d = IntPoly.degree poly
-      val arr = Array.array (d + 1, zeroI)
-      fun fill (i, xPow) =
-        if i > d then ()
-        else
-          (Array.update (arr, d - i, IntInf.* (IntPoly.coeff (poly, i), xPow));
-           fill (i + 1, IntInf.* (xPow, x)))
-    in
-      fill (0, oneI);
       IntPoly.fromCoeffs (Array.vector arr)
     end
 
@@ -220,7 +206,8 @@ struct
           if not isSingleIrred then
             {
               status = MathError.Unconditional,
-              kind = ReducibleKind {origPoly = poly, content = content, factors = facs}
+              kind = ReducibleKind {origPoly = poly, content = content, factors = facs,
+                                    unconditional = unconditional}
             }
           else if d = 1 then
             {status = MathError.Unconditional, kind = LinearKind poly}
@@ -307,6 +294,7 @@ struct
 
   fun solveReducible (origPoly : IntPoly.t, content : IntInf.int,
                       factors : (IntPoly.t * int) list,
+                      unconditional : bool,
                       rhs : IntInf.int,
                       facOpt : FactorInt.factorization option) : (IntInf.int * IntInf.int) list =
     if rhs = zeroI then
@@ -334,7 +322,7 @@ struct
                 let
                   val targets = if m1 mod 2 = 0 then [rt, IntInf.~ rt]
                                 else [if sgnR < 0 then IntInf.~ rt else rt]
-                  val subTh = init {poly = f1, unconditional = false}
+                  val subTh = init {poly = f1, unconditional = unconditional}
                 in
                   sortDedupPairs (List.concat (List.map (fn t => solve (subTh, t, NONE)) targets))
                 end
@@ -342,7 +330,8 @@ struct
         | (f1, m1) :: (f2, m2) :: _ =>
             (* Two distinct coprime factors f1, f2: Res_x(F1(x, y) - d1, F2(x, y) - d2) = 0 *)
             let
-              val divs = signedDivisors (rhsRem, facOpt)
+              val facUse = if IntInf.abs content = oneI then facOpt else NONE
+              val divs = signedDivisors (rhsRem, facUse)
               val degResBound = IntPoly.degree f1 * IntPoly.degree f2 + 2
               fun solveForPair (d1 : IntInf.int, d2 : IntInf.int, acc) =
                 let
@@ -448,10 +437,12 @@ struct
                       expandAut (nx, ny, k + 1, (x, y) :: acc)
                     end
                 val divs =
-                  case facOpt of
-                    NONE => FactorInt.divisors rhsPrim
-                  | SOME _ => Vector.fromList (List.filter (fn d => IntInf.> (d, zeroI))
-                                (signedDivisors (rhsPrim, facOpt)))
+                  if IntInf.abs scale = oneI then
+                    (case facOpt of
+                       NONE => FactorInt.divisors rhsPrim
+                     | SOME _ => Vector.fromList (List.filter (fn d => IntInf.> (d, zeroI))
+                                   (signedDivisors (rhsPrim, facOpt))))
+                  else FactorInt.divisors rhsPrim
                 val sqDivs = Vector.foldr (fn (d, acc) =>
                   let val d2 = IntInf.* (d, d) in
                     if IntInf.rem (rhsPrim, d2) = zeroI then (d, IntInf.quot (rhsPrim, d2)) :: acc
@@ -542,10 +533,18 @@ struct
                   prod (0, RealBall.fromIntInf (IntInf.abs lc))
                 end
               val yMaxBall = RealBall.rootN wp (d, RealBall.divide wp (RealBall.fromIntInf (IntInf.abs rhs), imProd))
-              val yMax =
-                case RealBall.ceil yMaxBall of
-                  SOME c => IntInf.toInt c
-                | NONE => 100
+              val yMaxInf =
+                case RealBall.ceil (RealBall.fromBigFloat (RealBall.upper wp yMaxBall)) of
+                  SOME c => IntInf.max (zeroI, c)
+                | NONE =>
+                    MathError.raiseError (MathError.Precision, "Thue.solve",
+                      "failed to bound |y| for totally complex form")
+              val () =
+                if IntInf.> (yMaxInf, IntInf.fromInt 200000) then
+                  MathError.raiseError (MathError.Budget, "Thue.solve",
+                    "totally complex Thue search bound exceeds budget")
+                else ()
+              val yMax = IntInf.toInt yMaxInf
               fun loopY y =
                 if y > yMax then ()
                 else (checkY (IntInf.fromInt y); checkY (IntInf.fromInt (~y)); loopY (y + 1))
@@ -556,20 +555,73 @@ struct
           else
             (* Real roots present (r1 >= 1, r = r1 + r2 - 1 >= 1) *)
             let
+              fun placeToRootIdx (p : int) : int =
+                if p < r1 then p else r1 + 2 * (p - r1)
               val minSep = RealBall.min wp (sepDelta, minIm)
               val ySepBall = RealBall.rootN wp (d, RealBall.divide wp
-                (absAPrimeReal, RealBall.powInt wp (minSep, IntInf.fromInt (d - 1))))
+                (RealBall.mul2Exp (absAPrimeReal, oneI), RealBall.powInt wp (minSep, IntInf.fromInt d)))
               val ySep =
-                case RealBall.ceil ySepBall of
+                case RealBall.ceil (RealBall.fromBigFloat (RealBall.upper wp ySepBall)) of
                   SOME c => IntInf.max (IntInf.fromInt 2, c)
-                | NONE => IntInf.fromInt 100
-              val yDirectCap = IntInf.min (ySep, IntInf.fromInt 300)
+                | NONE => IntInf.fromInt 500
+              val rad0Opt =
+                let
+                  val rBall = RealBall.rootN wp (d, absAPrimeReal)
+                in
+                  case RealBall.ceil (RealBall.fromBigFloat (RealBall.upper wp rBall)) of
+                    SOME c =>
+                      if IntInf.<= (c, IntInf.fromInt 50) then SOME (IntInf.toInt c + 1)
+                      else NONE
+                  | NONE => NONE
+                end
+              val reThetaVec = Vector.tabulate (r1 + r2, fn j =>
+                ComplexBall.re (Vector.sub (allRoots, placeToRootIdx j)))
+              fun checkYNearRoots (yVal : IntInf.int, rad0 : int) : unit =
+                let
+                  val yBall = RealBall.fromIntInf yVal
+                  fun loopPlace p =
+                    if p >= r1 + r2 then ()
+                    else
+                      let
+                        val cBall = RealBall.mul wp (Vector.sub (reThetaVec, p), yBall)
+                      in
+                        (case roundBallNearest cBall of
+                           SOME cInt =>
+                             let
+                               fun loopOff dOff =
+                                 if dOff > rad0 then ()
+                                 else (addMonicSol (IntInf.+ (cInt, IntInf.fromInt dOff), yVal);
+                                       loopOff (dOff + 1))
+                             in
+                               loopOff (~rad0)
+                             end
+                         | NONE => checkY yVal);
+                        loopPlace (p + 1)
+                      end
+                in
+                  loopPlace 0
+                end
+              val yDirectCap =
+                case rad0Opt of
+                  SOME _ => IntInf.min (ySep, IntInf.fromInt 5000)
+                | NONE => IntInf.min (ySep, IntInf.fromInt 500)
               val () =
                 let
                   val capInt = IntInf.toInt yDirectCap
                   fun loopY y =
                     if y > capInt then ()
-                    else (checkY (IntInf.fromInt y); checkY (IntInf.fromInt (~y)); loopY (y + 1))
+                    else
+                      let
+                        val yI = IntInf.fromInt y
+                        val nyI = IntInf.fromInt (~y)
+                      in
+                        (case rad0Opt of
+                           SOME rad0 =>
+                             if y <= 100 then (checkY yI; checkY nyI)
+                             else (checkYNearRoots (yI, rad0); checkYNearRoots (nyI, rad0))
+                         | NONE => (checkY yI; checkY nyI));
+                        loopY (y + 1)
+                      end
                 in
                   loopY 1
                 end
@@ -619,9 +671,9 @@ struct
                       val remVec = Vector.fromList remPlaces
                       (* Build r x r matrix A_{row, col} = ln |sigma_{rem[row]}(u_{col})| *)
                       val matA = BallLinAlg.realFromRows (Vector.tabulate (r, fn row =>
-                        let val pIdx = Vector.sub (remVec, row) in
+                        let val rIdx = placeToRootIdx (Vector.sub (remVec, row)) in
                           Vector.tabulate (r, fn col =>
-                            RealElem.ln wp (ComplexBall.abs wp (Vector.sub (Vector.sub (fuEmbs, col), pIdx))))
+                            RealElem.ln wp (ComplexBall.abs wp (Vector.sub (Vector.sub (fuEmbs, col), rIdx))))
                         end))
                       val onesVec = BallLinAlg.realFromRows (Vector.tabulate (r, fn _ =>
                         Vector.fromList [RealBall.one]))
@@ -647,9 +699,9 @@ struct
                         | NONE => 100.0
                       val rhsBeta = BallLinAlg.realFromRows (Vector.tabulate (r, fn row =>
                         let
-                          val pIdx = Vector.sub (remVec, row)
-                          val diffTh = ComplexBall.abs wp (ComplexBall.sub wp (Vector.sub (allRoots, pIdx), thetaI0))
-                          val absB = ComplexBall.abs wp (Vector.sub (betaEmbs, pIdx))
+                          val rIdx = placeToRootIdx (Vector.sub (remVec, row))
+                          val diffTh = ComplexBall.abs wp (ComplexBall.sub wp (Vector.sub (allRoots, rIdx), thetaI0))
+                          val absB = ComplexBall.abs wp (Vector.sub (betaEmbs, rIdx))
                         in
                           Vector.fromList [RealBall.sub wp (RealElem.ln wp diffTh, RealElem.ln wp absB)]
                         end))
@@ -718,25 +770,35 @@ struct
                                 RealBall.mul wp (RealBall.fromInt 4, RealBall.mul wp (ratio, c0Ball))
                               end
                             val cSiegelReal = Real.max (1.0, RealBall.toReal cSiegel)
-                            (* Matveev initial upper bound B0 on max |b_k| *)
+                            (* Matveev initial upper bound B0 on max |b_k| (computed in log-space to avoid IEEE overflow) *)
                             val b0Init : IntInf.int =
                               let
                                 val dDeg = Real.fromInt (Int.min (d * (d - 1) * (d - 2), 2 * d * (d - 1)))
                                 val mTerms = r + 2
                                 val a0 = Real.max (0.16, dDeg * (4.0 * RealBall.toReal thetaH + 2.0 * RealBall.toReal betaH + 2.0))
-                                val aProd = Vector.foldl (fn (hk, acc) =>
-                                  acc * Real.max (0.16, dDeg * (2.0 * RealBall.toReal hk))) a0 fuHeights
+                                val lnAProd = Vector.foldl (fn (hk, acc) =>
+                                  acc + Math.ln (Real.max (0.16, dDeg * (2.0 * RealBall.toReal hk)))) (Math.ln a0) fuHeights
                                 val aPi = Real.max (0.16, dDeg * 3.14159265359)
-                                val cMat = 1.4 * Math.pow (30.0, Real.fromInt (mTerms + 3)) *
-                                           Math.pow (Real.fromInt mTerms, 4.5) *
-                                           dDeg * dDeg * (1.0 + Math.ln dDeg) * aProd * aPi
+                                val lnCMat = Math.ln 1.4
+                                  + Real.fromInt (mTerms + 3) * Math.ln 30.0
+                                  + 4.5 * Math.ln (Real.fromInt mTerms)
+                                  + 2.0 * Math.ln dDeg
+                                  + Math.ln (1.0 + Math.ln dDeg)
+                                  + lnAProd
+                                  + Math.ln aPi
                                 val slope = Real.fromInt d / Real.max (1.0e~6, maxDelta)
-                                val ratioM = cMat / slope
-                                (* Solve B <= ratioM * (1 + ln(e * B)) + offset *)
-                                val est = ratioM * (2.0 + Math.ln (Real.max (10.0, ratioM))) + maxEta + 10.0
-                                val bLog2 = Real.ceil (Math.ln est / 0.69314718) + 2
+                                val lnRatio = lnCMat - Math.ln slope
+                                val lnEst = lnRatio + Math.ln (2.0 + Real.max (2.30258509, lnRatio))
+                                val lnFinal =
+                                  if Real.isFinite maxEta andalso maxEta > 0.0 then
+                                    Real.max (lnEst, Math.ln (maxEta + 10.0)) + 1.0
+                                  else lnEst + 1.0
+                                val bLog2 =
+                                  if Real.isFinite lnFinal andalso lnFinal > 0.0 then
+                                    Int.min (200, Real.ceil (lnFinal / 0.69314718) + 2)
+                                  else 160
                               in
-                                IntInf.<< (oneI, Word.fromInt (Int.min (bLog2, 200)))
+                                IntInf.<< (oneI, Word.fromInt (Int.max (8, bLog2)))
                               end
                             (* Cache higher-precision embeddings when candidate |b_k| > 60 *)
                             val dynCacheRef : (int * ComplexBall.t vector * ComplexBall.t vector * ComplexBall.t vector vector) option ref = ref NONE
@@ -811,52 +873,68 @@ struct
                             (* Check a candidate exponent vector b = [b_0, ..., b_{r-1}] *)
                             fun testExps (bVec : IntInf.int vector) : unit =
                               let
-                                val maxB = Vector.foldl (fn (bk, m) => IntInf.max (m, IntInf.abs bk)) zeroI bVec
-                                val (wpUse, rtsUse, bEmbsUse, fuEmbsUse) =
-                                  if IntInf.<= (maxB, IntInf.fromInt 60) then
-                                    (wp, allRoots, betaEmbs, fuEmbs)
-                                  else
-                                    let
-                                      val maxBInt = IntInf.toInt (IntInf.min (maxB, IntInf.fromInt 8192))
-                                      val wpNeed = Int.max (wp, 256 + 8 * maxBInt)
-                                    in
-                                      getDynData wpNeed
-                                    end
                                 val idx1 = 0
                                 val idx2 = if d > 1 then 1 else 0
-                                fun computeEmb (eIdx : int) : ComplexBall.t =
+                                fun evalXYAt (wpUse, rtsUse, bEmbsUse, fuEmbsUse) =
                                   let
-                                    val bE = Vector.sub (bEmbsUse, eIdx)
-                                    fun mulU (kIdx, acc) =
-                                      if kIdx >= r then acc
-                                      else
-                                        let val bk = Vector.sub (bVec, kIdx) in
-                                          if bk = zeroI then mulU (kIdx + 1, acc)
+                                    fun computeEmb (eIdx : int) : ComplexBall.t =
+                                      let
+                                        val bE = Vector.sub (bEmbsUse, eIdx)
+                                        fun mulU (kIdx, acc) =
+                                          if kIdx >= r then acc
                                           else
-                                            let
-                                              val uE = Vector.sub (Vector.sub (fuEmbsUse, kIdx), eIdx)
-                                              val pU = ComplexBall.powInt wpUse (uE, bk)
-                                            in
-                                              mulU (kIdx + 1, ComplexBall.mul wpUse (acc, pU))
+                                            let val bk = Vector.sub (bVec, kIdx) in
+                                              if bk = zeroI then mulU (kIdx + 1, acc)
+                                              else
+                                                let
+                                                  val uE = Vector.sub (Vector.sub (fuEmbsUse, kIdx), eIdx)
+                                                  val pU = ComplexBall.powInt wpUse (uE, bk)
+                                                in
+                                                  mulU (kIdx + 1, ComplexBall.mul wpUse (acc, pU))
+                                                end
                                             end
-                                        end
+                                      in
+                                        mulU (0, bE)
+                                      end
+                                    val z1 = computeEmb idx1
+                                    val z2 = computeEmb idx2
+                                    val th1 = Vector.sub (rtsUse, idx1)
+                                    val th2 = Vector.sub (rtsUse, idx2)
+                                    val yBall = ComplexBall.divide wpUse
+                                      (ComplexBall.sub wpUse (z1, z2), ComplexBall.sub wpUse (th2, th1))
+                                    val xBall = ComplexBall.add wpUse (z1, ComplexBall.mul wpUse (th1, yBall))
                                   in
-                                    mulU (0, bE)
+                                    (xBall, yBall)
                                   end
-                                val z1 = computeEmb idx1
-                                val z2 = computeEmb idx2
-                                val th1 = Vector.sub (rtsUse, idx1)
-                                val th2 = Vector.sub (rtsUse, idx2)
-                                val yBall = ComplexBall.divide wpUse
-                                  (ComplexBall.sub wpUse (z1, z2), ComplexBall.sub wpUse (th2, th1))
-                                val xBall = ComplexBall.add wpUse (z1, ComplexBall.mul wpUse (th1, yBall))
+                                fun mayContainInt (rb : RealBall.t) : bool =
+                                  case roundBallNearest rb of
+                                    SOME n => RealBall.overlaps (rb, RealBall.fromIntInf n)
+                                  | NONE => true
+                                val (xBall0, yBall0) = evalXYAt (wp, allRoots, betaEmbs, fuEmbs)
                               in
-                                if RealBall.containsZero (ComplexBall.im yBall) andalso
-                                   RealBall.containsZero (ComplexBall.im xBall) then
-                                  case (RealBall.roundInt (ComplexBall.re xBall),
-                                        RealBall.roundInt (ComplexBall.re yBall)) of
+                                if RealBall.containsZero (ComplexBall.im yBall0) andalso
+                                   RealBall.containsZero (ComplexBall.im xBall0) then
+                                  case (RealBall.roundInt (ComplexBall.re xBall0),
+                                        RealBall.roundInt (ComplexBall.re yBall0)) of
                                     (SOME xv, SOME yv) => addMonicSol (xv, yv)
-                                  | _ => ()
+                                  | _ =>
+                                      if mayContainInt (ComplexBall.re xBall0) andalso
+                                         mayContainInt (ComplexBall.re yBall0) then
+                                        let
+                                          val maxB = Vector.foldl (fn (bk, m) => IntInf.max (m, IntInf.abs bk)) zeroI bVec
+                                          val maxBInt = IntInf.toInt (IntInf.min (maxB, IntInf.fromInt 512))
+                                          val wpNeed = Int.min (4096, Int.max (wp * 2, 256 + 8 * maxBInt))
+                                          val (xBall1, yBall1) = evalXYAt (getDynData wpNeed)
+                                        in
+                                          if RealBall.containsZero (ComplexBall.im yBall1) andalso
+                                             RealBall.containsZero (ComplexBall.im xBall1) then
+                                            case (RealBall.roundInt (ComplexBall.re xBall1),
+                                                  RealBall.roundInt (ComplexBall.re yBall1)) of
+                                              (SOME xv, SOME yv) => addMonicSol (xv, yv)
+                                            | _ => ()
+                                          else ()
+                                        end
+                                      else ()
                                 else ()
                               end
                             fun minLatDist (wpLoc : int, redBasis : IntMat.t, targetRaw : RealBall.t vector,
@@ -979,10 +1057,12 @@ struct
                                         val epsMin = RealBall.divide wpLoc (gap, cReal)
                                         val epsVal = Real.max (1.0e~200, RealBall.toReal epsMin)
                                         val cPhase = Real.max (1.0, 2.0 * invANormInf * cSiegelReal)
-                                        val lnYMax = (Math.ln (cPhase / epsVal)) / Real.fromInt d
-                                        val bNewReal = Real.ceil (maxDelta * Real.max (1.0, lnYMax) + maxEta + 4.0)
+                                        val lnYMax = (Math.ln cPhase - Math.ln epsVal) / Real.fromInt d
+                                        val rawBNew = maxDelta * Real.max (1.0, lnYMax) + maxEta + 4.0
                                       in
-                                        IntInf.fromInt (Int.max (30, bNewReal))
+                                        if Real.isFinite rawBNew andalso rawBNew < 1.0e9 then
+                                          IntInf.fromInt (Int.max (30, Real.ceil rawBNew))
+                                        else bCur
                                       end
                                     else bCur
                                 in
@@ -1029,19 +1109,19 @@ struct
                                         val bEL = embL beta
                                         val thI0L = Vector.sub (allRLoc, i0)
                                         val matAL = BallLinAlg.realFromRows (Vector.tabulate (r, fn row =>
-                                          let val pIdx = Vector.sub (remVec, row) in
+                                          let val rIdx = placeToRootIdx (Vector.sub (remVec, row)) in
                                             Vector.tabulate (r, fn col =>
                                               RealElem.ln wpLoc (ComplexBall.abs wpLoc
-                                                (Vector.sub (Vector.sub (fuEL, col), pIdx))))
+                                                (Vector.sub (Vector.sub (fuEL, col), rIdx))))
                                           end))
                                         val onesL = BallLinAlg.realFromRows (Vector.tabulate (r, fn _ =>
                                           Vector.fromList [RealBall.one]))
                                         val rhsBL = BallLinAlg.realFromRows (Vector.tabulate (r, fn row =>
                                           let
-                                            val pIdx = Vector.sub (remVec, row)
+                                            val rIdx = placeToRootIdx (Vector.sub (remVec, row))
                                             val diffTh = ComplexBall.abs wpLoc
-                                              (ComplexBall.sub wpLoc (Vector.sub (allRLoc, pIdx), thI0L))
-                                            val absB = ComplexBall.abs wpLoc (Vector.sub (bEL, pIdx))
+                                              (ComplexBall.sub wpLoc (Vector.sub (allRLoc, rIdx), thI0L))
+                                            val absB = ComplexBall.abs wpLoc (Vector.sub (bEL, rIdx))
                                           in
                                             Vector.fromList [RealBall.sub wpLoc
                                               (RealElem.ln wpLoc diffTh, RealElem.ln wpLoc absB)]
@@ -1086,11 +1166,6 @@ struct
                                                           removeDeps = false} latMat
                                   val redBasis = IntMat.mul (latMat, uRed)
                                   val gram = IntMat.mul (IntMat.transpose redBasis, redBasis)
-                                  val invU =
-                                    case RatMat.invOpt (RatMat.fromIntMat uRed) of
-                                      SOME invR => #1 (RatMat.clearDenom invR)
-                                    | NONE => IntMat.identity r
-                                  val _ = invU
                                   (* Find closest lattice vector to target in redBasis *)
                                   val targetInRed =
                                     let
@@ -1126,7 +1201,7 @@ struct
                                   val bCurReal = RealBall.fromIntInf bCur
                                   val sqrtR = RealBall.sqrt wpLoc (RealBall.fromInt r)
                                   val errSlack = RealBall.mul wpLoc (sqrtR, RealBall.add wpLoc
-                                    (RealBall.mul2Exp (bCurReal, IntInf.fromInt ~1), RealBall.fromInt 2))
+                                    (bCurReal, RealBall.fromInt 2))
                                   val gap = RealBall.sub wpLoc (dMin, errSlack)
                                   val bNew =
                                     if RealBall.provablyGt (gap, RealBall.zero) then
@@ -1134,10 +1209,12 @@ struct
                                         val epsMin = RealBall.divide wpLoc (gap, cReal)
                                         val epsVal = Real.max (1.0e~200, RealBall.toReal epsMin)
                                         val cEff = Real.max (1.0, 2.0 * Math.sqrt (Real.fromInt (r - 1)) * invANormInf * cSiegelReal)
-                                        val lnYMax = (Math.ln (cEff / epsVal)) / Real.fromInt d
-                                        val bNewReal = Real.ceil (maxDelta * Real.max (1.0, lnYMax) + maxEta + 4.0)
+                                        val lnYMax = (Math.ln cEff - Math.ln epsVal) / Real.fromInt d
+                                        val rawBNew = maxDelta * Real.max (1.0, lnYMax) + maxEta + 4.0
                                       in
-                                        IntInf.fromInt (Int.max (30, bNewReal))
+                                        if Real.isFinite rawBNew andalso rawBNew < 1.0e9 then
+                                          IntInf.fromInt (Int.max (30, Real.ceil rawBNew))
+                                        else bCur
                                       end
                                     else bCur
                                 in
@@ -1160,9 +1237,15 @@ struct
                                     (RealBall.sub wp (RealBall.fromInt bk0, etaK0), deltaK0)
                                   val lnYReal = RealBall.toReal lnYEst
                                   val yLow = Real.max (yCapReal,
-                                    if lnYReal > 3.0 then Math.exp (lnYReal - 1.5) else 1.0)
+                                    if Real.isFinite lnYReal andalso lnYReal > 3.0 then
+                                      (if lnYReal > 500.0 then 1.0e200 else Math.exp (lnYReal - 1.5))
+                                    else 1.0)
                                   val epsY = cSiegelReal / Math.pow (yLow, Real.fromInt d)
-                                  val rad = Int.max (1, Int.min (20, Real.ceil (2.0 * invANormInf * epsY + 0.5)))
+                                  val rawRad = 2.0 * invANormInf * epsY + 0.5
+                                  val rad =
+                                    if Real.isFinite rawRad andalso rawRad < 20.0 then
+                                      Int.max (1, Real.ceil rawRad)
+                                    else 20
                                   val approxKs = Vector.tabulate (r, fn k =>
                                     if k = k0 then IntInf.fromInt bk0
                                     else
@@ -1232,8 +1315,8 @@ struct
     | QuadraticPosKind _ =>
         MathError.raiseError (MathError.Domain, "Thue.solve",
           "indefinite quadratic form may have infinitely many solutions")
-    | ReducibleKind {origPoly, content, factors} =>
-        solveReducible (origPoly, content, factors, rhs, facOpt)
+    | ReducibleKind {origPoly, content, factors, unconditional} =>
+        solveReducible (origPoly, content, factors, unconditional, rhs, facOpt)
     | IrreducibleKind {origPoly, monicPoly, lead, bnf, r1, r2, roots, sepDelta, minIm} =>
         solveIrreducible (origPoly, monicPoly, lead, bnf, r1, r2, roots, sepDelta, minIm, rhs, facOpt)
 end

@@ -224,11 +224,90 @@ struct
         andalso List.exists (fn x => x = 3) octBoxesHit)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. selfIntersections detects coincident folded-back triangles with distinct vertex indices *)
+      val dupTriMesh = Mesh.fromPointsAndTriangles {
+        positions = Vector.fromList [
+          Geom3d.pt3 (0.0, 0.0, 0.0), Geom3d.pt3 (1.0, 0.0, 0.0), Geom3d.pt3 (0.0, 1.0, 0.0),
+          Geom3d.pt3 (0.0, 0.0, 0.0), Geom3d.pt3 (0.0, 1.0, 0.0), Geom3d.pt3 (1.0, 0.0, 0.0)
+        ],
+        triangles = Vector.fromList [(0, 1, 2), (3, 4, 5)]
+      }
+      val dupSelf = MeshBvh.selfIntersections (MeshBvh.build MeshBvh.defaultMode dupTriMesh)
+
+      (* 2. Extreme-scale (1e115 and 1e-115) windingNumber accuracy *)
+      val box = MeshPrim.box {width = 2.0, height = 2.0, depth = 2.0}
+      val hugeBox = Mesh.transform (Geom3d.scale4 (1.0e115, 1.0e115, 1.0e115), box)
+      val tinyBox = Mesh.transform (Geom3d.scale4 (1.0e~115, 1.0e~115, 1.0e~115), box)
+      val bvhHuge = MeshBvh.build MeshBvh.defaultMode hugeBox
+      val bvhTiny = MeshBvh.build MeshBvh.defaultMode tinyBox
+      val wHugeIn = MeshBvh.windingNumber (bvhHuge, Geom3d.pt3 (0.1e115, ~0.2e115, 0.3e115))
+      val wHugeOut = MeshBvh.windingNumber (bvhHuge, Geom3d.pt3 (3.0e115, 0.0, 0.0))
+      val wTinyIn = MeshBvh.windingNumber (bvhTiny, Geom3d.pt3 (0.1e~115, ~0.2e~115, 0.3e~115))
+      val wTinyOut = MeshBvh.windingNumber (bvhTiny, Geom3d.pt3 (3.0e~115, 0.0, 0.0))
+
+      (* 3. Zero-direction ray early exit & tiny-scale (1e-20) SAH raycast *)
+      val bvhBox = MeshBvh.build MeshBvh.defaultMode box
+      val zeroRay : Geom3d.ray3 = {origin = Geom3d.origin3, dir = Geom3d.zeroVec3}
+      val zeroRayOk =
+        not (isSome (MeshBvh.rayCast {ray = zeroRay, tMin = 0.0, tMax = 10.0, cullBackface = false} bvhBox))
+        andalso not (MeshBvh.rayAnyHit {ray = zeroRay, tMin = 0.0, tMax = 10.0, cullBackface = false} bvhBox)
+        andalso List.null (MeshBvh.rayAllHits {ray = zeroRay, tMin = 0.0, tMax = 10.0, cullBackface = false} bvhBox)
+
+      val microBox = Mesh.transform (Geom3d.scale4 (1.0e~20, 1.0e~20, 1.0e~20), box)
+      val bvhMicro = MeshBvh.build MeshBvh.defaultMode microBox
+      val microHit = MeshBvh.rayCast {
+        ray = {origin = Geom3d.pt3 (0.0, 0.0, 5.0e~20), dir = Geom3d.vec3 (0.0, 0.0, ~1.0)},
+        tMin = 0.0, tMax = 1.0e~18, cullBackface = false
+      } bvhMicro
+
+      (* 4. Adaptive 3D Octree genuine subdivision, real stats/leaves, and exact ray tMin clipping *)
+      val pts64 = Vector.tabulate (64, fn i =>
+        let
+          val ix = i mod 4
+          val iy = (i div 4) mod 4
+          val iz = i div 16
+        in
+          (i, Geom3d.pt3 (Real.fromInt ix, Real.fromInt iy, Real.fromInt iz))
+        end)
+      val oct = MeshSpatial.buildPointOctree {maxDepth = 6, leafCapacity = 8, padEps = 1.0e~6} pts64
+      val st = MeshSpatial.octreeStats oct
+      val leaves = MeshSpatial.octreeLeafBoxes oct
+      val realOctreeOk =
+        #itemCount st = 64
+        andalso #nodeCount st > 1
+        andalso #leafCount st > 1
+        andalso #maxDepthReached st >= 1
+        andalso List.length leaves = #leafCount st
+
+      val rayBoxes = MeshSpatial.buildBoxOctree MeshSpatial.defaultOctreeConfig (Vector.fromList [
+        (0, {minX = ~1.0, minY = ~1.0, minZ = 2.0, maxX = 1.0, maxY = 1.0, maxZ = 3.0}),
+        (1, {minX = ~1.0, minY = ~1.0, minZ = 6.0, maxX = 1.0, maxY = 1.0, maxZ = 7.0})
+      ])
+      val rayZ : Geom3d.ray3 = {origin = Geom3d.origin3, dir = Geom3d.unitZ}
+      val hitsAfter4 = MeshSpatial.octreeQueryRay (rayBoxes, rayZ, (4.0, 10.0))
+      val hitsInf = MeshSpatial.octreeQueryRay (rayBoxes, rayZ, (Real.negInf, Real.posInf))
+      val hitsZero = MeshSpatial.octreeQueryRay (rayBoxes, zeroRay, (0.0, 10.0))
+    in
+      check ("BVH selfIntersections catches coincident folded-back triangles", dupSelf = [(0, 1)]);
+      check ("BVH windingNumber exact at extreme scales (1e115 and 1e-115)",
+        approx (1.0e~12, wHugeIn, 1.0) andalso approx (1.0e~12, wHugeOut, 0.0)
+        andalso approx (1.0e~12, wTinyIn, 1.0) andalso approx (1.0e~12, wTinyOut, 0.0));
+      check ("BVH zero-direction ray and tiny-scale (1e-20) SAH raycast",
+        zeroRayOk
+        andalso (case microHit of SOME h => approx (1.0e~28, #t h, 4.0e~20) | NONE => false));
+      check ("MeshSpatial adaptive Octree actually subdivides with real stats & leafBoxes", realOctreeOk);
+      check ("MeshSpatial octreeQueryRay honors positive tMin, inf bounds, and zero dir",
+        hitsAfter4 = [1] andalso hitsInf = [0, 1] andalso List.null hitsZero)
+    end
+
   val tests =
     Test.describe "mesh/spatial_bvh"
       [Test.it "MeshBvh-modes-and-queries" testBvhModesAndQueries,
        Test.it "MeshBvh-range-and-intersections" testBvhRangeAndIntersections,
-       Test.it "MeshSpatial-kdtree-and-octree" testKdTreeAndOctree]
+       Test.it "MeshSpatial-kdtree-and-octree" testKdTreeAndOctree,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure MeshSpatialBvhTestsMain =

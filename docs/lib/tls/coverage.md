@@ -8,7 +8,7 @@ documented when a comment describes it, alone or together with the entry before 
 | --- | --- | --- | --- | --- | --- |
 | [`TLS`](sig/TLS.md) | 43 | 43 | 100% | 41 | 41 |
 | [`TLS_CONFIG`](sig/TLS_CONFIG.md) | 71 | 71 | 100% | 60 | 60 |
-| [`TLS_ENGINE`](sig/TLS_ENGINE.md) | 21 | 21 | 100% | 20 | 20 |
+| [`TLS_ENGINE`](sig/TLS_ENGINE.md) | 22 | 22 | 100% | 21 | 21 |
 | [`TLS_ERROR`](sig/TLS_ERROR.md) | 13 | 13 | 100% | 8 | 8 |
 | [`TLS_KEY_SCHEDULE`](sig/TLS_KEY_SCHEDULE.md) | 28 | 28 | 100% | 26 | 26 |
 | [`TLS_LOOP`](sig/TLS_LOOP.md) | 23 | 23 | 100% | 21 | 21 |
@@ -17,7 +17,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`TLS_SESSION`](sig/TLS_SESSION.md) | 18 | 18 | 100% | 12 | 12 |
 | [`TLS_TYPES`](sig/TLS_TYPES.md) | 28 | 28 | 100% | 17 | 17 |
 | [`TLS_WIRE`](sig/TLS_WIRE.md) | 125 | 125 | 100% | 73 | 73 |
-| **all** | 400 | 400 | 100% | 298 | 298 |
+| **all** | 401 | 401 | 100% | 299 | 299 |
 
 ## Members a signature describes
 
@@ -26,7 +26,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-11 structures have a page, with 400 members, of which 400 (100%) are described by a signature.
+11 structures have a page, with 401 members, of which 401 (100%) are described by a signature.
 
 ## Examples that are run
 

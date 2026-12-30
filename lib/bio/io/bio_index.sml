@@ -174,9 +174,22 @@ struct
     let
       val () = validateBinParams (minShift, depth)
       val {start, stop} = BioCoord.toZeroHalfOpen span
+      val maxCoord = Word64.<< (0w1, Word.fromInt (minShift + 3 * depth))
       val begW = Word64.fromLargeInt (Int64.toLarge start)
       val endPos = if Int64.> (stop, start) then Int64.- (stop, Int64.fromInt 1) else start
       val endW = Word64.fromLargeInt (Int64.toLarge endPos)
+      val () =
+        if Word64.>= (endW, maxCoord) then
+          BioError.fail {
+            kind = BioError.Coordinate,
+            code = "COORD_EXCEEDS_INDEX_LIMIT",
+            message = "span coordinate exceeds 2^(minShift + 3*depth) limit for minShift=" ^
+                      Int.toString minShift ^ ", depth=" ^ Int.toString depth,
+            source = NONE,
+            line = NONE,
+            offset = NONE
+          }
+        else ()
       fun loop (l : int, s : int) : Word32.word =
         if l <= 0 then 0w0 : Word32.word
         else
@@ -194,6 +207,8 @@ struct
       loop (depth, minShift)
     end
 
+  val maxReg2BinsOutput : IntInf.int = IntInf.fromInt 16777216
+
   fun reg2bins {minShift : int, depth : int} (span : BioCoord.span) : Word32.word list =
     let
       val () = validateBinParams (minShift, depth)
@@ -207,6 +222,23 @@ struct
       else
         let
           val endW = if Word64.>= (endRaw, maxCoord) then Word64.- (maxCoord, 0w1) else endRaw
+          fun countTotal (l : int, total : IntInf.int) : unit =
+            if l > depth then ()
+            else
+              let
+                val s = Word.fromInt (minShift + 3 * (depth - l))
+                val spanCnt = IntInf.+ (IntInf.- (Word64.toLargeInt (Word64.>> (endW, s)),
+                                                  Word64.toLargeInt (Word64.>> (begW, s))),
+                                        IntInf.fromInt 1)
+                val total' = IntInf.+ (total, spanCnt)
+              in
+                if IntInf.> (total', maxReg2BinsOutput) then
+                  failLimit ("REG2BINS_LIMIT",
+                             "reg2bins output (" ^ IntInf.toString total' ^ ") exceeds maximum safe list size")
+                else
+                  countTotal (l + 1, total')
+              end
+          val () = countTotal (0, IntInf.fromInt 0)
           fun emitRange (k : Word64.word, k1 : Word64.word, acc : Word32.word list) =
             if Word64.> (k, k1) then acc
             else
@@ -352,10 +384,16 @@ struct
                 val lineBases = parseNonNegInt (lbStr, "lineBases", lineNo)
                 val lineBytes = parseNonNegInt (lbyStr, "lineBytes", lineNo)
                 val () =
-                  if lineBytes < lineBases then
+                  if Int64.> (length, Int64.fromInt 0) andalso lineBases <= 0 then
+                    failLine (BioError.Index, "INVALID_FAI_LINEBASES",
+                              "lineBases must be > 0 for non-empty contig '" ^ name ^ "'", lineNo)
+                  else if lineBytes < lineBases then
                     failLine (BioError.Index, "INVALID_FAI_LINEBYTES",
                               "lineBytes (" ^ Int.toString lineBytes ^
                               ") < lineBases (" ^ Int.toString lineBases ^ ")", lineNo)
+                  else if lineBases = 0 andalso lineBytes > 0 then
+                    failLine (BioError.Index, "INVALID_FAI_LINEBYTES",
+                              "lineBytes must be 0 when lineBases is 0", lineNo)
                   else ()
               in
                 {name = name, length = length, offset = offset,
@@ -446,21 +484,28 @@ struct
       (cnt, r')
     end
 
-  fun checkCumulativeBudget (lim : BioLimits.limits, totalBins : int, totalChunks : int) : unit =
+  fun checkCumulativeBudget (lim : BioLimits.limits, totalBins : IntInf.int,
+                             totalChunks : IntInf.int, totalIntvs : IntInf.int) : unit =
     case #maxIndexBins lim of
       NONE => ()
     | SOME m =>
-        if totalBins > m then
-          failLimit ("INDEX_BIN_LIMIT",
-                     "total index bins (" ^ Int.toString totalBins ^
-                     ") exceeds maxIndexBins (" ^ Int.toString m ^ ")")
-        else if totalChunks > m then
-          failLimit ("INDEX_CHUNK_LIMIT",
-                     "total index chunks (" ^ Int.toString totalChunks ^
-                     ") exceeds maxIndexBins (" ^ Int.toString m ^ ")")
-        else ()
+        let val mInf = IntInf.fromInt m in
+          if IntInf.> (totalBins, mInf) then
+            failLimit ("INDEX_BIN_LIMIT",
+                       "total index bins (" ^ IntInf.toString totalBins ^
+                       ") exceeds maxIndexBins (" ^ Int.toString m ^ ")")
+          else if IntInf.> (totalChunks, mInf) then
+            failLimit ("INDEX_CHUNK_LIMIT",
+                       "total index chunks (" ^ IntInf.toString totalChunks ^
+                       ") exceeds maxIndexBins (" ^ Int.toString m ^ ")")
+          else if IntInf.> (totalIntvs, mInf) then
+            failLimit ("INDEX_INTV_LIMIT",
+                       "total index linear offsets (" ^ IntInf.toString totalIntvs ^
+                       ") exceeds maxIndexBins (" ^ Int.toString m ^ ")")
+          else ()
+        end
 
-  fun readChunks (r : ByteReader.t, nChunk : int) : chunk vector * ByteReader.t =
+  fun readChunks (r : ByteReader.t, nChunk : int, checkOrder : bool) : chunk vector * ByteReader.t =
     let
       val arr = Array.array (nChunk, {start = BioBgzf.voffsetFromWord64 0w0,
                                       stop = BioBgzf.voffsetFromWord64 0w0})
@@ -470,6 +515,11 @@ struct
           let
             val (s, cur1) = ByteReader.readU64LE cur
             val (e, cur2) = ByteReader.readU64LE cur1
+            val () =
+              if checkOrder andalso Word64.> (s, e) then
+                failIndex ("INVERTED_CHUNK",
+                           "index chunk start virtual offset exceeds stop virtual offset")
+              else ()
           in
             Array.update (arr, i, {start = BioBgzf.voffsetFromWord64 s,
                                    stop = BioBgzf.voffsetFromWord64 e});
@@ -484,6 +534,11 @@ struct
     let
       val c0 = Vector.sub (chunks, 0)
       val c1 = Vector.sub (chunks, 1)
+      val () =
+        if BioBgzf.compareVoffset (#start c0, #stop c0) = GREATER then
+          failIndex ("INVERTED_META_CHUNK",
+                     "index metadata unmappedBegin exceeds unmappedEnd")
+        else ()
     in
       {unmappedBegin = #start c0,
        unmappedEnd = #stop c0,
@@ -495,8 +550,9 @@ struct
                           pseudoBin : Word32.word) : ref_index vector * Word64.word option =
     let
       val maxOpt = #maxIndexBins lim
-      val totalBins = ref 0
-      val totalChunks = ref 0
+      val totalBins = ref (IntInf.fromInt 0)
+      val totalChunks = ref (IntInf.fromInt 0)
+      val totalIntvs = ref (IntInf.fromInt 0)
       fun readOneRef (cur : ByteReader.t) : ref_index * ByteReader.t =
         let
           val (nBin, cur1) = readNonNegCount (cur, "n_bin", 8, maxOpt)
@@ -508,12 +564,13 @@ struct
               let
                 val (binId, c1) = ByteReader.readU32LE c
                 val (nChunk, c2) = readNonNegCount (c1, "n_chunk", 16, maxOpt)
-                val () = totalBins := !totalBins + 1
-                val () = totalChunks := !totalChunks + nChunk
-                val () = checkCumulativeBudget (lim, !totalBins, !totalChunks)
-                val (chunks, c3) = readChunks (c2, nChunk)
+                val () = totalBins := IntInf.+ (!totalBins, IntInf.fromInt 1)
+                val () = totalChunks := IntInf.+ (!totalChunks, IntInf.fromInt nChunk)
+                val () = checkCumulativeBudget (lim, !totalBins, !totalChunks, !totalIntvs)
+                val isMeta = binId = pseudoBin
+                val (chunks, c3) = readChunks (c2, nChunk, not isMeta)
               in
-                if binId = pseudoBin then
+                if isMeta then
                   (if nChunk <> 2 then
                      failIndex ("INVALID_META_BIN",
                                 "index metadata pseudo-bin must have 2 chunks, got " ^ Int.toString nChunk)
@@ -527,6 +584,8 @@ struct
               end
           val cur2 = readBins (0, cur1)
           val (nIntv, cur3) = readNonNegCount (cur2, "n_intv", 8, maxOpt)
+          val () = totalIntvs := IntInf.+ (!totalIntvs, IntInf.fromInt nIntv)
+          val () = checkCumulativeBudget (lim, !totalBins, !totalChunks, !totalIntvs)
           val linArr = Array.array (nIntv, BioBgzf.voffsetFromWord64 0w0)
           fun readLin (i : int, c : ByteReader.t) : ByteReader.t =
             if i >= nIntv then c
@@ -637,22 +696,21 @@ struct
     if VectorSort.isSorted cmpBinId bins then bins
     else VectorSort.sort cmpBinId bins
 
-  fun queryBaiStyleRef (r : ref_index, span : BioCoord.span) : chunk list =
+  fun collectChunksForSpan (bins : bin vector, minShift : int, depth : int,
+                            span : BioCoord.span, minOff : BioBgzf.voffset) : chunk list =
     let
-      val {start, ...} = BioCoord.toZeroHalfOpen span
-      val linShift = Word64.>> (Word64.fromLargeInt (Int64.toLarge start), 0w14)
-      val nLin = Vector.length (#linearOffsets r)
-      val minOff =
-        if Word64.< (linShift, Word64.fromInt nLin) then
-          Vector.sub (#linearOffsets r, Word64.toInt linShift)
-        else
-          BioBgzf.voffsetFromWord64 0w0
-      val bins = ensureSortedBins (#bins r)
-      val candIds = reg2bins {minShift = 14, depth = 5} span
-      fun collectOne (bid : Word32.word, acc : chunk list) : chunk list =
-        case findBinInSorted (bins, bid) of
-          NONE => acc
-        | SOME b =>
+      val {start, stop} = BioCoord.toZeroHalfOpen span
+      val maxCoord = Word64.<< (0w1, Word.fromInt (minShift + 3 * depth))
+      val begW = Word64.fromLargeInt (Int64.toLarge start)
+      val endPos = if Int64.> (stop, start) then Int64.- (stop, Int64.fromInt 1) else start
+      val endRaw = Word64.fromLargeInt (Int64.toLarge endPos)
+      val nBins = Vector.length bins
+    in
+      if Word64.>= (begW, maxCoord) orelse nBins = 0 then []
+      else
+        let
+          val endW = if Word64.>= (endRaw, maxCoord) then Word64.- (maxCoord, 0w1) else endRaw
+          fun collectBinChunks (b : bin, acc : chunk list) : chunk list =
             let
               val cs = #chunks b
               val nc = Vector.length cs
@@ -668,9 +726,46 @@ struct
             in
               loop (0, acc)
             end
-      val rawChunks = List.foldl collectOne [] candIds
+          fun scanRange (idx : int, k1 : Word32.word, acc : chunk list) : chunk list =
+            if idx >= nBins then acc
+            else
+              let val b = Vector.sub (bins, idx) in
+                if Word32.> (#binId b, k1) then acc
+                else scanRange (idx + 1, k1, collectBinChunks (b, acc))
+              end
+          fun levelLoop (l : int, acc : chunk list) : chunk list =
+            if l > depth then acc
+            else
+              let
+                val s = Word.fromInt (minShift + 3 * (depth - l))
+                val t = levelOffset l
+                val k0 = Word32.fromLargeInt (Word64.toLargeInt (Word64.+ (t, Word64.>> (begW, s))))
+                val k1 = Word32.fromLargeInt (Word64.toLargeInt (Word64.+ (t, Word64.>> (endW, s))))
+                val idx0 =
+                  BinarySearch.lowerBound
+                    (fn (b : bin, target : Word32.word) => Word32.compare (#binId b, target))
+                    (bins, k0)
+              in
+                levelLoop (l + 1, scanRange (idx0, k1, acc))
+              end
+        in
+          mergeChunks (levelLoop (0, []))
+        end
+    end
+
+  fun queryBaiStyleRef (r : ref_index, span : BioCoord.span) : chunk list =
+    let
+      val {start, ...} = BioCoord.toZeroHalfOpen span
+      val linShift = Word64.>> (Word64.fromLargeInt (Int64.toLarge start), 0w14)
+      val nLin = Vector.length (#linearOffsets r)
+      val minOff =
+        if Word64.< (linShift, Word64.fromInt nLin) then
+          Vector.sub (#linearOffsets r, Word64.toInt linShift)
+        else
+          BioBgzf.voffsetFromWord64 0w0
+      val bins = ensureSortedBins (#bins r)
     in
-      mergeChunks rawChunks
+      collectChunksForSpan (bins, 14, 5, span, minOff)
     end
 
   (* ---- .bai Codecs & Queries ---- *)
@@ -747,8 +842,9 @@ struct
       val (nRef, r6) = readNonNegCount (r5, "n_ref", 4, #maxIndexBins lim)
       val pseudoBin = pseudoBinForDepth depth
       val maxOpt = #maxIndexBins lim
-      val totalBins = ref 0
-      val totalChunks = ref 0
+      val totalBins = ref (IntInf.fromInt 0)
+      val totalChunks = ref (IntInf.fromInt 0)
+      val zeroInf = IntInf.fromInt 0
       fun readOneRef (cur : ByteReader.t) : ref_index * ByteReader.t =
         let
           val (nBin, cur1) = readNonNegCount (cur, "n_bin", 16, maxOpt)
@@ -761,12 +857,13 @@ struct
                 val (binId, c1) = ByteReader.readU32LE c
                 val (loffW, c2) = ByteReader.readU64LE c1
                 val (nChunk, c3) = readNonNegCount (c2, "n_chunk", 16, maxOpt)
-                val () = totalBins := !totalBins + 1
-                val () = totalChunks := !totalChunks + nChunk
-                val () = checkCumulativeBudget (lim, !totalBins, !totalChunks)
-                val (chunks, c4) = readChunks (c3, nChunk)
+                val () = totalBins := IntInf.+ (!totalBins, IntInf.fromInt 1)
+                val () = totalChunks := IntInf.+ (!totalChunks, IntInf.fromInt nChunk)
+                val () = checkCumulativeBudget (lim, !totalBins, !totalChunks, zeroInf)
+                val isMeta = binId = pseudoBin
+                val (chunks, c4) = readChunks (c3, nChunk, not isMeta)
               in
-                if binId = pseudoBin then
+                if isMeta then
                   (if nChunk <> 2 then
                      failIndex ("INVALID_META_BIN",
                                 "CSI metadata pseudo-bin must have 2 chunks, got " ^ Int.toString nChunk)
@@ -877,9 +974,12 @@ struct
     end
 
   fun queryCsi ({minShift, depth, refs, ...} : csi, refId : int, span : BioCoord.span) : chunk list =
-    if refId < 0 orelse refId >= Vector.length refs then []
-    else
-      let
+    let
+      val () = validateBinParams (minShift, depth)
+    in
+      if refId < 0 orelse refId >= Vector.length refs then []
+      else
+        let
         val r = Vector.sub (refs, refId)
         val bins = ensureSortedBins (#bins r)
         val {start, ...} = BioCoord.toZeroHalfOpen span
@@ -908,29 +1008,10 @@ struct
             in
               findMinLoff depth
             end
-        val candIds = reg2bins {minShift = minShift, depth = depth} span
-        fun collectOne (bid : Word32.word, acc : chunk list) : chunk list =
-          case findBinInSorted (bins, bid) of
-            NONE => acc
-          | SOME b =>
-              let
-                val cs = #chunks b
-                val nc = Vector.length cs
-                fun loop (i : int, a : chunk list) =
-                  if i >= nc then a
-                  else
-                    let val c = Vector.sub (cs, i) in
-                      if BioBgzf.compareVoffset (#stop c, minOff) = GREATER then
-                        loop (i + 1, c :: a)
-                      else
-                        loop (i + 1, a)
-                    end
-              in
-                loop (0, acc)
-              end
-      in
-        mergeChunks (List.foldl collectOne [] candIds)
-      end
+        in
+          collectChunksForSpan (bins, minShift, depth, span, minOff)
+        end
+    end
 
   (* ---- .tbi Codecs & Queries ---- *)
 
@@ -980,7 +1061,16 @@ struct
         else ()
       val (nRef, r2) = readNonNegCount (r1, "n_ref", 8, #maxIndexBins lim)
       val (fmtInt, r3) = readI32LE r2
-      val zeroBased = (fmtInt div 65536) mod 2 = 1
+      val () =
+        if fmtInt < 0 then
+          failIndex ("INVALID_TBI_FORMAT", "negative .tbi format code " ^ Int.toString fmtInt)
+        else ()
+      val fmtFlags = fmtInt div 65536
+      val () =
+        if fmtFlags <> 0 andalso fmtFlags <> 1 then
+          failIndex ("INVALID_TBI_FORMAT", "unsupported .tbi format flags in " ^ Int.toString fmtInt)
+        else ()
+      val zeroBased = fmtFlags = 1
       val fmtBase = fmtInt mod 65536
       val format =
         case fmtBase of
@@ -991,6 +1081,12 @@ struct
       val (seqCol, r4) = readI32LE r3
       val (begCol, r5) = readI32LE r4
       val (endCol, r6) = readI32LE r5
+      val () =
+        if seqCol <= 0 orelse begCol <= 0 orelse endCol < 0 then
+          failIndex ("INVALID_TBI_COLS",
+                     "invalid .tbi column indices (" ^ Int.toString seqCol ^ "," ^
+                     Int.toString begCol ^ "," ^ Int.toString endCol ^ ")")
+        else ()
       val (metaInt, r7) = readI32LE r6
       val () =
         if metaInt < 0 orelse metaInt > 255 then
@@ -1053,9 +1149,17 @@ struct
       fun pushNames i =
         if i >= nRef then ()
         else
-          (ByteBuf.pushString (namesBuf, Vector.sub (#names idx, i));
-           ByteBuf.pushByte (namesBuf, 0w0);
-           pushNames (i + 1))
+          let
+            val nm = Vector.sub (#names idx, i)
+            val () =
+              if CharVector.exists (fn c => c = #"\000") nm then
+                failArg ("INVALID_TBI_NAME", ".tbi sequence name must not contain NUL byte")
+              else ()
+          in
+            ByteBuf.pushString (namesBuf, nm);
+            ByteBuf.pushByte (namesBuf, 0w0);
+            pushNames (i + 1)
+          end
       val () = pushNames 0
       val namesBytes = ByteBuf.toVector namesBuf
       val buf = ByteBuf.new 256
@@ -1183,17 +1287,14 @@ struct
        handle exn => (BioBgzf.autoClose ar; raise exn))
     end
 
-  fun formatAsciiInt (n : int) : string =
-    if n < 0 then "-" ^ Int.toString (~n)
-    else Int.toString n
+  fun tildeToMinus (s : string) : string =
+    String.map (fn #"~" => #"-" | c => c) s
 
-  fun formatAsciiInt64 (n : Int64.int) : string =
-    if Int64.< (n, Int64.fromInt 0) then "-" ^ Int64.toString (Int64.~ n)
-    else Int64.toString n
+  fun formatAsciiInt (n : int) : string = tildeToMinus (Int.toString n)
 
-  fun formatAsciiIntInf (n : IntInf.int) : string =
-    if IntInf.< (n, IntInf.fromInt 0) then "-" ^ IntInf.toString (IntInf.~ n)
-    else IntInf.toString n
+  fun formatAsciiInt64 (n : Int64.int) : string = tildeToMinus (Int64.toString n)
+
+  fun formatAsciiIntInf (n : IntInf.int) : string = tildeToMinus (IntInf.toString n)
 
   fun encodeCrai ({entries} : crai) : Word8Vector.vector =
     let
@@ -1239,13 +1340,15 @@ struct
           false
         else
           let
-            val sBeg = Int64.- (#alignStart e, one64)
-            val sEnd = Int64.+ (sBeg, #alignSpan e)
+            val startInf = Int64.toLarge start
+            val stopInf = Int64.toLarge stop
+            val sBeg = IntInf.- (Int64.toLarge (#alignStart e), IntInf.fromInt 1)
+            val sEnd = IntInf.+ (sBeg, Int64.toLarge (#alignSpan e))
           in
             if start = stop then
-              Int64.<= (sBeg, start) andalso Int64.< (start, sEnd)
+              IntInf.<= (sBeg, startInf) andalso IntInf.< (startInf, sEnd)
             else
-              Int64.< (sBeg, stop) andalso Int64.< (start, sEnd)
+              IntInf.< (sBeg, stopInf) andalso IntInf.< (startInf, sEnd)
           end
       val n = Vector.length entries
       fun loop (i : int, acc : crai_entry list) =

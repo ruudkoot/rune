@@ -11,8 +11,7 @@ struct
     | InterpSrgb
 
   fun clamp01 x =
-    if not (Real.isFinite x) then 0.0
-    else if x <= 0.0 then 0.0
+    if Real.isNan x orelse x <= 0.0 then 0.0
     else if x >= 1.0 then 1.0
     else x
 
@@ -102,40 +101,91 @@ struct
             end
     end
 
-  (* Stable sort by stop position ascending (NaN-safe). *)
-  fun sortStops stops =
-    ListSort.sort
-      (fn ((tx : real, _), (ty : real, _)) =>
-         if tx < ty then LESS else if tx > ty then GREATER else EQUAL)
-      stops
+  fun segmentFraction (ta : real, tb : real, t : real) : real =
+    let val span = tb - ta
+    in
+      if Real.isFinite span then (t - ta) / span
+      else (0.5 * t - 0.5 * ta) / (0.5 * tb - 0.5 * ta)
+    end
 
-  fun ramp space stops t =
-    case sortStops stops of
+  (* Stable sort by finite stop position ascending. Non-finite stops are dropped
+     when at least one finite stop exists so comparator transitivity holds. *)
+  fun sortStops (stops : (real * Color.t) list) : (real * Color.t) list =
+    let
+      val finite = List.filter (fn (pos, _) => Real.isFinite pos) stops
+    in
+      case finite of
+        [] =>
+          (case stops of
+             [] => []
+           | (_, c) :: _ => [(0.0, c)])
+      | _ =>
+          ListSort.sort
+            (fn ((tx : real, _), (ty : real, _)) =>
+               if tx < ty then LESS else if tx > ty then GREATER else EQUAL)
+            finite
+    end
+
+  fun evalSorted (space : interp_space) (sorted : (real * Color.t) list) (t : real) : Color.t =
+    case sorted of
       [] => Color.black
     | [(_, c)] => c
-    | sorted as ((t0, c0) :: _) =>
-        let
-          val t' = if Real.isFinite t then t else t0
-          fun walk [(tn, cn)] = cn
-            | walk ((ta, ca) :: (rest as ((tb, cb) :: _))) =
-                if t' <= tb then
-                  if tb <= ta then cb
-                  else mix space ((t' - ta) / (tb - ta)) (ca, cb)
-                else walk rest
-            | walk [] = c0
-        in
-          if t' <= t0 then c0
-          else walk sorted
-        end
+    | (t0, c0) :: _ =>
+        if Real.isNan t orelse t <= t0 then c0
+        else
+          let
+            fun walk [(_, cn)] = cn
+              | walk ((ta, ca) :: (rest as ((tb, cb) :: _))) =
+                  if t <= tb then
+                    if tb <= ta then cb
+                    else mix space (segmentFraction (ta, tb, t)) (ca, cb)
+                  else walk rest
+              | walk [] = c0
+          in
+            walk sorted
+          end
+
+  fun ramp space stops t = evalSorted space (sortStops stops) t
 
   fun sample space stops n =
     if n <= 0 then []
-    else if n = 1 then [ramp space stops 0.5]
     else
-      let
-        val denom = Real.fromInt (n - 1)
+      let val sorted = sortStops stops
       in
-        List.tabulate (n, fn i => ramp space stops (Real.fromInt i / denom))
+        if n = 1 then [evalSorted space sorted 0.5]
+        else
+          case sorted of
+            [] => List.tabulate (n, fn _ => Color.black)
+          | [(_, c)] => List.tabulate (n, fn _ => c)
+          | (t0, c0) :: _ =>
+              let
+                val denom = Real.fromInt (n - 1)
+                fun advance (_, []) = []
+                  | advance (_, cur as [_]) = cur
+                  | advance (t, cur as (_ :: (rest as ((tb, _) :: _)))) =
+                      if t > tb then advance (t, rest) else cur
+                fun evalAt (t, cur) =
+                  if t <= t0 then c0
+                  else
+                    case cur of
+                      [] => c0
+                    | [(_, cn)] => cn
+                    | (ta, ca) :: (tb, cb) :: _ =>
+                        if tb <= ta then cb
+                        else mix space (segmentFraction (ta, tb, t)) (ca, cb)
+                fun go (i, cur, acc) =
+                  if i >= n then List.rev acc
+                  else
+                    let
+                      val t = Real.fromInt i / denom
+                      val cur' = if t <= t0 then cur else advance (t, cur)
+                      val col = evalAt (t, cur')
+                    in
+                      go (i + 1, cur', col :: acc)
+                    end
+              in
+                go (0, sorted, [])
+              end
       end
 
   fun rgb (r, g, b) = Color.fromSrgb {r = r, g = g, b = b, a = 1.0}

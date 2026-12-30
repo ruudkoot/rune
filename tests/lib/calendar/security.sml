@@ -287,7 +287,8 @@ struct
         "FREQ=DAILY;COUNT=5;UNTIL=20261231",
         "FREQ=DAILY;BYMONTH=13",
         "FREQ=DAILY;BYMONTHDAY=0",
-        "FREQ=DAILY;FOO=BAR"
+        "FREQ=DAILY;FOO=BAR",
+        "FREQ=DAILY;BYMONTH=" ^ String.concatWith "," (List.tabulate (2500, fn _ => "1"))
       ]
     in
       check ("Class 3a: unsatisfiable RRULE starvation bombs halt cleanly at limits.maxSteps",
@@ -363,7 +364,21 @@ struct
         andalso raisesCalendarError (fn () => parse9557 (DateTime.RejectLeapSecond, TimeZone.OffsetReject) "2026-12-08T09:30:00+00:00[UTC][!u-ca=boguscal]")
         andalso raisesTimeZoneError (fn () => parse9557 (DateTime.RejectLeapSecond, TimeZone.OffsetReject) "2026-12-08T09:30:00+05:00[Europe/Amsterdam]")
         andalso raisesCalendarError (fn () => DateTime.parseLeapSecondsList "")
-        andalso raisesCalendarError (fn () => DateTime.parseLeapSecondsList "2287785600 11\n2272060800 10\n"))
+        andalso raisesCalendarError (fn () => DateTime.parseLeapSecondsList "2287785600 11\n2272060800 10\n")
+        andalso raisesCalendarError (fn () =>
+          DateTime.parseLeapSecondsList (CharVector.tabulate (50000, fn _ => #"9") ^ " 10\n"))
+        andalso raisesCalendarError (fn () =>
+          DateTime.parseLeapSecondsList (CharVector.tabulate (1100000, fn _ => #"#")))
+        andalso raisesCalendarError (fn () =>
+          CalendarFormat.parseZoned {
+            locale = CalendarFormat.enUsLocale,
+            pattern = CalendarFormat.compileCldr "VV-VV-VV-VV-VV-VV-VV-VV-VV-VV-VV-VV",
+            cache = tzCache,
+            leapMode = DateTime.RejectLeapSecond,
+            leapTable = iers,
+            disambiguation = TimeZone.DisambiguateCompatible
+          } "a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a!")
+        andalso CalendarFormat.fromHttpDate (CharVector.tabulate (8192, fn _ => #" ") ^ "Sun, 06 Nov 1994 08:49:37 GMT") = NONE)
     end
 
   (* ---- Bomb Class 5: Oversized BusinessCalendar.compile & generateSchedule ---- *)

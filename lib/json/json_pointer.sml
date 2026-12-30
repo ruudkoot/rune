@@ -228,10 +228,10 @@ struct
                      else if idx = len then Json.Array (xs @ [newVal])
                      else
                        let
-                         fun rep (_, []) = []
-                           | rep (0, _ :: r) = newVal :: r
-                           | rep (i, x :: r) = x :: rep (i - 1, r)
-                       in Json.Array (rep (idx, xs)) end
+                         fun rep (_, [], acc) = List.rev acc
+                           | rep (0, _ :: r, acc) = List.revAppend (acc, newVal :: r)
+                           | rep (i, x :: r, acc) = rep (i - 1, r, x :: acc)
+                       in Json.Array (rep (idx, xs, [])) end
                    end)
         | go (tok :: rest, Json.Object ms) =
             let

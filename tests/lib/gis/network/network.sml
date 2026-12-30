@@ -84,11 +84,25 @@ struct
         tags = [("bridge", "yes"), ("layer", "1")]
       }
       val netBridge = GN.fromGeoms [(l1, GN.defaultEdgeAttrs), (l2, bridgeAttrs)]
+
+      (* 3-way crossing at the exact same point (0.01, 0.0) must not emit zero-length self-loops *)
+      val l3 = G.lineString (Vector.fromList [G.xy (0.00, ~0.01), G.xy (0.02, 0.01)])
+      val net3Way = GN.fromGeoms [(l1, GN.defaultEdgeAttrs), (l2, GN.defaultEdgeAttrs), (l3, GN.defaultEdgeAttrs)]
+      val allNonSelfLoop =
+        List.all (fn eid =>
+          let val info = GN.edgeInfo (net3Way, eid)
+          in #src info <> #dst info end) (List.tabulate (GN.edgeCount net3Way, fn i => i))
+      val lowClampSpd = GN.resolveSpeedKmh ({
+        profile = GN.Foot, defaultSpeedKmh = 5.0, splitAtIntersections = true, maxSpeedClampKmh = 0.5
+      }, [], NONE)
     in
       check ("planar crossing splits into 5 nodes, 8 edges",
         GN.nodeCount netSplit = 5 andalso GN.edgeCount netSplit = 8);
       check ("bridge crossing keeps 4 nodes, 4 edges (disconnected layers)",
-        GN.nodeCount netBridge = 4 andalso GN.edgeCount netBridge = 4)
+        GN.nodeCount netBridge = 4 andalso GN.edgeCount netBridge = 4);
+      check ("3-way coincident crossing creates 7 nodes, 12 edges, no self-loops",
+        GN.nodeCount net3Way = 7 andalso GN.edgeCount net3Way = 12 andalso allNonSelfLoop);
+      check ("maxSpeedClampKmh < 1.0 is honored", approx 1.0e~9 (lowClampSpd, 0.5))
     end
 
   fun testSpatialSnappingAndErrors () =

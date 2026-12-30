@@ -26,7 +26,7 @@ Floyd-Steinberg dithering, Heckbert median-cut `Indexed8` palette quantization,
 
 | Signature |  |
 | --- | --- |
-| [`IMAGE`](sig/IMAGE.md) | Immutable strided unboxed raster images, scoped mutable pixel buffers, orthogonal color-space and alpha-mode descriptors, and lossless discrete pixel-grid operations. |
+| [`IMAGE`](sig/IMAGE.md) | Immutable strided unboxed raster images, scoped mutable buffers, orthogonal color-space/alpha descriptors, and discrete grid operations. |
 | [`IMAGE_CONVERT`](sig/IMAGE_CONVERT.md) | Color-space, alpha-mode, bit-depth, and palette conversions over [`Image.t`](sig/IMAGE.md#type-t), plus `Color.t` extraction and PSNR / max-channel-difference image metrics. |
 | [`IMAGE_PROBE`](sig/IMAGE_PROBE.md) | Codec-free O(1) raster header dimension prober (`lib/image`). |
 | [`IMAGE_RESAMPLE`](sig/IMAGE_RESAMPLE.md) | High-quality raster image resampling (`lib/image`), symmetric with `AudioResample` in `lib/audio`. |

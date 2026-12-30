@@ -73,7 +73,8 @@ struct
     k2 : int array ref,
     k3 : int array ref,
     res : int array ref,
-    used : int ref
+    used : int ref,
+    evict : int ref
   }
 
   fun iteCacheCreate () : ite_cache =
@@ -83,12 +84,14 @@ struct
        k2 = ref (Array.array (cap, 0)),
        k3 = ref (Array.array (cap, 0)),
        res = ref (Array.array (cap, 0)),
-       used = ref 0}
+       used = ref 0,
+       evict = ref 0}
     end
 
-  fun iteCacheClear ({k1, used, ...} : ite_cache) : unit =
+  fun iteCacheClear ({k1, used, evict, ...} : ite_cache) : unit =
     (Array.modify (fn _ => ~1) (!k1);
-     used := 0)
+     used := 0;
+     evict := 0)
 
   fun iteCacheLookup ({k1, k2, k3, res, ...} : ite_cache, f : int, g : int, h : int) : int =
     let
@@ -115,7 +118,7 @@ struct
       probe 0
     end
 
-  fun iteCacheGrow ({k1, k2, k3, res, used} : ite_cache) : unit =
+  fun iteCacheGrow ({k1, k2, k3, res, used, evict} : ite_cache) : unit =
     let
       val o1 = !k1
       val o2 = !k2
@@ -167,10 +170,11 @@ struct
       k2 := n2;
       k3 := n3;
       res := nr;
-      used := !newUsed
+      used := !newUsed;
+      evict := 0
     end
 
-  fun iteCacheStore (c as {k1, k2, k3, res, used} : ite_cache, f : int, g : int, h : int, r : int) : unit =
+  fun iteCacheStore (c as {k1, k2, k3, res, used, evict} : ite_cache, f : int, g : int, h : int, r : int) : unit =
     let
       val cap = Array.length (!k1)
       val () = if (!used) * 2 >= cap andalso cap < iteMaxCap then iteCacheGrow c else ()
@@ -183,10 +187,16 @@ struct
       val base = bucketIdx (cap, mix3 (f, g, h))
       fun probe d =
         if d = 4 then
-          (Array.update (a1, base, f);
-           Array.update (a2, base, g);
-           Array.update (a3, base, h);
-           Array.update (ar, base, r))
+          let
+            val slot = !evict
+            val idx = Word.toInt (Word.andb (Word.fromInt (base + slot), mask))
+          in
+            evict := Word.toInt (Word.andb (Word.fromInt (slot + 1), 0w3));
+            Array.update (a1, idx, f);
+            Array.update (a2, idx, g);
+            Array.update (a3, idx, h);
+            Array.update (ar, idx, r)
+          end
         else
           let
             val idx = Word.toInt (Word.andb (Word.fromInt (base + d), mask))
@@ -540,8 +550,19 @@ struct
   fun one (mgr : manager) : node = (#mgrId mgr, 1)
 
   fun var (mgr : manager, extV : var) : node =
-    let val vi = ensureVar (mgr, extV)
-    in exportNode (mgr, mk (mgr, vi, 0, 1)) end
+    let
+      val () = checkVar extV
+      val existing = extLookup (#extMap mgr, extV)
+    in
+      if existing >= 0 then
+        exportNode (mgr, mk (mgr, existing, 0, 1))
+      else
+        (case #maxNodes mgr of
+           SOME lim => if !(#liveNodes mgr) >= lim then raise NodeLimit else ()
+         | NONE => ();
+         let val vi = ensureVar (mgr, extV)
+         in exportNode (mgr, mk (mgr, vi, 0, 1)) end)
+    end
 
   fun same (a : node, b : node) : bool = a = b
   fun compare ((m1, i1) : node, (m2, i2) : node) : order =
@@ -1277,6 +1298,40 @@ struct
                 Vector.fromList
                   (List.map (fn (viOpt, _, pos) => (viOpt, pos))
                      (ListSort.sort (fn ((_, l1, _), (_, l2, _)) => Int.compare (l1, l2)) tagged))
+              val snapVar = ref (Array.array (16, ~1))
+              val snapLow = ref (Array.array (16, 0))
+              val snapHigh = ref (Array.array (16, 0))
+              val snapNext = ref 2
+              val snapMap : int IntTable.table = IntTable.new 16
+              fun snapNode u =
+                if u <= 1 then u
+                else
+                  case IntTable.find (snapMap, u) of
+                    SOME sid => sid
+                  | NONE =>
+                      let
+                        val sid = !snapNext
+                        val () = snapNext := sid + 1
+                        val () =
+                          if sid >= Array.length (!snapVar) then
+                            (growArray (snapVar, ~1);
+                             growArray (snapLow, 0);
+                             growArray (snapHigh, 0))
+                          else ()
+                        val () = IntTable.insert (snapMap, u, sid)
+                        val vi = Array.sub (nVar, u)
+                        val lo = snapNode (Array.sub (nLow, u))
+                        val hi = snapNode (Array.sub (nHigh, u))
+                      in
+                        Array.update (!snapVar, sid, vi);
+                        Array.update (!snapLow, sid, lo);
+                        Array.update (!snapHigh, sid, hi);
+                        sid
+                      end
+              val rootSnap = snapNode f'
+              val sVar = !snapVar
+              val sLow = !snapLow
+              val sHigh = !snapHigh
               val vals = Array.array (numUniq, false)
               fun buildModel () =
                 List.tabulate (numUniq, fn i => (Vector.sub (sortedVars, i), Array.sub (vals, i)))
@@ -1289,8 +1344,8 @@ struct
                     val (lo, hi) =
                       case viOpt of
                         SOME vi =>
-                          if u >= 2 andalso Array.sub (nVar, u) = vi then
-                            (Array.sub (nLow, u), Array.sub (nHigh, u))
+                          if u >= 2 andalso Array.sub (sVar, u) = vi then
+                            (Array.sub (sLow, u), Array.sub (sHigh, u))
                           else (u, u)
                       | NONE => (u, u)
                     val () = Array.update (vals, pos, false)
@@ -1300,7 +1355,7 @@ struct
                     go (idx + 1, hi, acc1)
                   end
             in
-              go (0, f', init)
+              go (0, rootSnap, init)
             end
         end
     end
@@ -1309,7 +1364,7 @@ struct
 
   fun reorderSift (mgr : manager, roots0 : node list) : unit =
     let
-      val roots = List.map (fn r => unwrapNode (mgr, r)) roots0
+      val roots = sortUniqueInts (List.map (fn r => unwrapNode (mgr, r)) roots0)
       val nVars = !(#numVars mgr)
     in
       if nVars <= 1 orelse List.null roots then ()
@@ -1379,7 +1434,7 @@ struct
                 else ()
               end
 
-          fun decAllRef (vtY : var_table, y : int, id : int) : unit =
+          fun decAllRef (id : int) : unit =
             if id <= 1 then ()
             else
               let
@@ -1389,11 +1444,12 @@ struct
                 Array.update (a, id, r);
                 if r = 0 then
                   let
+                    val vi = Array.sub (!(#nodeVar mgr), id)
                     val lo = Array.sub (!(#nodeLow mgr), id)
                     val hi = Array.sub (!(#nodeHigh mgr), id)
                     val () = totalSize := !totalSize - 1
                     val () =
-                      if Array.sub (!(#nodeVar mgr), id) = y then vtDelete (mgr, vtY, id)
+                      if vi >= 0 then vtDelete (mgr, Array.sub (!(#varTables mgr), vi), id)
                       else ()
                     val () = Array.update (!(#nodeVar mgr), id, ~1)
                     val () = Array.update (!(#nodeNeg mgr), id, ~1)
@@ -1401,8 +1457,8 @@ struct
                     val () = #freeIds mgr := id :: !(#freeIds mgr)
                     val () = #liveNodes mgr := !(#liveNodes mgr) - 1
                   in
-                    decAllRef (vtY, y, lo);
-                    decAllRef (vtY, y, hi)
+                    decAllRef lo;
+                    decAllRef hi
                   end
                 else ()
               end
@@ -1471,8 +1527,10 @@ struct
                     | ord => ord)
                  (activeVars (0, [])))
 
-          (* Swap adjacent levels k and k + 1 in place *)
-          fun swapLevels k =
+          (* Swap adjacent levels k and k + 1 in place, returning false without
+             mutating state if maxNodes would be exceeded by the worst-case
+             allocation of this swap. *)
+          fun swapLevels k : bool =
             let
               val l2v = !(#levelToVar mgr)
               val v2l = !(#varToLevel mgr)
@@ -1481,77 +1539,113 @@ struct
               val vts = !(#varTables mgr)
               val vtX = Array.sub (vts, x)
               val vtY = Array.sub (vts, y)
-              val () = Array.update (l2v, k, y)
-              val () = Array.update (l2v, k + 1, x)
-              val () = Array.update (v2l, y, k)
-              val () = Array.update (v2l, x, k + 1)
+              fun isVarY u = u >= 2 andalso Array.sub (!(#nodeVar mgr), u) = y
+              val canDo =
+                case #maxNodes mgr of
+                  NONE => true
+                | SOME lim =>
+                    if !(#count vtX) = 0 then true
+                    else
+                      let
+                        val bs = !(#buckets vtX)
+                        val cap = Array.length bs
+                        val nLow = !(#nodeLow mgr)
+                        val nHigh = !(#nodeHigh mgr)
+                        val nNext = !(#nodeNext mgr)
+                        fun countChain (id, acc) =
+                          if id = ~1 then acc
+                          else
+                            let
+                              val acc' =
+                                if isVarY (Array.sub (nLow, id)) orelse isVarY (Array.sub (nHigh, id))
+                                then acc + 1
+                                else acc
+                            in
+                              countChain (Array.sub (nNext, id), acc')
+                            end
+                        fun countBuckets (i, acc) =
+                          if i = cap then acc
+                          else countBuckets (i + 1, countChain (Array.sub (bs, i), acc))
+                        val moveYCount = countBuckets (0, 0)
+                      in
+                        !(#liveNodes mgr) + 2 * moveYCount <= lim
+                      end
             in
-              if !(#count vtX) = 0 then ()
+              if not canDo then false
               else
                 let
-                  val xNodes = vtDrain (mgr, vtX)
-                  fun isVarY u = u >= 2 andalso Array.sub (!(#nodeVar mgr), u) = y
-
-                  fun partition ([], stayX, moveY) = (stayX, moveY)
-                    | partition (u :: rest, stayX, moveY) =
-                        let
-                          val lo = Array.sub (!(#nodeLow mgr), u)
-                          val hi = Array.sub (!(#nodeHigh mgr), u)
-                        in
-                          if isVarY lo orelse isVarY hi then partition (rest, stayX, u :: moveY)
-                          else partition (rest, u :: stayX, moveY)
-                        end
-                  val (stayX, moveY) = partition (xNodes, [], [])
-
-                  val () = List.app (fn u => vtInsert (mgr, vtX, u)) stayX
-
-                  fun findOrCreateX (lo, hi) =
-                    if lo = hi then lo
-                    else
-                      let val found = vtLookup (mgr, vtX, lo, hi)
-                      in
-                        if found >= 2 then found
-                        else
-                          let val id = allocNode (mgr, x, lo, hi)
-                          in
-                            vtInsert (mgr, vtX, id);
-                            ensureRefCap id;
-                            Array.update (!allRef, id, 0);
-                            Array.update (!rootRef, id, 0);
-                            id
-                          end
-                      end
-
-                  fun processMoveY u =
-                    let
-                      val oldLo = Array.sub (!(#nodeLow mgr), u)
-                      val oldHi = Array.sub (!(#nodeHigh mgr), u)
-                      val (f00, f01) =
-                        if isVarY oldLo then
-                          (Array.sub (!(#nodeLow mgr), oldLo), Array.sub (!(#nodeHigh mgr), oldLo))
-                        else (oldLo, oldLo)
-                      val (f10, f11) =
-                        if isVarY oldHi then
-                          (Array.sub (!(#nodeLow mgr), oldHi), Array.sub (!(#nodeHigh mgr), oldHi))
-                        else (oldHi, oldHi)
-                      val newLo = findOrCreateX (f00, f10)
-                      val newHi = findOrCreateX (f01, f11)
-                      val reachable = Array.sub (!rootRef, u) > 0
-                    in
-                      incAllRef newLo;
-                      incAllRef newHi;
-                      if reachable then (incRootRef newLo; incRootRef newHi) else ();
-                      Array.update (!(#nodeVar mgr), u, y);
-                      Array.update (!(#nodeLow mgr), u, newLo);
-                      Array.update (!(#nodeHigh mgr), u, newHi);
-                      Array.update (!(#nodeNeg mgr), u, ~1);
-                      vtInsert (mgr, vtY, u);
-                      if reachable then (decRootRef oldLo; decRootRef oldHi) else ();
-                      decAllRef (vtY, y, oldLo);
-                      decAllRef (vtY, y, oldHi)
-                    end
+                  val () = Array.update (l2v, k, y)
+                  val () = Array.update (l2v, k + 1, x)
+                  val () = Array.update (v2l, y, k)
+                  val () = Array.update (v2l, x, k + 1)
                 in
-                  List.app processMoveY moveY
+                  if !(#count vtX) = 0 then true
+                  else
+                    let
+                      val xNodes = vtDrain (mgr, vtX)
+
+                      fun partition ([], stayX, moveY) = (stayX, moveY)
+                        | partition (u :: rest, stayX, moveY) =
+                            let
+                              val lo = Array.sub (!(#nodeLow mgr), u)
+                              val hi = Array.sub (!(#nodeHigh mgr), u)
+                            in
+                              if isVarY lo orelse isVarY hi then partition (rest, stayX, u :: moveY)
+                              else partition (rest, u :: stayX, moveY)
+                            end
+                      val (stayX, moveY) = partition (xNodes, [], [])
+
+                      val () = List.app (fn u => vtInsert (mgr, vtX, u)) stayX
+
+                      fun findOrCreateX (lo, hi) =
+                        if lo = hi then lo
+                        else
+                          let val found = vtLookup (mgr, vtX, lo, hi)
+                          in
+                            if found >= 2 then found
+                            else
+                              let val id = allocNode (mgr, x, lo, hi)
+                              in
+                                vtInsert (mgr, vtX, id);
+                                ensureRefCap id;
+                                Array.update (!allRef, id, 0);
+                                Array.update (!rootRef, id, 0);
+                                id
+                              end
+                          end
+
+                      fun processMoveY u =
+                        let
+                          val oldLo = Array.sub (!(#nodeLow mgr), u)
+                          val oldHi = Array.sub (!(#nodeHigh mgr), u)
+                          val (f00, f01) =
+                            if isVarY oldLo then
+                              (Array.sub (!(#nodeLow mgr), oldLo), Array.sub (!(#nodeHigh mgr), oldLo))
+                            else (oldLo, oldLo)
+                          val (f10, f11) =
+                            if isVarY oldHi then
+                              (Array.sub (!(#nodeLow mgr), oldHi), Array.sub (!(#nodeHigh mgr), oldHi))
+                            else (oldHi, oldHi)
+                          val newLo = findOrCreateX (f00, f10)
+                          val newHi = findOrCreateX (f01, f11)
+                          val reachable = Array.sub (!rootRef, u) > 0
+                        in
+                          incAllRef newLo;
+                          incAllRef newHi;
+                          if reachable then (incRootRef newLo; incRootRef newHi) else ();
+                          Array.update (!(#nodeVar mgr), u, y);
+                          Array.update (!(#nodeLow mgr), u, newLo);
+                          Array.update (!(#nodeHigh mgr), u, newHi);
+                          Array.update (!(#nodeNeg mgr), u, ~1);
+                          vtInsert (mgr, vtY, u);
+                          if reachable then (decRootRef oldLo; decRootRef oldHi) else ();
+                          decAllRef oldLo;
+                          decAllRef oldHi
+                        end
+                    in
+                      List.app processMoveY moveY;
+                      true
+                    end
                 end
             end
 
@@ -1567,17 +1661,6 @@ struct
               fun withinBudget () =
                 !liveSize <= maxLive andalso !totalSize <= maxTotal
 
-              fun canSwap k =
-                case #maxNodes mgr of
-                  NONE => true
-                | SOME lim =>
-                    let
-                      val x = Array.sub (!(#levelToVar mgr), k)
-                      val vtX = Array.sub (!(#varTables mgr), x)
-                    in
-                      !(#liveNodes mgr) + 2 * !(#count vtX) <= lim
-                    end
-
               fun recordBest () =
                 if !liveSize < !bestSize then
                   (bestSize := !liveSize;
@@ -1586,33 +1669,33 @@ struct
 
               fun moveUp checkLimit =
                 if !curLvl > 0
-                   andalso canSwap (!curLvl - 1)
-                   andalso (not checkLimit orelse !curLvl > startLvl orelse withinBudget ()) then
-                  (swapLevels (!curLvl - 1);
-                   curLvl := !curLvl - 1;
+                   andalso (not checkLimit orelse !curLvl > startLvl orelse withinBudget ())
+                   andalso swapLevels (!curLvl - 1) then
+                  (curLvl := !curLvl - 1;
                    recordBest ();
                    moveUp checkLimit)
                 else ()
 
               fun moveDown checkLimit =
                 if !curLvl < nVars - 1
-                   andalso canSwap (!curLvl)
-                   andalso (not checkLimit orelse !curLvl < startLvl orelse withinBudget ()) then
-                  (swapLevels (!curLvl);
-                   curLvl := !curLvl + 1;
+                   andalso (not checkLimit orelse !curLvl < startLvl orelse withinBudget ())
+                   andalso swapLevels (!curLvl) then
+                  (curLvl := !curLvl + 1;
                    recordBest ();
                    moveDown checkLimit)
                 else ()
 
               fun moveTo target =
                 if !curLvl > target then
-                  (swapLevels (!curLvl - 1);
-                   curLvl := !curLvl - 1;
-                   moveTo target)
+                  if swapLevels (!curLvl - 1) then
+                    (curLvl := !curLvl - 1;
+                     moveTo target)
+                  else ()
                 else if !curLvl < target then
-                  (swapLevels (!curLvl);
-                   curLvl := !curLvl + 1;
-                   moveTo target)
+                  if swapLevels (!curLvl) then
+                    (curLvl := !curLvl + 1;
+                     moveTo target)
+                  else ()
                 else ()
             in
               if startLvl < nVars div 2 then
@@ -1628,7 +1711,13 @@ struct
           val () = List.app siftVar varsToSift
 
           (* Clear operation caches and negation cache after reordering *)
-          val () = #reordered mgr := true
+          val l2vFinal = !(#levelToVar mgr)
+          fun isExtSorted lvl =
+            if lvl + 1 >= nVars then true
+            else
+              Array.sub (v2e, Array.sub (l2vFinal, lvl)) < Array.sub (v2e, Array.sub (l2vFinal, lvl + 1))
+              andalso isExtSorted (lvl + 1)
+          val () = #reordered mgr := not (isExtSorted 0)
           val () = iteCacheClear (#iteCache mgr)
           val nNeg = !(#nodeNeg mgr)
           val limit = !(#nextId mgr)

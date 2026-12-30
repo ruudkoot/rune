@@ -187,9 +187,13 @@ struct
   fun ringCountGeom g =
     case g of
       Polygon NONE => 0
-    | Polygon (SOME {holes, ...}) => 1 + Vector.length holes
+    | Polygon (SOME {exterior, holes}) =>
+        if Vector.length exterior = 0 andalso Vector.length holes = 0 then 0
+        else 1 + Vector.length holes
     | MultiPolygon ps =>
-        Vector.foldl (fn ({holes, ...}, acc) => acc + 1 + Vector.length holes) 0 ps
+        Vector.foldl (fn ({exterior, holes}, acc) =>
+          if Vector.length exterior = 0 andalso Vector.length holes = 0 then acc
+          else acc + 1 + Vector.length holes) 0 ps
     | GeometryCollection gs =>
         Vector.foldl (fn (sub, acc) => acc + ringCountGeom sub) 0 gs
     | _ => 0
@@ -391,9 +395,14 @@ struct
     {srid = #srid g, dim = #dim g, geom = reverseGeom (#geom g)}
 
   fun cmpReal (a : real, b : real) =
-    if a < b then LESS
-    else if a > b then GREATER
-    else EQUAL
+    case (Real.isNan a, Real.isNan b) of
+      (true, true) => EQUAL
+    | (true, false) => GREATER
+    | (false, true) => LESS
+    | (false, false) =>
+        if a < b then LESS
+        else if a > b then GREATER
+        else EQUAL
 
   fun cmpOptReal (NONE, NONE) = EQUAL
     | cmpOptReal (NONE, SOME _) = LESS
@@ -471,7 +480,7 @@ struct
               openRing
           fun minIdx (i, bestI) =
             if i >= openLen then bestI
-            else if cmpCoordXY (Vector.sub (oriented, i), Vector.sub (oriented, bestI)) = LESS then
+            else if cmpCoord (Vector.sub (oriented, i), Vector.sub (oriented, bestI)) = LESS then
               minIdx (i + 1, i)
             else
               minIdx (i + 1, bestI)
@@ -485,12 +494,21 @@ struct
   fun normalizeLine (cs : coord vector) : coord vector =
     let
       val n = Vector.length cs
+      fun shouldReverse i =
+        let
+          val j = n - 1 - i
+        in
+          if i >= j then false
+          else
+            case cmpCoord (Vector.sub (cs, i), Vector.sub (cs, j)) of
+              LESS => false
+            | GREATER => true
+            | EQUAL => shouldReverse (i + 1)
+        end
     in
       if n < 2 then cs
-      else
-        case cmpCoord (Vector.sub (cs, 0), Vector.sub (cs, n - 1)) of
-          GREATER => revVec cs
-        | _ => cs
+      else if shouldReverse 0 then revVec cs
+      else cs
     end
 
   fun normalizePoly ({exterior, holes} : {exterior : coord vector, holes : coord vector vector}) =
@@ -611,31 +629,38 @@ struct
     end
 
   fun arcSegmentCount (r, sweepAbs, segsPerQuad, tolOpt) =
-    let
-      val spq = Int.max (1, segsPerQuad)
-      val nQuad = Real.ceil (sweepAbs / (Math.pi * 0.5) * Real.fromInt spq)
-      val nTol =
-        case tolOpt of
-          NONE => 0
-        | SOME tol =>
-            if tol <= 0.0 orelse r <= 0.0 then 0
-            else if tol >= r then 2
-            else
-              let
-                val c = 1.0 - tol / r
-                val clamped = if c < ~1.0 then ~1.0 else if c > 1.0 then 1.0 else c
-                val maxAngle = 2.0 * Math.acos clamped
-              in
-                if maxAngle <= 1.0e~9 then 4096
-                else Real.ceil (sweepAbs / maxAngle)
-              end
-      val n = Int.max (2, Int.max (nQuad, nTol))
-    in
-      Int.min (4096, n)
-    end
+    if not (Real.isFinite sweepAbs) orelse sweepAbs <= 0.0 then 2
+    else
+      let
+        val spq = Int.max (1, Int.min (4096, segsPerQuad))
+        val qf = sweepAbs / (Math.pi * 0.5) * Real.fromInt spq
+        val nQuad = if qf >= 4096.0 then 4096 else Real.ceil qf
+        val nTol =
+          case tolOpt of
+            NONE => 0
+          | SOME tol =>
+              if not (Real.isFinite tol) orelse tol <= 0.0
+                 orelse not (Real.isFinite r) orelse r <= 0.0 then 0
+              else if tol >= r then 2
+              else
+                let
+                  val c = 1.0 - tol / r
+                  val clamped = if c < ~1.0 then ~1.0 else if c > 1.0 then 1.0 else c
+                  val maxAngle = 2.0 * Math.acos clamped
+                in
+                  if maxAngle <= 1.0e~9 orelse sweepAbs / maxAngle >= 4096.0 then 4096
+                  else Real.ceil (sweepAbs / maxAngle)
+                end
+        val n = Int.max (2, Int.max (nQuad, nTol))
+      in
+        Int.min (4096, n)
+      end
 
   fun linearizeArc {p0 : coord, p1 : coord, p2 : coord, segmentsPerQuadrant, tolerance} =
     let
+      val _ =
+        if isFiniteCoord p0 andalso isFiniteCoord p1 andalso isFiniteCoord p2 then ()
+        else GisError.fail (GisError.InvalidGeometry, "non-finite coordinate in linearizeArc")
       val x0 = #x p0 val y0 = #y p0
       val x1 = #x p1 val y1 = #y p1
       val x2 = #x p2 val y2 = #y p2
@@ -671,7 +696,8 @@ struct
           val bx = x2 - x0 val by = y2 - y0
           val d = 2.0 * (ax * by - ay * bx)
         in
-          if Real.abs d <= 1.0e~12 * (len01 * len02 + 1.0) then
+          if len01 <= 0.0 orelse len02 <= 0.0
+             orelse Real.abs d <= 1.0e~12 * (len01 * len02) then
             if coordApproxEqual 1.0e~12 (p0, p1) orelse coordApproxEqual 1.0e~12 (p1, p2) then
               Vector.fromList [p0, p2]
             else
@@ -691,26 +717,39 @@ struct
               val d1 = wrap2Pi (a1 - a0)
               val d2 = wrap2Pi (a2 - a0)
               val sweep = if d1 < d2 then d2 else d2 - 2.0 * Math.pi
-              val t1 = Real.abs (if d1 < d2 then d1 else d1 - 2.0 * Math.pi) / Real.abs sweep
-              val n = arcSegmentCount (r, Real.abs sweep, segmentsPerQuadrant, tolerance)
             in
-              Vector.tabulate (n + 1, fn i =>
-                if i = 0 then p0
-                else if i = n then p2
-                else
-                  let
-                    val t = Real.fromInt i / Real.fromInt n
-                    val ang = a0 + sweep * t
-                    val (z, m) = interpZM (p0, p1, p2, t, t1)
-                  in
-                    {x = cx + r * Math.cos ang, y = cy + r * Math.sin ang, z = z, m = m}
-                  end)
+              if not (Real.isFinite r) orelse r <= 0.0 orelse Real.abs sweep <= 1.0e~12 then
+                Vector.fromList [p0, p1, p2]
+              else
+                let
+                  val t1 = Real.abs (if d1 < d2 then d1 else d1 - 2.0 * Math.pi) / Real.abs sweep
+                  val n = arcSegmentCount (r, Real.abs sweep, segmentsPerQuadrant, tolerance)
+                in
+                  Vector.tabulate (n + 1, fn i =>
+                    if i = 0 then p0
+                    else if i = n then p2
+                    else
+                      let
+                        val t = Real.fromInt i / Real.fromInt n
+                        val ang = a0 + sweep * t
+                        val (z, m) = interpZM (p0, p1, p2, t, t1)
+                      in
+                        {x = cx + r * Math.cos ang, y = cy + r * Math.sin ang, z = z, m = m}
+                      end)
+                end
             end
         end
     end
 
   fun linearizeCircle {center : coord, radius, segments} =
     let
+      val _ =
+        if isFiniteCoord center andalso Real.isFinite radius then ()
+        else GisError.fail (GisError.InvalidGeometry, "non-finite parameter in linearizeCircle")
+      val _ =
+        if radius < 0.0 then
+          GisError.failDetail (GisError.InvalidInput, "radius must be non-negative", Real.toString radius)
+        else ()
       val n = Int.max (3, Int.min (4096, segments))
       val cx = #x center
       val cy = #y center

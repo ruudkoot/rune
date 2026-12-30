@@ -30,6 +30,84 @@ struct
   fun fmtInt64 (i : Int64.int) : string =
     String.map (fn #"~" => #"-" | c => c) (Int64.toString i)
 
+  fun validateXmlString (label : string, s : string) : unit =
+    let
+      val n = String.size s
+      fun byteAt i = Char.ord (String.sub (s, i))
+      fun isCont b = b >= 0x80 andalso b <= 0xBF
+      fun loop i =
+        if i >= n then ()
+        else
+          let val b0 = byteAt i
+          in
+            if b0 < 0x80 then
+              if XmlName.isChar (XmlName.V1_0, b0) then loop (i + 1)
+              else MlError.fail (MlError.InvalidInput,
+                     label ^ " contains illegal XML 1.0 character U+" ^ Int.fmt StringCvt.HEX b0)
+            else if b0 >= 0xC2 andalso b0 <= 0xDF then
+              if i + 1 >= n then
+                MlError.fail (MlError.InvalidInput, label ^ " contains truncated UTF-8 sequence")
+              else
+                let val b1 = byteAt (i + 1)
+                in
+                  if not (isCont b1) then
+                    MlError.fail (MlError.InvalidInput, label ^ " contains invalid UTF-8 sequence")
+                  else
+                    let val cp = (b0 - 0xC0) * 64 + (b1 - 0x80)
+                    in
+                      if XmlName.isChar (XmlName.V1_0, cp) then loop (i + 2)
+                      else MlError.fail (MlError.InvalidInput,
+                             label ^ " contains illegal XML 1.0 character U+" ^ Int.fmt StringCvt.HEX cp)
+                    end
+                end
+            else if b0 >= 0xE0 andalso b0 <= 0xEF then
+              if i + 2 >= n then
+                MlError.fail (MlError.InvalidInput, label ^ " contains truncated UTF-8 sequence")
+              else
+                let
+                  val b1 = byteAt (i + 1)
+                  val b2 = byteAt (i + 2)
+                in
+                  if not (isCont b1 andalso isCont b2)
+                     orelse (b0 = 0xE0 andalso b1 < 0xA0)
+                     orelse (b0 = 0xED andalso b1 >= 0xA0) then
+                    MlError.fail (MlError.InvalidInput, label ^ " contains invalid UTF-8 sequence")
+                  else
+                    let val cp = ((b0 - 0xE0) * 64 + (b1 - 0x80)) * 64 + (b2 - 0x80)
+                    in
+                      if XmlName.isChar (XmlName.V1_0, cp) then loop (i + 3)
+                      else MlError.fail (MlError.InvalidInput,
+                             label ^ " contains illegal XML 1.0 character U+" ^ Int.fmt StringCvt.HEX cp)
+                    end
+                end
+            else if b0 >= 0xF0 andalso b0 <= 0xF4 then
+              if i + 3 >= n then
+                MlError.fail (MlError.InvalidInput, label ^ " contains truncated UTF-8 sequence")
+              else
+                let
+                  val b1 = byteAt (i + 1)
+                  val b2 = byteAt (i + 2)
+                  val b3 = byteAt (i + 3)
+                in
+                  if not (isCont b1 andalso isCont b2 andalso isCont b3)
+                     orelse (b0 = 0xF0 andalso b1 < 0x90)
+                     orelse (b0 = 0xF4 andalso b1 >= 0x90) then
+                    MlError.fail (MlError.InvalidInput, label ^ " contains invalid UTF-8 sequence")
+                  else
+                    let val cp = (((b0 - 0xF0) * 64 + (b1 - 0x80)) * 64 + (b2 - 0x80)) * 64 + (b3 - 0x80)
+                    in
+                      if XmlName.isChar (XmlName.V1_0, cp) then loop (i + 4)
+                      else MlError.fail (MlError.InvalidInput,
+                             label ^ " contains illegal XML 1.0 character U+" ^ Int.fmt StringCvt.HEX cp)
+                    end
+                end
+            else
+              MlError.fail (MlError.InvalidInput, label ^ " contains invalid UTF-8 byte")
+          end
+    in
+      loop 0
+    end
+
   fun resolveFeatureNames (p : int, opt : string vector option) : string vector =
     case opt of
       NONE => Vector.tabulate (p, fn j => "x" ^ Int.toString j)
@@ -39,11 +117,21 @@ struct
             "featureNames length (" ^ Int.toString (Vector.length names) ^
             ") does not match nFeatures (" ^ Int.toString p ^ ")")
         else
-          (Vector.app (fn nm =>
-             if String.size nm = 0 then
-               MlError.fail (MlError.InvalidInput, "featureNames cannot contain empty string")
-             else ()) names;
-           names)
+          let
+            val _ = Vector.foldl (fn (nm, seen) =>
+              if String.size nm = 0 then
+                MlError.fail (MlError.InvalidInput, "featureNames cannot contain empty string")
+              else
+                let
+                  val () = validateXmlString ("featureName", nm)
+                in
+                  if StringSet.member (seen, nm) then
+                    MlError.fail (MlError.InvalidInput, "duplicate featureName '" ^ nm ^ "'")
+                  else StringSet.add (seen, nm)
+                end) StringSet.empty names
+          in
+            names
+          end
 
   fun resolveTargetName (opt : string option) : string =
     case opt of
@@ -51,7 +139,33 @@ struct
     | SOME nm =>
         if String.size nm = 0 then
           MlError.fail (MlError.InvalidInput, "targetName cannot be empty")
-        else nm
+        else
+          (validateXmlString ("targetName", nm); nm)
+
+  fun resolveFeatureAndTargetNames (p : int, fOpt : string vector option, tOpt : string option)
+      : string vector * string =
+    let
+      val fNames = resolveFeatureNames (p, fOpt)
+      val tName = resolveTargetName tOpt
+      val () = Vector.app (fn fnm =>
+        if fnm = tName then
+          MlError.fail (MlError.InvalidInput,
+            "targetName '" ^ tName ^ "' collides with featureName")
+        else ()) fNames
+    in
+      (fNames, tName)
+    end
+
+  fun freshFieldName (base : string, used : StringSet.set) : string =
+    if not (StringSet.member (used, base)) then base
+    else
+      let
+        fun lp i =
+          let val cand = base ^ "_" ^ Int.toString i
+          in if StringSet.member (used, cand) then lp (i + 1) else cand end
+      in
+        lp 0
+      end
 
   fun pEl name attrs children = #node pmmlNs name attrs children
   fun pRootEl name attrs children = #el pmmlNs name attrs children
@@ -146,8 +260,11 @@ struct
         | [rows, cols] => (rows, cols, Tensor.toRealVector (Tensor.contiguous coef))
         | _ => MlError.fail (MlError.ShapeMismatch, "invalid LinearRegression coef shape")
       val intRv = Tensor.toRealVector (Tensor.contiguous intercept)
-      val fNames = resolveFeatureNames (p, featureNames)
-      val tName = resolveTargetName targetName
+      val () =
+        if RealVector.length intRv <> tCount then
+          MlError.fail (MlError.ShapeMismatch, "invalid LinearRegression intercept length")
+        else ()
+      val (fNames, tName) = resolveFeatureAndTargetNames (p, featureNames, targetName)
       val dict = buildDataDictionaryReg (fNames, tName)
 
       fun makeTable (rowIdx : int) : Xml.node =
@@ -203,8 +320,12 @@ struct
         | _ => MlError.fail (MlError.ShapeMismatch, "invalid LogisticRegression coef shape")
       val coefRv = Tensor.toRealVector (Tensor.contiguous coef)
       val intRv = Tensor.toRealVector (Tensor.contiguous intercept)
-      val fNames = resolveFeatureNames (p, featureNames)
-      val tName = resolveTargetName targetName
+      val () =
+        if RealVector.length intRv <> rCoef
+           orelse (not (k = 2 andalso rCoef = 1) andalso rCoef <> k) then
+          MlError.fail (MlError.ShapeMismatch, "invalid LogisticRegression coef/intercept shape")
+        else ()
+      val (fNames, tName) = resolveFeatureAndTargetNames (p, featureNames, targetName)
       val dict = buildDataDictionaryClass (fNames, tName, classes)
 
       fun makeTable (catVal : Int64.int, rowIdx : int) : Xml.node =
@@ -302,7 +423,7 @@ struct
             pEl "Node" [
               attr ("id", Int.toString u),
               attr ("score", scoreLbl),
-              attr ("recordCount", Int.toString nSamp)
+              attr ("recordCount", fmtInt nSamp)
             ] children
           end
       val rootNode = buildNode (0, pEl "True" [] [], 0)
@@ -317,8 +438,7 @@ struct
   fun exportDecisionTree {featureNames, targetName} (model : MlTree.dt_classifier) : Xml.document =
     let
       val {classes, nFeatures, tree} = MlTree.dtClassifierTree model
-      val fNames = resolveFeatureNames (nFeatures, featureNames)
-      val tName = resolveTargetName targetName
+      val (fNames, tName) = resolveFeatureAndTargetNames (nFeatures, featureNames, targetName)
       val dict = buildDataDictionaryClass (fNames, tName, classes)
       val treeNode = buildCartTreeModel (fNames, tName, classes, tree)
     in
@@ -328,8 +448,7 @@ struct
   fun exportRandomForest {featureNames, targetName} (model : MlTree.rf_classifier) : Xml.document =
     let
       val {classes, nFeatures, trees} = MlTree.rfClassifierTrees model
-      val fNames = resolveFeatureNames (nFeatures, featureNames)
-      val tName = resolveTargetName targetName
+      val (fNames, tName) = resolveFeatureAndTargetNames (nFeatures, featureNames, targetName)
       val dict = buildDataDictionaryClass (fNames, tName, classes)
       val segs =
         List.tabulate (Vector.length trees, fn i =>
@@ -427,8 +546,9 @@ struct
       val {classes, baseScores, trees, nFeatures, learningRate} = MlGbdt.classifierTrees model
       val k = Tensor.size classes
       val cv = Tensor.toVector classes
-      val fNames = resolveFeatureNames (nFeatures, featureNames)
-      val tName = resolveTargetName targetName
+      val (fNames, tName) = resolveFeatureAndTargetNames (nFeatures, featureNames, targetName)
+      val usedNames =
+        Vector.foldl (fn (nm, s) => StringSet.add (s, nm)) (StringSet.singleton tName) fNames
       val dict = buildDataDictionaryClass (fNames, tName, classes)
       val nTrees = Vector.length trees
     in
@@ -441,7 +561,7 @@ struct
                 pEl "True" [] [],
                 buildGbdtTreeModel (fNames, tName, learningRate, Vector.sub (trees, i))
               ])
-          val marginField = "gbdt_margin"
+          val marginField = freshFieldName ("gbdt_margin", usedNames)
           val sumModel =
             pEl "MiningModel"
               [attr ("functionName", "regression")]
@@ -478,9 +598,21 @@ struct
       else
         let
           val nRounds = nTrees div k
+          val marginFields =
+            let
+              val usedRef = ref usedNames
+            in
+              Vector.tabulate (k, fn c =>
+                let
+                  val mf = freshFieldName ("gbdt_margin_" ^ Int.toString c, !usedRef)
+                in
+                  usedRef := StringSet.add (!usedRef, mf);
+                  mf
+                end)
+            end
           fun classSumSegment (c : int) : Xml.node =
             let
-              val mField = "gbdt_margin_" ^ Int.toString c
+              val mField = Vector.sub (marginFields, c)
               val cSegs =
                 List.tabulate (nRounds, fn r =>
                   let val tIdx = r * k + c
@@ -506,7 +638,7 @@ struct
           val regTables =
             List.tabulate (k, fn c =>
               let
-                val mField = "gbdt_margin_" ^ Int.toString c
+                val mField = Vector.sub (marginFields, c)
                 val bc = Vector.sub (baseScores, c)
               in
                 pEl "RegressionTable"
@@ -522,7 +654,7 @@ struct
                  attr ("targetFieldName", tName)]
                 (pEl "MiningSchema" []
                    (List.tabulate (k, fn c =>
-                      pEl "MiningField" [attr ("name", "gbdt_margin_" ^ Int.toString c), attr ("usageType", "active")] [])
+                      pEl "MiningField" [attr ("name", Vector.sub (marginFields, c)), attr ("usageType", "active")] [])
                     @ [pEl "MiningField" [attr ("name", tName), attr ("usageType", "target")] []])
                  :: regTables)
             ]
@@ -547,8 +679,7 @@ struct
         case Tensor.shape supportVectors of
           [r, c] => (r, c)
         | _ => MlError.fail (MlError.ShapeMismatch, "invalid supportVectors shape")
-      val fNames = resolveFeatureNames (p, featureNames)
-      val tName = resolveTargetName targetName
+      val (fNames, tName) = resolveFeatureAndTargetNames (p, featureNames, targetName)
       val dict = buildDataDictionaryClass (fNames, tName, classes)
 
       val kernelNode =
@@ -714,8 +845,7 @@ struct
         case Tensor.shape featureStats of
           [r, c] => (r, c)
         | _ => MlError.fail (MlError.ShapeMismatch, "invalid NB featureStats shape")
-      val fNames = resolveFeatureNames (p, featureNames)
-      val tName = resolveTargetName targetName
+      val (fNames, tName) = resolveFeatureAndTargetNames (p, featureNames, targetName)
       val dict = buildDataDictionaryClass (fNames, tName, classes)
       val cv = Tensor.toVector classes
       val lpRv = Tensor.toRealVector (Tensor.contiguous logPriors)

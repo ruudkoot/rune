@@ -149,60 +149,33 @@ struct
     else if Word32.> (pgno, #initialDbPages w) then ()
     else
       let
-        val () = #journaledSet w := PageSet.add (!(#journaledSet w), pgno)
+        fun writeDiskRecord () =
+          (ensureStarted w;
+           let
+             val jf = Option.valOf (!(#jf w))
+             val ps = #pageSize w
+             val cksum = SqliteFormat.pageChecksum (origBytes, #nonce w)
+             val arr = Word8Array.array (8 + ps, 0w0)
+             val () = Binary.setU32BE (arr, 0, pgno)
+             val () = Word8Array.copyVec {src = origBytes, dst = arr, di = 4}
+             val () = Binary.setU32BE (arr, 4 + ps, cksum)
+             val off = !(#nextOffset w)
+           in
+             SqliteVfs.writeAt (jf, off, Word8Array.vector arr);
+             #nextOffset w := Position.+ (off, Position.fromInt (8 + ps));
+             #pageCount w := !(#pageCount w) + 1;
+             #journaledSet w := PageSet.add (!(#journaledSet w), pgno)
+           end)
       in
         case #mode w of
-          ModeOff => ()
+          ModeOff =>
+            #journaledSet w := PageSet.add (!(#journaledSet w), pgno)
         | ModeMemory =>
-            #memPreImages w := PageMap.insert (!(#memPreImages w), pgno, origBytes)
-        | ModeDelete =>
-            (ensureStarted w;
-             let
-               val jf = Option.valOf (!(#jf w))
-               val ps = #pageSize w
-               val cksum = SqliteFormat.pageChecksum (origBytes, #nonce w)
-               val arr = Word8Array.array (8 + ps, 0w0)
-               val () = Binary.setU32BE (arr, 0, pgno)
-               val () = Word8Array.copyVec {src = origBytes, dst = arr, di = 4}
-               val () = Binary.setU32BE (arr, 4 + ps, cksum)
-               val off = !(#nextOffset w)
-             in
-               SqliteVfs.writeAt (jf, off, Word8Array.vector arr);
-               #nextOffset w := Position.+ (off, Position.fromInt (8 + ps));
-               #pageCount w := !(#pageCount w) + 1
-             end)
-        | ModeTruncate =>
-            (ensureStarted w;
-             let
-               val jf = Option.valOf (!(#jf w))
-               val ps = #pageSize w
-               val cksum = SqliteFormat.pageChecksum (origBytes, #nonce w)
-               val arr = Word8Array.array (8 + ps, 0w0)
-               val () = Binary.setU32BE (arr, 0, pgno)
-               val () = Word8Array.copyVec {src = origBytes, dst = arr, di = 4}
-               val () = Binary.setU32BE (arr, 4 + ps, cksum)
-               val off = !(#nextOffset w)
-             in
-               SqliteVfs.writeAt (jf, off, Word8Array.vector arr);
-               #nextOffset w := Position.+ (off, Position.fromInt (8 + ps));
-               #pageCount w := !(#pageCount w) + 1
-             end)
-        | ModePersist =>
-            (ensureStarted w;
-             let
-               val jf = Option.valOf (!(#jf w))
-               val ps = #pageSize w
-               val cksum = SqliteFormat.pageChecksum (origBytes, #nonce w)
-               val arr = Word8Array.array (8 + ps, 0w0)
-               val () = Binary.setU32BE (arr, 0, pgno)
-               val () = Word8Array.copyVec {src = origBytes, dst = arr, di = 4}
-               val () = Binary.setU32BE (arr, 4 + ps, cksum)
-               val off = !(#nextOffset w)
-             in
-               SqliteVfs.writeAt (jf, off, Word8Array.vector arr);
-               #nextOffset w := Position.+ (off, Position.fromInt (8 + ps));
-               #pageCount w := !(#pageCount w) + 1
-             end)
+            (#memPreImages w := PageMap.insert (!(#memPreImages w), pgno, origBytes);
+             #journaledSet w := PageSet.add (!(#journaledSet w), pgno))
+        | ModeDelete => writeDiskRecord ()
+        | ModeTruncate => writeDiskRecord ()
+        | ModePersist => writeDiskRecord ()
       end
 
   fun writePageCountHeader (jf : SqliteVfs.file, count : int) : unit =
@@ -331,7 +304,7 @@ struct
           val targetSize = dbByteSize (initPages, ps)
           val curSize = SqliteVfs.fileSize dbFile
           val () =
-            if curSize <> targetSize then
+            if Position.> (curSize, targetSize) then
               SqliteVfs.truncate (dbFile, targetSize)
             else ()
           val () =
@@ -377,7 +350,7 @@ struct
             val targetSize = dbByteSize (initPages, ps)
             val curSize = SqliteVfs.fileSize dbFile
             val () =
-              if curSize <> targetSize then
+              if Position.> (curSize, targetSize) then
                 SqliteVfs.truncate (dbFile, targetSize)
               else ()
             val () =
@@ -472,12 +445,15 @@ struct
                     case SqliteFormat.decodeJournalHeader hdrBuf of
                       NONE => false
                     | SOME jhdr =>
-                        let
-                          val ps = Word32.toInt (#pageSize jhdr)
-                          val secSz = Word32.toInt (#sectorSize jhdr)
-                        in
-                          isValidPageSize ps andalso secSz >= 28 andalso secSz <= 65536
-                        end
+                        if Word32.> (#pageSize jhdr, 0w65536) orelse Word32.> (#sectorSize jhdr, 0w65536) then
+                          false
+                        else
+                          let
+                            val ps = Word32.toInt (#pageSize jhdr)
+                            val secSz = Word32.toInt (#sectorSize jhdr)
+                          in
+                            isValidPageSize ps andalso secSz >= 28 andalso secSz <= 65536
+                          end
                   end
               end
               handle ex => (SqliteVfs.closeFile jf handle SqliteVfs.VfsError _ => (); raise ex)
@@ -519,6 +495,9 @@ struct
                   case SqliteFormat.decodeJournalHeader hdrBuf of
                     NONE => ()
                   | SOME jhdr =>
+                      if Word32.> (#pageSize jhdr, 0w65536) orelse Word32.> (#sectorSize jhdr, 0w65536) then
+                        ()
+                      else
                       let
                         val ps = Word32.toInt (#pageSize jhdr)
                         val secSz = Word32.toInt (#sectorSize jhdr)
@@ -561,7 +540,7 @@ struct
                             val targetSize = dbByteSize (initPages, ps)
                             val curSize = SqliteVfs.fileSize dbFile
                             val () =
-                              if curSize <> targetSize then
+                              if Position.> (curSize, targetSize) then
                                 SqliteVfs.truncate (dbFile, targetSize)
                               else ()
                             val () = recoveredPs := SOME ps

@@ -126,20 +126,60 @@ struct
         else (cLo, IntInf.toInt cHiInf)
       end
 
-  fun computeDiaNnz (nrows : int, ncols : int, L : int, offsets : int vector) : int =
+  fun computeDiaNnzInf (lim : L.t) (nrows : int, ncols : int, L : int, offsets : int vector) : int =
     let
       val nd = Vector.length offsets
-      fun loop (d, acc) =
-        if d >= nd then acc
+      fun loop (d, accInf) =
+        if d >= nd then accInf
         else
           let
             val k = Vector.sub (offsets, d)
             val (cLo, cHi) = diaBounds (nrows, ncols, L, k)
           in
-            loop (d + 1, acc + (cHi - cLo))
+            loop (d + 1, IntInf.+ (accInf, IntInf.fromInt (cHi - cLo)))
           end
     in
-      loop (0, 0)
+      S.validateNnzInf lim (loop (0, IntInf.fromInt 0))
+    end
+
+  fun validateDiaOffsets (label : string, nrows : int, ncols : int, offsets : int vector) : unit =
+    let
+      val nd = Vector.length offsets
+      val () =
+        if (nrows = 0 orelse ncols = 0) andalso nd > 0 then
+          E.fail (E.IndexOutOfBounds, (label ^ ": non-empty offsets for empty matrix"))
+        else ()
+      val nrInf = IntInf.fromInt nrows
+      val ncInf = IntInf.fromInt ncols
+      val negNrInf = IntInf.~ nrInf
+      fun checkBounds i =
+        if i >= nd then ()
+        else
+          let
+            val k = Vector.sub (offsets, i)
+            val kInf = IntInf.fromInt k
+          in
+            if nrows > 0 andalso ncols > 0
+               andalso (IntInf.<= (kInf, negNrInf) orelse IntInf.>= (kInf, ncInf)) then
+              E.fail (E.IndexOutOfBounds, (label ^ ": offset " ^ Int.toString k ^ " out of bounds"))
+            else checkBounds (i + 1)
+          end
+      val () = checkBounds 0
+    in
+      if nd <= 1 then ()
+      else
+        let
+          val tmp = Array.tabulate (nd, fn i => Vector.sub (offsets, i))
+          val () = sortIntsAsc (tmp, 0, nd)
+          fun checkAdj i =
+            if i >= nd - 1 then ()
+            else if Array.sub (tmp, i) = Array.sub (tmp, i + 1) then
+              E.fail (E.InvalidFormat,
+                (label ^ ": duplicate offset " ^ Int.toString (Array.sub (tmp, i))))
+            else checkAdj (i + 1)
+        in
+          checkAdj 0
+        end
     end
 
   fun diaMaxLen (nrows : int, ncols : int, offsets : int vector) : int =
@@ -857,29 +897,8 @@ struct
         if nd2 <> nd then
           E.fail (E.DimensionMismatch, "fromDia: offsets length does not match diags rows")
         else ()
-      fun checkOffsets i =
-        if i >= nd then ()
-        else
-          let
-            val k = Vector.sub (offsets, i)
-            val () =
-              if nrows > 0 andalso ncols > 0 andalso (k <= ~nrows orelse k >= ncols) then
-                E.fail (E.IndexOutOfBounds, ("fromDia: offset " ^ Int.toString k ^ " out of bounds"))
-              else if (nrows = 0 orelse ncols = 0) andalso nd > 0 then
-                E.fail (E.IndexOutOfBounds, "fromDia: non-empty offsets for empty matrix")
-              else ()
-            fun checkDup j =
-              if j >= nd then ()
-              else if Vector.sub (offsets, j) = k then
-                E.fail (E.InvalidFormat, ("fromDia: duplicate offset " ^ Int.toString k))
-              else checkDup (j + 1)
-          in
-            checkDup (i + 1);
-            checkOffsets (i + 1)
-          end
-      val () = checkOffsets 0
-      val nnzCount = computeDiaNnz (nrows, ncols, l, offsets)
-      val () = S.validateNnz L.default nnzCount
+      val () = validateDiaOffsets ("fromDia", nrows, ncols, offsets)
+      val nnzCount = computeDiaNnzInf L.default (nrows, ncols, l, offsets)
     in
       {
         dtype = dt,
@@ -932,8 +951,15 @@ struct
         if nd <> List.length diags then
           E.fail (E.DimensionMismatch, "diags: offsets length must match diags list length")
         else ()
+      val () = validateDiaOffsets ("diags", nrows, ncols, offsets)
       val l = diaMaxLen (nrows, ncols, offsets)
-      val arr = S.mutZero dt (nd * l)
+      val totalSlotsInf = IntInf.* (IntInf.fromInt nd, IntInf.fromInt l)
+      val totalSlots = S.validateNnzInf L.default totalSlotsInf
+      val _ = S.validateDenseBytes L.default dt (nd, l)
+      val arr = S.mutZero dt totalSlots
+      val nrInf = IntInf.fromInt nrows
+      val ncInf = IntInf.fromInt ncols
+      val zeroInf = IntInf.fromInt 0
       fun fillDiag (dIdx, []) = ()
         | fillDiag (dIdx, dTen :: rest) =
             let
@@ -943,10 +969,13 @@ struct
                   E.fail (E.DimensionMismatch, "diags: each diagonal tensor must be 1-D")
                 else ()
               val k = Vector.sub (offsets, dIdx)
+              val kInf = IntInf.fromInt k
               val actualLen =
                 if nrows <= 0 orelse ncols <= 0 then 0
-                else if k >= 0 then Int.max (0, Int.min (nrows, ncols - k))
-                else Int.max (0, Int.min (nrows + k, ncols))
+                else if k >= 0 then
+                  IntInf.toInt (IntInf.max (zeroInf, IntInf.min (nrInf, IntInf.- (ncInf, kInf))))
+                else
+                  IntInf.toInt (IntInf.max (zeroInf, IntInf.min (IntInf.+ (nrInf, kInf), ncInf)))
               val () =
                 if T.size dTen <> actualLen then
                   E.fail (E.DimensionMismatch,
@@ -1276,7 +1305,7 @@ struct
         in
           case #repr coo of
             RCoo {rowIdx, colIdx, values, ...} =>
-              cooArraysToCsr L.default (#dtype a) (#nrows a, #ncols a) (rowIdx, colIdx, values, true)
+              cooArraysToCsr L.unlimited (#dtype a) (#nrows a, #ncols a) (rowIdx, colIdx, values, true)
           | _ => a
         end
     | RCsc {canonical = true, colPtr, rowIdx, values, ...} =>
@@ -1302,7 +1331,7 @@ struct
         in
           case #repr coo of
             RCoo {rowIdx, colIdx, values, ...} =>
-              cooArraysToCsr L.default (#dtype a) (#nrows a, #ncols a) (rowIdx, colIdx, values, true)
+              cooArraysToCsr L.unlimited (#dtype a) (#nrows a, #ncols a) (rowIdx, colIdx, values, true)
           | _ => a
         end
 
@@ -1356,7 +1385,7 @@ struct
             repr = RBsr {br = bc, bc = br, blockPtr = blockPtr, blockIdx = blockIdx, blocks = bT, canonical = canonical}
           }
         end
-    | RDia {offsets, diags, nnzCount} =>
+    | RDia {offsets, diags, ...} =>
         let
           val dt = #dtype a
           val nrT = #ncols a
@@ -1365,8 +1394,12 @@ struct
           val lOld = case T.shape diags of [_, ll] => ll | _ => 0
           val offT = Vector.map Int.~ offsets
           val lNew = diaMaxLen (nrT, ncT, offT)
+          val totalSlotsInf = IntInf.* (IntInf.fromInt nd, IntInf.fromInt lNew)
+          val totalSlots = S.validateNnzInf L.default totalSlotsInf
+          val _ = S.validateDenseBytes L.default dt (nd, lNew)
+          val nnzCountNew = computeDiaNnzInf L.default (nrT, ncT, lNew, offT)
           val st = S.fromTensorFlat (T.contiguous diags)
-          val arr = S.mutZero dt (nd * lNew)
+          val arr = S.mutZero dt totalSlots
           fun loopD d =
             if d >= nd then ()
             else
@@ -1379,10 +1412,11 @@ struct
                   if c >= cHi then ()
                   else
                     let
-                      val rT = c
                       val cT = c - k
                     in
-                      if cT < lNew then S.mutCopyAt dt (st, srcOff + c, arr, dstOff + cT) else ();
+                      if cT >= 0 andalso cT < lNew then
+                        S.mutCopyAt dt (st, srcOff + c, arr, dstOff + cT)
+                      else ();
                       loopC (c + 1)
                     end
               in
@@ -1396,7 +1430,7 @@ struct
             dtype = dt,
             nrows = nrT,
             ncols = ncT,
-            repr = RDia {offsets = offT, diags = newDiags, nnzCount = nnzCount}
+            repr = RDia {offsets = offT, diags = newDiags, nnzCount = nnzCountNew}
           }
         end
 
@@ -1424,131 +1458,260 @@ struct
             | _ => E.fail (E.InvalidFormat, "internal CSR expected")
           val mb = nrows div br
           val nb = ncols div bc
-          val bSize = br * bc
-          val marker = Array.array (nb, ~1)
-          val bpArr = Array.array (mb + 1, 0)
-          fun countB (bi, totalB) =
-            if bi >= mb then Array.update (bpArr, mb, totalB)
-            else
-              let
-                val () = Array.update (bpArr, bi, totalB)
-                val rStart = bi * br
-                val rEnd = rStart + br
-                fun scanRow (r, cnt) =
-                  if r >= rEnd then cnt
-                  else
-                    let
-                      val s = Vector.sub (rp, r)
-                      val e = Vector.sub (rp, r + 1)
-                      fun scanK (k, cAcc) =
-                        if k >= e then cAcc
-                        else
-                          let val bj = Vector.sub (ci, k) div bc
-                          in
-                            if Array.sub (marker, bj) <> bi then
-                              (Array.update (marker, bj, bi); scanK (k + 1, cAcc + 1))
-                            else scanK (k + 1, cAcc)
-                          end
-                    in
-                      scanRow (r + 1, scanK (s, cnt))
-                    end
-              in
-                countB (bi + 1, totalB + scanRow (rStart, 0))
-              end
-          val () = countB (0, 0)
-          val nblocks = Array.sub (bpArr, mb)
-          val totalNnzInf = IntInf.* (IntInf.fromInt nblocks, IntInf.fromInt bSize)
-          val totalNnz = S.validateNnzInf L.default totalNnzInf
-          val bIdxArr = Array.array (nblocks, 0)
-          val blockSlot = Array.array (nb, ~1)
-          val blockBuf = Array.array (totalNnz, D.zeroOf dt)
-          val ops = S.algOps dt
-          val addOp = #add ops
-          val srcVec = S.toVector dt st
-          val rowBlocksScratch = Array.array (nb, 0)
-          fun resetMarker i = if i >= nb then () else (Array.update (marker, i, ~1); resetMarker (i + 1))
-          val () = resetMarker 0
-          fun fillB (bi, bPos) =
-            if bi >= mb then ()
-            else
-              let
-                val rStart = bi * br
-                val rEnd = rStart + br
-                fun gatherCols (r, cnt) =
-                  if r >= rEnd then cnt
-                  else
-                    let
-                      val s = Vector.sub (rp, r)
-                      val e = Vector.sub (rp, r + 1)
-                      fun step (k, cAcc) =
-                        if k >= e then cAcc
-                        else
-                          let val bj = Vector.sub (ci, k) div bc
-                          in
-                            if Array.sub (marker, bj) <> bi then
-                              (Array.update (marker, bj, bi);
-                               Array.update (rowBlocksScratch, cAcc, bj);
-                               step (k + 1, cAcc + 1))
-                            else step (k + 1, cAcc)
-                          end
-                    in
-                      gatherCols (r + 1, step (s, cnt))
-                    end
-                val cnt = gatherCols (rStart, 0)
-                val () = sortIntsAsc (rowBlocksScratch, 0, cnt)
-                fun assignSlots j =
-                  if j >= cnt then ()
-                  else
-                    let val bj = Array.sub (rowBlocksScratch, j)
-                    in
-                      Array.update (bIdxArr, bPos + j, bj);
-                      Array.update (blockSlot, bj, bPos + j);
-                      assignSlots (j + 1)
-                    end
-                val () = assignSlots 0
-                fun accumRows r =
-                  if r >= rEnd then ()
-                  else
-                    let
-                      val dr = r - rStart
-                      val s = Vector.sub (rp, r)
-                      val e = Vector.sub (rp, r + 1)
-                      fun step k =
-                        if k >= e then ()
+          val nnzIn = Vector.length ci
+        in
+          if nnzIn = 0 orelse mb = 0 orelse nb = 0 then
+            {
+              dtype = dt,
+              nrows = nrows,
+              ncols = ncols,
+              repr = RBsr {
+                br = br, bc = bc,
+                blockPtr = Vector.tabulate (mb + 1, fn _ => 0),
+                blockIdx = Vector.fromList [],
+                blocks = T.zeros dt [0, br, bc],
+                canonical = true
+              }
+            }
+          else
+            let
+              val bSize = br * bc
+              val bpArr = Array.array (mb + 1, 0)
+            in
+              if nb > 65536 andalso nb div 2 > nnzIn then
+                (* Sparse-column path: avoid O(nb) workspace when ncols >> nnz *)
+                let
+                  val rowBlockLists = Array.array (mb, Vector.fromList [] : int vector)
+                  fun scanBlockRow (bi, totalB) =
+                    if bi >= mb then Array.update (bpArr, mb, totalB)
+                    else
+                      let
+                        val () = Array.update (bpArr, bi, totalB)
+                        val rStart = bi * br
+                        val rEnd = rStart + br
+                        val lo = Vector.sub (rp, rStart)
+                        val hi = Vector.sub (rp, rEnd)
+                        val cntRaw = hi - lo
+                      in
+                        if cntRaw = 0 then scanBlockRow (bi + 1, totalB)
                         else
                           let
-                            val c = Vector.sub (ci, k)
-                            val bj = c div bc
-                            val dc = c mod bc
-                            val slot = Array.sub (blockSlot, bj)
-                            val idx = slot * bSize + dr * bc + dc
+                            val tmp = Array.tabulate (cntRaw, fn t => Vector.sub (ci, lo + t) div bc)
+                            val () = sortIntsAsc (tmp, 0, cntRaw)
+                            fun countUniq (k, prev, u) =
+                              if k >= cntRaw then u
+                              else
+                                let val v = Array.sub (tmp, k)
+                                in
+                                  if v = prev then countUniq (k + 1, prev, u)
+                                  else countUniq (k + 1, v, u + 1)
+                                end
+                            val uniq = countUniq (1, Array.sub (tmp, 0), 1)
+                            val uArr = Array.array (uniq, 0)
+                            val () = Array.update (uArr, 0, Array.sub (tmp, 0))
+                            fun fillUniq (k, prev, dst) =
+                              if k >= cntRaw then ()
+                              else
+                                let val v = Array.sub (tmp, k)
+                                in
+                                  if v = prev then fillUniq (k + 1, prev, dst)
+                                  else (Array.update (uArr, dst, v); fillUniq (k + 1, v, dst + 1))
+                                end
+                            val () = fillUniq (1, Array.sub (tmp, 0), 1)
                           in
-                            Array.update (blockBuf, idx, addOp (Array.sub (blockBuf, idx), Vector.sub (srcVec, k)));
-                            step (k + 1)
+                            Array.update (rowBlockLists, bi, Array.vector uArr);
+                            scanBlockRow (bi + 1, totalB + uniq)
                           end
-                    in
-                      step s;
-                      accumRows (r + 1)
-                    end
-                val () = accumRows rStart
-              in
-                fillB (bi + 1, bPos + cnt)
-              end
-          val () = fillB (0, 0)
-          val blocksTen = T.fromVector dt ([nblocks, br, bc], Array.vector blockBuf)
-        in
-          {
-            dtype = dt,
-            nrows = nrows,
-            ncols = ncols,
-            repr = RBsr {
-              br = br, bc = bc,
-              blockPtr = Array.vector bpArr,
-              blockIdx = Array.vector bIdxArr,
-              blocks = blocksTen,
-              canonical = true
-            }
-          }
+                      end
+                  val () = scanBlockRow (0, 0)
+                  val nblocks = Array.sub (bpArr, mb)
+                  val totalNnzInf = IntInf.* (IntInf.fromInt nblocks, IntInf.fromInt bSize)
+                  val totalNnz = S.validateNnzInf L.default totalNnzInf
+                  val bIdxArr = Array.array (nblocks, 0)
+                  val outMut = S.mutZero dt totalNnz
+                  fun fillB bi =
+                    if bi >= mb then ()
+                    else
+                      let
+                        val bBase = Array.sub (bpArr, bi)
+                        val bVec = Array.sub (rowBlockLists, bi)
+                        val cnt = Vector.length bVec
+                        fun cpIdx j =
+                          if j >= cnt then ()
+                          else (Array.update (bIdxArr, bBase + j, Vector.sub (bVec, j)); cpIdx (j + 1))
+                        val () = cpIdx 0
+                        val rStart = bi * br
+                        val rEnd = rStart + br
+                        fun fillRows r =
+                          if r >= rEnd then ()
+                          else
+                            let
+                              val dr = r - rStart
+                              val s = Vector.sub (rp, r)
+                              val e = Vector.sub (rp, r + 1)
+                              fun step k =
+                                if k >= e then ()
+                                else
+                                  let
+                                    val c = Vector.sub (ci, k)
+                                    val bj = c div bc
+                                    val dc = c mod bc
+                                    val localSlot =
+                                      case bsearch (bVec, 0, cnt, bj) of
+                                        SOME p => p
+                                      | NONE => 0
+                                    val idx = (bBase + localSlot) * bSize + dr * bc + dc
+                                  in
+                                    S.mutCopyAt dt (st, k, outMut, idx);
+                                    step (k + 1)
+                                  end
+                            in
+                              step s;
+                              fillRows (r + 1)
+                            end
+                      in
+                        if cnt > 0 then fillRows rStart else ();
+                        fillB (bi + 1)
+                      end
+                  val () = fillB 0
+                  val blocksTen = T.reshape (S.toTensor1D dt (S.mutFreeze outMut), [nblocks, br, bc])
+                in
+                  {
+                    dtype = dt,
+                    nrows = nrows,
+                    ncols = ncols,
+                    repr = RBsr {
+                      br = br, bc = bc,
+                      blockPtr = Array.vector bpArr,
+                      blockIdx = Array.vector bIdxArr,
+                      blocks = blocksTen,
+                      canonical = true
+                    }
+                  }
+                end
+              else
+                let
+                  val marker = Array.array (nb, ~1)
+                  fun countB (bi, totalB) =
+                    if bi >= mb then Array.update (bpArr, mb, totalB)
+                    else
+                      let
+                        val () = Array.update (bpArr, bi, totalB)
+                        val rStart = bi * br
+                        val rEnd = rStart + br
+                        fun scanRow (r, cnt) =
+                          if r >= rEnd then cnt
+                          else
+                            let
+                              val s = Vector.sub (rp, r)
+                              val e = Vector.sub (rp, r + 1)
+                              fun scanK (k, cAcc) =
+                                if k >= e then cAcc
+                                else
+                                  let val bj = Vector.sub (ci, k) div bc
+                                  in
+                                    if Array.sub (marker, bj) <> bi then
+                                      (Array.update (marker, bj, bi); scanK (k + 1, cAcc + 1))
+                                    else scanK (k + 1, cAcc)
+                                  end
+                            in
+                              scanRow (r + 1, scanK (s, cnt))
+                            end
+                      in
+                        countB (bi + 1, totalB + scanRow (rStart, 0))
+                      end
+                  val () = countB (0, 0)
+                  val nblocks = Array.sub (bpArr, mb)
+                  val totalNnzInf = IntInf.* (IntInf.fromInt nblocks, IntInf.fromInt bSize)
+                  val totalNnz = S.validateNnzInf L.default totalNnzInf
+                  val bIdxArr = Array.array (nblocks, 0)
+                  val blockSlot = Array.array (nb, ~1)
+                  val outMut = S.mutZero dt totalNnz
+                  val rowBlocksScratch = Array.array (nb, 0)
+                  fun fillB (bi, bPos) =
+                    if bi >= mb then ()
+                    else
+                      let
+                        val epoch = ~2 - bi
+                        val rStart = bi * br
+                        val rEnd = rStart + br
+                        fun gatherCols (r, cnt) =
+                          if r >= rEnd then cnt
+                          else
+                            let
+                              val s = Vector.sub (rp, r)
+                              val e = Vector.sub (rp, r + 1)
+                              fun step (k, cAcc) =
+                                if k >= e then cAcc
+                                else
+                                  let val bj = Vector.sub (ci, k) div bc
+                                  in
+                                    if Array.sub (marker, bj) <> epoch then
+                                      (Array.update (marker, bj, epoch);
+                                       Array.update (rowBlocksScratch, cAcc, bj);
+                                       step (k + 1, cAcc + 1))
+                                    else step (k + 1, cAcc)
+                                  end
+                            in
+                              gatherCols (r + 1, step (s, cnt))
+                            end
+                        val cnt = gatherCols (rStart, 0)
+                        val () = sortIntsAsc (rowBlocksScratch, 0, cnt)
+                        fun assignSlots j =
+                          if j >= cnt then ()
+                          else
+                            let val bj = Array.sub (rowBlocksScratch, j)
+                            in
+                              Array.update (bIdxArr, bPos + j, bj);
+                              Array.update (blockSlot, bj, bPos + j);
+                              assignSlots (j + 1)
+                            end
+                        val () = assignSlots 0
+                        fun fillRows r =
+                          if r >= rEnd then ()
+                          else
+                            let
+                              val dr = r - rStart
+                              val s = Vector.sub (rp, r)
+                              val e = Vector.sub (rp, r + 1)
+                              fun step k =
+                                if k >= e then ()
+                                else
+                                  let
+                                    val c = Vector.sub (ci, k)
+                                    val bj = c div bc
+                                    val dc = c mod bc
+                                    val slot = Array.sub (blockSlot, bj)
+                                    val idx = slot * bSize + dr * bc + dc
+                                  in
+                                    S.mutCopyAt dt (st, k, outMut, idx);
+                                    step (k + 1)
+                                  end
+                            in
+                              step s;
+                              fillRows (r + 1)
+                            end
+                        val () = fillRows rStart
+                      in
+                        fillB (bi + 1, bPos + cnt)
+                      end
+                  val () = fillB (0, 0)
+                  val blocksTen = T.reshape (S.toTensor1D dt (S.mutFreeze outMut), [nblocks, br, bc])
+                in
+                  {
+                    dtype = dt,
+                    nrows = nrows,
+                    ncols = ncols,
+                    repr = RBsr {
+                      br = br, bc = bc,
+                      blockPtr = Array.vector bpArr,
+                      blockIdx = Array.vector bIdxArr,
+                      blocks = blocksTen,
+                      canonical = true
+                    }
+                  }
+                end
+            end
         end
 
   fun toBsc (br : int, bc : int) (a : 'a t) : 'a t =
@@ -1577,10 +1740,8 @@ struct
             fromDia dt {rows = nrows, cols = ncols, offsets = Vector.fromList [], diags = T.zeros dt [0, 0]}
           else
             let
-              val numPossible = nrows + ncols - 1
-              val seen = Array.array (numPossible, false)
-              val shift = nrows - 1
-              fun markRow r =
+              val rawOffs = Array.array (nnz, 0)
+              fun collectRow r =
                 if r >= nrows then ()
                 else
                   let
@@ -1588,27 +1749,39 @@ struct
                     val e = Vector.sub (rp, r + 1)
                     fun step k =
                       if k >= e then ()
-                      else
-                        let val d = Vector.sub (ci, k) - r + shift
-                        in Array.update (seen, d, true); step (k + 1) end
+                      else (Array.update (rawOffs, k, Vector.sub (ci, k) - r); step (k + 1))
                   in
                     step s;
-                    markRow (r + 1)
+                    collectRow (r + 1)
                   end
-              val () = markRow 0
-              val diagSlot = Array.array (numPossible, ~1)
-              fun gather (d, offs) =
-                if d >= numPossible then Vector.fromList (List.rev offs)
-                else if Array.sub (seen, d) then
-                  (Array.update (diagSlot, d, List.length offs);
-                   gather (d + 1, (d - shift) :: offs))
-                else gather (d + 1, offs)
-              val offsets = gather (0, [])
-              val nd = Vector.length offsets
+              val () = collectRow 0
+              val () = sortIntsAsc (rawOffs, 0, nnz)
+              fun countUniq (k, prev, u) =
+                if k >= nnz then u
+                else
+                  let val v = Array.sub (rawOffs, k)
+                  in
+                    if v = prev then countUniq (k + 1, prev, u)
+                    else countUniq (k + 1, v, u + 1)
+                  end
+              val nd = countUniq (1, Array.sub (rawOffs, 0), 1)
+              val offArr = Array.array (nd, 0)
+              val () = Array.update (offArr, 0, Array.sub (rawOffs, 0))
+              fun fillUniq (k, prev, dst) =
+                if k >= nnz then ()
+                else
+                  let val v = Array.sub (rawOffs, k)
+                  in
+                    if v = prev then fillUniq (k + 1, prev, dst)
+                    else (Array.update (offArr, dst, v); fillUniq (k + 1, v, dst + 1))
+                  end
+              val () = fillUniq (1, Array.sub (rawOffs, 0), 1)
+              val offsets = Array.vector offArr
               val l = diaMaxLen (nrows, ncols, offsets)
-              val totalSlots = IntInf.* (IntInf.fromInt nd, IntInf.fromInt l)
-              val _ = S.validateNnzInf L.default totalSlots
-              val outArr = S.mutZero dt (nd * l)
+              val totalSlotsInf = IntInf.* (IntInf.fromInt nd, IntInf.fromInt l)
+              val totalSlots = S.validateNnzInf L.default totalSlotsInf
+              val _ = S.validateDenseBytes L.default dt (nd, l)
+              val outArr = S.mutZero dt totalSlots
               fun fillRow r =
                 if r >= nrows then ()
                 else
@@ -1620,7 +1793,10 @@ struct
                       else
                         let
                           val c = Vector.sub (ci, k)
-                          val dSlot = Array.sub (diagSlot, c - r + shift)
+                          val dSlot =
+                            case bsearch (offsets, 0, nd, c - r) of
+                              SOME p => p
+                            | NONE => 0
                         in
                           S.mutCopyAt dt (st, k, outArr, dSlot * l + c);
                           step (k + 1)
@@ -1688,9 +1864,11 @@ struct
       else
         let
           val isFloatOrComplex = D.isFloat id orelse D.isComplex id
+          val absAt = S.makeAbsRealAt dt
+          val isZAt = S.makeIsZeroAt dt
           fun keepAt idx =
-            if isFloatOrComplex then S.absRealAt dt (flatSt, idx) > tol
-            else not (S.isZeroAt dt (flatSt, idx))
+            if isFloatOrComplex then absAt (flatSt, idx) > tol
+            else not (isZAt (flatSt, idx))
           val rpArr = Array.array (nrows + 1, 0)
           fun countRows (r, acc) =
             if r >= nrows then Array.update (rpArr, nrows, acc)
@@ -1866,7 +2044,7 @@ struct
       (Array.vector newPtr, newIdx, newSt)
     end
 
-  fun filterStored (keepFn : 'a S.storage * int -> bool) (a : 'a t) : 'a t =
+  fun filterStored (zeroDropped : bool) (keepFn : 'a S.storage * int -> bool) (a : 'a t) : 'a t =
     let
       val dt = #dtype a
     in
@@ -1939,8 +2117,32 @@ struct
             val newBIdx = Vector.fromList (List.map (fn b => Vector.sub (blockIdx, b)) bList)
             val newBlocks =
               if newNBlocks = 0 then T.zeros dt [0, br, bc]
-              else if newNBlocks = nblocks then blocks
-              else T.indexSelect {axis = 0} (blocks, Vector.fromList bList)
+              else if not zeroDropped then
+                if newNBlocks = nblocks then blocks
+                else T.indexSelect {axis = 0} (blocks, Vector.fromList bList)
+              else
+                let
+                  val outMut = S.mutZero dt (newNBlocks * bSize)
+                  fun copyBlocks (_, []) = ()
+                    | copyBlocks (dstB, srcB :: rest) =
+                        let
+                          val srcBase = srcB * bSize
+                          val dstBase = dstB * bSize
+                          fun cp j =
+                            if j >= bSize then ()
+                            else
+                              (if keepFn (st, srcBase + j) then
+                                 S.mutCopyAt dt (st, srcBase + j, outMut, dstBase + j)
+                               else ();
+                               cp (j + 1))
+                        in
+                          cp 0;
+                          copyBlocks (dstB + 1, rest)
+                        end
+                  val () = copyBlocks (0, bList)
+                in
+                  T.reshape (S.toTensor1D dt (S.mutFreeze outMut), [newNBlocks, br, bc])
+                end
           in
             {dtype = dt, nrows = #nrows a, ncols = #ncols a,
              repr = RBsr {br = br, bc = bc, blockPtr = Array.vector newBp,
@@ -1983,8 +2185,32 @@ struct
             val newBIdx = Vector.fromList (List.map (fn b => Vector.sub (blockIdx, b)) bList)
             val newBlocks =
               if newNBlocks = 0 then T.zeros dt [0, br, bc]
-              else if newNBlocks = nblocks then blocks
-              else T.indexSelect {axis = 0} (blocks, Vector.fromList bList)
+              else if not zeroDropped then
+                if newNBlocks = nblocks then blocks
+                else T.indexSelect {axis = 0} (blocks, Vector.fromList bList)
+              else
+                let
+                  val outMut = S.mutZero dt (newNBlocks * bSize)
+                  fun copyBlocks (_, []) = ()
+                    | copyBlocks (dstB, srcB :: rest) =
+                        let
+                          val srcBase = srcB * bSize
+                          val dstBase = dstB * bSize
+                          fun cp j =
+                            if j >= bSize then ()
+                            else
+                              (if keepFn (st, srcBase + j) then
+                                 S.mutCopyAt dt (st, srcBase + j, outMut, dstBase + j)
+                               else ();
+                               cp (j + 1))
+                        in
+                          cp 0;
+                          copyBlocks (dstB + 1, rest)
+                        end
+                  val () = copyBlocks (0, bList)
+                in
+                  T.reshape (S.toTensor1D dt (S.mutFreeze outMut), [newNBlocks, br, bc])
+                end
           in
             {dtype = dt, nrows = #nrows a, ncols = #ncols a,
              repr = RBsc {br = br, bc = bc, blockPtr = Array.vector newBp,
@@ -2011,28 +2237,60 @@ struct
               else if diagKeep d then gather (d + 1, d :: acc)
               else gather (d + 1, acc)
             val kept = gather (0, [])
+            val newNd = List.length kept
             val newOff = Vector.fromList (List.map (fn d => Vector.sub (offsets, d)) kept)
             val newDiags =
-              if null kept then T.zeros dt [0, 0]
-              else if List.length kept = nd then diags
-              else T.indexSelect {axis = 0} (diags, Vector.fromList kept)
+              if newNd = 0 then T.zeros dt [0, 0]
+              else if not zeroDropped then
+                if newNd = nd then diags
+                else T.indexSelect {axis = 0} (diags, Vector.fromList kept)
+              else
+                let
+                  val outMut = S.mutZero dt (newNd * l)
+                  fun copyDiags (_, []) = ()
+                    | copyDiags (dstD, srcD :: rest) =
+                        let
+                          val k = Vector.sub (offsets, srcD)
+                          val (cLo, cHi) = diaBounds (#nrows a, #ncols a, l, k)
+                          val srcOff = srcD * l
+                          val dstOff = dstD * l
+                          fun cp c =
+                            if c >= cHi then ()
+                            else
+                              (if keepFn (st, srcOff + c) then
+                                 S.mutCopyAt dt (st, srcOff + c, outMut, dstOff + c)
+                               else ();
+                               cp (c + 1))
+                        in
+                          cp cLo;
+                          copyDiags (dstD + 1, rest)
+                        end
+                  val () = copyDiags (0, kept)
+                in
+                  T.reshape (S.toTensor1D dt (S.mutFreeze outMut), [newNd, l])
+                end
           in
             fromDia dt {rows = #nrows a, cols = #ncols a, offsets = newOff, diags = newDiags}
           end
     end
 
   fun eliminateZeros (a : 'a t) : 'a t =
-    let val dt = #dtype a
-    in filterStored (fn (st, i) => not (S.isZeroAt dt (st, i))) a end
+    let
+      val dt = #dtype a
+      val isZAt = S.makeIsZeroAt dt
+    in
+      filterStored false (fn (st, i) => not (isZAt (st, i))) a
+    end
 
   fun prune {tol : real} (a : 'a t) : 'a t =
     let
       val () = S.validateFiniteTol tol
       val dt = #dtype a
+      val absAt = S.makeAbsRealAt dt
     in
-      filterStored (fn (st, i) =>
+      filterStored true (fn (st, i) =>
         let
-          val v = S.absRealAt dt (st, i)
+          val v = absAt (st, i)
         in
           Real.isNan v orelse v > tol
         end) a
@@ -2264,91 +2522,137 @@ struct
           val dt = #dtype a
           val csr = toCsr a
           val csc = toCsc csr
-          val (rp, ci, stR) =
-            case #repr csr of RCsr {rowPtr, colIdx, values, ...} => (rowPtr, colIdx, values)
-            | _ => E.fail (E.InvalidFormat, "internal CSR")
-          val (cp, ri, stC) =
-            case #repr csc of RCsc {colPtr, rowIdx, values, ...} => (colPtr, rowIdx, values)
-            | _ => E.fail (E.InvalidFormat, "internal CSC")
           val n = #nrows a
-          val ops = S.algOps dt
-          val subOp = #sub ops
-          val conjOp = #conj ops
-          val absReal = #absReal ops
-          fun checkRow r =
-            if r >= n then true
-            else
+        in
+          case (D.id dt, #repr csr, #repr csc) of
+            (D.F64,
+             RCsr {rowPtr = rp, colIdx = ci, values = S.SReal64 rvR, ...},
+             RCsc {colPtr = cp, rowIdx = ri, values = S.SReal64 rvC, ...}) =>
               let
-                val rs = Vector.sub (rp, r)
-                val re = Vector.sub (rp, r + 1)
-                val cs = Vector.sub (cp, r)
-                val ce = Vector.sub (cp, r + 1)
-                fun merge (kr, kc) =
-                  if kr >= re andalso kc >= ce then true
-                  else if kr < re andalso (kc >= ce orelse Vector.sub (ci, kr) < Vector.sub (ri, kc)) then
-                    S.absRealAt dt (stR, kr) <= tol andalso merge (kr + 1, kc)
-                  else if kc < ce andalso (kr >= re orelse Vector.sub (ri, kc) < Vector.sub (ci, kr)) then
-                    S.absRealAt dt (stC, kc) <= tol andalso merge (kr, kc + 1)
+                fun checkRow r =
+                  if r >= n then true
                   else
                     let
-                      val v1 = S.sub dt (stR, kr)
-                      val v2 = S.sub dt (stC, kc)
-                      val v2' = if conjCheck then conjOp v2 else v2
-                      val diff = absReal (subOp (v1, v2'))
+                      val rs = Vector.sub (rp, r)
+                      val re = Vector.sub (rp, r + 1)
+                      val cs = Vector.sub (cp, r)
+                      val ce = Vector.sub (cp, r + 1)
+                      fun merge (kr, kc) =
+                        if kr >= re andalso kc >= ce then true
+                        else if kr < re andalso (kc >= ce orelse Vector.sub (ci, kr) < Vector.sub (ri, kc)) then
+                          Real.abs (RealVector.sub (rvR, kr)) <= tol andalso merge (kr + 1, kc)
+                        else if kc < ce andalso (kr >= re orelse Vector.sub (ri, kc) < Vector.sub (ci, kr)) then
+                          Real.abs (RealVector.sub (rvC, kc)) <= tol andalso merge (kr, kc + 1)
+                        else
+                          let
+                            val d = Real.abs (RealVector.sub (rvR, kr) - RealVector.sub (rvC, kc))
+                          in
+                            Real.isFinite d andalso d <= tol andalso merge (kr + 1, kc + 1)
+                          end
                     in
-                      Real.isFinite diff andalso diff <= tol andalso merge (kr + 1, kc + 1)
+                      merge (rs, cs) andalso checkRow (r + 1)
                     end
               in
-                merge (rs, cs) andalso checkRow (r + 1)
+                checkRow 0
               end
-        in
-          checkRow 0
+          | (D.C128,
+             RCsr {rowPtr = rp, colIdx = ci, values = S.SC128 rvR, ...},
+             RCsc {colPtr = cp, rowIdx = ri, values = S.SC128 rvC, ...}) =>
+              let
+                fun checkRow r =
+                  if r >= n then true
+                  else
+                    let
+                      val rs = Vector.sub (rp, r)
+                      val re = Vector.sub (rp, r + 1)
+                      val cs = Vector.sub (cp, r)
+                      val ce = Vector.sub (cp, r + 1)
+                      fun merge (kr, kc) =
+                        if kr >= re andalso kc >= ce then true
+                        else if kr < re andalso (kc >= ce orelse Vector.sub (ci, kr) < Vector.sub (ri, kc)) then
+                          let
+                            val m = S.hypot (RealVector.sub (rvR, 2 * kr), RealVector.sub (rvR, 2 * kr + 1))
+                          in
+                            Real.isFinite m andalso m <= tol andalso merge (kr + 1, kc)
+                          end
+                        else if kc < ce andalso (kr >= re orelse Vector.sub (ri, kc) < Vector.sub (ci, kr)) then
+                          let
+                            val m = S.hypot (RealVector.sub (rvC, 2 * kc), RealVector.sub (rvC, 2 * kc + 1))
+                          in
+                            Real.isFinite m andalso m <= tol andalso merge (kr, kc + 1)
+                          end
+                        else
+                          let
+                            val r1 = RealVector.sub (rvR, 2 * kr)
+                            val i1 = RealVector.sub (rvR, 2 * kr + 1)
+                            val r2 = RealVector.sub (rvC, 2 * kc)
+                            val i2 =
+                              if conjCheck then ~ (RealVector.sub (rvC, 2 * kc + 1))
+                              else RealVector.sub (rvC, 2 * kc + 1)
+                            val d = S.hypot (r1 - r2, i1 - i2)
+                          in
+                            Real.isFinite d andalso d <= tol andalso merge (kr + 1, kc + 1)
+                          end
+                    in
+                      merge (rs, cs) andalso checkRow (r + 1)
+                    end
+              in
+                checkRow 0
+              end
+          | (_,
+             RCsr {rowPtr = rp, colIdx = ci, values = stR, ...},
+             RCsc {colPtr = cp, rowIdx = ri, values = stC, ...}) =>
+              let
+                val absAt = S.makeAbsRealAt dt
+                val intAtOpt = S.makeIntInfAtOpt dt
+                val ops = S.algOps dt
+                val subOp = #sub ops
+                val conjOp = #conj ops
+                val absReal = #absReal ops
+                fun pairDiff (kr, kc) =
+                  case intAtOpt of
+                    SOME getZ =>
+                      Real.fromLargeInt (IntInf.abs (IntInf.- (getZ (stR, kr), getZ (stC, kc))))
+                  | NONE =>
+                      let
+                        val v1 = S.sub dt (stR, kr)
+                        val v2 = S.sub dt (stC, kc)
+                        val v2' = if conjCheck then conjOp v2 else v2
+                      in
+                        absReal (subOp (v1, v2'))
+                      end
+                fun checkRow r =
+                  if r >= n then true
+                  else
+                    let
+                      val rs = Vector.sub (rp, r)
+                      val re = Vector.sub (rp, r + 1)
+                      val cs = Vector.sub (cp, r)
+                      val ce = Vector.sub (cp, r + 1)
+                      fun merge (kr, kc) =
+                        if kr >= re andalso kc >= ce then true
+                        else if kr < re andalso (kc >= ce orelse Vector.sub (ci, kr) < Vector.sub (ri, kc)) then
+                          absAt (stR, kr) <= tol andalso merge (kr + 1, kc)
+                        else if kc < ce andalso (kr >= re orelse Vector.sub (ri, kc) < Vector.sub (ci, kr)) then
+                          absAt (stC, kc) <= tol andalso merge (kr, kc + 1)
+                        else
+                          let
+                            val diff = pairDiff (kr, kc)
+                          in
+                            Real.isFinite diff andalso diff <= tol andalso merge (kr + 1, kc + 1)
+                          end
+                    in
+                      merge (rs, cs) andalso checkRow (r + 1)
+                    end
+              in
+                checkRow 0
+              end
+          | _ => E.fail (E.InvalidFormat, "internal CSR/CSC mismatch")
         end
     end
 
   fun isSymmetric {tol : real} (a : 'a t) : bool =
-    let
-      val () = S.validateFiniteTol tol
-    in
-      if #nrows a <> #ncols a then false
-      else
-        case (D.id (#dtype a), #repr (toCsr a)) of
-          (D.F64, RCsr {rowPtr = rp, colIdx = ci, values = S.SReal64 rvR, ...}) =>
-            let
-              val csc = toCsc (toCsr a)
-              val (cp, ri, rvC) =
-                case #repr csc of
-                  RCsc {colPtr, rowIdx, values = S.SReal64 rv, ...} => (colPtr, rowIdx, rv)
-                | _ => (Vector.fromList [], Vector.fromList [], RealVector.fromList [])
-              val n = #nrows a
-              fun checkRow r =
-                if r >= n then true
-                else
-                  let
-                    val rs = Vector.sub (rp, r)
-                    val re = Vector.sub (rp, r + 1)
-                    val cs = Vector.sub (cp, r)
-                    val ce = Vector.sub (cp, r + 1)
-                    fun merge (kr, kc) =
-                      if kr >= re andalso kc >= ce then true
-                      else if kr < re andalso (kc >= ce orelse Vector.sub (ci, kr) < Vector.sub (ri, kc)) then
-                        Real.abs (RealVector.sub (rvR, kr)) <= tol andalso merge (kr + 1, kc)
-                      else if kc < ce andalso (kr >= re orelse Vector.sub (ri, kc) < Vector.sub (ci, kr)) then
-                        Real.abs (RealVector.sub (rvC, kc)) <= tol andalso merge (kr, kc + 1)
-                      else
-                        let
-                          val d = Real.abs (RealVector.sub (rvR, kr) - RealVector.sub (rvC, kc))
-                        in
-                          Real.isFinite d andalso d <= tol andalso merge (kr + 1, kc + 1)
-                        end
-                  in
-                    merge (rs, cs) andalso checkRow (r + 1)
-                  end
-            in
-              checkRow 0
-            end
-        | _ => checkSymmetryAux false tol a
-    end
+    checkSymmetryAux false tol a
 
   fun isHermitian {tol : real} (a : 'a t) : bool =
     checkSymmetryAux true tol a
@@ -2423,7 +2727,7 @@ struct
                           if idx >= e then cnt
                           else if Vector.sub (colIdx, idx) <= cLimit then
                             (kept := idx :: !kept; step (idx + 1, cnt + 1))
-                          else step (idx + 1, cnt)
+                          else cnt
                       in
                         step (s, 0)
                       end
@@ -2506,13 +2810,15 @@ struct
       val nrows = #nrows csr
       val ncols = #ncols csr
       val outRows = Vector.length idxs
+      val () = S.validateDim L.default "rows" outRows
       val (rp, ci, st) =
         case #repr csr of
           RCsr {rowPtr, colIdx, values, ...} => (rowPtr, colIdx, values)
         | _ => E.fail (E.InvalidFormat, "internal CSR")
       val newRp = Array.array (outRows + 1, 0)
-      fun countOut (i, acc) =
-        if i >= outRows then Array.update (newRp, outRows, acc)
+      val maxNnzInf = IntInf.fromInt (#maxNnz L.default)
+      fun countOut (i, accInf) =
+        if i >= outRows then Array.update (newRp, outRows, IntInf.toInt accInf)
         else
           let
             val r = Vector.sub (idxs, i)
@@ -2520,14 +2826,20 @@ struct
               if r < 0 orelse r >= nrows then
                 E.fail (E.IndexOutOfBounds, ("sliceRows: index " ^ Int.toString r ^ " out of bounds"))
               else ()
-            val () = Array.update (newRp, i, acc)
+            val () = Array.update (newRp, i, IntInf.toInt accInf)
             val len = Vector.sub (rp, r + 1) - Vector.sub (rp, r)
+            val nextInf = IntInf.+ (accInf, IntInf.fromInt len)
+            val () =
+              if IntInf.> (nextInf, maxNnzInf) orelse IntInf.> (nextInf, S.maxIntInf) then
+                E.fail (E.LimitExceeded,
+                  ("sliceRows nnz " ^ IntInf.toString nextInf
+                   ^ " exceeds maxNnz " ^ Int.toString (#maxNnz L.default)))
+              else ()
           in
-            countOut (i + 1, acc + len)
+            countOut (i + 1, nextInf)
           end
-      val () = countOut (0, 0)
+      val () = countOut (0, IntInf.fromInt 0)
       val outNnz = Array.sub (newRp, outRows)
-      val () = S.validateNnz L.default outNnz
       val newCi = Array.array (outNnz, 0)
       val outArr = S.mutZero dt outNnz
       fun fillOut (i, dst) =
@@ -2682,6 +2994,36 @@ struct
             in
               S.SReal64 (RealArray.vector out)
             end
+        | (D.C128, S.SC128 rv) =>
+            let
+              val wVec = T.toVector (DT.unpackExn D.c128 (DT.pack wC))
+              val out = RealArray.array (2 * nnz, 0.0)
+              fun loopR r =
+                if r >= nrows then ()
+                else
+                  let
+                    val {re = wr, im = wi} = Vector.sub (wVec, r)
+                    val s = Vector.sub (rp, r)
+                    val e = Vector.sub (rp, r + 1)
+                    fun loopK k =
+                      if k >= e then ()
+                      else
+                        let
+                          val ar = RealVector.sub (rv, 2 * k)
+                          val ai = RealVector.sub (rv, 2 * k + 1)
+                        in
+                          RealArray.update (out, 2 * k, ar * wr - ai * wi);
+                          RealArray.update (out, 2 * k + 1, ar * wi + ai * wr);
+                          loopK (k + 1)
+                        end
+                  in
+                    loopK s;
+                    loopR (r + 1)
+                  end
+              val () = loopR 0
+            in
+              S.SC128 (RealArray.vector out)
+            end
         | _ =>
             let
               val ops = S.algOps dt
@@ -2747,6 +3089,26 @@ struct
               val () = loopK 0
             in
               S.SReal64 (RealArray.vector out)
+            end
+        | (D.C128, S.SC128 rv) =>
+            let
+              val wVec = T.toVector (DT.unpackExn D.c128 (DT.pack wC))
+              val out = RealArray.array (2 * nnz, 0.0)
+              fun loopK k =
+                if k >= nnz then ()
+                else
+                  let
+                    val {re = wr, im = wi} = Vector.sub (wVec, Vector.sub (ci, k))
+                    val ar = RealVector.sub (rv, 2 * k)
+                    val ai = RealVector.sub (rv, 2 * k + 1)
+                  in
+                    RealArray.update (out, 2 * k, ar * wr - ai * wi);
+                    RealArray.update (out, 2 * k + 1, ar * wi + ai * wr);
+                    loopK (k + 1)
+                  end
+              val () = loopK 0
+            in
+              S.SC128 (RealArray.vector out)
             end
         | _ =>
             let
@@ -3090,6 +3452,20 @@ struct
   fun scale (alpha : 'a, a : 'a t) : 'a t =
     let
       val dt = #dtype a
+      fun scaleDenseTen (ten : 'a T.t) : 'a T.t =
+        if D.id dt = D.Bool then
+          let
+            val b =
+              case DT.pack (T.fromVector dt ([1], Vector.fromList [alpha])) of
+                DT.Bool tb => T.item tb
+              | _ => false
+          in
+            if b then ten else T.zeros dt (T.shape ten)
+          end
+        else
+          T.mul (T.scalar dt alpha, ten)
+          handle TensorError.TensorError {message, ...} =>
+            E.fail (E.InvalidDtype, message)
       val newRepr =
         case #repr a of
           RCsr {rowPtr, colIdx, values, canonical} =>
@@ -3100,12 +3476,12 @@ struct
             RCoo {rowIdx = rowIdx, colIdx = colIdx, values = S.scaleStorage dt (alpha, values), canonical = canonical}
         | RBsr {br, bc, blockPtr, blockIdx, blocks, canonical} =>
             RBsr {br = br, bc = bc, blockPtr = blockPtr, blockIdx = blockIdx,
-                  blocks = T.mul (T.scalar dt alpha, blocks), canonical = canonical}
+                  blocks = scaleDenseTen blocks, canonical = canonical}
         | RBsc {br, bc, blockPtr, blockIdx, blocks, canonical} =>
             RBsc {br = br, bc = bc, blockPtr = blockPtr, blockIdx = blockIdx,
-                  blocks = T.mul (T.scalar dt alpha, blocks), canonical = canonical}
+                  blocks = scaleDenseTen blocks, canonical = canonical}
         | RDia {offsets, diags, nnzCount} =>
-            RDia {offsets = offsets, diags = T.mul (T.scalar dt alpha, diags), nnzCount = nnzCount}
+            RDia {offsets = offsets, diags = scaleDenseTen diags, nnzCount = nnzCount}
     in
       {dtype = dt, nrows = #nrows a, ncols = #ncols a, repr = newRepr}
     end
@@ -3552,7 +3928,17 @@ struct
       val bC = toCsr b
     in
       if nrows = 0 orelse ncols = 0 orelse inner = 0 orelse nnz aC = 0 orelse nnz bC = 0 then
-        empty dt (nrows, ncols)
+        {
+          dtype = dt,
+          nrows = nrows,
+          ncols = ncols,
+          repr = RCsr {
+            rowPtr = Vector.tabulate (nrows + 1, fn _ => 0),
+            colIdx = Vector.fromList [],
+            values = S.empty dt,
+            canonical = true
+          }
+        }
       else
         let
           val (rpA, ciA, stA) =
@@ -3579,21 +3965,66 @@ struct
         in
           case hookRes of
             SOME desc =>
-              {
-                dtype = dt,
-                nrows = #nrows desc,
-                ncols = #ncols desc,
-                repr = RCsr {
-                  rowPtr = #rowPtr desc,
-                  colIdx = #colIdx desc,
-                  values = S.SReal64 (#values desc),
-                  canonical = true
+              let
+                val () = S.validateNnz lim (Vector.length (#colIdx desc))
+              in
+                {
+                  dtype = dt,
+                  nrows = #nrows desc,
+                  ncols = #ncols desc,
+                  repr = RCsr {
+                    rowPtr = #rowPtr desc,
+                    colIdx = #colIdx desc,
+                    values = S.SReal64 (#values desc),
+                    canonical = true
+                  }
                 }
-              }
+              end
           | NONE =>
               let
+                (* When ncols >> nnz(B), compress active B columns to avoid O(ncols) workspace OOM *)
+                val nnzB = Vector.length ciB
+                val (workCols, ciBWork, activeColsOpt) =
+                  if ncols > 65536 andalso ncols div 4 > nnzB then
+                    let
+                      val tmp = Array.tabulate (nnzB, fn k => Vector.sub (ciB, k))
+                      val () = sortIntsAsc (tmp, 0, nnzB)
+                      fun countUniq (k, prev, u) =
+                        if k >= nnzB then u
+                        else
+                          let val v = Array.sub (tmp, k)
+                          in
+                            if v = prev then countUniq (k + 1, prev, u)
+                            else countUniq (k + 1, v, u + 1)
+                          end
+                      val uniq = countUniq (1, Array.sub (tmp, 0), 1)
+                      val uArr = Array.array (uniq, 0)
+                      val () = Array.update (uArr, 0, Array.sub (tmp, 0))
+                      fun fillUniq (k, prev, dst) =
+                        if k >= nnzB then ()
+                        else
+                          let val v = Array.sub (tmp, k)
+                          in
+                            if v = prev then fillUniq (k + 1, prev, dst)
+                            else (Array.update (uArr, dst, v); fillUniq (k + 1, v, dst + 1))
+                          end
+                      val () = fillUniq (1, Array.sub (tmp, 0), 1)
+                      val actVec = Array.vector uArr
+                      val mappedCiB = Vector.tabulate (nnzB, fn k =>
+                        case bsearch (actVec, 0, uniq, Vector.sub (ciB, k)) of
+                          SOME p => p
+                        | NONE => 0)
+                    in
+                      (uniq, mappedCiB, SOME actVec)
+                    end
+                  else
+                    (ncols, ciB, NONE)
+                fun unmapCol (j : int) : int =
+                  case activeColsOpt of
+                    NONE => j
+                  | SOME actVec => Vector.sub (actVec, j)
                 (* Pass 1: Symbolic row lengths *)
-                val marker = Array.array (ncols, ~1)
+                val marker = Array.array (workCols, ~1)
                 val outRp = Array.array (nrows + 1, 0)
                 val maxNnzInf = IntInf.fromInt (#maxNnz lim)
                 fun symRow (i, accInf, maxRowLen) =
@@ -3612,7 +4043,7 @@ struct
                             fun symJ (kb, cCnt) =
                               if kb >= eB then cCnt
                               else
-                                let val j = Vector.sub (ciB, kb)
+                                let val j = Vector.sub (ciBWork, kb)
                                 in
                                   if Array.sub (marker, j) <> i then
                                     (Array.update (marker, j, i); symJ (kb + 1, cCnt + 1))
@@ -3636,21 +4067,20 @@ struct
                 val (outNnzInf, maxRowLen) = symRow (0, IntInf.fromInt 0, 0)
                 val outNnz = IntInf.toInt outNnzInf
                 val () = Array.update (outRp, nrows, outNnz)
-                (* Pass 2: Numeric accumulation *)
+                (* Pass 2: Numeric accumulation using negative epochs (~2 - i) to avoid resetting marker *)
                 val outCi = Array.array (outNnz, 0)
                 val rowCols = Array.array (maxRowLen, 0)
-                fun resetMarker j = if j >= ncols then () else (Array.update (marker, j, ~1); resetMarker (j + 1))
-                val () = resetMarker 0
                 val outSt =
                   case (D.id dt, stA, stB) of
                     (D.F64, S.SReal64 rvA, S.SReal64 rvB) =>
                       let
-                        val acc = RealArray.array (ncols, 0.0)
+                        val acc = RealArray.array (workCols, 0.0)
                         val outVals = RealArray.array (outNnz, 0.0)
                         fun numRow i =
                           if i >= nrows then ()
                           else
                             let
+                              val epoch = ~2 - i
                               val sA = Vector.sub (rpA, i)
                               val eA = Vector.sub (rpA, i + 1)
                               val base = Array.sub (outRp, i)
@@ -3666,11 +4096,11 @@ struct
                                       if kb >= eB then cCnt
                                       else
                                         let
-                                          val j = Vector.sub (ciB, kb)
+                                          val j = Vector.sub (ciBWork, kb)
                                           val prod = aik * RealVector.sub (rvB, kb)
                                         in
-                                          if Array.sub (marker, j) <> i then
-                                            (Array.update (marker, j, i);
+                                          if Array.sub (marker, j) <> epoch then
+                                            (Array.update (marker, j, epoch);
                                              RealArray.update (acc, j, prod);
                                              Array.update (rowCols, cCnt, j);
                                              numJ (kb + 1, cCnt + 1))
@@ -3688,7 +4118,7 @@ struct
                                 else
                                   let val j = Array.sub (rowCols, p)
                                   in
-                                    Array.update (outCi, base + p, j);
+                                    Array.update (outCi, base + p, unmapCol j);
                                     RealArray.update (outVals, base + p, RealArray.sub (acc, j));
                                     emit (p + 1)
                                   end
@@ -3702,13 +4132,14 @@ struct
                       end
                   | (D.C128, S.SC128 rvA, S.SC128 rvB) =>
                       let
-                        val accRe = RealArray.array (ncols, 0.0)
-                        val accIm = RealArray.array (ncols, 0.0)
+                        val accRe = RealArray.array (workCols, 0.0)
+                        val accIm = RealArray.array (workCols, 0.0)
                         val outVals = RealArray.array (2 * outNnz, 0.0)
                         fun numRow i =
                           if i >= nrows then ()
                           else
                             let
+                              val epoch = ~2 - i
                               val sA = Vector.sub (rpA, i)
                               val eA = Vector.sub (rpA, i + 1)
                               val base = Array.sub (outRp, i)
@@ -3725,14 +4156,14 @@ struct
                                       if kb >= eB then cCnt
                                       else
                                         let
-                                          val j = Vector.sub (ciB, kb)
+                                          val j = Vector.sub (ciBWork, kb)
                                           val br = RealVector.sub (rvB, 2 * kb)
                                           val bi = RealVector.sub (rvB, 2 * kb + 1)
                                           val pr = ar * br - ai * bi
                                           val pi = ar * bi + ai * br
                                         in
-                                          if Array.sub (marker, j) <> i then
-                                            (Array.update (marker, j, i);
+                                          if Array.sub (marker, j) <> epoch then
+                                            (Array.update (marker, j, epoch);
                                              RealArray.update (accRe, j, pr);
                                              RealArray.update (accIm, j, pi);
                                              Array.update (rowCols, cCnt, j);
@@ -3752,7 +4183,7 @@ struct
                                 else
                                   let val j = Array.sub (rowCols, p)
                                   in
-                                    Array.update (outCi, base + p, j);
+                                    Array.update (outCi, base + p, unmapCol j);
                                     RealArray.update (outVals, 2 * (base + p), RealArray.sub (accRe, j));
                                     RealArray.update (outVals, 2 * (base + p) + 1, RealArray.sub (accIm, j));
                                     emit (p + 1)
@@ -3772,12 +4203,13 @@ struct
                         val mulOp = #mul ops
                         val vA = S.toVector dt stA
                         val vB = S.toVector dt stB
-                        val acc = Array.array (ncols, #zero ops)
+                        val acc = Array.array (workCols, #zero ops)
                         val outVals = Array.array (outNnz, #zero ops)
                         fun numRow i =
                           if i >= nrows then ()
                           else
                             let
+                              val epoch = ~2 - i
                               val sA = Vector.sub (rpA, i)
                               val eA = Vector.sub (rpA, i + 1)
                               val base = Array.sub (outRp, i)
@@ -3793,11 +4225,11 @@ struct
                                       if kb >= eB then cCnt
                                       else
                                         let
-                                          val j = Vector.sub (ciB, kb)
+                                          val j = Vector.sub (ciBWork, kb)
                                           val prod = mulOp (aik, Vector.sub (vB, kb))
                                         in
-                                          if Array.sub (marker, j) <> i then
-                                            (Array.update (marker, j, i);
+                                          if Array.sub (marker, j) <> epoch then
+                                            (Array.update (marker, j, epoch);
                                              Array.update (acc, j, prod);
                                              Array.update (rowCols, cCnt, j);
                                              numJ (kb + 1, cCnt + 1))
@@ -3815,7 +4247,7 @@ struct
                                 else
                                   let val j = Array.sub (rowCols, p)
                                   in
-                                    Array.update (outCi, base + p, j);
+                                    Array.update (outCi, base + p, unmapCol j);
                                     Array.update (outVals, base + p, Array.sub (acc, j));
                                     emit (p + 1)
                                   end
@@ -4481,6 +4913,7 @@ struct
       if nrows = 0 orelse kCols = 0 then T.zeros dt [nrows, kCols]
       else
         let
+          val _ = S.validateDenseBytes L.default dt (nrows, kCols)
           val csr = toCsr a
         in
           case (D.id dt, #repr csr) of
@@ -4589,11 +5022,12 @@ struct
       val st = rawStorage csr
       val () = S.checkFiniteStorage dt st
       val n = S.length dt st
+      val absAt = S.makeAbsRealAt dt
       (* Two-pass scaled sum-of-squares for overflow safety *)
       fun loopMax (i, mx) =
         if i >= n then mx
         else
-          let val v = S.absRealAt dt (st, i)
+          let val v = absAt (st, i)
           in loopMax (i + 1, if not (Real.isFinite v) then v else Real.max (mx, v)) end
       val scale = loopMax (0, 0.0)
     in
@@ -4604,7 +5038,7 @@ struct
           fun loopSum (i, acc) =
             if i >= n then acc
             else
-              let val r = S.absRealAt dt (st, i) / scale
+              let val r = absAt (st, i) / scale
               in loopSum (i + 1, acc + r * r) end
         in
           scale * Math.sqrt (loopSum (0, 0.0))
@@ -4620,6 +5054,7 @@ struct
         case #repr csr of RCsr {rowPtr, values, ...} => (rowPtr, values)
         | _ => (Vector.fromList [0], S.empty dt)
       val () = S.checkFiniteStorage dt st
+      val absAt = S.makeAbsRealAt dt
       fun loopR (r, mx) =
         if r >= nrows then mx
         else
@@ -4628,7 +5063,7 @@ struct
             val e = Vector.sub (rp, r + 1)
             fun sumK (k, acc) =
               if k >= e then acc
-              else sumK (k + 1, acc + S.absRealAt dt (st, k))
+              else sumK (k + 1, acc + absAt (st, k))
             val rSum = sumK (s, 0.0)
           in
             loopR (r + 1, if Real.isNan rSum orelse Real.isNan mx then rSum + mx else Real.max (mx, rSum))
@@ -4646,10 +5081,11 @@ struct
       val st = rawStorage csr
       val () = S.checkFiniteStorage dt st
       val n = S.length dt st
+      val absAt = S.makeAbsRealAt dt
       fun loop (i, mx) =
         if i >= n then mx
         else
-          let val v = S.absRealAt dt (st, i)
+          let val v = absAt (st, i)
           in loop (i + 1, if Real.isNan v orelse Real.isNan mx then v + mx else Real.max (mx, v)) end
     in
       loop (0, 0.0)

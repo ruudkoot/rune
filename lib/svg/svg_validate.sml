@@ -241,31 +241,56 @@ struct
           SOME idStr => registerId idStr
         | NONE => ()
 
-      fun registerXmlElemIds (e : Xml.element) : unit =
+      fun registerXmlNodesIds (rootNodes : Xml.node list) : unit =
         let
-          val () = case xmlElemId e of SOME idStr => registerId idStr | NONE => ()
+          fun walk [] = ()
+            | walk ([] :: stack) = walk stack
+            | walk ((xn :: rest) :: stack) =
+                (case xn of
+                   Xml.Element e =>
+                     let val () = case xmlElemId e of SOME idStr => registerId idStr | NONE => ()
+                     in walk (#children e :: rest :: stack) end
+                 | _ => walk (rest :: stack))
         in
-          List.app (fn Xml.Element ce => registerXmlElemIds ce | _ => ()) (#children e)
+          walk [rootNodes]
         end
 
-      fun registerTextChildIds (tc : Svg.text_child) : unit =
-        case tc of
-          Svg.TextChars _ => ()
-        | Svg.TSpan r => (registerCommonId (#common r); List.app registerTextChildIds (#children r))
-        | Svg.TextPath r => (registerCommonId (#common r); List.app registerTextChildIds (#children r))
-        | Svg.TextAnchor r => (registerCommonId (#common r); List.app registerTextChildIds (#children r))
-        | Svg.TextRaw (Xml.Element e) => registerXmlElemIds e
-        | Svg.TextRaw _ => ()
+      fun registerXmlElemIds (e : Xml.element) : unit =
+        registerXmlNodesIds [Xml.Element e]
+
+      fun registerTextChildrenIds (rootTcs : Svg.text_child list) : unit =
+        let
+          fun walk [] = ()
+            | walk ([] :: stack) = walk stack
+            | walk ((tc :: rest) :: stack) =
+                (case tc of
+                   Svg.TextChars _ => walk (rest :: stack)
+                 | Svg.TSpan r =>
+                     (registerCommonId (#common r); walk (#children r :: rest :: stack))
+                 | Svg.TextPath r =>
+                     (registerCommonId (#common r); walk (#children r :: rest :: stack))
+                 | Svg.TextAnchor r =>
+                     (registerCommonId (#common r); walk (#children r :: rest :: stack))
+                 | Svg.TextRaw (Xml.Element e) =>
+                     (registerXmlElemIds e; walk (rest :: stack))
+                 | Svg.TextRaw _ => walk (rest :: stack))
+        in
+          walk [rootTcs]
+        end
 
       fun registerFilterPrimIds (fp : Svg.filter_primitive) : unit =
         case fp of
           Svg.FeRaw e => registerXmlElemIds e
         | Svg.FeBlend r => registerCommonId (#common r)
         | Svg.FeColorMatrix r => registerCommonId (#common r)
-        | Svg.FeComponentTransfer r => registerCommonId (#common r)
+        | Svg.FeComponentTransfer r =>
+            (registerCommonId (#common r);
+             List.app registerXmlElemIds (#funcs r))
         | Svg.FeComposite r => registerCommonId (#common r)
         | Svg.FeConvolveMatrix r => registerCommonId (#common r)
-        | Svg.FeDiffuseLighting r => registerCommonId (#common r)
+        | Svg.FeDiffuseLighting r =>
+            (registerCommonId (#common r);
+             case #light r of SOME e => registerXmlElemIds e | NONE => ())
         | Svg.FeDisplacementMap r => registerCommonId (#common r)
         | Svg.FeDropShadow r => registerCommonId (#common r)
         | Svg.FeFlood r => registerCommonId (#common r)
@@ -274,37 +299,48 @@ struct
         | Svg.FeMerge r => registerCommonId (#common r)
         | Svg.FeMorphology r => registerCommonId (#common r)
         | Svg.FeOffset r => registerCommonId (#common r)
-        | Svg.FeSpecularLighting r => registerCommonId (#common r)
+        | Svg.FeSpecularLighting r =>
+            (registerCommonId (#common r);
+             case #light r of SOME e => registerXmlElemIds e | NONE => ())
         | Svg.FeTile r => registerCommonId (#common r)
         | Svg.FeTurbulence r => registerCommonId (#common r)
 
-      fun collectNodeIds (n : Svg.node) : unit =
+      fun collectNodesIds (rootNodes : Svg.node list) : unit =
         let
-          val () =
-            case nodeCommonOpt n of
-              SOME c => registerCommonId c
-            | NONE => ()
-          val () =
-            case n of
-              Svg.LinearGradient r => List.app (fn s => registerCommonId (#common s)) (#stops r)
-            | Svg.RadialGradient r => List.app (fn s => registerCommonId (#common s)) (#stops r)
-            | Svg.Text r => List.app registerTextChildIds (#children r)
-            | Svg.Filter r => List.app registerFilterPrimIds (#primitives r)
-            | Svg.Anim a => registerXmlElemIds (#extraXml a)
-            | Svg.RawElement e => registerXmlElemIds e
-            | _ => ()
+          fun walk [] = ()
+            | walk ([] :: stack) = walk stack
+            | walk ((n :: rest) :: stack) =
+                let
+                  val () =
+                    case nodeCommonOpt n of
+                      SOME c => registerCommonId c
+                    | NONE => ()
+                  val () =
+                    case n of
+                      Svg.LinearGradient r => List.app (fn s => registerCommonId (#common s)) (#stops r)
+                    | Svg.RadialGradient r => List.app (fn s => registerCommonId (#common s)) (#stops r)
+                    | Svg.Text r => registerTextChildrenIds (#children r)
+                    | Svg.Filter r => List.app registerFilterPrimIds (#primitives r)
+                    | Svg.Anim a => registerXmlElemIds (#extraXml a)
+                    | Svg.RawElement e => registerXmlElemIds e
+                    | Svg.ForeignObject r => registerXmlNodesIds (#xmlChildren r)
+                    | Svg.Metadata r => registerXmlNodesIds (#xmlChildren r)
+                    | _ => ()
+                in
+                  case nodeChildren n of
+                    SOME kids => walk (kids :: rest :: stack)
+                  | NONE => walk (rest :: stack)
+                end
         in
-          case nodeChildren n of
-            SOME kids => List.app collectNodeIds kids
-          | NONE => ()
+          walk [rootNodes]
         end
 
       val () = registerCommonId (#common (#root doc))
-      val () = List.app collectNodeIds (#children (#root doc))
+      val () = collectNodesIds (#children (#root doc))
 
       val allIds = !definedIds
 
-      (* ---- Pass 2: dangling refs, ref graph edges, clipPath model, profile checks ---- *)
+      (* ---- Pass 2: dangling refs, ref graph edges, viewBox, clipPath model, profile checks ---- *)
 
       val adjMap = ref (StringMap.empty : string list smap)
 
@@ -316,6 +352,23 @@ struct
           else adjMap := mapInsert (!adjMap, src, dst :: prev)
         end
 
+      fun addEdgeOpt (srcOpt : string option, dst : string) : unit =
+        case srcOpt of
+          SOME src => if src = "" then () else addEdge (src, dst)
+        | NONE => ()
+
+      fun checkViewBox (elemId : string option, vbOpt : Svg.view_box option) : unit =
+        case vbOpt of
+          NONE => ()
+        | SOME {minX, minY, width, height} =>
+            if not (Real.isFinite minX) orelse not (Real.isFinite minY)
+               orelse not (Real.isFinite width) orelse not (Real.isFinite height)
+            then
+              emit (Error, "SVG-VIEWBOX", "viewBox contains non-finite number", elemId)
+            else if width < 0.0 orelse height < 0.0 then
+              emit (Error, "SVG-VIEWBOX", "viewBox width and height must be non-negative", elemId)
+            else ()
+
       fun checkLocalRef (elemId : string option, uri : string) : unit =
         case localFragmentOf uri of
           NONE => ()
@@ -325,16 +378,29 @@ struct
               emit (Error, "SVG-DANGLING-REF",
                     "dangling local reference \"#" ^ target ^ "\"", elemId)
 
+      fun checkLocalRefWithEdge (elemId : string option, srcIdOpt : string option, uri : string) : unit =
+        case localFragmentOf uri of
+          NONE => ()
+        | SOME target =>
+            (if setMem (allIds, target) then ()
+             else
+               emit (Error, "SVG-DANGLING-REF",
+                     "dangling local reference \"#" ^ target ^ "\"", elemId);
+             addEdgeOpt (srcIdOpt, target))
+
       fun checkUrlsInString (elemId : string option, s : string) : unit =
         List.app (fn u => checkLocalRef (elemId, u)) (extractUrlsFromString s)
 
-      fun checkPaint (elemId : string option, p : SvgStyle.paint) : unit =
+      fun checkUrlsInStringWithEdge (elemId : string option, srcIdOpt : string option, s : string) : unit =
+        List.app (fn u => checkLocalRefWithEdge (elemId, srcIdOpt, u)) (extractUrlsFromString s)
+
+      fun checkPaint (elemId : string option, srcIdOpt : string option, p : SvgStyle.paint) : unit =
         let
           val () =
             case p of
               SvgStyle.PaintServer {iri, fallback} =>
-                (checkLocalRef (elemId, iri);
-                 case fallback of SOME fb => checkPaint (elemId, fb) | NONE => ())
+                (checkLocalRefWithEdge (elemId, srcIdOpt, iri);
+                 case fallback of SOME fb => checkPaint (elemId, srcIdOpt, fb) | NONE => ())
             | _ => ()
         in
           if effProfile = Svg.Svg1_1 andalso paintHasContext p then
@@ -343,20 +409,20 @@ struct
           else ()
         end
 
-      fun checkCommon (c : Svg.common) : unit =
+      fun checkCommon (srcIdOpt : string option, c : Svg.common) : unit =
         let
           val eid = #id c
           val st = effectiveStyle c
           val () =
-            case #fill st of SOME p => checkPaint (eid, p) | NONE => ()
+            case #fill st of SOME p => checkPaint (eid, srcIdOpt, p) | NONE => ()
           val () =
-            case #stroke st of SOME p => checkPaint (eid, p) | NONE => ()
+            case #stroke st of SOME p => checkPaint (eid, srcIdOpt, p) | NONE => ()
           val () =
-            List.app (fn opt => case opt of SOME s => checkUrlsInString (eid, s) | NONE => ())
+            List.app (fn opt => case opt of SOME s => checkUrlsInStringWithEdge (eid, srcIdOpt, s) | NONE => ())
               [#clipPath st, #mask st, #filter st, #markerStart st, #markerMid st, #markerEnd st]
           val () =
             List.app (fn d =>
-              List.app (fn u => checkLocalRef (eid, u)) (extractUrlsFromCvs (#value d)))
+              List.app (fn u => checkLocalRefWithEdge (eid, srcIdOpt, u)) (extractUrlsFromCvs (#value d)))
               (#customDecls st @ #inlineStyle c)
           val () =
             List.app (fn a =>
@@ -386,221 +452,318 @@ struct
           ()
         end
 
-      fun checkRawXmlElem (e : Xml.element) : unit =
+      fun checkRawXmlNodes (rootNodes : Xml.node list) : unit =
         let
-          val eid = xmlElemId e
-          val lname = #localName (#name e)
-          val () =
-            if effProfile = Svg.Svg2 then
-              if isRemovedSvg11Tag lname then
-                emit (Warning, "SVG2-REMOVED-11",
-                      "element <" ^ lname ^ "> was removed in SVG 2", eid)
-              else if isPrunedWdTag lname then
-                emit (Warning, "SVG2-PRUNED-WD",
-                      "element <" ^ lname ^ "> was pruned from SVG 2 Working Draft", eid)
-              else ()
-            else ()
-          val () =
-            List.app (fn a =>
-              let
-                val () = if isHrefAttr a then checkLocalRef (eid, #value a) else ()
-              in
-                checkUrlsInString (eid, #value a)
-              end) (#attributes e)
+          fun walk [] = ()
+            | walk ([] :: stack) = walk stack
+            | walk ((xn :: rest) :: stack) =
+                (case xn of
+                   Xml.Element e =>
+                     let
+                       val eid = xmlElemId e
+                       val lname = #localName (#name e)
+                       val () =
+                         if effProfile = Svg.Svg2 then
+                           if isRemovedSvg11Tag lname then
+                             emit (Warning, "SVG2-REMOVED-11",
+                                   "element <" ^ lname ^ "> was removed in SVG 2", eid)
+                           else if isPrunedWdTag lname then
+                             emit (Warning, "SVG2-PRUNED-WD",
+                                   "element <" ^ lname ^ "> was pruned from SVG 2 Working Draft", eid)
+                           else ()
+                         else ()
+                       val () =
+                         List.app (fn a =>
+                           let
+                             val () = if isHrefAttr a then checkLocalRef (eid, #value a) else ()
+                           in
+                             checkUrlsInString (eid, #value a)
+                           end) (#attributes e)
+                     in
+                       walk (#children e :: rest :: stack)
+                     end
+                 | _ => walk (rest :: stack))
         in
-          List.app (fn Xml.Element ce => checkRawXmlElem ce | _ => ()) (#children e)
+          walk [rootNodes]
         end
 
-      fun checkTextChild (tc : Svg.text_child) : unit =
-        case tc of
-          Svg.TextChars _ => ()
-        | Svg.TSpan r =>
-            (checkCommon (#common r); List.app checkTextChild (#children r))
-        | Svg.TextPath r =>
-            let
-              val eid = #id (#common r)
-              val () = checkCommon (#common r)
-              val () = case #href r of SOME h => checkLocalRef (eid, h) | NONE => ()
-              val () =
-                if effProfile = Svg.Svg1_1 andalso Option.isSome (#path r) then
-                  emit (Error, "SVG11-TEXTPATH-PATH",
-                        "<textPath path=\"...\"> is an SVG 2 feature not valid in SVG 1.1", eid)
-                else ()
-            in
-              List.app checkTextChild (#children r)
-            end
-        | Svg.TextAnchor r =>
-            let
-              val eid = #id (#common r)
-              val () = checkCommon (#common r)
-              val () = case #href r of SOME h => checkLocalRef (eid, h) | NONE => ()
-            in
-              List.app checkTextChild (#children r)
-            end
-        | Svg.TextRaw (Xml.Element e) => checkRawXmlElem e
-        | Svg.TextRaw _ => ()
+      fun checkRawXmlElem (e : Xml.element) : unit =
+        checkRawXmlNodes [Xml.Element e]
+
+      fun checkTextChildren (initSrcOpt : string option, rootTcs : Svg.text_child list) : unit =
+        let
+          fun nextSrc (parentSrcOpt : string option, c : Svg.common) : string option =
+            case #id c of
+              SOME s =>
+                if s = "" then parentSrcOpt
+                else (addEdgeOpt (parentSrcOpt, s); SOME s)
+            | NONE => parentSrcOpt
+
+          fun walk [] = ()
+            | walk ((_, []) :: stack) = walk stack
+            | walk ((srcOpt, tc :: rest) :: stack) =
+                (case tc of
+                   Svg.TextChars _ => walk ((srcOpt, rest) :: stack)
+                 | Svg.TSpan r =>
+                     let
+                       val s' = nextSrc (srcOpt, #common r)
+                       val () = checkCommon (s', #common r)
+                     in
+                       walk ((s', #children r) :: (srcOpt, rest) :: stack)
+                     end
+                 | Svg.TextPath r =>
+                     let
+                       val eid = #id (#common r)
+                       val s' = nextSrc (srcOpt, #common r)
+                       val () = checkCommon (s', #common r)
+                       val () =
+                         case #href r of
+                           SOME h => checkLocalRefWithEdge (eid, s', h)
+                         | NONE => ()
+                       val () =
+                         if effProfile = Svg.Svg1_1 andalso Option.isSome (#path r) then
+                           emit (Error, "SVG11-TEXTPATH-PATH",
+                                 "<textPath path=\"...\"> is an SVG 2 feature not valid in SVG 1.1", eid)
+                         else ()
+                     in
+                       walk ((s', #children r) :: (srcOpt, rest) :: stack)
+                     end
+                 | Svg.TextAnchor r =>
+                     let
+                       val eid = #id (#common r)
+                       val s' = nextSrc (srcOpt, #common r)
+                       val () = checkCommon (s', #common r)
+                       val () = case #href r of SOME h => checkLocalRef (eid, h) | NONE => ()
+                     in
+                       walk ((s', #children r) :: (srcOpt, rest) :: stack)
+                     end
+                 | Svg.TextRaw (Xml.Element e) =>
+                     (checkRawXmlElem e; walk ((srcOpt, rest) :: stack))
+                 | Svg.TextRaw _ => walk ((srcOpt, rest) :: stack))
+        in
+          walk [(initSrcOpt, rootTcs)]
+        end
 
       fun checkFilterPrim (filterId : string option) (fp : Svg.filter_primitive) : unit =
-        case fp of
-          Svg.FeDropShadow r =>
-            let
-              val eid = case #id (#common r) of SOME s => SOME s | NONE => filterId
-              val () = checkCommon (#common r)
-            in
-              if effProfile = Svg.Svg1_1 then
-                emit (Error, "SVG11-FE-DROPSHADOW",
-                      "<feDropShadow> is not valid in SVG 1.1", eid)
-              else ()
-            end
-        | Svg.FeImage r =>
-            let
-              val eid = #id (#common r)
-              val () = checkCommon (#common r)
-            in
-              case #href r of SOME h => checkLocalRef (eid, h) | NONE => ()
-            end
-        | Svg.FeRaw e => checkRawXmlElem e
-        | Svg.FeBlend r => checkCommon (#common r)
-        | Svg.FeColorMatrix r => checkCommon (#common r)
-        | Svg.FeComponentTransfer r => checkCommon (#common r)
-        | Svg.FeComposite r => checkCommon (#common r)
-        | Svg.FeConvolveMatrix r => checkCommon (#common r)
-        | Svg.FeDiffuseLighting r => checkCommon (#common r)
-        | Svg.FeDisplacementMap r => checkCommon (#common r)
-        | Svg.FeFlood r => checkCommon (#common r)
-        | Svg.FeGaussianBlur r => checkCommon (#common r)
-        | Svg.FeMerge r => checkCommon (#common r)
-        | Svg.FeMorphology r => checkCommon (#common r)
-        | Svg.FeOffset r => checkCommon (#common r)
-        | Svg.FeSpecularLighting r => checkCommon (#common r)
-        | Svg.FeTile r => checkCommon (#common r)
-        | Svg.FeTurbulence r => checkCommon (#common r)
-
-      fun checkNode (ancIds : string list) (n : Svg.node) : unit =
         let
-          val ownId = nodeIdOpt n
-          val ancIds' =
-            case ownId of
-              SOME s => if s = "" then ancIds else s :: ancIds
-            | NONE => ancIds
-          val () =
-            case nodeCommonOpt n of
-              SOME c => checkCommon c
-            | NONE => ()
-          val () =
-            case n of
-              Svg.Use {href, ...} =>
-                let
-                  val () = checkLocalRef (ownId, href)
-                in
-                  case localFragmentOf href of
-                    SOME target =>
-                      List.app (fn src => addEdge (src, target)) ancIds'
-                  | NONE => ()
-                end
-            | Svg.Anchor {href = SOME h, ...} => checkLocalRef (ownId, h)
-            | Svg.Image {href = SOME h, ...} => checkLocalRef (ownId, h)
-            | Svg.LinearGradient r =>
-                let
-                  val () =
-                    case #href r of
-                      SOME h =>
-                        (checkLocalRef (ownId, h);
-                         case (ownId, localFragmentOf h) of
-                           (SOME src, SOME target) => addEdge (src, target)
-                         | _ => ())
-                    | NONE => ()
-                in
-                  List.app (fn s => checkCommon (#common s)) (#stops r)
-                end
-            | Svg.RadialGradient r =>
-                let
-                  val () =
-                    case #href r of
-                      SOME h =>
-                        (checkLocalRef (ownId, h);
-                         case (ownId, localFragmentOf h) of
-                           (SOME src, SOME target) => addEdge (src, target)
-                         | _ => ())
-                    | NONE => ()
-                  val () =
-                    if effProfile = Svg.Svg1_1 andalso Option.isSome (#fr r) then
-                      emit (Error, "SVG11-RADIAL-FR",
-                            "<radialGradient fr=\"...\"> is an SVG 2 feature not valid in SVG 1.1",
-                            ownId)
-                    else ()
-                in
-                  List.app (fn s => checkCommon (#common s)) (#stops r)
-                end
-            | Svg.Pattern r =>
-                (case #href r of
-                   SOME h =>
-                     (checkLocalRef (ownId, h);
-                      case (ownId, localFragmentOf h) of
-                        (SOME src, SOME target) => addEdge (src, target)
-                      | _ => ())
-                 | NONE => ())
-            | Svg.ClipPath {children, ...} =>
-                List.app (fn ch =>
-                  if isAllowedClipPathChild ch then ()
-                  else
-                    emit (Error, "SVG-CLIPPATH-CHILD",
-                          "disallowed child <" ^ nodeTagName ch ^ "> inside <clipPath>",
-                          ownId)) children
-            | Svg.Marker {orient = SOME Svg.OrientAutoStartReverse, ...} =>
-                if effProfile = Svg.Svg1_1 then
-                  emit (Error, "SVG11-MARKER-ORIENT",
-                        "marker orient=\"auto-start-reverse\" is not valid in SVG 1.1", ownId)
-                else ()
-            | Svg.Filter r => List.app (checkFilterPrim ownId) (#primitives r)
-            | Svg.Text r => List.app checkTextChild (#children r)
-            | Svg.Anim a => checkRawXmlElem (#extraXml a)
-            | Svg.RawElement e => checkRawXmlElem e
-            | _ => ()
+          fun primSrc (c : Svg.common) : string option =
+            case #id c of
+              SOME s =>
+                if s = "" then filterId
+                else (addEdgeOpt (filterId, s); SOME s)
+            | NONE => filterId
         in
-          case nodeChildren n of
-            SOME kids => List.app (checkNode ancIds') kids
-          | NONE => ()
+          case fp of
+            Svg.FeDropShadow r =>
+              let
+                val eid = case #id (#common r) of SOME s => SOME s | NONE => filterId
+                val () = checkCommon (primSrc (#common r), #common r)
+              in
+                if effProfile = Svg.Svg1_1 then
+                  emit (Error, "SVG11-FE-DROPSHADOW",
+                        "<feDropShadow> is not valid in SVG 1.1", eid)
+                else ()
+              end
+          | Svg.FeImage r =>
+              let
+                val eid = #id (#common r)
+                val s' = primSrc (#common r)
+                val () = checkCommon (s', #common r)
+              in
+                case #href r of
+                  SOME h => checkLocalRefWithEdge (eid, s', h)
+                | NONE => ()
+              end
+          | Svg.FeRaw e => checkRawXmlElem e
+          | Svg.FeBlend r => checkCommon (primSrc (#common r), #common r)
+          | Svg.FeColorMatrix r => checkCommon (primSrc (#common r), #common r)
+          | Svg.FeComponentTransfer r =>
+              (checkCommon (primSrc (#common r), #common r);
+               List.app checkRawXmlElem (#funcs r))
+          | Svg.FeComposite r => checkCommon (primSrc (#common r), #common r)
+          | Svg.FeConvolveMatrix r => checkCommon (primSrc (#common r), #common r)
+          | Svg.FeDiffuseLighting r =>
+              (checkCommon (primSrc (#common r), #common r);
+               case #light r of SOME e => checkRawXmlElem e | NONE => ())
+          | Svg.FeDisplacementMap r => checkCommon (primSrc (#common r), #common r)
+          | Svg.FeFlood r => checkCommon (primSrc (#common r), #common r)
+          | Svg.FeGaussianBlur r => checkCommon (primSrc (#common r), #common r)
+          | Svg.FeMerge r => checkCommon (primSrc (#common r), #common r)
+          | Svg.FeMorphology r => checkCommon (primSrc (#common r), #common r)
+          | Svg.FeOffset r => checkCommon (primSrc (#common r), #common r)
+          | Svg.FeSpecularLighting r =>
+              (checkCommon (primSrc (#common r), #common r);
+               case #light r of SOME e => checkRawXmlElem e | NONE => ())
+          | Svg.FeTile r => checkCommon (primSrc (#common r), #common r)
+          | Svg.FeTurbulence r => checkCommon (primSrc (#common r), #common r)
         end
 
-      val rootAnc =
-        case #id (#common (#root doc)) of
-          SOME s => if s = "" then [] else [s]
-        | NONE => []
-      val () = checkCommon (#common (#root doc))
-      val () = List.app (checkNode rootAnc) (#children (#root doc))
+      fun isDefResourceNode (n : Svg.node) : bool =
+        case n of
+          Svg.Defs _ => true
+        | Svg.Symbol _ => true
+        | Svg.Pattern _ => true
+        | Svg.ClipPath _ => true
+        | Svg.Mask _ => true
+        | Svg.Marker _ => true
+        | Svg.Filter _ => true
+        | Svg.LinearGradient _ => true
+        | Svg.RadialGradient _ => true
+        | _ => false
 
-      (* ---- Pass 3: cycle detection over reference graph ---- *)
+      fun checkNodes (rootParent : string option, rootNodes : Svg.node list) : unit =
+        let
+          fun walk [] = ()
+            | walk ((_, []) :: stack) = walk stack
+            | walk ((parentId, n :: rest) :: stack) =
+                let
+                  val ownId =
+                    case nodeIdOpt n of
+                      SOME s => if s = "" then NONE else SOME s
+                    | NONE => NONE
+                  val isDefRes = isDefResourceNode n
+                  val () =
+                    if not isDefRes then
+                      case ownId of
+                        SOME me => addEdgeOpt (parentId, me)
+                      | NONE => ()
+                    else ()
+                  val srcId =
+                    if isDefRes then ownId
+                    else (case ownId of SOME _ => ownId | NONE => parentId)
+                  val childParentId =
+                    case n of
+                      Svg.Defs _ => NONE
+                    | _ => srcId
+                  val () =
+                    case nodeCommonOpt n of
+                      SOME c => checkCommon (srcId, c)
+                    | NONE => ()
+                  val () =
+                    case n of
+                      Svg.SvgEl r => checkViewBox (ownId, #viewBox r)
+                    | Svg.Symbol r => checkViewBox (ownId, #viewBox r)
+                    | Svg.View r => checkViewBox (ownId, #viewBox r)
+                    | Svg.Use {href, ...} =>
+                        checkLocalRefWithEdge (ownId, srcId, href)
+                    | Svg.Anchor {href = SOME h, ...} => checkLocalRef (ownId, h)
+                    | Svg.Image {href = SOME h, ...} => checkLocalRef (ownId, h)
+                    | Svg.LinearGradient r =>
+                        let
+                          val () =
+                            case #href r of
+                              SOME h => checkLocalRefWithEdge (ownId, srcId, h)
+                            | NONE => ()
+                        in
+                          List.app (fn s => checkCommon (srcId, #common s)) (#stops r)
+                        end
+                    | Svg.RadialGradient r =>
+                        let
+                          val () =
+                            case #href r of
+                              SOME h => checkLocalRefWithEdge (ownId, srcId, h)
+                            | NONE => ()
+                          val () =
+                            if effProfile = Svg.Svg1_1 andalso Option.isSome (#fr r) then
+                              emit (Error, "SVG11-RADIAL-FR",
+                                    "<radialGradient fr=\"...\"> is an SVG 2 feature not valid in SVG 1.1",
+                                    ownId)
+                            else ()
+                        in
+                          List.app (fn s => checkCommon (srcId, #common s)) (#stops r)
+                        end
+                    | Svg.Pattern r =>
+                        let
+                          val () = checkViewBox (ownId, #viewBox r)
+                        in
+                          case #href r of
+                            SOME h => checkLocalRefWithEdge (ownId, srcId, h)
+                          | NONE => ()
+                        end
+                    | Svg.ClipPath {children, ...} =>
+                        List.app (fn ch =>
+                          if isAllowedClipPathChild ch then ()
+                          else
+                            emit (Error, "SVG-CLIPPATH-CHILD",
+                                  "disallowed child <" ^ nodeTagName ch ^ "> inside <clipPath>",
+                                  ownId)) children
+                    | Svg.Marker r =>
+                        let
+                          val () = checkViewBox (ownId, #viewBox r)
+                        in
+                          if effProfile = Svg.Svg1_1 then
+                            (case #orient r of
+                               SOME Svg.OrientAutoStartReverse =>
+                                 emit (Error, "SVG11-MARKER-ORIENT",
+                                       "marker orient=\"auto-start-reverse\" is not valid in SVG 1.1", ownId)
+                             | _ => ())
+                          else ()
+                        end
+                    | Svg.Filter r => List.app (checkFilterPrim srcId) (#primitives r)
+                    | Svg.Text r => checkTextChildren (srcId, #children r)
+                    | Svg.Anim a => checkRawXmlElem (#extraXml a)
+                    | Svg.RawElement e => checkRawXmlElem e
+                    | Svg.ForeignObject r => checkRawXmlNodes (#xmlChildren r)
+                    | Svg.Metadata r => checkRawXmlNodes (#xmlChildren r)
+                    | _ => ()
+                in
+                  case nodeChildren n of
+                    SOME kids => walk ((childParentId, kids) :: (parentId, rest) :: stack)
+                  | NONE => walk ((parentId, rest) :: stack)
+                end
+        in
+          walk [(rootParent, rootNodes)]
+        end
+
+      val rootId =
+        case #id (#common (#root doc)) of
+          SOME s => if s = "" then NONE else SOME s
+        | NONE => NONE
+      val () = checkViewBox (rootId, #viewBox (#root doc))
+      val () = checkCommon (rootId, #common (#root doc))
+      val () = checkNodes (rootId, #children (#root doc))
+
+      (* ---- Pass 3: iterative cycle detection over reference graph ---- *)
 
       datatype color = Gray | Black
       val state = ref (StringMap.empty : color smap)
       val reportedCycles = ref (StringMap.empty : unit smap)
 
-      fun dfs (u : string) : unit =
-        case mapFind (!state, u) of
-          SOME Black => ()
-        | SOME Gray => ()
+      fun dfs (start : string) : unit =
+        case mapFind (!state, start) of
+          SOME _ => ()
         | NONE =>
             let
-              val () = state := mapInsert (!state, u, Gray)
-              val neighbors = List.rev (Option.getOpt (mapFind (!adjMap, u), []))
-              val () =
-                List.app (fn v =>
-                  case mapFind (!state, v) of
-                    SOME Gray =>
-                      let val key = u ^ "->" ^ v
-                      in
-                        if setMem (!reportedCycles, key) then ()
-                        else
-                          (reportedCycles := setAdd (!reportedCycles, key);
-                           emit (Error, "SVG-REF-CYCLE",
-                                 "cyclic reference from \"" ^ u ^ "\" to \"" ^ v ^ "\"",
-                                 SOME u))
-                      end
-                  | SOME Black => ()
-                  | NONE => dfs v) neighbors
+              val () = state := mapInsert (!state, start, Gray)
+              val initNeighbors = List.rev (Option.getOpt (mapFind (!adjMap, start), []))
+              fun loop [] = ()
+                | loop ((u, []) :: rest) =
+                    (state := mapInsert (!state, u, Black);
+                     loop rest)
+                | loop ((u, v :: vs) :: rest) =
+                    (case mapFind (!state, v) of
+                       SOME Gray =>
+                         let val key = u ^ "->" ^ v
+                         in
+                           if setMem (!reportedCycles, key) then ()
+                           else
+                             (reportedCycles := setAdd (!reportedCycles, key);
+                              emit (Error, "SVG-REF-CYCLE",
+                                    "cyclic reference from \"" ^ u ^ "\" to \"" ^ v ^ "\"",
+                                    SOME u));
+                           loop ((u, vs) :: rest)
+                         end
+                     | SOME Black =>
+                         loop ((u, vs) :: rest)
+                     | NONE =>
+                         let
+                           val () = state := mapInsert (!state, v, Gray)
+                           val vNeighbors = List.rev (Option.getOpt (mapFind (!adjMap, v), []))
+                         in
+                           loop ((v, vNeighbors) :: (u, vs) :: rest)
+                         end)
             in
-              state := mapInsert (!state, u, Black)
+              loop [(start, initNeighbors)]
             end
 
       val () = List.app dfs (mapKeys (!adjMap))

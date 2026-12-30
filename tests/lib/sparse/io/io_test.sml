@@ -230,6 +230,104 @@ struct
           expectSparseErr ("NPZ decode large negative <i8 indptr", E.InvalidFormat,
             fn () => NPZ.decode SL.default negIndptrNpz);
           ST.nnz stDec = 20 andalso tensorCloseF64 1.0e~12 (ST.toTensor stRank3, ST.toTensor stDec)
+        end);
+
+      (* Audit regressions: strict format.npy parsing, <U embedded NUL, limits validation, BSR block cap, empty tensor *)
+      runCheck ("SparseNpz strict format.npy, <U validation, limits & BSR checks, empty tensor round-trip", fn () =>
+        let
+          fun mkRawNpy (dictStr : string, payload : Word8Vector.vector) : Word8Vector.vector =
+            let
+              val preLen = 10
+              val rawLen = String.size dictStr + 1
+              val rem = (preLen + rawLen) mod 64
+              val pad = if rem = 0 then 0 else 64 - rem
+              val hdrLen = rawLen + pad
+              val hdrStr = dictStr ^ CharVector.tabulate (pad, fn _ => #" ") ^ "\n"
+              val out = Word8Array.array (preLen + hdrLen + Word8Vector.length payload, 0w0)
+              val magic = [0wx93, 0wx4E, 0wx55, 0wx4D, 0wx50, 0wx59]
+              val () = ListPair.app (fn (i, b) => Word8Array.update (out, i, b)) ([0, 1, 2, 3, 4, 5], magic)
+              val () = Word8Array.update (out, 6, 0w1)
+              val () = Word8Array.update (out, 7, 0w0)
+              val () = Binary.setU16LE (out, 8, hdrLen)
+              val () = Word8Array.copyVec {src = Byte.stringToBytes hdrStr, dst = out, di = preLen}
+              val () = Word8Array.copyVec {src = payload, dst = out, di = preLen + hdrLen}
+            in
+              Word8Array.vector out
+            end
+          val shape2x2 = NPY.encodeTyped (T.fromList D.i64 ([2], [Int64.fromInt 2, Int64.fromInt 2]))
+          val ptr3 = NPY.encodeTyped (T.fromList D.i64 ([3], [Int64.fromInt 0, Int64.fromInt 0, Int64.fromInt 0]))
+          val idx0 = NPY.encodeTyped (T.fromList D.i64 ([0], []))
+          val dat0 = NPY.encodeTyped (T.fromList D.f64 ([0], []))
+          fun mkCsrWithFmt fmtNpy =
+            Zip.createBytes Zip.defaultWriteOptions [
+              {header = Zip.makeEntryHeader "format.npy", data = fmtNpy},
+              {header = Zip.makeEntryHeader "shape.npy", data = shape2x2},
+              {header = Zip.makeEntryHeader "indptr.npy", data = ptr3},
+              {header = Zip.makeEntryHeader "indices.npy", data = idx0},
+              {header = Zip.makeEntryHeader "data.npy", data = dat0}
+            ]
+          val hugeLenFmt = mkRawNpy ("{'descr': '|S99999999999999999999999999', 'fortran_order': False, 'shape': (), }", Byte.stringToBytes "csr")
+          val suffixFmt = mkRawNpy ("{'descr': '|S3junk', 'fortran_order': False, 'shape': (), }", Byte.stringToBytes "csr")
+          val dupKeyFmt = mkRawNpy ("{'descr': '|S3', 'descr': '|S3', 'fortran_order': False, 'shape': (), }", Byte.stringToBytes "csr")
+          val trailingHdrFmt = mkRawNpy ("{'descr': '|S3', 'fortran_order': False, 'shape': (), } garbage", Byte.stringToBytes "csr")
+          val extraBytesFmt = mkRawNpy ("{'descr': '|S3', 'fortran_order': False, 'shape': (), }", Byte.stringToBytes "csrX")
+          fun mkU4 (cps : Word32.word list) : Word8Vector.vector =
+            let
+              val arr = Word8Array.array (4 * List.length cps, 0w0)
+              fun lp (_, []) = ()
+                | lp (i, w :: ws) = (Binary.setU32LE (arr, 4 * i, w); lp (i + 1, ws))
+            in
+              lp (0, cps);
+              Word8Array.vector arr
+            end
+          (* Valid <U5 "csr\0\0" vs invalid <U5 "csr\0X" with embedded NUL *)
+          val validU5 = mkCsrWithFmt (mkRawNpy ("{'descr': '<U5', 'fortran_order': False, 'shape': (), }",
+            mkU4 [0w99, 0w115, 0w114, 0w0, 0w0]))
+          val embNulU5 = mkCsrWithFmt (mkRawNpy ("{'descr': '<U5', 'fortran_order': False, 'shape': (), }",
+            mkU4 [0w99, 0w115, 0w114, 0w0, 0w88]))
+          val decU5 = DS.unpackExn D.f64 (NPZ.decode SL.default validU5)
+
+          (* Bad SparseLimits.t *)
+          val badLim : SL.t = {
+            maxDim = 10, maxNnz = 0, maxFactorNnz = 10,
+            maxDenseBytes = IntInf.fromInt 1000, maxFormatBytes = IntInf.fromInt 1000,
+            maxTensorRank = 4, maxBlockSize = 4
+          }
+          (* BSR block size exceeds maxBlockSize *)
+          val bsrMat = SM.convert (SM.Bsr (2, 2)) mF64
+          val bsrEnc = NPZ.encode {compress = false} (DS.pack bsrMat)
+          val tinyBlkLim : SL.t = {
+            maxDim = 100, maxNnz = 100, maxFactorNnz = 100,
+            maxDenseBytes = IntInf.fromInt 100000, maxFormatBytes = IntInf.fromInt 100000,
+            maxTensorRank = 8, maxBlockSize = 1
+          }
+          (* Empty (nnz = 0) N-D SparseTensor round-trip *)
+          val emptySt = ST.fromEntries D.f64 {shape = [2, 3, 4], entries = []}
+          val emptyStEnc = NPZ.encodeTensor {compress = true} emptySt
+          val emptyStDec = NPZ.decodeTensor SL.default D.f64 emptyStEnc
+        in
+          expectSparseErr ("format.npy huge |S length -> InvalidFormat (no Overflow)", E.InvalidFormat,
+            fn () => NPZ.inspectHeader SL.default (mkCsrWithFmt hugeLenFmt));
+          expectSparseErr ("format.npy |S3junk -> InvalidFormat", E.InvalidFormat,
+            fn () => NPZ.inspectHeader SL.default (mkCsrWithFmt suffixFmt));
+          expectSparseErr ("format.npy duplicate dict key -> InvalidFormat", E.InvalidFormat,
+            fn () => NPZ.inspectHeader SL.default (mkCsrWithFmt dupKeyFmt));
+          expectSparseErr ("format.npy trailing header garbage -> InvalidFormat", E.InvalidFormat,
+            fn () => NPZ.inspectHeader SL.default (mkCsrWithFmt trailingHdrFmt));
+          expectSparseErr ("format.npy extra payload bytes -> InvalidFormat", E.InvalidFormat,
+            fn () => NPZ.inspectHeader SL.default (mkCsrWithFmt extraBytesFmt));
+          expectSparseErr ("format.npy <U5 embedded NUL -> InvalidFormat", E.InvalidFormat,
+            fn () => NPZ.inspectHeader SL.default embNulU5);
+          expectSparseErr ("inspectHeader validates SparseLimits", E.InvalidOption,
+            fn () => NPZ.inspectHeader badLim validU5);
+          expectSparseErr ("inspectHeader enforces BSR maxBlockSize", E.LimitExceeded,
+            fn () => NPZ.inspectHeader tinyBlkLim bsrEnc);
+          expectSparseErr ("decodeTensor rejects 2-D CSR archive with InvalidFormat", E.InvalidFormat,
+            fn () => NPZ.decodeTensor SL.default D.f64 validU5);
+          SM.shape decU5 = (2, 2)
+          andalso SM.nnz decU5 = 0
+          andalso ST.shape emptyStDec = [2, 3, 4]
+          andalso ST.nnz emptyStDec = 0
         end)
     end
 
@@ -302,7 +400,33 @@ struct
         expectSparseErr (".tns.gz enforces maxFormatBytes bomb limit", E.LimitExceeded,
           fn () => SCI.readTnsGzip tightBytes D.f64 {shape = NONE} tnsGzPath);
         expectSparseErr (".tns.zst enforces maxFormatBytes bomb limit", E.LimitExceeded,
-          fn () => SCI.readTnsZstd tightBytes D.f64 {shape = NONE} tnsZstPath)
+          fn () => SCI.readTnsZstd tightBytes D.f64 {shape = NONE} tnsZstPath);
+
+        (* Audit regressions: 0-byte empty gzip/zstd files, invalid limits, unsupported extension *)
+        let
+          val emptyGz = dir ^ "/empty.tns.gz"
+          val emptyZst = dir ^ "/empty.tns.zst"
+          val os1 = BinIO.openOut emptyGz
+          val () = BinIO.closeOut os1
+          val os2 = BinIO.openOut emptyZst
+          val () = BinIO.closeOut os2
+          val zeroBytesLim : SL.t = {
+            maxDim = 100, maxNnz = 100, maxFactorNnz = 100,
+            maxDenseBytes = IntInf.fromInt 1000, maxFormatBytes = IntInf.fromInt 0,
+            maxTensorRank = 8, maxBlockSize = 16
+          }
+        in
+          expectSparseErr ("empty 0-byte .tns.gz rejected with InvalidFormat", E.InvalidFormat,
+            fn () => SCI.readTnsGzip SL.default D.f64 {shape = SOME [2, 2]} emptyGz);
+          expectSparseErr ("empty 0-byte .tns.zst rejected with InvalidFormat", E.InvalidFormat,
+            fn () => SCI.readTnsZstd SL.default D.f64 {shape = SOME [2, 2]} emptyZst);
+          expectSparseErr ("readMtxGzip validates SparseLimits", E.InvalidOption,
+            fn () => SCI.readMtxGzip zeroBytesLim {expandSymmetry = false} mtxGzPath);
+          expectSparseErr ("readAuto validates SparseLimits", E.InvalidOption,
+            fn () => SCI.readAuto zeroBytesLim {expandSymmetry = false} mtxGzPath);
+          expectSparseErr ("readAuto rejects unsupported extension", E.UnsupportedOperation,
+            fn () => SCI.readAuto SL.default {expandSymmetry = false} (dir ^ "/bad.unknown"))
+        end
       end)
 
   val tests =

@@ -138,9 +138,10 @@ struct
                 val a = Vector.sub (offs, f)
                 val b = Vector.sub (offs, f + 1)
               in
-                if b - a < 3 then
+                if b < a orelse b > cornerCount orelse b - a < 3 then
                   MeshError.fail (MeshError.Topology, "POLY_ARITY",
-                    "face " ^ Int.toString f ^ " has arity " ^ Int.toString (b - a) ^ " < 3")
+                    "face " ^ Int.toString f ^ " has invalid offset range ["
+                    ^ Int.toString a ^ ", " ^ Int.toString b ^ ")")
                 else checkFaces (f + 1)
               end
           val () = checkFaces 0
@@ -252,20 +253,61 @@ struct
       val (a, b) = checkFace (pm, f)
       val k = b - a
       val fp = #facePositions pm
-      fun step (i, nx, ny, nz) =
-        if i >= k then Geom3d.normalize3 {dx = nx, dy = ny, dz = nz}
-        else
-          let
-            val p1 = posAt (pm, Vector.sub (fp, a + i))
-            val p2 = posAt (pm, Vector.sub (fp, a + ((i + 1) mod k)))
-          in
-            step (i + 1,
-              nx + (#y p1 - #y p2) * (#z p1 + #z p2),
-              ny + (#z p1 - #z p2) * (#x p1 + #x p2),
-              nz + (#x p1 - #x p2) * (#y p1 + #y p2))
-          end
+      val p0 = posAt (pm, Vector.sub (fp, a))
+      fun findScale (half : bool) =
+        let
+          fun loop (i, m) =
+            if i >= k then m
+            else
+              let
+                val p = posAt (pm, Vector.sub (fp, a + i))
+                val dx = if half then #x p * 0.5 - #x p0 * 0.5 else #x p - #x p0
+                val dy = if half then #y p * 0.5 - #y p0 * 0.5 else #y p - #y p0
+                val dz = if half then #z p * 0.5 - #z p0 * 0.5 else #z p - #z p0
+                val m1 = Real.max (m, Real.abs dx)
+                val m2 = Real.max (m1, Real.abs dy)
+                val m3 = Real.max (m2, Real.abs dz)
+              in
+                loop (i + 1, m3)
+              end
+        in
+          loop (1, 0.0)
+        end
+      val rawScale = findScale false
+      val (useHalf, scale) =
+        if Real.isFinite rawScale then (false, rawScale)
+        else (true, findScale true)
     in
-      step (0, 0.0, 0.0, 0.0)
+      if scale <= 0.0 orelse not (Real.isFinite scale) then Geom3d.zeroVec3
+      else
+        let
+          val invS = 1.0 / scale
+          val useInv = Real.isFinite invS andalso invS > 0.0
+          fun rel i =
+            let
+              val p = posAt (pm, Vector.sub (fp, a + i))
+              val dx = if useHalf then #x p * 0.5 - #x p0 * 0.5 else #x p - #x p0
+              val dy = if useHalf then #y p * 0.5 - #y p0 * 0.5 else #y p - #y p0
+              val dz = if useHalf then #z p * 0.5 - #z p0 * 0.5 else #z p - #z p0
+            in
+              if useInv then (dx * invS, dy * invS, dz * invS)
+              else (dx / scale, dy / scale, dz / scale)
+            end
+          fun step (i, nx, ny, nz) =
+            if i >= k then Geom3d.normalize3 {dx = nx, dy = ny, dz = nz}
+            else
+              let
+                val (x1, y1, z1) = rel i
+                val (x2, y2, z2) = rel ((i + 1) mod k)
+              in
+                step (i + 1,
+                  nx + (y1 - y2) * (z1 + z2),
+                  ny + (z1 - z2) * (x1 + x2),
+                  nz + (x1 - x2) * (y1 + y2))
+              end
+        in
+          step (0, 0.0, 0.0, 0.0)
+        end
     end
 
   fun isPureTriangles (pm : t) =
@@ -458,9 +500,28 @@ struct
       (pts2d, a2 < 0.0)
     end
 
+  structure Point2Table = HashTableFn (
+    struct
+      type hash_key = Word8Vector.vector
+      fun hash v = Hash.bytes v
+      fun same (a, b) = Word8Vector.collate Word8.compare (a, b) = EQUAL
+    end
+  )
+
+  fun pt2Key (p : Geom2d.point) : Word8Vector.vector =
+    let
+      val buf = Word8Array.array (16, 0w0)
+      val x = if Real.== (#x p, 0.0) then 0.0 else #x p
+      val y = if Real.== (#y p, 0.0) then 0.0 else #y p
+    in
+      PackRealLittle.update (buf, 0, x);
+      PackRealLittle.update (buf, 1, y);
+      Word8Array.vector buf
+    end
+
   fun earcutFace (pm : t, f : int, startC : int, k : int) : (int * int * int) list =
     let
-      val (pts2d, _) = projectToNewellPlane (pm, f, startC, k)
+      val (pts2d, flipped) = projectToNewellPlane (pm, f, startC, k)
       val res = Geom2dMesh.triangulatePolygon {
         exterior = pts2d,
         holes = Vector.fromList []
@@ -475,56 +536,87 @@ struct
         List.tabulate (k - 2, fn i => (0, i + 1, i + 2))
       else
         let
-          (* Map each returned 2D point index back to local corner index 0..k-1. *)
-          val used = Array.array (k, false)
+          fun samePt (p : Geom2d.point, q : Geom2d.point) =
+            Real.== (#x p, #x q) andalso Real.== (#y p, #y q)
           val mapArr = Array.array (nResPts, 0)
-          fun mapPt i =
-            if i >= nResPts then ()
+          fun checkId i =
+            if i >= nResPts then true
+            else if samePt (Vector.sub (rPts, i), Vector.sub (pts2d, i)) then checkId (i + 1)
+            else false
+          fun checkRev i =
+            if i >= nResPts then true
+            else if samePt (Vector.sub (rPts, i), Vector.sub (pts2d, k - 1 - i)) then checkRev (i + 1)
+            else false
+          val () =
+            if nResPts = k andalso checkId 0 then
+              let
+                fun fill i = if i >= k then () else (Array.update (mapArr, i, i); fill (i + 1))
+              in fill 0 end
+            else if nResPts = k andalso checkRev 0 then
+              let
+                fun fill i = if i >= k then () else (Array.update (mapArr, i, k - 1 - i); fill (i + 1))
+              in fill 0 end
             else
               let
-                val rp = Vector.sub (rPts, i)
-                fun findExact j =
-                  if j >= k then NONE
-                  else if not (Array.sub (used, j)) then
-                    let val qp = Vector.sub (pts2d, j)
+                val tbl : int list ref Point2Table.table = Point2Table.new (Int.max (8, k))
+                fun insertPts j =
+                  if j < 0 then ()
+                  else
+                    let val key = pt2Key (Vector.sub (pts2d, j))
                     in
-                      if Real.== (#x rp, #x qp) andalso Real.== (#y rp, #y qp) then SOME j
-                      else findExact (j + 1)
+                      (case Point2Table.find (tbl, key) of
+                         SOME r => r := j :: (!r)
+                       | NONE => Point2Table.insert (tbl, key, ref [j]));
+                      insertPts (j - 1)
                     end
-                  else findExact (j + 1)
-                val chosen =
-                  case findExact 0 of
-                    SOME j => (Array.update (used, j, true); j)
-                  | NONE =>
-                      let
-                        fun findNearest (j, bestJ, bestD) =
-                          if j >= k then bestJ
-                          else
+                val () = insertPts (k - 1)
+                fun mapPt i =
+                  if i >= nResPts then ()
+                  else
+                    let
+                      val rp = Vector.sub (rPts, i)
+                      val key = pt2Key rp
+                      val chosen =
+                        case Point2Table.find (tbl, key) of
+                          SOME (r as ref (j :: rest)) => (r := rest; j)
+                        | _ =>
                             let
-                              val qp = Vector.sub (pts2d, j)
-                              val dx = #x rp - #x qp
-                              val dy = #y rp - #y qp
-                              val d = dx * dx + dy * dy
+                              fun findNearest (j, bestJ, bestD) =
+                                if j >= k then bestJ
+                                else
+                                  let
+                                    val qp = Vector.sub (pts2d, j)
+                                    val dx = #x rp - #x qp
+                                    val dy = #y rp - #y qp
+                                    val d = dx * dx + dy * dy
+                                  in
+                                    if d < bestD then findNearest (j + 1, j, d)
+                                    else findNearest (j + 1, bestJ, bestD)
+                                  end
                             in
-                              if d < bestD then findNearest (j + 1, j, d)
-                              else findNearest (j + 1, bestJ, bestD)
+                              findNearest (1, 0,
+                                let val qp = Vector.sub (pts2d, 0)
+                                    val dx = #x rp - #x qp
+                                    val dy = #y rp - #y qp
+                                in dx * dx + dy * dy end)
                             end
-                      in
-                        findNearest (1, 0,
-                          let val qp = Vector.sub (pts2d, 0)
-                              val dx = #x rp - #x qp
-                              val dy = #y rp - #y qp
-                          in dx * dx + dy * dy end)
-                      end
+                    in
+                      Array.update (mapArr, i, chosen);
+                      mapPt (i + 1)
+                    end
               in
-                Array.update (mapArr, i, chosen);
-                mapPt (i + 1)
+                mapPt 0
               end
-          val () = mapPt 0
         in
           List.tabulate (nTris, fn t =>
-            let val (a, b, c) = Vector.sub (rTris, t)
-            in (Array.sub (mapArr, a), Array.sub (mapArr, b), Array.sub (mapArr, c)) end)
+            let
+              val (a, b, c) = Vector.sub (rTris, t)
+              val ma = Array.sub (mapArr, a)
+              val mb = Array.sub (mapArr, b)
+              val mc = Array.sub (mapArr, c)
+            in
+              if flipped then (ma, mc, mb) else (ma, mb, mc)
+            end)
         end
     end
 
@@ -546,7 +638,16 @@ struct
                   Geom2dMesh.orient2d (prevP, p, q) > 0.0 andalso Geom2dMesh.orient2d (p, nextP, q) > 0.0
                 else if turn < 0.0 then
                   Geom2dMesh.orient2d (prevP, p, q) > 0.0 orelse Geom2dMesh.orient2d (p, nextP, q) > 0.0
-                else false
+                else
+                  let
+                    val d1x = #x p - #x prevP
+                    val d1y = #y p - #y prevP
+                    val d2x = #x nextP - #x p
+                    val d2y = #y nextP - #y p
+                  in
+                    d1x * d2x + d1y * d2y > 0.0
+                    andalso Geom2dMesh.orient2d (prevP, nextP, q) > 0.0
+                  end
               end
             fun segsCross (a : Geom2d.point, b : Geom2d.point, c : Geom2d.point, d : Geom2d.point) =
               let
@@ -558,6 +659,10 @@ struct
                 ((o1 > 0.0 andalso o2 < 0.0) orelse (o1 < 0.0 andalso o2 > 0.0))
                 andalso ((o3 > 0.0 andalso o4 < 0.0) orelse (o3 < 0.0 andalso o4 > 0.0))
               end
+            fun pointOnSeg2d (q : Geom2d.point, a : Geom2d.point, b : Geom2d.point) =
+              Real.== (Geom2dMesh.orient2d (a, b, q), 0.0)
+              andalso Real.min (#x a, #x b) <= #x q andalso #x q <= Real.max (#x a, #x b)
+              andalso Real.min (#y a, #y b) <= #y q andalso #y q <= Real.max (#y a, #y b)
             fun diagValid (i, j) =
               if j = i + 1 orelse (i = 0 andalso j = k - 1) then true
               else
@@ -573,6 +678,11 @@ struct
                   else if not (inCone2 (pjPrev, pj, pjNext, pi)) then false
                   else
                     let
+                      fun checkVerts r =
+                        if r >= k then true
+                        else if r = i orelse r = j then checkVerts (r + 1)
+                        else if pointOnSeg2d (Vector.sub (pts2d, r), pi, pj) then false
+                        else checkVerts (r + 1)
                       fun checkEdge e =
                         if e >= k then true
                         else
@@ -583,7 +693,7 @@ struct
                             else checkEdge (e + 1)
                           end
                     in
-                      checkEdge 0
+                      checkVerts 0 andalso checkEdge 0
                     end
                 end
             val inf = Real.posInf
@@ -673,9 +783,18 @@ struct
         let
           val table = CornerTable.new (cornerCount pm)
           val outPos = DynArray.new (Int.max (64, vertexCount pm * 3), 0.0)
-          val outNorm = Option.map (fn _ => DynArray.new (Int.max (64, vertexCount pm * 3), 0.0)) (#normals pm)
-          val outUv = Option.map (fn _ => DynArray.new (Int.max (64, vertexCount pm * 2), 0.0)) (#texcoords pm)
-          val outCol = Option.map (fn _ => DynArray.new (Int.max (64, vertexCount pm * 4), 0.0)) (#colors pm)
+          val outNorm =
+            case (#normals pm, #faceNormals pm) of
+              (SOME _, SOME _) => SOME (DynArray.new (Int.max (64, vertexCount pm * 3), 0.0))
+            | _ => NONE
+          val outUv =
+            case (#texcoords pm, #faceTexcoords pm) of
+              (SOME _, SOME _) => SOME (DynArray.new (Int.max (64, vertexCount pm * 2), 0.0))
+            | _ => NONE
+          val outCol =
+            case (#colors pm, #faceColors pm) of
+              (SOME _, SOME _) => SOME (DynArray.new (Int.max (64, vertexCount pm * 4), 0.0))
+            | _ => NONE
           val outIdx = DynArray.new (fc * 3, 0)
           val outMat = Option.map (fn _ => DynArray.new (fc, 0)) (#faceMaterialIds pm)
           val nextVert = ref 0

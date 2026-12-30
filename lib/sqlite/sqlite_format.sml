@@ -147,6 +147,9 @@ struct
           else raise FormatError ("invalid database page size: " ^ Int.toString ps)
         val wv = Binary.getU8 (bytes, 18)
         val rv = Binary.getU8 (bytes, 19)
+        val () =
+          if (wv = 1 orelse wv = 2) andalso (rv = 1 orelse rv = 2) then ()
+          else raise FormatError "unsupported database format read/write version"
         val res = Binary.getU8 (bytes, 20)
         val () =
           if ps - res < 480 then raise FormatError "usable page size below 480"
@@ -198,6 +201,13 @@ struct
       val () =
         if isValidPageSize ps then ()
         else raise FormatError ("invalid SQLite page size: " ^ Int.toString ps)
+      val () =
+        if (#writeVersion hdr = 1 orelse #writeVersion hdr = 2)
+           andalso (#readVersion hdr = 1 orelse #readVersion hdr = 2) then ()
+        else raise FormatError "invalid database format read/write version"
+      val () =
+        if #schemaFormat hdr <= 0w4 then ()
+        else raise FormatError "unsupported schema format number"
       val () =
         if res >= 0 andalso res <= 255 andalso ps - res >= 480 then ()
         else raise FormatError "invalid reserved space in database header"
@@ -274,7 +284,7 @@ struct
     let
       val n = Word8Vector.length v
       fun loop (i : int, acc : Word64.word) : Word64.word * int =
-        if off + i >= n then raise FormatError "truncated varint"
+        if i >= n - off then raise FormatError "truncated varint"
         else
           let
             val b = Word8.toInt (Word8Vector.sub (v, off + i))
@@ -290,6 +300,46 @@ struct
       if off < 0 orelse off >= n then raise FormatError "varint offset out of bounds"
       else loop (0, 0w0)
     end
+
+  fun varintLength (w : Word64.word) : int =
+    if Word64.>> (w, 0w56) <> (0w0 : Word64.word) then 9
+    else if Word64.>> (w, 0w49) <> (0w0 : Word64.word) then 8
+    else if Word64.>> (w, 0w42) <> (0w0 : Word64.word) then 7
+    else if Word64.>> (w, 0w35) <> (0w0 : Word64.word) then 6
+    else if Word64.>> (w, 0w28) <> (0w0 : Word64.word) then 5
+    else if Word64.>> (w, 0w21) <> (0w0 : Word64.word) then 4
+    else if Word64.>> (w, 0w14) <> (0w0 : Word64.word) then 3
+    else if Word64.>> (w, 0w7) <> (0w0 : Word64.word) then 2
+    else 1
+
+  fun pushVarint (buf : ByteBuf.t, w : Word64.word) : unit =
+    if Word64.>> (w, 0w56) <> (0w0 : Word64.word) then
+      let
+        fun pushHi shift =
+          ByteBuf.pushByte (buf,
+            Word8.fromInt (0x80 + Word64.toInt (Word64.andb (Word64.>> (w, shift), 0wx7F))))
+      in
+        pushHi 0w57; pushHi 0w50; pushHi 0w43; pushHi 0w36;
+        pushHi 0w29; pushHi 0w22; pushHi 0w15; pushHi 0w8;
+        ByteBuf.pushByte (buf, Word8.fromInt (Word64.toInt (Word64.andb (w, 0wxFF))))
+      end
+    else
+      let
+        val len = varintLength w
+        fun loop k =
+          if k = 0 then
+            ByteBuf.pushByte (buf, Word8.fromInt (Word64.toInt (Word64.andb (w, 0wx7F))))
+          else
+            let
+              val shift = Word.fromInt (k * 7)
+              val b = Word8.fromInt (0x80 + Word64.toInt (Word64.andb (Word64.>> (w, shift), 0wx7F)))
+            in
+              ByteBuf.pushByte (buf, b);
+              loop (k - 1)
+            end
+      in
+        loop (len - 1)
+      end
 
   fun pushSignedBE (buf : ByteBuf.t, x : Int64.int, k : int) : unit =
     let
@@ -342,64 +392,68 @@ struct
   fun encodeRecord (enc : SqliteValue.text_encoding, vals : SqliteValue.value list) : Word8Vector.vector =
     let
       datatype col_repr =
-          RepEmpty of int
-        | RepInt of int * int * Int64.int
+          RepEmpty of Word64.word
+        | RepInt of Word64.word * int * Int64.int
         | RepReal of real
-        | RepBytes of int * Word8Vector.vector
+        | RepBytes of Word64.word * Word8Vector.vector
 
       fun classify (v : SqliteValue.value) : col_repr =
         case v of
-          SqliteValue.Null => RepEmpty 0
+          SqliteValue.Null => RepEmpty 0w0
         | SqliteValue.Int i =>
-            if i = (0 : Int64.int) then RepEmpty 8
-            else if i = (1 : Int64.int) then RepEmpty 9
-            else if i >= (~128 : Int64.int) andalso i <= (127 : Int64.int) then RepInt (1, 1, i)
-            else if i >= (~32768 : Int64.int) andalso i <= (32767 : Int64.int) then RepInt (2, 2, i)
-            else if i >= (~8388608 : Int64.int) andalso i <= (8388607 : Int64.int) then RepInt (3, 3, i)
-            else if i >= (~2147483648 : Int64.int) andalso i <= (2147483647 : Int64.int) then RepInt (4, 4, i)
-            else if i >= (~140737488355328 : Int64.int) andalso i <= (140737488355327 : Int64.int) then RepInt (5, 6, i)
-            else RepInt (6, 8, i)
+            if i = (0 : Int64.int) then RepEmpty 0w8
+            else if i = (1 : Int64.int) then RepEmpty 0w9
+            else if i >= (~128 : Int64.int) andalso i <= (127 : Int64.int) then RepInt (0w1, 1, i)
+            else if i >= (~32768 : Int64.int) andalso i <= (32767 : Int64.int) then RepInt (0w2, 2, i)
+            else if i >= (~8388608 : Int64.int) andalso i <= (8388607 : Int64.int) then RepInt (0w3, 3, i)
+            else if i >= (~2147483648 : Int64.int) andalso i <= (2147483647 : Int64.int) then RepInt (0w4, 4, i)
+            else if i >= (~140737488355328 : Int64.int) andalso i <= (140737488355327 : Int64.int) then RepInt (0w5, 6, i)
+            else RepInt (0w6, 8, i)
         | SqliteValue.Real r =>
-            if Real.isNan r then RepEmpty 0 else RepReal r
+            if Real.isNan r then RepEmpty 0w0 else RepReal r
         | SqliteValue.Blob b =>
-            RepBytes (12 + 2 * Word8Vector.length b, b)
+            RepBytes (Word64.+ (0w12, Word64.<< (Word64.fromInt (Word8Vector.length b), 0w1)), b)
         | SqliteValue.Text s =>
             let val bs = encodeTextBytes (enc, s)
-            in RepBytes (13 + 2 * Word8Vector.length bs, bs)
+            in RepBytes (Word64.+ (0w13, Word64.<< (Word64.fromInt (Word8Vector.length bs), 0w1)), bs)
             end
 
       val reps = List.map classify vals
-      val stBuf = ByteBuf.new 32
+      val stLen = ref 0
       val dataSize = ref 0
       val () = List.app (fn r =>
         case r of
-          RepEmpty st => ByteBuf.pushBytes (stBuf, encodeVarint (Word64.fromInt st))
+          RepEmpty st => stLen := !stLen + varintLength st
         | RepInt (st, k, _) =>
-            (ByteBuf.pushBytes (stBuf, encodeVarint (Word64.fromInt st));
+            (stLen := !stLen + varintLength st;
              dataSize := !dataSize + k)
         | RepReal _ =>
-            (ByteBuf.pushBytes (stBuf, encodeVarint 0w7);
+            (stLen := !stLen + 1;
              dataSize := !dataSize + 8)
         | RepBytes (st, bs) =>
-            (ByteBuf.pushBytes (stBuf, encodeVarint (Word64.fromInt st));
+            (stLen := !stLen + varintLength st;
              dataSize := !dataSize + Word8Vector.length bs)) reps
 
-      val stVec = ByteBuf.toVector stBuf
-      val stLen = Word8Vector.length stVec
+      val stBytes = !stLen
 
-      fun findHdrVarint (guessLen : int) : Word8Vector.vector =
+      fun findHdrLen (guessLen : int) : Word64.word * int =
         let
-          val hdrTotal = Word64.fromInt (guessLen + stLen)
-          val hv = encodeVarint hdrTotal
+          val hdrTotal = Word64.fromInt (guessLen + stBytes)
+          val vlen = varintLength hdrTotal
         in
-          if Word8Vector.length hv = guessLen then hv
-          else findHdrVarint (Word8Vector.length hv)
+          if vlen = guessLen then (hdrTotal, vlen)
+          else findHdrLen vlen
         end
 
-      val hdrVarint = findHdrVarint 1
-      val out = ByteBuf.new (Word8Vector.length hdrVarint + stLen + !dataSize)
-      val () = ByteBuf.pushBytes (out, hdrVarint)
-      val () = ByteBuf.pushBytes (out, stVec)
+      val (hdrTotalW, hdrVLen) = findHdrLen 1
+      val out = ByteBuf.new (hdrVLen + stBytes + !dataSize)
+      val () = pushVarint (out, hdrTotalW)
+      val () = List.app (fn r =>
+        case r of
+          RepEmpty st => pushVarint (out, st)
+        | RepInt (st, _, _) => pushVarint (out, st)
+        | RepReal _ => ByteBuf.pushByte (out, 0w7)
+        | RepBytes (st, _) => pushVarint (out, st)) reps
       val () = List.app (fn r =>
         case r of
           RepEmpty _ => ()
@@ -530,6 +584,16 @@ struct
         | InteriorTable => (0x05, true)
         | LeafIndex => (0x0A, false)
         | LeafTable => (0x0D, false)
+      val () =
+        if #firstFreeblock hdr < 0 orelse #firstFreeblock hdr > 65535 then
+          raise FormatError "invalid B-tree firstFreeblock"
+        else if #cellCount hdr < 0 orelse #cellCount hdr > 65535 then
+          raise FormatError "invalid B-tree cellCount"
+        else if #cellContentStart hdr < 0 orelse #cellContentStart hdr > maxPageSize then
+          raise FormatError "invalid B-tree cellContentStart"
+        else if #fragmentedFreeBytes hdr < 0 orelse #fragmentedFreeBytes hdr > 255 then
+          raise FormatError "invalid B-tree fragmentedFreeBytes"
+        else ()
       val sz = if isInterior then 12 else 8
       val arr = Word8Array.array (sz, 0w0)
       val () = Word8Array.update (arr, 0, Word8.fromInt tag)
@@ -746,16 +810,17 @@ struct
               val rawPs = Binary.getU16LE (buf, off + 14)
               val ps = if rawPs = 1 then maxPageSize else rawPs
               val isInit = isInitByte <> 0
+              val mxFrame = Binary.getU32LE (buf, off + 16)
             in
               if version <> 0w3007000 then NONE
-              else if isInit andalso not (isValidPageSize ps) then NONE
+              else if isInit andalso not (isValidPageSize ps) andalso not (ps = 0 andalso mxFrame = 0w0) then NONE
               else
                 SOME
                   {version = version,
                    isInit = isInit,
                    bigEndCksum = bigEndByte <> 0,
                    pageSize = ps,
-                   mxFrame = Binary.getU32LE (buf, off + 16),
+                   mxFrame = mxFrame,
                    nPage = Binary.getU32LE (buf, off + 20),
                    frameCksum1 = Binary.getU32LE (buf, off + 24),
                    frameCksum2 = Binary.getU32LE (buf, off + 28),

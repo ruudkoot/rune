@@ -95,18 +95,22 @@ struct
 
   (* ---- XML <manifest:encryption-data> Codec ---- *)
 
-  val uriBlowfish   = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#blowfish"
-  val uriAes128Cbc  = "http://www.w3.org/2001/04/xmlenc#aes128-cbc"
-  val uriAes192Cbc  = "http://www.w3.org/2001/04/xmlenc#aes192-cbc"
-  val uriAes256Cbc  = "http://www.w3.org/2001/04/xmlenc#aes256-cbc"
-  val uriAes256Gcm  = "http://www.w3.org/2009/xmlenc11#aes256-gcm"
-  val uriPbkdf2     = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#PBKDF2"
-  val uriArgon2Lo   = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0#argon2id"
-  val uriArgon2Odf  = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#argon2id"
-  val uriStartSha1  = "http://www.w3.org/2000/09/xmldsig#sha1"
-  val uriStartSha256 = "http://www.w3.org/2000/09/xmldsig#sha256"
-  val uriSha1_1k    = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha1-1k"
-  val uriSha256_1k  = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha256-1k"
+  val uriBlowfish     = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#blowfish"
+  val uriAes128Cbc    = "http://www.w3.org/2001/04/xmlenc#aes128-cbc"
+  val uriAes192Cbc    = "http://www.w3.org/2001/04/xmlenc#aes192-cbc"
+  val uriAes256Cbc    = "http://www.w3.org/2001/04/xmlenc#aes256-cbc"
+  val uriAes256Gcm    = "http://www.w3.org/2009/xmlenc11#aes256-gcm"
+  val uriAes256GcmOdf = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#aes256-gcm"
+  val uriPbkdf2       = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#PBKDF2"
+  val uriArgon2Lo     = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0#argon2id"
+  val uriArgon2Odf    = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#argon2id"
+  val uriStartSha1    = "http://www.w3.org/2000/09/xmldsig#sha1"
+  val uriStartSha256  = "http://www.w3.org/2000/09/xmldsig#sha256"
+  val uriSha1_1k      = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha1-1k"
+  val uriSha256_1k    = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha256-1k"
+
+  val maxSaltBytes = 1024
+  val maxArgon2LanesCap = #maxArgon2Lanes Kdf.defaultLimits
 
   fun stripWs s = String.implode (List.filter (fn c => not (Char.isSpace c)) (String.explode s))
 
@@ -118,8 +122,105 @@ struct
       SOME v => SOME v
     | NONE => mAttr (el, loc)
 
+  fun parsePosIntAttr (attrName : string, raw : string) : int =
+    let
+      val t = Ascii.trim raw
+      val n = String.size t
+    in
+      if n = 0 orelse not (CharVector.all Char.isDigit t) then
+        fail (CorruptEncryptionData, "invalid positive integer for " ^ attrName ^ ": '" ^ raw ^ "'")
+      else
+        let
+          fun skipZeros i =
+            if i < n andalso String.sub (t, i) = #"0" then skipZeros (i + 1) else i
+          val start = skipZeros 0
+        in
+          if start = n then
+            fail (CorruptEncryptionData, attrName ^ " must be >= 1")
+          else
+            let val digits = String.extract (t, start, NONE)
+            in
+              if String.size digits > 20 then
+                fail (LimitExceeded, attrName ^ " exceeds integer limit")
+              else
+                case IntInf.fromString digits of
+                  NONE => fail (CorruptEncryptionData, "invalid integer for " ^ attrName)
+                | SOME v =>
+                    let
+                      val () =
+                        case Int.maxInt of
+                          SOME m =>
+                            if IntInf.> (v, IntInf.fromInt m) then
+                              fail (LimitExceeded, attrName ^ " exceeds integer limit")
+                            else ()
+                        | NONE => ()
+                      val iv =
+                        IntInf.toInt v
+                        handle Overflow => fail (LimitExceeded, attrName ^ " exceeds integer limit")
+                    in
+                      if iv <= 0 then fail (CorruptEncryptionData, attrName ^ " must be >= 1")
+                      else iv
+                    end
+            end
+        end
+    end
+
+  fun isValidKeySize (cipher : cipher_alg, ks : int) : bool =
+    case cipher of
+      Aes128Cbc => ks = 16
+    | Aes192Cbc => ks = 24
+    | Aes256Cbc => ks = 32
+    | Aes256Gcm => ks = 32
+    | BlowfishCfb => ks >= 4 andalso ks <= 56
+
+  fun expectedIvLen (cipher : cipher_alg) : int =
+    case cipher of
+      BlowfishCfb => 8
+    | Aes128Cbc => 16
+    | Aes192Cbc => 16
+    | Aes256Cbc => 16
+    | Aes256Gcm => 12
+
+  fun expectedChecksumLen (alg : checksum_alg) : int option =
+    case alg of
+      ChecksumSha1_1K => SOME 20
+    | ChecksumSha256_1K => SOME 32
+    | ChecksumNone => NONE
+
+  fun validateChecksumMeta (cipher : cipher_alg, checksum : checksum_alg, checksumBytes : Word8Vector.vector option) : unit =
+    case (checksum, checksumBytes) of
+      (ChecksumNone, SOME _) =>
+        fail (CorruptEncryptionData, "manifest:checksum present without checksum-type")
+    | (ChecksumNone, NONE) =>
+        (case cipher of
+           Aes256Gcm => ()
+         | _ => fail (CorruptEncryptionData, "missing required checksum for non-AEAD ODF cipher"))
+    | (_, NONE) =>
+        fail (CorruptEncryptionData, "checksum-type specified without manifest:checksum")
+    | (alg, SOME bs) =>
+        (case expectedChecksumLen alg of
+           SOME expLen =>
+             if Word8Vector.length bs = expLen then ()
+             else fail (CorruptEncryptionData, "ODF checksum byte length mismatch")
+         | NONE => ())
+
+  fun validateSalt (kdf : kdf_alg, salt : Word8Vector.vector) : unit =
+    let
+      val sl = Word8Vector.length salt
+      val minLen = case kdf of Argon2id _ => 8 | _ => 1
+    in
+      if sl < minLen orelse sl > maxSaltBytes then
+        fail (CorruptEncryptionData, "invalid ODF KDF salt length")
+      else ()
+    end
+
   fun parseEncryptionData {elem : Xml.element, uncompressedSize : IntInf.int} : entry_encryption =
     let
+      val () =
+        if IntInf.< (uncompressedSize, IntInf.fromInt 0) then
+          fail (CorruptEncryptionData, "negative uncompressedSize in encryption-data")
+        else ()
+
       val csumTypeStr = Option.getOpt (mAttr (elem, "checksum-type"), "")
       val checksum =
         if csumTypeStr = "" then ChecksumNone
@@ -129,64 +230,115 @@ struct
       val checksumBytes =
         case mAttr (elem, "checksum") of
           NONE => NONE
-        | SOME b64 => Base64.decode (stripWs b64)
+        | SOME b64 =>
+            (case Base64.decode (stripWs b64) of
+               SOME bs => SOME bs
+             | NONE => fail (CorruptEncryptionData, "invalid base64 in manifest:checksum"))
 
       val algEl =
-        case Xml.findChild (elem, {uri = SOME OdfNs.nsManifest, localName = "algorithm"}) of
-          SOME e => e
-        | NONE => fail (CorruptEncryptionData, "missing <manifest:algorithm>")
+        case Xml.findChildren (elem, {uri = SOME OdfNs.nsManifest, localName = "algorithm"}) of
+          [e] => e
+        | [] => fail (CorruptEncryptionData, "missing <manifest:algorithm>")
+        | _ => fail (CorruptEncryptionData, "duplicate <manifest:algorithm>")
       val algName = Option.getOpt (mAttr (algEl, "algorithm-name"), "")
       val (cipher, defaultKeySize) =
         if algName = uriAes256Cbc then (Aes256Cbc, 32)
         else if algName = uriAes192Cbc then (Aes192Cbc, 24)
         else if algName = uriAes128Cbc then (Aes128Cbc, 16)
-        else if algName = uriAes256Gcm then (Aes256Gcm, 32)
+        else if algName = uriAes256Gcm orelse algName = uriAes256GcmOdf then (Aes256Gcm, 32)
         else if algName = uriBlowfish orelse algName = "Blowfish CFB" then (BlowfishCfb, 16)
         else fail (UnsupportedAlgorithm, "unsupported ODF cipher '" ^ algName ^ "'")
       val iv =
-        case Option.mapPartial (Base64.decode o stripWs) (mAttr (algEl, "initialisation-vector")) of
-          SOME v => v
-        | NONE => fail (CorruptEncryptionData, "missing/invalid initialisation-vector")
+        case mAttr (algEl, "initialisation-vector") of
+          NONE => fail (CorruptEncryptionData, "missing initialisation-vector")
+        | SOME b64 =>
+            (case Base64.decode (stripWs b64) of
+               SOME v =>
+                 if Word8Vector.length v = expectedIvLen cipher then v
+                 else fail (CorruptEncryptionData, "invalid initialisation-vector length for ODF cipher")
+             | NONE => fail (CorruptEncryptionData, "invalid base64 in initialisation-vector"))
+
+      val () = validateChecksumMeta (cipher, checksum, checksumBytes)
 
       val kdEl =
-        case Xml.findChild (elem, {uri = SOME OdfNs.nsManifest, localName = "key-derivation"}) of
-          SOME e => e
-        | NONE => fail (CorruptEncryptionData, "missing <manifest:key-derivation>")
+        case Xml.findChildren (elem, {uri = SOME OdfNs.nsManifest, localName = "key-derivation"}) of
+          [e] => e
+        | [] => fail (CorruptEncryptionData, "missing <manifest:key-derivation>")
+        | _ => fail (CorruptEncryptionData, "duplicate <manifest:key-derivation>")
       val kdName = Option.getOpt (mAttr (kdEl, "key-derivation-name"), "")
       val salt =
-        case Option.mapPartial (Base64.decode o stripWs) (mAttr (kdEl, "salt")) of
-          SOME v => v
-        | NONE => fail (CorruptEncryptionData, "missing/invalid KDF salt")
-      val keySize = Option.getOpt (Option.mapPartial Int.fromString (mAttr (kdEl, "key-size")), defaultKeySize)
+        case mAttr (kdEl, "salt") of
+          NONE => fail (CorruptEncryptionData, "missing KDF salt")
+        | SOME b64 =>
+            (case Base64.decode (stripWs b64) of
+               SOME v => v
+             | NONE => fail (CorruptEncryptionData, "invalid base64 in KDF salt"))
+      val keySize =
+        case mAttr (kdEl, "key-size") of
+          NONE => defaultKeySize
+        | SOME ksStr =>
+            let val ks = parsePosIntAttr ("manifest:key-size", ksStr)
+            in
+              if isValidKeySize (cipher, ks) then ks
+              else fail (CorruptEncryptionData, "manifest:key-size does not match cipher algorithm")
+            end
 
       val startKey =
-        case Xml.findChild (elem, {uri = SOME OdfNs.nsManifest, localName = "start-key-generation"}) of
-          NONE => if cipher = BlowfishCfb then StartSha1 else StartSha256
-        | SOME skEl =>
-            let val skName = Option.getOpt (mAttr (skEl, "start-key-generation-name"), "")
-            in
-              if skName = uriStartSha256 orelse skName = "SHA256" then StartSha256
-              else if skName = uriStartSha1 orelse skName = "SHA1" then StartSha1
-              else if skName = "" then StartNone
-              else fail (UnsupportedAlgorithm, "unsupported start-key-generation '" ^ skName ^ "'")
-            end
+        case Xml.findChildren (elem, {uri = SOME OdfNs.nsManifest, localName = "start-key-generation"}) of
+          [] => StartSha1
+        | [skEl] =>
+            let
+              val skName = Option.getOpt (mAttr (skEl, "start-key-generation-name"), "")
+              val (sk, expSkSize) =
+                if skName = uriStartSha256 orelse skName = "SHA256" orelse skName = "SHA-256" then
+                  (StartSha256, 32)
+                else if skName = uriStartSha1 orelse skName = "SHA1" orelse skName = "SHA-1" then
+                  (StartSha1, 20)
+                else if skName = "" then
+                  fail (CorruptEncryptionData, "missing start-key-generation-name attribute")
+                else fail (UnsupportedAlgorithm, "unsupported start-key-generation '" ^ skName ^ "'")
+              val () =
+                case mAttr (skEl, "key-size") of
+                  NONE => ()
+                | SOME ksStr =>
+                    if parsePosIntAttr ("start-key-generation key-size", ksStr) = expSkSize then ()
+                    else fail (CorruptEncryptionData, "start-key-generation key-size mismatch")
+            in sk end
+        | _ => fail (CorruptEncryptionData, "duplicate <manifest:start-key-generation>")
 
       val kdf =
         if kdName = uriPbkdf2 orelse kdName = "PBKDF2" then
           let
-            val iters = Option.getOpt (Option.mapPartial Int.fromString (mAttr (kdEl, "iteration-count")), 1024)
+            val iters =
+              case mAttr (kdEl, "iteration-count") of
+                NONE => fail (CorruptEncryptionData, "missing PBKDF2 iteration-count")
+              | SOME s => parsePosIntAttr ("manifest:iteration-count", s)
             val pbkdfDigest = Option.getOpt (mAttr (kdEl, "key-derivation-digest"), "")
           in
-            if pbkdfDigest = uriStartSha256 then Pbkdf2Sha256 {iterations = iters}
-            else Pbkdf2Sha1 {iterations = iters}
+            if pbkdfDigest = uriStartSha256 orelse pbkdfDigest = "SHA256" orelse pbkdfDigest = "SHA-256" then
+              Pbkdf2Sha256 {iterations = iters}
+            else if pbkdfDigest = "" orelse pbkdfDigest = uriStartSha1 orelse pbkdfDigest = "SHA1" orelse pbkdfDigest = "SHA-1" then
+              Pbkdf2Sha1 {iterations = iters}
+            else fail (UnsupportedAlgorithm, "unsupported PBKDF2 key-derivation-digest '" ^ pbkdfDigest ^ "'")
           end
         else if kdName = uriArgon2Lo orelse kdName = uriArgon2Odf orelse kdName = "argon2id" then
           let
-            val t = Option.getOpt (Option.mapPartial Int.fromString (loOrMAttr (kdEl, "argon2-t")), 3)
-            val m = Option.getOpt (Option.mapPartial Int.fromString (loOrMAttr (kdEl, "argon2-m")), 65536)
-            val p = Option.getOpt (Option.mapPartial Int.fromString (loOrMAttr (kdEl, "argon2-p")), 4)
+            val t =
+              case loOrMAttr (kdEl, "argon2-t") of
+                NONE => fail (CorruptEncryptionData, "missing Argon2id argon2-t parameter")
+              | SOME s => parsePosIntAttr ("argon2-t", s)
+            val m =
+              case loOrMAttr (kdEl, "argon2-m") of
+                NONE => fail (CorruptEncryptionData, "missing Argon2id argon2-m parameter")
+              | SOME s => parsePosIntAttr ("argon2-m", s)
+            val p =
+              case loOrMAttr (kdEl, "argon2-p") of
+                NONE => fail (CorruptEncryptionData, "missing Argon2id argon2-p parameter")
+              | SOME s => parsePosIntAttr ("argon2-p", s)
           in Argon2id {iterations = t, memoryKiB = m, lanes = p} end
         else fail (UnsupportedAlgorithm, "unsupported ODF key-derivation '" ^ kdName ^ "'")
+
+      val () = validateSalt (kdf, salt)
     in
       {cipher = cipher, kdf = kdf, startKey = startKey, checksum = checksum,
        checksumBytes = checksumBytes, salt = salt, iv = iv,
@@ -261,33 +413,68 @@ struct
       | StartNone => pwBytes
     end
 
-  fun deriveCipherKey (lim : decrypt_limits option, kdf : kdf_alg, startKeyBytes : Word8Vector.vector,
-                       salt : Word8Vector.vector, keySize : int) : Word8Vector.vector =
+  fun checkKdfParams (lim : decrypt_limits option, kdf : kdf_alg) : unit =
     case kdf of
       Pbkdf2Sha1 {iterations} =>
-        let
-          val () =
-            case lim of
-              SOME l => if iterations > #maxPbkdf2Iterations l then fail (LimitExceeded, "PBKDF2 iteration count exceeds limit") else ()
-            | NONE => ()
-        in Pbkdf2Sha1.derive {password = startKeyBytes, salt = salt, iterations = iterations, dkLen = keySize} end
+        ((case lim of
+            SOME l => if iterations > #maxPbkdf2Iterations l then fail (LimitExceeded, "PBKDF2 iteration count exceeds limit") else ()
+          | NONE => ());
+         if iterations < 1 then fail (CorruptEncryptionData, "PBKDF2 iteration count must be >= 1") else ())
     | Pbkdf2Sha256 {iterations} =>
-        let
-          val () =
-            case lim of
-              SOME l => if iterations > #maxPbkdf2Iterations l then fail (LimitExceeded, "PBKDF2 iteration count exceeds limit") else ()
-            | NONE => ()
-        in Pbkdf2Sha256.derive {password = startKeyBytes, salt = salt, iterations = iterations, dkLen = keySize} end
+        ((case lim of
+            SOME l => if iterations > #maxPbkdf2Iterations l then fail (LimitExceeded, "PBKDF2 iteration count exceeds limit") else ()
+          | NONE => ());
+         if iterations < 1 then fail (CorruptEncryptionData, "PBKDF2 iteration count must be >= 1") else ())
     | Argon2id {iterations, memoryKiB, lanes} =>
-        let
-          val () =
-            case lim of
-              SOME l =>
-                if memoryKiB > #maxArgon2MemoryKiB l then fail (LimitExceeded, "Argon2id memory exceeds maxArgon2MemoryKiB")
-                else if iterations > #maxArgon2Iterations l then fail (LimitExceeded, "Argon2id iterations exceed maxArgon2Iterations")
-                else ()
-            | NONE => ()
-        in deriveArgon2id {password = startKeyBytes, salt = salt, iterations = iterations, memoryKiB = memoryKiB, lanes = lanes, dkLen = keySize} end
+        ((case lim of
+            SOME l =>
+              if memoryKiB > #maxArgon2MemoryKiB l then fail (LimitExceeded, "Argon2id memory exceeds maxArgon2MemoryKiB")
+              else if iterations > #maxArgon2Iterations l then fail (LimitExceeded, "Argon2id iterations exceed maxArgon2Iterations")
+              else if lanes > maxArgon2LanesCap then fail (LimitExceeded, "Argon2id lanes exceed limit")
+              else ()
+          | NONE => ());
+         if iterations < 1 orelse memoryKiB < 1 orelse lanes < 1
+            orelse IntInf.< (IntInf.fromInt memoryKiB, IntInf.* (IntInf.fromInt 8, IntInf.fromInt lanes)) then
+           fail (CorruptEncryptionData, "invalid Argon2id parameters")
+         else ())
+
+  fun deriveCipherKey (lim : decrypt_limits option, kdf : kdf_alg, startKeyBytes : Word8Vector.vector,
+                       salt : Word8Vector.vector, keySize : int) : Word8Vector.vector =
+    let
+      val () = checkKdfParams (lim, kdf)
+      val () = validateSalt (kdf, salt)
+    in
+      case kdf of
+        Pbkdf2Sha1 {iterations} =>
+          (Pbkdf2Sha1.derive {password = startKeyBytes, salt = salt, iterations = iterations, dkLen = keySize}
+           handle Domain => fail (CorruptEncryptionData, "invalid PBKDF2-SHA1 parameters")
+                | Size => fail (CorruptEncryptionData, "invalid PBKDF2-SHA1 key size"))
+      | Pbkdf2Sha256 {iterations} =>
+          (Pbkdf2Sha256.derive {password = startKeyBytes, salt = salt, iterations = iterations, dkLen = keySize}
+           handle Domain => fail (CorruptEncryptionData, "invalid PBKDF2-SHA256 parameters")
+                | Size => fail (CorruptEncryptionData, "invalid PBKDF2-SHA256 key size"))
+      | Argon2id {iterations, memoryKiB, lanes} =>
+          let
+            val kdfLim : Kdf.kdf_limits =
+              case lim of
+                NONE => Kdf.defaultLimits
+              | SOME l => {
+                  maxArgon2MemoryKiB = #maxArgon2MemoryKiB l,
+                  maxArgon2Iterations = #maxArgon2Iterations l,
+                  maxArgon2Lanes = maxArgon2LanesCap,
+                  maxScryptN = #maxScryptN Kdf.defaultLimits,
+                  maxScryptR = #maxScryptR Kdf.defaultLimits,
+                  maxScryptP = #maxScryptP Kdf.defaultLimits
+                }
+          in
+            Kdf.argon2id kdfLim {
+              password = startKeyBytes, salt = salt, iterations = iterations,
+              memoryKiB = memoryKiB, lanes = lanes, dkLen = keySize
+            }
+            handle CryptoError.CryptoError {code = "KDF-LIMIT", message} => fail (LimitExceeded, message)
+                 | CryptoError.CryptoError {message, ...} => fail (CorruptEncryptionData, message)
+          end
+    end
 
   fun computeChecksum (alg : checksum_alg, compBytes : Word8Vector.vector) : Word8Vector.vector option =
     let
@@ -372,12 +559,39 @@ struct
       : Word8Vector.vector =
     let
       val () =
+        if IntInf.< (#uncompressedSize meta, IntInf.fromInt 0) then
+          fail (CorruptEncryptionData, "negative uncompressedSize in encryption metadata")
+        else ()
+      val () =
         case #maxUncompressedBytes lim of
           SOME cap =>
-            if IntInf.> (#uncompressedSize meta, cap) then
+            if IntInf.< (cap, IntInf.fromInt 0) orelse IntInf.> (#uncompressedSize meta, cap) then
               fail (LimitExceeded, "encrypted entry uncompressed size exceeds limit")
             else ()
         | NONE => ()
+      (* Enforce KDF DoS limits first so adversarial KDF metadata fails fast with LimitExceeded. *)
+      val () = checkKdfParams (SOME lim, #kdf meta)
+      val () = validateSalt (#kdf meta, #salt meta)
+      val () =
+        if isValidKeySize (#cipher meta, #keySize meta) then ()
+        else fail (CorruptEncryptionData, "keySize does not match ODF cipher algorithm")
+      val () =
+        if Word8Vector.length (#iv meta) = expectedIvLen (#cipher meta) then ()
+        else fail (CorruptEncryptionData, "initialisation-vector length does not match ODF cipher algorithm")
+      val ctLen = Word8Vector.length ciphertext
+      val () =
+        case #cipher meta of
+          BlowfishCfb => ()
+        | Aes256Gcm =>
+            if ctLen < 16 then
+              fail (CorruptEncryptionData, "AES-256-GCM ciphertext shorter than 16-byte tag")
+            else ()
+        | _ =>
+            if ctLen = 0 orelse ctLen mod 16 <> 0 then
+              fail (CorruptEncryptionData, "AES-CBC ciphertext must be non-empty and 16-byte aligned")
+            else ()
+      val () = validateChecksumMeta (#cipher meta, #checksum meta, #checksumBytes meta)
+
       val skBytes = deriveStartKey (#startKey meta, password)
       val cKey = deriveCipherKey (SOME lim, #kdf meta, skBytes, #salt meta, #keySize meta)
       val compBytes =
@@ -395,52 +609,38 @@ struct
             (Aes.cbcDecryptW3cPad {key = Aes.expandKey cKey, iv = #iv meta, data = ciphertext}
              handle CryptoError.CryptoError _ => fail (WrongPassword, "AES-256-CBC decryption/padding failed"))
         | Aes256Gcm =>
-            let val n = Word8Vector.length ciphertext
+            let
+              val ct = Word8VectorSlice.vector (Word8VectorSlice.slice (ciphertext, 0, SOME (ctLen - 16)))
+              val tag = Word8VectorSlice.vector (Word8VectorSlice.slice (ciphertext, ctLen - 16, SOME 16))
             in
-              if n < 16 then fail (CorruptEncryptionData, "AES-256-GCM ciphertext shorter than 16-byte tag")
-              else
-                let
-                  val ct = Word8VectorSlice.vector (Word8VectorSlice.slice (ciphertext, 0, SOME (n - 16)))
-                  val tag = Word8VectorSlice.vector (Word8VectorSlice.slice (ciphertext, n - 16, SOME 16))
-                in
-                  Aes.gcmDecrypt {
-                    key = Aes.expandKey cKey, iv = #iv meta,
-                    aad = Word8Vector.fromList [], ciphertext = ct, tag = tag
-                  }
-                  handle CryptoError.CryptoError _ => fail (IntegrityCheckFailed, "AES-256-GCM authentication tag mismatch")
-                end
+              Aes.gcmDecrypt {
+                key = Aes.expandKey cKey, iv = #iv meta,
+                aad = Word8Vector.fromList [], ciphertext = ct, tag = tag
+              }
+              handle CryptoError.CryptoError _ => fail (IntegrityCheckFailed, "AES-256-GCM authentication tag mismatch")
             end
       val () =
         case (#checksum meta, #checksumBytes meta) of
-          (ChecksumNone, _) => ()
+          (ChecksumNone, NONE) => ()
         | (alg, SOME expCsum) =>
             (case computeChecksum (alg, compBytes) of
                SOME actCsum =>
                  if ConstantTime.equalBytes (actCsum, expCsum) then ()
-                 else fail (WrongPassword, "ODF entry checksum mismatch (wrong password or tampered ciphertext)")
-             | NONE => ())
-        | (_, NONE) => ()
-      val maxOutOpt =
-        case #maxUncompressedBytes lim of
-          NONE => NONE
-        | SOME cap =>
-            let
-              val capped =
-                if IntInf.< (cap, IntInf.fromInt 0) then SOME 0
-                else
-                  case Int.maxInt of
-                    SOME m =>
-                      if IntInf.> (cap, IntInf.fromInt m) then NONE
-                      else SOME (IntInf.toInt cap)
-                  | NONE =>
-                      SOME (IntInf.toInt cap handle Overflow => Deflate.defaultMaxOutput)
-            in
-              capped
-            end
+                 else
+                   (case #cipher meta of
+                      Aes256Gcm => fail (IntegrityCheckFailed, "ODF entry checksum mismatch")
+                    | _ => fail (WrongPassword, "ODF entry checksum mismatch (wrong password or tampered ciphertext)"))
+             | NONE => fail (CorruptEncryptionData, "internal checksum algorithm error"))
+        | _ => fail (CorruptEncryptionData, "missing ODF entry checksum")
     in
-      Deflate.decompressWithLimit maxOutOpt compBytes
+      Deflate.decompressWith (#maxUncompressedBytes lim) compBytes
       handle Deflate.CompressError {code = "OUTPUT-LIMIT", message, ...} =>
           fail (LimitExceeded, "encrypted entry inflated size exceeds maxUncompressedBytes (" ^ message ^ ")")
-        | _ => fail (WrongPassword, "failed to inflate decrypted ODF entry (wrong password or corrupt stream)")
+        | Deflate.CompressError {code = "INVALID-LIMIT", message, ...} =>
+          fail (LimitExceeded, "invalid maxUncompressedBytes limit (" ^ message ^ ")")
+        | _ =>
+          (case #cipher meta of
+             Aes256Gcm => fail (CorruptEncryptionData, "failed to inflate authenticated AES-GCM ODF entry")
+           | _ => fail (WrongPassword, "failed to inflate decrypted ODF entry (wrong password or corrupt stream)"))
     end
 end

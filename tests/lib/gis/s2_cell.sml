@@ -112,11 +112,44 @@ struct
         andalso GS.areaSteradians covPoly >= GS.areaSteradians triPoly - 1.0e~12)
     end
 
+  fun testBudgetAndWideRectRegressions () =
+    let
+      val f0 = S2.fromToken "1"
+      val ax = GS.fromLonLatDeg (10.0, 45.0)
+      val cap = GS.capFromAxisAngle (ax, 0.2)
+      val mod2Cells = S2.coverCap {minLevel = 0, maxLevel = 12, levelMod = 2, maxCells = 8} cap
+      val bandRect = GS.rectFromDeg {loLon = ~180.0, loLat = 10.0, hiLon = 180.0, hiLat = 20.0}
+      val bandCells = S2.coverRect {minLevel = 0, maxLevel = 6, levelMod = 1, maxCells = 24} bandRect
+      val wideRect = GS.rectFromDeg {loLon = ~120.0, loLat = 10.0, hiLon = 120.0, hiLat = 20.0}
+      val wideCells = S2.coverRect {minLevel = 0, maxLevel = 6, levelMod = 1, maxCells = 16} wideRect
+      fun coversLonLat (cs, lon, lat) =
+        let val leaf = S2.fromLonLatDeg (lon, lat)
+        in Vector.exists (fn c => S2.contains (c, leaf)) cs end
+    in
+      raises ("allNeighbors (30, faceCell) enforces maxGridCells immediately",
+        isErr E.LimitExceeded, fn () => S2.allNeighbors (30, f0));
+      check ("coverCap with levelMod=2 strictly honors maxCells=8",
+        Vector.length mod2Cells >= 1 andalso Vector.length mod2Cells <= 8
+        andalso Vector.exists (fn c => S2.contains (c, S2.fromPoint ax)) mod2Cells);
+      check ("coverRect covers full-lon latitude band around entire globe",
+        Vector.length bandCells <= 24
+        andalso coversLonLat (bandCells, 0.0, 15.0)
+        andalso coversLonLat (bandCells, 90.0, 15.0)
+        andalso coversLonLat (bandCells, 180.0, 15.0)
+        andalso coversLonLat (bandCells, ~90.0, 15.0));
+      check ("coverRect covers wide 240-deg rect cleanly",
+        Vector.length wideCells <= 16
+        andalso coversLonLat (wideCells, ~100.0, 15.0)
+        andalso coversLonLat (wideCells, 0.0, 15.0)
+        andalso coversLonLat (wideCells, 100.0, 15.0))
+    end
+
   val tests =
     Test.describe "gis/s2_cell"
       [Test.it "faces-tokens-and-projection" testFacesTokensAndProjection,
        Test.it "hierarchy-and-neighbors" testHierarchyAndNeighbors,
-       Test.it "region-coverer" testRegionCoverer]
+       Test.it "region-coverer" testRegionCoverer,
+       Test.it "budget-and-wide-rect-regressions" testBudgetAndWideRectRegressions]
 end
 
 structure GisS2CellMain = Main (struct val name = "gis/s2_cell" val tests = GisS2CellTests.tests end)

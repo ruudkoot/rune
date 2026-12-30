@@ -78,7 +78,7 @@
      "kind": "val",
      "name": "lcpArrayBytes",
      "spec": "val lcpArrayBytes : Word8Vector.vector * int vector -> int vector",
-     "doc": "`lcpArrayBytes (bytes, sa)` computes Kasai's LCP array for `(bytes, sa)` in O(n) time.\n\n**Raises** `Size` if `Word8Vector.length bytes <> Vector.length sa`.\n\n",
+     "doc": "`lcpArrayBytes (bytes, sa)` computes Kasai's LCP array for `(bytes, sa)` in O(n) time, assuming `sa` is the suffix array of `bytes`.\n\n**Raises** `Size` if `Word8Vector.length bytes <> Vector.length sa`.\n\n**Raises** `Domain` if `sa` is not a valid permutation of `0 .. Word8Vector.length bytes - 1`.\n\n",
      "page": "sig/SUFFIX_ARRAY.md#val-lcparraybytes"
     },
     {
@@ -92,7 +92,7 @@
      "kind": "val",
      "name": "invertBwt",
      "spec": "val invertBwt : {bwt : Word8Vector.vector, primaryIndex : int} -> Word8Vector.vector",
-     "doc": "`invertBwt {bwt, primaryIndex}` reconstructs the original byte vector in O(n) time via LF-mapping.\n\n**Raises** `Domain` if `primaryIndex` is out of bounds for non-empty `bwt`.\n\n",
+     "doc": "`invertBwt {bwt, primaryIndex}` reconstructs the original byte vector in O(n) time via LF-mapping.\n\n**Raises** `Domain` if `primaryIndex` is out of bounds (`primaryIndex <> 0` for empty `bwt`, or `primaryIndex < 0` or `primaryIndex >= Word8Vector.length bwt` for non-empty `bwt`).\n\n",
      "page": "sig/SUFFIX_ARRAY.md#val-invertbwt"
     }
    ]

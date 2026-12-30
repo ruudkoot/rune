@@ -1107,21 +1107,7 @@ struct
             if g > oneI then
               if g < n then SOME g else NONE
             else
-              let
-                val r' = r * 2
-                fun runBatch (i, yy, qq) =
-                  if i >= Int.min (128, r - k) then (yy, qq)
-                  else
-                    let
-                      val yy' = IntInf.mod (IntInf.+ (IntInf.* (yy, yy), c), n)
-                      val qq' = IntInf.mod (IntInf.* (qq, IntInf.abs (IntInf.- (x, yy'))), n)
-                    in
-                      runBatch (i + 1, yy', qq')
-                    end
-                val _ = runBatch
-              in
-                step (c, y, y, y, oneI, r', 0, steps)
-              end
+              step (c, y, y, y, oneI, r * 2, 0, steps)
           end
         else
           let
@@ -1143,17 +1129,19 @@ struct
             else if g < n then SOME g
             else
               let
-                fun backtrack (yy) =
-                  let
-                    val yy' = IntInf.mod (IntInf.+ (IntInf.* (yy, yy), c), n)
-                    val g1 = gcdInf (IntInf.abs (IntInf.- (x, yy')), n)
-                  in
-                    if g1 = oneI then backtrack yy'
-                    else if g1 < n then SOME g1
-                    else NONE
-                  end
+                fun backtrack (i, yy) =
+                  if i >= m then NONE
+                  else
+                    let
+                      val yy' = IntInf.mod (IntInf.+ (IntInf.* (yy, yy), c), n)
+                      val g1 = gcdInf (IntInf.abs (IntInf.- (x, yy')), n)
+                    in
+                      if g1 = oneI then backtrack (i + 1, yy')
+                      else if g1 < n then SOME g1
+                      else NONE
+                    end
               in
-                backtrack ys
+                backtrack (0, ys)
               end
           end
       fun tryC cInt =
@@ -1312,26 +1300,33 @@ struct
         end
     end
 
-  (* Precompute discriminants -3 >= D >= -4000 grouped by small class numbers. *)
-  val ecppDiscs : (IntInf.int * int) list =
-    let
-      fun scan (d, acc) =
-        if d > 4000 then List.rev acc
-        else if d mod 4 = 0 orelse d mod 4 = 3 then
-          let
-            val dNeg = IntInf.fromInt (~d)
-            val h = List.length (reducedForms dNeg)
-          in
-            if h >= 1 andalso h <= 20 then scan (d + 1, (dNeg, h) :: acc)
+  (* Lazily precompute discriminants -3 >= D >= -4000 grouped by small class numbers. *)
+  val ecppDiscsRef : (IntInf.int * int) list option ref = ref NONE
+
+  fun getEcppDiscs () : (IntInf.int * int) list =
+    case !ecppDiscsRef of
+      SOME ds => ds
+    | NONE =>
+        let
+          fun scan (d, acc) =
+            if d > 4000 then List.rev acc
+            else if d mod 4 = 0 orelse d mod 4 = 3 then
+              let
+                val dNeg = IntInf.fromInt (~d)
+                val h = List.length (reducedForms dNeg)
+              in
+                if h >= 1 andalso h <= 20 then scan (d + 1, (dNeg, h) :: acc)
+                else scan (d + 1, acc)
+              end
             else scan (d + 1, acc)
-          end
-        else scan (d + 1, acc)
-      val all = scan (3, [])
-      fun byH h = List.filter (fn (_, hh) => hh = h) all
-      fun byRange (lo, hi) = List.filter (fn (_, hh) => hh >= lo andalso hh <= hi) all
-    in
-      byH 1 @ byH 2 @ byRange (3, 4) @ byRange (5, 10) @ byRange (11, 20)
-    end
+          val all = scan (3, [])
+          fun byH h = List.filter (fn (_, hh) => hh = h) all
+          fun byRange (lo, hi) = List.filter (fn (_, hh) => hh >= lo andalso hh <= hi) all
+          val ds = byH 1 @ byH 2 @ byRange (3, 4) @ byRange (5, 10) @ byRange (11, 20)
+        in
+          ecppDiscsRef := SOME ds;
+          ds
+        end
 
   fun candidateOrders (n : IntInf.int, dNeg : IntInf.int, u : IntInf.int, v : IntInf.int) : IntInf.int list =
     let
@@ -1380,7 +1375,7 @@ struct
           else if not (ecppBoundOk (n, cur)) then NONE
           else if isPseudoPrime cur then SOME (IntInf.quot (m, cur), cur)
           else
-            case rhoSplit (cur, 400) of
+            case rhoSplit (cur, 1500) of
               NONE => NONE
             | SOME g =>
                 let
@@ -1501,15 +1496,17 @@ struct
                       | SOME (u, v) =>
                           let
                             val orders = candidateOrders (p, dNeg, u, v)
-                            fun pickOrder [] = NONE
-                              | pickOrder (m :: ms) =
+                            val splitOrders =
+                              List.mapPartial
+                                (fn m =>
                                   case splitCurveOrder (p, m) of
                                     SOME (s, q) => SOME (m, s, q)
-                                  | NONE => pickOrder ms
+                                  | NONE => NONE)
+                                orders
                           in
-                            case pickOrder orders of
-                              NONE => tryDiscs (rest, r)
-                            | SOME (m, s, q) =>
+                            case splitOrders of
+                              [] => tryDiscs (rest, r)
+                            | _ =>
                                 (case hilbertClassPoly dNeg of
                                    NONE => tryDiscs (rest, r)
                                  | SOME hPoly =>
@@ -1518,36 +1515,42 @@ struct
                                       | SOME (j0, r1) =>
                                           let
                                             val (twists, r2) = curveTwists (p, dNeg, j0, r1)
-                                            fun tryTwists [] = tryDiscs (rest, r2)
-                                              | tryTwists ((a, b) :: ts) =
+                                            fun tryOrders ([], rCur) = tryDiscs (rest, rCur)
+                                              | tryOrders ((m, s, q) :: os, rCur) =
                                                   let
-                                                    val discE =
-                                                      IntInf.mod
-                                                        (IntInf.+
-                                                           (IntInf.* (fourI, IntInf.* (a, IntInf.* (a, a))),
-                                                            IntInf.* (twentySevenI, IntInf.* (b, b))),
-                                                         p)
+                                                    fun tryTwists [] = tryOrders (os, rCur)
+                                                      | tryTwists ((a, b) :: ts) =
+                                                          let
+                                                            val discE =
+                                                              IntInf.mod
+                                                                (IntInf.+
+                                                                   (IntInf.* (fourI, IntInf.* (a, IntInf.* (a, a))),
+                                                                    IntInf.* (twentySevenI, IntInf.* (b, b))),
+                                                                 p)
+                                                          in
+                                                            if gcdInf (discE, p) <> oneI then tryTwists ts
+                                                            else
+                                                              case findPointAndVerifyCurve (p, a, b, m, s) of
+                                                                NONE => tryTwists ts
+                                                              | SOME (px, py) =>
+                                                                  (case prove (q, rCur) of
+                                                                     NONE => tryOrders (os, rCur)
+                                                                   | SOME (subC, r3) =>
+                                                                       SOME (Ecpp {
+                                                                         n = p, disc = dNeg,
+                                                                         a = a, b = b, m = m, s = s, q = q,
+                                                                         px = px, py = py, sub = subC
+                                                                       }, r3))
+                                                          end
                                                   in
-                                                    if gcdInf (discE, p) <> oneI then tryTwists ts
-                                                    else
-                                                      case findPointAndVerifyCurve (p, a, b, m, s) of
-                                                        NONE => tryTwists ts
-                                                      | SOME (px, py) =>
-                                                          (case prove (q, r2) of
-                                                             NONE => NONE
-                                                           | SOME (subC, r3) =>
-                                                               SOME (Ecpp {
-                                                                 n = p, disc = dNeg,
-                                                                 a = a, b = b, m = m, s = s, q = q,
-                                                                 px = px, py = py, sub = subC
-                                                               }, r3))
+                                                    tryTwists twists
                                                   end
                                           in
-                                            tryTwists twists
+                                            tryOrders (splitOrders, r2)
                                           end))
                           end
               in
-                tryDiscs (ecppDiscs, rng)
+                tryDiscs (getEcppDiscs (), rng)
               end
     in
       Option.map #1 (prove (n, Random.fromSeed 0wx517CC1B727220A95))
@@ -1560,7 +1563,10 @@ struct
     else
       case provePrime n of
         SOME c => verifyCert c
-      | NONE => false
+      | NONE =>
+          MathError.raiseError
+            (MathError.Budget, "Prime.isPrime",
+             "failed to construct primality certificate for probable prime")
 
   fun isPrimePower (n : IntInf.int) : (IntInf.int * int) option =
     if IntInf.<= (n, oneI) then NONE
@@ -1800,18 +1806,25 @@ struct
           end
         else
           let
+            val initAcc = if lo = twoI then [twoI] else []
+            val startOdd =
+              if lo = twoI then threeI
+              else if IntInf.andb (lo, oneI) = zeroI then IntInf.+ (lo, oneI)
+              else lo
             fun scan (c, acc) =
               if IntInf.> (c, hi) then Vector.fromList (List.rev acc)
-              else if isPrime c then scan (IntInf.+ (c, oneI), c :: acc)
-              else scan (IntInf.+ (c, oneI), acc)
+              else if isPrime c then scan (IntInf.+ (c, twoI), c :: acc)
+              else scan (IntInf.+ (c, twoI), acc)
           in
-            scan (lo, [])
+            scan (startOdd, initAcc)
           end
       end
 
   fun firstPrimes (n : int) : IntInf.int vector =
     if n < 0 then
       MathError.raiseError (MathError.Domain, "Prime.firstPrimes", "count must be >= 0")
+    else if n > 50000000 then
+      MathError.raiseError (MathError.Budget, "Prime.firstPrimes", "count exceeds sieve budget")
     else if n = 0 then Vector.fromList []
     else if n <= smallTrialCount then
       Vector.tabulate (n, fn i => Vector.sub (smallPrimesInf, i))
@@ -1873,6 +1886,36 @@ struct
 
   (* ---- Exact Meissel-Lehmer primePi ---- *)
 
+  val piWheelProd : int = 30030
+  val piWheelPhi : int = 5760
+  val piWheelTblRef : int vector option ref = ref NONE
+  val primePiMaxX : IntInf.int = IntInf.fromInt 100000000000000
+
+  fun getPiWheelTbl () : int vector =
+    case !piWheelTblRef of
+      SOME v => v
+    | NONE =>
+        let
+          val arr = Array.array (piWheelProd + 1, 0)
+          fun ok x =
+            x mod 2 <> 0 andalso x mod 3 <> 0 andalso x mod 5 <> 0
+            andalso x mod 7 <> 0 andalso x mod 11 <> 0 andalso x mod 13 <> 0
+          fun fill (i, c) =
+            if i > piWheelProd then ()
+            else
+              let
+                val c' = if i > 0 andalso ok i then c + 1 else c
+              in
+                Array.update (arr, i, c');
+                fill (i + 1, c')
+              end
+          val () = fill (0, 0)
+          val v = Vector.tabulate (piWheelProd + 1, fn i => Array.sub (arr, i))
+        in
+          piWheelTblRef := SOME v;
+          v
+        end
+
   fun primePi (x : IntInf.int) : IntInf.int =
     if IntInf.< (x, twoI) then zeroI
     else if IntInf.<= (x, IntInf.fromInt smallPrimeBound) then
@@ -1890,6 +1933,8 @@ struct
       in
         IntInf.fromInt (bsearch (0, smallTrialCount - 1))
       end
+    else if IntInf.> (x, primePiMaxX) then
+      MathError.raiseError (MathError.Budget, "Prime.primePi", "x exceeds primePi sieve budget (10^14)")
     else
       let
         (* Choose sieve limit S = max(floor(x^(1/2)), min(floor(x^(2/3)), 8000000)). *)
@@ -1937,34 +1982,13 @@ struct
           else if m = 2 then 1
           else Array.sub (piOdd, (m - 1) div 2)
 
-        (* Exact wheel of first 6 primes: P6 = 2*3*5*7*11*13 = 30030, phi(30030) = 5760. *)
-        val wProd = 30030
-        val wPhi = 5760
-        val wheelTbl : int vector =
-          let
-            val arr = Array.array (wProd + 1, 0)
-            fun ok x =
-              x mod 2 <> 0 andalso x mod 3 <> 0 andalso x mod 5 <> 0
-              andalso x mod 7 <> 0 andalso x mod 11 <> 0 andalso x mod 13 <> 0
-            fun fill (i, c) =
-              if i > wProd then ()
-              else
-                let
-                  val c' = if i > 0 andalso ok i then c + 1 else c
-                in
-                  Array.update (arr, i, c');
-                  fill (i + 1, c')
-                end
-            val () = fill (0, 0)
-          in
-            Vector.tabulate (wProd + 1, fn i => Array.sub (arr, i))
-          end
+        val wheelTbl = getPiWheelTbl ()
 
         fun phi6 (m : IntInf.int) : IntInf.int =
           let
-            val (q, r) = IntInf.quotRem (m, IntInf.fromInt wProd)
+            val (q, r) = IntInf.quotRem (m, IntInf.fromInt piWheelProd)
           in
-            IntInf.+ (IntInf.* (q, IntInf.fromInt wPhi),
+            IntInf.+ (IntInf.* (q, IntInf.fromInt piWheelPhi),
                       IntInf.fromInt (Vector.sub (wheelTbl, IntInf.toInt r)))
           end
 
@@ -2050,7 +2074,8 @@ struct
         val kf = Real.fromInt k
         val lk = Math.ln kf
         val llk = Math.ln lk
-        val est = IntInf.fromInt (Real.round (kf * (lk + llk - 1.0 + (llk - 2.0) / lk)))
+        val est =
+          IntInf.fromLarge (Real.toLargeInt IEEEReal.TO_NEAREST (kf * (lk + llk - 1.0 + (llk - 2.0) / lk)))
         val loGuess = IntInf.max (twoI, IntInf.- (est, IntInf.fromInt (Int.max (1000, k div 50))))
         val hiGuess = IntInf.+ (est, IntInf.fromInt (Int.max (1000, k div 25)))
         val kI = IntInf.fromInt k
@@ -2066,8 +2091,9 @@ struct
             end
         val approx = bsearch (loGuess, hiGuess)
         val c0 = primePi (IntInf.- (approx, oneI))
+        val approxPrime = isPrime approx
       in
-        if c0 = IntInf.fromInt (k - 1) andalso isPrime approx then approx
+        if c0 = IntInf.fromInt (k - 1) andalso approxPrime then approx
         else
           let
             fun scanUp (p, cnt) =
@@ -2078,7 +2104,7 @@ struct
               if isPrime p then
                 if cnt = k then p else scanDown (IntInf.- (p, oneI), cnt - 1)
               else scanDown (IntInf.- (p, oneI), cnt)
-            val cntApprox = IntInf.toInt (primePi approx)
+            val cntApprox = IntInf.toInt c0 + (if approxPrime then 1 else 0)
           in
             if cntApprox < k then scanUp (IntInf.+ (approx, oneI), cntApprox)
             else scanDown (approx, cntApprox)
@@ -2238,23 +2264,22 @@ struct
             MathError.raiseError
               (MathError.Budget, "Prime.isRegularPrime", "prime exceeds O(p^2) regularity budget")
         val deg = pInt - 2 (* compute g_0 .. g_{p-3} *)
-        (* Precompute c[j] = 1/(j+1)! mod p for j = 0 .. deg-1. *)
+        (* Precompute c[j] = 1/(j+1)! mod p for j = 0 .. deg-1 with a single inversion. *)
         val cArr = Array.array (deg, zeroI)
-        val () = Array.update (cArr, 0, oneI)
-        fun fillFactInv (j, factMod) =
-          if j >= deg then ()
+        fun prodFact (k, acc) =
+          if k > deg then acc
+          else prodFact (k + 1, IntInf.mod (IntInf.* (acc, IntInf.fromInt k), p))
+        val factDeg = prodFact (2, oneI)
+        val invDeg =
+          case invModOpt (factDeg, p) of
+            SOME v => v
+          | NONE => zeroI
+        fun fillBack (j, invCur) =
+          if j < 0 then ()
           else
-            let
-              val fNext = IntInf.mod (IntInf.* (factMod, IntInf.fromInt (j + 1)), p)
-              val invF =
-                case invModOpt (fNext, p) of
-                  SOME v => v
-                | NONE => zeroI
-            in
-              Array.update (cArr, j, invF);
-              fillFactInv (j + 1, fNext)
-            end
-        val () = fillFactInv (1, oneI)
+            (Array.update (cArr, j, invCur);
+             fillBack (j - 1, IntInf.mod (IntInf.* (invCur, IntInf.fromInt (j + 1)), p)))
+        val () = fillBack (deg - 1, invDeg)
         val gArr = Array.array (deg, zeroI)
         val () = Array.update (gArr, 0, oneI)
         val () =

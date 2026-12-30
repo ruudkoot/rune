@@ -18,13 +18,22 @@ struct
     | outcomeName Cancelled = "cancelled"
     | outcomeName (Failed m) = "not started: " ^ m
 
-  fun size path = Position.toInt (OS.FileSys.fileSize path) handle OS.SysErr _ => 0
+  val maxInt = Option.getOpt (Int.maxInt, 1073741823)
+
+  fun addSat (a : int, b : int) : int =
+    if a >= maxInt - b then maxInt else a + b
+
+  fun size path =
+    (Position.toInt (OS.FileSys.fileSize path)
+     handle Overflow => maxInt
+          | OS.SysErr _ => 0)
 
   (* a file's descriptor, by number, for Subprocess; and the descriptor to close *)
   fun openIn path = Posix.FileSys.openf (path, Posix.FileSys.O_RDONLY, Posix.FileSys.O.flags [])
   fun create path = Posix.FileSys.creat (path, Posix.FileSys.S.flags [Posix.FileSys.S.irusr, Posix.FileSys.S.iwusr,
                                                                       Posix.FileSys.S.irgrp, Posix.FileSys.S.iroth])
   fun number fd = SysWord.toInt (Posix.FileSys.fdToWord fd)
+  fun closeQuiet fd = Posix.IO.close fd handle OS.SysErr _ => ()
 
   val term = Posix.Signal.term
   val kill = Posix.Signal.kill
@@ -32,11 +41,16 @@ struct
   (* the grace a group has between TERM and KILL *)
   val grace = Time.fromSeconds 2
 
-  datatype state = Waiting | Running of {pid : int, start : Time.time, killedAt : Time.time option, why : outcome option,
-                                                   others : int list}
-                 | Done of bool
+  datatype state =
+      Waiting
+    | Running of {pid : int, start : Time.time, killedAt : Time.time option,
+                  sigkilled : bool, why : outcome option, others : int list}
+    | Done of bool
 
   fun signalGroup (pid, s) = (Subprocess.kill (pid, s); true) handle OS.SysErr _ => false
+
+  fun elapsed (now, start) =
+    if Time.>= (now, start) then Time.- (now, start) else Time.zeroTime
 
   (* The groups of the processes under these, apart from their own: a job
      may start a program in a group of its own, to end it as one, and a
@@ -92,12 +106,14 @@ struct
      process it starts with it (a soft limit, which a child may lower but
      not raise past). None for a sanitizer's job, which reserves terabytes
      for its shadow memory: one whose program, arguments or environment
-     name a sanitizer (asan, msan, tsan, -fsanitize) -- the ways and jobs
-     of tests/runner say so in their arguments. None too where an int
-     cannot hold it (a host's 32-bit int), as nothing spawns there. *)
+     name a sanitizer (asan, msan, tsan, ubsan, -fsanitize). None too where
+     an int cannot hold it (a host's 32-bit int), as nothing spawns there. *)
   fun sanitizer (c : command) =
-    List.exists (fn s => List.exists (fn w => String.isSubstring w s) ["asan", "msan", "tsan", "sanitize"])
-                (#program c :: #args c @ #env c)
+    List.exists (fn s =>
+      let val low = String.map Char.toLower s
+      in List.exists (fn w => String.isSubstring w low) ["asan", "msan", "tsan", "ubsan", "sanitize"] end)
+      (#program c :: #args c @ #env c)
+
   fun addressSpace (c : command) =
     case Int.precision of
       SOME p => if p > 40 andalso not (sanitizer c) then SOME (16 * 1024 * 1024 * 1024) else NONE
@@ -106,17 +122,17 @@ struct
   fun start (c : command) =
     let
       val i = openIn (#stdin c)
-      val out = create (#stdout c)
-      val err = create (#stderr c)
+      val out = create (#stdout c) handle e => (closeQuiet i; raise e)
+      val err = create (#stderr c) handle e => (closeQuiet i; closeQuiet out; raise e)
       val pid =
         Subprocess.spawn {program = #program c, args = #args c, env = SOME (#env c), search = false,
                           dir = SOME (#dir c), stdin = SOME (number i), stdout = SOME (number out),
                           stderr = SOME (number err), group = true,
                           limits = {addressSpace = addressSpace c, cpuTime = NONE,
                                     fileSize = if #cap c > 0 then SOME (#cap c) else NONE, core = SOME 0}}
-        handle e => (Posix.IO.close i; Posix.IO.close out; Posix.IO.close err; raise e)
+        handle e => (closeQuiet i; closeQuiet out; closeQuiet err; raise e)
     in
-      Posix.IO.close i; Posix.IO.close out; Posix.IO.close err; pid
+      closeQuiet i; closeQuiet out; closeQuiet err; pid
     end
 
   fun run {commands : command vector, cpus, memory, finished, tick} =
@@ -150,13 +166,13 @@ struct
         let
           fun launch i =
             (let val pid = start (command i)
-             in Array.update (state, i, Running {pid = pid, start = Runtime.clock (), killedAt = NONE, why = NONE,
-                                                 others = []});
+             in Array.update (state, i, Running {pid = pid, start = Runtime.clock (), killedAt = NONE,
+                                                 sigkilled = false, why = NONE, others = []});
                 running := (pid, i) :: !running
              end)
             handle OS.SysErr (m, _) => finish (i, {outcome = Failed m, wall = Time.zeroTime, user = Time.zeroTime,
-                                                          system = Time.zeroTime, peakResident = 0, outputBytes = 0,
-                                                          leaked = false})
+                                                   system = Time.zeroTime, peakResident = 0, outputBytes = 0,
+                                                   leaked = false})
         in
           List.app launch (Scheduler.admit (sched, {cpus = cpus, memory = memory}))
         end
@@ -171,9 +187,9 @@ struct
                | SOME (_, i) =>
                    let
                      val () = running := List.filter (fn (p, _) => p <> pid) (!running)
-                     val (start, why, others) = case Array.sub (state, i) of
-                                                  Running {start, why, others, ...} => (start, why, others)
-                                                | _ => (Runtime.clock (), NONE, [])
+                     val (startT, why, others) = case Array.sub (state, i) of
+                                                   Running {start, why, others, ...} => (start, why, others)
+                                                 | _ => (Runtime.clock (), NONE, [])
                      (* the group outlived its leader: kill the rest *)
                      val leaked = signalGroup (pid, probe) andalso (ignore (signalGroup (pid, kill)); true)
                      val () = List.app (fn g => ignore (signalGroup (g, kill))) others
@@ -186,12 +202,19 @@ struct
                              Posix.Process.W_EXITED => Exited 0
                            | Posix.Process.W_EXITSTATUS w => Exited (Word8.toInt w)
                            | Posix.Process.W_SIGNALED s => Signalled (SysWord.toInt (Posix.Signal.toWord s))
-                           | Posix.Process.W_STOPPED s => Signalled (SysWord.toInt (Posix.Signal.toWord s))
-                     val bytes = size (#stdout c) + size (#stderr c)
-                     (* output that reached the cap is the cap, however the process
-                        ended: a shell reports its child's SIGXFSZ as an exit status *)
-                     val outcome = if #cap c > 0 andalso bytes >= #cap c andalso not (isSome why) then Capped else outcome
-                     val r = {outcome = outcome, wall = Time.- (Runtime.clock (), start), user = user, system = system,
+                           | Posix.Process.W_STOPPED s =>
+                               (ignore (signalGroup (pid, kill));
+                                (ignore (Subprocess.wait (SOME pid)) handle OS.SysErr _ => ());
+                                Signalled (SysWord.toInt (Posix.Signal.toWord s)))
+                     val outBytes = size (#stdout c)
+                     val errBytes = size (#stderr c)
+                     val bytes = addSat (outBytes, errBytes)
+                     (* output that hit RLIMIT_FSIZE or exceeded the combined cap is Capped *)
+                     val capped =
+                       #cap c > 0
+                       andalso (outBytes >= #cap c orelse errBytes >= #cap c orelse bytes > #cap c)
+                     val outcome = if capped andalso not (isSome why) then Capped else outcome
+                     val r = {outcome = outcome, wall = elapsed (Runtime.clock (), startT), user = user, system = system,
                               peakResident = peakResident, outputBytes = bytes, leaked = leaked}
                    in
                      finish (i, r); true
@@ -199,18 +222,19 @@ struct
       fun watch () =
         let
           val now = Runtime.clock ()
-          val look = Time.> (Time.- (now, !lastLook), Time.fromMilliseconds 50)
+          val look = Time.> (elapsed (now, !lastLook), Time.fromMilliseconds 50)
           val () = if look then lastLook := now else ()
           fun one (_, i) =
             case Array.sub (state, i) of
-              Running {pid, start, killedAt, why, others} =>
+              Running {pid, start = startT, killedAt, sigkilled, why, others} =>
                 (case (why, killedAt) of
                    (NONE, _) =>
                      let
                        val c = command i
                        val reason =
-                         if Time.> (Time.- (now, start), #timeout c) then SOME TimedOut
-                         else if look andalso #cap c > 0 andalso size (#stdout c) + size (#stderr c) > #cap c then SOME Capped
+                         if Time.> (elapsed (now, startT), #timeout c) then SOME TimedOut
+                         else if look andalso #cap c > 0
+                                 andalso addSat (size (#stdout c), size (#stderr c)) > #cap c then SOME Capped
                          else NONE
                      in
                        case reason of
@@ -218,13 +242,16 @@ struct
                        | SOME w =>
                            let val others = groupsUnder [pid]
                            in List.app (fn g => ignore (signalGroup (g, term))) (pid :: others);
-                              Array.update (state, i, Running {pid = pid, start = start, killedAt = SOME now,
-                                                               why = SOME w, others = others})
+                              Array.update (state, i, Running {pid = pid, start = startT, killedAt = SOME now,
+                                                               sigkilled = false, why = SOME w, others = others})
                            end
                      end
-                 | (SOME _, SOME k) => if Time.> (Time.- (now, k), grace) then
-                                          List.app (fn g => ignore (signalGroup (g, kill))) (pid :: others)
-                                        else ()
+                 | (SOME _, SOME k) =>
+                     if not sigkilled andalso Time.> (elapsed (now, k), grace) then
+                       (List.app (fn g => ignore (signalGroup (g, kill))) (pid :: others);
+                        Array.update (state, i, Running {pid = pid, start = startT, killedAt = killedAt,
+                                                         sigkilled = true, why = why, others = others}))
+                     else ()
                  | _ => ())
             | _ => ()
         in

@@ -1274,6 +1274,36 @@ struct
       val () = check ("deep AST > maxTermDepth rejected cleanly",
                       not (isParsed (Mixfix.parseTerm opts (s8, deepPrefix))))
 
+      (* 9. Exponential HO type-inference DAG bomb & shared Arrow type DAG bomb *)
+      fun mkTyDag (0, acc) = acc
+        | mkTyDag (k, acc) = mkTyDag (k - 1, HoTerm.Arrow (acc, acc))
+      val tyDag30 = mkTyDag (30, HoTerm.Base iSort)
+      val () = check ("HoTerm.addConst rejects 30-step Arrow type DAG bomb",
+                      raisesLogicError (fn () =>
+                        HoTerm.addConst (hsAmb, {name = "dagTy", ty = tyDag30, syntax = NONE, binder = NONE})))
+      val () = check ("HoTerm.typeOf rejects 30-step Arrow type DAG bomb",
+                      raisesLogicError (fn () =>
+                        HoTerm.typeOf (hsAmb, HoTerm.Free {name = "v", index = 0, ty = tyDag30})))
+      val () = check ("Mixfix.parseHoTerm rejects 30-step defaultTy DAG cleanly",
+                      isSyntaxError (Mixfix.parseHoTerm
+                        {maxInputBytes = 65536, maxTokens = 8192, maxChartItems = 200000,
+                         defaultTy = SOME tyDag30, freeEnv = [], metaEnv = []}
+                        (hsAmb, "x")))
+
+      val tyBombParams = String.concatWith " " (List.tabulate (21, fn k => "x" ^ Int.toString k))
+      val tyBombBody =
+        String.concatWith " + "
+          (List.tabulate (20, fn k =>
+             let
+               val cur = "x" ^ Int.toString (k + 1)
+               val prev = "x" ^ Int.toString k
+             in
+               cur ^ " " ^ prev ^ " " ^ prev
+             end))
+      val tyBombInput = "\\" ^ tyBombParams ^ ". " ^ tyBombBody
+      val () = check ("Mixfix.parseHoTerm rejects exponential inferred-type bomb cleanly",
+                      isLimitExceeded (Mixfix.parseHoTerm hoOpts (hsAmb, tyBombInput)))
+
       (* formatError & *Exn helpers *)
       val () = check ("formatError SyntaxError",
                       String.isSubstring "syntax error"

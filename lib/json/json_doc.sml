@@ -30,8 +30,9 @@ struct
   fun fromValue (opts : JsonConfig.emit_config) (v : Json.value) : doc =
     let
       val text = Json.encodeWith opts v
-      val cfg =
+      val baseCfg =
         if #trailingComma opts then JsonConfig.jsonc else JsonConfig.rfc8259
+      val cfg = JsonConfig.withLimits JsonConfig.unlimited baseCfg
     in
       parseWith cfg text
     end
@@ -221,12 +222,9 @@ struct
                           val wasEmpty = List.null members
                           val prevMs = JsonCst.ensureLastMemberComma members
                           val newMem = JsonCst.mkNewMember (lastTok, newVal, style, wasEmpty, #useTrailingComma style)
-                          val trail' =
-                            if wasEmpty andalso #multiLine style then JsonCst.Dirty (eol ^ pIndent)
-                            else trailingTrivia
                         in
                           JsonCst.NObject {raw = NONE, openTok = openTok, members = prevMs @ [newMem],
-                                           trailingTrivia = trail', closeTok = closeTok}
+                                           trailingTrivia = trailingTrivia, closeTok = closeTok}
                         end
                   end
               | JsonCst.NArray {openTok, items, trailingTrivia, closeTok, ...} =>
@@ -239,12 +237,9 @@ struct
                         val wasEmpty = List.null items
                         val prevIts = JsonCst.ensureLastItemComma items
                         val newIt = JsonCst.mkNewItem (newVal, style, wasEmpty, #useTrailingComma style)
-                        val trail' =
-                          if wasEmpty andalso #multiLine style then JsonCst.Dirty (eol ^ pIndent)
-                          else trailingTrivia
                       in
                         JsonCst.NArray {raw = NONE, openTok = openTok, items = prevIts @ [newIt],
-                                        trailingTrivia = trail', closeTok = closeTok}
+                                        trailingTrivia = trailingTrivia, closeTok = closeTok}
                       end
                     else
                       case parseArrIdx lastTok of
@@ -260,12 +255,9 @@ struct
                                 val wasEmpty = List.null items
                                 val prevIts = JsonCst.ensureLastItemComma items
                                 val newIt = JsonCst.mkNewItem (newVal, style, wasEmpty, #useTrailingComma style)
-                                val trail' =
-                                  if wasEmpty andalso #multiLine style then JsonCst.Dirty (eol ^ pIndent)
-                                  else trailingTrivia
                               in
                                 JsonCst.NArray {raw = NONE, openTok = openTok, items = prevIts @ [newIt],
-                                                trailingTrivia = trail', closeTok = closeTok}
+                                                trailingTrivia = trailingTrivia, closeTok = closeTok}
                               end
                             else
                               let
@@ -324,7 +316,9 @@ struct
                           if #key m = lastTok andalso not found then del (tail, true, acc)
                           else del (tail, found, JsonCst.ObjMember m :: acc)
                     val ms' = JsonCst.fixMembersAfterDelete (src, del (members, false, []), #useTrailingComma style, #multiLine style)
-                    val trail' = if List.null ms' then JsonCst.Dirty "" else trailingTrivia
+                    val trail' =
+                      if List.null ms' andalso JsonCst.isWhitespaceOnly (JsonCst.rawToString (src, trailingTrivia))
+                      then JsonCst.Dirty "" else trailingTrivia
                   in
                     JsonCst.NObject {raw = NONE, openTok = openTok, members = ms',
                                      trailingTrivia = trail', closeTok = closeTok}
@@ -341,7 +335,9 @@ struct
                             | del (0, _ :: tail, acc) = List.revAppend (acc, tail)
                             | del (i, x :: tail, acc) = del (i - 1, tail, x :: acc)
                           val its' = JsonCst.fixItemsAfterDelete (src, del (idx, items, []), #useTrailingComma style, #multiLine style)
-                          val trail' = if List.null its' then JsonCst.Dirty "" else trailingTrivia
+                          val trail' =
+                            if List.null its' andalso JsonCst.isWhitespaceOnly (JsonCst.rawToString (src, trailingTrivia))
+                            then JsonCst.Dirty "" else trailingTrivia
                         in
                           JsonCst.NArray {raw = NONE, openTok = openTok, items = its',
                                           trailingTrivia = trail', closeTok = closeTok}
@@ -372,22 +368,27 @@ struct
                         let
                           val isFirst = List.null acc
                           val newMem = JsonCst.mkNewMember (newKey, v, style, isFirst, true)
-                          (* If single-line and m was previously first with empty leadTrivia, add a space before m *)
+                          (* If single-line and m was previously first, ensure space before m without clobbering comments *)
                           val m' =
                             if isFirst andalso not (#multiLine style) then
-                              JsonCst.ObjMember {
-                                leadTrivia = JsonCst.Dirty " ", key = #key mr, keyRaw = #keyRaw mr,
-                                afterKeyTrivia = #afterKeyTrivia mr, colon = #colon mr,
-                                beforeValTrivia = #beforeValTrivia mr, value = #value mr,
-                                afterValTrivia = #afterValTrivia mr, comma = #comma mr,
-                                inlineTrivia = #inlineTrivia mr
-                              }
+                              let val lt = JsonCst.rawToString (src, #leadTrivia mr)
+                              in
+                                if String.isPrefix " " lt orelse String.isPrefix "\t" lt then m
+                                else
+                                  JsonCst.ObjMember {
+                                    leadTrivia = JsonCst.Dirty (" " ^ lt), key = #key mr, keyRaw = #keyRaw mr,
+                                    afterKeyTrivia = #afterKeyTrivia mr, colon = #colon mr,
+                                    beforeValTrivia = #beforeValTrivia mr, value = #value mr,
+                                    afterValTrivia = #afterValTrivia mr, comma = #comma mr,
+                                    inlineTrivia = #inlineTrivia mr
+                                  }
+                              end
                             else m
                         in List.revAppend (acc, newMem :: m' :: tail) end
                       else
                         let
                           val isLast = List.null tail
-                          val m' = JsonCst.setMemberComma (m, SOME (JsonCst.Dirty ","))
+                          val m' = JsonCst.ensureMemberComma m
                           val hasComma = not isLast orelse #useTrailingComma style
                           val newMem = JsonCst.mkNewMember (newKey, v, style, false, hasComma)
                         in List.revAppend (acc, m' :: newMem :: tail) end
@@ -458,9 +459,6 @@ struct
                 else ()
               val style = JsonCst.inferArrStyle (src, items, trailingTrivia, pIndent, eol, allowT)
               val wasEmpty = len = 0
-              val trail' =
-                if wasEmpty andalso #multiLine style then JsonCst.Dirty (eol ^ pIndent)
-                else trailingTrivia
               val items' =
                 if idx = len then
                   let
@@ -477,11 +475,16 @@ struct
                               case rest of
                                 JsonCst.ArrItem it :: tail =>
                                   if isFirst andalso not (#multiLine style) then
-                                    JsonCst.ArrItem {
-                                      leadTrivia = JsonCst.Dirty " ", value = #value it,
-                                      afterValTrivia = #afterValTrivia it, comma = #comma it,
-                                      inlineTrivia = #inlineTrivia it
-                                    } :: tail
+                                    let val lt = JsonCst.rawToString (src, #leadTrivia it)
+                                    in
+                                      if String.isPrefix " " lt orelse String.isPrefix "\t" lt then rest
+                                      else
+                                        JsonCst.ArrItem {
+                                          leadTrivia = JsonCst.Dirty (" " ^ lt), value = #value it,
+                                          afterValTrivia = #afterValTrivia it, comma = #comma it,
+                                          inlineTrivia = #inlineTrivia it
+                                        } :: tail
+                                    end
                                   else rest
                               | [] => []
                           in List.revAppend (acc, newIt :: rest') end
@@ -490,7 +493,7 @@ struct
                   in ins (idx, items, []) end
             in
               JsonCst.NArray {raw = NONE, openTok = openTok, items = items',
-                              trailingTrivia = trail', closeTok = closeTok}
+                              trailingTrivia = trailingTrivia, closeTok = closeTok}
             end
         | _ => fail (JsonPos.Pointer, "E_DOC_TYPE", "insertArrayAt target is not an array"))
     in
@@ -526,20 +529,26 @@ struct
                 end
             in copyBudget := SOME (count (nd, rem)) end
 
+      fun wrapPatchErr (code, f) =
+        f ()
+        handle JsonPos.JsonError e =>
+          if #category e = JsonPos.Pointer then fail (JsonPos.Patch, code, #message e)
+          else raise JsonPos.JsonError e
+
       fun applyAdd (curDoc, path, value) =
         case splitLast (JsonPointer.tokens path) of
           NONE => set (curDoc, path, value)
         | SOME (parentToks, lastTok) =>
             let val parentPtr = JsonPointer.fromTokens parentToks
             in
-              case get (curDoc, parentPtr) of
-                SOME (Json.Array _) =>
-                  if lastTok = "-" then appendArray (curDoc, parentPtr, value)
+              case getNode (curDoc, parentPtr) of
+                SOME (JsonCst.NArray _) =>
+                  if lastTok = "-" then wrapPatchErr ("E_PATCH_ADD", fn () => appendArray (curDoc, parentPtr, value))
                   else
                     (case parseArrIdx lastTok of
-                       SOME idx => insertArrayAt (curDoc, parentPtr, idx, value)
+                       SOME idx => wrapPatchErr ("E_PATCH_BOUNDS", fn () => insertArrayAt (curDoc, parentPtr, idx, value))
                      | NONE => fail (JsonPos.Patch, "E_PATCH_INDEX", "invalid array index in add"))
-              | SOME (Json.Object _) => set (curDoc, path, value)
+              | SOME (JsonCst.NObject _) => wrapPatchErr ("E_PATCH_ADD", fn () => set (curDoc, path, value))
               | _ => fail (JsonPos.Patch, "E_PATCH_PARENT", "missing or scalar parent in add")
             end
 
@@ -547,10 +556,9 @@ struct
         case opItem of
           JsonPatch.Add {path, value} => applyAdd (curDoc, path, value)
         | JsonPatch.Remove {path} =>
-            (delete (curDoc, path)
-             handle JsonPos.JsonError e => fail (JsonPos.Patch, "E_PATCH_REMOVE", #message e))
+            wrapPatchErr ("E_PATCH_REMOVE", fn () => delete (curDoc, path))
         | JsonPatch.Replace {path, value} =>
-            if exists (curDoc, path) then set (curDoc, path, value)
+            if exists (curDoc, path) then wrapPatchErr ("E_PATCH_REPLACE", fn () => set (curDoc, path, value))
             else fail (JsonPos.Patch, "E_PATCH_MISSING", "replace target does not exist")
         | JsonPatch.Move {from, path} =>
             if JsonPointer.isProperPrefix (from, path) then
@@ -561,7 +569,7 @@ struct
             else
               (case get (curDoc, from) of
                  NONE => fail (JsonPos.Patch, "E_PATCH_MISSING", "move source does not exist")
-               | SOME v => applyAdd (delete (curDoc, from), path, v))
+               | SOME v => applyAdd (wrapPatchErr ("E_PATCH_REMOVE", fn () => delete (curDoc, from)), path, v))
         | JsonPatch.Copy {from, path} =>
             (case getNode (curDoc, from) of
                NONE => fail (JsonPos.Patch, "E_PATCH_MISSING", "copy source does not exist")
@@ -578,21 +586,22 @@ struct
 
   fun applyMergePatch (d : doc, mergePatch : Json.value) : doc =
     let
+      fun deleteAll (acc, ptr) =
+        if exists (acc, ptr) then deleteAll (delete (acc, ptr), ptr) else acc
       fun applyAt (curDoc, ptr, mp) =
         case mp of
           Json.Object pms =>
             let
               val curDoc1 =
-                case get (curDoc, ptr) of
-                  SOME (Json.Object _) => curDoc
+                case getNode (curDoc, ptr) of
+                  SOME (JsonCst.NObject _) => curDoc
                 | _ => set (curDoc, ptr, Json.Object [])
             in
               List.foldl (fn ((k, pv), acc) =>
                 let val childPtr = JsonPointer.child (ptr, k)
                 in
                   case pv of
-                    Json.Null =>
-                      if exists (acc, childPtr) then delete (acc, childPtr) else acc
+                    Json.Null => deleteAll (acc, childPtr)
                   | Json.Object _ => applyAt (acc, childPtr, pv)
                   | _ => set (acc, childPtr, pv)
                 end) curDoc1 pms
@@ -687,7 +696,7 @@ struct
         NONE =>
           JsonCst.Doc {
             source = src, cfg = #cfg r, bom = #bom r, eol = eol,
-            leadTrivia = JsonCst.replaceHeaderComment (JsonCst.rawToString (src, #leadTrivia r), commentOpt, eol),
+            leadTrivia = JsonCst.replaceHeaderComment (#cfg r, JsonCst.rawToString (src, #leadTrivia r), commentOpt, eol, true),
             root = #root r, trailTrivia = #trailTrivia r,
             rewritten = #rewritten r + 1, inserted = #inserted r, deleted = #deleted r
           }
@@ -703,7 +712,7 @@ struct
                       | upd (JsonCst.ObjMember m :: tail, found, acc) =
                           if #key m = lastTok andalso not found then
                             let
-                              val lead' = JsonCst.replaceHeaderComment (JsonCst.rawToString (src, #leadTrivia m), commentOpt, eol)
+                              val lead' = JsonCst.replaceHeaderComment (#cfg r, JsonCst.rawToString (src, #leadTrivia m), commentOpt, eol, false)
                               val m' = JsonCst.ObjMember {
                                 leadTrivia = lead', key = #key m, keyRaw = #keyRaw m,
                                 afterKeyTrivia = #afterKeyTrivia m, colon = #colon m,
@@ -725,7 +734,7 @@ struct
                          fun upd (_, [], _) = fail (JsonPos.Pointer, "E_DOC_BOUNDS", "array index out of bounds")
                            | upd (0, JsonCst.ArrItem it :: tail, acc) =
                                let
-                                 val lead' = JsonCst.replaceHeaderComment (JsonCst.rawToString (src, #leadTrivia it), commentOpt, eol)
+                                 val lead' = JsonCst.replaceHeaderComment (#cfg r, JsonCst.rawToString (src, #leadTrivia it), commentOpt, eol, false)
                                  val it' = JsonCst.ArrItem {
                                    leadTrivia = lead', value = #value it,
                                    afterValTrivia = #afterValTrivia it, comma = #comma it,
@@ -749,13 +758,30 @@ struct
       val src = #source r
       val eol = #eol r
       val rootIndent = JsonCst.trailingIndent (JsonCst.rawToString (src, #leadTrivia r))
+      val inl = JsonCst.replaceInlineComment (#cfg r, commentOpt)
+      val needNl = Option.isSome commentOpt
+      fun ensureNextMemberNl [] = []
+        | ensureNextMemberNl (JsonCst.ObjMember nm :: rest) =
+            JsonCst.ObjMember {
+              leadTrivia = JsonCst.ensureLeadingNewline (src, #leadTrivia nm, eol),
+              key = #key nm, keyRaw = #keyRaw nm, afterKeyTrivia = #afterKeyTrivia nm,
+              colon = #colon nm, beforeValTrivia = #beforeValTrivia nm, value = #value nm,
+              afterValTrivia = #afterValTrivia nm, comma = #comma nm, inlineTrivia = #inlineTrivia nm
+            } :: rest
+      fun ensureNextItemNl [] = []
+        | ensureNextItemNl (JsonCst.ArrItem ni :: rest) =
+            JsonCst.ArrItem {
+              leadTrivia = JsonCst.ensureLeadingNewline (src, #leadTrivia ni, eol),
+              value = #value ni, afterValTrivia = #afterValTrivia ni,
+              comma = #comma ni, inlineTrivia = #inlineTrivia ni
+            } :: rest
     in
       case splitLast (JsonPointer.tokens ptr) of
         NONE =>
           JsonCst.Doc {
             source = src, cfg = #cfg r, bom = #bom r, eol = eol,
             leadTrivia = #leadTrivia r, root = #root r,
-            trailTrivia = JsonCst.Dirty ((case commentOpt of NONE => "" | SOME c => " // " ^ c) ^ eol),
+            trailTrivia = JsonCst.Dirty (JsonCst.rawToString (src, inl) ^ eol),
             rewritten = #rewritten r + 1, inserted = #inserted r, deleted = #deleted r
           }
       | SOME (parentToks, lastTok) =>
@@ -764,24 +790,30 @@ struct
               case parentNode of
                 JsonCst.NObject {openTok, members, trailingTrivia, closeTok, ...} =>
                   let
-                    fun upd ([], found, acc) =
-                          if found then List.rev acc
-                          else fail (JsonPos.Pointer, "E_DOC_MISSING", "comment target '" ^ lastTok ^ "' not found")
-                      | upd (JsonCst.ObjMember m :: tail, found, acc) =
-                          if #key m = lastTok andalso not found then
+                    fun upd ([], _) =
+                          fail (JsonPos.Pointer, "E_DOC_MISSING", "comment target '" ^ lastTok ^ "' not found")
+                      | upd (JsonCst.ObjMember m :: tail, acc) =
+                          if #key m = lastTok then
                             let
                               val m' = JsonCst.ObjMember {
                                 leadTrivia = #leadTrivia m, key = #key m, keyRaw = #keyRaw m,
                                 afterKeyTrivia = #afterKeyTrivia m, colon = #colon m,
                                 beforeValTrivia = #beforeValTrivia m, value = #value m,
                                 afterValTrivia = #afterValTrivia m, comma = #comma m,
-                                inlineTrivia = JsonCst.replaceInlineComment commentOpt
+                                inlineTrivia = inl
                               }
-                            in upd (tail, true, m' :: acc) end
-                          else upd (tail, found, JsonCst.ObjMember m :: acc)
+                              val (tail', trail') =
+                                if needNl then
+                                  case tail of
+                                    [] => ([], JsonCst.ensureLeadingNewline (src, trailingTrivia, eol))
+                                  | _ => (ensureNextMemberNl tail, trailingTrivia)
+                                else (tail, trailingTrivia)
+                            in (List.revAppend (acc, m' :: tail'), trail') end
+                          else upd (tail, JsonCst.ObjMember m :: acc)
+                    val (ms', trail') = upd (members, [])
                   in
-                    JsonCst.NObject {raw = NONE, openTok = openTok, members = upd (members, false, []),
-                                     trailingTrivia = trailingTrivia, closeTok = closeTok}
+                    JsonCst.NObject {raw = NONE, openTok = openTok, members = ms',
+                                     trailingTrivia = trail', closeTok = closeTok}
                   end
               | JsonCst.NArray {openTok, items, trailingTrivia, closeTok, ...} =>
                   (case parseArrIdx lastTok of
@@ -794,13 +826,20 @@ struct
                                  val it' = JsonCst.ArrItem {
                                    leadTrivia = #leadTrivia it, value = #value it,
                                    afterValTrivia = #afterValTrivia it, comma = #comma it,
-                                   inlineTrivia = JsonCst.replaceInlineComment commentOpt
+                                   inlineTrivia = inl
                                  }
-                               in List.revAppend (acc, it' :: tail) end
+                                 val (tail', trail') =
+                                   if needNl then
+                                     case tail of
+                                       [] => ([], JsonCst.ensureLeadingNewline (src, trailingTrivia, eol))
+                                     | _ => (ensureNextItemNl tail, trailingTrivia)
+                                   else (tail, trailingTrivia)
+                               in (List.revAppend (acc, it' :: tail'), trail') end
                            | upd (i, x :: tail, acc) = upd (i - 1, tail, x :: acc)
+                         val (its', trail') = upd (idx, items, [])
                        in
-                         JsonCst.NArray {raw = NONE, openTok = openTok, items = upd (idx, items, []),
-                                         trailingTrivia = trailingTrivia, closeTok = closeTok}
+                         JsonCst.NArray {raw = NONE, openTok = openTok, items = its',
+                                         trailingTrivia = trail', closeTok = closeTok}
                        end)
               | _ => fail (JsonPos.Pointer, "E_DOC_TYPE", "comment target parent is not an object or array"))
           in

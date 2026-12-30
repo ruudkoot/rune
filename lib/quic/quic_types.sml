@@ -81,6 +81,7 @@ struct
         fail (frameEncodingError, "truncated QUIC varint")
       else
         let
+          val rem = len - off
           val b0 = Word8.toInt (Word8Vector.sub (v, off))
           val tag = b0 div 64
           val lo = b0 mod 64
@@ -88,18 +89,18 @@ struct
           case tag of
             0 => (IntInf.fromInt lo, off + 1)
           | 1 =>
-              if off + 2 > len then fail (frameEncodingError, "truncated 2-byte QUIC varint")
+              if rem < 2 then fail (frameEncodingError, "truncated 2-byte QUIC varint")
               else
                 let val b1 = Word8.toInt (Word8Vector.sub (v, off + 1))
                 in (IntInf.fromInt (lo * 256 + b1), off + 2) end
           | 2 =>
-              if off + 4 > len then fail (frameEncodingError, "truncated 4-byte QUIC varint")
+              if rem < 4 then fail (frameEncodingError, "truncated 4-byte QUIC varint")
               else
                 let
                   val w = Word32.andb (Binary.getU32BE (v, off), 0wx3FFFFFFF)
                 in (Word32.toLargeInt w, off + 4) end
           | _ =>
-              if off + 8 > len then fail (frameEncodingError, "truncated 8-byte QUIC varint")
+              if rem < 8 then fail (frameEncodingError, "truncated 8-byte QUIC varint")
               else
                 let
                   val w = IntInf.andb (Binary.getU64BE (v, off), maxVarInt)
@@ -114,10 +115,15 @@ struct
   fun isBidi (sid : stream_id) : bool = IntInf.mod (IntInf.div (sid, i2), i2) = i0
   fun isUni (sid : stream_id) : bool = IntInf.mod (IntInf.div (sid, i2), i2) = i1
 
+  val maxStreamSeq = IntInf.<< (i1, 0w60)
+
   fun makeStreamId {client : bool, bidi : bool, seq : IntInf.int} : stream_id =
-    let
-      val bits = (if client then 0 else 1) + (if bidi then 0 else 2)
-    in IntInf.+ (IntInf.* (seq, i4), IntInf.fromInt bits) end
+    if IntInf.< (seq, i0) orelse IntInf.>= (seq, maxStreamSeq) then
+      fail (internalError, "QUIC stream sequence out of 60-bit range")
+    else
+      let
+        val bits = (if client then 0 else 1) + (if bidi then 0 else 2)
+      in IntInf.+ (IntInf.* (seq, i4), IntInf.fromInt bits) end
 
   (* ---- RFC 9000 Section 18 & RFC 9221 Transport Parameters ---- *)
 
@@ -205,14 +211,24 @@ struct
   fun sliceBytes (v, off, len) =
     Word8VectorSlice.vector (Word8VectorSlice.slice (v, off, SOME len))
 
+  val maxTransportParams = 1024
+
   fun decodeTransportParams {isServerParams : bool, bytes : Word8Vector.vector} : transport_params =
     let
       val total = Word8Vector.length bytes
-      val seen = ref ([] : IntInf.int list)
+      val seen = ref StringSet.empty
+      val countRef = ref 0
       fun markSeen id =
-        if List.exists (fn x => x = id) (!seen) then
-          fail (transportParameterError, "duplicate QUIC transport parameter")
-        else seen := id :: !seen
+        let val k = IntInf.toString id
+        in
+          if !countRef >= maxTransportParams then
+            fail (transportParameterError, "too many QUIC transport parameters")
+          else if StringSet.member (!seen, k) then
+            fail (transportParameterError, "duplicate QUIC transport parameter")
+          else
+            (countRef := !countRef + 1;
+             seen := StringSet.add (!seen, k))
+        end
 
       val originalDcid = ref (NONE : Word8Vector.vector option)
       val maxIdleTimeoutMs = ref i0
@@ -293,7 +309,15 @@ struct
                 if plen <> 0 then fail (transportParameterError, "disable_active_migration must be empty")
                 else disableActiveMigration := true
               else if pid = IntInf.fromInt 0x0d then
-                if not isServerParams then fail (transportParameterError, "client sent preferred_address") else ()
+                if not isServerParams then fail (transportParameterError, "client sent preferred_address")
+                else if plen < 41 then fail (transportParameterError, "preferred_address too short")
+                else
+                  let val cidLen = Word8.toInt (Word8Vector.sub (bytes, p2 + 24))
+                  in
+                    if cidLen > maxCidLen orelse 41 + cidLen <> plen then
+                      fail (transportParameterError, "malformed preferred_address length")
+                    else ()
+                  end
               else if pid = IntInf.fromInt 0x0e then
                 let val x = decodeExactVarInt (bytes, p2, plen)
                 in if IntInf.< (x, i2) then fail (transportParameterError, "active_connection_id_limit < 2")

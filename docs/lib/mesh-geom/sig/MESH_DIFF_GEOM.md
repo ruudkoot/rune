@@ -226,7 +226,7 @@ val spectralModes : {
 }
 ```
 
-`spectralModes {k, tol, maxIter, seed} m` computes the `k` smallest nontrivial Laplace-Beltrami eigenpairs via [`SparseEigen.eigsh`](../../sparse/sig/SPARSE_EIGEN.md#val-eigsh).
+`spectralModes {k, tol, maxIter, seed} m` computes the `k` smallest nontrivial Laplace-Beltrami eigenpairs via [`SparseEigen.lobpcg`](../../sparse/sig/SPARSE_EIGEN.md#val-lobpcg).
 
 | Field | Type | Description |
 | --- | --- | --- |

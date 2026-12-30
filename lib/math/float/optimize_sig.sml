@@ -1,5 +1,6 @@
-(* Zero-tensor 1D root-finding, bounded 1D scalar minimization, and multivariate
-   nonlinear optimization over `real` and `real vector`, unified on `MathError.Error`.
+(* 1D root-finding, bounded 1D minimization, and multivariate nonlinear optimization.
+
+   Zero-tensor algorithms over `real` and `real vector`, unified on `MathError.Error`.
 
    Area: Mathematics
 

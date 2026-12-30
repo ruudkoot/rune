@@ -528,12 +528,120 @@ struct
         fn () => SX.dixonSolve (singQ, T.ones D.rational [2]))
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. Dixon prime collision across ALL 10 seed primes + 1073741621 -> must reach 1073741567 *)
+      val elevenPrimes = List.map IntInf.fromInt [
+        1073741789, 1073741783, 1073741741, 1073741723, 1073741719,
+        1073741717, 1073741689, 1073741671, 1073741663, 1073741651,
+        1073741621
+      ]
+      val prod11 = List.foldl IntInf.* (z 1) elevenPrimes
+      val aCollide11 = SM.fromTriplets D.intInf {
+        rows = 2, cols = 2,
+        entries = [(0, 0, prod11), (0, 1, z 5), (1, 1, z 3)]
+      }
+      val bCollide11 = T.fromList D.intInf ([2], [z 17, z 6])
+      val xCollide11 = SX.dixonSolveInt (aCollide11, bCollide11)
+
+      (* 2. Oversized blockSize on small 3x5 matrix must cap to n (no OOM) *)
+      val f101 = SX.primeField (z 101)
+      val small3x5 = SM.fromTriplets f101 {
+        rows = 3, cols = 5,
+        entries = [
+          (0, 0, z 1), (0, 2, z 2), (0, 4, z 3),
+          (1, 1, z 4), (1, 2, z 5), (1, 3, z 6),
+          (2, 0, z 1), (2, 1, z 4), (2, 2, z 7), (2, 3, z 6), (2, 4, z 3)
+        ]
+      }
+      val nsHugeBlk = SX.blockWiedemannNullspace {blockSize = 10000, maxBasis = 5, seed = 0w88} small3x5
+
+      (* 3. Overdetermined m > n (7 x 4, rank 3, nullity 1) over GF(2) and GF(101) *)
+      val overGf2 = SM.fromTriplets SX.gf2 {
+        rows = 7, cols = 4,
+        entries = [
+          (0, 0, true), (0, 3, true),
+          (1, 1, true), (1, 3, true),
+          (2, 2, true), (2, 3, true),
+          (3, 0, true), (3, 1, true),
+          (4, 1, true), (4, 2, true),
+          (5, 0, true), (5, 2, true),
+          (6, 0, true), (6, 1, true), (6, 2, true), (6, 3, true)
+        ]
+      }
+      val nsOverGf2 = SX.blockWiedemannGf2Nullspace {maxBasis = 2, seed = 0w91} overGf2
+      val nsOverGf2AsGf2 = List.map (fn v => T.fromVector SX.gf2 ([T.size v], T.toVector v)) nsOverGf2
+      val nsOverGf2Gen = SX.blockWiedemannNullspace {blockSize = 4, maxBasis = 2, seed = 0w92} overGf2
+
+      val overP = SM.fromTriplets f101 {
+        rows = 7, cols = 4,
+        entries = [
+          (0, 0, z 1), (0, 3, z 100),
+          (1, 1, z 1), (1, 3, z 100),
+          (2, 2, z 1), (2, 3, z 100),
+          (3, 0, z 2), (3, 1, z 99),
+          (4, 1, z 3), (4, 2, z 98),
+          (5, 0, z 5), (5, 2, z 96),
+          (6, 0, z 1), (6, 1, z 1), (6, 2, z 1), (6, 3, z 98)
+        ]
+      }
+      val nsOverP = SX.wiedemannNullspace {maxBasis = 2, seed = 0w93} overP
+
+      (* 4. Boundary cases: 0x0, 1x1, 3x3 zero matrix, multi-RHS wiedemannSolve *)
+      val emptyQ = SM.empty D.rational (0, 0)
+      val emptyZ = SM.empty D.intInf (0, 0)
+      val zeroQ3 = SM.empty D.rational (3, 3)
+      val oneQ = SM.fromTriplets D.rational {rows = 1, cols = 1, entries = [(0, 0, q (7, 3))]}
+      val bOneQ = T.fromList D.rational ([1], [q (14, 5)])
+      val aMulti = SM.fromTriplets f101 {
+        rows = 4, cols = 4,
+        entries = [
+          (0, 0, z 2), (0, 1, z 3),
+          (1, 0, z 5), (1, 1, z 7), (1, 2, z 11),
+          (2, 1, z 13), (2, 2, z 17), (2, 3, z 19),
+          (3, 0, z 23), (3, 2, z 29), (3, 3, z 31)
+        ]
+      }
+      val bMulti = T.fromList f101 ([4, 3], [
+        z 1, z 2, z 3,
+        z 4, z 5, z 6,
+        z 7, z 8, z 9,
+        z 10, z 11, z 12
+      ])
+      val xMulti = SX.wiedemannSolve {seed = 0w99} (aMulti, bMulti)
+    in
+      check ("dixonSolveInt survives collision with all 10 seed primes + 1073741621",
+        tensorEqBy op = (SM.matVec (SM.cast D.rational aCollide11, xCollide11), T.cast D.rational bCollide11));
+      check ("blockWiedemannNullspace caps oversized blockSize=10000 cleanly",
+        List.length nsHugeBlk = 3 andalso checkKernelBasis (f101, op =, small3x5, nsHugeBlk));
+      check ("Overdetermined m>n GF(2) and GF(101) nullspace without XOR cancellation",
+        List.length nsOverGf2 = 1 andalso checkKernelBasis (SX.gf2, op =, overGf2, nsOverGf2AsGf2)
+        andalso List.length nsOverGf2Gen = 1 andalso checkKernelBasis (SX.gf2, op =, overGf2, nsOverGf2Gen)
+        andalso List.length nsOverP = 1 andalso checkKernelBasis (f101, op =, overP, nsOverP));
+      check ("Boundary cases: 0x0, 1x1, 3x3 zero matrix, multi-RHS wiedemannSolve",
+        SX.det emptyQ = q (1, 1)
+        andalso SX.rank emptyQ = 0
+        andalso List.null (SX.nullspace emptyQ)
+        andalso T.shape (SX.solve (emptyQ, T.zeros D.rational [0])) = [0]
+        andalso T.shape (SX.dixonSolve (emptyQ, T.zeros D.rational [0])) = [0]
+        andalso T.shape (SX.dixonSolveInt (emptyZ, T.zeros D.intInf [0])) = [0]
+        andalso SX.det oneQ = q (7, 3)
+        andalso tensorEqBy op = (SM.matVec (oneQ, SX.solve (oneQ, bOneQ)), bOneQ)
+        andalso SX.rank zeroQ3 = 0
+        andalso SX.det zeroQ3 = q (0, 1)
+        andalso List.length (SX.nullspace zeroQ3) = 3
+        andalso tensorEqBy op = (SM.matMulDense (aMulti, xMulti), bMulti));
+      expectSparseErr ("wiedemannSolve on zero matrix with zero RHS raises SingularMatrix", E.SingularMatrix,
+        fn () => SX.wiedemannSolve {seed = 0w1} (zeroQ3, T.zeros D.rational [3]))
+    end
+
   val tests =
     Test.describe "sparse/exact"
       [Test.it "prime-field-gf2-and-custom-field" testPrimeFieldGf2AndCustomField,
        Test.it "markowitz-lu-solve-all-rank-null-det" testMarkowitzLuSolveAllRankNullDet,
        Test.it "structured-ge-and-wiedemann" testStructuredGeAndWiedemann,
-       Test.it "dixon-lifting" testDixonLifting]
+       Test.it "dixon-lifting" testDixonLifting,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure SparseExactTestsMain =

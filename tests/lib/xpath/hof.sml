@@ -28,7 +28,6 @@ struct
       check ("lexical closure captures let variable",
         evalS "let $k := 10, $addK := function($x) { $x + $k } return string($addK(32))" = "42");
       check ("inline function returning closure (currying)",
-        evalS "let $mk := function($a) { function($b) { $a * 100 + $b } } return string($mk(4)(2))" = "420" orelse
         evalS "let $mk := function($a) { function($b) { $a * 100 + $b } } return string($mk(4)(2))" = "402");
       check ("inline function clears context item (XPDY0002)",
         let
@@ -41,12 +40,30 @@ struct
       check ("recursive factorial via self-passing inline function",
         evalS ("let $fact := function($self, $n) { if ($n le 1) then 1 else $n * $self($self, $n - 1) } " ^
                "return string($fact($fact, 6))") = "720");
-      expectError ("maxCallDepth stops infinite recursion", "FOER0000",
-        fn () =>
-          let
-            val dc = XPath.withLimits {maxSteps = SOME 100000, maxCallDepth = SOME 20, maxRegexSteps = SOME 1000} XPath.defaultDynamic
-            val c = XPath.compile XPath.defaultStatic "let $loop := function($f, $n) { $f($f, $n + 1) } return $loop($loop, 0)"
-          in XPath.evaluate dc c end)
+      check ("maxCallDepth stops recursive inline function even with maxSteps=NONE",
+        let
+          val dc = XPath.withLimits {maxSteps = NONE, maxCallDepth = SOME 20, maxRegexSteps = SOME 1000} XPath.defaultDynamic
+          val c = XPath.compile XPath.defaultStatic "let $loop := function($f, $n) { $f($f, $n + 1) } return $loop($loop, 0)"
+        in
+          (ignore (XPath.evaluate dc c); false)
+          handle XPath.XPathError {code, message, ...} =>
+            #localName code = "FOER0000" andalso String.isSubstring "maxCallDepth" message
+        end);
+      check ("maxCallDepth stops custom function invoked via fn:function-lookup",
+        let
+          val qRec = {uri = SOME "urn:test", localName = "rec", prefix = SOME "t"}
+          val sc = XPath.withNamespace ("t", "urn:test") XPath.defaultStatic
+          val c = XPath.compile sc "let $f := function-lookup(xs:QName('t:rec'), 1) return $f(0)"
+          val cCall = XPath.compile sc "let $f := function-lookup(xs:QName('t:rec'), 1) return $f(1)"
+          fun recImpl (d, _) = XPath.evaluate d cCall
+          val dc =
+            XPath.withLimits {maxSteps = NONE, maxCallDepth = SOME 10, maxRegexSteps = SOME 1000}
+              (XPath.withCustomFunction (qRec, 1, recImpl) XPath.defaultDynamic)
+        in
+          (ignore (XPath.evaluate dc c); false)
+          handle XPath.XPathError {code, message, ...} =>
+            #localName code = "FOER0000" andalso String.isSubstring "maxCallDepth" message
+        end)
     )
 
   fun testNamedRefsPartialAndArrow () =
@@ -68,7 +85,13 @@ struct
         evalS "string(5 => (function($a, $b) { $a + $b })(37))" = "42" andalso
         evalS "let $g := 'hello' => concat(?, '!') return $g(' world')" = "hello world!");
       check ("simple map operator ! with position() and last()",
-        evalS "string-join((10, 20, 30) ! (position() || '/' || last() || ':' || .), ',')" = "1/3:10,2/3:20,3/3:30")
+        evalS "string-join((10, 20, 30) ! (position() || '/' || last() || ':' || .), ',')" = "1/3:10,2/3:20,3/3:30");
+      expectError ("partial arrow with non-function target raises XPTY0004 immediately", "XPTY0004",
+        fn () => XPath.eval emptyDoc "1 => (42)(?)");
+      expectError ("partial arrow with wrong arity raises XPTY0004 immediately", "XPTY0004",
+        fn () => XPath.eval emptyDoc "let $f := function($x) { $x } return 1 => $f(?, ?)");
+      check ("fn:function-lookup with negative or huge arity returns empty sequence",
+        evalB "empty(function-lookup(xs:QName('fn:concat'), -1)) and empty(function-lookup(xs:QName('fn:concat'), 9999999999999999999999))")
     )
 
   fun testHofBuiltinsAndCoercion () =
@@ -106,7 +129,31 @@ struct
             let
               val res = Xdm.callFunc (f, [Xdm.singleton (Xdm.Atomic (XdmAtomic.parseLexical (XdmAtomic.UntypedAtomic, "41")))])
             in XPathEval.stringValueOfItem (valOf (Xdm.head res)) = "42" end
-        | _ => false)
+        | _ => false);
+      expectError ("fn:filter rejects non-boolean predicate return with XPTY0004", "XPTY0004",
+        fn () => XPath.eval emptyDoc "filter((1, 2), function($x) { 'yes' })");
+      expectError ("array:filter rejects non-boolean predicate return with XPTY0004", "XPTY0004",
+        fn () => XPath.eval emptyDoc "array:filter([1, 2], function($x) { 1 })");
+      expectError ("fn:for-each checks function arity even on empty sequence", "XPTY0004",
+        fn () => XPath.eval emptyDoc "for-each((), concat#3)");
+      expectError ("fn:filter checks function arity even on empty sequence", "XPTY0004",
+        fn () => XPath.eval emptyDoc "filter((), true#0)");
+      check ("fn:fold-right on 2000 items runs tail-recursively",
+        evalS "string(fold-right(1 to 2000, 0, function($x, $acc) { $x + $acc }))" = "2001000");
+      check ("coerceSequenceType casts untypedAtomic to xs:numeric (double)",
+        let
+          val numTy = XPathEval.parseSequenceType (fn _ => NONE, "xs:numeric")
+          val out = XPathEval.coerceSequenceType (numTy, Xdm.singleton (Xdm.Atomic (XdmAtomic.parseLexical (XdmAtomic.UntypedAtomic, "3.5"))))
+        in
+          XPathEval.stringValueOfItem (valOf (Xdm.head out)) = "3.5"
+        end);
+      expectError ("coerceSequenceType rejects untypedAtomic to xs:QName with XPTY0117", "XPTY0117",
+        fn () =>
+          let
+            val qTy = XPathEval.parseSequenceType (fn _ => NONE, "xs:QName")
+          in
+            XPathEval.coerceSequenceType (qTy, Xdm.singleton (Xdm.Atomic (XdmAtomic.parseLexical (XdmAtomic.UntypedAtomic, "foo"))))
+          end)
     end
 
   val tests =

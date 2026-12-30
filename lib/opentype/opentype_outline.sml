@@ -122,13 +122,11 @@ struct
     "ccaron", "dcroat"
   ]
 
+  val macIdxMap : int StringMap.map =
+    Vector.foldli (fn (i, s, m) => StringMap.insert (m, s, i)) StringMap.empty macNames258
+
   fun findMacIdx (name : string) : int option =
-    let
-      fun lp i =
-        if i >= 258 then NONE
-        else if Vector.sub (macNames258, i) = name then SOME i
-        else lp (i + 1)
-    in lp 0 end
+    StringMap.find (macIdxMap, name)
 
   fun defaultNotdef (upm : int) : glyph_spec =
     let
@@ -288,18 +286,23 @@ struct
   fun buildPostV2 (glyphNames : string list) : Word8Vector.vector =
     let
       val customNames : string list ref = ref []
+      val customMap : int StringMap.map ref = ref StringMap.empty
       val customCount = ref 0
       fun intern name =
         case findMacIdx name of
           SOME idx => idx
         | NONE =>
-            let
-              val ci = !customCount
-              val () = customNames := name :: !customNames
-              val () = customCount := ci + 1
-            in
-              258 + ci
-            end
+            (case StringMap.find (!customMap, name) of
+               SOME idx => idx
+             | NONE =>
+                 let
+                   val idx = 258 + !customCount
+                   val () = customNames := name :: !customNames
+                   val () = customMap := StringMap.insert (!customMap, name, idx)
+                   val () = customCount := !customCount + 1
+                 in
+                   idx
+                 end)
       val indices = List.map intern glyphNames
       val b = B.newBuf (34 + List.length indices * 2 + 64)
     in
@@ -514,17 +517,16 @@ struct
 
   fun ensureUniqueGlyphNames (glyphs : glyph_spec list) : glyph_spec list =
     let
-      fun exists (s, xs) = List.exists (fn x => x = s) xs
       fun dedup ([], _, _, acc) = List.rev acc
         | dedup (g :: rest, gid, used, acc) =
             if gid = 0 then
-              dedup (rest, 1, ".notdef" :: used, g :: acc)
+              dedup (rest, 1, StringSet.add (used, ".notdef"), g :: acc)
             else
               let
                 val base = if #name g = "" orelse #name g = ".notdef" then "g" ^ Int.toString gid
                            else #name g
                 fun pick cand k =
-                  if not (exists (cand, used)) then cand
+                  if not (StringSet.member (used, cand)) then cand
                   else pick (base ^ "_" ^ Int.toString k) (k + 1)
                 val nm = pick base 1
                 val g' = {
@@ -532,10 +534,10 @@ struct
                   advanceWidth = #advanceWidth g, lsb = #lsb g, contours = #contours g
                 }
               in
-                dedup (rest, gid + 1, nm :: used, g' :: acc)
+                dedup (rest, gid + 1, StringSet.add (used, nm), g' :: acc)
               end
     in
-      dedup (glyphs, 0, [], [])
+      dedup (glyphs, 0, StringSet.empty, [])
     end
 
   fun createCff (spec : font_spec) : OpenType.font =
@@ -675,15 +677,15 @@ struct
             val cf = OtCff.parseCff (cffBytes, isCff2)
             val m = OpenType.metrics font
             val psName = case OpenType.postScriptName font of SOME s => s | NONE => "RuneFont"
-            val usedNames : string list ref = ref [".notdef"]
+            val usedNames : StringSet.set ref = ref (StringSet.singleton ".notdef")
             fun uniqueName (i, cand) =
               if i = 0 then ".notdef"
               else
                 let
                   val base = if cand = "" orelse cand = ".notdef" then "g" ^ Int.toString i else cand
                   fun pick s k =
-                    if not (List.exists (fn x => x = s) (!usedNames)) then
-                      (usedNames := s :: !usedNames; s)
+                    if not (StringSet.member (!usedNames, s)) then
+                      (usedNames := StringSet.add (!usedNames, s); s)
                     else pick (base ^ "_" ^ Int.toString k) (k + 1)
                 in pick base 1 end
             val glyphsIn =

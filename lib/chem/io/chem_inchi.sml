@@ -10,6 +10,14 @@ struct
   fun isSpace (c : char) : bool =
     c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r"
 
+  fun stripUtf8Bom (s : string) : string =
+    if String.size s >= 3
+       andalso Char.ord (String.sub (s, 0)) = 239
+       andalso Char.ord (String.sub (s, 1)) = 187
+       andalso Char.ord (String.sub (s, 2)) = 191
+    then String.substring (s, 3, String.size s - 3)
+    else s
+
   fun trim (s : string) : string =
     Substring.string (Substring.dropr isSpace (Substring.dropl isSpace (Substring.full s)))
 
@@ -67,25 +75,70 @@ struct
       trips ^ doub
     end
 
-  fun parseProtonationSum (pBody : string) : int =
+  fun parseAsciiSignedIntInf (s : string) : IntInf.int option =
+    let
+      val t = trim s
+      val n = String.size t
+      fun allDigs i =
+        if i >= n then true
+        else isDigit (String.sub (t, i)) andalso allDigs (i + 1)
+    in
+      if n = 0 then NONE
+      else
+        let
+          val c0 = String.sub (t, 0)
+          val (isNeg, start) =
+            if c0 = #"-" then (true, 1)
+            else if c0 = #"+" then (false, 1)
+            else (false, 0)
+        in
+          if start >= n orelse not (allDigs start) then NONE
+          else
+            let
+              val digits = if start = 0 then t else String.substring (t, start, n - start)
+              val smlStr = if isNeg then "~" ^ digits else digits
+            in
+              IntInf.fromString smlStr
+            end
+        end
+    end
+
+  fun parseProtonationSum (pBody : string) : IntInf.int =
     let
       val parts = String.fields (fn c => c = #";") pBody
       fun sumPart (p, acc) =
-        let val t = trim p
+        let
+          val t = trim p
+          val n = String.size t
+          fun findStar i =
+            if i >= n then NONE
+            else if String.sub (t, i) = #"*" then SOME i
+            else findStar (i + 1)
         in
           if t = "" then acc
           else
-            case Int.fromString t of
-              SOME v => acc + v
-            | NONE => acc
+            case findStar 0 of
+              SOME starIdx =>
+                let
+                  val mStr = String.substring (t, 0, starIdx)
+                  val vStr = String.substring (t, starIdx + 1, n - starIdx - 1)
+                in
+                  case (parseAsciiSignedIntInf mStr, parseAsciiSignedIntInf vStr) of
+                    (SOME m, SOME v) => IntInf.+ (acc, IntInf.* (m, v))
+                  | _ => acc
+                end
+            | NONE =>
+                (case parseAsciiSignedIntInf t of
+                   SOME v => IntInf.+ (acc, v)
+                 | NONE => acc)
         end
     in
-      List.foldl sumPart 0 parts
+      List.foldl sumPart (IntInf.fromInt 0) parts
     end
 
   fun inchiToKey (raw : string) : string =
     let
-      val s = trim raw
+      val s = trim (stripUtf8Bom raw)
       val (flagChar, rest) =
         if String.isPrefix "InChI=1S/" s then
           (#"S", String.substring (s, 9, String.size s - 9))
@@ -112,7 +165,7 @@ struct
       val (topLayers, auxLayers) = splitTopAndAux (tailSegs, [], [])
       val majParts = ref [formula]
       val minParts = ref ([] : string list)
-      val protRef = ref 0
+      val protRef = ref (IntInf.fromInt 0)
 
       val () =
         List.app (fn seg =>
@@ -139,7 +192,8 @@ struct
       val minHash = hashBlock (minInput, 2)
       val pVal = !protRef
       val protChar =
-        if pVal >= ~12 andalso pVal <= 12 then Char.chr (78 + pVal)
+        if IntInf.>= (pVal, IntInf.fromInt ~12) andalso IntInf.<= (pVal, IntInf.fromInt 12) then
+          Char.chr (78 + IntInf.toInt pVal)
         else #"A"
     in
       majHash ^ "-" ^ minHash ^ String.str flagChar ^ "A-" ^ String.str protChar
@@ -245,12 +299,14 @@ struct
     let
       val len = String.size s
       val ten = IntInf.fromInt 10
+      val cap = IntInf.* (IntInf.fromInt 1000000, IntInf.fromInt 1000000)
       fun lp (k, acc) =
         if k < len andalso isDigit (String.sub (s, k)) then
-          let val d = IntInf.fromInt (Char.ord (String.sub (s, k)) - Char.ord #"0")
+          let
+            val d = IntInf.fromInt (Char.ord (String.sub (s, k)) - Char.ord #"0")
+            val acc' = if IntInf.> (acc, cap) then acc else IntInf.+ (IntInf.* (acc, ten), d)
           in
-            if IntInf.> (acc, IntInf.fromInt 1000000000) then (acc, k)
-            else lp (k + 1, IntInf.+ (IntInf.* (acc, ten), d))
+            lp (k + 1, acc')
           end
         else (acc, k)
     in
@@ -270,13 +326,15 @@ struct
         if isDigit (String.sub (s, 0)) then parseUintInfFrom (s, 0)
         else (IntInf.fromInt 1, 0)
       val () =
-        if IntInf.> (multInf, maxAtoms) then
+        if IntInf.<= (multInf, IntInf.fromInt 0) then
+          ChemError.fail (ChemError.Syntax, "INCHI-FORMULA", "zero component multiplier in InChI formula")
+        else if IntInf.> (multInf, maxAtoms) then
           ChemError.fail (ChemError.LimitExceeded, "INCHI-MAX-ATOMS",
             "InChI component multiplier exceeds maxAtoms")
         else ()
       val mult = IntInf.toInt multInf
-      fun parseElems (i, acc, hCount, heavyPerCopy) =
-        if i >= len then (List.rev acc, hCount, heavyPerCopy)
+      fun parseElems (i, acc, hCountInf, heavyPerCopy) =
+        if i >= len then (List.rev acc, hCountInf, heavyPerCopy)
         else
           let val c1 = String.sub (s, i)
           in
@@ -297,27 +355,42 @@ struct
                   if i1 < len andalso isDigit (String.sub (s, i1)) then parseUintInfFrom (s, i1)
                   else (IntInf.fromInt 1, i1)
                 val () =
-                  if IntInf.> (cntInf, maxAtoms) then
+                  if IntInf.<= (cntInf, IntInf.fromInt 0) then
+                    ChemError.fail (ChemError.Syntax, "INCHI-FORMULA", "zero element count in InChI formula")
+                  else if IntInf.> (cntInf, maxAtoms) then
                     ChemError.fail (ChemError.LimitExceeded, "INCHI-MAX-ATOMS",
                       "InChI formula atom count exceeds maxAtoms")
                   else ()
                 val cnt = IntInf.toInt cntInf
               in
-                if z = 1 then parseElems (i2, acc, hCount + cnt, heavyPerCopy)
-                else parseElems (i2, (z, cnt) :: acc, hCount, IntInf.+ (heavyPerCopy, cntInf))
+                if z = 1 then
+                  let val hNext = IntInf.+ (hCountInf, cntInf)
+                  in
+                    if IntInf.> (hNext, IntInf.* (maxAtoms, IntInf.fromInt 8)) then
+                      ChemError.fail (ChemError.LimitExceeded, "INCHI-MAX-ATOMS",
+                        "InChI formula hydrogen count exceeds limits")
+                    else parseElems (i2, acc, hNext, heavyPerCopy)
+                  end
+                else parseElems (i2, (z, cnt) :: acc, hCountInf, IntInf.+ (heavyPerCopy, cntInf))
               end
           end
-      val (heavyPairs, hCnt, heavyPerCopy) = parseElems (i0, [], 0, IntInf.fromInt 0)
+      val (heavyPairs, hCntInf, heavyPerCopy) = parseElems (i0, [], IntInf.fromInt 0, IntInf.fromInt 0)
     in
       case heavyPairs of
         [] =>
           let
+            val () =
+              if IntInf.> (hCntInf, maxAtoms) then
+                ChemError.fail (ChemError.LimitExceeded, "INCHI-MAX-ATOMS",
+                  "InChI pure-hydrogen atom count exceeds maxAtoms")
+              else ()
+            val hCnt = IntInf.toInt hCntInf
             val pureH = if hCnt > 0 then [(1, hCnt)] else []
-            val est = IntInf.* (multInf, IntInf.fromInt hCnt)
+            val est = IntInf.* (multInf, hCntInf)
           in
             (mult, pureH, 0, est)
           end
-      | _ => (mult, heavyPairs, hCnt, IntInf.* (multInf, heavyPerCopy))
+      | _ => (mult, heavyPairs, IntInf.toInt hCntInf, IntInf.* (multInf, heavyPerCopy))
     end
 
   fun expandMultipliedSegments (s : string, maxSegs : int) : string list =
@@ -335,6 +408,11 @@ struct
                 in
                   if i1 < len andalso String.sub (t, i1) = #"*" then
                     let
+                      val () =
+                        if IntInf.<= (mInf, IntInf.fromInt 0) then
+                          ChemError.fail (ChemError.Syntax, "INCHI-SEG-MULT",
+                            "zero component multiplier in InChI layer")
+                        else ()
                       val newTotal = IntInf.+ (totalSegs, mInf)
                       val () =
                         if IntInf.> (newTotal, maxInf) then
@@ -368,11 +446,13 @@ struct
       expandAll (segs, IntInf.fromInt 0, [])
     end
 
-  fun parseConnectivityComp (cStr : string, numAtoms : int, maxDepth : int) : (int * int) list =
+  fun parseConnectivityComp (cStr : string, numAtoms : int, maxDepth : int, maxBonds : int) : (int * int) list =
     let
       val s = trim cStr
       val len = String.size s
       val edges = ref ([] : (int * int) list)
+      val edgeCount = ref 0
+      val adjSeen : int list array = Array.array (numAtoms + 1, [])
       val stack : int list ref = ref []
 
       fun addEdge (u1 : int, v1 : int) =
@@ -384,11 +464,17 @@ struct
             val a = Int.min (u1, v1)
             val b = Int.max (u1, v1)
           in
-            if List.exists (fn (x, y) => x = a andalso y = b) (!edges) then ()
-            else edges := (a, b) :: !edges
+            if List.exists (fn y => y = b) (Array.sub (adjSeen, a)) then ()
+            else if !edgeCount >= maxBonds then
+              ChemError.fail (ChemError.LimitExceeded, "INCHI-MAX-BONDS",
+                "InChI connectivity edge count exceeds maxBonds")
+            else
+              (Array.update (adjSeen, a, b :: Array.sub (adjSeen, a));
+               edgeCount := !edgeCount + 1;
+               edges := (a, b) :: !edges)
           end
 
-      fun step (i : int, curr : int option) : unit =
+      fun step (i : int, curr : int option, depth : int) : unit =
         if i >= len then
           if not (List.null (!stack)) then
             ChemError.fail (ChemError.Syntax, "INCHI-CONN-PAREN", "unclosed '(' in /c layer")
@@ -396,38 +482,48 @@ struct
         else
           let val c = String.sub (s, i)
           in
-            if c = #"-" then step (i + 1, curr)
+            if c = #"-" then step (i + 1, curr, depth)
             else if c = #"(" then
               (case curr of
                  NONE => ChemError.fail (ChemError.Syntax, "INCHI-CONN-PAREN", "unexpected '(' in /c")
                | SOME u =>
-                   if List.length (!stack) >= maxDepth then
+                   if depth >= maxDepth then
                      ChemError.fail (ChemError.LimitExceeded, "INCHI-DEPTH",
                        "InChI /c branch depth exceeds maxSmilesBranchDepth")
-                   else (stack := u :: !stack; step (i + 1, SOME u)))
+                   else (stack := u :: !stack; step (i + 1, SOME u, depth + 1)))
             else if c = #"," then
               (case !stack of
                  [] => ChemError.fail (ChemError.Syntax, "INCHI-CONN-COMMA", "',' outside '(...)' in /c")
-               | top :: _ => step (i + 1, SOME top))
+               | top :: _ => step (i + 1, SOME top, depth))
             else if c = #")" then
               (case !stack of
                  [] => ChemError.fail (ChemError.Syntax, "INCHI-CONN-RPAREN", "unmatched ')' in /c")
-               | top :: rest => (stack := rest; step (i + 1, SOME top)))
+               | top :: rest => (stack := rest; step (i + 1, SOME top, depth - 1)))
             else if isDigit c then
               let val (num, nextI) = parseUintFrom (s, i)
               in
                 (case curr of
                    NONE => ()
                  | SOME prev => addEdge (prev, num));
-                step (nextI, SOME num)
+                step (nextI, SOME num, depth)
               end
             else
               ChemError.fail (ChemError.Syntax, "INCHI-CONN-CHAR",
                 "unexpected character '" ^ String.str c ^ "' in /c layer")
           end
     in
-      if s <> "" then step (0, NONE) else ();
+      if s <> "" then step (0, NONE, 0) else ();
       List.rev (!edges)
+    end
+
+  fun parseExactUint (s : string, code : string, ctx : string) : int =
+    let
+      val n = String.size s
+      val (v, endI) = parseUintFrom (s, 0)
+    in
+      if n = 0 orelse endI <> n then
+        ChemError.fail (ChemError.Syntax, code, "invalid unsigned integer '" ^ s ^ "' in " ^ ctx)
+      else v
     end
 
   fun parseAtomListSpec (spec : string, numAtoms : int) : int list =
@@ -436,15 +532,15 @@ struct
       fun expandPart p =
         case String.fields (fn c => c = #"-") p of
           [aStr] =>
-            let val a = #1 (parseUintFrom (aStr, 0))
+            let val a = parseExactUint (aStr, "INCHI-H-IDX", "/h atom index")
             in
               if a >= 1 andalso a <= numAtoms then [a]
               else ChemError.fail (ChemError.Syntax, "INCHI-H-IDX", "atom index out of range in /h")
             end
         | [aStr, bStr] =>
             let
-              val a = #1 (parseUintFrom (aStr, 0))
-              val b = #1 (parseUintFrom (bStr, 0))
+              val a = parseExactUint (aStr, "INCHI-H-RNG", "/h range start")
+              val b = parseExactUint (bStr, "INCHI-H-RNG", "/h range end")
             in
               if a >= 1 andalso a <= b andalso b <= numAtoms then
                 List.tabulate (b - a + 1, fn k => a + k)
@@ -547,7 +643,15 @@ struct
                       val atomSpec = String.concatWith "," allAtomSpecs
                       val hCnt =
                         if hIdx + 1 < String.size item then
-                          #1 (parseUintFrom (item, hIdx + 1))
+                          let
+                            val cntStr = String.substring (item, hIdx + 1, String.size item - hIdx - 1)
+                            val cVal = parseExactUint (cntStr, "INCHI-H-CNT", "/h hydrogen count")
+                          in
+                            if cVal < 1 orelse cVal > 64 then
+                              ChemError.fail (ChemError.Syntax, "INCHI-H-CNT",
+                                "invalid hydrogen count in /h item " ^ item)
+                            else cVal
+                          end
                         else 1
                       val atoms = parseAtomListSpec (atomSpec, numAtoms)
                     in
@@ -564,7 +668,7 @@ struct
   fun parse (raw : string) : ChemMol.t =
     let
       val lim = ChemLimits.defaults
-      val s = trim raw
+      val s = trim (stripUtf8Bom raw)
       val () =
         if IntInf.> (IntInf.fromInt (String.size s), #maxInputBytes lim) then
           ChemError.fail (ChemError.LimitExceeded, "INCHI-INPUT", "InChI input exceeds maxInputBytes")
@@ -661,19 +765,19 @@ struct
       val numComps = List.length compAtomsList
       val maxSegs = Int.max (numComps, #maxAtoms lim)
 
-      val connComps = if !connLayer = "" then [] else expandMultipliedSegments (!connLayer, maxSegs)
-      val hComps = if !hLayer = "" then [] else expandMultipliedSegments (!hLayer, maxSegs)
-      val qComps = if !qLayer = "" then [] else expandMultipliedSegments (!qLayer, maxSegs)
-      val pComps = if !pLayer = "" then [] else expandMultipliedSegments (!pLayer, maxSegs)
-      val bComps = if !bLayer = "" then [] else expandMultipliedSegments (!bLayer, maxSegs)
-      val tComps = if !tLayer = "" then [] else expandMultipliedSegments (!tLayer, maxSegs)
-      val mComps = if !mLayer = "" then [] else expandMultipliedSegments (!mLayer, maxSegs)
-      val sComps = if !sLayer = "" then [] else expandMultipliedSegments (!sLayer, maxSegs)
-      val iComps = if !iLayer = "" then [] else expandMultipliedSegments (!iLayer, maxSegs)
-      val ihComps = if !ihLayer = "" then [] else expandMultipliedSegments (!ihLayer, maxSegs)
+      val connComps = Vector.fromList (if !connLayer = "" then [] else expandMultipliedSegments (!connLayer, maxSegs))
+      val hComps = Vector.fromList (if !hLayer = "" then [] else expandMultipliedSegments (!hLayer, maxSegs))
+      val qComps = Vector.fromList (if !qLayer = "" then [] else expandMultipliedSegments (!qLayer, maxSegs))
+      val pComps = Vector.fromList (if !pLayer = "" then [] else expandMultipliedSegments (!pLayer, maxSegs))
+      val bComps = Vector.fromList (if !bLayer = "" then [] else expandMultipliedSegments (!bLayer, maxSegs))
+      val tComps = Vector.fromList (if !tLayer = "" then [] else expandMultipliedSegments (!tLayer, maxSegs))
+      val mComps = Vector.fromList (if !mLayer = "" then [] else expandMultipliedSegments (!mLayer, maxSegs))
+      val sComps = Vector.fromList (if !sLayer = "" then [] else expandMultipliedSegments (!sLayer, maxSegs))
+      val iComps = Vector.fromList (if !iLayer = "" then [] else expandMultipliedSegments (!iLayer, maxSegs))
+      val ihComps = Vector.fromList (if !ihLayer = "" then [] else expandMultipliedSegments (!ihLayer, maxSegs))
 
-      fun nthOrEmpty (xs : string list, k : int) : string =
-        if k < List.length xs then List.nth (xs, k) else ""
+      fun nthOrEmpty (xs : string vector, k : int) : string =
+        if k >= 0 andalso k < Vector.length xs then Vector.sub (xs, k) else ""
 
       val bld = ChemMol.Builder.new ()
       val totalBondsRef = ref 0
@@ -684,7 +788,8 @@ struct
         let
           val n = List.length atomZs
           val zArr = Vector.fromList atomZs
-          val edges = parseConnectivityComp (nthOrEmpty (connComps, compIdx), n, #maxSmilesBranchDepth lim)
+          val remBonds = Int.max (0, #maxBonds lim - !totalBondsRef)
+          val edges = parseConnectivityComp (nthOrEmpty (connComps, compIdx), n, #maxSmilesBranchDepth lim, remBonds)
           val () =
             if !totalBondsRef + List.length edges > #maxBonds lim then
               ChemError.fail (ChemError.LimitExceeded, "INCHI-MAX-BONDS", "exceeded maxBonds")
@@ -780,6 +885,12 @@ struct
           (* Apply component /p protonation (adds pComp H+ or removes -pComp H+) *)
           val () =
             let
+              val maxProt = Int.max (16, 4 * n)
+              val () =
+                if Int.abs pComp > maxProt then
+                  ChemError.fail (ChemError.Valence, "INCHI-PROT",
+                    "InChI /p protonation magnitude exceeds allowed valence bound")
+                else ()
               fun applyProt p =
                 if p = 0 then ()
                 else if p > 0 then
@@ -1031,9 +1142,14 @@ struct
                                 let
                                   val (delta, nextPos) = parseSignedFrom (item, pos)
                                   val z = Vector.sub (zArr, a - 1)
+                                  val massNum = stdAtomicMassInt z + delta
                                 in
-                                  Array.update (isoArr, a, SOME (stdAtomicMassInt z + delta));
-                                  parseSpec nextPos
+                                  if massNum < 1 then
+                                    ChemError.fail (ChemError.Valence, "INCHI-ISO",
+                                      "InChI /i isotope shift yields non-positive mass number")
+                                  else
+                                    (Array.update (isoArr, a, SOME massNum);
+                                     parseSpec nextPos)
                                 end
                               else if c = #"D" then
                                 let
@@ -1237,6 +1353,21 @@ struct
             end
 
           (* Double-bond stereo /b *)
+          val adjEdgeIdx : (int * int) list array = Array.array (n + 1, [])
+          val () =
+            let
+              fun buildAdjEdge eIdx =
+                if eIdx >= m then ()
+                else
+                  let val (eu, ev) = Vector.sub (edgeArr, eIdx)
+                  in
+                    Array.update (adjEdgeIdx, eu, (ev, eIdx) :: Array.sub (adjEdgeIdx, eu));
+                    Array.update (adjEdgeIdx, ev, (eu, eIdx) :: Array.sub (adjEdgeIdx, ev));
+                    buildAdjEdge (eIdx + 1)
+                  end
+            in
+              buildAdjEdge 0
+            end
           val edgeStereo = Array.array (m, (ChemMol.BondStereoNone, NONE : (int * int) option))
           val () =
             let val bStr = trim (nthOrEmpty (bComps, compIdx))
@@ -1253,15 +1384,12 @@ struct
                         val i2 = if i1 < String.size item andalso String.sub (item, i1) = #"-" then i1 + 1 else i1
                         val (v, i3) = parseUintFrom (item, i2)
                         val signC = if i3 < String.size item then String.sub (item, i3) else #"?"
-                        fun findEdge eIdx =
-                          if eIdx >= m then NONE
-                          else
-                            let val (eu, ev) = Vector.sub (edgeArr, eIdx)
-                            in if (eu = u andalso ev = v) orelse (eu = v andalso ev = u) then SOME eIdx
-                               else findEdge (eIdx + 1)
-                            end
+                        val edgeOpt =
+                          if u >= 1 andalso u <= n then
+                            Option.map #2 (List.find (fn (nbr, _) => nbr = v) (Array.sub (adjEdgeIdx, u)))
+                          else NONE
                       in
-                        case findEdge 0 of
+                        case edgeOpt of
                           SOME eIdx =>
                             let
                               val maxNbrU = List.foldl Int.max 0 (List.filter (fn x => x <> v) (Array.sub (adj, u)))
@@ -1312,12 +1440,16 @@ struct
                     }
                   in
                     ignore (ChemMol.Builder.addBond (bld, bd));
-                    Array.update (atomBondNbrs, u, Array.sub (atomBondNbrs, u) @ [v]);
-                    Array.update (atomBondNbrs, v, Array.sub (atomBondNbrs, v) @ [u]);
+                    Array.update (atomBondNbrs, u, v :: Array.sub (atomBondNbrs, u));
+                    Array.update (atomBondNbrs, v, u :: Array.sub (atomBondNbrs, v));
                     addE (eIdx + 1)
                   end
+              fun revAll a =
+                if a > n then ()
+                else (Array.update (atomBondNbrs, a, List.rev (Array.sub (atomBondNbrs, a))); revAll (a + 1))
             in
-              addE 0
+              addE 0;
+              revAll 1
             end
 
           (* Tetrahedral stereo /t, /m, /s *)

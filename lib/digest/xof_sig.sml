@@ -33,6 +33,8 @@ sig
 
   (* `hashBytes (v, outLen)` absorbs `v` and squeezes `outLen` bytes in one shot.
 
+     Raises: `Size` if `outLen < 0`.
+
      Example: `Word8Vector.length (Shake128.hashBytes (Word8Vector.fromList [], 32)) = 32` *)
   val hashBytes : Word8Vector.vector * int -> Word8Vector.vector
 end

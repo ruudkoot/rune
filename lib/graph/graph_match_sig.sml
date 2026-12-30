@@ -1,4 +1,4 @@
-(* Bipartite and general graph matching: Hopcroft-Karp, Hungarian, Jonker-Volgenant,
+(* Bipartite and general matching: Hopcroft-Karp, Hungarian, Jonker-Volgenant,
    Edmonds' Blossom (cardinality and max-weight), and Gale-Shapley stable matching.
 
    Area: Mathematics *)

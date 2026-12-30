@@ -151,7 +151,22 @@ struct
              | NONE => false)
         | NONE => false);
       check ("non-Map Mmdb value decodes to NONE",
-        not (isSome (GeoIp.decodeCity (Mmdb.Utf8String "not a map"))))
+        not (isSome (GeoIp.decodeCity (Mmdb.Utf8String "not a map"))));
+      Expect.raises ("negative geonameId rejected on encode",
+        fn GisError.GisError {code = GisError.InvalidInput, ...} => true | _ => false,
+        fn () => ignore (GeoIp.encodeCity {
+          continent = NONE, country = NONE, registeredCountry = NONE,
+          subdivisions = [],
+          city = SOME {geonameId = SOME ~1, names = []},
+          postal = NONE, location = NONE
+        }));
+      Expect.raises ("out-of-range metroCode rejected on encode",
+        fn GisError.GisError {code = GisError.InvalidInput, ...} => true | _ => false,
+        fn () => ignore (GeoIp.encodeCity {
+          continent = NONE, country = NONE, registeredCountry = NONE,
+          subdivisions = [], city = NONE, postal = NONE,
+          location = SOME {coord = NONE, accuracyRadiusKm = NONE, metroCode = SOME 70000, timeZone = NONE}
+        }))
     end
 
   val tests =

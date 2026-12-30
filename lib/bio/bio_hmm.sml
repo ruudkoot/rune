@@ -181,8 +181,8 @@ struct
            failBio (BioError.InvalidArgument, "INVALID_GAP_FRAC", "maxGapFrac must be in [0.0, 1.0]")
          else ()
        val () =
-         if Real.isNan pseudocount orelse pseudocount < 0.0 then
-           failBio (BioError.InvalidArgument, "INVALID_PSEUDOCOUNT", "pseudocount must be >= 0.0")
+         if not (Real.isFinite pseudocount) orelse pseudocount < 0.0 then
+           failBio (BioError.InvalidArgument, "INVALID_PSEUDOCOUNT", "pseudocount must be finite and >= 0.0")
          else ()
        val alpha = BioMsa.alphabetOf m
        val (kAlpha, symbols, bg) = alphaSpec alpha
@@ -463,6 +463,15 @@ struct
                    "HMMER3 header exceeds maxHeaderBytes (" ^ IntInf.toString cap ^ ")")
         else ()
 
+  fun checkRecordLimit (lim : BioLimits.limits, bytes : int) : unit =
+    case #maxRecordBytes lim of
+      NONE => ()
+    | SOME cap =>
+        if IntInf.> (IntInf.fromInt bytes, cap) then
+          failBio (BioError.LimitExceeded, "RECORD_LIMIT_EXCEEDED",
+                   "HMMER3 record exceeds maxRecordBytes (" ^ IntInf.toString cap ^ ")")
+        else ()
+
   fun parseHmmer3 (lim : BioLimits.limits) (text : string) : profile list =
     (let
        val () = BioLimits.validate lim
@@ -496,6 +505,8 @@ struct
                  val lengOpt = ref (NONE : int option)
                  val alphOpt = ref (NONE : BioSeq.alphabet option)
                  val headerBytes = ref (String.size hdr + 1)
+                 val recordBytes = ref (String.size hdr + 1)
+                 val () = checkRecordLimit (lim, !recordBytes)
 
                  fun readHeader [] =
                        failBio (BioError.Format, "MISSING_HMM_SECTION", "unexpected EOF before HMM section")
@@ -504,6 +515,8 @@ struct
                          val () = checkLineLimit (lim, l)
                          val () = headerBytes := !headerBytes + String.size l + 1
                          val () = checkHeaderLimit (lim, !headerBytes)
+                         val () = recordBytes := !recordBytes + String.size l + 1
+                         val () = checkRecordLimit (lim, !recordBytes)
                          val toks = splitTokens l
                        in
                          case toks of
@@ -519,13 +532,20 @@ struct
                                   | "ACC" => accOpt := SOME restVal
                                   | "DESC" => descOpt := SOME restVal
                                   | "LENG" =>
-                                      (case Int.fromString restVal of
-                                         SOME n =>
-                                           if n <= 0 then
-                                             failBio (BioError.Format, "INVALID_LENG", "LENG must be > 0")
-                                           else lengOpt := SOME n
-                                       | NONE =>
-                                           failBio (BioError.Format, "INVALID_LENG", "invalid LENG: " ^ restVal))
+                                      let
+                                        val parsed =
+                                          Int.fromString restVal
+                                          handle Overflow =>
+                                            failBio (BioError.Format, "INVALID_LENG", "LENG integer overflow: " ^ restVal)
+                                      in
+                                        case parsed of
+                                          SOME n =>
+                                            if n <= 0 then
+                                              failBio (BioError.Format, "INVALID_LENG", "LENG must be > 0")
+                                            else lengOpt := SOME n
+                                        | NONE =>
+                                            failBio (BioError.Format, "INVALID_LENG", "invalid LENG: " ^ restVal)
+                                      end
                                   | "ALPH" =>
                                       let val low = Ascii.toLower restVal in
                                         if low = "amino" then alphOpt := SOME BioSeq.Protein
@@ -577,6 +597,8 @@ struct
                    | nextNonBlank (l :: tail) =
                        let
                          val () = checkLineLimit (lim, l)
+                         val () = recordBytes := !recordBytes + String.size l + 1
+                         val () = checkRecordLimit (lim, !recordBytes)
                          val toks = splitTokens l
                        in
                          if List.null toks then nextNonBlank tail else (toks, tail)
@@ -600,6 +622,13 @@ struct
                  val tr0Raw = takeProbs (tr0Toks, 7, "node 0 transitions")
                  val tr0 = normSliceOrZero (normSliceOrZero (tr0Raw, [0, 1, 2]), [3, 4])
 
+                 val availBodyLines = List.length ls4
+                 val () =
+                   if nMatch > availBodyLines div 3 then
+                     failBio (BioError.Format, "TRUNCATED_HMM",
+                              "HMM LENG (" ^ Int.toString nMatch ^ ") exceeds available HMM body lines")
+                   else ()
+
                  val matEmitArr = Array.array (nMatch * kAlpha, 0.0)
                  val insEmitArr = Array.array (nMatch * kAlpha, 0.0)
                  val transArr = Array.array (nMatch * 7, 0.0)
@@ -612,15 +641,23 @@ struct
                        val mVec =
                          case mToks of
                            idxTok :: rest =>
-                             (case Int.fromString idxTok of
-                                SOME idx =>
-                                  if idx <> k then
-                                    failBio (BioError.Format, "NODE_INDEX_MISMATCH",
-                                             "expected node " ^ Int.toString k ^ ", got " ^ idxTok)
-                                  else normOrKeep (takeProbs (rest, kAlpha, "match node " ^ idxTok), bg)
-                              | NONE =>
-                                  failBio (BioError.Format, "INVALID_NODE_INDEX",
-                                           "invalid node index: " ^ idxTok))
+                             let
+                               val parsedIdx =
+                                 Int.fromString idxTok
+                                 handle Overflow =>
+                                   failBio (BioError.Format, "INVALID_NODE_INDEX",
+                                            "node index integer overflow: " ^ idxTok)
+                             in
+                               case parsedIdx of
+                                 SOME idx =>
+                                   if idx <> k then
+                                     failBio (BioError.Format, "NODE_INDEX_MISMATCH",
+                                              "expected node " ^ Int.toString k ^ ", got " ^ idxTok)
+                                   else normOrKeep (takeProbs (rest, kAlpha, "match node " ^ idxTok), bg)
+                               | NONE =>
+                                   failBio (BioError.Format, "INVALID_NODE_INDEX",
+                                            "invalid node index: " ^ idxTok)
+                             end
                          | [] => failBio (BioError.Format, "TRUNCATED_HMM", "missing match row")
                        val (iToks, lNext2) = nextNonBlank lNext1
                        val iVec = normOrKeep (takeProbs (iToks, kAlpha, "insert node " ^ Int.toString k), bg)
@@ -686,14 +723,14 @@ struct
     handle ex => wrapExn ex
 
   fun fmtNegLn (p : real) : string =
-    if p <= 0.0 then "*"
+    if not (Real.isFinite p) orelse p <= 0.0 then "*"
     else
       let
         val v = if p >= 1.0 then 0.0 else ~(Math.ln p)
-        val rounded = Real.fromInt (Real.round (v * 100000.0)) / 100000.0
       in
-        if rounded <= 0.0 then "0.00000"
-        else Real.fmt (StringCvt.FIX (SOME 5)) rounded
+        if not (Real.isFinite v) then "*"
+        else if v <= 0.0 then "0.00000"
+        else Real.fmt (StringCvt.FIX (SOME 5)) v
       end
 
   fun padLeft (w : int, s : string) : string =
@@ -1630,8 +1667,8 @@ struct
            failBio (BioError.InvalidArgument, "INVALID_MAX_ITERS", "baumWelch requires maxIters >= 0")
          else ()
        val () =
-         if Real.isNan tol orelse tol < 0.0 then
-           failBio (BioError.InvalidArgument, "INVALID_TOL", "baumWelch requires tol >= 0.0")
+         if not (Real.isFinite tol) orelse tol < 0.0 then
+           failBio (BioError.InvalidArgument, "INVALID_TOL", "baumWelch requires finite tol >= 0.0")
          else ()
        val () =
          if List.null seqs then
@@ -1640,16 +1677,16 @@ struct
 
        val M = #length initProf
        val kA = #kAlpha initProf
-       val encodedSeqs = List.map (fn s => encodeSeq (initProf, s)) seqs
 
        fun evalLL (p : profile) : real =
-         List.foldl (fn (es, acc) =>
+         List.foldl (fn (s, acc) =>
            let
+             val es = encodeSeq (p, s)
              val mp = buildModeParams (mode, p, es)
              val fwd = runForward (mp, es, M)
            in
              acc + #logZ fwd
-           end) 0.0 encodedSeqs
+           end) 0.0 seqs
 
        fun emStep (p : profile) : profile * real =
          let
@@ -1663,15 +1700,16 @@ struct
              if logProb <= negInfCut then ()
              else Array.update (arr, idx, Array.sub (arr, idx) + Math.exp logProb)
 
-           fun accumSeq (es : encoded_seq, totalLL : real) : real =
+           fun accumSeq (s : BioSeq.seq, totalLL : real) : real =
              let
+               val es = encodeSeq (p, s)
                val L = #len es
                val mp = buildModeParams (mode, p, es)
                val fwd = runForward (mp, es, M)
                val bwd = runBackward (mp, es, M)
                val logZ = #logZ fwd
              in
-               if logZ <= negInfCut then totalLL
+               if logZ <= negInfCut then totalLL + logZ
                else
                  let
                    (* Emissions and step transitions *)
@@ -1784,7 +1822,7 @@ struct
                  end
              end
 
-           val curLL = List.foldl accumSeq 0.0 encodedSeqs
+           val curLL = List.foldl accumSeq 0.0 seqs
 
            val newMat = Array.array (M * kA, 0.0)
            val newIns = Array.array (M * kA, 0.0)

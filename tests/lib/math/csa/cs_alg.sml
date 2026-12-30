@@ -1135,6 +1135,224 @@ struct
       checkModPr ("modPr split Q(sqrt(-5)) at ramified pr_2", splitM5_2, pr2M5)
     end
 
+  fun testAuditRegressions () : unit =
+    let
+      val kQ = nfInit [1, 0]
+      val kI = nfInit [1, 0, 1]
+      val p3Q = firstPrimeAbove (kQ, 3)
+      val pr2I = firstPrimeAbove (kI, 2)
+      val pr3I = firstPrimeAbove (kI, 3)
+
+      (* 1. Degree-1 CSAs: initFromHasse and initCyclic (previously crashed with aut^d != identity) *)
+      val deg1Q = CsAlg.initFromHasse {
+        center = kQ, degree = 1, finiteHasse = [], realHasse = Vector.fromList [0], maxOrder = true
+      }
+      val deg1I = CsAlg.initFromHasse {
+        center = kI, degree = 1, finiteHasse = [], realHasse = Vector.fromList [], maxOrder = true
+      }
+      val deg1Cyc = CsAlg.initCyclic {
+        center = kQ,
+        relPoly = nfPolyInt (kQ, [~3, 1]),
+        aut = nfPolyInt (kQ, [0, 1]),
+        b = nfFromInt (kQ, 5),
+        maxOrder = true
+      }
+      val () =
+        (Expect.eq Int.toString ("deg1Q degree", 1, fn () => CsAlg.degree deg1Q);
+         Expect.eq IntInf.toString ("deg1Q disc", z 1, fn () => CsAlg.disc deg1Q);
+         Expect.eq Int.toString ("deg1I degree", 1, fn () => CsAlg.degree deg1I);
+         Expect.eq IntInf.toString ("deg1I disc", z ~4, fn () => CsAlg.disc deg1I);
+         Expect.eq Int.toString ("deg1Cyc degree", 1, fn () => CsAlg.degree deg1Cyc);
+         verifyHasseReciprocity ("deg1Q", deg1Q);
+         verifyHasseReciprocity ("deg1I", deg1I);
+         verifyHasseReciprocity ("deg1Cyc", deg1Cyc);
+         verifySplitIso ("deg1Q", deg1Q);
+         verifySplitIso ("deg1I", deg1I);
+         verifySplitIso ("deg1Cyc", deg1Cyc);
+         expectMathError ("deg1 initCyclic bogus aut", MathError.Domain, fn () =>
+           CsAlg.initCyclic {
+             center = kQ,
+             relPoly = nfPolyInt (kQ, [~3, 1]),
+             aut = nfPolyInt (kQ, [2]),
+             b = nfFromInt (kQ, 1),
+             maxOrder = false
+           }))
+
+      (* 2. Splitting with b <> 1 over K <> Q and degree-3 cyclic split with b = 8 *)
+      val split23I = CsAlg.initQuaternion {
+        center = kI, a = nfFromInt (kI, 2), b = nfFromInt (kI, 3), maxOrder = true
+      }
+      val cyc3Split8 = CsAlg.initCyclic {
+        center = kQ,
+        relPoly = nfPolyInt (kQ, [~1, ~2, 1, 1]),
+        aut = nfPolyInt (kQ, [~2, 0, 1]),
+        b = nfFromInt (kQ, 8),
+        maxOrder = true
+      }
+      val () =
+        (verifyHasseReciprocity ("(2,3)_Q(i)", split23I);
+         Expect.that ("(2,3)_Q(i) isSplit", CsAlg.isSplit split23I);
+         verifySplitIso ("(2,3)_Q(i)", split23I);
+         verifyHasseReciprocity ("cyc3(b=8)", cyc3Split8);
+         Expect.that ("cyc3(b=8) isSplit", CsAlg.isSplit cyc3Split8);
+         verifySplitIso ("cyc3(b=8)", cyc3Split8))
+
+      (* 3. initFromHasse over Q(i) with d=4, dyadic ramified pr_2 and inert pr_3 *)
+      val hasseI4 = CsAlg.initFromHasse {
+        center = kI, degree = 4,
+        finiteHasse = [(pr3I, 1), (pr2I, 3)],
+        realHasse = Vector.fromList [],
+        maxOrder = false
+      }
+      val () =
+        (verifyHasseReciprocity ("Hasse(Q(i), d=4, pr3 & pr2)", hasseI4);
+         Expect.eq Int.toString ("Hasse(Q(i), d=4) idx", 4, fn () => CsAlg.index (hasseI4, NONE));
+         Expect.eq R.toString ("Hasse(Q(i), d=4) hasse(pr3)=1/4", q (1, 4),
+           fn () => CsAlg.hasse (hasseI4, CsAlg.FinitePlace pr3I));
+         Expect.eq R.toString ("Hasse(Q(i), d=4) hasse(pr2)=3/4", q (3, 4),
+           fn () => CsAlg.hasse (hasseI4, CsAlg.FinitePlace pr2I)))
+
+      (* 4. skolemNoether on d=5 split CSA over Q (5^4 = 625 > 512 previously raised Budget) *)
+      val splitQ5 = CsAlg.initFromHasse {
+        center = kQ, degree = 5,
+        finiteHasse = [],
+        realHasse = Vector.fromList [0],
+        maxOrder = false
+      }
+      val (g5, g5Inv) =
+        let
+          fun pick (idx : int) =
+            let
+              val cand = CsAlg.add (splitQ5, CsAlg.eltFromNf (splitQ5, nfFromInt (kQ, 7)), basisElt (splitQ5, idx))
+            in
+              case CsAlg.invOpt (splitQ5, cand) of
+                SOME inv => (cand, inv)
+              | NONE => pick (idx + 1)
+            end
+        in
+          pick 1
+        end
+      fun phi5 (x : CsAlg.elt) : CsAlg.elt =
+        CsAlg.mul (splitQ5, CsAlg.mul (splitQ5, g5, x), g5Inv)
+      val u5 = CsAlg.skolemNoether (splitQ5, phi5)
+      val () =
+        (Expect.that ("skolemNoether d=5 invertible", Option.isSome (CsAlg.invOpt (splitQ5, u5)));
+         List.app (fn idx =>
+           let val b = basisElt (splitQ5, idx) in
+             Expect.that ("skolemNoether d=5 u*b = phi(b)*u (idx=" ^ Int.toString idx ^ ")",
+               CsAlg.mul (splitQ5, u5, b) = CsAlg.mul (splitQ5, phi5 b, u5))
+           end) [0, 1, 5, 6, 12, 24])
+
+      (* 5. makeIntegral on non-standard-identity rational multiplication table *)
+      val halfM2NonStd = Vector.fromList [
+        RatMat.scale (q (1, 2), ratMat [[1,0,0,0],[0,1,0,0],[0,0,0,0],[0,0,0,0]]),
+        RatMat.scale (q (1, 2), ratMat [[0,0,1,0],[0,0,0,1],[0,0,0,0],[0,0,0,0]]),
+        RatMat.scale (q (1, 2), ratMat [[0,0,0,0],[0,0,0,0],[1,0,0,0],[0,1,0,0]]),
+        RatMat.scale (q (1, 2), ratMat [[0,0,0,0],[0,0,0,0],[0,0,1,0],[0,0,0,1]])
+      ]
+      val (intTabsNS, denNS) = CsAlg.makeIntegral (halfM2NonStd, false)
+      val (maxTabsNS, maxDenNS) = CsAlg.makeIntegral (halfM2NonStd, true)
+      val () =
+        (Expect.that ("makeIntegral non-std denom >= 1", IntInf.> (denNS, z 0));
+         Expect.that ("makeIntegral non-std associative",
+           AssocAlg.isAssociative (Vector.map RatMat.fromIntMat intTabsNS, NONE));
+         Expect.that ("makeIntegral non-std maxOrder denom >= 1", IntInf.> (maxDenNS, z 0));
+         Expect.that ("makeIntegral non-std maxOrder associative",
+           AssocAlg.isAssociative (Vector.map RatMat.fromIntMat maxTabsNS, NONE)))
+
+      (* 6. relMulTable consistency with CsAlg.mul *)
+      val h11 = CsAlg.initQuaternion {center = kQ, a = nfFromInt (kQ, ~1), b = nfFromInt (kQ, ~1), maxOrder = true}
+      val rmt = CsAlg.relMulTable h11
+      val () =
+        (Expect.eq Int.toString ("relMulTable len = d^2", 4, fn () => Vector.length rmt);
+         Expect.that ("relMulTable matches identity e0*e_c = e_c",
+           let
+             val m0 = Vector.sub (rmt, 0)
+             fun chk (r, c) =
+               if r >= 4 then true
+               else if c >= 4 then chk (r + 1, 0)
+               else if Vector.sub (Vector.sub (m0, r), c) = (if r = c then Nf.one kQ else Nf.zero kQ)
+                    then chk (r, c + 1)
+               else false
+           in
+             chk (0, 0)
+           end))
+
+      (* 7. modPrInit terminates cleanly on non-maximal order at unramified prime *)
+      val h11NonMax = CsAlg.initQuaternion {
+        center = kQ, a = nfFromInt (kQ, ~1), b = nfFromInt (kQ, ~9), maxOrder = false
+      }
+      val () = expectAnyMathError ("modPrInit non-maximal order at p=3",
+        [MathError.Domain, MathError.Singular], fn () => CsAlg.modPrInit (h11NonMax, p3Q))
+
+      (* 8. Budget & cross-algebra dimension mismatch guards *)
+      val oAH11 = CsAlg.latHnf (h11, RatMat.identity 4)
+      val oACyc3 = CsAlg.latHnf (cyc3Split8, RatMat.identity 9)
+      val mpH11 = CsAlg.modPrInit (h11, p3Q)
+      val splitFn23 =
+        case CsAlg.split split23I of
+          SOME f => f
+        | NONE => raise Fail "expected split23I to split"
+      val () =
+        (expectMathError ("initFromHasse budget d=30", MathError.Budget, fn () =>
+           CsAlg.initFromHasse {center = kQ, degree = 30, finiteHasse = [],
+             realHasse = Vector.fromList [0], maxOrder = false});
+         expectMathError ("newPrec prec = 0", MathError.Budget, fn () => CsAlg.newPrec (h11, 0));
+         expectMathError ("newPrec prec < 0", MathError.Budget, fn () => CsAlg.newPrec (h11, ~16));
+         expectMathError ("add elt deg mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.add (h11, CsAlg.one h11, CsAlg.one cyc3Split8));
+         expectMathError ("sub elt center mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.sub (h11, CsAlg.one h11, CsAlg.one split23I));
+         expectMathError ("mul elt deg mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.mul (h11, CsAlg.one h11, CsAlg.one cyc3Split8));
+         expectMathError ("neg elt deg mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.neg (h11, CsAlg.one cyc3Split8));
+         expectMathError ("pow elt deg mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.pow (h11, CsAlg.one cyc3Split8, z 2));
+         expectMathError ("invOpt elt deg mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.invOpt (h11, CsAlg.one cyc3Split8));
+         expectMathError ("norm elt deg mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.norm (h11, CsAlg.one cyc3Split8));
+         expectMathError ("trace elt deg mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.trace (h11, CsAlg.one cyc3Split8));
+         expectMathError ("charPoly elt deg mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.charPoly (h11, CsAlg.one cyc3Split8));
+         expectMathError ("split closure elt mismatch", MathError.DimensionMismatch, fn () =>
+           splitFn23 (CsAlg.one h11));
+         expectMathError ("eltFromNf center mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.eltFromNf (h11, Nf.one kI));
+         expectMathError ("hasse FinitePlace center mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.hasse (h11, CsAlg.FinitePlace pr2I));
+         expectMathError ("modPrInit prime center mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.modPrInit (h11, pr2I));
+         expectMathError ("modPr mp mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.modPr (cyc3Split8, CsAlg.one cyc3Split8, mpH11));
+         expectMathError ("modPrLift mp mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.modPrLift (cyc3Split8, CsAlg.modPr (h11, CsAlg.one h11, mpH11), mpH11));
+         expectMathError ("eichlerBasis ideal center mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.eichlerBasis (h11, Ideal.fromPrime (kI, pr3I)));
+         expectMathError ("latAdd lattice dim mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.latAdd (h11, oAH11, oACyc3));
+         expectMathError ("latInter lattice dim mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.latInter (h11, oAH11, oACyc3));
+         expectMathError ("latMul lattice dim mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.latMul (h11, oAH11, oACyc3));
+         expectMathError ("latContains lattice dim mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.latContains (h11, oACyc3, CsAlg.one h11));
+         expectMathError ("latElement lattice dim mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.latElement (h11, oACyc3, Vector.fromList [z 1, z 0, z 0, z 0]));
+         expectMathError ("latIndex lattice dim mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.latIndex (h11, oAH11, oACyc3));
+         expectMathError ("latSubset lattice dim mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.latSubset (h11, oAH11, oACyc3));
+         expectMathError ("latLeftTransporter lattice dim mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.latLeftTransporter (h11, oAH11, oACyc3));
+         expectMathError ("latRightTransporter lattice dim mismatch", MathError.DimensionMismatch, fn () =>
+           CsAlg.latRightTransporter (h11, oAH11, oACyc3)))
+    in
+      ()
+    end
+
   val tests =
     Test.describe "math/csa/cs_alg"
       [Test.it "init-bases-and-conversions" testInitBasesAndConversions,
@@ -1144,7 +1362,8 @@ struct
        Test.it "splitting-and-skolem-noether" testSplittingAndSkolemNoether,
        Test.it "eichler-modpr-and-lattices" testEichlerModPrAndLattices,
        Test.it "errors-and-edge-cases" testErrorsAndEdgeCases,
-       Test.it "gate2-regressions" testGate2Regressions]
+       Test.it "gate2-regressions" testGate2Regressions,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure CsAlgTestMain =

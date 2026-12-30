@@ -434,6 +434,7 @@ struct
 
   fun unfilterPngRow {src, srcOff, prev, hasPrev, dst, rowBytes, bpp} : unit =
     let
+      val effBpp = Int.max (1, bpp)
       val ft = Word8.toInt (Word8Vector.sub (src, srcOff))
       val dataOff = srcOff + 1
     in
@@ -447,7 +448,7 @@ struct
               if i >= rowBytes then ()
               else
                 let val x = Word8Vector.sub (src, dataOff + i)
-                    val v = if i < bpp then x else Word8.+ (x, Word8Array.sub (dst, i - bpp))
+                    val v = if i < effBpp then x else Word8.+ (x, Word8Array.sub (dst, i - effBpp))
                 in Word8Array.update (dst, i, v); loop (i + 1) end
           in loop 0 end
       | 2 =>
@@ -468,7 +469,7 @@ struct
                 else
                   let
                     val x = Word8.toInt (Word8Vector.sub (src, dataOff + i))
-                    val a = if i < bpp then 0 else Word8.toInt (Word8Array.sub (dst, i - bpp))
+                    val a = if i < effBpp then 0 else Word8.toInt (Word8Array.sub (dst, i - effBpp))
                   in Word8Array.update (dst, i, Word8.fromInt ((x + (a div 2)) mod 256)); loop (i + 1) end
             in loop 0 end
           else
@@ -478,7 +479,7 @@ struct
                 else
                   let
                     val x = Word8.toInt (Word8Vector.sub (src, dataOff + i))
-                    val a = if i < bpp then 0 else Word8.toInt (Word8Array.sub (dst, i - bpp))
+                    val a = if i < effBpp then 0 else Word8.toInt (Word8Array.sub (dst, i - effBpp))
                     val b = Word8.toInt (Word8Array.sub (prev, i))
                   in Word8Array.update (dst, i, Word8.fromInt ((x + ((a + b) div 2)) mod 256)); loop (i + 1) end
             in loop 0 end
@@ -490,7 +491,7 @@ struct
                 else
                   let
                     val x = Word8.toInt (Word8Vector.sub (src, dataOff + i))
-                    val a = if i < bpp then 0 else Word8.toInt (Word8Array.sub (dst, i - bpp))
+                    val a = if i < effBpp then 0 else Word8.toInt (Word8Array.sub (dst, i - effBpp))
                   in Word8Array.update (dst, i, Word8.fromInt ((x + paeth (a, 0, 0)) mod 256)); loop (i + 1) end
             in loop 0 end
           else
@@ -500,20 +501,72 @@ struct
                 else
                   let
                     val x = Word8.toInt (Word8Vector.sub (src, dataOff + i))
-                    val a = if i < bpp then 0 else Word8.toInt (Word8Array.sub (dst, i - bpp))
+                    val a = if i < effBpp then 0 else Word8.toInt (Word8Array.sub (dst, i - effBpp))
                     val b = Word8.toInt (Word8Array.sub (prev, i))
-                    val c = if i < bpp then 0 else Word8.toInt (Word8Array.sub (prev, i - bpp))
+                    val c = if i < effBpp then 0 else Word8.toInt (Word8Array.sub (prev, i - effBpp))
                   in Word8Array.update (dst, i, Word8.fromInt ((x + paeth (a, b, c)) mod 256)); loop (i + 1) end
             in loop 0 end
       | _ => fail ("PREDICTOR-FILTER", "invalid PNG filter byte " ^ Int.toString ft, srcOff)
     end
 
-  fun signedAbsByte (w : Word8.word) : int =
+  fun signedAbsByteW64 (w : Word8.word) : Word64.word =
     let val b = Word8.toInt w
-    in if b < 128 then b else 256 - b end
+    in Word64.fromInt (if b < 128 then b else 256 - b) end
+
+  fun applyPngFilterOnly (ft : int, cur : Word8Array.array, prev : Word8Array.array, hasPrev : bool,
+                          dst : Word8Array.array, dstOff : int, rowBytes : int, bpp : int) : unit =
+    case ft of
+      0 =>
+        let fun loop i = if i >= rowBytes then () else (Word8Array.update (dst, dstOff + i, Word8Array.sub (cur, i)); loop (i + 1))
+        in loop 0 end
+    | 1 =>
+        let
+          fun loop i =
+            if i >= rowBytes then ()
+            else
+              let
+                val x = Word8Array.sub (cur, i)
+                val f = if i < bpp then x else Word8.- (x, Word8Array.sub (cur, i - bpp))
+              in Word8Array.update (dst, dstOff + i, f); loop (i + 1) end
+        in loop 0 end
+    | 2 =>
+        let
+          fun loop i =
+            if i >= rowBytes then ()
+            else
+              let
+                val x = Word8Array.sub (cur, i)
+                val f = if hasPrev then Word8.- (x, Word8Array.sub (prev, i)) else x
+              in Word8Array.update (dst, dstOff + i, f); loop (i + 1) end
+        in loop 0 end
+    | 3 =>
+        let
+          fun loop i =
+            if i >= rowBytes then ()
+            else
+              let
+                val x = Word8.toInt (Word8Array.sub (cur, i))
+                val a = if i < bpp then 0 else Word8.toInt (Word8Array.sub (cur, i - bpp))
+                val b = if hasPrev then Word8.toInt (Word8Array.sub (prev, i)) else 0
+                val f = Word8.fromInt ((x - ((a + b) div 2)) mod 256)
+              in Word8Array.update (dst, dstOff + i, f); loop (i + 1) end
+        in loop 0 end
+    | _ =>
+        let
+          fun loop i =
+            if i >= rowBytes then ()
+            else
+              let
+                val x = Word8.toInt (Word8Array.sub (cur, i))
+                val a = if i < bpp then 0 else Word8.toInt (Word8Array.sub (cur, i - bpp))
+                val b = if hasPrev then Word8.toInt (Word8Array.sub (prev, i)) else 0
+                val c = if hasPrev andalso i >= bpp then Word8.toInt (Word8Array.sub (prev, i - bpp)) else 0
+                val f = Word8.fromInt ((x - paeth (a, b, c)) mod 256)
+              in Word8Array.update (dst, dstOff + i, f); loop (i + 1) end
+        in loop 0 end
 
   fun applyPngFilterAndSad (ft : int, cur : Word8Array.array, prev : Word8Array.array, hasPrev : bool,
-                            dst : Word8Array.array, dstOff : int, rowBytes : int, bpp : int) : int =
+                            dst : Word8Array.array, dstOff : int, rowBytes : int, bpp : int) : Word64.word =
     case ft of
       0 =>
         let
@@ -521,8 +574,8 @@ struct
             if i >= rowBytes then sad
             else
               let val x = Word8Array.sub (cur, i)
-              in Word8Array.update (dst, dstOff + i, x); loop (i + 1, sad + signedAbsByte x) end
-        in loop (0, 0) end
+              in Word8Array.update (dst, dstOff + i, x); loop (i + 1, Word64.+ (sad, signedAbsByteW64 x)) end
+        in loop (0, 0w0) end
     | 1 =>
         let
           fun loop (i, sad) =
@@ -531,8 +584,8 @@ struct
               let
                 val x = Word8Array.sub (cur, i)
                 val f = if i < bpp then x else Word8.- (x, Word8Array.sub (cur, i - bpp))
-              in Word8Array.update (dst, dstOff + i, f); loop (i + 1, sad + signedAbsByte f) end
-        in loop (0, 0) end
+              in Word8Array.update (dst, dstOff + i, f); loop (i + 1, Word64.+ (sad, signedAbsByteW64 f)) end
+        in loop (0, 0w0) end
     | 2 =>
         let
           fun loop (i, sad) =
@@ -541,8 +594,8 @@ struct
               let
                 val x = Word8Array.sub (cur, i)
                 val f = if hasPrev then Word8.- (x, Word8Array.sub (prev, i)) else x
-              in Word8Array.update (dst, dstOff + i, f); loop (i + 1, sad + signedAbsByte f) end
-        in loop (0, 0) end
+              in Word8Array.update (dst, dstOff + i, f); loop (i + 1, Word64.+ (sad, signedAbsByteW64 f)) end
+        in loop (0, 0w0) end
     | 3 =>
         let
           fun loop (i, sad) =
@@ -553,8 +606,8 @@ struct
                 val a = if i < bpp then 0 else Word8.toInt (Word8Array.sub (cur, i - bpp))
                 val b = if hasPrev then Word8.toInt (Word8Array.sub (prev, i)) else 0
                 val f = Word8.fromInt ((x - ((a + b) div 2)) mod 256)
-              in Word8Array.update (dst, dstOff + i, f); loop (i + 1, sad + signedAbsByte f) end
-        in loop (0, 0) end
+              in Word8Array.update (dst, dstOff + i, f); loop (i + 1, Word64.+ (sad, signedAbsByteW64 f)) end
+        in loop (0, 0w0) end
     | _ =>
         let
           fun loop (i, sad) =
@@ -566,14 +619,15 @@ struct
                 val b = if hasPrev then Word8.toInt (Word8Array.sub (prev, i)) else 0
                 val c = if hasPrev andalso i >= bpp then Word8.toInt (Word8Array.sub (prev, i - bpp)) else 0
                 val f = Word8.fromInt ((x - paeth (a, b, c)) mod 256)
-              in Word8Array.update (dst, dstOff + i, f); loop (i + 1, sad + signedAbsByte f) end
-        in loop (0, 0) end
+              in Word8Array.update (dst, dstOff + i, f); loop (i + 1, Word64.+ (sad, signedAbsByteW64 f)) end
+        in loop (0, 0w0) end
 
   fun filterPngRow {kind, cur, prev, hasPrev, out, outOff, rowBytes, bpp, trial, best} : unit =
     let
+      val effBpp = Int.max (1, bpp)
       fun emitFixed ft =
         (Word8Array.update (out, outOff, Word8.fromInt ft);
-         ignore (applyPngFilterAndSad (ft, cur, prev, hasPrev, out, outOff + 1, rowBytes, bpp)))
+         applyPngFilterOnly (ft, cur, prev, hasPrev, out, outOff + 1, rowBytes, effBpp))
     in
       case kind of
         PngNone => emitFixed 0
@@ -583,14 +637,14 @@ struct
       | PngPaeth => emitFixed 4
       | _ =>
           let
-            val bestSad = ref (applyPngFilterAndSad (0, cur, prev, hasPrev, best, 0, rowBytes, bpp))
+            val bestSad = ref (applyPngFilterAndSad (0, cur, prev, hasPrev, best, 0, rowBytes, effBpp))
             val bestFt = ref 0
             fun tryFt ft =
               if ft > 4 then ()
               else
-                let val sad = applyPngFilterAndSad (ft, cur, prev, hasPrev, trial, 0, rowBytes, bpp)
+                let val sad = applyPngFilterAndSad (ft, cur, prev, hasPrev, trial, 0, rowBytes, effBpp)
                 in
-                  if sad < !bestSad then
+                  if Word64.< (sad, !bestSad) then
                     (bestSad := sad;
                      bestFt := ft;
                      Word8ArraySlice.copy {src = Word8ArraySlice.slice (trial, 0, SOME rowBytes), dst = best, di = 0})
@@ -635,8 +689,9 @@ struct
           val out = Word8Array.array (IntInf.toInt outLenInf, 0w0)
           val cur = Word8Array.array (rawRowBytes, 0w0)
           val prev = Word8Array.array (rawRowBytes, 0w0)
-          val trial = Word8Array.array (rawRowBytes, 0w0)
-          val best = Word8Array.array (rawRowBytes, 0w0)
+          val scratchLen = if kind = PngOptimum then rawRowBytes else 0
+          val trial = Word8Array.array (scratchLen, 0w0)
+          val best = Word8Array.array (scratchLen, 0w0)
           fun doRow r =
             if r >= numRows then ()
             else

@@ -8,6 +8,9 @@ struct
   fun raisesTzError f =
     (ignore (f ()); false) handle TimeZone.TimeZoneError _ => true
 
+  fun raisesCalendarError f =
+    (ignore (f ()); false) handle CivilDate.CalendarError _ => true
+
   fun ymd (y, m, d) = CivilDate.fromYmd {year = y, month = m, day = d}
 
   fun hms (h, m, s) = TimeOfDay.fromHms {hour = h, minute = m, second = s}
@@ -273,6 +276,35 @@ struct
         andalso #offsetSec (TimeZone.offsetAt (permDst2, utcInst (2026, 12, 31, 23, 59, 59))) = ~14400
         andalso TimeZone.nextTransition (permDst2, ep) = NONE);
 
+      let
+        (* Overlapping non-leap DST intervals with a 1-hour STD gap on leap-year Dec 31 23:00Z,
+           including an 8-year leap gap across non-leap century year 2100. *)
+        val leapGapRule = TimeZone.fromPosixTz ("LeapGap", "STD0DST-1,0/0,365/24")
+        val leapOnlyDst = TimeZone.fromPosixTz ("LeapOnly", "STD0DST-1,59/0,J60/1")
+      in
+        check ("Overlapping POSIX DST interval coalescing & 8-year leap-gap transitions",
+          #offsetSec (TimeZone.offsetAt (leapGapRule, utcInst (2023, 12, 31, 23, 30, 0))) = 3600
+          andalso #offsetSec (TimeZone.offsetAt (leapGapRule, utcInst (2024, 12, 31, 22, 59, 59))) = 3600
+          andalso #offsetSec (TimeZone.offsetAt (leapGapRule, utcInst (2024, 12, 31, 23, 0, 0))) = 0
+          andalso #offsetSec (TimeZone.offsetAt (leapGapRule, utcInst (2025, 1, 1, 0, 0, 0))) = 3600
+          andalso (case TimeZone.nextTransition (leapGapRule, utcInst (2023, 6, 1, 0, 0, 0)) of
+                     SOME tr => #at tr = utcInst (2024, 12, 31, 23, 0, 0)
+                                andalso #offsetSec (#beforeInfo tr) = 3600
+                                andalso #offsetSec (#afterInfo tr) = 0
+                   | NONE => false)
+          andalso (case TimeZone.nextTransition (leapGapRule, utcInst (2097, 1, 1, 0, 30, 0)) of
+                     SOME tr => #at tr = utcInst (2104, 12, 31, 23, 0, 0)
+                   | NONE => false)
+          andalso (case TimeZone.prevTransition (leapGapRule, utcInst (2104, 12, 31, 22, 30, 0)) of
+                     SOME tr => #at tr = utcInst (2097, 1, 1, 0, 0, 0)
+                   | NONE => false)
+          andalso #offsetSec (TimeZone.offsetAt (leapOnlyDst, utcInst (2023, 3, 1, 0, 0, 0))) = 0
+          andalso #offsetSec (TimeZone.offsetAt (leapOnlyDst, utcInst (2024, 2, 29, 12, 0, 0))) = 3600
+          andalso (case TimeZone.nextTransition (leapOnlyDst, utcInst (2097, 1, 1, 0, 0, 0)) of
+                     SOME tr => #at tr = utcInst (2104, 2, 29, 0, 0, 0)
+                   | NONE => false))
+      end;
+
       check ("Malformed POSIX TZ rules rejected with TimeZoneError",
         List.all (fn bad => raisesTzError (fn () => TimeZone.fromPosixTz ("bad", bad))) [
           "",
@@ -352,6 +384,8 @@ struct
       val bombHugeChars = Word8Vector.fromList (tzifHeaderBytes (0, 0, 0, 0, 0, 1, 100000))
       val bombHugeLeaps = Word8Vector.fromList (tzifHeaderBytes (0, 0, 0, 50000, 0, 1, 4))
       val bombBadIsstd = Word8Vector.fromList (tzifHeaderBytes (0, 0, 2, 0, 0, 1, 4) @ ttinfoBytes (0, 0, 0) @ strBytes "UTC\000" @ [0wx00, 0wx00])
+      val bombBadIsstdVal = Word8Vector.fromList (tzifHeaderBytes (0, 0, 1, 0, 0, 1, 4) @ ttinfoBytes (0, 0, 0) @ strBytes "UTC\000" @ [0wx02])
+      val bombBadIsutVal = Word8Vector.fromList (tzifHeaderBytes (0, 1, 0, 0, 0, 1, 4) @ ttinfoBytes (0, 0, 0) @ strBytes "UTC\000" @ [0wx02])
       val bombTruncV1 = Word8Vector.fromList (tzifHeaderBytes (0, 0, 0, 0, 2, 1, 4) @ zeroBytes 5)
       val bombTrailV1 = Word8Vector.fromList (tzifHeaderBytes (0, 0, 0, 0, 0, 1, 4) @ ttinfoBytes (0, 0, 0) @ strBytes "UTC\000" @ [0wx42])
       val bombUnsorted = buildSyntheticV1 ([(5000, 0), (5000, 0)], [(0, 0, 0)], "UTC\000")
@@ -403,6 +437,8 @@ struct
           bombHugeChars,
           bombHugeLeaps,
           bombBadIsstd,
+          bombBadIsstdVal,
+          bombBadIsutVal,
           bombTruncV1,
           bombTrailV1,
           bombUnsorted,
@@ -533,6 +569,14 @@ struct
           andalso #offsetSec (#info zLater) = 3600
           andalso raisesTzError (fn () => TimeZone.resolveLocal TimeZone.DisambiguateReject (ams, amsFold))
         end);
+
+      check ("lookupLocal at minDate/maxDate out-of-range UTC instant raises CalendarError",
+        raisesCalendarError (fn () =>
+          TimeZone.lookupLocal (ams, DateTime.makePlain (CivilDate.minDate, TimeOfDay.midnight)))
+        andalso raisesCalendarError (fn () =>
+          TimeZone.lookupLocal (
+            TimeZone.load (cache, "America/New_York"),
+            DateTime.makePlain (CivilDate.maxDate, TimeOfDay.maxTime))));
 
       check ("Australia/Lord_Howe 30-minute DST gap and fold",
         (case TimeZone.lookupLocal (lordHowe, lhGap) of

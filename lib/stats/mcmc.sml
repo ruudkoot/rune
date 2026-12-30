@@ -661,7 +661,11 @@ struct
           NONE => 0.0
         | SOME s1 =>
             let val dH = h0 - hamiltonian (im, s1)
-            in if not (Real.isFinite dH) then 0.0 else Real.min (1.0, Math.exp dH) end
+            in
+              if not (Real.isFinite dH) then 0.0
+              else if dH >= 0.0 then 1.0
+              else Math.exp dH
+            end
       val eps0 = 1.0
       val a0 = evalAccept eps0
       val dir = if a0 > 0.5 then 1.0 else ~1.0
@@ -717,7 +721,7 @@ struct
       val () = #m da := mInt
       val mReal = Real.fromInt mInt
       val w = 1.0 / (mReal + #t0 da)
-      val aClamped = clamp (0.0, 1.0, acceptStat)
+      val aClamped = if not (Real.isFinite acceptStat) then 0.0 else clamp (0.0, 1.0, acceptStat)
       val hNew = (1.0 - w) * !(#hBar da) + w * (#delta da - aClamped)
       val () = #hBar da := hNew
       val logEpsNew = clamp (~20.0, 8.0, #mu da - (Math.sqrt mReal / #gamma da) * hNew)
@@ -750,6 +754,18 @@ struct
       val vEnd = applyInvMass (im, pEnd)
     in
       dotVec (vBeg, rho) <= 0.0 orelse dotVec (vEnd, rho) <= 0.0
+    end
+
+  (* Stan 2.20 time-reversible generalized U-turn check across merged adjacent subtrees. *)
+  fun isMergedUTurn (im : inv_mass,
+                     pLMin : RealVector.vector, pLMax : RealVector.vector, rhoL : RealVector.vector,
+                     pRMin : RealVector.vector, pRMax : RealVector.vector, rhoR : RealVector.vector) : bool =
+    let
+      val rhoAll = vecAdd (rhoL, rhoR)
+    in
+      isUTurn (im, pLMin, pRMax, rhoAll)
+      orelse isUTurn (im, pLMin, pRMin, vecAdd (rhoL, pRMin))
+      orelse isUTurn (im, pLMax, pRMax, vecAdd (pLMax, rhoR))
     end
 
   fun buildNutsTree (model : BayesModel.t, d : int, im : inv_mass,
@@ -819,12 +835,18 @@ struct
                 val acceptOuterProb = Math.exp (#logSumW outer - combinedLogW)
                 val (u, rng3) = Random.real rng2
                 val propChosen = if u < acceptOuterProb then #prop outer else #prop inner
-                val (zMin, zMax) =
-                  if dirSign > 0.0 then (#zMinus inner, #zPlus outer)
-                  else (#zMinus outer, #zPlus inner)
-                val combinedRho = vecAdd (#rho inner, #rho outer)
+                val (zMin, zMax, pLMin, pLMax, rhoL, pRMin, pRMax, rhoR) =
+                  if dirSign > 0.0 then
+                    (#zMinus inner, #zPlus outer,
+                     #p (#zMinus inner), #p (#zPlus inner), #rho inner,
+                     #p (#zMinus outer), #p (#zPlus outer), #rho outer)
+                  else
+                    (#zMinus outer, #zPlus inner,
+                     #p (#zMinus outer), #p (#zPlus outer), #rho outer,
+                     #p (#zMinus inner), #p (#zPlus inner), #rho inner)
+                val combinedRho = vecAdd (rhoL, rhoR)
                 val combinedTurn =
-                  #turning outer orelse isUTurn (im, #p zMin, #p zMax, combinedRho)
+                  #turning outer orelse isMergedUTurn (im, pLMin, pLMax, rhoL, pRMin, pRMax, rhoR)
               in
                 ({
                   zMinus = zMin, zPlus = zMax, prop = propChosen,
@@ -887,9 +909,16 @@ struct
               end
             else
               let
-                val (zMin', zMax') =
-                  if dirSign > 0.0 then (zMin, #zPlus sub) else (#zMinus sub, zMax)
-                val rho' = vecAdd (rhoCurr, #rho sub)
+                val (zMin', zMax', pLMin, pLMax, rhoL, pRMin, pRMax, rhoR) =
+                  if dirSign > 0.0 then
+                    (zMin, #zPlus sub,
+                     #p zMin, #p zMax, rhoCurr,
+                     #p (#zMinus sub), #p (#zPlus sub), #rho sub)
+                  else
+                    (#zMinus sub, zMax,
+                     #p (#zMinus sub), #p (#zPlus sub), #rho sub,
+                     #p zMin, #p zMax, rhoCurr)
+                val rho' = vecAdd (rhoL, rhoR)
                 (* Biased progressive sampling (Betancourt 2017) *)
                 val acceptSubProb =
                   if #logSumW sub >= logWCurr then 1.0
@@ -899,7 +928,7 @@ struct
                 val logW' = logSumExp2 (logWCurr, #logSumW sub)
                 val depth' = depth + 1
               in
-                if isUTurn (im, #p zMin', #p zMax', rho') then
+                if isMergedUTurn (im, pLMin, pLMax, rhoL, pRMin, pRMax, rhoR) then
                   let
                     val acceptAvg = if nA' > 0 then sumA' / Real.fromInt nA' else 0.0
                     val energyOut = hamiltonian (im, prop')
@@ -1011,22 +1040,23 @@ struct
                   val inSlowWindow = adaptMass andalso step >= slowStart andalso step < slowEnd
                   val () = if inSlowWindow then updateWelford (welford, #q res) else ()
                   val stepDone = step + 1
-                  val (im', eps', da', winsLeft') =
+                  val (im', eps', da', winsLeft', r'') =
                     case winsLeft of
                       wEnd :: wRest =>
                         if adaptMass andalso stepDone = wEnd then
                           let
                             val newIm = extractInvMass (#massMatrix cfg, welford)
                             val () = resetWelford welford
-                            val epsAvg = Math.exp (!(#logEpsBar da))
-                            val newDa = resetDaState (da, epsAvg)
+                            val (epsNew, rNext) =
+                              findReasonableEpsilon (model, d, newIm, #q res, #lp res, #grad res, r')
+                            val newDa = resetDaState (da, epsNew)
                           in
-                            (newIm, epsAvg, newDa, wRest)
+                            (newIm, epsNew, newDa, wRest, rNext)
                           end
-                        else (im, epsNext, da, winsLeft)
-                    | [] => (im, epsNext, da, [])
+                        else (im, epsNext, da, winsLeft, r')
+                    | [] => (im, epsNext, da, [], r')
                 in
-                  warmupLoop (stepDone, #q res, #lp res, #grad res, im', eps', da', winsLeft', r')
+                  warmupLoop (stepDone, #q res, #lp res, #grad res, im', eps', da', winsLeft', r'')
                 end
 
             val (qW, lpW, gW, imFinal, epsFinal, rng3) =
@@ -1153,12 +1183,12 @@ struct
               | MassDense =>
                   let val idV = RealVector.tabulate (d * d, fn idx => if idx div d = idx mod d then 1.0 else 0.0)
                   in InvDense {d = d, cov = idV, cholL = idV} end
-            val da = newDaState (stepSize, 0.70)
+            val da0 = newDaState (stepSize, 0.70)
             val welford = newWelford (d, denseMass)
             val massStart = nWarmup div 5
             val massEnd = (4 * nWarmup) div 5
 
-            fun warmupLoop (step, q, lp, grad, im, eps, r) =
+            fun warmupLoop (step, q, lp, grad, im, eps, da, r) =
               if step >= nWarmup then
                 let val epsFinal = if nWarmup > 0 then Math.exp (!(#logEpsBar da)) else eps
                 in (q, lp, grad, im, epsFinal, r) end
@@ -1170,16 +1200,23 @@ struct
                     if adaptMass andalso step >= massStart andalso step < massEnd then
                       updateWelford (welford, #q res)
                     else ()
-                  val im' =
+                  val (im', eps', da', r'') =
                     if adaptMass andalso step + 1 = massEnd then
-                      extractInvMass (massMatrix, welford)
-                    else im
+                      let
+                        val newIm = extractInvMass (massMatrix, welford)
+                        val (epsNew, rNext) =
+                          findReasonableEpsilon (model, d, newIm, #q res, #lp res, #grad res, r')
+                        val newDa = resetDaState (da, epsNew)
+                      in
+                        (newIm, epsNew, newDa, rNext)
+                      end
+                    else (im, epsNext, da, r')
                 in
-                  warmupLoop (step + 1, #q res, #lp res, #grad res, im', epsNext, r')
+                  warmupLoop (step + 1, #q res, #lp res, #grad res, im', eps', da', r'')
                 end
 
             val (qW, lpW, gW, imFinal, epsFinal, rng2) =
-              warmupLoop (0, q0, lp0, g0, im0, stepSize, rng1)
+              warmupLoop (0, q0, lp0, g0, im0, stepSize, da0, rng1)
             val () = RealArray.update (stepSizeArr, c, epsFinal)
 
             fun sampleLoop (drawIdx, q, lp, grad, r, acc) =
@@ -1550,7 +1587,7 @@ struct
             val l0 = x0 - uOff * width
             val r0 = l0 + width
             val (uBudget, r3) = Random.real r2
-            val jInit = Real.floor (Real.fromInt maxSteps * uBudget)
+            val jInit = Int.max (0, Int.min (maxSteps - 1, Real.floor (Real.fromInt maxSteps * uBudget)))
             val kInit = (maxSteps - 1) - jInit
             fun evalAt x =
               (RealArray.update (qArr, i, x);
@@ -1696,45 +1733,8 @@ struct
             initW 0
           end
 
-        fun updateHalf (loIdx : int, hiIdx : int, compLo : int, compHi : int,
-                        accSumRef : real ref, r : Random.gen) : Random.gen =
-          let
-            val compLen = compHi - compLo
-            fun stepW (w, rg) =
-              if w >= hiIdx then rg
-              else
-                let
-                  val (jWord, rg1) = Random.below (Word64.fromInt compLen) rg
-                  val j = compLo + Word64.toInt jWord
-                  val qW = Array.sub (walkersQ, w)
-                  val lpW = RealArray.sub (walkersLp, w)
-                  val qJ = Array.sub (walkersQ, j)
-                  val (uZ, rg2) = Random.real rg1
-                  val t = (stretchA - 1.0) * uZ + 1.0
-                  val z = (t * t) / stretchA
-                  val qProp = RealVector.tabulate (d, fn i =>
-                    let val xj = RealVector.sub (qJ, i)
-                    in xj + z * (RealVector.sub (qW, i) - xj) end)
-                in
-                  case safeEvalLogp (model, d, qProp) of
-                    NONE => stepW (w + 1, rg2)
-                  | SOME lpProp =>
-                      let
-                        val logAlpha = Real.fromInt (d - 1) * Math.ln z + lpProp - lpW
-                        val alpha = if logAlpha >= 0.0 then 1.0 else Math.exp logAlpha
-                        val () = accSumRef := !accSumRef + alpha
-                        val (uAcc, rg3) = Random.real rg2
-                      in
-                        if uAcc < alpha then
-                          (Array.update (walkersQ, w, qProp);
-                           RealArray.update (walkersLp, w, lpProp);
-                           stepW (w + 1, rg3))
-                        else stepW (w + 1, rg3)
-                      end
-                end
-          in
-            stepW (loIdx, r)
-          end
+        val sqStretchA = Math.sqrt stretchA
+        val invSqStretchA = 1.0 / sqStretchA
 
         fun fullSweep (r : Random.gen) : real vector * Random.gen =
           let
@@ -1752,8 +1752,8 @@ struct
                       val lpW = RealArray.sub (walkersLp, w)
                       val qJ = Array.sub (walkersQ, j)
                       val (uZ, r2) = Random.real r1
-                      val t = (stretchA - 1.0) * uZ + 1.0
-                      val z = (t * t) / stretchA
+                      val sqZ = invSqStretchA + uZ * (sqStretchA - invSqStretchA)
+                      val z = sqZ * sqZ
                       val qProp = RealVector.tabulate (d, fn i =>
                         let val xj = RealVector.sub (qJ, i)
                         in xj + z * (RealVector.sub (qW, i) - xj) end)
@@ -1779,7 +1779,6 @@ struct
               end
             val r1 = updateRange (0, half, half, nWalkers, r)
             val r2 = updateRange (half, nWalkers, 0, half, r1)
-            val _ = updateHalf
           in
             (Array.vector accPerW, r2)
           end
@@ -2149,9 +2148,14 @@ struct
             (meanAcc, rng')
           end
 
-        fun smcLoop (beta : real, logZ : real, temps : real list, lastAcc : real, r : Random.gen)
+        val maxStages = Int.min (10000, #maxIter lim)
+
+        fun smcLoop (stage : int, beta : real, logZ : real, temps : real list, lastAcc : real, r : Random.gen)
           : real * real list * real * Random.gen =
           if beta >= 1.0 - 1.0e~12 then (logZ, List.rev temps, lastAcc, r)
+          else if stage >= maxStages then
+            StatsError.fail (StatsError.ConvergenceFailure,
+              "Mcmc.sampleSmc: tempering schedule exceeded maximum stage count")
           else
             let
               val db = chooseDeltaBeta beta
@@ -2181,10 +2185,10 @@ struct
               val cholL = empiricalProposalChol ()
               val (meanAcc, r2) = mutateParticles (betaNext, cholL, r1)
             in
-              smcLoop (betaNext, logZ', betaNext :: temps, meanAcc, r2)
+              smcLoop (stage + 1, betaNext, logZ', betaNext :: temps, meanAcc, r2)
             end
 
-        val (logZFinal, tempList, meanAccFinal, finalRng) = smcLoop (0.0, 0.0, [0.0], 1.0, !rngRef)
+        val (logZFinal, tempList, meanAccFinal, finalRng) = smcLoop (0, 0.0, 0.0, [0.0], 1.0, !rngRef)
         val _ = finalRng
 
         (* Constrain final particles into inference_data with nChains = 1, nDraws = nParticles. *)

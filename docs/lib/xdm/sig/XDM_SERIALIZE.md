@@ -216,7 +216,7 @@ val withAllowDuplicateNames : bool -> params -> params
 val withNormalizationForm : string option -> params -> params
 ```
 
-`withNormalizationForm nf p` sets Unicode normalization (`"NFC"`, `"NFD"`, `"fully-normalized"` or `"none"`).
+`withNormalizationForm nf p` sets Unicode normalization (`"NFC"`, `"NFD"`, `"NFKC"`, `"NFKD"`, `"fully-normalized"` or `"none"`).
 
 ### <a name="val-withbyteordermark"></a>`withByteOrderMark`
 

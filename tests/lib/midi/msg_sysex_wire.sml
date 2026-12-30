@@ -106,12 +106,59 @@ struct
              andalso chA = SOME 1 andalso chB = SOME 2)
     end
 
+  fun testAuditRegressions () =
+    let
+      val nanR = 0.0 / 0.0
+      val bpmSafe =
+        M.bpmToMicros nanR = 500000
+        andalso M.bpmToMicros Real.posInf = 500000
+        andalso M.bpmToMicros 1e~30 = 16777215
+        andalso M.bpmToMicros ~10.0 = 500000
+      val noteParseStrict =
+        M.parseNoteName "C4xyz" = NONE
+        andalso M.parseNoteName "C 4" = NONE
+        andalso M.parseNoteName "C-1" = SOME 0
+        andalso M.parseNoteName "G9" = SOME 127
+        andalso M.parseNoteName "G#9" = NONE
+
+      val mtsSafe =
+        MidiSysEx.hzToMtsEntry nanR = {semitone = 0, fraction = 0}
+        andalso MidiSysEx.hzToMtsEntry Real.posInf = {semitone = 0, fraction = 0}
+        andalso MidiSysEx.hzToMtsEntry (MidiSysEx.mtsEntryToHz {semitone = 127, fraction = 16383}) = {semitone = 127, fraction = 16383}
+
+      (* MPE dual-zone must never overlap channels when lowerMembers + upperMembers > 14 *)
+      val mpeDual = MidiProfile.newMpe {lowerMembers = 8, upperMembers = 7}
+      val loChs = MidiProfile.memberChannels (mpeDual, MidiProfile.LowerZone)
+      val hiChs = MidiProfile.memberChannels (mpeDual, MidiProfile.UpperZone)
+      val noOverlap = not (List.exists (fn c => List.exists (fn h => c = h) hiChs) loChs)
+
+      (* RPN -> NRPN switch must not leak stale RPN LSB *)
+      val p0 = MidiProfile.newParamState ()
+      val (p1, _) = MidiProfile.feedParam (p0, M.ControlChange {channel = 0, controller = 101, value = 0})
+      val (p2, _) = MidiProfile.feedParam (p1, M.ControlChange {channel = 0, controller = 100, value = 5})
+      val (p3, _) = MidiProfile.feedParam (p2, M.ControlChange {channel = 0, controller = 99, value = 127})
+      val (_, leakEv) = MidiProfile.feedParam (p3, M.ControlChange {channel = 0, controller = 6, value = 42})
+
+      (* Wire encoder clamps data bytes >= 128 to valid 7-bit range *)
+      val clampedBytes = MidiWire.encodeMsg (M.ChannelMsg (M.NoteOn {channel = 0, key = 200, velocity = 250}))
+      val clampedParsed = MidiWire.parseBytes MidiLimits.defaults clampedBytes
+    in
+      check ("MidiMsg bpmToMicros NaN/Inf/underflow safe and parseNoteName rejects trailing junk",
+             bpmSafe andalso noteParseStrict);
+      check ("MidiSysEx hzToMtsEntry handles NaN/Inf and max 127.99994 roundtrips", mtsSafe);
+      check ("MPE dual-zone channels are disjoint and RPN->NRPN switch clears stale LSB",
+             length loChs = 8 andalso length hiChs = 6 andalso noOverlap andalso not (Option.isSome leakEv));
+      check ("MidiWire encoder clamps out-of-range data bytes to 7-bit",
+             clampedParsed = [M.ChannelMsg (M.NoteOn {channel = 0, key = 127, velocity = 127})])
+    end
+
   val tests =
     Test.describe "midi/msg_sysex_wire"
       [Test.it "gm-and-msg-helpers" testGmAndMsgHelpers,
        Test.it "wire-1byte-and-rt-interleaving" testWire1ByteAndRtInterleaving,
        Test.it "universal-sysex-and-mtc" testUniversalSysExAndMtc,
-       Test.it "rpn-nrpn-and-mpe" testRpnNrpnAndMpe]
+       Test.it "rpn-nrpn-and-mpe" testRpnNrpnAndMpe,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure MidiMsgSysExWireMain = Main (struct val name = "midi/msg_sysex_wire" val tests = MidiMsgSysExWireTests.tests end)

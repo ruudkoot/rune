@@ -63,11 +63,28 @@ struct
       msort xs
     end
 
-  fun prodInf (dims : int list) : IntInf.int =
-    List.foldl (fn (d, acc) => IntInf.* (acc, IntInf.fromInt d)) (IntInf.fromInt 1) dims
+  val maxIntInf : IntInf.int =
+    case Int.maxInt of
+      SOME m => IntInf.fromInt m
+    | NONE => IntInf.fromInt 1073741823
 
-  fun prodInt (dims : int list) : int =
-    List.foldl op * 1 dims
+  fun prodInf (dims : int list) : IntInf.int =
+    List.foldl (fn (d, acc) =>
+      if d < 0 then
+        TensorError.fail (TensorError.InvalidShape,
+          "einsum: negative dimension " ^ Int.toString d)
+      else IntInf.* (acc, IntInf.fromInt d)) (IntInf.fromInt 1) dims
+
+  fun shapeWithinLimits (shp : int list) : bool =
+    let
+      val lim = TensorError.defaultLimits
+      val rk = List.length shp
+    in
+      if rk > #maxRank lim then false
+      else
+        let val sz = prodInf shp
+        in IntInf.<= (sz, #maxElements lim) andalso IntInf.<= (sz, maxIntInf) end
+    end
 
   fun checkLimitsShape (opName : string, shp : int list) : unit =
     let
@@ -80,12 +97,30 @@ struct
         else ()
       val sz = prodInf shp
       val () =
-        if IntInf.> (sz, #maxElements lim) then
+        if IntInf.> (sz, #maxElements lim) orelse IntInf.> (sz, maxIntInf) then
           TensorError.fail (TensorError.LimitExceeded,
             opName ^ ": element count " ^ IntInf.toString sz ^ " exceeds maxElements")
         else ()
     in
       ()
+    end
+
+  fun checkLimitsShapeForDtype (opName : string, dt : 'a TensorDtype.dtype, shp : int list) : unit =
+    let
+      val () = checkLimitsShape (opName, shp)
+      val lim = TensorError.defaultLimits
+      val sz = prodInf shp
+    in
+      case TensorDtype.itemSize (TensorDtype.id dt) of
+        NONE => ()
+      | SOME itemBytes =>
+          let val bytes = IntInf.* (sz, IntInf.fromInt itemBytes)
+          in
+            if IntInf.> (bytes, #maxBytes lim) orelse IntInf.> (bytes, maxIntInf) then
+              TensorError.fail (TensorError.LimitExceeded,
+                opName ^ ": byte size " ^ IntInf.toString bytes ^ " exceeds maxBytes")
+            else ()
+          end
     end
 
   fun checkSameDtypeList (opName : string, ts : 'a Tensor.t list) : unit =
@@ -473,24 +508,6 @@ struct
       if k <= 1 then []
       else
         let
-          val arr = Array.fromList inLabels
-          fun go (idx, acc) =
-            if idx >= k then List.rev acc
-            else
-              let
-                val leftId = if idx = 1 then 0 else k + idx - 2
-                val rightId = idx
-                val la = Array.sub (arr, leftId) handle Subscript => []
-                val lb = List.nth (inLabels, idx)
-                val remLabels =
-                  List.concat (List.tabulate (k - idx - 1, fn j => List.nth (inLabels, idx + 1 + j)))
-                val lc = binaryResultLabels (la, lb, remLabels, outLabels)
-                val (resShp, fl) = binaryStats (la, lb, lc, extent)
-                val _ = checkLimitsShape ("einsum.plan", resShp)
-              in
-                go (idx + 1, (leftId, rightId, lc, resShp, fl) :: acc)
-              end
-          (* Cleaner loop maintaining leftLabels explicitly *)
           fun loop (idx, leftId, leftLabels, acc) =
             if idx >= k then List.rev acc
             else
@@ -508,7 +525,6 @@ struct
               in
                 loop (idx + 1, nextId, lc, (leftId, rightId, lc, resShp, fl) :: acc)
               end
-          val _ = arr
         in
           loop (1, 0, List.nth (inLabels, 0), [])
         end
@@ -552,12 +568,15 @@ struct
                       val (resShp, fl) = binaryStats (la, lb, lc, extent)
                       val outSz = prodInf resShp
                       val cost = IntInf.- (outSz, IntInf.+ (szA, szB))
+                      val okLim = (m = 2) orelse shapeWithinLimits resShp
                       val better =
-                        case !bestRef of
-                          NONE => true
-                        | SOME (_, _, _, _, _, _, bestCost, bestFl) =>
-                            IntInf.< (cost, bestCost) orelse
-                            (cost = bestCost andalso IntInf.< (fl, bestFl))
+                        if not okLim then false
+                        else
+                          case !bestRef of
+                            NONE => true
+                          | SOME (_, _, _, _, _, _, bestCost, bestFl) =>
+                              IntInf.< (cost, bestCost) orelse
+                              (cost = bestCost andalso IntInf.< (fl, bestFl))
                     in
                       if better then bestRef := SOME (i, j, idA, idB, lc, resShp, cost, fl)
                       else ()
@@ -570,7 +589,9 @@ struct
                   val () = outerI 0
                 in
                   case !bestRef of
-                    NONE => List.rev acc
+                    NONE =>
+                      TensorError.fail (TensorError.LimitExceeded,
+                        "einsum.plan: every greedy contraction step exceeds intermediate tensor limits")
                   | SOME (bi, bj, idA, idB, lc, resShp, _, fl) =>
                       let
                         val () = checkLimitsShape ("einsum.plan", resShp)
@@ -644,17 +665,19 @@ struct
               in Array.update (costArr, m, SOME (IntInf.fromInt 0)); initSingle (i + 1) end
           val () = initSingle 0
 
-          (* Bottom-up DP over subsets of size >= 2 *)
+          (* Bottom-up DP over subsets of size >= 2, skipping over-limit intermediates *)
           fun dpMask m =
             if m >= nMasks then ()
             else
               let
                 val wm = Word.fromInt m
                 val isSingle = Word.andb (wm, wm - 0w1) = 0w0
+                val lc = Array.sub (labelsArr, m)
+                val lcShp = List.map extent lc
+                val okInter = (m = nMasks - 1) orelse shapeWithinLimits lcShp
               in
-                if not isSingle then
+                if not isSingle andalso okInter then
                   let
-                    val lc = Array.sub (labelsArr, m)
                     (* Iterate proper non-empty submasks sub of m with sub < m - sub *)
                     fun iterSub subW =
                       if subW = 0w0 then ()
@@ -696,6 +719,12 @@ struct
                 dpMask (m + 1)
               end
           val () = dpMask 1
+          val () =
+            case Array.sub (costArr, nMasks - 1) of
+              SOME _ => ()
+            | NONE =>
+                TensorError.fail (TensorError.LimitExceeded,
+                  "einsum.plan: every contraction path exceeds intermediate tensor limits")
 
           val nextIdRef = ref k
           val stepsAcc = ref []
@@ -865,7 +894,7 @@ struct
     let
       val dt = Tensor.dtype a
       val outShp = List.map extent lc
-      val () = checkLimitsShape ("einsum", outShp)
+      val () = checkLimitsShapeForDtype ("einsum", dt, outShp)
       val batch = List.filter (fn l => memInt (l, lb) andalso memInt (l, lc)) la
       val contract = List.filter (fn l => memInt (l, lb) andalso not (memInt (l, lc))) la
       val freeA = List.filter (fn l => not (memInt (l, lb)) andalso memInt (l, lc)) la
@@ -874,14 +903,15 @@ struct
       val mDims = List.map extent freeA
       val nDims = List.map extent freeB
       val kDims = List.map extent contract
-      val bSz = prodInt bDims
-      val mSz = prodInt mDims
-      val nSz = prodInt nDims
-      val kSz = prodInt kDims
+      val bSzInf = prodInf bDims
+      val mSzInf = prodInf mDims
+      val nSzInf = prodInf nDims
+      val kSzInf = prodInf kDims
+      val zeroInf = IntInf.fromInt 0
     in
-      if bSz = 0 orelse mSz = 0 orelse nSz = 0 then
+      if bSzInf = zeroInf orelse mSzInf = zeroInf orelse nSzInf = zeroInf then
         Tensor.zeros dt outShp
-      else if not (List.null contract) andalso kSz = 0 then
+      else if not (List.null contract) andalso kSzInf = zeroInf then
         Tensor.zeros dt outShp
       else if List.null contract then
         (* Pure outer / Hadamard product via broadcasting + Tensor.mul (or logicalAnd for Bool) *)
@@ -905,6 +935,10 @@ struct
         end
       else
         let
+          val bSz = IntInf.toInt bSzInf
+          val mSz = IntInf.toInt mSzInf
+          val nSz = IntInf.toInt nSzInf
+          val kSz = IntInf.toInt kSzInf
           val aPerm = permuteToLabels (a, la, batch @ freeA @ contract)
           val bPerm = permuteToLabels (b, lb, batch @ contract @ freeB)
           val rawRes =
@@ -1065,16 +1099,20 @@ struct
       val freeBDims = List.map (fn i => Tensor.dim (b, i)) freeB
       val kDims = List.map (fn i => Tensor.dim (a, i)) nAxA
       val outShp = freeADims @ freeBDims
-      val () = checkLimitsShape ("tensordot", outShp)
-      val mSz = prodInt freeADims
-      val nSz = prodInt freeBDims
-      val kSz = prodInt kDims
       val dt = Tensor.dtype a
+      val () = checkLimitsShapeForDtype ("tensordot", dt, outShp)
+      val mSzInf = prodInf freeADims
+      val nSzInf = prodInf freeBDims
+      val kSzInf = prodInf kDims
+      val zeroInf = IntInf.fromInt 0
     in
-      if mSz = 0 orelse nSz = 0 orelse kSz = 0 then
+      if mSzInf = zeroInf orelse nSzInf = zeroInf orelse kSzInf = zeroInf then
         Tensor.zeros dt outShp
       else
         let
+          val mSz = IntInf.toInt mSzInf
+          val nSz = IntInf.toInt nSzInf
+          val kSz = IntInf.toInt kSzInf
           val aPerm = Tensor.permute (a, freeA @ nAxA)
           val bPerm = Tensor.permute (b, nAxB @ freeB)
           val res =
@@ -1117,22 +1155,66 @@ struct
         let
           val sa = List.tabulate (r - ra, fn _ => 1) @ Tensor.shape a
           val sb = List.tabulate (r - rb, fn _ => 1) @ Tensor.shape b
-          val outShp = ListPair.map op * (sa, sb)
-          val () = checkLimitsShape ("kron", outShp)
-          fun interleaveA [] = []
-            | interleaveA (d :: ds) = d :: 1 :: interleaveA ds
-          fun interleaveB [] = []
-            | interleaveB (d :: ds) = 1 :: d :: interleaveB ds
-          val aInter = Tensor.reshape (a, interleaveA sa)
-          val bInter = Tensor.reshape (b, interleaveB sb)
-          val prodT =
-            if TensorDtype.isBool (TensorDtype.id dt) then
-              Tensor.cast dt (Tensor.logicalAnd (Tensor.cast TensorDtype.bool aInter,
-                                                 Tensor.cast TensorDtype.bool bInter))
-            else
-              Tensor.mul (aInter, bInter)
+          val outShp =
+            ListPair.map (fn (da, db) =>
+              let val p = IntInf.* (IntInf.fromInt da, IntInf.fromInt db)
+              in
+                if IntInf.> (p, maxIntInf) then
+                  TensorError.fail (TensorError.LimitExceeded,
+                    "kron: dimension product " ^ IntInf.toString p ^ " exceeds integer limit")
+                else IntInf.toInt p
+              end) (sa, sb)
+          val () = checkLimitsShapeForDtype ("kron", dt, outShp)
         in
-          Tensor.reshape (prodT, outShp)
+          if prodInf outShp = IntInf.fromInt 0 then
+            Tensor.zeros dt outShp
+          else if 2 * r <= #maxRank TensorError.defaultLimits then
+            let
+              fun interleaveA [] = []
+                | interleaveA (d :: ds) = d :: 1 :: interleaveA ds
+              fun interleaveB [] = []
+                | interleaveB (d :: ds) = 1 :: d :: interleaveB ds
+              val aInter = Tensor.reshape (a, interleaveA sa)
+              val bInter = Tensor.reshape (b, interleaveB sb)
+              val prodT =
+                if TensorDtype.isBool (TensorDtype.id dt) then
+                  Tensor.cast dt (Tensor.logicalAnd (Tensor.cast TensorDtype.bool aInter,
+                                                     Tensor.cast TensorDtype.bool bInter))
+                else
+                  Tensor.mul (aInter, bInter)
+            in
+              Tensor.reshape (prodT, outShp)
+            end
+          else
+            let
+              val aPad = Tensor.reshape (a, sa)
+              val bPad = Tensor.reshape (b, sb)
+              val sbV = Vector.fromList sb
+              val mulElem : 'a * 'a -> 'a =
+                if TensorDtype.isBool (TensorDtype.id dt) then
+                  (fn (x, y) =>
+                    let
+                      val ba = Tensor.item (Tensor.cast TensorDtype.bool (Tensor.scalar dt x))
+                      val bb = Tensor.item (Tensor.cast TensorDtype.bool (Tensor.scalar dt y))
+                    in
+                      Tensor.item (Tensor.cast dt (Tensor.scalar TensorDtype.bool (ba andalso bb)))
+                    end)
+                else
+                  case TensorDtype.ringOps dt of
+                    SOME rops => #mul rops
+                  | NONE => TensorError.fail (TensorError.UnsupportedDtype, "kron: unsupported dtype")
+            in
+              Tensor.tabulate dt (outShp, fn coords =>
+                let
+                  fun splitC (_, [], accA, accB) = (List.rev accA, List.rev accB)
+                    | splitC (i, c :: cs, accA, accB) =
+                        let val db = Vector.sub (sbV, i)
+                        in splitC (i + 1, cs, (c div db) :: accA, (c mod db) :: accB) end
+                  val (ca, cb) = splitC (0, coords, [], [])
+                in
+                  mulElem (Tensor.get (aPad, ca), Tensor.get (bPad, cb))
+                end)
+            end
         end
     end
 
@@ -1141,8 +1223,8 @@ struct
       val () = checkSameDtypeList ("outer", [a, b])
       val na = Tensor.size a
       val nb = Tensor.size b
-      val () = checkLimitsShape ("outer", [na, nb])
       val dt = Tensor.dtype a
+      val () = checkLimitsShapeForDtype ("outer", dt, [na, nb])
       val aCol = Tensor.reshape (Tensor.ravel a, [na, 1])
       val bRow = Tensor.reshape (Tensor.ravel b, [1, nb])
     in

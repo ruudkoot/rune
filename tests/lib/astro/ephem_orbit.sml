@@ -730,7 +730,40 @@ struct
         approxRel (1.0e~12, 0.0, h0, h1)
         andalso approxRel (1.0e~12, 0.0, eps0, eps1));
       check ("solveLambert 0-rev matches original velocity and finds multi-rev branch",
-        lam0Err < 1.0e~6 andalso List.length lamMulti >= 1)
+        lam0Err < 1.0e~6 andalso List.length lamMulti >= 1);
+      (* Regression: huge |M| in solveKeplerElliptic, multi-thousand-orbit propagateKepler, huge dt Lambert maxRevs=0 *)
+      let
+        val eHugeM = AstroOrbit.solveKeplerElliptic (1.0e18, 0.5)
+        val aEll = #periapsisKm kep0 / (1.0 - #eccentricity kep0)
+        val periodSec = AstroConst.twoPi * Math.sqrt ((aEll * aEll * aEll) / mu)
+        val stLong = AstroOrbit.propagateKepler {muKm3S2 = mu, state = st0, dtSec = 10000.0 * periodSec}
+        val longPosErr = AstroConst.vecNorm (AstroConst.vecSub (#posKm stLong, #posKm st0))
+        val longVelErr = AstroConst.vecNorm (AstroConst.vecSub (#velKmS stLong, #velKmS st0))
+        val lamHuge = AstroOrbit.solveLambert {
+          muKm3S2 = mu,
+          r1Km = #posKm st0,
+          r2Km = #posKm stEnd,
+          dtSec = 1.0e23,
+          prograde = true,
+          maxRevs = 0
+        }
+      in
+        check ("solveKeplerElliptic handles huge M=1e18 cleanly", Real.isFinite eHugeM);
+        check ("propagateKepler accurate across 10000 elliptic orbits",
+          longPosErr < 1.0e~4 andalso longVelErr < 1.0e~7);
+        check ("solveLambert maxRevs=0 with huge dt=1e23 does not overflow Int",
+          List.length lamHuge = 1);
+        Expect.raises ("solveLambert unbracketable dt=1e30 raises ConvergenceFailure",
+          isAstroErr AstroError.ConvergenceFailure,
+          fn () => AstroOrbit.solveLambert {
+            muKm3S2 = mu,
+            r1Km = #posKm st0,
+            r2Km = #posKm stEnd,
+            dtSec = 1.0e30,
+            prograde = true,
+            maxRevs = 0
+          })
+      end
     end
 
   fun propKeplerEllipticAndPropConservation () =
@@ -946,10 +979,329 @@ struct
         List.length ommXml = 1 andalso List.length ommJson = 1
         andalso #noradId (List.hd ommXml) = 25544
         andalso #noradId (List.hd ommJson) = 25544);
+      let
+        val ommSciJson = AstroIo.parseOmmJson (Json.parse (
+          "[{\"EPOCH\":\"2024-06-15T12:00:00.000\",\"MEAN_MOTION\":\"1.5e+1\"," ^
+          "\"ECCENTRICITY\":\"1.e-4\",\"INCLINATION\":51.6,\"RA_OF_ASC_NODE\":10.0," ^
+          "\"ARG_OF_PERICENTER\":20.0,\"MEAN_ANOMALY\":30.0,\"NORAD_CAT_ID\":1e3}]"))
+        val ommBadTrailJson = Json.parse (
+          "{\"EPOCH\":\"2024-06-15T12:00:00.000\",\"MEAN_MOTION\":\"15.5abc\"," ^
+          "\"ECCENTRICITY\":0.001,\"INCLINATION\":51.6,\"RA_OF_ASC_NODE\":10.0," ^
+          "\"ARG_OF_PERICENTER\":20.0,\"MEAN_ANOMALY\":30.0}")
+        val ommOverflowIntJson = Json.parse (
+          "{\"EPOCH\":\"2024-06-15T12:00:00.000\",\"MEAN_MOTION\":15.5," ^
+          "\"ECCENTRICITY\":0.001,\"INCLINATION\":51.6,\"RA_OF_ASC_NODE\":10.0," ^
+          "\"ARG_OF_PERICENTER\":20.0,\"MEAN_ANOMALY\":30.0,\"NORAD_CAT_ID\":1e30}")
+        val ommFracIntJson = Json.parse (
+          "{\"EPOCH\":\"2024-06-15T12:00:00.000\",\"MEAN_MOTION\":15.5," ^
+          "\"ECCENTRICITY\":0.001,\"INCLINATION\":51.6,\"RA_OF_ASC_NODE\":10.0," ^
+          "\"ARG_OF_PERICENTER\":20.0,\"MEAN_ANOMALY\":30.0,\"NORAD_CAT_ID\":12.5}")
+        val ommOverflowXml = Xml.parse (String.concatWith "\n" [
+          "<omm><body><segment><data><meanElements>",
+          "<EPOCH>2024-06-15T12:00:00.000</EPOCH>",
+          "<MEAN_MOTION>15.5</MEAN_MOTION><ECCENTRICITY>0.001</ECCENTRICITY>",
+          "<INCLINATION>51.6</INCLINATION><RA_OF_ASC_NODE>10.0</RA_OF_ASC_NODE>",
+          "<ARG_OF_PERICENTER>20.0</ARG_OF_PERICENTER><MEAN_ANOMALY>30.0</MEAN_ANOMALY>",
+          "</meanElements><tleParameters><NORAD_CAT_ID>99999999999999999999999</NORAD_CAT_ID>",
+          "</tleParameters></data></segment></body></omm>"
+        ])
+      in
+        check ("OMM JSON parses 1.e-4 eccentricity and integer-valued 1e3 NORAD_CAT_ID",
+          List.length ommSciJson = 1
+          andalso approx (1.0e~12, #eccentricity (List.hd ommSciJson), 1.0e~4)
+          andalso #noradId (List.hd ommSciJson) = 1000);
+        Expect.raises ("OMM JSON rejects trailing junk 15.5abc with FormatError",
+          isAstroErr AstroError.FormatError,
+          fn () => AstroIo.parseOmmJson ommBadTrailJson);
+        Expect.raises ("OMM JSON rejects overflowing NORAD_CAT_ID 1e30 with FormatError (never Overflow)",
+          isAstroErr AstroError.FormatError,
+          fn () => AstroIo.parseOmmJson ommOverflowIntJson);
+        Expect.raises ("OMM JSON rejects fractional NORAD_CAT_ID 12.5 with FormatError",
+          isAstroErr AstroError.FormatError,
+          fn () => AstroIo.parseOmmJson ommFracIntJson);
+        Expect.raises ("OMM XML rejects overflowing NORAD_CAT_ID with FormatError (never Overflow)",
+          isAstroErr AstroError.FormatError,
+          fn () => AstroIo.parseOmmXml ommOverflowXml)
+      end;
       check ("propagateSgp4Time and predictPasses",
         AstroConst.vecNorm (#itrsKm sgpTime) > 6500.0
         andalso List.length passes >= 1
-        andalso List.all (fn p => AstroConst.toDeg (#maxElevation p) >= 5.0) passes)
+        andalso List.all (fn p => AstroConst.toDeg (#maxElevation p) >= 5.0) passes);
+      (* Regressions: SGP4 negative-inclination deep-space flip continuity, dspace DoS guard,
+         formatTle overflow guards, and predictPasses tiny-stepSec guard *)
+      let
+        val geoL1 = "1 99999U 20001A   24001.00000000  .00000000  00000-0  00000-0 0  9995"
+        val geoL2 = "2 99999   0.0010 120.0000 0002000  45.0000  10.0000  1.00270000    14"
+        val gpGeo = AstroOrbit.parseTle {line0 = NONE, line1 = geoL1, line2 = geoL2}
+        val satGeo = AstroOrbit.initSgp4 (AstroOrbit.Sgp4Wgs72, gpGeo)
+        fun checkGeoContinuity (stepIdx, prevPos, maxJump) =
+          if stepIdx > 360 then maxJump
+          else
+            let
+              val st = AstroOrbit.propagateSgp4Minutes (satGeo, Real.fromInt (stepIdx * 60))
+              val jump = AstroConst.vecNorm (AstroConst.vecSub (#posKm st, prevPos))
+            in
+              checkGeoContinuity (stepIdx + 1, #posKm st, Real.max (maxJump, jump))
+            end
+        val geoPos0 = #posKm (AstroOrbit.propagateSgp4Minutes (satGeo, 0.0))
+        val maxGeoJump = checkGeoContinuity (1, geoPos0, 0.0)
+        val badEpochGp : AstroOrbit.gp_elements = {
+          objectName = NONE,
+          intlDesignator = "00001A",
+          noradId = 1,
+          classification = #"U",
+          ephemerisType = 0,
+          elementSetNo = 1,
+          epoch = AstroTime.fromJd (AstroTime.UTC, 1.0e15),
+          meanMotionDot = 0.0,
+          meanMotionDdot = 0.0,
+          bstar = 0.0,
+          inclinationDeg = 51.6,
+          raanDeg = 0.0,
+          eccentricity = 0.001,
+          argPeriapsisDeg = 0.0,
+          meanAnomalyDeg = 0.0,
+          meanMotionRevDay = 15.5,
+          revAtEpoch = 1
+        }
+      in
+        check ("SGP4 deep-space near-equatorial GEO continuous across xinc < 0 flip (no antipodal jump)",
+          AstroOrbit.isDeepSpace satGeo andalso maxGeoJump < 15000.0);
+        Expect.raises ("SGP4 deep-space huge tsinceMin=1e20 rejected without hanging",
+          isAstroErr AstroError.OutOfRange,
+          fn () => AstroOrbit.propagateSgp4Minutes (satDeep, 1.0e20));
+        Expect.raises ("formatTle extreme epoch raises OutOfRange (never Overflow)",
+          isAstroErr AstroError.OutOfRange,
+          fn () => AstroOrbit.formatTle badEpochGp);
+        Expect.raises ("predictPasses rejects tiny stepSec=1e-12 without hanging",
+          isAstroErr AstroError.OutOfRange,
+          fn () => AstroOrbit.predictPasses obsCtx {
+            sat = satNear,
+            start = tPass0,
+            stop = AstroTime.addDays (tPass0, 1.0),
+            minElevation = AstroConst.deg 5.0,
+            stepSec = 1.0e~12
+          })
+      end
+    end
+
+  fun testEphemAuditRegressions () =
+    let
+      (* 1. Venus crescent apparent magnitude (Mallama & Hilton 2018 phase^4, not phase^6)
+            and Saturn ring-tilt sign (2017-06-15 opposition with rings open ~26.6 deg). *)
+      val ctxVenus : AstroFrame.obs_context = {
+        time = AstroTime.fromIsoUtc "2023-07-01T00:00:00.000",
+        timeCtx = AstroTime.defaultContext,
+        location = NONE,
+        weather = AstroFrame.vacuumWeather,
+        nutation = AstroFrame.Iau2006_2000A
+      }
+      val physVenus = AstroEphem.physicalEphem AstroEphem.BuiltInFull ctxVenus AstroEphem.Venus
+      val venusMagOk =
+        case #apparentMag physVenus of
+          SOME m => m > ~5.2 andalso m < ~3.5
+        | NONE => false
+
+      val ctxSaturn : AstroFrame.obs_context = {
+        time = AstroTime.fromIsoUtc "2017-06-15T00:00:00.000",
+        timeCtx = AstroTime.defaultContext,
+        location = NONE,
+        weather = AstroFrame.vacuumWeather,
+        nutation = AstroFrame.Iau2006_2000A
+      }
+      val physSaturn = AstroEphem.physicalEphem AstroEphem.BuiltInFull ctxSaturn AstroEphem.Saturn
+      val saturnMagOk =
+        case #apparentMag physSaturn of
+          SOME m => m > ~0.5 andalso m < 0.35
+        | NONE => false
+
+      (* 2. Finite-distance solar light deflection: Moon in front of Sun during 2024-04-08 eclipse
+            must NOT receive ~1.75" grazing deflection! Apparent vs LightTime Moon-Sun separation agrees < 0.1". *)
+      val tEcl = AstroTime.fromIsoUtc "2024-04-08T18:17:00.000"
+      val ctxEcl : AstroFrame.obs_context = {
+        time = tEcl,
+        timeCtx = AstroTime.defaultContext,
+        location = NONE,
+        weather = AstroFrame.vacuumWeather,
+        nutation = AstroFrame.Iau2006_2000A
+      }
+      val moonLt = AstroEphem.skyPosition AstroEphem.BuiltInFull ctxEcl AstroEphem.LightTime AstroEphem.Moon
+      val sunLt = AstroEphem.skyPosition AstroEphem.BuiltInFull ctxEcl AstroEphem.LightTime AstroEphem.Sun
+      val moonApp = AstroEphem.skyPosition AstroEphem.BuiltInFull ctxEcl AstroEphem.Apparent AstroEphem.Moon
+      val sunApp = AstroEphem.skyPosition AstroEphem.BuiltInFull ctxEcl AstroEphem.Apparent AstroEphem.Sun
+      val sepLt = AstroConst.toArcsec (AstroFrame.separation (#coord moonLt, #coord sunLt))
+      val sepApp = AstroConst.toArcsec (AstroFrame.separation (#coord moonApp, #coord sunApp))
+
+      (* 3. Solar eclipse shadow velocity & duration (~270s for 2024-04-08 Total, ~315s for 2023-10-14 Annular). *)
+      val ecl2024 = AstroEphem.findEclipses AstroEphem.BuiltInFull AstroTime.defaultContext {
+        start = AstroTime.fromIsoUtc "2024-04-01T00:00:00.000",
+        stop = AstroTime.fromIsoUtc "2024-04-15T00:00:00.000"
+      }
+      val apr8Ok =
+        List.exists (fn e =>
+          #kind e = AstroEphem.SolarTotal
+          andalso approx (0.02, #gamma e, 0.343)
+          andalso approx (0.01, #magnitude e, 1.057)
+          andalso (case #durationSec e of
+                     SOME d => d > 230.0 andalso d < 310.0
+                   | NONE => false)) ecl2024
+
+      (* 4. SPK Frame 2 (B1950 -> ICRS) rotation sign: B1950 (10000, 0, 0) precesses to +RA (+y ~ +111.8 km) and +Dec (+z ~ +48.6 km). *)
+      val b1950Payload = [500.0, 500.0, 10000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1000.0, 8.0, 1.0]
+      val spkB1950Bytes = buildSyntheticSpk (false, [(6002, 399, 2, 2, 0.0, 1000.0, "B1950", b1950Payload)], false)
+      val kB1950 = AstroEphem.openSpk AstroLimits.default (ByteSource.fromBytes spkB1950Bytes)
+      val stB1950 = AstroEphem.stateRelative (AstroEphem.SpkStack [kB1950]) {
+        target = AstroEphem.NaifId 6002,
+        observer = AstroEphem.Earth,
+        time = AstroTime.addSeconds (AstroTime.j2000TDB, 500.0),
+        mode = AstroEphem.Geometric
+      }
+      val pB1950 = #posKm (#state stB1950)
+
+      (* 5. SPK Type 21 full-order MDA (dlSize=2, kqmax1=3=dlSize+1, kq=2=dlSize) for quadratic acceleration a(t)=2+6*(t-tl):
+            x(t) = 1000 + 3*d + d^2 + d^3, v(t) = 3 + 2*d + 3*d^2 where d = t - tl.
+            With tl=10, t1=9 (G1=1): DT1 = a(10) = 2, DT2 = a(10) - a(9) = 6 (since P2(t) = (t-10)/G1 -> a(t)=2 + 6*(t-10)). *)
+      val fullOrderT21 =
+        let
+          val dlSize = 2
+          val recSize = 4 * dlSize + 11
+          val arr = Array.array (recSize, 0.0)
+          val _ = Array.update (arr, 0, 10.0)     (* tl *)
+          val _ = Array.update (arr, 1, 1.0)      (* G1 *)
+          val _ = Array.update (arr, 2, 2.0)      (* G2 *)
+          val _ = Array.update (arr, 3, 1000.0)   (* refPos X *)
+          val _ = Array.update (arr, 4, 3.0)      (* refVel X *)
+          val _ = Array.update (arr, 9, 2.0)      (* DT(1, X) = 2 *)
+          val _ = Array.update (arr, 10, 6.0)     (* DT(2, X) = 6 *)
+          val _ = Array.update (arr, 15, 3.0)     (* kqmax1 = dlSize + 1 = 3 *)
+          val _ = Array.update (arr, 16, 2.0)     (* kq0 = dlSize = 2 *)
+          val _ = Array.update (arr, 17, 0.0)
+          val _ = Array.update (arr, 18, 0.0)
+        in
+          List.tabulate (recSize, fn i => Array.sub (arr, i)) @ [10.0, 2.0, 1.0]
+        end
+
+      (* 6. SPK Type 8 (deg=1, even w=2) on quadratic x(t) = t^2 at t = 12.0 on grid [0, 10, 20, 30]:
+            Must interpolate on [10, 20] giving 100 + 0.2*(400-100) = 160, NOT extrapolate from [0, 10] giving 120! *)
+      val quadType8 =
+        let
+          fun st t = [t * t, 0.0, 0.0, 2.0 * t, 0.0, 0.0]
+        in
+          st 0.0 @ st 10.0 @ st 20.0 @ st 30.0 @ [0.0, 10.0, 1.0, 4.0]
+        end
+
+      (* 7. Crafted overflow / too-short SPK segments raise FormatError (never Overflow or OOB). *)
+      val shortSeg = [1.0]
+      val hugeNType2 = [500.0, 500.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1000.0, 8.0, 1.0e17]
+      val hugeDlType21 = List.tabulate (16, fn _ => 0.0) @ [1.0e17, 1.0]
+      val nanType5Single = [10000.0, 0.0, 0.0, 0.0, 6.3, 0.0, 0.0 / 0.0, 398600.4, 1.0]
+      val spkAuditBytes = buildSyntheticSpk (false, [
+        (6021, 399, 1, 21, 0.0, 100.0, "FULL-T21", fullOrderT21),
+        (6008, 399, 1, 8, 0.0, 30.0, "QUAD-T8", quadType8),
+        (6101, 399, 1, 20, 0.0, 100.0, "SHORT-T20", shortSeg),
+        (6102, 399, 1, 2, 0.0, 1000.0, "HUGEN-T2", hugeNType2),
+        (6121, 399, 1, 21, 0.0, 1000.0, "HUGEDL-T21", hugeDlType21),
+        (6105, 399, 1, 5, 0.0, 1000.0, "NANT5-N1", nanType5Single)
+      ], false)
+      val kAudit = AstroEphem.openSpk AstroLimits.default (ByteSource.fromBytes spkAuditBytes)
+      val stFullT21 = AstroEphem.stateRelative (AstroEphem.SpkStack [kAudit]) {
+        target = AstroEphem.NaifId 6021,
+        observer = AstroEphem.Earth,
+        time = AstroTime.addSeconds (AstroTime.j2000TDB, 12.0), (* d = +2 -> x = 1000+6+4+8 = 1018, v = 3+4+12 = 19 *)
+        mode = AstroEphem.Geometric
+      }
+      val stQuadT8 = AstroEphem.stateRelative (AstroEphem.SpkStack [kAudit]) {
+        target = AstroEphem.NaifId 6008,
+        observer = AstroEphem.Earth,
+        time = AstroTime.addSeconds (AstroTime.j2000TDB, 12.0),
+        mode = AstroEphem.Geometric
+      }
+
+      (* 8. Text kernel strict numeric parsing ("1.D-3", "1.e5", ".5D0", "+=") and rejection of junk/overflow *)
+      val tkFortran = AstroEphem.parseTextKernel AstroLimits.default (String.concatWith "\n" [
+        "\\begindata",
+        "A = ( 1.D-3 1.e5 .5D0 )",
+        "A += ( 2. )",
+        "\\begintext"
+      ])
+      val aVals = AstroEphem.textKernelReals (tkFortran, "A")
+
+      (* 9. Polar day rise/set/transit (no rise/set, still finds upper/lower transit) and huge-span limit *)
+      val locPolar = AstroFrame.makeLocation {lonDeg = 0.0, latDeg = 89.0, heightM = 0.0}
+      val tPolStart = AstroTime.fromIsoUtc "2024-06-20T00:00:00.000"
+      val tPolStop = AstroTime.fromIsoUtc "2024-06-21T00:00:00.000"
+      val ctxPolar : AstroFrame.obs_context = {
+        time = tPolStart,
+        timeCtx = AstroTime.defaultContext,
+        location = SOME locPolar,
+        weather = AstroFrame.vacuumWeather,
+        nutation = AstroFrame.Iau2006_2000B
+      }
+      val polarEvs = AstroEphem.findRiseSetTransit AstroEphem.BuiltInEpv00 ctxPolar {
+        body = AstroEphem.Sun,
+        horizon = AstroEphem.StandardRefracted,
+        start = tPolStart,
+        stop = tPolStop
+      }
+      val polarNoRiseSet =
+        not (List.exists (fn e => #kind e = AstroEphem.Rise orelse #kind e = AstroEphem.Set) polarEvs)
+        andalso List.exists (fn e => #kind e = AstroEphem.UpperTransit) polarEvs
+    in
+      check ("Venus crescent apparent magnitude in [-5.2, -3.5]", venusMagOk);
+      check ("Saturn 2017 ring-open opposition apparent magnitude in [-0.5, 0.35]", saturnMagOk);
+      check ("Finite-distance solar light deflection does not shift eclipsed Moon by 1.75\"",
+        Real.abs (sepApp - sepLt) < 0.15);
+      check ("2024-04-08 total solar eclipse has NASA-matching gamma, magnitude, and ~270s duration", apr8Ok);
+      check ("SPK Frame 2 B1950->ICRS rotates (10000,0,0) to +y ~ +111.8 km, +z ~ +48.6 km",
+        approx (1.0, #y pB1950, 111.8) andalso approx (1.0, #z pB1950, 48.6));
+      check ("SPK Type 21 full-order MDA (kq=dlSize, kqmax1=dlSize+1) exact pos/vel",
+        approx (1.0e~9, #x (#posKm (#state stFullT21)), 1018.0)
+        andalso approx (1.0e~9, #x (#velKmS (#state stFullT21)), 19.0));
+      check ("SPK Type 8 even window centers bracket [10,20] at t=12 -> x=160 (not 120)",
+        approx (1.0e~9, #x (#posKm (#state stQuadT8)), 160.0));
+      List.app (fn nid =>
+        Expect.raises ("Crafted SPK segment NAIF " ^ Int.toString nid ^ " raises FormatError",
+          isAstroErr AstroError.FormatError,
+          fn () => AstroEphem.stateRelative (AstroEphem.SpkStack [kAudit]) {
+            target = AstroEphem.NaifId nid,
+            observer = AstroEphem.Earth,
+            time = AstroTime.addSeconds (AstroTime.j2000TDB, 5.0),
+            mode = AstroEphem.Geometric
+          })) [6101, 6102, 6121, 6105];
+      check ("Text kernel parses Fortran 1.D-3, 1.e5, .5D0, 2. and +=",
+        case aVals of
+          SOME v =>
+            Vector.length v = 4
+            andalso approx (1.0e~12, Vector.sub (v, 0), 0.001)
+            andalso approx (1.0e~6, Vector.sub (v, 1), 100000.0)
+            andalso approx (1.0e~12, Vector.sub (v, 2), 0.5)
+            andalso approx (1.0e~12, Vector.sub (v, 3), 2.0)
+        | NONE => false);
+      Expect.raises ("Text kernel rejects trailing junk in number",
+        isAstroErr AstroError.FormatError,
+        fn () => AstroEphem.parseTextKernel AstroLimits.default "\\begindata\nX = 123abc\n\\begintext");
+      Expect.raises ("Text kernel rejects overflowing integer in @date",
+        isAstroErr AstroError.FormatError,
+        fn () => AstroEphem.parseTextKernel AstroLimits.default "\\begindata\nT = @99999999999999999999-JAN-1\n\\begintext");
+      Expect.raises ("ELP2000 extreme JD raises OutOfRange (never NaN)",
+        isAstroErr AstroError.OutOfRange,
+        fn () => AstroEphem.stateRelative AstroEphem.BuiltInFull {
+          target = AstroEphem.Moon,
+          observer = AstroEphem.Earth,
+          time = AstroTime.fromJd (AstroTime.TDB, 1.0e12),
+          mode = AstroEphem.Geometric
+        });
+      check ("Polar day at +89 deg has no rise/set and finds upper transit", polarNoRiseSet);
+      Expect.raises ("findRiseSetTransit rejects huge search window with LimitExceeded",
+        isAstroErr AstroError.LimitExceeded,
+        fn () => AstroEphem.findRiseSetTransit AstroEphem.BuiltInEpv00 ctxPolar {
+          body = AstroEphem.Sun,
+          horizon = AstroEphem.StandardRefracted,
+          start = tPolStart,
+          stop = AstroTime.addDays (tPolStart, 100000.0)
+        });
+      AstroEphem.closeSpk kB1950;
+      AstroEphem.closeSpk kAudit
     end
 
   fun wrapDiag (f : unit -> unit) : unit =
@@ -961,6 +1313,7 @@ struct
       [Test.it "epv00-and-builtin-full" (fn () => wrapDiag testEpv00AndBuiltInFull),
        Test.it "phenomena-rise-phases-eclipses" (fn () => wrapDiag testPhenomena),
        Test.it "synthetic-spk-de-text-kernels" (fn () => wrapDiag testSyntheticSpkDeAndTextKernels),
+       Test.it "ephem-audit-regressions" (fn () => wrapDiag testEphemAuditRegressions),
        Test.it "kepler-equinoctial-lambert" (fn () => wrapDiag testKeplerEquinoctialAndLambert),
        Test.it "prop-kepler-conservation" propKeplerEllipticAndPropConservation,
        Test.it "mpc-tle-omm-sgp4" (fn () => wrapDiag testMpcTleOmmAndSgp4)]

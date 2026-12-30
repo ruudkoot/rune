@@ -93,7 +93,13 @@ struct
                 else findSep (i + 1)
             in
               case findSep 0 of
-                SOME k => (String.substring (seg, 0, k), String.substring (seg, k + 1, m - k - 1))
+                SOME k =>
+                  if k = 0 then
+                    failFmt ("empty key in " ^ what ^ " entry '" ^ seg ^ "'")
+                  else if kvSep = #":" andalso k + 1 >= m then
+                    failFmt ("empty value in " ^ what ^ " entry '" ^ seg ^ "'")
+                  else
+                    (String.substring (seg, 0, k), String.substring (seg, k + 1, m - k - 1))
               | NONE =>
                   if kvSep = #":" then
                     failFmt ("invalid " ^ what ^ " entry '" ^ seg ^ "'")
@@ -224,35 +230,38 @@ struct
     let
       val r = Rel.materialize rel
       val n = Rel.nrows r
+      val forms = requireColNonNull (r, colForm)
+      val hasSentId = Rel.hasCol (r, RelCol.name colSentId)
+      val sentIds =
+        if hasSentId then Rel.getCol colSentId r
+        else Vector.tabulate (n, fn _ => 0)
+      val tokenIdOpts = optIntVec (r, colTokenId, n)
+      val conlluIdOpts = optStringVec (r, colConlluId, n)
+      val lemmas = optStringVec (r, colLemma, n)
+      val uposs = optStringVec (r, colUpos, n)
+      val xposs = optStringVec (r, colXpos, n)
+      val featOpts = optStringVec (r, colFeats, n)
+      val heads = optIntVec (r, colHead, n)
+      val deprels = optStringVec (r, colDeprel, n)
+      val miscOpts = optStringVec (r, colMisc, n)
+      val hasStartByte = Rel.hasCol (r, RelCol.name colStartByte)
+      val hasEndByte = Rel.hasCol (r, RelCol.name colEndByte)
+      val () =
+        if hasStartByte <> hasEndByte then
+          failFmt "relation must provide both 'start_byte' and 'end_byte' columns or neither"
+        else ()
+      val startBytes =
+        if hasStartByte then SOME (Rel.getCol colStartByte r) else NONE
+      val endBytes =
+        if hasEndByte then SOME (Rel.getCol colEndByte r) else NONE
+      val spaceAfters =
+        if Rel.hasCol (r, RelCol.name colSpaceAfter) then
+          SOME (Rel.getCol colSpaceAfter r)
+        else NONE
     in
       if n = 0 then NlpDoc.empty ""
       else
         let
-          val forms = requireColNonNull (r, colForm)
-          val hasSentId = Rel.hasCol (r, RelCol.name colSentId)
-          val sentIds =
-            if hasSentId then Rel.getCol colSentId r
-            else Vector.tabulate (n, fn _ => 0)
-          val tokenIdOpts = optIntVec (r, colTokenId, n)
-          val conlluIdOpts = optStringVec (r, colConlluId, n)
-          val lemmas = optStringVec (r, colLemma, n)
-          val uposs = optStringVec (r, colUpos, n)
-          val xposs = optStringVec (r, colXpos, n)
-          val featOpts = optStringVec (r, colFeats, n)
-          val heads = optIntVec (r, colHead, n)
-          val deprels = optStringVec (r, colDeprel, n)
-          val miscOpts = optStringVec (r, colMisc, n)
-          val hasSpans =
-            Rel.hasCol (r, RelCol.name colStartByte) andalso Rel.hasCol (r, RelCol.name colEndByte)
-          val startBytes =
-            if hasSpans then SOME (Rel.getCol colStartByte r) else NONE
-          val endBytes =
-            if hasSpans then SOME (Rel.getCol colEndByte r) else NONE
-          val spaceAfters =
-            if Rel.hasCol (r, RelCol.name colSpaceAfter) then
-              SOME (Rel.getCol colSpaceAfter r)
-            else NONE
-
           (* Validate span columns up front if present *)
           val () =
             case (startBytes, endBytes) of
@@ -277,6 +286,13 @@ struct
           val () = Vector.appi (fn (i, sid) =>
             if sid < 0 then failFmt ("negative sent_id at row " ^ Int.toString i)
             else ()) sentIds
+
+          val () = Vector.appi (fn (i, tidOpt) =>
+            case tidOpt of
+              SOME t =>
+                if t < 1 then failFmt ("token_id must be >= 1 at row " ^ Int.toString i)
+                else ()
+            | NONE => ()) tokenIdOpts
 
           (* Filter out CoNLL-U MWT/Empty rows when conllu_id is present *)
           fun isWordRow i =
@@ -328,6 +344,7 @@ struct
             case (startBytes, endBytes) of
               (SOME sbs, SOME ebs) =>
                 let
+                  val maxDocBytes = #maxInputBytes NlpLimits.defaults
                   fun checkSeq ([], _) = true
                     | checkSeq (i :: rest, prevEnd) =
                         let
@@ -335,8 +352,14 @@ struct
                           val eb = Vector.sub (ebs, i)
                           val form = Vector.sub (forms, i)
                         in
-                          sb >= prevEnd andalso eb - sb = String.size form
-                          andalso checkSeq (rest, eb)
+                          if sb >= prevEnd andalso eb - sb = String.size form then
+                            if eb > maxDocBytes then
+                              NlpError.fail (NlpError.LimitExceeded,
+                                "preserved byte span end (" ^ Int.toString eb
+                                ^ ") exceeds maxInputBytes (" ^ Int.toString maxDocBytes ^ ")")
+                            else
+                              checkSeq (rest, eb)
+                          else false
                         end
                 in
                   checkSeq (sorted, 0)
@@ -364,7 +387,7 @@ struct
                 if h < 0 then failFmt ("negative head at row " ^ Int.toString i)
                 else SOME h
 
-          val buf = CharBuf.new (n * 8)
+          val buf = CharBuf.new (Int.min (n, 131072) * 8)
 
           fun buildPreserved ([], _, _, tokAcc) = List.rev tokAcc
             | buildPreserved (i :: rest, prevEnd, posInSent, tokAcc) =
@@ -448,28 +471,24 @@ struct
 
           val rawText = CharBuf.toString buf
           val tokVec = Vector.fromList (List.map #2 paired)
-          val nToks = Vector.length tokVec
 
-          fun buildSentences (idx, sentStart, curSid, acc) =
-            if idx >= nToks then
-              if sentStart < nToks then
-                let
-                  val loB = #startByte (#span (Vector.sub (tokVec, sentStart)))
-                  val hiB = #endByte (#span (Vector.sub (tokVec, nToks - 1)))
-                  val s : NlpDoc.sentence = {
-                    startToken = sentStart,
-                    endToken = nToks,
-                    span = NlpSpan.byteSpan (loB, hiB)
-                  }
-                in
-                  Vector.fromList (List.rev (s :: acc))
-                end
-              else Vector.fromList (List.rev acc)
-            else
-              let
-                val (sid, _) = List.nth (paired, idx)
-              in
-                if sid = curSid then buildSentences (idx + 1, sentStart, curSid, acc)
+          fun buildSentences ([], idx, sentStart, _, acc) =
+                if sentStart < idx then
+                  let
+                    val loB = #startByte (#span (Vector.sub (tokVec, sentStart)))
+                    val hiB = #endByte (#span (Vector.sub (tokVec, idx - 1)))
+                    val s : NlpDoc.sentence = {
+                      startToken = sentStart,
+                      endToken = idx,
+                      span = NlpSpan.byteSpan (loB, hiB)
+                    }
+                  in
+                    Vector.fromList (List.rev (s :: acc))
+                  end
+                else Vector.fromList (List.rev acc)
+            | buildSentences ((sid, _) :: rest, idx, sentStart, curSid, acc) =
+                if sid = curSid then
+                  buildSentences (rest, idx + 1, sentStart, curSid, acc)
                 else
                   let
                     val loB = #startByte (#span (Vector.sub (tokVec, sentStart)))
@@ -480,14 +499,13 @@ struct
                       span = NlpSpan.byteSpan (loB, hiB)
                     }
                   in
-                    buildSentences (idx + 1, idx, sid, s :: acc)
+                    buildSentences (rest, idx + 1, idx, sid, s :: acc)
                   end
-              end
 
           val sentVec =
             case paired of
               [] => Vector.fromList []
-            | (sid0, _) :: _ => buildSentences (0, 0, sid0, [])
+            | (sid0, _) :: _ => buildSentences (paired, 0, 0, sid0, [])
         in
           NlpDoc.fromTokens {
             text = rawText,
@@ -568,31 +586,31 @@ struct
     let
       val r = Rel.materialize rel
       val n = Rel.nrows r
+      val forms = requireColNonNull (r, colForm)
+      val hasSentId = Rel.hasCol (r, RelCol.name colSentId)
+      val sentIds =
+        if hasSentId then Rel.getCol colSentId r
+        else Vector.tabulate (n, fn _ => 0)
+      val sentKeys = optStringVec (r, colSentKey, n)
+      val texts = optStringVec (r, colText, n)
+      val conlluIds = optStringVec (r, colConlluId, n)
+      val tokenIds = optIntVec (r, colTokenId, n)
+      val lemmas = optStringVec (r, colLemma, n)
+      val uposs = optStringVec (r, colUpos, n)
+      val xposs = optStringVec (r, colXpos, n)
+      val featOpts = optStringVec (r, colFeats, n)
+      val heads = optIntVec (r, colHead, n)
+      val deprels = optStringVec (r, colDeprel, n)
+      val depOpts = optStringVec (r, colDeps, n)
+      val miscOpts = optStringVec (r, colMisc, n)
+      val spaceAfters =
+        if Rel.hasCol (r, RelCol.name colSpaceAfter) then
+          SOME (Rel.getCol colSpaceAfter r)
+        else NONE
     in
       if n = 0 then []
       else
         let
-          val forms = requireColNonNull (r, colForm)
-          val hasSentId = Rel.hasCol (r, RelCol.name colSentId)
-          val sentIds =
-            if hasSentId then Rel.getCol colSentId r
-            else Vector.tabulate (n, fn _ => 0)
-          val sentKeys = optStringVec (r, colSentKey, n)
-          val texts = optStringVec (r, colText, n)
-          val conlluIds = optStringVec (r, colConlluId, n)
-          val tokenIds = optIntVec (r, colTokenId, n)
-          val lemmas = optStringVec (r, colLemma, n)
-          val uposs = optStringVec (r, colUpos, n)
-          val xposs = optStringVec (r, colXpos, n)
-          val featOpts = optStringVec (r, colFeats, n)
-          val heads = optIntVec (r, colHead, n)
-          val deprels = optStringVec (r, colDeprel, n)
-          val depOpts = optStringVec (r, colDeps, n)
-          val miscOpts = optStringVec (r, colMisc, n)
-          val spaceAfters =
-            if Rel.hasCol (r, RelCol.name colSpaceAfter) then
-              SOME (Rel.getCol colSpaceAfter r)
-            else NONE
 
           val () = Vector.appi (fn (i, sid) =>
             if sid < 0 then failFmt ("negative sent_id at row " ^ Int.toString i)
@@ -701,19 +719,51 @@ struct
       val raw = NlpDoc.text doc
       val nEnts = Vector.length ents
       val nSents = Vector.length sents
-      fun sentForToken tokIdx =
+      val sentsOrdered =
         let
-          fun find i =
-            if i >= nSents then 0
+          fun chk i =
+            if i >= nSents - 1 then true
             else
-              let val s = Vector.sub (sents, i)
+              let
+                val s1 = Vector.sub (sents, i)
+                val s2 = Vector.sub (sents, i + 1)
               in
-                if tokIdx >= #startToken s andalso tokIdx < #endToken s then i
-                else find (i + 1)
+                #endToken s1 <= #startToken s2 andalso chk (i + 1)
               end
         in
-          find 0
+          chk 0
         end
+      fun sentForToken tokIdx =
+        if nSents = 0 then 0
+        else if sentsOrdered then
+          let
+            fun bsearch (lo, hi) =
+              if lo > hi then 0
+              else
+                let
+                  val mid = lo + (hi - lo) div 2
+                  val s = Vector.sub (sents, mid)
+                in
+                  if tokIdx < #startToken s then bsearch (lo, mid - 1)
+                  else if tokIdx >= #endToken s then bsearch (mid + 1, hi)
+                  else mid
+                end
+          in
+            bsearch (0, nSents - 1)
+          end
+        else
+          let
+            fun find i =
+              if i >= nSents then 0
+              else
+                let val s = Vector.sub (sents, i)
+                in
+                  if tokIdx >= #startToken s andalso tokIdx < #endToken s then i
+                  else find (i + 1)
+                end
+          in
+            find 0
+          end
     in
       Rel.fromColumns [
         RelCol.tabulate colSentId nEnts (fn i => sentForToken (#startToken (Vector.sub (ents, i)))),
@@ -734,7 +784,9 @@ struct
       val terms = NlpStats.vocabTerms vocab
       val vSize = NlpStats.vocabSize vocab
       val () =
-        if #cols mat <> vSize then
+        if #rows mat < 0 then
+          failFmt ("TF-IDF matrix has negative row count: " ^ Int.toString (#rows mat))
+        else if #cols mat <> vSize then
           failFmt ("TF-IDF matrix column count (" ^ Int.toString (#cols mat)
                    ^ ") does not match vocabulary size (" ^ Int.toString vSize ^ ")")
         else ()
@@ -873,20 +925,20 @@ struct
     let
       val r = Rel.materialize rel
       val n = Rel.nrows r
+      val starts = requireColNonNull (r, colStartSec)
+      val ends = requireColNonNull (r, colEndSec)
+      val texts = requireColNonNull (r, colText)
+      val hasSegId = Rel.hasCol (r, RelCol.name colSegmentId)
+      val segIds =
+        if hasSegId then Rel.getCol colSegmentId r
+        else Vector.tabulate (n, fn i => i)
+      val speakers = optStringVec (r, colSpeaker, n)
+      val scores = optRealVec (r, colScore, n)
+      val langs = optStringVec (r, colLang, n)
     in
       if n = 0 then SpeechTranscript.empty
       else
         let
-          val starts = requireColNonNull (r, colStartSec)
-          val ends = requireColNonNull (r, colEndSec)
-          val texts = requireColNonNull (r, colText)
-          val hasSegId = Rel.hasCol (r, RelCol.name colSegmentId)
-          val segIds =
-            if hasSegId then Rel.getCol colSegmentId r
-            else Vector.tabulate (n, fn i => i)
-          val speakers = optStringVec (r, colSpeaker, n)
-          val scores = optRealVec (r, colScore, n)
-          val langs = optStringVec (r, colLang, n)
 
           val indices = List.tabulate (n, fn i => i)
           val ordered =

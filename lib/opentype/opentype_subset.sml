@@ -98,27 +98,30 @@ struct
     "ccaron", "dcroat"
   ]
 
+  val macIdxMap : int StringMap.map =
+    Vector.foldli (fn (i, s, m) => StringMap.insert (m, s, i)) StringMap.empty macNames258
+
   fun findMacIdx (name : string) : int option =
-    let
-      fun lp i =
-        if i >= 258 then NONE
-        else if Vector.sub (macNames258, i) = name then SOME i
-        else lp (i + 1)
-    in lp 0 end
+    StringMap.find (macIdxMap, name)
 
   fun buildPostV2Preserving (postOpt : Word8Vector.vector option, glyphNames : string list) : Word8Vector.vector =
     let
       val customNames : string list ref = ref []
+      val customMap : int StringMap.map ref = ref StringMap.empty
       val customCount = ref 0
       fun intern name =
         case findMacIdx name of
           SOME idx => idx
         | NONE =>
-            let
-              val ci = !customCount
-              val () = customNames := name :: !customNames
-              val () = customCount := ci + 1
-            in 258 + ci end
+            (case StringMap.find (!customMap, name) of
+               SOME idx => idx
+             | NONE =>
+                 let
+                   val idx = 258 + !customCount
+                   val () = customNames := name :: !customNames
+                   val () = customMap := StringMap.insert (!customMap, name, idx)
+                   val () = customCount := !customCount + 1
+                 in idx end)
       val indices = List.map intern glyphNames
       val b = B.newBuf (34 + List.length indices * 2 + 64)
     in
@@ -180,35 +183,36 @@ struct
       val origN = OpenType.glyphCount font
       val seen = Array.array (origN, false)
       val () = Array.update (seen, 0, true) (* always retain GID 0 (.notdef) *)
-      val queue : (int * int) list ref = ref [(0, 0)]
-      val () =
-        List.app (fn g =>
+      val q0 = Queue.enqueue (Queue.empty, (0, 0))
+      val qInit =
+        List.foldl (fn (g, q) =>
           if g > 0 andalso g < origN andalso not (Array.sub (seen, g)) then
-            (Array.update (seen, g, true); queue := (g, 0) :: !queue)
-          else ()) requested
+            (Array.update (seen, g, true); Queue.enqueue (q, (g, 0)))
+          else q) q0 requested
       val () =
         case glyfLocaOpt of
           NONE => ()
         | SOME (glyf, locaOffs) =>
             let
-              fun bfs () =
-                case !queue of
-                  [] => ()
-                | (g, depth) :: rest =>
-                    (queue := rest;
-                     if depth >= 32 then bfs ()
-                     else
-                       let val comps = OtGlyf.collectDirectComponents (glyf, locaOffs, origN, g)
-                       in
-                         List.app (fn cg =>
-                           if cg >= 0 andalso cg < origN andalso not (Array.sub (seen, cg)) then
-                             (Array.update (seen, cg, true);
-                              queue := (cg, depth + 1) :: !queue)
-                           else ()) comps;
-                         bfs ()
-                       end)
+              fun bfs q =
+                case Queue.dequeue q of
+                  NONE => ()
+                | SOME ((g, depth), rest) =>
+                    if depth >= 32 then bfs rest
+                    else
+                      let
+                        val comps = OtGlyf.collectDirectComponents (glyf, locaOffs, origN, g)
+                        val nextQ =
+                          List.foldl (fn (cg, qq) =>
+                            if cg >= 0 andalso cg < origN andalso not (Array.sub (seen, cg)) then
+                              (Array.update (seen, cg, true);
+                               Queue.enqueue (qq, (cg, depth + 1)))
+                            else qq) rest comps
+                      in
+                        bfs nextQ
+                      end
             in
-              bfs ()
+              bfs qInit
             end
       fun collect (i, acc) =
         if i >= origN then Vector.fromList (List.rev acc)
@@ -381,15 +385,15 @@ struct
                 val cf = OtCff.parseCff (cffBytes, isCff2)
                 val m = OpenType.metrics font
                 val psName = case OpenType.postScriptName font of SOME s => s | NONE => "RuneSubset"
-                val usedNames : string list ref = ref [".notdef"]
+                val usedNames : StringSet.set ref = ref (StringSet.singleton ".notdef")
                 fun makeUnique (ng, cand) =
                   if ng = 0 then ".notdef"
                   else
                     let
                       val base = if cand = "" orelse cand = ".notdef" then "g" ^ Int.toString ng else cand
                       fun pick s k =
-                        if not (List.exists (fn x => x = s) (!usedNames)) then
-                          (usedNames := s :: !usedNames; s)
+                        if not (StringSet.member (!usedNames, s)) then
+                          (usedNames := StringSet.add (!usedNames, s); s)
                         else pick (base ^ "_" ^ Int.toString k) (k + 1)
                     in pick base 1 end
                 val glyphsIn =

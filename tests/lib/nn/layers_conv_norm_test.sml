@@ -13,12 +13,16 @@ struct
   structure C = NnContext
   structure PT = ParamTree
   structure B = NnBackend
+  structure E = NnError
   structure A = Autograd
   structure GC = GradCheck
   structure T = Tensor
   structure D = TensorDtype
 
   val check = Expect.that
+
+  fun isErr (expected : E.error_code) (E.NnError {code, ...}) = code = expected
+    | isErr _ _ = false
 
   fun approx (eps, a, b) =
     Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= eps
@@ -73,7 +77,47 @@ struct
       val (pSt, (), g1) = #init stMod D.f64 g0
       val prMod = Act.preluModule {numParameters = 4, init = 0.25}
       val (pPr, (), _) = #init prMod D.f64 g1
+
+      (* Extreme +/-1000, +/-1e160, +/-inf backward stability (no 0*inf=NaN) + NaN propagation *)
+      val xExtreme = T.fromList D.f64 ([4], [~1000.0, ~1.0e160, 1000.0, 1.0e160])
+      val xInfs = T.fromList D.f64 ([2], [Real.negInf, Real.posInf])
+      val xNan = T.fromList D.f64 ([2], [0.0 / 0.0, 1.0])
+      fun checkExtremeAct (name, actFn) =
+        let
+          val (y1, g1) = A.valueAndGrad (fn vx => A.sum {axes = NONE, keepdims = false} (actFn vx)) xExtreme
+          val gInf = A.grad (fn vx => A.sum {axes = NONE, keepdims = false} (actFn vx)) xInfs
+          val gNan = A.grad (fn vx => A.sum {axes = NONE, keepdims = false} (actFn vx)) xNan
+        in
+          check ("Act." ^ name ^ " extreme/inf/NaN stability",
+            Real.isFinite (T.item y1)
+            andalso List.all Real.isFinite (T.toList g1)
+            andalso List.all Real.isFinite (T.toList gInf)
+            andalso Real.isNan (T.get (gNan, [0]))
+            andalso Real.isFinite (T.get (gNan, [1])))
+        end
+      val () = List.app checkExtremeAct [
+        ("geluExact", Act.geluExact),
+        ("geluTanh", Act.geluTanh),
+        ("silu", Act.silu),
+        ("mish", Act.mish),
+        ("elu", Act.elu {alpha = 1.0}),
+        ("leakyRelu", Act.leakyRelu {negativeSlope = 0.0}),
+        ("hardsigmoid", Act.hardsigmoid),
+        ("hardswish", Act.hardswish),
+        ("softplusWith", Act.softplusWith {beta = 1.0, threshold = 20.0})
+      ]
+      (* Higher-order grad of elu & geluTanh at x = 1000.0 (double-where prevents 0*inf=NaN) *)
+      val xHi = T.fromList D.f64 ([2], [~1000.0, 1000.0])
+      val d2Elu = A.grad (fn vx =>
+        A.sum {axes = NONE, keepdims = false}
+          (A.gradWithGraph (fn z => A.sum {axes = NONE, keepdims = false} (Act.elu {alpha = 1.0} z)) vx)) xHi
+      val d2GeluTanh = A.grad (fn vx =>
+        A.sum {axes = NONE, keepdims = false}
+          (A.gradWithGraph (fn z => A.sum {axes = NONE, keepdims = false} (Act.geluTanh z)) vx)) xHi
     in
+      check ("Act.elu & geluTanh 2nd derivative finite at +/-1000",
+        vecApprox (1.0e~12, d2Elu, T.zeros D.f64 [2])
+        andalso vecApprox (1.0e~12, d2GeluTanh, T.zeros D.f64 [2]));
       checkGrad64 ("Act.prelu",
         fn [vx, vw] => weighted w (Act.prelu {weight = vw, input = vx}) | _ => raise Fail "arity",
         [x, pW]);
@@ -201,6 +245,25 @@ struct
         andalso vecApprox (1.0e~14, gDropEval, T.ones D.f64 [2, 2, 2, 2])
         andalso List.exists (fn v => Real.== (v, 0.0)) (T.toList (A.primal yDropTrain))
         andalso List.exists (fn v => Real.== (v, 0.0)) (T.toList (A.primal yD2dTrain)));
+      (* Dropout p=1.0 & p=0.0 edge cases including +/-inf inputs (no 0*inf=NaN) *)
+      let
+        val xInfDrop = T.fromList D.f64 ([1, 2, 2, 2], [
+          Real.posInf, Real.negInf, 1.0, ~2.0,
+          Real.negInf, Real.posInf, 3.0, ~4.0
+        ])
+        val (yDrop1, gDrop1) = A.valueAndGrad (fn vx =>
+          A.sum {axes = NONE, keepdims = false} (#1 (L.dropoutFn 1.0 (ctxTrain, vx)))) xInfDrop
+        val (yDrop2d1, gDrop2d1) = A.valueAndGrad (fn vx =>
+          A.sum {axes = NONE, keepdims = false} (#1 (L.dropout2dFn 1.0 (ctxTrain, vx)))) xInfDrop
+        val (yDrop0, _) = L.dropoutFn 0.0 (ctxTrain, A.const xDrop)
+      in
+        check ("Layer.dropout p=1.0 on +/-inf gives exact 0 and 0 grad; p=0.0 is identity",
+          approx (1.0e~14, T.item yDrop1, 0.0)
+          andalso vecApprox (1.0e~14, gDrop1, T.zeros D.f64 [1, 2, 2, 2])
+          andalso approx (1.0e~14, T.item yDrop2d1, 0.0)
+          andalso vecApprox (1.0e~14, gDrop2d1, T.zeros D.f64 [1, 2, 2, 2])
+          andalso vecApprox (1.0e~14, A.primal yDrop0, xDrop))
+      end;
       check ("Layer.checkpointed deterministic parity & dropout PRNG replay",
         vecApprox (1.0e~14, yDropNoGrad, xLin) = false
         andalso List.length (T.toList gsDr2) = 6
@@ -346,7 +409,46 @@ struct
             A.add (wtLoss uN, A.add (wtLoss uB1, wtLoss uB0))
           end
          | _ => raise Fail "arity",
-        [p2X])
+        [p2X]);
+
+      (* Exact PyTorch oracle regressions:
+         1) avgPool1d/2d ceilMode=true + countIncludePad=true uses min(inLen + pad, start + k)
+         2) upsampleBilinear2d alignCorners=false to 1x1 samples center (8.5), not corner (1.0)
+         3) maxPool1d/2d NaN propagation, ties to first index, and kernel=1 padding>0 rejection *)
+      let
+        val xAvg1 = T.fromList D.f64 ([1, 1, 4], [1.0, 2.0, 3.0, 4.0])
+        val yAvg1 = A.primal (Conv.avgPool1dFn {kernel = 3, stride = 2, padding = 1,
+                                                ceilMode = true, countIncludePad = true} (A.const xAvg1))
+        val xAvg2 = T.fromList D.f64 ([1, 1, 4, 4], List.tabulate (16, fn i => Real.fromInt (i + 1)))
+        val yAvg2 = A.primal (Conv.avgPool2dFn {kernel = (3, 3), stride = (2, 2), padding = (1, 1),
+                                                ceilMode = true, countIncludePad = true} (A.const xAvg2))
+        val yBil1False = A.primal (Conv.upsampleBilinear2dFn {outputSize = (1, 1), alignCorners = false} (A.const xAvg2))
+        val yBil1True = A.primal (Conv.upsampleBilinear2dFn {outputSize = (1, 1), alignCorners = true} (A.const xAvg2))
+        val xMaxNan = T.fromList D.f64 ([1, 1, 4], [1.0, 0.0 / 0.0, 3.0, 2.0])
+        val yMaxNan = A.primal (Conv.maxPool1dFn {kernel = 2, stride = 2, padding = 0, dilation = 1, ceilMode = false} (A.const xMaxNan))
+        val xTie = T.fromList D.f64 ([1, 1, 4], [5.0, 5.0, 2.0, 2.0])
+        val gTie = A.grad (fn vx =>
+          A.sum {axes = NONE, keepdims = false}
+            (Conv.maxPool1dFn {kernel = 2, stride = 2, padding = 0, dilation = 1, ceilMode = false} vx)) xTie
+      in
+        check ("avgPool1d/2d ceilMode+countIncludePad exact denominator oracle",
+          vecApprox (1.0e~12, yAvg1, T.fromList D.f64 ([1, 1, 3], [1.0, 3.0, 2.0]))
+          andalso approx (1.0e~12, T.get (yAvg2, [0, 0, 2, 2]), 4.0));
+        checkGrad64 ("avgPool1d ceilMode+countIncludePad GradCheck",
+          fn [vx] => wtLoss (Conv.avgPool1dFn {kernel = 3, stride = 2, padding = 1,
+                                               ceilMode = true, countIncludePad = true} vx)
+           | _ => raise Fail "arity",
+          [xAvg1]);
+        check ("upsampleBilinear2d 4x4->1x1 alignCorners false=8.5 vs true=1.0",
+          approx (1.0e~12, T.get (yBil1False, [0, 0, 0, 0]), 8.5)
+          andalso approx (1.0e~12, T.get (yBil1True, [0, 0, 0, 0]), 1.0));
+        check ("maxPool1d propagates NaN & routes tie gradient to first index",
+          Real.isNan (T.get (yMaxNan, [0, 0, 0]))
+          andalso approx (1.0e~12, T.get (yMaxNan, [0, 0, 1]), 3.0)
+          andalso vecApprox (1.0e~12, gTie, T.fromList D.f64 ([1, 1, 4], [1.0, 0.0, 1.0, 0.0])));
+        Expect.raises ("maxPool1d kernel=1 padding=1 raises InvalidArgument", isErr E.InvalidArgument,
+          fn () => ignore (Conv.maxPool1dFn {kernel = 1, stride = 1, padding = 1, dilation = 1, ceilMode = false} (A.const xAvg1)))
+      end
     end
 
   fun testNnNorms () =
@@ -428,7 +530,42 @@ struct
               (A.mul (A.add (gn, inn), A.const wOutBn))
           end
          | _ => raise Fail "arity",
-        [xBn, gamma4, beta4])
+        [xBn, gamma4, beta4]);
+
+      (* Extreme-scale (1e200) & zero-variance stability across LayerNorm, RMSNorm, BatchNorm *)
+      let
+        val xHuge = T.fromList D.f64 ([1, 4], [1.0e200, 2.0e200, 3.0e200, 4.0e200])
+        val xConst = T.fromList D.f64 ([1, 4], [5.0, 5.0, 5.0, 5.0])
+        val w4 = T.fromList D.f64 ([1, 4], [1.0, ~2.0, 3.0, ~4.0])
+        val (yLnH, gLnH) = A.valueAndGrad (fn vx =>
+          A.sum {axes = NONE, keepdims = false}
+            (A.mul (Norm.layerNormFn {normalizedShape = [4], eps = 1.0e~5}
+                      {input = vx, weight = NONE, bias = NONE}, A.const w4))) xHuge
+        val (yRmsH, gRmsH) = A.valueAndGrad (fn vx =>
+          A.sum {axes = NONE, keepdims = false}
+            (A.mul (Norm.rmsNormFn {normalizedShape = [4], eps = 1.0e~5, offset = 0.0}
+                      {input = vx, weight = NONE}, A.const w4))) xHuge
+        val (yLnZ, gLnZ) = A.valueAndGrad (fn vx =>
+          A.sum {axes = NONE, keepdims = false}
+            (A.mul (Norm.layerNormFn {normalizedShape = [4], eps = 1.0e~5}
+                      {input = vx, weight = NONE, bias = NONE}, A.const w4))) xConst
+        val xBnHuge = T.fromList D.f64 ([2, 2], [1.0e200, ~1.0e200, 3.0e200, 1.0e200])
+        val (yBnH, gBnH) = A.valueAndGrad (fn vx =>
+          let val (y, _, _) = Norm.batchNormFn {training = true, momentum = 0.1, eps = 1.0e~5}
+                                {input = vx, runningMean = T.zeros D.f64 [2],
+                                 runningVar = T.ones D.f64 [2], weight = NONE, bias = NONE}
+          in A.sum {axes = NONE, keepdims = false} (A.mul (y, A.const (T.fromList D.f64 ([2, 2], [1.0, 2.0, 3.0, 4.0])))) end) xBnHuge
+      in
+        check ("Norm LayerNorm/RMSNorm/BatchNorm overflow-safe at 1e200 & zero-variance",
+          Real.isFinite (T.item yLnH) andalso List.all Real.isFinite (T.toList gLnH)
+          andalso Real.isFinite (T.item yRmsH) andalso List.all Real.isFinite (T.toList gRmsH)
+          andalso approx (1.0e~12, T.item yLnZ, 0.0) andalso List.all Real.isFinite (T.toList gLnZ)
+          andalso Real.isFinite (T.item yBnH) andalso List.all Real.isFinite (T.toList gBnH));
+        Expect.raises ("BatchNorm eval negative runningVar raises NumericalError", isErr E.NumericalError,
+          fn () => ignore (Norm.batchNormFn {training = false, momentum = 0.1, eps = 1.0e~5}
+                             {input = A.const xBn, runningMean = rMean,
+                              runningVar = T.full D.f64 ([4], ~1.0), weight = NONE, bias = NONE}))
+      end
     end
 
   val tests =

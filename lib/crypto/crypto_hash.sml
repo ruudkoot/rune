@@ -33,6 +33,14 @@ struct
     | Sha384 => HmacSha384.mac {key = key, message = message}
     | Sha512 => HmacSha512.mac {key = key, message = message}
 
+  fun hmacParts (a : alg, {key : Word8Vector.vector, parts : Word8Vector.vector list}) : Word8Vector.vector =
+    case a of
+      Sha1   => HmacSha1.macParts {key = key, parts = parts}
+    | Sha224 => HmacSha224.macParts {key = key, parts = parts}
+    | Sha256 => HmacSha256.macParts {key = key, parts = parts}
+    | Sha384 => HmacSha384.macParts {key = key, parts = parts}
+    | Sha512 => HmacSha512.macParts {key = key, parts = parts}
+
   val emptyBytes = Word8Vector.fromList []
 
   fun hkdfExtract {hash : alg, salt : Word8Vector.vector, ikm : Word8Vector.vector} : Word8Vector.vector =
@@ -57,8 +65,7 @@ struct
             in Word8VectorSlice.vector (Word8VectorSlice.slice (all, 0, SOME length)) end
           else
             let
-              val msg = Word8Vector.concat [prev, info, Word8Vector.fromList [Word8.fromInt counter]]
-              val t = hmac (hash, {key = prk, message = msg})
+              val t = hmacParts (hash, {key = prk, parts = [prev, info, Word8Vector.fromList [Word8.fromInt counter]]})
             in
               loop (counter + 1, t, t :: acc, rem - hLen)
             end
@@ -74,7 +81,7 @@ struct
         val lLen = Word8Vector.length fullLabel
         val cLen = Word8Vector.length context
       in
-        if lLen > 255 orelse cLen > 255 then raise Size
+        if lLen < 7 orelse lLen > 255 orelse cLen > 255 then raise Size
         else
           let
             val info = Word8Vector.concat [

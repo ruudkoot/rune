@@ -488,37 +488,87 @@ struct
   (* Built-in Aggregate Accumulators                                        *)
   (* ====================================================================== *)
 
-  fun makeBuiltinTaggedAgg
+  fun isCustomCollation (collName : string) : bool =
+    let val u = Ascii.toUpper collName
+    in u <> "BINARY" andalso u <> "NOCASE" andalso u <> "RTRIM"
+    end
+
+  fun bucketKeyForColls (colls : string vector, row : SqliteValue.value vector) : SqliteValue.value vector =
+    Vector.tabulate (Vector.length row, fn i =>
+      let
+        val c = if i < Vector.length colls then Vector.sub (colls, i) else "BINARY"
+        val v = Vector.sub (row, i)
+      in
+        if isCustomCollation c then
+          case v of
+            SqliteValue.Text _ => SqliteValue.Text ""
+          | _ => canonicalizeValue ("BINARY", v)
+        else canonicalizeValue (c, v)
+      end)
+
+  fun sameTupleWithColls (colls : string vector, getColl : string -> SqliteValue.collation,
+                          a : SqliteValue.value vector, b : SqliteValue.value vector) : bool =
+    let
+      val n = Vector.length a
+      fun loop i =
+        if i >= n then true
+        else
+          let
+            val c = if i < Vector.length colls then Vector.sub (colls, i) else "BINARY"
+          in
+            if SqliteValue.compareWith (getColl c) (Vector.sub (a, i), Vector.sub (b, i)) = EQUAL then
+              loop (i + 1)
+            else false
+          end
+    in
+      n = Vector.length b andalso loop 0
+    end
+
+  fun makeBuiltinTaggedAggWithColls
         (hooks : SqliteExpr.eval_hooks, spec : P.agg_call_spec,
+         argColls : string list,
          customMkOpt : (string -> (unit -> agg_acc) option) option,
          customTaggedMkOpt : (string -> (unit -> tagged_agg_acc) option) option) : tagged_agg_acc =
     let
-      val distinctSeen : unit CanonTable.table option =
-        if #distinct spec then SOME (CanonTable.new 16) else NONE
+      val argCollVec = Vector.fromList argColls
+      val firstCollName = case argColls of c :: _ => c | [] => "BINARY"
+      val hasCustomArgColl = List.exists isCustomCollation argColls
+      val distinctSeenFast : unit CanonTable.table option =
+        if #distinct spec andalso not hasCustomArgColl then SOME (CanonTable.new 16) else NONE
+      val distinctSeenCustom : SqliteValue.value vector list CanonTable.table option =
+        if #distinct spec andalso hasCustomArgColl then SOME (CanonTable.new 16) else NONE
 
       fun isNewDistinct (vs : (SqliteValue.value * bool) list) : bool =
-        case distinctSeen of
-          NONE => true
-        | SOME tbl =>
+        case (distinctSeenFast, distinctSeenCustom) of
+          (SOME tbl, _) =>
             let
-              val key = Vector.fromList (List.map (fn (v, _) => canonicalizeValue ("BINARY", v)) vs)
+              val raw = Vector.fromList (List.map (fn (v, _) => SqliteUtil.normVal v) vs)
+              val key = Vector.tabulate (Vector.length raw, fn i =>
+                let val c = if i < Vector.length argCollVec then Vector.sub (argCollVec, i) else "BINARY"
+                in canonicalizeValue (c, Vector.sub (raw, i))
+                end)
             in
               if CanonTable.member (tbl, key) then false
               else (CanonTable.insert (tbl, key, ()); true)
             end
+        | (_, SOME tbl) =>
+            let
+              val raw = Vector.fromList (List.map (fn (v, _) => SqliteUtil.normVal v) vs)
+              val bk = bucketKeyForColls (argCollVec, raw)
+              val cur = Option.getOpt (CanonTable.find (tbl, bk), [])
+            in
+              if List.exists (fn prev => sameTupleWithColls (argCollVec, #getCollation hooks, prev, raw)) cur then
+                false
+              else
+                (CanonTable.insert (tbl, bk, raw :: cur); true)
+            end
+        | (NONE, NONE) => true
 
       fun wrapDistinct (acc : tagged_agg_acc) : tagged_agg_acc =
-        case distinctSeen of
-          NONE => acc
-        | SOME _ =>
-            {step = fn vs =>
-               case vs of
-                 [(v, _)] =>
-                   if SqliteValue.isNull v then ()
-                   else if isNewDistinct vs then (#step acc) vs
-                   else ()
-               | _ => if isNewDistinct vs then (#step acc) vs else (),
-             final = #final acc}
+        if not (#distinct spec) then acc
+        else
+          {step = fn vs => if isNewDistinct vs then (#step acc) vs else (),
+           final = #final acc}
 
       fun liftUntagged (a : agg_acc) : tagged_agg_acc =
         {step = fn vs => (#step a) (List.map #1 vs),
@@ -631,7 +681,7 @@ struct
         | P.AggMin =>
             let
               val best : SqliteValue.value option ref = ref NONE
-              val coll = #getCollation hooks "BINARY"
+              val coll = #getCollation hooks firstCollName
             in
               {step = fn vs =>
                  case vs of
@@ -649,7 +699,7 @@ struct
         | P.AggMax =>
             let
               val best : SqliteValue.value option ref = ref NONE
-              val coll = #getCollation hooks "BINARY"
+              val coll = #getCollation hooks firstCollName
             in
               {step = fn vs =>
                  case vs of
@@ -668,24 +718,42 @@ struct
             let
               fun builtinGroupConcat () =
                 let
-                  val itemsRev : string list ref = ref []
-                  val sepRef = ref ","
+                  val buf = CharBuf.new 64
+                  val hasAny = ref false
+                  val maxLenOpt =
+                    case #getLimits hooks of
+                      NONE => NONE
+                    | SOME f => #maxLength (f ())
+                  fun appendItem (sep : string, txt : string) : unit =
+                    let
+                      val extra = (if !hasAny then String.size sep else 0) + String.size txt
+                    in
+                      (case maxLenOpt of
+                         SOME lim =>
+                           if CharBuf.length buf + extra > lim then
+                             raise ExecError "string or blob too big"
+                           else ()
+                       | NONE => ());
+                      if !hasAny then CharBuf.pushString (buf, sep) else hasAny := true;
+                      CharBuf.pushString (buf, txt)
+                    end
                 in
                   liftUntagged
                     {step = fn vs =>
                        (case vs of
                           [v] =>
                             if SqliteValue.isNull v then ()
-                            else itemsRev := SqliteValue.toText v :: !itemsRev
+                            else appendItem (",", SqliteValue.toText v)
                         | [v, sepV] =>
                             if SqliteValue.isNull v then ()
                             else
-                              (sepRef := (if SqliteValue.isNull sepV then "" else SqliteValue.toText sepV);
-                               itemsRev := SqliteValue.toText v :: !itemsRev)
+                              let val sep = if SqliteValue.isNull sepV then "" else SqliteValue.toText sepV
+                              in appendItem (sep, SqliteValue.toText v)
+                              end
                         | _ => ()),
                      final = fn () =>
-                       if List.null (!itemsRev) then SqliteValue.Null
-                       else SqliteValue.Text (String.concatWith (!sepRef) (List.rev (!itemsRev)))}
+                       if not (!hasAny) then SqliteValue.Null
+                       else SqliteValue.Text (CharBuf.toString buf)}
                 end
             in
               case customTaggedMkOpt of
@@ -757,6 +825,12 @@ struct
     in
       wrapDistinct baseAcc
     end
+
+  fun makeBuiltinTaggedAgg
+        (hooks : SqliteExpr.eval_hooks, spec : P.agg_call_spec,
+         customMkOpt : (string -> (unit -> agg_acc) option) option,
+         customTaggedMkOpt : (string -> (unit -> tagged_agg_acc) option) option) : tagged_agg_acc =
+    makeBuiltinTaggedAggWithColls (hooks, spec, [], customMkOpt, customTaggedMkOpt)
 
   fun makeBuiltinAgg (hooks : SqliteExpr.eval_hooks, spec : P.agg_call_spec,
                       customMkOpt : (string -> (unit -> agg_acc) option) option) : agg_acc =
@@ -982,7 +1056,14 @@ struct
         end
 
       fun evalLimitInt (e : Q.expr) : Int64.int =
-        SqliteValue.toInt64 (evalExprOutside e)
+        let
+          val v0 = SqliteUtil.normVal (evalExprOutside e)
+          val v = SqliteValue.applyAffinity (SqliteValue.AffinityInteger, v0)
+        in
+          case v of
+            SqliteValue.Int i => i
+          | _ => raise ExecError "datatype mismatch"
+        end
 
       (* Open table cursor for lookup by rowid or WITHOUT ROWID PK *)
       fun openTableLookup (bt : SqliteBtree.btree, tbl : S.table_info) =
@@ -1480,30 +1561,29 @@ struct
                cmp = NONE, writable = false}
             val init = ref false
             val finished = ref false
-            val lowOptRef : (Int64.int * P.bound_kind) option ref = ref NONE
-            val highOptRef : (Int64.int * P.bound_kind) option ref = ref NONE
+            val lowOptRef : (SqliteValue.value * P.bound_kind) option ref = ref NONE
+            val highOptRef : (SqliteValue.value * P.bound_kind) option ref = ref NONE
 
-            fun evalRidBound (b : P.range_bound) : (Int64.int * P.bound_kind) option =
-              let val v = evalExprOutside (#expr b)
+            fun evalRidBound (b : P.range_bound) : (SqliteValue.value * P.bound_kind) option =
+              let
+                val v0 = SqliteUtil.normVal (evalExprOutside (#expr b))
+                val v = SqliteValue.applyAffinity (SqliteValue.AffinityInteger, v0)
               in
                 if SqliteValue.isNull v then NONE
-                else
-                  let
-                    val i64 = SqliteValue.toInt64 v
-                    val iv = SqliteValue.Int i64
-                    (* Adjust exclusive real bounds cleanly *)
-                    val c = SqliteValue.compare (v, iv)
-                  in
-                    case (#kind b, c) of
-                      (P.BoundExcl, GREATER) =>
-                        if i64 < Option.valOf Int64.maxInt then SOME (i64 + 1, P.BoundIncl)
-                        else SOME (i64, P.BoundExcl)
-                    | (P.BoundExcl, LESS) =>
-                        if i64 > Option.valOf Int64.minInt then SOME (i64 - 1, P.BoundIncl)
-                        else SOME (i64, P.BoundExcl)
-                    | _ => SOME (i64, #kind b)
-                  end
+                else SOME (v, #kind b)
               end
+
+            fun checkLow (rid : Int64.int) : bool =
+              case !lowOptRef of
+                NONE => true
+              | SOME (lv, P.BoundIncl) => SqliteValue.compare (SqliteValue.Int rid, lv) <> LESS
+              | SOME (lv, P.BoundExcl) => SqliteValue.compare (SqliteValue.Int rid, lv) = GREATER
+
+            fun checkHigh (rid : Int64.int) : bool =
+              case !highOptRef of
+                NONE => true
+              | SOME (hv, P.BoundIncl) => SqliteValue.compare (SqliteValue.Int rid, hv) <> GREATER
+              | SOME (hv, P.BoundExcl) => SqliteValue.compare (SqliteValue.Int rid, hv) = LESS
 
             fun initRange () =
               (init := true;
@@ -1530,13 +1610,35 @@ struct
                      val ok =
                        case !highOptRef of
                          NONE => SqliteBtree.last cur
-                       | SOME (hi, bk) =>
-                           (case SqliteBtree.seekRowid (cur, hi) of
-                              SqliteBtree.Empty => false
-                            | SqliteBtree.Exact =>
-                                if bk = P.BoundIncl then true else SqliteBtree.prev cur
-                            | SqliteBtree.Before => true
-                            | SqliteBtree.After => SqliteBtree.prev cur)
+                       | SOME (hv, bk) =>
+                           (case hv of
+                              SqliteValue.Int hi =>
+                                (case SqliteBtree.seekRowid (cur, hi) of
+                                   SqliteBtree.Empty => false
+                                 | SqliteBtree.Exact =>
+                                     if bk = P.BoundIncl then true else SqliteBtree.prev cur
+                                 | SqliteBtree.Before => true
+                                 | SqliteBtree.After => SqliteBtree.prev cur)
+                            | SqliteValue.Real r =>
+                                if r >= 9223372036854775808.0 then SqliteBtree.last cur
+                                else if r < ~9223372036854775808.0 then false
+                                else
+                                  let
+                                    val k = Int64.fromLarge (Real.toLargeInt IEEEReal.TO_ZERO r)
+                                    val positioned =
+                                      case SqliteBtree.seekRowid (cur, k) of
+                                        SqliteBtree.Empty => false
+                                      | SqliteBtree.Exact => true
+                                      | SqliteBtree.Before => true
+                                      | SqliteBtree.After => SqliteBtree.prev cur
+                                  in
+                                    if not positioned then false
+                                    else if checkHigh (SqliteBtree.currentRowid cur) then true
+                                    else SqliteBtree.prev cur
+                                  end
+                            | SqliteValue.Text _ => SqliteBtree.last cur
+                            | SqliteValue.Blob _ => SqliteBtree.last cur
+                            | SqliteValue.Null => false)
                    in
                      if not ok then finished := true else ()
                    end
@@ -1545,13 +1647,35 @@ struct
                      val ok =
                        case !lowOptRef of
                          NONE => SqliteBtree.first cur
-                       | SOME (lo, bk) =>
-                           (case SqliteBtree.seekRowid (cur, lo) of
-                              SqliteBtree.Empty => false
-                            | SqliteBtree.Exact =>
-                                if bk = P.BoundIncl then true else SqliteBtree.next cur
-                            | SqliteBtree.After => true
-                            | SqliteBtree.Before => SqliteBtree.next cur)
+                       | SOME (lv, bk) =>
+                           (case lv of
+                              SqliteValue.Int lo =>
+                                (case SqliteBtree.seekRowid (cur, lo) of
+                                   SqliteBtree.Empty => false
+                                 | SqliteBtree.Exact =>
+                                     if bk = P.BoundIncl then true else SqliteBtree.next cur
+                                 | SqliteBtree.After => true
+                                 | SqliteBtree.Before => SqliteBtree.next cur)
+                            | SqliteValue.Real r =>
+                                if r < ~9223372036854775808.0 then SqliteBtree.first cur
+                                else if r >= 9223372036854775808.0 then false
+                                else
+                                  let
+                                    val k = Int64.fromLarge (Real.toLargeInt IEEEReal.TO_ZERO r)
+                                    val positioned =
+                                      case SqliteBtree.seekRowid (cur, k) of
+                                        SqliteBtree.Empty => false
+                                      | SqliteBtree.Exact => true
+                                      | SqliteBtree.After => true
+                                      | SqliteBtree.Before => SqliteBtree.next cur
+                                  in
+                                    if not positioned then false
+                                    else if checkLow (SqliteBtree.currentRowid cur) then true
+                                    else SqliteBtree.next cur
+                                  end
+                            | SqliteValue.Text _ => false
+                            | SqliteValue.Blob _ => false
+                            | SqliteValue.Null => false)
                    in
                      if not ok then finished := true else ()
                    end
@@ -1566,16 +1690,8 @@ struct
                     else
                       let
                         val rid = SqliteBtree.currentRowid cur
-                        val lowOk =
-                          case !lowOptRef of
-                            NONE => true
-                          | SOME (lo, P.BoundIncl) => rid >= lo
-                          | SOME (lo, P.BoundExcl) => rid > lo
-                        val highOk =
-                          case !highOptRef of
-                            NONE => true
-                          | SOME (hi, P.BoundIncl) => rid <= hi
-                          | SOME (hi, P.BoundExcl) => rid < hi
+                        val lowOk = checkLow rid
+                        val highOk = checkHigh rid
                         val pastStop =
                           if #desc range then not lowOk else not highOk
                       in
@@ -1678,18 +1794,23 @@ struct
               (init := true;
                closeSub ();
                let
+                 val isCust = isCustomCollation inColl
+                 val inCollFn = getColl inColl
                  val tbl = CanonTable.new 16
                  val dedupRev = ref []
                in
                  List.app (fn it =>
                    let
-                     val v0 = evalExprOutside it
+                     val v0 = SqliteUtil.normVal (evalExprOutside it)
                      val v =
                        case inAff of
                          NONE => v0
                        | SOME aff => SqliteValue.applyAffinity (aff, v0)
                    in
                      if SqliteValue.isNull v then ()
+                     else if isCust then
+                       if List.exists (fn prev => SqliteValue.compareWith inCollFn (prev, v) = EQUAL) (!dedupRev) then ()
+                       else dedupRev := v :: !dedupRev
                      else
                        let val ck = Vector.fromList [canonicalizeValue (inColl, v)]
                        in
@@ -2105,25 +2226,38 @@ struct
             val affVec = Vector.fromList keyAffs
             val collVec = Vector.fromList keyColls
             val nKeys = Vector.length lkVec
+            val hasCustomKeyColl = List.exists isCustomCollation keyColls
 
-            fun evalJoinKey (exprVec, cols, row) : SqliteValue.value vector option =
+            fun evalJoinKey (exprVec, cols, row) : (SqliteValue.value vector * SqliteValue.value vector) option =
               let
                 val env = buildRowEnv (cols, row, outerEnv, #caseSensitiveLike ctx, NONE)
-                fun build (i, acc) =
-                  if i >= nKeys then SOME (Vector.fromList (List.rev acc))
+                fun build (i, rawAcc, bktAcc) =
+                  if i >= nKeys then
+                    SOME (Vector.fromList (List.rev rawAcc), Vector.fromList (List.rev bktAcc))
                   else
                     let
-                      val v0 = SqliteExpr.eval effHooks env (Vector.sub (exprVec, i))
+                      val v0 = SqliteUtil.normVal (SqliteExpr.eval effHooks env (Vector.sub (exprVec, i)))
                       val v1 =
                         case Vector.sub (affVec, i) of
                           NONE => v0
                         | SOME aff => SqliteValue.applyAffinity (aff, v0)
                     in
                       if SqliteValue.isNull v1 then NONE
-                      else build (i + 1, canonicalizeValue (Vector.sub (collVec, i), v1) :: acc)
+                      else
+                        let
+                          val c = Vector.sub (collVec, i)
+                          val bv =
+                            if isCustomCollation c then
+                              case v1 of
+                                SqliteValue.Text _ => SqliteValue.Text ""
+                              | _ => canonicalizeValue ("BINARY", v1)
+                            else canonicalizeValue (c, v1)
+                        in
+                          build (i + 1, v1 :: rawAcc, bv :: bktAcc)
+                        end
                     end
               in
-                build (0, [])
+                build (0, [], [])
               end
 
             val lCur = openOp (ctx, outerEnv, cteStore, left)
@@ -2131,10 +2265,12 @@ struct
 
             type build_entry =
               {row : SqliteValue.value vector,
+               rawKey : SqliteValue.value vector option,
                matched : bool ref}
 
             val built = ref false
-            val hashTbl : build_entry list CanonTable.table = CanonTable.new 64
+            val hashTbl : build_entry list ref CanonTable.table = CanonTable.new 64
+            val bucketRefs : build_entry list ref list ref = ref []
             val buildEntriesRev : build_entry list ref = ref []
             val curLeftRow : SqliteValue.value vector option ref = ref NONE
             val curMatches : build_entry list ref = ref []
@@ -2145,6 +2281,7 @@ struct
             fun buildHash () =
               (built := true;
                CanonTable.clear hashTbl;
+               bucketRefs := [];
                buildEntriesRev := [];
                let
                  fun loop () =
@@ -2153,24 +2290,33 @@ struct
                       NONE => ()
                     | SOME rRow =>
                         let
-                          val entry : build_entry = {row = rRow, matched = ref false}
+                          val keyOpt = evalJoinKey (rkVec, rCols, rRow)
+                          val entry : build_entry =
+                            {row = rRow,
+                             rawKey = Option.map #1 keyOpt,
+                             matched = ref false}
                           val () =
                             if kind = Q.JoinRight orelse kind = Q.JoinFull then
                               buildEntriesRev := entry :: !buildEntriesRev
                             else ()
                           val () =
-                            case evalJoinKey (rkVec, rCols, rRow) of
+                            case keyOpt of
                               NONE => ()
-                            | SOME kv =>
-                                CanonTable.update (hashTbl, kv, fn prev =>
-                                  case prev of
-                                    NONE => [entry]
-                                  | SOME xs => entry :: xs)
+                            | SOME (_, bktKey) =>
+                                (case CanonTable.find (hashTbl, bktKey) of
+                                   SOME bRef => bRef := entry :: !bRef
+                                 | NONE =>
+                                     let val bRef = ref [entry]
+                                     in
+                                       CanonTable.insert (hashTbl, bktKey, bRef);
+                                       bucketRefs := bRef :: !bucketRefs
+                                     end)
                         in
                           loop ()
                         end)
                in
                  loop ();
+                 List.app (fn bRef => bRef := List.rev (!bRef)) (!bucketRefs);
                  unmatchedRight := List.rev (!buildEntriesRev)
                end)
 
@@ -2189,7 +2335,16 @@ struct
                                  val ms =
                                    case evalJoinKey (lkVec, lCols, lRow) of
                                      NONE => []
-                                   | SOME kv => List.rev (Option.getOpt (CanonTable.find (hashTbl, kv), []))
+                                   | SOME (rawK, bktKey) =>
+                                       (case CanonTable.find (hashTbl, bktKey) of
+                                          NONE => []
+                                        | SOME bRef =>
+                                            if not hasCustomKeyColl then !bRef
+                                            else
+                                              List.filter (fn (ent : build_entry) =>
+                                                case #rawKey ent of
+                                                  SOME rk => sameTupleWithColls (collVec, getColl, rawK, rk)
+                                                | NONE => false) (!bRef))
                                in
                                  curLeftRow := SOME lRow;
                                  curMatches := ms;
@@ -2234,12 +2389,12 @@ struct
             {step = step,
              reset = fn () =>
                (#reset lCur (); #reset rCur ();
-                built := false; CanonTable.clear hashTbl;
+                built := false; CanonTable.clear hashTbl; bucketRefs := [];
                 buildEntriesRev := []; curLeftRow := NONE;
                 curMatches := []; leftMatched := false;
                 probingDone := false; unmatchedRight := []),
              close = fn () =>
-               (CanonTable.clear hashTbl; #close lCur (); #close rCur ())}
+               (CanonTable.clear hashTbl; bucketRefs := []; #close lCur (); #close rCur ())}
           end
 
       | P.Sort {child, keys, ...} =>
@@ -2250,6 +2405,10 @@ struct
             val nKeys = Vector.length keyExprs
             val keyCmp = makeSortKeyComparator (effHooks, keys)
             fun pairCmp ((ka, _), (kb, _)) = keyCmp (ka, kb)
+            fun mergeEntryCmp ((i1, k1, _), (i2, k2, _)) =
+              case keyCmp (k1, k2) of
+                EQUAL => Int.compare (i1, i2)
+              | ord => ord
             val maxInMem = Int.max (16, #maxSortRows ctx)
 
             val sorted : (SqliteValue.value vector * SqliteValue.value vector) array option ref = ref NONE
@@ -2257,15 +2416,15 @@ struct
             val spillPaths : string list ref = ref []
             val mergeReaders : {next : unit -> (SqliteValue.value vector * SqliteValue.value vector) option,
                                 close : unit -> unit} vector ref = ref (Vector.fromList [])
-            val mergeHead : (int * SqliteValue.value vector * SqliteValue.value vector) list ref = ref []
+            val mergeHeap = PriorityQueue.new mergeEntryCmp
             val built = ref false
 
             fun closeSpills () =
-              (Vector.app (fn r => #close r ()) (!mergeReaders);
+              (Vector.app (fn r => #close r () handle _ => ()) (!mergeReaders);
                mergeReaders := Vector.fromList [];
                List.app (fn p => OS.FileSys.remove p handle _ => ()) (!spillPaths);
                spillPaths := [];
-               mergeHead := [])
+               PriorityQueue.clear mergeHeap)
 
             fun evalSortKeys (row : SqliteValue.value vector) : SqliteValue.value vector =
               let val env = buildRowEnv (inCols, row, outerEnv, #caseSensitiveLike ctx, NONE)
@@ -2277,54 +2436,65 @@ struct
                closeSpills ();
                sorted := NONE;
                memPos := 0;
-               let
-                 val buf = DynArray.new (64, (Vector.fromList [], Vector.fromList []))
-                 fun flushChunk () =
-                   let
-                     val len = DynArray.length buf
-                     val arr = Array.tabulate (len, fn i => DynArray.sub (buf, i))
-                     val () = ArraySort.sort pairCmp arr
-                     val path = writeSortSpillChunk (arr, len)
-                   in
-                     spillPaths := path :: !spillPaths;
-                     DynArray.clear buf
-                   end
-                 fun pullAll () =
-                   (checkProg ();
-                    case #step ch () of
-                      NONE => ()
-                    | SOME row =>
-                        (DynArray.push (buf, (evalSortKeys row, row));
-                         if DynArray.length buf >= maxInMem then flushChunk () else ();
-                         pullAll ()))
-                 val () = pullAll ()
-               in
-                 if List.null (!spillPaths) then
-                   let
-                     val len = DynArray.length buf
-                     val arr = Array.tabulate (len, fn i => DynArray.sub (buf, i))
-                   in
-                     ArraySort.sort pairCmp arr;
-                     sorted := SOME arr
-                   end
-                 else
-                   let
-                     val () = if DynArray.length buf > 0 then flushChunk () else ()
-                     val paths = List.rev (!spillPaths)
-                     val () = spillPaths := paths
-                     val readers = List.map openSpillReader paths
-                     val () = mergeReaders := Vector.fromList readers
-                     fun seedRuns (rs, i, acc) =
-                       case rs of
-                         [] => acc
-                       | r :: rest =>
-                           (case #next r () of
-                              NONE => seedRuns (rest, i + 1, acc)
-                            | SOME (kv, rv) => seedRuns (rest, i + 1, (i, kv, rv) :: acc))
-                   in
-                     mergeHead := seedRuns (readers, 0, [])
-                   end
-               end)
+               (let
+                  val buf = DynArray.new (64, (Vector.fromList [], Vector.fromList []))
+                  fun flushChunk () =
+                    let
+                      val len = DynArray.length buf
+                      val arr = Array.tabulate (len, fn i => DynArray.sub (buf, i))
+                      val () = ArraySort.sort pairCmp arr
+                      val path = writeSortSpillChunk (arr, len)
+                    in
+                      spillPaths := path :: !spillPaths;
+                      DynArray.clear buf
+                    end
+                  fun pullAll () =
+                    (checkProg ();
+                     case #step ch () of
+                       NONE => ()
+                     | SOME row =>
+                         (DynArray.push (buf, (evalSortKeys row, row));
+                          if DynArray.length buf >= maxInMem then flushChunk () else ();
+                          pullAll ()))
+                  val () = pullAll ()
+                in
+                  if List.null (!spillPaths) then
+                    let
+                      val len = DynArray.length buf
+                      val arr = Array.tabulate (len, fn i => DynArray.sub (buf, i))
+                    in
+                      ArraySort.sort pairCmp arr;
+                      sorted := SOME arr
+                    end
+                  else
+                    let
+                      val () = if DynArray.length buf > 0 then flushChunk () else ()
+                      val paths = List.rev (!spillPaths)
+                      val () = spillPaths := paths
+                      val openedRev = ref []
+                      val readers =
+                        (List.map (fn p =>
+                           let val r = openSpillReader p
+                           in openedRev := r :: !openedRev; r
+                           end) paths)
+                        handle ex =>
+                          (List.app (fn r => #close r () handle _ => ()) (!openedRev);
+                           raise ex)
+                      val () = mergeReaders := Vector.fromList readers
+                      fun seedRuns (rs, i) =
+                        case rs of
+                          [] => ()
+                        | r :: rest =>
+                            (case #next r () of
+                               NONE => seedRuns (rest, i + 1)
+                             | SOME (kv, rv) =>
+                                 (PriorityQueue.push (mergeHeap, (i, kv, rv));
+                                  seedRuns (rest, i + 1)))
+                    in
+                      seedRuns (readers, 0)
+                    end
+                end)
+                handle ex => (closeSpills (); raise ex))
 
             fun step () =
               (if not (!built) then build () else ();
@@ -2337,19 +2507,15 @@ struct
                      in memPos := !memPos + 1; SOME rv
                      end
                | NONE =>
-                   case !mergeHead of
-                     [] => NONE
-                   | x0 :: xr =>
+                   case PriorityQueue.pop mergeHeap of
+                     NONE => NONE
+                   | SOME (bestI, _, bestR) =>
                        let
-                         val (bestI, bestK, bestR) =
-                           List.foldl (fn ((i, k, r), (bi, bk, br)) =>
-                             if keyCmp (k, bk) = LESS then (i, k, r) else (bi, bk, br)) x0 xr
-                         val restHeads = List.filter (fn (i, _, _) => i <> bestI) (!mergeHead)
                          val reader = Vector.sub (!mergeReaders, bestI)
                        in
                          case #next reader () of
-                           NONE => mergeHead := restHeads
-                         | SOME (nk, nr) => mergeHead := (bestI, nk, nr) :: restHeads;
+                           NONE => ()
+                         | SOME (nk, nr) => PriorityQueue.push (mergeHeap, (bestI, nk, nr));
                          SOME bestR
                        end)
           in
@@ -2366,10 +2532,18 @@ struct
             val nKeys = Vector.length keyExprs
             val keyCmp = makeSortKeyComparator (effHooks, keys)
             fun pairCmp ((ka, _), (kb, _)) = keyCmp (ka, kb)
+            val heapCapMax = Int.max (16, #maxSortRows ctx)
+            val heapCapMax64 = Int64.fromInt heapCapMax
 
             val built = ref false
             val outArr : SqliteValue.value vector array ref = ref (Array.fromList [])
             val outPos = ref 0
+            val fallbackCur : cursor_impl option ref = ref NONE
+
+            fun closeFallback () =
+              case !fallbackCur of
+                NONE => ()
+              | SOME c => (#close c () handle _ => (); fallbackCur := NONE)
 
             fun evalSortKeys (row : SqliteValue.value vector) : SqliteValue.value vector =
               let val env = buildRowEnv (inCols, row, outerEnv, #caseSensitiveLike ctx, NONE)
@@ -2378,6 +2552,7 @@ struct
 
             fun build () =
               (built := true;
+               closeFallback ();
                outPos := 0;
                let
                  val lim64 = evalLimitInt limitExpr
@@ -2385,30 +2560,21 @@ struct
                in
                  if lim64 = 0 then
                    outArr := Array.fromList []
-                 else if lim64 < 0 then
-                   (* Negative LIMIT in SQLite means unbounded *)
+                 else if lim64 < 0 orelse off64 >= heapCapMax64 orelse lim64 > heapCapMax64 - off64 then
+                   (* Unbounded or large LIMIT+OFFSET: delegate to Sort (with spill support) + LimitOffset *)
                    let
-                     val buf = DynArray.new (32, (Vector.fromList [], Vector.fromList []))
-                     fun pullAll () =
-                       (checkProg ();
-                        case #step ch () of
-                          NONE => ()
-                        | SOME row => (DynArray.push (buf, (evalSortKeys row, row)); pullAll ()))
-                     val () = pullAll ()
-                     val len = DynArray.length buf
-                     val arr = Array.tabulate (len, fn i => DynArray.sub (buf, i))
-                     val () = ArraySort.sort pairCmp arr
-                     val offInt = Int64.toInt (Int64.min (off64, Int64.fromInt len))
-                     val remLen = Int.max (0, len - offInt)
+                     val sortOp = P.Sort {child = child, keys = keys, cols = inCols}
+                     val limOp = P.LimitOffset
+                       {child = sortOp,
+                        limitExpr = Q.ELiteral (SqliteValue.Int lim64),
+                        offsetExpr = SOME (Q.ELiteral (SqliteValue.Int off64)),
+                        cols = inCols}
                    in
-                     outArr := Array.tabulate (remLen, fn i => #2 (Array.sub (arr, offInt + i)))
+                     fallbackCur := SOME (openOp (ctx, outerEnv, cteStore, limOp))
                    end
                  else
                    let
-                     val cap64 =
-                       if off64 >= 1048576 orelse lim64 >= 1048576 - off64 then 1048576
-                       else lim64 + off64
-                     val cap = Int64.toInt cap64
+                     val cap = Int64.toInt (lim64 + off64)
                      (* Bounded max-heap via PriorityQueue with inverted comparator *)
                      fun revPairCmp (a, b) =
                        case pairCmp (a, b) of
@@ -2449,15 +2615,18 @@ struct
             fun step () =
               (if not (!built) then build () else ();
                checkProg ();
-               if !outPos >= Array.length (!outArr) then NONE
-               else
-                 let val r = Array.sub (!outArr, !outPos)
-                 in outPos := !outPos + 1; SOME r
-                 end)
+               case !fallbackCur of
+                 SOME fc => #step fc ()
+               | NONE =>
+                   if !outPos >= Array.length (!outArr) then NONE
+                   else
+                     let val r = Array.sub (!outArr, !outPos)
+                     in outPos := !outPos + 1; SOME r
+                     end)
           in
             {step = step,
-             reset = fn () => (built := false; outArr := Array.fromList []; outPos := 0; #reset ch ()),
-             close = fn () => (outArr := Array.fromList []; #close ch ())}
+             reset = fn () => (closeFallback (); built := false; outArr := Array.fromList []; outPos := 0; #reset ch ()),
+             close = fn () => (closeFallback (); outArr := Array.fromList []; #close ch ())}
           end
 
       | P.HashAggregate {child, groupBy, groupColls, aggs, having, postExprs, ...} =>
@@ -2467,13 +2636,15 @@ struct
             val grpExprs = Vector.fromList groupBy
             val grpColls = Vector.fromList groupColls
             val nGrp = Vector.length grpExprs
-            val hasCustomColl =
-              List.exists (fn c =>
-                let val u = Ascii.toUpper c
-                in u <> "BINARY" andalso u <> "NOCASE" andalso u <> "RTRIM"
-                end) groupColls
+            val hasCustomColl = List.exists isCustomCollation groupColls
             val aggVec = Vector.fromList aggs
             val nAgg = Vector.length aggVec
+            val sampleAggEnv = buildRowEnv (inCols, Vector.tabulate (List.length inCols, fn _ => SqliteValue.Null),
+                                            outerEnv, #caseSensitiveLike ctx, NONE)
+            val aggCollsVec = Vector.tabulate (nAgg, fn i =>
+              let val spec = Vector.sub (aggVec, i)
+              in List.map (fn e => Option.getOpt (SqliteExpr.exprCollation (sampleAggEnv, e), "BINARY")) (#args spec)
+              end)
             val postVec = Vector.fromList (List.map #1 postExprs)
             val nPost = Vector.length postVec
 
@@ -2491,7 +2662,9 @@ struct
               {repRow = repRow,
                keyVals = keyVals,
                accs = Vector.tabulate (nAgg, fn i =>
-                 makeBuiltinTaggedAgg (effHooks, Vector.sub (aggVec, i), #mkAggregate ctx, #mkAggregateWithSubtypes ctx))}
+                 makeBuiltinTaggedAggWithColls
+                   (effHooks, Vector.sub (aggVec, i), Vector.sub (aggCollsVec, i),
+                    #mkAggregate ctx, #mkAggregateWithSubtypes ctx))}
 
             fun stepGroup (st : group_state, env : SqliteExpr.env) : unit =
               let
@@ -2621,8 +2794,15 @@ struct
             val grpExprs = Vector.fromList groupBy
             val grpColls = Vector.fromList groupColls
             val nGrp = Vector.length grpExprs
+            val hasCustomGrpColl = List.exists isCustomCollation groupColls
             val aggVec = Vector.fromList aggs
             val nAgg = Vector.length aggVec
+            val sampleAggEnv = buildRowEnv (inCols, Vector.tabulate (List.length inCols, fn _ => SqliteValue.Null),
+                                            outerEnv, #caseSensitiveLike ctx, NONE)
+            val aggCollsVec = Vector.tabulate (nAgg, fn i =>
+              let val spec = Vector.sub (aggVec, i)
+              in List.map (fn e => Option.getOpt (SqliteExpr.exprCollation (sampleAggEnv, e), "BINARY")) (#args spec)
+              end)
             val postVec = Vector.fromList (List.map #1 postExprs)
             val nPost = Vector.length postVec
 
@@ -2635,15 +2815,22 @@ struct
 
             fun freshAccs () =
               Vector.tabulate (nAgg, fn i =>
-                makeBuiltinTaggedAgg (effHooks, Vector.sub (aggVec, i), #mkAggregate ctx, #mkAggregateWithSubtypes ctx))
+                makeBuiltinTaggedAggWithColls
+                  (effHooks, Vector.sub (aggVec, i), Vector.sub (aggCollsVec, i),
+                   #mkAggregate ctx, #mkAggregateWithSubtypes ctx))
 
             fun evalGroupKey (env : SqliteExpr.env) : SqliteValue.value vector =
               Vector.tabulate (nGrp, fn i =>
                 let
                   val coll = if i < Vector.length grpColls then Vector.sub (grpColls, i) else "BINARY"
+                  val v = SqliteUtil.normVal (SqliteExpr.eval effHooks env (Vector.sub (grpExprs, i)))
                 in
-                  canonicalizeValue (coll, SqliteExpr.eval effHooks env (Vector.sub (grpExprs, i)))
+                  if hasCustomGrpColl then v else canonicalizeValue (coll, v)
                 end)
+
+            fun sameGroupKey (ck : SqliteValue.value vector, gk : SqliteValue.value vector) : bool =
+              if not hasCustomGrpColl then CanonKey.same (ck, gk)
+              else sameTupleWithColls (grpColls, getColl, ck, gk)
 
             fun stepAccs (accs : tagged_agg_acc vector, env : SqliteExpr.env) : unit =
               let
@@ -2722,6 +2909,7 @@ struct
                            NONE => (eofChild := true; loop ())
                          | SOME row =>
                              let
+                               val () = emittedEmpty := true
                                val env = buildRowEnv (inCols, row, outerEnv, #caseSensitiveLike ctx, NONE)
                                val gk = evalGroupKey env
                              in
@@ -2736,7 +2924,7 @@ struct
                                      loop ()
                                    end
                                | (SOME ck, SOME rep, SOME accs) =>
-                                   if CanonKey.same (ck, gk) then
+                                   if sameGroupKey (ck, gk) then
                                      (stepAccs (accs, env); loop ())
                                    else
                                      (pendingRow := SOME (gk, row);
@@ -2760,9 +2948,11 @@ struct
       | P.Distinct {child, cols} =>
           let
             val ch = openOp (ctx, outerEnv, cteStore, child)
-            val seen : unit CanonTable.table = CanonTable.new 64
-            val colls = Vector.fromList (List.map (fn (c : P.out_col) =>
-              Option.getOpt (#collation c, "BINARY")) cols)
+            val collList = List.map (fn (c : P.out_col) => Option.getOpt (#collation c, "BINARY")) cols
+            val colls = Vector.fromList collList
+            val hasCustom = List.exists isCustomCollation collList
+            val seenFast : unit CanonTable.table = CanonTable.new 64
+            val seenCust : SqliteValue.value vector list CanonTable.table = CanonTable.new 64
             fun canonRow (r : SqliteValue.value vector) : SqliteValue.value vector =
               Vector.tabulate (Vector.length r, fn i =>
                 let val coll = if i < Vector.length colls then Vector.sub (colls, i) else "BINARY"
@@ -2775,45 +2965,80 @@ struct
                    case #step ch () of
                      NONE => NONE
                    | SOME row =>
-                       let val ck = canonRow row
-                       in
-                         if CanonTable.member (seen, ck) then loop ()
-                         else (CanonTable.insert (seen, ck, ()); SOME row)
-                       end)
+                       if not hasCustom then
+                         let val ck = canonRow row
+                         in
+                           if CanonTable.member (seenFast, ck) then loop ()
+                           else (CanonTable.insert (seenFast, ck, ()); SOME row)
+                         end
+                       else
+                         let
+                           val bk = bucketKeyForColls (colls, row)
+                           val cur = Option.getOpt (CanonTable.find (seenCust, bk), [])
+                         in
+                           if List.exists (fn prev => sameTupleWithColls (colls, getColl, prev, row)) cur then
+                             loop ()
+                           else (CanonTable.insert (seenCust, bk, row :: cur); SOME row)
+                         end)
               in
                 loop ()
               end
           in
             {step = step,
-             reset = fn () => (CanonTable.clear seen; #reset ch ()),
-             close = fn () => (CanonTable.clear seen; #close ch ())}
+             reset = fn () => (CanonTable.clear seenFast; CanonTable.clear seenCust; #reset ch ()),
+             close = fn () => (CanonTable.clear seenFast; CanonTable.clear seenCust; #close ch ())}
           end
 
       | P.Compound {kind, left, right, cols} =>
           let
             val lCur = openOp (ctx, outerEnv, cteStore, left)
             val rCur = openOp (ctx, outerEnv, cteStore, right)
-            val seen : unit CanonTable.table = CanonTable.new 64
-            val rightSet : unit CanonTable.table = CanonTable.new 64
+            val collList = List.map (fn (c : P.out_col) => Option.getOpt (#collation c, "BINARY")) cols
+            val colls = Vector.fromList collList
+            val hasCustom = List.exists isCustomCollation collList
+            val seenFast : unit CanonTable.table = CanonTable.new 64
+            val seenCust : SqliteValue.value vector list CanonTable.table = CanonTable.new 64
+            val rightSetFast : unit CanonTable.table = CanonTable.new 64
+            val rightSetCust : SqliteValue.value vector list CanonTable.table = CanonTable.new 64
             val builtRight = ref false
             val onRight = ref false
-            val colls = Vector.fromList (List.map (fn (c : P.out_col) =>
-              Option.getOpt (#collation c, "BINARY")) cols)
             fun canonRow r =
               Vector.tabulate (Vector.length r, fn i =>
                 let val coll = if i < Vector.length colls then Vector.sub (colls, i) else "BINARY"
                 in canonicalizeValue (coll, Vector.sub (r, i))
                 end)
 
+            fun setMember (fastT, custT, row) : bool =
+              if not hasCustom then CanonTable.member (fastT, canonRow row)
+              else
+                let
+                  val bk = bucketKeyForColls (colls, row)
+                  val cur = Option.getOpt (CanonTable.find (custT, bk), [])
+                in
+                  List.exists (fn prev => sameTupleWithColls (colls, getColl, prev, row)) cur
+                end
+
+            fun setAdd (fastT, custT, row) : unit =
+              if not hasCustom then CanonTable.insert (fastT, canonRow row, ())
+              else
+                let
+                  val bk = bucketKeyForColls (colls, row)
+                  val cur = Option.getOpt (CanonTable.find (custT, bk), [])
+                in
+                  if List.exists (fn prev => sameTupleWithColls (colls, getColl, prev, row)) cur then ()
+                  else CanonTable.insert (custT, bk, row :: cur)
+                end
+
             fun buildRightSet () =
               (builtRight := true;
-               CanonTable.clear rightSet;
+               CanonTable.clear rightSetFast;
+               CanonTable.clear rightSetCust;
                let
                  fun pull () =
                    (checkProg ();
                     case #step rCur () of
                       NONE => ()
-                    | SOME row => (CanonTable.insert (rightSet, canonRow row, ()); pull ()))
+                    | SOME row => (setAdd (rightSetFast, rightSetCust, row); pull ()))
                in
                  pull ()
                end)
@@ -2842,11 +3067,8 @@ struct
                           case nextOpt of
                             NONE => NONE
                           | SOME row =>
-                              let val ck = canonRow row
-                              in
-                                if CanonTable.member (seen, ck) then loop ()
-                                else (CanonTable.insert (seen, ck, ()); SOME row)
-                              end
+                              if setMember (seenFast, seenCust, row) then loop ()
+                              else (setAdd (seenFast, seenCust, row); SOME row)
                         end)
                    in
                      loop ()
@@ -2859,13 +3081,10 @@ struct
                          case #step lCur () of
                            NONE => NONE
                          | SOME row =>
-                             let val ck = canonRow row
-                             in
-                               if CanonTable.member (rightSet, ck) andalso
-                                  not (CanonTable.member (seen, ck))
-                               then (CanonTable.insert (seen, ck, ()); SOME row)
-                               else loop ()
-                             end)
+                             if setMember (rightSetFast, rightSetCust, row) andalso
+                                not (setMember (seenFast, seenCust, row))
+                             then (setAdd (seenFast, seenCust, row); SOME row)
+                             else loop ())
                     in
                       loop ()
                     end)
@@ -2877,13 +3096,10 @@ struct
                          case #step lCur () of
                            NONE => NONE
                          | SOME row =>
-                             let val ck = canonRow row
-                             in
-                               if not (CanonTable.member (rightSet, ck)) andalso
-                                  not (CanonTable.member (seen, ck))
-                               then (CanonTable.insert (seen, ck, ()); SOME row)
-                               else loop ()
-                             end)
+                             if not (setMember (rightSetFast, rightSetCust, row)) andalso
+                                not (setMember (seenFast, seenCust, row))
+                             then (setAdd (seenFast, seenCust, row); SOME row)
+                             else loop ())
                     in
                       loop ()
                     end))
@@ -2891,10 +3107,12 @@ struct
             {step = step,
              reset = fn () =>
                (onRight := false; builtRight := false;
-                CanonTable.clear seen; CanonTable.clear rightSet;
+                CanonTable.clear seenFast; CanonTable.clear seenCust;
+                CanonTable.clear rightSetFast; CanonTable.clear rightSetCust;
                 #reset lCur (); #reset rCur ()),
              close = fn () =>
-               (CanonTable.clear seen; CanonTable.clear rightSet;
+               (CanonTable.clear seenFast; CanonTable.clear seenCust;
+                CanonTable.clear rightSetFast; CanonTable.clear rightSetCust;
                 #close lCur (); #close rCur ())}
           end
 
@@ -2972,10 +3190,11 @@ struct
             val stepWorkRef : SqliteValue.value vector list ref = ref []
             val stepStore : cte_store =
               ref (StringMap.insert (!cteStore, k, CteList stepWorkRef))
-            val bCur = openOp (ctx, outerEnv, stepStore, baseOp)
+            val bCur = openOp (ctx, outerEnv, cteStore, baseOp)
             val sCur = openOp (ctx, outerEnv, stepStore, stepOp)
 
-            val seen : unit CanonTable.table = CanonTable.new 64
+            val seenFast : unit CanonTable.table = CanonTable.new 64
+            val seenCust : SqliteValue.value vector list CanonTable.table = CanonTable.new 64
             val cache = DynArray.new (32, Vector.fromList [])
             val workRev : SqliteValue.value vector list ref = ref []
             (* phase: 0 = pulling base, 1 = pulling step, 2 = done *)
@@ -2985,34 +3204,53 @@ struct
             val remLimit : Int64.int ref = ref ~1
             val remOffset : Int64.int ref = ref 0
 
-            val pq : (SqliteValue.value vector * SqliteValue.value vector) list ref = ref []
-            val pqInit = ref false
             val baseCols = P.visibleCols (P.opCols baseOp)
+            val baseCollList = List.map (fn (c : P.out_col) => Option.getOpt (#collation c, "BINARY")) baseCols
+            val baseColls = Vector.fromList baseCollList
+            val hasCustomBaseColl = List.exists isCustomCollation baseCollList
             val keyExprs = Vector.fromList (List.map (fn (sk : P.sort_key) => #expr sk) orderBy)
             val nKeys = Vector.length keyExprs
             val keyCmp = makeSortKeyComparator (effHooks, orderBy)
+            val seqCounter = ref 0
+            fun pqEntryCmp ((k1, s1, _), (k2, s2, _)) =
+              case keyCmp (k1, k2) of
+                EQUAL => Int.compare (s1, s2)
+              | ord => ord
+            val pq = PriorityQueue.new pqEntryCmp
+            val pqInit = ref false
 
             fun evalSortKeys (row : SqliteValue.value vector) : SqliteValue.value vector =
               let val env = buildRowEnv (baseCols, row, outerEnv, #caseSensitiveLike ctx, NONE)
               in Vector.tabulate (nKeys, fn i => SqliteExpr.eval effHooks env (Vector.sub (keyExprs, i)))
               end
 
-            fun insertPq (item as (ks, _), xs) =
-              case xs of
-                [] => [item]
-              | (x as (xk, _)) :: xr =>
-                  if keyCmp (ks, xk) = LESS then item :: xs
-                  else x :: insertPq (item, xr)
+            fun pushPq (r : SqliteValue.value vector) : unit =
+              let val s = !seqCounter
+              in seqCounter := s + 1; PriorityQueue.push (pq, (evalSortKeys r, s, r))
+              end
 
-            fun canonRow r = Vector.map (fn v => canonicalizeValue ("BINARY", v)) r
+            fun canonRow r =
+              Vector.tabulate (Vector.length r, fn i =>
+                let val c = if i < Vector.length baseColls then Vector.sub (baseColls, i) else "BINARY"
+                in canonicalizeValue (c, Vector.sub (r, i))
+                end)
 
             fun acceptUnique (r : SqliteValue.value vector) : bool =
               if unionAll then true
-              else
+              else if not hasCustomBaseColl then
                 let val ck = canonRow r
                 in
-                  if CanonTable.member (seen, ck) then false
-                  else (CanonTable.insert (seen, ck, ()); true)
+                  if CanonTable.member (seenFast, ck) then false
+                  else (CanonTable.insert (seenFast, ck, ()); true)
+                end
+              else
+                let
+                  val bk = bucketKeyForColls (baseColls, r)
+                  val cur = Option.getOpt (CanonTable.find (seenCust, bk), [])
+                in
+                  if List.exists (fn prev => sameTupleWithColls (baseColls, getColl, prev, r)) cur then
+                    false
+                  else (CanonTable.insert (seenCust, bk, r :: cur); true)
                 end
 
             fun ensureLimits () =
@@ -3080,9 +3318,7 @@ struct
                         case #step bCur () of
                           NONE => ()
                         | SOME r =>
-                            (if acceptUnique r then
-                               pq := insertPq ((evalSortKeys r, r), !pq)
-                             else ();
+                            (if acceptUnique r then pushPq r else ();
                              pullB ()))
                    in
                      pullB ()
@@ -3090,32 +3326,29 @@ struct
                 fun loop () =
                   (checkProg ();
                    ensureLimits ();
-                   if not (!pqInit) then seedBase () else ();
                    if !remLimit = 0 then (pullDone := true; NONE)
                    else
-                     case !pq of
-                       [] => (pullDone := true; NONE)
-                     | (_, r) :: rest =>
-                         (pq := rest;
-                          stepWorkRef := [r];
-                          #reset sCur ();
-                          let
-                            fun pullChildren () =
-                              (checkProg ();
-                               case #step sCur () of
-                                 NONE => ()
-                               | SOME chR =>
-                                   (if acceptUnique chR then
-                                      pq := insertPq ((evalSortKeys chR, chR), !pq)
-                                    else ();
-                                    pullChildren ()))
-                          in
-                            pullChildren ()
-                          end;
-                          if !remOffset > 0 then (remOffset := !remOffset - 1; loop ())
-                          else
-                            (if !remLimit > 0 then remLimit := !remLimit - 1 else ();
-                             SOME r)))
+                     (if not (!pqInit) then seedBase () else ();
+                      case PriorityQueue.pop pq of
+                        NONE => (pullDone := true; NONE)
+                      | SOME (_, _, r) =>
+                          (stepWorkRef := [r];
+                           #reset sCur ();
+                           let
+                             fun pullChildren () =
+                               (checkProg ();
+                                case #step sCur () of
+                                  NONE => ()
+                                | SOME chR =>
+                                    (if acceptUnique chR then pushPq chR else ();
+                                     pullChildren ()))
+                           in
+                             pullChildren ()
+                           end;
+                           if !remOffset > 0 then (remOffset := !remOffset - 1; loop ())
+                           else
+                             (if !remLimit > 0 then remLimit := !remLimit - 1 else ();
+                              SOME r))))
               in
                 loop ()
               end
@@ -3146,14 +3379,14 @@ struct
           in
             {step = fn () => #step bodyCur (),
              reset = fn () =>
-               (DynArray.clear cache; CanonTable.clear seen;
+               (DynArray.clear cache; CanonTable.clear seenFast; CanonTable.clear seenCust;
                 stepWorkRef := []; workRev := []; phase := 0;
                 pullDone := false; limitsInit := false; remLimit := ~1; remOffset := 0;
-                pq := []; pqInit := false;
+                PriorityQueue.clear pq; seqCounter := 0; pqInit := false;
                 #reset bCur (); #reset sCur (); #reset bodyCur ()),
              close = fn () =>
-               (DynArray.clear cache; CanonTable.clear seen;
-                stepWorkRef := []; workRev := []; pq := []; pullDone := true;
+               (DynArray.clear cache; CanonTable.clear seenFast; CanonTable.clear seenCust;
+                stepWorkRef := []; workRev := []; PriorityQueue.clear pq; pullDone := true;
                 #close bCur (); #close sCur (); #close bodyCur ())}
           end
 

@@ -27,27 +27,33 @@ struct
     let
       val n = Word8Vector.length v
       val nInf = IntInf.fromInt n
+      val closed = ref false
       fun readAtFn (off : IntInf.int, len : int) : Word8Vector.vector =
-        if IntInf.< (off, zero) orelse len < 0 then raise Subscript
+        if !closed then ioErr ("<bytes>", "ByteSource.readAt", IO.ClosedStream)
+        else if IntInf.< (off, zero) orelse len < 0 then raise Subscript
         else if IntInf.>= (off, nInf) orelse len = 0 then emptyVec
         else
           let
             val offI = IntInf.toInt off
             val take = Int.min (len, n - offI)
           in
-            Word8VectorSlice.vector (Word8VectorSlice.slice (v, offI, SOME take))
+            if offI = 0 andalso take = n then v
+            else Word8VectorSlice.vector (Word8VectorSlice.slice (v, offI, SOME take))
           end
     in
       {totalSize = nInf,
        readAtFn = readAtFn,
-       closeFn = fn () => (),
-       closed = ref false}
+       closeFn = fn () => closed := true,
+       closed = closed}
     end
 
   fun fromFile (path : string) : source =
     let
       val ins = BinIO.openIn path
-      val (BinPrimIO.RD rd, _) = BinIO.StreamIO.getReader (BinIO.getInstream ins)
+      val (rawRd, _) =
+        BinIO.StreamIO.getReader (BinIO.getInstream ins)
+        handle e => ((BinIO.closeIn ins handle _ => ()); raise e)
+      val BinPrimIO.RD rd = BinPrimIO.augmentReader rawRd
       fun failClose cause =
         ((#close rd () handle _ => ());
          ioErr (path, "ByteSource.fromFile", cause))
@@ -64,8 +70,11 @@ struct
           SOME f => f
         | NONE => failClose IO.RandomAccessNotSupported
       val totalSize =
-        Position.toLarge (endPos ())
+        IntInf.fromLarge (Position.toLarge (endPos ()))
         handle e => ((#close rd () handle _ => ()); raise e)
+      val () =
+        if IntInf.< (totalSize, zero) then failClose (Fail "negative file size")
+        else ()
       val closed = ref false
 
       fun readAtFn (off : IntInf.int, len : int) : Word8Vector.vector =
@@ -77,15 +86,22 @@ struct
             val avail = IntInf.- (totalSize, off)
             val want =
               if IntInf.< (avail, IntInf.fromInt len) then IntInf.toInt avail else len
-            val () = setPos (Position.fromLarge off)
+            val () = setPos (Position.fromLarge (IntInf.toLarge off))
             fun loop (rem : int, acc : Word8Vector.vector list) : Word8Vector.vector =
               if rem <= 0 then concatChunks acc
               else
                 let
-                  val chunk = readVec (Int.min (rem, 65536))
+                  val req = Int.min (rem, 65536)
+                  val chunk = readVec req
                   val got = Word8Vector.length chunk
                 in
                   if got = 0 then concatChunks acc
+                  else if got > req then
+                    let
+                      val piece = Word8VectorSlice.vector (Word8VectorSlice.slice (chunk, 0, SOME req))
+                    in
+                      loop (rem - req, piece :: acc)
+                    end
                   else loop (rem - got, chunk :: acc)
                 end
           in
@@ -189,7 +205,7 @@ struct
                         else (rawChunk, rawLen)
                     in
                       if got = 0 then
-                        collect (vi + 1, IntInf.+ (vStart, vLen), rem, acc)
+                        concatChunks acc
                       else
                         let
                           val gotInf = IntInf.fromInt got
@@ -236,7 +252,8 @@ struct
     #readAtFn src (off, len)
 
   fun readExact (src : source, off : IntInf.int, len : int) : Word8Vector.vector =
-    if IntInf.< (off, zero) orelse len < 0 then raise Subscript
+    if !(#closed src) then ioErr ("<byte-source>", "ByteSource.readExact", IO.ClosedStream)
+    else if IntInf.< (off, zero) orelse len < 0 then raise Subscript
     else if len = 0 then
       (#readAtFn src (off, 0))
     else

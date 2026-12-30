@@ -39,7 +39,6 @@ struct
     val z0 = IntInf.fromInt 0
     val z1 = IntInf.fromInt 1
     val mask64 = IntInf.- (IntInf.<< (z1, 0w64), z1)
-    val two64 = IntInf.<< (z1, 0w64)
     val minI64 = IntInf.~ (IntInf.<< (z1, 0w63))
     val maxI64 = IntInf.- (IntInf.<< (z1, 0w63), z1)
   in
@@ -55,7 +54,7 @@ struct
             if IntInf.<= (m, z0) then acc
             else
               let
-                val q = IntInf.div (m, two64)
+                val q = IntInf.~>> (m, 0w64)
                 val w = Word64.fromLargeInt (IntInf.andb (m, mask64))
               in
                 loop (q, mixCombine64 (acc, w))
@@ -137,13 +136,22 @@ struct
           Word64.xorb (u, ieeeSignMask)
       end
 
+  fun compareRealTotal (x : real, y : real) : order =
+    if Real.isNan x then
+      if Real.isNan y then EQUAL else GREATER
+    else if Real.isNan y then
+      LESS
+    else if x < y then LESS
+    else if x > y then GREATER
+    else EQUAL
+
   fun showRealCanon (r : real) : string =
     if Real.isNan r then "NaN"
     else if Real.== (r, 0.0) then "0.0"
     else Real.toString r
 
   val realTotal : real t = {
-    compare = fn (x, y) => Word64.compare (canonRealKey x, canonRealKey y),
+    compare = compareRealTotal,
     hash = fn x => hashWord64 (canonRealKey x),
     show = showRealCanon
   }
@@ -152,7 +160,9 @@ struct
     compare = fn (x, y) =>
       if Real.isNan x orelse Real.isNan y then
         raise NaNKey "OrdHash.realStrict: NaN key"
-      else Word64.compare (canonRealKey x, canonRealKey y),
+      else if x < y then LESS
+      else if x > y then GREATER
+      else EQUAL,
     hash = fn x =>
       if Real.isNan x then raise NaNKey "OrdHash.realStrict: NaN key"
       else hashWord64 (canonRealKey x),
@@ -176,12 +186,6 @@ struct
         toWord (mixCombine64 (Random.hash rd, Random.hash ns))
       end,
     show = CalendarFormat.toRfc3339Utc
-  }
-
-  val intInf : IntInf.int t = {
-    compare = IntInf.compare,
-    hash = fn n => toWord (hashIntInf64 n),
-    show = IntInf.toString
   }
 
   val rational : Rational.t t = {

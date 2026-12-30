@@ -53,7 +53,7 @@ struct
             | go ((nm, t) :: rest, seen) =
                 let
                   val () =
-                    if nm = "" orelse List.exists (fn s => s = nm) seen then
+                    if nm = "" orelse StringSet.member (seen, nm) then
                       StatsError.fail (StatsError.InvalidInput,
                         "invalid or duplicate variable '" ^ nm ^ "' in " ^ grp)
                     else ()
@@ -71,10 +71,10 @@ struct
                         grp ^ "." ^ nm ^ " must have rank >= 2")
                   val _ = checkFiniteF64 (grp ^ "/" ^ nm, t)
                 in
-                  go (rest, nm :: seen)
+                  go (rest, StringSet.add (seen, nm))
                 end
         in
-          go (xs, [])
+          go (xs, StringSet.empty)
         end
       val () = checkNamed ("posterior", #posterior idata)
       val () = checkNamed ("posterior_predictive", #posteriorPredictive idata)
@@ -279,7 +279,8 @@ struct
         maxPatchCopyNodes = NONE
       }
     in
-      JsonConfig.withLimits jlim JsonConfig.default
+      JsonConfig.withDuplicateKeys JsonConfig.RejectDuplicate
+        (JsonConfig.withLimits jlim JsonConfig.default)
     end
 
   fun inferAndCheckShape (lim : StatsLimits.t, name : string, v : Json.value) : int list * int =
@@ -299,10 +300,12 @@ struct
         if List.null sh then
           StatsError.fail (StatsError.InvalidFormat, "ArviZ variable '" ^ name ^ "' must be a JSON array")
         else ()
-      val maxElems = IntInf.min (IntInf.div (#maxBytes lim, IntInf.fromInt 8),
-        IntInf.* (IntInf.fromInt (Int.max (1, #maxChains lim)),
-                  IntInf.* (IntInf.fromInt (Int.max (1, #maxDraws lim)),
-                            IntInf.fromInt (Int.max (1, #maxFeatures lim)))))
+      val maxIntInf = case Int.maxInt of SOME m => IntInf.fromInt m | NONE => IntInf.fromInt 1073741823
+      val maxElems = IntInf.min (IntInf.min (maxIntInf, IntInf.fromInt RealArray.maxLen),
+        IntInf.min (IntInf.div (#maxBytes lim, IntInf.fromInt 8),
+          IntInf.* (IntInf.fromInt (Int.max (1, #maxChains lim)),
+                    IntInf.* (IntInf.fromInt (Int.max (1, #maxDraws lim)),
+                              IntInf.fromInt (Int.max (1, #maxFeatures lim))))))
       val prodInf =
         List.foldl (fn (d, acc) =>
           let val p = IntInf.* (acc, IntInf.fromInt d)
@@ -427,6 +430,7 @@ struct
 
   fun decode (lim : StatsLimits.t) (jsonStr : string) : Mcmc.inference_data =
     let
+      val () = StatsLimits.validate lim
       val byteLen = String.size jsonStr
       val () =
         if IntInf.> (IntInf.fromInt byteLen, #maxBytes lim) then
@@ -499,21 +503,26 @@ struct
         | SOME ssObj =>
             let
               val ssRaw = extractGroupDataVars ("sample_stats", ssObj)
-              fun findAny [] = NONE
-                | findAny (k :: ks) =
-                    (case List.find (fn (nm, _) => nm = k) ssRaw of
-                       SOME (_, dv) => SOME dv
-                     | NONE => findAny ks)
+              fun findUniqueAlias (label : string, aliases : string list) : Json.value option =
+                let
+                  val matches = List.filter (fn (nm, _) => List.exists (fn k => k = nm) aliases) ssRaw
+                in
+                  case matches of
+                    [] => NONE
+                  | [(_, dv)] => SOME dv
+                  | _ => StatsError.fail (StatsError.InvalidFormat,
+                           "conflicting alias keys for ArviZ sample_stats '" ^ label ^ "'")
+                end
             in
               if List.null ssRaw then NONE
               else
                 let
-                  val lp = case findAny ["lp"] of SOME d => decodeF64Array (lim, "lp", d) | NONE => Tensor.zeros TensorDtype.f64 [nc, nd]
-                  val divg = case findAny ["diverging", "divergent"] of SOME d => decodeBoolArray (lim, "diverging", d) | NONE => Tensor.full TensorDtype.bool ([nc, nd], false)
-                  val en = case findAny ["energy"] of SOME d => decodeF64Array (lim, "energy", d) | NONE => Tensor.zeros TensorDtype.f64 [nc, nd]
-                  val td = case findAny ["tree_depth", "treeDepth"] of SOME d => decodeI64Array (lim, "tree_depth", d) | NONE => Tensor.zeros TensorDtype.i64 [nc, nd]
-                  val acc = case findAny ["acceptance_rate", "accept_stat", "acceptStat"] of SOME d => decodeF64Array (lim, "acceptance_rate", d) | NONE => Tensor.zeros TensorDtype.f64 [nc, nd]
-                  val ss = case findAny ["step_size", "stepSize"] of SOME d => decodeF64Array (lim, "step_size", d) | NONE => Tensor.zeros TensorDtype.f64 [nc]
+                  val lp = case findUniqueAlias ("lp", ["lp"]) of SOME d => decodeF64Array (lim, "lp", d) | NONE => Tensor.zeros TensorDtype.f64 [nc, nd]
+                  val divg = case findUniqueAlias ("diverging", ["diverging", "divergent"]) of SOME d => decodeBoolArray (lim, "diverging", d) | NONE => Tensor.full TensorDtype.bool ([nc, nd], false)
+                  val en = case findUniqueAlias ("energy", ["energy"]) of SOME d => decodeF64Array (lim, "energy", d) | NONE => Tensor.zeros TensorDtype.f64 [nc, nd]
+                  val td = case findUniqueAlias ("tree_depth", ["tree_depth", "treeDepth"]) of SOME d => decodeI64Array (lim, "tree_depth", d) | NONE => Tensor.zeros TensorDtype.i64 [nc, nd]
+                  val acc = case findUniqueAlias ("acceptance_rate", ["acceptance_rate", "accept_stat", "acceptStat"]) of SOME d => decodeF64Array (lim, "acceptance_rate", d) | NONE => Tensor.zeros TensorDtype.f64 [nc, nd]
+                  val ss = case findUniqueAlias ("step_size", ["step_size", "stepSize"]) of SOME d => decodeF64Array (lim, "step_size", d) | NONE => Tensor.zeros TensorDtype.f64 [nc]
                 in
                   SOME {lp = lp, divergent = divg, energy = en, treeDepth = td, acceptStat = acc, stepSize = ss}
                 end
@@ -534,6 +543,7 @@ struct
 
   fun readFile (lim : StatsLimits.t) (path : string) : Mcmc.inference_data =
     let
+      val () = StatsLimits.validate lim
       val text =
         FileIo.readTextBounded (#maxBytes lim, path)
         handle FileIo.FileTooLarge _ =>
@@ -549,22 +559,21 @@ struct
 
   fun makeTensorLimits (lim : StatsLimits.t) : TensorError.limits =
     let
-      val maxHdr = IntInf.toInt (IntInf.max (IntInf.fromInt 64,
-        IntInf.min (IntInf.fromInt 67108864, #maxBytes lim)))
-      val maxDim = Int.max (#maxSamples lim,
-                    Int.max (#maxFeatures lim,
-                      Int.max (#maxChains lim, #maxDraws lim)))
-      val maxElems = IntInf.min (#maxBytes lim,
-                       IntInf.* (IntInf.fromInt (Int.max (1, maxDim)), IntInf.fromInt 4096))
+      val maxBytesPos = IntInf.max (IntInf.fromInt 1, #maxBytes lim)
+      val maxHdr = IntInf.toInt (IntInf.max (IntInf.fromInt 1,
+        IntInf.min (IntInf.fromInt 67108864, maxBytesPos)))
+      val maxEntInf = IntInf.min (IntInf.fromInt 65536,
+        IntInf.max (IntInf.fromInt 64,
+          IntInf.+ (IntInf.* (IntInf.fromInt (#maxFeatures lim), IntInf.fromInt 3), IntInf.fromInt 16)))
     in
       {
         maxRank = 8,
-        maxElements = IntInf.max (IntInf.fromInt 1, maxElems),
-        maxBytes = #maxBytes lim,
+        maxElements = maxBytesPos,
+        maxBytes = maxBytesPos,
         maxHeaderBytes = maxHdr,
-        maxEntries = Int.max (64, #maxFeatures lim * 3 + 16),
+        maxEntries = IntInf.toInt maxEntInf,
         maxEinsumOperands = 8,
-        maxLapackIter = #maxIter lim
+        maxLapackIter = Int.max (1, #maxIter lim)
       }
     end
 
@@ -730,17 +739,22 @@ struct
         if List.null ssRaw then NONE
         else
           let
-            fun findAny [] = NONE
-              | findAny (k :: ks) =
-                  (case List.find (fn (nm, _) => nm = k) ssRaw of
-                     SOME (nm, dyn) => SOME ("sample_stats/" ^ nm, dyn)
-                   | NONE => findAny ks)
-            val lp = case findAny ["lp"] of SOME (k, d) => unpackF64 (k, d) | NONE => Tensor.zeros TensorDtype.f64 [nc, nd]
-            val divg = case findAny ["diverging", "divergent"] of SOME (k, d) => unpackBool (k, d) | NONE => Tensor.full TensorDtype.bool ([nc, nd], false)
-            val en = case findAny ["energy"] of SOME (k, d) => unpackF64 (k, d) | NONE => Tensor.zeros TensorDtype.f64 [nc, nd]
-            val td = case findAny ["tree_depth", "treeDepth"] of SOME (k, d) => unpackI64 (k, d) | NONE => Tensor.zeros TensorDtype.i64 [nc, nd]
-            val acc = case findAny ["acceptance_rate", "accept_stat", "acceptStat"] of SOME (k, d) => unpackF64 (k, d) | NONE => Tensor.zeros TensorDtype.f64 [nc, nd]
-            val ss = case findAny ["step_size", "stepSize"] of SOME (k, d) => unpackF64 (k, d) | NONE => Tensor.zeros TensorDtype.f64 [nc]
+            fun findUniqueAlias (label : string, aliases : string list) : (string * DynTensor.t) option =
+              let
+                val matches = List.filter (fn (nm, _) => List.exists (fn k => k = nm) aliases) ssRaw
+              in
+                case matches of
+                  [] => NONE
+                | [(nm, dyn)] => SOME ("sample_stats/" ^ nm, dyn)
+                | _ => StatsError.fail (StatsError.InvalidFormat,
+                         "conflicting alias keys for ArviZ NPZ sample_stats '" ^ label ^ "'")
+              end
+            val lp = case findUniqueAlias ("lp", ["lp"]) of SOME (k, d) => unpackF64 (k, d) | NONE => Tensor.zeros TensorDtype.f64 [nc, nd]
+            val divg = case findUniqueAlias ("diverging", ["diverging", "divergent"]) of SOME (k, d) => unpackBool (k, d) | NONE => Tensor.full TensorDtype.bool ([nc, nd], false)
+            val en = case findUniqueAlias ("energy", ["energy"]) of SOME (k, d) => unpackF64 (k, d) | NONE => Tensor.zeros TensorDtype.f64 [nc, nd]
+            val td = case findUniqueAlias ("tree_depth", ["tree_depth", "treeDepth"]) of SOME (k, d) => unpackI64 (k, d) | NONE => Tensor.zeros TensorDtype.i64 [nc, nd]
+            val acc = case findUniqueAlias ("acceptance_rate", ["acceptance_rate", "accept_stat", "acceptStat"]) of SOME (k, d) => unpackF64 (k, d) | NONE => Tensor.zeros TensorDtype.f64 [nc, nd]
+            val ss = case findUniqueAlias ("step_size", ["step_size", "stepSize"]) of SOME (k, d) => unpackF64 (k, d) | NONE => Tensor.zeros TensorDtype.f64 [nc]
           in
             SOME {lp = lp, divergent = divg, energy = en, treeDepth = td, acceptStat = acc, stepSize = ss}
           end
@@ -832,28 +846,32 @@ struct
                                "ArviZ metadata '" ^ grpName ^ ".data_vars' must be a JSON object")
                            | SOME dvMembers =>
                                let
-                                 val () = List.app (fn (nm, entry) =>
-                                   case List.find (fn (anm, _) => anm = nm) actualShapes of
-                                     NONE =>
-                                       StatsError.fail (StatsError.ShapeMismatch,
-                                         "ArviZ metadata '" ^ grpName ^ ".data_vars." ^ nm ^ "' missing from NPZ archive")
-                                   | SOME (_, actualSh) =>
-                                       (case Json.getField ("shape", entry) of
-                                          NONE => ()
-                                        | SOME shVal =>
-                                            let val metaSh = parseMetaShape (grpName ^ ".data_vars." ^ nm, shVal)
-                                            in
-                                              if metaSh <> actualSh then
-                                                StatsError.fail (StatsError.ShapeMismatch,
-                                                  "ArviZ metadata '" ^ grpName ^ ".data_vars." ^ nm ^ "' shape mismatches NPZ tensor")
-                                              else ()
-                                            end)) dvMembers
+                                 val actualMap =
+                                   List.foldl (fn ((anm, ash), m) => StringMap.insert (m, anm, ash))
+                                     StringMap.empty actualShapes
+                                 val metaSet =
+                                   List.foldl (fn ((nm, entry), s) =>
+                                     (case StringMap.find (actualMap, nm) of
+                                        NONE =>
+                                          StatsError.fail (StatsError.ShapeMismatch,
+                                            "ArviZ metadata '" ^ grpName ^ ".data_vars." ^ nm ^ "' missing from NPZ archive")
+                                      | SOME actualSh =>
+                                          (case Json.getField ("shape", entry) of
+                                             NONE => ()
+                                           | SOME shVal =>
+                                               let val metaSh = parseMetaShape (grpName ^ ".data_vars." ^ nm, shVal)
+                                               in
+                                                 if metaSh <> actualSh then
+                                                   StatsError.fail (StatsError.ShapeMismatch,
+                                                     "ArviZ metadata '" ^ grpName ^ ".data_vars." ^ nm ^ "' shape mismatches NPZ tensor")
+                                                 else ()
+                                               end);
+                                      StringSet.add (s, nm))) StringSet.empty dvMembers
                                  val () = List.app (fn (anm, _) =>
-                                   case List.find (fn (mnm, _) => mnm = anm) dvMembers of
-                                     SOME _ => ()
-                                   | NONE =>
-                                       StatsError.fail (StatsError.ShapeMismatch,
-                                         "NPZ tensor '" ^ grpName ^ "/" ^ anm ^ "' missing from ArviZ metadata data_vars")) actualShapes
+                                   if StringSet.member (metaSet, anm) then ()
+                                   else
+                                     StatsError.fail (StatsError.ShapeMismatch,
+                                       "NPZ tensor '" ^ grpName ^ "/" ^ anm ^ "' missing from ArviZ metadata data_vars")) actualShapes
                                in
                                  ()
                                end)
@@ -888,6 +906,20 @@ struct
           else
             StatsError.fail (StatsError.InvalidFormat, "malformed ArviZ NPZ JSON metadata: " ^ #message err)
       val () =
+        case Json.getField ("format", meta) of
+          NONE => ()
+        | SOME v =>
+            (case Json.toStringVal v of
+               SOME "arviz-npz" => ()
+             | _ => StatsError.fail (StatsError.InvalidFormat, "unsupported ArviZ NPZ metadata format"))
+      val () =
+        case Json.getField ("version", meta) of
+          NONE => ()
+        | SOME v =>
+            (case Json.toInt v of
+               SOME 1 => ()
+             | _ => StatsError.fail (StatsError.InvalidFormat, "unsupported ArviZ NPZ metadata version"))
+      val () =
         case Json.getField ("n_chains", meta) of
           SOME v =>
             (case Json.toInt v of
@@ -907,11 +939,12 @@ struct
 
   fun decodeNpz (lim : StatsLimits.t) ({json : string, npz : Word8Vector.vector}) : Mcmc.inference_data =
     let
-      val meta = parseMetaJson (lim, json)
+      val () = StatsLimits.validate lim
       val () =
-        if IntInf.> (IntInf.fromInt (Word8Vector.length npz), #maxBytes lim) then
-          StatsError.fail (StatsError.LimitExceeded, "ArviZ NPZ archive exceeds maxBytes")
+        if IntInf.> (IntInf.+ (IntInf.fromInt (String.size json), IntInf.fromInt (Word8Vector.length npz)), #maxBytes lim) then
+          StatsError.fail (StatsError.LimitExceeded, "ArviZ NPZ bundle exceeds maxBytes")
         else ()
+      val meta = parseMetaJson (lim, json)
       val tLim = makeTensorLimits lim
       val tensors =
         TensorNpz.decode tLim npz
@@ -924,6 +957,7 @@ struct
 
   fun readNpzFiles (lim : StatsLimits.t) ({jsonPath : string, npzPath : string}) : Mcmc.inference_data =
     let
+      val () = StatsLimits.validate lim
       val jsonText =
         FileIo.readTextBounded (#maxBytes lim, jsonPath)
         handle FileIo.FileTooLarge _ =>
@@ -960,6 +994,7 @@ struct
 
   fun decodeArchive (lim : StatsLimits.t) (bytes : Word8Vector.vector) : Mcmc.inference_data =
     let
+      val () = StatsLimits.validate lim
       val () =
         if IntInf.> (IntInf.fromInt (Word8Vector.length bytes), #maxBytes lim) then
           StatsError.fail (StatsError.LimitExceeded, "ArviZ archive size exceeds maxBytes")
@@ -990,6 +1025,7 @@ struct
 
   fun readArchiveFile (lim : StatsLimits.t) (path : string) : Mcmc.inference_data =
     let
+      val () = StatsLimits.validate lim
       val bytes =
         FileIo.readBytesBounded (#maxBytes lim, path)
         handle FileIo.FileTooLarge _ =>

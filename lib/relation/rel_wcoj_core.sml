@@ -567,11 +567,19 @@ struct
       val aVec = Vector.fromList atomVars
       val ar = Vector.length aVec
       val byRank = DynArray.new (ar, (0, 0))
+      val droppedTbl : int list StringTable.table = StringTable.new (Int.max (4, ar * 2))
+      val droppedOrder = ref ([] : string list)
       val () =
         Vector.appi (fn (pos, v) =>
           case StringTable.find (rankTbl, v) of
             SOME rk => DynArray.push (byRank, (rk, pos))
-          | NONE => ()) aVec
+          | NONE =>
+              (case StringTable.find (droppedTbl, v) of
+                 NONE =>
+                   (StringTable.insert (droppedTbl, v, [pos]);
+                    droppedOrder := v :: !droppedOrder)
+               | SOME ps =>
+                   StringTable.insert (droppedTbl, v, pos :: ps))) aVec
       val keptCount = DynArray.length byRank
       val keptArr = Array.tabulate (keptCount, fn i => DynArray.sub (byRank, i))
       val () =
@@ -587,6 +595,14 @@ struct
       val uniqRanks = DynArray.new (keptCount, 0)
       val uniqPos = DynArray.new (keptCount, 0)
       val eqGroups : int list list ref = ref []
+
+      val () =
+        List.app (fn v =>
+          case StringTable.find (droppedTbl, v) of
+            SOME (ps as _ :: _ :: _) =>
+              (hasDup := true;
+               eqGroups := List.rev ps :: !eqGroups)
+          | _ => ()) (!droppedOrder)
 
       fun collectGroups i =
         if i >= keptCount then ()
@@ -1261,7 +1277,7 @@ struct
             val arr = Array.tabulate (DynArray.length byRank, fn k => DynArray.sub (byRank, k))
             val () = ArraySort.sort (fn ((r1, _), (r2, _)) => Int.compare (r1, r2)) arr
             (* Separate unique join cols vs duplicate var assertions inside same atom *)
-            val uniqColsDyn = DynArray.new (Array.length arr, (0, #2 (Array.sub (arr, 0))))
+            val uniqColsDyn = DynArray.new (Int.max (1, Array.length arr), (0, dummyCol))
             val eqPairs = ref ([] : (RelCol.col_data * RelCol.col_data) list)
             fun groupRanks j =
               if j >= Array.length arr then ()
@@ -1996,6 +2012,7 @@ struct
       (* Output columns: varOrder variables first (from first atom defining each var),
          followed by any extra payload columns not in varOrder. *)
       val varSourceTbl = StringTable.new (List.length varOrder * 2 + 4)
+      val payloadSeen = StringTable.new 16
       val payloadColsRev = ref ([] : {name : string, atomIdx : int, srcCol : string} list)
       val () =
         let
@@ -2008,7 +2025,12 @@ struct
                           SOME _ => ()
                         | NONE => StringTable.insert (varSourceTbl, v, (aIdx, RelCol.dataName c)))
                    | NONE =>
-                       payloadColsRev := {name = v, atomIdx = aIdx, srcCol = RelCol.dataName c} :: !payloadColsRev)
+                       if StringTable.member (payloadSeen, v) then
+                         raise Fail ("RelWcojCore.wcojCols: variable '" ^ v
+                                     ^ "' appears in multiple positions and must be included in varOrder")
+                       else
+                         (StringTable.insert (payloadSeen, v, ());
+                          payloadColsRev := {name = v, atomIdx = aIdx, srcCol = RelCol.dataName c} :: !payloadColsRev))
                  (atomVars, cols);
                  loopAtoms (aIdx + 1, rest))
         in

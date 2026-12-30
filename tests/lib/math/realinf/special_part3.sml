@@ -58,6 +58,16 @@ struct
         magLe (RB.rad (CB.im actual), Mag.from2Exp (IntInf.fromInt ~170)))
     end
 
+  fun assertCbRelMatch (label, minAcc, actual, expReStr, expImStr) =
+    let
+      val expBall = CB.addError2Exp (cbFromDec (384, expReStr, expImStr), IntInf.fromInt ~420)
+    in
+      Expect.that (label ^ " finite", CB.isFinite actual);
+      Expect.that (label ^ " rel acc (got " ^ Int.toString (CB.relAccuracyBits actual) ^ ")",
+        CB.relAccuracyBits actual >= minAcc);
+      Expect.that (label ^ " overlaps golden", CB.overlaps (actual, expBall))
+    end
+
   fun assertRbZero (label, actual, tolExp) =
     let
       val tol = Mag.from2Exp (IntInf.fromInt tolExp)
@@ -230,7 +240,37 @@ struct
       Expect.that ("2F1 cut ball encloses lower edge", CB.overlaps (h2Cut, h2Below));
       assertCbEncloses ("hypergeomPFQ 3F2", pfq,
         "1.03714661000310952427026717744585523548203085",
-        "0.0211597631057147428894913566653891724431971473")
+        "0.0211597631057147428894913566653891724431971473");
+
+      (* Regressions: 1F1 large-|z| DLMF 13.2.42 + real fallback, Chebyshev Int.minInt *)
+      let
+        val h1f1Asymp = SB.hypergeom1F1 128
+          (cbFromParts (RB.fromRational 128 (qFrac (1, 2)), RB.one),
+           cbFromParts (RB.fromRational 128 (qFrac (3, 2)), RB.fromRational 128 (qFrac (~1, 2))),
+           cbFromParts (RB.fromInt 10, RB.fromInt 300))
+        val h1f1Real250 = SB.hypergeom1F1 128
+          (CB.fromRealBall (RB.fromRational 128 (qFrac (1, 2))),
+           CB.fromRealBall (RB.fromRational 128 (qFrac (3, 2))),
+           CB.fromInt 250)
+      in
+        assertCbRelMatch ("hypergeom1F1 large complex z", 100, h1f1Asymp,
+          "11.034606995435258560563393638794972853040948842894093354057294438558315372102146584949554044881725504075955071504417696708455605926805122968",
+          "0.76248375078704069225249130714419695898118084162534827680368027659916294735279648569225104539636892559341021866848859352913038928725115775816");
+        assertCbRelMatch ("hypergeom1F1 large real z=250", 100, h1f1Real250,
+          "7507985874343004353608395630975658497259560530563934171603581492276571727169152244103912954028427680220483.9688103336177372835720739698508227",
+          "0.0");
+        (case Int.minInt of
+           SOME mn =>
+             let
+               val tMin = SB.chebyshevT 64 (mn, RB.one)
+               val uMin = SB.chebyshevU 64 (mn, RB.one)
+             in
+               Expect.that ("chebyshevT Int.minInt at 1", RB.contains (tMin, RB.one));
+               Expect.that ("chebyshevU Int.minInt at 1",
+                 RB.containsInt (uMin, IntInf.+ (IntInf.fromInt mn, IntInf.fromInt 1)))
+             end
+         | NONE => ())
+      end
     end
 
   fun testEllipticThetaWeierstrass () =
@@ -396,7 +436,34 @@ struct
       assertCbZero ("weierstrassZeta quasi-period +tau", zetaQTau, ~160);
       assertCbZero ("weierstrass Legendre relation", legRel, ~160);
       assertCbZero ("weierstrassSigma quasi-period +1", sigQ1, ~160);
-      assertCbZero ("weierstrassSigma quasi-period +tau", sigQTau, ~160)
+      assertCbZero ("weierstrassSigma quasi-period +tau", sigQTau, ~160);
+
+      (* Regressions: carlsonRJ e4 term (previously off by ~1e-11), ellipticPi(0.99,0.01), agmKE large negative m *)
+      let
+        val rjClose = SB.carlsonRJ P
+          (CB.one,
+           CB.fromRealBall (RB.fromRational P (qFrac (1001, 1000))),
+           CB.fromRealBall (RB.fromRational P (qFrac (1002, 1000))),
+           CB.fromRealBall (RB.fromRational P (qFrac (1005, 1000))))
+        val ellPiClose = SB.ellipticPi P
+          (CB.fromRealBall (RB.fromRational P (qFrac (99, 100))),
+           CB.fromRealBall (RB.fromRational P (qFrac (1, 100))))
+        val ellKM10000 = SB.ellipticK 128 (CB.fromInt ~10000)
+        val ellEM10000 = SB.ellipticE 128 (CB.fromInt ~10000)
+      in
+        assertCbEncloses ("carlsonRJ near-equal e4 regression", rjClose,
+          "0.99611488723503731900295766016159653857415019121044987221880995336548464942904473081022436304663784616620837061096106621156124352762512719576",
+          "0.0");
+        assertCbEncloses ("ellipticPi(0.99, 0.01) regression", ellPiClose,
+          "15.779878410959608353908452333731835442333763178112019834441025707555273409932276074945364649017325929058673438072104314163371171797603049133",
+          "0.0");
+        assertCbRelMatch ("ellipticK(-10000)", 110, ellKM10000,
+          "0.059913397672787116807457818273225338923491470190499016642370218139433635657326615170634845784904400064593617790215973615206437971808394390757",
+          "0.0");
+        assertCbRelMatch ("ellipticE(-10000)", 110, ellEM10000,
+          "100.03245699515570386466846301007679673378505519629317187924220323249531815062344999955439245379996905383975458801622600409971455249869381628",
+          "0.0")
+      end
     end
 
   fun testLambertW () =
@@ -447,7 +514,26 @@ struct
       assertCbZero ("W_-1(z)*exp(W_-1(z)) = z", eqM1, ~190);
       assertCbZero ("W_1(z)*exp(W_1(z)) = z", eq1, ~190);
       Expect.that ("lambertW cut ball encloses upper edge", CB.overlaps (wcCut, wcAbove));
-      Expect.that ("lambertW cut ball encloses lower edge", CB.overlaps (wcCut, wcBelow))
+      Expect.that ("lambertW cut ball encloses lower edge", CB.overlaps (wcCut, wcBelow));
+
+      (* Regressions: Lambert W near -1/e with Im(z) < 0 must land on certified branch k = -1 / +1 *)
+      let
+        val zBrA = cbFromParts (RB.fromRational 128 (qFrac (~367, 1000)), RB.fromRational 128 (qFrac (~1, 1000)))
+        val zBrB = cbFromParts (RB.fromRational 128 (qFrac (~2, 5)), RB.fromRational 128 (qFrac (~1, 1000)))
+      in
+        assertCbRelMatch ("lambertWComplex k=-1 at -0.367-0.001i", 110, SB.lambertWComplex 128 (~1, zBrA),
+          "-3.0909772715367332122324241214581959816423360381888638842500962315911969327826735267483781819916979449610591511082252870185007721323142953917",
+          "-7.4583725879093154755944592747469719108243744290856524071970820720013576132348040338656326018468452188729039857115516166058137173559152174424");
+        assertCbRelMatch ("lambertWComplex k=-1 at -0.4-0.001i", 110, SB.lambertWComplex 128 (~1, zBrB),
+          "-3.0019614477391845887242284588354057339824457160239523319020032115941086581556750420081551148896805474740767691071046805529311287803082488443",
+          "-7.469334254194578000994072377864182379650871767329414865235300790824741406879099341841694249654320226584568315766922723940176804537423011843");
+        assertCbRelMatch ("lambertWComplex k=1 at -0.367-0.001i", 110, SB.lambertWComplex 128 (1, zBrA),
+          "-1.0791479667341463049288732829991411874602065205487274076497097216269326116777995182644969775919467359526488270072490149692225997758901615689",
+          "0.036968717885714065239774650146427134573679817709666380284406328190073563775784859481623009961233747006136058278643107145179878079249129980486");
+        assertCbRelMatch ("lambertWComplex k=1 at -0.4-0.001i", 110, SB.lambertWComplex 128 (1, zBrB),
+          "-0.95011184638446195033179221206874382868717499492641897679233846771644658922914053709485357279552055718005025166740287811677379985743191186337",
+          "0.40899461864358760256426070306958949959699907256233334302863239441033662436651430849795380633787960686586107443074333296014714778721079730721")
+      end
     end
 
   val tests =

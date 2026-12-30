@@ -159,13 +159,13 @@ struct
         fun search (rem : IntInf.int, ps : IntInf.int list, curN : IntInf.int, acc : int list)
               : int list =
           if rem = oneI then
-            let
-              val nInt = IntInf.toInt curN
-            in
-              if IntInf.rem (curN, twoI) <> zeroI then
-                (2 * nInt :: nInt :: acc) handle Overflow => acc
-              else nInt :: acc
-            end
+            ((let
+                val nInt = IntInf.toInt curN
+              in
+                if IntInf.rem (curN, twoI) <> zeroI then
+                  (2 * nInt :: nInt :: acc) handle Overflow => (nInt :: acc)
+                else nInt :: acc
+              end) handle Overflow => acc)
           else
             case ps of
               [] => acc
@@ -592,11 +592,63 @@ struct
 
   (* ---- Subcyclotomic fast for prime p ---- *)
 
-  fun lllShortIdealVector (rows : IntInf.int list list) : IntInf.int vector =
+  fun primeSubcycloDirect (p : IntInf.int, d : int) : IntPoly.t =
+    (* O(sqrt(p))-memory BSGS Gaussian period polynomial for prime p and d | (p - 1). *)
     let
-      val (b, _) = ArithFn.integralLll {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)} rows
+      val g = Option.valOf (ZnStar.primRoot p)
+      val pInt = IntInf.toInt p
+      fun isqrtCeil n =
+        let
+          fun go k = if k * k >= n then k else go (k + 1)
+        in
+          go 1
+        end
+      val step = isqrtCeil pInt
+      val hiCount = (pInt + step - 1) div step
+      fun evalAtPrec prec =
+        let
+          val wpZ = prec + 24
+          fun mkPow idx =
+            if idx = 0 then ComplexBall.one
+            else
+              ComplexElem.expPiI wpZ
+                (ComplexBall.fromRational wpZ
+                  (Rational.make (IntInf.* (twoI, IntInf.fromInt idx), p)))
+          val zLo = Vector.tabulate (step, mkPow)
+          val zHi = Vector.tabulate (hiCount, fn j => mkPow (j * step))
+          val sums = Array.array (d, ComplexBall.zero)
+          fun accum (t, cur, slot) =
+            if t >= pInt - 1 then ()
+            else
+              let
+                val x = IntInf.toInt cur
+                val q = x div step
+                val r = x mod step
+                val z =
+                  if q = 0 then Vector.sub (zLo, r)
+                  else if r = 0 then Vector.sub (zHi, q)
+                  else ComplexBall.mul wpZ (Vector.sub (zHi, q), Vector.sub (zLo, r))
+                val () = Array.update (sums, slot, ComplexBall.add wpZ (Array.sub (sums, slot), z))
+                val nextCur = IntInf.rem (IntInf.* (cur, g), p)
+                val nextSlot = if slot + 1 = d then 0 else slot + 1
+              in
+                accum (t + 1, nextCur, nextSlot)
+              end
+          val () = accum (0, oneI, 0)
+          val roots = Array.foldr op:: [] sums
+        in
+          roundComplexPolyToInt (polyFromComplexRoots (wpZ, roots))
+        end
+      fun loop prec =
+        case evalAtPrec prec of
+          SOME poly => poly
+        | NONE =>
+            if prec >= 4096 then
+              MathError.raiseError (MathError.Precision, "SpecialPoly.subcycloFast",
+                "precision limit exceeded constructing Gaussian period polynomial")
+            else loop (prec * 2)
     in
-      Array.vector (Array.sub (b, 0))
+      loop (Int.max (96, 32 + 8 * d))
     end
 
   fun composedSumPoly (f : IntPoly.t, g : IntPoly.t) : IntPoly.t =
@@ -678,266 +730,187 @@ struct
           end
       end
     else if IntInf.<= (p, IntInf.fromInt 25000) then
-      hd (subcyclo (p, l))
+      primeSubcycloDirect (p, l)
     else
-      (* Stickelberger + LLL in Z[zeta_l] + F_l (1-zeta_l)-adic primary normalization *)
+      (* Stickelberger + Minkowski T2-embedded LLL in Z[zeta_l] + primary (1-zeta_l)^2 normalization *)
       let
         val phiL = cyclo l
         val rootsP = PolyCtx.rootsModPrime (p, phiL)
         val r0 = hd rootsP
         val degPhi = l - 1
+        val lInf = IntInf.fromInt l
+        fun embedRow (row : IntInf.int list) : IntInf.int list =
+          let
+            val s = List.foldl IntInf.+ zeroI row
+          in
+            List.map (fn c => IntInf.- (IntInf.* (lInf, c), s)) row @ [IntInf.~ s]
+          end
         val latRows =
           List.tabulate (degPhi, fn i =>
-            List.tabulate (degPhi, fn j =>
+            embedRow (List.tabulate (degPhi, fn j =>
               if i = 0 then (if j = 0 then p else zeroI)
               else if j = i - 1 then IntInf.~ r0
               else if j = i then oneI
-              else zeroI))
-        val piVec = lllShortIdealVector latRows
-        val piPoly = IntPoly.fromCoeffs piVec
-        fun modPhi f = #2 (IntPoly.pseudoDivRem (f, phiL))
-        fun sigma (f : IntPoly.t, k : int) : IntPoly.t =
-          let
-            val d = IntPoly.degree f
-            val arr = Array.array (degPhi, zeroI)
-            fun go i =
-              if i > d then ()
-              else
-                let
-                  val idx = (i * k) mod l
-                  val c = IntPoly.coeff (f, i)
-                in
-                  if idx = l - 1 then
-                    let
-                      fun subAll j =
-                        if j >= degPhi then ()
-                        else (Array.update (arr, j, IntInf.- (Array.sub (arr, j), c)); subAll (j + 1))
-                    in subAll 0 end
-                  else
-                    Array.update (arr, idx, IntInf.+ (Array.sub (arr, idx), c));
-                  go (i + 1)
-                end
-          in
-            go 0;
-            IntPoly.fromCoeffs (Array.vector arr)
-          end
-        val lInf = IntInf.fromInt l
-        val alpha0 =
-          List.foldl (fn (k, acc) =>
+              else zeroI)))
+        val (redRows, _) =
+          ArithFn.integralLll {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)} latRows
+        fun findNormP idx =
+          if idx >= Array.length redRows then NONE
+          else
             let
-              val ki = IntInf.toInt (invMod (IntInf.fromInt k, lInf))
-              val sk = sigma (piPoly, ki)
+              val row = Array.sub (redRows, idx)
+              val negS = Array.sub (row, degPhi)
+              val coeffs =
+                Vector.tabulate (degPhi, fn i =>
+                  IntInf.quot (IntInf.- (Array.sub (row, i), negS), lInf))
+              val cand = IntPoly.fromCoeffs coeffs
             in
-              modPhi (IntPoly.mul (acc, IntPoly.pow (sk, k)))
-            end) IntPoly.one (List.tabulate (degPhi, fn i => i + 1))
-
-        (* Build cyclotomic units eps_j = (1 - x^j)/(1 - x) for j = 2 .. (l-1)/2 *)
-        val halfU = degPhi div 2
-        val zetaPoly = IntPoly.x
-        val cycUnits =
-          List.tabulate (halfU - 1, fn idx =>
-            let
-              val j = idx + 2
-              val num = IntPoly.fromCoeffs (Vector.tabulate (j, fn _ => oneI))
-            in
-              modPhi num
-            end)
-
-        (* Convert f in Z[zeta_l] to (1 - x)-adic vector [c_0, c_1, ..., c_{l-2}] mod l *)
-        fun toLamCoords (f : IntPoly.t) : IntInf.int vector =
-          let
-            val oneMinusT = IntPoly.fromCoeffs (Vector.fromList [oneI, IntInf.fromInt (~1)])
-            val ft = IntPoly.subst (f, oneMinusT)
-          in
-            Vector.tabulate (degPhi, fn i => IntInf.mod (IntPoly.coeff (ft, i), lInf))
-          end
-
-        fun lamLog (f : IntPoly.t) : IntInf.int vector =
-          let
-            val coords = toLamCoords f
-            val c0 = Vector.sub (coords, 0)
-            val invC0 = invMod (c0, lInf)
-            val uPoly = IntPoly.fromCoeffs (Vector.tabulate (degPhi, fn i =>
-              if i = 0 then zeroI
-              else IntInf.mod (IntInf.* (Vector.sub (coords, i), invC0), lInf)))
-            val acc = Array.array (degPhi, zeroI)
-            fun addTerm (k, curPow) =
-              if k > degPhi - 1 then ()
-              else
-                let
-                  val invK = invMod (IntInf.fromInt k, lInf)
-                  val sign = if k mod 2 = 1 then oneI else IntInf.~ oneI
-                  val fac = IntInf.mod (IntInf.* (sign, invK), lInf)
-                  fun upd i =
-                    if i >= degPhi then ()
-                    else
-                      (Array.update (acc, i,
-                         IntInf.mod (IntInf.+ (Array.sub (acc, i),
-                           IntInf.* (fac, IntPoly.coeff (curPow, i))), lInf));
-                       upd (i + 1))
-                  val nextPow =
-                    IntPoly.fromCoeffs (Vector.tabulate (degPhi, fn i =>
-                      let
-                        val prod = IntPoly.mul (curPow, uPoly)
-                      in
-                        IntInf.mod (IntPoly.coeff (prod, i), lInf)
-                      end))
-                in
-                  upd 1;
-                  addTerm (k + 1, nextPow)
-                end
-          in
-            addTerm (1, uPoly);
-            Array.vector acc
-          end
-
-        (* Solve sum_{m} e_m * log(gen_m) == -log(alpha0) (mod l) using Gaussian elimination mod l *)
-        val gens = zetaPoly :: cycUnits
-        val numGens = List.length gens
-        val genLogs = List.map lamLog gens
-        val targetLog = lamLog alpha0
-        val mat = Array.tabulate (degPhi - 1, fn row =>
-          Array.tabulate (numGens + 1, fn col =>
-            if col < numGens then Vector.sub (List.nth (genLogs, col), row + 1)
-            else IntInf.mod (IntInf.~ (Vector.sub (targetLog, row + 1)), lInf)))
-
-        fun solveModL () : IntInf.int vector =
-          let
-            val nRows = degPhi - 1
-            val pivCols = Array.array (numGens, ~1)
-            fun elim (r, c) =
-              if r >= nRows orelse c >= numGens then ()
-              else
-                let
-                  fun findPiv i =
-                    if i >= nRows then ~1
-                    else if Array.sub (Array.sub (mat, i), c) <> zeroI then i
-                    else findPiv (i + 1)
-                  val pr = findPiv r
-                in
-                  if pr < 0 then elim (r, c + 1)
-                  else
-                    let
-                      val tmp = Array.sub (mat, r)
-                      val () = Array.update (mat, r, Array.sub (mat, pr))
-                      val () = Array.update (mat, pr, tmp)
-                      val invP = invMod (Array.sub (Array.sub (mat, r), c), lInf)
-                      val rowR = Array.sub (mat, r)
-                      fun scaleC j = if j > numGens then ()
-                        else (Array.update (rowR, j, IntInf.mod (IntInf.* (Array.sub (rowR, j), invP), lInf)); scaleC (j + 1))
-                      val () = scaleC c
-                      fun elimOthers i =
-                        if i >= nRows then ()
-                        else if i = r then elimOthers (i + 1)
-                        else
-                          let
-                            val rowI = Array.sub (mat, i)
-                            val f = Array.sub (rowI, c)
-                            fun subC j = if j > numGens then ()
-                              else (Array.update (rowI, j,
-                                      IntInf.mod (IntInf.- (Array.sub (rowI, j), IntInf.* (f, Array.sub (rowR, j))), lInf));
-                                    subC (j + 1))
-                          in
-                            if f <> zeroI then subC c else ();
-                            elimOthers (i + 1)
-                          end
-                    in
-                      elimOthers 0;
-                      Array.update (pivCols, c, r);
-                      elim (r + 1, c + 1)
-                    end
-                end
-            val () = elim (0, 0)
-          in
-            Vector.tabulate (numGens, fn c =>
-              let val pr = Array.sub (pivCols, c) in
-                if pr < 0 then zeroI else Array.sub (Array.sub (mat, pr), numGens)
-              end)
-          end
-
-        val exps = solveModL ()
-        val aPoly =
-          List.foldl (fn ((gen, e), acc) =>
-            let val ei = IntInf.toInt e in
-              modPhi (IntPoly.mul (acc, IntPoly.pow (gen, ei)))
-            end) alpha0 (ListPair.zip (gens, List.tabulate (numGens, fn i => Vector.sub (exps, i))))
-
-        (* Build b_k for k = 2 .. l - 1 with (-1)^(k-1) * b_k == 1 mod (1 - x)^2 *)
-        val bPolys =
-          Vector.tabulate (l, fn k =>
-            if k < 2 then IntPoly.one
+              if IntInf.abs (IntPoly.resultant (cand, phiL)) = p then SOME cand
+              else findNormP (idx + 1)
+            end
+      in
+        case findNormP 0 of
+          NONE =>
+            if IntInf.<= (p, IntInf.fromInt 250000) then
+              primeSubcycloDirect (p, l)
             else
-              let
-                val bk0 =
-                  List.foldl (fn (r, acc) =>
-                    let
-                      val ri = IntInf.toInt (invMod (IntInf.fromInt r, lInf))
-                      val e = (k * ri) div l
-                      val sr = sigma (piPoly, r)
-                    in
-                      modPhi (IntPoly.mul (acc, IntPoly.pow (sr, e)))
-                    end) IntPoly.one (List.tabulate (degPhi, fn i => i + 1))
-                val coords = toLamCoords bk0
-                val c0 = Vector.sub (coords, 0)
-                val c1 = Vector.sub (coords, 1)
-                val w = IntInf.toInt (IntInf.mod (IntInf.* (c1, invMod (c0, lInf)), lInf))
-              in
-                modPhi (IntPoly.mul (IntPoly.pow (zetaPoly, w), bk0))
-              end)
-
-        fun evalComplexPolyAt (prec, f : IntPoly.t, z : ComplexBall.t) : ComplexBall.t =
-          let
-            val d = IntPoly.degree f
-            fun go (i, acc) =
-              if i < 0 then acc
-              else go (i - 1, ComplexBall.add prec (ComplexBall.mul prec (acc, z),
-                                ComplexBall.fromIntInf (IntPoly.coeff (f, i))))
-          in
-            go (d, ComplexBall.zero)
-          end
-
-        fun evalAtPrec prec =
-          let
-            val zeta = ComplexElem.expPiI prec
-              (ComplexBall.fromRational prec (Rational.make (twoI, lInf)))
-            val aVal = evalComplexPolyAt (prec, aPoly, zeta)
-            val aArg = ComplexBall.arg prec aVal
-            val aAbs = ComplexBall.abs prec aVal
-            val rRoot = RealElem.exp prec
-              (RealBall.divide prec (RealElem.ln prec aAbs, RealBall.fromInt l))
-            val thRoot = RealBall.divide prec (aArg, RealBall.fromInt l)
-            val t1 = ComplexElem.polar prec (rRoot, thRoot)
-            val taus = Vector.tabulate (l, fn k =>
-              if k = 0 then ComplexBall.zero
-              else if k = 1 then t1
-              else
+              MathError.raiseError (MathError.Unsupported, "SpecialPoly.subcycloFast",
+                "no norm-p ideal generator found in Z[zeta_l] (non-principal prime or LLL miss) for p > 250000")
+        | SOME piPoly =>
+            let
+              fun modPhi f = #2 (IntPoly.pseudoDivRem (f, phiL))
+              fun sigma (f : IntPoly.t, k : int) : IntPoly.t =
                 let
-                  val bkVal = evalComplexPolyAt (prec, Vector.sub (bPolys, k), zeta)
+                  val d = IntPoly.degree f
+                  val arr = Array.array (degPhi, zeroI)
+                  fun go i =
+                    if i > d then ()
+                    else
+                      let
+                        val idx = (i * k) mod l
+                        val c = IntPoly.coeff (f, i)
+                      in
+                        if idx = l - 1 then
+                          let
+                            fun subAll j =
+                              if j >= degPhi then ()
+                              else (Array.update (arr, j, IntInf.- (Array.sub (arr, j), c)); subAll (j + 1))
+                          in subAll 0 end
+                        else
+                          Array.update (arr, idx, IntInf.+ (Array.sub (arr, idx), c));
+                        go (i + 1)
+                      end
                 in
-                  ComplexBall.divide prec (ComplexBall.powInt prec (t1, IntInf.fromInt k), bkVal)
-                end)
-            val roots =
-              List.tabulate (l, fn m =>
+                  go 0;
+                  IntPoly.fromCoeffs (Array.vector arr)
+                end
+              val alpha0 =
                 List.foldl (fn (k, acc) =>
                   let
-                    val mk = (m * k) mod l
-                    val zmk = ComplexBall.powInt prec (zeta, IntInf.fromInt mk)
+                    val ki = IntInf.toInt (invMod (IntInf.fromInt k, lInf))
+                    val sk = sigma (piPoly, ki)
                   in
-                    ComplexBall.add prec (acc, ComplexBall.mul prec (zmk, Vector.sub (taus, k)))
-                  end) ComplexBall.zero (List.tabulate (degPhi, fn i => i + 1)))
-          in
-            roundComplexPolyToInt (polyFromComplexRoots (prec, roots))
-          end
-        fun loop prec =
-          case evalAtPrec prec of
-            SOME poly => poly
-          | NONE =>
-              if prec >= 4096 then
-                MathError.raiseError (MathError.Precision, "SpecialPoly.subcycloFast",
-                  "precision limit exceeded constructing subfield polynomial")
-              else loop (prec * 2)
-      in
-        loop (Int.max (128, 32 * l))
+                    modPhi (IntPoly.mul (acc, IntPoly.pow (sk, k)))
+                  end) IntPoly.one (List.tabulate (degPhi, fn i => i + 1))
+              val zetaPoly = IntPoly.x
+              (* Since alpha0*conj(alpha0) = p^l and bk0*conj(bk0) = p^(k-1), Kronecker's theorem
+                 guarantees their quotients by the Gauss/Jacobi sums are roots of unity +-zeta_l^w.
+                 Primary normalization mod (1 - zeta_l)^2 fixes both the sign and w uniquely. *)
+              fun normPrimary (f : IntPoly.t, targetNeg : bool) : IntPoly.t =
+                let
+                  val df = IntPoly.degree f
+                  fun sumC (i, acc) =
+                    if i > df then acc
+                    else sumC (i + 1, IntInf.+ (acc, IntPoly.coeff (f, i)))
+                  val c0Raw = IntInf.mod (sumC (0, zeroI), lInf)
+                  val targetMod = if targetNeg then IntInf.- (lInf, oneI) else oneI
+                  val f1 = if c0Raw = targetMod then f else IntPoly.neg f
+                  fun sumDeriv (i, acc) =
+                    if i > df then acc
+                    else sumDeriv (i + 1, IntInf.+ (acc, IntInf.* (IntInf.fromInt i, IntPoly.coeff (f1, i))))
+                  val c1 = IntInf.mod (IntInf.~ (sumDeriv (1, zeroI)), lInf)
+                  val w = IntInf.toInt (IntInf.mod (IntInf.* (c1, invMod (targetMod, lInf)), lInf))
+                in
+                  modPhi (IntPoly.mul (IntPoly.pow (zetaPoly, w), f1))
+                end
+              val aPoly = normPrimary (alpha0, true)
+              (* Build b_k for k = 2 .. l - 1 with b_k == (-1)^(k-1) mod (1 - x)^2 *)
+              val bPolys =
+                Vector.tabulate (l, fn k =>
+                  if k < 2 then IntPoly.one
+                  else
+                    let
+                      val bk0 =
+                        List.foldl (fn (r, acc) =>
+                          let
+                            val ri = IntInf.toInt (invMod (IntInf.fromInt r, lInf))
+                            val e = (k * ri) div l
+                            val sr = sigma (piPoly, r)
+                          in
+                            modPhi (IntPoly.mul (acc, IntPoly.pow (sr, e)))
+                          end) IntPoly.one (List.tabulate (degPhi, fn i => i + 1))
+                    in
+                      normPrimary (bk0, (k - 1) mod 2 = 1)
+                    end)
+              fun evalComplexPolyAt (prec, f : IntPoly.t, z : ComplexBall.t) : ComplexBall.t =
+                let
+                  val d = IntPoly.degree f
+                  fun go (i, acc) =
+                    if i < 0 then acc
+                    else go (i - 1, ComplexBall.add prec (ComplexBall.mul prec (acc, z),
+                                      ComplexBall.fromIntInf (IntPoly.coeff (f, i))))
+                in
+                  go (d, ComplexBall.zero)
+                end
+              fun evalAtPrec prec =
+                let
+                  val zeta = ComplexElem.expPiI prec
+                    (ComplexBall.fromRational prec (Rational.make (twoI, lInf)))
+                  val aVal = evalComplexPolyAt (prec, aPoly, zeta)
+                  val aArg = ComplexBall.arg prec aVal
+                  val aAbs = ComplexBall.abs prec aVal
+                  val rRoot = RealElem.exp prec
+                    (RealBall.divide prec (RealElem.ln prec aAbs, RealBall.fromInt l))
+                  val thRoot = RealBall.divide prec (aArg, RealBall.fromInt l)
+                  val t1 = ComplexElem.polar prec (rRoot, thRoot)
+                  val taus = Vector.tabulate (l, fn k =>
+                    if k = 0 then ComplexBall.zero
+                    else if k = 1 then t1
+                    else
+                      let
+                        val bkVal = evalComplexPolyAt (prec, Vector.sub (bPolys, k), zeta)
+                      in
+                        ComplexBall.divide prec (ComplexBall.powInt prec (t1, IntInf.fromInt k), bkVal)
+                      end)
+                  val lBall = ComplexBall.fromInt l
+                  val roots =
+                    List.tabulate (l, fn m =>
+                      let
+                        val s =
+                          List.foldl (fn (k, acc) =>
+                            let
+                              val mk = (m * k) mod l
+                              val zmk = ComplexBall.powInt prec (zeta, IntInf.fromInt mk)
+                            in
+                              ComplexBall.add prec (acc, ComplexBall.mul prec (zmk, Vector.sub (taus, k)))
+                            end) ComplexBall.zero (List.tabulate (degPhi, fn i => i + 1))
+                      in
+                        ComplexBall.divide prec (ComplexBall.sub prec (s, ComplexBall.one), lBall)
+                      end)
+                in
+                  roundComplexPolyToInt (polyFromComplexRoots (prec, roots))
+                end
+              fun loop prec =
+                case evalAtPrec prec of
+                  SOME poly => poly
+                | NONE =>
+                    if prec >= 4096 then
+                      MathError.raiseError (MathError.Precision, "SpecialPoly.subcycloFast",
+                        "precision limit exceeded constructing subfield polynomial")
+                    else loop (prec * 2)
+            in
+              loop (Int.max (128, 32 * l))
+            end
       end
 
   fun subcycloFast (p : IntInf.int, d : int) : IntPoly.t =
@@ -945,8 +918,10 @@ struct
       MathError.raiseError (MathError.NotPrime, "SpecialPoly.subcycloFast", "p must be prime")
     else if d < 1 orelse IntInf.rem (IntInf.- (p, oneI), IntInf.fromInt d) <> zeroI then
       MathError.raiseError (MathError.Domain, "SpecialPoly.subcycloFast", "d must be >= 1 and divide p - 1")
-    else if d <= 4 orelse IntInf.<= (p, IntInf.fromInt 25000) then
+    else if d <= 4 then
       subcycloFastPrime (p, d)
+    else if IntInf.<= (p, IntInf.fromInt 25000) then
+      primeSubcycloDirect (p, d)
     else
       let
         val {factors, ...} = FactorInt.factorInt (IntInf.fromInt d)
@@ -954,7 +929,10 @@ struct
           List.map (fn (q, e) =>
             let val qe = IntInf.toInt (powInf (q, e)) in
               if e = 1 then subcycloFastPrime (p, qe)
-              else hd (subcyclo (p, qe))
+              else if IntInf.<= (p, IntInf.fromInt 250000) then primeSubcycloDirect (p, qe)
+              else
+                MathError.raiseError (MathError.Unsupported, "SpecialPoly.subcycloFast",
+                  "prime-power subcyclotomic degree with p > 250000 is not supported")
             end) factors
       in
         List.foldl (fn (f, acc) => composedSumPoly (acc, f)) (hd ppPolys) (tl ppPolys)
@@ -1757,6 +1735,7 @@ struct
 
   fun seriesPow (s : IntInf.int vector, e : int, len : int) : IntInf.int vector =
     if e = 0 then Vector.tabulate (len, fn i => if i = 0 then oneI else zeroI)
+    else if e < 0 then seriesInv (seriesPow (s, ~e, len), len)
     else
       let
         fun go (base, k, acc) =
@@ -1771,45 +1750,48 @@ struct
 
   fun eulerProdPow (e : int, len : int) : IntInf.int vector =
     (* (prod_{n>=1} (1 - q^n))^e up to q^(len-1) *)
-    let
-      (* Use Jacobi identity for cube: (prod (1 - q^n))^3 = sum_{k>=0} (-1)^k (2k+1) q^{k(k+1)/2} *)
-      val arr = Array.array (len, zeroI)
-      fun fillCube k =
-        let val tri = k * (k + 1) div 2 in
-          if tri >= len then ()
-          else
-            let
-              val v = IntInf.fromInt (if k mod 2 = 1 then ~(2 * k + 1) else (2 * k + 1))
-            in
-              Array.update (arr, tri, v);
-              fillCube (k + 1)
-            end
-        end
-    in
-      if e mod 3 = 0 then
-        (fillCube 0; seriesPow (Array.vector arr, e div 3, len))
-      else
-        let
-          (* Pentagonal number theorem for prod (1 - q^n) *)
-          val pArr = Array.array (len, zeroI)
-          fun fillPent k =
-            let
-              val p1 = k * (3 * k - 1) div 2
-              val p2 = k * (3 * k + 1) div 2
-              val sgn = if k mod 2 = 1 then IntInf.fromInt (~1) else oneI
-            in
-              if p1 < len then Array.update (pArr, p1, sgn) else ();
-              if p2 < len then Array.update (pArr, p2, sgn) else ();
-              if p1 < len orelse p2 < len then fillPent (k + 1) else ()
-            end
-          val () = Array.update (pArr, 0, oneI)
-          val () = fillPent 1
-          val base = Array.vector pArr
-        in
-          if e >= 0 then seriesPow (base, e, len)
-          else seriesInv (seriesPow (base, ~e, len), len)
-        end
-    end
+    if e mod 3 = 0 then
+      let
+        (* Use Jacobi identity for cube: (prod (1 - q^n))^3 = sum_{k>=0} (-1)^k (2k+1) q^{k(k+1)/2} *)
+        val arr = Array.array (len, zeroI)
+        fun fillCube k =
+          let val tri = k * (k + 1) div 2 in
+            if tri >= len then ()
+            else
+              let
+                val v = IntInf.fromInt (if k mod 2 = 1 then ~(2 * k + 1) else (2 * k + 1))
+              in
+                Array.update (arr, tri, v);
+                fillCube (k + 1)
+              end
+          end
+        val () = fillCube 0
+        val cube = Array.vector arr
+      in
+        if e >= 0 then seriesPow (cube, e div 3, len)
+        else seriesInv (seriesPow (cube, (~e) div 3, len), len)
+      end
+    else
+      let
+        (* Pentagonal number theorem for prod (1 - q^n) *)
+        val pArr = Array.array (len, zeroI)
+        fun fillPent k =
+          let
+            val p1 = k * (3 * k - 1) div 2
+            val p2 = k * (3 * k + 1) div 2
+            val sgn = if k mod 2 = 1 then IntInf.fromInt (~1) else oneI
+          in
+            if p1 < len then Array.update (pArr, p1, sgn) else ();
+            if p2 < len then Array.update (pArr, p2, sgn) else ();
+            if p1 < len orelse p2 < len then fillPent (k + 1) else ()
+          end
+        val () = Array.update (pArr, 0, oneI)
+        val () = fillPent 1
+        val base = Array.vector pArr
+      in
+        if e >= 0 then seriesPow (base, e, len)
+        else seriesInv (seriesPow (base, ~e, len), len)
+      end
 
   fun sigma3Series (len : int) : IntInf.int vector =
     let
@@ -2079,7 +2061,8 @@ struct
                   else
                     let
                       (* w_{2,3}(q) = (eta(tau/2) eta(tau/3)) / (eta(tau) eta(tau/6))
-                         Let u = q^(1/6), w_{2,3}(u^6) = u^(-1/2) * ... => u = t^2, q = t^12, step = 12 *)
+                         With u = q^(1/6), w_{2,3}(u^6) = u^(-1/12) * ... => u = t^12, q = t^72;
+                         peeling in u directly has denominator step 12 in q^(1/72) = t. *)
                       val lenT = (maxPole div 12) + 3
                       (* Expand in u = q^(1/6) directly: (eta(u^3) * eta(u^2)) / (eta(u^6) * eta(u)) *)
                       fun scaleEuler (scale : int, exp : int) : IntInf.int vector =

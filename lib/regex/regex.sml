@@ -79,7 +79,8 @@ struct
           maxSteps = budget
         }
         handle RegexAst.SyntaxError e => raise RegexError e
-      val zeroLen = wrapLimit (dialect, fn () => RegexVm.isMatch (prog, ""))
+      val zeroLen =
+        wrapLimit (dialect, fn () => RegexVm.isMatchEmpty (prog, Int.max (budget, defaultMaxSteps)))
     in
       RE {
         prog = prog,

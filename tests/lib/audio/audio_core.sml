@@ -105,10 +105,98 @@ struct
              andalso Real.abs (Audio.peakAmplitude scoped - 0.25) < 1e~6)
     end
 
+  fun testEdgeCasesNanOverflowAndS32Clip () =
+    let
+      val nan = 0.0 / 0.0
+      (* Asymmetric full-scale +1.0 must clamp without wrapping to minInt across all integer PCM formats *)
+      val s16Ext = Audio.tabulate {
+        frames = 5, sampleRate = 48000, format = Audio.S16,
+        layout = Audio.Mono, packing = Audio.Interleaved
+      } (fn (0, _) => ~1.0 | (1, _) => 1.0 | (2, _) => Real.posInf | (3, _) => Real.negInf | _ => nan)
+      val s16Ok =
+        Audio.getSampleS16 (s16Ext, 0, 0) = ~32768
+        andalso Audio.getSampleS16 (s16Ext, 1, 0) = 32767
+        andalso Audio.getSampleS16 (s16Ext, 2, 0) = 32767
+        andalso Audio.getSampleS16 (s16Ext, 3, 0) = ~32768
+        andalso Audio.getSampleS16 (s16Ext, 4, 0) = 0
+
+      (* S32 clippedCount must count BOTH -2147483648 and +2147483647 *)
+      val s32Ext = Audio.tabulate {
+        frames = 3, sampleRate = 48000, format = Audio.S32,
+        layout = Audio.Mono, packing = Audio.Interleaved
+      } (fn (0, _) => ~1.0 | (1, _) => 0.0 | _ => 1.0)
+      val s32PosOk = Audio.getSampleF64 (s32Ext, 2, 0) > 0.999999999
+      val s32ClipOk = Audio.clippedCount s32Ext = 2
+
+      (* NaN propagation in peakAmplitude, rms, isSilent, maxSampleDiffF64 *)
+      val nanClip = Audio.tabulate {
+        frames = 2, sampleRate = 48000, format = Audio.F64,
+        layout = Audio.Mono, packing = Audio.Interleaved
+      } (fn (0, _) => 0.0 | _ => nan)
+      val silClip = Audio.silence {
+        frames = 2, sampleRate = 48000, format = Audio.F64,
+        layout = Audio.Mono, packing = Audio.Interleaved
+      }
+      val nanOk =
+        Real.isNan (Audio.peakAmplitude nanClip)
+        andalso Real.isNan (Audio.rms nanClip)
+        andalso Real.isNan (Audio.peakDbfs nanClip)
+        andalso not (Audio.isSilent {threshold = 1.0} nanClip)
+        andalso Real.isNan (Audio.maxSampleDiffF64 (nanClip, silClip))
+
+      (* Silence dBFS = -inf *)
+      val silDbfsOk =
+        not (Real.isFinite (Audio.peakDbfs silClip)) andalso Audio.peakDbfs silClip < 0.0
+        andalso not (Real.isFinite (Audio.rmsDbfs silClip)) andalso Audio.rmsDbfs silClip < 0.0
+
+      (* Overflow/underflow-safe RMS on extreme F64 magnitudes *)
+      val hugeClip = Audio.tabulate {
+        frames = 4, sampleRate = 48000, format = Audio.F64,
+        layout = Audio.Mono, packing = Audio.Interleaved
+      } (fn _ => 1.0e200)
+      val tinyClip = Audio.tabulate {
+        frames = 4, sampleRate = 48000, format = Audio.F64,
+        layout = Audio.Mono, packing = Audio.Interleaved
+      } (fn _ => 1.0e~200)
+      val rmsScaleOk =
+        Real.isFinite (Audio.rms hugeClip)
+        andalso Real.abs (Audio.rms hugeClip / 1.0e200 - 1.0) < 1.0e~12
+        andalso Audio.rms tinyClip > 0.0
+        andalso Real.abs (Audio.rms tinyClip / 1.0e~200 - 1.0) < 1.0e~12
+
+      (* timeToFrame overflow raises AudioError InvalidFrameCount *)
+      val ttfOverflow =
+        (ignore (Audio.timeToFrame (48000, Real.posInf)); false)
+        handle Audio.AudioError {code = Audio.InvalidFrameCount, ...} => true | _ => false
+      val ttfBig =
+        (ignore (Audio.timeToFrame (48000, 1.0e30)); false)
+        handle Audio.AudioError {code = Audio.InvalidFrameCount, ...} => true | _ => false
+
+      (* Planar concat with mixed Interleaved clip *)
+      val plA = Audio.tabulate {frames = 4, sampleRate = 48000, format = Audio.S16, layout = Audio.Stereo, packing = Audio.Planar}
+        (fn (i, c) => Real.fromInt (i + c * 10) / 100.0)
+      val ilB = Audio.tabulate {frames = 4, sampleRate = 48000, format = Audio.S16, layout = Audio.Stereo, packing = Audio.Interleaved}
+        (fn (i, c) => Real.fromInt (i + 4 + c * 10) / 100.0)
+      val catPl = Audio.concat [plA, ilB]
+      val catPlOk =
+        Audio.frameCount catPl = 8
+        andalso Audio.packing catPl = Audio.Planar
+        andalso Real.== (Audio.getSampleF64 (catPl, 5, 1), Audio.getSampleF64 (ilB, 1, 1))
+    in
+      check ("S16 +1.0/inf/NaN clamping without wrap-around", s16Ok);
+      check ("S32 +1.0 clamping and clippedCount includes +2147483647", s32PosOk andalso s32ClipOk);
+      check ("NaN propagates through peak/rms/dbfs/isSilent/maxSampleDiff", nanOk);
+      check ("Digital silence peakDbfs and rmsDbfs return -inf", silDbfsOk);
+      check ("RMS avoids overflow at 1e200 and underflow at 1e-200", rmsScaleOk);
+      check ("timeToFrame rejects posInf and 1e30 with AudioError", ttfOverflow andalso ttfBig);
+      check ("Planar concat with Interleaved clip succeeds accurately", catPlOk)
+    end
+
   val tests =
     Test.describe "audio/audio_core"
       [Test.it "all-sample-formats-and-packing" testAllSampleFormatsAndPacking,
-       Test.it "speaker-masks-buffer-and-metrics" testSpeakerMasksBufferAndMetrics]
+       Test.it "speaker-masks-buffer-and-metrics" testSpeakerMasksBufferAndMetrics,
+       Test.it "edge-cases-nan-overflow-s32-clip" testEdgeCasesNanOverflowAndS32Clip]
 end
 
 structure AudioCoreMain = Main (struct val name = "audio/audio_core" val tests = AudioCoreTests.tests end)

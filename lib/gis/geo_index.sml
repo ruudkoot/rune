@@ -92,6 +92,7 @@ struct
   fun deleteInBox (idx as Index {tree, entries, nextId}, qbox : G.bbox, pred : 'a -> bool) : 'a t =
     if not (Real.isFinite (#minX qbox) andalso Real.isFinite (#minY qbox)
             andalso Real.isFinite (#maxX qbox) andalso Real.isFinite (#maxY qbox))
+       orelse #minX qbox > #maxX qbox orelse #minY qbox > #maxY qbox
     then idx
     else
       let
@@ -129,18 +130,26 @@ struct
       Geom2d.EmptyBox => NONE
     | Geom2d.Box b => SOME (G.bboxFromGeom2d b)
 
-  fun boxToPolygon (srid : int option) (b : G.bbox) : G.t =
-    let
-      val ring = Vector.fromList [
+  fun boxToGeom (srid : int option) (b : G.bbox) : G.t =
+    if Real.== (#minX b, #maxX b) andalso Real.== (#minY b, #maxY b) then
+      G.withSrid srid (G.point (G.xy (#minX b, #minY b)))
+    else if Real.== (#minX b, #maxX b) orelse Real.== (#minY b, #maxY b) then
+      G.withSrid srid (G.lineString (Vector.fromList [
         G.xy (#minX b, #minY b),
-        G.xy (#maxX b, #minY b),
-        G.xy (#maxX b, #maxY b),
-        G.xy (#minX b, #maxY b),
-        G.xy (#minX b, #minY b)
-      ]
-    in
-      G.withSrid srid (G.polygon {exterior = ring, holes = Vector.fromList []})
-    end
+        G.xy (#maxX b, #maxY b)
+      ]))
+    else
+      let
+        val ring = Vector.fromList [
+          G.xy (#minX b, #minY b),
+          G.xy (#maxX b, #minY b),
+          G.xy (#maxX b, #maxY b),
+          G.xy (#minX b, #maxY b),
+          G.xy (#minX b, #minY b)
+        ]
+      in
+        G.withSrid srid (G.polygon {exterior = ring, holes = Vector.fromList []})
+      end
 
   fun queryBox (Index {tree, entries, ...}, b : G.bbox) : ('a * G.t) list =
     if not (Real.isFinite (#minX b) andalso Real.isFinite (#minY b)
@@ -150,21 +159,14 @@ struct
     else
       let
         val ids = S2D.queryRtreeBox (tree, G.bboxToGeom2d b)
-        val rectPolyNone = boxToPolygon NONE b
+        val prepRect = GP.prepare (boxToGeom NONE b)
         fun refine (id, acc) =
           case IntMap.find (entries, id) of
             NONE => acc
           | SOME ent =>
-              let
-                val rectPoly =
-                  case #srid (#geom ent) of
-                    NONE => rectPolyNone
-                  | s => G.withSrid s rectPolyNone
-              in
-                if GT.intersects (rectPoly, #geom ent) then
-                  (#value ent, #geom ent) :: acc
-                else acc
-              end
+              if GP.intersects (prepRect, G.withSrid NONE (#geom ent)) then
+                (#value ent, #geom ent) :: acc
+              else acc
       in
         List.rev (List.foldl refine [] ids)
       end
@@ -198,12 +200,10 @@ struct
         NONE => []
       | SOME qb =>
           let
-            val cx = 0.5 * (#minX qb + #maxX qb)
-            val cy = 0.5 * (#minY qb + #maxY qb)
+            val cx = 0.5 * #minX qb + 0.5 * #maxX qb
+            val cy = 0.5 * #minY qb + 0.5 * #maxY qb
             val center = Geom2d.pt (cx, cy)
-            val dx = #maxX qb - cx
-            val dy = #maxY qb - cy
-            val qRadius = Math.sqrt (dx * dx + dy * dy)
+            val qRadius = Geom2d.dist (center, Geom2d.pt (#maxX qb, #maxY qb))
             val initCandIds = List.map #1 (S2D.nearestKRtree (tree, center, Int.max (k, 16)))
             fun evalId id =
               case IntMap.find (entries, id) of
@@ -225,9 +225,10 @@ struct
                       Real.posInf
                     else
                       #4 (List.last topInit)
+                  val searchR = kthDist + qRadius + 1.0e~12
                   val finalIds =
-                    if Real.isFinite kthDist then
-                      S2D.queryRtreePoint (tree, center, kthDist + qRadius + 1.0e~12)
+                    if Real.isFinite searchR then
+                      S2D.queryRtreePoint (tree, center, searchR)
                     else
                       S2D.queryRtreeBox (tree,
                         case S2D.rtreeBounds tree of
@@ -412,8 +413,14 @@ struct
         val maxCoord = 1073741823.0  (* 2^30 - 1, 31-bit safe *)
         val dx = #maxX b - #minX b
         val dy = #maxY b - #minY b
-        val fx = if dx <= 0.0 then 0.0 else (x - #minX b) / dx
-        val fy = if dy <= 0.0 then 0.0 else (y - #minY b) / dy
+        val fx =
+          if dx <= 0.0 then 0.0
+          else if Real.isFinite dx then (x - #minX b) / dx
+          else (0.5 * x - 0.5 * #minX b) / (0.5 * #maxX b - 0.5 * #minX b)
+        val fy =
+          if dy <= 0.0 then 0.0
+          else if Real.isFinite dy then (y - #minY b) / dy
+          else (0.5 * y - 0.5 * #minY b) / (0.5 * #maxY b - 0.5 * #minY b)
         val cx = Real.max (0.0, Real.min (1.0, fx))
         val cy = Real.max (0.0, Real.min (1.0, fy))
         val ix = Int.min (1073741823, Real.floor (cx * maxCoord))
@@ -672,15 +679,143 @@ struct
         List.rev (IdSet.foldl refine [] cands)
       end
 
+  fun edgeIntersectsLatLngRect (loLat : real, hiLat : real, loLon : real, hiLon : real,
+                                isFullLon : bool, a : GS.s2_point, b : GS.s2_point) : bool =
+    let
+      val twoPi = 2.0 * Math.pi
+      val halfPi = 0.5 * Math.pi
+      fun dot3 (u : GS.s2_point, v : GS.s2_point) = #x u * #x v + #y u * #y v + #z u * #z v
+      fun cross3 (u : GS.s2_point, v : GS.s2_point) : GS.s2_point = {
+        x = #y u * #z v - #z u * #y v,
+        y = #z u * #x v - #x u * #z v,
+        z = #x u * #y v - #y u * #x v
+      }
+      fun norm3 (u : GS.s2_point) = Math.sqrt (dot3 (u, u))
+      fun lonIn (lon : real) : bool =
+        if isFullLon then true
+        else if loLon <= hiLon then
+          (lon >= loLon - 1.0e~11 andalso lon <= hiLon + 1.0e~11)
+          orelse (lon + twoPi >= loLon - 1.0e~11 andalso lon + twoPi <= hiLon + 1.0e~11)
+          orelse (lon - twoPi >= loLon - 1.0e~11 andalso lon - twoPi <= hiLon + 1.0e~11)
+        else
+          lon >= loLon - 1.0e~11 orelse lon <= hiLon + 1.0e~11
+      fun ptInRect (p : GS.s2_point) : bool =
+        let
+          val zc = Real.max (~1.0, Real.min (1.0, #z p))
+          val lat = Math.asin zc
+        in
+          if lat < loLat - 1.0e~11 orelse lat > hiLat + 1.0e~11 then false
+          else if Real.abs lat >= halfPi - 1.0e~11 then true
+          else lonIn (Math.atan2 (#y p, #x p))
+        end
+    in
+      if ptInRect a orelse ptInRect b then true
+      else
+        let
+          val ab = dot3 (a, b)
+          val nRaw = cross3 (a, b)
+          val nLen = norm3 nRaw
+        in
+          if nLen <= 1.0e~15 then false
+          else
+            let
+              val n : GS.s2_point = {x = #x nRaw / nLen, y = #y nRaw / nLen, z = #z nRaw / nLen}
+              val theta = Math.atan2 (nLen, ab)
+              val u = cross3 (n, a)
+              val bn = cross3 (b, n)
+              fun onArc (p : GS.s2_point) : bool =
+                dot3 (p, u) >= ~1.0e~11 andalso dot3 (p, bn) >= ~1.0e~11
+              fun wrap2Pi x =
+                let val r = Real.rem (x, twoPi)
+                in if r < 0.0 then r + twoPi else r end
+              (* 1. Intersections with north and south parallels. *)
+              val rZ = Math.sqrt (#z a * #z a + #z u * #z u)
+              fun checkParallel (phi : real) : bool =
+                if rZ <= 1.0e~15 then false
+                else
+                  let
+                    val s = Math.sin phi
+                  in
+                    if Real.abs s > rZ + 1.0e~12 then false
+                    else
+                      let
+                        val alpha = Math.atan2 (#z u, #z a)
+                        val delta = Math.acos (Real.max (~1.0, Real.min (1.0, s / rZ)))
+                        fun testT rawT =
+                          let val t = wrap2Pi rawT
+                          in
+                            if t <= theta + 1.0e~11 orelse t >= twoPi - 1.0e~11 then
+                              let
+                                val tt = Real.max (0.0, Real.min (theta, if t >= twoPi - 1.0e~11 then 0.0 else t))
+                                val ct = Math.cos tt
+                                val st = Math.sin tt
+                                val p : GS.s2_point = {
+                                  x = #x a * ct + #x u * st,
+                                  y = #y a * ct + #y u * st,
+                                  z = #z a * ct + #z u * st
+                                }
+                              in
+                                ptInRect p
+                              end
+                            else false
+                          end
+                      in
+                        testT (alpha + delta) orelse testT (alpha - delta)
+                      end
+                  end
+              (* 2. Intersections with west and east meridians when not full-lon. *)
+              fun checkMeridian (lam : real) : bool =
+                let
+                  val m : GS.s2_point = {x = ~(Math.sin lam), y = Math.cos lam, z = 0.0}
+                  val qRaw = cross3 (n, m)
+                  val qLen = norm3 qRaw
+                in
+                  if qLen <= 1.0e~15 then
+                    onArc (GS.fromLonLatRad (lam, loLat)) orelse onArc (GS.fromLonLatRad (lam, hiLat))
+                  else
+                    let
+                      val q : GS.s2_point = {x = #x qRaw / qLen, y = #y qRaw / qLen, z = #z qRaw / qLen}
+                      val nq : GS.s2_point = {x = ~(#x q), y = ~(#y q), z = ~(#z q)}
+                    in
+                      (onArc q andalso ptInRect q) orelse (onArc nq andalso ptInRect nq)
+                    end
+                end
+            in
+              checkParallel loLat orelse checkParallel hiLat
+              orelse (not isFullLon andalso (checkMeridian loLon orelse checkMeridian hiLon))
+            end
+        end
+    end
+
   fun querySphereRect (SphereIndex {entries, sortedCells, deltaCells, ...}, rect : GS.s2_lat_lng_rect) =
     if GS.rectIsEmpty rect then []
     else
       let
+        val degToRad = Math.pi / 180.0
+        val halfPi = 0.5 * Math.pi
         val qCells = S2.coverRect sphereCoverOpts rect
         val cands = collectCandidates (sortedCells, deltaCells, qCells)
         val b = GS.rectBoundsDeg rect
-        (* Build geodesic rectangle polygon only when rect does not span full 360 deg; for full-lon bands test rectIntersects/vertices *)
+        val loLat = #loLat b * degToRad
+        val hiLat = #hiLat b * degToRad
+        val loLon = #loLon b * degToRad
+        val hiLon = #hiLon b * degToRad
         val isFullLon = GS.rectIsFull rect orelse (#hiLon b - #loLon b >= 360.0 - 1.0e~9)
+        val c0 = GS.fromLonLatRad (loLon, loLat)
+        val c1 = GS.fromLonLatRad (hiLon, loLat)
+        val c2 = GS.fromLonLatRad (hiLon, hiLat)
+        val c3 = GS.fromLonLatRad (loLon, hiLat)
+        val midLon =
+          if isFullLon then 0.0
+          else if loLon <= hiLon then 0.5 * (loLon + hiLon)
+          else
+            let val m = 0.5 * (loLon + hiLon + 2.0 * Math.pi)
+            in if m > Math.pi then m - 2.0 * Math.pi else m end
+        val midPt = GS.fromLonLatRad (midLon, 0.5 * (loLat + hiLat))
+        val northPole : GS.s2_point = {x = 0.0, y = 0.0, z = 1.0}
+        val southPole : GS.s2_point = {x = 0.0, y = 0.0, z = ~1.0}
+        val hasNorth = hiLat >= halfPi - 1.0e~11
+        val hasSouth = loLat <= ~halfPi + 1.0e~11
         fun refine (eid, acc) =
           case IntMap.find (entries, eid) of
             NONE => acc
@@ -689,15 +824,7 @@ struct
                 val poly = #poly ent
               in
                 if GS.polygonIsEmpty poly then acc
-                else if GS.polygonIsFull poly orelse isFullLon then
-                  if GS.polygonIsFull poly then (#value ent, poly) :: acc
-                  else
-                    let
-                      val ls = GS.loops poly
-                      val polyRect = Vector.foldl (fn (lp, r) => GS.rectUnion (r, GS.loopGetRectBound lp)) GS.emptyRect ls
-                    in
-                      if GS.rectIntersects (rect, polyRect) then (#value ent, poly) :: acc else acc
-                    end
+                else if GS.polygonIsFull poly then (#value ent, poly) :: acc
                 else
                   let
                     val ls = GS.loops poly
@@ -705,26 +832,31 @@ struct
                     val rectHit =
                       if not (GS.rectIntersects (rect, polyRect)) then false
                       else
-                        let
-                          val c0 = GS.fromLonLatDeg (#loLon b, #loLat b)
-                          val c1 = GS.fromLonLatDeg (#hiLon b, #loLat b)
-                          val c2 = GS.fromLonLatDeg (#hiLon b, #hiLat b)
-                          val c3 = GS.fromLonLatDeg (#loLon b, #hiLat b)
-                          val cornersInPoly =
-                            GS.containsPoint (poly, c0) orelse GS.containsPoint (poly, c1)
-                            orelse GS.containsPoint (poly, c2) orelse GS.containsPoint (poly, c3)
-                          val vertsInRect =
-                            Vector.exists (fn lp =>
-                              Vector.exists (fn v => GS.rectContains (rect, v)) (GS.loopVertices lp)) ls
-                        in
-                          cornersInPoly orelse vertsInRect orelse
+                        GS.containsPoint (poly, c0)
+                        orelse GS.containsPoint (poly, c1)
+                        orelse GS.containsPoint (poly, c2)
+                        orelse GS.containsPoint (poly, c3)
+                        orelse GS.containsPoint (poly, midPt)
+                        orelse (hasNorth andalso GS.containsPoint (poly, northPole))
+                        orelse (hasSouth andalso GS.containsPoint (poly, southPole))
+                        orelse Vector.exists (fn lp =>
                           let
-                            val rectPoly = GS.fromLoops (Vector.fromList [
-                              GS.loopFromPoints (Vector.fromList [c0, c1, c2, c3])])
+                            val vs = GS.loopVertices lp
+                            val vn = Vector.length vs
+                            fun scan i =
+                              if i >= vn then false
+                              else
+                                let
+                                  val u = Vector.sub (vs, i)
+                                  val v = Vector.sub (vs, (i + 1) mod vn)
+                                in
+                                  GS.rectContains (rect, u)
+                                  orelse edgeIntersectsLatLngRect (loLat, hiLat, loLon, hiLon, isFullLon, u, v)
+                                  orelse scan (i + 1)
+                                end
                           in
-                            GS.intersects (poly, rectPoly)
-                          end
-                        end
+                            scan 0
+                          end) ls
                   in
                     if rectHit then (#value ent, poly) :: acc else acc
                   end
@@ -796,10 +928,11 @@ struct
               let
                 val cap = GS.capFromAxisAngle (pt, r)
                 val hits = querySphereCap (idx, cap)
+                val scored = List.map (fn (v, p) => (v, p, pointToPolyDistanceRad (pt, p))) hits
+                val strictCount = List.foldl (fn ((_, _, d), c) => if d <= r then c + 1 else c) 0 scored
               in
-                if List.length hits >= k then
+                if strictCount >= k then
                   let
-                    val scored = List.map (fn (v, p) => (v, p, pointToPolyDistanceRad (pt, p))) hits
                     val sorted = LS.sort (fn ((_, _, d1), (_, _, d2)) => Real.compare (d1, d2)) scored
                   in
                     takeK (k, sorted)

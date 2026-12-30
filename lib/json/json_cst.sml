@@ -134,18 +134,32 @@ struct
       String.substring (s, lineStart, wsEnd - lineStart)
     end
 
+  fun isWhitespaceOnly (s : string) : bool =
+    CharVector.all (fn c => c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r") s
+
   (* Scan same-line inline trivia starting at `fromOff` up to (not including)
      newline or `limitOff`. Allows spaces, tabs, same-line // comment, and
-     same-line /* ... */ comments. *)
-  fun scanInlineEnd (src : string, fromOff : int, limitOff : int, allowComments : bool) : int =
+     same-line /* ... */ comments. Keeps same-line inter-element whitespace as
+     the next element's leadTrivia when no comment or newline follows. *)
+  fun scanInlineEnd (src : string, fromOff : int, limitOff : int, allowComments : bool, isJson5 : bool) : int =
     let
-      fun go i =
-        if i >= limitOff then limitOff
+      fun isLineSep j =
+        let val c = String.sub (src, j)
+        in
+          c = #"\n" orelse c = #"\r"
+          orelse (isJson5 andalso j + 2 < limitOff
+                  andalso Char.ord c = 0xE2
+                  andalso Char.ord (String.sub (src, j + 1)) = 0x80
+                  andalso let val b2 = Char.ord (String.sub (src, j + 2))
+                          in b2 = 0xA8 orelse b2 = 0xA9 end)
+        end
+      fun go (i, lastCommit) =
+        if i >= limitOff then lastCommit
         else
           let val c = String.sub (src, i)
           in
-            if c = #" " orelse c = #"\t" then go (i + 1)
-            else if c = #"\n" orelse c = #"\r" then i
+            if c = #" " orelse c = #"\t" then go (i + 1, lastCommit)
+            else if isLineSep i then i
             else if allowComments andalso c = #"/" andalso i + 1 < limitOff then
               let val c2 = String.sub (src, i + 1)
               in
@@ -153,24 +167,24 @@ struct
                   let
                     fun toEol j =
                       if j >= limitOff then limitOff
-                      else
-                        let val ch = String.sub (src, j)
-                        in if ch = #"\n" orelse ch = #"\r" then j else toEol (j + 1) end
+                      else if isLineSep j then j
+                      else toEol (j + 1)
                   in toEol (i + 2) end
                 else if c2 = #"*" then
                   let
                     fun toClose j =
-                      if j + 1 >= limitOff then i
-                      else if String.sub (src, j) = #"\n" orelse String.sub (src, j) = #"\r" then i
-                      else if String.sub (src, j) = #"*" andalso String.sub (src, j + 1) = #"/" then go (j + 2)
+                      if j + 1 >= limitOff then lastCommit
+                      else if isLineSep j then lastCommit
+                      else if String.sub (src, j) = #"*" andalso String.sub (src, j + 1) = #"/" then
+                        go (j + 2, j + 2)
                       else toClose (j + 1)
                   in toClose (i + 2) end
-                else i
+                else lastCommit
               end
-            else i
+            else lastCommit
           end
     in
-      go fromOff
+      go (fromOff, fromOff)
     end
 
   (* ---- CST Parser over JsonLexer tokens ---- *)
@@ -265,7 +279,7 @@ struct
           | JsonLexer.TLBrace =>
               let
                 val () = checkDepth (depth + 1, sp)
-                val (members, trailStart, closeSp) = parseObjectMembers (depth + 1, en, 0, [])
+                val (members, trailStart, closeSp) = parseObjectMembers (depth + 1, en, 0, JsonUtil.StrMap.empty, [])
                 val cStart = spStart closeSp
                 val cEnd = spEnd closeSp
                 val nd = NObject {
@@ -305,7 +319,7 @@ struct
                       val cmEnd = spEnd sepSp
                       val (_, afterTokSp) = peek ()
                       val nextStart = spStart afterTokSp
-                      val inlEnd = scanInlineEnd (src, cmEnd, nextStart, allowComments)
+                      val inlEnd = scanInlineEnd (src, cmEnd, nextStart, allowComments, isJson5)
                       val item = ArrItem {
                         leadTrivia = lead,
                         value = vNode,
@@ -328,7 +342,7 @@ struct
                     let
                       val _ = bump ()
                       val closeStart = spStart sepSp
-                      val inlEnd = scanInlineEnd (src, vEnd, closeStart, allowComments)
+                      val inlEnd = scanInlineEnd (src, vEnd, closeStart, allowComments, isJson5)
                       val item = ArrItem {
                         leadTrivia = lead,
                         value = vNode,
@@ -361,7 +375,7 @@ struct
           | _ => fail (JsonPos.Syntax, "E_KEY", "expected object property name", sp)
         end
 
-      and parseObjectMembers (depth, cursorOff, count, acc) =
+      and parseObjectMembers (depth, cursorOff, count, seen, acc) =
         let
           val (nextTok, nextSp) = peek ()
         in
@@ -373,13 +387,14 @@ struct
                 val c' = count + 1
                 val () = checkObjectMembers (c', nextSp)
                 val (key, kStart, kEnd, kSp) = parseObjKey ()
-                val () =
+                val seen' =
                   case JsonConfig.duplicateKeysOf cfg of
                     JsonConfig.RejectDuplicate =>
-                      if List.exists (fn ObjMember m => #key m = key) acc then
-                        fail (JsonPos.DuplicateKey, "E_DUPLICATE_KEY", "duplicate object key '" ^ key ^ "'", kSp)
-                      else ()
-                  | _ => ()
+                      (case JsonUtil.StrMap.find (seen, key) of
+                         SOME () =>
+                           fail (JsonPos.DuplicateKey, "E_DUPLICATE_KEY", "duplicate object key '" ^ key ^ "'", kSp)
+                       | NONE => JsonUtil.StrMap.insert (seen, key, ()))
+                  | _ => seen
                 val (colTok, colSp) = bump ()
                 val () =
                   case colTok of
@@ -399,7 +414,7 @@ struct
                       val cmEnd = spEnd sepSp
                       val (_, afterTokSp) = peek ()
                       val nextStart = spStart afterTokSp
-                      val inlEnd = scanInlineEnd (src, cmEnd, nextStart, allowComments)
+                      val inlEnd = scanInlineEnd (src, cmEnd, nextStart, allowComments, isJson5)
                       val mem = ObjMember {
                         leadTrivia = lead,
                         key = key,
@@ -421,13 +436,13 @@ struct
                           else
                             fail (JsonPos.Syntax, "E_TRAILING_COMMA",
                                   "trailing comma in object is not allowed in strict RFC 8259 JSON", peekAfterSp)
-                      | _ => parseObjectMembers (depth, inlEnd, c', mem :: acc)
+                      | _ => parseObjectMembers (depth, inlEnd, c', seen', mem :: acc)
                     end
                 | JsonLexer.TRBrace =>
                     let
                       val _ = bump ()
                       val closeStart = spStart sepSp
-                      val inlEnd = scanInlineEnd (src, vEnd, closeStart, allowComments)
+                      val inlEnd = scanInlineEnd (src, vEnd, closeStart, allowComments, isJson5)
                       val mem = ObjMember {
                         leadTrivia = lead,
                         key = key,
@@ -760,42 +775,131 @@ struct
           if useTrailing then its' else stripLastItemComma its'
         end
 
+  fun ensureMemberComma (m as ObjMember r) =
+    case #comma r of SOME _ => m | NONE => setMemberComma (m, SOME (Dirty ","))
+
+  fun ensureItemComma (it as ArrItem r) =
+    case #comma r of SOME _ => it | NONE => setItemComma (it, SOME (Dirty ","))
+
+  fun ensureLeadingNewline (src : string, r : raw_text, eol : string) : raw_text =
+    let val s = rawToString (src, r)
+    in if hasNewline s then r else Dirty (eol ^ s) end
+
   (* ---- Comment extraction & update helpers ---- *)
+
+  fun splitCommentLines (isJson5 : bool, text : string) : string list =
+    let
+      val n = size text
+      fun isLs j =
+        isJson5 andalso j + 2 < n
+        andalso Char.ord (String.sub (text, j)) = 0xE2
+        andalso Char.ord (String.sub (text, j + 1)) = 0x80
+        andalso let val b2 = Char.ord (String.sub (text, j + 2))
+                in b2 = 0xA8 orelse b2 = 0xA9 end
+      fun go (startIdx, i, acc) =
+        if i >= n then List.rev (String.substring (text, startIdx, i - startIdx) :: acc)
+        else
+          let val c = String.sub (text, i)
+          in
+            if c = #"\n" then
+              go (i + 1, i + 1, String.substring (text, startIdx, i - startIdx) :: acc)
+            else if c = #"\r" then
+              let val nextI = if i + 1 < n andalso String.sub (text, i + 1) = #"\n" then i + 2 else i + 1
+              in go (nextI, nextI, String.substring (text, startIdx, i - startIdx) :: acc) end
+            else if isLs i then
+              go (i + 3, i + 3, String.substring (text, startIdx, i - startIdx) :: acc)
+            else go (startIdx, i + 1, acc)
+          end
+    in
+      go (0, 0, [])
+    end
+
+  fun validateCommentText (cfg : JsonConfig.config, text : string, allowNewlines : bool) : unit =
+    if not (Utf8.isValid text) then
+      raise JsonPos.JsonError {
+        category = JsonPos.Utf8,
+        code = "E_UTF8",
+        message = "invalid UTF-8 byte sequence in JSON comment",
+        span = JsonPos.emptySpan,
+        context = NONE
+      }
+    else if not allowNewlines then
+      if CharVector.exists (fn c => c = #"\n" orelse c = #"\r") text
+         orelse (JsonConfig.dialectOf cfg = JsonConfig.Json5
+                 andalso (String.isSubstring "\226\128\168" text orelse String.isSubstring "\226\128\169" text))
+      then
+        raise JsonPos.JsonError {
+          category = JsonPos.Serialization,
+          code = "E_COMMENT_NEWLINE",
+          message = "inline // comment cannot contain line terminators",
+          span = JsonPos.emptySpan,
+          context = NONE
+        }
+      else ()
+    else ()
 
   fun extractHeaderComment (trivia : string) : string option =
     let
-      val lines = String.fields (fn c => c = #"\n") trivia
-      fun stripCr s =
-        if size s > 0 andalso String.sub (s, size s - 1) = #"\r" then
-          String.substring (s, 0, size s - 1)
-        else s
-      val trimmedLines = List.map (fn l => Ascii.trim (stripCr l)) lines
-      fun collect ([], acc) = List.rev acc
-        | collect (l :: ls, acc) =
-            if String.isPrefix "//" l then
-              let val body = Ascii.trimLeft (String.extract (l, 2, NONE))
-              in collect (ls, body :: acc) end
-            else if String.isPrefix "/*" l andalso String.isSuffix "*/" l andalso size l >= 4 then
-              let val body = Ascii.trim (String.substring (l, 2, size l - 4))
-              in collect (ls, body :: acc) end
-            else collect (ls, acc)
+      val n = size trivia
+      fun collect (i, acc) =
+        if i >= n then List.rev acc
+        else
+          let val c = String.sub (trivia, i)
+          in
+            if c = #"/" andalso i + 1 < n then
+              let val c2 = String.sub (trivia, i + 1)
+              in
+                if c2 = #"/" then
+                  let
+                    fun toEol j =
+                      if j >= n then j
+                      else
+                        let val ch = String.sub (trivia, j)
+                        in if ch = #"\n" orelse ch = #"\r" then j else toEol (j + 1) end
+                    val e = toEol (i + 2)
+                    val body = Ascii.trim (String.substring (trivia, i + 2, e - (i + 2)))
+                  in collect (e, body :: acc) end
+                else if c2 = #"*" then
+                  let
+                    fun toClose j =
+                      if j + 1 >= n then n
+                      else if String.sub (trivia, j) = #"*" andalso String.sub (trivia, j + 1) = #"/" then j
+                      else toClose (j + 1)
+                    val e = toClose (i + 2)
+                    val rawBody = String.substring (trivia, i + 2, e - (i + 2))
+                    val nextI = if e + 2 <= n then e + 2 else n
+                    val cleaned = List.map Ascii.trim (splitCommentLines (false, rawBody))
+                    val nonEmpty =
+                      case cleaned of
+                        [single] => [single]
+                      | ls => List.filter (fn l => size l > 0) ls
+                    val acc' = List.foldl (fn (l, a) => l :: a) acc nonEmpty
+                  in collect (nextI, acc') end
+                else collect (i + 1, acc)
+              end
+            else collect (i + 1, acc)
+          end
     in
-      case collect (trimmedLines, []) of
+      case collect (0, []) of
         [] => NONE
       | cs => SOME (String.concatWith "\n" cs)
     end
 
-  fun replaceHeaderComment (oldTrivia : string, commentOpt : string option, eol : string) : raw_text =
+  fun replaceHeaderComment (cfg : JsonConfig.config, oldTrivia : string, commentOpt : string option, eol : string, isRoot : bool) : raw_text =
     let
-      val indent = trailingIndent oldTrivia
       val hadLeadingNl = hasNewline oldTrivia
-      val prefix = if hadLeadingNl then eol else ""
+      val indent = if hadLeadingNl orelse isRoot then trailingIndent oldTrivia else ""
+      val prefix = if isRoot then "" else eol
     in
       case commentOpt of
-        NONE => Dirty (prefix ^ indent)
+        NONE =>
+          if isRoot then Dirty indent
+          else if hadLeadingNl then Dirty (eol ^ indent)
+          else Dirty (trailingIndent oldTrivia)
       | SOME text =>
           let
-            val clines = String.fields (fn c => c = #"\n") text
+            val () = validateCommentText (cfg, text, true)
+            val clines = splitCommentLines (JsonConfig.dialectOf cfg = JsonConfig.Json5, text)
             val formatted =
               String.concat (List.map (fn l =>
                 if size l = 0 then indent ^ "//" ^ eol
@@ -815,10 +919,10 @@ struct
       else NONE
     end
 
-  fun replaceInlineComment (commentOpt : string option) : raw_text =
+  fun replaceInlineComment (cfg : JsonConfig.config, commentOpt : string option) : raw_text =
     case commentOpt of
       NONE => Dirty ""
-    | SOME text => Dirty (" // " ^ text)
+    | SOME text => (validateCommentText (cfg, text, false); Dirty (" // " ^ text))
 
   (* ---- Rendering & Diff Statistics ---- *)
 

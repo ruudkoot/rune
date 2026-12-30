@@ -144,7 +144,12 @@ struct
     ("withdrew", "withdraw"), ("withdrawn", "withdraw"),
     ("wrung", "wring"),
     ("wrote", "write"), ("written", "write"),
-    ("dying", "die"), ("tying", "tie"), ("vying", "vie")
+    ("dying", "die"), ("died", "die"),
+    ("tying", "tie"), ("tied", "tie"),
+    ("vying", "vie"), ("vied", "vie"),
+    ("lied", "lie"),
+    ("untying", "untie"), ("outlying", "outlie"), ("underlying", "underlie"),
+    ("agreed", "agree"), ("freed", "free")
   ]
 
   val irregularNounsList : (string * string) list = [
@@ -216,7 +221,13 @@ struct
     ("wives", "wife"),
     ("wolves", "wolf"),
     ("selves", "self"),
-    ("leaves", "leaf"),
+    ("omen", "omen"),
+    ("amen", "amen"),
+    ("hymen", "hymen"),
+    ("lumen", "lumen"),
+    ("abdomen", "abdomen"),
+    ("specimen", "specimen"),
+    ("regimen", "regimen"),
     ("fish", "fish"),
     ("sheep", "sheep"),
     ("deer", "deer"),

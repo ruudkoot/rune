@@ -190,11 +190,73 @@ struct
         List.length nanLayers = 1 andalso Vector.length (#panels2d cfNan) = 1)
     end
 
+  fun testEmptyAndNanFacetsDoNotPoisonSharedAxes () =
+    let
+      val book = FontBook.default ()
+      val nan = 0.0 / 0.0
+      (* Sparse 2x2 facetGrid:
+         (North, Alpha) and (North, Beta) have data in [100, 200] x [50, 80].
+         (South, Alpha) has only NaN rows.
+         (South, Beta) has 0 rows (completely empty facet cell). *)
+      val sparseRows : obs PlotStat.dataset =
+        Vector.fromList [
+          {species = "Alpha", region = "North", x = 100.0, y = 50.0, weight = 1.0},
+          {species = "Alpha", region = "North", x = 150.0, y = 65.0, weight = 1.0},
+          {species = "Beta",  region = "North", x = 120.0, y = 55.0, weight = 1.0},
+          {species = "Beta",  region = "North", x = 200.0, y = 80.0, weight = 1.0},
+          {species = "Alpha", region = "South", x = nan,   y = nan,  weight = 1.0}
+        ]
+      val figGrid = PlotStat.facetGrid {
+        rowBy = #region, colBy = #species, freeScales = false
+      } (fn (_, _, sub) =>
+        Plot.plot2d (PlotStat.scatterBy {x = #x, y = #y, colorBy = NONE, sizeBy = NONE} sub)) sparseRows
+      val cfGrid = Plot.compile book figGrid
+      val g0 = Vector.sub (#panels2d cfGrid, 0)
+      val g3 = Vector.sub (#panels2d cfGrid, 3)
+
+      val wrapRows : obs PlotStat.dataset =
+        Vector.fromList [
+          {species = "Valid", region = "North", x = 100.0, y = 50.0, weight = 1.0},
+          {species = "Valid", region = "North", x = 200.0, y = 80.0, weight = 1.0},
+          {species = "AllNan", region = "North", x = nan, y = nan, weight = 1.0}
+        ]
+      val figWrap = PlotStat.facetWrap {
+        by = #species, cols = 2, freeScales = false
+      } (fn (_, sub) =>
+        Plot.plot2d (PlotStat.scatterBy {x = #x, y = #y, colorBy = NONE, sizeBy = NONE} sub)) wrapRows
+      val cfWrap = Plot.compile book figWrap
+      val w0 = Vector.sub (#panels2d cfWrap, 0)
+      val w1 = Vector.sub (#panels2d cfWrap, 1)
+
+      val emptyRows : obs PlotStat.dataset = Vector.fromList []
+      val cfEmptyWrap = Plot.compile book (PlotStat.facetWrap {
+        by = #species, cols = 2, freeScales = false
+      } (fn (_, sub) => Plot.plot2d (PlotStat.scatterBy {x = #x, y = #y, colorBy = NONE, sizeBy = NONE} sub)) emptyRows)
+      val cfEmptyGrid = Plot.compile book (PlotStat.facetGrid {
+        rowBy = #region, colBy = #species, freeScales = false
+      } (fn (_, _, sub) => Plot.plot2d (PlotStat.scatterBy {x = #x, y = #y, colorBy = NONE, sizeBy = NONE} sub)) emptyRows)
+    in
+      check ("Empty and all-NaN facetGrid cells do not poison shared axes with fallback [-5, 5]",
+        Vector.length (#panels2d cfGrid) = 4
+        andalso #1 (#xLim g0) > 80.0 andalso #2 (#xLim g0) >= 200.0
+        andalso #1 (#yLim g0) > 40.0 andalso #2 (#yLim g0) >= 80.0
+        andalso approx (1.0e~9, #1 (#xLim g0), #1 (#xLim g3))
+        andalso approx (1.0e~9, #2 (#yLim g0), #2 (#yLim g3)));
+      check ("All-NaN facetWrap group does not poison shared axes",
+        Vector.length (#panels2d cfWrap) = 2
+        andalso #1 (#xLim w0) > 80.0 andalso #1 (#yLim w0) > 40.0
+        andalso approx (1.0e~9, #1 (#xLim w0), #1 (#xLim w1)));
+      check ("Empty dataset facetWrap and facetGrid compile cleanly",
+        Vector.length (#panels2d cfEmptyWrap) = 1
+        andalso Vector.length (#panels2d cfEmptyGrid) = 1)
+    end
+
   val tests =
     Test.describe "plot/plot-stat-facets"
       [Test.it "grouped-aesthetics" testGroupedAesthetics,
        Test.it "facet-wrap-and-facet-grid-shared-vs-free" testFacetWrapAndFacetGridSharedVsFree,
-       Test.it "line-by-large-reverse-and-nan" testLineByLargeReverseAndNan]
+       Test.it "line-by-large-reverse-and-nan" testLineByLargeReverseAndNan,
+       Test.it "empty-and-nan-facets-shared-axes" testEmptyAndNanFacetsDoNotPoisonSharedAxes]
 end
 
 structure PlotStatFacetsTestsMain =

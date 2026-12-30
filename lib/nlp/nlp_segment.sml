@@ -279,13 +279,14 @@ struct
         | mergeSegs ((lo1, hi1, r1) :: (lo2, hi2, r2) :: rest, acc) =
             if r1 = "." andalso r2 = "." andalso hi1 = lo2 then
               let
-                fun takeDots (curHi, curStr, xs) =
+                fun takeDots (curHi, xs) =
                   case xs of
                     (loK, hiK, ".") :: xs' =>
-                      if curHi = loK then takeDots (hiK, curStr ^ ".", xs')
-                      else (curHi, curStr, xs)
-                  | _ => (curHi, curStr, xs)
-                val (endHi, ellStr, rem) = takeDots (hi2, "..", rest)
+                      if curHi = loK then takeDots (hiK, xs')
+                      else (curHi, xs)
+                  | _ => (curHi, xs)
+                val (endHi, rem) = takeDots (hi2, rest)
+                val ellStr = String.substring (s, lo1, endHi - lo1)
               in
                 mergeSegs (rem, analyzeRawSeg (ellStr, lo1, endHi) :: acc)
               end
@@ -548,7 +549,7 @@ struct
                 let
                   val nonPer = cWord - cPer
                   val noDots = stripDots ty
-                  val charLen = String.size noDots
+                  val charLen = Utf8.size noDots
                   val ll = dunningLogLikelihood (nPer, cWord, cPer, nToks)
                   val fLen = Math.exp (~ (Real.fromInt (Int.min (charLen, 20))))
                   val fPer = Real.fromInt (countDots ty + 1)

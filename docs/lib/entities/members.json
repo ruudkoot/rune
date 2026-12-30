@@ -50,7 +50,7 @@
      "kind": "val",
      "name": "resolveCatalog",
      "spec": "val resolveCatalog : {publicId : string option, systemId : string} -> set option",
-     "doc": "`resolveCatalog {publicId, systemId}` matches standard W3C Public IDs or\nSystem URIs to their offline entity set.\n\nRecognises W3C Public IDs and `http://www.w3.org/2003/entities/2007/*.ent`\n(or `xhtml-*.ent`) System URIs, returning `NONE` when unrecognised.\n\n**Example** `resolveCatalog {publicId = SOME \"-//W3C//ENTITIES Combined Set//EN//XML\", systemId = \"\"} = SOME W3cAll`\n\n",
+     "doc": "`resolveCatalog {publicId, systemId}` matches standard W3C Public IDs or\nSystem URIs to their offline entity set.\n\nRecognises W3C and ISO 8879 / ISO 9573-13 Public IDs, and\n`http://www.w3.org/2003/entities/2007/*.ent` (or `xhtml-*.ent`) System\nURIs, returning `NONE` when unrecognised.\n\n**Example** `resolveCatalog {publicId = SOME \"-//W3C//ENTITIES Combined Set//EN//XML\", systemId = \"\"} = SOME W3cAll`\n\n",
      "page": "sig/ENTITIES.md#val-resolvecatalog"
     },
     {

@@ -21,9 +21,11 @@ structure Scheduler :> SCHEDULER
 | --- | --- | --- |
 | [`Scheduler`](../str/Scheduler.md) | The scheduler: priorities by critical path, admission by CPUs, memory, pools and exclusion, and a simulation on a clock of its own. | [lib/test/runner/scheduler.sml](../../../../../lib/test/runner/scheduler.sml) |
 
-Which jobs to start (docs/plans/unit-testing.md, D12): the jobs of a run,
-what has ended and what is free decide it, so that it can be tested on a
-simulated clock.
+Critical-path job scheduler over CPUs, memory, pools, exclusion, and
+dependencies (docs/plans/unit-testing.md, D12).
+
+Given the jobs of a run, what has ended, and what is free, it decides which
+jobs start next and can simulate a schedule on a clock of its own.
 
 A job takes CPUs and megabytes of memory while it runs, may hold named
 pools (mutexes: two jobs that name one never overlap), may be exclusive

@@ -22,8 +22,10 @@ structure Lha :> LHA
 | [`Lha`](../str/Lha.md) | Safe-by-default random-access LHA / LHarc / LArc / PMarc archive reader, validator, inspector, and one-shot creator (docs/plans/lib/lha.md, M5). | [lib/lha/lha.sml](../../../../lib/lha/lha.sml) |
 
 Safe-by-default random-access LHA / LHarc / LArc / PMarc archive reader,
-validator, inspector, and one-shot creator (Levels 0-3, all standard and
-classic codecs, Shift\_JIS-safe filenames, SFX stubs, 64-bit sizes).
+validator, inspector, and creator.
+
+Supports Header Levels 0-3, standard and classic compression codecs,
+Shift\_JIS-safe filenames, SFX stubs, and 64-bit sizes.
 
 ## Contents
 

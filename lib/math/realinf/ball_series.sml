@@ -647,20 +647,17 @@ struct
           val f0 = coeffVec ops (f, 0)
           val f1 = coeffVec ops (f, 1)
         in
-          if not (#containsZero ops f0) orelse #containsZero ops f1 orelse
-             not (#isFinite ops f0) orelse not (#isFinite ops f1) then
+          if not (#isZero ops f0) orelse #containsZero ops f1 orelse
+             not (#isFinite ops f1) then
             indetVec ops n
           else if n = 1 then
-            constVec (if #isZero ops f0 then #zero ops else #neg ops (#divide ops prec (f0, f1)))
+            constVec (#zero ops)
           else if n = 2 then
-            Vector.fromList [if #isZero ops f0 then #zero ops else #neg ops (#divide ops prec (f0, f1)),
-                             #inv ops prec f1]
+            Vector.fromList [#zero ops, #inv ops prec f1]
           else
             let
               val wp = workPrec (prec, n)
-              val r0 =
-                Vector.fromList [if #isZero ops f0 then #zero ops else #neg ops (#divide ops wp (f0, f1)),
-                                 #inv ops wp f1]
+              val r0 = Vector.fromList [#zero ops, #inv ops wp f1]
               val xPoly = Vector.fromList [#zero ops, #one ops]
               val df = derivVec ops wp (truncateVec (n, f))
               fun loop (k, r) =
@@ -694,28 +691,40 @@ struct
         val a0 = coeffVec ops (a, 0)
       in
         if #isZero ops a0 then
-          (* Check for leading exact zeros x^(2m) * u(x). *)
+          (* Check for leading exact zeros x^(2m) * u(x) up to degree 2n - 1. *)
           let
-            val len = Int.min (n, Vector.length a)
+            val aLen = Vector.length a
+            val scanLim = Int.min (aLen, Int.* (2, n))
             fun findFirst i =
-              if Int.>= (i, len) then NONE
+              if Int.>= (i, scanLim) then NONE
               else if #isZero ops (Vector.sub (a, i)) then findFirst (Int.+ (i, 1))
               else SOME i
           in
             case findFirst 0 of
               NONE => Vector.tabulate (n, fn _ => #zero ops)
             | SOME k =>
-                if Int.rem (k, 2) = 1 orelse #containsZero ops (Vector.sub (a, k)) then
-                  indetVec ops n
-                else
-                  let
-                    val m = Int.quot (k, 2)
-                    val shifted = sliceVec ops (a, k, len)
-                    val subRoot = sqrtCore ops (wp, Int.- (n, m), shifted)
-                  in
-                    Vector.tabulate (n, fn i =>
-                      if Int.< (i, m) then #zero ops else coeffVec ops (subRoot, Int.- (i, m)))
-                  end
+                let
+                  val ak = Vector.sub (a, k)
+                in
+                  if Int.rem (k, 2) = 1 orelse
+                     #containsZero ops ak orelse
+                     not (#isFinite ops ak) orelse
+                     not (#isFinite ops (#rsqrt ops wp ak)) then
+                    indetVec ops n
+                  else
+                    let
+                      val m = Int.quot (k, 2)
+                      val remN = Int.- (n, m)
+                      val shifted = sliceVec ops (a, k, Int.min (aLen, Int.+ (k, remN)))
+                      val subRoot = sqrtCore ops (wp, remN, shifted)
+                    in
+                      if Vector.length subRoot > 0 andalso not (#isFinite ops (Vector.sub (subRoot, 0))) then
+                        indetVec ops n
+                      else
+                        Vector.tabulate (n, fn i =>
+                          if Int.< (i, m) then #zero ops else coeffVec ops (subRoot, Int.- (i, m)))
+                    end
+                end
           end
         else if #containsZero ops a0 orelse not (#isFinite ops a0) then
           indetVec ops n
@@ -723,26 +732,32 @@ struct
           constVec (#sqrt ops wp a0)
         else
           let
-            val r0 = constVec (#rsqrt ops wp a0)
-            fun loop (k, r) =
-              if Int.>= (k, n) then truncateVec (n, r)
-              else
-                let
-                  val k' = Int.min (n, Int.* (2, k))
-                  val r2 = mulCore ops (wp, k', r, r)
-                  val ar2 = mulCore ops (wp, k', a, r2)
-                  val hi = sliceVec ops (ar2, k, k')
-                  val halfNeg = scaleVec ops wp (#neg ops (#mul2Exp ops (#one ops, IntInf.~ z1)),
-                                  mulCore ops (wp, Int.- (k', k), r, hi))
-                  val deltaPadded = padVec ops (Int.- (k', k), halfNeg)
-                in
-                  loop (k', concatVec (r, deltaPadded))
-                end
-            val rInv = loop (1, r0)
-            val prod = padVec ops (n, mulCore ops (wp, n, a, rInv))
-            val s0 = #sqrt ops wp a0
+            val r0v = #rsqrt ops wp a0
           in
-            Vector.tabulate (n, fn i => if i = 0 then s0 else Vector.sub (prod, i))
+            if not (#isFinite ops r0v) then indetVec ops n
+            else
+              let
+                val r0 = constVec r0v
+                fun loop (k, r) =
+                  if Int.>= (k, n) then truncateVec (n, r)
+                  else
+                    let
+                      val k' = Int.min (n, Int.* (2, k))
+                      val r2 = mulCore ops (wp, k', r, r)
+                      val ar2 = mulCore ops (wp, k', a, r2)
+                      val hi = sliceVec ops (ar2, k, k')
+                      val halfNeg = scaleVec ops wp (#neg ops (#mul2Exp ops (#one ops, IntInf.~ z1)),
+                                      mulCore ops (wp, Int.- (k', k), r, hi))
+                      val deltaPadded = padVec ops (Int.- (k', k), halfNeg)
+                    in
+                      loop (k', concatVec (r, deltaPadded))
+                    end
+                val rInv = loop (1, r0)
+                val prod = padVec ops (n, mulCore ops (wp, n, a, rInv))
+                val s0 = #sqrt ops wp a0
+              in
+                Vector.tabulate (n, fn i => if i = 0 then s0 else Vector.sub (prod, i))
+              end
           end
       end
 

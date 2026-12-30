@@ -90,29 +90,67 @@ struct
           mapped
       end
 
+  fun isAllDigits (s : string, i : int, stop : int) : bool =
+    i < stop andalso
+    let fun loop k = k >= stop orelse (Char.isDigit (String.sub (s, k)) andalso loop (k + 1))
+    in loop i end
+
   fun parseRealStrict (label : string, raw : string) : real =
     let
       val s = Ascii.trim raw
       val n = String.size s
+      fun dig i = i < n andalso Char.isDigit (String.sub (s, i))
+      fun skipDig i = if dig i then skipDig (i + 1) else i
     in
       if n = 0 then failFmtDet ("empty numeric value", label)
       else
         let
-          fun hasTilde i =
-            if i >= n then false
-            else if String.sub (s, i) = #"~" then true
-            else hasTilde (i + 1)
-          val _ = if hasTilde 0 then failFmtDet ("invalid '~' in numeric literal", label) else ()
-          val smlStr =
-            CharVector.tabulate (n, fn i =>
-              let val c = String.sub (s, i)
-              in if c = #"-" then #"~" else c end)
+          val (neg, i0) =
+            case String.sub (s, 0) of
+              #"-" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+          val iIntEnd = skipDig i0
+          val hasInt = iIntEnd > i0
+          val (hasDot, iFracStart, iFracEnd) =
+            if iIntEnd < n andalso String.sub (s, iIntEnd) = #"." then
+              (true, iIntEnd + 1, skipDig (iIntEnd + 1))
+            else
+              (false, iIntEnd, iIntEnd)
+          val hasFrac = iFracEnd > iFracStart
         in
-          case Real.fromString smlStr of
-            NONE => failFmtDet ("malformed numeric value", label ^ ": " ^ s)
-          | SOME v =>
-              if Real.isFinite v then v
-              else failFmtDet ("non-finite numeric value", label)
+          if not hasInt andalso not hasFrac then
+            failFmtDet ("malformed numeric value", label ^ ": " ^ s)
+          else
+            let
+              val intPart = if hasInt then String.substring (s, i0, iIntEnd - i0) else "0"
+              val fracPart =
+                if hasDot then
+                  "." ^ (if hasFrac then String.substring (s, iFracStart, iFracEnd - iFracStart) else "0")
+                else ""
+              val expPart =
+                if iFracEnd = n then ""
+                else if String.sub (s, iFracEnd) = #"e" orelse String.sub (s, iFracEnd) = #"E" then
+                  let
+                    val (eNeg, eStart) =
+                      if iFracEnd + 1 < n andalso String.sub (s, iFracEnd + 1) = #"-" then (true, iFracEnd + 2)
+                      else if iFracEnd + 1 < n andalso String.sub (s, iFracEnd + 1) = #"+" then (false, iFracEnd + 2)
+                      else (false, iFracEnd + 1)
+                    val eEnd = skipDig eStart
+                  in
+                    if eEnd > eStart andalso eEnd = n then
+                      "e" ^ (if eNeg then "~" else "") ^ String.substring (s, eStart, eEnd - eStart)
+                    else failFmtDet ("malformed numeric value", label ^ ": " ^ s)
+                  end
+                else failFmtDet ("malformed numeric value", label ^ ": " ^ s)
+              val smlStr = (if neg then "~" else "") ^ intPart ^ fracPart ^ expPart
+            in
+              case Real.scan Substring.getc (Substring.full smlStr) of
+                SOME (v, rest) =>
+                  if Substring.isEmpty rest andalso Real.isFinite v then v
+                  else failFmtDet ("non-finite numeric value", label)
+              | NONE => failFmtDet ("malformed numeric value", label ^ ": " ^ s)
+            end
         end
     end
 
@@ -120,11 +158,13 @@ struct
     let
       val s = Ascii.trim raw
     in
-      if String.size s = 0 then failFmtDet ("empty integer value", label)
+      if not (isAllDigits (s, 0, String.size s)) then
+        failFmtDet ("malformed integer value", label ^ ": " ^ s)
       else
-        case Int.fromString s of
-          SOME v => if v >= 0 then v else failFmtDet ("negative integer value", label)
-        | NONE => failFmtDet ("malformed integer value", label ^ ": " ^ s)
+        (case Int.fromString s of
+           SOME v => if v >= 0 then v else failFmtDet ("negative integer value", label)
+         | NONE => failFmtDet ("malformed integer value", label ^ ": " ^ s))
+        handle Overflow => failFmtDet ("integer overflow", label)
     end
 
   (* ---- Safe XmlConfig & error mapping ---- *)
@@ -166,7 +206,9 @@ struct
       val n = String.size t
       fun allDigits i = i >= n orelse (Ascii.isDigit (String.sub (t, i)) andalso allDigits (i + 1))
     in
-      if n > 0 andalso allDigits 0 then Int.fromString t else NONE
+      if n > 0 andalso allDigits 0 then
+        (Int.fromString t handle Overflow => NONE)
+      else NONE
     end
 
   fun suffixAfter (prefixes : string list, s : string) : string option =
@@ -185,21 +227,33 @@ struct
     in
       if low = "crs:84"
          orelse low = "urn:ogc:def:crs:ogc:1.3:crs84"
-         orelse low = "http://www.opengis.net/def/crs/ogc/1.3/crs84" then
+         orelse low = "http://www.opengis.net/def/crs/ogc/1.3/crs84"
+         orelse low = "https://www.opengis.net/def/crs/ogc/1.3/crs84" then
         {crs = SOME Crs.crs84, srid = SOME 4326, swapAxes = false}
       else
         let
           val epsgPrefixes = [
-            "urn:ogc:def:crs:epsg::",
-            "urn:x-ogc:def:crs:epsg::",
+            "urn:ogc:def:crs:epsg:",
+            "urn:x-ogc:def:crs:epsg:",
             "http://www.opengis.net/def/crs/epsg/0/",
+            "https://www.opengis.net/def/crs/epsg/0/",
             "http://www.opengis.net/gml/srs/epsg.xml#",
+            "https://www.opengis.net/gml/srs/epsg.xml#",
             "epsg:"
           ]
+          fun extractCode rest =
+            (* For versioned URNs like "6.9:4326" or ":4326", take the segment after the last ':' *)
+            let
+              val parts = String.fields (fn c => c = #":") rest
+            in
+              case List.rev parts of
+                last :: _ => parseIntCode last
+              | [] => NONE
+            end
         in
           case suffixAfter (epsgPrefixes, s) of
             SOME rest =>
-              (case parseIntCode rest of
+              (case extractCode rest of
                  SOME code =>
                    let
                      val crsOpt = SOME (Crs.fromEpsg code) handle E.GisError _ => NONE
@@ -501,6 +555,7 @@ struct
                         segmentsPerQuadrant = #arcSegments ctx',
                         tolerance = #arcTolerance ctx'
                       }
+                      val () = bumpCoords (ctx', Vector.length arcPts)
                     in
                       step (i + 2, appendLineCoords (acc, arcPts))
                     end
@@ -512,13 +567,18 @@ struct
           if Vector.length pts <> 3 then
             failFmt "GML <Arc> requires exactly 3 points"
           else
-            G.linearizeArc {
-              p0 = Vector.sub (pts, 0),
-              p1 = Vector.sub (pts, 1),
-              p2 = Vector.sub (pts, 2),
-              segmentsPerQuadrant = #arcSegments ctx',
-              tolerance = #arcTolerance ctx'
-            }
+            let
+              val arcPts = G.linearizeArc {
+                p0 = Vector.sub (pts, 0),
+                p1 = Vector.sub (pts, 1),
+                p2 = Vector.sub (pts, 2),
+                segmentsPerQuadrant = #arcSegments ctx',
+                tolerance = #arcTolerance ctx'
+              }
+              val () = bumpCoords (ctx', Vector.length arcPts)
+            in
+              arcPts
+            end
       | "Circle" =>
           if Vector.length pts <> 3 then
             failFmt "GML <Circle> requires exactly 3 points"
@@ -535,19 +595,24 @@ struct
               val dx1 = #x p1 - #x p0 val dy1 = #y p1 - #y p0
               val dx2 = #x p2 - #x p0 val dy2 = #y p2 - #y p0
               val d = 2.0 * (dx1 * dy2 - dy1 * dx2)
+              val out =
+                if Real.abs d <= 1.0e~12 then arc1
+                else
+                  let
+                    val a2 = dx1 * dx1 + dy1 * dy1
+                    val b2 = dx2 * dx2 + dy2 * dy2
+                    val ux = (dy2 * a2 - dy1 * b2) / d
+                    val uy = (dx1 * b2 - dx2 * a2) / d
+                    val r = Math.sqrt (ux * ux + uy * uy)
+                    val center = G.xy (#x p0 + ux, #y p0 + uy)
+                    val segs = 4 * #arcSegments ctx'
+                    val () = L.checkCoords (#limits ctx', !(#coordCount ctx') + segs + 1)
+                  in
+                    G.linearizeCircle {center = center, radius = r, segments = segs}
+                  end
+              val () = bumpCoords (ctx', Vector.length out)
             in
-              if Real.abs d <= 1.0e~12 then arc1
-              else
-                let
-                  val a2 = dx1 * dx1 + dy1 * dy1
-                  val b2 = dx2 * dx2 + dy2 * dy2
-                  val ux = (dy2 * a2 - dy1 * b2) / d
-                  val uy = (dx1 * b2 - dx2 * a2) / d
-                  val r = Math.sqrt (ux * ux + uy * uy)
-                  val center = G.xy (#x p0 + ux, #y p0 + uy)
-                in
-                  G.linearizeCircle {center = center, radius = r, segments = 4 * #arcSegments ctx'}
-                end
+              out
             end
       | _ => failFmtDet ("unsupported GML curve segment", tag)
     end
@@ -758,16 +823,23 @@ struct
     end
 
   fun mkInitialCtx (opts : parse_options) : parse_ctx =
-    {limits = #limits opts,
-     axisOrder = #axisOrder opts,
-     arcSegments = #arcSegments opts,
-     arcTolerance = #arcTolerance opts,
-     srid = NONE,
-     swapAxes = false,
-     dim = 2,
-     coordCount = ref 0,
-     ringCount = ref 0,
-     partCount = ref 0}
+    let
+      val segs = #arcSegments opts
+      val () =
+        if segs < 1 then E.fail (E.InvalidConfig, "GML arcSegments must be >= 1")
+        else ()
+    in
+      {limits = #limits opts,
+       axisOrder = #axisOrder opts,
+       arcSegments = segs,
+       arcTolerance = #arcTolerance opts,
+       srid = NONE,
+       swapAxes = false,
+       dim = 2,
+       coordCount = ref 0,
+       ringCount = ref 0,
+       partCount = ref 0}
+    end
 
   fun geomFromXmlElem (opts : parse_options) (elem : Xml.element) : G.t =
     let
@@ -814,6 +886,7 @@ struct
 
   fun parseFeatureElem (ctx : parse_ctx) (featEl : Xml.element) : G.feature =
     let
+      val () = bumpParts ctx
       val ctx' = refineCtx (ctx, featEl)
       val fid = getAttrLocal (featEl, "id")
       fun inspectChild (c : Xml.element, (geomOpt, propsRev)) =
@@ -1031,7 +1104,8 @@ struct
             val members =
               Vector.foldr (fn (sub, acc) =>
                 let
-                  val el = buildGeomElem opts (false, idCounter) sridOpt (G.make NONE dim sub)
+                  val subDim = inferGeomDim sub
+                  val el = buildGeomElem opts (false, idCounter) sridOpt (G.make NONE subDim sub)
                 in
                   #node gml "geometryMember" [] [XmlBuild.node el] :: acc
                 end) [] gs

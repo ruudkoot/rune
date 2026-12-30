@@ -22,7 +22,7 @@ What each means is on [`CSS_CASCADE`](../sig/CSS_CASCADE.md); the types are this
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`computed_style`](../sig/CSS_CASCADE.md#type-computed_style) | `{customs : string StringMap.map, props : string StringMap.map}` |
+| type | [`computed_style`](../sig/CSS_CASCADE.md#type-computed_style) | `{customCvs : CssSyntax.component_value list StringMap.map, customs : string StringMap.map, props : string StringMap.map}` |
 | type | [`config`](../sig/CSS_CASCADE.md#type-config) | `{authorSheets : CssSheet.sheet_item list list, importResolver : (string -> string option) option, matchEnv : {activeStates : string list, namespaces : (string option * string) list, targetId : string option}, media : {colorScheme : CssMedia.color_scheme, heightPx : real, mediaType : CssMedia.media_type, reducedMotion : bool, resolutionDpi : real, widthPx : real}, presAttrNames : string list -> string list, registry : registry, userAgentSheets : CssSheet.sheet_item list list}` |
 | type | [`property_spec`](../sig/CSS_CASCADE.md#type-property_spec) | `{inherited : bool, initial : string, name : string}` |
 | type | [`registry`](../sig/CSS_CASCADE.md#type-registry) | `property_spec StringMap.map` |

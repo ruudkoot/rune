@@ -63,10 +63,113 @@ struct
       check ("ZmtpWire rejects >maxFrameBytes length prefix immediately", hugeFrameRejected)
     end
 
+  fun testTwoHostLossyBackpressure () =
+    let
+      val w = SimNet.world {
+        seed = 0w99,
+        latency = (Time.fromMilliseconds (IntInf.fromInt 5), Time.fromMilliseconds (IntInf.fromInt 10)),
+        loss = 0.1, reorder = 0.0, mtu = 1500
+      }
+      val ipA = Option.valOf (IpAddr.fromString "10.3.1.1")
+      val ipB = Option.valOf (IpAddr.fromString "10.3.1.2")
+      val hA = SimNet.host (w, {name = "router.sim", addresses = [ipA]})
+      val hB = SimNet.host (w, {name = "dealer.sim", addresses = [ipB]})
+      val router = NetDriver.using (SimNet.driver (w, hA), fn () =>
+        Zmtp.bind (Zmtp.Router, {host = "10.3.1.1", port = 5560}))
+      val dealer = NetDriver.using (SimNet.driver (w, hB), fn () =>
+        Zmtp.connect (Zmtp.Dealer, {host = "10.3.1.1", port = 5560}, {identity = SOME "big-cli"}))
+      (* 240 KiB exceeds SimNet's 128 KiB TCP window, forcing multiple partial writes *)
+      val big = CharVector.tabulate (240000, fn i => Char.chr (32 + (i mod 95)))
+      val () = Zmtp.send (dealer, ["head", big])
+      fun recvOne (s, tries) =
+        case Zmtp.receive s of
+          SOME m => SOME m
+        | NONE =>
+            if tries <= 0 then NONE
+            else (ignore (Zmtp.wait ([router, dealer], SOME (Time.fromSeconds (IntInf.fromInt 5))));
+                  recvOne (s, tries - 1))
+      val got = recvOne (router, 20)
+      val () = Zmtp.send (router, ["big-cli", "ack"])
+      val () = Zmtp.flush (router, SOME (Time.fromSeconds (IntInf.fromInt 5)))
+      val ack = recvOne (dealer, 10)
+      val () = List.app Zmtp.close [router, dealer]
+    in
+      check ("2-host lossy SimNet delivers 240 KiB message intact across partial writes",
+             got = SOME ["big-cli", "head", big] andalso ack = SOME ["ack"])
+    end
+
+  fun testAdversarialHandshakeAndDos () =
+    let
+      fun runRaw (payload : string) : string list option * bool =
+        let
+          val w = SimNet.world {
+            seed = 0w7,
+            latency = (Time.fromMilliseconds (IntInf.fromInt 1), Time.fromMilliseconds (IntInf.fromInt 1)),
+            loss = 0.0, reorder = 0.0, mtu = 1500
+          }
+          val ipS = Option.valOf (IpAddr.fromString "10.3.2.1")
+          val ipC = Option.valOf (IpAddr.fromString "10.3.2.2")
+          val hS = SimNet.host (w, {name = "srv", addresses = [ipS]})
+          val hC = SimNet.host (w, {name = "cli", addresses = [ipC]})
+          val router = NetDriver.using (SimNet.driver (w, hS), fn () =>
+            Zmtp.bind (Zmtp.Router, {host = "10.3.2.1", port = 5570}))
+          val rawConn = NetDriver.using (SimNet.driver (w, hC), fn () =>
+            Tcp.connect (SockAddr.ip (ipS, 5570)))
+          val () = NetDriver.using (SimNet.driver (w, hC), fn () =>
+            NetConn.writeString (rawConn, payload))
+          val () = ignore (Zmtp.wait ([router], SOME (Time.fromMilliseconds (IntInf.fromInt 20))))
+          val msg = Zmtp.receive router
+          (* Check whether router closed the peer connection *)
+          val closedByPeer =
+            NetDriver.using (SimNet.driver (w, hC), fn () =>
+              let
+                val buf = Word8Array.array (1024, 0w0)
+                val () = NetConn.setReadDeadline (rawConn, NetDeadline.after (Time.fromMilliseconds (IntInf.fromInt 20)))
+                fun drain () =
+                  case NetConn.read (rawConn, Word8ArraySlice.full buf) of
+                    0 => true
+                  | _ => drain ()
+              in
+                drain ()
+                handle NetError.Error {kind = NetError.Reset, ...} => true
+                     | NetError.Error {kind = NetError.TimedOut, ...} => false
+              end)
+          val () = (NetConn.close rawConn; Zmtp.close router)
+        in
+          (msg, closedByPeer)
+        end
+      val gOk = ZmtpWire.greeting {mechanism = "NULL", server = false}
+      val gSrv = ZmtpWire.greeting {mechanism = "NULL", server = true}
+      val readyDealer = ZmtpWire.encode (ZmtpWire.ready [("Socket-Type", "DEALER"), ("Identity", "ok")])
+      val readyLower = ZmtpWire.encode (ZmtpWire.ready [("socket-type", "dealer"), ("identity", "ci")])
+      val readyPub = ZmtpWire.encode (ZmtpWire.ready [("Socket-Type", "PUB")])
+      val readyCorrupt = ZmtpWire.encode (ZmtpWire.Command {name = "READY", data = "\005abc"})
+      val dataHello = ZmtpWire.message ["hello"]
+      val bigPing = ZmtpWire.encode (ZmtpWire.Command {name = "PING", data = CharVector.tabulate (30, fn _ => #"p")})
+      val moreBomb = String.concat (List.tabulate (1030, fn _ => ZmtpWire.encode (ZmtpWire.Data {more = true, body = "x"})))
+      val (m1, c1) = runRaw (gSrv ^ readyDealer ^ dataHello)
+      val (m2, c2) = runRaw (gOk ^ dataHello)
+      val (m3, c3) = runRaw (gOk ^ readyPub ^ dataHello)
+      val (m4, c4) = runRaw (gOk ^ readyCorrupt ^ dataHello)
+      val (m5, c5) = runRaw (gOk ^ readyDealer ^ bigPing)
+      val (m6, c6) = runRaw (gOk ^ readyDealer ^ moreBomb)
+      val (m7, c7) = runRaw (gOk ^ readyLower ^ dataHello)
+    in
+      check ("NULL greeting with as-server=1 disconnects peer", m1 = NONE andalso c1);
+      check ("data frame before READY disconnects peer", m2 = NONE andalso c2);
+      check ("incompatible Socket-Type (PUB -> ROUTER) disconnects peer", m3 = NONE andalso c3);
+      check ("corrupt READY metadata disconnects peer", m4 = NONE andalso c4);
+      check ("oversized PING (>18 bytes) disconnects peer", m5 = NONE andalso c5);
+      check ("multipart >1024 MORE frames disconnects peer", m6 = NONE andalso c6);
+      check ("case-insensitive Socket-Type and Identity accepted", m7 = SOME ["ci", "hello"] andalso not c7)
+    end
+
   val tests =
     Test.describe "zmtp/simnet"
       [Test.it "simnet-exchange" testSimNetExchange,
-       Test.it "wire-bounds-bug30" testWireBoundsBug30]
+       Test.it "wire-bounds-bug30" testWireBoundsBug30,
+       Test.it "two-host-lossy-backpressure" testTwoHostLossyBackpressure,
+       Test.it "adversarial-handshake-and-dos" testAdversarialHandshakeAndDos]
 end
 
 structure ZmtpSimNetMain = Main (struct val name = "zmtp/simnet" val tests = ZmtpSimNetTests.tests end)

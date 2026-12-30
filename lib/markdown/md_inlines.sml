@@ -39,8 +39,15 @@ struct
     end
 
   fun startsWith (s : string, i : int, t : string) : bool =
-    let val tn = String.size t in
-      i + tn <= String.size s andalso String.substring (s, i, tn) = t
+    let
+      val sn = String.size s
+      val tn = String.size t
+      fun loop k =
+        if k >= tn then true
+        else if String.sub (s, i + k) <> String.sub (t, k) then false
+        else loop (k + 1)
+    in
+      i + tn <= sn andalso loop 0
     end
 
   fun countChar (s : string, i : int, ch : char) : int =
@@ -133,67 +140,57 @@ struct
       val parts = String.fields (fn c => c = #".") dom
       val k = List.length parts
       fun noUnderscore p = not (CharVector.exists (fn c => c = #"_") p)
-      fun nonEmpty p = String.size p > 0
+      fun validPart p = String.size p > 0 andalso CharVector.all isDomainChar p
       fun lastTwoOk [] = true
         | lastTwoOk [a] = noUnderscore a
         | lastTwoOk [a, b] = noUnderscore a andalso noUnderscore b
         | lastTwoOk (_ :: xs) = lastTwoOk xs
     in
-      k >= 2 andalso List.all nonEmpty parts andalso lastTwoOk parts
+      k >= 2 andalso List.all validPart parts andalso lastTwoOk parts
     end
 
-  fun trimAutolinkTrail (u : string) : string =
+  fun trimAutolinkTrailRange (s : string, startIdx : int, endIdx0 : int) : int =
     let
-      fun countParens s =
-        let
-          val n = String.size s
-          fun go (i, l, r) =
-            if i >= n then (l, r)
-            else case String.sub (s, i) of
-                   #"(" => go (i + 1, l + 1, r)
-                 | #")" => go (i + 1, l, r + 1)
-                 | _ => go (i + 1, l, r)
-        in go (0, 0, 0) end
+      fun countParens (i, l, r) =
+        if i >= endIdx0 then (l, r)
+        else case String.sub (s, i) of
+               #"(" => countParens (i + 1, l + 1, r)
+             | #")" => countParens (i + 1, l, r + 1)
+             | _ => countParens (i + 1, l, r)
+      val (lp0, rp0) = countParens (startIdx, 0, 0)
 
-      fun stripEntityEnd s =
-        let val n = String.size s in
-          if n >= 3 andalso String.sub (s, n - 1) = #";" then
-            let
-              fun back j =
-                if j < 0 then NONE
-                else if String.sub (s, j) = #"&" then SOME j
-                else if isAlnumAscii (String.sub (s, j)) then back (j - 1)
-                else NONE
-            in
-              case back (n - 2) of
-                SOME amp =>
-                  if amp < n - 2 then SOME (String.substring (s, 0, amp)) else NONE
-              | NONE => NONE
-            end
-          else NONE
-        end
+      fun stripEntityEndIdx (e : int) : int option =
+        if e - startIdx >= 3 andalso String.sub (s, e - 1) = #";" then
+          let
+            fun back j =
+              if j < startIdx then NONE
+              else if String.sub (s, j) = #"&" then SOME j
+              else if isAlnumAscii (String.sub (s, j)) then back (j - 1)
+              else NONE
+          in
+            case back (e - 2) of
+              SOME amp => if amp < e - 2 then SOME amp else NONE
+            | NONE => NONE
+          end
+        else NONE
 
-      fun step s =
-        let val n = String.size s in
-          if n = 0 then s
-          else
-            let val last = String.sub (s, n - 1) in
-              if last = #"?" orelse last = #"!" orelse last = #"." orelse last = #","
-                 orelse last = #":" orelse last = #"*" orelse last = #"_" orelse last = #"~"
-                 orelse last = #"\"" orelse last = #"'" then
-                step (String.substring (s, 0, n - 1))
-              else if last = #")" then
-                let val (lp, rp) = countParens s in
-                  if rp > lp then step (String.substring (s, 0, n - 1)) else s
-                end
-              else
-                case stripEntityEnd s of
-                  SOME s' => step s'
-                | NONE => s
-            end
-        end
+      fun step (e : int, lp : int, rp : int) : int =
+        if e <= startIdx then startIdx
+        else
+          let val last = String.sub (s, e - 1) in
+            if last = #"?" orelse last = #"!" orelse last = #"." orelse last = #","
+               orelse last = #":" orelse last = #"*" orelse last = #"_" orelse last = #"~"
+               orelse last = #"\"" orelse last = #"'" then
+              step (e - 1, lp, rp)
+            else if last = #")" then
+              if rp > lp then step (e - 1, lp, rp - 1) else e
+            else
+              case stripEntityEndIdx e of
+                SOME amp => step (amp, lp, rp)
+              | NONE => e
+          end
     in
-      step u
+      step (endIdx0, lp0, rp0)
     end
 
   fun isAutolinkBoundaryBefore (s : string, i : int) : bool =
@@ -203,19 +200,6 @@ struct
         MdUnicode.isAsciiWhite c orelse c = #"(" orelse c = #"*" orelse c = #"_"
         orelse c = #"~" orelse c = #"[" orelse c = #"\"" orelse c = #"'" orelse c = #"/"
       end
-
-  fun isValidHttpDomain (dom : string) : bool =
-    let
-      val parts = String.fields (fn c => c = #".") dom
-      fun noUnderscore p = not (CharVector.exists (fn c => c = #"_") p)
-      fun nonEmpty p = String.size p > 0
-      fun lastTwoOk [] = true
-        | lastTwoOk [a] = noUnderscore a
-        | lastTwoOk [a, b] = noUnderscore a andalso noUnderscore b
-        | lastTwoOk (_ :: xs) = lastTwoOk xs
-    in
-      not (List.null parts) andalso List.all nonEmpty parts andalso lastTwoOk parts
-    end
 
   fun scanUrlEnd (s : string, i : int) : int =
     let
@@ -230,30 +214,93 @@ struct
       go i
     end
 
-  fun scanDomainAt (s : string, i : int) : (string * int) option =
-    let
-      val n = String.size s
-      fun go j =
-        if j < n andalso (isDomainChar (String.sub (s, j)) orelse String.sub (s, j) = #".") then go (j + 1)
-        else j
-      val e = go i
-      val raw = String.substring (s, i, e - i)
-      (* Trim trailing dots from domain candidate *)
-      fun trimDots t =
-        let val m = String.size t in
-          if m > 0 andalso String.sub (t, m - 1) = #"." then trimDots (String.substring (t, 0, m - 1)) else t
-        end
-      val dom = trimDots raw
-    in
-      if isValidGfmDomain dom then SOME (dom, i + String.size dom) else NONE
-    end
-
   fun applyExtendedAutolinks (sp : MdPos.span) (inls : MdAst.inline list) : MdAst.inline list =
     let
       fun scanText (s : string) : MdAst.inline list =
         let
           val n = String.size s
           val buf = CharBuf.new 32
+          val tokEndRef = ref ~1
+          val domRunEndRef = ref ~1
+          val domTrimEndRef = ref ~1
+          val domLastDotRef = ref ~1
+          val domLastSegUsRef = ref ~1
+          val domPrevSegUsRef = ref ~1
+          val domBadPairRef = ref ~1
+
+          fun getTokEnd (i : int) : int =
+            if i < !tokEndRef then !tokEndRef
+            else
+              let val e = scanUrlEnd (s, i) in
+                tokEndRef := e;
+                e
+              end
+
+          (* Amortized O(1) maximal domain-run scanner & validator. *)
+          fun checkDomainAt (domStart : int, tokEnd : int, minParts : int) : bool =
+            let
+              val () =
+                if domStart < !domRunEndRef then ()
+                else
+                  let
+                    fun scanDomRun j =
+                      if j < tokEnd andalso (isDomainChar (String.sub (s, j)) orelse String.sub (s, j) = #".") then
+                        scanDomRun (j + 1)
+                      else j
+                    val runEnd = scanDomRun domStart
+                    val canStripEnd =
+                      runEnd = tokEnd
+                      orelse (let val c = String.sub (s, runEnd) in
+                                c = #"!" orelse c = #"," orelse c = #")" orelse c = #"\"" orelse c = #"'"
+                                orelse ((c = #"?" orelse c = #":" orelse c = #"*" orelse c = #"~") andalso runEnd + 1 = tokEnd)
+                              end)
+                    fun trimTrail j =
+                      if j > domStart then
+                        let val c = String.sub (s, j - 1) in
+                          if c = #"." orelse c = #"_" then trimTrail (j - 1) else j
+                        end
+                      else j
+                    val trimEnd = if canStripEnd then trimTrail runEnd else runEnd
+                    fun analyze (j, lastDot, lastUs, prevUs, badPair) =
+                      if j >= trimEnd then (lastDot, lastUs, prevUs, badPair)
+                      else
+                        let val c = String.sub (s, j) in
+                          if c = #"." then
+                            let
+                              val bp = if j + 1 < trimEnd andalso String.sub (s, j + 1) = #"." then j else badPair
+                            in
+                              analyze (j + 1, j, ~1, lastUs, bp)
+                            end
+                          else if c = #"_" then
+                            analyze (j + 1, lastDot, j, prevUs, badPair)
+                          else
+                            analyze (j + 1, lastDot, lastUs, prevUs, badPair)
+                        end
+                    val (lastDot, lastUs, prevUs, badPair) =
+                      analyze (domStart, ~1, ~1, ~1, ~1)
+                  in
+                    domRunEndRef := runEnd;
+                    domTrimEndRef := trimEnd;
+                    domLastDotRef := lastDot;
+                    domLastSegUsRef := lastUs;
+                    domPrevSegUsRef := prevUs;
+                    domBadPairRef := badPair
+                  end
+              val trimEnd = !domTrimEndRef
+              val lastDot = !domLastDotRef
+              val lastUs = !domLastSegUsRef
+              val prevUs = !domPrevSegUsRef
+              val badPair = !domBadPairRef
+            in
+              domStart < trimEnd
+              andalso String.sub (s, domStart) <> #"."
+              andalso String.sub (s, trimEnd - 1) <> #"."
+              andalso badPair < domStart
+              andalso (minParts < 2 orelse lastDot > domStart)
+              andalso lastUs < domStart
+              andalso (lastDot <= domStart orelse prevUs < domStart)
+            end
+
           fun flush acc =
             if CharBuf.length buf = 0 then acc
             else
@@ -265,20 +312,18 @@ struct
           fun tryWww i =
             if isAutolinkBoundaryBefore (s, i) andalso startsWith (s, i, "www.") then
               let
-                val rawEnd = scanUrlEnd (s, i)
-                val cand = trimAutolinkTrail (String.substring (s, i, rawEnd - i))
-                val slashIdx =
-                  let
-                    val m = String.size cand
-                    fun findS j =
-                      if j >= m then m
-                      else let val c = String.sub (cand, j) in
-                        if c = #"/" orelse c = #"?" orelse c = #"#" then j else findS (j + 1)
-                      end
-                  in findS 4 end
-                val dom = String.substring (cand, 4, slashIdx - 4)
+                val rawEnd = getTokEnd i
               in
-                if isValidGfmDomain dom then SOME ("http://" ^ cand, cand, i + String.size cand)
+                if checkDomainAt (i + 4, rawEnd, 2) then
+                  let
+                    val candEnd = trimAutolinkTrailRange (s, i, rawEnd)
+                  in
+                    if candEnd > i + 4 then
+                      let val cand = String.substring (s, i, candEnd - i) in
+                        SOME ("http://" ^ cand, cand, candEnd)
+                      end
+                    else NONE
+                  end
                 else NONE
               end
             else NONE
@@ -293,21 +338,16 @@ struct
             in
               if prefLen > 0 then
                 let
-                  val rawEnd = scanUrlEnd (s, i)
-                  val cand = trimAutolinkTrail (String.substring (s, i, rawEnd - i))
-                  val m = String.size cand
+                  val rawEnd = getTokEnd i
                 in
-                  if m > prefLen then
+                  if rawEnd > i + prefLen andalso checkDomainAt (i + prefLen, rawEnd, 1) then
                     let
-                      fun findS j =
-                        if j >= m then m
-                        else let val c = String.sub (cand, j) in
-                          if c = #"/" orelse c = #"?" orelse c = #"#" orelse c = #":" then j else findS (j + 1)
-                        end
-                      val domEnd = findS prefLen
-                      val dom = String.substring (cand, prefLen, domEnd - prefLen)
+                      val candEnd = trimAutolinkTrailRange (s, i, rawEnd)
                     in
-                      if isValidHttpDomain dom then SOME (cand, cand, i + m)
+                      if candEnd > i + prefLen then
+                        let val cand = String.substring (s, i, candEnd - i) in
+                          SOME (cand, cand, candEnd)
+                        end
                       else NONE
                     end
                   else NONE
@@ -500,6 +540,15 @@ struct
     | Delim of {ch : char, n : int ref, orig : int, opens : bool, closes : bool}
     | Bracket of {image : bool, start : int, active : bool ref}
 
+  datatype node = Node of {
+    id : int,
+    data : cell ref,
+    prev : node option ref,
+    next : node option ref,
+    dPrev : node option ref,
+    dNext : node option ref
+  }
+
   fun parse (e : env) (s : string) : MdAst.inline list =
     let
       val n = String.size s
@@ -509,13 +558,83 @@ struct
       val allowFootnotes = MdConfig.footnotesOf cfg
       val allowMath = MdConfig.mathOf cfg
 
-      val cellsArr : cell option DynArray.t = DynArray.new (16, NONE)
-      fun add c = (bumpInline e; DynArray.push (cellsArr, SOME c))
-      fun get i = DynArray.sub (cellsArr, i)
-      fun set (i, c) = DynArray.update (cellsArr, i, c)
-      fun used () = DynArray.length cellsArr
-      val brackets : int list ref = ref []
+      val headRef : node option ref = ref NONE
+      val tailRef : node option ref = ref NONE
+      val dHeadRef : node option ref = ref NONE
+      val dTailRef : node option ref = ref NONE
+      val nextIdRef : int ref = ref 0
+      val brackets : node list ref = ref []
       val txtBuf = CharBuf.new 32
+
+      fun appendNode (c : cell) : node =
+        let
+          val () = bumpInline e
+          val id = !nextIdRef
+          val () = nextIdRef := id + 1
+          val nd = Node {
+            id = id,
+            data = ref c,
+            prev = ref (!tailRef),
+            next = ref NONE,
+            dPrev = ref NONE,
+            dNext = ref NONE
+          }
+        in
+          (case !tailRef of
+             NONE => headRef := SOME nd
+           | SOME (Node t) => #next t := SOME nd);
+          tailRef := SOME nd;
+          (case c of
+             Delim _ =>
+               let val Node r = nd in
+                 #dPrev r := !dTailRef;
+                 (case !dTailRef of
+                    NONE => dHeadRef := SOME nd
+                  | SOME (Node dt) => #dNext dt := SOME nd);
+                 dTailRef := SOME nd
+               end
+           | _ => ());
+          nd
+        end
+
+      fun add c = ignore (appendNode c)
+
+      fun unlinkDelim (Node r) : unit =
+        let
+          val dp = !(#dPrev r)
+          val dn = !(#dNext r)
+        in
+          (case dp of
+             NONE =>
+               (case !dHeadRef of
+                  SOME (Node h) => if #id h = #id r then dHeadRef := dn else ()
+                | NONE => ())
+           | SOME (Node p) => #dNext p := dn);
+          (case dn of
+             NONE =>
+               (case !dTailRef of
+                  SOME (Node t) => if #id t = #id r then dTailRef := dp else ()
+                | NONE => ())
+           | SOME (Node nx) => #dPrev nx := dp);
+          #dPrev r := NONE;
+          #dNext r := NONE
+        end
+
+      fun unlinkNode (nd as Node r) : unit =
+        let
+          val p = !(#prev r)
+          val nx = !(#next r)
+        in
+          (case !(#data r) of Delim _ => unlinkDelim nd | _ => ());
+          (case p of
+             NONE => headRef := nx
+           | SOME (Node pr) => #next pr := nx);
+          (case nx of
+             NONE => tailRef := p
+           | SOME (Node nr) => #prev nr := p);
+          #prev r := NONE;
+          #next r := NONE
+        end
 
       fun flush () =
         if CharBuf.length txtBuf > 0 then
@@ -571,106 +690,153 @@ struct
               end
         end
 
-      (* Failed scan caches for raw HTML comments/PI/CDATA/decl *)
+      (* Failed scan caches for raw HTML comments/PI/CDATA/decl & inline math *)
       val failedComment = ref false
       val failedPi = ref false
       val failedCdata = ref false
       val failedDecl = ref false
+      val noMoreDollar = ref false
 
       fun delimText ({ch, n = cnt, ...} : {ch : char, n : int ref, orig : int, opens : bool, closes : bool}) =
         CharVector.tabulate (!cnt, fn _ => ch)
 
-      fun collect (i, j) =
+      fun extractRange (firstOpt : node option, stopIdOpt : int option) : MdAst.inline list =
         let
-          fun go (k, acc) =
-            if k > j then List.rev acc
-            else
-              case get k of
-                NONE => go (k + 1, acc)
-              | SOME (Lit x) => go (k + 1, x :: acc)
-              | SOME (Delim d) => go (k + 1, MdAst.Text {text = delimText d, span = sp} :: acc)
-              | SOME (Bracket {image, ...}) => go (k + 1, MdAst.Text {text = if image then "![" else "[", span = sp} :: acc)
+          fun isStop (id : int) =
+            case stopIdOpt of SOME sid => id = sid | NONE => false
+          fun go (NONE, acc) = List.rev acc
+            | go (SOME (nd as Node r), acc) =
+                if isStop (#id r) then List.rev acc
+                else
+                  let
+                    val nxt = !(#next r)
+                    val inl =
+                      case !(#data r) of
+                        Lit x => x
+                      | Delim d => (unlinkDelim nd; MdAst.Text {text = delimText d, span = sp})
+                      | Bracket {image, ...} => MdAst.Text {text = if image then "![" else "[", span = sp}
+                  in
+                    #prev r := NONE;
+                    #next r := NONE;
+                    go (nxt, inl :: acc)
+                  end
         in
-          go (i, [])
+          go (firstOpt, [])
         end
 
-      fun clear (i, j) = if i > j then () else (set (i, NONE); clear (i + 1, j))
+      fun findFirstDelimAfter (bottom : int) : node option =
+        let
+          fun walk (NONE, best) = best
+            | walk (SOME (nd as Node r), best) =
+                if #id r <= bottom then best
+                else walk (!(#dPrev r), SOME nd)
+        in
+          walk (!dTailRef, NONE)
+        end
 
-      (* Linear-time CommonMark + GFM strikethrough delimiter resolution *)
-      fun processEmphasis bottom =
+      (* Strictly O(n) CommonMark + GFM strikethrough delimiter resolution over
+         doubly-linked node & active-delimiter lists with 18-slot openers_bottom *)
+      fun processEmphasis (bottom : int) : unit =
         let
           val openersBottom = Array.array (18, bottom)
           fun key (ch, orig, opens) =
             let val base = if ch = #"*" then 0 else if ch = #"_" then 6 else 12
             in base + (orig mod 3) * 2 + (if opens then 1 else 0) end
 
-          fun loop i =
-            if i >= used () then ()
-            else
-              case get i of
-                SOME (Delim (d as {ch, n = cn, orig, opens, closes})) =>
-                  if not closes orelse !cn = 0 then loop (i + 1)
-                  else
-                    let
-                      val k = key (ch, orig, opens)
-                      fun find j =
-                        if j <= Array.sub (openersBottom, k) orelse j <= bottom then NONE
-                        else
-                          case get j of
-                            SOME (Delim (opener as {ch = och, n = on, orig = oorig, opens = oopens, closes = ocloses})) =>
-                              if och = ch andalso oopens andalso !on > 0 then
-                                if ch = #"~" then
-                                  (* GFM section 6.5: exact length match (1 with 1, 2 with 2) *)
-                                  if !on = !cn then SOME (j, opener) else find (j - 1)
-                                else
-                                  if not ((ocloses orelse opens) andalso (oorig + orig) mod 3 = 0
-                                          andalso not (oorig mod 3 = 0 andalso orig mod 3 = 0))
-                                  then SOME (j, opener)
-                                  else find (j - 1)
-                              else find (j - 1)
-                          | _ => find (j - 1)
-                    in
-                      case find (i - 1) of
-                        SOME (j, opener) =>
-                          let
-                            val on = #n opener
-                            val use =
-                              if ch = #"~" then !on
-                              else if !on >= 2 andalso !cn >= 2 then 2
-                              else 1
-                            val () = on := !on - use
-                            val () = cn := !cn - use
-                            val content = collect (j + 1, i - 1)
-                            val node =
-                              if ch = #"~" then MdAst.Strikethrough {children = content, span = sp}
-                              else if use = 2 then MdAst.Strong {children = content, span = sp}
-                              else MdAst.Emphasis {children = content, span = sp}
-                            fun firstSlot m =
-                              if m >= i then NONE
-                              else case get m of NONE => firstSlot (m + 1) | SOME _ => SOME m
-                            val slot = firstSlot (j + 1)
-                            val () = clear (j + 1, i - 1)
-                          in
-                            (case slot of
-                               SOME m => set (m, SOME (Lit node))
-                             | NONE => ());
-                            if !on = 0 then set (j, NONE) else ();
-                            if !cn = 0 then (set (i, NONE); loop (i + 1)) else loop i
-                          end
-                      | NONE =>
-                          (Array.update (openersBottom, k, i - 1);
-                           if not opens then set (i, SOME (Lit (MdAst.Text {text = delimText d, span = sp}))) else ();
-                           loop (i + 1))
-                    end
-              | _ => loop (i + 1)
+          fun loop (curOpt : node option) : unit =
+            case curOpt of
+              NONE => ()
+            | SOME (cNd as Node cr) =>
+                (case !(#data cr) of
+                   Delim (d as {ch, n = cn, orig, opens, closes}) =>
+                     if not closes orelse !cn = 0 then
+                       loop (!(#dNext cr))
+                     else
+                       let
+                         val k = key (ch, orig, opens)
+                         val stopAt = Int.max (Array.sub (openersBottom, k), bottom)
+                         fun find (candOpt : node option) =
+                           case candOpt of
+                             NONE => NONE
+                           | SOME (oNd as Node or') =>
+                               if #id or' <= stopAt then NONE
+                               else
+                                 (case !(#data or') of
+                                    Delim (opener as {ch = och, n = on, orig = oorig, opens = oopens, closes = ocloses}) =>
+                                      if och = ch andalso oopens andalso !on > 0 then
+                                        if ch = #"~" then
+                                          (* GFM section 6.5: exact length match (1 with 1, 2 with 2) *)
+                                          if !on = !cn then SOME (oNd, opener) else find (!(#dPrev or'))
+                                        else
+                                          if not ((ocloses orelse opens) andalso (oorig + orig) mod 3 = 0
+                                                  andalso not (oorig mod 3 = 0 andalso orig mod 3 = 0))
+                                          then SOME (oNd, opener)
+                                          else find (!(#dPrev or'))
+                                      else find (!(#dPrev or'))
+                                  | _ => find (!(#dPrev or')))
+                       in
+                         case find (!(#dPrev cr)) of
+                           SOME (oNd as Node or', opener) =>
+                             let
+                               val on = #n opener
+                               val use =
+                                 if ch = #"~" then !on
+                                 else if !on >= 2 andalso !cn >= 2 then 2
+                                 else 1
+                               val () = on := !on - use
+                               val () = cn := !cn - use
+                               val content = extractRange (!(#next or'), SOME (#id cr))
+                               val inlNode =
+                                 if ch = #"~" then MdAst.Strikethrough {children = content, span = sp}
+                                 else if use = 2 then MdAst.Strong {children = content, span = sp}
+                                 else MdAst.Emphasis {children = content, span = sp}
+                               val wrapNd = Node {
+                                 id = ~1,
+                                 data = ref (Lit inlNode),
+                                 prev = ref (SOME oNd),
+                                 next = ref (SOME cNd),
+                                 dPrev = ref NONE,
+                                 dNext = ref NONE
+                               }
+                               val () = #next or' := SOME wrapNd
+                               val () = #prev cr := SOME wrapNd
+                               val () = if !on = 0 then unlinkNode oNd else ()
+                             in
+                               if !cn = 0 then
+                                 let val nxt = !(#dNext cr) in
+                                   unlinkNode cNd;
+                                   loop nxt
+                                 end
+                               else loop (SOME cNd)
+                             end
+                         | NONE =>
+                             let val nxt = !(#dNext cr) in
+                               Array.update (openersBottom, k, #id cr - 1);
+                               if not opens then (
+                                 #data cr := Lit (MdAst.Text {text = delimText d, span = sp});
+                                 unlinkDelim cNd
+                               ) else ();
+                               loop nxt
+                             end
+                       end
+                 | _ => loop (!(#dNext cr)))
+
+          fun cleanRemaining (curOpt : node option) : unit =
+            case curOpt of
+              NONE => ()
+            | SOME (nd as Node r) =>
+                if #id r <= bottom then ()
+                else
+                  let val prv = !(#dPrev r) in
+                    (case !(#data r) of
+                       Delim d => #data r := Lit (MdAst.Text {text = delimText d, span = sp})
+                     | _ => ());
+                    unlinkDelim nd;
+                    cleanRemaining prv
+                  end
         in
-          loop (bottom + 1);
-          let
-            fun lit m =
-              if m >= used () then ()
-              else ((case get m of SOME (Delim d) => set (m, SOME (Lit (MdAst.Text {text = delimText d, span = sp}))) | _ => ());
-                    lit (m + 1))
-          in lit (bottom + 1) end
+          loop (findFirstDelimAfter bottom);
+          cleanRemaining (!dTailRef)
         end
 
       fun at j = if j < n then String.sub (s, j) else #"\000"
@@ -696,12 +862,16 @@ struct
             else
               let
                 fun go (k, depth) =
-                  if k >= n orelse Char.ord (at k) <= 32 then (k, depth)
-                  else case at k of
-                         #"\\" => if k + 1 < n andalso MdUnicode.isAsciiPunct (at (k + 1)) then go (k + 2, depth) else go (k + 1, depth)
-                       | #"(" => go (k + 1, depth + 1)
-                       | #")" => if depth = 0 then (k, depth) else go (k + 1, depth - 1)
-                       | _ => go (k + 1, depth)
+                  if k >= n orelse depth > 32 then (k, depth)
+                  else
+                    let val c = at k; val ordc = Char.ord c in
+                      if ordc <= 32 orelse ordc = 127 then (k, depth)
+                      else case c of
+                             #"\\" => if k + 1 < n andalso MdUnicode.isAsciiPunct (at (k + 1)) then go (k + 2, depth) else go (k + 1, depth)
+                           | #"(" => go (k + 1, depth + 1)
+                           | #")" => if depth = 0 then (k, depth) else go (k + 1, depth - 1)
+                           | _ => go (k + 1, depth)
+                    end
                 val (k, depth) = go (j, 0)
               in
                 if depth <> 0 then NONE else SOME (String.substring (s, j, k - j), k)
@@ -751,9 +921,9 @@ struct
 
       (* Early-exit bracket deactivation guarantees O(n) on ![[]() x 160k! *)
       fun deactivateOuterLinks [] = ()
-        | deactivateOuterLinks (k :: ks) =
-            case get k of
-              SOME (Bracket {image = false, active, ...}) =>
+        | deactivateOuterLinks ((Node r) :: ks) =
+            case !(#data r) of
+              Bracket {image = false, active, ...} =>
                 if !active then (active := false; deactivateOuterLinks ks)
                 else () (* already inactive: all outer brackets are also inactive! *)
             | _ => deactivateOuterLinks ks
@@ -761,14 +931,23 @@ struct
       fun closeBracket i =
         case !brackets of
           [] => (emitCh #"]"; i + 1)
-        | b :: rest =>
-            case get b of
-              SOME (Bracket {image, start, active}) =>
+        | (bNd as Node br) :: rest =>
+            case !(#data br) of
+              Bracket {image, start, active} =>
                 if not (!active) then
-                  (brackets := rest; set (b, SOME (Lit (MdAst.Text {text = if image then "![" else "[", span = sp}))); emitCh #"]"; i + 1)
+                  (brackets := rest;
+                   #data br := Lit (MdAst.Text {text = if image then "![" else "[", span = sp});
+                   emitCh #"]"; i + 1)
                 else
                   let
-                    val textSrc = String.substring (s, start, i - start)
+                    fun lookupTextSrc () =
+                      if i - start > 999 then NONE
+                      else
+                        let val textSrc = String.substring (s, start, i - start) in
+                          case (#lookupLink e) textSrc of
+                            SOME {destination, title} => SOME (destination, title, SOME textSrc)
+                          | NONE => NONE
+                        end
                     val target =
                       case (if at (i + 1) = #"(" then inlineLink (i + 2) else NONE) of
                         SOME (d, t, eIdx) => SOME (d, t, NONE, eIdx)
@@ -776,43 +955,40 @@ struct
                           case linkLabel (i + 1) of
                             SOME (l, eIdx) =>
                               if Ascii.trimWith MdUnicode.isAsciiWhite l = "" then
-                                (case (#lookupLink e) textSrc of
-                                   SOME {destination, title} => SOME (destination, title, SOME textSrc, eIdx)
-                                 | NONE => NONE)
+                                Option.map (fn (d, t, lbl) => (d, t, lbl, eIdx)) (lookupTextSrc ())
                               else
                                 (case (#lookupLink e) l of
                                    SOME {destination, title} => SOME (destination, title, SOME l, eIdx)
                                  | NONE => NONE)
                           | NONE =>
                               if at (i + 1) = #"[" andalso at (i + 2) = #"]" then
-                                (case (#lookupLink e) textSrc of
-                                   SOME {destination, title} => SOME (destination, title, SOME textSrc, i + 3)
-                                 | NONE => NONE)
+                                Option.map (fn (d, t, lbl) => (d, t, lbl, i + 3)) (lookupTextSrc ())
                               else
-                                (case (#lookupLink e) textSrc of
-                                   SOME {destination, title} => SOME (destination, title, SOME textSrc, i + 1)
-                                 | NONE => NONE)
+                                Option.map (fn (d, t, lbl) => (d, t, lbl, i + 1)) (lookupTextSrc ())
                   in
                     case target of
                       SOME (d, t, lblOpt, eIdx) =>
                         let
                           val () = flush ()
-                          val () = processEmphasis b
-                          val content = collect (b + 1, used () - 1)
-                          val () = clear (b + 1, used () - 1)
+                          val () = processEmphasis (#id br)
+                          val content = extractRange (!(#next br), NONE)
+                          val () = #next br := NONE
+                          val () = tailRef := SOME bNd
                           val node =
                             if image then
                               MdAst.Image {source = d, title = t, label = lblOpt, alt = content, span = sp}
                             else
                               MdAst.Link {destination = d, title = t, label = lblOpt, autolink = false, children = content, span = sp}
                         in
-                          set (b, SOME (Lit node));
+                          #data br := Lit node;
                           brackets := rest;
                           if image then () else deactivateOuterLinks rest;
                           eIdx
                         end
                     | NONE =>
-                        (brackets := rest; set (b, SOME (Lit (MdAst.Text {text = if image then "![" else "[", span = sp}))); emitCh #"]"; i + 1)
+                        (brackets := rest;
+                         #data br := Lit (MdAst.Text {text = if image then "![" else "[", span = sp});
+                         emitCh #"]"; i + 1)
                   end
             | _ => (brackets := rest; emitCh #"]"; i + 1)
 
@@ -866,8 +1042,13 @@ struct
               fun local' k = if k < n andalso isLoc (at k) then local' (k + 1) else k
               val a = local' (i + 1)
               fun label k =
-                let fun go m = if m < n andalso (Char.isAlphaNum (at m) orelse at m = #"-") then go (m + 1) else m
-                in if Char.isAlphaNum (at k) then SOME (go (k + 1)) else NONE end
+                let fun go m = if m < n andalso (Char.isAlphaNum (at m) orelse at m = #"-") then go (m + 1) else m in
+                  if Char.isAlphaNum (at k) then
+                    let val m = go (k + 1) in
+                      if m - k <= 63 andalso Char.isAlphaNum (at (m - 1)) then SOME m else NONE
+                    end
+                  else NONE
+                end
               fun domain k =
                 case label k of
                   SOME m => if at m = #"." then domain (m + 1) else SOME m
@@ -937,12 +1118,12 @@ struct
           end
 
       fun tryInlineMath i =
-        if not allowMath orelse at i <> #"$" orelse at (i + 1) = #"$" then NONE
+        if not allowMath orelse !noMoreDollar orelse at i <> #"$" orelse at (i + 1) = #"$" then NONE
         else if i + 1 >= n orelse MdUnicode.isSpaceTab (at (i + 1)) orelse at (i + 1) = #"\n" then NONE
         else
           let
             fun scan k =
-              if k >= n then NONE
+              if k >= n then (noMoreDollar := true; NONE)
               else if at k = #"\\" andalso k + 1 < n then scan (k + 2)
               else if at k = #"$" then
                 if k > i + 1 andalso not (MdUnicode.isSpaceTab (at (k - 1))) andalso at (k - 1) <> #"\n"
@@ -967,24 +1148,24 @@ struct
           | #"`" => scan (codeSpan i)
           | #"\n" =>
               let
-                fun stripTrailingSpaces () =
-                  if CharBuf.length txtBuf > 0 then
-                    let
-                      val cur = CharBuf.toString txtBuf
-                      val m = String.size cur
-                      fun trailing k = if k > 0 andalso String.sub (cur, k - 1) = #" " then trailing (k - 1) else k
-                      val endPos = trailing m
-                      val spCount = m - endPos
-                    in
-                      CharBuf.clear txtBuf;
-                      if endPos > 0 then CharBuf.pushString (txtBuf, String.substring (cur, 0, endPos)) else ();
-                      spCount
-                    end
-                  else 0
-                val spCount = stripTrailingSpaces ()
+                val m = CharBuf.length txtBuf
+                fun trailing k =
+                  if k > 0 andalso CharBuf.sub (txtBuf, k - 1) = #" " then trailing (k - 1) else k
+                val endPos = trailing m
+                val spCount = m - endPos
                 fun skipLead j = if j < n andalso at j = #" " then skipLead (j + 1) else j
               in
-                flush ();
+                if m > 0 then (
+                  if endPos > 0 then
+                    let
+                      val cur = CharBuf.toString txtBuf
+                      val kept = if endPos = m then cur else String.substring (cur, 0, endPos)
+                    in
+                      CharBuf.clear txtBuf;
+                      add (Lit (MdAst.Text {text = kept, span = sp}))
+                    end
+                  else CharBuf.clear txtBuf
+                ) else ();
                 add (Lit (if spCount >= 2 then MdAst.HardBreak sp else MdAst.SoftBreak sp));
                 scan (skipLead (i + 1))
               end
@@ -1004,17 +1185,15 @@ struct
                  SOME (node, nextI) => (flush (); add (Lit node); scan nextI)
                | NONE =>
                    (flush ();
-                    let val idx = used () in
-                      add (Bracket {image = false, start = i + 1, active = ref true});
-                      brackets := idx :: !brackets
+                    let val nd = appendNode (Bracket {image = false, start = i + 1, active = ref true}) in
+                      brackets := nd :: !brackets
                     end;
                     scan (i + 1)))
           | #"!" =>
               if at (i + 1) = #"[" then
                 (flush ();
-                 let val idx = used () in
-                   add (Bracket {image = true, start = i + 2, active = ref true});
-                   brackets := idx :: !brackets
+                 let val nd = appendNode (Bracket {image = true, start = i + 2, active = ref true}) in
+                   brackets := nd :: !brackets
                  end;
                  scan (i + 2))
               else (emitCh #"!"; scan (i + 1))
@@ -1056,13 +1235,32 @@ struct
       val () = scan 0
       val () = flush ()
       val () = processEmphasis ~1
-      val rawRes = collect (0, used () - 1)
+      val rawRes = extractRange (!headRef, NONE)
 
-      (* Coalesce adjacent Text nodes cleanly *)
-      fun coalesce [] = []
-        | coalesce (MdAst.Text {text = a, span} :: MdAst.Text {text = b, ...} :: rest) =
-            coalesce (MdAst.Text {text = a ^ b, span = span} :: rest)
-        | coalesce (x :: xs) = x :: coalesce xs
+      (* O(n) tail-recursive coalescing of adjacent Text nodes via CharBuf *)
+      fun coalesce (xs : MdAst.inline list) : MdAst.inline list =
+        let
+          fun collectText (buf : CharBuf.t, sp0 : MdPos.span, rest : MdAst.inline list, acc : MdAst.inline list) =
+            case rest of
+              MdAst.Text {text, ...} :: more =>
+                (CharBuf.pushString (buf, text); collectText (buf, sp0, more, acc))
+            | _ =>
+                go (rest, MdAst.Text {text = CharBuf.toString buf, span = sp0} :: acc)
+          and go (rem : MdAst.inline list, acc : MdAst.inline list) : MdAst.inline list =
+            case rem of
+              [] => List.rev acc
+            | MdAst.Text {text = a, span = sp0} :: MdAst.Text {text = b, ...} :: more =>
+                let
+                  val buf = CharBuf.new (String.size a + String.size b + 16)
+                in
+                  CharBuf.pushString (buf, a);
+                  CharBuf.pushString (buf, b);
+                  collectText (buf, sp0, more, acc)
+                end
+            | x :: more => go (more, x :: acc)
+        in
+          go (xs, [])
+        end
 
       val res1 = coalesce rawRes
       val res2 = if MdConfig.autolinksOf cfg then applyExtendedAutolinks sp res1 else res1

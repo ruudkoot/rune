@@ -100,11 +100,89 @@ struct
       check ("reproducible sorted order", #name (Lha.entryAt (a, 0)) = "a.txt" andalso #name (Lha.entryAt (a, 1)) = "z.txt")
     end
 
+  fun testSecurityChecks () =
+    let
+      (* 1. Stored (-lh0-) compressedSize <> uncompressedSize rejected immediately *)
+      val badStoreHdr = LhaFormat.encodeHeader {
+        header = {
+          level = LhaFormat.Level2, method = LhaFormat.Lh0, hostOs = LhaFormat.Unix,
+          kind = LhaFormat.File, name = "mismatch.bin",
+          rawFilename = Word8Vector.fromList [], rawDirectory = Word8Vector.fromList [],
+          comment = "", compressedSize = IntInf.fromInt 10, uncompressedSize = IntInf.fromInt 4,
+          crc16 = 0w0, commonCrc16 = NONE, dosAttrs = 0wx20,
+          mtimeDos = NONE, mtimeUtc = NONE, atimeUtc = NONE, ctimeUtc = NONE,
+          unixMode = NONE, uid = NONE, gid = NONE, userName = NONE, groupName = NONE,
+          codepage = NONE, extendedHeaders = []
+        },
+        encoding = Encoding.Utf8
+      }
+      val badStoreBytes = Word8Vector.concat [badStoreHdr, Byte.stringToBytes "0123456789", LhaFormat.endOfArchiveByte]
+      val aBadStore = Lha.openBytes badStoreBytes
+
+      (* 2. Empty file with non-zero CRC-16 rejected *)
+      val badZeroCrcHdr = LhaFormat.encodeHeader {
+        header = {
+          level = LhaFormat.Level2, method = LhaFormat.Lh0, hostOs = LhaFormat.Unix,
+          kind = LhaFormat.File, name = "empty.bin",
+          rawFilename = Word8Vector.fromList [], rawDirectory = Word8Vector.fromList [],
+          comment = "", compressedSize = IntInf.fromInt 0, uncompressedSize = IntInf.fromInt 0,
+          crc16 = 0wxBEEF, commonCrc16 = NONE, dosAttrs = 0wx20,
+          mtimeDos = NONE, mtimeUtc = NONE, atimeUtc = NONE, ctimeUtc = NONE,
+          unixMode = NONE, uid = NONE, gid = NONE, userName = NONE, groupName = NONE,
+          codepage = NONE, extendedHeaders = []
+        },
+        encoding = Encoding.Utf8
+      }
+      val aBadZeroCrc = Lha.openBytes (Word8Vector.concat [badZeroCrcHdr, LhaFormat.endOfArchiveByte])
+
+      (* 3. verifyAll enforces maxTotalUncompressed across multiple entries *)
+      val chunk400 = Word8Vector.tabulate (400, fn i => Word8.fromInt (i mod 251))
+      val multi = Lha.createBytes Lha.defaultWriteOptions [
+        {header = Lha.makeEntryHeader "e0.bin", data = chunk400},
+        {header = Lha.makeEntryHeader "e1.bin", data = chunk400},
+        {header = Lha.makeEntryHeader "e2.bin", data = chunk400}
+      ]
+      val d0 = Lha.defaultLimits
+      val capTot : Lha.read_options = {
+        limits = {
+          maxEntries = #maxEntries d0, maxEntryUncompressed = SOME (IntInf.fromInt 800),
+          maxTotalUncompressed = SOME (IntInf.fromInt 900),
+          maxCompressionRatio = #maxCompressionRatio d0, ratioMinBytes = #ratioMinBytes d0,
+          maxHeaderBytes = #maxHeaderBytes d0, maxExtendedHeaders = #maxExtendedHeaders d0,
+          maxScanBytes = #maxScanBytes d0, allowPrefixBytes = #allowPrefixBytes d0,
+          allowTrailingBytes = #allowTrailingBytes d0, allowDuplicateNames = #allowDuplicateNames d0
+        },
+        defaultEncoding = Encoding.Utf8, encodingOverride = NONE,
+        textErrorMode = Encoding.Strict, normalizeDosCase = false
+      }
+      val aCap = Lha.openBytesWith capTot multi
+      val verifyCapHit = List.exists (fn iss => #kind iss = Lha.OutputLimitExceeded) (Lha.verifyAll aCap)
+
+      (* 4. Corrupt 2nd entry with valid -lh5- tag is NOT swallowed as trailing junk *)
+      val valid1 = Lha.createBytes Lha.defaultWriteOptions [
+        {header = Lha.makeEntryHeader "ok.txt", data = Byte.stringToBytes "ok"}
+      ]
+      val withoutEoa = Word8VectorSlice.vector (Word8VectorSlice.slice (valid1, 0, SOME (Word8Vector.length valid1 - 1)))
+      val badSecond = Word8Vector.concat [
+        withoutEoa,
+        Byte.stringToBytes "\001\000-lh5-corrupt-second-entry-header-bytes"
+      ]
+    in
+      check ("stored -lh0- size mismatch rejected",
+             expectLhaErr (Lha.SizeMismatch, fn () => Lha.readEntry (aBadStore, Lha.entryAt (aBadStore, 0))));
+      check ("0-byte entry non-zero CRC-16 rejected",
+             expectLhaErr (Lha.ChecksumMismatch, fn () => Lha.readEntry (aBadZeroCrc, Lha.entryAt (aBadZeroCrc, 0))));
+      check ("verifyAll enforces maxTotalUncompressed across entries", verifyCapHit);
+      check ("corrupt 2nd entry starting with -lh5- not swallowed as trailing junk",
+             expectLhaErr (Lha.CorruptHeader, fn () => Lha.openBytes badSecond))
+    end
+
   val tests =
     Test.describe "lha/core" [
       Test.it "empty-and-all-levels-methods" testEmptyAndAllLevelsAndMethods,
       Test.it "sfx-prefix-trailing-and-limits" testSfxPrefixTrailingAndLimits,
-      Test.it "reproducible-determinism" testReproducibleDeterminism
+      Test.it "reproducible-determinism" testReproducibleDeterminism,
+      Test.it "security-checks" testSecurityChecks
     ]
 end
 

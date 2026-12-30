@@ -21,12 +21,16 @@ struct
 
   type editor = {
     pkgEd : OdfPackage.editor,
+    ownedPkg : OdfPackage.package option,
     ownsEd : bool,
     isDraw : bool,
     version : OdfNs.odf_version,
     contentDoc : Xml.document ref,
+    usedPaths : StringSet.set ref,
     nextPicIdx : int ref
   }
+
+  val maxWalkDepth = 256
 
   fun fromPackage pkg : deck = {pkg = pkg, ownsPkg = false}
   fun openBytes bv : deck = {pkg = OdfPackage.openBytes bv, ownsPkg = true}
@@ -63,27 +67,67 @@ struct
           val txts = List.filter (fn s => s <> "") (List.map OdfDraw.extractShapeText shapes)
         in if null txts then NONE else SOME (String.concatWith "\n" txts) end
 
-  fun pagesFromDoc (doc : Xml.document) : page list =
+  (* Index smil:type transitions from <style:drawing-page-properties> in styles/automatic-styles. *)
+  fun buildTransitionMap (stylesOpt : Xml.document option, contentDoc : Xml.document) : string StringMap.map =
+    let
+      val mRef = ref StringMap.empty
+      fun ingestContainer (cont : Xml.element) =
+        List.app (fn ch =>
+          if #uri (#name ch) = SOME OdfNs.nsStyle andalso #localName (#name ch) = "style" then
+            case Xml.attrValQ (ch, {uri = SOME OdfNs.nsStyle, localName = "name"}) of
+              NONE => ()
+            | SOME nm =>
+                (case Xml.findChild (ch, {uri = SOME OdfNs.nsStyle, localName = "drawing-page-properties"}) of
+                   NONE => ()
+                 | SOME dpp =>
+                     (case Xml.attrValQ (dpp, {uri = SOME OdfNs.nsSmil, localName = "type"}) of
+                        SOME tr => mRef := StringMap.insert (!mRef, nm, tr)
+                      | NONE => ()))
+          else ()) (Xml.childElements cont)
+      fun ingestDoc (d : Xml.document) =
+        let val root = #root d
+        in
+          Option.app ingestContainer (Xml.findChild (root, {uri = SOME OdfNs.nsOffice, localName = "styles"}));
+          Option.app ingestContainer (Xml.findChild (root, {uri = SOME OdfNs.nsOffice, localName = "automatic-styles"}))
+        end
+      val () = Option.app ingestDoc stylesOpt
+      val () = ingestDoc contentDoc
+    in !mRef end
+
+  fun pagesFromDocs (stylesOpt : Xml.document option, doc : Xml.document) : page list =
     case findBodyContainer doc of
       NONE => []
     | SOME cont =>
         let
+          val transMap = buildTransitionMap (stylesOpt, doc)
           val pEls = Xml.findChildren (cont, {uri = SOME OdfNs.nsDraw, localName = "page"})
-          fun go (_, []) = []
-            | go (i, pe :: rest) =
-                {
-                  index = i,
-                  name = Option.getOpt (Xml.attrValQ (pe, {uri = SOME OdfNs.nsDraw, localName = "name"}), "page" ^ Int.toString (i + 1)),
-                  masterPageName = Xml.attrValQ (pe, {uri = SOME OdfNs.nsDraw, localName = "master-page-name"}),
-                  layoutName = Xml.attrValQ (pe, {uri = SOME OdfNs.nsPresentation, localName = "presentation-page-layout-name"}),
-                  shapes = OdfDraw.parseShapes pe,
-                  notes = parseNotesText pe,
-                  transition = Xml.attrValQ (pe, {uri = SOME OdfNs.nsSmil, localName = "type"})
-                } :: go (i + 1, rest)
-        in go (0, pEls) end
+          fun pageTransition (pe : Xml.element) : string option =
+            case Xml.attrValQ (pe, {uri = SOME OdfNs.nsSmil, localName = "type"}) of
+              SOME t => SOME t
+            | NONE =>
+                Option.mapPartial (fn sn => StringMap.find (transMap, sn))
+                  (Xml.attrValQ (pe, {uri = SOME OdfNs.nsDraw, localName = "style-name"}))
+          fun go (_, [], acc) = List.rev acc
+            | go (i, pe :: rest, acc) =
+                let
+                  val pg : page = {
+                    index = i,
+                    name = Option.getOpt (Xml.attrValQ (pe, {uri = SOME OdfNs.nsDraw, localName = "name"}), "page" ^ Int.toString (i + 1)),
+                    masterPageName = Xml.attrValQ (pe, {uri = SOME OdfNs.nsDraw, localName = "master-page-name"}),
+                    layoutName = Xml.attrValQ (pe, {uri = SOME OdfNs.nsPresentation, localName = "presentation-page-layout-name"}),
+                    shapes = OdfDraw.parseShapes pe,
+                    notes = parseNotesText pe,
+                    transition = pageTransition pe
+                  }
+                in go (i + 1, rest, pg :: acc) end
+        in go (0, pEls, []) end
 
-  fun pages d = pagesFromDoc (contentXmlOf d)
-  fun pageCount d = length (pages d)
+  fun pages d = pagesFromDocs (stylesXmlOptOf d, contentXmlOf d)
+
+  fun pageCount (d : deck) : int =
+    case findBodyContainer (contentXmlOf d) of
+      NONE => 0
+    | SOME cont => length (Xml.findChildren (cont, {uri = SOME OdfNs.nsDraw, localName = "page"}))
 
   fun extractText (d : deck) : string =
     String.concatWith "\n\n" (List.map (fn pg =>
@@ -157,26 +201,46 @@ struct
       val () = OdfPackage.setEntryXml pkgEd {path = "styles.xml", mediaType = "text/xml", doc = sDoc}
       val () = OdfPackage.setMetadata pkgEd OdfMeta.emptyMeta
     in
-      {pkgEd = pkgEd, ownsEd = true, isDraw = isDraw, version = version,
-       contentDoc = ref cDoc, nextPicIdx = ref 1}
+      {pkgEd = pkgEd, ownedPkg = NONE, ownsEd = true, isDraw = isDraw, version = version,
+       contentDoc = ref cDoc, usedPaths = ref StringSet.empty, nextPicIdx = ref 1}
     end
 
   fun createPresentationEditor {version} = createEditorKind (false, version)
   fun createDrawingEditor {version} = createEditorKind (true, version)
 
-  fun editDeck (d : deck) : editor =
+  fun normPathKey (p : string) : string =
     let
-      val pkg = #pkg d
-      val picCount = List.length (List.filter (String.isPrefix "Pictures/") (OdfPackage.listEntries pkg))
+      val n = String.size p
+      val trimmed = if n > 0 andalso String.sub (p, n - 1) = #"/" then String.substring (p, 0, n - 1) else p
+    in Ascii.toLower trimmed end
+
+  fun editPackageWithOwnership (pkg : OdfPackage.package, owned : bool) : editor =
+    let
+      val d = fromPackage pkg
+      val cDoc = contentXmlOf d
+      val entries = OdfPackage.listEntries pkg
+      val used = List.foldl (fn (p, acc) => StringSet.add (acc, normPathKey p)) StringSet.empty entries
+      val picCount = List.length (List.filter (fn p => String.isPrefix "pictures/" (Ascii.toLower p)) entries)
     in
-      {pkgEd = OdfPackage.editPackage pkg, ownsEd = true, isDraw = isDrawing d,
-       version = OdfPackage.versionOf pkg, contentDoc = ref (contentXmlOf d),
+      {pkgEd = OdfPackage.editPackage pkg,
+       ownedPkg = if owned then SOME pkg else NONE,
+       ownsEd = true,
+       isDraw = isDrawing d,
+       version = OdfPackage.versionOf pkg,
+       contentDoc = ref cDoc,
+       usedPaths = ref used,
        nextPicIdx = ref (picCount + 1)}
     end
+    handle ex => (if owned then OdfPackage.close pkg else (); raise ex)
 
-  fun editBytes bv = editDeck (openBytes bv)
-  fun editFile path = editDeck (openFile path)
-  fun closeEditor (ed : editor) = if #ownsEd ed then OdfPackage.closeEditor (#pkgEd ed) else ()
+  fun editDeck (d : deck) : editor = editPackageWithOwnership (#pkg d, false)
+  fun editBytes bv = editPackageWithOwnership (OdfPackage.openBytes bv, true)
+  fun editFile path = editPackageWithOwnership (OdfPackage.openFile path, true)
+
+  fun closeEditor (ed : editor) =
+    (if #ownsEd ed then OdfPackage.closeEditor (#pkgEd ed) else ();
+     Option.app OdfPackage.close (#ownedPkg ed))
+
   fun packageEditor (ed : editor) = #pkgEd ed
 
   fun updateBodyContainer (ed : editor, f : Xml.element -> Xml.element) : unit =
@@ -211,12 +275,33 @@ struct
       }
     end
 
-  fun fmtMm x = OdfUnit.formatLength {value = x, unit = OdfUnit.Mm}
+  fun fmtMm x = OdfUnit.formatLength {value = if Real.isFinite x then x else 0.0, unit = OdfUnit.Mm}
+  fun fmtNonNegMm x = OdfUnit.formatLength {value = if Real.isFinite x andalso x > 0.0 then x else 0.0, unit = OdfUnit.Mm}
 
   fun boxAttrs ({x, y, width, height} : OdfDraw.box_mm) =
     let val svg = XmlBuild.ns {prefix = SOME "svg", uri = OdfNs.nsSvg}
     in [#attr svg ("x", fmtMm x), #attr svg ("y", fmtMm y),
-        #attr svg ("width", fmtMm width), #attr svg ("height", fmtMm height)] end
+        #attr svg ("width", fmtNonNegMm width), #attr svg ("height", fmtNonNegMm height)] end
+
+  fun isTrailingDeckNode (Xml.Element ch) =
+        let
+          val uri = Option.getOpt (#uri (#name ch), "")
+          val loc = #localName (#name ch)
+        in
+          (uri = OdfNs.nsPresentation andalso loc = "settings")
+          orelse (uri = OdfNs.nsTable andalso
+                  (loc = "named-expressions" orelse loc = "database-ranges"
+                   orelse loc = "data-pilot-tables" orelse loc = "consolidation" orelse loc = "dde-links"))
+        end
+    | isTrailingDeckNode _ = false
+
+  fun insertPageNode (children : Xml.node list, pageNode : Xml.node) : Xml.node list =
+    let
+      fun lp ([], acc) = List.rev (pageNode :: acc)
+        | lp (n :: rest, acc) =
+            if isTrailingDeckNode n then List.rev acc @ (pageNode :: n :: rest)
+            else lp (rest, n :: acc)
+    in lp (children, []) end
 
   fun addBlankPage (ed : editor) (name : string) : int =
     let
@@ -229,7 +314,7 @@ struct
             val curCnt = length (Xml.findChildren (cont, {uri = SOME OdfNs.nsDraw, localName = "page"}))
             val () = newIdx := curCnt
           in {name = #name cont, namespaces = #namespaces cont, attributes = #attributes cont,
-              children = #children cont @ [pageNode]} end)
+              children = insertPageNode (#children cont, pageNode)} end)
     in !newIdx end
 
   fun makeNotesNode (txt : string) : Xml.node =
@@ -270,8 +355,17 @@ struct
             val curCnt = length (Xml.findChildren (cont, {uri = SOME OdfNs.nsDraw, localName = "page"}))
             val () = newIdx := curCnt
           in {name = #name cont, namespaces = #namespaces cont, attributes = #attributes cont,
-              children = #children cont @ [pageNode]} end)
+              children = insertPageNode (#children cont, pageNode)} end)
     in !newIdx end
+
+  fun stripXmlIds (el : Xml.element) : Xml.element =
+    let
+      val attrs' = List.filter (fn a =>
+        not (#uri (#name a) = SOME XmlName.xmlNamespace andalso #localName (#name a) = "id")) (#attributes el)
+      val ch' = List.map (fn Xml.Element c => Xml.Element (stripXmlIds c) | n => n) (#children el)
+    in
+      {name = #name el, namespaces = #namespaces el, attributes = attrs', children = ch'}
+    end
 
   fun clonePage (ed : editor) {pageIdx : int, newName : string} : int =
     let
@@ -284,7 +378,7 @@ struct
             if pageIdx < 0 orelse pageIdx >= length pEls then cont
             else
               let
-                val orig = List.nth (pEls, pageIdx)
+                val orig = stripXmlIds (List.nth (pEls, pageIdx))
                 val attrs' =
                   List.filter (fn a => not (#uri (#name a) = SOME OdfNs.nsDraw andalso #localName (#name a) = "name")) (#attributes orig)
                   @ [{name = {uri = SOME OdfNs.nsDraw, localName = "name", prefix = SOME "draw"},
@@ -292,7 +386,7 @@ struct
                 val cloned = {name = #name orig, namespaces = #namespaces orig, attributes = attrs', children = #children orig}
                 val () = newIdx := length pEls
               in {name = #name cont, namespaces = #namespaces cont, attributes = #attributes cont,
-                  children = #children cont @ [Xml.Element cloned]} end
+                  children = insertPageNode (#children cont, Xml.Element cloned)} end
           end)
     in !newIdx end
 
@@ -317,13 +411,22 @@ struct
   fun reorderPages (ed : editor) (newOrder : int list) : unit =
     updateBodyContainer (ed, fn cont =>
       let
+        fun isPageNode (Xml.Element ch) =
+              #uri (#name ch) = SOME OdfNs.nsDraw andalso #localName (#name ch) = "page"
+          | isPageNode _ = false
         val pEls = Vector.fromList (Xml.findChildren (cont, {uri = SOME OdfNs.nsDraw, localName = "page"}))
         val n = Vector.length pEls
-        val nonPages = List.filter (fn Xml.Element ch =>
-          not (#uri (#name ch) = SOME OdfNs.nsDraw andalso #localName (#name ch) = "page")
-        | _ => true) (#children cont)
+        fun splitNonPages ([], _, befRev, aftRev) = (List.rev befRev, List.rev aftRev)
+          | splitNonPages (node :: rest, sawPage, befRev, aftRev) =
+              if isPageNode node then splitNonPages (rest, true, befRev, aftRev)
+              else if isTrailingDeckNode node orelse sawPage then
+                splitNonPages (rest, sawPage, befRev, node :: aftRev)
+              else
+                splitNonPages (rest, sawPage, node :: befRev, aftRev)
+        val (beforePages, afterPages) = splitNonPages (#children cont, false, [], [])
         val reordered = List.mapPartial (fn i => if i >= 0 andalso i < n then SOME (Xml.Element (Vector.sub (pEls, i))) else NONE) newOrder
-      in {name = #name cont, namespaces = #namespaces cont, attributes = #attributes cont, children = reordered @ nonPages} end)
+      in {name = #name cont, namespaces = #namespaces cont, attributes = #attributes cont,
+          children = beforePages @ reordered @ afterPages} end)
 
   fun updatePageAt (ed : editor, pageIdx : int, f : Xml.element -> Xml.element) : bool =
     let
@@ -369,25 +472,108 @@ struct
         in loop (0, 0) end
     end
 
-  fun replaceText (ed : editor) {find : string, replace : string} : int =
+  fun isWsAtomNode (n : Xml.node) : bool =
+    case n of
+      Xml.Text _ => true
+    | Xml.Element el =>
+        #uri (#name el) = SOME OdfNs.nsText andalso
+        (#localName (#name el) = "s" orelse #localName (#name el) = "tab" orelse #localName (#name el) = "line-break")
+    | _ => false
+
+  fun isInlineTextWrapper (el : Xml.element) : bool =
+    #uri (#name el) = SOME OdfNs.nsText andalso (#localName (#name el) = "span" orelse #localName (#name el) = "a")
+
+  fun isOpaquePreserved (el : Xml.element) : bool =
     let
-      val total = ref 0
-      fun walk (el : Xml.element) : Xml.element =
-        if #uri (#name el) = SOME OdfNs.nsText andalso (#localName (#name el) = "p" orelse #localName (#name el) = "h") then
-          let
-            val txt = OdfOdt.decodeWhitespaceNodes (#children el)
-            val (txt', cnt) = replaceAllSub (txt, find, replace)
-          in
-            if cnt = 0 then el
-            else (total := !total + cnt;
-                  {name = #name el, namespaces = #namespaces el, attributes = #attributes el,
-                   children = OdfOdt.encodeWhitespaceNodes txt'})
-          end
-        else
-          {name = #name el, namespaces = #namespaces el, attributes = #attributes el,
-           children = List.map (fn Xml.Element c => Xml.Element (walk c) | n => n) (#children el)}
-      val () = updateBodyContainer (ed, walk)
-    in !total end
+      val uri = Option.getOpt (#uri (#name el), "")
+      val loc = #localName (#name el)
+    in
+      (uri = OdfNs.nsText andalso (loc = "note" orelse loc = "bookmark" orelse loc = "bookmark-start" orelse loc = "bookmark-end"))
+      orelse (uri = OdfNs.nsOffice andalso loc = "annotation")
+      orelse (uri = OdfNs.nsDraw andalso loc = "frame")
+    end
+
+  fun collectOpaqueInline (nodes : Xml.node list) : Xml.node list =
+    List.concat (List.map (fn n =>
+      case n of
+        Xml.Element el =>
+          if isOpaquePreserved el then [n]
+          else if isInlineTextWrapper el then collectOpaqueInline (#children el)
+          else []
+      | _ => []) nodes)
+
+  fun replaceText (ed : editor) {find : string, replace : string} : int =
+    if find = "" then 0
+    else
+      let
+        val total = ref 0
+
+        fun replaceRuns (depth : int, ns : Xml.node list) : Xml.node list * int =
+          if depth >= maxWalkDepth then (ns, 0)
+          else
+            let
+              fun flushRun (runRev : Xml.node list, outRev : Xml.node list, cntAcc : int) : Xml.node list * int =
+                case runRev of
+                  [] => (outRev, cntAcc)
+                | _ =>
+                    let
+                      val run = List.rev runRev
+                      val txt = OdfOdt.decodeWhitespaceNodes run
+                      val (txt', cnt) = replaceAllSub (txt, find, replace)
+                    in
+                      if cnt = 0 then (List.revAppend (run, outRev), cntAcc)
+                      else (List.revAppend (OdfOdt.encodeWhitespaceNodes txt', outRev), cntAcc + cnt)
+                    end
+              fun lp ([], runRev, outRev, cntAcc) =
+                    let val (finalRev, finalCnt) = flushRun (runRev, outRev, cntAcc)
+                    in (List.rev finalRev, finalCnt) end
+                | lp (n :: rest, runRev, outRev, cntAcc) =
+                    if isWsAtomNode n then
+                      lp (rest, n :: runRev, outRev, cntAcc)
+                    else
+                      let
+                        val (out1, cnt1) = flushRun (runRev, outRev, cntAcc)
+                      in
+                        case n of
+                          Xml.Element el =>
+                            if isInlineTextWrapper el then
+                              let
+                                val (ch', c2) = replaceRuns (depth + 1, #children el)
+                                val el' = {name = #name el, namespaces = #namespaces el, attributes = #attributes el, children = ch'}
+                              in lp (rest, [], Xml.Element el' :: out1, cnt1 + c2) end
+                            else lp (rest, [], n :: out1, cnt1)
+                        | _ => lp (rest, [], n :: out1, cnt1)
+                      end
+            in lp (ns, [], [], 0) end
+
+        fun walk (el : Xml.element) : Xml.element =
+          if #uri (#name el) = SOME OdfNs.nsText andalso (#localName (#name el) = "p" orelse #localName (#name el) = "h") then
+            let
+              val (ch1, cnt1) = replaceRuns (0, #children el)
+            in
+              if cnt1 > 0 then
+                (total := !total + cnt1;
+                 {name = #name el, namespaces = #namespaces el, attributes = #attributes el, children = ch1})
+              else
+                let
+                  val txt = OdfOdt.decodeWhitespaceNodes (#children el)
+                  val (txt', cnt2) = replaceAllSub (txt, find, replace)
+                in
+                  if cnt2 = 0 then el
+                  else
+                    let val preserved = collectOpaqueInline (#children el)
+                    in
+                      total := !total + cnt2;
+                      {name = #name el, namespaces = #namespaces el, attributes = #attributes el,
+                       children = OdfOdt.encodeWhitespaceNodes txt' @ preserved}
+                    end
+                end
+            end
+          else
+            {name = #name el, namespaces = #namespaces el, attributes = #attributes el,
+             children = List.map (fn Xml.Element c => Xml.Element (walk c) | n => n) (#children el)}
+        val () = updateBodyContainer (ed, walk)
+      in !total end
 
   (* Insert a shape element into `<draw:page>` BEFORE `<presentation:notes>` so
      the element order always conforms to OASIS ODF 1.3 RELAX NG! *)
@@ -427,15 +613,25 @@ struct
          children = insertShapeNode (#children pe, node)})
     end
 
+  fun allocUniquePicPath (ed : editor, ext : string) : int * string =
+    let
+      fun lp idx =
+        let
+          val path = "Pictures/slide_img" ^ Int.toString idx ^ "." ^ ext
+          val k = normPathKey path
+        in
+          if StringSet.member (!(#usedPaths ed), k) then lp (idx + 1)
+          else (#nextPicIdx ed := idx + 1; #usedPaths ed := StringSet.add (!(#usedPaths ed), k); (idx, path))
+        end
+    in lp (!(#nextPicIdx ed)) end
+
   fun addImage (ed : editor) {pageIdx : int, box : OdfDraw.box_mm, bytes : Word8Vector.vector} : string option =
     let
-      val idx = !(#nextPicIdx ed)
-      val () = #nextPicIdx ed := idx + 1
       val (mt, ext) =
         case OdfDraw.probeImageMm bytes of
           SOME {mediaType, extension, ...} => (mediaType, extension)
         | NONE => ("application/octet-stream", "bin")
-      val path = "Pictures/slide_img" ^ Int.toString idx ^ "." ^ ext
+      val (idx, path) = allocUniquePicPath (ed, ext)
       val draw = XmlBuild.ns {prefix = SOME "draw", uri = OdfNs.nsDraw}
       val xl = XmlBuild.ns {prefix = SOME "xlink", uri = OdfNs.nsXlink}
       val frame =

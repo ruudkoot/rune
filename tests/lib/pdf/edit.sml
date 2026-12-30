@@ -128,11 +128,90 @@ struct
                       Pdf.extractPageText (parsed, 0) = "Reachable")
     in () end
 
+  fun testAuditHardening () =
+    let
+      (* 1. gcUnreachable with wrong-gen ref before valid ref must still mark child! *)
+      val d0 = makeTextDoc (["GenCheck"], PdfPage.a4)
+      val st0 = Pdf.store d0
+      val (st1, childRef) = PdfCos.alloc (st0, PdfCos.Name "ChildAlive")
+      val (st2, parentRef) = PdfCos.alloc (st1, PdfCos.Dict [("Child", PdfCos.Ref childRef)])
+      val (st3, deadRef) = PdfCos.alloc (st2, PdfCos.Name "UnreachableGen0")
+      val catR = Pdf.catalogRef d0
+      val catD = case PdfCos.lookup (st3, catR) of SOME (PdfCos.Dict d) => d | _ => []
+      val wrongParentRef = {objNum = #objNum parentRef, gen = 1}
+      val wrongDeadRef = {objNum = #objNum deadRef, gen = 1}
+      val catD' =
+        PdfCos.dictSet (
+          PdfCos.dictSet (
+            PdfCos.dictSet (catD, "AA_BadParent", PdfCos.Ref wrongParentRef),
+            "BB_GoodParent", PdfCos.Ref parentRef),
+          "CC_BadDead", PdfCos.Ref wrongDeadRef)
+      val dWired = Pdf.withStore (PdfCos.update (st3, catR, PdfCos.Dict catD')) d0
+      val dGc = PdfEdit.gcUnreachable dWired
+      val stGc = Pdf.store dGc
+      val () = check ("gcUnreachable preserves parent & child despite earlier wrong-gen ref",
+                      Option.isSome (PdfCos.lookup (stGc, parentRef))
+                      andalso Option.isSome (PdfCos.lookup (stGc, childRef)))
+      val () = check ("gcUnreachable collects object referenced only with wrong generation",
+                      not (Option.isSome (PdfCos.lookup (stGc, deadRef))))
+
+      (* 2. reorderPages on multi-level /Pages tree preserves inherited CropBox, Rotate & merged Resources *)
+      val s0 = PdfCos.emptyStore
+      val (s1, cRef) = PdfCos.alloc (s0, PdfCos.Null)
+      val (s2, rootPRef) = PdfCos.alloc (s1, PdfCos.Null)
+      val (s3, subPRef) = PdfCos.alloc (s2, PdfCos.Null)
+      val (s4, fRef) = PdfFont.embedIntoStore (s3, PdfFont.standard14Font PdfFont.Helvetica)
+      val p1Raw = Byte.stringToBytes "BT /F1 12 Tf (First) Tj ET"
+      val p2Raw = Byte.stringToBytes "BT /F1 12 Tf (Second) Tj ET"
+      val (s5, c1Ref) = PdfCos.alloc (s4, PdfCos.Stream {dict = [("Length", PdfCos.Int (Word8Vector.length p1Raw))], rawData = p1Raw})
+      val (s6, c2Ref) = PdfCos.alloc (s5, PdfCos.Stream {dict = [("Length", PdfCos.Int (Word8Vector.length p2Raw))], rawData = p2Raw})
+      (* Page 1 has its own /Resources << /XObject <<>> >> while /Font /F1 is inherited from subPRef *)
+      val (s7, pg1Ref) = PdfCos.alloc (s6, PdfCos.Dict [
+        ("Type", PdfCos.Name "Page"),
+        ("Parent", PdfCos.Ref subPRef),
+        ("Resources", PdfCos.Dict [("XObject", PdfCos.Dict [])]),
+        ("Contents", PdfCos.Ref c1Ref)
+      ])
+      val (s8, pg2Ref) = PdfCos.alloc (s7, PdfCos.Dict [
+        ("Type", PdfCos.Name "Page"),
+        ("Parent", PdfCos.Ref subPRef),
+        ("Contents", PdfCos.Ref c2Ref)
+      ])
+      val s9 = PdfCos.update (s8, subPRef, PdfCos.Dict [
+        ("Type", PdfCos.Name "Pages"),
+        ("Parent", PdfCos.Ref rootPRef),
+        ("Kids", PdfCos.Array (Vector.fromList [PdfCos.Ref pg1Ref, PdfCos.Ref pg2Ref])),
+        ("Count", PdfCos.Int 2),
+        ("MediaBox", PdfCos.Array (Vector.fromList [PdfCos.Int 0, PdfCos.Int 0, PdfCos.Int 500, PdfCos.Int 700])),
+        ("CropBox", PdfCos.Array (Vector.fromList [PdfCos.Int 10, PdfCos.Int 20, PdfCos.Int 490, PdfCos.Int 680])),
+        ("Rotate", PdfCos.Int 90),
+        ("Resources", PdfCos.Dict [("Font", PdfCos.Dict [("F1", PdfCos.Ref fRef)])])
+      ])
+      val s10 = PdfCos.update (s9, rootPRef, PdfCos.Dict [
+        ("Type", PdfCos.Name "Pages"),
+        ("Kids", PdfCos.Array (Vector.fromList [PdfCos.Ref subPRef])),
+        ("Count", PdfCos.Int 2)
+      ])
+      val s11 = PdfCos.update (s10, cRef, PdfCos.Dict [
+        ("Type", PdfCos.Name "Catalog"),
+        ("Pages", PdfCos.Ref rootPRef)
+      ])
+      val multiDoc = Pdf.parse (Pdf.write (Pdf.withStore s11 (Pdf.empty ())))
+      val reord = Pdf.parse (Pdf.write (PdfEdit.reorderPages (multiDoc, [1, 0])))
+      val rePg1 = Pdf.getPage (reord, 1)
+      val () = check ("reorderPages preserves inherited CropBox, Rotate, and merged Resources",
+                      PdfPage.rotation rePg1 = 90
+                      andalso Option.isSome (PdfPage.cropBox rePg1)
+                      andalso Pdf.extractPageText (reord, 1) = "First"
+                      andalso Pdf.extractPageText (reord, 0) = "Second")
+    in () end
+
   val tests =
     Test.describe "pdf/edit"
       [Test.it "merge-extract-reorder-rotate" testMergeExtractReorderRotate,
        Test.it "stamping-and-form-xobject" testStampingAndFormXObject,
-       Test.it "gc-unreachable" testGcUnreachable]
+       Test.it "gc-unreachable" testGcUnreachable,
+       Test.it "audit-hardening" testAuditHardening]
 end
 
 structure PdfEditTestsMain =

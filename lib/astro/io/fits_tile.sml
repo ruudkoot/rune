@@ -487,10 +487,12 @@ struct
         let
           val out = Word8Array.array (npix * elemBytes, 0w0)
           val br = BitReader.fromSlice (BitReader.MsbFirst, Word8VectorSlice.slice (compressed, bytePix, NONE))
-          fun readUnary () =
+          fun readUnary (maxZeros : int) =
             let
               fun loop acc =
                 if BitReader.readBit br = 1 then acc
+                else if acc >= maxZeros then
+                  fail (AstroError.FormatError, ctx, "RICE_1 unary quotient exceeds valid bound")
                 else loop (acc + 1)
             in
               loop 0
@@ -498,14 +500,22 @@ struct
           fun writeSample (idx, v64 : Int64.int) =
             case bp of
               FitsArray.U8 =>
+                if v64 < 0 orelse v64 > 255 then
+                  fail (AstroError.FormatError, ctx, "RICE_1 decoded sample out of U8 range")
+                else
+                  Word8Array.update (out, idx, Word8.fromInt (Int64.toInt v64))
+            | FitsArray.I16 =>
+                if v64 < ~32768 orelse v64 > 32767 then
+                  fail (AstroError.FormatError, ctx, "RICE_1 decoded sample out of I16 range")
+                else
+                  Binary.setI16LE (out, idx * 2, Int64.toInt v64)
+            | FitsArray.I32 =>
                 let
-                  val iv = Int64.toInt v64 handle Overflow => 0
-                  val clamped = if iv < 0 then 0 else if iv > 255 then 255 else iv
+                  val i32 = Int32.fromLarge (Int64.toLarge v64)
+                    handle Overflow => fail (AstroError.FormatError, ctx, "RICE_1 decoded sample out of I32 range")
                 in
-                  Word8Array.update (out, idx, Word8.fromInt clamped)
+                  Binary.setI32LE (out, idx * 4, i32)
                 end
-            | FitsArray.I16 => Binary.setI16LE (out, idx * 2, Int64.toInt v64)
-            | FitsArray.I32 => Binary.setI32LE (out, idx * 4, Int32.fromLarge (Int64.toLarge v64))
             | FitsArray.I64 => Binary.setI64LE (out, idx * 8, Int64.toLarge v64)
             | _ => fail (AstroError.FormatError, ctx, "invalid integer BITPIX for RICE_1")
         in
@@ -536,6 +546,10 @@ struct
                                  val d = Word32.toInt (BitReader.readBits (br, 8))
                                  val pd = if d mod 2 = 1 then ~(d div 2) - 1 else d div 2
                                  val cur = !lastRef + pd
+                                 val () =
+                                   if cur < 0 orelse cur > 255 then
+                                     fail (AstroError.FormatError, ctx, "RICE_1 bytePix=1 sample out of [0, 255]")
+                                   else ()
                                  val () = lastRef := cur
                                in
                                  writeSample (i + j, Int64.fromInt cur);
@@ -551,11 +565,20 @@ struct
                              if j >= tb then ()
                              else
                                let
-                                 val nz = readUnary ()
+                                 val nz = readUnary 512
                                  val lo = if k = 0 then 0 else Word32.toInt (BitReader.readBits (br, k))
-                                 val d = Int.fromLarge (IntInf.+ (IntInf.<< (IntInf.fromInt nz, Word.fromInt k), IntInf.fromInt lo))
+                                 val dInf = IntInf.+ (IntInf.<< (IntInf.fromInt nz, Word.fromInt k), IntInf.fromInt lo)
+                                 val () =
+                                   if dInf > 510 then
+                                     fail (AstroError.FormatError, ctx, "RICE_1 bytePix=1 difference out of range")
+                                   else ()
+                                 val d = IntInf.toInt dInf
                                  val pd = if d mod 2 = 1 then ~(d div 2) - 1 else d div 2
                                  val cur = !lastRef + pd
+                                 val () =
+                                   if cur < 0 orelse cur > 255 then
+                                     fail (AstroError.FormatError, ctx, "RICE_1 bytePix=1 sample out of [0, 255]")
+                                   else ()
                                  val () = lastRef := cur
                                in
                                  writeSample (i + j, Int64.fromInt cur);
@@ -595,6 +618,10 @@ struct
                                  val d = Word32.toInt (BitReader.readBits (br, 16))
                                  val pd = if d mod 2 = 1 then ~(d div 2) - 1 else d div 2
                                  val cur = !lastRef + pd
+                                 val () =
+                                   if cur < ~32768 orelse cur > 32767 then
+                                     fail (AstroError.FormatError, ctx, "RICE_1 bytePix=2 sample out of I16 range")
+                                   else ()
                                  val () = lastRef := cur
                                in
                                  writeSample (i + j, Int64.fromInt cur);
@@ -610,11 +637,20 @@ struct
                              if j >= tb then ()
                              else
                                let
-                                 val nz = readUnary ()
+                                 val nz = readUnary 131072
                                  val lo = if k = 0 then 0 else Word32.toInt (BitReader.readBits (br, k))
-                                 val d = Int.fromLarge (IntInf.+ (IntInf.<< (IntInf.fromInt nz, Word.fromInt k), IntInf.fromInt lo))
+                                 val dInf = IntInf.+ (IntInf.<< (IntInf.fromInt nz, Word.fromInt k), IntInf.fromInt lo)
+                                 val () =
+                                   if dInf > 131070 then
+                                     fail (AstroError.FormatError, ctx, "RICE_1 bytePix=2 difference out of range")
+                                   else ()
+                                 val d = IntInf.toInt dInf
                                  val pd = if d mod 2 = 1 then ~(d div 2) - 1 else d div 2
                                  val cur = !lastRef + pd
+                                 val () =
+                                   if cur < ~32768 orelse cur > 32767 then
+                                     fail (AstroError.FormatError, ctx, "RICE_1 bytePix=2 sample out of I16 range")
+                                   else ()
                                  val () = lastRef := cur
                                in
                                  writeSample (i + j, Int64.fromInt cur);
@@ -631,6 +667,8 @@ struct
            | _ => (* bytePix = 4 *)
                let
                  val lastRef = ref (Binary.getU32BE (compressed, 0))
+                 val maxUnary4 = Int.max (1, Word8Vector.length compressed * 8)
+                 val limitU32Inf : IntInf.int = 4294967296
                  fun writeW32 (idx, w : Word32.word) =
                    let
                      val i32 = Binary.word32ToInt32 w
@@ -677,9 +715,14 @@ struct
                              if j >= tb then ()
                              else
                                let
-                                 val nz = readUnary ()
+                                 val nz = readUnary maxUnary4
                                  val lo = if k = 0 then 0w0 else BitReader.readBits (br, k)
-                                 val d = Word32.orb (Word32.<< (Word32.fromInt nz, Word.fromInt k), lo)
+                                 val dInf = IntInf.+ (IntInf.<< (IntInf.fromInt nz, Word.fromInt k), Word32.toLargeInt lo)
+                                 val () =
+                                   if dInf >= limitU32Inf then
+                                     fail (AstroError.FormatError, ctx, "RICE_1 bytePix=4 difference exceeds 32 bits")
+                                   else ()
+                                 val d = Word32.fromLargeInt dInf
                                  val pd =
                                    if Word32.andb (d, 0w1) = 0w0 then Word32.>> (d, 0w1)
                                    else Word32.notb (Word32.>> (d, 0w1))
@@ -899,30 +942,34 @@ struct
             else ()
           val px = Array.array (npix, (0 : Int64.int))
           val posRef = ref 0
-          val pvRef = ref 1
-          fun putOne (v : int) =
+          val pvRef : Int64.int ref = ref 1
+          val plioMax64 = Int64.fromInt plioMaxVal
+          fun setPv (v : Int64.int) =
+            if v < 0 orelse v > plioMax64 then
+              fail (AstroError.FormatError, ctx, "PLIO_1 pixel value out of [0, 2^27 - 1]")
+            else pvRef := v
+          fun putOne (v : Int64.int) =
             let
               val p = !posRef
             in
               if p >= npix then
                 fail (AstroError.FormatError, ctx, "PLIO_1 output exceeds tile pixel count")
               else (
-                Array.update (px, p, Int64.fromInt v);
+                Array.update (px, p, v);
                 posRef := p + 1
               )
             end
-          fun putMany (v : int, count : int) =
+          fun putMany (v : Int64.int, count : int) =
             let
               val p = !posRef
             in
-              if p + count > npix then
+              if count < 0 orelse p > npix - count then
                 fail (AstroError.FormatError, ctx, "PLIO_1 run exceeds tile pixel count")
               else
                 let
-                  val v64 = Int64.fromInt v
                   fun fill k =
                     if k >= count then ()
-                    else (Array.update (px, p + k, v64); fill (k + 1))
+                    else (Array.update (px, p + k, v); fill (k + 1))
                 in
                   fill 0;
                   posRef := p + count
@@ -935,6 +982,7 @@ struct
                 val w = getW idx
                 val opCode = (w div 4096) mod 8
                 val data = w mod 4096
+                val data64 = Int64.fromInt data
               in
                 case opCode of
                   0 => (putMany (0, data); exec (idx + 1))
@@ -943,19 +991,19 @@ struct
                       fail (AstroError.FormatError, ctx, "truncated PLIO_1 I_SH instruction")
                     else
                       let
-                        val hi = getW (idx + 1) mod 32768
+                        val hi = Int64.fromInt (getW (idx + 1) mod 32768)
                       in
-                        pvRef := hi * 4096 + data;
+                        setPv (hi * 4096 + data64);
                         exec (idx + 2)
                       end
-                | 2 => (pvRef := !pvRef + data; exec (idx + 1))
-                | 3 => (pvRef := !pvRef - data; exec (idx + 1))
+                | 2 => (setPv (!pvRef + data64); exec (idx + 1))
+                | 3 => (setPv (!pvRef - data64); exec (idx + 1))
                 | 4 => (putMany (!pvRef, data); exec (idx + 1))
                 | 5 =>
                     (if data > 0 then (putMany (0, data - 1); putOne (!pvRef)) else ();
                      exec (idx + 1))
-                | 6 => (pvRef := !pvRef + data; putOne (!pvRef); exec (idx + 1))
-                | _ => (pvRef := !pvRef - data; putOne (!pvRef); exec (idx + 1))
+                | 6 => (setPv (!pvRef + data64); putOne (!pvRef); exec (idx + 1))
+                | _ => (setPv (!pvRef - data64); putOne (!pvRef); exec (idx + 1))
               end
           val () = exec llFirst
         in
@@ -965,8 +1013,12 @@ struct
 
   (* ---- HCOMPRESS_1 Codec (2D Haar H-transform + Quadtree Bitplane Coding) ---- *)
 
-  fun nextPow2 (n : int) : int =
+  fun nextPow2 (ctx : string, n : int) : int =
     let
+      val () =
+        if n > 1073741824 then
+          fail (AstroError.LimitExceeded, ctx, "HCOMPRESS_1 tile side exceeds 2^30")
+        else ()
       fun loop p = if p >= n then p else loop (p * 2)
     in
       if n <= 1 then 1 else loop 1
@@ -1159,16 +1211,26 @@ struct
             else (w, h)
         | [] => (0, 0)
       val () =
-        if not (Real.isFinite scale) orelse scale < 0.0 then
-          fail (AstroError.InvalidArgument, ctx, "HCOMPRESS_1 scale must be finite and >= 0")
+        if not (Real.isFinite scale) orelse scale < 0.0 orelse scale > 2147483647.0 then
+          fail (AstroError.InvalidArgument, ctx, "HCOMPRESS_1 scale must be finite and in [0, 2^31 - 1]")
+        else if nx < 0 orelse ny < 0 then
+          fail (AstroError.InvalidArgument, ctx, "HCOMPRESS_1 tile dimensions must be >= 0")
         else ()
-      val npix = nx * ny
+      val npixInf = IntInf.* (IntInf.fromInt nx, IntInf.fromInt ny)
+      val () =
+        if npixInf > IntInf.fromInt Word8Array.maxLen then
+          fail (AstroError.LimitExceeded, ctx, "HCOMPRESS_1 tile pixel count exceeds array limit")
+        else ()
+      val npix = IntInf.toInt npixInf
     in
       if npix = 0 then Word8Vector.fromList []
       else
         let
           val coeffs = readIntArrayFromLe (ctx, bp, npix, leBytes)
-          val () = htransForward (coeffs, nx, ny)
+          val () =
+            htransForward (coeffs, nx, ny)
+            handle Overflow =>
+              fail (AstroError.OutOfRange, ctx, "HCOMPRESS_1 forward H-transform coefficient overflow")
           val sumall = Array.sub (coeffs, 0)
           val () = Array.update (coeffs, 0, 0)
           val scaleInt = if scale <= 0.0 then 0 else Real.round scale
@@ -1193,7 +1255,12 @@ struct
             else
               let
                 val v = Array.sub (coeffs, i)
-                val (m, isNeg) = if v < 0 then (~v, true) else (v, false)
+                val (m, isNeg) =
+                  if v < 0 then
+                    ((~v, true)
+                     handle Overflow =>
+                       fail (AstroError.OutOfRange, ctx, "HCOMPRESS_1 coefficient Int64.minInt overflow"))
+                  else (v, false)
               in
                 Array.update (mag, i, m);
                 Array.update (neg, i, isNeg);
@@ -1203,41 +1270,50 @@ struct
           fun bitWidth (v : Int64.int, acc) =
             if v <= 0 then acc else bitWidth (Int64.div (v, 2), acc + 1)
           val nbitplanes = bitWidth (maxMag, 0)
-          val p = nextPow2 (Int.max (nx, ny))
+          val p = nextPow2 (ctx, Int.max (nx, ny))
           val bw = BitWriter.new (BitReader.MsbFirst, Int.max (64, npix div 2))
-          fun bitAt (b, r, c) =
-            if r < nx andalso c < ny then
-              let
-                val m = Array.sub (mag, r * ny + c)
-              in
-                IntInf.toInt (IntInf.andb (IntInf.~>> (Int64.toLarge m, Word.fromInt b), 1))
-              end
-            else 0
-          (* Build quadtree emptiness summary and emit bitplane b *)
+          (* Build active-region quadtree emptiness pyramid in O(nx * ny) memory, bit-identical to full p*p *)
           fun emitBitplane b =
             let
-              (* Simple recursive check + emit on power-of-2 grid of side p *)
-              fun buildGrid (s, curGrid : int array) : (int * int array) list =
+              val shift = Word.fromInt b
+              val baseGrid = Word8Array.tabulate (npix, fn idx =>
+                let
+                  val m = Array.sub (mag, idx)
+                in
+                  if IntInf.andb (IntInf.~>> (Int64.toLarge m, shift), 1) <> 0 then 0w1 else 0w0
+                end)
+              fun buildLevels (s : int, curR : int, curC : int, cur : Word8Array.array)
+                  : (int * int * Word8Array.array) list =
                 if s <= 1 then []
                 else
                   let
                     val s2 = s div 2
-                    val nxt = Array.array (s2 * s2, 0)
+                    val nr = (curR + 1) div 2
+                    val nc = (curC + 1) div 2
+                    val nxt = Word8Array.array (nr * nc, 0w0)
                     fun lr r =
-                      if r >= s2 then ()
+                      if r >= nr then ()
                       else
                         let
+                          val r0 = 2 * r
+                          val r1 = r0 + 1
+                          val row0Off = r0 * curC
+                          val row1Off = r1 * curC
+                          val outOff = r * nc
                           fun lc c =
-                            if c >= s2 then ()
+                            if c >= nc then ()
                             else
                               let
-                                val b00 = Array.sub (curGrid, (2 * r) * s + (2 * c))
-                                val b01 = Array.sub (curGrid, (2 * r) * s + (2 * c + 1))
-                                val b10 = Array.sub (curGrid, (2 * r + 1) * s + (2 * c))
-                                val b11 = Array.sub (curGrid, (2 * r + 1) * s + (2 * c + 1))
-                                val m = if b00 <> 0 orelse b01 <> 0 orelse b10 <> 0 orelse b11 <> 0 then 1 else 0
+                                val c0 = 2 * c
+                                val c1 = c0 + 1
+                                val set00 = Word8Array.sub (cur, row0Off + c0) <> 0w0
+                                val set01 = c1 < curC andalso Word8Array.sub (cur, row0Off + c1) <> 0w0
+                                val set10 = r1 < curR andalso Word8Array.sub (cur, row1Off + c0) <> 0w0
+                                val set11 = r1 < curR andalso c1 < curC andalso Word8Array.sub (cur, row1Off + c1) <> 0w0
                               in
-                                Array.update (nxt, r * s2 + c, m);
+                                if set00 orelse set01 orelse set10 orelse set11 then
+                                  Word8Array.update (nxt, outOff + c, 0w1)
+                                else ();
                                 lc (c + 1)
                               end
                         in
@@ -1246,24 +1322,16 @@ struct
                         end
                   in
                     lr 0;
-                    (s2, nxt) :: buildGrid (s2, nxt)
+                    (nr, nc, nxt) :: buildLevels (s2, nr, nc, nxt)
                   end
-              val baseGrid = Array.tabulate (p * p, fn idx =>
-                let
-                  val r = idx div p
-                  val c = idx mod p
-                in
-                  bitAt (b, r, c)
-                end)
-              val levels = List.rev ((p, baseGrid) :: buildGrid (p, baseGrid))
-              (* levels starts at (1, 1x1 grid) down to (p, pxp grid) *)
+              val levels = List.rev ((nx, ny, baseGrid) :: buildLevels (p, nx, ny, baseGrid))
               val levelVec = Vector.fromList levels
               val nLevels = Vector.length levelVec
               fun isSet (lvlIdx, r, c) =
                 let
-                  val (side, arr) = Vector.sub (levelVec, lvlIdx)
+                  val (rows, cols, arr) = Vector.sub (levelVec, lvlIdx)
                 in
-                  Array.sub (arr, r * side + c) <> 0
+                  r < rows andalso c < cols andalso Word8Array.sub (arr, r * cols + c) <> 0w0
                 end
               fun emitNode (lvlIdx, r, c) =
                 if lvlIdx + 1 >= nLevels then ()
@@ -1287,7 +1355,7 @@ struct
                   end
             in
               if p = 1 then
-                BitWriter.writeBit (bw, Array.sub (baseGrid, 0))
+                BitWriter.writeBit (bw, if Word8Array.sub (baseGrid, 0) <> 0w0 then 1 else 0)
               else if isSet (0, 0, 0) then (
                 BitWriter.writeBit (bw, 1);
                 emitNode (0, 0, 0)
@@ -1352,12 +1420,14 @@ struct
           val () =
             if nx <> expNx orelse ny <> expNy then
               fail (AstroError.FormatError, ctx, "HCOMPRESS_1 tile dimensions do not match header")
+            else if scaleInt < 0 then
+              fail (AstroError.FormatError, ctx, "negative HCOMPRESS_1 scale in header")
             else if nbitplanes < 0 orelse nbitplanes > 63 then
               fail (AstroError.FormatError, ctx, "invalid HCOMPRESS_1 bitplane count")
-            else if IntInf.fromInt (nx * ny) * 8 > IntInf.fromInt (#maxTileBytes lim) then
+            else if IntInf.* (IntInf.* (IntInf.fromInt nx, IntInf.fromInt ny), 8) > IntInf.fromInt (#maxTileBytes lim) then
               fail (AstroError.LimitExceeded, ctx, "HCOMPRESS_1 workspace exceeds maxTileBytes")
             else ()
-          val p = nextPow2 (Int.max (nx, ny))
+          val p = nextPow2 (ctx, Int.max (nx, ny))
           fun depth (s, d) = if s <= 1 then d else depth (s div 2, d + 1)
           val maxDepth = depth (p, 0)
           val mag = Array.array (npix, (0 : Int64.int))
@@ -1429,52 +1499,54 @@ struct
            end)
           handle BitReader.BitEof =>
             fail (AstroError.FormatError, ctx, "truncated HCOMPRESS_1 bitstream");
-          if scaleInt > 1 then
-            let
-              val s64 = Int64.fromInt scaleInt
-              fun deqLoop i =
-                if i >= npix then ()
-                else (
-                  Array.update (coeffs, i, Array.sub (coeffs, i) * s64);
-                  deqLoop (i + 1)
-                )
-            in
-              deqLoop 1
-            end
-          else ();
-          Array.update (coeffs, 0, sumall);
-          htransInverse (coeffs, nx, ny);
-          if (smoothOpt orelse hdrSmooth) andalso scaleInt > 1 andalso nx >= 3 andalso ny >= 3 then
-            let
-              val smoothed = Array.tabulate (npix, fn idx => Array.sub (coeffs, idx))
-              fun smR r =
-                if r >= nx - 1 then ()
-                else
-                  let
-                    fun smC c =
-                      if c >= ny - 1 then ()
-                      else
-                        let
-                          val center = Array.sub (coeffs, r * ny + c)
-                          val nsum =
-                            Array.sub (coeffs, (r - 1) * ny + c) +
-                            Array.sub (coeffs, (r + 1) * ny + c) +
-                            Array.sub (coeffs, r * ny + (c - 1)) +
-                            Array.sub (coeffs, r * ny + (c + 1))
-                        in
-                          Array.update (smoothed, r * ny + c, Int64.div (4 * center + nsum, 8));
-                          smC (c + 1)
-                        end
-                  in
-                    smC 1;
-                    smR (r + 1)
-                  end
-            in
-              smR 1;
-              writeLeFromInt64Array (ctx, bp, smoothed)
-            end
-          else
-            writeLeFromInt64Array (ctx, bp, coeffs)
+          ((if scaleInt > 1 then
+              let
+                val s64 = Int64.fromInt scaleInt
+                fun deqLoop i =
+                  if i >= npix then ()
+                  else (
+                    Array.update (coeffs, i, Array.sub (coeffs, i) * s64);
+                    deqLoop (i + 1)
+                  )
+              in
+                deqLoop 1
+              end
+            else ());
+           Array.update (coeffs, 0, sumall);
+           htransInverse (coeffs, nx, ny);
+           if (smoothOpt orelse hdrSmooth) andalso scaleInt > 1 andalso nx >= 3 andalso ny >= 3 then
+             let
+               val smoothed = Array.tabulate (npix, fn idx => Array.sub (coeffs, idx))
+               fun smR r =
+                 if r >= nx - 1 then ()
+                 else
+                   let
+                     fun smC c =
+                       if c >= ny - 1 then ()
+                       else
+                         let
+                           val center = Array.sub (coeffs, r * ny + c)
+                           val nsum =
+                             Array.sub (coeffs, (r - 1) * ny + c) +
+                             Array.sub (coeffs, (r + 1) * ny + c) +
+                             Array.sub (coeffs, r * ny + (c - 1)) +
+                             Array.sub (coeffs, r * ny + (c + 1))
+                         in
+                           Array.update (smoothed, r * ny + c, Int64.div (4 * center + nsum, 8));
+                           smC (c + 1)
+                         end
+                   in
+                     smC 1;
+                     smR (r + 1)
+                   end
+             in
+               smR 1;
+               writeLeFromInt64Array (ctx, bp, smoothed)
+             end
+           else
+             writeLeFromInt64Array (ctx, bp, coeffs))
+          handle Overflow =>
+            fail (AstroError.FormatError, ctx, "integer overflow in HCOMPRESS_1 decoding")
         end
     end
 
@@ -1532,9 +1604,11 @@ struct
           let
             val mn = !minRef
             val mx = !maxRef
-            val span = mx - mn
+            val halfSpan = 0.5 * mx - 0.5 * mn
+            val spanRaw = mx - mn
+            val spanFinite = Real.isFinite spanRaw
             val noise =
-              if npix < 3 then span
+              if npix < 3 then (if spanFinite then spanRaw else halfSpan)
               else
                 let
                   val diffs = Array.array (npix - 2, 0.0)
@@ -1547,16 +1621,22 @@ struct
                         val v1 = Array.sub (vals, i + 1)
                         val v2 = Array.sub (vals, i + 2)
                       in
-                        if Real.isFinite v0 andalso Real.isFinite v1 andalso Real.isFinite v2 then (
-                          Array.update (diffs, !cntRef, Real.abs (0.5 * (v0 + v2) - v1));
-                          cntRef := !cntRef + 1
-                        ) else ();
+                        if Real.isFinite v0 andalso Real.isFinite v1 andalso Real.isFinite v2 then
+                          let
+                            val d = Real.abs ((0.5 * v0 + 0.5 * v2) - v1)
+                          in
+                            if Real.isFinite d then (
+                              Array.update (diffs, !cntRef, d);
+                              cntRef := !cntRef + 1
+                            ) else ()
+                          end
+                        else ();
                         dLoop (i + 1)
                       end
                   val () = dLoop 0
                   val cnt = !cntRef
                 in
-                  if cnt = 0 then span
+                  if cnt = 0 then (if spanFinite then spanRaw else halfSpan)
                   else (
                     ArraySort.sortSlice Real.compare (diffs, 0, cnt);
                     1.21 * Array.sub (diffs, cnt div 2)
@@ -1564,14 +1644,17 @@ struct
                 end
             val rawScale =
               if qLevel < 0.0 then ~qLevel
-              else if noise > 0.0 then noise / qLevel
-              else if span > 0.0 then span / 65536.0
+              else if Real.isFinite noise andalso noise > 0.0 then noise / qLevel
+              else if halfSpan > 0.0 then 2.0 * (halfSpan / 65536.0)
               else 1.0
             val maxQuantRange = if nonNegative then 134217700.0 else 4.0e9
-            val minSafeScale = if span > 0.0 then span / maxQuantRange else 1.0
-            val zs0 = if rawScale < minSafeScale then minSafeScale else rawScale
-            val zs = if zs0 <= 0.0 then 1.0 else zs0
-            val zz = if nonNegative then mn - zs else 0.5 * (mn + mx)
+            val minSafeScale = if halfSpan > 0.0 then halfSpan / (0.5 * maxQuantRange) else 1.0
+            val zs0 =
+              if (not (Real.isFinite rawScale)) orelse rawScale < minSafeScale then minSafeScale
+              else rawScale
+            val zs = if (not (Real.isFinite zs0)) orelse zs0 <= 0.0 then 1.0 else zs0
+            val zz0 = if nonNegative then mn - zs else 0.5 * mn + 0.5 * mx
+            val zz = if Real.isFinite zz0 then zz0 else mn
           in
             (zs, zz)
           end
@@ -1583,11 +1666,37 @@ struct
         | QSubDither1 {seed, ...} => seed
         | QSubDither2 {seed, ...} => seed
       val startRand = ditherStartIndex (seed, tileIndex)
-      fun clampNonNeg (n : IntInf.int) : Int32.int =
-        if not nonNegative then (Int32.fromLarge n handle Overflow => nullSentinel)
-        else if n < 0 then 0
-        else if n >= IntInf.fromInt plioMaxVal then Int32.fromInt (plioMaxVal - 1)
-        else Int32.fromLarge n
+      val signedMinQ : Int32.int = ~2147483645
+      val signedMaxQ : Int32.int = 2147483647
+      val signedMinReal = Real.fromLargeInt (Int32.toLarge signedMinQ)
+      val signedMaxReal = Real.fromLargeInt (Int32.toLarge signedMaxQ)
+      val plioMaxMinus1 = Int32.fromInt (plioMaxVal - 1)
+      val plioMaxMinus1Real = Real.fromInt (plioMaxVal - 1)
+      fun clampQuant (x : real) : Int32.int =
+        if not (Real.isFinite x) then nullSentinel
+        else if nonNegative then
+          if x <= 0.0 then 0
+          else if x >= plioMaxMinus1Real then plioMaxMinus1
+          else
+            let val n = Real.toLargeInt IEEEReal.TO_NEAREST x in
+              if n < 0 then 0
+              else if n >= IntInf.fromInt plioMaxVal then plioMaxMinus1
+              else Int32.fromLarge n
+            end
+        else
+          if x <= signedMinReal then signedMinQ
+          else if x >= signedMaxReal then signedMaxQ
+          else
+            let val n = Real.toLargeInt IEEEReal.TO_NEAREST x in
+              if n < Int32.toLarge signedMinQ then signedMinQ
+              else if n > Int32.toLarge signedMaxQ then signedMaxQ
+              else Int32.fromLarge n
+            end
+      fun scaledOffset (v : real) : real =
+        let val diff = v - zzero in
+          if Real.isFinite diff then diff / zscale
+          else (v / zscale) - (zzero / zscale)
+        end
       fun quantOne i =
         if i >= npix then ()
         else
@@ -1600,12 +1709,12 @@ struct
               else
                 case quantize of
                   QNone =>
-                    clampNonNeg (Real.toLargeInt IEEEReal.TO_NEAREST ((v - zzero) / zscale))
+                    clampQuant (scaledOffset v)
                 | QSubDither1 _ =>
-                    clampNonNeg (Real.toLargeInt IEEEReal.TO_NEAREST ((v - zzero) / zscale + r - 0.5))
+                    clampQuant (scaledOffset v + r - 0.5)
                 | QSubDither2 _ =>
                     if (not nonNegative) andalso Real.== (v, 0.0) then qZeroVal
-                    else clampNonNeg (Real.toLargeInt IEEEReal.TO_NEAREST ((v - zzero) / zscale + r - 0.5))
+                    else clampQuant (scaledOffset v + r - 0.5)
           in
             Binary.setI32LE (qBytes, i * 4, q32);
             quantOne (i + 1)
@@ -1622,6 +1731,13 @@ struct
 
   fun unquantizeTile {quantize : quantize, tileIndex : int, targetBp : FitsArray.bitpix, npix : int, qLeBytes : Word8Vector.vector, zscale : real, zzero : real, zblank : Int32.int option} : Word8Vector.vector =
     let
+      val ctx = "FitsTile.unquantizeTile"
+      val () =
+        if not (Real.isFinite zscale) orelse not (Real.isFinite zzero) then
+          fail (AstroError.FormatError, ctx, "ZSCALE and ZZERO must be finite")
+        else if IntInf.fromInt (Word8Vector.length qLeBytes) <> IntInf.* (IntInf.fromInt npix, 4) then
+          fail (AstroError.FormatError, ctx, "quantized tile byte length mismatch")
+        else ()
       val elemBytes = FitsArray.bytesPerElement targetBp
       val out = Word8Array.array (npix * elemBytes, 0w0)
       val seed =
@@ -1673,7 +1789,22 @@ struct
   fun encodeTile {compression : compression, quantize : quantize, tileIndex : int, zbitpix : FitsArray.bitpix, tileDims : int list, leBytes : Word8Vector.vector} =
     let
       val ctx = "FitsTile.encodeTile"
-      val npix = List.foldl (fn (d, acc) => d * acc) 1 tileDims
+      val npixInf =
+        case tileDims of
+          [] => 0
+        | _ => List.foldl (fn (d, acc) =>
+            if d < 0 then fail (AstroError.InvalidArgument, ctx, "tile dimension must be >= 0")
+            else IntInf.* (IntInf.fromInt d, acc)) 1 tileDims
+      val () =
+        if npixInf > IntInf.fromInt Word8Array.maxLen then
+          fail (AstroError.LimitExceeded, ctx, "tile pixel count exceeds array limit")
+        else ()
+      val npix = IntInf.toInt npixInf
+      val expectedBytesInf = IntInf.* (npixInf, IntInf.fromInt (FitsArray.bytesPerElement zbitpix))
+      val () =
+        if IntInf.fromInt (Word8Vector.length leBytes) <> expectedBytesInf then
+          fail (AstroError.InvalidArgument, ctx, "tile byte buffer length does not match tileDims and zbitpix")
+        else ()
       val isFloat = zbitpix = FitsArray.F32 orelse zbitpix = FitsArray.F64
       val useQuant =
         isFloat andalso (case compression of NoCompress => false | Gzip1 => false | Gzip2 => false | _ => true)
@@ -1790,8 +1921,13 @@ struct
       val (npix, rawTileBytes) = tileElementCount (ctx, lim, zbitpix, tileDims)
       val isFloat = zbitpix = FitsArray.F32 orelse zbitpix = FitsArray.F64
       val isQuantized =
-        isFloat andalso (isSome zscale orelse isSome zzero orelse
-          (case compression of Rice1 _ => true | Plio1 => true | Hcompress1 _ => true | _ => false))
+        isFloat andalso (case compression of
+          NoCompress => false
+        | Rice1 _ => true
+        | Plio1 => true
+        | Hcompress1 _ => true
+        | Gzip1 => isSome zscale orelse isSome zzero
+        | Gzip2 => isSome zscale orelse isSome zzero)
       val workBp = if isQuantized then FitsArray.I32 else zbitpix
       val (_, workTileBytes) = tileElementCount (ctx, lim, workBp, tileDims)
       val workElemBytes = FitsArray.bytesPerElement workBp

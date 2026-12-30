@@ -963,6 +963,60 @@ struct
       check ("riskFactors returns rich canonical bump set", List.length factors > 150)
     end
 
+  fun testAuditRegressions () =
+    let
+      val vs = VolSurface.fromStrikeGrid {
+        id = "GRID-VOL",
+        asOf = asOfDate,
+        dayCount = dc,
+        quoteType = VolSurface.LognormalBlack,
+        expiries = Vector.fromList [0.5, 1.0],
+        forwards = Vector.fromList [100.0, 100.0],
+        strikes = Vector.fromList [90.0, 100.0, 110.0],
+        vols = Vector.fromList [
+          Vector.fromList [0.20, 0.20, 0.20],
+          Vector.fromList [0.20, 0.20, 0.20]
+        ]
+      }
+      val m0 = Market.withVolSurface (Market.empty asOfDate, vs)
+
+      (* Single-axis expiry slice bump (1Y, ALL): bumps 1Y row only, leaves 6M row untouched *)
+      val (mExpSlice, _) = Market.applyBump (m0, (
+        Money.VolFactor {surfaceId = "GRID-VOL", expiry = "1Y", strikeOrDelta = "ALL"},
+        Market.ShiftAbsolute 0.02
+      ))
+      val sExp = Market.volSurface (mExpSlice, "GRID-VOL")
+      val v6m90 = VolSurface.impliedVolBlack sExp {expiry = 0.5, forward = 100.0, strike = 90.0}
+      val v6m100 = VolSurface.impliedVolBlack sExp {expiry = 0.5, forward = 100.0, strike = 100.0}
+      val v1y90 = VolSurface.impliedVolBlack sExp {expiry = 1.0, forward = 100.0, strike = 90.0}
+      val v1y110 = VolSurface.impliedVolBlack sExp {expiry = 1.0, forward = 100.0, strike = 110.0}
+
+      (* Single-axis strike slice bump (ALL, ATM): bumps ATM column only, leaves wings untouched *)
+      val (mStrSlice, _) = Market.applyBump (m0, (
+        Money.VolFactor {surfaceId = "GRID-VOL", expiry = "ALL", strikeOrDelta = "ATM"},
+        Market.ShiftAbsolute 0.03
+      ))
+      val sStr = Market.volSurface (mStrSlice, "GRID-VOL")
+      val vs6mAtm = VolSurface.impliedVolBlack sStr {expiry = 0.5, forward = 100.0, strike = 100.0}
+      val vs1yAtm = VolSurface.impliedVolBlack sStr {expiry = 1.0, forward = 100.0, strike = 100.0}
+      val vs1yWing = VolSurface.impliedVolBlack sStr {expiry = 1.0, forward = 100.0, strike = 80.0}
+    in
+      check ("Market.applyBump (1Y, ALL) shifts only the 1Y expiry slice",
+        approx (1.0e~12, v6m90, 0.20)
+        andalso approx (1.0e~12, v6m100, 0.20)
+        andalso approx (1.0e~12, v1y90, 0.22)
+        andalso approx (1.0e~12, v1y110, 0.22));
+      check ("Market.applyBump (ALL, ATM) shifts only the ATM strike slice",
+        approx (1.0e~12, vs6mAtm, 0.23)
+        andalso approx (1.0e~12, vs1yAtm, 0.23)
+        andalso approx (1.0e~12, vs1yWing, 0.20));
+      Expect.raises ("Market.applyBump rejects non-finite expiry tag infY", isFinanceError, fn () =>
+        Market.applyBump (m0, (
+          Money.VolFactor {surfaceId = "GRID-VOL", expiry = "infY", strikeOrDelta = "ATM"},
+          Market.ShiftAbsolute 0.01
+        )))
+    end
+
   val tests =
     Test.describe "finance/vol_market" [
       Test.it "fixings-and-isolation" testFixingsAndIsolation,
@@ -973,7 +1027,8 @@ struct
       Test.it "selective-apply-bump" testSelectiveApplyBump,
       Test.it "roll-as-of" testRollAsOf,
       Test.it "synthetic-market-generators" testSyntheticMarketGenerators,
-      Test.it "standard-multi-currency" testStandardMultiCurrency
+      Test.it "standard-multi-currency" testStandardMultiCurrency,
+      Test.it "audit-regressions" testAuditRegressions
     ]
 end
 

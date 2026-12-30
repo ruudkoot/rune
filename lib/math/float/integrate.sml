@@ -80,8 +80,8 @@ struct
 
   fun gk21 (g : real -> real, a : real, b : real) =
     let
-      val center = 0.5 * (a + b)
-      val halfLen = 0.5 * (b - a)
+      val center = 0.5 * a + 0.5 * b
+      val halfLen = 0.5 * b - 0.5 * a
       val dHalfLen = Real.abs halfLen
       val fc = evalFinite (g, center)
       val fv1 = Array.array (11, 0.0)
@@ -155,7 +155,7 @@ struct
           val () = Array.update (epstab, n, oflow)
           val num = n + 1
           val k1 = ref n
-          val res = ref (Array.sub (epstab, n + 2))
+          val bestRes = ref (Array.sub (epstab, n + 2))
           val absErr = ref oflow
           val limExp = 50
           fun outer i =
@@ -164,9 +164,10 @@ struct
               let
                 val k2 = !k1 - 1
                 val k3 = !k1 - 2
+                val resCur = Array.sub (epstab, !k1 + 2)
                 val e0 = Array.sub (epstab, k3)
                 val e1 = Array.sub (epstab, k2)
-                val e2 = !res
+                val e2 = resCur
                 val e1Abs = Real.abs e1
                 val delta2 = e2 - e1
                 val err2 = Real.abs delta2
@@ -176,9 +177,8 @@ struct
                 val tol3 = Real.max (e1Abs, Real.abs e0) * epsMach
               in
                 if err2 <= tol2 andalso err3 <= tol3 then
-                  (res := Array.sub (epstab, k2 + 2);
-                   absErr := err2 + err3;
-                   absErr := Real.max (!absErr, 5.0 * epsMach * Real.abs (!res)))
+                  (bestRes := resCur;
+                   absErr := Real.max (err2 + err3, 5.0 * epsMach * Real.abs resCur))
                 else
                   let
                     val e3 = Array.sub (epstab, !k1)
@@ -204,7 +204,7 @@ struct
                             val errNow = err2 + Real.abs (resNext - e2) + err3
                           in
                             if errNow <= !absErr then
-                              (absErr := errNow; res := resNext)
+                              (absErr := errNow; bestRes := resNext)
                             else ();
                             outer (i + 1)
                           end
@@ -238,7 +238,7 @@ struct
                 copyShift (idx, 1)
               end
             else ()
-          val result = !res
+          val result = !bestRes
           val errFinal =
             if nCalls < 4 then
               (Array.update (res3la, nCalls - 1, result); oflow)
@@ -265,12 +265,11 @@ struct
       val evals = ref 21
       val tol0 = Real.max (absTol, relTol * Real.abs (#value first))
     in
-      if #absError first <= tol0 andalso Real.abs (#absError first - #resasc first) > 1.0e~30 then
-        {value = #value first, absError = #absError first, evaluations = 21, converged = true}
-      else if #absError first <= tol0 then
+      if Real.== (#absError first, 0.0)
+         orelse (#absError first <= tol0 andalso not (Real.== (#absError first, #resasc first))) then
         {value = #value first, absError = #absError first, evaluations = 21, converged = true}
       else if maxSub <= 1 then
-        {value = #value first, absError = #absError first, evaluations = 21, converged = false}
+        {value = #value first, absError = #absError first, evaluations = 21, converged = #absError first <= tol0}
       else
         let
           val alist = Array.array (maxSub, 0.0)
@@ -322,18 +321,38 @@ struct
               scan (0, ~1, ~1.0)
             end
 
+          fun exactTotals () : real * real =
+            let
+              val m = !nIntervals
+              fun lp (i, s, c, eSum) =
+                if i >= m then (s + c, eSum)
+                else
+                  let
+                    val v = Array.sub (rlist, i)
+                    val t = s + v
+                    val c' =
+                      if Real.abs s >= Real.abs v then c + ((s - t) + v)
+                      else c + ((v - t) + s)
+                  in
+                    lp (i + 1, t, c', eSum + Array.sub (elist, i))
+                  end
+            in
+              lp (0, 0.0, 0.0, 0.0)
+            end
+
           fun step () =
             if !done then ()
             else if !nIntervals >= maxSub then
               let
-                val tolA = Real.max (absTol, relTol * Real.abs (!area))
+                val (areaExact, errExact) = exactTotals ()
+                val tolA = Real.max (absTol, relTol * Real.abs areaExact)
                 val tolE = Real.max (absTol, relTol * Real.abs (!resEps))
               in
                 done := true;
-                if !errEps < !errSum then
+                if !errEps < errExact then
                   (finalVal := !resEps; finalErr := !errEps; conv := (!errEps <= tolE))
                 else
-                  (finalVal := !area; finalErr := !errSum; conv := (!errSum <= tolA))
+                  (finalVal := areaExact; finalErr := errExact; conv := (errExact <= tolA))
               end
             else
               let
@@ -341,20 +360,21 @@ struct
               in
                 if idx < 0 then
                   let
-                    val tolA = Real.max (absTol, relTol * Real.abs (!area))
+                    val (areaExact, errExact) = exactTotals ()
+                    val tolA = Real.max (absTol, relTol * Real.abs areaExact)
                     val tolE = Real.max (absTol, relTol * Real.abs (!resEps))
                   in
                     done := true;
-                    if !errEps < !errSum then
+                    if !errEps < errExact then
                       (finalVal := !resEps; finalErr := !errEps; conv := (!errEps <= tolE))
                     else
-                      (finalVal := !area; finalErr := !errSum; conv := (!errSum <= tolA))
+                      (finalVal := areaExact; finalErr := errExact; conv := (errExact <= tolA))
                   end
                 else
                   let
                     val a1 = Array.sub (alist, idx)
                     val b2 = Array.sub (blist, idx)
-                    val a2 = 0.5 * (a1 + b2)
+                    val a2 = 0.5 * a1 + 0.5 * b2
                     val b1 = a2
                     val width = Real.abs (b2 - a1)
                     val minWidth = 100.0 * epsMach * Real.max (Real.abs a1, Real.abs b2)
@@ -373,7 +393,7 @@ struct
                         val newArea12 = #value q1 + #value q2
                         val newErr12 = #absError q1 + #absError q2
                         val () = area := !area + (newArea12 - oldVal)
-                        val () = errSum := !errSum + (newErr12 - oldErr)
+                        val () = errSum := Real.max (0.0, !errSum + (newErr12 - oldErr))
                         val newLev = oldLev + 1
                         val newIdx = !nIntervals
                         val () = nIntervals := newIdx + 1
@@ -405,10 +425,20 @@ struct
                         val errTol = Real.max (absTol, relTol * Real.abs (!area))
                       in
                         if !errSum <= errTol then
-                          (done := true;
-                           finalVal := !area;
-                           finalErr := !errSum;
-                           conv := true)
+                          let
+                            val (areaExact, errExact) = exactTotals ()
+                            val errTolExact = Real.max (absTol, relTol * Real.abs areaExact)
+                          in
+                            area := areaExact;
+                            errSum := errExact;
+                            if errExact <= errTolExact then
+                              (done := true;
+                               finalVal := areaExact;
+                               finalErr := errExact;
+                               conv := true)
+                            else
+                              step ()
+                          end
                         else
                           let
                             val () =
@@ -512,8 +542,13 @@ struct
       | (Finite x, PosInf) =>
           let
             fun g t =
-              let val xVal = x + (1.0 - t) / t
-              in f xVal / (t * t) end
+              let
+                val xVal = x + (1.0 - t) / t
+                val fx = f xVal
+              in
+                if Real.== (fx, 0.0) then 0.0
+                else (fx / t) / t
+              end
           in
             qagsCore (g, 0.0, 1.0, absTol, relTol, maxSubdivisions)
           end
@@ -522,8 +557,13 @@ struct
       | (NegInf, Finite y) =>
           let
             fun g t =
-              let val xVal = y - (1.0 - t) / t
-              in f xVal / (t * t) end
+              let
+                val xVal = y - (1.0 - t) / t
+                val fx = f xVal
+              in
+                if Real.== (fx, 0.0) then 0.0
+                else (fx / t) / t
+              end
           in
             qagsCore (g, 0.0, 1.0, absTol, relTol, maxSubdivisions)
           end
@@ -535,9 +575,10 @@ struct
               let
                 val denom = (1.0 - t) * (1.0 + t)
                 val xVal = t / denom
-                val jac = (1.0 + t * t) / (denom * denom)
+                val fx = f xVal
               in
-                f xVal * jac
+                if Real.== (fx, 0.0) then 0.0
+                else ((fx * (1.0 + t * t)) / denom) / denom
               end
           in
             qagsCore (g, ~1.0, 1.0, absTol, relTol, maxSubdivisions)

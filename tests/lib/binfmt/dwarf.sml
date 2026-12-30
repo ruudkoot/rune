@@ -172,13 +172,199 @@ struct
                D.objectDebugFrames {returnAddress = 16, rules = [[]], functions = [{rule = ~1, start = 0, size = 1, ops = []}]});
       refused ("a choice too long for its jump", fn () => D.expression [D.OpChoose (List.tabulate (32768, fn _ => D.OpDup), [])]);
       refused ("a negative number added without a sign", fn () => D.expression [D.OpPlusConst ~1]);
-      refused ("an advance backwards", fn () => D.objectFrames {returnAddress = 16, rules = [[]], functions = [{rule = 0, start = 0, size = 9, ops = [D.CfaAdvanceLoc ~1]}]})
+      refused ("an advance backwards", fn () => D.objectFrames {returnAddress = 16, rules = [[]], functions = [{rule = 0, start = 0, size = 9, ops = [D.CfaAdvanceLoc ~1]}]});
+      refused ("negative OpRegister rejected", fn () => D.expression [D.OpRegister (~1, 0)]);
+      refused ("zero OpDerefSize rejected", fn () => D.expression [D.OpDerefSize 0]);
+      refused ("encodeEhFrameX64 > 2 GiB pcBegin rejected", fn () =>
+               D.encodeEhFrameX64 {sectionVaddr = I 0, fdes = [{pcBegin = IntInf.pow (I 2, 34), pcRange = I 16, ops = []}]})
+    end
+
+  fun testLookupEndSequence () =
+    let
+      val section = lines rows
+      val bytes = filled (section, fn _ => 8, address)
+      val progs = D.decodeLineProgram {order = order, addressSize = 8} bytes
+      (* Two sequences with a gap: [0x1000..0x1010) and [0x2000..0x2010) *)
+      val s1 = D.encodeLineProgramV4 {
+        order = order, addressSize = 8, directories = [], files = [("f1.sml", 0)],
+        rows = [{address = I 0x1000, fileIndex = 1, line = 10, column = 1, isStmt = true}],
+        endAddress = I 0x1010
+      }
+      val s2 = D.encodeLineProgramV4 {
+        order = order, addressSize = 8, directories = [], files = [("f2.sml", 0)],
+        rows = [{address = I 0x2000, fileIndex = 1, line = 20, column = 1, isStmt = true}],
+        endAddress = I 0x2010
+      }
+      val twoProgs = D.decodeLineProgram {order = order, addressSize = 8} (Word8Vector.concat [s1, s2])
+    in
+      Expect.that ("address at endSequence returns NONE",
+                   D.lookupAddress (progs, I (base + 20005)) = NONE);
+      Expect.that ("address past endSequence returns NONE",
+                   D.lookupAddress (progs, I (base + 50000)) = NONE);
+      Expect.that ("address before first row returns NONE",
+                   D.lookupAddress (progs, I (base + 1)) = NONE);
+      Expect.that ("gap between two sequences returns NONE",
+                   D.lookupAddress (twoProgs, I 0x1500) = NONE);
+      Expect.that ("addresses inside each sequence resolve accurately",
+                   Option.map #line (D.lookupAddress (twoProgs, I 0x1008)) = SOME 10
+                   andalso Option.map #line (D.lookupAddress (twoProgs, I 0x2008)) = SOME 20)
+    end
+
+  fun testDwarfFixes () =
+    let
+      fun bytesOf l = Word8Vector.fromList (List.map Word8.fromInt l)
+      (* 1. DW_AT_high_pc (constant offset form 6) BEFORE DW_AT_low_pc (addr form 1) *)
+      val abbrev1 = bytesOf [1, 0x11, 0, 0x12, 6, 0x11, 1, 0, 0, 0]
+      val info1 = bytesOf [20, 0, 0, 0, 4, 0, 0, 0, 0, 0, 8, 1, 32, 0, 0, 0, 0, 16, 64, 0, 0, 0, 0, 0]
+      val cu1 = hd (D.decodeCompileUnits {order = order, debugInfo = info1, debugAbbrev = abbrev1, debugStr = bytesOf []})
+
+      (* 2. DWARF v5 CU with DW_FORM_implicit_const (33) *)
+      val abbrev5 = bytesOf [1, 0x11, 0, 3, 8, 17, 1, 18, 33, 48, 0, 0, 0]
+      val info5 = bytesOf [24, 0, 0, 0, 5, 0, 1, 8, 0, 0, 0, 0, 1, 118, 53, 46, 115, 109, 108, 0, 0, 0, 80, 0, 0, 0, 0, 0]
+      val cu5 = hd (D.decodeCompileUnits {order = order, debugInfo = info5, debugAbbrev = abbrev5, debugStr = bytesOf []})
+
+      (* 3. DWARF v5 .debug_line with directory_index resolution *)
+      val line5 =
+        let
+          val hdr = ByteBuf.new 64
+          val () = (
+            List.app (fn x => ByteBuf.pushIntByte (hdr, x))
+              [1, 1, 1, 0xFB, 14, 13, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1,
+               1, 1, 8, 1];
+            ByteBuf.pushString (hdr, "src\000");
+            List.app (fn x => ByteBuf.pushIntByte (hdr, x)) [2, 1, 8, 2, 11, 1];
+            ByteBuf.pushString (hdr, "main.sml\000");
+            ByteBuf.pushIntByte (hdr, 0)
+          )
+          val prog = ByteBuf.new 32
+          val () = (
+            List.app (fn x => ByteBuf.pushIntByte (prog, x)) [0, 9, 2];
+            ByteBuf.pushU64LE (prog, I 0x401000);
+            List.app (fn x => ByteBuf.pushIntByte (prog, x)) [4, 0, 1, 2, 4, 0, 1, 1]
+          )
+          val hdrV = ByteBuf.toVector hdr
+          val progV = ByteBuf.toVector prog
+          val bodyLen = 2 + 1 + 1 + 4 + Word8Vector.length hdrV + Word8Vector.length progV
+          val out = ByteBuf.new (4 + bodyLen)
+        in
+          ByteBuf.pushU32LE (out, Word32.fromInt bodyLen);
+          ByteBuf.pushU16LE (out, 5);
+          ByteBuf.pushIntByte (out, 8);
+          ByteBuf.pushIntByte (out, 0);
+          ByteBuf.pushU32LE (out, Word32.fromInt (Word8Vector.length hdrV));
+          ByteBuf.pushBytes (out, hdrV);
+          ByteBuf.pushBytes (out, progV);
+          ByteBuf.toVector out
+        end
+      val progs5 = D.decodeLineProgram {order = order, addressSize = 8} line5
+      val hit5 = D.lookupAddress (progs5, I 0x401002)
+
+      (* 4. Big-endian .eh_frame with "zRL" augmentation (R before L) and BE DW_CFA_advance_loc2 *)
+      val ehBe =
+        let
+          val cieB = ByteBuf.new 24
+          val () = (
+            ByteBuf.pushU32BE (cieB, 0w0); ByteBuf.pushIntByte (cieB, 1);
+            ByteBuf.pushString (cieB, "zRL\000");
+            List.app (fn x => ByteBuf.pushIntByte (cieB, x)) [1, 0x78, 16, 2, 0x1B, 0xFF, 0x0C, 7, 8];
+            while (4 + ByteBuf.length cieB) mod 4 <> 0 do ByteBuf.pushIntByte (cieB, 0)
+          )
+          val cieV = ByteBuf.toVector cieB
+          val fdeOff = 4 + Word8Vector.length cieV
+          val fdeB = ByteBuf.new 24
+          val pcRel = 0x1000 - (0x2000 + fdeOff + 8)
+          val pcRelW = Word32.fromLargeInt (IntInf.mod (I pcRel, IntInf.pow (I 2, 32)))
+          val () = (
+            ByteBuf.pushU32BE (fdeB, Word32.fromInt (fdeOff + 4));
+            ByteBuf.pushU32BE (fdeB, pcRelW);
+            ByteBuf.pushU32BE (fdeB, 0wx200);
+            List.app (fn x => ByteBuf.pushIntByte (fdeB, x)) [0, 0x03, 0x01, 0x20, 0x0E, 32];
+            while (4 + ByteBuf.length fdeB) mod 4 <> 0 do ByteBuf.pushIntByte (fdeB, 0)
+          )
+          val fdeV = ByteBuf.toVector fdeB
+          val out = ByteBuf.new 64
+        in
+          ByteBuf.pushU32BE (out, Word32.fromInt (Word8Vector.length cieV)); ByteBuf.pushBytes (out, cieV);
+          ByteBuf.pushU32BE (out, Word32.fromInt (Word8Vector.length fdeV)); ByteBuf.pushBytes (out, fdeV);
+          ByteBuf.pushU32BE (out, 0w0);
+          ByteBuf.toVector out
+        end
+      val beFrames = D.decodeEhFrame {order = Binary.BigEndian, addressSize = 8, sectionVaddr = I 0x2000} ehBe
+      val beCie = hd (#cies beFrames)
+      val beFde = hd (#fdes beFrames)
+      val beUwBefore = D.evaluateUnwind (beCie, beFde, I (0x1000 + 287))
+      val beUwAt = D.evaluateUnwind (beCie, beFde, I (0x1000 + 288))
+
+      (* 5. CfaRestore restores CIE initial rule, plus extended reg 70 and positive offset via DW_CFA_offset_extended_sf *)
+      val ehExt = D.encodeEhFrameX64 {
+        sectionVaddr = I 0x402000,
+        fdes = [{pcBegin = I 0x401000, pcRange = I 32,
+                 ops = [D.CfaOffset (70, ~16), D.CfaOffset (6, 16), D.CfaOffset (16, ~24),
+                        D.CfaAdvanceLoc 4, D.CfaRestore 16, D.CfaRestore 70]}]
+      }
+      val extFrames = D.decodeEhFrame {order = order, addressSize = 8, sectionVaddr = I 0x402000} ehExt
+      val extCie = hd (#cies extFrames)
+      val extFde = hd (#fdes extFrames)
+      val extBefore = D.evaluateUnwind (extCie, extFde, I 0x401002)
+      val extAfter = D.evaluateUnwind (extCie, extFde, I 0x401004)
+    in
+      Expect.that ("DW_AT_high_pc before DW_AT_low_pc resolves to lowPc + offset",
+                   #lowPc cu1 = I 0x401000 andalso #highPc cu1 = I 0x401020);
+      Expect.that ("DWARF v5 DW_FORM_implicit_const resolves name, lowPc, highPc",
+                   #version cu5 = 5 andalso #name cu5 = "v5.sml"
+                   andalso #lowPc cu5 = I 0x500000 andalso #highPc cu5 = I 0x500030);
+      Expect.that ("DWARF v5 .debug_line resolves directory_index path",
+                   Option.map #file hit5 = SOME "src/main.sml");
+      Expect.that ("Big-endian .eh_frame zRL augmentation and BE DW_CFA_advance_loc2",
+                   #fdeEncoding beCie = 0x1B andalso #pcBegin beFde = I 0x1000
+                   andalso #cfaOffset beUwBefore = 8 andalso #cfaOffset beUwAt = 32);
+      Expect.that ("extended reg 70 and positive CfaOffset (6, +16) roundtrip",
+                   List.exists (fn (r, o1) => r = 70 andalso o1 = ~16) (#savedRegs extBefore)
+                   andalso List.exists (fn (r, o1) => r = 6 andalso o1 = 16) (#savedRegs extBefore)
+                   andalso List.exists (fn (r, o1) => r = 16 andalso o1 = ~24) (#savedRegs extBefore));
+      Expect.that ("CfaRestore 16 restores CIE initial (16, ~8) and CfaRestore 70 removes reg 70",
+                   List.exists (fn (r, o1) => r = 16 andalso o1 = ~8) (#savedRegs extAfter)
+                   andalso not (List.exists (fn (r, _) => r = 70) (#savedRegs extAfter)))
+    end
+
+  fun testUntrustedDwarf () =
+    let
+      fun bytesOf l = Word8Vector.fromList (List.map Word8.fromInt l)
+      fun noCrash (what, f) =
+        Expect.that (what, (ignore (f ()); true) handle BinfmtError.Error _ => true)
+      (* Truncated v4 (14B) and v5 (17B) .debug_line *)
+      val truncLine4 = bytesOf [10, 0, 0, 0, 4, 0, 0, 0, 0, 0, 1, 1, 1, 0]
+      val truncLine5 = bytesOf [13, 0, 0, 0, 5, 0, 8, 0, 0, 0, 0, 0, 1, 1, 1, 0, 1]
+      (* .debug_line with 0-length extended op [0, 0] followed by truncated DW_LNE_set_address [0, 1, 2],
+         and a unit ending on a truncated 1-byte DW_LNS_fixed_advance_pc [9] *)
+      val badLineOps = bytesOf [25, 0, 0, 0, 4, 0, 8, 0, 0, 0, 1, 1, 1, 0xFB, 14, 1, 0, 0, 0, 0, 0, 1, 2, 9, 0, 0, 0, 0, 0]
+      val truncFixedAdv = bytesOf [15, 0, 0, 0, 4, 0, 8, 0, 0, 0, 1, 1, 1, 0xFB, 14, 13, 0, 0, 9]
+      (* Huge 10-byte ULEB128 in DW_LNS_advance_line (3) and DW_LNS_set_file (4) *)
+      val hugeLebLine = bytesOf [28, 0, 0, 0, 4, 0, 8, 0, 0, 0, 1, 1, 1, 0xFB, 14, 13, 0, 0, 3,
+                                 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01, 1, 0, 0]
+      (* Truncated DWARF v5 .debug_info (11B) and truncated .debug_abbrev (no has_children byte) *)
+      val truncInfo5 = bytesOf [20, 0, 0, 0, 5, 0, 1, 8, 0, 0, 0]
+      val truncAbbrev = bytesOf [1, 0x11]
+      (* Truncated .eh_frame CIE and truncated DW_CFA_advance_loc4 *)
+      val truncEh = bytesOf [5, 0, 0, 0, 0, 0, 0, 0, 1]
+      val truncCfi = bytesOf [12, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0x78, 16, 0x04, 1, 2]
+    in
+      noCrash ("truncated v4 .debug_line does not crash", fn () => D.decodeLineProgram {order = order, addressSize = 8} truncLine4);
+      noCrash ("truncated v5 .debug_line does not crash", fn () => D.decodeLineProgram {order = order, addressSize = 8} truncLine5);
+      noCrash ("malformed extended/fixed_advance_pc .debug_line ops do not crash", fn () => D.decodeLineProgram {order = order, addressSize = 8} badLineOps);
+      noCrash ("truncated DW_LNS_fixed_advance_pc at EOF does not crash", fn () => D.decodeLineProgram {order = order, addressSize = 8} truncFixedAdv);
+      noCrash ("huge 10-byte LEB128 in .debug_line does not overflow", fn () => D.decodeLineProgram {order = order, addressSize = 8} hugeLebLine);
+      noCrash ("truncated v5 .debug_info does not crash", fn () => D.decodeCompileUnits {order = order, debugInfo = truncInfo5, debugAbbrev = truncAbbrev, debugStr = bytesOf []});
+      noCrash ("truncated .eh_frame CIE does not crash", fn () => D.decodeEhFrame {order = order, addressSize = 8, sectionVaddr = I 0} truncEh);
+      noCrash ("truncated DW_CFA_advance_loc4 does not crash", fn () => D.decodeEhFrame {order = order, addressSize = 8, sectionVaddr = I 0} truncCfi)
     end
 
   val tests =
     Test.describe "binfmt/dwarf"
       [Test.it "lines" testLines, Test.it "unit" testUnit, Test.it "frames" testFrames, Test.it "debug frames" testDebugFrames,
-       Test.it "expressions" testExpressions, Test.it "refusals" testRefusals]
+       Test.it "expressions" testExpressions, Test.it "refusals" testRefusals,
+       Test.it "lookup-end-sequence" testLookupEndSequence, Test.it "dwarf-fixes" testDwarfFixes,
+       Test.it "untrusted-dwarf" testUntrustedDwarf]
 end
 
 structure BinfmtDwarfMain = Main (struct val name = "binfmt/dwarf" val tests = BinfmtDwarfTests.tests end)

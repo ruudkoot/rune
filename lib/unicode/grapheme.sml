@@ -62,26 +62,27 @@ struct
     else lookup (UnicodeGraphemeData.breakProperty ()) c
   fun conjunct c = if c < 0x80 then 0 else lookup (UnicodeGraphemeData.conjunct ()) c
 
-  (* the state carried along a cluster: the run of regional indicators, the
-     emoji sequence (0 none, 1 a pictographic and its Extend marks, 2 those
-     and a ZWJ), the conjunct (0 none, 1 a linker and its extenders) *)
-  type state = {prop : int, ri : int, emoji : int, conj : int}
+  (* the state carried along a cluster: the parity of the run of regional
+     indicators, the emoji sequence (0 none, 1 a pictographic and its Extend
+     marks, 2 those and a ZWJ), the conjunct (0 none, 1 a linker and its
+     extenders) *)
+  type state = {prop : int, riOdd : bool, emoji : int, conj : int}
 
   fun start c =
     let val p = property c
     in
-      {prop = p, ri = if p = RI then 1 else 0,
+      {prop = p, riOdd = (p = RI),
        emoji = if pictographic c then 1 else 0,
        conj = if conjunct c = Linker then 1 else 0}
     end
 
-  fun step ({ri, emoji, conj, ...} : state) c =
+  fun step ({riOdd, emoji, conj, ...} : state) c =
     let
       val p = property c
       val k = conjunct c
     in
       {prop = p,
-       ri = if p = RI then ri + 1 else 0,
+       riOdd = p = RI andalso not riOdd,
        emoji = if pictographic c then 1
                else if p = Extend andalso emoji = 1 then 1
                else if p = ZWJ andalso emoji = 1 then 2
@@ -91,7 +92,7 @@ struct
               else 0}
     end
 
-  fun breaks ({prop = p, ri, emoji, conj} : state) c =
+  fun breaks ({prop = p, riOdd, emoji, conj} : state) c =
     let
       val q = property c
     in
@@ -106,14 +107,13 @@ struct
       else if p = Prepend then false                                             (* GB9b *)
       else if conj = 1 andalso conjunct c = Consonant then false                 (* GB9c *)
       else if emoji = 2 andalso pictographic c then false                        (* GB11 *)
-      else if p = RI andalso q = RI then ri mod 2 = 0                            (* GB12, GB13 *)
+      else if p = RI andalso q = RI then not riOdd                               (* GB12, GB13 *)
       else true                                                                  (* GB999 *)
     end
 
   fun next (s, i) =
     let
       val n = String.size s
-      val (c, k) = Utf8.next (s, i)
       fun go (j, st) =
         if j >= n then n
         else
@@ -121,9 +121,11 @@ struct
             NONE => j
           | SOME (d, m) => if breaks st d then j else go (j + m, step st d)
     in
-      case Utf8.decode (s, i) of
-        NONE => i + k
-      | SOME _ => go (i + k, start c)
+      if i < 0 orelse i >= n then raise Subscript
+      else
+        case Utf8.decode (s, i) of
+          NONE => i + #2 (Utf8.next (s, i))
+        | SOME (c, k) => go (i + k, start c)
     end
 
   fun foldClusters f init s =

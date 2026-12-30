@@ -89,9 +89,6 @@ struct
       (IntInf.toInt nInf, nextIdx)
     end
 
-  fun pow2 (k : int) : int =
-    if k <= 0 then 1 else 2 * pow2 (k - 1)
-
   fun readBit (s : string, bodyStart : int, bitIdx : int) : int =
     let
       val byteIdx = bodyStart + (bitIdx div 6)
@@ -209,9 +206,11 @@ struct
     if n <= 1 then 1
     else
       let
-        fun loop (k, p) = if p >= n then k else loop (k + 1, p * 2)
+        val nInf = IntInf.fromInt n
+        val two = IntInf.fromInt 2
+        fun loop (k, p) = if p >= nInf then k else loop (k + 1, p * two)
       in
-        loop (0, 1)
+        loop (0, IntInf.fromInt 1)
       end
 
   fun decodeSparse6With (lim : GraphIoLimits.limits) (raw : string) : (unit, unit) Graph.t =
@@ -327,6 +326,15 @@ struct
         emitChunk 5; emitChunk 4; emitChunk 3; emitChunk 2; emitChunk 1; emitChunk 0
       end
 
+  fun safeBufInit (n : int, denom : int) : int =
+    let
+      val nInf = IntInf.fromInt n
+      val est = (nInf * nInf) div IntInf.fromInt denom + IntInf.fromInt 16
+      val cap = IntInf.fromInt 65536
+    in
+      IntInf.toInt (if est > cap then cap else est)
+    end
+
   fun encodeGraph6 (g : ('n, 'e) Graph.t) : string =
     let
       val () =
@@ -341,7 +349,7 @@ struct
           failVal "Graph6 does not support parallel edges (use Sparse6)"
         else ()
       val n = GraphCsr.nodeCount csr
-      val buf = CharBuf.new (n * n div 12 + 16)
+      val buf = CharBuf.new (safeBufInit (n, 12))
       val () = encodeHeaderN (buf, n)
       val accByte = ref 0
       val bitCount = ref 0
@@ -353,23 +361,29 @@ struct
             accByte := 0;
             bitCount := 0)
          else ())
-      fun hasEdge (u, v) =
+      val mark = Array.array (n, ~1)
+      fun markNeighbors v =
         let
           val {offsets = (lo, hi), dst, ...} = GraphCsr.outNeighbors (csr, v)
           fun scan idx =
-            if idx >= hi then false
-            else if Vector.sub (dst, idx) = u then true
-            else scan (idx + 1)
+            if idx >= hi then ()
+            else (Array.update (mark, Vector.sub (dst, idx), v); scan (idx + 1))
         in
           scan lo
         end
-      fun loop (j, i) =
+      fun loopCols j =
         if j >= n then ()
-        else if i >= j then loop (j + 1, 0)
         else
-          (pushBit (if hasEdge (i, j) then 1 else 0);
-           loop (j, i + 1))
-      val () = loop (1, 0)
+          let
+            val () = markNeighbors j
+            fun loopRows i =
+              if i >= j then ()
+              else (pushBit (if Array.sub (mark, i) = j then 1 else 0); loopRows (i + 1))
+          in
+            loopRows 0;
+            loopCols (j + 1)
+          end
+      val () = loopCols 1
       val () =
         if !bitCount > 0 then
           let
@@ -389,8 +403,12 @@ struct
           failVal "Digraph6 requires a Directed graph"
         else ()
       val {csr, ...} = Graph.toCsrWithMap (fn _ => 1.0) g
+      val () =
+        if GraphCsr.isMulti csr then
+          failVal "Digraph6 does not support parallel edges"
+        else ()
       val n = GraphCsr.nodeCount csr
-      val buf = CharBuf.new (n * n div 6 + 16)
+      val buf = CharBuf.new (safeBufInit (n, 6))
       val () = CharBuf.pushChar (buf, #"&")
       val () = encodeHeaderN (buf, n)
       val accByte = ref 0
@@ -403,23 +421,29 @@ struct
             accByte := 0;
             bitCount := 0)
          else ())
-      fun hasDirEdge (u, v) =
+      val mark = Array.array (n, ~1)
+      fun markOut u =
         let
           val {offsets = (lo, hi), dst, ...} = GraphCsr.outNeighbors (csr, u)
           fun scan idx =
-            if idx >= hi then false
-            else if Vector.sub (dst, idx) = v then true
-            else scan (idx + 1)
+            if idx >= hi then ()
+            else (Array.update (mark, Vector.sub (dst, idx), u); scan (idx + 1))
         in
           scan lo
         end
-      fun loop (i, j) =
+      fun loopRows i =
         if i >= n then ()
-        else if j >= n then loop (i + 1, 0)
         else
-          (pushBit (if hasDirEdge (i, j) then 1 else 0);
-           loop (i, j + 1))
-      val () = loop (0, 0)
+          let
+            val () = markOut i
+            fun loopCols j =
+              if j >= n then ()
+              else (pushBit (if Array.sub (mark, j) = i then 1 else 0); loopCols (j + 1))
+          in
+            loopCols 0;
+            loopRows (i + 1)
+          end
+      val () = loopRows 0
       val () =
         if !bitCount > 0 then
           let fun pad () = if !bitCount = 0 then () else (pushBit 0; pad ())
@@ -488,7 +512,7 @@ struct
         if !bitCount > 0 then
           let
             val padNeeded = 6 - !bitCount
-            val isPow2 = n > 0 andalso n = pow2 k
+            val isPow2 = n > 0 andalso Word.andb (Word.fromInt n, Word.fromInt (n - 1)) = 0w0
             (* McKay ntos6 rule: if n = 2^k, lastV = n - 2, and padNeeded >= k + 1,
                lead padding with a 0 bit so (0, n-1) advances v without adding a self-loop. *)
             val () =
@@ -519,6 +543,7 @@ struct
     size : IntInf.int,
     buf : Word8Vector.vector ref,
     bufPos : int ref,
+    peek : char option ref,
     defaultFmt : format option ref,
     closed : bool ref
   }
@@ -539,6 +564,7 @@ struct
         size = ByteSource.size src,
         buf = ref (Word8Vector.fromList []),
         bufPos = ref 0,
+        peek = ref NONE,
         defaultFmt = ref NONE,
         closed = ref false
       }
@@ -562,7 +588,7 @@ struct
     if !(#closed r) then ()
     else (#closed r := true; ByteSource.close (#src r))
 
-  fun readNextByte (r : reader) : char option =
+  fun readNextByteRaw (r : reader) : char option =
     let
       val bv = !(#buf r)
       val p = !(#bufPos r)
@@ -585,6 +611,11 @@ struct
         end
     end
 
+  fun readNextByte (r : reader) : char option =
+    case !(#peek r) of
+      SOME c => (#peek r := NONE; SOME c)
+    | NONE => readNextByteRaw r
+
   fun readNextLine (r : reader) : string option =
     let
       val maxLine = Int.max (4096, Int.min (#maxXmlBytes (#lim r), 16777216))
@@ -593,7 +624,11 @@ struct
         case readNextByte r of
           NONE => if hasAny then SOME (CharBuf.toString lineBuf) else NONE
         | SOME #"\n" => SOME (CharBuf.toString lineBuf)
-        | SOME #"\r" => loop true
+        | SOME #"\r" =>
+            (case readNextByteRaw r of
+               NONE => SOME (CharBuf.toString lineBuf)
+             | SOME #"\n" => SOME (CharBuf.toString lineBuf)
+             | SOME nextC => (#peek r := SOME nextC; SOME (CharBuf.toString lineBuf)))
         | SOME c =>
             (CharBuf.pushChar (lineBuf, c)
              handle CharBuf.CapacityExceeded =>

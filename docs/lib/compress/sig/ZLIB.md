@@ -14,7 +14,7 @@
 
 ```sml
 signature ZLIB
-structure Zlib : ZLIB
+structure Zlib :> ZLIB
 ```
 
 | Implementation |  | Source |

@@ -235,12 +235,55 @@ struct
                    G.withSrid (SOME 3857) (wkt "POINT (1 1)")))
     end
 
+  fun testSharedEdgesAndWrapRegressions () =
+    let
+      val sqA = wkt "POLYGON ((0 0, 4 0, 4 4, 0 4, 0 0))"
+      val sqLeft = wkt "POLYGON ((-4 0, 0 0, 0 4, -4 4, -4 0))"
+      val ixClosing = O.intersection (sqA, sqLeft)
+      val t1 = wkt "POLYGON ((0.1 0.2, 7.3 3.1, 2.7 9.4, 0.1 0.2))"
+      val t2 = wkt "POLYGON ((0.1 0.2, 7.3 3.1, 4.9 -2.3, 0.1 0.2))"
+      val ixSlant = O.intersection (t1, t2)
+      val lSlant = wkt "LINESTRING (0.1 0.2, 7.3 3.1)"
+      val ovlMp = wkt "MULTIPOLYGON (((0 0, 2 0, 2 2, 0 2, 0 0)), ((1 0, 3 0, 3 2, 1 2, 1 0)))"
+      val uuSingle = O.unaryUnion (Vector.fromList [ovlMp])
+      val polyCross = wkt "POLYGON ((170 0, -170 0, -170 10, 170 10, 170 0))"
+      val wrappedPoly = O.wrapAntimeridian polyCross
+      val spiralCoords =
+        let
+          fun stepLon k =
+            let val r = Real.rem (120.0 * Real.fromInt k + 180.0, 360.0)
+                val r' = if r < 0.0 then r + 360.0 else r
+            in r' - 180.0 end
+          val fwd = List.tabulate (200, fn i => G.xy (stepLon i, 0.0))
+          val bwd = List.tabulate (200, fn i => G.xy (stepLon (199 - i), 10.0))
+        in
+          Vector.fromList (fwd @ bwd @ [G.xy (stepLon 0, 0.0)])
+        end
+      val spiralPoly = G.polygon {exterior = spiralCoords, holes = Vector.fromList []}
+    in
+      check ("intersection along closing edge of polygon A returns full shared LineString",
+        T.equals (ixClosing, wkt "LINESTRING (0 0, 0 4)"));
+      check ("intersection of slanted polygons touching on shared edge returns exact edge",
+        T.equals (ixSlant, lSlant));
+      check ("identical slanted line difference and symDifference are empty, intersection equals self",
+        G.isEmpty (O.difference (lSlant, lSlant))
+        andalso G.isEmpty (O.symDifference (lSlant, lSlant))
+        andalso T.equals (O.intersection (lSlant, lSlant), lSlant));
+      check ("unaryUnion on single overlapping MultiPolygon dissolves internal overlap",
+        V.isValid uuSingle andalso approx (T.area uuSingle, 6.0, 1.0e~9));
+      check ("wrapAntimeridian preserves +180 seam without inverting eastern half",
+        V.isValid wrappedPoly andalso approx (T.area wrappedPoly, 200.0, 1.0e~6));
+      raises ("cutAntimeridian rejects excessive multi-revolution spiral with LimitExceeded",
+        isGisErr E.LimitExceeded, fn () => O.cutAntimeridian spiralPoly)
+    end
+
   val tests =
     Test.describe "gis/overlay"
       [Test.it "polygon-booleans" testPolygonBooleans,
        Test.it "mixed-dimension-overlays" testMixedDimensionOverlays,
        Test.it "clip-polygonize-node-merge-snap-split" testClipPolygonizeNodeMergeSnapSplit,
-       Test.it "antimeridian-and-limits" testAntimeridianAndLimits]
+       Test.it "antimeridian-and-limits" testAntimeridianAndLimits,
+       Test.it "shared-edges-and-wrap-regressions" testSharedEdgesAndWrapRegressions]
 end
 
 structure GisOverlayMain = Main (struct val name = "gis/overlay" val tests = GisOverlayTests.tests end)

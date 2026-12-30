@@ -1,6 +1,5 @@
-(* High-level multi-dialect INI data model, parsing, dialect-aware lookups,
-   interpolation, typed getters, `lib/pretty` layout, `lib/json` bridge,
-   diff/merge, and atomic file persistence.
+(* High-level multi-dialect INI data model, parsing, lookups, interpolation,
+   typed getters, Pretty layout, JSON bridge, diff/merge, and atomic I/O.
 
    Preserves section order and multi-valued key order while supporting
    dialect-specific case folding, `[section "subsection"]`, Freedesktop

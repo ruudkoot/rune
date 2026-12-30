@@ -190,7 +190,7 @@
      "kind": "val",
      "name": "openVolumes",
      "spec": "val openVolumes : read_options -> ByteSource.source list -> archive",
-     "doc": "`openVolumes opts srcs` opens an ordered multi-volume ARJ archive sequence (`[.arj, .a01, .a02, ...]`).\n\n",
+     "doc": "`openVolumes opts srcs` opens an ordered multi-volume ARJ archive sequence (primary volume followed by continuations).\n\n",
      "page": "sig/ARJ.md#val-openvolumes"
     },
     {
@@ -441,7 +441,7 @@
    ]
   },
   "ARJ_CRYPTO": {
-   "doc": "Pure Standard ML ARJ entry encryption and decryption codecs:\nStandard ARJ Garble (version 0/1), GOST-40 (version 4, `-hg!`), and\nGOST-256 / GOST-256-Long (version 2/3, `ARJCRYPT` `-hg`) over pure\n`Word32` GOST 28147-89 CFB with ARJ's exact S-boxes and 2048-round KDF.\n\n",
+   "doc": "Pure Standard ML ARJ entry encryption and decryption codecs.\n\nSupports Standard ARJ Garble (version 0/1), GOST-40 (version 4, `-hg!`), and\nGOST-256 / GOST-256-Long (version 2/3, `ARJCRYPT` `-hg`) over pure\n`Word32` GOST 28147-89 CFB with ARJ's exact S-boxes and 2048-round KDF.\n\n",
    "page": "sig/ARJ_CRYPTO.md",
    "members": [
     {
@@ -685,7 +685,7 @@
      "kind": "val",
      "name": "setEncryption",
      "spec": "val setEncryption : editor -> {\n  name : string,\n  oldPassword : string option,\n  newEncryption : (ArjFormat.encryption * string) option\n} -> unit",
-     "doc": "`setEncryption ed {name, oldPassword, newEncryption}` encrypts, decrypts, or re-encrypts `name`'s raw compressed bytes without decompressing (mirroring `arj g`).\n\n",
+     "doc": "`setEncryption ed {name, oldPassword, newEncryption}` encrypts, decrypts, or re-encrypts `name` raw without decompressing.\n\nMirrors `arj g` semantics.\n\n",
      "page": "sig/ARJ_EDITOR.md#val-setencryption"
     },
     {
@@ -768,7 +768,7 @@
    ]
   },
   "ARJ_FORMAT": {
-   "doc": "ARJ wire-format types, main/local header codecs, extended header sub-blocks\n(`'U'` UNIX special, `'O'`/`'o'` owner, `'E'` OS/2 EA, lossless `ExtUnknown`),\nDOS/Unix timestamp dispatch via `ArchiveTime`, and path safety via `ArchivePath`.\n\n",
+   "doc": "ARJ wire-format types, main and local header codecs, and extended headers.\n\nCovers `'U'` UNIX special, `'O'`/`'o'` owner, `'E'` OS/2 EA, lossless\n`ExtUnknown`, DOS/Unix timestamp dispatch via `ArchiveTime`, and path safety\nvia `ArchivePath`.\n\n",
    "page": "sig/ARJ_FORMAT.md",
    "members": [
     {
@@ -985,14 +985,14 @@
      "kind": "val",
      "name": "encodeMainHeader",
      "spec": "val encodeMainHeader : {header : main_header, encoding : Encoding.scheme} -> Word8Vector.vector",
-     "doc": "`encodeMainHeader {header, encoding}` serializes a complete Main Archive Header block (signature, basic header, CRC-32, extended headers, and `0x0000` terminator).\n\n",
+     "doc": "`encodeMainHeader {header, encoding}` serializes a Main Archive Header block.\n\nIncludes the signature, basic header, CRC-32, extended headers, and `0x0000`\nterminator.\n\n",
      "page": "sig/ARJ_FORMAT.md#val-encodemainheader"
     },
     {
      "kind": "val",
      "name": "encodeLocalHeader",
      "spec": "val encodeLocalHeader : {header : local_header, encoding : Encoding.scheme} -> Word8Vector.vector",
-     "doc": "`encodeLocalHeader {header, encoding}` serializes a complete Local File Header block (signature, basic header, CRC-32, extended headers, and `0x0000` terminator).\n\n",
+     "doc": "`encodeLocalHeader {header, encoding}` serializes a Local File Header block.\n\nIncludes the signature, basic header, CRC-32, extended headers, and `0x0000`\nterminator.\n\n",
      "page": "sig/ARJ_FORMAT.md#val-encodelocalheader"
     },
     {

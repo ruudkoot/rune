@@ -274,7 +274,7 @@
      "kind": "val",
      "name": "inScopeNamespaces",
      "spec": "val inScopeNamespaces : (string option * string) list * element -> (string option * string) list",
-     "doc": "`inScopeNamespaces (inheritedNs, elem)` computes the updated in-scope\nnamespace bindings active inside `elem` after applying `#namespaces elem`\nto `inheritedNs`.\n\n",
+     "doc": "`inScopeNamespaces (inheritedNs, elem)` computes the in-scope namespace\nbindings active inside `elem` after applying `#namespaces elem`.\n\n",
      "page": "sig/XML.md#val-inscopenamespaces"
     }
    ]

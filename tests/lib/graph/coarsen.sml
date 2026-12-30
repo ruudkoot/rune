@@ -146,10 +146,37 @@ struct
         GraphCsr.nodeCount (List.last gBig) <= 50)
     end
 
+  fun testEdgeCasesAndSeed () =
+    let
+      val (hEmpty, gEmpty) = GraphCommunity.coarsen GraphCommunity.defaultCoarsen
+        (GraphCsr.fullView (GraphCsr.empty GraphCsr.Undirected))
+      val grid = makeGrid (8, 8)
+      val vw = GraphCsr.fullView grid
+      val (hA1, gA1) = GraphCommunity.coarsen {
+        strategy = GraphCommunity.AlgebraicDistance {rounds = 5, omega = 0.5, seed = 0w1},
+        targetNodes = 16, maxLevels = 4, minRatio = 0.95, weighted = false
+      } vw
+      val (hA2, gA2) = GraphCommunity.coarsen {
+        strategy = GraphCommunity.AlgebraicDistance {rounds = 5, omega = 0.5, seed = 0w99999},
+        targetNodes = 16, maxLevels = 4, minRatio = 0.95, weighted = false
+      } vw
+      val l1 = hd (GraphHierarchy.coarseningLevels hA1)
+      val l2 = hd (GraphHierarchy.coarseningLevels hA2)
+    in
+      check ("coarsen on empty graph returns empty hierarchy and 1 empty CSR",
+        GraphHierarchy.nodeCount hEmpty = 0 andalso length gEmpty = 1
+        andalso GraphCsr.nodeCount (hd gEmpty) = 0);
+      check ("AlgebraicDistance produces valid coarsenings and respects seed",
+        verifyHierarchyAndGraphs (hA1, gA1, 64)
+        andalso verifyHierarchyAndGraphs (hA2, gA2, 64)
+        andalso #fineToCoarse l1 <> #fineToCoarse l2)
+    end
+
   val tests =
     Test.describe "graph/coarsen"
       [Test.it "strategies-on-grid" testAllStrategiesOnGrid,
-       Test.it "weighted-and-large-scale" testWeightedAndLargeScaleCoarsen]
+       Test.it "weighted-and-large-scale" testWeightedAndLargeScaleCoarsen,
+       Test.it "edge-cases-and-seed" testEdgeCasesAndSeed]
 end
 
 structure GraphCoarsenTestsMain =

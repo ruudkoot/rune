@@ -90,13 +90,15 @@ struct
     if x < lo then lo else if x > hi then hi else x
 
   fun wrapPiRad r =
-    let
-      val w = Real.rem (r + pi, twoPi)
-      val w' = if w < 0.0 then w + twoPi else w
-      val res = w' - pi
-    in
-      if res >= pi then res - twoPi else res
-    end
+    if r >= ~pi andalso r < pi then
+      if Real.== (r, 0.0) then 0.0 else r
+    else
+      let
+        val x = Real.rem (r, twoPi)
+        val w = if x >= pi then x - twoPi else if x < ~pi then x + twoPi else x
+      in
+        if Real.== (w, 0.0) then 0.0 else w
+      end
 
   fun wrap2PiRad r =
     let
@@ -425,10 +427,16 @@ struct
   fun hpxFwd (hVal : real, kVal : real) (phi : real, theta : real) : real * real =
     let
       val ctx = "Wcs.projectNative"
+      val _ =
+        if not (Real.isFinite hVal) orelse not (Real.isFinite kVal)
+           orelse hVal < 1.0 orelse kVal < 1.0
+           orelse hVal > 1.0e6 orelse kVal > 1.0e6 then
+          singularErr (ctx, "HPX parameters H and K must be positive integers")
+        else ()
       val h = Real.fromInt (Real.round hVal)
       val k = Real.fromInt (Real.round kVal)
       val _ =
-        if h < 1.0 orelse k < 1.0 orelse Real.abs (h - hVal) > 1.0e~9 orelse Real.abs (k - kVal) > 1.0e~9 then
+        if Real.abs (h - hVal) > 1.0e~9 orelse Real.abs (k - kVal) > 1.0e~9 then
           singularErr (ctx, "HPX parameters H and K must be positive integers")
         else ()
       val phiW = wrapPiRad phi
@@ -457,10 +465,16 @@ struct
   fun hpxInv (hVal : real, kVal : real) (xDeg : real, yDeg : real) : real * real =
     let
       val ctx = "Wcs.deprojectNative"
+      val _ =
+        if not (Real.isFinite hVal) orelse not (Real.isFinite kVal)
+           orelse hVal < 1.0 orelse kVal < 1.0
+           orelse hVal > 1.0e6 orelse kVal > 1.0e6 then
+          singularErr (ctx, "HPX parameters H and K must be positive integers")
+        else ()
       val h = Real.fromInt (Real.round hVal)
       val k = Real.fromInt (Real.round kVal)
       val _ =
-        if h < 1.0 orelse k < 1.0 orelse Real.abs (h - hVal) > 1.0e~9 orelse Real.abs (k - kVal) > 1.0e~9 then
+        if Real.abs (h - hVal) > 1.0e~9 orelse Real.abs (k - kVal) > 1.0e~9 then
           singularErr (ctx, "HPX parameters H and K must be positive integers")
         else ()
       val halfW = 180.0 / h
@@ -600,9 +614,6 @@ struct
       | ZPN =>
           let
             val gamma = halfPi - theta
-            fun evalPoly m =
-              if m < 0 then 0.0
-              else pvGet (pvParams, m, 0.0) + gamma * evalPoly (m + 1)
             fun maxIdx (k, best) =
               if k > 20 then best
               else if pvHas (pvParams, k) then maxIdx (k + 1, k)
@@ -628,14 +639,16 @@ struct
             val zetaB = 0.5 * (halfPi - thetaB)
             val _ = if zeta >= halfPi - 1.0e~13 then singularErr (ctx, "AIR singular at theta = -pi/2") else ()
             val cAir =
-              if Real.abs zetaB < 1.0e~6 then
-                0.5 + (zetaB * zetaB) / 12.0
+              if Real.abs zetaB < 1.0e~2 then
+                let val z2 = zetaB * zetaB
+                in 0.5 - 0.25 * z2 + (z2 * z2 * z2) / 360.0 end
               else
                 let val tz = Math.tan zetaB
                 in ~(Math.ln (Math.cos zetaB)) / (tz * tz) end
             val rNorm =
-              if zeta < 1.0e~6 then
-                2.0 * (0.5 * zeta + (zeta * zeta * zeta) / 12.0 + cAir * Math.tan zeta)
+              if zeta < 1.0e~2 then
+                let val z2 = zeta * zeta
+                in zeta * (1.0 - z2 * (1.0 / 6.0 + z2 * (1.0 / 30.0 + z2 / 140.0))) + 2.0 * cAir * Math.tan zeta end
               else
                 let val tz = Math.tan zeta
                 in ~2.0 * (Math.ln (Math.cos zeta) / tz - cAir * tz) end
@@ -1119,26 +1132,27 @@ struct
             val _ = if thetaB <= ~halfPi + 1.0e~12 then singularErr (ctx, "AIR theta_b <= -90 deg invalid") else ()
             val zetaB = 0.5 * (halfPi - thetaB)
             val cAir =
-              if Real.abs zetaB < 1.0e~6 then 0.5 + (zetaB * zetaB) / 12.0
+              if Real.abs zetaB < 1.0e~2 then
+                let val z2 = zetaB * zetaB
+                in 0.5 - 0.25 * z2 + (z2 * z2 * z2) / 360.0 end
               else let val tz = Math.tan zetaB in ~(Math.ln (Math.cos zetaB)) / (tz * tz) end
             val rTarget = hypot2 (xDeg, yDeg) * degToRad
             fun rAir z =
-              if z < 1.0e~6 then
-                2.0 * (0.5 * z + (z * z * z) / 12.0 + cAir * Math.tan z)
+              if z < 1.0e~2 then
+                let val z2 = z * z
+                in z * (1.0 - z2 * (1.0 / 6.0 + z2 * (1.0 / 30.0 + z2 / 140.0))) + 2.0 * cAir * Math.tan z end
               else
                 let val tz = Math.tan z
                 in ~2.0 * (Math.ln (Math.cos z) / tz - cAir * tz) end
             fun drAir z =
-              if z < 1.0e~6 then
-                1.0 + 0.5 * z * z + cAir * 2.0 / (Math.cos z * Math.cos z)
-              else
-                let
-                  val cz = Math.cos z
-                  val sz = Math.sin z
-                  val tz = sz / cz
-                in
-                  2.0 * (tz * tz / 1.0 + (Math.ln cz) / (sz * sz) + cAir / (cz * cz))
-                end
+              let val cz = Math.cos z in
+                if z < 1.0e~2 then
+                  let val z2 = z * z
+                  in 1.0 - z2 * (0.5 + z2 * (1.0 / 6.0 + z2 / 20.0)) + 2.0 * cAir / (cz * cz) end
+                else
+                  let val sz = Math.sin z
+                  in 2.0 * (1.0 + (Math.ln cz) / (sz * sz) + cAir / (cz * cz)) end
+              end
             val zeta =
               if rTarget < 1.0e~15 then 0.0
               else
@@ -1669,25 +1683,31 @@ struct
             if Real.abs s > r + 1.0e~11 then
               singularErr (ctx, "inconsistent CRVAL/LONPOLE Euler rotation")
             else ()
-          val sr = clamp (~1.0, 1.0, s / r)
-          val gamma = Math.atan2 (b, a)
-          val asr = Math.asin sr
-          val cand1 = wrapPiRad (asr - gamma)
-          val cand2 = wrapPiRad (pi - asr - gamma)
-          val valid1 = Real.abs cand1 <= halfPi + 1.0e~10
-          val valid2 = Real.abs cand2 <= halfPi + 1.0e~10
           val latpole = latpoleDeg * degToRad
           val deltaP =
-            if valid1 andalso valid2 then
+            if r <= 1.0e~15 then
+              clamp (~halfPi, halfPi, latpole)
+            else
               let
-                val d1 = clamp (~halfPi, halfPi, cand1)
-                val d2 = clamp (~halfPi, halfPi, cand2)
+                val sr = clamp (~1.0, 1.0, s / r)
+                val gamma = Math.atan2 (b, a)
+                val asr = Math.asin sr
+                val cand1 = wrapPiRad (asr - gamma)
+                val cand2 = wrapPiRad (pi - asr - gamma)
+                val valid1 = Real.abs cand1 <= halfPi + 1.0e~10
+                val valid2 = Real.abs cand2 <= halfPi + 1.0e~10
               in
-                if Real.abs (d1 - latpole) <= Real.abs (d2 - latpole) then d1 else d2
+                if valid1 andalso valid2 then
+                  let
+                    val d1 = clamp (~halfPi, halfPi, cand1)
+                    val d2 = clamp (~halfPi, halfPi, cand2)
+                  in
+                    if Real.abs (d1 - latpole) <= Real.abs (d2 - latpole) then d1 else d2
+                  end
+                else if valid1 then clamp (~halfPi, halfPi, cand1)
+                else if valid2 then clamp (~halfPi, halfPi, cand2)
+                else singularErr (ctx, "no valid native pole latitude")
               end
-            else if valid1 then clamp (~halfPi, halfPi, cand1)
-            else if valid2 then clamp (~halfPi, halfPi, cand2)
-            else singularErr (ctx, "no valid native pole latitude")
           val y = ~(Math.cos theta0) * Math.sin (phi0 - phiP)
           val x = Math.sin theta0 * Math.cos deltaP - Math.cos theta0 * Math.sin deltaP * Math.cos (phi0 - phiP)
           val alphaP = wrap2PiRad (alpha0 - Math.atan2 (y, x))
@@ -2237,18 +2257,22 @@ struct
             outOfRange (ctx, "-TAB lookup index out of table range")
           else
             let
-              fun findSeg k =
-                if k >= n - 2 then n - 2
+              fun findSeg (lo, hi) =
+                if lo >= hi then lo
                 else
-                  let val vk1 = Vector.sub (indexVec, k + 1)
+                  let
+                    val mid = lo + (hi - lo) div 2
+                    val vk1 = Vector.sub (indexVec, mid + 1)
                   in
-                    if (inc andalso psi <= vk1) orelse (not inc andalso psi >= vk1) then k
-                    else findSeg (k + 1)
+                    if (inc andalso psi <= vk1) orelse (not inc andalso psi >= vk1) then
+                      findSeg (lo, mid)
+                    else
+                      findSeg (mid + 1, hi)
                   end
               val k =
                 if (inc andalso psi <= i0) orelse (not inc andalso psi >= i0) then 0
                 else if (inc andalso psi >= iLast) orelse (not inc andalso psi <= iLast) then n - 2
-                else findSeg 0
+                else findSeg (0, n - 2)
               val a = Vector.sub (indexVec, k)
               val b = Vector.sub (indexVec, k + 1)
               val c0 = Vector.sub (coordVec, k)
@@ -2284,18 +2308,22 @@ struct
             outOfRange (ctx, "world value outside -TAB coordinate table range")
           else
             let
-              fun findSeg k =
-                if k >= n - 2 then n - 2
+              fun findSeg (lo, hi) =
+                if lo >= hi then lo
                 else
-                  let val ck1 = Vector.sub (coordVec, k + 1)
+                  let
+                    val mid = lo + (hi - lo) div 2
+                    val ck1 = Vector.sub (coordVec, mid + 1)
                   in
-                    if (inc andalso w <= ck1) orelse (not inc andalso w >= ck1) then k
-                    else findSeg (k + 1)
+                    if (inc andalso w <= ck1) orelse (not inc andalso w >= ck1) then
+                      findSeg (lo, mid)
+                    else
+                      findSeg (mid + 1, hi)
                   end
               val k =
                 if (inc andalso w <= c0) orelse (not inc andalso w >= c0) then 0
                 else if (inc andalso w >= cLast) orelse (not inc andalso w <= cLast) then n - 2
-                else findSeg 0
+                else findSeg (0, n - 2)
               val a = Vector.sub (coordVec, k)
               val b = Vector.sub (coordVec, k + 1)
               val i0 = Vector.sub (indexVec, k)
@@ -2546,70 +2574,82 @@ struct
 
   fun parseIsoInScale (ctx : string, sc : AstroTime.scale, text : string) : AstroTime.t =
     let
-      (* Validate syntax via AstroTime.fromIsoUtc first, then rebuild in scale `sc`. *)
-      val utcTm = AstroTime.fromIsoUtc text
-      val s = trimAscii text
-      val n = String.size s
-      val (yearNeg, pos0) =
-        case String.sub (s, 0) of
-          #"-" => (true, 1)
-        | #"+" => (false, 1)
-        | _ => (false, 0)
-      fun scanDigits i =
-        if i < n andalso String.sub (s, i) >= #"0" andalso String.sub (s, i) <= #"9"
-        then scanDigits (i + 1) else i
-      val yEnd = scanDigits pos0
-      val yearAbs = Option.valOf (Int.fromString (String.substring (s, pos0, yEnd - pos0)))
-      val year = if yearNeg then ~yearAbs else yearAbs
-      val month = Option.valOf (Int.fromString (String.substring (s, yEnd + 1, 2)))
-      val day = Option.valOf (Int.fromString (String.substring (s, yEnd + 4, 2)))
-      val (hour, minute, second) =
-        if yEnd + 6 >= n then (0, 0, 0.0)
-        else
-          let
-            val h = Option.valOf (Int.fromString (String.substring (s, yEnd + 7, 2)))
-            val mi = Option.valOf (Int.fromString (String.substring (s, yEnd + 10, 2)))
-            val secEnd =
-              let
-                fun scanSec i =
-                  if i < n andalso ((String.sub (s, i) >= #"0" andalso String.sub (s, i) <= #"9") orelse String.sub (s, i) = #".")
-                  then scanSec (i + 1) else i
-              in scanSec (yEnd + 13) end
-            val secStr = String.substring (s, yEnd + 13, secEnd - (yEnd + 13))
-            val se = Option.getOpt (Real.fromString secStr, 0.0)
-          in
-            (h, mi, se)
-          end
-      val _ = utcTm
+      val s0 = trimAscii text
+      val hasTime =
+        let
+          val n0 = String.size s0
+          fun findSep i =
+            if i >= n0 then false
+            else
+              let val c = String.sub (s0, i) in
+                c = #"T" orelse c = #"t" orelse c = #" " orelse findSep (i + 1)
+              end
+        in
+          findSep 0
+        end
+      val fullText = if hasTime then s0 else s0 ^ "T00:00:00"
+      (* Validate syntax via AstroTime.fromIsoUtc first. *)
+      val utcTm = AstroTime.fromIsoUtc fullText
     in
-      AstroTime.fromYmdHms (sc, {year = year, month = month, day = day, hour = hour, minute = minute, second = second})
+      if sc = AstroTime.UTC then utcTm
+      else
+        let
+          val s = fullText
+          val n = String.size s
+          val (yearNeg, pos0) =
+            case String.sub (s, 0) of
+              #"-" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+          fun scanDigits i =
+            if i < n andalso String.sub (s, i) >= #"0" andalso String.sub (s, i) <= #"9"
+            then scanDigits (i + 1) else i
+          val yEnd = scanDigits pos0
+          val yearAbs = Option.valOf (Int.fromString (String.substring (s, pos0, yEnd - pos0)))
+          val year = if yearNeg then ~yearAbs else yearAbs
+          val month = Option.valOf (Int.fromString (String.substring (s, yEnd + 1, 2)))
+          val day = Option.valOf (Int.fromString (String.substring (s, yEnd + 4, 2)))
+          val h = Option.valOf (Int.fromString (String.substring (s, yEnd + 7, 2)))
+          val mi = Option.valOf (Int.fromString (String.substring (s, yEnd + 10, 2)))
+          val secEnd =
+            let
+              fun scanSec i =
+                if i < n andalso ((String.sub (s, i) >= #"0" andalso String.sub (s, i) <= #"9") orelse String.sub (s, i) = #".")
+                then scanSec (i + 1) else i
+            in scanSec (yEnd + 13) end
+          val secStr = String.substring (s, yEnd + 13, secEnd - (yEnd + 13))
+          val se = Option.getOpt (Real.fromString secStr, 0.0)
+        in
+          AstroTime.fromYmdHms (sc, {year = year, month = month, day = day, hour = h, minute = mi, second = se})
+        end
     end
     handle AstroError.Error {message, ...} => formatErr (ctx, "invalid DATEREF: " ^ message)
 
   (* ---- Pure header card helpers and -TAB extension resolution ---- *)
 
-  fun findCard (cards : header_card list, kw : string) : header_val option =
-    let
-      val target = toUpper (trimAscii kw)
-      fun loop [] = NONE
-        | loop ((k, v) :: rest) =
-            if toUpper (trimAscii k) = target then SOME v else loop rest
-    in
-      loop cards
-    end
+  type card_map = header_val StringMap.map
 
-  fun hdrGetString (cards : header_card list, kw : string) : string option =
-    case findCard (cards, kw) of
+  fun buildCardMap (cards : header_card list) : card_map =
+    List.foldl (fn ((k, v), m) => StringMap.insertIfAbsent (m, toUpper (trimAscii k), v))
+      StringMap.empty cards
+
+  fun findCard (cmap : card_map, kw : string) : header_val option =
+    StringMap.find (cmap, toUpper (trimAscii kw))
+
+  fun hdrGetString (cmap : card_map, kw : string) : string option =
+    case findCard (cmap, kw) of
       SOME (HdrString s) => SOME s
     | _ => NONE
 
-  fun hdrGetInt (cards : header_card list, kw : string) : int option =
-    case findCard (cards, kw) of
-      SOME (HdrInt n) => SOME (IntInf.toInt n)
+  fun hdrGetInt (cmap : card_map, kw : string) : int option =
+    case findCard (cmap, kw) of
+      SOME (HdrInt n) =>
+        (SOME (IntInf.toInt n)
+         handle Overflow => outOfRange ("Wcs.fromHeaderCards", "integer keyword '" ^ kw ^ "' overflows int"))
     | _ => NONE
 
-  fun hdrGetReal (cards : header_card list, kw : string) : real option =
-    case findCard (cards, kw) of
+  fun hdrGetReal (cmap : card_map, kw : string) : real option =
+    case findCard (cmap, kw) of
       SOME (HdrReal r) => SOME r
     | SOME (HdrInt n) => SOME (Real.fromLargeInt n)
     | _ => NONE
@@ -2636,31 +2676,31 @@ struct
       loop (#columns tbl)
     end
 
-  fun resolveTab1D (ctx : string, cards : header_card list, suf : string, axIdx : int, resolveTab : {extName : string, extVer : int option} -> tab_table option) : {indexVec : real vector, coordVec : real vector} =
+  fun resolveTab1D (ctx : string, cmap : card_map, suf : string, axIdx : int, resolveTab : {extName : string, extVer : int option} -> tab_table option) : {indexVec : real vector, coordVec : real vector} =
     let
       val axS = Int.toString axIdx
       val extName =
-        case hdrGetString (cards, "PS" ^ axS ^ "_0" ^ suf) of
+        case hdrGetString (cmap, "PS" ^ axS ^ "_0" ^ suf) of
           SOME s => s
         | NONE =>
-            (case hdrGetString (cards, "PS" ^ axS ^ "_0") of
+            (case hdrGetString (cmap, "PS" ^ axS ^ "_0") of
                SOME s => s
              | NONE => "WCS-TAB")
       val coordCol =
-        case hdrGetString (cards, "PS" ^ axS ^ "_1" ^ suf) of
+        case hdrGetString (cmap, "PS" ^ axS ^ "_1" ^ suf) of
           SOME s => s
         | NONE =>
-            (case hdrGetString (cards, "PS" ^ axS ^ "_1") of
+            (case hdrGetString (cmap, "PS" ^ axS ^ "_1") of
                SOME s => s
              | NONE => "COORDS")
       val indexColOpt =
-        case hdrGetString (cards, "PS" ^ axS ^ "_2" ^ suf) of
+        case hdrGetString (cmap, "PS" ^ axS ^ "_2" ^ suf) of
           SOME s => SOME s
-        | NONE => hdrGetString (cards, "PS" ^ axS ^ "_2")
+        | NONE => hdrGetString (cmap, "PS" ^ axS ^ "_2")
       val extVerOpt =
-        case hdrGetInt (cards, "PV" ^ axS ^ "_1" ^ suf) of
+        case hdrGetInt (cmap, "PV" ^ axS ^ "_1" ^ suf) of
           SOME v => SOME v
-        | NONE => hdrGetInt (cards, "PV" ^ axS ^ "_1")
+        | NONE => hdrGetInt (cmap, "PV" ^ axS ^ "_1")
       val tbl =
         case resolveTab {extName = extName, extVer = extVerOpt} of
           SOME t => t
@@ -2720,12 +2760,12 @@ struct
       {indexVec = indexVec, coordVec = coordVec}
     end
 
-  fun resolveTabLookup (ctx : string, cards : header_card list, resolveTab : {extName : string, extVer : int option} -> tab_table option) : distortion option =
+  fun resolveTabLookup (ctx : string, cmap : card_map, resolveTab : {extName : string, extVer : int option} -> tab_table option) : distortion option =
     let
-      val cp1 = Option.map toUpper (hdrGetString (cards, "CPDIS1"))
-      val cp2 = Option.map toUpper (hdrGetString (cards, "CPDIS2"))
-      val d1 = Option.map toUpper (hdrGetString (cards, "D2IMDIS1"))
-      val d2 = Option.map toUpper (hdrGetString (cards, "D2IMDIS2"))
+      val cp1 = Option.map toUpper (hdrGetString (cmap, "CPDIS1"))
+      val cp2 = Option.map toUpper (hdrGetString (cmap, "CPDIS2"))
+      val d1 = Option.map toUpper (hdrGetString (cmap, "D2IMDIS1"))
+      val d2 = Option.map toUpper (hdrGetString (cmap, "D2IMDIS2"))
       val hasLookup =
         cp1 = SOME "LOOKUP" orelse cp2 = SOME "LOOKUP"
         orelse d1 = SOME "LOOKUP" orelse d2 = SOME "LOOKUP"
@@ -2734,13 +2774,13 @@ struct
       else
         let
           val extName =
-            case hdrGetString (cards, "DP1.EXTNAME") of
+            case hdrGetString (cmap, "DP1.EXTNAME") of
               SOME s => s
             | NONE =>
-                (case hdrGetString (cards, "D2IMEXT") of
+                (case hdrGetString (cmap, "D2IMEXT") of
                    SOME s => s
                  | NONE => "WCSDVARR")
-          val extVer = Option.getOpt (hdrGetInt (cards, "DP1.EXTVER"), 1)
+          val extVer = Option.getOpt (hdrGetInt (cmap, "DP1.EXTVER"), 1)
           val tbl =
             case resolveTab {extName = extName, extVer = SOME extVer} of
               SOME t => t
@@ -2787,24 +2827,28 @@ struct
 
   (* ---- Parsing from pure header cards ---- *)
 
-  fun parseSipFromHeader (ctx : string, cards : header_card list, suf : string) : sip_distortion =
+  fun parseSipFromHeader (ctx : string, cmap : card_map, suf : string) : sip_distortion =
     let
       fun getIntKey k =
-        case hdrGetInt (cards, k ^ suf) of
+        case hdrGetInt (cmap, k ^ suf) of
           SOME v => SOME v
-        | NONE => hdrGetInt (cards, k)
+        | NONE => hdrGetInt (cmap, k)
       fun getRealKey k =
-        case hdrGetReal (cards, k ^ suf) of
+        case hdrGetReal (cmap, k ^ suf) of
           SOME v => SOME v
-        | NONE => hdrGetReal (cards, k)
+        | NONE => hdrGetReal (cmap, k)
       val aOrder = Option.getOpt (getIntKey "A_ORDER", 0)
       val bOrder = Option.getOpt (getIntKey "B_ORDER", 0)
       val apOrder = getIntKey "AP_ORDER"
       val bpOrder = getIntKey "BP_ORDER"
+      fun checkOrdOpt NONE = ()
+        | checkOrdOpt (SOME k) =
+            if k < 0 orelse k > 20 then formatErr (ctx, "invalid SIP inverse polynomial order")
+            else ()
       val _ =
         if aOrder < 0 orelse bOrder < 0 orelse aOrder > 20 orelse bOrder > 20 then
           formatErr (ctx, "invalid SIP polynomial order")
-        else ()
+        else (checkOrdOpt apOrder; checkOrdOpt bpOrder)
       fun collectCoeffs (prefix, maxOrd) =
         let
           fun loopP (p, acc) =
@@ -2856,7 +2900,7 @@ struct
             let val rest = String.extract (base, np, NONE)
             in
               if rest <> "" andalso CharVector.all Char.isDigit rest then
-                Int.fromString rest
+                (Int.fromString rest handle Overflow => NONE)
               else NONE
             end
           else NONE
@@ -2898,18 +2942,18 @@ struct
       dedup (raw, [], [])
     end
 
-  fun inferNaxis (cards : header_card list, suf : string) : int =
+  fun inferNaxis (cmap : card_map, cards : header_card list, suf : string) : int =
     let
       val wcsAxes =
-        case hdrGetInt (cards, "WCSAXES" ^ suf) of
+        case hdrGetInt (cmap, "WCSAXES" ^ suf) of
           SOME n => SOME n
-        | NONE => if suf <> "" then hdrGetInt (cards, "WCSAXES") else NONE
+        | NONE => if suf <> "" then hdrGetInt (cmap, "WCSAXES") else NONE
     in
       case wcsAxes of
         SOME n => n
       | NONE =>
           let
-            val naxisHdr = Option.getOpt (hdrGetInt (cards, "NAXIS"), 0)
+            val naxisHdr = Option.getOpt (hdrGetInt (cmap, "NAXIS"), 0)
             fun scanCard ((keyword, _), mx) =
               let
                 val kw = toUpper (trimAscii keyword)
@@ -2922,7 +2966,7 @@ struct
                     let val rest = String.extract (base, String.size p, NONE)
                     in
                       if rest <> "" andalso CharVector.all Char.isDigit rest then
-                        Int.max (mx, Option.getOpt (Int.fromString rest, 0))
+                        Int.max (mx, Option.getOpt (Int.fromString rest handle Overflow => NONE, 0))
                       else mx
                     end
                   else mx
@@ -2940,15 +2984,16 @@ struct
     let
       val ctx = "Wcs.fromHeaderCards"
       val suf = validateAlt (ctx, alt)
-      val naxis = inferNaxis (cards, suf)
+      val cmap = buildCardMap cards
+      val naxis = inferNaxis (cmap, cards, suf)
       val _ =
         if naxis <= 0 then
           missingErr (ctx, "no WCS axes present in FITS header")
         else if naxis > 16 then
           fail (AstroError.LimitExceeded, ctx, "WCSAXES exceeds 16")
         else ()
-      fun getStr k = hdrGetString (cards, k ^ suf)
-      fun getReal k = hdrGetReal (cards, k ^ suf)
+      fun getStr k = hdrGetString (cmap, k ^ suf)
+      fun getReal k = hdrGetReal (cmap, k ^ suf)
       val hasCd =
         let
           fun check i j =
@@ -2973,7 +3018,7 @@ struct
           val tsStr =
             case getStr "TIMESYS" of
               SOME s => SOME s
-            | NONE => hdrGetString (cards, "TIMESYS")
+            | NONE => hdrGetString (cmap, "TIMESYS")
         in
           case tsStr of
             NONE => AstroTime.UTC
@@ -2985,7 +3030,7 @@ struct
       val timeUnitStr =
         case getStr "TIMEUNIT" of
           SOME s => s
-        | NONE => Option.getOpt (hdrGetString (cards, "TIMEUNIT"), "s")
+        | NONE => Option.getOpt (hdrGetString (cmap, "TIMEUNIT"), "s")
       val defaultTimeUnitDays =
         case timeUnitToDays timeUnitStr of
           SOME d => d
@@ -2993,18 +3038,18 @@ struct
       fun resolveTimeRef (ctypeHead : string) : AstroTime.t =
         let
           val mjdRef =
-            case (hdrGetReal (cards, "MJDREFI"), hdrGetReal (cards, "MJDREFF")) of
+            case (hdrGetReal (cmap, "MJDREFI"), hdrGetReal (cmap, "MJDREFF")) of
               (SOME i, SOME f) => SOME (i, f)
             | (SOME i, NONE) => SOME (i, 0.0)
             | (NONE, SOME f) => SOME (0.0, f)
-            | (NONE, NONE) => Option.map (fn m => (m, 0.0)) (hdrGetReal (cards, "MJDREF"))
+            | (NONE, NONE) => Option.map (fn m => (m, 0.0)) (hdrGetReal (cmap, "MJDREF"))
           val jdRef =
-            case (hdrGetReal (cards, "JDREFI"), hdrGetReal (cards, "JDREFF")) of
+            case (hdrGetReal (cmap, "JDREFI"), hdrGetReal (cmap, "JDREFF")) of
               (SOME i, SOME f) => SOME (i, f)
             | (SOME i, NONE) => SOME (i, 0.0)
             | (NONE, SOME f) => SOME (0.0, f)
-            | (NONE, NONE) => Option.map (fn j => (j, 0.0)) (hdrGetReal (cards, "JDREF"))
-          val dateRef = hdrGetString (cards, "DATEREF")
+            | (NONE, NONE) => Option.map (fn j => (j, 0.0)) (hdrGetReal (cmap, "JDREF"))
+          val dateRef = hdrGetString (cmap, "DATEREF")
         in
           case mjdRef of
             SOME (m1, m2) => AstroTime.fromMjd2 (timesys, m1, m2)
@@ -3062,7 +3107,7 @@ struct
                     [] => ""
                   | t :: _ => t
                 val tabOpt =
-                  if algoCode = "TAB" then SOME (resolveTab1D (ctx, cards, suf, ax, resolveTab))
+                  if algoCode = "TAB" then SOME (resolveTab1D (ctx, cmap, suf, ax, resolveTab))
                   else NONE
                 val algo = parseSpecAlgo (algoCode, pvs, tabOpt)
                 val crvalRaw = ensureFinite (ctx, "CRVAL" ^ axS, Option.getOpt (getReal ("CRVAL" ^ axS), 0.0))
@@ -3085,13 +3130,13 @@ struct
                   case timeUnitToDays uStr of
                     SOME d => d
                   | NONE => formatErr (ctx, "unsupported time CUNIT" ^ axS ^ " '" ^ uStr ^ "'")
-                val tstartOpt = if head = "TIME" then hdrGetReal (cards, "TSTART") else NONE
+                val tstartOpt = if head = "TIME" then hdrGetReal (cmap, "TSTART") else NONE
                 val crvalRaw =
                   case getReal ("CRVAL" ^ axS) of
                     SOME v => ensureFinite (ctx, "CRVAL" ^ axS, v)
                   | NONE => Option.getOpt (tstartOpt, 0.0)
                 val cdeltRaw = ensureFinite (ctx, "CDELT" ^ axS, Option.getOpt (getReal ("CDELT" ^ axS), 1.0))
-                val tabOpt = if hasTabTag then SOME (resolveTab1D (ctx, cards, suf, ax, resolveTab)) else NONE
+                val tabOpt = if hasTabTag then SOME (resolveTab1D (ctx, cmap, suf, ax, resolveTab)) else NONE
                 val refTime = resolveTimeRef head
               in
                 {ctype = ctype, cunit = uStr, crpix = crpix, crval = crvalRaw, cdelt = cdeltRaw,
@@ -3129,7 +3174,7 @@ struct
                 val crval = ensureFinite (ctx, "CRVAL" ^ axS, Option.getOpt (getReal ("CRVAL" ^ axS), 0.0))
                 val cdelt = ensureFinite (ctx, "CDELT" ^ axS, Option.getOpt (getReal ("CDELT" ^ axS), 1.0))
                 val kind =
-                  if hasTabTag then AxTab (resolveTab1D (ctx, cards, suf, ax, resolveTab))
+                  if hasTabTag then AxTab (resolveTab1D (ctx, cmap, suf, ax, resolveTab))
                   else AxLinear
                 val _ = uScale
               in
@@ -3217,11 +3262,11 @@ struct
                 (hasTpvTag orelse List.exists (fn (m, _) => m >= 5) pvLon orelse not (List.null pvLat))
               val distortion =
                 if hasSip then
-                  Sip (parseSipFromHeader (ctx, cards, suf))
+                  Sip (parseSipFromHeader (ctx, cmap, suf))
                 else if hasTpvTerms then
                   Tpv {pv1 = pvLon, pv2 = pvLat}
                 else
-                  (case resolveTabLookup (ctx, cards, resolveTab) of
+                  (case resolveTabLookup (ctx, cmap, resolveTab) of
                      SOME tab => tab
                    | NONE => NoDistortion)
               val radesysOpt =
@@ -3230,14 +3275,14 @@ struct
                 | NONE =>
                     (case getStr "RADECSYS" of
                        SOME s => SOME (toUpper s)
-                     | NONE => Option.map toUpper (hdrGetString (cards, "RADESYS")))
+                     | NONE => Option.map toUpper (hdrGetString (cmap, "RADESYS")))
               val equinoxOpt =
                 case getReal "EQUINOX" of
                   SOME e => SOME e
                 | NONE =>
-                    (case hdrGetReal (cards, "EQUINOX") of
+                    (case hdrGetReal (cmap, "EQUINOX") of
                        SOME e => SOME e
-                     | NONE => hdrGetReal (cards, "EPOCH"))
+                     | NONE => hdrGetReal (cmap, "EPOCH"))
               val frame =
                 if headLon = "GLON" then AstroFrame.Galactic
                 else if headLon = "SLON" then AstroFrame.Supergalactic
@@ -3595,14 +3640,14 @@ struct
       if n < 2 then invalidArg (ctx, "WCS has fewer than 2 axes")
       else
         let
-          val (r0, r1) =
+          val (r0, r1, c0, c1) =
             case #celestial w of
-              SOME {lonAx, latAx, ...} => (lonAx, latAx)
-            | NONE => (0, 1)
+              SOME {lonAx, latAx, ...} => (lonAx, latAx, Int.min (lonAx, latAx), Int.max (lonAx, latAx))
+            | NONE => (0, 1, 0, 1)
           val m = #matrix w
         in
-          ((Vector.sub (m, r0 * n + 0), Vector.sub (m, r0 * n + 1)),
-           (Vector.sub (m, r1 * n + 0), Vector.sub (m, r1 * n + 1)))
+          ((Vector.sub (m, r0 * n + c0), Vector.sub (m, r0 * n + c1)),
+           (Vector.sub (m, r1 * n + c0), Vector.sub (m, r1 * n + c1)))
         end
     end
 
@@ -4145,10 +4190,11 @@ struct
                 in loop (0, [], []) end
 
               (* Fit inverse AP / BP on a dense grid over the tie-point bounding box *)
+              val (uInit, vInit) = Vector.sub (uvVec, 0)
               val (uMin, uMax, vMin, vMax) =
                 Vector.foldl (fn ((u, v), (u0, u1, v0, v1)) =>
                   (Real.min (u0, u), Real.max (u1, u), Real.min (v0, v), Real.max (v1, v)))
-                  (1.0e30, ~1.0e30, 1.0e30, ~1.0e30) uvVec
+                  (uInit, uInit, vInit, vInit) uvVec
               val gSide = Int.max (6, 2 * k + 3)
               val gridPts = List.tabulate (gSide * gSide, fn idx =>
                 let

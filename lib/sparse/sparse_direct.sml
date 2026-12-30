@@ -84,9 +84,7 @@ struct
       else if refSteps < 0 then
         E.fail (E.InvalidOption,
           ("SparseDirect: refineSteps must be >= 0, got " ^ Int.toString refSteps))
-      else if #maxDim lim < 0 orelse #maxNnz lim < 0 orelse #maxFactorNnz lim < 0 then
-        E.fail (E.InvalidOption, "SparseDirect: negative resource limit in options")
-      else ()
+      else L.validate lim
     end
 
   fun checkFiniteValues (mat : 'a M.t, who : string) : unit =
@@ -426,7 +424,11 @@ struct
                         DT.F64 tf => T.toRealVector tf
                       | _ => E.fail (E.InvalidDtype, "internal F64 mismatch")
                   in
-                    hook (desc, bRv)
+                    case (#method opts, effMethod) of
+                      (Auto, Chol) =>
+                        (hook (desc, bRv)
+                         handle E.Error {code = E.NotPositiveDefinite, ...} => NONE)
+                    | _ => hook (desc, bRv)
                   end
               end
             else NONE

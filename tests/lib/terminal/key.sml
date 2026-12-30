@@ -128,10 +128,47 @@ struct
                                       Named (F 5, none), Char (32, none), Char (0xE9, none)]
                         = ["C-a", "M-b", "Up", "S-Tab", "F5", "SPC", "\195\169"]))
 
+  fun edgeAndSecurity () =
+    let
+      val hugeCsi = decodeAll ["\027[999999999999999999999999A"]
+      val hugeCpr = decodeAll ["\027[999999999999999999999999;1R"]
+      val hugeKitty = decodeAll ["\027[999999999;1u"]
+      val interSpaceA = decodeAll ["\027[1 A"]
+      val interDecscusr = decodeAll ["\027[2 q"]
+      (* Overlong 0xE0 0x80 is invalid UTF-8 and must not stall waiting for a 3rd byte *)
+      val (evOverlong, dOverlong) = feed (empty, "\224\128")
+      (* Unbounded CSI without final byte is capped and emitted as Unknown *)
+      val longCsi = "\027[" ^ CharVector.tabulate (5000, fn _ => #"0") ^ "a"
+      val (evLong, dLong) = feed (empty, longCsi)
+      (* Incremental bracketed paste across many small chunks *)
+      fun feedChunks (d, [], acc) = (acc, d)
+        | feedChunks (d, c :: cs, acc) =
+            let val (es, d') = feed (d, c) in feedChunks (d', cs, acc @ es) end
+      val pasteBody = CharVector.tabulate (500, fn i => Char.chr (Char.ord #"a" + i mod 26))
+      val pasteChunks = "\027[200~" :: map String.str (explode pasteBody) @ ["\027[201~"]
+      val (evPaste, dPaste) = feedChunks (empty, pasteChunks, [])
+    in
+      check ("huge CSI param saturates without Overflow", hugeCsi = [Named (Up, none)]);
+      check ("huge CPR param saturates without Overflow",
+             case hugeCpr of [CursorAt (r, 1)] => r > 0 | _ => false);
+      check ("out-of-range kitty codepoint returns Unknown",
+             hugeKitty = [Unknown "\027[999999999;1u"]);
+      check ("CSI with space intermediate byte is Unknown, not Up",
+             interSpaceA = [Unknown "\027[1 A"] andalso interDecscusr = [Unknown "\027[2 q"]);
+      check ("invalid overlong UTF-8 prefix does not stay pending",
+             not (pending dOverlong) andalso evOverlong = [Char (0xFFFD, none), Char (0xFFFD, none)]);
+      check ("overlong unterminated CSI is capped instead of hanging pending",
+             not (pending dLong) andalso not (null evLong)
+             andalso (case hd evLong of Unknown _ => true | _ => false));
+      check ("incremental byte-by-byte bracketed paste decodes intact",
+             not (pending dPaste) andalso evPaste = [Paste pasteBody])
+    end
+
   val tests =
     Test.describe "terminal/key"
       [Test.it "whole" whole, Test.it "splits" splits, Test.it "random" random,
-       Test.it "pending-and-flush" pendingAndFlush, Test.it "names" names]
+       Test.it "pending-and-flush" pendingAndFlush, Test.it "names" names,
+       Test.it "edge-and-security" edgeAndSecurity]
 end
 
 structure KeyMain = Main (struct val name = "terminal/key" val tests = KeyTest.tests end)

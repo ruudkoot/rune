@@ -413,6 +413,40 @@ struct
         fn () => FC.wienerDeconvolve {signal = blurred1, psf = psf1, nsr = ~0.1})
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. Large-sll Taylor window (asymptotic bigA avoids Math.pow overflow) *)
+      val wTaylorHuge = W.window (W.Taylor {nbar = 4, sll = 7000.0, norm = true}, 16, W.Symmetric)
+      val taylorOk =
+        T.shape wTaylorHuge = [16]
+        andalso List.all Real.isFinite (T.toList wTaylorHuge)
+        andalso approx (1.0e~12, T.get (wTaylorHuge, [0]), T.get (wTaylorHuge, [15]))
+
+      (* 2. Large-beta Kaiser & KBD windows (overflow-safe Bessel ratio) *)
+      val wKaiserBig = W.window (W.Kaiser 800.0, 16, W.Symmetric)
+      val wKbdBig = W.window (W.Kbd 800.0, 16, W.Symmetric)
+      val besselBigOk =
+        List.all Real.isFinite (T.toList wKaiserBig)
+        andalso List.all Real.isFinite (T.toList wKbdBig)
+        andalso approx (1.0e~12, T.get (wKbdBig, [0]) * T.get (wKbdBig, [0])
+                                 + T.get (wKbdBig, [8]) * T.get (wKbdBig, [8]), 1.0)
+
+      (* 3. Scale-invariant xcorr normalization at 1e200 and 1e-200 *)
+      val xBig = T.fromList D.f64 ([5], [1.0e200, ~2.0e200, 3.0e200, ~1.0e200, 2.0e200])
+      val xTiny = T.fromList D.f64 ([5], [1.0e~200, ~2.0e~200, 3.0e~200, ~1.0e~200, 2.0e~200])
+      val {values = xcBig, ...} = FC.xcorr {maxLag = SOME 2, normalize = true} (xBig, xBig)
+      val {values = xcTiny, ...} = FC.xcorr {maxLag = SOME 2, normalize = true} (xTiny, xTiny)
+      val xcorrScaleOk =
+        approx (1.0e~12, T.get (xcBig, [2]), 1.0)
+        andalso approx (1.0e~12, T.get (xcTiny, [2]), 1.0)
+    in
+      check ("Taylor window sll=7000 finite and symmetric", taylorOk);
+      check ("Kaiser & KBD beta=800 overflow-safe", besselBigOk);
+      expectFftErr ("DolphChebyshev at=7000 raises InvalidArgument instead of NaN", E.InvalidArgument,
+        fn () => W.window (W.DolphChebyshev 7000.0, 16, W.Symmetric));
+      check ("xcorr normalize=true scale-invariant at 1e200 and 1e-200", xcorrScaleOk)
+    end
+
   fun wrapDiag (f : unit -> unit) () : unit =
     f ()
     handle E.FftError e => Expect.fail (E.format e)
@@ -421,7 +455,8 @@ struct
     Test.describe "fft/window-conv"
       [Test.it "spectral-windows-dpss-metrics-cola-nola" (wrapDiag testSpectralWindows),
        Test.it "fft-conv-correlate-oa-os-modes" (wrapDiag testFftConvModesAndBlockMethods),
-       Test.it "partitioned-conv-and-deconvolution" (wrapDiag testPartitionedConvAndDeconvolution)]
+       Test.it "partitioned-conv-and-deconvolution" (wrapDiag testPartitionedConvAndDeconvolution),
+       Test.it "audit-regressions" (wrapDiag testAuditRegressions)]
 end
 
 structure FftWindowConvTestsMain =

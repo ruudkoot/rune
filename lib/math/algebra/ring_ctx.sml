@@ -148,8 +148,10 @@ struct
         else
           let
             val acc' = if IntInf.andb (e, oneI) <> zeroI then #mul ctx (acc, base) else acc
+            val e' = IntInf.~>> (e, 0w1)
           in
-            binPow (#mul ctx (base, base), IntInf.~>> (e, 0w1), acc')
+            if e' = zeroI then acc'
+            else binPow (#mul ctx (base, base), e', acc')
           end
     in
       if IntInf.< (n, zeroI) then
@@ -278,7 +280,7 @@ struct
                           inner (j + 1)
                         end
                   in
-                    inner 0;
+                    if #isZero r ai then () else inner 0;
                     outer (i + 1)
                   end
               val () = outer 0
@@ -319,7 +321,7 @@ struct
                             val shift = k - db
                             val () = Array.update (qArr, shift, qCoeff)
                             fun subLoop j =
-                              if j > db then ()
+                              if j >= db then ()
                               else
                                 let
                                   val idx = shift + j
@@ -334,8 +336,9 @@ struct
                           end
                       end
                   val () = step da
+                  val remVec = Vector.tabulate (db, fn i => Array.sub (remArr, i))
                 in
-                  (trim (Array.vector qArr), trim (Array.vector remArr))
+                  (trim (Array.vector qArr), trim remVec)
                 end
             end
         end
@@ -408,9 +411,8 @@ struct
           else NONE
         end
 
-      fun pToString (a0 : 'a vector) : string =
+      fun pToStringRaw (a : 'a vector) : string =
         let
-          val a = pMod a0
           val n = Vector.length a
         in
           if n = 0 then #toString r (#zero r)
@@ -447,10 +449,12 @@ struct
             end
         end
 
+      fun pToString (a0 : 'a vector) : string = pToStringRaw (pMod a0)
+
       val oneV = pFromInt oneI
     in
       {
-        name = #name r ^ "[" ^ vName ^ "]/(" ^ pToString modNorm ^ ")",
+        name = #name r ^ "[" ^ vName ^ "]/(" ^ pToStringRaw modNorm ^ ")",
         isCommutative = #isCommutative r,
         characteristic = #characteristic r,
         zero = zeroV,

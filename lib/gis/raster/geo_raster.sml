@@ -109,30 +109,45 @@ struct
       }
     end
 
+  val maxPlatformIntInf : IntInf.int =
+    case Int.maxInt of
+      SOME m => IntInf.fromInt m
+    | NONE => IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w30), IntInf.fromInt 1)
+
   fun checkDimensions (lim : limits, w : int, h : int, b : int) : unit =
     if w <= 0 orelse h <= 0 orelse b <= 0 then
       E.fail (E.InvalidGeometry, "raster dimensions and band count must be positive")
-    else if w > #maxWidth lim then
+    else if #maxWidth lim <= 0 orelse w > #maxWidth lim then
       E.failDetail (E.LimitExceeded, "raster width exceeds maxWidth",
         Int.toString w ^ " > " ^ Int.toString (#maxWidth lim))
-    else if h > #maxHeight lim then
+    else if #maxHeight lim <= 0 orelse h > #maxHeight lim then
       E.failDetail (E.LimitExceeded, "raster height exceeds maxHeight",
         Int.toString h ^ " > " ^ Int.toString (#maxHeight lim))
-    else if b > #maxBands lim then
+    else if #maxBands lim <= 0 orelse b > #maxBands lim then
       E.failDetail (E.LimitExceeded, "raster bandCount exceeds maxBands",
         Int.toString b ^ " > " ^ Int.toString (#maxBands lim))
-    else if #maxPixels lim <= 0 orelse w > #maxPixels lim div h then
-      E.failDetail (E.LimitExceeded, "raster pixel count exceeds maxPixels",
-        Int.toString w ^ "x" ^ Int.toString h)
     else
       let
-        val npix = w * h
+        val npixInf = IntInf.* (IntInf.fromInt w, IntInf.fromInt h)
+        val totalInf = IntInf.* (npixInf, IntInf.fromInt b)
       in
-        if #maxTotalSamples lim <= 0 orelse npix > #maxTotalSamples lim div b then
+        if #maxPixels lim <= 0
+           orelse IntInf.> (npixInf, IntInf.fromInt (#maxPixels lim))
+           orelse IntInf.> (npixInf, maxPlatformIntInf)
+        then
+          E.failDetail (E.LimitExceeded, "raster pixel count exceeds maxPixels",
+            Int.toString w ^ "x" ^ Int.toString h)
+        else if #maxTotalSamples lim <= 0
+                orelse IntInf.> (totalInf, IntInf.fromInt (#maxTotalSamples lim))
+        then
           E.failDetail (E.LimitExceeded, "raster total samples exceed maxTotalSamples",
-            Int.toString npix ^ " * " ^ Int.toString b)
+            IntInf.toString npixInf ^ " * " ^ Int.toString b)
         else ()
       end
+
+  fun validateBandMeta (m : band_meta) : unit =
+    if Real.isFinite (#scale m) andalso Real.isFinite (#offset m) then ()
+    else E.fail (E.InvalidGeometry, "band scale and offset must be finite")
 
   val defaultBandMeta : band_meta = {
     name = NONE,
@@ -275,7 +290,7 @@ struct
         | SOME mv =>
             if Vector.length mv <> nb then
               E.fail (E.InvalidGeometry, "band meta length does not match band count")
-            else mv
+            else (Vector.app validateBandMeta mv; mv)
     in
       Raster {
         width = width,
@@ -392,21 +407,34 @@ struct
   fun band (r as Raster rr, idx) = (checkBandIdx (r, idx); Vector.sub (#bands rr, idx))
 
   fun withBands bs (r as Raster rr) =
-    make {
-      width = #width rr,
-      height = #height rr,
-      geotransform = #geotransform rr,
-      crs = #crs rr,
-      bands = bs,
-      meta = SOME (#meta rr),
-      overviews = #overviews rr
-    }
+    let
+      val nb = Vector.length (#bands rr)
+      val npix = #width rr * #height rr
+    in
+      if Vector.length bs <> nb then
+        E.fail (E.InvalidGeometry, "band count does not match raster")
+      else
+        (Vector.app (fn bd =>
+           if bandLength bd <> npix then
+             E.fail (E.InvalidGeometry, "band length does not match width * height")
+           else ()) bs;
+         Raster {
+           width = #width rr,
+           height = #height rr,
+           geotransform = #geotransform rr,
+           crs = #crs rr,
+           bands = bs,
+           meta = #meta rr,
+           overviews = #overviews rr
+         })
+    end
 
   fun bandMeta (r as Raster rr, idx) = (checkBandIdx (r, idx); Vector.sub (#meta rr, idx))
 
   fun withBandMeta (idx, m) (r as Raster rr) =
     let
       val () = checkBandIdx (r, idx)
+      val () = validateBandMeta m
       val meta' = Vector.tabulate (Vector.length (#meta rr), fn i =>
         if i = idx then m else Vector.sub (#meta rr, i))
     in
@@ -459,6 +487,10 @@ struct
         rotY = #rotY gt * sx,
         pixelHeight = #pixelHeight gt * sy
       }
+      val wInf = IntInf.fromInt w
+      val hInf = IntInf.fromInt h
+      val owInf = IntInf.fromInt ow
+      val ohInf = IntInf.fromInt oh
       val nb = Vector.length (#bands rr)
       val obands = Vector.tabulate (nb, fn b =>
         let
@@ -470,10 +502,12 @@ struct
             let
               val ox = i mod ow
               val oy = i div ow
-              val x0 = (ox * w) div ow
-              val x1 = Int.min (w, Int.max (x0 + 1, ((ox + 1) * w) div ow))
-              val y0 = (oy * h) div oh
-              val y1 = Int.min (h, Int.max (y0 + 1, ((oy + 1) * h) div oh))
+              val x0 = IntInf.toInt (IntInf.div (IntInf.* (IntInf.fromInt ox, wInf), owInf))
+              val x1 = Int.min (w, Int.max (x0 + 1,
+                IntInf.toInt (IntInf.div (IntInf.* (IntInf.fromInt (ox + 1), wInf), owInf))))
+              val y0 = IntInf.toInt (IntInf.div (IntInf.* (IntInf.fromInt oy, hInf), ohInf))
+              val y1 = Int.min (h, Int.max (y0 + 1,
+                IntInf.toInt (IntInf.div (IntInf.* (IntInf.fromInt (oy + 1), hInf), ohInf))))
               fun loopY (y, sum, cnt) =
                 if y >= y1 then (sum, cnt)
                 else
@@ -560,12 +594,57 @@ struct
       }
     end
 
-  fun setSample (r, bandIdx, col, row, v) =
+  fun setSample (r as Raster rr, bandIdx, col, row, v) =
     let
       val () = checkBandIdx (r, bandIdx)
       val () = checkPixelIdx (r, col, row)
+      val target = row * #width rr + col
+      val oldBd = Vector.sub (#bands rr, bandIdx)
+      val newBd =
+        case oldBd of
+          Tiff.BandU8 vec =>
+            let val bv = Word8.fromInt (clampRoundInt (0, 255, v)) in
+              Tiff.BandU8 (Word8Vector.tabulate (Word8Vector.length vec, fn i =>
+                if i = target then bv else Word8Vector.sub (vec, i)))
+            end
+        | Tiff.BandS8 vec =>
+            let val iv = clampRoundInt (~128, 127, v) in
+              Tiff.BandS8 (Vector.tabulate (Vector.length vec, fn i =>
+                if i = target then iv else Vector.sub (vec, i)))
+            end
+        | Tiff.BandU16 vec =>
+            let val iv = clampRoundInt (0, 65535, v) in
+              Tiff.BandU16 (Vector.tabulate (Vector.length vec, fn i =>
+                if i = target then iv else Vector.sub (vec, i)))
+            end
+        | Tiff.BandS16 vec =>
+            let val iv = clampRoundInt (~32768, 32767, v) in
+              Tiff.BandS16 (Vector.tabulate (Vector.length vec, fn i =>
+                if i = target then iv else Vector.sub (vec, i)))
+            end
+        | Tiff.BandU32 vec =>
+            let val wv = realToWord32 v in
+              Tiff.BandU32 (Vector.tabulate (Vector.length vec, fn i =>
+                if i = target then wv else Vector.sub (vec, i)))
+            end
+        | Tiff.BandS32 vec =>
+            let val iv = realToInt32 v in
+              Tiff.BandS32 (Vector.tabulate (Vector.length vec, fn i =>
+                if i = target then iv else Vector.sub (vec, i)))
+            end
+        | Tiff.BandF32 vec =>
+            Tiff.BandF32 (Vector.tabulate (Vector.length vec, fn i =>
+              if i = target then v else Vector.sub (vec, i)))
+        | Tiff.BandF64 vec =>
+            Tiff.BandF64 (Vector.tabulate (Vector.length vec, fn i =>
+              if i = target then v else Vector.sub (vec, i)))
+      val bands' = Vector.tabulate (Vector.length (#bands rr), fn b =>
+        if b = bandIdx then newBd else Vector.sub (#bands rr, b))
     in
-      mapBand (bandIdx, fn (c, rw, old) => if c = col andalso rw = row then v else old) r
+      Raster {
+        width = #width rr, height = #height rr, geotransform = #geotransform rr,
+        crs = #crs rr, bands = bands', meta = #meta rr, overviews = #overviews rr
+      }
     end
 
   fun getBandReals (r as Raster rr, bandIdx) =
@@ -595,16 +674,30 @@ struct
       val b = #rotX gt
       val c = #rotY gt
       val d = #pixelHeight gt
-      val det = a * d - b * c
+      val ox = #originX gt
+      val oy = #originY gt
     in
-      if not (Real.isFinite det) orelse Real.abs det <= 1.0e~30 then
+      if not (Real.isFinite a andalso Real.isFinite b andalso Real.isFinite c
+              andalso Real.isFinite d andalso Real.isFinite ox andalso Real.isFinite oy) then
         E.fail (E.TopologyError, "singular geotransform matrix")
+      else if Real.== (b, 0.0) andalso Real.== (c, 0.0) then
+        if Real.== (a, 0.0) orelse Real.== (d, 0.0) then
+          E.fail (E.TopologyError, "singular geotransform matrix")
+        else
+          ((wx - ox) / a, (wy - oy) / d)
       else
         let
-          val dx = wx - #originX gt
-          val dy = wy - #originY gt
+          val det = a * d - b * c
         in
-          ((d * dx - b * dy) / det, (~c * dx + a * dy) / det)
+          if not (Real.isFinite det) orelse Real.abs det <= 1.0e~30 then
+            E.fail (E.TopologyError, "singular geotransform matrix")
+          else
+            let
+              val dx = wx - ox
+              val dy = wy - oy
+            in
+              ((d * dx - b * dy) / det, (~c * dx + a * dy) / det)
+            end
         end
     end
 
@@ -640,6 +733,14 @@ struct
         else ()
       val bt0 = bandType (Vector.sub (#bands rr, 0))
       val sameType = Vector.all (fn bd => bandType bd = bt0) (#bands rr)
+      fun checkAllocBytes (bytesPerPix : int) : int =
+        let
+          val total = IntInf.* (IntInf.fromInt npix, IntInf.fromInt bytesPerPix)
+        in
+          if IntInf.> (total, maxPlatformIntInf) then
+            E.fail (E.LimitExceeded, "toImage output buffer exceeds maximum allocation size")
+          else IntInf.toInt total
+        end
       fun packU8 () =
         let
           val (lay, cs, am) =
@@ -648,7 +749,7 @@ struct
             | 2 => (Image.GrayAlpha8, Image.SGray, Image.Unassociated)
             | 3 => (Image.Rgb8, Image.SRgb, Image.Opaque)
             | _ => (Image.Rgba8, Image.SRgb, Image.Unassociated)
-          val arr = Word8Array.array (npix * nb, 0w0)
+          val arr = Word8Array.array (checkAllocBytes nb, 0w0)
           fun copyB b =
             if b >= nb then ()
             else
@@ -679,7 +780,7 @@ struct
             | 2 => (Image.GrayAlpha16, Image.SGray, Image.Unassociated)
             | 3 => (Image.Rgb16, Image.SRgb, Image.Opaque)
             | _ => (Image.Rgba16, Image.SRgb, Image.Unassociated)
-          val arr = Word8Array.array (npix * nb * 2, 0w0)
+          val arr = Word8Array.array (checkAllocBytes (nb * 2), 0w0)
           fun copyB b =
             if b >= nb then ()
             else
@@ -718,7 +819,7 @@ struct
             | _ => (Image.LinearSRgb, Image.Unassociated, [0, 1, 2, 3])
           val elemBytes = if use64 then 8 else 4
           val pixBytes = elemBytes * 4
-          val arr = Word8Array.array (npix * pixBytes, 0w0)
+          val arr = Word8Array.array (checkAllocBytes pixBytes, 0w0)
           val writeF = if use64 then BF.setF64LE else BF.setF32LE
           fun initDefault i =
             if i >= npix then ()
@@ -758,22 +859,9 @@ struct
     let
       val w = Image.width img
       val h = Image.height img
-      val npix = w * h
       val lay = Image.layout img
       val cs = Image.colorSpace img
       val am = Image.alphaMode img
-      val {bytes = srcVec, offset = sOff, pitch = sPitch} = Image.rawBytes img
-      val bpp = Image.bytesPerPixel lay
-      fun extractU8 chans =
-        Vector.fromList (List.map (fn ch =>
-          Tiff.BandU8 (Word8Vector.tabulate (npix, fn i =>
-            let val x = i mod w val y = i div w
-            in Word8Vector.sub (srcVec, sOff + y * sPitch + x * bpp + ch) end))) chans)
-      fun extractU16 chans =
-        Vector.fromList (List.map (fn ch =>
-          Tiff.BandU16 (Vector.tabulate (npix, fn i =>
-            let val x = i mod w val y = i div w
-            in B.getU16LE (srcVec, sOff + y * sPitch + x * bpp + ch * 2) end))) chans)
       fun floatChans () =
         let
           val isGray =
@@ -788,6 +876,112 @@ struct
           else
             if am = Image.Opaque then [0, 1, 2] else [0, 1, 2, 3]
         end
+      val expectedBands =
+        case lay of
+          Image.Gray8 => 1
+        | Image.GrayAlpha8 => 2
+        | Image.Rgb8 => 3
+        | Image.Rgba8 => 4
+        | Image.Cmyk8 => 4
+        | Image.Bgra8 => 4
+        | Image.Indexed8 _ => 4
+        | Image.Gray16 => 1
+        | Image.GrayAlpha16 => 2
+        | Image.Rgb16 => 3
+        | Image.Rgba16 => 4
+        | Image.Cmyk16 => 4
+        | Image.Float32x4 => List.length (floatChans ())
+        | Image.Float64x4 => List.length (floatChans ())
+      val () = checkDimensions (defaultLimits, w, h, expectedBands)
+      val () = validateGeotransform gt
+      val npix = w * h
+      val {bytes = srcVec, offset = sOff, pitch = sPitch} = Image.rawBytes img
+      val bpp = Image.bytesPerPixel lay
+      fun extractU8 chans =
+        Vector.fromList (List.map (fn ch =>
+          let
+            val arr = Word8Array.array (npix, 0w0)
+            fun rowLoop y =
+              if y >= h then ()
+              else
+                let
+                  val srcRow = sOff + y * sPitch + ch
+                  val dstRow = y * w
+                  fun colLoop x =
+                    if x >= w then ()
+                    else (
+                      Word8Array.update (arr, dstRow + x, Word8Vector.sub (srcVec, srcRow + x * bpp));
+                      colLoop (x + 1)
+                    )
+                in
+                  colLoop 0;
+                  rowLoop (y + 1)
+                end
+          in
+            rowLoop 0;
+            Tiff.BandU8 (Word8Array.vector arr)
+          end) chans)
+      fun extractU16 chans =
+        Vector.fromList (List.map (fn ch =>
+          let
+            val arr = Array.array (npix, 0)
+            fun rowLoop y =
+              if y >= h then ()
+              else
+                let
+                  val srcRow = sOff + y * sPitch + ch * 2
+                  val dstRow = y * w
+                  fun colLoop x =
+                    if x >= w then ()
+                    else (
+                      Array.update (arr, dstRow + x, B.getU16LE (srcVec, srcRow + x * bpp));
+                      colLoop (x + 1)
+                    )
+                in
+                  colLoop 0;
+                  rowLoop (y + 1)
+                end
+          in
+            rowLoop 0;
+            Tiff.BandU16 (Array.vector arr)
+          end) chans)
+      fun extractRgba8ViaAccessor () =
+        let
+          val a0 = Word8Array.array (npix, 0w0)
+          val a1 = Word8Array.array (npix, 0w0)
+          val a2 = Word8Array.array (npix, 0w0)
+          val a3 = Word8Array.array (npix, 0w0)
+          fun rowLoop y =
+            if y >= h then ()
+            else
+              let
+                val dstRow = y * w
+                fun colLoop x =
+                  if x >= w then ()
+                  else
+                    let
+                      val (r, g, b, a) = Image.getRgba8 (img, x, y)
+                      val idx = dstRow + x
+                    in
+                      Word8Array.update (a0, idx, r);
+                      Word8Array.update (a1, idx, g);
+                      Word8Array.update (a2, idx, b);
+                      Word8Array.update (a3, idx, a);
+                      colLoop (x + 1)
+                    end
+              in
+                colLoop 0;
+                rowLoop (y + 1)
+              end
+          val () = rowLoop 0
+        in
+          Vector.fromList [
+            Tiff.BandU8 (Word8Array.vector a0),
+            Tiff.BandU8 (Word8Array.vector a1),
+            Tiff.BandU8 (Word8Array.vector a2),
+            Tiff.BandU8 (Word8Array.vector a3)
+          ]
+        end
       val bands =
         case lay of
           Image.Gray8 => extractU8 [0]
@@ -795,20 +989,8 @@ struct
         | Image.Rgb8 => extractU8 [0, 1, 2]
         | Image.Rgba8 => extractU8 [0, 1, 2, 3]
         | Image.Cmyk8 => extractU8 [0, 1, 2, 3]
-        | Image.Bgra8 =>
-            Vector.fromList [
-              Tiff.BandU8 (Word8Vector.tabulate (npix, fn i => #1 (Image.getRgba8 (img, i mod w, i div w)))),
-              Tiff.BandU8 (Word8Vector.tabulate (npix, fn i => #2 (Image.getRgba8 (img, i mod w, i div w)))),
-              Tiff.BandU8 (Word8Vector.tabulate (npix, fn i => #3 (Image.getRgba8 (img, i mod w, i div w)))),
-              Tiff.BandU8 (Word8Vector.tabulate (npix, fn i => #4 (Image.getRgba8 (img, i mod w, i div w))))
-            ]
-        | Image.Indexed8 _ =>
-            Vector.fromList [
-              Tiff.BandU8 (Word8Vector.tabulate (npix, fn i => #1 (Image.getRgba8 (img, i mod w, i div w)))),
-              Tiff.BandU8 (Word8Vector.tabulate (npix, fn i => #2 (Image.getRgba8 (img, i mod w, i div w)))),
-              Tiff.BandU8 (Word8Vector.tabulate (npix, fn i => #3 (Image.getRgba8 (img, i mod w, i div w)))),
-              Tiff.BandU8 (Word8Vector.tabulate (npix, fn i => #4 (Image.getRgba8 (img, i mod w, i div w))))
-            ]
+        | Image.Bgra8 => extractRgba8ViaAccessor ()
+        | Image.Indexed8 _ => extractRgba8ViaAccessor ()
         | Image.Gray16 => extractU16 [0]
         | Image.GrayAlpha16 => extractU16 [0, 1]
         | Image.Rgb16 => extractU16 [0, 1, 2]
@@ -816,14 +998,52 @@ struct
         | Image.Cmyk16 => extractU16 [0, 1, 2, 3]
         | Image.Float32x4 =>
             Vector.fromList (List.map (fn ch =>
-              Tiff.BandF32 (Vector.tabulate (npix, fn i =>
-                let val x = i mod w val y = i div w
-                in BF.getF32LE (srcVec, sOff + y * sPitch + x * 16 + ch * 4) end))) (floatChans ()))
+              let
+                val arr = Array.array (npix, 0.0)
+                fun rowLoop y =
+                  if y >= h then ()
+                  else
+                    let
+                      val srcRow = sOff + y * sPitch + ch * 4
+                      val dstRow = y * w
+                      fun colLoop x =
+                        if x >= w then ()
+                        else (
+                          Array.update (arr, dstRow + x, BF.getF32LE (srcVec, srcRow + x * 16));
+                          colLoop (x + 1)
+                        )
+                    in
+                      colLoop 0;
+                      rowLoop (y + 1)
+                    end
+              in
+                rowLoop 0;
+                Tiff.BandF32 (Array.vector arr)
+              end) (floatChans ()))
         | Image.Float64x4 =>
             Vector.fromList (List.map (fn ch =>
-              Tiff.BandF64 (Vector.tabulate (npix, fn i =>
-                let val x = i mod w val y = i div w
-                in BF.getF64LE (srcVec, sOff + y * sPitch + x * 32 + ch * 8) end))) (floatChans ()))
+              let
+                val arr = Array.array (npix, 0.0)
+                fun rowLoop y =
+                  if y >= h then ()
+                  else
+                    let
+                      val srcRow = sOff + y * sPitch + ch * 8
+                      val dstRow = y * w
+                      fun colLoop x =
+                        if x >= w then ()
+                        else (
+                          Array.update (arr, dstRow + x, BF.getF64LE (srcVec, srcRow + x * 32));
+                          colLoop (x + 1)
+                        )
+                    in
+                      colLoop 0;
+                      rowLoop (y + 1)
+                    end
+              in
+                rowLoop 0;
+                Tiff.BandF64 (Array.vector arr)
+              end) (floatChans ()))
       val nb = Vector.length bands
       val meta = Vector.tabulate (nb, fn _ => {
         name = NONE, noData = nd, scale = 1.0, offset = 0.0, unit = NONE

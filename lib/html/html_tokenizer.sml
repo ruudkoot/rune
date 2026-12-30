@@ -163,6 +163,7 @@ struct
     sawCR : bool ref,
     pendingTokens : (token * HtmlPos.span) list ref,
     errors : HtmlPos.error list ref,
+    errorCount : int ref,
     curTagName : CharBuf.t,
     curIsEndTag : bool ref,
     curAttrs : (string * string) list ref,
@@ -171,9 +172,12 @@ struct
     curAttrVal : CharBuf.t,
     curSelfClosing : bool ref,
     curComment : CharBuf.t,
-    curDoctypeName : string option ref,
-    curPublicId : string option ref,
-    curSystemId : string option ref,
+    curDoctypeName : CharBuf.t,
+    curHasDoctypeName : bool ref,
+    curPublicId : CharBuf.t,
+    curHasPublicId : bool ref,
+    curSystemId : CharBuf.t,
+    curHasSystemId : bool ref,
     curForceQuirks : bool ref,
     tempBuffer : CharBuf.t,
     charBuf : CharBuf.t,
@@ -207,6 +211,7 @@ struct
       sawCR = ref (!(#sawCR dec)),
       pendingTokens = ref (!(#pendingTokens dec)),
       errors = ref (!(#errors dec)),
+      errorCount = ref (!(#errorCount dec)),
       curTagName = cloneBuf (#curTagName dec),
       curIsEndTag = ref (!(#curIsEndTag dec)),
       curAttrs = ref (!(#curAttrs dec)),
@@ -215,9 +220,12 @@ struct
       curAttrVal = cloneBuf (#curAttrVal dec),
       curSelfClosing = ref (!(#curSelfClosing dec)),
       curComment = cloneBuf (#curComment dec),
-      curDoctypeName = ref (!(#curDoctypeName dec)),
-      curPublicId = ref (!(#curPublicId dec)),
-      curSystemId = ref (!(#curSystemId dec)),
+      curDoctypeName = cloneBuf (#curDoctypeName dec),
+      curHasDoctypeName = ref (!(#curHasDoctypeName dec)),
+      curPublicId = cloneBuf (#curPublicId dec),
+      curHasPublicId = ref (!(#curHasPublicId dec)),
+      curSystemId = cloneBuf (#curSystemId dec),
+      curHasSystemId = ref (!(#curHasSystemId dec)),
       curForceQuirks = ref (!(#curForceQuirks dec)),
       tempBuffer = cloneBuf (#tempBuffer dec),
       charBuf = cloneBuf (#charBuf dec),
@@ -256,6 +264,7 @@ struct
         sawCR = ref false,
         pendingTokens = ref [],
         errors = ref [],
+        errorCount = ref 0,
         curTagName = CharBuf.new 32,
         curIsEndTag = ref false,
         curAttrs = ref [],
@@ -264,9 +273,12 @@ struct
         curAttrVal = CharBuf.new 64,
         curSelfClosing = ref false,
         curComment = CharBuf.new 64,
-        curDoctypeName = ref NONE,
-        curPublicId = ref NONE,
-        curSystemId = ref NONE,
+        curDoctypeName = CharBuf.new 32,
+        curHasDoctypeName = ref false,
+        curPublicId = CharBuf.new 64,
+        curHasPublicId = ref false,
+        curSystemId = CharBuf.new 64,
+        curHasSystemId = ref false,
         curForceQuirks = ref false,
         tempBuffer = CharBuf.new 32,
         charBuf = CharBuf.new 256,
@@ -342,12 +354,11 @@ struct
         raise HtmlPos.HtmlError err
       else if HtmlConfig.collectErrorsOf (#cfg dec) then
         let
-          val curErrs = !(#errors dec)
           val maxErrs = #maxErrors (HtmlConfig.limitsOf (#cfg dec))
         in
           case maxErrs of
               SOME m =>
-                if List.length curErrs >= m then
+                if !(#errorCount dec) >= m then
                   raise HtmlPos.HtmlError {
                     category = HtmlPos.Limit,
                     code = "max-errors-exceeded",
@@ -356,9 +367,11 @@ struct
                     context = NONE
                   }
                 else
-                  #errors dec := err :: curErrs
+                  (#errors dec := err :: !(#errors dec);
+                   #errorCount dec := !(#errorCount dec) + 1)
             | NONE =>
-                #errors dec := err :: curErrs
+                (#errors dec := err :: !(#errors dec);
+                 #errorCount dec := !(#errorCount dec) + 1)
         end
       else ()
     end
@@ -434,15 +447,13 @@ struct
     let
       val () = commitCurrentAttr dec
       val rawAttrs = List.rev (!(#curAttrs dec))
-      fun filterDup ([], seen, acc) = (List.rev acc, false)
-        | filterDup ((a : string * string) :: rest, seen, acc) =
-            let val name = #1 a in
-              if List.exists (fn s => s = name) seen then
-                let val (res, _) = filterDup (rest, seen, acc) in (res, true) end
-              else
-                filterDup (rest, name :: seen, {name = name, value = #2 a} :: acc)
-            end
-      val (attrs, hadDup) = filterDup (rawAttrs, [], [])
+      fun filterDup ([], _, acc, dup) = (List.rev acc, dup)
+        | filterDup ((name, value) :: rest, seen, acc, dup) =
+            if StringSet.member (seen, name) then
+              filterDup (rest, seen, acc, true)
+            else
+              filterDup (rest, StringSet.add (seen, name), {name = name, value = value} :: acc, dup)
+      val (attrs, hadDup) = filterDup (rawAttrs, StringSet.empty, [], false)
       val () = if hadDup then addError (dec, "duplicate-attribute", "duplicate attribute name") else ()
       val tagName = CharBuf.toString (#curTagName dec)
       val isEnd = !(#curIsEndTag dec)
@@ -499,15 +510,39 @@ struct
     else if cp < 128 then appendChar (dec, chr cp)
     else appendString (dec, Utf8.encode cp)
 
-  (* The text a DOCTYPE name or identifier gets for code point `cp`: U+FFFD
-     with an `unexpected-null-character` error for NULL (WHATWG 13.2.5.54 to
-     13.2.5.67), else the character in UTF-8. *)
-  fun dtChar (dec : push_decoder, cp : int) : string =
+  (* Appends code point `cp` into a DOCTYPE CharBuf with `maxTokenBytes` check:
+     NULL becomes U+FFFD with an `unexpected-null-character` error (WHATWG
+     13.2.5.54 to 13.2.5.67). *)
+  fun pushDtCp (dec : push_decoder, buf : CharBuf.t, cp : int) : unit =
     if cp = 0 then
       (addError (dec, "unexpected-null-character", "null character in doctype");
-       "\239\191\189")
-    else if cp < 128 then str (chr cp)
-    else Utf8.encode cp
+       pushStrBuf (dec, buf, "\239\191\189"))
+    else pushCpBuf (dec, buf, cp)
+
+  fun resetDoctype (dec : push_decoder) : unit =
+    (CharBuf.clear (#curDoctypeName dec);
+     #curHasDoctypeName dec := false;
+     CharBuf.clear (#curPublicId dec);
+     #curHasPublicId dec := false;
+     CharBuf.clear (#curSystemId dec);
+     #curHasSystemId dec := false;
+     #curForceQuirks dec := false;
+     CharBuf.clear (#tempBuffer dec))
+
+  fun currentDoctype (dec : push_decoder, fq : bool) : token =
+    Doctype {
+      name = if !(#curHasDoctypeName dec) then SOME (CharBuf.toString (#curDoctypeName dec)) else NONE,
+      publicId = if !(#curHasPublicId dec) then SOME (CharBuf.toString (#curPublicId dec)) else NONE,
+      systemId = if !(#curHasSystemId dec) then SOME (CharBuf.toString (#curSystemId dec)) else NONE,
+      forceQuirks = fq
+    }
+
+  fun clearTagAttrs (dec : push_decoder) : unit =
+    (#curAttrs dec := [];
+     #curAttrCount dec := 0;
+     CharBuf.clear (#curAttrName dec);
+     CharBuf.clear (#curAttrVal dec);
+     #curSelfClosing dec := false)
 
   (* Emits the processing instruction token of the target in `curTagName` and
      the data in `curComment`. *)
@@ -591,7 +626,7 @@ struct
                appendChar (dec, #"<");
                emitToken (dec, Eof); false)
             else if ch = #"!" then
-              (#state dec := S_MarkupDeclarationOpen; false)
+              (CharBuf.clear (#tempBuffer dec); #state dec := S_MarkupDeclarationOpen; false)
             else if ch = #"/" then
               (#state dec := S_EndTagOpen; false)
             else if isAlpha ch then
@@ -662,6 +697,7 @@ struct
               (#state dec := S_RcdataEndTagName;
                setCharBuf (dec, #curTagName dec, toLowerChar ch);
                #curIsEndTag dec := true;
+               clearTagAttrs dec;
                setCharBuf (dec, #tempBuffer dec, ch); false)
             else
               (appendString (dec, "</"); #state dec := S_Rcdata; true)
@@ -671,13 +707,14 @@ struct
               (pushCharBuf (dec, #curTagName dec, toLowerChar ch);
                pushCharBuf (dec, #tempBuffer dec, ch); false)
             else if isAppropriateEndTag dec andalso isWhitespace ch then
-              (#state dec := S_BeforeAttributeName; false)
+              (CharBuf.clear (#tempBuffer dec); #state dec := S_BeforeAttributeName; false)
             else if isAppropriateEndTag dec andalso ch = #"/" then
-              (#state dec := S_SelfClosingStartTag; false)
+              (CharBuf.clear (#tempBuffer dec); #state dec := S_SelfClosingStartTag; false)
             else if isAppropriateEndTag dec andalso ch = #">" then
               (finishTagToken dec; false)
             else
-              (appendString (dec, "</" ^ CharBuf.toString (#tempBuffer dec)); #state dec := S_Rcdata; true)
+              (appendString (dec, "</" ^ CharBuf.toString (#tempBuffer dec));
+               CharBuf.clear (#tempBuffer dec); #state dec := S_Rcdata; true)
 
         | S_RawtextLessThanSign =>
             if ch = #"/" then
@@ -690,6 +727,7 @@ struct
               (#state dec := S_RawtextEndTagName;
                setCharBuf (dec, #curTagName dec, toLowerChar ch);
                #curIsEndTag dec := true;
+               clearTagAttrs dec;
                setCharBuf (dec, #tempBuffer dec, ch); false)
             else
               (appendString (dec, "</"); #state dec := S_Rawtext; true)
@@ -699,13 +737,14 @@ struct
               (pushCharBuf (dec, #curTagName dec, toLowerChar ch);
                pushCharBuf (dec, #tempBuffer dec, ch); false)
             else if isAppropriateEndTag dec andalso isWhitespace ch then
-              (#state dec := S_BeforeAttributeName; false)
+              (CharBuf.clear (#tempBuffer dec); #state dec := S_BeforeAttributeName; false)
             else if isAppropriateEndTag dec andalso ch = #"/" then
-              (#state dec := S_SelfClosingStartTag; false)
+              (CharBuf.clear (#tempBuffer dec); #state dec := S_SelfClosingStartTag; false)
             else if isAppropriateEndTag dec andalso ch = #">" then
               (finishTagToken dec; false)
             else
-              (appendString (dec, "</" ^ CharBuf.toString (#tempBuffer dec)); #state dec := S_Rawtext; true)
+              (appendString (dec, "</" ^ CharBuf.toString (#tempBuffer dec));
+               CharBuf.clear (#tempBuffer dec); #state dec := S_Rawtext; true)
 
         | S_ScriptDataLessThanSign =>
             if ch = #"/" then
@@ -720,6 +759,7 @@ struct
               (#state dec := S_ScriptDataEndTagName;
                setCharBuf (dec, #curTagName dec, toLowerChar ch);
                #curIsEndTag dec := true;
+               clearTagAttrs dec;
                setCharBuf (dec, #tempBuffer dec, ch); false)
             else
               (appendString (dec, "</"); #state dec := S_ScriptData; true)
@@ -729,13 +769,14 @@ struct
               (pushCharBuf (dec, #curTagName dec, toLowerChar ch);
                pushCharBuf (dec, #tempBuffer dec, ch); false)
             else if isAppropriateEndTag dec andalso isWhitespace ch then
-              (#state dec := S_BeforeAttributeName; false)
+              (CharBuf.clear (#tempBuffer dec); #state dec := S_BeforeAttributeName; false)
             else if isAppropriateEndTag dec andalso ch = #"/" then
-              (#state dec := S_SelfClosingStartTag; false)
+              (CharBuf.clear (#tempBuffer dec); #state dec := S_SelfClosingStartTag; false)
             else if isAppropriateEndTag dec andalso ch = #">" then
               (finishTagToken dec; false)
             else
-              (appendString (dec, "</" ^ CharBuf.toString (#tempBuffer dec)); #state dec := S_ScriptData; true)
+              (appendString (dec, "</" ^ CharBuf.toString (#tempBuffer dec));
+               CharBuf.clear (#tempBuffer dec); #state dec := S_ScriptData; true)
 
         | S_ScriptDataEscapeStart =>
             if ch = #"-" then
@@ -802,6 +843,7 @@ struct
               (#state dec := S_ScriptDataEscapedEndTagName;
                setCharBuf (dec, #curTagName dec, toLowerChar ch);
                #curIsEndTag dec := true;
+               clearTagAttrs dec;
                setCharBuf (dec, #tempBuffer dec, ch); false)
             else
               (appendString (dec, "</"); #state dec := S_ScriptDataEscaped; true)
@@ -811,22 +853,23 @@ struct
               (pushCharBuf (dec, #curTagName dec, toLowerChar ch);
                pushCharBuf (dec, #tempBuffer dec, ch); false)
             else if isAppropriateEndTag dec andalso isWhitespace ch then
-              (#state dec := S_BeforeAttributeName; false)
+              (CharBuf.clear (#tempBuffer dec); #state dec := S_BeforeAttributeName; false)
             else if isAppropriateEndTag dec andalso ch = #"/" then
-              (#state dec := S_SelfClosingStartTag; false)
+              (CharBuf.clear (#tempBuffer dec); #state dec := S_SelfClosingStartTag; false)
             else if isAppropriateEndTag dec andalso ch = #">" then
               (finishTagToken dec; false)
             else
-              (appendString (dec, "</" ^ CharBuf.toString (#tempBuffer dec)); #state dec := S_ScriptDataEscaped; true)
+              (appendString (dec, "</" ^ CharBuf.toString (#tempBuffer dec));
+               CharBuf.clear (#tempBuffer dec); #state dec := S_ScriptDataEscaped; true)
 
         | S_ScriptDataDoubleEscapeStart =>
             if isWhitespace ch orelse ch = #"/" orelse ch = #">" then
               let val st = if CharBuf.toString (#tempBuffer dec) = "script" then S_ScriptDataDoubleEscaped else S_ScriptDataEscaped
-              in appendChar (dec, ch); #state dec := st; false end
+              in CharBuf.clear (#tempBuffer dec); appendChar (dec, ch); #state dec := st; false end
             else if isAlpha ch then
               (appendChar (dec, ch); pushCharBuf (dec, #tempBuffer dec, toLowerChar ch); false)
             else
-              (#state dec := S_ScriptDataEscaped; true)
+              (CharBuf.clear (#tempBuffer dec); #state dec := S_ScriptDataEscaped; true)
 
         | S_ScriptDataDoubleEscaped =>
             if isEof then
@@ -872,11 +915,11 @@ struct
         | S_ScriptDataDoubleEscapeEnd =>
             if isWhitespace ch orelse ch = #"/" orelse ch = #">" then
               let val st = if CharBuf.toString (#tempBuffer dec) = "script" then S_ScriptDataEscaped else S_ScriptDataDoubleEscaped
-              in appendChar (dec, ch); #state dec := st; false end
+              in CharBuf.clear (#tempBuffer dec); appendChar (dec, ch); #state dec := st; false end
             else if isAlpha ch then
               (appendChar (dec, ch); pushCharBuf (dec, #tempBuffer dec, toLowerChar ch); false)
             else
-              (#state dec := S_ScriptDataDoubleEscaped; true)
+              (CharBuf.clear (#tempBuffer dec); #state dec := S_ScriptDataDoubleEscaped; true)
 
         | S_BeforeAttributeName =>
             if isEof orelse ch = #"/" orelse ch = #">" then
@@ -884,7 +927,8 @@ struct
             else if isWhitespace ch then
               false
             else if ch = #"=" then
-              (addError (dec, "unexpected-equals-sign-before-attribute-name", "unexpected = before attr");
+              (commitCurrentAttr dec;
+               addError (dec, "unexpected-equals-sign-before-attribute-name", "unexpected = before attr");
                #state dec := S_AttributeName;
                setCharBuf (dec, #curAttrName dec, #"=");
                CharBuf.clear (#curAttrVal dec); false)
@@ -896,7 +940,7 @@ struct
 
         | S_AttributeName =>
             if isEof orelse isWhitespace ch orelse ch = #"/" orelse ch = #">" then
-              (commitCurrentAttr dec; #state dec := S_AfterAttributeName; true)
+              (#state dec := S_AfterAttributeName; true)
             else if ch = #"=" then
               (#state dec := S_BeforeAttributeValue; false)
             else if isAlpha ch then
@@ -914,7 +958,7 @@ struct
             if isWhitespace ch then
               false
             else if ch = #"/" then
-              (#state dec := S_SelfClosingStartTag; false)
+              (commitCurrentAttr dec; #state dec := S_SelfClosingStartTag; false)
             else if ch = #"=" then
               (#state dec := S_BeforeAttributeValue; false)
             else if ch = #">" then
@@ -1244,111 +1288,116 @@ struct
 
         | S_Doctype =>
             if isWhitespace ch then
-              (#state dec := S_BeforeDoctypeName; false)
+              (resetDoctype dec; #state dec := S_BeforeDoctypeName; false)
             else if ch = #">" then
-              (#state dec := S_BeforeDoctypeName; true)
+              (resetDoctype dec; #state dec := S_BeforeDoctypeName; true)
             else if isEof then
-              (addError (dec, "eof-in-doctype", "EOF in doctype");
+              (resetDoctype dec;
+               addError (dec, "eof-in-doctype", "EOF in doctype");
                emitToken (dec, Doctype {name = NONE, publicId = NONE, systemId = NONE, forceQuirks = true});
                emitToken (dec, Eof); false)
             else
-              (addError (dec, "missing-whitespace-before-doctype-name", "missing whitespace");
+              (resetDoctype dec;
+               addError (dec, "missing-whitespace-before-doctype-name", "missing whitespace");
                #state dec := S_BeforeDoctypeName; true)
 
         | S_BeforeDoctypeName =>
             if isWhitespace ch then
               false
             else if isAlpha ch then
-              (#state dec := S_DoctypeName;
-               #curDoctypeName dec := SOME (str (toLowerChar ch));
-               #curPublicId dec := NONE;
-               #curSystemId dec := NONE;
-               #curForceQuirks dec := false; false)
+              (resetDoctype dec;
+               #curHasDoctypeName dec := true;
+               pushCharBuf (dec, #curDoctypeName dec, toLowerChar ch);
+               #state dec := S_DoctypeName; false)
             else if ch = #">" then
-              (addError (dec, "missing-doctype-name", "missing doctype name");
+              (resetDoctype dec;
+               addError (dec, "missing-doctype-name", "missing doctype name");
                emitToken (dec, Doctype {name = NONE, publicId = NONE, systemId = NONE, forceQuirks = true});
                #state dec := S_Data; false)
             else if isEof then
-              (addError (dec, "eof-in-doctype", "EOF in doctype");
+              (resetDoctype dec;
+               addError (dec, "eof-in-doctype", "EOF in doctype");
                emitToken (dec, Doctype {name = NONE, publicId = NONE, systemId = NONE, forceQuirks = true});
                emitToken (dec, Eof); false)
             else
-              (#state dec := S_DoctypeName;
-               #curDoctypeName dec := SOME (dtChar (dec, cp));
-               #curPublicId dec := NONE;
-               #curSystemId dec := NONE;
-               #curForceQuirks dec := false; false)
+              (resetDoctype dec;
+               #curHasDoctypeName dec := true;
+               pushDtCp (dec, #curDoctypeName dec, cp);
+               #state dec := S_DoctypeName; false)
 
         | S_DoctypeName =>
             if isWhitespace ch then
-              (#state dec := S_AfterDoctypeName; false)
+              (CharBuf.clear (#tempBuffer dec); #state dec := S_AfterDoctypeName; false)
             else if ch = #">" then
-              (emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec),
-                                        systemId = !(#curSystemId dec), forceQuirks = !(#curForceQuirks dec)});
+              (emitToken (dec, currentDoctype (dec, !(#curForceQuirks dec)));
                #state dec := S_Data; false)
             else if isAlpha ch then
-              (let val cur = case !(#curDoctypeName dec) of SOME n => n | NONE => ""
-               in #curDoctypeName dec := SOME (cur ^ str (toLowerChar ch)); false end)
+              (pushCharBuf (dec, #curDoctypeName dec, toLowerChar ch); false)
             else if isEof then
               (addError (dec, "eof-in-doctype", "EOF in doctype");
-               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec),
-                                        systemId = !(#curSystemId dec), forceQuirks = true});
+               emitToken (dec, currentDoctype (dec, true));
                emitToken (dec, Eof); false)
             else
-              (let val cur = case !(#curDoctypeName dec) of SOME n => n | NONE => ""
-               in #curDoctypeName dec := SOME (cur ^ dtChar (dec, cp)); false end)
+              (pushDtCp (dec, #curDoctypeName dec, cp); false)
 
         | S_AfterDoctypeName =>
-            if isWhitespace ch then
+            if not (CharBuf.isEmpty (#tempBuffer dec)) then
+              if isAlpha ch then
+                let
+                  val () = pushCharBuf (dec, #tempBuffer dec, toLowerChar ch)
+                  val buf = CharBuf.toString (#tempBuffer dec)
+                in
+                  if buf = "public" then
+                    (#state dec := S_AfterDoctypePublicKeyword; CharBuf.clear (#tempBuffer dec); false)
+                  else if buf = "system" then
+                    (#state dec := S_AfterDoctypeSystemKeyword; CharBuf.clear (#tempBuffer dec); false)
+                  else if String.isPrefix buf "public" orelse String.isPrefix buf "system" then
+                    false
+                  else
+                    (CharBuf.clear (#tempBuffer dec);
+                     addError (dec, "invalid-character-sequence-after-doctype-name", "invalid char after doctype name");
+                     #curForceQuirks dec := true;
+                     #state dec := S_BogusDoctype; true)
+                end
+              else
+                (CharBuf.clear (#tempBuffer dec);
+                 addError (dec, "invalid-character-sequence-after-doctype-name", "invalid char after doctype name");
+                 #curForceQuirks dec := true;
+                 #state dec := S_BogusDoctype; true)
+            else if isWhitespace ch then
               false
             else if ch = #">" then
-              (emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec),
-                                        systemId = !(#curSystemId dec), forceQuirks = !(#curForceQuirks dec)});
+              (emitToken (dec, currentDoctype (dec, !(#curForceQuirks dec)));
                #state dec := S_Data; false)
             else if isEof then
               (addError (dec, "eof-in-doctype", "EOF in doctype");
-               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec),
-                                        systemId = !(#curSystemId dec), forceQuirks = true});
+               emitToken (dec, currentDoctype (dec, true));
                emitToken (dec, Eof); false)
-            else if isAlpha ch then
-              let
-                val () = pushCharBuf (dec, #tempBuffer dec, toLowerChar ch)
-                val buf = CharBuf.toString (#tempBuffer dec)
-              in
-                if buf = "public" then
-                  (#state dec := S_AfterDoctypePublicKeyword; CharBuf.clear (#tempBuffer dec); false)
-                else if buf = "system" then
-                  (#state dec := S_AfterDoctypeSystemKeyword; CharBuf.clear (#tempBuffer dec); false)
-                else if String.isPrefix buf "public" orelse String.isPrefix buf "system" then
-                  false
-                else
-                  (addError (dec, "invalid-character-sequence-after-doctype-name", "invalid char after doctype name");
-                   #curForceQuirks dec := true;
-                   #state dec := S_BogusDoctype; false)
-              end
+            else if isAlpha ch andalso (toLowerChar ch = #"p" orelse toLowerChar ch = #"s") then
+              (pushCharBuf (dec, #tempBuffer dec, toLowerChar ch); false)
             else
               (addError (dec, "invalid-character-sequence-after-doctype-name", "invalid char after doctype name");
                #curForceQuirks dec := true;
-               #state dec := S_BogusDoctype; false)
+               #state dec := S_BogusDoctype; true)
 
         | S_AfterDoctypePublicKeyword =>
             if isWhitespace ch then
               (#state dec := S_BeforeDoctypePublicId; false)
             else if ch = #"\"" then
               (addError (dec, "missing-whitespace-after-doctype-public-keyword", "missing whitespace");
-               #curPublicId dec := SOME "";
+               #curHasPublicId dec := true; CharBuf.clear (#curPublicId dec);
                #state dec := S_DoctypePublicIdDoubleQuoted; false)
             else if ch = #"'" then
               (addError (dec, "missing-whitespace-after-doctype-public-keyword", "missing whitespace");
-               #curPublicId dec := SOME "";
+               #curHasPublicId dec := true; CharBuf.clear (#curPublicId dec);
                #state dec := S_DoctypePublicIdSingleQuoted; false)
             else if ch = #">" then
               (addError (dec, "missing-doctype-public-identifier", "missing public id");
-               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = NONE, systemId = NONE, forceQuirks = true});
+               emitToken (dec, currentDoctype (dec, true));
                #state dec := S_Data; false)
             else if isEof then
               (addError (dec, "eof-in-doctype", "EOF in doctype");
-               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = NONE, systemId = NONE, forceQuirks = true});
+               emitToken (dec, currentDoctype (dec, true));
                emitToken (dec, Eof); false)
             else
               (addError (dec, "missing-quote-before-doctype-public-identifier", "missing quote");
@@ -1359,16 +1408,18 @@ struct
             if isWhitespace ch then
               false
             else if ch = #"\"" then
-              (#curPublicId dec := SOME ""; #state dec := S_DoctypePublicIdDoubleQuoted; false)
+              (#curHasPublicId dec := true; CharBuf.clear (#curPublicId dec);
+               #state dec := S_DoctypePublicIdDoubleQuoted; false)
             else if ch = #"'" then
-              (#curPublicId dec := SOME ""; #state dec := S_DoctypePublicIdSingleQuoted; false)
+              (#curHasPublicId dec := true; CharBuf.clear (#curPublicId dec);
+               #state dec := S_DoctypePublicIdSingleQuoted; false)
             else if ch = #">" then
               (addError (dec, "missing-doctype-public-identifier", "missing public id");
-               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = NONE, systemId = NONE, forceQuirks = true});
+               emitToken (dec, currentDoctype (dec, true));
                #state dec := S_Data; false)
             else if isEof then
               (addError (dec, "eof-in-doctype", "EOF in doctype");
-               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = NONE, systemId = NONE, forceQuirks = true});
+               emitToken (dec, currentDoctype (dec, true));
                emitToken (dec, Eof); false)
             else
               (addError (dec, "missing-quote-before-doctype-public-identifier", "missing quote");
@@ -1380,49 +1431,46 @@ struct
               (#state dec := S_AfterDoctypePublicId; false)
             else if ch = #">" then
               (addError (dec, "abrupt-doctype-public-identifier", "abrupt doctype public id");
-               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec), systemId = NONE, forceQuirks = true});
+               emitToken (dec, currentDoctype (dec, true));
                #state dec := S_Data; false)
             else if isEof then
               (addError (dec, "eof-in-doctype", "EOF in doctype");
-               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec), systemId = NONE, forceQuirks = true});
+               emitToken (dec, currentDoctype (dec, true));
                emitToken (dec, Eof); false)
             else
-              (let val cur = case !(#curPublicId dec) of SOME s => s | NONE => ""
-               in #curPublicId dec := SOME (cur ^ dtChar (dec, cp)); false end)
+              (pushDtCp (dec, #curPublicId dec, cp); false)
 
         | S_DoctypePublicIdSingleQuoted =>
             if ch = #"'" then
               (#state dec := S_AfterDoctypePublicId; false)
             else if ch = #">" then
               (addError (dec, "abrupt-doctype-public-identifier", "abrupt doctype public id");
-               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec), systemId = NONE, forceQuirks = true});
+               emitToken (dec, currentDoctype (dec, true));
                #state dec := S_Data; false)
             else if isEof then
               (addError (dec, "eof-in-doctype", "EOF in doctype");
-               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec), systemId = NONE, forceQuirks = true});
+               emitToken (dec, currentDoctype (dec, true));
                emitToken (dec, Eof); false)
             else
-              (let val cur = case !(#curPublicId dec) of SOME s => s | NONE => ""
-               in #curPublicId dec := SOME (cur ^ dtChar (dec, cp)); false end)
+              (pushDtCp (dec, #curPublicId dec, cp); false)
 
         | S_AfterDoctypePublicId =>
             if isWhitespace ch then
               (#state dec := S_BetweenDoctypePublicAndSystemIds; false)
             else if ch = #">" then
-              (emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec),
-                                        systemId = !(#curSystemId dec), forceQuirks = !(#curForceQuirks dec)});
+              (emitToken (dec, currentDoctype (dec, !(#curForceQuirks dec)));
                #state dec := S_Data; false)
             else if ch = #"\"" then
               (addError (dec, "missing-whitespace-between-doctype-public-and-system-identifiers", "missing whitespace");
-               #curSystemId dec := SOME "";
+               #curHasSystemId dec := true; CharBuf.clear (#curSystemId dec);
                #state dec := S_DoctypeSystemIdDoubleQuoted; false)
             else if ch = #"'" then
               (addError (dec, "missing-whitespace-between-doctype-public-and-system-identifiers", "missing whitespace");
-               #curSystemId dec := SOME "";
+               #curHasSystemId dec := true; CharBuf.clear (#curSystemId dec);
                #state dec := S_DoctypeSystemIdSingleQuoted; false)
             else if isEof then
               (addError (dec, "eof-in-doctype", "EOF in doctype");
-               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec), systemId = NONE, forceQuirks = true});
+               emitToken (dec, currentDoctype (dec, true));
                emitToken (dec, Eof); false)
             else
               (addError (dec, "missing-quote-before-doctype-system-identifier", "missing quote");
@@ -1433,16 +1481,17 @@ struct
             if isWhitespace ch then
               false
             else if ch = #">" then
-              (emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec),
-                                        systemId = !(#curSystemId dec), forceQuirks = !(#curForceQuirks dec)});
+              (emitToken (dec, currentDoctype (dec, !(#curForceQuirks dec)));
                #state dec := S_Data; false)
             else if ch = #"\"" then
-              (#curSystemId dec := SOME ""; #state dec := S_DoctypeSystemIdDoubleQuoted; false)
+              (#curHasSystemId dec := true; CharBuf.clear (#curSystemId dec);
+               #state dec := S_DoctypeSystemIdDoubleQuoted; false)
             else if ch = #"'" then
-              (#curSystemId dec := SOME ""; #state dec := S_DoctypeSystemIdSingleQuoted; false)
+              (#curHasSystemId dec := true; CharBuf.clear (#curSystemId dec);
+               #state dec := S_DoctypeSystemIdSingleQuoted; false)
             else if isEof then
               (addError (dec, "eof-in-doctype", "EOF in doctype");
-               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec), systemId = NONE, forceQuirks = true});
+               emitToken (dec, currentDoctype (dec, true));
                emitToken (dec, Eof); false)
             else
               (addError (dec, "missing-quote-before-doctype-system-identifier", "missing quote");
@@ -1454,19 +1503,19 @@ struct
               (#state dec := S_BeforeDoctypeSystemId; false)
             else if ch = #"\"" then
               (addError (dec, "missing-whitespace-after-doctype-system-keyword", "missing whitespace");
-               #curSystemId dec := SOME "";
+               #curHasSystemId dec := true; CharBuf.clear (#curSystemId dec);
                #state dec := S_DoctypeSystemIdDoubleQuoted; false)
             else if ch = #"'" then
               (addError (dec, "missing-whitespace-after-doctype-system-keyword", "missing whitespace");
-               #curSystemId dec := SOME "";
+               #curHasSystemId dec := true; CharBuf.clear (#curSystemId dec);
                #state dec := S_DoctypeSystemIdSingleQuoted; false)
             else if ch = #">" then
               (addError (dec, "missing-doctype-system-identifier", "missing system id");
-               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = NONE, systemId = NONE, forceQuirks = true});
+               emitToken (dec, currentDoctype (dec, true));
                #state dec := S_Data; false)
             else if isEof then
               (addError (dec, "eof-in-doctype", "EOF in doctype");
-               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = NONE, systemId = NONE, forceQuirks = true});
+               emitToken (dec, currentDoctype (dec, true));
                emitToken (dec, Eof); false)
             else
               (addError (dec, "missing-quote-before-doctype-system-identifier", "missing quote");
@@ -1477,16 +1526,18 @@ struct
             if isWhitespace ch then
               false
             else if ch = #"\"" then
-              (#curSystemId dec := SOME ""; #state dec := S_DoctypeSystemIdDoubleQuoted; false)
+              (#curHasSystemId dec := true; CharBuf.clear (#curSystemId dec);
+               #state dec := S_DoctypeSystemIdDoubleQuoted; false)
             else if ch = #"'" then
-              (#curSystemId dec := SOME ""; #state dec := S_DoctypeSystemIdSingleQuoted; false)
+              (#curHasSystemId dec := true; CharBuf.clear (#curSystemId dec);
+               #state dec := S_DoctypeSystemIdSingleQuoted; false)
             else if ch = #">" then
               (addError (dec, "missing-doctype-system-identifier", "missing system id");
-               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = NONE, systemId = NONE, forceQuirks = true});
+               emitToken (dec, currentDoctype (dec, true));
                #state dec := S_Data; false)
             else if isEof then
               (addError (dec, "eof-in-doctype", "EOF in doctype");
-               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = NONE, systemId = NONE, forceQuirks = true});
+               emitToken (dec, currentDoctype (dec, true));
                emitToken (dec, Eof); false)
             else
               (addError (dec, "missing-quote-before-doctype-system-identifier", "missing quote");
@@ -1498,42 +1549,38 @@ struct
               (#state dec := S_AfterDoctypeSystemId; false)
             else if ch = #">" then
               (addError (dec, "abrupt-doctype-system-identifier", "abrupt system id");
-               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec), systemId = !(#curSystemId dec), forceQuirks = true});
+               emitToken (dec, currentDoctype (dec, true));
                #state dec := S_Data; false)
             else if isEof then
               (addError (dec, "eof-in-doctype", "EOF in doctype");
-               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec), systemId = !(#curSystemId dec), forceQuirks = true});
+               emitToken (dec, currentDoctype (dec, true));
                emitToken (dec, Eof); false)
             else
-              (let val cur = case !(#curSystemId dec) of SOME s => s | NONE => ""
-               in #curSystemId dec := SOME (cur ^ dtChar (dec, cp)); false end)
+              (pushDtCp (dec, #curSystemId dec, cp); false)
 
         | S_DoctypeSystemIdSingleQuoted =>
             if ch = #"'" then
               (#state dec := S_AfterDoctypeSystemId; false)
             else if ch = #">" then
               (addError (dec, "abrupt-doctype-system-identifier", "abrupt system id");
-               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec), systemId = !(#curSystemId dec), forceQuirks = true});
+               emitToken (dec, currentDoctype (dec, true));
                #state dec := S_Data; false)
             else if isEof then
               (addError (dec, "eof-in-doctype", "EOF in doctype");
-               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec), systemId = !(#curSystemId dec), forceQuirks = true});
+               emitToken (dec, currentDoctype (dec, true));
                emitToken (dec, Eof); false)
             else
-              (let val cur = case !(#curSystemId dec) of SOME s => s | NONE => ""
-               in #curSystemId dec := SOME (cur ^ dtChar (dec, cp)); false end)
+              (pushDtCp (dec, #curSystemId dec, cp); false)
 
         | S_AfterDoctypeSystemId =>
             if isWhitespace ch then
               false
             else if ch = #">" then
-              (emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec),
-                                        systemId = !(#curSystemId dec), forceQuirks = !(#curForceQuirks dec)});
+              (emitToken (dec, currentDoctype (dec, !(#curForceQuirks dec)));
                #state dec := S_Data; false)
             else if isEof then
               (addError (dec, "eof-in-doctype", "EOF in doctype");
-               emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec),
-                                        systemId = !(#curSystemId dec), forceQuirks = true});
+               emitToken (dec, currentDoctype (dec, true));
                emitToken (dec, Eof); false)
             else
               (addError (dec, "unexpected-character-after-doctype-system-identifier", "unexpected char after system id");
@@ -1541,12 +1588,12 @@ struct
 
         | S_BogusDoctype =>
             if ch = #">" then
-              (emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec),
-                                        systemId = !(#curSystemId dec), forceQuirks = !(#curForceQuirks dec)});
+              (emitToken (dec, currentDoctype (dec, !(#curForceQuirks dec)));
                #state dec := S_Data; false)
+            else if cp = 0 then
+              (addError (dec, "unexpected-null-character", "null character in bogus doctype"); false)
             else if isEof then
-              (emitToken (dec, Doctype {name = !(#curDoctypeName dec), publicId = !(#curPublicId dec),
-                                        systemId = !(#curSystemId dec), forceQuirks = !(#curForceQuirks dec)});
+              (emitToken (dec, currentDoctype (dec, !(#curForceQuirks dec)));
                emitToken (dec, Eof); false)
             else
               false
@@ -1619,16 +1666,20 @@ struct
                              let
                                val full = currentBuf ^ ";"
                                val rest = String.extract (full, #consumed m, NONE)
-                               (* 13.2.5.73: the character after the match, here
-                                  alphanumeric or the ';' *)
-                               val next = String.sub (full, #consumed m)
                              in
                                if #terminated m then appendTarget (#value m ^ rest)
-                               else if inAttr andalso (next = #"=" orelse isAlpha next orelse isDigit next) then
-                                 appendTarget ("&" ^ full)
                                else
-                                 (addError (dec, "missing-semicolon-after-character-reference", "missing ;");
-                                  appendTarget (#value m ^ rest));
+                                 let
+                                   (* 13.2.5.73: the character after the match, here
+                                      alphanumeric or the ';' *)
+                                   val next = if #consumed m < size full then String.sub (full, #consumed m) else #";"
+                                 in
+                                   if inAttr andalso (next = #"=" orelse isAlpha next orelse isDigit next) then
+                                     appendTarget ("&" ^ full)
+                                   else
+                                     (addError (dec, "missing-semicolon-after-character-reference", "missing ;");
+                                      appendTarget (#value m ^ rest))
+                                 end;
                                #state dec := targetState; CharBuf.clear (#tempBuffer dec); false
                              end
                          | NONE =>
@@ -2194,17 +2245,38 @@ struct
         setAllowCdata = fn b => #allowCdata dec := b
       }
       val () = #sink dec := SOME (sink ctl)
-      val (totalBytes, bytes, enc) =
+      val () =
         case input of
-            DriveString s => (Word8Vector.length (Byte.stringToBytes s), Word8VectorSlice.full (Byte.stringToBytes s), Encoding.Utf8)
+            DriveString s =>
+              (let
+                 val totalBytes = String.size s
+               in
+                 #enc dec := Encoding.Utf8;
+                 #bytesProcessed dec := IntInf.fromInt totalBytes;
+                 checkInputBytes dec;
+                 if Utf8.isValid s then
+                   feedDecodedString (dec, s)
+                 else
+                   let
+                     val sl = Word8VectorSlice.full (Byte.stringToBytes s)
+                     val (text, byteDec) = Encoding.decodeChunk (Encoding.decoderWith (Encoding.Utf8, Encoding.Replace), sl)
+                   in
+                     feedDecodedString (dec, text);
+                     feedDecodedString (dec, Encoding.finishDecode byteDec)
+                   end
+               end)
           | DriveBytes {bytes, encoding, skipBytes} =>
-              (Word8Vector.length bytes, Word8VectorSlice.slice (bytes, skipBytes, NONE), encoding)
-      val () = #enc dec := enc
-      val () = #bytesProcessed dec := IntInf.fromInt totalBytes
-      val () = checkInputBytes dec
-      val (text, byteDec) = Encoding.decodeChunk (Encoding.decoderWith (enc, Encoding.Replace), bytes)
-      val () = feedDecodedString (dec, text)
-      val () = feedDecodedString (dec, Encoding.finishDecode byteDec)
+              let
+                val totalBytes = Word8Vector.length bytes
+                val sl = Word8VectorSlice.slice (bytes, skipBytes, NONE)
+                val () = #enc dec := encoding
+                val () = #bytesProcessed dec := IntInf.fromInt totalBytes
+                val () = checkInputBytes dec
+                val (text, byteDec) = Encoding.decodeChunk (Encoding.decoderWith (encoding, Encoding.Replace), sl)
+              in
+                feedDecodedString (dec, text);
+                feedDecodedString (dec, Encoding.finishDecode byteDec)
+              end
       val () = stepCodepoint (dec, ~1)
       val () = flushChars dec
     in

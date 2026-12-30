@@ -425,6 +425,7 @@
 - `Unset` (con): [CSS_VALUE](../css/sig/CSS_VALUE.md#con-unset) (`css`)
 - `UnsignedByte` (con): [XDM_ATOMIC](../xdm/sig/XDM_ATOMIC.md#con-unsignedbyte) (`xdm`)
 - `UnsignedInt` (con): [XDM_ATOMIC](../xdm/sig/XDM_ATOMIC.md#con-unsignedint) (`xdm`)
+- `unsignedLength` (val): [LEB128](../binary/sig/LEB128.md#val-unsignedlength) (`binary`)
 - `UnsignedLong` (con): [XDM_ATOMIC](../xdm/sig/XDM_ATOMIC.md#con-unsignedlong) (`xdm`)
 - `UnsignedNonnegative` (con): [C_ANALYSIS](../language/c/sig/C_ANALYSIS.md#con-unsignednonnegative) (`language/c`)
 - `unsignedPitchBend` (val): [MIDI_MSG](../midi/sig/MIDI_MSG.md#val-unsignedpitchbend) (`midi`)

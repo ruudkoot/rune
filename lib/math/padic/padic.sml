@@ -24,8 +24,23 @@ struct
 
   (* ---- Internal integer helpers ---- *)
 
+  val maxBitBudget : int = 4000000
+
+  fun maxPrecFor (p : IntInf.int) : int =
+    let
+      val bitsP = Int.max (1, IntInf.log2 p + 1)
+    in
+      Int.max (1, maxBitBudget div bitsP)
+    end
+
+  fun checkPrecBudget (oper : string, p : IntInf.int, prec : int) : unit =
+    if prec > maxPrecFor p then
+      MathError.raiseError (MathError.Precision, oper,
+        "requested p-adic precision exceeds bit budget")
+    else ()
+
   fun intToAscii (n : int) : string =
-    if n < 0 then "-" ^ Int.toString (~n)
+    if n < 0 then "-" ^ IntInf.toString (IntInf.~ (IntInf.fromInt n))
     else Int.toString n
 
   fun gcdInf (a : IntInf.int, b : IntInf.int) : IntInf.int =
@@ -138,30 +153,40 @@ struct
       MathError.raiseError (MathError.Precision, "Padic.fromInt",
         "relPrec must be >= 1")
     else
-      case MathBits.valuation (n, #p f) of
-        NONE => Zero relPrec
-      | SOME (v, u) =>
-          let
-            val m = powInf (#p f, relPrec)
-          in
-            NonZero {valn = v, prec = relPrec, unit = IntInf.mod (u, m)}
-          end
+      let
+        val p = #p f
+        val () = checkPrecBudget ("Padic.fromInt", p, relPrec)
+      in
+        case MathBits.valuation (n, p) of
+          NONE => Zero relPrec
+        | SOME (v, u) =>
+            let
+              val m = powInf (p, relPrec)
+            in
+              NonZero {valn = v, prec = relPrec, unit = IntInf.mod (u, m)}
+            end
+      end
 
   fun fromRat (f : field, r : Rational.t, relPrec : int) : t =
     if relPrec < 1 then
       MathError.raiseError (MathError.Precision, "Padic.fromRat",
         "relPrec must be >= 1")
-    else if Rational.isZero r then
-      Zero relPrec
     else
       let
         val p = #p f
-        val (vn, un) = Option.valOf (MathBits.valuation (Rational.num r, p))
-        val (vd, ud) = Option.valOf (MathBits.valuation (Rational.den r, p))
-        val m = powInf (p, relPrec)
-        val u = IntInf.mod (IntInf.* (un, invMod (ud, m)), m)
+        val () = checkPrecBudget ("Padic.fromRat", p, relPrec)
       in
-        NonZero {valn = vn - vd, prec = relPrec, unit = u}
+        if Rational.isZero r then
+          Zero relPrec
+        else
+          let
+            val (vn, un) = Option.valOf (MathBits.valuation (Rational.num r, p))
+            val (vd, ud) = Option.valOf (MathBits.valuation (Rational.den r, p))
+            val m = powInf (p, relPrec)
+            val u = IntInf.mod (IntInf.* (un, invMod (ud, m)), m)
+          in
+            NonZero {valn = vn - vd, prec = relPrec, unit = u}
+          end
       end
 
   fun valuation (x : t) : int =
@@ -190,11 +215,18 @@ struct
     | NonZero {valn, unit, ...} =>
         let
           val p = #p f
+          val absValnInf = IntInf.abs (IntInf.fromInt valn)
+          val () =
+            if IntInf.> (absValnInf, IntInf.fromInt (maxPrecFor p)) then
+              MathError.raiseError (MathError.Budget, "Padic.lift",
+                "valuation magnitude exceeds rational lift bit budget")
+            else ()
+          val absValn = IntInf.toInt absValnInf
         in
           if valn >= 0 then
-            Rational.fromIntInf (IntInf.* (powInf (p, valn), unit))
+            Rational.fromIntInf (IntInf.* (powInf (p, absValn), unit))
           else
-            Rational.make (unit, powInf (p, ~valn))
+            Rational.make (unit, powInf (p, absValn))
         end
 
   fun changePrec (f : field, x : t, newRelPrec : int) : t =
@@ -204,18 +236,23 @@ struct
     else if newRelPrec = 0 then
       Zero (valuation x)
     else
-      case x of
-        Zero v => Zero v
-      | NonZero {valn, prec, unit} =>
-          if newRelPrec = prec then x
-          else if newRelPrec < prec then
-            NonZero {
-              valn = valn,
-              prec = newRelPrec,
-              unit = IntInf.mod (unit, powInf (#p f, newRelPrec))
-            }
-          else
-            NonZero {valn = valn, prec = newRelPrec, unit = unit}
+      let
+        val p = #p f
+        val () = checkPrecBudget ("Padic.changePrec", p, newRelPrec)
+      in
+        case x of
+          Zero v => Zero v
+        | NonZero {valn, prec, unit} =>
+            if newRelPrec = prec then x
+            else if newRelPrec < prec then
+              NonZero {
+                valn = valn,
+                prec = newRelPrec,
+                unit = IntInf.mod (unit, powInf (p, newRelPrec))
+              }
+            else
+              NonZero {valn = valn, prec = newRelPrec, unit = unit}
+      end
 
   (* ---- Arithmetic ---- *)
 
@@ -319,7 +356,13 @@ struct
     else
       case a of
         Zero v =>
-          if IntInf.> (n, zeroI) then Zero (v * IntInf.toInt n)
+          if IntInf.> (n, zeroI) then
+            if v = 0 then Zero 0
+            else
+              Zero (IntInf.toInt (IntInf.* (IntInf.fromInt v, n))
+                handle Overflow =>
+                  MathError.raiseError (MathError.Budget, "Padic.pow",
+                    "valuation overflow in p-adic power"))
           else
             MathError.raiseError (MathError.DivByZero, "Padic.pow",
               "negative power of p-adic zero")
@@ -329,15 +372,23 @@ struct
           else
             let
               val p = #p f
+              val outValn =
+                if valn = 0 then 0
+                else
+                  (IntInf.toInt (IntInf.* (IntInf.fromInt valn, n))
+                   handle Overflow =>
+                     MathError.raiseError (MathError.Budget, "Padic.pow",
+                       "valuation overflow in p-adic power"))
               val k =
                 case MathBits.valuation (n, p) of
                   NONE => 0
                 | SOME (kv, _) => kv
-              val outPrec = prec + k
+              val cap = Int.max (prec, maxPrecFor p)
+              val outPrec = if k >= cap - prec then cap else prec + k
               val m = powInf (p, outPrec)
             in
               NonZero {
-                valn = valn * IntInf.toInt n,
+                valn = outValn,
                 prec = outPrec,
                 unit = modPowInf (unit, n, m)
               }
@@ -374,13 +425,23 @@ struct
 
   fun teichmuller (f : field, a : t) : t =
     case a of
-      Zero v => Zero v
-    | NonZero {prec, unit, ...} =>
-        NonZero {
-          valn = 0,
-          prec = prec,
-          unit = teichmullerUnit (#p f, unit, prec)
-        }
+      Zero v =>
+        if v < 0 then
+          MathError.raiseError (MathError.Domain, "Padic.teichmuller",
+            "Teichmuller lift requires v_p(a) >= 0")
+        else Zero v
+    | NonZero {valn, prec, unit} =>
+        if valn < 0 then
+          MathError.raiseError (MathError.Domain, "Padic.teichmuller",
+            "Teichmuller lift requires v_p(a) >= 0")
+        else if valn > 0 then
+          Zero (valn + prec)
+        else
+          NonZero {
+            valn = 0,
+            prec = prec,
+            unit = teichmullerUnit (#p f, unit, prec)
+          }
 
   (* Binary splitting for exp_p(aInt) = sum_{k=0}^{K-1} aInt^k / k! *)
   fun exp (f : field, a : t) : t =
@@ -394,7 +455,8 @@ struct
             MathError.raiseError (MathError.Domain, "Padic.exp",
               "argument lies outside p-adic exp convergence disk")
           else
-            NonZero {valn = 0, prec = v, unit = oneI}
+            (checkPrecBudget ("Padic.exp", p, v);
+             NonZero {valn = 0, prec = v, unit = oneI})
       | NonZero {valn, prec, unit} =>
           if valn < minVal then
             MathError.raiseError (MathError.Domain, "Padic.exp",
@@ -402,6 +464,7 @@ struct
           else
             let
               val targetN = valn + prec
+              val () = checkPrecBudget ("Padic.exp", p, targetN)
               val pMinus1 = IntInf.- (p, oneI)
               fun findK k =
                 let
@@ -629,19 +692,17 @@ struct
               if IntInf.rem (unit, fourI) = oneI then
                 SOME (NonZero {valn = valn div 2, prec = 1, unit = oneI})
               else NONE
-            else if prec = 3 then
-              if IntInf.rem (unit, eightI) = oneI then
-                SOME (NonZero {valn = valn div 2, prec = 1, unit = oneI})
-              else NONE
             else if IntInf.rem (unit, eightI) <> oneI then
               NONE
             else
               let
+                (* Maintain s^2 == unit (mod 2^(k+1)) with k >= 2.
+                   Error delta = (unit - s^2) / (2*s) doubles precision to 2*k - 1. *)
                 fun lift (s, k) =
                   if k >= prec - 1 then s
                   else
                     let
-                      val kNext = Int.min (prec - 1, 2 * k)
+                      val kNext = Int.min (prec - 1, 2 * k - 1)
                       val mCheck = powInf (twoI, Int.min (prec, kNext + 1))
                       val sInv = invMod (s, mCheck)
                       val diff = IntInf.mod (IntInf.- (unit, IntInf.* (s, s)), mCheck)
@@ -667,47 +728,177 @@ struct
     end
 
   fun solvePrimePowerRoot (p : IntInf.int, m : IntInf.int, uModP : IntInf.int) : IntInf.int option =
-    if m = oneI then SOME uModP
-    else if m = twoI then
-      if ArithFn.kronecker (uModP, p) <> 1 then NONE
+    let
+      val pMinus1 = IntInf.- (p, oneI)
+      val mRed = IntInf.mod (m, pMinus1)
+      val g = gcdInf (m, pMinus1)
+      val expTest = IntInf.quot (pMinus1, g)
+    in
+      if modPowInf (uModP, expTest, p) <> oneI then NONE
+      else if mRed = zeroI then SOME oneI
       else
         let
-          val ff = FiniteField.init (p, 1)
-          val e = Option.valOf (FiniteField.sqrtOpt (ff, FiniteField.ofInt (ff, uModP)))
-          val v = FiniteField.toCoeffs (ff, e)
+          val m1 = IntInf.quot (mRed, g)
+          val invM1 = invMod (m1, expTest)
+          val yOpt =
+            if g = oneI then SOME uModP
+            else if g = twoI then
+              let
+                val ff = FiniteField.init (p, 1)
+                val e = Option.valOf (FiniteField.sqrtOpt (ff, FiniteField.ofInt (ff, uModP)))
+                val v = FiniteField.toCoeffs (ff, e)
+              in
+                SOME (if Vector.length v = 0 then zeroI else Vector.sub (v, 0))
+              end
+            else if IntInf.<= (g, IntInf.fromInt 2000) then
+              let
+                val gInt = IntInf.toInt g
+                val poly = IntPoly.fromCoeffs (Vector.tabulate (gInt + 1, fn i =>
+                  if i = 0 then IntInf.- (p, uModP)
+                  else if i = gInt then oneI
+                  else zeroI))
+                val rs = PolyCtx.rootsModPrime (p, poly)
+              in
+                case rs of
+                  [] => NONE
+                | r :: _ => SOME r
+              end
+            else
+              let
+                val base = Option.valOf (ZnStar.primRoot p)
+                val l = Option.valOf (ZnStar.dlog (uModP, base, p, NONE))
+              in
+                SOME (modPowInf (base, IntInf.quot (l, g), p))
+              end
         in
-          SOME (if Vector.length v = 0 then zeroI else Vector.sub (v, 0))
+          case yOpt of
+            NONE => NONE
+          | SOME y => SOME (modPowInf (y, invM1, p))
         end
+    end
+
+  fun sqrtnPosInf (f : field, a : t, nInf : IntInf.int) : t option =
+    if nInf = oneI then
+      SOME a
+    else if nInf = twoI then
+      sqrtOpt (f, a)
     else
       let
-        val pMinus1 = IntInf.- (p, oneI)
-        val g = gcdInf (m, pMinus1)
-        val expTest = IntInf.quot (pMinus1, g)
+        val p = #p f
       in
-        if modPowInf (uModP, expTest, p) <> oneI then NONE
-        else if IntInf.<= (m, IntInf.fromInt 2000) then
-          let
-            val mInt = IntInf.toInt m
-            val poly = IntPoly.fromCoeffs (Vector.tabulate (mInt + 1, fn i =>
-              if i = 0 then IntInf.- (p, uModP)
-              else if i = mInt then oneI
-              else zeroI))
-            val rs = PolyCtx.rootsModPrime (p, poly)
-          in
-            case rs of
-              [] => NONE
-            | r :: _ => SOME r
-          end
-        else
-          let
-            val base = Option.valOf (ZnStar.primRoot p)
-            val l = Option.valOf (ZnStar.dlog (uModP, base, p, NONE))
-            val mRed = IntInf.mod (m, pMinus1)
-            val {g = gg, u = s, ...} = extGcdInf (mRed, pMinus1)
-            val e = IntInf.mod (IntInf.* (IntInf.quot (l, gg), s), pMinus1)
-          in
-            SOME (modPowInf (base, e, p))
-          end
+        case a of
+          Zero v =>
+            let
+              val vInf = IntInf.fromInt v
+              val qCeil = IntInf.div (IntInf.+ (vInf, IntInf.- (nInf, oneI)), nInf)
+            in
+              SOME (Zero (IntInf.toInt qCeil))
+            end
+        | NonZero {valn, prec, unit} =>
+            let
+              val valnInf = IntInf.fromInt valn
+            in
+              if IntInf.rem (valnInf, nInf) <> zeroI then NONE
+              else
+                let
+                  val vn = IntInf.toInt (IntInf.quot (valnInf, nInf))
+                  val (k, m) = Option.valOf (MathBits.valuation (nInf, p))
+                  val outPrec = Int.max (1, prec - k)
+                in
+                  if p = twoI then
+                    if k = 0 then
+                      (* n is odd: every odd unit has a unique n-th root *)
+                      if prec = 1 then
+                        SOME (NonZero {valn = vn, prec = 1, unit = oneI})
+                      else
+                        let
+                          val negSign = (IntInf.rem (unit, fourI) = threeI)
+                          val uPos =
+                            if negSign then IntInf.- (powInf (twoI, prec), unit)
+                            else unit
+                          val l = logUnit (twoI, uPos, prec)
+                          val q = divF (f, l, fromInt (f, nInf, prec))
+                          val ePart = exp (f, q)
+                          val rUnit = if negSign then neg (f, ePart) else ePart
+                        in
+                          SOME (NonZero {
+                            valn = vn,
+                            prec = relPrec rUnit,
+                            unit =
+                              case rUnit of
+                                Zero _ => oneI
+                              | NonZero {unit = uu, ...} => uu
+                          })
+                        end
+                    else
+                      (* p = 2, n even *)
+                      let
+                        val checkMod = powInf (twoI, Int.min (prec, k + 2))
+                      in
+                        if IntInf.mod (unit, checkMod) <> oneI then NONE
+                        else if prec <= k + 1 then
+                          SOME (NonZero {valn = vn, prec = outPrec, unit = oneI})
+                        else
+                          let
+                            val l = logUnit (twoI, unit, prec)
+                            val q = divF (f, l, fromInt (f, nInf, prec))
+                            val ePart = changePrec (f, exp (f, q), outPrec)
+                          in
+                            case ePart of
+                              Zero _ => SOME (NonZero {valn = vn, prec = outPrec, unit = oneI})
+                            | NonZero {unit = uu, ...} =>
+                                SOME (NonZero {valn = vn, prec = outPrec, unit = uu})
+                          end
+                      end
+                  else
+                    (* p > 2 *)
+                    let
+                      val uModP = IntInf.mod (unit, p)
+                    in
+                      case solvePrimePowerRoot (p, m, uModP) of
+                        NONE => NONE
+                      | SOME r0 =>
+                          let
+                            val checkExp = Int.min (prec, k + 1)
+                            val okP =
+                              if k = 0 orelse prec = 1 then true
+                              else
+                                modPowInf (unit, IntInf.- (p, oneI), powInf (p, checkExp)) = oneI
+                          in
+                            if not okP then NONE
+                            else if prec <= k then
+                              SOME (NonZero {
+                                valn = vn,
+                                prec = 1,
+                                unit = teichmullerUnit (p, r0, 1)
+                              })
+                            else
+                              let
+                                val wRoot = NonZero {
+                                  valn = 0,
+                                  prec = outPrec,
+                                  unit = teichmullerUnit (p, r0, outPrec)
+                                }
+                                val wU = NonZero {
+                                  valn = 0,
+                                  prec = prec,
+                                  unit = teichmullerUnit (p, uModP, prec)
+                                }
+                                val u1 = divF (f, NonZero {valn = 0, prec = prec, unit = unit}, wU)
+                                val l = log (f, u1)
+                                val q = divF (f, l, fromInt (f, nInf, prec))
+                                val ePart = exp (f, q)
+                                val res = changePrec (f, mul (f, wRoot, ePart), outPrec)
+                              in
+                                case res of
+                                  Zero _ => SOME (Zero vn)
+                                | NonZero {unit = uu, ...} =>
+                                    SOME (NonZero {valn = vn, prec = outPrec, unit = uu})
+                              end
+                          end
+                    end
+                end
+            end
       end
 
   fun sqrtnOpt (f : field, a : t, n : int) : t option =
@@ -715,120 +906,9 @@ struct
       MathError.raiseError (MathError.Domain, "Padic.sqrtnOpt",
         "root index n must be nonzero")
     else if n < 0 then
-      sqrtnOpt (f, inv (f, a), ~n)
-    else if n = 1 then
-      SOME a
-    else if n = 2 then
-      sqrtOpt (f, a)
+      sqrtnPosInf (f, inv (f, a), IntInf.~ (IntInf.fromInt n))
     else
-      let
-        val p = #p f
-        val nInf = IntInf.fromInt n
-      in
-        case a of
-          Zero v => SOME (Zero ((v + n - 1) div n))
-        | NonZero {valn, prec, unit} =>
-            if valn mod n <> 0 then NONE
-            else
-              let
-                val vn = valn div n
-                val (k, m) = Option.valOf (MathBits.valuation (nInf, p))
-                val outPrec = Int.max (1, prec - k)
-              in
-                if p = twoI then
-                  if k = 0 then
-                    (* n is odd: every odd unit has a unique n-th root *)
-                    if prec = 1 then
-                      SOME (NonZero {valn = vn, prec = 1, unit = oneI})
-                    else
-                      let
-                        val negSign = (IntInf.rem (unit, fourI) = threeI)
-                        val uPos =
-                          if negSign then IntInf.- (powInf (twoI, prec), unit)
-                          else unit
-                        val l = logUnit (twoI, uPos, prec)
-                        val q = divF (f, l, fromInt (f, nInf, prec))
-                        val ePart = exp (f, q)
-                        val rUnit = if negSign then neg (f, ePart) else ePart
-                      in
-                        SOME (NonZero {
-                          valn = vn,
-                          prec = relPrec rUnit,
-                          unit =
-                            case rUnit of
-                              Zero _ => oneI
-                            | NonZero {unit = uu, ...} => uu
-                        })
-                      end
-                  else
-                    (* p = 2, n even *)
-                    let
-                      val checkMod = powInf (twoI, Int.min (prec, k + 2))
-                    in
-                      if IntInf.mod (unit, checkMod) <> oneI then NONE
-                      else if prec <= k + 1 then
-                        SOME (NonZero {valn = vn, prec = outPrec, unit = oneI})
-                      else
-                        let
-                          val l = logUnit (twoI, unit, prec)
-                          val q = divF (f, l, fromInt (f, nInf, prec))
-                          val ePart = changePrec (f, exp (f, q), outPrec)
-                        in
-                          case ePart of
-                            Zero _ => SOME (NonZero {valn = vn, prec = outPrec, unit = oneI})
-                          | NonZero {unit = uu, ...} =>
-                              SOME (NonZero {valn = vn, prec = outPrec, unit = uu})
-                        end
-                    end
-                else
-                  (* p > 2 *)
-                  let
-                    val uModP = IntInf.mod (unit, p)
-                  in
-                    case solvePrimePowerRoot (p, m, uModP) of
-                      NONE => NONE
-                    | SOME r0 =>
-                        let
-                          val checkExp = Int.min (prec, k + 1)
-                          val okP =
-                            if k = 0 orelse prec = 1 then true
-                            else
-                              modPowInf (unit, IntInf.- (p, oneI), powInf (p, checkExp)) = oneI
-                        in
-                          if not okP then NONE
-                          else if prec <= k then
-                            SOME (NonZero {
-                              valn = vn,
-                              prec = 1,
-                              unit = teichmullerUnit (p, r0, 1)
-                            })
-                          else
-                            let
-                              val wRoot = NonZero {
-                                valn = 0,
-                                prec = outPrec,
-                                unit = teichmullerUnit (p, r0, outPrec)
-                              }
-                              val wU = NonZero {
-                                valn = 0,
-                                prec = prec,
-                                unit = teichmullerUnit (p, uModP, prec)
-                              }
-                              val u1 = divF (f, NonZero {valn = 0, prec = prec, unit = unit}, wU)
-                              val l = log (f, u1)
-                              val q = divF (f, l, fromInt (f, nInf, prec))
-                              val ePart = exp (f, q)
-                              val res = changePrec (f, mul (f, wRoot, ePart), outPrec)
-                            in
-                              case res of
-                                Zero _ => SOME (Zero vn)
-                              | NonZero {unit = uu, ...} =>
-                                  SOME (NonZero {valn = vn, prec = outPrec, unit = uu})
-                            end
-                        end
-                  end
-              end
-      end
+      sqrtnPosInf (f, a, IntInf.fromInt n)
 
   (* ---- Morita Gamma_p and Diamond lnGamma ---- *)
 
@@ -894,7 +974,9 @@ struct
       sumSeries (0, oneI, zeroI)
     end
 
-  (* Evaluates Faulhaber polynomial F_j(y) = (B_{j+1}(y) - B_{j+1}(0)) / (j + 1) mod p^outPrec *)
+  (* Evaluates Faulhaber polynomial F_j(y) = (B_{j+1}(y) - B_{j+1}(0)) / (j + 1) mod mWork.
+     By Von Staudt-Clausen, denom(B_m) is squarefree so v_p(denom(B_m)) <= 1; scaling the sum
+     by p keeps every term p-integral modulo mExtra * p without truncating remainders. *)
   fun faulhaberMod (j : int, y : IntInf.int, p : IntInf.int, mWork : IntInf.int) : IntInf.int =
     let
       val j1 = j + 1
@@ -904,8 +986,9 @@ struct
         | SOME pair => pair
       val vJ1 = #1 mJ1
       val uJ1 = #2 mJ1
-      val mExtra = IntInf.* (mWork, powInf (p, vJ1))
-      (* B_{j+1}(y) - B_{j+1}(0) = sum_{i=1}^{j+1} binom(j+1, i) * B_{j+1-i} * y^i *)
+      val pShift = powInf (p, vJ1 + 1)
+      val mSuper = IntInf.* (mWork, pShift)
+      (* p * (B_{j+1}(y) - B_{j+1}(0)) = sum_{i=1}^{j+1} binom(j+1, i) * (p * B_{j+1-i}) * y^i *)
       fun loop (i, binomCur, yPow, acc) =
         if i > j1 then acc
         else
@@ -914,29 +997,19 @@ struct
             val bNum = Rational.num bRat
             val bDen = Rational.den bRat
             val (vd, ud) = Option.valOf (MathBits.valuation (bDen, p))
-            val term =
-              if vd = 0 then
-                let
-                  val termNum = IntInf.mod (IntInf.* (IntInf.* (binomCur, bNum), yPow), mExtra)
-                in
-                  IntInf.mod (IntInf.* (termNum, invMod (ud, mExtra)), mExtra)
-                end
-              else
-                let
-                  val mHigher = IntInf.* (mExtra, powInf (p, vd))
-                  val tH = IntInf.mod (IntInf.* (IntInf.* (binomCur, bNum), yPow), mHigher)
-                  val q = IntInf.quot (tH, powInf (p, vd))
-                in
-                  IntInf.mod (IntInf.* (q, invMod (ud, mExtra)), mExtra)
-                end
-            val acc' = IntInf.mod (IntInf.+ (acc, term), mExtra)
+            val numBase = IntInf.* (IntInf.* (binomCur, bNum), yPow)
+            val numScaled =
+              if vd = 0 then IntInf.mod (IntInf.* (numBase, p), mSuper)
+              else IntInf.mod (numBase, mSuper)
+            val term = IntInf.mod (IntInf.* (numScaled, invMod (ud, mSuper)), mSuper)
+            val acc' = IntInf.mod (IntInf.+ (acc, term), mSuper)
             val binomNext = IntInf.quot (IntInf.* (binomCur, IntInf.fromInt (j1 - i)), IntInf.fromInt (i + 1))
-            val yPowNext = IntInf.mod (IntInf.* (yPow, y), mExtra)
+            val yPowNext = IntInf.mod (IntInf.* (yPow, y), mSuper)
           in
             loop (i + 1, binomNext, yPowNext, acc')
           end
-      val rawSum = loop (1, IntInf.fromInt j1, IntInf.mod (y, mExtra), zeroI)
-      val shifted = IntInf.quot (rawSum, powInf (p, vJ1))
+      val rawSum = loop (1, IntInf.fromInt j1, IntInf.mod (y, mSuper), zeroI)
+      val shifted = IntInf.quot (rawSum, pShift)
     in
       IntInf.mod (IntInf.* (shifted, invMod (uJ1, mWork)), mWork)
     end
@@ -945,7 +1018,7 @@ struct
   fun gammaFaulhaberLargeP (f : field, yInt : IntInf.int, outPrec : int) : IntInf.int =
     let
       val p = #p f
-      val capJ = outPrec + 2
+      val capJ = outPrec + logPFloor (outPrec + 4, p) + 2
       val mOut = powInf (p, outPrec)
       val vExtra = logPFloor (capJ + 1, p) + 3
       val mWork = powInf (p, outPrec + vExtra)
@@ -999,12 +1072,12 @@ struct
             sumFaul (j + 1, IntInf.mod (IntInf.* (pPow, p), mWork), acc')
           end
 
-      val logVal = changePrec (f, sumFaul (1, p, initLog), outPrec)
+      val logVal = sumFaul (1, p, initLog)
       val expVal = exp (f, logVal)
     in
       case expVal of
         Zero _ => oneI
-      | NonZero {unit, ...} => unit
+      | NonZero {unit, ...} => IntInf.mod (unit, mOut)
     end
 
   fun gamma (f : field, a : t) : t =
@@ -1021,6 +1094,7 @@ struct
           else
             let
               val outPrec = if p = twoI then Int.max (1, v - 1) else v
+              val () = checkPrecBudget ("Padic.gamma", p, outPrec)
             in
               NonZero {valn = 0, prec = outPrec, unit = oneI}
             end
@@ -1031,6 +1105,7 @@ struct
           else
             let
               val absP = valn + prec
+              val () = checkPrecBudget ("Padic.gamma", p, absP)
               val outPrec = if p = twoI then Int.max (1, absP - 1) else absP
               val mIn = powInf (p, absP)
               val mOut = powInf (p, outPrec)
@@ -1090,55 +1165,65 @@ struct
     end
 
   fun lnGamma (f : field, a : t) : t =
-    if isZero a then
-      MathError.raiseError (MathError.Domain, "Padic.lnGamma",
-        "cannot take p-adic lnGamma of zero")
-    else if valuation a >= 0 then
-      log (f, gamma (f, a))
-    else
-      let
-        (* Diamond's Stirling expansion for v_p(a) < 0 *)
-        val p = #p f
-        val v = ~(valuation a)
-        val rp = relPrec a
-        val targetAbs = Int.max (1, rp - v)
-        val half = fromRat (f, Rational.make (oneI, twoI), rp + 4)
-        val aExt = changePrec (f, a, rp + 4)
-        val leadTerm = sub (f, mul (f, sub (f, a, half), log (f, a)), a)
-        val capCheck = targetAbs + 4
-        val invA = inv (f, aExt)
-        val invA2 = mul (f, invA, invA)
-
-        fun sumBern (k, invAPow, acc) =
-          let
-            val k2 = 2 * k
-            val minV = ~1 + (k2 - 1) * v - logPFloor (k2 * (k2 - 1), p)
-          in
-            if k >= 2 andalso minV >= capCheck then acc
-            else
-              let
-                val b2k = Comb.bernFrac k2
-                val coeff = Rational./ (b2k, Rational.fromInt (k2 * (k2 - 1)))
-                val cPadic = fromRat (f, coeff, rp + 4)
-                val term = mul (f, cPadic, invAPow)
-                val acc' = add (f, acc, term)
-              in
-                sumBern (k + 1, mul (f, invAPow, invA2), acc')
-              end
-          end
-
-        val raw = sumBern (1, invA, leadTerm)
-      in
-        if isZero raw then Zero targetAbs
+    case a of
+      Zero v =>
+        if v <= 0 then
+          MathError.raiseError (MathError.Domain, "Padic.lnGamma",
+            "cannot take p-adic lnGamma of zero with non-positive precision")
+        else
+          log (f, gamma (f, a))
+    | NonZero _ =>
+        if valuation a >= 0 then
+          log (f, gamma (f, a))
         else
           let
-            val vr = valuation raw
-            val keepRel = targetAbs - vr
+            (* Diamond's Stirling expansion for v_p(a) < 0 *)
+            val p = #p f
+            val v = ~(valuation a)
+            val rp = relPrec a
+            val targetAbs = rp - v
+            val half = fromRat (f, Rational.make (oneI, twoI), rp + 4)
+            val aExt = changePrec (f, a, rp + 4)
+            val leadTerm = sub (f, mul (f, sub (f, a, half), log (f, a)), a)
+            val capCheck = targetAbs + 4
+            val invA = inv (f, aExt)
+            val invA2 = mul (f, invA, invA)
+
+            fun sumBern (k, invAPow, acc) =
+              let
+                val k2 = 2 * k
+                val k2Inf = IntInf.fromInt k2
+                val denomInf = IntInf.* (k2Inf, IntInf.- (k2Inf, oneI))
+                val logDenom =
+                  if IntInf.<= (denomInf, oneI) then 0
+                  else #1 (MathBits.logInt (denomInf, p))
+                val minV = ~1 + (k2 - 1) * v - logDenom
+              in
+                if k >= 2 andalso minV >= capCheck then acc
+                else
+                  let
+                    val b2k = Comb.bernFrac k2
+                    val coeff = Rational./ (b2k, Rational.fromIntInf denomInf)
+                    val cPadic = fromRat (f, coeff, rp + 4)
+                    val term = mul (f, cPadic, invAPow)
+                    val acc' = add (f, acc, term)
+                  in
+                    sumBern (k + 1, mul (f, invAPow, invA2), acc')
+                  end
+              end
+
+            val raw = sumBern (1, invA, leadTerm)
           in
-            if keepRel <= 0 then Zero targetAbs
-            else changePrec (f, raw, Int.min (relPrec raw, keepRel))
+            if isZero raw then raw
+            else
+              let
+                val vr = valuation raw
+                val keepRel = targetAbs - vr
+              in
+                if keepRel <= 0 then Zero targetAbs
+                else changePrec (f, raw, Int.min (relPrec raw, keepRel))
+              end
           end
-      end
 
   (* ---- Formatting and RingCtx adapter ---- *)
 
@@ -1186,6 +1271,7 @@ struct
     else
       let
         val p = #p f
+        val () = checkPrecBudget ("Padic.valuedFieldCtx", p, defaultPrec)
         val rCtx : t RingCtx.ring_ctx = {
           name = "Q_" ^ IntInf.toString p,
           isCommutative = true,

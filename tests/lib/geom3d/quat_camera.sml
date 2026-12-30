@@ -296,12 +296,82 @@ struct
         not (isSome (Geom3d.unprojectRay (vpSimple, zeroViewport) (Geom2d.pt (10.0, 50.0)))))
     end
 
+  fun auditRegressions () =
+    let
+      val nan = 0.0 / 0.0
+      fun raisesDomain f = (ignore (f ()); false) handle Domain => true
+      fun mkCam proj : Geom3d.camera = {
+        eye = Geom3d.origin3,
+        target = Geom3d.pt3 (0.0, 0.0, ~1.0),
+        up = Geom3d.unitY,
+        projection = proj
+      }
+      val qPartialNan = Geom3d.quatNormalize {w = nan, x = 1.0, y = 0.0, z = 0.0}
+      val vTinyUp = Geom3d.lookAt {
+        eye = Geom3d.pt3 (0.0, 0.0, 5.0),
+        target = Geom3d.origin3,
+        up = Geom3d.vec3 (0.0, 1.0e~15, 0.0)
+      }
+      val vHugeCollinearUp = Geom3d.lookAt {
+        eye = Geom3d.pt3 (0.0, 0.0, 5.0),
+        target = Geom3d.origin3,
+        up = Geom3d.vec3 (0.0, 1.0e~10, ~1.0e6)
+      }
+      val vHugeSpan = Geom3d.lookAt {
+        eye = Geom3d.pt3 (1.0e308, 0.0, 0.0),
+        target = Geom3d.pt3 (~1.0e308, 0.0, 0.0),
+        up = Geom3d.unitY
+      }
+      val pHugeNearFar = Geom3d.projMatrix (mkCam (Geom3d.Perspective {
+        fovYRad = Math.pi / 2.0, aspect = 1.0, near = 1.0e199, far = 1.0e200
+      }))
+    in
+      check ("quatNormalize partial NaN returns quatIdentity",
+        approx (0.0, #w qPartialNan, 1.0)
+        andalso approx (0.0, #x qPartialNan, 0.0)
+        andalso approx (0.0, #y qPartialNan, 0.0)
+        andalso approx (0.0, #z qPartialNan, 0.0));
+      check ("lookAt tiny orthogonal up preserves +Y up",
+        isOrthonormal3x3 (1.0e~12, vTinyUp)
+        andalso approxVec3 (1.0e~12, Geom3d.transformVec4 (vTinyUp, Geom3d.unitY), Geom3d.unitY));
+      check ("lookAt huge near-collinear up uses orthonormal fallback",
+        isOrthonormal3x3 (1.0e~12, vHugeCollinearUp));
+      check ("lookAt huge opposite eye/target stays orthonormal looking -X",
+        isOrthonormal3x3 (1.0e~12, vHugeSpan)
+        andalso approxVec3 (1.0e~12, Geom3d.transformVec4 (vHugeSpan, Geom3d.vec3 (~1.0, 0.0, 0.0)), Geom3d.vec3 (0.0, 0.0, ~1.0)));
+      check ("projMatrix rejects invalid Perspective parameters",
+        raisesDomain (fn () => Geom3d.projMatrix (mkCam (Geom3d.Perspective {fovYRad = 0.0, aspect = 1.0, near = 1.0, far = 10.0})))
+        andalso raisesDomain (fn () => Geom3d.projMatrix (mkCam (Geom3d.Perspective {fovYRad = ~0.5, aspect = 1.0, near = 1.0, far = 10.0})))
+        andalso raisesDomain (fn () => Geom3d.projMatrix (mkCam (Geom3d.Perspective {fovYRad = Math.pi, aspect = 1.0, near = 1.0, far = 10.0})))
+        andalso raisesDomain (fn () => Geom3d.projMatrix (mkCam (Geom3d.Perspective {fovYRad = 4.0, aspect = 1.0, near = 1.0, far = 10.0})))
+        andalso raisesDomain (fn () => Geom3d.projMatrix (mkCam (Geom3d.Perspective {fovYRad = 1.0, aspect = 0.0, near = 1.0, far = 10.0})))
+        andalso raisesDomain (fn () => Geom3d.projMatrix (mkCam (Geom3d.Perspective {fovYRad = 1.0, aspect = 1.0, near = 0.0, far = 10.0})))
+        andalso raisesDomain (fn () => Geom3d.projMatrix (mkCam (Geom3d.Perspective {fovYRad = 1.0, aspect = 1.0, near = 5.0, far = 5.0})))
+        andalso raisesDomain (fn () => Geom3d.projMatrix (mkCam (Geom3d.Perspective {fovYRad = 1.0, aspect = 1.0, near = 10.0, far = 1.0})))
+        andalso raisesDomain (fn () => Geom3d.projMatrix (mkCam (Geom3d.Perspective {fovYRad = nan, aspect = 1.0, near = 1.0, far = 10.0}))));
+      check ("projMatrix rejects degenerate Orthographic and Isometric parameters",
+        raisesDomain (fn () => Geom3d.projMatrix (mkCam (Geom3d.Orthographic {left = 1.0, right = 1.0, bottom = ~1.0, top = 1.0, near = 1.0, far = 10.0})))
+        andalso raisesDomain (fn () => Geom3d.projMatrix (mkCam (Geom3d.Orthographic {left = ~1.0, right = 1.0, bottom = 2.0, top = 2.0, near = 1.0, far = 10.0})))
+        andalso raisesDomain (fn () => Geom3d.projMatrix (mkCam (Geom3d.Orthographic {left = ~1.0, right = 1.0, bottom = ~1.0, top = 1.0, near = 3.0, far = 3.0})))
+        andalso raisesDomain (fn () => Geom3d.projMatrix (mkCam (Geom3d.Isometric {scale = 0.0, aspect = 1.0, near = 1.0, far = 10.0})))
+        andalso raisesDomain (fn () => Geom3d.projMatrix (mkCam (Geom3d.Isometric {scale = 2.0, aspect = ~1.0, near = 1.0, far = 10.0})))
+        andalso raisesDomain (fn () => Geom3d.projMatrix (mkCam (Geom3d.Isometric {scale = 2.0, aspect = 1.0, near = 4.0, far = 4.0}))));
+      check ("projMatrix Perspective with huge near/far avoids 2*far*near overflow",
+        approxPt3 (1.0e~12,
+          Geom3d.transformPoint4 (pHugeNearFar, Geom3d.pt3 (0.0, 0.0, ~1.0e199)),
+          Geom3d.pt3 (0.0, 0.0, ~1.0))
+        andalso approxPt3 (1.0e~12,
+          Geom3d.transformPoint4 (pHugeNearFar, Geom3d.pt3 (0.0, 0.0, ~1.0e200)),
+          Geom3d.pt3 (0.0, 0.0, 1.0)))
+    end
+
   val tests =
     Test.describe "geom3d/quat_camera"
       [Test.it "quaternion-basics" quaternionBasics,
        Test.it "quaternion-slerp" quaternionSlerp,
        Test.it "cameras-and-projections" camerasAndProjections,
-       Test.it "project-and-unproject" projectAndUnproject]
+       Test.it "project-and-unproject" projectAndUnproject,
+       Test.it "audit-regressions" auditRegressions]
 end
 
 structure Geom3dQuatCameraTestsMain =

@@ -52,6 +52,31 @@ struct
         check ("table pipe escaped in cell", String.isSubstring "a\\|b" md);
         check ("table round-trip HTML identical", Md.toHtml reparsed = Md.toHtml doc);
         check ("Pretty toText has checkboxes", String.isSubstring "[x] Done" txt andalso String.isSubstring "[ ] Next" txt)
+      end),
+
+    Test.it "Audit regressions: 1) list trigger, indented block triggers & backslash URLs" (fn () =>
+      let
+        val indentedDoc = MdBuild.doc [
+          MdBuild.para [MdBuild.text "  # not heading"],
+          MdBuild.para [MdBuild.text "  - not bullet"]
+        ]
+        val indentedHtml = Md.toHtml (Md.parse (Md.encode indentedDoc))
+        val rtDoc = MdBuild.doc [
+          MdBuild.para [MdBuild.text "1) not ordered list"],
+          MdBuild.para [MdBuild.link {destination = "https://example.com/a\\b", title = NONE, text = [MdBuild.text "bs"]}]
+        ]
+        val rtMd = Md.encode rtDoc
+        val rtReparsed = Md.parse rtMd
+      in
+        check ("1) trigger escaped and round-trips as paragraph",
+          not (String.isSubstring "<ol>" (Md.toHtml rtReparsed)));
+        check ("indented # and - triggers do not become heading or list",
+          not (String.isSubstring "<h1>" indentedHtml)
+          andalso not (String.isSubstring "<ul>" indentedHtml)
+          andalso String.isSubstring "<p># not heading</p>" indentedHtml
+          andalso String.isSubstring "<p>- not bullet</p>" indentedHtml);
+        check ("backslash URL round-trips identically",
+          Md.toHtml rtReparsed = Md.toHtml rtDoc)
       end)
   ]
 

@@ -85,7 +85,8 @@ struct
     let val ii = Int.toLarge n
     in
       if IntInf.< (ii, IntInf.fromInt 0) then
-        MdxAst.UnOp (MdxAst.UnNeg, MdxAst.LitVal (CubeVal.VInt64 (Int64.fromLarge (IntInf.~ ii))))
+        (MdxAst.UnOp (MdxAst.UnNeg, MdxAst.LitVal (CubeVal.VInt64 (Int64.fromLarge (IntInf.~ ii))))
+         handle General.Overflow => MdxAst.LitVal (CubeVal.VInt64 (Int64.fromLarge ii)))
       else
         MdxAst.LitVal (CubeVal.VInt64 (Int64.fromLarge ii))
     end

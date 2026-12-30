@@ -130,11 +130,63 @@ struct
         case reachableFromMid of [(u, _)] => u = 1 | _ => false)
     end
 
+  fun testTurnRestrictedIsochroneAndOnewayFork () =
+    let
+      (* T-intersection with OnlyStraightOn from way 10 (0->1) to way 11 (1->2), blocking left turn to way 12 (1->3) *)
+      val nodes = Vector.fromList [
+        G.xy (0.00, 0.00), (* 0 *)
+        G.xy (0.01, 0.00), (* 1 *)
+        G.xy (0.02, 0.00), (* 2 *)
+        G.xy (0.01, 0.02)  (* 3: north branch blocked by OnlyStraightOn *)
+      ]
+      fun mkSeg (s, d, wid) : GN.segment_spec = {
+        src = s, dst = d,
+        coords = Vector.fromList [Vector.sub (nodes, s), Vector.sub (nodes, d)],
+        forward = true, reverse = false, speedKmh = 36.0,
+        roadClass = SOME "primary", name = NONE, tags = [], wayId = SOME (IntInf.fromInt wid)
+      }
+      val net = GN.fromSegments {
+        nodes = nodes,
+        segments = [mkSeg (0, 1, 10), mkSeg (1, 2, 11), mkSeg (1, 3, 12)],
+        wayRestrictions = [
+          {fromWay = IntInf.fromInt 10, viaNode = 1, toWay = IntInf.fromInt 11, kind = GN.OnlyStraightOn}
+        ]
+      }
+      val optsRestr : GIso.options = {
+        costMode = GR.Distance, respectTurnRestrictions = true,
+        concavity = 0.4, bufferMeters = 20.0, maxSnapDistMeters = 500.0
+      }
+      val optsFree : GIso.options = {
+        costMode = GR.Distance, respectTurnRestrictions = false,
+        concavity = 0.4, bufferMeters = 20.0, maxSnapDistMeters = 500.0
+      }
+      val bandsRestr = GIso.isochroneNodes net optsRestr 0 [3500.0]
+      val bandsFree = GIso.isochroneNodes net optsFree 0 [3500.0]
+      val blockedMidPt = G.withSrid (SOME 4326) (G.point (G.xy (0.01, 0.01)))
+      val forkReach = GIso.reachableNodes net optsRestr (Vector.sub (nodes, 1)) 3500.0
+    in
+      check ("turn-restricted isochrone excludes forbidden left-turn branch",
+        case bandsRestr of
+          [(_, poly)] => GV.isValid poly andalso not (GT.contains (poly, blockedMidPt))
+        | _ => false);
+      check ("unrestricted isochrone includes left-turn branch",
+        case bandsFree of
+          [(_, poly)] => GV.isValid poly andalso GT.contains (poly, blockedMidPt)
+        | _ => false);
+      check ("vertex-snapped origin at fork node 1 reaches both one-way exits 2 and 3",
+        List.exists (fn (u, _) => u = 2) forkReach andalso List.exists (fn (u, _) => u = 3) forkReach);
+      raises ("NaN cutoff raises InvalidGeometry", isCode E.InvalidGeometry, fn () =>
+        ignore (GIso.isochroneNodes net optsRestr 0 [0.0 / 0.0]));
+      raises ("NaN origin raises InvalidGeometry even with empty cutoffs", isCode E.InvalidGeometry, fn () =>
+        ignore (GIso.isochrone net optsRestr (G.xy (0.0 / 0.0, 0.0)) []))
+    end
+
   val tests =
     Test.describe "gis/network/isochrone"
       [Test.it "nested-valid-time-isochrones" testNestedValidTimeIsochrones,
        Test.it "distance-and-tiny-cutoff" testDistanceAndTinyCutoff,
-       Test.it "oneway-sparse-network" testOnewaySparseNetwork]
+       Test.it "oneway-sparse-network" testOnewaySparseNetwork,
+       Test.it "turn-restricted-isochrone-and-oneway-fork" testTurnRestrictedIsochroneAndOnewayFork]
 end
 
 structure GisIsochroneMain = Main (struct val name = "gis/network/isochrone" val tests = GisIsochroneTests.tests end)

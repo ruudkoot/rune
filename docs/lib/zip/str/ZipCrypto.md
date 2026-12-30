@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ZIP_CRYPTO`](../sig/ZIP_CRYPTO.md) |
 | Status | required |
-| Members | 13 |
+| Members | 14 |
 | Tests | not listed |
 | Source | [lib/zip/zip\_crypto.sml](../../../../lib/zip/zip_crypto.sml) |
 
@@ -37,6 +37,7 @@ What each means is on [`ZIP_CRYPTO`](../sig/ZIP_CRYPTO.md); the types are this s
 | val | [`newTraditionalEncryptor`](../sig/ZIP_CRYPTO.md#val-newtraditionalencryptor) | `{checkByte : Word8.word, password : string, rng : Random.gen} -> {cipher : cipher, header12 : Word8Vector.vector, rng : Random.gen}` |
 | val | [`newTraditionalEncryptorWith`](../sig/ZIP_CRYPTO.md#val-newtraditionalencryptorwith) | `{checkByte : Word8.word, password : string, rng : Random.gen option} -> {cipher : cipher, header12 : Word8Vector.vector, rng : Random.gen option}` |
 | val | [`pbkdf2HmacSha1`](../sig/ZIP_CRYPTO.md#val-pbkdf2hmacsha1) | `{dkLen : int, iterations : int, password : string, salt : Word8Vector.vector} -> Word8Vector.vector` |
+| val | [`preverifyAesAuthTag`](../sig/ZIP_CRYPTO.md#val-preverifyaesauthtag) | `{cipher : cipher, expectedTag10 : Word8Vector.vector, feedCiphertext : (Word8VectorSlice.slice -> unit) -> unit} -> unit` |
 | val | [`processChunk`](../sig/ZIP_CRYPTO.md#val-processchunk) | `cipher * Word8VectorSlice.slice -> Word8Vector.vector` |
 | val | [`saltLength`](../sig/ZIP_CRYPTO.md#val-saltlength) | `ZipFormat.aes_strength -> int` |
 | val | [`verifyAuthTag`](../sig/ZIP_CRYPTO.md#val-verifyauthtag) | `cipher * Word8Vector.vector -> unit` |

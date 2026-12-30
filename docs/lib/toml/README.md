@@ -12,7 +12,7 @@ cursor.
 
 | Signature |  |
 | --- | --- |
-| [`TOML`](sig/TOML.md) | High-level TOML 1.1.0 / 1.0.0 data values, parsing, encoding, `lib/pretty` syntax-annotated layout, `lib/json` interoperability, and native `toml-test` tagged-JSON codecs. |
+| [`TOML`](sig/TOML.md) | High-level TOML 1.1.0 / 1.0.0 data values, parsing, encoding, `lib/pretty` layout, `lib/json` bridges, and `toml-test` tagged-JSON codecs. |
 | [`TOML_BUILD`](sig/TOML_BUILD.md) | Validating SML '97 combinators for constructing TOML values and styled tables/documents guaranteed to serialize as valid TOML 1.1.0 / 1.0.0. |
 | [`TOML_CONFIG`](sig/TOML_CONFIG.md) | Forward-compatible configuration and resource bounds for TOML 1.1.0 and strict TOML 1.0.0 parsing, streaming, and emission. |
 | [`TOML_CURSOR`](sig/TOML_CURSOR.md) | Pure functional Huet zipper over [`TomlDoc.doc`](sig/TOML_DOC.md#type-doc). |
@@ -20,7 +20,7 @@ cursor.
 | [`TOML_DOC`](sig/TOML_DOC.md) | Lossless dual physical/logical span-preserving Concrete Syntax Tree (CST) for minimal-diff updates of TOML 1.1.0 and 1.0.0 files. |
 | [`TOML_PATCH`](sig/TOML_PATCH.md) | Structural patch and minimal diff over [`Toml.value`](sig/TOML.md#type-value) and [`TomlPath.path`](sig/TOML_PATH.md#type-path). |
 | [`TOML_PATH`](sig/TOML_PATH.md) | Typed TOML path expressions supporting native TOML dotted-key + index syntax and RFC 6901 JSON Pointer for querying and surgically updating TOML documents. |
-| [`TOML_POS`](sig/TOML_POS.md) | Source positions, spans, and structured diagnostics for TOML lexing, parsing, table provenance checks, date-time validation, path lookup, lossless editing, and emission. |
+| [`TOML_POS`](sig/TOML_POS.md) | Source positions, spans, and structured diagnostics for TOML lexing, parsing, provenance checks, date-time validation, editing, and emission. |
 | [`TOML_STREAM`](sig/TOML_STREAM.md) | Bounded-memory TOML 1.1.0 / 1.0.0 streaming event parser, pure incremental push decoder, and symmetric streaming event writer. |
 
 ---

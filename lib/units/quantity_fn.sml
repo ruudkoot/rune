@@ -1,7 +1,8 @@
-(* Dynamically checked physical quantities parameterized over a `UNIT_SCALAR`
-   numeric domain, enforcing unit compatibility, ISO 80000 quantity-kind
-   policies, and strict separation of linear/relative quantities (`t`) from
-   affine absolute-scale points (`point`).
+(* Dynamically checked physical quantities parameterized over `UNIT_SCALAR`.
+
+   Enforces unit compatibility, ISO 80000 quantity-kind policies, and strict
+   separation of linear/relative quantities (`t`) from affine absolute-scale
+   points (`point`).
 
    Implements: QUANTITY_POLY *)
 functor QuantityFn (S : UNIT_SCALAR) :> QUANTITY_POLY where type scalar = S.t =
@@ -29,6 +30,23 @@ struct
 
   fun isAffineLike (u : Unit.t) : bool =
     Unit.isAffine u orelse isAffineNegScale (Unit.scale u)
+
+  fun ensureLinearUnit (opName : string, u : Unit.t) : unit =
+    case Unit.scale u of
+      Unit.ScaleLinear => ()
+    | Unit.ScaleAffine _ =>
+        UnitError.fail (UnitError.AffineScaleError,
+          opName ^ " is not permitted on affine unit " ^ Unit.symbol u)
+    | Unit.ScaleLog _ =>
+        UnitError.fail (UnitError.LogScaleError,
+          opName ^ " is not permitted on logarithmic unit " ^ Unit.symbol u)
+    | Unit.ScaleSpecial {id, ...} =>
+        if String.isPrefix "affine_neg:" id then
+          UnitError.fail (UnitError.AffineScaleError,
+            opName ^ " is not permitted on affine unit " ^ Unit.symbol u)
+        else
+          UnitError.fail (UnitError.LogScaleError,
+            opName ^ " is not permitted on special non-linear unit " ^ Unit.symbol u)
 
   fun ensureValidPointUnit (opName : string, u : Unit.t) : unit =
     case Unit.scale u of
@@ -82,13 +100,24 @@ struct
           UnitConvert.ConvLinear {scale} =>
             (case Unit.factorToRationalOpt scale of
               SOME qScale =>
-                (case S.fromRationalOpt qScale of
-                  SOME sScale => ensureFiniteScalar ("Quantity.to", S.mul (v, sScale))
-                | NONE =>
-                    ensureFiniteScalar ("Quantity.to",
-                      S.fromReal (UnitConvert.convertRealWith policy {
-                        src = src, dst = dst, value = S.toReal v
-                      })))
+                if Rational.num qScale = 1
+                   andalso Rational.den qScale > 1
+                   andalso Rational.den qScale <= IntInf.fromLarge 9007199254740992 then
+                  (case S.fromRationalOpt (Rational.fromIntInf (Rational.den qScale)) of
+                    SOME sDen => ensureFiniteScalar ("Quantity.to", S.divOp (v, sDen))
+                  | NONE =>
+                      ensureFiniteScalar ("Quantity.to",
+                        S.fromReal (UnitConvert.convertRealWith policy {
+                          src = src, dst = dst, value = S.toReal v
+                        })))
+                else
+                  (case S.fromRationalOpt qScale of
+                    SOME sScale => ensureFiniteScalar ("Quantity.to", S.mul (v, sScale))
+                  | NONE =>
+                      ensureFiniteScalar ("Quantity.to",
+                        S.fromReal (UnitConvert.convertRealWith policy {
+                          src = src, dst = dst, value = S.toReal v
+                        })))
             | NONE =>
                 ensureFiniteScalar ("Quantity.to",
                   S.fromReal (UnitConvert.convertRealWith policy {
@@ -206,6 +235,8 @@ struct
 
   fun add (a : t, b : t) : t =
     let
+      val () = ensureLinearUnit ("Quantity.add", #unit a)
+      val () = ensureLinearUnit ("Quantity.add", #unit b)
       val bInA = to (b, #unit a)
     in
       {value = ensureFiniteScalar ("Quantity.add", S.add (#value a, #value bInA)), unit = #unit a}
@@ -213,6 +244,8 @@ struct
 
   fun sub (a : t, b : t) : t =
     let
+      val () = ensureLinearUnit ("Quantity.sub", #unit a)
+      val () = ensureLinearUnit ("Quantity.sub", #unit b)
       val bInA = to (b, #unit a)
     in
       {value = ensureFiniteScalar ("Quantity.sub", S.sub (#value a, #value bInA)), unit = #unit a}
@@ -235,16 +268,25 @@ struct
 
   fun scale (k : S.t, q : t) : t =
     let
+      val () = ensureLinearUnit ("Quantity.scale", #unit q)
       val _ = ensureFiniteScalar ("Quantity.scale", k)
     in
       {value = ensureFiniteScalar ("Quantity.scale", S.mul (k, #value q)), unit = #unit q}
     end
 
   fun neg (q : t) : t =
-    {value = ensureFiniteScalar ("Quantity.neg", S.neg (#value q)), unit = #unit q}
+    let
+      val () = ensureLinearUnit ("Quantity.neg", #unit q)
+    in
+      {value = ensureFiniteScalar ("Quantity.neg", S.neg (#value q)), unit = #unit q}
+    end
 
   fun abs (q : t) : t =
-    {value = ensureFiniteScalar ("Quantity.abs", S.abs (#value q)), unit = #unit q}
+    let
+      val () = ensureLinearUnit ("Quantity.abs", #unit q)
+    in
+      {value = ensureFiniteScalar ("Quantity.abs", S.abs (#value q)), unit = #unit q}
+    end
 
   fun inv (q : t) : t =
     if S.compare (#value q, S.zero) = EQUAL then
@@ -330,7 +372,9 @@ struct
     end
 
   fun equal (a : t, b : t) : bool =
-    Unit.isCompatible (#unit a, #unit b) andalso compare (a, b) = EQUAL
+    Unit.isCompatible (#unit a, #unit b)
+    andalso (compare (a, b) = EQUAL
+             handle UnitError.Error {code = UnitError.LogScaleError, ...} => false)
 
   fun close {relTol : real, absTol : real} (a : t, b : t) : bool =
     if not (Real.isFinite relTol) orelse relTol < 0.0
@@ -431,6 +475,8 @@ struct
 
   fun atan2 (y : t, x : t) : t =
     let
+      val () = ensureLinearUnit ("Quantity.atan2", #unit y)
+      val () = ensureLinearUnit ("Quantity.atan2", #unit x)
       val yInX = to (y, #unit x)
     in
       case S.atan2Opt (#value yInX, #value x) of
@@ -538,14 +584,13 @@ struct
       UnitError.fail (UnitError.InvalidArgument, "Quantity.decompose requires at least one target unit")
     else
       let
+        val () = ensureLinearUnit ("Quantity.decompose", #unit q)
         val () =
           List.app (fn dst =>
-            if isAffineLike dst then
-              UnitError.fail (UnitError.AffineScaleError,
-                "Quantity.decompose target must be linear: " ^ Unit.symbol dst)
-            else if not (Unit.isCompatible (#unit q, dst)) then
-              raiseDimOrKind (Unit.dimension (#unit q), Unit.dimension dst)
-            else ()) targets
+            (ensureLinearUnit ("Quantity.decompose", dst);
+             if not (Unit.isCompatible (#unit q, dst)) then
+               raiseDimOrKind (Unit.dimension (#unit q), Unit.dimension dst)
+             else ())) targets
         fun loop (_, []) = []
           | loop (rem, [last]) = [to (rem, last)]
           | loop (rem, dst :: rest) =
@@ -570,9 +615,9 @@ struct
       end
 
   fun compose (parts : t list, dst : Unit.t) : t =
-    if isAffineLike dst then
-      UnitError.fail (UnitError.AffineScaleError,
-        "Quantity.compose destination must be linear: " ^ Unit.symbol dst)
-    else
+    let
+      val () = ensureLinearUnit ("Quantity.compose", dst)
+    in
       List.foldl (fn (part, acc) => add (acc, part)) (make (S.zero, dst)) parts
+    end
 end

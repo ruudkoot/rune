@@ -1,5 +1,7 @@
 (* Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`
-   hooks for `Dimension.t`, `Unit.t`, `Quantity.t`, `Quantity.point`,
+   hooks for core `lib/units` types.
+
+   Covers `Dimension.t`, `Unit.t`, `Quantity.t`, `Quantity.point`,
    `ExactQuantity.t`, `UncertainQuantity.t`, and `QuantityVec.t`, activated
    upon `rune-repl --library units` or `:load units`.
 

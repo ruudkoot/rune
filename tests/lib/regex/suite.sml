@@ -626,6 +626,128 @@ struct
         Regex.isMatch (rBomb, a30))
     end
 
+  (* 17. Audit regressions: DoS bounds, nesting depth, balanced Alt, iterative
+     NFA/VM, sound memoization after IJmp, shared findAll step budget, small
+     maxSteps compile, duplicate group names, zero-width findAll, invalid UTF-8 *)
+  fun testAuditRegressions () =
+    let
+      val bigAltPat =
+        let
+          fun build (i, acc) =
+            if i < 0 then String.concatWith "|" acc
+            else build (i - 1, ("w" ^ Int.toString i) :: acc)
+        in build (999, []) end
+      val rBigAlt = xpath bigAltPat
+      val rEpsChain = xpath (repeatStr ("a?", 500) ^ "b")
+      val rLongVm = pcre "(?=\\w)\\w+"
+      val a5000 = repeatStr ("a", 5000)
+      val rMemoAlt = Regex.compile {dialect = Regex.XPath3_1, flags = Regex.defaultFlags, maxSteps = SOME 50000} "^(a)\\1(b|b|c)+d$"
+      val rMemoAlt2 = Regex.compile {dialect = Regex.XPath3_1, flags = Regex.defaultFlags, maxSteps = SOME 50000} "^(a)\\1(?:b+|b+)+d$"
+      val rMemoNull = Regex.compile {dialect = Regex.XPath3_1, flags = Regex.defaultFlags, maxSteps = SOME 50000} "^(a)\\1(b*|b*)+d$"
+      val b100 = "aa" ^ repeatStr ("b", 100) ^ "!"
+      val b50 = "aa" ^ repeatStr ("b", 50) ^ "!"
+      val rSmallBudgetXpath =
+        Regex.compile {dialect = Regex.XPath3_1, flags = Regex.defaultFlags, maxSteps = SOME 1} "^(a)\\1$"
+      val rSmallBudgetPcre =
+        Regex.compile {dialect = Regex.PcreLite, flags = Regex.defaultFlags, maxSteps = SOME 1} "(?<=a)b"
+      val rFindAllBudget =
+        Regex.compile {dialect = Regex.PcreLite, flags = Regex.defaultFlags, maxSteps = SOME 50} "(?=\\w)\\w+"
+      val rMultiCap = xpath "([a-z]+)=(\\d+)"
+      val rNestOk = xpath (repeatStr ("(", 200) ^ "a" ^ repeatStr (")", 200))
+      val rEmptyRep = xpath "(?:){100000}"
+      val badUtf8 = "\226\130a"
+    in
+      (* Quantifier bound and compile-work bombs *)
+      expectCode ("quantifier overflow bomb a{1000000000} rejected", "FORX0002", fn () => xpath "a{1000000000}");
+      expectCode ("quantifier above maxBound a{200001} rejected", "FORX0002", fn () => xpath "a{200001}");
+      expectCode ("nested repetition bomb ((a{100}){100}){100} rejected", "FORX0002", fn () => xpath "((a{100}){100}){100}");
+      expectCode ("nested zero-count compile-work bomb rejected fast", "FORX0002", fn () =>
+        xpath "((((a{0}){100}){100}){100}){100}");
+      check ("empty-body repetition (?:){100000} compiles fast",
+        Regex.matchesZeroLength rEmptyRep andalso Regex.isMatch (rEmptyRep, ""));
+      (* Nesting depth limits *)
+      expectCode ("300 nested parens rejected", "FORX0002", fn () =>
+        xpath (repeatStr ("(", 300) ^ "a" ^ repeatStr (")", 300)));
+      expectCode ("300 nested XSD char class subtractions rejected", "XSD-REGEX", fn () =>
+        xsd (repeatStr ("[a-", 300) ^ "[b]" ^ repeatStr ("]", 300)));
+      check ("200 nested parens compiles and matches", Regex.isMatch (rNestOk, "a"));
+      (* Balanced alternation & iterative epsilon closure & iterative backtracking VM *)
+      check ("1000-branch alternation matches first/mid/last",
+        Regex.isMatch (rBigAlt, "w0")
+        andalso Regex.isMatch (rBigAlt, "w500")
+        andalso Regex.isMatch (rBigAlt, "w999")
+        andalso not (Regex.isMatch (rBigAlt, "x999")));
+      check ("balanced alt preserves leftmost-first priority",
+        matchTexts (xpath "a|ab|abc|abcd", "abcd") = ["a"]);
+      check ("500-step epsilon chain runs iteratively",
+        Regex.isMatch (rEpsChain, "b")
+        andalso (case Regex.findFirst (rEpsChain, "aaab") of
+                   SOME {whole = {start = 0, length = 4}, ...} => true
+                 | NONE => false));
+      check ("backtracking VM handles 5000-char match iteratively",
+        case Regex.findFirst (rLongVm, a5000) of
+          SOME {whole = {start = 0, length = 5000}, ...} => true
+        | NONE => false);
+      (* Memoization after IJmp avoids exponential ReDoS *)
+      check ("memoized (a)\\1(b|b|c)+d rejects fast", not (Regex.isMatch (rMemoAlt, b100)));
+      check ("memoized (a)\\1(?:b+|b+)+d rejects fast", not (Regex.isMatch (rMemoAlt2, b100)));
+      check ("memoized (a)\\1(b*|b*)+d rejects fast", not (Regex.isMatch (rMemoNull, b50)));
+      check ("backtracking VM epsilon-cycle soundness",
+        matchTexts (pcre "((a?)*)(?=b)b", "aab") = ["aab"]
+        andalso matchTexts (pcre "(|a)*(?=b)b", "ab") = ["ab"]
+        andalso matchTexts (pcre "(|a)*(?=)", "a") = ["a", ""]);
+      (* Small valid maxSteps compiles without spurious step error, fails on match *)
+      check ("small maxSteps compiles cleanly (XPath)", not (Regex.matchesZeroLength rSmallBudgetXpath));
+      expectCode ("small maxSteps XPath raises FORX0002 on match", "FORX0002", fn () =>
+        Regex.isMatch (rSmallBudgetXpath, "aa"));
+      check ("small maxSteps compiles cleanly (PcreLite)", not (Regex.matchesZeroLength rSmallBudgetPcre));
+      expectCode ("small maxSteps PcreLite raises PCRE-STEPS on match", "PCRE-STEPS", fn () =>
+        Regex.isMatch (rSmallBudgetPcre, "ab"));
+      (* Shared maxSteps budget across findAll *)
+      expectCode ("findAll shares maxSteps across matches", "PCRE-STEPS", fn () =>
+        Regex.findAll (rFindAllBudget, "a b c d e f g h i j k l m n o p q r s t u v w x y z"));
+      (* Duplicate named capture groups rejected *)
+      expectCode ("duplicate (?<x>a)(?<x>b) rejected", "PCRE-REGEX", fn () => pcre "(?<x>a)(?<x>b)");
+      expectCode ("duplicate (?<x>a)(?P<x>b) rejected", "PCRE-REGEX", fn () => pcre "(?<x>a)(?P<x>b)");
+      (* Zero-width findAll / replace termination *)
+      check ("findAll on empty pattern terminates",
+        List.map #whole (Regex.findAll (xpath "", "ab")) =
+          [{start = 0, length = 0}, {start = 1, length = 0}, {start = 2, length = 0}]);
+      check ("findAll on a* terminates",
+        List.map #whole (Regex.findAll (xpath "a*", "ab")) =
+          [{start = 0, length = 1}, {start = 1, length = 0}, {start = 2, length = 0}]);
+      check ("findAll on ^ and $ terminates",
+        List.map #whole (Regex.findAll (xpath "^", "ab")) = [{start = 0, length = 0}]
+        andalso List.map #whole (Regex.findAll (xpath "$", "ab")) = [{start = 2, length = 0}]);
+      check ("replace on \\b inserts at word boundaries without looping",
+        Regex.replace (pcre "\\b", "hi there", "|") = "|hi| |there|");
+      check ("findAll on (?=a) terminates",
+        List.map #whole (Regex.findAll (pcre "(?=a)", "aa")) =
+          [{start = 0, length = 0}, {start = 1, length = 0}]);
+      (* Pike VM reused seen array + multi-match captures *)
+      check ("findAll with captures returns all spans accurately",
+        case Regex.findAll (rMultiCap, "a=1 b=22 c=333") of
+          [m1, m2, m3] =>
+            #whole m1 = {start = 0, length = 3}
+            andalso Vector.sub (#groups m1, 0) = SOME {start = 0, length = 1}
+            andalso Vector.sub (#groups m1, 1) = SOME {start = 2, length = 1}
+            andalso #whole m2 = {start = 4, length = 4}
+            andalso Vector.sub (#groups m2, 0) = SOME {start = 4, length = 1}
+            andalso Vector.sub (#groups m2, 1) = SOME {start = 6, length = 2}
+            andalso #whole m3 = {start = 9, length = 5}
+            andalso Vector.sub (#groups m3, 0) = SOME {start = 9, length = 1}
+            andalso Vector.sub (#groups m3, 1) = SOME {start = 11, length = 3}
+        | _ => false);
+      (* Invalid UTF-8 in pattern and input *)
+      expectCode ("invalid UTF-8 in XPath pattern", "FORX0002", fn () => xpath "\255");
+      expectCode ("invalid UTF-8 in PcreLite pattern", "PCRE-REGEX", fn () => pcre "\226\130");
+      check ("invalid UTF-8 input preserves byte offsets",
+        Regex.findFirst (xpath "a", badUtf8) =
+          SOME {whole = {start = 2, length = 1}, groups = Vector.fromList []});
+      expectCode ("findFrom inside ill-formed UTF-8 sequence raises PCRE-OFFSET", "PCRE-OFFSET", fn () =>
+        Regex.findFrom (pcre "a", badUtf8, 1))
+    end
+
   val tests =
     Test.describe "regex"
       [Test.it "xsd11-anchoring-and-literals" testXsdAnchoringAndLiterals,
@@ -643,7 +765,8 @@ struct
        Test.it "pcrelite-inline-flags-scoping" testPcreInlineFlagsAndScoping,
        Test.it "pcrelite-possessive-atomic-lookaround" testPcrePossessiveAtomicAndLookaround,
        Test.it "pcrelite-named-captures-findFrom" testPcreNamedCapturesAndFindFrom,
-       Test.it "pcrelite-tokenizers-and-redos" testPcreTokenizersAndReDoS]
+       Test.it "pcrelite-tokenizers-and-redos" testPcreTokenizersAndReDoS,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure RegexSuiteTestsMain = Main (struct val name = "regex/suite" val tests = RegexSuiteTests.tests end)

@@ -130,16 +130,19 @@ struct
           val bytes =
             if isBase64 then
               let
-                val est = IntInf.fromInt ((String.size payload * 3) div 4 + 4)
+                val est =
+                  IntInf.+ (
+                    IntInf.div (IntInf.* (IntInf.fromInt (String.size payload), IntInf.fromInt 3), IntInf.fromInt 4),
+                    IntInf.fromInt 4)
                 val () =
-                  if est > maxBytes + IntInf.fromInt 16 then
+                  if IntInf.> (est, IntInf.+ (maxBytes, IntInf.fromInt 16)) then
                     failLim ("GLTF_DATA_URI_LIMIT",
                       "base64 data URI exceeds resource limit (" ^ IntInf.toString maxBytes ^ " bytes)")
                   else ()
               in
                 case Base64.decodeWith Base64.standardLenient payload of
                   SOME v =>
-                    if IntInf.fromInt (Word8Vector.length v) > maxBytes then
+                    if IntInf.> (IntInf.fromInt (Word8Vector.length v), maxBytes) then
                       failLim ("GLTF_DATA_URI_LIMIT", "decoded data URI exceeds resource limit")
                     else v
                 | NONE =>
@@ -188,6 +191,7 @@ struct
             failFmt ("GLB_TRAILING", "GLB length does not match buffer size")
           else
             let
+              val () = MeshIoLimits.checkBufferBytes (limits, declaredLenInf)
               val totalLen = IntInf.toInt declaredLenInf
               val jsonLenInf = Word32.toLargeInt (Binary.getU32LE (bytes, 12))
               val jsonType = Binary.getU32LE (bytes, 16)
@@ -202,6 +206,13 @@ struct
                 else ()
               val jsonLen = IntInf.toInt jsonLenInf
               val jsonChunk = sliceBytes (bytes, 20, jsonLen)
+              val () =
+                if #strictSpec opts andalso jsonLen >= 3
+                   andalso Word8Vector.sub (jsonChunk, 0) = 0wxEF
+                   andalso Word8Vector.sub (jsonChunk, 1) = 0wxBB
+                   andalso Word8Vector.sub (jsonChunk, 2) = 0wxBF
+                then failFmt ("GLB_JSON_BOM", "GLB JSON chunk must not start with UTF-8 BOM")
+                else ()
               fun scanChunks (pos, binOpt) =
                 if pos = totalLen then binOpt
                 else if pos + 8 > totalLen then
@@ -216,6 +227,8 @@ struct
                         failFmt ("GLB_CHUNK_ALIGN", "GLB chunk length is not 4-byte aligned")
                       else if IntInf.+ (IntInf.fromInt (pos + 8), cLenInf) > declaredLenInf then
                         failFmt ("GLB_CHUNK_TRUNC", "GLB chunk extends past container length")
+                      else if #strictSpec opts andalso cType = glbJsonType then
+                        failFmt ("GLB_DUP_JSON", "duplicate JSON chunk in GLB")
                       else ()
                     val cLen = IntInf.toInt cLenInf
                     val binOpt' =
@@ -239,9 +252,9 @@ struct
 
   (* ---- JSON helpers ---- *)
 
-  fun parseJsonBytes (bytes : Word8Vector.vector) : Json.value =
+  fun parseJsonBytes (opts : read_options, bytes : Word8Vector.vector) : Json.value =
     let
-      (* Strip optional UTF-8 BOM if present; JsonConfig.default rejects BOM unless stripped or allowed *)
+      val limits = #limits opts
       val n = Word8Vector.length bytes
       val clean =
         if n >= 3
@@ -250,10 +263,33 @@ struct
            andalso Word8Vector.sub (bytes, 2) = 0wxBF
         then sliceBytes (bytes, 3, n - 3)
         else bytes
+      val maxBytesCap = IntInf.toInt (IntInf.min (MeshIoUtil.maxIntInf, #maxBufferBytes limits))
+      val maxInput = Int.max (Word8Vector.length clean, maxBytesCap)
+      val maxDepth = Int.max (64, Int.min (512, #maxSceneDepth (MeshIoLimits.core limits) * 4))
+      val baseLim = JsonConfig.defaultLimits
+      val jsonLim : JsonConfig.limits = {
+        maxDepth = SOME maxDepth,
+        maxStringBytes = SOME maxInput,
+        maxNumberBytes = #maxNumberBytes baseLim,
+        maxArrayItems = #maxArrayItems baseLim,
+        maxObjectMembers = #maxObjectMembers baseLim,
+        maxInputBytes = SOME maxInput,
+        maxPatchCopyNodes = #maxPatchCopyNodes baseLim
+      }
+      val cfg =
+        JsonConfig.withLimits jsonLim
+          (JsonConfig.withDuplicateKeys JsonConfig.RejectDuplicate JsonConfig.default)
     in
-      Json.parseBytes JsonConfig.default clean
+      Json.parseBytes cfg clean
       handle JsonPos.JsonError err =>
-        failSyn ("GLTF_JSON_PARSE", JsonPos.formatError err)
+        let val msg = JsonPos.formatError err
+        in
+          case #category err of
+            JsonPos.Limit => failLim ("GLTF_JSON_LIMIT", msg)
+          | JsonPos.DuplicateKey => failFmt ("GLTF_JSON_DUP_KEY", msg)
+          | JsonPos.Utf8 => failFmt ("GLTF_JSON_UTF8", msg)
+          | _ => failSyn ("GLTF_JSON_PARSE", msg)
+        end
     end
 
   fun asObject (whereStr : string, v : Json.value) : (string * Json.value) list =
@@ -279,7 +315,10 @@ struct
   fun asInt (whereStr : string, v : Json.value) : int =
     case Json.toInt v of
       SOME i => i
-    | NONE => failFmt ("GLTF_JSON_INT", whereStr ^ " must be an integer")
+    | NONE =>
+        (case Json.toIntInf v of
+           SOME _ => failLim ("GLTF_INT_OVERFLOW", whereStr ^ " integer overflows host range")
+         | NONE => failFmt ("GLTF_JSON_INT", whereStr ^ " must be an integer"))
 
   fun asReal (whereStr : string, v : Json.value) : real =
     case Json.toReal v of
@@ -472,9 +511,27 @@ struct
       : decoded_bv vector =
     let
       val limits = #limits opts
+      val coreLim = MeshIoLimits.core limits
       val bvJsons = optObjArray ("gltf", "bufferViews", root)
       val nBufs = Vector.length bufs
       val nBvs = Vector.length bvJsons
+      val maxBvs = Int.max (#maxBuffers coreLim * 64, #maxSceneNodes coreLim)
+      val () =
+        if nBvs > maxBvs then
+          failLim ("GLTF_MAX_BUFFERVIEWS",
+            "bufferView count (" ^ Int.toString nBvs ^ ") exceeds limit (" ^ Int.toString maxBvs ^ ")")
+        else ()
+      val totalDecompRef = ref (IntInf.fromInt 0)
+      fun accountDecomp (bytesInf : IntInf.int) =
+        let
+          val () = MeshIoLimits.checkDecompressedBytes (limits, bytesInf)
+          val nextTot = IntInf.+ (!totalDecompRef, bytesInf)
+        in
+          if IntInf.> (nextTot, #maxDecompressedBytes limits) then
+            failLim ("GLTF_DECOMP_TOTAL",
+              "cumulative decompressed bufferView bytes exceed maxDecompressedBytes")
+          else totalDecompRef := nextTot
+        end
     in
       Vector.tabulate (nBvs, fn i =>
         let
@@ -486,8 +543,8 @@ struct
             case strideOpt of
               NONE => ()
             | SOME st =>
-                if st < 4 orelse st > 255 then
-                  failFmt ("GLTF_BV_STRIDE", pfx ^ ".byteStride out of range [4, 255]")
+                if st < 4 orelse st > 252 orelse st mod 4 <> 0 then
+                  failFmt ("GLTF_BV_STRIDE", pfx ^ ".byteStride must be a multiple of 4 in [4, 252]")
                 else ()
           val meshoptExtOpt =
             if not (#decodeCompressed opts) then NONE
@@ -520,11 +577,17 @@ struct
                   | NONE => failFmt ("GLTF_MESHOPT_FALLBACK_SRC", mpfx ^ " points to empty fallback buffer")
                 val srcBufLen = Word8Vector.length srcBuf
                 val () =
-                  if srcOff < 0 orelse srcLen < 0 orelse srcOff + srcLen > srcBufLen then
+                  if srcOff < 0 orelse srcLen < 0
+                     orelse IntInf.> (IntInf.+ (IntInf.fromInt srcOff, IntInf.fromInt srcLen), IntInf.fromInt srcBufLen)
+                  then
                     failFmt ("GLTF_MESHOPT_BOUNDS", mpfx ^ " range out of buffer bounds")
                   else ()
+                val () =
+                  if mCount < 0 orelse mStride <= 0 then
+                    failFmt ("GLTF_MESHOPT_PARAMS", mpfx ^ " invalid count or byteStride")
+                  else ()
                 val outBytesInf = IntInf.* (IntInf.fromInt mCount, IntInf.fromInt mStride)
-                val () = MeshIoLimits.checkDecompressedBytes (limits, outBytesInf)
+                val () = accountDecomp outBytesInf
                 val compressedSlice = sliceBytes (srcBuf, srcOff, srcLen)
                 val decompressed = MeshOptCodec.decodeBuffer {
                   limits = limits,
@@ -536,7 +599,9 @@ struct
               in
                 {
                   bytes = decompressed,
-                  byteStride = SOME mStride
+                  byteStride =
+                    if mMode = MeshOptCodec.ModeAttributes then SOME (Option.getOpt (strideOpt, mStride))
+                    else strideOpt
                 }
               end
           | NONE =>
@@ -553,7 +618,12 @@ struct
                   NONE =>
                     (* Fallback placeholder bufferView when EXT_meshopt_compression is present on bufferView *)
                     let
+                      val () =
+                        if byteOff < 0 orelse byteLen < 0 then
+                          failFmt ("GLTF_BV_BOUNDS", pfx ^ " negative offset or length")
+                        else ()
                       val () = MeshIoLimits.checkBufferBytes (limits, IntInf.fromInt byteLen)
+                      val () = accountDecomp (IntInf.fromInt byteLen)
                     in
                       {bytes = Word8Vector.tabulate (byteLen, fn _ => 0w0), byteStride = strideOpt}
                     end
@@ -561,7 +631,9 @@ struct
                     let
                       val bufLen = Word8Vector.length buf
                     in
-                      if byteOff < 0 orelse byteLen < 0 orelse byteOff + byteLen > bufLen then
+                      if byteOff < 0 orelse byteLen < 0
+                         orelse IntInf.> (IntInf.+ (IntInf.fromInt byteOff, IntInf.fromInt byteLen), IntInf.fromInt bufLen)
+                      then
                         failFmt ("GLTF_BV_BOUNDS", pfx ^ " byteOffset + byteLength exceeds buffer length")
                       else
                         {bytes = sliceBytes (buf, byteOff, byteLen), byteStride = strideOpt}
@@ -624,30 +696,6 @@ struct
       | _ => (typeComponents ("accessor", tyStr), 1, typeComponents ("accessor", tyStr) * csz)
     end
 
-  fun readCompAsReal (bytes : Word8Vector.vector, off : int, ct : comp_type, normalized : bool) : real =
-    case ct of
-      CompI8 =>
-        let val v = Real.fromInt (Binary.getI8 (bytes, off))
-        in if normalized then Real.max (v / 127.0, ~1.0) else v end
-    | CompU8 =>
-        let val v = Real.fromInt (Binary.getU8 (bytes, off))
-        in if normalized then v / 255.0 else v end
-    | CompI16 =>
-        let val v = Real.fromInt (Binary.getI16LE (bytes, off))
-        in if normalized then Real.max (v / 32767.0, ~1.0) else v end
-    | CompU16 =>
-        let val v = Real.fromInt (Binary.getU16LE (bytes, off))
-        in if normalized then v / 65535.0 else v end
-    | CompU32 =>
-        let val v = Binary.word32ToReal (Binary.getU32LE (bytes, off))
-        in if normalized then v / 4294967295.0 else v end
-    | CompF32 =>
-        let val x = BinaryFloat.getF32LE (bytes, off)
-        in
-          if Real.isFinite x then x
-          else failFmt ("GLTF_NONFINITE_FLOAT", "non-finite float32 in accessor buffer")
-        end
-
   fun readCompAsInt (bytes : Word8Vector.vector, off : int, ct : comp_type) : int =
     case ct of
       CompI8 => Binary.getI8 (bytes, off)
@@ -705,9 +753,16 @@ struct
 
   fun checkAccessorElementBounds (limits : MeshIoLimits.limits, count : int, numComps : int, csz : int) : unit =
     let
-      val bytesInf = IntInf.* (IntInf.fromInt count, IntInf.fromInt (numComps * csz))
+      val rawBytesInf = IntInf.* (IntInf.fromInt count, IntInf.fromInt (numComps * csz))
+      val () = MeshIoLimits.checkBufferBytes (limits, rawBytesInf)
+      val decodedBytesInf = IntInf.* (IntInf.fromInt count, IntInf.fromInt (numComps * 8))
+      val capInf = IntInf.max (#maxBufferBytes limits, #maxDecompressedBytes limits)
     in
-      MeshIoLimits.checkBufferBytes (limits, bytesInf)
+      if IntInf.> (decodedBytesInf, capInf) then
+        failLim ("LIMIT_BUFFER_BYTES",
+          "decoded accessor size (" ^ IntInf.toString decodedBytesInf ^ " bytes) exceeds limit ("
+          ^ IntInf.toString capInf ^ " bytes)")
+      else ()
     end
 
   fun decodeAccessorRaw (opts : read_options,
@@ -732,140 +787,222 @@ struct
         val (rows, cols, colStride) = matrixStrideInfo (tyName, ct)
         val isMatrix = (tyName = "MAT2" orelse tyName = "MAT3" orelse tyName = "MAT4")
         val elemBytes = if isMatrix then cols * colStride else numComps * csz
+        val () =
+          if #strictSpec opts andalso norm andalso (ct = CompF32 orelse ct = CompU32) then
+            failAttr ("GLTF_ACC_NORM_TYPE", pfx ^ " normalized=true is invalid for FLOAT or UNSIGNED_INT")
+          else ()
+        val () =
+          if asInts andalso ct = CompF32 then
+            failAttr ("GLTF_INT_ACC_FLOAT", "expected integer accessor, found FLOAT (5126)")
+          else ()
+        val nBvs = Vector.length bvs
+
+        (* Validate bufferView bounds BEFORE allocating output arrays *)
+        val densePlanOpt =
+          case optInt (pfx, "bufferView", aj) of
+            NONE => NONE
+          | SOME bvIdx =>
+              if bvIdx < 0 orelse bvIdx >= nBvs then
+                failIdx ("GLTF_ACC_BV_OOB", pfx ^ ".bufferView index out of bounds")
+              else
+                let
+                  val bv = Vector.sub (bvs, bvIdx)
+                  val bvBytes = #bytes bv
+                  val bvLen = Word8Vector.length bvBytes
+                  val byteOff = Option.getOpt (optInt (pfx, "byteOffset", aj), 0)
+                  val stride = Option.getOpt (#byteStride bv, elemBytes)
+                  val () =
+                    if byteOff < 0 then
+                      failFmt ("GLTF_ACC_NEG_OFF", pfx ^ ".byteOffset must be non-negative")
+                    else if #strictSpec opts andalso byteOff mod csz <> 0 then
+                      failFmt ("GLTF_ACC_ALIGN", pfx ^ ".byteOffset is not aligned to component size")
+                    else if stride < elemBytes then
+                      failFmt ("GLTF_ACC_STRIDE", pfx ^ " bufferView byteStride smaller than element size")
+                    else if count > 0 then
+                      let
+                        val lastEnd =
+                          IntInf.+ (IntInf.fromInt byteOff,
+                            IntInf.+ (IntInf.* (IntInf.fromInt (count - 1), IntInf.fromInt stride),
+                                      IntInf.fromInt elemBytes))
+                      in
+                        if IntInf.> (lastEnd, IntInf.fromInt bvLen) then
+                          failFmt ("GLTF_ACC_BOUNDS",
+                            pfx ^ " exceeds bufferView[" ^ Int.toString bvIdx ^ "] length")
+                        else ()
+                      end
+                    else ()
+                in
+                  SOME (bvBytes, byteOff, stride)
+                end
+
+        (* Validate sparse metadata & bufferView bounds BEFORE allocating output arrays *)
+        val sparsePlanOpt =
+          case optField ("sparse", aj) of
+            NONE => NONE
+          | SOME sp =>
+              let
+                val spPfx = pfx ^ ".sparse"
+                val _ = asObject (spPfx, sp)
+                val spCount = asInt (spPfx ^ ".count", reqField (spPfx, "count", sp))
+                val () =
+                  if spCount < 0 orelse spCount > count then
+                    failFmt ("GLTF_SPARSE_COUNT", spPfx ^ ".count out of range [0, accessor.count]")
+                  else ()
+                val idxObj = reqField (spPfx, "indices", sp)
+                val valObj = reqField (spPfx, "values", sp)
+                val _ = asObject (spPfx ^ ".indices", idxObj)
+                val _ = asObject (spPfx ^ ".values", valObj)
+                val idxBvIdx = asInt (spPfx ^ ".indices.bufferView", reqField (spPfx ^ ".indices", "bufferView", idxObj))
+                val idxOff = Option.getOpt (optInt (spPfx ^ ".indices", "byteOffset", idxObj), 0)
+                val idxCtInt = asInt (spPfx ^ ".indices.componentType", reqField (spPfx ^ ".indices", "componentType", idxObj))
+                val idxCt = parseCompType (spPfx ^ ".indices", idxCtInt)
+                val () =
+                  case idxCt of
+                    CompU8 => ()
+                  | CompU16 => ()
+                  | CompU32 => ()
+                  | _ => failFmt ("GLTF_SPARSE_IDX_CT", spPfx ^ ".indices.componentType must be UNSIGNED_BYTE/SHORT/INT")
+                val idxCsz = compByteSize idxCt
+                val valBvIdx = asInt (spPfx ^ ".values.bufferView", reqField (spPfx ^ ".values", "bufferView", valObj))
+                val valOff = Option.getOpt (optInt (spPfx ^ ".values", "byteOffset", valObj), 0)
+                val () =
+                  if idxBvIdx < 0 orelse idxBvIdx >= nBvs then
+                    failIdx ("GLTF_SPARSE_IDX_BV", spPfx ^ ".indices.bufferView out of bounds")
+                  else if valBvIdx < 0 orelse valBvIdx >= nBvs then
+                    failIdx ("GLTF_SPARSE_VAL_BV", spPfx ^ ".values.bufferView out of bounds")
+                  else ()
+                val idxBv = Vector.sub (bvs, idxBvIdx)
+                val valBv = Vector.sub (bvs, valBvIdx)
+                val () =
+                  if #strictSpec opts andalso (Option.isSome (#byteStride idxBv) orelse Option.isSome (#byteStride valBv)) then
+                    failFmt ("GLTF_SPARSE_STRIDE", spPfx ^ " bufferViews must not define byteStride")
+                  else ()
+                val idxBytes = #bytes idxBv
+                val valBytes = #bytes valBv
+                val idxEnd = IntInf.+ (IntInf.fromInt idxOff, IntInf.* (IntInf.fromInt spCount, IntInf.fromInt idxCsz))
+                val valEnd = IntInf.+ (IntInf.fromInt valOff, IntInf.* (IntInf.fromInt spCount, IntInf.fromInt elemBytes))
+                val () =
+                  if idxOff < 0 orelse IntInf.> (idxEnd, IntInf.fromInt (Word8Vector.length idxBytes)) then
+                    failFmt ("GLTF_SPARSE_IDX_BOUNDS", spPfx ^ ".indices exceeds bufferView bounds")
+                  else if valOff < 0 orelse IntInf.> (valEnd, IntInf.fromInt (Word8Vector.length valBytes)) then
+                    failFmt ("GLTF_SPARSE_VAL_BOUNDS", spPfx ^ ".values exceeds bufferView bounds")
+                  else ()
+              in
+                SOME (spPfx, spCount, idxBytes, idxOff, idxCt, idxCsz, valBytes, valOff)
+              end
+
         val () = checkAccessorElementBounds (limits, count, numComps, csz)
         val totalElemsInf = IntInf.* (IntInf.fromInt count, IntInf.fromInt numComps)
         val maxArrInf = IntInf.fromInt Array.maxLen
         val () =
-          if totalElemsInf > maxArrInf then
+          if IntInf.> (totalElemsInf, maxArrInf) then
             failLim ("GLTF_ACC_ARRAY_MAX", pfx ^ " element count exceeds Array.maxLen")
           else ()
         val totalElems = IntInf.toInt totalElemsInf
-        val nBvs = Vector.length bvs
 
-        fun readElemAt (bytes : Word8Vector.vector, baseOff : int, writeFn : int * int -> unit) : unit =
-          if not isMatrix then
-            let
-              fun cLoop c =
-                if c >= numComps then ()
-                else (writeFn (c, baseOff + c * csz); cLoop (c + 1))
-            in
-              cLoop 0
-            end
-          else
-            let
-              fun colLoop col =
-                if col >= cols then ()
-                else
-                  let
-                    fun rowLoop row =
-                      if row >= rows then ()
-                      else
-                        (writeFn (col * rows + row, baseOff + col * colStride + row * csz);
-                         rowLoop (row + 1))
-                  in
-                    rowLoop 0;
-                    colLoop (col + 1)
-                  end
-            in
-              colLoop 0
-            end
+        (* Hoisted component readers *)
+        fun makeRealReader (bytes : Word8Vector.vector) : int -> real =
+          case (ct, norm) of
+            (CompF32, _) =>
+              (fn off =>
+                let val x = BinaryFloat.getF32LE (bytes, off)
+                in if Real.isFinite x then x else failFmt ("GLTF_NONFINITE_FLOAT", "non-finite float32 in accessor buffer") end)
+          | (CompI8, true) => (fn off => Real.max (Real.fromInt (Binary.getI8 (bytes, off)) / 127.0, ~1.0))
+          | (CompI8, false) => (fn off => Real.fromInt (Binary.getI8 (bytes, off)))
+          | (CompU8, true) => (fn off => Real.fromInt (Binary.getU8 (bytes, off)) / 255.0)
+          | (CompU8, false) => (fn off => Real.fromInt (Binary.getU8 (bytes, off)))
+          | (CompI16, true) => (fn off => Real.max (Real.fromInt (Binary.getI16LE (bytes, off)) / 32767.0, ~1.0))
+          | (CompI16, false) => (fn off => Real.fromInt (Binary.getI16LE (bytes, off)))
+          | (CompU16, true) => (fn off => Real.fromInt (Binary.getU16LE (bytes, off)) / 65535.0)
+          | (CompU16, false) => (fn off => Real.fromInt (Binary.getU16LE (bytes, off)))
+          | (CompU32, true) => (fn off => Binary.word32ToReal (Binary.getU32LE (bytes, off)) / 4294967295.0)
+          | (CompU32, false) => (fn off => Binary.word32ToReal (Binary.getU32LE (bytes, off)))
 
-        fun buildDense (realArrOpt, intArrOpt) =
-          (case optInt (pfx, "bufferView", aj) of
+        fun makeIntReader (bytes : Word8Vector.vector) : int -> int =
+          case ct of
+            CompI8 => (fn off => Binary.getI8 (bytes, off))
+          | CompU8 => (fn off => Binary.getU8 (bytes, off))
+          | CompI16 => (fn off => Binary.getI16LE (bytes, off))
+          | CompU16 => (fn off => Binary.getU16LE (bytes, off))
+          | CompU32 =>
+              (fn off =>
+                case Binary.u32ToInt (Binary.getU32LE (bytes, off)) of
+                  SOME i => i
+                | NONE => failLim ("GLTF_U32_OVERFLOW", "uint32 value overflows SML int"))
+          | CompF32 =>
+              (fn _ => failAttr ("GLTF_INT_ACC_FLOAT", "expected integer accessor, found FLOAT (5126)"))
+
+        fun fillReals (ra : RealArray.array) =
+          (case densePlanOpt of
              NONE => ()
-           | SOME bvIdx =>
-               if bvIdx < 0 orelse bvIdx >= nBvs then
-                 failIdx ("GLTF_ACC_BV_OOB", pfx ^ ".bufferView index out of bounds")
-               else
-                 let
-                   val bv = Vector.sub (bvs, bvIdx)
-                   val bvBytes = #bytes bv
-                   val bvLen = Word8Vector.length bvBytes
-                   val byteOff = Option.getOpt (optInt (pfx, "byteOffset", aj), 0)
-                   val stride = Option.getOpt (#byteStride bv, elemBytes)
-                   val () =
-                     if byteOff < 0 then
-                       failFmt ("GLTF_ACC_NEG_OFF", pfx ^ ".byteOffset must be non-negative")
-                     else if stride < elemBytes then
-                       failFmt ("GLTF_ACC_STRIDE", pfx ^ " bufferView byteStride smaller than element size")
-                     else if count > 0 then
-                       let
-                         val lastEnd =
-                           IntInf.+ (IntInf.fromInt byteOff,
-                             IntInf.+ (IntInf.* (IntInf.fromInt (count - 1), IntInf.fromInt stride),
-                                       IntInf.fromInt elemBytes))
-                       in
-                         if lastEnd > IntInf.fromInt bvLen then
-                           failFmt ("GLTF_ACC_BOUNDS",
-                             pfx ^ " exceeds bufferView[" ^ Int.toString bvIdx ^ "] length")
-                         else ()
-                       end
-                     else ()
-                   fun elemLoop i =
-                     if i >= count then ()
-                     else
-                       let
-                         val baseOff = byteOff + i * stride
-                         val dstBase = i * numComps
-                       in
-                         readElemAt (bvBytes, baseOff, fn (c, srcOff) =>
-                           case (realArrOpt, intArrOpt) of
-                             (SOME ra, _) =>
-                               RealArray.update (ra, dstBase + c, readCompAsReal (bvBytes, srcOff, ct, norm))
-                           | (_, SOME ia) =>
-                               Array.update (ia, dstBase + c, readCompAsInt (bvBytes, srcOff, ct))
-                           | (NONE, NONE) => ());
-                         elemLoop (i + 1)
-                       end
-                 in
-                   elemLoop 0
-                 end;
-           case optField ("sparse", aj) of
-             NONE => ()
-           | SOME sp =>
+           | SOME (bvBytes, byteOff, stride) =>
                let
-                 val spPfx = pfx ^ ".sparse"
-                 val _ = asObject (spPfx, sp)
-                 val spCount = asInt (spPfx ^ ".count", reqField (spPfx, "count", sp))
-                 val () =
-                   if spCount < 0 orelse spCount > count then
-                     failFmt ("GLTF_SPARSE_COUNT", spPfx ^ ".count out of range [0, accessor.count]")
-                   else ()
-                 val idxObj = reqField (spPfx, "indices", sp)
-                 val valObj = reqField (spPfx, "values", sp)
-                 val _ = asObject (spPfx ^ ".indices", idxObj)
-                 val _ = asObject (spPfx ^ ".values", valObj)
-                 val idxBvIdx = asInt (spPfx ^ ".indices.bufferView", reqField (spPfx ^ ".indices", "bufferView", idxObj))
-                 val idxOff = Option.getOpt (optInt (spPfx ^ ".indices", "byteOffset", idxObj), 0)
-                 val idxCtInt = asInt (spPfx ^ ".indices.componentType", reqField (spPfx ^ ".indices", "componentType", idxObj))
-                 val idxCt = parseCompType (spPfx ^ ".indices", idxCtInt)
-                 val () =
-                   case idxCt of
-                     CompU8 => ()
-                   | CompU16 => ()
-                   | CompU32 => ()
-                   | _ => failFmt ("GLTF_SPARSE_IDX_CT", spPfx ^ ".indices.componentType must be UNSIGNED_BYTE/SHORT/INT")
-                 val idxCsz = compByteSize idxCt
-                 val valBvIdx = asInt (spPfx ^ ".values.bufferView", reqField (spPfx ^ ".values", "bufferView", valObj))
-                 val valOff = Option.getOpt (optInt (spPfx ^ ".values", "byteOffset", valObj), 0)
-                 val () =
-                   if idxBvIdx < 0 orelse idxBvIdx >= nBvs then
-                     failIdx ("GLTF_SPARSE_IDX_BV", spPfx ^ ".indices.bufferView out of bounds")
-                   else if valBvIdx < 0 orelse valBvIdx >= nBvs then
-                     failIdx ("GLTF_SPARSE_VAL_BV", spPfx ^ ".values.bufferView out of bounds")
-                   else ()
-                 val idxBv = Vector.sub (bvs, idxBvIdx)
-                 val valBv = Vector.sub (bvs, valBvIdx)
-                 val idxBytes = #bytes idxBv
-                 val valBytes = #bytes valBv
-                 val idxEnd = IntInf.+ (IntInf.fromInt idxOff, IntInf.* (IntInf.fromInt spCount, IntInf.fromInt idxCsz))
-                 val valEnd = IntInf.+ (IntInf.fromInt valOff, IntInf.* (IntInf.fromInt spCount, IntInf.fromInt elemBytes))
-                 val () =
-                   if idxOff < 0 orelse idxEnd > IntInf.fromInt (Word8Vector.length idxBytes) then
-                     failFmt ("GLTF_SPARSE_IDX_BOUNDS", spPfx ^ ".indices exceeds bufferView bounds")
-                   else if valOff < 0 orelse valEnd > IntInf.fromInt (Word8Vector.length valBytes) then
-                     failFmt ("GLTF_SPARSE_VAL_BOUNDS", spPfx ^ ".values exceeds bufferView bounds")
-                   else ()
+                 val rd = makeRealReader bvBytes
+               in
+                 if not isMatrix andalso ct = CompF32 andalso stride = numComps * 4 then
+                   (* Tight float32 fast path *)
+                   let
+                     fun lp (k, srcOff) =
+                       if k >= totalElems then ()
+                       else
+                         let val x = BinaryFloat.getF32LE (bvBytes, srcOff)
+                         in
+                           if Real.isFinite x then
+                             (RealArray.update (ra, k, x); lp (k + 1, srcOff + 4))
+                           else
+                             failFmt ("GLTF_NONFINITE_FLOAT", "non-finite float32 in accessor buffer")
+                         end
+                   in
+                     lp (0, byteOff)
+                   end
+                 else if not isMatrix then
+                   let
+                     fun elemLoop (i, baseOff, dstBase) =
+                       if i >= count then ()
+                       else
+                         let
+                           fun cLoop (c, srcOff) =
+                             if c >= numComps then ()
+                             else (RealArray.update (ra, dstBase + c, rd srcOff); cLoop (c + 1, srcOff + csz))
+                         in
+                           cLoop (0, baseOff);
+                           elemLoop (i + 1, baseOff + stride, dstBase + numComps)
+                         end
+                   in
+                     elemLoop (0, byteOff, 0)
+                   end
+                 else
+                   let
+                     fun elemLoop (i, baseOff, dstBase) =
+                       if i >= count then ()
+                       else
+                         let
+                           fun colLoop col =
+                             if col >= cols then ()
+                             else
+                               let
+                                 val colBase = baseOff + col * colStride
+                                 val dstCol = dstBase + col * rows
+                                 fun rowLoop row =
+                                   if row >= rows then ()
+                                   else (RealArray.update (ra, dstCol + row, rd (colBase + row * csz));
+                                         rowLoop (row + 1))
+                               in
+                                 rowLoop 0; colLoop (col + 1)
+                               end
+                         in
+                           colLoop 0;
+                           elemLoop (i + 1, baseOff + stride, dstBase + numComps)
+                         end
+                   in
+                     elemLoop (0, byteOff, 0)
+                   end
+               end;
+           case sparsePlanOpt of
+             NONE => ()
+           | SOME (spPfx, spCount, idxBytes, idxOff, idxCt, idxCsz, valBytes, valOff) =>
+               let
+                 val rd = makeRealReader valBytes
                  fun patchLoop (k, prevIdx) =
                    if k >= spCount then ()
                    else
@@ -880,13 +1017,125 @@ struct
                        val dstBase = idx * numComps
                        val srcBase = valOff + k * elemBytes
                      in
-                       readElemAt (valBytes, srcBase, fn (c, srcOff) =>
-                         case (realArrOpt, intArrOpt) of
-                           (SOME ra, _) =>
-                             RealArray.update (ra, dstBase + c, readCompAsReal (valBytes, srcOff, ct, norm))
-                         | (_, SOME ia) =>
-                             Array.update (ia, dstBase + c, readCompAsInt (valBytes, srcOff, ct))
-                         | (NONE, NONE) => ());
+                       if not isMatrix then
+                         let
+                           fun cLoop c =
+                             if c >= numComps then ()
+                             else (RealArray.update (ra, dstBase + c, rd (srcBase + c * csz)); cLoop (c + 1))
+                         in cLoop 0 end
+                       else
+                         let
+                           fun colLoop col =
+                             if col >= cols then ()
+                             else
+                               let
+                                 fun rowLoop row =
+                                   if row >= rows then ()
+                                   else (RealArray.update (ra, dstBase + col * rows + row,
+                                           rd (srcBase + col * colStride + row * csz));
+                                         rowLoop (row + 1))
+                               in rowLoop 0; colLoop (col + 1) end
+                         in colLoop 0 end;
+                       patchLoop (k + 1, idx)
+                     end
+               in
+                 patchLoop (0, ~1)
+               end)
+
+        fun fillInts (ia : int array) =
+          (case densePlanOpt of
+             NONE => ()
+           | SOME (bvBytes, byteOff, stride) =>
+               let
+                 val rd = makeIntReader bvBytes
+               in
+                 if not isMatrix andalso numComps = 1 andalso stride = csz then
+                   let
+                     fun lp (i, srcOff) =
+                       if i >= count then ()
+                       else (Array.update (ia, i, rd srcOff); lp (i + 1, srcOff + csz))
+                   in
+                     lp (0, byteOff)
+                   end
+                 else if not isMatrix then
+                   let
+                     fun elemLoop (i, baseOff, dstBase) =
+                       if i >= count then ()
+                       else
+                         let
+                           fun cLoop (c, srcOff) =
+                             if c >= numComps then ()
+                             else (Array.update (ia, dstBase + c, rd srcOff); cLoop (c + 1, srcOff + csz))
+                         in
+                           cLoop (0, baseOff);
+                           elemLoop (i + 1, baseOff + stride, dstBase + numComps)
+                         end
+                   in
+                     elemLoop (0, byteOff, 0)
+                   end
+                 else
+                   let
+                     fun elemLoop (i, baseOff, dstBase) =
+                       if i >= count then ()
+                       else
+                         let
+                           fun colLoop col =
+                             if col >= cols then ()
+                             else
+                               let
+                                 val colBase = baseOff + col * colStride
+                                 val dstCol = dstBase + col * rows
+                                 fun rowLoop row =
+                                   if row >= rows then ()
+                                   else (Array.update (ia, dstCol + row, rd (colBase + row * csz));
+                                         rowLoop (row + 1))
+                               in rowLoop 0; colLoop (col + 1) end
+                         in
+                           colLoop 0;
+                           elemLoop (i + 1, baseOff + stride, dstBase + numComps)
+                         end
+                   in
+                     elemLoop (0, byteOff, 0)
+                   end
+               end;
+           case sparsePlanOpt of
+             NONE => ()
+           | SOME (spPfx, spCount, idxBytes, idxOff, idxCt, idxCsz, valBytes, valOff) =>
+               let
+                 val rd = makeIntReader valBytes
+                 fun patchLoop (k, prevIdx) =
+                   if k >= spCount then ()
+                   else
+                     let
+                       val idx = readCompAsInt (idxBytes, idxOff + k * idxCsz, idxCt)
+                       val () =
+                         if idx < 0 orelse idx >= count then
+                           failIdx ("GLTF_SPARSE_INDEX_OOB", spPfx ^ " index " ^ Int.toString idx ^ " out of bounds")
+                         else if #strictSpec opts andalso idx <= prevIdx then
+                           failFmt ("GLTF_SPARSE_ORDER", spPfx ^ " indices are not strictly increasing")
+                         else ()
+                       val dstBase = idx * numComps
+                       val srcBase = valOff + k * elemBytes
+                     in
+                       if not isMatrix then
+                         let
+                           fun cLoop c =
+                             if c >= numComps then ()
+                             else (Array.update (ia, dstBase + c, rd (srcBase + c * csz)); cLoop (c + 1))
+                         in cLoop 0 end
+                       else
+                         let
+                           fun colLoop col =
+                             if col >= cols then ()
+                             else
+                               let
+                                 fun rowLoop row =
+                                   if row >= rows then ()
+                                   else (Array.update (ia, dstBase + col * rows + row,
+                                           rd (srcBase + col * colStride + row * csz));
+                                         rowLoop (row + 1))
+                               in rowLoop 0; colLoop (col + 1) end
+                         in colLoop 0 end;
                        patchLoop (k + 1, idx)
                      end
                in
@@ -896,14 +1145,14 @@ struct
         if asInts then
           let
             val ia = Array.array (totalElems, 0)
-            val () = buildDense (NONE, SOME ia)
+            val () = fillInts ia
           in
             (AccInts (Array.vector ia), count, numComps)
           end
         else
           let
             val ra = RealArray.array (totalElems, 0.0)
-            val () = buildDense (SOME ra, NONE)
+            val () = fillReals ra
           in
             (AccReals (RealArray.vector ra), count, numComps)
           end
@@ -961,12 +1210,11 @@ struct
       | _ => failFmt ("GLTF_JPEG_DECODE", message)
     end
 
-  fun decodeImageBytes (limits : MeshIoLimits.limits, bytes : Word8Vector.vector, mimeOpt : string option)
+  fun decodeImageBytes (maxTexBytes : IntInf.int, bytes : Word8Vector.vector, mimeOpt : string option)
       : Image.t option * string option =
     let
-      val maxTexBytes = #maxTextureBytes limits
       val () =
-        if IntInf.fromInt (Word8Vector.length bytes) > maxTexBytes then
+        if IntInf.<= (maxTexBytes, IntInf.fromInt 0) orelse IntInf.> (IntInf.fromInt (Word8Vector.length bytes), maxTexBytes) then
           failLim ("GLTF_TEX_BYTES", "encoded texture size exceeds maxTextureBytes")
         else ()
       val maxIntInf = IntInf.fromInt (valOf Int.maxInt)
@@ -981,7 +1229,7 @@ struct
             val hdr = Png.inspectHeader bytes handle Png.PngError e => mapPngError e
             val rawBytes = IntInf.* (IntInf.fromInt (#width hdr), IntInf.* (IntInf.fromInt (#height hdr), IntInf.fromInt 4))
             val () =
-              if rawBytes > maxTexBytes then
+              if IntInf.> (rawBytes, maxTexBytes) then
                 failLim ("GLTF_TEX_BOMB",
                   "PNG decoded raster (" ^ Int.toString (#width hdr) ^ "x" ^ Int.toString (#height hdr)
                   ^ ") exceeds maxTextureBytes")
@@ -1000,10 +1248,9 @@ struct
       | SOME "image/jpeg" =>
           let
             val hdr = Jpeg.inspectHeader bytes handle Jpeg.JpegError e => mapJpegError e
-            val comps = Int.max (1, #components hdr)
-            val rawBytes = IntInf.* (IntInf.fromInt (#width hdr), IntInf.* (IntInf.fromInt (#height hdr), IntInf.fromInt comps))
+            val rawBytes = IntInf.* (IntInf.fromInt (#width hdr), IntInf.* (IntInf.fromInt (#height hdr), IntInf.fromInt 4))
             val () =
-              if rawBytes > maxTexBytes then
+              if IntInf.> (rawBytes, maxTexBytes) then
                 failLim ("GLTF_TEX_BOMB",
                   "JPEG decoded raster (" ^ Int.toString (#width hdr) ^ "x" ^ Int.toString (#height hdr)
                   ^ ") exceeds maxTextureBytes")
@@ -1073,7 +1320,8 @@ struct
                 NONE => (NONE, mimeEff)
               | SOME bs =>
                   let
-                    val (imOpt, sniffedMime) = decodeImageBytes (limits, bs, mimeEff)
+                    val remBudget = IntInf.- (#maxTextureBytes limits, !totalDecodedBytes)
+                    val (imOpt, sniffedMime) = decodeImageBytes (remBudget, bs, mimeEff)
                     val () =
                       case imOpt of
                         NONE => ()
@@ -1083,7 +1331,7 @@ struct
                                        IntInf.* (IntInf.fromInt (Image.height im), IntInf.fromInt 4))
                             val nextTotal = IntInf.+ (!totalDecodedBytes, sz)
                           in
-                            if nextTotal > #maxTextureBytes limits then
+                            if IntInf.> (nextTotal, #maxTextureBytes limits) then
                               failLim ("GLTF_TOTAL_TEX_LIMIT", "cumulative decoded texture bytes exceed maxTextureBytes")
                             else totalDecodedBytes := nextTotal
                           end
@@ -1571,7 +1819,12 @@ struct
               val bvBytes = #bytes (Vector.sub (bvs, bvIdx))
               val payload = MeshDraco.decodePayload limits bvBytes
               val nv = #vertexCount payload
-              val () = (totalVerts := !totalVerts + nv; MeshIoLimits.checkVertices (limits, !totalVerts))
+              val nextVertsInf = IntInf.+ (IntInf.fromInt (!totalVerts), IntInf.fromInt nv)
+              val maxVInf = IntInf.fromInt (#maxVertices (MeshIoLimits.core limits))
+              val () =
+                if IntInf.> (nextVertsInf, maxVInf) then
+                  failLim ("LIMIT_VERTICES", "glTF vertex count exceeds maxVertices")
+                else totalVerts := IntInf.toInt nextVertsInf
               val dAttrs = #attributes payload
               fun findByUid uid =
                 let
@@ -1659,7 +1912,12 @@ struct
                 if #numComps posMeta <> 3 then
                   failAttr ("GLTF_POS_COMPS", pfx ^ ".POSITION must be VEC3")
                 else ()
-              val () = (totalVerts := !totalVerts + posCount; MeshIoLimits.checkVertices (limits, !totalVerts))
+              val nextVertsInf = IntInf.+ (IntInf.fromInt (!totalVerts), IntInf.fromInt posCount)
+              val maxVInf = IntInf.fromInt (#maxVertices (MeshIoLimits.core limits))
+              val () =
+                if IntInf.> (nextVertsInf, maxVInf) then
+                  failLim ("LIMIT_VERTICES", "glTF vertex count exceeds maxVertices")
+                else totalVerts := IntInf.toInt nextVertsInf
               val (posVec, _, _) = readAccessorReals (opts, bvs, accs, posAccIdx)
               val normR = ref (NONE : RealVector.vector option)
               val tangR = ref (NONE : RealVector.vector option)
@@ -1732,12 +1990,17 @@ struct
                           | AccInts iv => custR := (attrName, Mesh.CustomInt {components = c, data = iv}) :: (!custR)
                         end
                 end) attrsList
+              val maxTInf = IntInf.fromInt (#maxTriangles (MeshIoLimits.core limits))
+              fun checkEstTris est =
+                if IntInf.> (IntInf.+ (IntInf.fromInt (!totalTris), IntInf.fromInt est), maxTInf) then
+                  failLim ("LIMIT_TRIANGLES", "glTF triangle count exceeds maxTriangles")
+                else ()
               val idxs =
                 case optInt (pfx, "indices", pj) of
                   NONE =>
                     let
                       val estTris = estTrisForMode (mode, posCount)
-                      val () = MeshIoLimits.checkTriangles (limits, !totalTris + estTris)
+                      val () = checkEstTris estTris
                     in
                       Vector.tabulate (posCount, fn i => i)
                     end
@@ -1747,9 +2010,15 @@ struct
                       val () =
                         if #numComps idxMeta <> 1 then
                           failAttr ("GLTF_IDX_COMPS", pfx ^ ".indices accessor must be SCALAR")
+                        else if #strictSpec opts then
+                          (case #compType idxMeta of
+                             CompU8 => ()
+                           | CompU16 => ()
+                           | CompU32 => ()
+                           | _ => failAttr ("GLTF_IDX_TYPE", pfx ^ ".indices must be unsigned integer"))
                         else ()
                       val estTris = estTrisForMode (mode, #count idxMeta)
-                      val () = MeshIoLimits.checkTriangles (limits, !totalTris + estTris)
+                      val () = checkEstTris estTris
                       val (iv, _, _) = readAccessorInts (opts, bvs, accs, idxAcc)
                     in
                       iv
@@ -1765,7 +2034,11 @@ struct
 
       val triIndices = convertPrimitiveModeToTriangles (limits, mode, rawIdxs)
       val triCount = Vector.length triIndices div 3
-      val () = (totalTris := !totalTris + triCount; MeshIoLimits.checkTriangles (limits, !totalTris))
+      val nextTrisInf = IntInf.+ (IntInf.fromInt (!totalTris), IntInf.fromInt triCount)
+      val () =
+        if IntInf.> (nextTrisInf, IntInf.fromInt (#maxTriangles (MeshIoLimits.core limits))) then
+          failLim ("LIMIT_TRIANGLES", "glTF triangle count exceeds maxTriangles")
+        else totalTris := IntInf.toInt nextTrisInf
       val () =
         Vector.app (fn vi =>
           if vi < 0 orelse vi >= vCount then
@@ -2049,6 +2322,14 @@ struct
             case optField ("matrix", nj) of
               SOME mv =>
                 let
+                  val () =
+                    if #strictSpec opts
+                       andalso (Option.isSome (optField ("translation", nj))
+                                orelse Option.isSome (optField ("rotation", nj))
+                                orelse Option.isSome (optField ("scale", nj)))
+                    then
+                      failFmt ("GLTF_NODE_MATRIX_TRS", pfx ^ " cannot define both matrix and TRS properties")
+                    else ()
                   val xs = asArray (pfx ^ ".matrix", mv)
                   val () =
                     if List.length xs <> 16 then
@@ -2321,11 +2602,37 @@ struct
                         | _ => failFmt ("GLTF_ANIM_INTERP", sp ^ " unknown interpolation '" ^ interpStr ^ "'")
                       val inAcc = asInt (sp ^ ".input", reqField (sp, "input", sj))
                       val outAcc = asInt (sp ^ ".output", reqField (sp, "output", sj))
-                      val (times, _, inComps) = readAccessorReals (opts, bvs, accs, inAcc)
+                      val (times, inCount, inComps) = readAccessorReals (opts, bvs, accs, inAcc)
                       val () =
                         if inComps <> 1 then failAttr ("GLTF_ANIM_IN_COMPS", sp ^ ".input must be SCALAR")
                         else ()
-                      val (values, _, _) = readAccessorReals (opts, bvs, accs, outAcc)
+                      val (values, outCount, outComps) = readAccessorReals (opts, bvs, accs, outAcc)
+                      val expectedOutComps =
+                        case path of
+                          MeshScene.AnimTranslation => 3
+                        | MeshScene.AnimScale => 3
+                        | MeshScene.AnimRotation => 4
+                        | MeshScene.AnimWeights => 1
+                      val mult =
+                        case interp of
+                          MeshScene.AnimCubicSpline => 3
+                        | _ => 1
+                      val () =
+                        if outComps <> expectedOutComps then
+                          failAttr ("GLTF_ANIM_OUT_COMPS",
+                            sp ^ ".output component count does not match animation path")
+                        else if path = MeshScene.AnimWeights then
+                          let val denom = inCount * mult
+                          in
+                            if inCount > 0 andalso (outCount < denom orelse outCount mod denom <> 0) then
+                              failAttr ("GLTF_ANIM_OUT_LEN",
+                                sp ^ ".output length incompatible with weights keyframe count")
+                            else ()
+                          end
+                        else if outCount <> inCount * mult then
+                          failAttr ("GLTF_ANIM_OUT_LEN",
+                            sp ^ ".output count does not match sampler input keyframe count")
+                        else ()
                       val ch : MeshScene.anim_channel = {
                         targetNode = targetNode,
                         path = path,
@@ -2415,14 +2722,14 @@ struct
       if isGlb bytes then
         let
           val (jsonBytes, binOpt) = parseGlb (opts, bytes)
-          val root = parseJsonBytes jsonBytes
+          val root = parseJsonBytes (opts, jsonBytes)
         in
           decodeFromJsonAndBin (opts, root, binOpt)
         end
       else
         let
           val () = MeshIoLimits.checkBufferBytes (#limits opts, IntInf.fromInt (Word8Vector.length bytes))
-          val root = parseJsonBytes bytes
+          val root = parseJsonBytes (opts, bytes)
         in
           decodeFromJsonAndBin (opts, root, NONE)
         end
@@ -2431,11 +2738,9 @@ struct
   fun decodeString (opts : read_options) (jsonText : string) : gltf_asset =
     let
       val () = MeshIoLimits.validate (#limits opts)
-      val () = MeshIoLimits.checkBufferBytes (#limits opts, IntInf.fromInt (String.size jsonText))
-      val root =
-        Json.parse jsonText
-        handle JsonPos.JsonError err =>
-          failSyn ("GLTF_JSON_PARSE", JsonPos.formatError err)
+      val bytes = Byte.stringToBytes jsonText
+      val () = MeshIoLimits.checkBufferBytes (#limits opts, IntInf.fromInt (Word8Vector.length bytes))
+      val root = parseJsonBytes (opts, bytes)
     in
       decodeFromJsonAndBin (opts, root, NONE)
     end
@@ -2444,6 +2749,7 @@ struct
     let
       val asset = decode opts bytes
       val sc = #scene asset
+      val () = MeshIoUtil.checkFlattenedSceneLimits (MeshIoLimits.core (#limits opts), sc)
       val pose = MeshScene.restPose sc
     in
       MeshScene.flattenToMesh pose sc
@@ -2581,7 +2887,9 @@ struct
                       "node rotation quaternion is not unit length")
                   else ()
                 end
-            | MeshScene.TransformMatrix _ => ()
+            | MeshScene.TransformMatrix m =>
+                Vector.app (fn x => checkFiniteReal (issues, nPtr ^ "/matrix", "matrix entry", x))
+                  (Geom3d.toCols4 m)
           end) (#nodes sc)
 
       (* Check materials *)
@@ -2589,18 +2897,18 @@ struct
         Vector.appi (fn (mi, mat) =>
           let val mPtr = "/materials/" ^ Int.toString mi
           in
-            if #metallicFactor mat < 0.0 orelse #metallicFactor mat > 1.0 then
+            if not (Real.isFinite (#metallicFactor mat)) orelse #metallicFactor mat < 0.0 orelse #metallicFactor mat > 1.0 then
               addIssue (issues, "ERROR", "METALLIC_RANGE", mPtr ^ "/metallicFactor",
                 "metallicFactor out of [0, 1]")
             else ();
-            if #roughnessFactor mat < 0.0 orelse #roughnessFactor mat > 1.0 then
+            if not (Real.isFinite (#roughnessFactor mat)) orelse #roughnessFactor mat < 0.0 orelse #roughnessFactor mat > 1.0 then
               addIssue (issues, "ERROR", "ROUGHNESS_RANGE", mPtr ^ "/roughnessFactor",
                 "roughnessFactor out of [0, 1]")
             else ();
-            if #ior mat <= 0.0 then
+            if not (Real.isFinite (#ior mat)) orelse #ior mat <= 0.0 then
               addIssue (issues, "ERROR", "IOR_NONPOS", mPtr ^ "/ior", "ior must be > 0")
             else ();
-            if #emissiveStrength mat < 0.0 then
+            if not (Real.isFinite (#emissiveStrength mat)) orelse #emissiveStrength mat < 0.0 then
               addIssue (issues, "ERROR", "EMISSIVE_NEG", mPtr ^ "/emissiveStrength",
                 "emissiveStrength must be >= 0")
             else ()
@@ -2633,7 +2941,10 @@ struct
   (* ---- Encoding helpers ---- *)
 
   fun fmtReal (x : real) : Json.value =
-    if Real.== (x, 0.0) then Json.Number "0"
+    if not (Real.isFinite x) then
+      MeshError.fail (MeshError.Degenerate, "GLTF_ENCODE_NONFINITE",
+        "cannot serialize non-finite floating-point value to glTF JSON")
+    else if Real.== (x, 0.0) then Json.Number "0"
     else
       let
         val s = Real.fmt (StringCvt.GEN (SOME 9)) x
@@ -2692,7 +3003,11 @@ struct
       val sc = #scene asset
       val binBuf = ByteBuf.new 4096
       val bufferViews = ref ([] : Json.value list)
+      val bvCountRef = ref 0
       val accessors = ref ([] : Json.value list)
+      val accCountRef = ref 0
+      val hasMeshoptRef = ref false
+      val meshoptFallbackBytesRef = ref 0
       val extUsedSet = ref ([] : string list)
       val extReqSet = ref ([] : string list)
 
@@ -2712,7 +3027,8 @@ struct
           val len = Word8Vector.length bytes
           val () = ByteBuf.pushBytes (binBuf, bytes)
           val () = ByteBuf.padAlign (binBuf, 4)
-          val bvIdx = List.length (!bufferViews)
+          val bvIdx = !bvCountRef
+          val () = bvCountRef := bvIdx + 1
           val fields =
             [("buffer", Json.int 0), ("byteOffset", Json.int off), ("byteLength", Json.int len)]
             @ optPair ("byteStride", Option.map Json.int strideOpt)
@@ -2730,6 +3046,7 @@ struct
                             targetOpt : int option) : int =
         let
           val () = addExtReq "EXT_meshopt_compression"
+          val () = hasMeshoptRef := true
           val compressed = MeshOptCodec.encodeBuffer {
             count = count,
             byteStride = stride,
@@ -2742,6 +3059,9 @@ struct
           val cLen = Word8Vector.length compressed
           val () = ByteBuf.pushBytes (binBuf, compressed)
           val () = ByteBuf.padAlign (binBuf, 4)
+          val uncompLen = count * stride
+          val () =
+            if uncompLen > !meshoptFallbackBytesRef then meshoptFallbackBytesRef := uncompLen else ()
           val modeStr =
             case mode of
               MeshOptCodec.ModeAttributes => "ATTRIBUTES"
@@ -2761,14 +3081,16 @@ struct
              ("mode", Json.String modeStr),
              ("count", Json.int count)]
             @ optPair ("filter", Option.map Json.String filterStr)
+          (* Point fallback bufferView at fallback buffer 1 so bufferView.byteLength <= buffer.byteLength *)
           val bvFields =
-            [("buffer", Json.int 0),
+            [("buffer", Json.int 1),
              ("byteOffset", Json.int 0),
-             ("byteLength", Json.int (count * stride))]
+             ("byteLength", Json.int uncompLen)]
             @ optPair ("byteStride", if mode = MeshOptCodec.ModeAttributes then SOME (Json.int stride) else NONE)
             @ optPair ("target", Option.map Json.int targetOpt)
             @ [("extensions", Json.Object [("EXT_meshopt_compression", Json.Object extFields)])]
-          val bvIdx = List.length (!bufferViews)
+          val bvIdx = !bvCountRef
+          val () = bvCountRef := bvIdx + 1
         in
           bufferViews := Json.Object bvFields :: (!bufferViews);
           bvIdx
@@ -2781,7 +3103,8 @@ struct
                        tyStr : string,
                        minMaxOpt : (real list * real list) option) : int =
         let
-          val idx = List.length (!accessors)
+          val idx = !accCountRef
+          val () = accCountRef := idx + 1
           val fields =
             optPair ("bufferView", Option.map Json.int bvOpt)
             @ [("componentType", Json.int compType)]
@@ -2968,9 +3291,26 @@ struct
             CompressDraco dOpts =>
               let
                 val () = addExtReq "KHR_draco_mesh_compression"
-                val {bytes = drcBytes, attrIds} = MeshDraco.encodeMesh dOpts primMesh
+                val dracoMesh =
+                  case #method dOpts of
+                    MeshDraco.MethodEdgeBreaker =>
+                      if tCount > 0 then MeshRepair.removeUnreferencedVertices primMesh else primMesh
+                  | _ => primMesh
+                val dRaw = Mesh.toRaw dracoMesh
+                val dVCount = Mesh.vertexCount dracoMesh
+                val dTCount = Mesh.triangleCount dracoMesh
+                val {bytes = drcBytes, attrIds} = MeshDraco.encodeMesh dOpts dracoMesh
                 val bvIdx = pushBinBytes (drcBytes, NONE, NONE)
-                val posMinMax = computeMinMax (posVec, vCount, 3)
+                val posMinMax = computeMinMax (#positions dRaw, dVCount, 3)
+                fun customAttrInfo aName =
+                  case List.find (fn (k, _) => k = aName) (#customVertexAttrs dRaw) of
+                    NONE => (5126, false, "VEC3", NONE)
+                  | SOME (_, Mesh.CustomReal {components, ...}) =>
+                      let val tyStr = case components of 1 => "SCALAR" | 2 => "VEC2" | 3 => "VEC3" | _ => "VEC4"
+                      in (5126, false, tyStr, NONE) end
+                  | SOME (_, Mesh.CustomInt {components, ...}) =>
+                      let val tyStr = case components of 1 => "SCALAR" | 2 => "VEC2" | 3 => "VEC3" | _ => "VEC4"
+                      in (5125, false, tyStr, NONE) end
                 val attrPairs =
                   List.map (fn (aName, _) =>
                     let
@@ -2984,11 +3324,11 @@ struct
                         | "COLOR_0" => (5126, false, "VEC4", NONE)
                         | "JOINTS_0" => (5123, false, "VEC4", NONE)
                         | "WEIGHTS_0" => (5126, false, "VEC4", NONE)
-                        | _ => (5126, false, "VEC3", NONE)
+                        | _ => customAttrInfo aName
                     in
-                      emitAttribute (aName, NONE, ct, norm, vCount, tyStr, mm)
+                      emitAttribute (aName, NONE, ct, norm, dVCount, tyStr, mm)
                     end) attrIds
-                val idxAcc = addAccessor (NONE, if vCount <= 65535 then 5123 else 5125, false, 3 * tCount, "SCALAR", NONE)
+                val idxAcc = addAccessor (NONE, if dVCount <= 65535 then 5123 else 5125, false, 3 * dTCount, "SCALAR", NONE)
                 val dracoExt = Json.Object [
                   ("bufferView", Json.int bvIdx),
                   ("attributes", Json.Object (List.map (fn (k, u) => (k, Json.int u)) attrIds))
@@ -3485,14 +3825,17 @@ struct
       val nodesList =
         Vector.foldr (fn (nd : MeshScene.scene_node, acc) =>
           let
-            val effXform =
+            val quantMatOpt =
               case #meshIndex nd of
-                SOME mi =>
-                  (case Array.sub (meshQuantXform, mi) of
-                     SOME qm =>
-                       MeshScene.TransformMatrix (Geom3d.mul4 (MeshScene.nodeToMat4 (#transform nd), qm))
-                   | NONE => #transform nd)
-              | NONE => #transform nd
+                SOME mi => Array.sub (meshQuantXform, mi)
+              | NONE => NONE
+            val foldQuantIntoInst =
+              Option.isSome quantMatOpt andalso Option.isSome (#instanceTransforms nd)
+            val effXform =
+              case (foldQuantIntoInst, quantMatOpt) of
+                (false, SOME qm) =>
+                  MeshScene.TransformMatrix (Geom3d.mul4 (MeshScene.nodeToMat4 (#transform nd), qm))
+              | _ => #transform nd
             val xformFields =
               case effXform of
                 MeshScene.TransformTrs {translation = {dx, dy, dz}, rotation = {w, x, y, z}, scale = {dx = sx, dy = sy, dz = sz}} =>
@@ -3519,8 +3862,12 @@ struct
                     val tBuf = ByteBuf.new (12 * nInst)
                     val rBuf = ByteBuf.new (16 * nInst)
                     val sBuf = ByteBuf.new (12 * nInst)
-                    val () = Vector.app (fn im =>
+                    val () = Vector.app (fn im0 =>
                       let
+                        val im =
+                          case (foldQuantIntoInst, quantMatOpt) of
+                            (true, SOME qm) => Geom3d.mul4 (im0, qm)
+                          | _ => im0
                         val {translation = {dx, dy, dz}, rotation = {w, x, y, z}, scale = {dx = sx, dy = sy, dz = sz}} =
                           case Geom3d.mat4Decompose im of
                             SOME trs => trs
@@ -3585,6 +3932,7 @@ struct
         Vector.foldr (fn (anim : MeshScene.animation, acc) =>
           let
             val sampList = ref ([] : Json.value list)
+            val sampCountRef = ref 0
             val chanList = ref ([] : Json.value list)
             val () = Vector.app (fn ch =>
               let
@@ -3604,7 +3952,8 @@ struct
                     MeshScene.AnimStep => "STEP"
                   | MeshScene.AnimLinear => "LINEAR"
                   | MeshScene.AnimCubicSpline => "CUBICSPLINE"
-                val sampIdx = List.length (!sampList)
+                val sampIdx = !sampCountRef
+                val () = sampCountRef := sampIdx + 1
                 val () = sampList := Json.Object [
                   ("input", Json.int tAcc),
                   ("interpolation", Json.String interpStr),
@@ -3630,18 +3979,31 @@ struct
             Json.Object fields :: acc
           end) [] (#animations sc)
 
-      (* Finalize BIN buffer *)
+      (* Finalize BIN buffer (+ spec-compliant EXT_meshopt_compression fallback buffer if needed) *)
+      val () =
+        if !hasMeshoptRef andalso ByteBuf.length binBuf = 0 then ByteBuf.pushZeros (binBuf, 4)
+        else ()
       val binBytes = ByteBuf.toVector binBuf
       val hasBin = Word8Vector.length binBytes > 0
+      val meshoptFallbackBuf =
+        if !hasMeshoptRef then
+          [Json.Object [
+             ("byteLength", Json.int (Int.max (1, !meshoptFallbackBytesRef))),
+             ("extensions", Json.Object [
+                ("EXT_meshopt_compression", Json.Object [("fallback", Json.Bool true)])
+              ])
+           ]]
+        else []
       val buffersList =
         if not hasBin then []
         else if #binaryGlb opts then
-          [Json.Object [("byteLength", Json.int (Word8Vector.length binBytes))]]
+          Json.Object [("byteLength", Json.int (Word8Vector.length binBytes))] :: meshoptFallbackBuf
         else
           let
             val uri = "data:application/octet-stream;base64," ^ Base64.encode binBytes
           in
-            [Json.Object [("byteLength", Json.int (Word8Vector.length binBytes)), ("uri", Json.String uri)]]
+            Json.Object [("byteLength", Json.int (Word8Vector.length binBytes)), ("uri", Json.String uri)]
+            :: meshoptFallbackBuf
           end
 
       val rootsList = List.tabulate (Vector.length (#roots sc), fn i => Json.int (Vector.sub (#roots sc, i)))
@@ -3743,18 +4105,26 @@ struct
 
   fun readFile (opts : read_options) (path : string) : gltf_asset =
     let
+      val lim = #limits opts
+      val () = MeshIoLimits.validate lim
       val dir = OS.Path.dir path
       val baseDir = if dir = "" then "." else dir
-      val resolver = sandboxDirResolver baseDir
+      val resolver =
+        MeshIoUtil.sandboxDirResolverBounded {
+          prefix = "GLTF",
+          percentDecode = true,
+          rejectUriScheme = true,
+          maxBytes = SOME (IntInf.max (#maxBufferBytes lim, #maxTextureBytes lim))
+        } baseDir
       val bytes =
-        FileIo.readBytesBounded (#maxBufferBytes (#limits opts), path)
+        FileIo.readBytesBounded (#maxBufferBytes lim, path)
         handle FileIo.FileTooLarge {limit, ...} =>
           failLim ("GLTF_FILE_TOO_LARGE",
             "file '" ^ path ^ "' exceeds maxBufferBytes (" ^ IntInf.toString limit ^ " bytes)")
              | IO.Io {function, ...} =>
           failIo ("GLTF_READ_FILE", "failed reading '" ^ path ^ "' (" ^ function ^ ")")
       val opts' = {
-        limits = #limits opts,
+        limits = lim,
         resolver = resolver,
         decodeImages = #decodeImages opts,
         decodeCompressed = #decodeCompressed opts,

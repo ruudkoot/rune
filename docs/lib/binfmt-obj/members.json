@@ -1,20 +1,20 @@
 {
  "signatures": {
   "BINFMT_ELF_COMPRESSED": {
-   "doc": "The payload of an ELF `SHF_COMPRESSED` section, decompressed by `lib/compress`\n(zlib or zstd), within the limits' `maxDecompressedBytes`\n(docs/plans/lib/binfmt.md, M3).\n\n**See also** `BINFMT_ELF`, `BINFMT_OBJ`, `ZLIB`, `ZSTD`\n\n",
+   "doc": "Decompression of ELF `SHF_COMPRESSED` sections (`Zlib` or `Zstd`) under\n`BinfmtLimits.limits` (docs/plans/lib/binfmt.md, M3).\n\n**See also** `BINFMT_ELF`, `BINFMT_OBJ`, `ZLIB`, `ZSTD`\n\n",
    "page": "sig/BINFMT_ELF_COMPRESSED.md",
    "members": [
     {
      "kind": "val",
      "name": "sectionDataDecompressed",
      "spec": "val sectionDataDecompressed : BinfmtLimits.limits -> BinfmtElf.elf * BinfmtElf.section -> Word8Vector.vector",
-     "doc": "`sectionDataDecompressed limits (elf, sec)` returns `sec`'s payload, transparently decompressing `SHF_COMPRESSED` (`Zlib` or `Zstd`) sections.\n\nA section without `SHF_COMPRESSED` is returned as it is. Raises\n`BinfmtError.Error` for a truncated header, an unknown algorithm, a\ncorrupt stream, or one that would exceed `#maxDecompressedBytes limits`.\n\n",
+     "doc": "`sectionDataDecompressed limits (elf, sec)` returns `sec`'s payload, decompressing `SHF_COMPRESSED` (`Zlib` or `Zstd`) sections.\n\nA section without `SHF_COMPRESSED` is returned unchanged.\n\n**Raises** `BinfmtError.Error` on truncated headers, unknown algorithms, corrupt streams, size mismatches in strict mode, or output exceeding `#maxDecompressedBytes limits`.\n\n",
      "page": "sig/BINFMT_ELF_COMPRESSED.md#val-sectiondatadecompressed"
     }
    ]
   },
   "BINFMT_OBJ": {
-   "doc": "Unified cross-platform binary reader, debugger symbol/source lookup,\ncross-platform relocatable object builder (ELF, COFF, Mach-O), and mini\nstatic linker/relocator (docs/plans/lib/binfmt.md, M8).\n\n**See also** `BINFMT_ARCH`, `BINFMT_ELF`, `BINFMT_PE`, `BINFMT_MACHO`, `BINFMT_AR`, `BINFMT_DWARF`\n\n",
+   "doc": "Unified binary reader, debugger lookups, cross-platform object builder, and\nmini static linker (docs/plans/lib/binfmt.md, M8).\n\nSupports ELF, PE/COFF, Mach-O/Fat, `ar`, and WebAssembly inspection plus\nELF, COFF, and Mach-O relocatable object emission and ELF64 static linking.\n\n**See also** `BINFMT_ARCH`, `BINFMT_ELF`, `BINFMT_PE`, `BINFMT_MACHO`, `BINFMT_AR`, `BINFMT_DWARF`\n\n",
    "page": "sig/BINFMT_OBJ.md",
    "members": [
     {
@@ -63,14 +63,14 @@
      "kind": "val",
      "name": "parse",
      "spec": "val parse : BinfmtLimits.limits -> Word8Vector.vector -> binary",
-     "doc": "`parse limits bytes` auto-detects ELF, PE/COFF, Mach-O/Fat, `ar`, or WASM and returns a unified `binary`.\n\n",
+     "doc": "`parse limits bytes` auto-detects ELF, PE/COFF, Mach-O/Fat, `ar`, or WASM and returns a unified `binary`.\n\n**Raises** `BinfmtError.Error` on unrecognized format, malformed headers, or exceeded limits.\n\n",
      "page": "sig/BINFMT_OBJ.md#val-parse"
     },
     {
      "kind": "val",
      "name": "parseFile",
      "spec": "val parseFile : BinfmtLimits.limits -> string -> binary",
-     "doc": "`parseFile limits path` reads `path` from disk and parses it via `parse`.\n\n",
+     "doc": "`parseFile limits path` reads `path` from disk up to `#maxFileBytes limits` and parses it via `parse`.\n\n**Raises** `BinfmtError.Error` if the file exceeds `#maxFileBytes limits` or fails parsing.\n\n",
      "page": "sig/BINFMT_OBJ.md#val-parsefile"
     },
     {
@@ -133,14 +133,14 @@
      "kind": "val",
      "name": "buildObject",
      "spec": "val buildObject : object_spec -> Word8Vector.vector",
-     "doc": "`buildObject spec` emits a native linkable object file (ELF `.o`, Windows COFF `.obj`, or macOS Mach-O `.o`) matching `#target spec`.\n\n",
+     "doc": "`buildObject spec` emits a native linkable object file (ELF `.o`, Windows COFF `.obj`, or macOS Mach-O `.o`) matching `#target spec`.\n\n**Raises** `BinfmtError.Error` on unsupported target format/width, unknown section names, or out-of-range offsets.\n\n",
      "page": "sig/BINFMT_OBJ.md#val-buildobject"
     },
     {
      "kind": "val",
      "name": "linkElf64",
      "spec": "val linkElf64 : {\n  target : BinfmtArch.target,\n  baseAddr : IntInf.int,\n  entrySymbol : string,\n  objects : Word8Vector.vector list,\n  archives : Word8Vector.vector list\n} -> Word8Vector.vector",
-     "doc": "`linkElf64 {target, baseAddr, entrySymbol, objects, archives}` links multiple ELF64 `.o` objects and `.a` archives into a standalone runnable static ELF64 executable.\n\nMerges `.text`, `.rodata`, and `.data` sections, pulls archive members\nsatisfying undefined references, resolves all symbol addresses, and patches\nrelocations using `BinfmtArch.applyRelocation`.\n\n",
+     "doc": "`linkElf64 {target, baseAddr, entrySymbol, objects, archives}` links ELF64 `.o` objects and `.a` archives into a static executable.\n\nMerges `.text`, `.rodata`, and `.data` sections, pulls archive members\nsatisfying undefined references, resolves local and global symbol addresses,\nand patches relocations using `BinfmtArch.applyRelocation`.\n\n**Raises** `BinfmtError.Error` on unsupported targets, undefined symbols, out-of-bounds relocation offsets, or relocation overflow.\n\n",
      "page": "sig/BINFMT_OBJ.md#val-linkelf64"
     }
    ]
@@ -166,7 +166,7 @@
    ]
   },
   "BINFMT_WASM": {
-   "doc": "WebAssembly binary module and LLVM relocatable object (linking / reloc\ncustom sections) reader and writer (docs/plans/lib/binfmt.md, M8).\n\n**See also** `BINFMT_ARCH`, `BINFMT_OBJ`, `BINARY`\n\n",
+   "doc": "WebAssembly binary module and LLVM relocatable object codec\n(docs/plans/lib/binfmt.md, M8).\n\n**See also** `BINFMT_ARCH`, `BINFMT_OBJ`, `BINARY`\n\n",
    "page": "sig/BINFMT_WASM.md",
    "members": [
     {
@@ -215,14 +215,14 @@
      "kind": "val",
      "name": "parse",
      "spec": "val parse : BinfmtLimits.limits -> Word8Vector.vector -> wasm",
-     "doc": "`parse limits bytes` parses a WebAssembly binary module or `.o` relocatable object.\n\n",
+     "doc": "`parse limits bytes` parses a WebAssembly binary module or `.o` relocatable object.\n\n**Raises** `BinfmtError.Error` on invalid magic, truncated sections, malformed ULEB128, or exceeded limits.\n\n",
      "page": "sig/BINFMT_WASM.md#val-parse"
     },
     {
      "kind": "val",
      "name": "encode",
      "spec": "val encode : section list -> Word8Vector.vector",
-     "doc": "`encode sections` encodes a WebAssembly v1 binary module from section definitions.\n\n",
+     "doc": "`encode sections` encodes a WebAssembly v1 binary module from section definitions.\n\n**Raises** `BinfmtError.Error` if any section id is outside `0..255`.\n\n",
      "page": "sig/BINFMT_WASM.md#val-encode"
     }
    ]

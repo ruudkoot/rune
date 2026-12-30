@@ -18,11 +18,11 @@ struct
            XPathAst.LKNCName k => Option.getOpt (Xdm.mapGet (m, mkString k), Xdm.empty)
          | XPathAst.LKInt iv => Option.getOpt (Xdm.mapGet (m, mkInt iv), Xdm.empty)
          | XPathAst.LKWild =>
-             List.foldr (fn ((_, v), acc) => Xdm.append (v, acc)) Xdm.empty (Xdm.mapEntries m)
+             concatSeqs (List.map (fn (_, v) => (XPathContext.tickStep (ctx, spanOpt); v)) (Xdm.mapEntries m))
          | XPathAst.LKExpr ke =>
              let val keys = atomize (evalFn (ctx, ke))
              in
-               List.foldr (fn (k, acc) => Xdm.append (Option.getOpt (Xdm.mapGet (m, k), Xdm.empty), acc)) Xdm.empty keys
+               concatSeqs (List.map (fn k => (XPathContext.tickStep (ctx, spanOpt); Option.getOpt (Xdm.mapGet (m, k), Xdm.empty))) keys)
              end)
     | Xdm.Array arr =>
         let
@@ -37,16 +37,18 @@ struct
           case keySpec of
             XPathAst.LKInt iv => lookupIdx iv
           | XPathAst.LKWild =>
-              List.foldr Xdm.append Xdm.empty (Xdm.arrayToList arr)
+              (XPathContext.tickWork (ctx, Xdm.arraySize arr, spanOpt);
+               concatSeqs (Xdm.arrayToList arr))
           | XPathAst.LKNCName k =>
               XPathAst.fail ("XPTY0004", "Cannot look up NCName '" ^ k ^ "' on array", spanOpt)
           | XPathAst.LKExpr ke =>
               let val keys = atomize (evalFn (ctx, ke))
                   fun oneKey a =
-                    case #value (coerceAtomic (NONE, {uri = SOME XPathAst.xsNs, localName = "integer", prefix = SOME "xs"}, a)) of
-                      XdmAtomic.AInteger iv => lookupIdx iv
-                    | _ => XPathAst.fail ("XPTY0004", "Array lookup key must be xs:integer", spanOpt)
-              in List.foldr (fn (a, acc) => Xdm.append (oneKey a, acc)) Xdm.empty keys end
+                    (XPathContext.tickStep (ctx, spanOpt);
+                     case #value (coerceAtomic (NONE, {uri = SOME XPathAst.xsNs, localName = "integer", prefix = SOME "xs"}, a)) of
+                       XdmAtomic.AInteger iv => lookupIdx iv
+                     | _ => XPathAst.fail ("XPTY0004", "Array lookup key must be xs:integer", spanOpt))
+              in concatSeqs (List.map oneKey keys) end
         end
     | _ =>
         XPathAst.fail ("XPTY0004", "Lookup '?' requires a map or array", spanOpt)
@@ -57,6 +59,7 @@ struct
       fun keep ([], _, acc) = List.rev acc
         | keep (it :: rest, pos, acc) =
             let
+              val () = XPathContext.tickStep (ctx, NONE)
               val pCtx = XPathContext.withContextFocus (SOME it, pos, sz) ctx
               val pVal = evalFn (pCtx, pred)
               val matched =
@@ -73,12 +76,37 @@ struct
       keep (items, 1, [])
     end
 
+  fun checkCallableArity (fnItem : Xdm.item, totalArity : int, spanOpt : XmlPos.span option) : unit =
+    let
+      val expectedArity =
+        case fnItem of
+          Xdm.Func f => Xdm.funcArity f
+        | Xdm.Map _ => 1
+        | Xdm.Array _ => 1
+        | _ => XPathAst.fail ("XPTY0004", "Target of dynamic call is not a function, map, or array", spanOpt)
+    in
+      if totalArity <> expectedArity then
+        XPathAst.fail ("XPTY0004", "Function call arity mismatch: expected " ^ Int.toString expectedArity ^ ", got " ^ Int.toString totalArity, spanOpt)
+      else ()
+    end
+
+  fun validateCastTarget (typeCheckHookOpt : (XmlName.qname * XdmAtomic.atomic -> bool) option, typeName : XmlName.qname) : unit =
+    if #uri typeName = SOME XPathAst.xsNs then
+      if #localName typeName = "anyAtomicType" orelse #localName typeName = "NOTATION" then
+        XPathAst.fail ("XPST0080", "Cannot cast to abstract type xs:" ^ #localName typeName, NONE)
+      else if #localName typeName <> "error" andalso not (isSome (XdmAtomic.builtinFromName (#localName typeName))) then
+        XPathAst.fail ("XPST0051", "Unknown type xs:" ^ #localName typeName, NONE)
+      else ()
+    else
+      case typeCheckHookOpt of
+        SOME _ => ()
+      | NONE => XPathAst.fail ("XPST0051", "Unknown atomic type '" ^ XmlName.qualifiedName typeName ^ "'", NONE)
+
   fun resolveCallable (ctx : XPathContext.dyn, q : XmlName.qname, arity : int, spanOpt : XmlPos.span option) : XPathContext.dyn * Xdm.seq list -> Xdm.seq =
     case XPathContext.lookupCustomFunc (ctx, q, arity) of
       SOME f =>
         (fn (c, args) =>
-          let val c' = XPathContext.enterCall (c, spanOpt)
-          in f (c', args) end)
+          XPathContext.withCallDepthGuard (c, spanOpt, fn c' => f (c', args)))
     | NONE =>
         (case XPathFo.lookupBuiltin (q, arity) of
            SOME bf => bf
@@ -117,7 +145,13 @@ struct
           (evalExpr (ctx, inner) handle ex => raise attachSpan (SOME sp, ex))
 
       | XPathAst.ESeq es =>
-          List.foldr (fn (e, acc) => Xdm.append (eval e, acc)) Xdm.empty es
+          let
+            fun evalAll ([], acc) = Xdm.fromList (List.rev acc)
+              | evalAll (e :: rest, acc) =
+                  evalAll (rest, List.revAppend (Xdm.toList (eval e), acc))
+          in
+            evalAll (es, [])
+          end
 
       | XPathAst.ELitInt iv => seqInt iv
       | XPathAst.ELitDec dv => seqAtomic (mkDec dv)
@@ -158,7 +192,8 @@ struct
               List.foldl (fn (p, curItems) => applyPredicate (ctx, p, curItems, evalExpr))
                 (List.map Xdm.Node tested) preds
             val filteredNodes = List.map (fn Xdm.Node nd => nd | _ => n) filteredItems
-            val sorted = sortDocumentOrder filteredNodes
+            val ordered = if XPathAst.isReverseAxis axis then List.rev filteredNodes else filteredNodes
+            val sorted = sortDocumentOrder ordered
           in
             Xdm.fromList (List.map Xdm.Node sorted)
           end
@@ -180,6 +215,7 @@ struct
                     fun stepAll ([], _, acc) = List.rev acc
                       | stepAll (it :: xs, pos, acc) =
                           let
+                            val () = XPathContext.tickStep (ctx, NONE)
                             val sCtx = XPathContext.withContextFocus (SOME it, pos, sz) ctx
                             val outItems = Xdm.toList (evalExpr (sCtx, step))
                           in
@@ -206,20 +242,29 @@ struct
             runSteps (eval first, rest)
           end
 
-      | XPathAst.ESimpleMap (e1, e2) =>
+      | XPathAst.ESimpleMap _ =>
           let
-            val inItems = Xdm.toList (eval e1)
-            val sz = List.length inItems
-            fun loop ([], _, acc) = Xdm.fromList (List.rev acc)
-              | loop (it :: rest, pos, acc) =
-                  let
-                    val mCtx = XPathContext.withContextFocus (SOME it, pos, sz) ctx
-                    val out = Xdm.toList (evalExpr (mCtx, e2))
-                  in
-                    loop (rest, pos + 1, List.revAppend (out, acc))
-                  end
+            fun collectMap (XPathAst.ESimpleMap (l, r), acc) = collectMap (l, r :: acc)
+              | collectMap (base, acc) = (base, acc)
+            val (baseE, rhsList) = collectMap (expr, [])
+            fun applyOne (curSeq, rhs) =
+              let
+                val inItems = Xdm.toList curSeq
+                val sz = List.length inItems
+                fun loop ([], _, acc) = Xdm.fromList (List.rev acc)
+                  | loop (it :: rest, pos, acc) =
+                      let
+                        val () = XPathContext.tickStep (ctx, NONE)
+                        val mCtx = XPathContext.withContextFocus (SOME it, pos, sz) ctx
+                        val out = Xdm.toList (evalExpr (mCtx, rhs))
+                      in
+                        loop (rest, pos + 1, List.revAppend (out, acc))
+                      end
+              in
+                loop (inItems, 1, [])
+              end
           in
-            loop (inItems, 1, [])
+            List.foldl (fn (rhs, cur) => applyOne (cur, rhs)) (eval baseE) rhsList
           end
 
       | XPathAst.EPostfix (base, postfixes) =>
@@ -235,16 +280,7 @@ struct
                         [it] => it
                       | _ => XPathAst.fail ("XPTY0004", "Dynamic function call requires a single function item", NONE)
                     val totalArity = List.length args
-                    val expectedArity =
-                      case fnItem of
-                        Xdm.Func f => Xdm.funcArity f
-                      | Xdm.Map _ => 1
-                      | Xdm.Array _ => 1
-                      | _ => XPathAst.fail ("XPTY0004", "Target of dynamic call is not a function, map, or array", NONE)
-                    val () =
-                      if totalArity <> expectedArity then
-                        XPathAst.fail ("XPTY0004", "Function call arity mismatch: expected " ^ Int.toString expectedArity ^ ", got " ^ Int.toString totalArity, NONE)
-                      else ()
+                    val () = checkCallableArity (fnItem, totalArity, NONE)
                     val (slots, phCount) = evalArgsWithPlaceholders (ctx, args, evalExpr)
                   in
                     if phCount = 0 then
@@ -260,7 +296,7 @@ struct
                   let
                     val pieces = List.map (fn it => evalLookupKey (ctx, keySpec, it, NONE, evalExpr)) (Xdm.toList curSeq)
                   in
-                    List.foldr Xdm.append Xdm.empty pieces
+                    concatSeqs pieces
                   end
           in
             List.foldl applyPf (eval base) postfixes
@@ -277,11 +313,16 @@ struct
               | loop (c, (v, e) :: more) =
                   let
                     val items = Xdm.toList (evalExpr (c, e))
-                    val pieces =
-                      List.map (fn it =>
-                        loop (XPathContext.withVariable (v, Xdm.singleton it) c, more)) items
+                    fun runItems ([], acc) = Xdm.fromList (List.rev acc)
+                      | runItems (it :: rest, acc) =
+                          let
+                            val () = XPathContext.tickStep (c, NONE)
+                            val piece = Xdm.toList (loop (XPathContext.withVariable (v, Xdm.singleton it) c, more))
+                          in
+                            runItems (rest, List.revAppend (piece, acc))
+                          end
                   in
-                    List.foldr Xdm.append Xdm.empty pieces
+                    runItems (items, [])
                   end
           in
             loop (ctx, bindings)
@@ -304,9 +345,9 @@ struct
                   let val items = Xdm.toList (evalExpr (c, e))
                   in
                     if isEvery then
-                      List.all (fn it => check (XPathContext.withVariable (v, Xdm.singleton it) c, more)) items
+                      List.all (fn it => (XPathContext.tickStep (c, NONE); check (XPathContext.withVariable (v, Xdm.singleton it) c, more))) items
                     else
-                      List.exists (fn it => check (XPathContext.withVariable (v, Xdm.singleton it) c, more)) items
+                      List.exists (fn it => (XPathContext.tickStep (c, NONE); check (XPathContext.withVariable (v, Xdm.singleton it) c, more))) items
                   end
           in
             seqBool (check (ctx, bindings))
@@ -315,11 +356,29 @@ struct
       | XPathAst.EIf (cond, tBr, eBr) =>
           if ebv (eval cond) then eval tBr else eval eBr
 
-      | XPathAst.EOr (e1, e2) =>
-          if ebv (eval e1) then seqBool true else seqBool (ebv (eval e2))
+      | XPathAst.EOr _ =>
+          let
+            fun collectOr (XPathAst.EOr (l, r), acc) = collectOr (l, r :: acc)
+              | collectOr (base, acc) = base :: acc
+            fun runOr [] = seqBool false
+              | runOr (e :: es) =
+                  (XPathContext.tickStep (ctx, NONE);
+                   if ebv (eval e) then seqBool true else runOr es)
+          in
+            runOr (collectOr (expr, []))
+          end
 
-      | XPathAst.EAnd (e1, e2) =>
-          if not (ebv (eval e1)) then seqBool false else seqBool (ebv (eval e2))
+      | XPathAst.EAnd _ =>
+          let
+            fun collectAnd (XPathAst.EAnd (l, r), acc) = collectAnd (l, r :: acc)
+              | collectAnd (base, acc) = base :: acc
+            fun runAnd [] = seqBool true
+              | runAnd (e :: es) =
+                  (XPathContext.tickStep (ctx, NONE);
+                   if not (ebv (eval e)) then seqBool false else runAnd es)
+          in
+            runAnd (collectAnd (expr, []))
+          end
 
       | XPathAst.EValueCmp (opK, e1, e2) =>
           let
@@ -346,7 +405,7 @@ struct
               | XPathAst.GLt => "<" | XPathAst.GLe => "<="
               | XPathAst.GGt => ">" | XPathAst.GGe => ">="
           in
-            seqBool (generalCompareWith (defCmp, tz) (opStr, eval e1, eval e2))
+            seqBool (generalCompareWithTick (defCmp, tz, fn () => XPathContext.tickStep (ctx, NONE)) (opStr, eval e1, eval e2))
           end
 
       | XPathAst.ENodeCmp (opK, e1, e2) =>
@@ -360,15 +419,29 @@ struct
                         | XPathAst.NodeAfter => Xdm.compareOrder (n1, n2) = GREATER)
            | _ => XPathAst.fail ("XPTY0004", "Node comparison requires singleton node operands", NONE))
 
-      | XPathAst.EStrConcat (e1, e2) =>
+      | XPathAst.EStrConcat _ =>
           let
+            fun collectConcat (XPathAst.EStrConcat (l, r), acc) = collectConcat (l, r :: acc)
+              | collectConcat (base, acc) = base :: acc
             fun toStr s =
               case atomize s of
                 [] => ""
               | [a] => XdmAtomic.canonicalString a
               | _ => XPathAst.fail ("XPTY0004", "String concatenation '||' operand must be singleton", NONE)
+            val exprs = collectConcat (expr, [])
+            fun evalParts ([], totalBytes, acc) =
+                  (XPathContext.tickWorkInf (ctx, totalBytes, NONE);
+                   seqString (String.concat (List.rev acc)))
+              | evalParts (e :: es, totalBytes, acc) =
+                  let
+                    val () = XPathContext.tickStep (ctx, NONE)
+                    val s = toStr (eval e)
+                    val nextTotal = IntInf.+ (totalBytes, IntInf.fromInt (size s))
+                  in
+                    evalParts (es, nextTotal, s :: acc)
+                  end
           in
-            seqString (toStr (eval e1) ^ toStr (eval e2))
+            evalParts (exprs, IntInf.fromInt 0, [])
           end
 
       | XPathAst.ERange (e1, e2) =>
@@ -387,23 +460,47 @@ struct
                 if IntInf.> (lo, hi) then Xdm.empty
                 else
                   let
+                    val countInf = IntInf.+ (IntInf.- (hi, lo), IntInf.fromInt 1)
+                    val () = XPathContext.tickWorkInf (ctx, countInf, NONE)
                     fun build (cur, acc) =
                       if IntInf.> (cur, hi) then Xdm.fromList (List.rev acc)
-                      else
-                        (XPathContext.tickStep (ctx, NONE);
-                         build (IntInf.+ (cur, IntInf.fromInt 1), Xdm.Atomic (mkInt cur) :: acc))
+                      else build (IntInf.+ (cur, IntInf.fromInt 1), Xdm.Atomic (mkInt cur) :: acc)
                   in build (lo, []) end
             | _ => Xdm.empty
           end
 
-      | XPathAst.EArith (opK, e1, e2) =>
-          evalArith (tz, opK, eval e1, eval e2)
+      | XPathAst.EArith _ =>
+          let
+            fun collectArith (XPathAst.EArith (opK, l, r), acc) = collectArith (l, (opK, r) :: acc)
+              | collectArith (base, acc) = (base, acc)
+            val (baseE, ops) = collectArith (expr, [])
+          in
+            List.foldl (fn ((opK, r), accVal) =>
+              (XPathContext.tickStep (ctx, NONE);
+               evalArith (tz, opK, accVal, eval r))) (eval baseE) ops
+          end
 
-      | XPathAst.EUnary (isPlus, e1) =>
-          evalUnary (isPlus, eval e1)
+      | XPathAst.EUnary _ =>
+          let
+            fun collectUnary (XPathAst.EUnary (isPlus, inner), acc) = collectUnary (inner, isPlus :: acc)
+              | collectUnary (base, acc) = (base, acc)
+            val (baseE, signs) = collectUnary (expr, [])
+          in
+            List.foldl (fn (isPlus, v) =>
+              (XPathContext.tickStep (ctx, NONE);
+               evalUnary (isPlus, v))) (eval baseE) signs
+          end
 
-      | XPathAst.ECombine (opK, e1, e2) =>
-          combineNodes (opK, eval e1, eval e2)
+      | XPathAst.ECombine _ =>
+          let
+            fun collectComb (XPathAst.ECombine (opK, l, r), acc) = collectComb (l, (opK, r) :: acc)
+              | collectComb (base, acc) = (base, acc)
+            val (baseE, ops) = collectComb (expr, [])
+          in
+            List.foldl (fn ((opK, r), accVal) =>
+              (XPathContext.tickStep (ctx, NONE);
+               combineNodes (opK, accVal, eval r))) (eval baseE) ops
+          end
 
       | XPathAst.EInstanceOf (e, st) =>
           seqBool (matchSequenceTypeWith (#typeCheckHook d) (st, eval e))
@@ -416,25 +513,21 @@ struct
           end
 
       | XPathAst.ECastAs (e, {typeName, optional}) =>
-          (case atomize (eval e) of
-             [] =>
-               if optional then Xdm.empty
-               else XPathAst.fail ("XPTY0004", "Cannot cast empty sequence without '?'", NONE)
-           | [a] =>
-               seqAtomic (castAtomicWith (#namespaces d, #defaultElementNs d, #typeCheckHook d, a, typeName))
-           | _ => XPathAst.fail ("XPTY0004", "Cannot cast sequence of more than one item", NONE))
+          let
+            val () = validateCastTarget (#typeCheckHook d, typeName)
+          in
+            case atomize (eval e) of
+              [] =>
+                if optional then Xdm.empty
+                else XPathAst.fail ("XPTY0004", "Cannot cast empty sequence without '?'", NONE)
+            | [a] =>
+                seqAtomic (castAtomicWith (#namespaces d, #defaultElementNs d, #typeCheckHook d, a, typeName))
+            | _ => XPathAst.fail ("XPTY0004", "Cannot cast sequence of more than one item", NONE)
+          end
 
       | XPathAst.ECastableAs (e, {typeName, optional}) =>
           let
-            (* Validate abstract/unknown target type statically first *)
-            val () =
-              if #uri typeName = SOME XPathAst.xsNs then
-                if #localName typeName = "anyAtomicType" orelse #localName typeName = "NOTATION" then
-                  XPathAst.fail ("XPST0080", "Cannot use 'castable as' with abstract type xs:" ^ #localName typeName, NONE)
-                else if #localName typeName <> "error" andalso not (isSome (XdmAtomic.builtinFromName (#localName typeName))) then
-                  XPathAst.fail ("XPST0051", "Unknown type xs:" ^ #localName typeName, NONE)
-                else ()
-              else ()
+            val () = validateCastTarget (#typeCheckHook d, typeName)
             val v = eval e
             val ok =
               (case atomize v of
@@ -447,55 +540,65 @@ struct
             seqBool ok
           end
 
-      | XPathAst.EArrow (lhs, target, args) =>
+      | XPathAst.EArrow _ =>
           let
-            val lhsVal = eval lhs
-            val (tailSlots, phCount) = evalArgsWithPlaceholders (ctx, args, evalExpr)
-            val allSlots = SOME lhsVal :: tailSlots
-            val totalArity = List.length allSlots
+            fun collectArrow (XPathAst.EArrow (l, tgt, args), acc) = collectArrow (l, (tgt, args) :: acc)
+              | collectArrow (base, acc) = (base, acc)
+            val (baseE, steps) = collectArrow (expr, [])
+            fun applyArrow ((target, args), lhsVal) =
+              let
+                val () = XPathContext.tickStep (ctx, NONE)
+                val (tailSlots, phCount) = evalArgsWithPlaceholders (ctx, args, evalExpr)
+                val allSlots = SOME lhsVal :: tailSlots
+                val totalArity = List.length allSlots
+              in
+                case target of
+                  XPathAst.ArrowQName q =>
+                    let val fnImpl = resolveCallable (ctx, q, totalArity, NONE)
+                    in
+                      if phCount = 0 then fnImpl (ctx, List.map valOf allSlots)
+                      else
+                        Xdm.singleton (Xdm.Func (Xdm.makeFunc {
+                          name = NONE,
+                          arity = phCount,
+                          call = fn sup => fnImpl (ctx, fillPlaceholders (allSlots, sup))
+                        }))
+                    end
+                | XPathAst.ArrowVar v =>
+                    let
+                      val fItem =
+                        case Xdm.toList (eval (XPathAst.EVar v)) of
+                          [it] => it
+                        | _ => XPathAst.fail ("XPTY0004", "Arrow target variable must evaluate to a single function item", NONE)
+                      val () = checkCallableArity (fItem, totalArity, NONE)
+                    in
+                      if phCount = 0 then invokeFunctionItem (fItem, List.map valOf allSlots)
+                      else
+                        Xdm.singleton (Xdm.Func (Xdm.makeFunc {
+                          name = NONE,
+                          arity = phCount,
+                          call = fn sup => invokeFunctionItem (fItem, fillPlaceholders (allSlots, sup))
+                        }))
+                    end
+                | XPathAst.ArrowExprTarget te =>
+                    let
+                      val fItem =
+                        case Xdm.toList (eval te) of
+                          [it] => it
+                        | _ => XPathAst.fail ("XPTY0004", "Arrow target expression must evaluate to a single function item", NONE)
+                      val () = checkCallableArity (fItem, totalArity, NONE)
+                    in
+                      if phCount = 0 then invokeFunctionItem (fItem, List.map valOf allSlots)
+                      else
+                        Xdm.singleton (Xdm.Func (Xdm.makeFunc {
+                          name = NONE,
+                          arity = phCount,
+                          call = fn sup => invokeFunctionItem (fItem, fillPlaceholders (allSlots, sup))
+                        }))
+                    end
+              end
           in
-            case target of
-              XPathAst.ArrowQName q =>
-                let val fnImpl = resolveCallable (ctx, q, totalArity, NONE)
-                in
-                  if phCount = 0 then fnImpl (ctx, List.map valOf allSlots)
-                  else
-                    Xdm.singleton (Xdm.Func (Xdm.makeFunc {
-                      name = NONE,
-                      arity = phCount,
-                      call = fn sup => fnImpl (ctx, fillPlaceholders (allSlots, sup))
-                    }))
-                end
-            | XPathAst.ArrowVar v =>
-                let
-                  val fItem =
-                    case Xdm.toList (eval (XPathAst.EVar v)) of
-                      [it] => it
-                    | _ => XPathAst.fail ("XPTY0004", "Arrow target variable must evaluate to a single function item", NONE)
-                in
-                  if phCount = 0 then invokeFunctionItem (fItem, List.map valOf allSlots)
-                  else
-                    Xdm.singleton (Xdm.Func (Xdm.makeFunc {
-                      name = NONE,
-                      arity = phCount,
-                      call = fn sup => invokeFunctionItem (fItem, fillPlaceholders (allSlots, sup))
-                    }))
-                end
-            | XPathAst.ArrowExprTarget te =>
-                let
-                  val fItem =
-                    case Xdm.toList (eval te) of
-                      [it] => it
-                    | _ => XPathAst.fail ("XPTY0004", "Arrow target expression must evaluate to a single function item", NONE)
-                in
-                  if phCount = 0 then invokeFunctionItem (fItem, List.map valOf allSlots)
-                  else
-                    Xdm.singleton (Xdm.Func (Xdm.makeFunc {
-                      name = NONE,
-                      arity = phCount,
-                      call = fn sup => invokeFunctionItem (fItem, fillPlaceholders (allSlots, sup))
-                    }))
-                end
+            List.foldl applyArrow (eval baseE) steps
           end
 
       | XPathAst.ECall (q, args) =>
@@ -530,26 +633,26 @@ struct
             val arity = List.length params
             val hook = #typeCheckHook d
             fun callClosure callArgs =
-              let
-                val c0 = XPathContext.enterCall (closureBase, NONE)
-                fun bindAll ([], [], c) = c
-                  | bindAll ((v, tyOpt) :: ps, arg :: restArgs, c) =
-                      let
-                        val coerced =
-                          case tyOpt of
-                            NONE => arg
-                          | SOME st => coerceSequenceTypeWith hook (st, arg)
-                      in
-                        bindAll (ps, restArgs, XPathContext.withVariable (v, coerced) c)
-                      end
-                  | bindAll _ = XPathAst.fail ("XPTY0004", "Inline function arity mismatch", NONE)
-                val bodyCtx = bindAll (params, callArgs, c0)
-                val res = evalExpr (bodyCtx, body)
-              in
-                case ret of
-                  NONE => res
-                | SOME st => coerceSequenceTypeWith hook (st, res)
-              end
+              XPathContext.withCallDepthGuard (closureBase, NONE, fn c0 =>
+                let
+                  fun bindAll ([], [], c) = c
+                    | bindAll ((v, tyOpt) :: ps, arg :: restArgs, c) =
+                        let
+                          val coerced =
+                            case tyOpt of
+                              NONE => arg
+                            | SOME st => coerceSequenceTypeWith hook (st, arg)
+                        in
+                          bindAll (ps, restArgs, XPathContext.withVariable (v, coerced) c)
+                        end
+                    | bindAll _ = XPathAst.fail ("XPTY0004", "Inline function arity mismatch", NONE)
+                  val bodyCtx = bindAll (params, callArgs, c0)
+                  val res = evalExpr (bodyCtx, body)
+                in
+                  case ret of
+                    NONE => res
+                  | SOME st => coerceSequenceTypeWith hook (st, res)
+                end)
           in
             Xdm.singleton (Xdm.Func (Xdm.makeFunc {
               name = NONE,

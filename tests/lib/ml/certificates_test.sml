@@ -1310,6 +1310,135 @@ struct
         cqrDrawsOk andalso meanCqr >= 1.0 - alpha - 0.03)
     end
 
+  (* ---- 8. Temperature Optimality, Sparse SGD Equivalence & GP Exact LML Certificates ---- *)
+
+  fun testAuditCertificates () =
+    let
+      (* 1. Exact 1-D binary & 2-D multiclass Temperature Scaling gradient certificate *)
+      val nBin = 80
+      val z1d = f64Vec (List.tabulate (nBin, fn i =>
+        4.0 * ((Real.fromInt i / Real.fromInt (nBin - 1)) * 3.0 - 1.5)))
+      val y1d = i64Vec (List.tabulate (nBin, fn i =>
+        let
+          val t = (Real.fromInt i / Real.fromInt (nBin - 1)) * 3.0 - 1.5
+          val pTrue = 1.0 / (1.0 + Math.exp (~t))
+          val (u, _) = Random.real (Random.fromSeed (Word64.fromInt (900 + i)))
+        in if u < pTrue then 1 else 0 end))
+      val tm1d = MlCalibrate.fitTemperature {logits = z1d, y = y1d}
+      val p1d = MlCalibrate.predictTemperature tm1d z1d
+      val grad1d =
+        let
+          fun lp (i, acc) =
+            if i >= nBin then acc
+            else
+              let
+                val zi = Tensor.get (z1d, [i])
+                val pi = Tensor.get (p1d, [i])
+                val yi = Real.fromInt (Int64.toInt (Tensor.get (y1d, [i])))
+              in lp (i + 1, acc + (pi - yi) * zi) end
+        in lp (0, 0.0) end
+
+      val z2d = Tensor.fromList TensorDtype.f64 ([12, 3], [
+        4.0, 0.5, ~1.5,  3.0, 1.0, ~1.0,  ~1.0, 4.0, 0.5,  ~1.5, 3.0, 1.0,
+        ~1.5, 0.5, 4.0,  ~1.0, 1.0, 3.0,   2.5, 1.5, ~0.5,  0.5, 2.5, 1.5,
+        ~0.5, 0.5, 2.5,   3.5, 0.0, ~2.0,  ~1.0, 3.5, 0.5,  ~2.0, 0.0, 3.5
+      ])
+      val y2d = i64Vec [0, 1, 1, 1, 2, 2, 0, 2, 2, 0, 1, 0]
+      val z2dShift = Tensor.add (z2d, Tensor.scalar TensorDtype.f64 1.0e6)
+      val tm2d = MlCalibrate.fitTemperature {logits = z2dShift, y = y2d}
+      val p2d = MlCalibrate.predictTemperature tm2d z2dShift
+      val grad2d =
+        let
+          fun lp (i, acc) =
+            if i >= 12 then acc
+            else
+              let
+                val yi = Int64.toInt (Tensor.get (y2d, [i]))
+                val zY = Tensor.get (z2dShift, [i, yi])
+                fun sumC (c, s) =
+                  if c >= 3 then s
+                  else
+                    let
+                      val pc = Tensor.get (p2d, [i, c])
+                      val zc = Tensor.get (z2dShift, [i, c])
+                    in sumC (c + 1, s + pc * (zc - zY)) end
+              in lp (i + 1, acc + sumC (0, 0.0)) end
+        in lp (0, 0.0) end
+
+      (* 2. Sparse vs Dense ElasticNet SGD exact equivalence certificate *)
+      val xSp = Tensor.fromList TensorDtype.f64 ([10, 4], [
+        1.5, 0.0, ~0.8, 0.0,
+        0.0, 1.2,  0.0, ~1.4,
+        ~1.2, 0.0, 1.6, 0.0,
+        0.0, ~1.5, 0.0, 1.1,
+        2.0, 0.0,  0.0, ~0.9,
+        0.0, 1.8, ~1.0, 0.0,
+        ~1.7, 0.0, 0.9, 0.0,
+        0.0, ~1.3, 0.0, 1.7,
+        1.1, 0.0, ~1.5, 0.0,
+        0.0, 1.4,  0.0, ~1.2
+      ])
+      val xSpCsr = SparseMat.fromTensor {tol = 0.0} xSp
+      val ySpC = i64Vec [1, 1, 0, 0, 1, 1, 0, 0, 1, 1]
+      val ySpR = f64Vec [2.0, 1.5, ~1.8, ~1.4, 2.5, 2.2, ~2.1, ~1.6, 1.7, 1.9]
+      val sgdClsCfg = {
+        loss = MlLinear.SgdLogLoss, penalty = MlLinear.PenaltyElasticNet 0.5, alpha = 0.04,
+        eta0 = 0.05, learningRate = "invscaling", fitIntercept = true,
+        maxIter = 25, tol = 0.0, seed = 0w31
+      }
+      val sgdRegCfg = {
+        loss = MlLinear.SgdSquaredError, penalty = MlLinear.PenaltyElasticNet 0.5, alpha = 0.04,
+        eta0 = 0.02, learningRate = "invscaling", fitIntercept = true,
+        maxIter = 25, tol = 0.0, seed = 0w37
+      }
+      val mClsD = MlLinear.sgdClassifierParams (MlLinear.fitSgdClassifier sgdClsCfg (MlMatrix.Dense xSp, ySpC))
+      val mClsS = MlLinear.sgdClassifierParams (MlLinear.fitSgdClassifier sgdClsCfg (MlMatrix.Sparse xSpCsr, ySpC))
+      val mRegD = MlLinear.sgdRegressorParams (MlLinear.fitSgdRegressor sgdRegCfg (MlMatrix.Dense xSp, ySpR))
+      val mRegS = MlLinear.sgdRegressorParams (MlLinear.fitSgdRegressor sgdRegCfg (MlMatrix.Sparse xSpCsr, ySpR))
+
+      (* 3. Exact GP Log Marginal Likelihood certificate:
+            LML = -0.5 * y^T K^{-1} y - sum_i ln(L_ii) - (n/2) * ln(2 pi) *)
+      val xGp = Tensor.fromList TensorDtype.f64 ([6, 2], [
+        0.0, 0.5,  1.0, ~0.2,  2.0, 1.1,
+        ~1.0, 0.8, 0.5, ~1.5,  1.5, 0.3
+      ])
+      val yGp = f64Vec [0.5, 1.2, ~0.3, 0.8, ~1.1, 0.4]
+      val alphaGp = 0.05
+      val kGp = MlGp.Matern {
+        nu = 2.5,
+        lengthScale = Tensor.scalar TensorDtype.f64 1.3,
+        bounds = SOME (1.3, 1.3)
+      }
+      val mGp = MlGp.fitGpr {
+        kernel = kGp, alpha = alphaGp, nRestartsOptimizer = 0,
+        normalizeY = false, seed = 0w1
+      } (xGp, yGp)
+      val lmlGot = MlGp.gprLogMarginalLikelihood mGp
+      val kMat = Tensor.add (
+        MlGp.evalKernel kGp (xGp, xGp),
+        Tensor.mul (Tensor.identity TensorDtype.f64 6, Tensor.scalar TensorDtype.f64 alphaGp))
+      val lChol = Lapack.cholesky {uplo = Lapack.Lower} kMat
+      val alphaVec = Lapack.choleskySolve {uplo = Lapack.Lower} (lChol, Tensor.reshape (yGp, [6, 1]))
+      val quadTerm = Tensor.item (Blas.matmul (Tensor.reshape (yGp, [1, 6]), alphaVec))
+      val logDetHalf =
+        let
+          fun lp (i, acc) =
+            if i >= 6 then acc
+            else lp (i + 1, acc + Math.ln (Tensor.get (lChol, [i, i])))
+        in lp (0, 0.0) end
+      val lmlExact = ~0.5 * quadTerm - logDetHalf - 3.0 * Math.ln (2.0 * Math.pi)
+    in
+      check ("1-D binary and shifted 2-D multiclass Temperature Scaling satisfy |grad| <= 1e-7",
+        Real.abs grad1d <= 1.0e~7 andalso Real.abs grad2d <= 1.0e~7);
+      check ("Sparse vs Dense ElasticNet SGD weights and intercepts match to 1e-12",
+        Tensor.allClose {rtol = 1.0e~12, atol = 1.0e~12, equalNan = false} (#coef mClsD, #coef mClsS)
+        andalso Tensor.allClose {rtol = 1.0e~12, atol = 1.0e~12, equalNan = false} (#intercept mClsD, #intercept mClsS)
+        andalso Tensor.allClose {rtol = 1.0e~12, atol = 1.0e~12, equalNan = false} (#coef mRegD, #coef mRegS)
+        andalso approx (1.0e~12, #intercept mRegD, #intercept mRegS));
+      check ("GPR logMarginalLikelihood matches exact Cholesky formula to 1e-11",
+        approx (1.0e~11, lmlGot, lmlExact))
+    end
+
   val tests =
     Test.describe "ml/certificates"
       [Test.it "svm-kkt-certificates" testSvmKktCertificates,
@@ -1318,7 +1447,8 @@ struct
        Test.it "treeshap-conservation-axioms-bruteforce" testTreeShapCertificates,
        Test.it "pava-isotonic-kkt-certificates" testPavaIsotonicCertificates,
        Test.it "gbdt-monotonicity-1000-probes" testGbdtMonotonicityCertificates,
-       Test.it "conformal-finite-sample-coverage" testConformalCoverageCertificates]
+       Test.it "conformal-finite-sample-coverage" testConformalCoverageCertificates,
+       Test.it "audit-certificates" testAuditCertificates]
 end
 
 structure MlCertificatesTestsMain =

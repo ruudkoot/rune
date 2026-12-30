@@ -376,6 +376,22 @@ struct
       val () = Lzw.finishInflate inf
       val stIn = dStats inf
       val stOut = Lzw.deflaterStats def
+      (* Streaming error latching after LZW-CODE and OUTPUT-LIMIT *)
+      val badStream = packMsb [(256, 9), (300, 9), (257, 9)]
+      val errInf = Lzw.newInflater Lzw.defaultDecodeOptions
+      val e1 = (ignore (Lzw.inflateChunk (errInf, Word8VectorSlice.full badStream)); false)
+        handle Deflate.CompressError {code = "LZW-CODE", ...} => true | _ => false
+      val e2 = (ignore (Lzw.inflateChunk (errInf, Word8VectorSlice.full enc)); false)
+        handle Deflate.CompressError _ => true | _ => false
+      val e3 = (Lzw.finishInflate errInf; false)
+        handle Deflate.CompressError _ => true | _ => false
+      val limInf = Lzw.newInflater {earlyChange = true, maxOutput = SOME (IntInf.fromInt 5)}
+      val o1 = (ignore (Lzw.inflateChunk (limInf, Word8VectorSlice.full enc)); false)
+        handle Deflate.CompressError {code = "OUTPUT-LIMIT", ...} => true | _ => false
+      val o2 = (ignore (Lzw.inflateChunk (limInf, Word8VectorSlice.full (packMsb [(257, 9)]))); false)
+        handle Deflate.CompressError _ => true | _ => false
+      val o3 = (Lzw.finishInflate limInf; false)
+        handle Deflate.CompressError _ => true | _ => false
     in
       check ("Lzw streaming deflate+inflateInto (1B chunks) round-trip",
         Word8Vector.concat (List.rev (!outBuf)) = payload);
@@ -383,7 +399,9 @@ struct
       check ("Lzw.inflaterStats counts match",
         #finished stIn andalso #totalOut stIn = IntInf.fromInt n andalso #totalIn stIn = IntInf.fromInt m);
       check ("Lzw.deflaterStats counts match",
-        #finished stOut andalso #totalIn stOut = IntInf.fromInt n andalso #totalOut stOut = IntInf.fromInt m)
+        #finished stOut andalso #totalIn stOut = IntInf.fromInt n andalso #totalOut stOut = IntInf.fromInt m);
+      check ("Lzw streaming error latching (LZW-CODE)", e1 andalso e2 andalso e3);
+      check ("Lzw streaming error latching (OUTPUT-LIMIT)", o1 andalso o2 andalso o3)
     end
 
   val tests =

@@ -16,9 +16,8 @@
 structure Udunits :> UDUNITS
 ```
 
-Unidata UDUNITS-2 and CF-Conventions unit parser, formatter, logarithmic
-unit evaluator, and reference-epoch time-axis codec (`"seconds since ..."`,
-`"days since ..."`) bridged directly to `lib/calendar`.
+Unidata UDUNITS-2 and CF-Conventions unit parser, formatter, and epoch
+time-axis codec bridged directly to `lib/calendar`.
 
 ## Members
 

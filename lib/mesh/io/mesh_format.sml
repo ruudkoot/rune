@@ -85,6 +85,7 @@ struct
   fun decompressIfNeeded (limits : MeshIoLimits.limits) (bytes : Word8Vector.vector) : Word8Vector.vector =
     let
       val () = MeshIoLimits.validate limits
+      val () = MeshIoLimits.checkBufferBytes (limits, IntInf.fromInt (Word8Vector.length bytes))
       val maxOut = #maxDecompressedBytes limits
     in
       if Gzip.isGzip bytes then
@@ -101,7 +102,7 @@ struct
         bytes
     end
 
-  fun sniffCompressedPrefix (bytes : Word8Vector.vector) : Word8Vector.vector * bool =
+  fun sniffCompressedPrefix (bytes : Word8Vector.vector) : Word8Vector.vector * bool * bool =
     let
       val maxSniff = IntInf.fromInt 65536
       val buf = ByteBuf.new 4096
@@ -119,11 +120,11 @@ struct
       if Gzip.isGzip bytes then
         let
           val inf = Gzip.newInflater {maxOutput = SOME maxSniff}
-          val _ =
+          val {finished, ...} =
             Gzip.inflateInto (inf, Word8VectorSlice.full bytes, collectSlice)
             handle Deflate.CompressError _ => {consumed = 0, finished = false}
         in
-          (ByteBuf.toVector buf, true)
+          (ByteBuf.toVector buf, true, not finished)
         end
       else if Zstd.isZstd bytes then
         let
@@ -132,14 +133,14 @@ struct
             maxWindowBytes = SOME (IntInf.fromInt 16777216),
             multiFrame = false
           }
-          val _ =
+          val {finished, ...} =
             Zstd.inflateInto (inf, Word8VectorSlice.full bytes, collectSlice)
             handle Deflate.CompressError _ => {consumed = 0, finished = false}
         in
-          (ByteBuf.toVector buf, true)
+          (ByteBuf.toVector buf, true, not finished)
         end
       else
-        (bytes, false)
+        (bytes, false, false)
     end
 
   (* ---- Magic & heuristic format detection ---- *)
@@ -267,14 +268,29 @@ struct
 
   fun looksLikeAsciiStl (v : Word8Vector.vector) : bool =
     let
-      val lim = Int.min (Word8Vector.length v, 8192)
-      val s = asciiLower (Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (v, 0, SOME lim))))
+      val n = Word8Vector.length v
+      val scanEnd = Int.min (n, 512)
     in
-      (String.isPrefix "solid " s orelse String.isPrefix "solid\n" s orelse String.isPrefix "solid\r" s orelse String.isPrefix "solid\t" s)
-      andalso (String.isSubstring "facet" s orelse String.isSubstring "endsolid" s)
+      if MeshIoUtil.hasControlByte (v, 0, scanEnd) then false
+      else
+        let
+          val i0 = skipBomAndWs v
+          val lim = Int.min (n - i0, 8192)
+        in
+          if lim < 5 then false
+          else
+            let
+              val s = asciiLower (Byte.bytesToString
+                (Word8VectorSlice.vector (Word8VectorSlice.slice (v, i0, SOME lim))))
+            in
+              (String.isPrefix "solid " s orelse String.isPrefix "solid\n" s
+               orelse String.isPrefix "solid\r" s orelse String.isPrefix "solid\t" s)
+              andalso (String.isSubstring "facet" s orelse String.isSubstring "endsolid" s)
+            end
+        end
     end
 
-  fun detectUncompressedBytes (filenameHint : string option, v : Word8Vector.vector, wasCompressed : bool) : format option =
+  fun detectUncompressedBytes (filenameHint : string option, v : Word8Vector.vector, isPartial : bool) : format option =
     let
       val len = Word8Vector.length v
       val i0 = skipBomAndWs v
@@ -289,6 +305,7 @@ struct
       else if startsWithStr (v, "DRACO") then
         SOME FmtDraco
       else if startsWithStr (v, "ply\n") orelse startsWithStr (v, "ply\r\n")
+              orelse startsWithStr (v, "ply\r")
               orelse startsWithStr (v, "ply ") orelse startsWithStr (v, "ply\t") then
         SOME FmtPly
       else if isOffMagic (v, i0) then
@@ -301,7 +318,7 @@ struct
         in
           case extHint of
             SOME FmtStlBinary =>
-              if wasCompressed then
+              if isPartial then
                 if looksLikeAsciiStl v then SOME FmtStlAscii else SOME FmtStlBinary
               else
                 (case MeshStl.detectFormat v of
@@ -312,7 +329,7 @@ struct
           | SOME FmtObj => SOME FmtObj
           | SOME f => SOME f
           | NONE =>
-              if not wasCompressed andalso len >= 84 then
+              if not isPartial andalso len >= 84 then
                 (case MeshStl.detectFormat v of
                    MeshStl.StlBinary =>
                      let
@@ -336,12 +353,12 @@ struct
 
   fun detectBytes {filenameHint} (bytes : Word8Vector.vector) : format option =
     let
-      val (prefix, wasCompressed) = sniffCompressedPrefix bytes
+      val (prefix, wasCompressed, isPartial) = sniffCompressedPrefix bytes
     in
       if Word8Vector.length prefix = 0 andalso wasCompressed then
         Option.mapPartial detectByExtension filenameHint
       else
-        detectUncompressedBytes (filenameHint, prefix, wasCompressed)
+        detectUncompressedBytes (filenameHint, prefix, isPartial)
     end
 
   (* ---- Dispatchers ---- *)
@@ -362,68 +379,71 @@ struct
            SOME f => f
          | NONE => failUnsup ("FORMAT_UNKNOWN", "unable to auto-detect 3D mesh format"))
 
+  fun loadMeshUncompressed (limits : MeshIoLimits.limits, fmt : format, payload : Word8Vector.vector) : Mesh.t =
+    case fmt of
+      FmtGltf =>
+        MeshGltf.decodeMesh {
+          limits = limits,
+          resolver = MeshGltf.denyExternal,
+          decodeImages = false,
+          decodeCompressed = true,
+          strictSpec = false
+        } payload
+    | FmtGlb =>
+        MeshGltf.decodeMesh {
+          limits = limits,
+          resolver = MeshGltf.denyExternal,
+          decodeImages = false,
+          decodeCompressed = true,
+          strictSpec = false
+        } payload
+    | FmtObj =>
+        MeshObj.decodeMesh {
+          limits = limits,
+          resolver = MeshObj.denyExternal,
+          triangulateMode = PolyMesh.Earcut,
+          flipV = false,
+          loadTextures = false
+        } (Byte.bytesToString payload)
+    | FmtStlAscii =>
+        MeshStl.decode {
+          limits = limits,
+          weldTolerance = SOME 0.0,
+          decodeVisCamColors = true,
+          strictCounts = true
+        } payload
+    | FmtStlBinary =>
+        MeshStl.decode {
+          limits = limits,
+          weldTolerance = SOME 0.0,
+          decodeVisCamColors = true,
+          strictCounts = true
+        } payload
+    | FmtPly =>
+        MeshPly.decodeMesh {
+          limits = limits,
+          triangulateMode = PolyMesh.Earcut
+        } payload
+    | FmtOff =>
+        MeshOff.decodeMesh {
+          limits = limits,
+          triangulateMode = PolyMesh.Earcut
+        } payload
+    | Fmt3mf =>
+        Mesh3mf.decodeMesh {
+          limits = limits,
+          scaleToMeters = false,
+          loadTextures = false
+        } payload
+    | FmtDraco =>
+        MeshDraco.decodeMesh limits payload
+
   fun loadMesh {limits, formatHint} (bytes : Word8Vector.vector) : Mesh.t =
     let
       val payload = decompressIfNeeded limits bytes
       val fmt = resolveFormat (formatHint, payload)
     in
-      case fmt of
-        FmtGltf =>
-          MeshGltf.decodeMesh {
-            limits = limits,
-            resolver = MeshGltf.denyExternal,
-            decodeImages = false,
-            decodeCompressed = true,
-            strictSpec = false
-          } payload
-      | FmtGlb =>
-          MeshGltf.decodeMesh {
-            limits = limits,
-            resolver = MeshGltf.denyExternal,
-            decodeImages = false,
-            decodeCompressed = true,
-            strictSpec = false
-          } payload
-      | FmtObj =>
-          MeshObj.decodeMesh {
-            limits = limits,
-            resolver = MeshObj.denyExternal,
-            triangulateMode = PolyMesh.Earcut,
-            flipV = false,
-            loadTextures = false
-          } (Byte.bytesToString payload)
-      | FmtStlAscii =>
-          MeshStl.decode {
-            limits = limits,
-            weldTolerance = SOME 0.0,
-            decodeVisCamColors = true,
-            strictCounts = true
-          } payload
-      | FmtStlBinary =>
-          MeshStl.decode {
-            limits = limits,
-            weldTolerance = SOME 0.0,
-            decodeVisCamColors = true,
-            strictCounts = true
-          } payload
-      | FmtPly =>
-          MeshPly.decodeMesh {
-            limits = limits,
-            triangulateMode = PolyMesh.Earcut
-          } payload
-      | FmtOff =>
-          MeshOff.decodeMesh {
-            limits = limits,
-            triangulateMode = PolyMesh.Earcut
-          } payload
-      | Fmt3mf =>
-          Mesh3mf.decodeMesh {
-            limits = limits,
-            scaleToMeters = false,
-            loadTextures = false
-          } payload
-      | FmtDraco =>
-          MeshDraco.decodeMesh limits payload
+      loadMeshUncompressed (limits, fmt, payload)
     end
 
   fun loadScene {limits, formatHint, resolver} (bytes : Word8Vector.vector) : loaded_asset =
@@ -480,7 +500,7 @@ struct
           end
       | _ =>
           let
-            val m = loadMesh {limits = limits, formatHint = SOME fmt} payload
+            val m = loadMeshUncompressed (limits, fmt, payload)
           in
             {format = fmt, scene = MeshScene.fromMesh m, images = Vector.fromList []}
           end
@@ -603,9 +623,17 @@ struct
       val bytes = readFileBounded (limits, path)
       val dir = OS.Path.dir path
       val baseDir = if dir = "" then "." else dir
-      val resolver = MeshGltf.sandboxDirResolver baseDir
+      val fmtHint = detectByExtension path
+      val isObj = (fmtHint = SOME FmtObj)
+      val resolver =
+        MeshIoUtil.sandboxDirResolverBounded {
+          prefix = if isObj then "OBJ" else "GLTF",
+          percentDecode = not isObj,
+          rejectUriScheme = not isObj,
+          maxBytes = SOME (IntInf.max (#maxBufferBytes limits, #maxTextureBytes limits))
+        } baseDir
     in
-      loadScene {limits = limits, formatHint = detectByExtension path, resolver = resolver} bytes
+      loadScene {limits = limits, formatHint = fmtHint, resolver = resolver} bytes
     end
 
   fun saveMeshFile (path : string) (m : Mesh.t) : unit =

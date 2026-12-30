@@ -211,14 +211,14 @@
      "kind": "val",
      "name": "decodeField",
      "spec": "val decodeField : byte_order -> {fieldType : int, count : int, bytes : Word8Vector.vector, offset : int} -> value option",
-     "doc": "`decodeField order {fieldType, count, bytes, offset}` decodes `count` TIFF\nfield elements starting at `offset` in byte order `order`.\n\nReturns `NONE` if `fieldType` is not in `{1..10, 13}`.\n\n",
+     "doc": "`decodeField order {fieldType, count, bytes, offset}` decodes `count` TIFF\nfield elements starting at `offset` in byte order `order`.\n\nReturns `NONE` if `fieldType` is not in `{1..10, 13}`.\n\n**Raises** `ExifError` (`TruncatedData`) if `count < 0`, `offset < 0`, or the\nrequested byte span exceeds `bytes`.\n\n",
      "page": "sig/EXIF.md#val-decodefield"
     },
     {
      "kind": "val",
      "name": "encodeField",
      "spec": "val encodeField : byte_order -> value -> {fieldType : int, count : int, bytes : Word8Vector.vector}",
-     "doc": "`encodeField order v` encodes `v` into its TIFF `(fieldType, count, bytes)` representation in byte order `order`.\n\n**Example** `decodeField LittleEndian {fieldType = 3, count = 1, bytes = #bytes (encodeField LittleEndian (Shorts (Vector.fromList [6]))), offset = 0} = SOME (Shorts (Vector.fromList [6]))`\n\n",
+     "doc": "`encodeField order v` encodes `v` into its TIFF `(fieldType, count, bytes)` representation in byte order `order`.\n\n**Raises** `ExifError` (`InvalidHeader`) if a `Shorts`, `SBytes`, or `SShorts`\nelement is out of its TIFF integer range.\n\n**Example** `decodeField LittleEndian {fieldType = 3, count = 1, bytes = #bytes (encodeField LittleEndian (Shorts (Vector.fromList [6]))), offset = 0} = SOME (Shorts (Vector.fromList [6]))`\n\n",
      "page": "sig/EXIF.md#val-encodefield"
     }
    ]

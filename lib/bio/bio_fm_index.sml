@@ -48,6 +48,7 @@ struct
     residues : char vector,
     charToIdx : int vector,
     scores : real vector,      (* width * sigma, log2(p / bg) *)
+    discScores : int vector,   (* width * sigma, discretized DP offsets >= 0 *)
     background : real vector,  (* sigma *)
     scale : real,
     baseOffset : int,
@@ -595,7 +596,7 @@ struct
     | _ => Ascii.toUpperChar c
 
   fun computePwmDp (width : int, sigma : int, scores : real vector, bg : real vector)
-      : real * int * int * real vector =
+      : real * int * int * int vector * real vector =
     let
       fun colRange j =
         let
@@ -707,7 +708,9 @@ struct
           end
       val () = buildSf (maxSum, 0.0)
     in
-      (scale, baseOffset, maxSum, Vector.tabulate (maxSum + 1, fn i => Array.sub (sfArr, i)))
+      (scale, baseOffset, maxSum,
+       Vector.tabulate (width * sigma, fn i => Array.sub (discScores, i)),
+       Vector.tabulate (maxSum + 1, fn i => Array.sub (sfArr, i)))
     end
 
   fun pwmFromCounts {
@@ -723,8 +726,8 @@ struct
            failBio (BioError.InvalidArgument, "EMPTY_PWM", "pwmFromCounts requires non-empty counts")
          else ()
        val () =
-         if Real.isNan pseudocount orelse pseudocount < 0.0 then
-           failBio (BioError.InvalidArgument, "INVALID_PSEUDOCOUNT", "pseudocount must be >= 0.0")
+         if not (Real.isFinite pseudocount) orelse pseudocount < 0.0 then
+           failBio (BioError.InvalidArgument, "INVALID_PSEUDOCOUNT", "pseudocount must be finite and >= 0.0")
          else ()
        val resList = alphabetResidues (alphabet, counts, background)
        val sigma = List.length resList
@@ -749,8 +752,8 @@ struct
                fun addBg (c, w) =
                  let
                    val () =
-                     if Real.isNan w orelse w < 0.0 then
-                       failBio (BioError.InvalidArgument, "INVALID_BACKGROUND", "background weight must be >= 0.0")
+                     if not (Real.isFinite w) orelse w < 0.0 then
+                       failBio (BioError.InvalidArgument, "INVALID_BACKGROUND", "background weight must be finite and >= 0.0")
                      else ()
                    val nc = normCharForAlpha (alphabet, c)
                    val idx = Vector.sub (charToIdx, Char.ord nc)
@@ -762,8 +765,8 @@ struct
                val () = List.app addBg background
                val bgSum = Array.foldl (op +) 0.0 bgArr
                val () =
-                 if bgSum <= 0.0 then
-                   failBio (BioError.InvalidArgument, "INVALID_BACKGROUND", "background weights must sum to > 0")
+                 if not (Real.isFinite bgSum) orelse bgSum <= 0.0 then
+                   failBio (BioError.InvalidArgument, "INVALID_BACKGROUND", "background weights must sum to a finite value > 0")
                  else ()
                fun normBg i =
                  if i >= sigma then ()
@@ -791,8 +794,8 @@ struct
              fun addCnt (c, v) =
                let
                  val () =
-                   if Real.isNan v orelse v < 0.0 then
-                     failBio (BioError.InvalidArgument, "INVALID_PWM_COUNT", "PWM count must be >= 0.0")
+                   if not (Real.isFinite v) orelse v < 0.0 then
+                     failBio (BioError.InvalidArgument, "INVALID_PWM_COUNT", "PWM count must be finite and >= 0.0")
                    else ()
                  val nc = normCharForAlpha (alphabet, c)
                  val idx = Vector.sub (charToIdx, Char.ord nc)
@@ -804,6 +807,10 @@ struct
              val () = List.app addCnt (Vector.sub (counts, j))
              val total = Array.foldl (op +) 0.0 colCnt
              val denom = total + pseudocount
+             val () =
+               if not (Real.isFinite denom) then
+                 failBio (BioError.InvalidArgument, "INVALID_PWM_COUNT", "PWM column total overflowed to non-finite value")
+               else ()
              fun fillSym c =
                if c >= sigma then ()
                else
@@ -824,7 +831,7 @@ struct
            end
        val () = fillCol 0
        val scoresVec = Vector.tabulate (width * sigma, fn i => Array.sub (scoreArr, i))
-       val (scale, baseOffset, maxSum, sf) = computePwmDp (width, sigma, scoresVec, bgVec)
+       val (scale, baseOffset, maxSum, discScoresVec, sf) = computePwmDp (width, sigma, scoresVec, bgVec)
      in
        {
          alphabet = alphabet,
@@ -832,6 +839,7 @@ struct
          residues = residues,
          charToIdx = charToIdx,
          scores = scoresVec,
+         discScores = discScoresVec,
          background = bgVec,
          scale = scale,
          baseOffset = baseOffset,
@@ -890,15 +898,6 @@ struct
      end)
     handle ex => wrapExn ex
 
-  fun pValueForScore (p : pwm, sc : real) : real =
-    let
-      val s = Real.round (sc * (#scale p)) - (#baseOffset p)
-    in
-      if s <= 0 then 1.0
-      else if s > #maxSum p then 0.0
-      else Vector.sub (#sf p, s)
-    end
-
   fun complementByte (alpha : BioSeq.alphabet, b : Word8.word) : int =
     case Word8.toInt b of
       65 => if alpha = BioSeq.Rna then 85 else 84  (* A -> T/U *)
@@ -927,39 +926,47 @@ struct
        val bytes = BioSeq.toBytes seq
        val cToI = #charToIdx p
        val scores = #scores p
+       val discScores = #discScores p
+       val sf = #sf p
        val sigma = Vector.length (#residues p)
        val canRev = bothStrands andalso (pAlpha = BioSeq.Dna orelse pAlpha = BioSeq.Rna)
 
        fun scoreFwd i =
          let
-           fun go (j, acc) =
-             if j >= w then SOME acc
+           fun go (j, acc, dAcc) =
+             if j >= w then SOME (acc, dAcc)
              else
                let
                  val b = Word8.toInt (Word8Vector.sub (bytes, i + j))
                  val idx = Vector.sub (cToI, b)
                in
                  if idx < 0 then NONE
-                 else go (j + 1, acc + Vector.sub (scores, j * sigma + idx))
+                 else
+                   let val off = j * sigma + idx in
+                     go (j + 1, acc + Vector.sub (scores, off), dAcc + Vector.sub (discScores, off))
+                   end
                end
          in
-           go (0, 0.0)
+           go (0, 0.0, 0)
          end
 
        fun scoreRev i =
          let
-           fun go (j, acc) =
-             if j >= w then SOME acc
+           fun go (j, acc, dAcc) =
+             if j >= w then SOME (acc, dAcc)
              else
                let
                  val b = complementByte (pAlpha, Word8Vector.sub (bytes, i + w - 1 - j))
                  val idx = Vector.sub (cToI, b)
                in
                  if idx < 0 then NONE
-                 else go (j + 1, acc + Vector.sub (scores, j * sigma + idx))
+                 else
+                   let val off = j * sigma + idx in
+                     go (j + 1, acc + Vector.sub (scores, off), dAcc + Vector.sub (discScores, off))
+                   end
                end
          in
-           go (0, 0.0)
+           go (0, 0.0, 0)
          end
 
        fun scan (i, acc) =
@@ -969,8 +976,8 @@ struct
              val acc1 =
                case scoreFwd i of
                  NONE => acc
-               | SOME sc =>
-                   let val pv = pValueForScore (p, sc) in
+               | SOME (sc, dIdx) =>
+                   let val pv = Vector.sub (sf, dIdx) in
                      if pv <= pValueThreshold then
                        {pos = i, strand = BioCoord.Plus, score = sc, pValue = pv} :: acc
                      else acc
@@ -980,8 +987,8 @@ struct
                else
                  case scoreRev i of
                    NONE => acc1
-                 | SOME sc =>
-                     let val pv = pValueForScore (p, sc) in
+                 | SOME (sc, dIdx) =>
+                     let val pv = Vector.sub (sf, dIdx) in
                        if pv <= pValueThreshold then
                          {pos = i, strand = BioCoord.Minus, score = sc, pValue = pv} :: acc1
                        else acc1

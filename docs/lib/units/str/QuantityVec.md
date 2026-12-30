@@ -16,8 +16,9 @@
 structure QuantityVec :> QUANTITY_VEC
 ```
 
-Lightweight unboxed [`RealVector`](../../basis/str/RealVector.md)\-backed bulk physical quantity arrays
-storing one shared [`Unit.t`](../sig/UNIT.md#type-t) per vector with O(1) dimensional checks,
+Lightweight unboxed [`RealVector`](../../basis/str/RealVector.md)\-backed bulk physical quantity arrays.
+
+Stores one shared [`Unit.t`](../sig/UNIT.md#type-t) per vector with O(1) dimensional checks,
 Neumaier-compensated reductions, and zero `lib/tensor` dependency.
 
 ## Members

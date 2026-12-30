@@ -181,9 +181,6 @@ struct
 
   val emptyXmp : xmp_info = PdfXmpCore.emptyXmp
 
-  fun sameRef (a : PdfCos.obj_ref, b : PdfCos.obj_ref) : bool =
-    #objNum a = #objNum b andalso #gen a = #gen b
-
   fun filterLimitsOf (lim : limits) : PdfFilter.limits = {
     maxOutputBytes = #maxStreamBytes lim,
     maxChainDepth = #maxFilterDepth lim
@@ -197,7 +194,8 @@ struct
 
   (* ---- Page-tree flattening & annotation parsing ---- *)
 
-  fun mergeResourceDicts (parentOpt : (string * PdfCos.obj) list option,
+  fun mergeResourceDicts (maxDepth : int,
+                          parentOpt : (string * PdfCos.obj) list option,
                           childOpt : (string * PdfCos.obj) list option,
                           st : PdfCos.store) : (string * PdfCos.obj) list option =
     case (parentOpt, childOpt) of
@@ -207,9 +205,9 @@ struct
     | (SOME p, SOME c) =>
         let
           fun mergeSub (k, childVal, acc) =
-            case (PdfCos.dictGet (acc, k), PdfCos.resolve (st, childVal)) of
+            case (PdfCos.dictGet (acc, k), PdfCos.resolveMax maxDepth (st, childVal)) of
               (SOME parentVal, PdfCos.Dict cd) =>
-                (case PdfCos.resolve (st, parentVal) of
+                (case PdfCos.resolveMax maxDepth (st, parentVal) of
                    PdfCos.Dict pd =>
                      let
                        val mergedSub =
@@ -232,15 +230,65 @@ struct
            PdfCos.Dict d => SOME d
          | _ => NONE)
 
-  fun decodePageContents (lim : limits, st : PdfCos.store, pageDict : (string * PdfCos.obj) list)
+  fun decodePageContents (lim : limits, st : PdfCos.store,
+                          streamCacheRef : Word8Vector.vector IntMap.map ref,
+                          totalDecodedInfRef : IntInf.int ref,
+                          maxTotalBytesInf : IntInf.int,
+                          pageDict : (string * PdfCos.obj) list)
       : Word8Vector.vector =
     let
       val flim = filterLimitsOf lim
       val maxBytes = #maxStreamBytes lim
       val maxDepth = #maxRefDepth lim
+
+      fun decodeStreamCached (ob : PdfCos.obj, dict : (string * PdfCos.obj) list,
+                              rawData : Word8Vector.vector) : Word8Vector.vector =
+        let
+          val keyOpt =
+            case ob of
+              PdfCos.Ref r =>
+                (case PdfCos.lookup (st, r) of
+                   SOME (PdfCos.Stream _) => SOME (#objNum r)
+                 | _ => NONE)
+            | _ => NONE
+        in
+          case keyOpt of
+            SOME num =>
+              (case IntMap.find (!streamCacheRef, num) of
+                 SOME cached => cached
+               | NONE =>
+                   let
+                     val decoded = PdfFilter.decodeStream flim (st, dict, rawData)
+                     val newTotal = IntInf.+ (!totalDecodedInfRef, IntInf.fromInt (Word8Vector.length decoded))
+                     val () =
+                       if IntInf.> (newTotal, maxTotalBytesInf) then
+                         PdfLex.fail PdfCos.LimitExceeded NONE
+                           "cumulative decoded page /Contents exceeds security limit"
+                       else (
+                         totalDecodedInfRef := newTotal;
+                         streamCacheRef := IntMap.insert (!streamCacheRef, num, decoded)
+                       )
+                   in
+                     decoded
+                   end)
+          | NONE =>
+              let
+                val decoded = PdfFilter.decodeStream flim (st, dict, rawData)
+                val newTotal = IntInf.+ (!totalDecodedInfRef, IntInf.fromInt (Word8Vector.length decoded))
+                val () =
+                  if IntInf.> (newTotal, maxTotalBytesInf) then
+                    PdfLex.fail PdfCos.LimitExceeded NONE
+                      "cumulative decoded page /Contents exceeds security limit"
+                  else
+                    totalDecodedInfRef := newTotal
+              in
+                decoded
+              end
+        end
+
       fun decodeOne (ob : PdfCos.obj) : Word8Vector.vector =
         case PdfCos.resolveMax maxDepth (st, ob) of
-          PdfCos.Stream {dict, rawData} => PdfFilter.decodeStream flim (st, dict, rawData)
+          PdfCos.Stream {dict, rawData} => decodeStreamCached (ob, dict, rawData)
         | PdfCos.Null => Word8Vector.fromList []
         | _ => PdfLex.fail PdfCos.SyntaxError NONE "page /Contents entry is not a stream"
     in
@@ -249,7 +297,7 @@ struct
       | SOME cObj =>
           (case PdfCos.resolveMax maxDepth (st, cObj) of
              PdfCos.Null => Word8Vector.fromList []
-           | PdfCos.Stream {dict, rawData} => PdfFilter.decodeStream flim (st, dict, rawData)
+           | PdfCos.Stream {dict, rawData} => decodeStreamCached (cObj, dict, rawData)
            | PdfCos.Array arr =>
                let
                  val n = Vector.length arr
@@ -259,9 +307,12 @@ struct
                    else
                      let
                        val part = decodeOne (Vector.sub (arr, i))
-                       val addLen = Word8Vector.length part + (if i > 0 then 1 else 0)
+                       val sepLen = if i > 0 then 1 else 0
+                       val partLen = Word8Vector.length part
                        val () =
-                         if PdfLex.bufLength b + addLen > maxBytes then
+                         if sepLen > maxBytes - PdfLex.bufLength b
+                            orelse partLen > maxBytes - PdfLex.bufLength b - sepLen
+                         then
                            PdfLex.fail PdfCos.LimitExceeded NONE
                              "concatenated page /Contents exceeds maxStreamBytes"
                          else ()
@@ -277,25 +328,19 @@ struct
            | _ => PdfLex.fail PdfCos.SyntaxError NONE "page /Contents must be a stream or array of streams")
     end
 
-  fun findPageIndexByRef (pageRefs : PdfCos.obj_ref vector, target : PdfCos.obj_ref) : int option =
-    let
-      val n = Vector.length pageRefs
-      fun lp i =
-        if i >= n then NONE
-        else if sameRef (Vector.sub (pageRefs, i), target) then SOME i
-        else lp (i + 1)
-    in
-      lp 0
-    end
+  fun findPageIndexByRef (pageIndexMap : (int * int) IntMap.map, target : PdfCos.obj_ref) : int option =
+    case IntMap.find (pageIndexMap, #objNum target) of
+      SOME (idx, gen) => if gen = #gen target then SOME idx else NONE
+    | NONE => NONE
 
-  fun parseDest (st : PdfCos.store, maxDepth : int, pageRefs : PdfCos.obj_ref vector, destObj : PdfCos.obj)
+  fun parseDest (st : PdfCos.store, maxDepth : int, pageIndexMap : (int * int) IntMap.map, destObj : PdfCos.obj)
       : (int * real option) option =
     case PdfCos.resolveMax maxDepth (st, destObj) of
       PdfCos.Array arr =>
         if Vector.length arr >= 1 then
           (case Vector.sub (arr, 0) of
              PdfCos.Ref targetRef =>
-               (case findPageIndexByRef (pageRefs, targetRef) of
+               (case findPageIndexByRef (pageIndexMap, targetRef) of
                   NONE => NONE
                 | SOME idx =>
                     let
@@ -320,7 +365,7 @@ struct
         else NONE
     | _ => NONE
 
-  fun parseAnnotations (st : PdfCos.store, maxDepth : int, pageRefs : PdfCos.obj_ref vector,
+  fun parseAnnotations (st : PdfCos.store, maxDepth : int, pageIndexMap : (int * int) IntMap.map,
                         pageDict : (string * PdfCos.obj) list) : PdfPage.annotation list =
     case PdfCos.dictGet (pageDict, "Annots") of
       NONE => []
@@ -344,7 +389,7 @@ struct
                          | NONE => false
                        val rectOpt =
                          case PdfCos.dictGet (ad, "Rect") of
-                           SOME rv => PdfPageInternal.objToBox (st, rv)
+                           SOME rv => PdfPageInternal.objToBoxMax (maxDepth, st, rv)
                          | NONE => NONE
                        fun fallback () =
                          case refOpt of
@@ -376,7 +421,7 @@ struct
                                              | PdfCos.Name "GoTo" =>
                                                  (case PdfCos.dictGet (actD, "D") of
                                                     SOME dRaw =>
-                                                      (case parseDest (st, maxDepth, pageRefs, dRaw) of
+                                                      (case parseDest (st, maxDepth, pageIndexMap, dRaw) of
                                                          SOME (tp, ty) =>
                                                            PdfPage.LinkPage {
                                                              rect = rect,
@@ -391,7 +436,7 @@ struct
                               | NONE =>
                                   (case PdfCos.dictGet (ad, "Dest") of
                                      SOME dRaw =>
-                                       (case parseDest (st, maxDepth, pageRefs, dRaw) of
+                                       (case parseDest (st, maxDepth, pageIndexMap, dRaw) of
                                           SOME (tp, ty) =>
                                             PdfPage.LinkPage {
                                               rect = rect,
@@ -438,16 +483,26 @@ struct
       | SOME pagesRootRef =>
           let
             val countRef = ref 0
+            val visitsRef = ref 0
+            val maxVisits : int =
+              let
+                val vInf = IntInf.+ (IntInf.* (IntInf.fromInt maxPages, IntInf.fromInt 4),
+                                     IntInf.fromInt 1024)
+                val safeInf = IntInf.fromInt PdfLex.maxSafeObjNum
+              in
+                IntInf.toInt (if IntInf.> (vInf, safeInf) then safeInf else vInf)
+              end
+            val seenInternalPagesRef : IntSet.set ref = ref IntSet.empty
             val outRef : raw_page_node list ref = ref []
 
-            fun walk (visited : PdfCos.obj_ref list, depth : int, nodeRef : PdfCos.obj_ref,
+            fun walk (visited : IntSet.set, depth : int, nodeRef : PdfCos.obj_ref,
                       inhMedia : PdfPage.box option,
                       inhCrop : PdfPage.box option,
                       inhRot : int,
                       inhRes : (string * PdfCos.obj) list option) : unit =
               let
                 val () =
-                  if List.exists (fn r => sameRef (r, nodeRef)) visited then
+                  if IntSet.member (visited, #objNum nodeRef) then
                     PdfLex.fail PdfCos.CyclicReference NONE
                       ("cyclic /Pages tree at object " ^ PdfLex.formatInt (#objNum nodeRef))
                   else ()
@@ -455,6 +510,13 @@ struct
                   if depth > maxDepth then
                     PdfLex.fail PdfCos.CyclicReference NONE "/Pages tree depth exceeded maxRefDepth"
                   else ()
+                val () = (
+                  visitsRef := !visitsRef + 1;
+                  if !visitsRef > maxVisits then
+                    PdfLex.fail PdfCos.LimitExceeded NONE "/Pages tree node visits exceeded security limit"
+                  else ()
+                )
+                val visited' = IntSet.add (visited, #objNum nodeRef)
                 val nodeDict =
                   case PdfCos.resolveMax maxDepth (st, PdfCos.Ref nodeRef) of
                     PdfCos.Dict d => d
@@ -465,14 +527,14 @@ struct
                 val curMedia =
                   case PdfCos.dictGet (nodeDict, "MediaBox") of
                     SOME v =>
-                      (case PdfPageInternal.objToBox (st, v) of
+                      (case PdfPageInternal.objToBoxMax (maxDepth, st, v) of
                          SOME b => SOME b
                        | NONE => inhMedia)
                   | NONE => inhMedia
                 val curCrop =
                   case PdfCos.dictGet (nodeDict, "CropBox") of
                     SOME v =>
-                      (case PdfPageInternal.objToBox (st, v) of
+                      (case PdfPageInternal.objToBoxMax (maxDepth, st, v) of
                          SOME b => SOME b
                        | NONE => inhCrop)
                   | NONE => inhCrop
@@ -484,7 +546,7 @@ struct
                        | _ => inhRot)
                   | NONE => inhRot
                 val curRes =
-                  mergeResourceDicts (inhRes,
+                  mergeResourceDicts (maxDepth, inhRes,
                     resolveDictOpt (st, maxDepth, PdfCos.dictGet (nodeDict, "Resources")), st)
                 val nodeType =
                   case PdfCos.dictGet (nodeDict, "Type") of
@@ -493,20 +555,30 @@ struct
               in
                 case nodeType of
                   SOME "Pages" =>
-                    (case PdfCos.dictGet (nodeDict, "Kids") of
-                       NONE => ()
-                     | SOME kObj =>
-                         (case PdfCos.resolveMax maxDepth (st, kObj) of
-                            PdfCos.Array arr =>
-                              Vector.app (fn elem =>
-                                case elem of
-                                  PdfCos.Ref kidRef =>
-                                    walk (nodeRef :: visited, depth + 1, kidRef,
-                                          curMedia, curCrop, curRot, curRes)
-                                | _ =>
-                                    PdfLex.fail PdfCos.SyntaxError NONE
-                                      "/Pages /Kids element is not an indirect reference") arr
-                          | _ => PdfLex.fail PdfCos.SyntaxError NONE "/Pages /Kids is not an array"))
+                    let
+                      val () =
+                        if IntSet.member (!seenInternalPagesRef, #objNum nodeRef) then
+                          PdfLex.fail PdfCos.CyclicReference NONE
+                            ("duplicate /Pages node in page tree at object "
+                             ^ PdfLex.formatInt (#objNum nodeRef))
+                        else
+                          seenInternalPagesRef := IntSet.add (!seenInternalPagesRef, #objNum nodeRef)
+                    in
+                      case PdfCos.dictGet (nodeDict, "Kids") of
+                        NONE => ()
+                      | SOME kObj =>
+                          (case PdfCos.resolveMax maxDepth (st, kObj) of
+                             PdfCos.Array arr =>
+                               Vector.app (fn elem =>
+                                 case elem of
+                                   PdfCos.Ref kidRef =>
+                                     walk (visited', depth + 1, kidRef,
+                                           curMedia, curCrop, curRot, curRes)
+                                 | _ =>
+                                     PdfLex.fail PdfCos.SyntaxError NONE
+                                       "/Pages /Kids element is not an indirect reference") arr
+                           | _ => PdfLex.fail PdfCos.SyntaxError NONE "/Pages /Kids is not an array")
+                    end
                 | SOME "Page" =>
                     let
                       val () = (
@@ -534,15 +606,25 @@ struct
                     (* Some generators omit /Type on leaf pages if /Kids absent *)
                     (case PdfCos.dictGet (nodeDict, "Kids") of
                        SOME kObj =>
-                         (case PdfCos.resolveMax maxDepth (st, kObj) of
-                            PdfCos.Array arr =>
-                              Vector.app (fn elem =>
-                                case elem of
-                                  PdfCos.Ref kidRef =>
-                                    walk (nodeRef :: visited, depth + 1, kidRef,
-                                          curMedia, curCrop, curRot, curRes)
-                                | _ => ()) arr
-                          | _ => ())
+                         let
+                           val () =
+                             if IntSet.member (!seenInternalPagesRef, #objNum nodeRef) then
+                               PdfLex.fail PdfCos.CyclicReference NONE
+                                 ("duplicate /Pages node in page tree at object "
+                                  ^ PdfLex.formatInt (#objNum nodeRef))
+                             else
+                               seenInternalPagesRef := IntSet.add (!seenInternalPagesRef, #objNum nodeRef)
+                         in
+                           case PdfCos.resolveMax maxDepth (st, kObj) of
+                             PdfCos.Array arr =>
+                               Vector.app (fn elem =>
+                                 case elem of
+                                   PdfCos.Ref kidRef =>
+                                     walk (visited', depth + 1, kidRef,
+                                           curMedia, curCrop, curRot, curRes)
+                                 | _ => ()) arr
+                           | _ => ()
+                         end
                      | NONE =>
                          let
                            val () = (
@@ -568,14 +650,27 @@ struct
                          end)
               end
 
-            val () = walk ([], 0, pagesRootRef, NONE, NONE, 0, NONE)
+            val () = walk (IntSet.empty, 0, pagesRootRef, NONE, NONE, 0, NONE)
             val rawNodes = List.rev (!outRef)
-            val pageRefs = Vector.fromList (List.map #pageRef rawNodes)
+            val (pageIndexMap, _) =
+              List.foldl (fn (node, (m, i)) =>
+                let val r = #pageRef node
+                in (IntMap.insertIfAbsent (m, #objNum r, (i, #gen r)), i + 1) end)
+                (IntMap.empty, 0) rawNodes
+            val streamCacheRef : Word8Vector.vector IntMap.map ref = ref IntMap.empty
+            val totalDecodedInfRef : IntInf.int ref = ref (IntInf.fromInt 0)
+            val maxStreamInf = IntInf.fromInt (#maxStreamBytes lim)
+            val maxTotalBytesInf =
+              IntInf.max (maxStreamInf,
+                IntInf.min (IntInf.* (maxStreamInf, IntInf.fromInt 4),
+                            IntInf.fromInt (256 * 1024 * 1024)))
             val builtPages =
               List.map (fn node =>
                 let
-                  val contents = decodePageContents (lim, st, #pageDict node)
-                  val annots = parseAnnotations (st, maxDepth, pageRefs, #pageDict node)
+                  val contents =
+                    decodePageContents (lim, st, streamCacheRef, totalDecodedInfRef,
+                                        maxTotalBytesInf, #pageDict node)
+                  val annots = parseAnnotations (st, maxDepth, pageIndexMap, #pageDict node)
                 in
                   PdfPageInternal.make {
                     pageRef = #pageRef node,
@@ -746,14 +841,14 @@ struct
   fun writeIncremental {original, modified} : Word8Vector.vector =
     let
       val stFinal = finalize modified
-      val (origStartXref, origSize, wasXrefStm, modRefs) =
+      val (origStartXref, origSize, hdrOff, wasXrefStm, modRefs) =
         case PdfCosInternal.getOrigInfo stFinal of
           SOME info =>
             let
               val dirty = PdfCosInternal.dirtyRefs stFinal
-              val rem = List.map (fn n => {objNum = n, gen = 0}) (PdfCosInternal.removedObjNums stFinal)
+              val rem = PdfCosInternal.removedRefs stFinal
             in
-              (#origStartXref info, #origSize info, #wasXrefStream info, dirty @ rem)
+              (#origStartXref info, #origSize info, #headerOffset info, #wasXrefStream info, dirty @ rem)
             end
         | NONE =>
             let
@@ -766,7 +861,7 @@ struct
               val origSt = #store origParsed
               val origInfo = valOf (PdfCosInternal.getOrigInfo origSt)
               val dirty = PdfCosInternal.dirtyRefs stFinal
-              val rem = List.map (fn n => {objNum = n, gen = 0}) (PdfCosInternal.removedObjNums stFinal)
+              val rem = PdfCosInternal.removedRefs stFinal
               val refs =
                 if not (List.null dirty) orelse not (List.null rem) then dirty @ rem
                 else
@@ -787,13 +882,15 @@ struct
                     changedOrAdded @ deleted
                   end
             in
-              (#origStartXref origInfo, #origSize origInfo, #wasXrefStream origInfo, refs)
+              (#origStartXref origInfo, #origSize origInfo, #headerOffset origInfo,
+               #wasXrefStream origInfo, refs)
             end
     in
       PdfXref.writeIncremental {
         original = original,
         origStartXref = origStartXref,
         origSize = origSize,
+        headerOffset = hdrOff,
         useXrefStream = wasXrefStm,
         store = stFinal,
         modifiedRefs = modRefs,
@@ -880,7 +977,7 @@ struct
              | NONE => NONE)
         | _ => NONE
     in
-      case mergeResourceDicts (PdfPageInternal.inheritedResources pg, ownOpt, st) of
+      case mergeResourceDicts (64, PdfPageInternal.inheritedResources pg, ownOpt, st) of
         SOME d => d
       | NONE => []
     end
@@ -968,12 +1065,21 @@ struct
             | NONE => false
           val inPages =
             Vector.exists (fn pg =>
-              case PdfCos.lookup (st, PdfPage.pageRef pg) of
-                SOME (PdfCos.Dict pd) =>
-                  (case PdfCos.dictGet (pd, "Resources") of
-                     SOME rObj => resourceNameUsedInSubdict (st, rObj, subKey, cand)
-                   | NONE => false)
-              | _ => false) (#pageVec doc)
+              let
+                val inOwn =
+                  case PdfCos.lookup (st, PdfPage.pageRef pg) of
+                    SOME (PdfCos.Dict pd) =>
+                      (case PdfCos.dictGet (pd, "Resources") of
+                         SOME rObj => resourceNameUsedInSubdict (st, rObj, subKey, cand)
+                       | NONE => false)
+                  | _ => false
+                val inInh =
+                  case PdfPageInternal.inheritedResources pg of
+                    SOME ir => resourceNameUsedInSubdict (st, PdfCos.Dict ir, subKey, cand)
+                  | NONE => false
+              in
+                inOwn orelse inInh
+              end) (#pageVec doc)
         in
           inShared orelse inPages
         end
@@ -1024,10 +1130,10 @@ struct
         | NONE => (stIn, NONE)
 
       (* 2. Update any page whose /Resources is NOT already sharedUpdatedRefOpt *)
-      val updatedResRefs : PdfCos.obj_ref list ref =
-        ref (case sharedUpdatedRefOpt of SOME r => [r] | NONE => [])
+      val updatedResNums : IntSet.set ref =
+        ref (case sharedUpdatedRefOpt of SOME r => IntSet.singleton (#objNum r) | NONE => IntSet.empty)
 
-      fun alreadyUpdated r = List.exists (fn u => sameRef (u, r)) (!updatedResRefs)
+      fun alreadyUpdated r = IntSet.member (!updatedResNums, #objNum r)
 
       val st2 =
         Vector.foldl (fn (pg, stAcc) =>
@@ -1039,7 +1145,7 @@ struct
                    SOME (PdfCos.Ref rRef) =>
                      if alreadyUpdated rRef then stAcc
                      else
-                       (updatedResRefs := rRef :: !updatedResRefs;
+                       (updatedResNums := IntSet.add (!updatedResNums, #objNum rRef);
                         case PdfCos.lookup (stAcc, rRef) of
                           SOME (PdfCos.Dict rd) =>
                             let val (s', rd') = addToResDict (stAcc, rd, subKey, resName, targetRef)
@@ -1525,7 +1631,15 @@ struct
                     val pRef = PdfPage.pageRef (Vector.sub (#pageVec doc, idx))
                     val () =
                       case mcid of
-                        SOME m => parentMapRef := (idx, m, myRef) :: !parentMapRef
+                        SOME m =>
+                          if m < 0 then
+                            PdfLex.fail PdfCos.SyntaxError NONE
+                              ("negative StructElem MCID: " ^ PdfLex.formatInt m)
+                          else if m > 1000000 then
+                            PdfLex.fail PdfCos.LimitExceeded NONE
+                              ("StructElem MCID exceeds limit: " ^ PdfLex.formatInt m)
+                          else
+                            parentMapRef := (idx, m, myRef) :: !parentMapRef
                       | NONE => ()
                   in
                     [("Pg", PdfCos.Ref pRef)]
@@ -1568,7 +1682,7 @@ struct
 
       val pageEntries = IntMap.toList byPage
 
-      val (st3, numsAcc, maxKey) =
+      val (st3, numsRev, maxKey) =
         List.foldl (fn ((pIdx, items), (sAcc, nums, mk)) =>
           let
             val maxM = List.foldl (fn ((m, _), acc) => Int.max (m, acc)) ~1 items
@@ -1584,8 +1698,9 @@ struct
                   PdfCos.update (s1, pRef, PdfCos.Dict (PdfCos.dictSet (pd, "StructParents", PdfCos.Int pIdx)))
               | _ => s1
           in
-            (s2, nums @ [PdfCos.Int pIdx, PdfCos.Ref arrRef], Int.max (mk, pIdx + 1))
+            (s2, PdfCos.Ref arrRef :: PdfCos.Int pIdx :: nums, Int.max (mk, pIdx + 1))
           end) (st2, [], 0) pageEntries
+      val numsAcc = List.rev numsRev
 
       val (st4, parentTreeRef) =
         PdfCos.alloc (st3, PdfCos.Dict [("Nums", PdfCos.Array (Vector.fromList numsAcc))])
@@ -1800,7 +1915,10 @@ struct
     let
       val pg = getPage (doc, idx)
       val st = finalize doc
-      val flim = filterLimitsOf (#lim doc)
+      val lim = #lim doc
+      val flim = filterLimitsOf lim
+      val maxDepth = #maxRefDepth lim
+      val maxOutBytes = #maxStreamBytes lim
       val rootRes = effectivePageResources (st, pg)
 
       val outBuf = PdfLex.mkBuf 256
@@ -1808,11 +1926,17 @@ struct
       val lastCharRef = ref #"\000"
       val lastTextYRef : real option ref = ref NONE
       val lastEndXRef : real ref = ref 0.0
+      val formCallsRef : int ref = ref 0
+      val fontCacheRef : font_decoder IntMap.map ref = ref IntMap.empty
+      val maxFormCalls = 1024
+      val maxGStateDepth = 256
 
       fun appendStr (s : string) : unit =
         let val sz = String.size s
         in
           if sz = 0 then ()
+          else if sz > maxOutBytes - PdfLex.bufLength outBuf then
+            PdfLex.fail PdfCos.LimitExceeded NONE "extracted page text exceeds maxStreamBytes"
           else (
             PdfLex.bufPushString (outBuf, s);
             hasOutRef := true;
@@ -1830,29 +1954,69 @@ struct
         then appendStr " "
         else ()
 
-      fun processStream (depth : int, resDict : (string * PdfCos.obj) list,
+      fun resolveWithLastRef (ob : PdfCos.obj) : int option * PdfCos.obj =
+        let
+          fun go (visited, depth, lastNumOpt, cur) =
+            case cur of
+              PdfCos.Ref r =>
+                if IntSet.member (visited, #objNum r) then
+                  PdfLex.fail PdfCos.CyclicReference NONE
+                    ("cyclic indirect reference at object " ^ PdfLex.formatInt (#objNum r))
+                else if depth >= maxDepth then
+                  PdfLex.fail PdfCos.CyclicReference NONE
+                    "indirect reference resolution depth exceeded"
+                else
+                  (case PdfCos.lookup (st, r) of
+                     NONE => (SOME (#objNum r), PdfCos.Null)
+                   | SOME target =>
+                       go (IntSet.add (visited, #objNum r), depth + 1, SOME (#objNum r), target))
+            | other => (lastNumOpt, other)
+        in
+          go (IntSet.empty, 0, NONE, ob)
+        end
+
+      fun processStream (depth : int, activeForms : IntSet.set,
+                         resDict : (string * PdfCos.obj) list,
                          contentBytes : Word8Vector.vector) : unit =
-        if depth > 16 then ()
+        if depth > 16 then
+          PdfLex.fail PdfCos.LimitExceeded NONE "Form XObject nesting depth exceeded"
         else
           let
-            val ops = (PdfContent.parse contentBytes) handle PdfCos.PdfError _ => []
-            val fontMap : (string * font_decoder) list =
+            val ops =
+              (PdfContent.parse contentBytes)
+              handle e as PdfCos.PdfError {code = PdfCos.LimitExceeded, ...} => raise e
+                   | e as PdfCos.PdfError {code = PdfCos.CyclicReference, ...} => raise e
+                   | PdfCos.PdfError _ => []
+            val fontDict : (string * PdfCos.obj) list =
               case PdfCos.dictGet (resDict, "Font") of
                 SOME fObj =>
-                  (case PdfCos.resolve (st, fObj) of
-                     PdfCos.Dict fd =>
-                       List.map (fn (nm, v) => (nm, buildFontDecoder (flim, st, v))) fd
+                  (case PdfCos.resolveMax maxDepth (st, fObj) of
+                     PdfCos.Dict fd => fd
                    | _ => [])
               | NONE => []
             fun lookupFont nm =
-              case List.find (fn (k, _) => k = nm) fontMap of
-                SOME (_, d) => SOME d
-              | NONE => NONE
+              case PdfCos.dictGet (fontDict, nm) of
+                NONE => NONE
+              | SOME fVal =>
+                  let val (numOpt, resolvedF) = resolveWithLastRef fVal
+                  in
+                    case numOpt of
+                      SOME num =>
+                        (case IntMap.find (!fontCacheRef, num) of
+                           SOME dec => SOME dec
+                         | NONE =>
+                             let val dec = buildFontDecoder (flim, st, resolvedF)
+                             in
+                               fontCacheRef := IntMap.insert (!fontCacheRef, num, dec);
+                               SOME dec
+                             end)
+                    | NONE => SOME (buildFontDecoder (flim, st, resolvedF))
+                  end
 
             val xobjDict : (string * PdfCos.obj) list =
               case PdfCos.dictGet (resDict, "XObject") of
                 SOME xObj =>
-                  (case PdfCos.resolve (st, xObj) of
+                  (case PdfCos.resolveMax maxDepth (st, xObj) of
                      PdfCos.Dict xd => xd
                    | _ => [])
               | NONE => []
@@ -1860,77 +2024,112 @@ struct
             val curFontRef : font_decoder option ref = ref NONE
             val fontSizeRef : real ref = ref 12.0
             val leadingRef : real ref = ref 0.0
-            val tlmXRef : real ref = ref 0.0
-            val tlmYRef : real ref = ref 0.0
-            val tmXRef : real ref = ref 0.0
-            val tmYRef : real ref = ref 0.0
+            val gStackRef : (font_decoder option * real * real) list ref = ref []
+            val gDepthRef : int ref = ref 0
+            val tlmRef : Geom2d.matrix ref = ref Geom2d.identity
+            val tmRef : Geom2d.matrix ref = ref Geom2d.identity
+
+            fun isFiniteMat ({a, b, c, d, e, f} : Geom2d.matrix) : bool =
+              Real.isFinite a andalso Real.isFinite b andalso Real.isFinite c
+              andalso Real.isFinite d andalso Real.isFinite e andalso Real.isFinite f
+
+            fun moveText (tx : real, ty : real) : unit =
+              if not (Real.isFinite tx andalso Real.isFinite ty) then ()
+              else
+                let
+                  val {a, b, c, d, e, f} = !tlmRef
+                  val ne = tx * a + ty * c + e
+                  val nf = tx * b + ty * d + f
+                in
+                  if Real.isFinite ne andalso Real.isFinite nf then
+                    let val m' = {a = a, b = b, c = c, d = d, e = ne, f = nf}
+                    in
+                      tlmRef := m';
+                      tmRef := m'
+                    end
+                  else ()
+                end
 
             fun showBytes (bs : Word8Vector.vector) : unit =
               let val (s, nChars) = decodeTextBytes (!curFontRef, bs)
               in
-                if String.size s > 0 then (
-                  (case !lastTextYRef of
-                     NONE => ()
-                   | SOME py =>
-                       if Real.abs (!tmYRef - py) > 1.5 then emitNewline ()
-                       else if !tmXRef > !lastEndXRef + (!fontSizeRef) * 0.25 then emitSpace ()
-                       else ());
-                  appendStr s;
-                  lastTextYRef := SOME (!tmYRef);
-                  lastEndXRef := !tmXRef + Real.fromInt nChars * (!fontSizeRef) * 0.45;
-                  tmXRef := !lastEndXRef
-                ) else ()
+                if String.size s > 0 then
+                  let
+                    val {a, b, c, d, e = tmX, f = tmY} = !tmRef
+                    val scale = Math.sqrt (a * a + b * b)
+                    val effSize =
+                      if Real.isFinite scale andalso scale > 1.0e~6 then
+                        (!fontSizeRef) * scale
+                      else !fontSizeRef
+                    val () =
+                      case !lastTextYRef of
+                        NONE => ()
+                      | SOME py =>
+                          if Real.abs (tmY - py) > 1.5 then emitNewline ()
+                          else if tmX > !lastEndXRef + effSize * 0.25 then emitSpace ()
+                          else ()
+                    val () = appendStr s
+                    val newX = tmX + Real.fromInt nChars * effSize * 0.45
+                  in
+                    lastTextYRef := SOME tmY;
+                    lastEndXRef := newX;
+                    if Real.isFinite newX then
+                      tmRef := {a = a, b = b, c = c, d = d, e = newX, f = tmY}
+                    else ()
+                  end
+                else ()
               end
 
             fun step opCode =
               case opCode of
-                PdfContent.BeginText => (
-                  tlmXRef := 0.0; tlmYRef := 0.0;
-                  tmXRef := 0.0; tmYRef := 0.0
+                PdfContent.Save => (
+                  if !gDepthRef >= maxGStateDepth then
+                    PdfLex.fail PdfCos.LimitExceeded NONE
+                      "graphics state stack depth exceeded in extractPageText"
+                  else ();
+                  gDepthRef := !gDepthRef + 1;
+                  gStackRef := (!curFontRef, !fontSizeRef, !leadingRef) :: !gStackRef
+                )
+              | PdfContent.Restore =>
+                  (case !gStackRef of
+                     [] => ()
+                   | (cf, fs, ld) :: rest => (
+                       curFontRef := cf;
+                       fontSizeRef := fs;
+                       leadingRef := ld;
+                       gStackRef := rest;
+                       gDepthRef := !gDepthRef - 1
+                     ))
+              | PdfContent.BeginText => (
+                  tlmRef := Geom2d.identity;
+                  tmRef := Geom2d.identity
                 )
               | PdfContent.EndText => ()
               | PdfContent.SetFont (nm, sz) => (
                   curFontRef := lookupFont nm;
-                  fontSizeRef := (if sz > 0.0 then sz else 12.0)
+                  fontSizeRef := (if Real.isFinite sz andalso sz > 0.0 then sz else 12.0)
                 )
-              | PdfContent.SetLeading tl => leadingRef := tl
-              | PdfContent.MoveText (tx, ty) => (
-                  tlmXRef := !tlmXRef + tx;
-                  tlmYRef := !tlmYRef + ty;
-                  tmXRef := !tlmXRef;
-                  tmYRef := !tlmYRef
-                )
+              | PdfContent.SetLeading tl =>
+                  if Real.isFinite tl then leadingRef := tl else ()
+              | PdfContent.MoveText (tx, ty) => moveText (tx, ty)
               | PdfContent.MoveTextSetLeading (tx, ty) => (
-                  leadingRef := ~ty;
-                  tlmXRef := !tlmXRef + tx;
-                  tlmYRef := !tlmYRef + ty;
-                  tmXRef := !tlmXRef;
-                  tmYRef := !tlmYRef
+                  if Real.isFinite ty then leadingRef := ~ty else ();
+                  moveText (tx, ty)
                 )
-              | PdfContent.SetTextMatrix m => (
-                  tlmXRef := #e m;
-                  tlmYRef := #f m;
-                  tmXRef := #e m;
-                  tmYRef := #f m
-                )
+              | PdfContent.SetTextMatrix m =>
+                  if isFiniteMat m then (tlmRef := m; tmRef := m) else ()
               | PdfContent.NextLine => (
-                  tlmYRef := !tlmYRef - (!leadingRef);
-                  tmXRef := !tlmXRef;
-                  tmYRef := !tlmYRef;
+                  moveText (0.0, ~(!leadingRef));
                   emitNewline ()
                 )
               | PdfContent.ShowText bs => showBytes bs
               | PdfContent.NextLineShowText bs => (
-                  tlmYRef := !tlmYRef - (!leadingRef);
-                  tmXRef := !tlmXRef;
-                  tmYRef := !tlmYRef;
+                  moveText (0.0, ~(!leadingRef));
                   emitNewline ();
                   showBytes bs
                 )
               | PdfContent.NextLineSpacingShowText (_, _, bs) => (
-                  tlmYRef := !tlmYRef - (!leadingRef);
-                  tmXRef := !tlmXRef;
-                  tmYRef := !tlmYRef;
+                  moveText (0.0, ~(!leadingRef));
                   emitNewline ();
                   showBytes bs
                 )
@@ -1939,38 +2138,61 @@ struct
                     case it of
                       PdfContent.TjText bs => showBytes bs
                     | PdfContent.TjAdjust adj =>
-                        if adj <= ~180.0 then emitSpace () else ()) items
+                        if Real.isFinite adj andalso adj <= ~180.0 then emitSpace () else ()) items
               | PdfContent.PaintXObject xName =>
                   (case PdfCos.dictGet (xobjDict, xName) of
                      NONE => ()
                    | SOME xRaw =>
-                       (case PdfCos.resolve (st, xRaw) of
-                          PdfCos.Stream {dict = xd, rawData = xData} =>
-                            (case PdfCos.dictGet (xd, "Subtype") of
-                               SOME sv =>
-                                 (case PdfCos.resolve (st, sv) of
-                                    PdfCos.Name "Form" =>
-                                      let
-                                        val formBytes = PdfFilter.decodeStream flim (st, xd, xData)
-                                        val formRes =
-                                          case PdfCos.dictGet (xd, "Resources") of
-                                            SOME fr =>
-                                              (case PdfCos.resolve (st, fr) of
-                                                 PdfCos.Dict fd => fd
-                                               | _ => resDict)
-                                          | NONE => resDict
-                                      in
-                                        processStream (depth + 1, formRes, formBytes)
-                                      end
-                                  | _ => ())
-                             | NONE => ())
-                        | _ => ()))
+                       let val (xNumOpt, xResolved) = resolveWithLastRef xRaw
+                       in
+                         case xResolved of
+                           PdfCos.Stream {dict = xd, rawData = xData} =>
+                             (case PdfCos.dictGet (xd, "Subtype") of
+                                SOME sv =>
+                                  (case PdfCos.resolveMax maxDepth (st, sv) of
+                                     PdfCos.Name "Form" =>
+                                       let
+                                         val () =
+                                           case xNumOpt of
+                                             SOME xNum =>
+                                               if IntSet.member (activeForms, xNum) then
+                                                 PdfLex.fail PdfCos.CyclicReference NONE
+                                                   ("cyclic Form XObject /Do reference at object "
+                                                    ^ PdfLex.formatInt xNum)
+                                               else ()
+                                           | NONE => ()
+                                         val () = (
+                                           formCallsRef := !formCallsRef + 1;
+                                           if !formCallsRef > maxFormCalls then
+                                             PdfLex.fail PdfCos.LimitExceeded NONE
+                                               "Form XObject /Do invocation count exceeded limit"
+                                           else ()
+                                         )
+                                         val activeForms' =
+                                           case xNumOpt of
+                                             SOME xNum => IntSet.add (activeForms, xNum)
+                                           | NONE => activeForms
+                                         val formBytes = PdfFilter.decodeStream flim (st, xd, xData)
+                                         val formRes =
+                                           case PdfCos.dictGet (xd, "Resources") of
+                                             SOME fr =>
+                                               (case PdfCos.resolveMax maxDepth (st, fr) of
+                                                  PdfCos.Dict fd => fd
+                                                | _ => resDict)
+                                           | NONE => resDict
+                                       in
+                                         processStream (depth + 1, activeForms', formRes, formBytes)
+                                       end
+                                   | _ => ())
+                              | NONE => ())
+                         | _ => ()
+                       end)
               | _ => ()
           in
             List.app step ops
           end
 
-      val () = processStream (0, rootRes, PdfPage.contentBytes pg)
+      val () = processStream (0, IntSet.empty, rootRes, PdfPage.contentBytes pg)
     in
       Byte.bytesToString (PdfLex.bufToVector outBuf)
     end

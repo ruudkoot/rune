@@ -22,7 +22,7 @@ What each means is on [`CSS_SELECT`](../sig/CSS_SELECT.md); the types are this s
 
 |  | Member | Is |
 | --- | --- | --- |
-| datatype | [`attr_case`](../sig/CSS_SELECT.md#type-attr_case) | `CaseSensitive` &#124; `CaseInsensitive` |
+| datatype | [`attr_case`](../sig/CSS_SELECT.md#type-attr_case) | `CaseDefault` &#124; `CaseSensitive` &#124; `CaseInsensitive` |
 | datatype | [`attr_op`](../sig/CSS_SELECT.md#type-attr_op) | `AttrExists` &#124; `AttrEq` &#124; `AttrIncludes` &#124; `AttrDashMatch` &#124; `AttrPrefix` &#124; `AttrSuffix` &#124; `AttrSubstr` |
 | datatype | [`combinator`](../sig/CSS_SELECT.md#type-combinator) | `Descendant` &#124; `Child` &#124; `NextSibling` &#124; `SubsequentSibling` |
 | datatype | [`complex_selector`](../sig/CSS_SELECT.md#type-complex_selector) | `Complex` |

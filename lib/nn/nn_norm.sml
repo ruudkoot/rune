@@ -81,32 +81,73 @@ struct
               val xHatArr = RealArray.array (bRows * dCols, 0.0)
               val invStdArr = RealArray.array (bRows, 0.0)
               val dReal = Real.fromInt dCols
+              val sqrtEps = Math.sqrt eps
               fun doRow b =
                 if b >= bRows then ()
                 else
                   let
                     val base = b * dCols
-                    fun sumX (j, acc) =
-                      if j >= dCols then acc
-                      else sumX (j + 1, acc + RealVector.sub (xVec, base + j))
-                    val mu = sumX (0, 0.0) / dReal
-                    fun sumSq (j, acc) =
-                      if j >= dCols then acc
+                    fun findMaxAbs (j, mx, hasNan) =
+                      if j >= dCols then (mx, hasNan)
                       else
-                        let val d = RealVector.sub (xVec, base + j) - mu
-                        in sumSq (j + 1, acc + d * d) end
-                    val v = sumSq (0, 0.0) / dReal
-                    val r = 1.0 / Math.sqrt (v + eps)
-                    val () = RealArray.update (invStdArr, b, r)
-                    fun writeHat j =
-                      if j >= dCols then ()
-                      else
-                        (RealArray.update (xHatArr, base + j,
-                           (RealVector.sub (xVec, base + j) - mu) * r);
-                         writeHat (j + 1))
+                        let val xv = RealVector.sub (xVec, base + j)
+                        in
+                          if Real.isNan xv then (mx, true)
+                          else
+                            let val a = Real.abs xv
+                            in findMaxAbs (j + 1, if a > mx then a else mx, hasNan) end
+                        end
+                    val (maxX, hasNan) = findMaxAbs (0, 0.0, false)
                   in
-                    writeHat 0;
-                    doRow (b + 1)
+                    if hasNan orelse not (Real.isFinite maxX) then
+                      let
+                        val nanV = 0.0 / 0.0
+                        fun writeNan j =
+                          if j >= dCols then ()
+                          else (RealArray.update (xHatArr, base + j, nanV); writeNan (j + 1))
+                      in
+                        RealArray.update (invStdArr, b, nanV);
+                        writeNan 0;
+                        doRow (b + 1)
+                      end
+                    else
+                      let
+                        val mu =
+                          if Real.== (maxX, 0.0) then 0.0
+                          else
+                            let
+                              fun sumScaled (j, acc) =
+                                if j >= dCols then acc
+                                else sumScaled (j + 1, acc + RealVector.sub (xVec, base + j) / maxX)
+                            in
+                              maxX * (sumScaled (0, 0.0) / dReal)
+                            end
+                        fun findMaxDiff (j, mx) =
+                          if j >= dCols then mx
+                          else
+                            let val a = Real.abs (RealVector.sub (xVec, base + j) - mu)
+                            in findMaxDiff (j + 1, if a > mx then a else mx) end
+                        val maxDiff = findMaxDiff (0, 0.0)
+                        val s = Real.max (maxDiff, sqrtEps)
+                        fun sumSqScaled (j, acc) =
+                          if j >= dCols then acc
+                          else
+                            let val u = (RealVector.sub (xVec, base + j) - mu) / s
+                            in sumSqScaled (j + 1, acc + u * u) end
+                        val epsScaled = let val q = sqrtEps / s in q * q end
+                        val stdVal = s * Math.sqrt (sumSqScaled (0, 0.0) / dReal + epsScaled)
+                        val r = 1.0 / stdVal
+                        val () = RealArray.update (invStdArr, b, r)
+                        fun writeHat j =
+                          if j >= dCols then ()
+                          else
+                            (RealArray.update (xHatArr, base + j,
+                               (RealVector.sub (xVec, base + j) - mu) / stdVal);
+                             writeHat (j + 1))
+                      in
+                        writeHat 0;
+                        doRow (b + 1)
+                      end
                   end
               val () = doRow 0
               val xHatVec = RealArray.vector xHatArr
@@ -131,14 +172,15 @@ struct
                               sumStats (j + 1, s1 + g, s2 + g * xh)
                             end
                         val (s1, s2) = sumStats (0, 0.0, 0.0)
-                        val scale = r / dReal
+                        val s1Mean = s1 / dReal
+                        val s2Mean = s2 / dReal
                         fun writeGx j =
                           if j >= dCols then ()
                           else
                             let
                               val g = RealVector.sub (gVec, base + j)
                               val xh = RealVector.sub (xHatVec, base + j)
-                              val gx = scale * (dReal * g - s1 - xh * s2)
+                              val gx = r * (g - s1Mean - xh * s2Mean)
                             in
                               RealArray.update (gxArr, base + j, gx);
                               writeGx (j + 1)
@@ -209,48 +251,151 @@ struct
           val rmVec = toF64Vec runningMean
           val rvVec = toF64Vec runningVar
           val mReal = Real.fromInt mElems
+          val sqrtEps = Math.sqrt eps
           val cs = c * sProd
+          val maxXArr = RealArray.array (c, 0.0)
+          val nanArr = Array.array (c, false)
+          val sumScaledArr = RealArray.array (c, 0.0)
           val muArr = RealArray.array (c, 0.0)
-          val varArr = RealArray.array (c, 0.0)
+          val maxDiffArr = RealArray.array (c, 0.0)
+          val scaleArr = RealArray.array (c, sqrtEps)
+          val sumSqArr = RealArray.array (c, 0.0)
+          val stdArr = RealArray.array (c, 0.0)
           val invStdArr = RealArray.array (c, 0.0)
           val nextRmArr = RealArray.array (c, 0.0)
           val nextRvArr = RealArray.array (c, 0.0)
 
-          fun computeStats ci =
-            if ci >= c then ()
+          (* Pass 1: per-channel max|x| and NaN/Inf detection in sequential order *)
+          fun passMax (n, ci, s) =
+            if n >= nBatch then ()
+            else if ci >= c then passMax (n + 1, 0, 0)
+            else if s >= sProd then passMax (n, ci + 1, 0)
             else
               let
-                fun sumX (n, s, acc) =
-                  if n >= nBatch then acc
-                  else if s >= sProd then sumX (n + 1, 0, acc)
-                  else
-                    let val idx = n * cs + ci * sProd + s
-                    in sumX (n, s + 1, acc + RealVector.sub (xVec, idx)) end
-                val mu = sumX (0, 0, 0.0) / mReal
-                fun sumSq (n, s, acc) =
-                  if n >= nBatch then acc
-                  else if s >= sProd then sumSq (n + 1, 0, acc)
-                  else
-                    let
-                      val idx = n * cs + ci * sProd + s
-                      val d = RealVector.sub (xVec, idx) - mu
-                    in sumSq (n, s + 1, acc + d * d) end
-                val vBiased = sumSq (0, 0, 0.0) / mReal
-                val vUnbiased =
-                  if mElems > 1 then vBiased * mReal / Real.fromInt (mElems - 1)
-                  else vBiased
-                val r = 1.0 / Math.sqrt (vBiased + eps)
+                val idx = n * cs + ci * sProd + s
+                val xv = RealVector.sub (xVec, idx)
               in
-                RealArray.update (muArr, ci, mu);
-                RealArray.update (varArr, ci, vBiased);
+                if Real.isNan xv orelse not (Real.isFinite xv) then
+                  Array.update (nanArr, ci, true)
+                else
+                  let val a = Real.abs xv
+                  in
+                    if a > RealArray.sub (maxXArr, ci) then RealArray.update (maxXArr, ci, a)
+                    else ()
+                  end;
+                passMax (n, ci, s + 1)
+              end
+          val () = passMax (0, 0, 0)
+
+          (* Pass 2: scaled sum for overflow-safe mean *)
+          fun passMean (n, ci, s) =
+            if n >= nBatch then ()
+            else if ci >= c then passMean (n + 1, 0, 0)
+            else if s >= sProd then passMean (n, ci + 1, 0)
+            else
+              let
+                val mx = RealArray.sub (maxXArr, ci)
+              in
+                if not (Array.sub (nanArr, ci)) andalso mx > 0.0 then
+                  let val idx = n * cs + ci * sProd + s
+                  in
+                    RealArray.update (sumScaledArr, ci,
+                      RealArray.sub (sumScaledArr, ci) + RealVector.sub (xVec, idx) / mx)
+                  end
+                else ();
+                passMean (n, ci, s + 1)
+              end
+          val () = passMean (0, 0, 0)
+
+          fun finalizeMu ci =
+            if ci >= c then ()
+            else
+              (if Array.sub (nanArr, ci) then RealArray.update (muArr, ci, 0.0 / 0.0)
+               else
+                 let val mx = RealArray.sub (maxXArr, ci)
+                 in
+                   RealArray.update (muArr, ci,
+                     if Real.== (mx, 0.0) then 0.0
+                     else mx * (RealArray.sub (sumScaledArr, ci) / mReal))
+                 end;
+               finalizeMu (ci + 1))
+          val () = finalizeMu 0
+
+          (* Pass 3: per-channel max|x - mu| *)
+          fun passMaxDiff (n, ci, s) =
+            if n >= nBatch then ()
+            else if ci >= c then passMaxDiff (n + 1, 0, 0)
+            else if s >= sProd then passMaxDiff (n, ci + 1, 0)
+            else
+              (if not (Array.sub (nanArr, ci)) then
+                 let
+                   val idx = n * cs + ci * sProd + s
+                   val a = Real.abs (RealVector.sub (xVec, idx) - RealArray.sub (muArr, ci))
+                 in
+                   if a > RealArray.sub (maxDiffArr, ci) then RealArray.update (maxDiffArr, ci, a)
+                   else ()
+                 end
+               else ();
+               passMaxDiff (n, ci, s + 1))
+          val () = passMaxDiff (0, 0, 0)
+
+          fun initScale ci =
+            if ci >= c then ()
+            else
+              (RealArray.update (scaleArr, ci, Real.max (RealArray.sub (maxDiffArr, ci), sqrtEps));
+               initScale (ci + 1))
+          val () = initScale 0
+
+          (* Pass 4: scaled sum of squares *)
+          fun passSq (n, ci, s) =
+            if n >= nBatch then ()
+            else if ci >= c then passSq (n + 1, 0, 0)
+            else if s >= sProd then passSq (n, ci + 1, 0)
+            else
+              (if not (Array.sub (nanArr, ci)) then
+                 let
+                   val idx = n * cs + ci * sProd + s
+                   val u = (RealVector.sub (xVec, idx) - RealArray.sub (muArr, ci))
+                           / RealArray.sub (scaleArr, ci)
+                 in
+                   RealArray.update (sumSqArr, ci, RealArray.sub (sumSqArr, ci) + u * u)
+                 end
+               else ();
+               passSq (n, ci, s + 1))
+          val () = passSq (0, 0, 0)
+
+          fun finalizeStats ci =
+            if ci >= c then ()
+            else if Array.sub (nanArr, ci) then
+              let val nanV = 0.0 / 0.0
+              in
+                RealArray.update (stdArr, ci, nanV);
+                RealArray.update (invStdArr, ci, nanV);
+                RealArray.update (nextRmArr, ci, nanV);
+                RealArray.update (nextRvArr, ci, nanV);
+                finalizeStats (ci + 1)
+              end
+            else
+              let
+                val mu = RealArray.sub (muArr, ci)
+                val sc = RealArray.sub (scaleArr, ci)
+                val sumSq = RealArray.sub (sumSqArr, ci)
+                val epsScaled = let val q = sqrtEps / sc in q * q end
+                val stdVal = sc * Math.sqrt (sumSq / mReal + epsScaled)
+                val r = 1.0 / stdVal
+                val vUnbiased =
+                  if mElems > 1 then (sc * (sumSq / Real.fromInt (mElems - 1))) * sc
+                  else (sc * (sumSq / mReal)) * sc
+              in
+                RealArray.update (stdArr, ci, stdVal);
                 RealArray.update (invStdArr, ci, r);
                 RealArray.update (nextRmArr, ci,
                   (1.0 - momentum) * RealVector.sub (rmVec, ci) + momentum * mu);
                 RealArray.update (nextRvArr, ci,
                   (1.0 - momentum) * RealVector.sub (rvVec, ci) + momentum * vUnbiased);
-                computeStats (ci + 1)
+                finalizeStats (ci + 1)
               end
-          val () = computeStats 0
+          val () = finalizeStats 0
 
           val nextRm = fromF64Vec (dt, [c], RealArray.vector nextRmArr)
           val nextRv = fromF64Vec (dt, [c], RealArray.vector nextRvArr)
@@ -269,7 +414,7 @@ struct
                       let
                         val idx = n * cs + ci * sProd + s
                         val xh = (RealVector.sub (xVec, idx) - RealArray.sub (muArr, ci))
-                                 * RealArray.sub (invStdArr, ci)
+                                 / RealArray.sub (stdArr, ci)
                       in
                         RealArray.update (xHatArr, idx, xh);
                         fillNorm (n, ci, s + 1)
@@ -281,41 +426,40 @@ struct
                     let
                       val gVec = toF64Vec gY
                       val gxArr = RealArray.array (total, 0.0)
-                      fun bwdChan ci =
-                        if ci >= c then ()
+                      val s1Arr = RealArray.array (c, 0.0)
+                      val s2Arr = RealArray.array (c, 0.0)
+                      fun accumStats (n, ci, s) =
+                        if n >= nBatch then ()
+                        else if ci >= c then accumStats (n + 1, 0, 0)
+                        else if s >= sProd then accumStats (n, ci + 1, 0)
                         else
                           let
-                            val r = RealArray.sub (invStdArr, ci)
-                            fun accumChan (n, s, s1, s2) =
-                              if n >= nBatch then (s1, s2)
-                              else if s >= sProd then accumChan (n + 1, 0, s1, s2)
-                              else
-                                let
-                                  val idx = n * cs + ci * sProd + s
-                                  val g = RealVector.sub (gVec, idx)
-                                  val xh = RealVector.sub (xHatVec, idx)
-                                in
-                                  accumChan (n, s + 1, s1 + g, s2 + g * xh)
-                                end
-                            val (s1, s2) = accumChan (0, 0, 0.0, 0.0)
-                            val scale = r / mReal
-                            fun writeChan (n, s) =
-                              if n >= nBatch then ()
-                              else if s >= sProd then writeChan (n + 1, 0)
-                              else
-                                let
-                                  val idx = n * cs + ci * sProd + s
-                                  val g = RealVector.sub (gVec, idx)
-                                  val xh = RealVector.sub (xHatVec, idx)
-                                in
-                                  RealArray.update (gxArr, idx, scale * (mReal * g - s1 - xh * s2));
-                                  writeChan (n, s + 1)
-                                end
+                            val idx = n * cs + ci * sProd + s
+                            val g = RealVector.sub (gVec, idx)
+                            val xh = RealVector.sub (xHatVec, idx)
                           in
-                            writeChan (0, 0);
-                            bwdChan (ci + 1)
+                            RealArray.update (s1Arr, ci, RealArray.sub (s1Arr, ci) + g);
+                            RealArray.update (s2Arr, ci, RealArray.sub (s2Arr, ci) + g * xh);
+                            accumStats (n, ci, s + 1)
                           end
-                      val () = bwdChan 0
+                      val () = accumStats (0, 0, 0)
+                      fun writeGx (n, ci, s) =
+                        if n >= nBatch then ()
+                        else if ci >= c then writeGx (n + 1, 0, 0)
+                        else if s >= sProd then writeGx (n, ci + 1, 0)
+                        else
+                          let
+                            val idx = n * cs + ci * sProd + s
+                            val r = RealArray.sub (invStdArr, ci)
+                            val g = RealVector.sub (gVec, idx)
+                            val xh = RealVector.sub (xHatVec, idx)
+                            val s1Mean = RealArray.sub (s1Arr, ci) / mReal
+                            val s2Mean = RealArray.sub (s2Arr, ci) / mReal
+                          in
+                            RealArray.update (gxArr, idx, r * (g - s1Mean - xh * s2Mean));
+                            writeGx (n, ci, s + 1)
+                          end
+                      val () = writeGx (0, 0, 0)
                     in
                       [fromF64Vec (dt, inShp, RealArray.vector gxArr)]
                     end
@@ -333,7 +477,15 @@ struct
           val rmVec = toF64Vec runningMean
           val rvVec = toF64Vec runningVar
           val invStdArr = RealArray.tabulate (c, fn ci =>
-            1.0 / Math.sqrt (RealVector.sub (rvVec, ci) + eps))
+            let
+              val rv = RealVector.sub (rvVec, ci)
+              val denom = rv + eps
+            in
+              if Real.isNan denom then denom
+              else if denom <= 0.0 then
+                NnError.numericalError (opName, "runningVar + eps must be positive")
+              else 1.0 / Math.sqrt denom
+            end)
           val cs = c * sProd
           val total = nBatch * cs
           val xNorm =
@@ -631,27 +783,57 @@ struct
                 val xHatArr = RealArray.array (bRows * dCols, 0.0)
                 val invRmsArr = RealArray.array (bRows, 0.0)
                 val dReal = Real.fromInt dCols
+                val sqrtEps = Math.sqrt eps
                 fun doRow b =
                   if b >= bRows then ()
                   else
                     let
                       val base = b * dCols
-                      fun sumSq (j, acc) =
-                        if j >= dCols then acc
+                      fun findMaxAbs (j, mx, hasNan) =
+                        if j >= dCols then (mx, hasNan)
                         else
-                          let val v = RealVector.sub (xVec, base + j)
-                          in sumSq (j + 1, acc + v * v) end
-                      val ms = sumSq (0, 0.0) / dReal
-                      val r = 1.0 / Math.sqrt (ms + eps)
-                      val () = RealArray.update (invRmsArr, b, r)
-                      fun writeHat j =
-                        if j >= dCols then ()
-                        else
-                          (RealArray.update (xHatArr, base + j, RealVector.sub (xVec, base + j) * r);
-                           writeHat (j + 1))
+                          let val xv = RealVector.sub (xVec, base + j)
+                          in
+                            if Real.isNan xv then (mx, true)
+                            else
+                              let val a = Real.abs xv
+                              in findMaxAbs (j + 1, if a > mx then a else mx, hasNan) end
+                          end
+                      val (maxX, hasNan) = findMaxAbs (0, 0.0, false)
                     in
-                      writeHat 0;
-                      doRow (b + 1)
+                      if hasNan orelse not (Real.isFinite maxX) then
+                        let
+                          val nanV = 0.0 / 0.0
+                          fun writeNan j =
+                            if j >= dCols then ()
+                            else (RealArray.update (xHatArr, base + j, nanV); writeNan (j + 1))
+                        in
+                          RealArray.update (invRmsArr, b, nanV);
+                          writeNan 0;
+                          doRow (b + 1)
+                        end
+                      else
+                        let
+                          val s = Real.max (maxX, sqrtEps)
+                          fun sumSqScaled (j, acc) =
+                            if j >= dCols then acc
+                            else
+                              let val u = RealVector.sub (xVec, base + j) / s
+                              in sumSqScaled (j + 1, acc + u * u) end
+                          val epsScaled = let val q = sqrtEps / s in q * q end
+                          val rmsVal = s * Math.sqrt (sumSqScaled (0, 0.0) / dReal + epsScaled)
+                          val r = 1.0 / rmsVal
+                          val () = RealArray.update (invRmsArr, b, r)
+                          fun writeHat j =
+                            if j >= dCols then ()
+                            else
+                              (RealArray.update (xHatArr, base + j,
+                                 RealVector.sub (xVec, base + j) / rmsVal);
+                               writeHat (j + 1))
+                        in
+                          writeHat 0;
+                          doRow (b + 1)
+                        end
                     end
                 val () = doRow 0
                 val xHatVec = RealArray.vector xHatArr

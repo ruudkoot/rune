@@ -1,7 +1,7 @@
 {
  "signatures": {
   "IMAGE": {
-   "doc": "Immutable strided unboxed raster images, scoped mutable pixel buffers,\northogonal color-space and alpha-mode descriptors, and lossless discrete\npixel-grid operations.\n\nEach `Image.t` stores pixels in a contiguous unboxed `Word8Vector.vector`\nwith explicit byte `offset` and row `pitch`, enabling O(1) zero-copy\n`subimage` views and pitched row blitting. Multi-byte integer layouts\n(`Gray16`, `GrayAlpha16`, `Rgb16`, `Rgba16`, `Cmyk16`) and floating-point\nlayouts (`Float32x4`, `Float64x4`) are stored in little-endian byte order.\n\n",
+   "doc": "Immutable strided unboxed raster images, scoped mutable buffers,\northogonal color-space/alpha descriptors, and discrete grid operations.\n\nEach `Image.t` stores pixels in a contiguous unboxed `Word8Vector.vector`\nwith explicit byte `offset` and row `pitch`, enabling O(1) zero-copy\n`subimage` views and pitched row blitting. Multi-byte integer layouts\n(`Gray16`, `GrayAlpha16`, `Rgb16`, `Rgba16`, `Cmyk16`) and floating-point\nlayouts (`Float32x4`, `Float64x4`) are stored in little-endian byte order.\n\n",
    "page": "sig/IMAGE.md",
    "members": [
     {

@@ -18,6 +18,8 @@ struct
             end
     end
 
+  (* Stable, tail-recursive bottom-up natural merge sort: O(n log n) worst-case,
+     O(n) on already-sorted input, O(1) call stack. *)
   fun sortBy (lessEq : 'a * 'a -> bool) (xs : 'a list) : 'a list =
     let
       fun merge ([], ys, acc) = List.revAppend (acc, ys)
@@ -25,18 +27,24 @@ struct
         | merge (x :: xs', y :: ys', acc) =
             if lessEq (x, y) then merge (xs', y :: ys', x :: acc)
             else merge (x :: xs', ys', y :: acc)
-      fun sort [] = []
-        | sort [x] = [x]
-        | sort ys =
-            let
-              fun split ([], a, b) = (a, b)
-                | split ([x], a, b) = (x :: a, b)
-                | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-              val (a, b) = split (ys, [], [])
-            in
-              merge (sort a, sort b, [])
-            end
+
+      fun takeAsc (prev, [], cur, runs) = List.rev (List.rev cur :: runs)
+        | takeAsc (prev, x :: rest, cur, runs) =
+            if lessEq (prev, x) then takeAsc (x, rest, x :: cur, runs)
+            else takeAsc (x, rest, [x], List.rev cur :: runs)
+
+      fun mergePass ([], acc) = List.rev acc
+        | mergePass ([r], acc) = List.rev (r :: acc)
+        | mergePass (r1 :: r2 :: rest, acc) =
+            mergePass (rest, merge (r1, r2, []) :: acc)
+
+      fun loop [] = []
+        | loop [r] = r
+        | loop rs = loop (mergePass (rs, []))
     in
-      sort xs
+      case xs of
+        [] => []
+      | [_] => xs
+      | x :: rest => loop (takeAsc (x, rest, [x], []))
     end
 end

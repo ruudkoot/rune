@@ -909,6 +909,14 @@ struct
         if not useBevel then 0.0
         else Real.min (bevelSize, depth * 0.45)
 
+      fun safeUnitTriNormal (a : Geom3d.point3, bPt : Geom3d.point3, c : Geom3d.point3) : Geom3d.vec3 =
+        let
+          val e1 = Geom3d.normalize3 (Geom3d.diff3 (bPt, a))
+          val e2 = Geom3d.normalize3 (Geom3d.diff3 (c, a))
+        in
+          Geom3d.normalize3 (Geom3d.cross3 (e1, e2))
+        end
+
       fun addWall (ring0 : Geom2d.point vector, ring1 : Geom2d.point vector, z0 : real, z1 : real) =
         let
           val n = Vector.length ring0
@@ -925,7 +933,7 @@ struct
                 val p10 = Geom3d.pt3 (#x b0, #y b0, z0)
                 val p11 = Geom3d.pt3 (#x b1, #y b1, z1)
                 val p01 = Geom3d.pt3 (#x a1, #y a1, z1)
-                val faceN = Geom3d.normalize3 (Geom3d.triangleNormal3 (p00, p10, p11))
+                val faceN = safeUnitTriNormal (p00, p10, p11)
                 val u0 = Real.fromInt i / Real.fromInt n
                 val u1 = Real.fromInt (i + 1) / Real.fromInt n
                 val i00 = Mesh.addVertexFull b {pos = p00, normal = SOME faceN, uv0 = SOME (Geom2d.pt (u0, 0.0)), color = NONE}
@@ -1003,7 +1011,7 @@ struct
               in
                 Geom2d.pt (#x a + t * (#x bPt - #x a), #y a + t * (#y bPt - #y a))
               end)
-          fun emitBevelRings (rInner, rOuter, zStart, zEnd, s) =
+          fun emitBevelRings (isTop : bool, rInner, rOuter, zStart, zEnd, s) =
             if s >= bevelSegments then ()
             else
               let
@@ -1011,23 +1019,30 @@ struct
                 val t1 = Real.fromInt (s + 1) / Real.fromInt bevelSegments
                 val a0 = Math.pi * 0.5 * t0
                 val a1 = Math.pi * 0.5 * t1
-                val s0 = Math.sin a0
-                val s1 = Math.sin a1
-                val z0 = zStart + (zEnd - zStart) * (1.0 - Math.cos a0)
-                val z1 = zStart + (zEnd - zStart) * (1.0 - Math.cos a1)
+                val (w0, w1, z0, z1) =
+                  if isTop then
+                    (1.0 - Math.cos a0,
+                     1.0 - Math.cos a1,
+                     zStart + (zEnd - zStart) * Math.sin a0,
+                     zStart + (zEnd - zStart) * Math.sin a1)
+                  else
+                    (Math.sin a0,
+                     Math.sin a1,
+                     zStart + (zEnd - zStart) * (1.0 - Math.cos a0),
+                     zStart + (zEnd - zStart) * (1.0 - Math.cos a1))
               in
-                addWall (lerpRing (rInner, rOuter, s0), lerpRing (rInner, rOuter, s1), z0, z1);
-                emitBevelRings (rInner, rOuter, zStart, zEnd, s + 1)
+                addWall (lerpRing (rInner, rOuter, w0), lerpRing (rInner, rOuter, w1), z0, z1);
+                emitBevelRings (isTop, rInner, rOuter, zStart, zEnd, s + 1)
               end
         in
-          emitBevelRings (#exterior capPoly, ext, 0.0, zWall0, 0);
+          emitBevelRings (false, #exterior capPoly, ext, 0.0, zWall0, 0);
           Vector.appi (fn (hi, h) =>
-            emitBevelRings (Vector.sub (#holes capPoly, hi), h, 0.0, zWall0, 0)) holes;
+            emitBevelRings (false, Vector.sub (#holes capPoly, hi), h, 0.0, zWall0, 0)) holes;
           addWall (ext, ext, zWall0, zWall1);
           Vector.app (fn h => addWall (h, h, zWall0, zWall1)) holes;
-          emitBevelRings (ext, #exterior capPoly, zWall1, depth, 0);
+          emitBevelRings (true, ext, #exterior capPoly, zWall1, depth, 0);
           Vector.appi (fn (hi, h) =>
-            emitBevelRings (h, Vector.sub (#holes capPoly, hi), zWall1, depth, 0)) holes;
+            emitBevelRings (true, h, Vector.sub (#holes capPoly, hi), zWall1, depth, 0)) holes;
           addCap (capPoly, 0.0, false);
           addCap (capPoly, depth, true)
         end
@@ -1061,10 +1076,10 @@ struct
           val pNext = Vector.sub (profile, Int.min (nProf - 1, j + 1))
           val dr = #x pNext - #x pPrev
           val dy = #y pNext - #y pPrev
-          val len = Math.sqrt (dr * dr + dy * dy)
+          val v = Geom3d.normalize3 (Geom3d.vec3 (dy, ~dr, 0.0))
         in
-          if len <= 1.0e~12 then (1.0, 0.0)
-          else (dy / len, ~dr / len)
+          if Real.== (#dx v, 0.0) andalso Real.== (#dy v, 0.0) then (1.0, 0.0)
+          else (#dx v, #dy v)
         end)
       val cols = segments + 1
       val grid = Array.array (nProf * cols, 0)
@@ -1298,7 +1313,9 @@ struct
                   val p10 = Array.sub (r0, jNext)
                   val p11 = Array.sub (r1, jNext)
                   val p01 = Array.sub (r1, j)
-                  val faceN = Geom3d.normalize3 (Geom3d.triangleNormal3 (p00, p10, p11))
+                  val e1 = Geom3d.normalize3 (Geom3d.diff3 (p10, p00))
+                  val e2 = Geom3d.normalize3 (Geom3d.diff3 (p11, p00))
+                  val faceN = Geom3d.normalize3 (Geom3d.cross3 (e1, e2))
                   val u0 = Real.fromInt j / Real.fromInt nProf
                   val u1 = Real.fromInt (j + 1) / Real.fromInt nProf
                   val i00 = Mesh.addVertexFull b {pos = p00, normal = SOME faceN, uv0 = SOME (Geom2d.pt (u0, v0)), color = NONE}

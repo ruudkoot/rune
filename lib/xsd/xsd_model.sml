@@ -56,6 +56,12 @@ struct
     maxCounterStates = SOME 4096
   }
 
+  val defaultXPathLimits : XPath.limits = {
+    maxSteps = SOME 1000000,
+    maxCallDepth = SOME 64,
+    maxRegexSteps = SOME 100000
+  }
+
   (* ---- Expanded QName utilities ---- *)
 
   fun normUri (NONE : string option) : string option = NONE
@@ -115,6 +121,8 @@ struct
   fun qToList (m : 'v qmap) : (XmlName.qname * 'v) list = QMap.toList m
   fun qMerge (base : 'v qmap, extra : 'v qmap) : 'v qmap =
     QMap.unionWith (fn (_, v2) => v2) (base, extra)
+  fun qUnionWith (f : 'v * 'v -> 'v) (a : 'v qmap, b : 'v qmap) : 'v qmap =
+    QMap.unionWith f (a, b)
 
   (* ---- String and XML whitespace utilities ---- *)
 
@@ -187,8 +195,8 @@ struct
 
   datatype value_constraint =
       VCNone
-    | VCDefault of string
-    | VCFixed of string
+    | VCDefault of string * (string * string) list
+    | VCFixed of string * (string * string) list
 
   datatype ws_mode =
       WsPreserve
@@ -374,6 +382,7 @@ struct
   type all_ca = {
     allMin : int,
     items : all_item vector,
+    elemIndex : (int * elem_decl) qmap,
     openContent : open_content_mode
   }
 
@@ -478,9 +487,17 @@ struct
             NsNot (List.filter (fn b => not (List.exists (fn g => normUri g = normUri b) good)) bad)
         | unionNs (NsEnum good, NsNot bad) =
             NsNot (List.filter (fn b => not (List.exists (fn g => normUri g = normUri b) good)) bad)
-      val dis =
-        List.filter (fn d => List.exists (fn e => qnameEq (d, e)) (#disallowedNames w2))
+      fun qInList (q : XmlName.qname, xs : XmlName.qname list) : bool =
+        List.exists (fn e => qnameEq (q, e)) xs
+      val dis1Kept =
+        List.filter (fn d =>
+          not (nsMatches (#ns w2, #uri d)) orelse qInList (d, #disallowedNames w2))
           (#disallowedNames w1)
+      val dis2Kept =
+        List.filter (fn d =>
+          not (nsMatches (#ns w1, #uri d)) andalso not (qInList (d, dis1Kept)))
+          (#disallowedNames w2)
+      val dis = dis1Kept @ dis2Kept
     in
       {
         ns = unionNs (#ns w1, #ns w2),
@@ -646,6 +663,9 @@ struct
                       val tz =
                         if bt = XdmAtomic.DateTimeStamp then SOME (TzRequired, true)
                         else NONE
+                      val fracDig =
+                        if XdmAtomic.isSubtypeOf (bt, XdmAtomic.Integer) then SOME (0, true)
+                        else NONE
                     in
                       SOME (SimpleType {
                         name = q,
@@ -661,7 +681,7 @@ struct
                           minInclusive = NONE,
                           minExclusive = NONE,
                           totalDigits = NONE,
-                          fractionDigits = NONE,
+                          fractionDigits = fracDig,
                           explicitTimezone = tz,
                           patternGroups = [],
                           enumSteps = [],
@@ -686,12 +706,22 @@ struct
 
   (* ---- Type hierarchy query ---- *)
 
+  fun isBuiltinSimpleQName (q : XmlName.qname) : bool =
+    if normUri (#uri q) <> SOME xsNs then false
+    else
+      let val loc = #localName q
+      in
+        loc = "anySimpleType" orelse loc = "error" orelse loc = "untypedAtomic"
+        orelse loc = "anyAtomicType"
+        orelse isSome (isBuiltinListName loc)
+        orelse isSome (XdmAtomic.builtinFromName loc)
+      end
+
   fun builtinSubtype (sub : XmlName.qname, sup : XmlName.qname) : bool =
     if qnameEq (sub, sup) then true
-    else if qnameEq (sup, anyTypeQName) then true
+    else if qnameEq (sup, anyTypeQName) then isBuiltinSimpleQName sub orelse qnameEq (sub, untypedQName)
     else if qnameEq (sub, errorTypeQName) then true
-    else if qnameEq (sup, anySimpleTypeQName) then
-      not (qnameEq (sub, anyTypeQName) orelse qnameEq (sub, untypedQName))
+    else if qnameEq (sup, anySimpleTypeQName) then isBuiltinSimpleQName sub
     else
       case (normUri (#uri sub), normUri (#uri sup)) of
         (SOME u1, SOME u2) =>
@@ -703,72 +733,128 @@ struct
           else false
       | _ => false
 
+  fun isUnrestrictedUnion (st : simple_type_def) : XmlName.qname list option =
+    case #variety st of
+      UnionVariety mqs =>
+        let
+          val baseIsAnySimple =
+            case #base st of
+              NONE => true
+            | SOME b => qnameEq (b, anySimpleTypeQName)
+          val f = #facets st
+          val noFacets =
+            null (#patternGroups f) andalso null (#enumSteps f) andalso null (#assertions f)
+        in
+          if baseIsAnySimple andalso noFacets then SOME mqs else NONE
+        end
+    | _ => NONE
+
   fun isSubtype (s : schema, sub : XmlName.qname, sup : XmlName.qname) : bool =
     let
-      fun walk (cur : XmlName.qname, visited : XmlName.qname list) : bool =
-        if qnameEq (cur, sup) then true
-        else if qnameEq (sup, anyTypeQName) then true
-        else if List.exists (fn v => qnameEq (v, cur)) visited then false
-        else if builtinSubtype (cur, sup) then true
+      fun check (curSub : XmlName.qname, curSup : XmlName.qname,
+                 visitedSub : XmlName.qname list, visitedSup : XmlName.qname list) : bool =
+        if qnameEq (curSub, curSup) then true
+        else if qnameEq (curSup, anyTypeQName) then isSome (lookupType (s, curSub))
+        else if qnameEq (curSub, errorTypeQName) then not (#xsd1_0 s)
+        else if List.exists (fn v => qnameEq (v, curSub)) visitedSub then false
+        else if builtinSubtype (curSub, curSup) then true
         else
-          case qFind (#types s, cur) of
-            NONE => false
-          | SOME (SimpleType st) =>
-              if qnameEq (sup, anySimpleTypeQName) then true
-              else
-                (case #base st of
-                   SOME b => walk (b, cur :: visited)
-                 | NONE =>
-                     (case #variety st of
-                        AtomicVariety bt =>
-                          walk (xsQName (XdmAtomic.builtinName bt), cur :: visited)
-                      | _ => false))
-          | SOME (ComplexType ct) =>
-              (case #base ct of
-                 SOME b => walk (b, cur :: visited)
-               | NONE => false)
+          let
+            val byBase =
+              case qFind (#types s, curSub) of
+                NONE => false
+              | SOME (SimpleType st) =>
+                  if qnameEq (curSup, anySimpleTypeQName) then true
+                  else
+                    (case #base st of
+                       SOME b => check (b, curSup, curSub :: visitedSub, visitedSup)
+                     | NONE =>
+                         (case #variety st of
+                            AtomicVariety bt =>
+                              check (xsQName (XdmAtomic.builtinName bt), curSup,
+                                     curSub :: visitedSub, visitedSup)
+                          | _ => false))
+              | SOME (ComplexType ct) =>
+                  (case #base ct of
+                     SOME b => check (b, curSup, curSub :: visitedSub, visitedSup)
+                   | NONE => false)
+          in
+            if byBase then true
+            else if List.exists (fn v => qnameEq (v, curSup)) visitedSup then false
+            else
+              case qFind (#types s, curSup) of
+                SOME (SimpleType supSt) =>
+                  (case isUnrestrictedUnion supSt of
+                     SOME mqs =>
+                       List.exists (fn mq =>
+                         check (curSub, mq, visitedSub, curSup :: visitedSup)) mqs
+                   | NONE => false)
+              | _ => false
+          end
     in
-      walk (sub, [])
+      check (sub, sup, [], [])
     end
 
   (* Check whether deriving sub from sup uses any blocked derivation method. *)
   fun isDerivationBlocked (s : schema, sub : XmlName.qname, sup : XmlName.qname,
                            block : deriv_set) : bool =
     let
-      fun walk (cur : XmlName.qname, visited : XmlName.qname list) : bool =
-        if qnameEq (cur, sup) then false
+      fun walk (cur : XmlName.qname, curSup : XmlName.qname,
+                visited : XmlName.qname list, visitedSup : XmlName.qname list) : bool =
+        if qnameEq (cur, curSup) then false
+        else if qnameEq (cur, errorTypeQName) andalso not (#xsd1_0 s) then false
         else if List.exists (fn v => qnameEq (v, cur)) visited then true
         else
-          case qFind (#types s, cur) of
-            NONE =>
-              (* Built-in atomic restriction step *)
-              if builtinSubtype (cur, sup) then #restriction block
-              else true
-          | SOME (SimpleType st) =>
-              if #restriction block then true
-              else
-                (case #base st of
-                   SOME b => walk (b, cur :: visited)
-                 | NONE =>
-                     (case #variety st of
-                        AtomicVariety bt =>
-                          walk (xsQName (XdmAtomic.builtinName bt), cur :: visited)
-                      | _ => not (qnameEq (sup, anySimpleTypeQName) orelse qnameEq (sup, anyTypeQName))))
-          | SOME (ComplexType ct) =>
-              let
-                val stepBlocked =
-                  case #derivMethod ct of
-                    DerivExtension => #extension block
-                  | DerivRestriction => #restriction block
-              in
-                if stepBlocked then true
-                else
-                  case #base ct of
-                    SOME b => walk (b, cur :: visited)
-                  | NONE => not (qnameEq (sup, anyTypeQName))
-              end
+          let
+            val directBlocked =
+              case qFind (#types s, cur) of
+                NONE =>
+                  (* Built-in atomic restriction step *)
+                  if builtinSubtype (cur, curSup) then #restriction block
+                  else true
+              | SOME (SimpleType st) =>
+                  if #restriction block then true
+                  else
+                    (case #base st of
+                       SOME b => walk (b, curSup, cur :: visited, visitedSup)
+                     | NONE =>
+                         (case #variety st of
+                            AtomicVariety bt =>
+                              walk (xsQName (XdmAtomic.builtinName bt), curSup,
+                                    cur :: visited, visitedSup)
+                          | _ => not (qnameEq (curSup, anySimpleTypeQName) orelse
+                                      qnameEq (curSup, anyTypeQName))))
+              | SOME (ComplexType ct) =>
+                  let
+                    val stepBlocked =
+                      case #derivMethod ct of
+                        DerivExtension => #extension block
+                      | DerivRestriction => #restriction block
+                  in
+                    if stepBlocked then true
+                    else
+                      case #base ct of
+                        SOME b => walk (b, curSup, cur :: visited, visitedSup)
+                      | NONE => not (qnameEq (curSup, anyTypeQName))
+                  end
+          in
+            if not directBlocked then false
+            else if List.exists (fn v => qnameEq (v, curSup)) visitedSup then true
+            else
+              case qFind (#types s, curSup) of
+                SOME (SimpleType supSt) =>
+                  (case isUnrestrictedUnion supSt of
+                     SOME mqs =>
+                       if #union block then true
+                       else
+                         not (List.exists (fn mq =>
+                           isSubtype (s, cur, mq) andalso
+                           not (walk (cur, mq, visited, curSup :: visitedSup))) mqs)
+                   | NONE => true)
+              | _ => true
+          end
     in
-      walk (sub, [])
+      walk (sub, sup, [], [])
     end
 
   fun isIdType (s : schema, q : XmlName.qname) : bool =

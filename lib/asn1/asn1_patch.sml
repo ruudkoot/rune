@@ -134,6 +134,16 @@ struct
         SOME v => v
       | NONE => patchFail ("E_PATCH_MISSING", "path not found: " ^ Asn1Path.toString p)
 
+  fun isProperPrefix (a, b) =
+    let
+      val sa = Asn1Path.segments a
+      val sb = Asn1Path.segments b
+      fun segEq (x, y) = Asn1Path.equal (Asn1Path.fromSegments [x], Asn1Path.fromSegments [y])
+      fun lp ([], _ :: _) = true
+        | lp (x :: xs, y :: ys) = segEq (x, y) andalso lp (xs, ys)
+        | lp _ = false
+    in lp (sa, sb) end
+
   fun applyOp (op1, t) =
     case op1 of
         Add {path, tlv} => addAt (path, tlv, t)
@@ -142,6 +152,8 @@ struct
       | Move {from, path} =>
           if Asn1Path.equal (from, path) then
             (ignore (getConcrete (from, t)); t)
+          else if isProperPrefix (from, path) then
+            patchFail ("E_PATCH_MOVE_SELF", "cannot move node into its own descendant")
           else
             let
               val v = getConcrete (from, t)
@@ -211,8 +223,28 @@ struct
         Add {path, tlv} =>
           (case splitLast (Asn1Path.segments path) of
                NONE => Asn1Doc.setTlv (d, Asn1Path.root, tlv)
+             | SOME ([], Asn1Path.PemIndex _) => Asn1Doc.setTlv (d, path, tlv)
              | SOME (parentSegs, Asn1Path.Index i) =>
-                 Asn1Doc.insertAt (d, Asn1Path.fromSegments parentSegs, i, tlv)
+                 let
+                   val parentPath = Asn1Path.fromSegments parentSegs
+                   val () =
+                     case Asn1Doc.get (d, parentPath) of
+                         SOME (Asn1.TlvConstructed {children, ...}) =>
+                           let
+                             val n = length children
+                             val idx = if i < 0 then n + i + 1 else i
+                           in
+                             if idx < 0 orelse idx > n then
+                               patchFail ("E_PATCH_INDEX", "patch insert index out of bounds")
+                             else ()
+                           end
+                       | SOME (Asn1.TlvPrimitive _) =>
+                           patchFail ("E_PATCH_PRIM", "cannot add child to primitive TLV")
+                       | NONE =>
+                           patchFail ("E_PATCH_MISSING", "parent path not found: " ^ Asn1Path.toString parentPath)
+                 in
+                   Asn1Doc.insertAt (d, parentPath, i, tlv)
+                 end
              | SOME _ => patchFail ("E_PATCH_ADD", "Add on doc requires root or trailing child index"))
       | Remove {path} => Asn1Doc.delete (d, path)
       | Replace {path, tlv} => Asn1Doc.setTlv (d, path, tlv)
@@ -221,6 +253,8 @@ struct
                NONE => patchFail ("E_PATCH_MISSING", "source path not found: " ^ Asn1Path.toString from)
              | SOME t =>
                  if Asn1Path.equal (from, path) then d
+                 else if isProperPrefix (from, path) then
+                   patchFail ("E_PATCH_MOVE_SELF", "cannot move node into its own descendant")
                  else applyDocOp (Add {path = path, tlv = t}, Asn1Doc.delete (d, from)))
       | Copy {from, path} =>
           (case Asn1Doc.get (d, from) of

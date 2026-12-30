@@ -128,6 +128,9 @@ struct
     maxFrames = #maxFrames Png.defaultLimits
   }
 
+  val maxDataUriBase64Bytes : int = 32 * 1024 * 1024
+  val maxTotalDataUriPixels : int = 64 * 1024 * 1024
+
   fun decodePngToImage (bytes : Word8Vector.vector) : Image.t option =
     SOME (Png.decodeWithLimits pngDataUriLimits bytes)
     handle Png.PngError _ => NONE
@@ -150,13 +153,18 @@ struct
             NONE => NONE
           | SOME cIdx =>
               let
-                val meta = asciiLower (String.substring (rest, 0, cIdx))
-                val payload = String.extract (rest, cIdx + 1, NONE)
+                val meta = asciiLower (trimAscii (String.substring (rest, 0, cIdx)))
+                val payloadLen = n - (cIdx + 1)
               in
-                if String.isSubstring "image/png" meta andalso String.isSubstring ";base64" meta then
-                  (case b64Decode payload of
-                     SOME pngBytes => decodePngToImage pngBytes
-                   | NONE => NONE)
+                if payloadLen <= maxDataUriBase64Bytes
+                   andalso String.isPrefix "image/png" meta
+                   andalso String.isSubstring ";base64" meta then
+                  let val payload = String.extract (rest, cIdx + 1, NONE)
+                  in
+                    case b64Decode payload of
+                      SOME pngBytes => decodePngToImage pngBytes
+                    | NONE => NONE
+                  end
                 else NONE
               end
         end
@@ -164,21 +172,94 @@ struct
 
   (* ---- SVG Import: DOM -> Draw.scene ---- *)
 
-  fun hasStyleSheetNodes (nodes : Svg.node list) : bool =
-    List.exists (fn n =>
-      case n of
-        Svg.StyleSheet _ => true
-      | Svg.SvgEl r => hasStyleSheetNodes (#children r)
-      | Svg.Group r => hasStyleSheetNodes (#children r)
-      | Svg.Defs r => hasStyleSheetNodes (#children r)
-      | Svg.Symbol r => hasStyleSheetNodes (#children r)
-      | Svg.Switch r => hasStyleSheetNodes (#children r)
-      | Svg.Anchor r => hasStyleSheetNodes (#children r)
-      | Svg.Pattern r => hasStyleSheetNodes (#children r)
-      | Svg.ClipPath r => hasStyleSheetNodes (#children r)
-      | Svg.Mask r => hasStyleSheetNodes (#children r)
-      | Svg.Marker r => hasStyleSheetNodes (#children r)
-      | _ => false) nodes
+  fun isDisplayNone (eff : SvgStyle.props) : bool =
+    case #display eff of
+      SOME s => asciiLower (trimAscii s) = "none"
+    | NONE => false
+
+  fun isValidViewBox (vb : Svg.view_box) : bool =
+    Real.isFinite (#minX vb) andalso Real.isFinite (#minY vb)
+    andalso Real.isFinite (#width vb) andalso Real.isFinite (#height vb)
+    andalso #width vb > 0.0 andalso #height vb > 0.0
+    andalso Real.isFinite (#minX vb + #width vb)
+    andalso Real.isFinite (#minY vb + #height vb)
+
+  fun viewBoxToBox (vb : Svg.view_box) : G.box = {
+    minX = #minX vb,
+    minY = #minY vb,
+    maxX = #minX vb + #width vb,
+    maxY = #minY vb + #height vb
+  }
+
+  fun nodeChildren (n : Svg.node) : Svg.node list =
+    case n of
+      Svg.SvgEl r => #children r
+    | Svg.Group r => #children r
+    | Svg.Defs r => #children r
+    | Svg.Symbol r => #children r
+    | Svg.Switch r => #children r
+    | Svg.Anchor r => #children r
+    | Svg.Pattern r => #children r
+    | Svg.ClipPath r => #children r
+    | Svg.Mask r => #children r
+    | Svg.Marker r => #children r
+    | Svg.Shape r => #children r
+    | _ => []
+
+  fun checkTextDepthIterative (maxDepth : int, baseDepth : int, tcs : Svg.text_child list) : unit =
+    let
+      fun loop [] = ()
+        | loop ((_, []) :: rest) = loop rest
+        | loop ((d, tc :: more) :: rest) =
+            if d > maxDepth then
+              raise Svg.SvgError {
+                code = "USE-EXPANSION-LIMIT",
+                message = "SVG text nesting depth exceeded limit (" ^ Int.toString maxDepth ^ ")"
+              }
+            else
+              let
+                val kids =
+                  case tc of
+                    Svg.TSpan sp => #children sp
+                  | Svg.TextAnchor ta => #children ta
+                  | Svg.TextPath tp => #children tp
+                  | _ => []
+              in
+                if List.null kids then loop ((d, more) :: rest)
+                else loop ((d + 1, kids) :: (d, more) :: rest)
+              end
+    in
+      loop [(baseDepth, tcs)]
+    end
+
+  fun checkDomDepthAndHasStyle (maxDepth : int, nodes : Svg.node list) : bool =
+    let
+      fun loop ([], hasStyle) = hasStyle
+        | loop ((_, []) :: rest, hasStyle) = loop (rest, hasStyle)
+        | loop ((d, n :: ns) :: rest, hasStyle) =
+            if d > maxDepth then
+              raise Svg.SvgError {
+                code = "USE-EXPANSION-LIMIT",
+                message = "SVG DOM nesting depth exceeded limit (" ^ Int.toString maxDepth ^ ")"
+              }
+            else
+              let
+                val hasStyle' =
+                  case n of
+                    Svg.StyleSheet _ => true
+                  | _ => hasStyle
+                val () =
+                  case n of
+                    Svg.Text trec => checkTextDepthIterative (maxDepth, d + 1, #children trec)
+                  | _ => ()
+                val kids = nodeChildren n
+              in
+                if List.null kids then loop ((d, ns) :: rest, hasStyle')
+                else loop ((d + 1, kids) :: (d, ns) :: rest, hasStyle')
+              end
+    in
+      loop ([(0, nodes)], false)
+    end
 
   fun nodeIdOpt (n : Svg.node) : string option =
     case n of
@@ -208,26 +289,24 @@ struct
     | _ => NONE
 
   fun indexIds (nodes : Svg.node list, acc0 : Svg.node smap) : Svg.node smap =
-    List.foldl (fn (n, acc) =>
-      let
-        val acc1 =
-          case nodeIdOpt n of
-            SOME idStr => if String.size idStr > 0 then mapInsertFirst (acc, idStr, n) else acc
-          | NONE => acc
-      in
-        case n of
-          Svg.SvgEl r => indexIds (#children r, acc1)
-        | Svg.Group r => indexIds (#children r, acc1)
-        | Svg.Defs r => indexIds (#children r, acc1)
-        | Svg.Symbol r => indexIds (#children r, acc1)
-        | Svg.Switch r => indexIds (#children r, acc1)
-        | Svg.Anchor r => indexIds (#children r, acc1)
-        | Svg.Pattern r => indexIds (#children r, acc1)
-        | Svg.ClipPath r => indexIds (#children r, acc1)
-        | Svg.Mask r => indexIds (#children r, acc1)
-        | Svg.Marker r => indexIds (#children r, acc1)
-        | _ => acc1
-      end) acc0 nodes
+    let
+      fun loop ([], acc) = acc
+        | loop ([] :: rest, acc) = loop (rest, acc)
+        | loop ((n :: ns) :: rest, acc) =
+            let
+              val acc1 =
+                case nodeIdOpt n of
+                  SOME idStr =>
+                    if String.size idStr > 0 then mapInsertFirst (acc, idStr, n) else acc
+                | NONE => acc
+              val kids = nodeChildren n
+            in
+              if List.null kids then loop (ns :: rest, acc1)
+              else loop (kids :: ns :: rest, acc1)
+            end
+    in
+      loop ([nodes], acc0)
+    end
 
   type inh_style = {
     fill : SvgStyle.paint,
@@ -450,13 +529,17 @@ struct
         Option.map clamp01 (SvgNum.parse t)
     end
 
-  fun resolveGradientStops (stops : Svg.gradient_stop list, curColor : Color.t, paintAlpha : real)
+  fun resolveGradientStops (bumpStop : unit -> unit, stops : Svg.gradient_stop list,
+                            curColor : Color.t, paintAlpha : real)
       : Draw.gradient_stop list =
     let
       fun one (st : Svg.gradient_stop, (prevOff, acc)) =
         let
+          val () = bumpStop ()
           val rawOff = clamp01 (#offset st)
           val off = if rawOff < prevOff then prevOff else rawOff
+          val stEff = effectiveProps (#common st)
+          val stColor = getOpt (#color stEff, curColor)
           val decls = #inlineStyle (#common st) @ #customDecls (#style (#common st))
           val baseCol =
             case #color st of
@@ -464,7 +547,7 @@ struct
             | NONE =>
                 (case findDeclText (decls, "stop-color") of
                    SOME s =>
-                     if asciiLower s = "currentcolor" then curColor
+                     if asciiLower s = "currentcolor" then stColor
                      else (case Color.parse s of SOME c => c | NONE => Color.black)
                  | NONE => Color.black)
           val stopOp =
@@ -508,7 +591,7 @@ struct
         let
           val det = #a m * #d m - #b m * #c m
         in
-          if Real.abs det <= 1.0e~15 then NONE
+          if not (Real.isFinite det) orelse Real.abs det <= 1.0e~15 then NONE
           else
             let
               (* g_local = (p1 - p0) / |p1 - p0|^2, g_user = A^{-T} * g_local *)
@@ -536,15 +619,30 @@ struct
       val s2Sq = #c m * #c m + #d m * #d m
       val dot = #a m * #c m + #b m * #d m
     in
-      if s1Sq > 1.0e~15
+      if Real.isFinite s1Sq andalso Real.isFinite s2Sq andalso Real.isFinite dot
+         andalso s1Sq > 1.0e~15
          andalso Real.abs (s1Sq - s2Sq) <= 1.0e~6 * s1Sq
          andalso Real.abs dot <= 1.0e~6 * s1Sq
       then SOME (Math.sqrt s1Sq)
       else NONE
     end
 
+  fun padStopEndpoints (stops : Draw.gradient_stop list) : Draw.gradient_stop list =
+    case stops of
+      [] => []
+    | first :: _ =>
+        let
+          val last = List.last stops
+          val s1 =
+            if #offset first > 1.0e~9 then {offset = 0.0, color = #color first} :: stops
+            else stops
+        in
+          if #offset last < 1.0 - 1.0e~9 then s1 @ [{offset = 1.0, color = #color last}]
+          else s1
+        end
+
   fun expandSpreadLinear (spread : Svg.spread_method, p0 : G.point, p1 : G.point,
-                          stops : Draw.gradient_stop list)
+                          shapeBBox : G.bbox, stops : Draw.gradient_stop list)
       : G.point * G.point * Draw.gradient_stop list =
     case spread of
       Svg.Pad => (p0, p1, stops)
@@ -552,34 +650,137 @@ struct
         if List.length stops < 2 then (p0, p1, stops)
         else
           let
-            val kNeg = 4
-            val kPos = 5
-            val totalPeriods = Real.fromInt (kNeg + kPos)
+            val normStops = padStopEndpoints stops
+            val nStops = List.length normStops
+            val maxPeriods = Int.max (1, Int.min (64, 2048 div Int.max (1, nStops)))
             val dx = #x p1 - #x p0
             val dy = #y p1 - #y p0
-            val q0 = G.pt (#x p0 - Real.fromInt kNeg * dx, #y p0 - Real.fromInt kNeg * dy)
-            val q1 = G.pt (#x p0 + Real.fromInt kPos * dx, #y p0 + Real.fromInt kPos * dy)
-            fun buildPeriod (idx, acc) =
-              if idx >= kNeg + kPos then List.rev acc
+            val lenSq = dx * dx + dy * dy
+            val (kMin0, kMax0) =
+              case shapeBBox of
+                G.Box b =>
+                  if Real.isFinite lenSq andalso lenSq > 1.0e~18 then
+                    let
+                      fun proj (x, y) = ((x - #x p0) * dx + (y - #y p0) * dy) / lenSq
+                      val t1 = proj (#minX b, #minY b)
+                      val t2 = proj (#maxX b, #minY b)
+                      val t3 = proj (#minX b, #maxY b)
+                      val t4 = proj (#maxX b, #maxY b)
+                      val tMin = Real.min (Real.min (t1, t2), Real.min (t3, t4))
+                      val tMax = Real.max (Real.max (t1, t2), Real.max (t3, t4))
+                    in
+                      if Real.isFinite tMin andalso Real.isFinite tMax
+                         andalso Real.abs tMin <= 1.0e6 andalso Real.abs tMax <= 1.0e6 then
+                        (Int.min (0, Real.floor tMin), Int.max (1, Real.ceil tMax))
+                      else (~4, 5)
+                    end
+                  else (~4, 5)
+              | G.EmptyBox => (~4, 5)
+            val (kMin, kMax) =
+              if kMax0 - kMin0 <= maxPeriods then (kMin0, kMax0)
               else
-                let
-                  val periodIdx = idx - kNeg
-                  val rev = (spread = Svg.Reflect) andalso (Int.abs periodIdx mod 2 = 1)
-                  val pStops =
-                    if rev then
-                      List.rev (List.map (fn {offset, color} =>
-                        {offset = (Real.fromInt idx + (1.0 - offset)) / totalPeriods,
-                         color = color}) stops)
-                    else
-                      List.map (fn {offset, color} =>
-                        {offset = (Real.fromInt idx + offset) / totalPeriods,
-                         color = color}) stops
-                in
-                  buildPeriod (idx + 1, List.revAppend (pStops, acc))
-                end
+                let val half = maxPeriods div 2
+                in (~half, maxPeriods - half) end
+            val nPer = Int.max (1, kMax - kMin)
+            val totalPeriods = Real.fromInt nPer
+            val q0 = G.pt (#x p0 + Real.fromInt kMin * dx, #y p0 + Real.fromInt kMin * dy)
+            val q1 = G.pt (#x p0 + Real.fromInt kMax * dx, #y p0 + Real.fromInt kMax * dy)
           in
-            (q0, q1, buildPeriod (0, []))
+            if not (isFinitePt q0 andalso isFinitePt q1) then (p0, p1, stops)
+            else
+              let
+                fun buildPeriod (idx, acc) =
+                  if idx >= nPer then List.rev acc
+                  else
+                    let
+                      val periodIdx = kMin + idx
+                      val rev = (spread = Svg.Reflect) andalso (Int.abs periodIdx mod 2 = 1)
+                      val pStops =
+                        if rev then
+                          List.rev (List.map (fn {offset, color} =>
+                            {offset = (Real.fromInt idx + (1.0 - offset)) / totalPeriods,
+                             color = color}) normStops)
+                        else
+                          List.map (fn {offset, color} =>
+                            {offset = (Real.fromInt idx + offset) / totalPeriods,
+                             color = color}) normStops
+                    in
+                      buildPeriod (idx + 1, List.revAppend (pStops, acc))
+                    end
+              in
+                (q0, q1, buildPeriod (0, []))
+              end
           end
+
+  fun expandSpreadRadial (spread : Svg.spread_method, center : G.point, focal : G.point,
+                          radius : real, refBBox : G.bbox, stops : Draw.gradient_stop list)
+      : G.point * G.point * real * Draw.gradient_stop list =
+    case spread of
+      Svg.Pad => (center, focal, radius, stops)
+    | _ =>
+        if List.length stops < 2 orelse not (Real.isFinite radius) orelse radius <= 1.0e~12 then
+          (center, focal, radius, stops)
+        else
+          let
+            val normStops = padStopEndpoints stops
+            val nStops = List.length normStops
+            val maxPeriods = Int.max (1, Int.min (32, 2048 div Int.max (1, nStops)))
+            val kReq =
+              case refBBox of
+                G.EmptyBox => 4
+              | G.Box b =>
+                  let
+                    val d1 = G.dist (center, G.pt (#minX b, #minY b))
+                    val d2 = G.dist (center, G.pt (#maxX b, #minY b))
+                    val d3 = G.dist (center, G.pt (#minX b, #maxY b))
+                    val d4 = G.dist (center, G.pt (#maxX b, #maxY b))
+                    val dMax = Real.max (Real.max (d1, d2), Real.max (d3, d4))
+                    val ratio = dMax / radius
+                  in
+                    if Real.isFinite ratio andalso ratio > 1.0 andalso ratio <= 1.0e6 then
+                      Real.ceil ratio
+                    else 1
+                  end
+            val kMax = Int.max (1, Int.min (maxPeriods, kReq))
+          in
+            if kMax <= 1 then (center, focal, radius, stops)
+            else
+              let
+                val kF = Real.fromInt kMax
+                val center' = G.pt (#x focal + kF * (#x center - #x focal),
+                                    #y focal + kF * (#y center - #y focal))
+                val radius' = kF * radius
+              in
+                if not (isFinitePt center' andalso Real.isFinite radius') then
+                  (center, focal, radius, stops)
+                else
+                  let
+                    fun buildPeriod (idx, acc) =
+                      if idx >= kMax then List.rev acc
+                      else
+                        let
+                          val rev = (spread = Svg.Reflect) andalso (idx mod 2 = 1)
+                          val pStops =
+                            if rev then
+                              List.rev (List.map (fn {offset, color} =>
+                                {offset = (Real.fromInt idx + (1.0 - offset)) / kF,
+                                 color = color}) normStops)
+                            else
+                              List.map (fn {offset, color} =>
+                                {offset = (Real.fromInt idx + offset) / kF,
+                                 color = color}) normStops
+                        in
+                          buildPeriod (idx + 1, List.revAppend (pStops, acc))
+                        end
+                  in
+                    (center', focal, radius', buildPeriod (0, []))
+                  end
+              end
+          end
+
+  fun filterFiniteContours (contours : G.segment list list) : G.segment list list =
+    List.filter (fn segs => not (List.null segs))
+      (List.map (List.filter isFiniteSeg) contours)
 
   fun shapeToContours (sh : Svg.shape, vpW : real, vpH : real, fontSz : real, rootFontSz : real)
       : G.segment list list =
@@ -640,11 +841,12 @@ struct
             val p1 = G.pt (rxOpt (0.0, x1), ryOpt (0.0, y1))
             val p2 = G.pt (rxOpt (0.0, x2), ryOpt (0.0, y2))
           in
-            P.polyline (Vector.fromList [p1, p2])
+            if isFinitePt p1 andalso isFinitePt p2 then P.polyline (Vector.fromList [p1, p2])
+            else []
           end
-      | Svg.Polyline pts => P.polyline (Vector.fromList pts)
-      | Svg.Polygon pts => P.polygon (Vector.fromList pts)
-      | Svg.Path {d, ...} => SvgPath.toSubpaths (SvgPath.arcsToCubics d)
+      | Svg.Polyline pts => filterFiniteContours (P.polyline (Vector.fromList pts))
+      | Svg.Polygon pts => filterFiniteContours (P.polygon (Vector.fromList pts))
+      | Svg.Path {d, ...} => filterFiniteContours (SvgPath.toSubpaths (SvgPath.arcsToCubics d))
     end
 
   val contoursBBox = G.contoursBounds
@@ -703,8 +905,11 @@ struct
           }
         else ()
 
+      val maxDomDepth = Int.max (512, #maxUseDepth lim + 256)
+      val hasStyles = checkDomDepthAndHasStyle (maxDomDepth, #children (#root rawDoc))
+
       val doc =
-        if hasStyleSheetNodes (#children (#root rawDoc)) then
+        if hasStyles then
           (SvgEdit.inlineStylesheets {media = CssMedia.defaultEnv, dropStyleElements = true} rawDoc)
           handle _ => rawDoc
         else rawDoc
@@ -712,6 +917,11 @@ struct
       val root = #root doc
       val idMap = indexIds (#children root, StringMap.empty)
       val nodeCountRef = ref 0
+      val patPixelsRef = ref (IntInf.fromInt 0)
+      val imgPixelsRef = ref (IntInf.fromInt 0)
+      val maxTilePixels : int = 1024 * 1024
+      val maxTotalPatternPixels : IntInf.int = IntInf.fromInt (16 * 1024 * 1024)
+      val maxTotalImgPixels : IntInf.int = IntInf.fromInt maxTotalDataUriPixels
 
       fun bumpNode () : unit = (
         nodeCountRef := !nodeCountRef + 1;
@@ -723,12 +933,105 @@ struct
         else ()
       )
 
+      type ref_ctx = {
+        domDepth : int,
+        useDepth : int,
+        useStack : string list,
+        clipStack : string list,
+        maskStack : string list,
+        patStack : string list,
+        markerStack : string list
+      }
+
+      val initCtx : ref_ctx = {
+        domDepth = 0,
+        useDepth = 0,
+        useStack = [],
+        clipStack = [],
+        maskStack = [],
+        patStack = [],
+        markerStack = []
+      }
+
+      fun checkDomDepth (ctx : ref_ctx) : unit =
+        if #domDepth ctx > maxDomDepth then
+          raise Svg.SvgError {
+            code = "USE-EXPANSION-LIMIT",
+            message = "SVG DOM nesting depth exceeded limit (" ^ Int.toString maxDomDepth ^ ")"
+          }
+        else ()
+
+      fun pushDom (ctx : ref_ctx) : ref_ctx = {
+        domDepth = #domDepth ctx + 1,
+        useDepth = #useDepth ctx,
+        useStack = #useStack ctx,
+        clipStack = #clipStack ctx,
+        maskStack = #maskStack ctx,
+        patStack = #patStack ctx,
+        markerStack = #markerStack ctx
+      }
+
+      fun pushUse (ctx : ref_ctx, tid : string) : ref_ctx = {
+        domDepth = #domDepth ctx + 1,
+        useDepth = #useDepth ctx + 1,
+        useStack = tid :: #useStack ctx,
+        clipStack = #clipStack ctx,
+        maskStack = #maskStack ctx,
+        patStack = #patStack ctx,
+        markerStack = #markerStack ctx
+      }
+
+      fun pushClip (ctx : ref_ctx, cid : string) : ref_ctx = {
+        domDepth = #domDepth ctx + 1,
+        useDepth = #useDepth ctx,
+        useStack = #useStack ctx,
+        clipStack = cid :: #clipStack ctx,
+        maskStack = #maskStack ctx,
+        patStack = #patStack ctx,
+        markerStack = #markerStack ctx
+      }
+
+      fun pushMask (ctx : ref_ctx, mid : string) : ref_ctx = {
+        domDepth = #domDepth ctx + 1,
+        useDepth = #useDepth ctx,
+        useStack = #useStack ctx,
+        clipStack = #clipStack ctx,
+        maskStack = mid :: #maskStack ctx,
+        patStack = #patStack ctx,
+        markerStack = #markerStack ctx
+      }
+
+      fun pushPat (ctx : ref_ctx, pid : string) : ref_ctx = {
+        domDepth = #domDepth ctx + 1,
+        useDepth = #useDepth ctx,
+        useStack = #useStack ctx,
+        clipStack = #clipStack ctx,
+        maskStack = #maskStack ctx,
+        patStack = pid :: #patStack ctx,
+        markerStack = #markerStack ctx
+      }
+
+      fun pushMarker (ctx : ref_ctx, mkId : string) : ref_ctx = {
+        domDepth = #domDepth ctx + 1,
+        useDepth = #useDepth ctx + 1,
+        useStack = #useStack ctx,
+        clipStack = #clipStack ctx,
+        maskStack = #maskStack ctx,
+        patStack = #patStack ctx,
+        markerStack = mkId :: #markerStack ctx
+      }
+
       (* Root dimensions & viewBox *)
       val vbOpt = #viewBox root
+      val rootVbDisabled =
+        case vbOpt of
+          SOME vb => not (isValidViewBox vb)
+        | NONE => false
       val (vbW0, vbH0) =
         case vbOpt of
-          SOME vb => (if #width vb > 0.0 then #width vb else 300.0,
-                      if #height vb > 0.0 then #height vb else 150.0)
+          SOME vb =>
+            if isValidViewBox vb then (#width vb, #height vb)
+            else (300.0, 150.0)
         | NONE => (300.0, 150.0)
 
       val rootStyle = inheritStyle (initialStyle, effectiveProps (#common root), vbW0, vbH0, 16.0)
@@ -743,16 +1046,21 @@ struct
           SOME l => CssValue.resolveLengthPx (makeResolveEnv (vbW0, vbH0, rootFontSz, rootFontSz, vbH0)) l
         | NONE => NONE
 
+      val rootDimDisabled =
+        (case wResolved of SOME w => not (Real.isFinite w) orelse w <= 0.0 | NONE => false)
+        orelse (case hResolved of SOME h => not (Real.isFinite h) orelse h <= 0.0 | NONE => false)
+
       val (sceneW, sceneH) =
         case (wResolved, hResolved, vbOpt) of
           (SOME w, SOME h, _) => (w, h)
         | (SOME w, NONE, SOME vb) =>
-            (w, if #width vb > 0.0 andalso #height vb > 0.0 then w * (#height vb / #width vb) else vbH0)
+            (w, if isValidViewBox vb then w * (#height vb / #width vb) else vbH0)
         | (NONE, SOME h, SOME vb) =>
-            (if #width vb > 0.0 andalso #height vb > 0.0 then h * (#width vb / #height vb) else vbW0, h)
+            (if isValidViewBox vb then h * (#width vb / #height vb) else vbW0, h)
         | (SOME w, NONE, NONE) => (w, 150.0)
         | (NONE, SOME h, NONE) => (300.0, h)
-        | (NONE, NONE, SOME vb) => (#width vb, #height vb)
+        | (NONE, NONE, SOME vb) =>
+            if isValidViewBox vb then (#width vb, #height vb) else (300.0, 150.0)
         | (NONE, NONE, NONE) => (300.0, 150.0)
 
       val sceneW' = if Real.isFinite sceneW andalso sceneW > 0.0 then sceneW else 300.0
@@ -795,7 +1103,9 @@ struct
           go (kids, [])
         end
 
-      (* Gradient href inheritance resolvers *)
+      fun optOver (NONE, b) = b | optOver (a, _) = a
+
+      (* Mutually recursive gradient href inheritance resolvers (linear <-> radial) *)
       fun resolveLinGradChain (g, visited : string list) =
         case #href g of
           NONE => g
@@ -807,9 +1117,7 @@ struct
                  else
                    case mapFind (idMap, tid) of
                      SOME (Svg.LinearGradient parentRaw) =>
-                       let
-                         val p = resolveLinGradChain (parentRaw, tid :: visited)
-                         fun optOver (NONE, b) = b | optOver (a, _) = a
+                       let val p = resolveLinGradChain (parentRaw, tid :: visited)
                        in
                          {
                            x1 = optOver (#x1 g, #x1 p),
@@ -825,22 +1133,21 @@ struct
                          }
                        end
                    | SOME (Svg.RadialGradient parentRad) =>
-                       let
-                         val pStops = #stops parentRad
+                       let val p = resolveRadGradChain (parentRad, tid :: visited)
                        in
                          {
                            x1 = #x1 g, y1 = #y1 g, x2 = #x2 g, y2 = #y2 g,
-                           gradientUnits = #gradientUnits g,
-                           gradientTransform = #gradientTransform g,
-                           spreadMethod = #spreadMethod g,
+                           gradientUnits = optOver (#gradientUnits g, #gradientUnits p),
+                           gradientTransform = if List.null (#gradientTransform g) then #gradientTransform p else #gradientTransform g,
+                           spreadMethod = optOver (#spreadMethod g, #spreadMethod p),
                            href = NONE,
                            common = #common g,
-                           stops = if List.null (#stops g) then pStops else #stops g
+                           stops = if List.null (#stops g) then #stops p else #stops g
                          }
                        end
                    | _ => g)
 
-      fun resolveRadGradChain (g, visited : string list) =
+      and resolveRadGradChain (g, visited : string list) =
         case #href g of
           NONE => g
         | SOME hrefStr =>
@@ -851,9 +1158,7 @@ struct
                  else
                    case mapFind (idMap, tid) of
                      SOME (Svg.RadialGradient parentRaw) =>
-                       let
-                         val p = resolveRadGradChain (parentRaw, tid :: visited)
-                         fun optOver (NONE, b) = b | optOver (a, _) = a
+                       let val p = resolveRadGradChain (parentRaw, tid :: visited)
                        in
                          {
                            cx = optOver (#cx g, #cx p),
@@ -871,16 +1176,49 @@ struct
                          }
                        end
                    | SOME (Svg.LinearGradient parentLin) =>
-                       {
-                         cx = #cx g, cy = #cy g, r = #r g, fx = #fx g, fy = #fy g, fr = #fr g,
-                         gradientUnits = #gradientUnits g,
-                         gradientTransform = #gradientTransform g,
-                         spreadMethod = #spreadMethod g,
-                         href = NONE,
-                         common = #common g,
-                         stops = if List.null (#stops g) then #stops parentLin else #stops g
-                       }
+                       let val p = resolveLinGradChain (parentLin, tid :: visited)
+                       in
+                         {
+                           cx = #cx g, cy = #cy g, r = #r g, fx = #fx g, fy = #fy g, fr = #fr g,
+                           gradientUnits = optOver (#gradientUnits g, #gradientUnits p),
+                           gradientTransform = if List.null (#gradientTransform g) then #gradientTransform p else #gradientTransform g,
+                           spreadMethod = optOver (#spreadMethod g, #spreadMethod p),
+                           href = NONE,
+                           common = #common g,
+                           stops = if List.null (#stops g) then #stops p else #stops g
+                         }
+                       end
                    | _ => g)
+
+      fun resolvePatternChain (pat, visited : string list) =
+        case #href pat of
+          NONE => pat
+        | SOME hrefStr =>
+            (case extractLocalId hrefStr of
+               NONE => pat
+             | SOME tid =>
+                 if List.exists (fn s => s = tid) visited orelse List.length visited >= 32 then pat
+                 else
+                   case mapFind (idMap, tid) of
+                     SOME (Svg.Pattern parentRaw) =>
+                       let val p = resolvePatternChain (parentRaw, tid :: visited)
+                       in
+                         {
+                           x = optOver (#x pat, #x p),
+                           y = optOver (#y pat, #y p),
+                           width = optOver (#width pat, #width p),
+                           height = optOver (#height pat, #height p),
+                           viewBox = optOver (#viewBox pat, #viewBox p),
+                           preserveAspectRatio = optOver (#preserveAspectRatio pat, #preserveAspectRatio p),
+                           patternUnits = optOver (#patternUnits pat, #patternUnits p),
+                           patternContentUnits = optOver (#patternContentUnits pat, #patternContentUnits p),
+                           patternTransform = if List.null (#patternTransform pat) then #patternTransform p else #patternTransform pat,
+                           href = NONE,
+                           common = #common pat,
+                           children = if List.null (#children pat) then #children p else #children pat
+                         }
+                       end
+                   | _ => pat)
 
       (* Resolved paint may require wrapping geometry in a gradient-space Transform (for anisotropic radial gradients) *)
       datatype resolved_paint =
@@ -904,15 +1242,73 @@ struct
         | G.Box b =>
             let val bw = #maxX b - #minX b; val bh = #maxY b - #minY b
             in
-              if bw <= 1.0e~12 orelse bh <= 1.0e~12 then NONE
-              else SOME (G.mul (G.translate (#minX b, #minY b), G.scale (bw, bh)))
+              if not (Real.isFinite bw andalso Real.isFinite bh)
+                 orelse bw <= 1.0e~12 orelse bh <= 1.0e~12 then NONE
+              else
+                let val m = G.mul (G.translate (#minX b, #minY b), G.scale (bw, bh))
+                in if isFiniteMat m then SOME m else NONE end
             end
+
+      fun evalRefCoord (contentW : real, contentH : real, fSz : real,
+                        axisMin : real, axisLen : real, defaultVal : real,
+                        rcOpt : Svg.ref_coord option) : real =
+        case rcOpt of
+          NONE => defaultVal
+        | SOME (Svg.RefLen l) => resolveLen (contentW, contentH, fSz, rootFontSz, axisLen, defaultVal, SOME l)
+        | SOME Svg.RefLeft => axisMin
+        | SOME Svg.RefTop => axisMin
+        | SOME Svg.RefCenter => axisMin + axisLen * 0.5
+        | SOME Svg.RefRight => axisMin + axisLen
+        | SOME Svg.RefBottom => axisMin + axisLen
+
+      fun extractDropShadow (prims : Svg.filter_primitive list)
+          : {dxPt : real, dyPt : real, blurRadiusPt : real, color : Color.t} option =
+        case List.find (fn Svg.FeDropShadow _ => true | _ => false) prims of
+          SOME (Svg.FeDropShadow ds) =>
+            let
+              val dx = case #dx ds of SOME v => if Real.isFinite v then v else 0.0 | NONE => 2.0
+              val dy = case #dy ds of SOME v => if Real.isFinite v then v else 0.0 | NONE => 2.0
+              val (sx0, _) = #stdDeviation ds
+              val sx = if Real.isFinite sx0 then Real.max (0.0, Real.min (32.0, sx0)) else 0.0
+              val baseCol = getOpt (#floodColor ds, Color.black)
+              val floodOp = case #floodOpacity ds of SOME a => clamp01 a | NONE => 1.0
+            in
+              SOME {
+                dxPt = dx,
+                dyPt = dy,
+                blurRadiusPt = sx,
+                color = Color.withAlpha (clamp01 (Color.alpha baseCol * floodOp)) baseCol
+              }
+            end
+        | _ =>
+            (case prims of
+               [Svg.FeGaussianBlur gb, Svg.FeOffset off, Svg.FeFlood fl,
+                Svg.FeComposite comp, Svg.FeMerge mg] =>
+                 if #in1 gb = SOME "SourceAlpha"
+                    andalso asciiLower (trimAscii (#operator comp)) = "in"
+                    andalso (case #nodes mg of [_, "SourceGraphic"] => true | _ => false) then
+                   let
+                     val dx = case #dx off of SOME v => if Real.isFinite v then v else 0.0 | NONE => 0.0
+                     val dy = case #dy off of SOME v => if Real.isFinite v then v else 0.0 | NONE => 0.0
+                     val (sx0, _) = #stdDeviation gb
+                     val sx = if Real.isFinite sx0 then Real.max (0.0, Real.min (32.0, sx0)) else 0.0
+                     val baseCol = getOpt (#floodColor fl, Color.black)
+                     val floodOp = case #floodOpacity fl of SOME a => clamp01 a | NONE => 1.0
+                   in
+                     SOME {
+                       dxPt = dx,
+                       dyPt = dy,
+                       blurRadiusPt = sx,
+                       color = Color.withAlpha (clamp01 (Color.alpha baseCol * floodOp)) baseCol
+                     }
+                   end
+                 else NONE
+             | _ => NONE)
 
       fun resolvePaint (paint : SvgStyle.paint, paintAlpha : real, st : inh_style,
                         shapeBBox : G.bbox, vpW : real, vpH : real,
-                        useDepth : int, useStack : string list,
-                        patStack : string list) : resolved_paint =
-        if paintAlpha <= 1.0e~9 then RpNone
+                        ctx : ref_ctx) : resolved_paint =
+        if not (Real.isFinite paintAlpha) orelse paintAlpha <= 1.0e~9 then RpNone
         else
           case paint of
             SvgStyle.PaintNone => RpNone
@@ -923,17 +1319,17 @@ struct
               RpDirect (Draw.Solid (Color.withAlpha (clamp01 (Color.alpha c * paintAlpha)) c))
           | SvgStyle.ContextFill =>
               (case #contextFill st of
-                 SOME p => resolvePaint (p, paintAlpha, st, shapeBBox, vpW, vpH, useDepth, useStack, patStack)
+                 SOME p => resolvePaint (p, paintAlpha, st, shapeBBox, vpW, vpH, ctx)
                | NONE => RpNone)
           | SvgStyle.ContextStroke =>
               (case #contextStroke st of
-                 SOME p => resolvePaint (p, paintAlpha, st, shapeBBox, vpW, vpH, useDepth, useStack, patStack)
+                 SOME p => resolvePaint (p, paintAlpha, st, shapeBBox, vpW, vpH, ctx)
                | NONE => RpNone)
           | SvgStyle.PaintServer {iri, fallback} =>
               let
                 fun useFallback () =
                   case fallback of
-                    SOME fb => resolvePaint (fb, paintAlpha, st, shapeBBox, vpW, vpH, useDepth, useStack, patStack)
+                    SOME fb => resolvePaint (fb, paintAlpha, st, shapeBBox, vpW, vpH, ctx)
                   | NONE => RpNone
               in
                 case extractLocalId iri of
@@ -943,7 +1339,8 @@ struct
                        SOME (Svg.LinearGradient lgRaw) =>
                          let
                            val lg = resolveLinGradChain (lgRaw, [tid])
-                           val stops = resolveGradientStops (#stops lg, #color st, paintAlpha)
+                           val gradCol = getOpt (#color (effectiveProps (#common lg)), #color st)
+                           val stops = resolveGradientStops (bumpNode, #stops lg, gradCol, paintAlpha)
                          in
                            case stops of
                              [] => RpNone
@@ -986,7 +1383,8 @@ struct
                                         NONE => RpDirect (Draw.Solid (#color (List.last stops)))
                                       | SOME (p0u, p1u) =>
                                           let
-                                            val (fp0, fp1, fStops) = expandSpreadLinear (spread, p0u, p1u, stops)
+                                            val (fp0, fp1, fStops) =
+                                              expandSpreadLinear (spread, p0u, p1u, shapeBBox, stops)
                                           in
                                             RpDirect (Draw.LinearGradient {
                                               p0 = fp0, p1 = fp1, space = space, stops = fStops
@@ -997,7 +1395,8 @@ struct
                      | SOME (Svg.RadialGradient rgRaw) =>
                          let
                            val rg = resolveRadGradChain (rgRaw, [tid])
-                           val stops = resolveGradientStops (#stops rg, #color st, paintAlpha)
+                           val gradCol = getOpt (#color (effectiveProps (#common rg)), #color st)
+                           val stops = resolveGradientStops (bumpNode, #stops rg, gradCol, paintAlpha)
                          in
                            case stops of
                              [] => RpNone
@@ -1007,6 +1406,7 @@ struct
                                  val space = gradInterpSpace (#common rg, st)
                                  val units = getOpt (#gradientUnits rg, Svg.ObjectBoundingBox)
                                  val gtMat = SvgTransform.toMatrix (#gradientTransform rg)
+                                 val spread = getOpt (#spreadMethod rg, Svg.Pad)
                                  val (cx, cy, r, fx, fy, mFullOpt) =
                                    case units of
                                      Svg.ObjectBoundingBox =>
@@ -1032,35 +1432,68 @@ struct
                                          (cxv, cyv, rv, fxv, fyv, SOME gtMat)
                                        end
                                in
-                                 if r <= 1.0e~12 then RpDirect (Draw.Solid (#color (List.last stops)))
+                                 if not (Real.isFinite r) orelse r <= 1.0e~12 then
+                                   RpDirect (Draw.Solid (#color (List.last stops)))
                                  else
                                    case mFullOpt of
                                      NONE => RpDirect (Draw.Solid (#color (List.last stops)))
                                    | SOME mFull =>
-                                       (case isUniformSimilarity mFull of
-                                          SOME sc =>
-                                            RpDirect (Draw.RadialGradient {
-                                              center = G.applyPoint (mFull, G.pt (cx, cy)),
-                                              focal = G.applyPoint (mFull, G.pt (fx, fy)),
-                                              radius = r * sc,
-                                              space = space,
-                                              stops = stops
-                                            })
-                                        | NONE =>
-                                            RpTransformed (mFull, Draw.RadialGradient {
-                                              center = G.pt (cx, cy),
-                                              focal = G.pt (fx, fy),
-                                              radius = r,
-                                              space = space,
-                                              stops = stops
-                                            }))
+                                       if not (isFiniteMat mFull) then
+                                         RpDirect (Draw.Solid (#color (List.last stops)))
+                                       else
+                                         (case isUniformSimilarity mFull of
+                                            SOME sc =>
+                                              let
+                                                val c0 = G.applyPoint (mFull, G.pt (cx, cy))
+                                                val f0 = G.applyPoint (mFull, G.pt (fx, fy))
+                                                val r0 = r * sc
+                                              in
+                                                if not (isFinitePt c0 andalso isFinitePt f0 andalso Real.isFinite r0) then
+                                                  RpDirect (Draw.Solid (#color (List.last stops)))
+                                                else
+                                                  let
+                                                    val (c1, f1, r1, fStops) =
+                                                      expandSpreadRadial (spread, c0, f0, r0, shapeBBox, stops)
+                                                  in
+                                                    RpDirect (Draw.RadialGradient {
+                                                      center = c1,
+                                                      focal = f1,
+                                                      radius = r1,
+                                                      space = space,
+                                                      stops = fStops
+                                                    })
+                                                  end
+                                              end
+                                          | NONE =>
+                                              let
+                                                val localBb =
+                                                  case G.inverse mFull of
+                                                    SOME invM => G.applyBBox (invM, shapeBBox)
+                                                  | NONE => G.EmptyBox
+                                                val (c1, f1, r1, fStops) =
+                                                  expandSpreadRadial (spread, G.pt (cx, cy), G.pt (fx, fy), r, localBb, stops)
+                                              in
+                                                RpTransformed (mFull, Draw.RadialGradient {
+                                                  center = c1,
+                                                  focal = f1,
+                                                  radius = r1,
+                                                  space = space,
+                                                  stops = fStops
+                                                })
+                                              end)
                                end
                          end
-                     | SOME (Svg.Pattern pat) =>
-                         if List.exists (fn s => s = tid) patStack orelse List.length patStack >= 8 then
-                           useFallback ()
+                     | SOME (Svg.Pattern patRaw) =>
+                         if List.exists (fn s => s = tid) (#patStack ctx) orelse List.length (#patStack ctx) >= 8 then
+                           raise Svg.SvgError {
+                             code = "USE-EXPANSION-LIMIT",
+                             message = "cyclic or overly deep <pattern>: #" ^ tid
+                           }
                          else
                            let
+                             val () = bumpNode ()
+                             val () = checkDomDepth ctx
+                             val pat = resolvePatternChain (patRaw, [tid])
                              val pUnits = getOpt (#patternUnits pat, Svg.ObjectBoundingBox)
                              val pcUnits = getOpt (#patternContentUnits pat, Svg.UserSpaceOnUse)
                              val fSz = #fontSizePx st
@@ -1082,163 +1515,249 @@ struct
                                            resolveObbCoord (0.0, #height pat) * bh)
                                         end
                                     | G.EmptyBox => (0.0, 0.0, 0.0, 0.0))
+                             val patVbInvalid =
+                               case #viewBox pat of
+                                 SOME vb => not (isValidViewBox vb)
+                               | NONE => false
                            in
-                             if pw <= 1.0e~6 orelse ph <= 1.0e~6 orelse pw > 2048.0 orelse ph > 2048.0 then
+                             if patVbInvalid then RpNone
+                             else if not (Real.isFinite px andalso Real.isFinite py
+                                          andalso Real.isFinite pw andalso Real.isFinite ph)
+                                     orelse pw <= 1.0e~6 orelse ph <= 1.0e~6
+                                     orelse pw > 2048.0 orelse ph > 2048.0 then
                                useFallback ()
                              else
                                let
-                                 val patStyle = inheritStyle (st, effectiveProps (#common pat), pw, ph, rootFontSz)
-                                 val innerNodes =
-                                   List.map (fn ch =>
-                                     lowerNode (ch, patStyle, pw, ph, useDepth, useStack, [], [], tid :: patStack))
-                                     (#children pat)
-                                 val contentRoot = combineGroup innerNodes
-                                 val mappedContent =
-                                   case #viewBox pat of
-                                     SOME vb =>
-                                       let
-                                         val par = getOpt (#preserveAspectRatio pat, {align = G.XMidYMid, meetOrSlice = G.Meet})
-                                         val m = G.viewBoxMatrix {
-                                           viewBox = G.boxFromRect {x = #minX vb, y = #minY vb, width = #width vb, height = #height vb},
-                                           viewport = G.boxFromRect {x = 0.0, y = 0.0, width = pw, height = ph},
-                                           align = #align par, meetOrSlice = #meetOrSlice par
-                                         }
-                                       in Draw.Transform (m, contentRoot) end
-                                   | NONE =>
-                                       (case (pcUnits, shapeBBox) of
-                                          (Svg.ObjectBoundingBox, G.Box b) =>
-                                            Draw.scale (#maxX b - #minX b, #maxY b - #minY b) contentRoot
-                                        | _ => contentRoot)
-                                 val tileW = Int.max (1, Int.min (2048, Real.ceil pw))
-                                 val tileH = Int.max (1, Int.min (2048, Real.ceil ph))
-                                 val tileScene : Draw.scene = {
-                                   widthPt = Real.fromInt tileW,
-                                   heightPt = Real.fromInt tileH,
-                                   background = NONE,
-                                   root = Draw.Opacity (paintAlpha,
-                                            Draw.scale (Real.fromInt tileW / pw, Real.fromInt tileH / ph) mappedContent)
-                                 }
-                                 val tileOpts : DrawRaster.options = {
-                                   dpi = 72.0, tolerancePx = 0.1, hintText = FontRaster.HintNone,
-                                   lcdText = false, clipRectPx = NONE, limits = DrawRaster.defaultLimits
-                                 }
-                                 val tileImg = DrawRaster.rasterize tileOpts tileScene
-                                 val ptMat = SvgTransform.toMatrix (#patternTransform pat)
-                                 val tileMat =
-                                   G.mul (ptMat,
-                                     G.mul (G.translate (px, py),
-                                       G.scale (pw / Real.fromInt tileW, ph / Real.fromInt tileH)))
+                                 val rawTW = Int.max (1, Int.min (1024, Real.ceil pw))
+                                 val rawTH = Int.max (1, Int.min (1024, Real.ceil ph))
+                                 val (tileW, tileH) =
+                                   if rawTW * rawTH <= maxTilePixels then (rawTW, rawTH)
+                                   else
+                                     let
+                                       val scaleDown =
+                                         Math.sqrt (Real.fromInt maxTilePixels
+                                                    / Real.fromInt (Int.max (1, rawTW * rawTH)))
+                                     in
+                                       (Int.max (1, Real.floor (Real.fromInt rawTW * scaleDown)),
+                                        Int.max (1, Real.floor (Real.fromInt rawTH * scaleDown)))
+                                     end
+                                 val tilePix = IntInf.* (IntInf.fromInt tileW, IntInf.fromInt tileH)
+                                 val nextPatPix = IntInf.+ (!patPixelsRef, tilePix)
                                in
-                                 RpDirect (Draw.ImagePattern {image = tileImg, transform = tileMat, bilinear = true})
+                                 if IntInf.> (nextPatPix, maxTotalPatternPixels) then
+                                   useFallback ()
+                                 else
+                                   let
+                                     val () = patPixelsRef := nextPatPix
+                                     val patStyle = inheritStyle (st, effectiveProps (#common pat), pw, ph, rootFontSz)
+                                     val patCtx = pushPat (ctx, tid)
+                                     val innerNodes =
+                                       List.map (fn ch => lowerNode (ch, patStyle, pw, ph, patCtx))
+                                         (#children pat)
+                                     val contentRoot = combineGroup innerNodes
+                                     val mappedContent =
+                                       case #viewBox pat of
+                                         SOME vb =>
+                                           let
+                                             val par = getOpt (#preserveAspectRatio pat, {align = G.XMidYMid, meetOrSlice = G.Meet})
+                                             val m = G.viewBoxMatrix {
+                                               viewBox = viewBoxToBox vb,
+                                               viewport = {minX = 0.0, minY = 0.0, maxX = pw, maxY = ph},
+                                               align = #align par, meetOrSlice = #meetOrSlice par
+                                             }
+                                           in Draw.Transform (m, contentRoot) end
+                                       | NONE =>
+                                           (case (pcUnits, shapeBBox) of
+                                              (Svg.ObjectBoundingBox, G.Box b) =>
+                                                Draw.scale (#maxX b - #minX b, #maxY b - #minY b) contentRoot
+                                            | _ => contentRoot)
+                                     val tileScene : Draw.scene = {
+                                       widthPt = Real.fromInt tileW,
+                                       heightPt = Real.fromInt tileH,
+                                       background = NONE,
+                                       root = Draw.Opacity (paintAlpha,
+                                                Draw.scale (Real.fromInt tileW / pw, Real.fromInt tileH / ph) mappedContent)
+                                     }
+                                     val tileOpts : DrawRaster.options = {
+                                       dpi = 72.0, tolerancePx = 0.1, hintText = FontRaster.HintNone,
+                                       lcdText = false, clipRectPx = NONE, limits = DrawRaster.defaultLimits
+                                     }
+                                     val tileImg = DrawRaster.rasterize tileOpts tileScene
+                                     val ptMat = SvgTransform.toMatrix (#patternTransform pat)
+                                     val tileMat =
+                                       G.mul (ptMat,
+                                         G.mul (G.translate (px, py),
+                                           G.scale (pw / Real.fromInt tileW, ph / Real.fromInt tileH)))
+                                   in
+                                     if isFiniteMat ptMat andalso isFiniteMat tileMat then
+                                       RpDirect (Draw.ImagePattern {image = tileImg, transform = tileMat, bilinear = true})
+                                     else useFallback ()
+                                   end
+                                   handle DrawRaster.RasterLimitError _ => useFallback ()
                                end
-                               handle DrawRaster.RasterLimitError _ => useFallback ()
                            end
                      | _ => useFallback ())
               end
 
       and collectClipContours (nodes : Svg.node list, st : inh_style, vpW : real, vpH : real,
-                               useDepth : int, useStack : string list, curM : G.matrix)
+                               ctx : ref_ctx, curM : G.matrix)
           : G.segment list list * Draw.fill_rule =
         let
-          fun one (n, (accC, ruleAcc)) =
+          val () = checkDomDepth ctx
+          fun one (n, (accRev, ruleAcc)) =
             let val () = bumpNode ()
             in
               case n of
                 Svg.Shape {shape, common, ...} =>
-                  let
-                    val eff = effectiveProps common
+                  let val eff = effectiveProps common
                   in
-                    if #display eff = SOME "none" then (accC, ruleAcc)
+                    if isDisplayNone eff then (accRev, ruleAcc)
                     else
                       let
                         val st' = inheritStyle (st, eff, vpW, vpH, rootFontSz)
-                        val m = G.mul (curM, SvgTransform.toMatrix (#transform common))
-                        val cs = transformContours (m, shapeToContours (shape, vpW, vpH, #fontSizePx st', rootFontSz))
                       in
-                        (accC @ cs, #clipRule st')
+                        if #visibility st' <> SvgStyle.Visible then (accRev, ruleAcc)
+                        else
+                          let
+                            val m = G.mul (curM, SvgTransform.toMatrix (#transform common))
+                          in
+                            if not (isFiniteMat m) then (accRev, ruleAcc)
+                            else
+                              let
+                                val cs = transformContours (m, shapeToContours (shape, vpW, vpH, #fontSizePx st', rootFontSz))
+                              in
+                                (List.revAppend (cs, accRev), #clipRule st')
+                              end
+                          end
                       end
                   end
               | Svg.Use {href, x, y, common, ...} =>
-                  (case extractLocalId href of
-                     NONE => (accC, ruleAcc)
-                   | SOME tid =>
-                       if List.exists (fn s => s = tid) useStack orelse useDepth >= #maxUseDepth lim then
-                         raise Svg.SvgError {
-                           code = "USE-EXPANSION-LIMIT",
-                           message = "cyclic or overly deep <use> inside <clipPath>: #" ^ tid
-                         }
-                       else
-                         case mapFind (idMap, tid) of
-                           NONE => (accC, ruleAcc)
-                         | SOME target =>
-                             let
-                               val eff = effectiveProps common
-                               val st' = inheritStyle (st, eff, vpW, vpH, rootFontSz)
-                               val tx = resolveLen (vpW, vpH, #fontSizePx st', rootFontSz, vpW, 0.0, x)
-                               val ty = resolveLen (vpW, vpH, #fontSizePx st', rootFontSz, vpH, 0.0, y)
-                               val m = G.mul (curM, G.mul (SvgTransform.toMatrix (#transform common), G.translate (tx, ty)))
-                               val (cs, r) = collectClipContours ([target], st', vpW, vpH, useDepth + 1, tid :: useStack, m)
-                             in
-                               (accC @ cs, r)
-                             end)
+                  let val eff = effectiveProps common
+                  in
+                    if isDisplayNone eff then (accRev, ruleAcc)
+                    else
+                      (case extractLocalId href of
+                         NONE => (accRev, ruleAcc)
+                       | SOME tid =>
+                           if List.exists (fn s => s = tid) (#useStack ctx) orelse #useDepth ctx >= #maxUseDepth lim then
+                             raise Svg.SvgError {
+                               code = "USE-EXPANSION-LIMIT",
+                               message = "cyclic or overly deep <use> inside <clipPath>: #" ^ tid
+                             }
+                           else
+                             case mapFind (idMap, tid) of
+                               NONE => (accRev, ruleAcc)
+                             | SOME target =>
+                                 let
+                                   val st' = inheritStyle (st, eff, vpW, vpH, rootFontSz)
+                                 in
+                                   if #visibility st' <> SvgStyle.Visible then (accRev, ruleAcc)
+                                   else
+                                     let
+                                       val tx = resolveLen (vpW, vpH, #fontSizePx st', rootFontSz, vpW, 0.0, x)
+                                       val ty = resolveLen (vpW, vpH, #fontSizePx st', rootFontSz, vpH, 0.0, y)
+                                       val m = G.mul (curM, G.mul (SvgTransform.toMatrix (#transform common), G.translate (tx, ty)))
+                                     in
+                                       if not (isFiniteMat m) then (accRev, ruleAcc)
+                                       else
+                                         let
+                                           val (cs, r) =
+                                             collectClipContours ([target], st', vpW, vpH, pushUse (ctx, tid), m)
+                                         in
+                                           (List.revAppend (cs, accRev), r)
+                                         end
+                                     end
+                                 end)
+                  end
               | Svg.Text _ =>
-                  (* Extract glyph outlines for text inside clipPath *)
+                  (* Extract glyph outlines for text inside clipPath with proper outer*inner CTM order *)
                   let
-                    val node = lowerNode (n, st, vpW, vpH, useDepth, useStack, [], [], [])
-                    fun extractContours (Draw.GlyphRun {origin, glyphs, ...}) =
+                    val node = lowerNode (n, st, vpW, vpH, pushDom ctx)
+                    fun extractContours (m : G.matrix, nd : Draw.node, accC : G.segment list list)
+                        : G.segment list list =
+                      case nd of
+                        Draw.GlyphRun {origin, glyphs, ...} =>
                           let
-                            fun step ([], _, _, acc) = acc
-                              | step ((g : FontShape.shaped_glyph) :: rest, px, py, acc) =
+                            fun step ([], _, _, a) = a
+                              | step ((g : FontShape.shaped_glyph) :: rest, px, py, a) =
                                   let
                                     val gx = px + #xOffsetPt g
                                     val gy = py - #yOffsetPt g
                                     val out = OpenTypeOutline.glyphOutline (#font g, #glyphId g)
                                     val upm = Real.fromInt (Int.max (1, #unitsPerEm (OpenType.metrics (#font g))))
                                     val s = #sizePt g / upm
-                                    val mat = G.mul (curM, G.mul (G.translate (gx, gy), G.scale (s, ~s)))
-                                    val cs = transformContours (mat, #contours out)
+                                    val mat = G.mul (m, G.mul (G.translate (gx, gy), G.scale (s, ~s)))
+                                    val cs =
+                                      if isFiniteMat mat then transformContours (mat, #contours out)
+                                      else []
                                   in
-                                    step (rest, px + #xAdvancePt g, py - #yAdvancePt g, acc @ cs)
+                                    step (rest, px + #xAdvancePt g, py - #yAdvancePt g, List.revAppend (cs, a))
                                   end
                                   handle OpenType.OpenTypeError _ =>
-                                    step (rest, px + #xAdvancePt g, py - #yAdvancePt g, acc)
+                                    step (rest, px + #xAdvancePt g, py - #yAdvancePt g, a)
                           in
-                            step (glyphs, #x origin, #y origin, [])
+                            step (glyphs, #x origin, #y origin, accC)
                           end
-                      | extractContours (Draw.Group ns) = List.concat (List.map extractContours ns)
-                      | extractContours (Draw.Transform (tm, c)) = transformContours (tm, extractContours c)
-                      | extractContours (Draw.Tagged {child, ...}) = extractContours child
-                      | extractContours _ = []
+                      | Draw.Group ns =>
+                          List.foldl (fn (c, a) => extractContours (m, c, a)) accC ns
+                      | Draw.Transform (tm, c) =>
+                          let val m' = G.mul (m, tm)
+                          in if isFiniteMat m' then extractContours (m', c, accC) else accC end
+                      | Draw.Tagged {child, ...} => extractContours (m, child, accC)
+                      | _ => accC
+                    val extractedRev = extractContours (curM, node, [])
                   in
-                    (accC @ extractContours node, ruleAcc)
+                    (List.revAppend (List.rev extractedRev, accRev), ruleAcc)
                   end
-              | _ => (accC, ruleAcc)
+              | _ => (accRev, ruleAcc)
             end
+          val (revContours, finalRule) = List.foldl one ([], #clipRule st) nodes
         in
-          List.foldl one ([], #clipRule st) nodes
+          (List.rev revContours, finalRule)
         end
 
       and wrapCommonEffects (common : Svg.common, eff : SvgStyle.props, st : inh_style,
                              innerNode : Draw.node, localBBoxFn : unit -> G.bbox,
-                             vpW : real, vpH : real,
-                             useDepth : int, useStack : string list,
-                             clipStack : string list, maskStack : string list,
-                             patStack : string list) : Draw.node =
+                             vpW : real, vpH : real, ctx : ref_ctx) : Draw.node =
         case innerNode of
           Draw.Empty => Draw.Empty
         | _ =>
             let
-              (* 1. ClipPath *)
+              (* 1. Filter (per W3C Filter Effects Level 1, filter runs before clip/mask/opacity/blend) *)
+              val afterFilter =
+                case #filter eff of
+                  NONE => innerNode
+                | SOME fRef =>
+                    if asciiLower (trimAscii fRef) = "none" then innerNode
+                    else
+                      (case extractLocalId fRef of
+                         NONE => innerNode
+                       | SOME fid =>
+                           case mapFind (idMap, fid) of
+                             SOME (Svg.Filter flt) =>
+                               (case extractDropShadow (#primitives flt) of
+                                  SOME ds =>
+                                    Draw.DropShadow {
+                                      dxPt = #dxPt ds,
+                                      dyPt = #dyPt ds,
+                                      blurRadiusPt = #blurRadiusPt ds,
+                                      color = #color ds,
+                                      child = innerNode
+                                    }
+                                | NONE => innerNode)
+                           | _ => innerNode)
+
+              (* 2. ClipPath *)
               val afterClip =
                 case #clipPath eff of
-                  NONE => innerNode
+                  NONE => afterFilter
                 | SOME cpRef =>
-                    if asciiLower (trimAscii cpRef) = "none" then innerNode
+                    if asciiLower (trimAscii cpRef) = "none" then afterFilter
                     else
                       (case extractLocalId cpRef of
-                         NONE => innerNode
+                         NONE => afterFilter
                        | SOME cid =>
-                           if List.exists (fn s => s = cid) clipStack orelse List.length clipStack >= 32 then
+                           if List.exists (fn s => s = cid) (#clipStack ctx) orelse List.length (#clipStack ctx) >= 32 then
                              raise Svg.SvgError {
                                code = "USE-EXPANSION-LIMIT",
                                message = "cyclic or overly deep <clipPath>: #" ^ cid
@@ -1249,168 +1768,213 @@ struct
                                  let
                                    val cpStyle = inheritStyle (st, effectiveProps (#common cp), vpW, vpH, rootFontSz)
                                    val cpMat = SvgTransform.toMatrix (#transform (#common cp))
-                                   val baseM =
+                                   val baseMOpt =
                                      case getOpt (#clipPathUnits cp, Svg.UserSpaceOnUse) of
                                        Svg.ObjectBoundingBox =>
-                                         (case bboxMatrix (localBBoxFn ()) of
-                                            SOME mb => G.mul (mb, cpMat)
-                                          | NONE => cpMat)
-                                     | Svg.UserSpaceOnUse => cpMat
-                                   val (clipCs, clipRule) =
-                                     collectClipContours (#children cp, cpStyle, vpW, vpH, useDepth, useStack, baseM)
-                                   val clipped1 =
-                                     if List.null clipCs then Draw.Empty
-                                     else Draw.Clip {contours = clipCs, rule = clipRule, child = innerNode}
+                                         Option.map (fn mb => G.mul (mb, cpMat)) (bboxMatrix (localBBoxFn ()))
+                                     | Svg.UserSpaceOnUse =>
+                                         if isFiniteMat cpMat then SOME cpMat else NONE
+                                   val cpCtx = pushClip (ctx, cid)
                                  in
-                                   (* Honor clip-path on the <clipPath> element itself *)
-                                   case #clipPath (effectiveProps (#common cp)) of
-                                     SOME nestedCp =>
-                                       wrapCommonEffects (Svg.emptyCommon,
-                                         SvgStyle.merge (SvgStyle.empty, SvgStyle.fromDeclarations
-                                           (CssSyntax.parseDeclarations ("clip-path: " ^ nestedCp))),
-                                         cpStyle, clipped1, localBBoxFn, vpW, vpH,
-                                         useDepth, useStack, cid :: clipStack, maskStack, patStack)
-                                   | NONE => clipped1
+                                   case baseMOpt of
+                                     NONE => Draw.Empty
+                                   | SOME baseM =>
+                                       if not (isFiniteMat baseM) then Draw.Empty
+                                       else
+                                         let
+                                           val (clipCs, clipRule) =
+                                             collectClipContours (#children cp, cpStyle, vpW, vpH, cpCtx, baseM)
+                                           val clipped1 =
+                                             if List.null clipCs then Draw.Empty
+                                             else Draw.Clip {contours = clipCs, rule = clipRule, child = afterFilter}
+                                         in
+                                           (* Honor clip-path on the <clipPath> element itself *)
+                                           case #clipPath (effectiveProps (#common cp)) of
+                                             SOME nestedCp =>
+                                               wrapCommonEffects (Svg.emptyCommon,
+                                                 SvgStyle.merge (SvgStyle.empty, SvgStyle.fromDeclarations
+                                                   (CssSyntax.parseDeclarations ("clip-path: " ^ nestedCp))),
+                                                 cpStyle, clipped1, localBBoxFn, vpW, vpH, cpCtx)
+                                           | NONE => clipped1
+                                         end
                                  end
-                             | _ => innerNode)
+                             | _ => afterFilter)
 
-              (* 2. Mask *)
+              (* 3. Mask *)
               val afterMask =
-                case #mask eff of
-                  NONE => afterClip
-                | SOME mRef =>
-                    if asciiLower (trimAscii mRef) = "none" then afterClip
-                    else
-                      (case extractLocalId mRef of
-                         NONE => afterClip
-                       | SOME mid =>
-                           if List.exists (fn s => s = mid) maskStack orelse List.length maskStack >= 32 then
-                             raise Svg.SvgError {
-                               code = "USE-EXPANSION-LIMIT",
-                               message = "cyclic or overly deep <mask>: #" ^ mid
-                             }
-                           else
-                             case mapFind (idMap, mid) of
-                               SOME (Svg.Mask mk) =>
-                                 let
-                                   val mkEff = effectiveProps (#common mk)
-                                   val mkStyle = inheritStyle (st, mkEff, vpW, vpH, rootFontSz)
-                                   val mode =
-                                     case #maskType mk of
-                                       SOME Svg.MaskAlpha => Draw.MaskAlpha
-                                     | SOME Svg.MaskLuminance => Draw.MaskLuminance
-                                     | NONE =>
-                                         (case findDeclText (#inlineStyle (#common mk) @ #customDecls mkEff, "mask-type") of
-                                            SOME s =>
-                                              if asciiLower s = "alpha" then Draw.MaskAlpha
-                                              else Draw.MaskLuminance
-                                          | NONE => Draw.MaskLuminance)
-                                   val maskKids =
-                                     List.map (fn ch =>
-                                       lowerNode (ch, mkStyle, vpW, vpH, useDepth, useStack, clipStack, mid :: maskStack, patStack))
-                                       (#children mk)
-                                   val maskNode0 = combineGroup maskKids
-                                   val maskNode1 =
-                                     case getOpt (#maskContentUnits mk, Svg.UserSpaceOnUse) of
-                                       Svg.ObjectBoundingBox =>
-                                         (case bboxMatrix (localBBoxFn ()) of
-                                            SOME mb => Draw.Transform (mb, maskNode0)
-                                          | NONE => maskNode0)
-                                     | Svg.UserSpaceOnUse => maskNode0
-                                 in
-                                   Draw.Mask {mode = mode, mask = maskNode1, child = afterClip}
-                                 end
-                             | _ => afterClip)
+                case afterClip of
+                  Draw.Empty => Draw.Empty
+                | _ =>
+                    (case #mask eff of
+                       NONE => afterClip
+                     | SOME mRef =>
+                         if asciiLower (trimAscii mRef) = "none" then afterClip
+                         else
+                           (case extractLocalId mRef of
+                              NONE => afterClip
+                            | SOME mid =>
+                                if List.exists (fn s => s = mid) (#maskStack ctx) orelse List.length (#maskStack ctx) >= 32 then
+                                  raise Svg.SvgError {
+                                    code = "USE-EXPANSION-LIMIT",
+                                    message = "cyclic or overly deep <mask>: #" ^ mid
+                                  }
+                                else
+                                  case mapFind (idMap, mid) of
+                                    SOME (Svg.Mask mk) =>
+                                      let
+                                        val mkEff = effectiveProps (#common mk)
+                                        val mkStyle = inheritStyle (st, mkEff, vpW, vpH, rootFontSz)
+                                        val mode =
+                                          case #maskType mk of
+                                            SOME Svg.MaskAlpha => Draw.MaskAlpha
+                                          | SOME Svg.MaskLuminance => Draw.MaskLuminance
+                                          | NONE =>
+                                              (case findDeclText (#inlineStyle (#common mk) @ #customDecls mkEff, "mask-type") of
+                                                 SOME s =>
+                                                   if asciiLower s = "alpha" then Draw.MaskAlpha
+                                                   else Draw.MaskLuminance
+                                               | NONE => Draw.MaskLuminance)
+                                        val mkCtx = pushMask (ctx, mid)
+                                        val maskKids =
+                                          List.map (fn ch => lowerNode (ch, mkStyle, vpW, vpH, mkCtx))
+                                            (#children mk)
+                                        val maskNode0 = combineGroup maskKids
+                                        val maskNode1 =
+                                          case getOpt (#maskContentUnits mk, Svg.UserSpaceOnUse) of
+                                            Svg.ObjectBoundingBox =>
+                                              (case bboxMatrix (localBBoxFn ()) of
+                                                 SOME mb => Draw.Transform (mb, maskNode0)
+                                               | NONE => Draw.Empty)
+                                          | Svg.UserSpaceOnUse => maskNode0
+                                        val hasExplicitRegion =
+                                          Option.isSome (#x mk) orelse Option.isSome (#y mk)
+                                          orelse Option.isSome (#width mk) orelse Option.isSome (#height mk)
+                                        val maskNode2 =
+                                          if not hasExplicitRegion then maskNode1
+                                          else
+                                            let
+                                              val fSz = #fontSizePx mkStyle
+                                              val regOpt =
+                                                case getOpt (#maskUnits mk, Svg.ObjectBoundingBox) of
+                                                  Svg.UserSpaceOnUse =>
+                                                    let
+                                                      val mx = resolveLen (vpW, vpH, fSz, rootFontSz, vpW, ~0.1 * vpW, #x mk)
+                                                      val my = resolveLen (vpW, vpH, fSz, rootFontSz, vpH, ~0.1 * vpH, #y mk)
+                                                      val mw = resolveLen (vpW, vpH, fSz, rootFontSz, vpW, 1.2 * vpW, #width mk)
+                                                      val mh = resolveLen (vpW, vpH, fSz, rootFontSz, vpH, 1.2 * vpH, #height mk)
+                                                    in
+                                                      if Real.isFinite mx andalso Real.isFinite my
+                                                         andalso Real.isFinite mw andalso Real.isFinite mh
+                                                         andalso mw > 0.0 andalso mh > 0.0
+                                                         andalso Real.isFinite (mx + mw) andalso Real.isFinite (my + mh) then
+                                                        SOME {minX = mx, minY = my, maxX = mx + mw, maxY = my + mh}
+                                                      else NONE
+                                                    end
+                                                | Svg.ObjectBoundingBox =>
+                                                    (case localBBoxFn () of
+                                                       G.EmptyBox => NONE
+                                                     | G.Box b =>
+                                                         let
+                                                           val bw = #maxX b - #minX b
+                                                           val bh = #maxY b - #minY b
+                                                           val mx = #minX b + resolveObbCoord (~0.1, #x mk) * bw
+                                                           val my = #minY b + resolveObbCoord (~0.1, #y mk) * bh
+                                                           val mw = resolveObbCoord (1.2, #width mk) * bw
+                                                           val mh = resolveObbCoord (1.2, #height mk) * bh
+                                                         in
+                                                           if Real.isFinite mx andalso Real.isFinite my
+                                                              andalso Real.isFinite mw andalso Real.isFinite mh
+                                                              andalso mw > 0.0 andalso mh > 0.0
+                                                              andalso Real.isFinite (mx + mw) andalso Real.isFinite (my + mh) then
+                                                             SOME {minX = mx, minY = my, maxX = mx + mw, maxY = my + mh}
+                                                           else NONE
+                                                         end)
+                                            in
+                                              case regOpt of
+                                                NONE => Draw.Empty
+                                              | SOME regBox =>
+                                                  Draw.Clip {
+                                                    contours = P.rect regBox,
+                                                    rule = Draw.NonZero,
+                                                    child = maskNode1
+                                                  }
+                                            end
+                                      in
+                                        case maskNode2 of
+                                          Draw.Empty => Draw.Empty
+                                        | _ => Draw.Mask {mode = mode, mask = maskNode2, child = afterClip}
+                                      end
+                                  | _ => afterClip))
 
-              (* 3. Opacity *)
+              (* 4. Opacity *)
               val afterOpacity =
-                case #opacity eff of
-                  NONE => afterMask
-                | SOME opVal =>
-                    let val a = clamp01 opVal
+                case afterMask of
+                  Draw.Empty => Draw.Empty
+                | _ =>
+                    (case #opacity eff of
+                       NONE => afterMask
+                     | SOME opVal =>
+                         let val a = clamp01 opVal
+                         in
+                           if a <= 1.0e~9 then Draw.Empty
+                           else if a >= 1.0 - 1.0e~9 then afterMask
+                           else Draw.Opacity (a, afterMask)
+                         end)
+
+              (* 5. Blend mode *)
+              val afterBlend =
+                case afterOpacity of
+                  Draw.Empty => Draw.Empty
+                | _ =>
+                    (case mapBlendMode (#mixBlendMode eff) of
+                       Draw.SrcOver => afterOpacity
+                     | bm => Draw.Blend (bm, afterOpacity))
+
+              (* 6. Semantic Tagged ID (data-rune-tag-id or SVG id attribute) *)
+              val afterTag =
+                case afterBlend of
+                  Draw.Empty => Draw.Empty
+                | _ =>
+                    let
+                      val explicitIdOpt =
+                        case List.find (fn (k, _) => k = "rune-tag-id") (#dataAttrs common) of
+                          SOME (_, v) => parseSignedAsciiInt v
+                        | NONE => NONE
+                      val tagOpt =
+                        case explicitIdOpt of
+                          SOME tid => SOME (tid, getOpt (#role common, ""))
+                        | NONE =>
+                            (case #id common of
+                               NONE => NONE
+                             | SOME idStr =>
+                                 if String.size idStr = 0 then NONE
+                                 else
+                                   let
+                                     val tid =
+                                       if String.isPrefix "tag-" idStr then
+                                         (case parseSignedAsciiInt (String.extract (idStr, 4, NONE)) of
+                                            SOME n => n
+                                          | NONE => hashIdToTagInt idStr)
+                                       else hashIdToTagInt idStr
+                                     val roleStr = getOpt (#role common, idStr)
+                                   in
+                                     SOME (tid, roleStr)
+                                   end)
                     in
-                      if a <= 1.0e~9 then Draw.Empty
-                      else if a >= 1.0 - 1.0e~9 then afterMask
-                      else Draw.Opacity (a, afterMask)
+                      case tagOpt of
+                        NONE => afterBlend
+                      | SOME (tid, roleStr) => Draw.Tagged {id = tid, role = roleStr, child = afterBlend}
                     end
 
-              (* 4. Blend mode *)
-              val afterBlend =
-                case mapBlendMode (#mixBlendMode eff) of
-                  Draw.SrcOver => afterOpacity
-                | bm => Draw.Blend (bm, afterOpacity)
-
-              (* 4b. Filter (FeDropShadow) *)
-              val afterFilter =
-                case #filter eff of
-                  NONE => afterBlend
-                | SOME fRef =>
-                    if asciiLower (trimAscii fRef) = "none" then afterBlend
-                    else
-                      (case extractLocalId fRef of
-                         NONE => afterBlend
-                       | SOME fid =>
-                           case mapFind (idMap, fid) of
-                             SOME (Svg.Filter flt) =>
-                               (case List.find (fn Svg.FeDropShadow _ => true | _ => false) (#primitives flt) of
-                                  SOME (Svg.FeDropShadow ds) =>
-                                    let
-                                      val dx = getOpt (#dx ds, 2.0)
-                                      val dy = getOpt (#dy ds, 2.0)
-                                      val (sx, _) = #stdDeviation ds
-                                      val baseCol = getOpt (#floodColor ds, Color.black)
-                                      val opVal = getOpt (#floodOpacity ds, Color.alpha baseCol)
-                                    in
-                                      Draw.DropShadow {
-                                        dxPt = dx,
-                                        dyPt = dy,
-                                        blurRadiusPt = Real.max (0.0, sx),
-                                        color = Color.withAlpha (clamp01 opVal) baseCol,
-                                        child = afterBlend
-                                      }
-                                    end
-                                | _ => afterBlend)
-                           | _ => afterBlend)
-
-              (* 5. Semantic Tagged ID (data-rune-tag-id or SVG id attribute) *)
-              val afterTag =
-                let
-                  val explicitIdOpt =
-                    case List.find (fn (k, _) => k = "rune-tag-id") (#dataAttrs common) of
-                      SOME (_, v) => parseSignedAsciiInt v
-                    | NONE => NONE
-                  val tagOpt =
-                    case explicitIdOpt of
-                      SOME tid => SOME (tid, getOpt (#role common, ""))
-                    | NONE =>
-                        (case #id common of
-                           NONE => NONE
-                         | SOME idStr =>
-                             if String.size idStr = 0 then NONE
-                             else
-                               let
-                                 val tid =
-                                   if String.isPrefix "tag-" idStr then
-                                     (case parseSignedAsciiInt (String.extract (idStr, 4, NONE)) of
-                                        SOME n => n
-                                      | NONE => hashIdToTagInt idStr)
-                                   else hashIdToTagInt idStr
-                                 val roleStr = getOpt (#role common, idStr)
-                               in
-                                 SOME (tid, roleStr)
-                               end)
-                in
-                  case tagOpt of
-                    NONE => afterFilter
-                  | SOME (tid, roleStr) => Draw.Tagged {id = tid, role = roleStr, child = afterFilter}
-                end
-
-              (* 6. Element transform *)
+              (* 7. Element transform *)
               val m = SvgTransform.toMatrix (#transform common)
             in
-              if not (isFiniteMat m) then Draw.Empty
-              else if isIdentityMat m then afterTag
-              else Draw.Transform (m, afterTag)
+              case afterTag of
+                Draw.Empty => Draw.Empty
+              | _ =>
+                  if not (isFiniteMat m) then Draw.Empty
+                  else if isIdentityMat m then afterTag
+                  else Draw.Transform (m, afterTag)
             end
 
       and buildStrokeStyle (st : inh_style, vpW : real, vpH : real) : P.stroke_style =
@@ -1418,15 +1982,50 @@ struct
           val fSz = #fontSizePx st
           val diag = diagBase (vpW, vpH)
           val sw = resolveLen (vpW, vpH, fSz, rootFontSz, diag, 1.0, SOME (#strokeWidth st))
-          val dashes =
-            List.map (fn l => resolveLen (vpW, vpH, fSz, rootFontSz, diag, 0.0, SOME l))
-              (#strokeDasharray st)
-          val dashOff = resolveLen (vpW, vpH, fSz, rootFontSz, diag, 0.0, SOME (#strokeDashoffset st))
+          val rawDashes = #strokeDasharray st
+          val (dashes, dashOff) =
+            if List.null rawDashes orelse List.length rawDashes > 4096 then ([], 0.0)
+            else
+              let
+                fun resolveAll ([], sum, accRev) = SOME (List.rev accRev, sum)
+                  | resolveAll (l :: rest, sum, accRev) =
+                      case CssValue.resolveLengthPx (makeResolveEnv (vpW, vpH, fSz, rootFontSz, diag)) l of
+                        SOME v =>
+                          if Real.isFinite v andalso v >= 0.0 then
+                            resolveAll (rest, sum + v, v :: accRev)
+                          else NONE
+                      | NONE => NONE
+              in
+                case resolveAll (rawDashes, 0.0, []) of
+                  NONE => ([], 0.0)
+                | SOME (ds, sum) =>
+                    if not (Real.isFinite sum) orelse sum <= 1.0e~12 then ([], 0.0)
+                    else
+                      let
+                        val cycle = if List.length ds mod 2 = 1 then 2.0 * sum else sum
+                        val off0 = resolveLen (vpW, vpH, fSz, rootFontSz, diag, 0.0, SOME (#strokeDashoffset st))
+                        val off =
+                          if Real.isFinite cycle andalso cycle > 1.0e~12 andalso Real.isFinite off0 then
+                            let
+                              val r = Real.rem (off0, cycle)
+                              val r1 = if r < 0.0 then r + cycle else r
+                            in
+                              if Real.isFinite r1 then r1 else 0.0
+                            end
+                          else 0.0
+                      in
+                        (ds, off)
+                      end
+              end
+          val miter =
+            if Real.isFinite (#strokeMiterlimit st) andalso #strokeMiterlimit st >= 1.0 then
+              #strokeMiterlimit st
+            else 4.0
         in
           {
-            widthPt = Real.max (0.0, sw),
+            widthPt = if Real.isFinite sw then Real.max (0.0, sw) else 0.0,
             cap = #strokeLinecap st,
-            join = mapLinejoin (#strokeLinejoin st, #strokeMiterlimit st),
+            join = mapLinejoin (#strokeLinejoin st, miter),
             dash = dashes,
             dashOffset = dashOff
           }
@@ -1456,89 +2055,99 @@ struct
 
       and lowerMarkerAt (markerId : string, pos : G.point, angleRad : real, isStart : bool,
                          strokeW : real, st : inh_style, vpW : real, vpH : real,
-                         useDepth : int, useStack : string list,
-                         clipStack : string list, maskStack : string list,
-                         patStack : string list) : Draw.node =
-        if useDepth >= #maxUseDepth lim then Draw.Empty
+                         ctx : ref_ctx) : Draw.node =
+        if List.exists (fn s => s = markerId) (#markerStack ctx) orelse List.length (#markerStack ctx) >= 32 then
+          raise Svg.SvgError {
+            code = "USE-EXPANSION-LIMIT",
+            message = "cyclic or overly deep <marker>: #" ^ markerId
+          }
+        else if #useDepth ctx >= #maxUseDepth lim then Draw.Empty
+        else if not (isFinitePt pos andalso Real.isFinite angleRad) then Draw.Empty
         else
           case mapFind (idMap, markerId) of
             SOME (Svg.Marker mk) =>
               let
                 val () = bumpNode ()
+                val () = checkDomDepth ctx
                 val fSz = #fontSizePx st
                 val mw = resolveLen (vpW, vpH, fSz, rootFontSz, vpW, 3.0, #markerWidth mk)
                 val mh = resolveLen (vpW, vpH, fSz, rootFontSz, vpH, 3.0, #markerHeight mk)
+                val sc =
+                  case #markerUnits mk of
+                    SOME s => if asciiLower (trimAscii s) = "userspaceonuse" then 1.0 else strokeW
+                  | NONE => strokeW
               in
-                if mw <= 0.0 orelse mh <= 0.0 then Draw.Empty
+                if not (Real.isFinite mw andalso Real.isFinite mh andalso Real.isFinite sc)
+                   orelse mw <= 0.0 orelse mh <= 0.0 orelse sc <= 0.0 then Draw.Empty
                 else
                   let
-                    val sc =
-                      case #markerUnits mk of
-                        SOME s => if asciiLower (trimAscii s) = "userspaceonuse" then 1.0 else strokeW
-                      | NONE => strokeW
                     val rotRad =
                       case #orient mk of
                         SOME (Svg.OrientAngleDeg deg) => deg * Math.pi / 180.0
                       | SOME Svg.OrientAutoStartReverse =>
                           if isStart then angleRad + Math.pi else angleRad
                       | _ => angleRad
-                    val (vbMat, contentW, contentH) =
+                    val vbOptRes =
                       case #viewBox mk of
                         SOME vb =>
-                          let
-                            val par = getOpt (#preserveAspectRatio mk, {align = G.XMidYMid, meetOrSlice = G.Meet})
-                            val m = G.viewBoxMatrix {
-                              viewBox = G.boxFromRect {x = #minX vb, y = #minY vb, width = #width vb, height = #height vb},
-                              viewport = G.boxFromRect {x = 0.0, y = 0.0, width = mw * sc, height = mh * sc},
-                              align = #align par, meetOrSlice = #meetOrSlice par
-                            }
-                          in (m, #width vb, #height vb) end
-                      | NONE => (G.scale (sc, sc), mw, mh)
-                    fun evalRef (defaultVal, rcOpt, axisLen) =
-                      case rcOpt of
-                        NONE => defaultVal
-                      | SOME (Svg.RefLen l) => resolveLen (contentW, contentH, fSz, rootFontSz, axisLen, defaultVal, SOME l)
-                      | SOME Svg.RefLeft => 0.0
-                      | SOME Svg.RefTop => 0.0
-                      | SOME Svg.RefCenter => axisLen * 0.5
-                      | SOME Svg.RefRight => axisLen
-                      | SOME Svg.RefBottom => axisLen
-                    val rx = evalRef (0.0, #refX mk, contentW)
-                    val ry = evalRef (0.0, #refY mk, contentH)
-                    val refPt = G.applyPoint (vbMat, G.pt (rx, ry))
-                    val mkStyle0 = inheritStyle (st, effectiveProps (#common mk), contentW, contentH, rootFontSz)
-                    val mkStyle = {
-                      fill = #fill mkStyle0, fillRule = #fillRule mkStyle0, fillOpacity = #fillOpacity mkStyle0,
-                      stroke = #stroke mkStyle0, strokeWidth = #strokeWidth mkStyle0, strokeOpacity = #strokeOpacity mkStyle0,
-                      strokeLinecap = #strokeLinecap mkStyle0, strokeLinejoin = #strokeLinejoin mkStyle0,
-                      strokeMiterlimit = #strokeMiterlimit mkStyle0, strokeDasharray = #strokeDasharray mkStyle0,
-                      strokeDashoffset = #strokeDashoffset mkStyle0, color = #color mkStyle0,
-                      visibility = #visibility mkStyle0, colorInterp = #colorInterp mkStyle0,
-                      fontFamilies = #fontFamilies mkStyle0, fontSizePx = #fontSizePx mkStyle0,
-                      fontWeight = #fontWeight mkStyle0, fontSlant = #fontSlant mkStyle0,
-                      textAnchor = #textAnchor mkStyle0, dominantBaseline = #dominantBaseline mkStyle0,
-                      paintOrder = #paintOrder mkStyle0, clipRule = #clipRule mkStyle0,
-                      contextFill = SOME (#fill st), contextStroke = SOME (#stroke st)
-                    }
-                    val kids =
-                      List.map (fn c =>
-                        lowerNode (c, mkStyle, contentW, contentH, useDepth + 1, markerId :: useStack,
-                                   clipStack, maskStack, patStack)) (#children mk)
-                    val placeM =
-                      G.mul (G.translate (#x pos, #y pos),
-                        G.mul (G.rotateRad rotRad,
-                          G.mul (G.translate (~(#x refPt), ~(#y refPt)), vbMat)))
+                          if not (isValidViewBox vb) then NONE
+                          else
+                            let
+                              val par = getOpt (#preserveAspectRatio mk, {align = G.XMidYMid, meetOrSlice = G.Meet})
+                              val m = G.viewBoxMatrix {
+                                viewBox = viewBoxToBox vb,
+                                viewport = {minX = 0.0, minY = 0.0, maxX = mw * sc, maxY = mh * sc},
+                                align = #align par, meetOrSlice = #meetOrSlice par
+                              }
+                            in SOME (m, #minX vb, #minY vb, #width vb, #height vb) end
+                      | NONE => SOME (G.scale (sc, sc), 0.0, 0.0, mw, mh)
                   in
-                    Draw.Transform (placeM, combineGroup kids)
+                    case vbOptRes of
+                      NONE => Draw.Empty
+                    | SOME (vbMat, vbMinX, vbMinY, contentW, contentH) =>
+                        if not (Real.isFinite rotRad andalso isFiniteMat vbMat) then Draw.Empty
+                        else
+                          let
+                            val rx = evalRefCoord (contentW, contentH, fSz, vbMinX, contentW, 0.0, #refX mk)
+                            val ry = evalRefCoord (contentW, contentH, fSz, vbMinY, contentH, 0.0, #refY mk)
+                            val refPt = G.applyPoint (vbMat, G.pt (rx, ry))
+                            val placeM =
+                              G.mul (G.translate (#x pos, #y pos),
+                                G.mul (G.rotateRad rotRad,
+                                  G.mul (G.translate (~(#x refPt), ~(#y refPt)), vbMat)))
+                          in
+                            if not (isFiniteMat placeM) then Draw.Empty
+                            else
+                              let
+                                val mkStyle0 = inheritStyle (st, effectiveProps (#common mk), contentW, contentH, rootFontSz)
+                                val mkStyle = {
+                                  fill = #fill mkStyle0, fillRule = #fillRule mkStyle0, fillOpacity = #fillOpacity mkStyle0,
+                                  stroke = #stroke mkStyle0, strokeWidth = #strokeWidth mkStyle0, strokeOpacity = #strokeOpacity mkStyle0,
+                                  strokeLinecap = #strokeLinecap mkStyle0, strokeLinejoin = #strokeLinejoin mkStyle0,
+                                  strokeMiterlimit = #strokeMiterlimit mkStyle0, strokeDasharray = #strokeDasharray mkStyle0,
+                                  strokeDashoffset = #strokeDashoffset mkStyle0, color = #color mkStyle0,
+                                  visibility = #visibility mkStyle0, colorInterp = #colorInterp mkStyle0,
+                                  fontFamilies = #fontFamilies mkStyle0, fontSizePx = #fontSizePx mkStyle0,
+                                  fontWeight = #fontWeight mkStyle0, fontSlant = #fontSlant mkStyle0,
+                                  textAnchor = #textAnchor mkStyle0, dominantBaseline = #dominantBaseline mkStyle0,
+                                  paintOrder = #paintOrder mkStyle0, clipRule = #clipRule mkStyle0,
+                                  contextFill = SOME (#fill st), contextStroke = SOME (#stroke st)
+                                }
+                                val mkCtx = pushMarker (ctx, markerId)
+                                val kids =
+                                  List.map (fn c => lowerNode (c, mkStyle, contentW, contentH, mkCtx))
+                                    (#children mk)
+                              in
+                                Draw.Transform (placeM, combineGroup kids)
+                              end
+                          end
                   end
               end
           | _ => Draw.Empty
 
       and lowerMarkers (eff : SvgStyle.props, st : inh_style, contours : G.segment list list,
                         strokeW : real, vpW : real, vpH : real,
-                        useDepth : int, useStack : string list,
-                        clipStack : string list, maskStack : string list,
-                        patStack : string list) : Draw.node list =
+                        ctx : ref_ctx) : Draw.node list =
         let
           val mStartId = Option.mapPartial extractLocalId (#markerStart eff)
           val mMidId = Option.mapPartial extractLocalId (#markerMid eff)
@@ -1547,43 +2156,75 @@ struct
           if not (Option.isSome mStartId orelse Option.isSome mMidId orelse Option.isSome mEndId) then []
           else
             let
+              val nonEmpty = List.filter (fn segs => not (List.null segs)) contours
               fun segStartPt s = G.evalSegment (s, 0.0)
               fun segEndPt s = G.evalSegment (s, 1.0)
-              val segs = List.concat contours
+              fun bisectAngle (a1 : real, a2 : real) : real =
+                let
+                  val vx = Math.cos a1 + Math.cos a2
+                  val vy = Math.sin a1 + Math.sin a2
+                in
+                  if vx * vx + vy * vy > 1.0e~12 then Math.atan2 (vy, vx) else a1
+                end
             in
-              case segs of
+              case nonEmpty of
                 [] => []
-              | firstSeg :: _ =>
+              | firstSub :: _ =>
                   let
-                    val lastSeg = List.last segs
+                    val firstSeg = hd firstSub
+                    val lastSub = List.last nonEmpty
+                    val lastSeg = List.last lastSub
                     val startNode =
                       case mStartId of
                         NONE => []
                       | SOME mid =>
                           [lowerMarkerAt (mid, segStartPt firstSeg,
                              getOpt (G.startAngleRad firstSeg, 0.0), true, strokeW,
-                             st, vpW, vpH, useDepth, useStack, clipStack, maskStack, patStack)]
+                             st, vpW, vpH, ctx)]
                     val midNodes =
                       case mMidId of
                         NONE => []
                       | SOME mid =>
                           let
-                            fun walkPairs ([], acc) = List.rev acc
-                              | walkPairs ([_], acc) = List.rev acc
-                              | walkPairs (s1 :: (rest as (s2 :: _)), acc) =
+                            fun walkSubPairs ([], acc) = acc
+                              | walkSubPairs ([_], acc) = acc
+                              | walkSubPairs (s1 :: (rest as (s2 :: _)), acc) =
                                   let
                                     val a1 = getOpt (G.endAngleRad s1, 0.0)
                                     val a2 = getOpt (G.startAngleRad s2, a1)
-                                    val vx = Math.cos a1 + Math.cos a2
-                                    val vy = Math.sin a1 + Math.sin a2
-                                    val avgA = if vx * vx + vy * vy > 1.0e~12 then Math.atan2 (vy, vx) else a1
-                                    val n = lowerMarkerAt (mid, segEndPt s1, avgA, false, strokeW,
-                                              st, vpW, vpH, useDepth, useStack, clipStack, maskStack, patStack)
+                                    val n = lowerMarkerAt (mid, segEndPt s1, bisectAngle (a1, a2), false, strokeW,
+                                              st, vpW, vpH, ctx)
                                   in
-                                    walkPairs (rest, n :: acc)
+                                    walkSubPairs (rest, n :: acc)
+                                  end
+                            val nSubs = List.length nonEmpty
+                            fun walkSubs ([], _, acc) = List.rev acc
+                              | walkSubs (sub :: more, idx, acc) =
+                                  let
+                                    val acc1 =
+                                      if idx > 0 then
+                                        let
+                                          val s0 = hd sub
+                                          val n = lowerMarkerAt (mid, segStartPt s0,
+                                                    getOpt (G.startAngleRad s0, 0.0), false, strokeW,
+                                                    st, vpW, vpH, ctx)
+                                        in n :: acc end
+                                      else acc
+                                    val acc2 = walkSubPairs (sub, acc1)
+                                    val acc3 =
+                                      if idx + 1 < nSubs then
+                                        let
+                                          val sL = List.last sub
+                                          val n = lowerMarkerAt (mid, segEndPt sL,
+                                                    getOpt (G.endAngleRad sL, 0.0), false, strokeW,
+                                                    st, vpW, vpH, ctx)
+                                        in n :: acc2 end
+                                      else acc2
+                                  in
+                                    walkSubs (more, idx + 1, acc3)
                                   end
                           in
-                            walkPairs (segs, [])
+                            walkSubs (nonEmpty, 0, [])
                           end
                     val endNode =
                       case mEndId of
@@ -1591,7 +2232,7 @@ struct
                       | SOME mid =>
                           [lowerMarkerAt (mid, segEndPt lastSeg,
                              getOpt (G.endAngleRad lastSeg, 0.0), false, strokeW,
-                             st, vpW, vpH, useDepth, useStack, clipStack, maskStack, patStack)]
+                             st, vpW, vpH, ctx)]
                   in
                     startNode @ midNodes @ endNode
                   end
@@ -1599,13 +2240,11 @@ struct
         end
 
       and lowerText (trec, st0 : inh_style, vpW : real, vpH : real,
-                     useDepth : int, useStack : string list,
-                     clipStack : string list, maskStack : string list,
-                     patStack : string list) : Draw.node =
+                     ctx : ref_ctx) : Draw.node =
         let
           val eff = effectiveProps (#common trec)
         in
-          if #display eff = SOME "none" then Draw.Empty
+          if isDisplayNone eff then Draw.Empty
           else
             let
               val st = inheritStyle (st0, eff, vpW, vpH, rootFontSz)
@@ -1636,66 +2275,79 @@ struct
                 dy : real
               }
 
-              fun collectSpans (children : Svg.text_child list, curSt : inh_style, acc : flat_span list)
-                  : flat_span list =
-                List.foldl (fn (ch, a) =>
-                  case ch of
-                    Svg.TextChars s =>
-                      let val s' = collapseSvgWhitespace (preserveWsp, s)
-                      in
-                        if String.size s' = 0 then a
-                        else {text = s', style = curSt, absX = NONE, absY = NONE, dx = 0.0, dy = 0.0} :: a
-                      end
-                  | Svg.TSpan sp =>
-                      let
-                        val spEff = effectiveProps (#common sp)
-                      in
-                        if #display spEff = SOME "none" then a
-                        else
-                          let
-                            val spSt = inheritStyle (curSt, spEff, vpW, vpH, rootFontSz)
-                            val spFSz = #fontSizePx spSt
-                            val sxOpt = case #x sp of h :: _ => SOME (resolveLen (vpW, vpH, spFSz, rootFontSz, vpW, 0.0, SOME h)) | [] => NONE
-                            val syOpt = case #y sp of h :: _ => SOME (resolveLen (vpW, vpH, spFSz, rootFontSz, vpH, 0.0, SOME h)) | [] => NONE
-                            val sdx = case #dx sp of h :: _ => resolveLen (vpW, vpH, spFSz, rootFontSz, vpW, 0.0, SOME h) | [] => 0.0
-                            val sdy = case #dy sp of h :: _ => resolveLen (vpW, vpH, spFSz, rootFontSz, vpH, 0.0, SOME h) | [] => 0.0
-                            val subRev = collectSpans (#children sp, spSt, [])
-                            val sub = List.rev subRev
-                          in
-                            case sub of
-                              [] => a
-                            | first :: rest =>
-                                let
-                                  val first' = {
-                                    text = #text first,
-                                    style = #style first,
-                                    absX = case sxOpt of SOME _ => sxOpt | NONE => #absX first,
-                                    absY = case syOpt of SOME _ => syOpt | NONE => #absY first,
-                                    dx = sdx + #dx first,
-                                    dy = sdy + #dy first
-                                  }
-                                in
-                                  List.revAppend (first' :: rest, a)
-                                end
-                          end
-                      end
-                  | Svg.TextAnchor ta =>
-                      let
-                        val taEff = effectiveProps (#common ta)
-                        val taSt = inheritStyle (curSt, taEff, vpW, vpH, rootFontSz)
-                      in
-                        collectSpans (#children ta, taSt, a)
-                      end
-                  | Svg.TextPath tp =>
-                      let
-                        val tpEff = effectiveProps (#common tp)
-                        val tpSt = inheritStyle (curSt, tpEff, vpW, vpH, rootFontSz)
-                      in
-                        collectSpans (#children tp, tpSt, a)
-                      end
-                  | Svg.TextRaw _ => a) acc children
+              fun collectSpans (children : Svg.text_child list, curSt : inh_style,
+                                depth : int, acc : flat_span list) : flat_span list =
+                if depth > maxDomDepth then
+                  raise Svg.SvgError {
+                    code = "USE-EXPANSION-LIMIT",
+                    message = "SVG text nesting depth exceeded limit (" ^ Int.toString maxDomDepth ^ ")"
+                  }
+                else
+                  List.foldl (fn (ch, a) =>
+                    case ch of
+                      Svg.TextChars s =>
+                        let val s' = collapseSvgWhitespace (preserveWsp, s)
+                        in
+                          if String.size s' = 0 then a
+                          else {text = s', style = curSt, absX = NONE, absY = NONE, dx = 0.0, dy = 0.0} :: a
+                        end
+                    | Svg.TSpan sp =>
+                        let
+                          val () = bumpNode ()
+                          val spEff = effectiveProps (#common sp)
+                        in
+                          if isDisplayNone spEff then a
+                          else
+                            let
+                              val spSt = inheritStyle (curSt, spEff, vpW, vpH, rootFontSz)
+                              val spFSz = #fontSizePx spSt
+                              val sxOpt = case #x sp of h :: _ => SOME (resolveLen (vpW, vpH, spFSz, rootFontSz, vpW, 0.0, SOME h)) | [] => NONE
+                              val syOpt = case #y sp of h :: _ => SOME (resolveLen (vpW, vpH, spFSz, rootFontSz, vpH, 0.0, SOME h)) | [] => NONE
+                              val sdx = case #dx sp of h :: _ => resolveLen (vpW, vpH, spFSz, rootFontSz, vpW, 0.0, SOME h) | [] => 0.0
+                              val sdy = case #dy sp of h :: _ => resolveLen (vpW, vpH, spFSz, rootFontSz, vpH, 0.0, SOME h) | [] => 0.0
+                              val subRev = collectSpans (#children sp, spSt, depth + 1, [])
+                              val sub = List.rev subRev
+                            in
+                              case sub of
+                                [] => a
+                              | first :: rest =>
+                                  let
+                                    val first' = {
+                                      text = #text first,
+                                      style = #style first,
+                                      absX = case #absX first of SOME _ => #absX first | NONE => sxOpt,
+                                      absY = case #absY first of SOME _ => #absY first | NONE => syOpt,
+                                      dx = sdx + #dx first,
+                                      dy = sdy + #dy first
+                                    }
+                                  in
+                                    List.revAppend (first' :: rest, a)
+                                  end
+                            end
+                        end
+                    | Svg.TextAnchor ta =>
+                        let
+                          val () = bumpNode ()
+                          val taEff = effectiveProps (#common ta)
+                        in
+                          if isDisplayNone taEff then a
+                          else
+                            let val taSt = inheritStyle (curSt, taEff, vpW, vpH, rootFontSz)
+                            in collectSpans (#children ta, taSt, depth + 1, a) end
+                        end
+                    | Svg.TextPath tp =>
+                        let
+                          val () = bumpNode ()
+                          val tpEff = effectiveProps (#common tp)
+                        in
+                          if isDisplayNone tpEff then a
+                          else
+                            let val tpSt = inheritStyle (curSt, tpEff, vpW, vpH, rootFontSz)
+                            in collectSpans (#children tp, tpSt, depth + 1, a) end
+                        end
+                    | Svg.TextRaw _ => a) acc children
 
-              val rawSpans = List.rev (collectSpans (#children trec, st, []))
+              val rawSpans = List.rev (collectSpans (#children trec, st, #domDepth ctx + 1, []))
               (* Trim leading whitespace on first span and trailing whitespace on last span unless preserve *)
               val spans =
                 if preserveWsp then rawSpans
@@ -1763,118 +2415,141 @@ struct
                     end
 
               val placed = placeSpans (shapedSpans, x0 + dx0, y0 + dy0, [])
-              val totalAdv =
-                List.foldl (fn ((_, _, met, _, _), s) => s + #advancePt met) 0.0 placed
-              val maxAsc =
-                List.foldl (fn ((_, _, met, _, _), m) => Real.max (m, #ascentPt met)) 0.0 placed
-              val maxDesc =
-                List.foldl (fn ((_, _, met, _, _), m) => Real.max (m, #descentPt met)) 0.0 placed
 
-              val anchorDx =
-                case #textAnchor st of
-                  SvgStyle.AnchorStart => 0.0
-                | SvgStyle.AnchorMiddle => ~0.5 * totalAdv
-                | SvgStyle.AnchorEnd => ~totalAdv
+              fun splitChunks items =
+                let
+                  fun go ([], curRev, chunksRev) =
+                        let
+                          val chunksRev' =
+                            if List.null curRev then chunksRev
+                            else List.rev curRev :: chunksRev
+                        in
+                          List.rev chunksRev'
+                        end
+                    | go ((item as (sp : flat_span, _, _, _, _)) :: rest, curRev, chunksRev) =
+                        let
+                          val startsNew =
+                            not (List.null curRev)
+                            andalso (Option.isSome (#absX sp) orelse Option.isSome (#absY sp))
+                        in
+                          if startsNew then go (rest, [item], List.rev curRev :: chunksRev)
+                          else go (rest, item :: curRev, chunksRev)
+                        end
+                in
+                  go (items, [], [])
+                end
 
-              val baseDy =
-                case #dominantBaseline st of
+              fun collectGlyphOutlines (gs : FontShape.shaped_glyph list, ox : real, oy : real)
+                  : G.segment list list =
+                let
+                  fun collectG ([], _, _, accRev) = List.rev accRev
+                    | collectG ((g : FontShape.shaped_glyph) :: r, px, py, accRev) =
+                        let
+                          val out = OpenTypeOutline.glyphOutline (#font g, #glyphId g)
+                          val upm = Real.fromInt (Int.max (1, #unitsPerEm (OpenType.metrics (#font g))))
+                          val s = #sizePt g / upm
+                          val mat = G.mul (G.translate (px + #xOffsetPt g, py - #yOffsetPt g), G.scale (s, ~s))
+                          val cs = if isFiniteMat mat then transformContours (mat, #contours out) else []
+                        in
+                          collectG (r, px + #xAdvancePt g, py - #yAdvancePt g, List.revAppend (cs, accRev))
+                        end
+                        handle OpenType.OpenTypeError _ =>
+                          collectG (r, px + #xAdvancePt g, py - #yAdvancePt g, accRev)
+                in
+                  collectG (gs, ox, oy, [])
+                end
+
+              fun baselineOffset (db : SvgStyle.dominant_baseline, asc : real, desc : real) : real =
+                case db of
                   SvgStyle.BaselineAuto => 0.0
                 | SvgStyle.BaselineAlphabetic => 0.0
                 | SvgStyle.BaselineIdeographic => 0.0
-                | SvgStyle.BaselineCentral => 0.35 * maxAsc
-                | SvgStyle.BaselineMiddle => 0.35 * maxAsc
-                | SvgStyle.BaselineHanging => maxAsc
-                | SvgStyle.BaselineTextBeforeEdge => maxAsc
-                | SvgStyle.BaselineTextAfterEdge => ~maxDesc
+                | SvgStyle.BaselineCentral => 0.5 * (asc - desc)
+                | SvgStyle.BaselineMiddle => 0.35 * asc
+                | SvgStyle.BaselineHanging => asc
+                | SvgStyle.BaselineTextBeforeEdge => asc
+                | SvgStyle.BaselineTextAfterEdge => ~desc
 
-              val textNodes =
-                List.map (fn (sp, gs, met, sx, sy) =>
-                  let
-                    val spSt = #style sp
-                  in
-                    if #visibility spSt <> SvgStyle.Visible orelse List.null gs then Draw.Empty
-                    else
-                      let
-                        val orig = G.pt (sx + anchorDx, sy + baseDy)
-                        val textBb =
-                          G.Box {
-                            minX = #x orig,
-                            minY = #y orig - #ascentPt met,
-                            maxX = #x orig + #advancePt met,
-                            maxY = #y orig + #descentPt met
-                          }
-                        val fillRp = resolvePaint (#fill spSt, #fillOpacity spSt, spSt, textBb, vpW, vpH, useDepth, useStack, patStack)
-                        val strokeRp = resolvePaint (#stroke spSt, #strokeOpacity spSt, spSt, textBb, vpW, vpH, useDepth, useStack, patStack)
-                        val fillNode =
-                          case fillRp of
-                            RpNone => Draw.Empty
-                          | RpDirect p => Draw.GlyphRun {origin = orig, glyphs = gs, paint = p}
-                          | RpTransformed (mG, p) =>
-                              let
-                                val outlines =
-                                  let
-                                    fun collectG ([], _, _, acc) = acc
-                                      | collectG ((g : FontShape.shaped_glyph) :: r, px, py, acc) =
-                                          let
-                                            val out = OpenTypeOutline.glyphOutline (#font g, #glyphId g)
-                                            val upm = Real.fromInt (Int.max (1, #unitsPerEm (OpenType.metrics (#font g))))
-                                            val s = #sizePt g / upm
-                                            val mat = G.mul (G.translate (px + #xOffsetPt g, py - #yOffsetPt g), G.scale (s, ~s))
-                                          in
-                                            collectG (r, px + #xAdvancePt g, py - #yAdvancePt g,
-                                                      acc @ transformContours (mat, #contours out))
-                                          end
-                                          handle OpenType.OpenTypeError _ =>
-                                            collectG (r, px + #xAdvancePt g, py - #yAdvancePt g, acc)
-                                  in
-                                    collectG (gs, #x orig, #y orig, [])
-                                  end
-                              in
-                                paintFillNode (outlines, Draw.NonZero, RpTransformed (mG, p))
-                              end
-                        val strokeNode =
-                          case strokeRp of
-                            RpNone => Draw.Empty
-                          | _ =>
-                              let
-                                val outlines =
-                                  let
-                                    fun collectG ([], _, _, acc) = acc
-                                      | collectG ((g : FontShape.shaped_glyph) :: r, px, py, acc) =
-                                          let
-                                            val out = OpenTypeOutline.glyphOutline (#font g, #glyphId g)
-                                            val upm = Real.fromInt (Int.max (1, #unitsPerEm (OpenType.metrics (#font g))))
-                                            val s = #sizePt g / upm
-                                            val mat = G.mul (G.translate (px + #xOffsetPt g, py - #yOffsetPt g), G.scale (s, ~s))
-                                          in
-                                            collectG (r, px + #xAdvancePt g, py - #yAdvancePt g,
-                                                      acc @ transformContours (mat, #contours out))
-                                          end
-                                          handle OpenType.OpenTypeError _ =>
-                                            collectG (r, px + #xAdvancePt g, py - #yAdvancePt g, acc)
-                                  in
-                                    collectG (gs, #x orig, #y orig, [])
-                                  end
-                              in
-                                paintStrokeNode (outlines, buildStrokeStyle (spSt, vpW, vpH), strokeRp)
-                              end
-                      in
-                        combineGroup [fillNode, strokeNode]
-                      end
-                  end) placed
+              fun renderChunk [] = []
+                | renderChunk (chunk as ((firstSp, _, firstMet, firstSx, _) :: _)) =
+                    let
+                      val (minX, maxX, maxAsc, maxDesc) =
+                        List.foldl (fn ((_, _, met, sx, _), (loX, hiX, asc, desc)) =>
+                          (Real.min (loX, sx),
+                           Real.max (hiX, sx + #advancePt met),
+                           Real.max (asc, #ascentPt met),
+                           Real.max (desc, #descentPt met)))
+                          (firstSx, firstSx + #advancePt firstMet, #ascentPt firstMet, #descentPt firstMet)
+                          chunk
+                      val chunkW = Real.max (0.0, maxX - minX)
+                      val anchorDx =
+                        case #textAnchor (#style firstSp) of
+                          SvgStyle.AnchorStart => 0.0
+                        | SvgStyle.AnchorMiddle => ~0.5 * chunkW
+                        | SvgStyle.AnchorEnd => ~chunkW
+                    in
+                      List.map (fn (sp, gs, met, sx, sy) =>
+                        let
+                          val spSt = #style sp
+                        in
+                          if #visibility spSt <> SvgStyle.Visible orelse List.null gs then Draw.Empty
+                          else
+                            let
+                              val baseDy = baselineOffset (#dominantBaseline spSt, maxAsc, maxDesc)
+                              val orig = G.pt (sx + anchorDx, sy + baseDy)
+                            in
+                              if not (isFinitePt orig) then Draw.Empty
+                              else
+                                let
+                                  val textBb =
+                                    G.Box {
+                                      minX = #x orig,
+                                      minY = #y orig - #ascentPt met,
+                                      maxX = #x orig + #advancePt met,
+                                      maxY = #y orig + #descentPt met
+                                    }
+                                  val fillRp = resolvePaint (#fill spSt, #fillOpacity spSt, spSt, textBb, vpW, vpH, ctx)
+                                  val strokeRp = resolvePaint (#stroke spSt, #strokeOpacity spSt, spSt, textBb, vpW, vpH, ctx)
+                                  val fillNode =
+                                    case fillRp of
+                                      RpNone => Draw.Empty
+                                    | RpDirect p => Draw.GlyphRun {origin = orig, glyphs = gs, paint = p}
+                                    | RpTransformed (mG, p) =>
+                                        paintFillNode (collectGlyphOutlines (gs, #x orig, #y orig),
+                                                       Draw.NonZero, RpTransformed (mG, p))
+                                  val strokeNode =
+                                    case strokeRp of
+                                      RpNone => Draw.Empty
+                                    | _ =>
+                                        paintStrokeNode (collectGlyphOutlines (gs, #x orig, #y orig),
+                                                         buildStrokeStyle (spSt, vpW, vpH), strokeRp)
+                                  fun emitStep SvgStyle.StepFill = fillNode
+                                    | emitStep SvgStyle.StepStroke = strokeNode
+                                    | emitStep SvgStyle.StepMarkers = Draw.Empty
+                                  val steps =
+                                    if List.null (#paintOrder spSt) then
+                                      [SvgStyle.StepFill, SvgStyle.StepStroke]
+                                    else #paintOrder spSt
+                                in
+                                  combineGroup (List.map emitStep steps)
+                                end
+                            end
+                        end) chunk
+                    end
 
+              val textNodes = List.concat (List.map renderChunk (splitChunks placed))
               val inner = combineGroup textNodes
             in
               wrapCommonEffects (#common trec, eff, st, inner, fn () => Draw.bounds inner,
-                                 vpW, vpH, useDepth, useStack, clipStack, maskStack, patStack)
+                                 vpW, vpH, ctx)
             end
         end
 
       and lowerNode (node : Svg.node, st0 : inh_style, vpW : real, vpH : real,
-                     useDepth : int, useStack : string list,
-                     clipStack : string list, maskStack : string list,
-                     patStack : string list) : Draw.node =
-        let val () = bumpNode ()
+                     ctx : ref_ctx) : Draw.node =
+        let
+          val () = checkDomDepth ctx
+          val () = bumpNode ()
         in
           case node of
             Svg.Defs _ => Draw.Empty
@@ -1900,61 +2575,58 @@ struct
           | Svg.Group {common, children} =>
               let val eff = effectiveProps common
               in
-                if #display eff = SOME "none" then Draw.Empty
+                if isDisplayNone eff then Draw.Empty
                 else
                   let
                     val st = inheritStyle (st0, eff, vpW, vpH, rootFontSz)
-                    val kids =
-                      List.map (fn c =>
-                        lowerNode (c, st, vpW, vpH, useDepth, useStack, clipStack, maskStack, patStack))
-                        children
+                    val childCtx = pushDom ctx
+                    val kids = List.map (fn c => lowerNode (c, st, vpW, vpH, childCtx)) children
                     val inner = combineGroup kids
                   in
                     wrapCommonEffects (common, eff, st, inner, fn () => Draw.bounds inner,
-                                       vpW, vpH, useDepth, useStack, clipStack, maskStack, patStack)
+                                       vpW, vpH, ctx)
                   end
               end
 
           | Svg.Anchor {common, children, ...} =>
               let val eff = effectiveProps common
               in
-                if #display eff = SOME "none" then Draw.Empty
+                if isDisplayNone eff then Draw.Empty
                 else
                   let
                     val st = inheritStyle (st0, eff, vpW, vpH, rootFontSz)
-                    val kids =
-                      List.map (fn c =>
-                        lowerNode (c, st, vpW, vpH, useDepth, useStack, clipStack, maskStack, patStack))
-                        children
+                    val childCtx = pushDom ctx
+                    val kids = List.map (fn c => lowerNode (c, st, vpW, vpH, childCtx)) children
                     val inner = combineGroup kids
                   in
                     wrapCommonEffects (common, eff, st, inner, fn () => Draw.bounds inner,
-                                       vpW, vpH, useDepth, useStack, clipStack, maskStack, patStack)
+                                       vpW, vpH, ctx)
                   end
               end
 
           | Svg.Switch {common, children} =>
               let val eff = effectiveProps common
               in
-                if #display eff = SOME "none" then Draw.Empty
+                if isDisplayNone eff then Draw.Empty
                 else
                   let
                     val st = inheritStyle (st0, eff, vpW, vpH, rootFontSz)
+                    val childCtx = pushDom ctx
                     fun firstRenderable [] = Draw.Empty
                       | firstRenderable (c :: rest) =
-                          let val n = lowerNode (c, st, vpW, vpH, useDepth, useStack, clipStack, maskStack, patStack)
+                          let val n = lowerNode (c, st, vpW, vpH, childCtx)
                           in case n of Draw.Empty => firstRenderable rest | _ => n end
                     val inner = firstRenderable children
                   in
                     wrapCommonEffects (common, eff, st, inner, fn () => Draw.bounds inner,
-                                       vpW, vpH, useDepth, useStack, clipStack, maskStack, patStack)
+                                       vpW, vpH, ctx)
                   end
               end
 
           | Svg.SvgEl r =>
               let val eff = effectiveProps (#common r)
               in
-                if #display eff = SOME "none" then Draw.Empty
+                if isDisplayNone eff then Draw.Empty
                 else
                   let
                     val st = inheritStyle (st0, eff, vpW, vpH, rootFontSz)
@@ -1964,45 +2636,55 @@ struct
                     val nw = resolveLen (vpW, vpH, fSz, rootFontSz, vpW, vpW, #width r)
                     val nh = resolveLen (vpW, vpH, fSz, rootFontSz, vpH, vpH, #height r)
                   in
-                    if nw <= 0.0 orelse nh <= 0.0 then Draw.Empty
+                    if not (Real.isFinite nx andalso Real.isFinite ny
+                            andalso Real.isFinite nw andalso Real.isFinite nh)
+                       orelse nw <= 0.0 orelse nh <= 0.0 then Draw.Empty
                     else
                       let
-                        val (childVpW, childVpH, vbM) =
+                        val vbResOpt =
                           case #viewBox r of
                             SOME vb =>
-                              let
-                                val par = getOpt (#preserveAspectRatio r, {align = G.XMidYMid, meetOrSlice = G.Meet})
-                                val m = G.viewBoxMatrix {
-                                  viewBox = G.boxFromRect {x = #minX vb, y = #minY vb, width = #width vb, height = #height vb},
-                                  viewport = G.boxFromRect {x = 0.0, y = 0.0, width = nw, height = nh},
-                                  align = #align par, meetOrSlice = #meetOrSlice par
-                                }
-                              in (#width vb, #height vb, m) end
-                          | NONE => (nw, nh, G.identity)
-                        val kids =
-                          List.map (fn c =>
-                            lowerNode (c, st, childVpW, childVpH, useDepth, useStack, clipStack, maskStack, patStack))
-                            (#children r)
-                        val body0 = combineGroup kids
-                        val body1 = if isIdentityMat vbM then body0 else Draw.Transform (vbM, body0)
-                        val overflowVisible =
-                          case #overflow eff of
-                            SOME s => asciiLower (trimAscii s) = "visible"
-                          | NONE => false
-                        val body2 =
-                          if overflowVisible then body1
-                          else Draw.Clip {
-                            contours = P.rect {minX = 0.0, minY = 0.0, maxX = nw, maxY = nh},
-                            rule = Draw.NonZero,
-                            child = body1
-                          }
-                        val body3 =
-                          if Real.abs nx <= 1.0e~12 andalso Real.abs ny <= 1.0e~12 then body2
-                          else Draw.translate (nx, ny) body2
+                              if not (isValidViewBox vb) then NONE
+                              else
+                                let
+                                  val par = getOpt (#preserveAspectRatio r, {align = G.XMidYMid, meetOrSlice = G.Meet})
+                                  val m = G.viewBoxMatrix {
+                                    viewBox = viewBoxToBox vb,
+                                    viewport = {minX = 0.0, minY = 0.0, maxX = nw, maxY = nh},
+                                    align = #align par, meetOrSlice = #meetOrSlice par
+                                  }
+                                in SOME (#width vb, #height vb, m) end
+                          | NONE => SOME (nw, nh, G.identity)
                       in
-                        wrapCommonEffects (#common r, eff, st, body3,
-                                           fn () => G.Box {minX = nx, minY = ny, maxX = nx + nw, maxY = ny + nh},
-                                           vpW, vpH, useDepth, useStack, clipStack, maskStack, patStack)
+                        case vbResOpt of
+                          NONE => Draw.Empty
+                        | SOME (childVpW, childVpH, vbM) =>
+                            let
+                              val childCtx = pushDom ctx
+                              val kids =
+                                List.map (fn c => lowerNode (c, st, childVpW, childVpH, childCtx))
+                                  (#children r)
+                              val body0 = combineGroup kids
+                              val body1 = if isIdentityMat vbM then body0 else Draw.Transform (vbM, body0)
+                              val overflowVisible =
+                                case #overflow eff of
+                                  SOME s => asciiLower (trimAscii s) = "visible"
+                                | NONE => false
+                              val body2 =
+                                if overflowVisible then body1
+                                else Draw.Clip {
+                                  contours = P.rect {minX = 0.0, minY = 0.0, maxX = nw, maxY = nh},
+                                  rule = Draw.NonZero,
+                                  child = body1
+                                }
+                              val body3 =
+                                if Real.abs nx <= 1.0e~12 andalso Real.abs ny <= 1.0e~12 then body2
+                                else Draw.translate (nx, ny) body2
+                            in
+                              wrapCommonEffects (#common r, eff, st, body3,
+                                                 fn () => G.Box {minX = nx, minY = ny, maxX = nx + nw, maxY = ny + nh},
+                                                 vpW, vpH, ctx)
+                            end
                       end
                   end
               end
@@ -2010,12 +2692,12 @@ struct
           | Svg.Use {href, x, y, width, height, common} =>
               let val eff = effectiveProps common
               in
-                if #display eff = SOME "none" then Draw.Empty
+                if isDisplayNone eff then Draw.Empty
                 else
                   case extractLocalId href of
                     NONE => Draw.Empty
                   | SOME tid =>
-                      if List.exists (fn s => s = tid) useStack orelse useDepth >= #maxUseDepth lim then
+                      if List.exists (fn s => s = tid) (#useStack ctx) orelse #useDepth ctx >= #maxUseDepth lim then
                         raise Svg.SvgError {
                           code = "USE-EXPANSION-LIMIT",
                           message = "cyclic or overly deep <use> reference: #" ^ tid
@@ -2042,6 +2724,7 @@ struct
                               val fSz = #fontSizePx st
                               val tx = resolveLen (vpW, vpH, fSz, rootFontSz, vpW, 0.0, x)
                               val ty = resolveLen (vpW, vpH, fSz, rootFontSz, vpH, 0.0, y)
+                              val useCtx = pushUse (ctx, tid)
                               val instantiated =
                                 case target of
                                   Svg.Symbol sym =>
@@ -2056,9 +2739,37 @@ struct
                                         common = #common sym,
                                         children = #children sym
                                       }
+                                      val loweredSym = lowerNode (synSvg, st, vpW, vpH, useCtx)
                                     in
-                                      lowerNode (synSvg, st, vpW, vpH, useDepth + 1, tid :: useStack,
-                                                 clipStack, maskStack, patStack)
+                                      if not (Option.isSome (#refX sym) orelse Option.isSome (#refY sym)) then
+                                        loweredSym
+                                      else
+                                        let
+                                          val sw = resolveLen (vpW, vpH, fSz, rootFontSz, vpW, vpW, wOpt)
+                                          val sh = resolveLen (vpW, vpH, fSz, rootFontSz, vpH, vpH, hOpt)
+                                          val (vbM, vbMinX, vbMinY, cW, cH) =
+                                            case #viewBox sym of
+                                              SOME vb =>
+                                                if isValidViewBox vb andalso sw > 0.0 andalso sh > 0.0 then
+                                                  let
+                                                    val par = getOpt (#preserveAspectRatio sym, {align = G.XMidYMid, meetOrSlice = G.Meet})
+                                                    val m = G.viewBoxMatrix {
+                                                      viewBox = viewBoxToBox vb,
+                                                      viewport = {minX = 0.0, minY = 0.0, maxX = sw, maxY = sh},
+                                                      align = #align par, meetOrSlice = #meetOrSlice par
+                                                    }
+                                                  in (m, #minX vb, #minY vb, #width vb, #height vb) end
+                                                else (G.identity, 0.0, 0.0, sw, sh)
+                                            | NONE => (G.identity, 0.0, 0.0, sw, sh)
+                                          val rx = evalRefCoord (cW, cH, fSz, vbMinX, cW, 0.0, #refX sym)
+                                          val ry = evalRefCoord (cW, cH, fSz, vbMinY, cH, 0.0, #refY sym)
+                                          val refPt = G.applyPoint (vbM, G.pt (rx, ry))
+                                        in
+                                          if isFinitePt refPt
+                                             andalso (Real.abs (#x refPt) > 1.0e~12 orelse Real.abs (#y refPt) > 1.0e~12) then
+                                            Draw.translate (~(#x refPt), ~(#y refPt)) loweredSym
+                                          else loweredSym
+                                        end
                                     end
                                 | Svg.SvgEl sr =>
                                     let
@@ -2072,25 +2783,23 @@ struct
                                         children = #children sr
                                       }
                                     in
-                                      lowerNode (synSvg, st, vpW, vpH, useDepth + 1, tid :: useStack,
-                                                 clipStack, maskStack, patStack)
+                                      lowerNode (synSvg, st, vpW, vpH, useCtx)
                                     end
                                 | _ =>
-                                    lowerNode (target, st, vpW, vpH, useDepth + 1, tid :: useStack,
-                                               clipStack, maskStack, patStack)
+                                    lowerNode (target, st, vpW, vpH, useCtx)
                               val shifted =
                                 if Real.abs tx <= 1.0e~12 andalso Real.abs ty <= 1.0e~12 then instantiated
                                 else Draw.translate (tx, ty) instantiated
                             in
                               wrapCommonEffects (common, eff, st, shifted, fn () => Draw.bounds shifted,
-                                                 vpW, vpH, useDepth, useStack, clipStack, maskStack, patStack)
+                                                 vpW, vpH, ctx)
                             end
               end
 
           | Svg.Shape {shape, common, ...} =>
               let val eff = effectiveProps common
               in
-                if #display eff = SOME "none" then Draw.Empty
+                if isDisplayNone eff then Draw.Empty
                 else
                   let
                     val st = inheritStyle (st0, eff, vpW, vpH, rootFontSz)
@@ -2107,13 +2816,12 @@ struct
                             val isLineOnly = case shape of Svg.Line _ => true | _ => false
                             val fillRp =
                               if isLineOnly then RpNone
-                              else resolvePaint (#fill st, #fillOpacity st, st, bb, vpW, vpH, useDepth, useStack, patStack)
+                              else resolvePaint (#fill st, #fillOpacity st, st, bb, vpW, vpH, ctx)
                             val strokeRp =
-                              resolvePaint (#stroke st, #strokeOpacity st, st, bb, vpW, vpH, useDepth, useStack, patStack)
+                              resolvePaint (#stroke st, #strokeOpacity st, st, bb, vpW, vpH, ctx)
                             val strokeSt = buildStrokeStyle (st, vpW, vpH)
                             val markerNodes =
-                              lowerMarkers (eff, st, contours, #widthPt strokeSt, vpW, vpH,
-                                            useDepth, useStack, clipStack, maskStack, patStack)
+                              lowerMarkers (eff, st, contours, #widthPt strokeSt, vpW, vpH, ctx)
 
                             val inner =
                               case (#paintOrder st, fillRp, strokeRp, markerNodes) of
@@ -2143,19 +2851,19 @@ struct
                                   end
                           in
                             wrapCommonEffects (common, eff, st, inner, fn () => bb,
-                                               vpW, vpH, useDepth, useStack, clipStack, maskStack, patStack)
+                                               vpW, vpH, ctx)
                           end
                       end
                   end
               end
 
           | Svg.Text trec =>
-              lowerText (trec, st0, vpW, vpH, useDepth, useStack, clipStack, maskStack, patStack)
+              lowerText (trec, st0, vpW, vpH, ctx)
 
           | Svg.Image {href, x, y, width, height, preserveAspectRatio, common} =>
               let val eff = effectiveProps common
               in
-                if #display eff = SOME "none" then Draw.Empty
+                if isDisplayNone eff then Draw.Empty
                 else
                   let val st = inheritStyle (st0, eff, vpW, vpH, rootFontSz)
                   in
@@ -2165,46 +2873,60 @@ struct
                         NONE => Draw.Empty
                       | SOME img =>
                           let
-                            val fSz = #fontSizePx st
-                            val ix = resolveLen (vpW, vpH, fSz, rootFontSz, vpW, 0.0, x)
-                            val iy = resolveLen (vpW, vpH, fSz, rootFontSz, vpH, 0.0, y)
-                            val iw = resolveLen (vpW, vpH, fSz, rootFontSz, vpW, Real.fromInt (Image.width img), width)
-                            val ih = resolveLen (vpW, vpH, fSz, rootFontSz, vpH, Real.fromInt (Image.height img), height)
+                            val imgW = Image.width img
+                            val imgH = Image.height img
+                            val pix = IntInf.* (IntInf.fromInt imgW, IntInf.fromInt imgH)
+                            val nextImgPix = IntInf.+ (!imgPixelsRef, pix)
                           in
-                            if iw <= 0.0 orelse ih <= 0.0 then Draw.Empty
+                            if imgW <= 0 orelse imgH <= 0
+                               orelse IntInf.> (nextImgPix, maxTotalImgPixels) then Draw.Empty
                             else
                               let
-                                val par = getOpt (preserveAspectRatio, {align = G.XMidYMid, meetOrSlice = G.Meet})
-                                val natW = Real.fromInt (Image.width img)
-                                val natH = Real.fromInt (Image.height img)
-                                val destBox = {minX = ix, minY = iy, maxX = ix + iw, maxY = iy + ih}
-                                val rNode =
-                                  if #align par = G.AlignNone then
-                                    Draw.Raster {image = img, dest = destBox, bilinear = true}
-                                  else
-                                    let
-                                      val m = G.viewBoxMatrix {
-                                        viewBox = {minX = 0.0, minY = 0.0, maxX = natW, maxY = natH},
-                                        viewport = destBox,
-                                        align = #align par,
-                                        meetOrSlice = #meetOrSlice par
-                                      }
-                                      val p0 = G.applyPoint (m, G.origin)
-                                      val p1 = G.applyPoint (m, G.pt (natW, natH))
-                                      val placed = Draw.Raster {
-                                        image = img,
-                                        dest = {minX = #x p0, minY = #y p0, maxX = #x p1, maxY = #y p1},
-                                        bilinear = true
-                                      }
-                                    in
-                                      case #meetOrSlice par of
-                                        G.Slice =>
-                                          Draw.Clip {contours = P.rect destBox, rule = Draw.NonZero, child = placed}
-                                      | G.Meet => placed
-                                    end
+                                val () = imgPixelsRef := nextImgPix
+                                val fSz = #fontSizePx st
+                                val ix = resolveLen (vpW, vpH, fSz, rootFontSz, vpW, 0.0, x)
+                                val iy = resolveLen (vpW, vpH, fSz, rootFontSz, vpH, 0.0, y)
+                                val iw = resolveLen (vpW, vpH, fSz, rootFontSz, vpW, Real.fromInt imgW, width)
+                                val ih = resolveLen (vpW, vpH, fSz, rootFontSz, vpH, Real.fromInt imgH, height)
                               in
-                                wrapCommonEffects (common, eff, st, rNode, fn () => G.Box destBox,
-                                                   vpW, vpH, useDepth, useStack, clipStack, maskStack, patStack)
+                                if not (Real.isFinite ix andalso Real.isFinite iy
+                                        andalso Real.isFinite iw andalso Real.isFinite ih
+                                        andalso Real.isFinite (ix + iw) andalso Real.isFinite (iy + ih))
+                                   orelse iw <= 0.0 orelse ih <= 0.0 then Draw.Empty
+                                else
+                                  let
+                                    val par = getOpt (preserveAspectRatio, {align = G.XMidYMid, meetOrSlice = G.Meet})
+                                    val natW = Real.fromInt imgW
+                                    val natH = Real.fromInt imgH
+                                    val destBox = {minX = ix, minY = iy, maxX = ix + iw, maxY = iy + ih}
+                                    val rNode =
+                                      if #align par = G.AlignNone then
+                                        Draw.Raster {image = img, dest = destBox, bilinear = true}
+                                      else
+                                        let
+                                          val m = G.viewBoxMatrix {
+                                            viewBox = {minX = 0.0, minY = 0.0, maxX = natW, maxY = natH},
+                                            viewport = destBox,
+                                            align = #align par,
+                                            meetOrSlice = #meetOrSlice par
+                                          }
+                                          val p0 = G.applyPoint (m, G.origin)
+                                          val p1 = G.applyPoint (m, G.pt (natW, natH))
+                                          val placed = Draw.Raster {
+                                            image = img,
+                                            dest = {minX = #x p0, minY = #y p0, maxX = #x p1, maxY = #y p1},
+                                            bilinear = true
+                                          }
+                                        in
+                                          case #meetOrSlice par of
+                                            G.Slice =>
+                                              Draw.Clip {contours = P.rect destBox, rule = Draw.NonZero, child = placed}
+                                          | G.Meet => placed
+                                        end
+                                  in
+                                    wrapCommonEffects (common, eff, st, rNode, fn () => G.Box destBox,
+                                                       vpW, vpH, ctx)
+                                  end
                               end
                           end
                   end
@@ -2216,25 +2938,26 @@ struct
       val (childVpW, childVpH, rootVbMat) =
         case vbOpt of
           SOME vb =>
-            let
-              val par = getOpt (#preserveAspectRatio root, {align = G.XMidYMid, meetOrSlice = G.Meet})
-              val m = G.viewBoxMatrix {
-                viewBox = G.boxFromRect {x = #minX vb, y = #minY vb, width = #width vb, height = #height vb},
-                viewport = G.boxFromRect {x = 0.0, y = 0.0, width = sceneW', height = sceneH'},
-                align = #align par,
-                meetOrSlice = #meetOrSlice par
-              }
-            in
-              (#width vb, #height vb, m)
-            end
+            if isValidViewBox vb then
+              let
+                val par = getOpt (#preserveAspectRatio root, {align = G.XMidYMid, meetOrSlice = G.Meet})
+                val m = G.viewBoxMatrix {
+                  viewBox = viewBoxToBox vb,
+                  viewport = {minX = 0.0, minY = 0.0, maxX = sceneW', maxY = sceneH'},
+                  align = #align par,
+                  meetOrSlice = #meetOrSlice par
+                }
+              in
+                (#width vb, #height vb, m)
+              end
+            else (sceneW', sceneH', G.identity)
         | NONE => (sceneW', sceneH', G.identity)
 
       val rootEff = effectiveProps (#common root)
       val loweredKids =
-        if #display rootEff = SOME "none" then []
+        if isDisplayNone rootEff orelse rootVbDisabled orelse rootDimDisabled then []
         else
-          List.map (fn c =>
-            lowerNode (c, rootStyle, childVpW, childVpH, 0, [], [], [], []))
+          List.map (fn c => lowerNode (c, rootStyle, childVpW, childVpH, initCtx))
             effectiveChildren
 
       val rootBody0 = combineGroup loweredKids
@@ -2244,7 +2967,7 @@ struct
       val rootFinal =
         wrapCommonEffects (#common root, rootEff, rootStyle, rootBody1,
                            fn () => G.Box {minX = 0.0, minY = 0.0, maxX = sceneW', maxY = sceneH'},
-                           sceneW', sceneH', 0, [], [], [], [])
+                           sceneW', sceneH', initCtx)
     in
       {
         widthPt = sceneW',
@@ -2283,21 +3006,28 @@ struct
         in
           case valid of
             [] => []
-          | first :: _ =>
+          | _ =>
               let
-                val startPt = segStart first
-                fun walk ([], _, acc) = List.rev acc
-                  | walk (s :: rest, curPtOpt, acc) =
+                fun finishSub (NONE, _, acc) = acc
+                  | finishSub (SOME st, SOME cur, acc) =
+                      if closeSubpaths andalso G.dist (st, cur) <= 1.0e~6 then
+                        SvgPath.ClosePath :: acc
+                      else acc
+                  | finishSub (_, NONE, acc) = acc
+                fun walk ([], subStartOpt, curPtOpt, acc) =
+                      List.rev (finishSub (subStartOpt, curPtOpt, acc))
+                  | walk (s :: rest, subStartOpt, curPtOpt, acc) =
                       let
                         val sp = segStart s
                         val ep = segEnd s
-                        val acc1 =
+                        val (subStartOpt1, acc1) =
                           case curPtOpt of
-                            NONE => SvgPath.MoveTo {rel = false, pt = sp} :: acc
+                            NONE => (SOME sp, SvgPath.MoveTo {rel = false, pt = sp} :: acc)
                           | SOME cp =>
                               if G.dist (cp, sp) > 1.0e~6 then
-                                SvgPath.MoveTo {rel = false, pt = sp} :: acc
-                              else acc
+                                let val acc0 = finishSub (subStartOpt, curPtOpt, acc)
+                                in (SOME sp, SvgPath.MoveTo {rel = false, pt = sp} :: acc0) end
+                              else (subStartOpt, acc)
                         val cmd =
                           case s of
                             G.SegLine (_, p1) => SvgPath.LineTo {rel = false, pt = p1}
@@ -2314,14 +3044,10 @@ struct
                                 pt = #to a
                               }
                       in
-                        walk (rest, SOME ep, cmd :: acc1)
+                        walk (rest, subStartOpt1, SOME ep, cmd :: acc1)
                       end
-                val cmds = walk (valid, NONE, [])
-                val lastPt = segEnd (List.last valid)
               in
-                if closeSubpaths andalso G.dist (startPt, lastPt) <= 1.0e~6 then
-                  cmds @ [SvgPath.ClosePath]
-                else cmds
+                walk (valid, NONE, NONE, [])
               end
         end
     in
@@ -2344,7 +3070,7 @@ struct
         | G.SegArc a => #to a
       fun ptInRange (p : G.point) : bool =
         Real.isFinite (#x p) andalso Real.isFinite (#y p)
-        andalso Real.abs (#x p) <= 1.0e7 andalso Real.abs (#y p) <= 1.0e7
+        andalso Real.abs (#x p) <= 1.0e6 andalso Real.abs (#y p) <= 1.0e6
       fun segInRange s =
         case s of
           G.SegLine (p0, p1) => ptInRange p0 andalso ptInRange p1
@@ -2537,11 +3263,17 @@ struct
       fun q100 (x : real) : int = Real.round (x * 100.0)
       fun ptQ (qx : int, qy : int) : G.point =
         G.pt (Real.fromInt qx / 100.0, Real.fromInt qy / 100.0)
-      val isFinitePt = G.isFinitePoint
-      fun isFiniteSeg (G.SegLine (a, b)) = isFinitePt a andalso isFinitePt b
-        | isFiniteSeg _ = false
+      fun ptInRange (p : G.point) : bool =
+        G.isFinitePoint p
+        andalso Real.abs (#x p) <= 1.0e6 andalso Real.abs (#y p) <= 1.0e6
+      fun isRangeLineSeg (G.SegLine (a, b)) = ptInRange a andalso ptInRange b
+        | isRangeLineSeg _ = false
       val segStart = G.segmentStart
       val segEnd = G.segmentEnd
+      fun isContinuous [] = true
+        | isContinuous [_] = true
+        | isContinuous (s1 :: (rest as s2 :: _)) =
+            G.dist (segEnd s1, segStart s2) <= 1.0e~6 andalso isContinuous rest
       fun cmpPt ((x1 : int, y1 : int), (x2 : int, y2 : int)) =
         if x1 < x2 then LESS
         else if x1 > x2 then GREATER
@@ -2559,8 +3291,8 @@ struct
             case segs of
               [] => false
             | first :: _ =>
-                List.all (fn G.SegLine _ => true | _ => false) segs
-                andalso List.all isFiniteSeg segs
+                List.all isRangeLineSeg segs
+                andalso isContinuous segs
                 andalso G.dist (segStart first, segEnd (List.last segs)) <= 1.0e~6
         in
           if not (List.all isClosedLineContour nonEmpty) then NONE
@@ -2662,18 +3394,18 @@ struct
                 let
                   fun pairs (a :: (rest as b :: _), acc) =
                         pairs (rest, G.SegLine (ptQ a, ptQ b) :: acc)
-                    | pairs (_, acc) = List.rev acc
+                    | pairs (_, acc) = acc
                 in
                   case pts of
                     [] => []
                   | p0 :: _ =>
                       let
-                        val segs = pairs (pts, [])
+                        val segsRev = pairs (pts, [])
                         val lastP = List.last pts
                       in
-                        if List.length segs < 2 then []
-                        else if lastP <> p0 then segs @ [G.SegLine (ptQ lastP, ptQ p0)]
-                        else segs
+                        if List.length segsRev < 2 then []
+                        else if lastP <> p0 then List.rev (G.SegLine (ptQ lastP, ptQ p0) :: segsRev)
+                        else List.rev segsRev
                       end
                 end
 
@@ -3233,7 +3965,7 @@ struct
         let
           val base =
             if id >= 0 then "tag-" ^ Int.toString id
-            else "tag-n" ^ Int.toString (~id)
+            else "tag-n" ^ String.extract (Int.toString id, 1, NONE)
           val b = Word.toInt (Word.andb (Word.fromInt id, 0wxFF))
           val bucket = Array.sub (tagBuckets, b)
           fun bump [] = (1, [(id, 1)])
@@ -3307,37 +4039,39 @@ struct
                   end
               end
         | Draw.ImagePattern {image, transform, ...} =>
-            let
-              val iw = Real.fromInt (Image.width image)
-              val ih = Real.fromInt (Image.height image)
-              val dataUri = "data:image/png;base64," ^ b64Encode (encodeImageToPng image)
-              val patTr =
-                if isFiniteMat transform andalso not (isIdentityMat transform) then
-                  [SvgTransform.Matrix transform]
-                else []
-              val pid = registerDef ("pat", fn idStr =>
-                Svg.Pattern {
-                  x = SOME (pxLen 0.0), y = SOME (pxLen 0.0),
-                  width = SOME (pxLen iw), height = SOME (pxLen ih),
-                  viewBox = NONE, preserveAspectRatio = NONE,
-                  patternUnits = SOME Svg.UserSpaceOnUse,
-                  patternContentUnits = SOME Svg.UserSpaceOnUse,
-                  patternTransform = patTr,
-                  href = NONE,
-                  common = withIdCommon (idStr, Svg.emptyCommon),
-                  children = [
-                    Svg.Image {
-                      href = SOME dataUri,
-                      x = SOME (pxLen 0.0), y = SOME (pxLen 0.0),
-                      width = SOME (pxLen iw), height = SOME (pxLen ih),
-                      preserveAspectRatio = SOME {align = G.AlignNone, meetOrSlice = G.Meet},
-                      common = Svg.emptyCommon
-                    }
-                  ]
-                })
-            in
-              SvgStyle.PaintServer {iri = "#" ^ pid, fallback = NONE}
-            end
+            if Image.width image <= 0 orelse Image.height image <= 0 then SvgStyle.PaintNone
+            else
+              let
+                val iw = Real.fromInt (Image.width image)
+                val ih = Real.fromInt (Image.height image)
+                val dataUri = "data:image/png;base64," ^ b64Encode (encodeImageToPng image)
+                val patTr =
+                  if isFiniteMat transform andalso not (isIdentityMat transform) then
+                    [SvgTransform.Matrix transform]
+                  else []
+                val pid = registerDef ("pat", fn idStr =>
+                  Svg.Pattern {
+                    x = SOME (pxLen 0.0), y = SOME (pxLen 0.0),
+                    width = SOME (pxLen iw), height = SOME (pxLen ih),
+                    viewBox = NONE, preserveAspectRatio = NONE,
+                    patternUnits = SOME Svg.UserSpaceOnUse,
+                    patternContentUnits = SOME Svg.UserSpaceOnUse,
+                    patternTransform = patTr,
+                    href = NONE,
+                    common = withIdCommon (idStr, Svg.emptyCommon),
+                    children = [
+                      Svg.Image {
+                        href = SOME dataUri,
+                        x = SOME (pxLen 0.0), y = SOME (pxLen 0.0),
+                        width = SOME (pxLen iw), height = SOME (pxLen ih),
+                        preserveAspectRatio = SOME {align = G.AlignNone, meetOrSlice = G.Meet},
+                        common = Svg.emptyCommon
+                      }
+                    ]
+                  })
+              in
+                SvgStyle.PaintServer {iri = "#" ^ pid, fallback = NONE}
+              end
 
       fun svgFillRule Draw.NonZero = SvgStyle.NonZero
         | svgFillRule Draw.EvenOdd = SvgStyle.EvenOdd
@@ -3677,13 +4411,13 @@ struct
                   end)
               else
                 let
-                  fun collect ([], _, _, acc) = acc
-                    | collect ((g : FontShape.shaped_glyph) :: rest, px, py, acc) =
+                  fun collect ([], _, _, accRev) = List.rev accRev
+                    | collect ((g : FontShape.shaped_glyph) :: rest, px, py, accRev) =
                         let
                           val cs = glyphContoursAt (#font g, #glyphId g, #sizePt g,
                                                     px + #xOffsetPt g, py - #yOffsetPt g)
                         in
-                          collect (rest, px + #xAdvancePt g, py - #yAdvancePt g, acc @ cs)
+                          collect (rest, px + #xAdvancePt g, py - #yAdvancePt g, List.revAppend (cs, accRev))
                         end
                   val allCs = collect (glyphs, #x origin, #y origin, [])
                   val d = contoursToSvgPath (true, allCs)
@@ -3814,8 +4548,9 @@ struct
                   else [SvgBuild.path [SvgBuild.fill (emitPaint paint), SvgBuild.stroke SvgStyle.PaintNone] d]
                 end
           | Draw.Raster {image, dest, ...} =>
-              if not (Real.isFinite (#minX dest) andalso Real.isFinite (#minY dest)
-                      andalso Real.isFinite (#maxX dest) andalso Real.isFinite (#maxY dest)) then []
+              if Image.width image <= 0 orelse Image.height image <= 0
+                 orelse not (Real.isFinite (#minX dest) andalso Real.isFinite (#minY dest)
+                             andalso Real.isFinite (#maxX dest) andalso Real.isFinite (#maxY dest)) then []
               else
                 let
                   val x0 = Real.min (#minX dest, #maxX dest)
@@ -4046,43 +4781,137 @@ struct
       val bodyNodes0 = emitNode (0, #root sc)
       fun mergeConsecutiveOpaqueStrokes (nodes : Svg.node list) : Svg.node list =
         let
+          fun inQRange (x : real) : bool =
+            Real.isFinite x andalso Real.abs x <= 1.0e6
           fun q100r (x : real) : int = Real.round (x * 100.0)
           fun ptQ (qx : int, qy : int) : G.point =
             G.pt (Real.fromInt qx / 100.0, Real.fromInt qy / 100.0)
 
-          fun pathEndPoint (cmds : SvgPath.cmd list) : (real * real) option =
+          fun addPtBb (NONE, x, y) = SOME {minX = x, minY = y, maxX = x, maxY = y}
+            | addPtBb (SOME (b : G.box), x, y) =
+                SOME {
+                  minX = Real.min (#minX b, x),
+                  minY = Real.min (#minY b, y),
+                  maxX = Real.max (#maxX b, x),
+                  maxY = Real.max (#maxY b, y)
+                }
+
+          fun pathMetrics (cmds : SvgPath.cmd list) : ((real * real) * G.box) option =
             let
-              fun step ([], cx, cy, _, _) =
-                    if Real.isFinite cx andalso Real.isFinite cy then SOME (cx, cy) else NONE
-                | step (cmd :: rest, cx, cy, sx, sy) =
+              fun step ([], cx, cy, _, _, bbOpt) =
+                    if inQRange cx andalso inQRange cy then
+                      (case bbOpt of
+                         SOME b => SOME ((cx, cy), b)
+                       | NONE => NONE)
+                    else NONE
+                | step (cmd :: rest, cx, cy, sx, sy, bbOpt) =
                     (case cmd of
                        SvgPath.MoveTo {rel, pt = {x, y}} =>
                          let
                            val nx = if rel then cx + x else x
                            val ny = if rel then cy + y else y
-                         in step (rest, nx, ny, nx, ny) end
+                         in
+                           if inQRange nx andalso inQRange ny then
+                             step (rest, nx, ny, nx, ny, addPtBb (bbOpt, nx, ny))
+                           else NONE
+                         end
                      | SvgPath.LineTo {rel, pt = {x, y}} =>
-                         step (rest, if rel then cx + x else x, if rel then cy + y else y, sx, sy)
+                         let
+                           val nx = if rel then cx + x else x
+                           val ny = if rel then cy + y else y
+                         in
+                           if inQRange nx andalso inQRange ny then
+                             step (rest, nx, ny, sx, sy, addPtBb (bbOpt, nx, ny))
+                           else NONE
+                         end
                      | SvgPath.HorizTo {rel, x} =>
-                         step (rest, if rel then cx + x else x, cy, sx, sy)
+                         let val nx = if rel then cx + x else x
+                         in
+                           if inQRange nx then
+                             step (rest, nx, cy, sx, sy, addPtBb (bbOpt, nx, cy))
+                           else NONE
+                         end
                      | SvgPath.VertTo {rel, y} =>
-                         step (rest, cx, if rel then cy + y else y, sx, sy)
-                     | SvgPath.CubicTo {rel, pt = {x, y}, ...} =>
-                         step (rest, if rel then cx + x else x, if rel then cy + y else y, sx, sy)
-                     | SvgPath.SmoothCubicTo {rel, pt = {x, y}, ...} =>
-                         step (rest, if rel then cx + x else x, if rel then cy + y else y, sx, sy)
-                     | SvgPath.QuadTo {rel, pt = {x, y}, ...} =>
-                         step (rest, if rel then cx + x else x, if rel then cy + y else y, sx, sy)
+                         let val ny = if rel then cy + y else y
+                         in
+                           if inQRange ny then
+                             step (rest, cx, ny, sx, sy, addPtBb (bbOpt, cx, ny))
+                           else NONE
+                         end
+                     | SvgPath.CubicTo {rel, c1, c2, pt = {x, y}} =>
+                         let
+                           val c1x = if rel then cx + #x c1 else #x c1
+                           val c1y = if rel then cy + #y c1 else #y c1
+                           val c2x = if rel then cx + #x c2 else #x c2
+                           val c2y = if rel then cy + #y c2 else #y c2
+                           val nx = if rel then cx + x else x
+                           val ny = if rel then cy + y else y
+                         in
+                           if inQRange c1x andalso inQRange c1y andalso inQRange c2x
+                              andalso inQRange c2y andalso inQRange nx andalso inQRange ny then
+                             step (rest, nx, ny, sx, sy,
+                                   addPtBb (addPtBb (addPtBb (bbOpt, c1x, c1y), c2x, c2y), nx, ny))
+                           else NONE
+                         end
+                     | SvgPath.SmoothCubicTo {rel, c2, pt = {x, y}} =>
+                         let
+                           val c2x = if rel then cx + #x c2 else #x c2
+                           val c2y = if rel then cy + #y c2 else #y c2
+                           val nx = if rel then cx + x else x
+                           val ny = if rel then cy + y else y
+                         in
+                           if inQRange c2x andalso inQRange c2y andalso inQRange nx andalso inQRange ny then
+                             step (rest, nx, ny, sx, sy, addPtBb (addPtBb (bbOpt, c2x, c2y), nx, ny))
+                           else NONE
+                         end
+                     | SvgPath.QuadTo {rel, c, pt = {x, y}} =>
+                         let
+                           val c1x = if rel then cx + #x c else #x c
+                           val c1y = if rel then cy + #y c else #y c
+                           val nx = if rel then cx + x else x
+                           val ny = if rel then cy + y else y
+                         in
+                           if inQRange c1x andalso inQRange c1y andalso inQRange nx andalso inQRange ny then
+                             step (rest, nx, ny, sx, sy, addPtBb (addPtBb (bbOpt, c1x, c1y), nx, ny))
+                           else NONE
+                         end
                      | SvgPath.SmoothQuadTo {rel, pt = {x, y}} =>
-                         step (rest, if rel then cx + x else x, if rel then cy + y else y, sx, sy)
-                     | SvgPath.ArcTo {rel, pt = {x, y}, ...} =>
-                         step (rest, if rel then cx + x else x, if rel then cy + y else y, sx, sy)
-                     | SvgPath.ClosePath => step (rest, sx, sy, sx, sy))
+                         let
+                           val nx = if rel then cx + x else x
+                           val ny = if rel then cy + y else y
+                         in
+                           if inQRange nx andalso inQRange ny then
+                             step (rest, nx, ny, sx, sy, addPtBb (bbOpt, nx, ny))
+                           else NONE
+                         end
+                     | SvgPath.ArcTo {rel, rx, ry, pt = {x, y}, ...} =>
+                         let
+                           val nx = if rel then cx + x else x
+                           val ny = if rel then cy + y else y
+                           val arx = Real.abs rx
+                           val ary = Real.abs ry
+                         in
+                           if inQRange nx andalso inQRange ny andalso inQRange arx andalso inQRange ary then
+                             let
+                               val bb1 = addPtBb (bbOpt, nx - arx, ny - ary)
+                               val bb2 = addPtBb (bb1, nx + arx, ny + ary)
+                               val bb3 = addPtBb (bb2, cx - arx, cy - ary)
+                               val bb4 = addPtBb (bb3, cx + arx, cy + ary)
+                             in
+                               step (rest, nx, ny, sx, sy, bb4)
+                             end
+                           else NONE
+                         end
+                     | SvgPath.ClosePath => step (rest, sx, sy, sx, sy, bbOpt))
             in
               case cmds of
                 [] => NONE
-              | _ => step (cmds, 0.0, 0.0, 0.0, 0.0)
+              | _ => step (cmds, 0.0, 0.0, 0.0, 0.0, NONE)
             end
+
+          fun boxesDisjointInterior (a : G.box, b : G.box) : bool =
+            #maxX a <= #minX b orelse #maxX b <= #minX a
+            orelse #maxY a <= #minY b orelse #maxY b <= #minY a
 
           fun isNoneOpt NONE = true
             | isNoneOpt (SOME _) = false
@@ -4111,6 +4940,7 @@ struct
              | _ => false)
             andalso isOpaqueOpt (#strokeOpacity st)
             andalso isOpaqueOpt (#opacity st)
+            andalso isNoneOpt (#mixBlendMode st)
             andalso isNoneOpt (#markerStart st)
             andalso isNoneOpt (#markerMid st)
             andalso isNoneOpt (#markerEnd st)
@@ -4133,6 +4963,7 @@ struct
              | _ => false)
             andalso isOpaqueOpt (#fillOpacity st)
             andalso isOpaqueOpt (#opacity st)
+            andalso isNoneOpt (#mixBlendMode st)
             andalso isNoneOpt (#markerStart st)
             andalso isNoneOpt (#markerMid st)
             andalso isNoneOpt (#markerEnd st)
@@ -4140,35 +4971,46 @@ struct
             andalso isNoneOpt (#mask st)
             andalso isNoneOpt (#filter st)
 
-          fun pathStyleKey (c : Svg.common) : string option =
-            if not (isPlainCommon c)
-               orelse not (isOpaqueStrokeProps (#style c) orelse isOpaqueNonZeroFillProps (#style c))
-            then NONE
+          fun pathStyleKey (c : Svg.common) : (string * bool) option =
+            if not (isPlainCommon c) then NONE
             else
               let
-                val decls = SvgStyle.toDeclarations {svg1_1 = true, precision = 2} (#style c)
+                val isStroke = isOpaqueStrokeProps (#style c)
+                val isFill = (not isStroke) andalso isOpaqueNonZeroFillProps (#style c)
               in
-                SOME (String.concatWith ";" (List.map (fn d => #name d ^ ":" ^ CssSyntax.formatValues (#value d)) decls))
+                if not (isStroke orelse isFill) then NONE
+                else
+                  let
+                    val decls = SvgStyle.toDeclarations {svg1_1 = true, precision = 2} (#style c)
+                    val k = String.concatWith ";" (List.map (fn d => #name d ^ ":" ^ CssSyntax.formatValues (#value d)) decls)
+                  in
+                    SOME (k, isFill)
+                  end
               end
 
           fun shiftFirstMove (endPt : real * real, cmds : SvgPath.cmd list) : SvgPath.cmd list option =
             let
               val (ex, ey) = endPt
-              val eQx = q100r ex
-              val eQy = q100r ey
             in
-              case cmds of
-                SvgPath.MoveTo {rel = _, pt = {x, y}} :: rest =>
-                  if Real.isFinite x andalso Real.isFinite y then
-                    SOME (SvgPath.MoveTo {rel = true, pt = ptQ (q100r x - eQx, q100r y - eQy)} :: rest)
-                  else NONE
-              | _ => NONE
+              if not (inQRange ex andalso inQRange ey) then NONE
+              else
+                let
+                  val eQx = q100r ex
+                  val eQy = q100r ey
+                in
+                  case cmds of
+                    SvgPath.MoveTo {rel = _, pt = {x, y}} :: rest =>
+                      if inQRange x andalso inQRange y then
+                        SOME (SvgPath.MoveTo {rel = true, pt = ptQ (q100r x - eQx, q100r y - eQy)} :: rest)
+                      else NONE
+                  | _ => NONE
+                end
             end
 
           fun mergeSiblings (ns : Svg.node list) : Svg.node list =
             let
               fun flushRun (NONE, accRev) = accRev
-                | flushRun (SOME (c, cmdsRev, _, _), accRev) =
+                | flushRun (SOME (c, cmdsRev, _, _, _, _), accRev) =
                     Svg.Shape {
                       shape = Svg.Path {d = List.concat (List.rev cmdsRev), pathLength = NONE},
                       common = c,
@@ -4182,20 +5024,20 @@ struct
                     in
                       case n' of
                         Svg.Shape {shape = Svg.Path {d = cmds, pathLength = NONE}, common, children = []} =>
-                          (case (pathStyleKey common, pathEndPoint cmds) of
-                             (SOME k, SOME endPt) =>
+                          (case (pathStyleKey common, pathMetrics cmds) of
+                             (SOME (k, isFill), SOME (endPt, bb)) =>
                                (case runOpt of
-                                  SOME (rc, rCmdsRev, rk, rEnd) =>
-                                    if k = rk then
+                                  SOME (rc, rCmdsRev, rk, rIsFill, rEnd, rBox) =>
+                                    if k = rk andalso ((not isFill) orelse boxesDisjointInterior (rBox, bb)) then
                                       (case shiftFirstMove (rEnd, cmds) of
                                          SOME cmds' =>
-                                           go (rest, SOME (rc, cmds' :: rCmdsRev, rk, endPt), accRev)
+                                           go (rest, SOME (rc, cmds' :: rCmdsRev, rk, rIsFill, endPt, G.unionBox (rBox, bb)), accRev)
                                        | NONE =>
-                                           go (rest, SOME (common, [cmds], k, endPt), flushRun (runOpt, accRev)))
+                                           go (rest, SOME (common, [cmds], k, isFill, endPt, bb), flushRun (runOpt, accRev)))
                                     else
-                                      go (rest, SOME (common, [cmds], k, endPt), flushRun (runOpt, accRev))
+                                      go (rest, SOME (common, [cmds], k, isFill, endPt, bb), flushRun (runOpt, accRev))
                                 | NONE =>
-                                    go (rest, SOME (common, [cmds], k, endPt), accRev))
+                                    go (rest, SOME (common, [cmds], k, isFill, endPt, bb), accRev))
                            | _ => go (rest, NONE, n' :: flushRun (runOpt, accRev)))
                       | _ => go (rest, NONE, n' :: flushRun (runOpt, accRev))
                     end

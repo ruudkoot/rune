@@ -41,6 +41,82 @@ struct
   fun isKeyChar c =
     isKeyStart c orelse (c >= #"0" andalso c <= #"9")
 
+  fun isValidKey (k : string) : bool =
+    size k > 0 andalso isKeyStart (String.sub (k, 0)) andalso CharVector.all isKeyChar k
+
+  fun isStrictIntLexeme (s : string) : bool =
+    let val n = size s
+    in
+      if n = 0 orelse n > 1024 then false
+      else
+        let
+          val c0 = String.sub (s, 0)
+          val i0 = if c0 = #"+" orelse c0 = #"-" then 1 else 0
+          fun allDigits i =
+            if i >= n then true
+            else Char.isDigit (String.sub (s, i)) andalso allDigits (i + 1)
+        in
+          i0 < n andalso allDigits i0
+        end
+    end
+
+  fun isStrictRealLexeme (s : string) : bool =
+    let val n = size s
+    in
+      if n = 0 orelse n > 1024 then false
+      else
+        let
+          val c0 = String.sub (s, 0)
+          val i0 = if c0 = #"+" orelse c0 = #"-" then 1 else 0
+          fun skipDigits i =
+            if i < n andalso Char.isDigit (String.sub (s, i)) then skipDigits (i + 1) else i
+          val i1 = skipDigits i0
+          val hasIntDigits = i1 > i0
+          val (i2, hasFracDigits) =
+            if i1 < n andalso String.sub (s, i1) = #"." then
+              let val j = skipDigits (i1 + 1)
+              in (j, j > i1 + 1) end
+            else (i1, false)
+        in
+          if not (hasIntDigits orelse hasFracDigits) then false
+          else if i2 = n then true
+          else
+            let val ce = String.sub (s, i2)
+            in
+              if ce = #"e" orelse ce = #"E" then
+                let
+                  val e0 = i2 + 1
+                  val e1 =
+                    if e0 < n andalso (String.sub (s, e0) = #"+" orelse String.sub (s, e0) = #"-") then e0 + 1
+                    else e0
+                  val e2 = skipDigits e1
+                in
+                  e2 > e1 andalso e2 = n
+                end
+              else false
+            end
+        end
+    end
+
+  fun normRealForSml (s : string) : string =
+    let
+      val n = size s
+      val buf = CharBuf.new (n + 2)
+      fun loop i =
+        if i >= n then ()
+        else
+          let val c = String.sub (s, i)
+          in
+            (if c = #"-" then CharBuf.pushChar (buf, #"~")
+             else if c = #"+" then ()
+             else CharBuf.pushChar (buf, c));
+            loop (i + 1)
+          end
+    in
+      loop 0;
+      CharBuf.toString buf
+    end
+
   fun advancePos (p : SourcePos.pos, c : char) : SourcePos.pos =
     if c = #"\n" then
       {byteOffset = #byteOffset p + IntInf.fromInt 1, bitOffset = 0, line = #line p + 1, column = 1}
@@ -62,21 +138,39 @@ struct
               fun parseHex (i, acc) =
                 if i >= size hex then SOME acc
                 else
-                  let val c = String.sub (hex, i)
+                  let
+                    val c = String.sub (hex, i)
+                    val dOpt =
+                      if c >= #"0" andalso c <= #"9" then SOME (Char.ord c - Char.ord #"0")
+                      else if c >= #"a" andalso c <= #"f" then SOME (10 + Char.ord c - Char.ord #"a")
+                      else if c >= #"A" andalso c <= #"F" then SOME (10 + Char.ord c - Char.ord #"A")
+                      else NONE
                   in
-                    if c >= #"0" andalso c <= #"9" then
-                      parseHex (i + 1, acc * 16 + (Char.ord c - Char.ord #"0"))
-                    else if c >= #"a" andalso c <= #"f" then
-                      parseHex (i + 1, acc * 16 + 10 + (Char.ord c - Char.ord #"a"))
-                    else if c >= #"A" andalso c <= #"F" then
-                      parseHex (i + 1, acc * 16 + 10 + (Char.ord c - Char.ord #"A"))
-                    else NONE
+                    case dOpt of
+                      NONE => NONE
+                    | SOME d =>
+                        let val next = acc * 16 + d
+                        in if next > 0x10FFFF then NONE else parseHex (i + 1, next) end
                   end
             in
               if size hex = 0 then NONE else parseHex (0, 0)
             end
           else
-            Int.fromString (String.extract (ent, 1, NONE))
+            let
+              val dec = String.extract (ent, 1, NONE)
+              fun parseDec (i, acc) =
+                if i >= size dec then SOME acc
+                else
+                  let val c = String.sub (dec, i)
+                  in
+                    if Char.isDigit c then
+                      let val next = acc * 10 + (Char.ord c - Char.ord #"0")
+                      in if next > 0x10FFFF then NONE else parseDec (i + 1, next) end
+                    else NONE
+                  end
+            in
+              if size dec = 0 then NONE else parseDec (0, 0)
+            end
       in
         case cpOpt of
           SOME cp => if Utf8.isScalar cp then SOME (Utf8.encode cp) else NONE
@@ -100,7 +194,7 @@ struct
                   else
                     let val ch = String.sub (s, j)
                     in
-                      if ch = #"\n" then skipWS (j + 1, advancePos (q, ch))
+                      if ch = #"\n" orelse ch = #"\r" then skipWS (j + 1, advancePos (q, ch))
                       else skipLine (j + 1, advancePos (q, ch))
                     end
               in
@@ -206,28 +300,30 @@ struct
                 else (j, p, isFloat)
               val (j1, p1, isFloat) = scanNum (i0 + 1, advancePos (p0, c0), c0 = #".")
               val lexeme = String.substring (s, i0, j1 - i0)
-              val cleanLex =
-                if size lexeme > 0 andalso String.sub (lexeme, 0) = #"+" then
-                  String.extract (lexeme, 1, NONE)
-                else lexeme
-              val normLex =
-                if size cleanLex > 0 andalso String.sub (cleanLex, 0) = #"-" then
-                  "~" ^ String.extract (cleanLex, 1, NONE)
-                else cleanLex
-              (* Also replace e- with e~ for SML Real.fromString *)
-              val smlLex =
-                String.translate (fn #"-" => "~" | c => String.str c) normLex
             in
               if isFloat then
-                case Real.fromString smlLex of
-                  SOME x =>
-                    if Real.isFinite x then SOME (TokReal x, j1, p1)
-                    else failSynAt ("non-finite real literal: " ^ lexeme, p0)
-                | NONE => failSynAt ("invalid real literal: " ^ lexeme, p0)
+                if not (isStrictRealLexeme lexeme) then
+                  failSynAt ("invalid real literal: " ^ lexeme, p0)
+                else
+                  case Real.fromString (normRealForSml lexeme) of
+                    SOME x =>
+                      if Real.isFinite x then SOME (TokReal x, j1, p1)
+                      else failSynAt ("non-finite real literal: " ^ lexeme, p0)
+                  | NONE => failSynAt ("invalid real literal: " ^ lexeme, p0)
               else
-                case IntInf.fromString smlLex of
-                  SOME v => SOME (TokInt v, j1, p1)
-                | NONE => failSynAt ("invalid integer literal: " ^ lexeme, p0)
+                if not (isStrictIntLexeme lexeme) then
+                  failSynAt ("invalid integer literal: " ^ lexeme, p0)
+                else
+                  let
+                    val smlInt =
+                      if String.sub (lexeme, 0) = #"+" then String.extract (lexeme, 1, NONE)
+                      else if String.sub (lexeme, 0) = #"-" then "~" ^ String.extract (lexeme, 1, NONE)
+                      else lexeme
+                  in
+                    case IntInf.fromString smlInt of
+                      SOME v => SOME (TokInt v, j1, p1)
+                    | NONE => failSynAt ("invalid integer literal: " ^ lexeme, p0)
+                  end
             end
           else
             failSynAt ("unexpected character '" ^ Char.toString c0 ^ "'", p0)
@@ -345,23 +441,29 @@ struct
       end
 
   fun kvToDoc (k : string, v : value) : unit Pretty.doc =
-    case v of
-      GmlInt n => Pretty.concat [Pretty.text k, Pretty.text " ", Pretty.text (formatIntInf n)]
-    | GmlReal r => Pretty.concat [Pretty.text k, Pretty.text " ", Pretty.text (formatReal r)]
-    | GmlString s => Pretty.concat [Pretty.text k, Pretty.text " ", Pretty.text (escapeGmlString s)]
-    | GmlList [] => Pretty.concat [Pretty.text k, Pretty.text " []"]
-    | GmlList kvs =>
-        let
-          val body =
-            Pretty.concat (List.map (fn item => Pretty.concat [Pretty.hardline, kvToDoc item]) kvs)
-        in
-          Pretty.concat [
-            Pretty.text k, Pretty.text " [",
-            Pretty.nest 2 body,
-            Pretty.hardline,
-            Pretty.text "]"
-          ]
-        end
+    let
+      val () =
+        if isValidKey k then ()
+        else failVal ("invalid GML key identifier: '" ^ k ^ "'")
+    in
+      case v of
+        GmlInt n => Pretty.concat [Pretty.text k, Pretty.text " ", Pretty.text (formatIntInf n)]
+      | GmlReal r => Pretty.concat [Pretty.text k, Pretty.text " ", Pretty.text (formatReal r)]
+      | GmlString s => Pretty.concat [Pretty.text k, Pretty.text " ", Pretty.text (escapeGmlString s)]
+      | GmlList [] => Pretty.concat [Pretty.text k, Pretty.text " []"]
+      | GmlList kvs =>
+          let
+            val body =
+              Pretty.concat (List.map (fn item => Pretty.concat [Pretty.hardline, kvToDoc item]) kvs)
+          in
+            Pretty.concat [
+              Pretty.text k, Pretty.text " [",
+              Pretty.nest 2 body,
+              Pretty.hardline,
+              Pretty.text "]"
+            ]
+          end
+    end
 
   fun toDoc (doc : document) : unit Pretty.doc =
     let

@@ -129,7 +129,10 @@ struct
       val root =
         Json.parseWith cfg jsonText
         handle JsonPos.JsonError err =>
-          NnError.formatError (opName, "malformed checkpoint JSON: " ^ #message err)
+          if #category err = JsonPos.Limit then
+            NnError.limitError (opName, "checkpoint JSON exceeded limits: " ^ #message err)
+          else
+            NnError.formatError (opName, "malformed checkpoint JSON: " ^ #message err)
       val {epoch, step, metadata} = parseCheckpointMeta (opName, lim, root)
       val {tensors, ...} =
         TensorSafetensors.readFile (NnLimits.toTensorLimits lim) (path ^ ".safetensors")

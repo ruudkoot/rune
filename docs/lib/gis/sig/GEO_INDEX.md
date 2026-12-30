@@ -21,9 +21,11 @@ structure GeoIndex :> GEO_INDEX
 | --- | --- | --- |
 | [`GeoIndex`](../str/GeoIndex.md) | Polymorphic planar R-tree spatial index (filter-and-refine queries, kNN, within-distance, dual-tree spatial join), 2D Hilbert and Morton Z-order curves, and S2-cell-backed spherical spatial index for `lib/gis` (docs/plans/lib/gis.md, M8). | [lib/gis/geo\_index.sml](../../../../lib/gis/geo_index.sml) |
 
-Polymorphic planar R-tree spatial index (with exact filter-and-refine
-queries, kNN, within-distance, and dual-tree spatial joins), 2D Hilbert and
-Morton Z-order encoders, and S2-cell-backed spherical spatial index for `lib/gis`.
+Polymorphic planar R-tree spatial index, 2D Hilbert and Morton Z-order
+encoders, and S2-cell spherical spatial index for `lib/gis`.
+
+Supports exact filter-and-refine queries, kNN, within-distance searches,
+and dual-tree spatial joins.
 
 ## Contents
 

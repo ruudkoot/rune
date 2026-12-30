@@ -124,16 +124,42 @@ struct
   }
 
   (* Microsoft KSDATAFORMAT_SUBTYPE base GUID tail (bytes 2..15) *)
-  val msGuidTail : Word8Vector.vector = Word8Vector.fromList [
-    0wx00, 0wx00, 0wx10, 0wx00, 0wx80, 0wx00,
-    0wx00, 0wxAA, 0wx00, 0wx38, 0wx9B, 0wx71,
-    0wx00, 0wx00 (* unused dummy, see check below *)
-  ]
-
   val msGuid14 : Word8Vector.vector = Word8Vector.fromList [
     0wx00, 0wx00, 0wx00, 0wx00, 0wx10, 0wx00,
     0wx80, 0wx00, 0wx00, 0wxAA, 0wx00, 0wx38, 0wx9B, 0wx71
   ]
+
+  val maxU32Inf : IntInf.int = IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w32), IntInf.fromInt 1)
+  val maxIntVal : int = Option.getOpt (Int.maxInt, 1073741823)
+  val maxIntInf : IntInf.int = IntInf.fromInt maxIntVal
+
+  fun validateLimits (lim : limits) : unit =
+    if #maxChannels lim < 0 orelse #maxSampleRate lim < 0 orelse #maxFrames lim < 0
+       orelse #maxDataBytes lim < 0 orelse #maxMetadataBytes lim < 0 orelse #maxChunks lim < 0 then
+      fail (LimitExceeded, NONE, "WAV limits must be non-negative")
+    else ()
+
+  fun maskValidBits (raw : Word8Vector.vector, bpsBytes : int, validBits : int) : Word8Vector.vector =
+    let
+      val padBits = bpsBytes * 8 - validBits
+    in
+      if padBits <= 0 orelse Word8Vector.length raw = 0 then raw
+      else
+        let
+          val padBytes = padBits div 8
+          val remBits = padBits mod 8
+          val maskByte = Word8.<< (0wxFF, Word.fromInt remBits)
+          val n = Word8Vector.length raw
+        in
+          Word8Vector.tabulate (n, fn i =>
+            let val pos = i mod bpsBytes
+            in
+              if pos < padBytes then 0w0
+              else if pos = padBytes andalso remBits > 0 then Word8.andb (Word8Vector.sub (raw, i), maskByte)
+              else Word8Vector.sub (raw, i)
+            end)
+        end
+    end
 
   fun subVec (v, s, len) =
     if len <= 0 then Word8Vector.fromList []
@@ -197,7 +223,11 @@ struct
           let
             val () = if len < 40 then fail (InvalidFmt, SOME off, "WAVEFORMATEXTENSIBLE fmt chunk shorter than 40 bytes") else ()
             val cbSize = Binary.getU16LE (v, off + 16)
-            val () = if cbSize < 22 then fail (InvalidFmt, SOME (off + 16), "WAVEFORMATEXTENSIBLE cbSize < 22") else ()
+            val () =
+              if cbSize < 22 then fail (InvalidFmt, SOME (off + 16), "WAVEFORMATEXTENSIBLE cbSize < 22")
+              else if #mode lim = Strict andalso cbSize > len - 18 then
+                fail (InvalidFmt, SOME (off + 16), "WAVEFORMATEXTENSIBLE cbSize exceeds fmt chunk length")
+              else ()
             val vBits = Binary.getU16LE (v, off + 18)
             val mask = Binary.getU32LE (v, off + 20)
             val subTag = Binary.getU16LE (v, off + 24)
@@ -221,7 +251,12 @@ struct
             val coeffs0 =
               if enc0 = MsAdpcm andalso len >= 22 then
                 let
-                  val nC = Int.min (64, Binary.getU16LE (v, off + 20))
+                  val rawNC = Binary.getU16LE (v, off + 20)
+                  val () =
+                    if #mode lim = Strict andalso (rawNC < 7 orelse rawNC > 64 orelse rawNC > (len - 22) div 4) then
+                      fail (InvalidFmt, SOME (off + 20), "invalid MS ADPCM coefficient count")
+                    else ()
+                  val nC = Int.min (64, rawNC)
                   val avail = (len - 22) div 4
                   val k = Int.min (nC, avail)
                 in Vector.tabulate (k, fn i => (Binary.getI16LE (v, off + 22 + i * 4), Binary.getI16LE (v, off + 24 + i * 4))) end
@@ -239,21 +274,43 @@ struct
         | IeeeFloat =>
             if bitsPerSample <> 32 andalso bitsPerSample <> 64 then
               fail (InvalidFmt, SOME (off + 14), "IEEE Float bitsPerSample must be 32 or 64")
+            else if validBits <> bitsPerSample then
+              fail (InvalidFmt, SOME (off + 18), "IEEE Float validBitsPerSample must match bitsPerSample")
             else if blockAlign <> channels * (bitsPerSample div 8) then
               fail (InvalidFmt, SOME (off + 12), "IEEE Float blockAlign mismatch")
             else ()
         | ALaw =>
-            if bitsPerSample <> 8 then fail (InvalidFmt, SOME (off + 14), "A-Law bitsPerSample must be 8") else ()
+            if bitsPerSample <> 8 orelse validBits <> 8 then fail (InvalidFmt, SOME (off + 14), "A-Law bitsPerSample must be 8")
+            else if blockAlign <> channels then fail (InvalidFmt, SOME (off + 12), "A-Law blockAlign mismatch")
+            else ()
         | MuLaw =>
-            if bitsPerSample <> 8 then fail (InvalidFmt, SOME (off + 14), "u-Law bitsPerSample must be 8") else ()
+            if bitsPerSample <> 8 orelse validBits <> 8 then fail (InvalidFmt, SOME (off + 14), "u-Law bitsPerSample must be 8")
+            else if blockAlign <> channels then fail (InvalidFmt, SOME (off + 12), "u-Law blockAlign mismatch")
+            else ()
         | ImaAdpcm =>
-            if bitsPerSample <> 4 orelse blockAlign < 4 * channels then
+            if bitsPerSample <> 4 orelse validBits <> 4 orelse blockAlign < 4 * channels then
               fail (InvalidFmt, SOME (off + 12), "invalid IMA ADPCM fmt parameters")
-            else ()
+            else
+              let
+                val maxSpb = 1 + ((blockAlign - 4 * channels) div (4 * channels)) * 8
+              in
+                if #mode lim = Strict andalso (blockAlign - 4 * channels) mod (4 * channels) <> 0 then
+                  fail (InvalidFmt, SOME (off + 12), "IMA ADPCM blockAlign must be aligned to 4 * channels")
+                else if spb > maxSpb then
+                  fail (InvalidFmt, SOME (off + 18), "IMA ADPCM samplesPerBlock exceeds blockAlign capacity")
+                else ()
+              end
         | MsAdpcm =>
-            if bitsPerSample <> 4 orelse channels > 2 orelse blockAlign < 7 * channels then
+            if bitsPerSample <> 4 orelse validBits <> 4 orelse channels > 2 orelse blockAlign < 7 * channels then
               fail (InvalidFmt, SOME (off + 12), "invalid MS ADPCM fmt parameters")
-            else ()
+            else
+              let
+                val maxSpb = 2 + ((blockAlign - 7 * channels) * 2) div channels
+              in
+                if spb > 0 andalso (spb < 2 orelse spb > maxSpb) then
+                  fail (InvalidFmt, SOME (off + 18), "MS ADPCM samplesPerBlock out of blockAlign range")
+                else ()
+              end
 
       val lay = Audio.layoutFromMask (channels, chMask)
     in {
@@ -263,46 +320,85 @@ struct
       samplesPerBlock = spb, msCoeffs = coeffs
     } end
 
-  fun computeFrameCount (fmt : parsed_fmt, factOpt : IntInf.int option, ds64Opt : Riff.ds64 option, dataBytes : IntInf.int) : IntInf.int =
-    case #encoding fmt of
-      Pcm => IntInf.div (dataBytes, IntInf.fromInt (#blockAlign fmt))
-    | IeeeFloat => IntInf.div (dataBytes, IntInf.fromInt (#blockAlign fmt))
-    | ALaw => IntInf.div (dataBytes, IntInf.fromInt (#channels fmt))
-    | MuLaw => IntInf.div (dataBytes, IntInf.fromInt (#channels fmt))
-    | ImaAdpcm =>
-        (case factOpt of
-           SOME f => f
-         | NONE =>
-             case ds64Opt of
-               SOME d => if IntInf.> (#sampleCount d, IntInf.fromInt 0) then #sampleCount d else IntInf.fromInt 0
-             | NONE =>
-                 let
-                   val ch = #channels fmt
-                   val ba = #blockAlign fmt
-                   val spb = if #samplesPerBlock fmt > 0 then #samplesPerBlock fmt else ((ba - 4 * ch) * 2) div ch + 1
-                   val (blks, rem) = IntInf.divMod (dataBytes, IntInf.fromInt ba)
-                   val tail = if IntInf.>= (rem, IntInf.fromInt (4 * ch)) then 1 + ((IntInf.toInt rem - 4 * ch) div (4 * ch)) * 8 else 0
-                 in IntInf.+ (IntInf.* (blks, IntInf.fromInt spb), IntInf.fromInt (Int.min (spb, tail))) end)
-    | MsAdpcm =>
-        (case factOpt of
-           SOME f => f
-         | NONE =>
-             let
-               val ch = #channels fmt
-               val ba = #blockAlign fmt
-               val hdr = 7 * ch
-               val spb = if #samplesPerBlock fmt > 0 then #samplesPerBlock fmt else ((ba - hdr) * 2) div ch + 2
-               val (blks, rem) = IntInf.divMod (dataBytes, IntInf.fromInt ba)
-               val tail = if IntInf.>= (rem, IntInf.fromInt hdr) then 2 + ((IntInf.toInt rem - hdr) * 2) div ch else 0
-             in IntInf.+ (IntInf.* (blks, IntInf.fromInt spb), IntInf.fromInt (Int.min (spb, tail))) end)
+  fun computeFrameCount (mode : parse_mode, dataOff : int, fmt : parsed_fmt, factOpt : IntInf.int option, ds64Opt : Riff.ds64 option, dataBytes : IntInf.int) : IntInf.int =
+    let
+      val zero = IntInf.fromInt 0
+      fun reconcile (rawFrames : IntInf.int, useFact : bool) : IntInf.int =
+        let
+          val declOpt =
+            case factOpt of
+              SOME f => SOME f
+            | NONE =>
+                if useFact then
+                  (case ds64Opt of
+                     SOME d => if IntInf.> (#sampleCount d, zero) then SOME (#sampleCount d) else NONE
+                   | NONE => NONE)
+                else NONE
+        in
+          case declOpt of
+            SOME decl =>
+              if mode = Strict andalso IntInf.> (decl, rawFrames) then
+                fail (TruncatedData, SOME dataOff, "WAV fact/ds64 sample count exceeds decodable data frames")
+              else if useFact then IntInf.min (decl, rawFrames)
+              else rawFrames
+          | NONE => rawFrames
+        end
+    in
+      case #encoding fmt of
+        Pcm =>
+          let
+            val (q, r) = IntInf.divMod (dataBytes, IntInf.fromInt (#blockAlign fmt))
+            val () = if mode = Strict andalso r <> zero then fail (TruncatedData, SOME dataOff, "WAV PCM data length not aligned to blockAlign") else ()
+          in reconcile (q, false) end
+      | IeeeFloat =>
+          let
+            val (q, r) = IntInf.divMod (dataBytes, IntInf.fromInt (#blockAlign fmt))
+            val () = if mode = Strict andalso r <> zero then fail (TruncatedData, SOME dataOff, "WAV IEEE Float data length not aligned to blockAlign") else ()
+          in reconcile (q, false) end
+      | ALaw =>
+          let
+            val (q, r) = IntInf.divMod (dataBytes, IntInf.fromInt (#channels fmt))
+            val () = if mode = Strict andalso r <> zero then fail (TruncatedData, SOME dataOff, "WAV A-Law data length not aligned to channel count") else ()
+          in reconcile (q, false) end
+      | MuLaw =>
+          let
+            val (q, r) = IntInf.divMod (dataBytes, IntInf.fromInt (#channels fmt))
+            val () = if mode = Strict andalso r <> zero then fail (TruncatedData, SOME dataOff, "WAV u-Law data length not aligned to channel count") else ()
+          in reconcile (q, false) end
+      | ImaAdpcm =>
+          let
+            val ch = #channels fmt
+            val ba = #blockAlign fmt
+            val maxSpb = 1 + ((ba - 4 * ch) div (4 * ch)) * 8
+            val spb = if #samplesPerBlock fmt > 0 then Int.min (#samplesPerBlock fmt, maxSpb) else maxSpb
+            val (blks, rem) = IntInf.divMod (dataBytes, IntInf.fromInt ba)
+            val tail = if IntInf.>= (rem, IntInf.fromInt (4 * ch)) then 1 + ((IntInf.toInt rem - 4 * ch) div (4 * ch)) * 8 else 0
+            val rawFrames = IntInf.+ (IntInf.* (blks, IntInf.fromInt spb), IntInf.fromInt (Int.min (spb, tail)))
+          in reconcile (rawFrames, true) end
+      | MsAdpcm =>
+          let
+            val ch = #channels fmt
+            val ba = #blockAlign fmt
+            val hdr = 7 * ch
+            val maxSpb = ((ba - hdr) * 2) div ch + 2
+            val spb = if #samplesPerBlock fmt >= 2 then Int.min (#samplesPerBlock fmt, maxSpb) else maxSpb
+            val (blks, rem) = IntInf.divMod (dataBytes, IntInf.fromInt ba)
+            val tail = if IntInf.>= (rem, IntInf.fromInt hdr) then 2 + ((IntInf.toInt rem - hdr) * 2) div ch else 0
+            val rawFrames = IntInf.+ (IntInf.* (blks, IntInf.fromInt spb), IntInf.fromInt (Int.min (spb, tail)))
+          in reconcile (rawFrames, true) end
+    end
 
-  fun toRiffLimits (lim : limits) : Riff.limits = {
-    mode = case #mode lim of Strict => Riff.Strict | Lenient => Riff.Lenient,
-    maxFileBytes = Int.max (65536, #maxDataBytes lim + #maxMetadataBytes lim + 65536),
-    maxChunkBytes = Int.max (#maxDataBytes lim, #maxMetadataBytes lim),
-    maxChunks = #maxChunks lim,
-    maxDepth = 16
-  }
+  fun toRiffLimits (lim : limits) : Riff.limits =
+    let
+      val maxFInf = IntInf.+ (IntInf.fromInt (#maxDataBytes lim), IntInf.+ (IntInf.fromInt (#maxMetadataBytes lim), IntInf.fromInt 65536))
+      val maxFile = Int.max (65536, IntInf.toInt (IntInf.min (maxIntInf, maxFInf)))
+    in {
+      mode = case #mode lim of Strict => Riff.Strict | Lenient => Riff.Lenient,
+      maxFileBytes = maxFile,
+      maxChunkBytes = Int.max (#maxDataBytes lim, #maxMetadataBytes lim),
+      maxChunks = #maxChunks lim,
+      maxDepth = 16
+    } end
 
   fun wrapRiff f =
     f ()
@@ -318,9 +414,12 @@ struct
 
   fun inspectWithLimits (lim : limits) (v : Word8Vector.vector) : header_info * parsed_fmt * Riff.chunk_view * Riff.chunk_view list * IntInf.int option =
     let
+      val () = validateLimits lim
       val (hdr, views) = wrapRiff (fn () => Riff.scanChunks (toRiffLimits lim) v)
       val () =
-        if #formType hdr <> "WAVE" then
+        if #kind hdr = Riff.Rifx32 then
+          fail (InvalidHeader, SOME 0, "big-endian RIFX WAVE container is not supported")
+        else if #formType hdr <> "WAVE" then
           fail (InvalidHeader, SOME 8, "expected RIFF form 'WAVE', got '" ^ #formType hdr ^ "'")
         else ()
       val cont = case #kind hdr of Riff.Rf64 => Rf64Wave | _ => RiffWave
@@ -336,6 +435,7 @@ struct
         case List.find (fn c => #fourcc c = "fact") views of
           SOME fv =>
             if #length fv >= 4 then SOME (Word32.toLargeInt (Binary.getU32LE (v, #offset fv)))
+            else if #mode lim = Strict then fail (InvalidChunk, SOME (#offset fv), "WAV 'fact' chunk shorter than 4 bytes")
             else NONE
         | NONE => NONE
       val fmt = parseFmt (lim, v, #offset fmtView, #length fmtView)
@@ -346,7 +446,7 @@ struct
         if #mode lim = Strict andalso IntInf.> (#size64 dataView, IntInf.fromInt (#length dataView)) then
           fail (TruncatedData, SOME (#offset dataView), "WAV 'data' chunk truncated")
         else ()
-      val frames = computeFrameCount (fmt, factOpt, #ds64 hdr, dataBytes64)
+      val frames = computeFrameCount (#mode lim, #offset dataView, fmt, factOpt, #ds64 hdr, dataBytes64)
       val hi : header_info = {
         container = cont,
         encoding = #encoding fmt,
@@ -396,7 +496,8 @@ struct
             val needBytes = frames * #blockAlign fmt
             val raw = subVec (v, dOff, Int.min (needBytes, dLen))
             val effFrames = Word8Vector.length raw div #blockAlign fmt
-            val exactRaw = if Word8Vector.length raw = effFrames * #blockAlign fmt then raw else subVec (raw, 0, effFrames * #blockAlign fmt)
+            val exactRaw0 = if Word8Vector.length raw = effFrames * #blockAlign fmt then raw else subVec (raw, 0, effFrames * #blockAlign fmt)
+            val exactRaw = maskValidBits (exactRaw0, #bitsPerSample fmt div 8, #validBitsPerSample fmt)
           in
             Audio.fromBytes {
               frames = effFrames, sampleRate = sr, format = audioFmt,
@@ -444,7 +545,7 @@ struct
           let
             val (pcmBytes, effFrames) = C.decodeImaAdpcm {
               channels = ch, blockAlign = #blockAlign fmt, samplesPerBlock = #samplesPerBlock fmt,
-              maxFrames = if frames > 0 then SOME frames else NONE,
+              maxFrames = SOME frames,
               data = v, dataOff = dOff, dataLen = dLen
             }
           in
@@ -454,7 +555,7 @@ struct
           let
             val (pcmBytes, effFrames) = C.decodeMsAdpcm {
               channels = ch, blockAlign = #blockAlign fmt, samplesPerBlock = #samplesPerBlock fmt,
-              coeffs = #msCoeffs fmt, maxFrames = if frames > 0 then SOME frames else NONE,
+              coeffs = #msCoeffs fmt, maxFrames = SOME frames,
               data = v, dataOff = dOff, dataLen = dLen
             }
           in
@@ -466,10 +567,11 @@ struct
     let
       val metaBudget = ref 0
       fun takeBytes (cv : Riff.chunk_view) : Word8Vector.vector =
-        (metaBudget := !metaBudget + #length cv;
-         if !metaBudget > #maxMetadataBytes lim then
-           fail (LimitExceeded, SOME (#offset cv), "WAV metadata exceeds maxMetadataBytes")
-         else subVec (v, #offset cv, #length cv))
+        if #length cv > #maxMetadataBytes lim - !metaBudget then
+          fail (LimitExceeded, SOME (#offset cv), "WAV metadata exceeds maxMetadataBytes")
+        else
+          (metaBudget := !metaBudget + #length cv;
+           subVec (v, #offset cv, #length cv))
 
       val infoRef = ref (NONE : Riff.info option)
       val bextRef = ref (NONE : bext option)
@@ -509,7 +611,7 @@ struct
               if Word8Vector.length body >= 4 then
                 let val lt = Binary.fourcc (body, 0)
                 in
-                  if lt = "INFO" then infoRef := SOME (Riff.parseInfo body)
+                  if lt = "INFO" then infoRef := SOME (wrapRiff (fn () => Riff.parseInfo body))
                   else if lt = "adtl" then adtlRev := body :: !adtlRev
                   else rawRev := {fourcc = "LIST", data = body} :: !rawRev
                 end
@@ -608,7 +710,12 @@ struct
       val mask = Audio.speakerMask lay
       val enc = #encoding opts
 
-      val (dataBytes, bitsPerSample, validBits, blockAlign, byteRate, extraFmt, needsFact) =
+      fun clampByteRate (sr0 : int, ba0 : int) : Word32.word =
+        Word32.fromLargeInt (IntInf.min (maxU32Inf, IntInf.* (IntInf.fromInt sr0, IntInf.fromInt ba0)))
+      fun clampAdpcmByteRate (sr0 : int, ba0 : int, spb0 : int) : Word32.word =
+        Word32.fromLargeInt (IntInf.max (IntInf.fromInt 1, IntInf.min (maxU32Inf, IntInf.div (IntInf.* (IntInf.fromInt sr0, IntInf.fromInt ba0), IntInf.fromInt spb0))))
+
+      val (dataBytes, bitsPerSample, validBits, blockAlign, byteRateW, extraFmt, needsFact) =
         case enc of
           Pcm =>
             let
@@ -621,7 +728,8 @@ struct
               val bps = Audio.bytesPerSample (Audio.sampleFormat pcmAudio)
               val vBits = Audio.bitsPerSample (Audio.sampleFormat pcmAudio)
               val ba = ch * bps
-            in (Audio.toCompactBytes pcmAudio, bps * 8, vBits, ba, sr * ba, Word8Vector.fromList [], false) end
+              val () = if ba > 65535 then fail (InvalidFmt, NONE, "WAV PCM blockAlign exceeds 65535") else ()
+            in (Audio.toCompactBytes pcmAudio, bps * 8, vBits, ba, clampByteRate (sr, ba), Word8Vector.fromList [], false) end
         | IeeeFloat =>
             let
               val fltAudio =
@@ -630,9 +738,11 @@ struct
                 | _ => AudioConvert.convertFormat Audio.F32 a
               val bps = Audio.bytesPerSample (Audio.sampleFormat fltAudio)
               val ba = ch * bps
-            in (Audio.toCompactBytes fltAudio, bps * 8, bps * 8, ba, sr * ba, Word8Vector.fromList [], true) end
+              val () = if ba > 65535 then fail (InvalidFmt, NONE, "WAV IEEE Float blockAlign exceeds 65535") else ()
+            in (Audio.toCompactBytes fltAudio, bps * 8, bps * 8, ba, clampByteRate (sr, ba), Word8Vector.fromList [], true) end
         | ALaw =>
             let
+              val () = if ch > 65535 then fail (InvalidFmt, NONE, "WAV A-Law channel count exceeds 65535") else ()
               val buf = ByteBuf.new (fr * ch)
               fun lp i =
                 if i >= fr then ()
@@ -640,9 +750,10 @@ struct
                   let fun lc c = if c >= ch then () else (ByteBuf.pushByte (buf, C.encodeAlawSample (Audio.getSampleS16 (a, i, c))); lc (c + 1))
                   in lc 0; lp (i + 1) end
               val () = lp 0
-            in (ByteBuf.toVector buf, 8, 8, ch, sr * ch, Word8Vector.fromList [], true) end
+            in (ByteBuf.toVector buf, 8, 8, ch, clampByteRate (sr, ch), Word8Vector.fromList [], true) end
         | MuLaw =>
             let
+              val () = if ch > 65535 then fail (InvalidFmt, NONE, "WAV u-Law channel count exceeds 65535") else ()
               val buf = ByteBuf.new (fr * ch)
               fun lp i =
                 if i >= fr then ()
@@ -650,13 +761,17 @@ struct
                   let fun lc c = if c >= ch then () else (ByteBuf.pushByte (buf, C.encodeUlawSample (Audio.getSampleS16 (a, i, c))); lc (c + 1))
                   in lc 0; lp (i + 1) end
               val () = lp 0
-            in (ByteBuf.toVector buf, 8, 8, ch, sr * ch, Word8Vector.fromList [], true) end
+            in (ByteBuf.toVector buf, 8, 8, ch, clampByteRate (sr, ch), Word8Vector.fromList [], true) end
         | ImaAdpcm =>
             let
               val defBa = Int.max (256 * ch, 512)
               val ba = Option.getOpt (#blockAlign opts, defBa)
+              val () =
+                if ba < 4 * ch orelse ba > 65535 orelse (ba - 4 * ch) mod (4 * ch) <> 0 then
+                  fail (InvalidFmt, NONE, "invalid IMA ADPCM blockAlign")
+                else ()
               val (raw, spb) = C.encodeImaAdpcm {channels = ch, blockAlign = ba, audio = a}
-              val br = Int.max (1, (sr * ba) div spb)
+              val br = clampAdpcmByteRate (sr, ba, spb)
               val ex = ByteBuf.new 2
               val () = ByteBuf.pushU16LE (ex, spb)
             in (raw, 4, 4, ba, br, ByteBuf.toVector ex, true) end
@@ -665,8 +780,12 @@ struct
               val () = if ch > 2 then fail (InvalidFmt, NONE, "MS ADPCM supports 1 or 2 channels only") else ()
               val defBa = 256 * ch
               val ba = Option.getOpt (#blockAlign opts, defBa)
+              val () =
+                if ba < 7 * ch orelse ba > 65535 then
+                  fail (InvalidFmt, NONE, "invalid MS ADPCM blockAlign")
+                else ()
               val (raw, spb) = C.encodeMsAdpcm {channels = ch, blockAlign = ba, audio = a}
-              val br = Int.max (1, (sr * ba) div spb)
+              val br = clampAdpcmByteRate (sr, ba, spb)
               val ex = ByteBuf.new 32
               val () = (
                 ByteBuf.pushU16LE (ex, spb);
@@ -689,7 +808,7 @@ struct
           ByteBuf.pushU16LE (fmtBuf, 0xFFFE);
           ByteBuf.pushU16LE (fmtBuf, ch);
           ByteBuf.pushU32LE (fmtBuf, Word32.fromInt sr);
-          ByteBuf.pushU32LE (fmtBuf, Word32.fromInt byteRate);
+          ByteBuf.pushU32LE (fmtBuf, byteRateW);
           ByteBuf.pushU16LE (fmtBuf, blockAlign);
           ByteBuf.pushU16LE (fmtBuf, bitsPerSample);
           ByteBuf.pushU16LE (fmtBuf, 22);
@@ -701,7 +820,7 @@ struct
           ByteBuf.pushU16LE (fmtBuf, encodingToTag enc);
           ByteBuf.pushU16LE (fmtBuf, ch);
           ByteBuf.pushU32LE (fmtBuf, Word32.fromInt sr);
-          ByteBuf.pushU32LE (fmtBuf, Word32.fromInt byteRate);
+          ByteBuf.pushU32LE (fmtBuf, byteRateW);
           ByteBuf.pushU16LE (fmtBuf, blockAlign);
           ByteBuf.pushU16LE (fmtBuf, bitsPerSample);
           if Word8Vector.length extraFmt > 0 then (
@@ -716,7 +835,7 @@ struct
       val factChunks =
         if needsFact then
           let val fb = ByteBuf.new 4
-              val () = ByteBuf.pushU32LE (fb, Word32.fromInt fr)
+              val () = ByteBuf.pushU32LE (fb, Word32.fromLargeInt (IntInf.min (maxU32Inf, IntInf.fromInt fr)))
           in [{fourcc = "fact", data = ByteBuf.toVector fb}] end
         else []
 
@@ -729,12 +848,17 @@ struct
         else meta0
       val metaChunks = encodeMetadataChunks meta1
       val dataChunk : Riff.raw_chunk = {fourcc = "data", data = dataBytes}
+      val allChunks = [fmtChunk] @ factChunks @ metaChunks @ [dataChunk]
+      val estPayload =
+        List.foldl (fn (c, acc) =>
+          let val l = Word8Vector.length (#data c)
+          in IntInf.+ (acc, IntInf.fromInt (8 + l + (l mod 2))) end) (IntInf.fromInt 4) allChunks
 
       val kind =
         case #container opts of
           SOME Rf64Wave => Riff.Rf64
         | SOME RiffWave => Riff.Riff32
-        | NONE => Riff.Riff32
+        | NONE => if IntInf.> (estPayload, maxU32Inf) then Riff.Rf64 else Riff.Riff32
       val dsOpt =
         case kind of
           Riff.Rf64 =>
@@ -742,12 +866,13 @@ struct
                   sampleCount = IntInf.fromInt fr, table = []}
         | _ => NONE
     in
-      Riff.encode {
-        kind = kind,
-        formType = "WAVE",
-        ds64 = dsOpt,
-        chunks = [fmtChunk] @ factChunks @ metaChunks @ [dataChunk]
-      }
+      wrapRiff (fn () =>
+        Riff.encode {
+          kind = kind,
+          formType = "WAVE",
+          ds64 = dsOpt,
+          chunks = allChunks
+        })
     end
 
   fun encode (a : Audio.t) : Word8Vector.vector =
@@ -771,19 +896,35 @@ struct
   fun updateMetadata {bytes, metadata} : Word8Vector.vector =
     let
       val doc = wrapRiff (fn () => Riff.parse Riff.defaultLimits bytes)
-      val () = if #formType doc <> "WAVE" then fail (InvalidHeader, SOME 8, "not a WAVE file") else ()
+      val () =
+        if #kind doc = Riff.Rifx32 then fail (InvalidHeader, SOME 0, "big-endian RIFX WAVE is not supported")
+        else if #formType doc <> "WAVE" then fail (InvalidHeader, SOME 8, "not a WAVE file")
+        else ()
       val coreChunks =
         List.filter (fn {fourcc, ...} => fourcc = "fmt " orelse fourcc = "fact" orelse fourcc = "data") (#chunks doc)
       val preCore = List.filter (fn {fourcc, ...} => fourcc <> "data") coreChunks
       val dataOnly = List.filter (fn {fourcc, ...} => fourcc = "data") coreChunks
+      val () =
+        if not (List.exists (fn {fourcc, ...} => fourcc = "fmt ") preCore) then
+          fail (MissingFmt, NONE, "WAV missing 'fmt ' chunk")
+        else if null dataOnly then
+          fail (MissingData, NONE, "WAV missing 'data' chunk")
+        else ()
       val metaChunks = encodeMetadataChunks metadata
+      val newDs64 =
+        case #ds64 doc of
+          NONE => NONE
+        | SOME d =>
+            SOME {riffSize = IntInf.fromInt 0, dataSize = IntInf.fromInt 0,
+                  sampleCount = #sampleCount d, table = []}
     in
-      Riff.encode {
-        kind = #kind doc,
-        formType = "WAVE",
-        ds64 = #ds64 doc,
-        chunks = preCore @ metaChunks @ dataOnly
-      }
+      wrapRiff (fn () =>
+        Riff.encode {
+          kind = #kind doc,
+          formType = "WAVE",
+          ds64 = newDs64,
+          chunks = preCore @ metaChunks @ dataOnly
+        })
     end
 
   fun updateMetadataWith (f : metadata -> metadata) (bytes : Word8Vector.vector) : Word8Vector.vector =

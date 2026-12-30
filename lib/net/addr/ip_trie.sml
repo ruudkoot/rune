@@ -102,15 +102,32 @@ struct
       | [] => NONE
     end
 
+  fun addrKey a =
+    case IpAddr.toWord32 a of
+      SOME w => (B.fromWord32 w, 32)
+    | NONE => (IpAddr.toWords a, 128)
+
   fun matches (m, a) =
-    let
-      val (key, width, len) = keyOf (valOf (IpPrefix.make (a, case IpAddr.version a of IpAddr.V4 => 32 | IpAddr.V6 => 128)))
+    let val (key, width) = addrKey a
     in
       List.mapPartial (fn (k, l, value) => Option.map (fn v => (prefixOf (width, k, l), v)) value)
-                      (path width (treeOf (m, width), key, len))
+                      (path width (treeOf (m, width), key, width))
     end
 
-  fun longestMatch (m, a) = case matches (m, a) of first :: _ => SOME first | [] => NONE
+  fun longestMatch (m, a) =
+    let
+      val (key, width) = addrKey a
+      fun go (Empty, best) = best
+        | go (Node {key = k, len = l, value, zero, one}, best) =
+            if B.common (key, k, width) >= l then
+              let val best = case value of SOME v => SOME (k, l, v) | NONE => best
+              in if l = width then best else go (if B.bit (key, width, l) then one else zero, best) end
+            else best
+    in
+      case go (treeOf (m, width), NONE) of
+        SOME (k, l, v) => SOME (prefixOf (width, k, l), v)
+      | NONE => NONE
+    end
 
   fun foldl f init ({four, six, ...} : 'a t) =
     let

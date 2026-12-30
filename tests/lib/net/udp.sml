@@ -117,8 +117,28 @@ struct
       check ("all were sent", sent = 3);
       check ("received in order: " ^ String.concatWith "," texts, texts = ["one", "two", "three"]);
       check ("each from the sender", List.all (fn (_, from) => SockAddr.compare (from, Udp.localAddr a) = EQUAL) got);
+      (* Regression: >64 batch size and >1024 sendMsg slices do not raise Subscript *)
+      let
+        val sent70 = Udp.sendBatch (a, List.tabulate (70, fn _ => (to, str "z")))
+        val () = OS.Process.sleep (Time.fromMilliseconds 20)
+        val buf70 = Word8Array.array (70 * 4, 0w0)
+        val slices70 = List.tabulate (70, fn i => Word8ArraySlice.slice (buf70, i * 4, SOME 4))
+        val got70 = Udp.recvBatch (b, slices70)
+        val c = Udp.bind lo4
+        val manySlices = List.tabulate (1100, fn _ => str "x")
+        val () = Udp.sendMsg (a, {destination = SOME (Udp.localAddr c), source = NONE, interface = NONE,
+                                  trafficClass = NONE, segmentSize = NONE}, manySlices)
+        val bigBuf = Word8Array.array (1200, 0w0)
+        val (nBig, _) = Udp.recvFrom (c, Word8ArraySlice.full bigBuf)
+        val () = Udp.close c
+      in
+        check ("sendBatch/recvBatch handle >64 datagrams", sent70 > 0 andalso not (null got70));
+        check ("sendMsg handles >1024 slices atomically", nBig = 1100)
+      end;
       Udp.close a;
-      Udp.close b
+      Udp.close b;
+      raisesKind ("empty recvBatch on closed socket raises Closed", NetError.Closed, fn () => Udp.recvBatch (b, []));
+      raisesKind ("empty sendBatch on closed socket raises Closed", NetError.Closed, fn () => Udp.sendBatch (a, []))
     end
 
   (* a group of the administratively scoped range (RFC 2365), sent with

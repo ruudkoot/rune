@@ -9,6 +9,7 @@ struct
   structure E = GisError
   structure L = GisLimits
   structure M = Geom2dMesh
+  structure S = Geom2dSpatial
   structure T = GeoTopo
 
   fun checkSrid (a : G.t, b : G.t) : int option =
@@ -337,19 +338,40 @@ struct
       List.filter (fn (a, b) => not (samePt (a, b))) (List.rev (!acc))
     end
 
+  fun cmpSegCanon ((a1, b1), (a2, b2)) : order =
+    case cmpPtLex (a1, a2) of
+      EQUAL => cmpPtLex (b1, b2)
+    | ord => ord
+
+  fun canonSeg (u : Geom2d.point, v : Geom2d.point) : Geom2d.point * Geom2d.point =
+    if cmpPtLex (u, v) = LESS then (u, v) else (v, u)
+
+  fun segInSortedVec (sv : (Geom2d.point * Geom2d.point) vector, s : Geom2d.point * Geom2d.point) : bool =
+    let
+      val target = canonSeg s
+      fun bs (lo, hi) =
+        if lo > hi then false
+        else
+          let
+            val mid = lo + (hi - lo) div 2
+          in
+            case cmpSegCanon (Vector.sub (sv, mid), target) of
+              EQUAL => true
+            | LESS => bs (mid + 1, hi)
+            | GREATER => bs (lo, mid - 1)
+          end
+    in
+      bs (0, Vector.length sv - 1)
+    end
+
   fun nodeSegmentsWith (lim : L.limits, rawSegs : (Geom2d.point * Geom2d.point) list) : (Geom2d.point * Geom2d.point) list =
     case rawSegs of
       [] => []
-    | (p0, _) :: _ =>
+    | _ =>
         let
           val nSeg = List.length rawSegs
           val _ = L.checkCoords (lim, nSeg * 2)
-          val (minX, minY) =
-            List.foldl (fn ((a, b), (lx, ly)) =>
-              (Real.min (lx, Real.min (#x a, #x b)), Real.min (ly, Real.min (#y a, #y b))))
-              (#x p0, #y p0) rawSegs
-          val segVec = Vector.fromList (List.map (fn (a, b) =>
-            (shiftPt (~minX, ~minY) a, shiftPt (~minX, ~minY) b)) rawSegs)
+          val segVec = Vector.fromList rawSegs
           val ixs = M.segmentIntersections (segVec, segVec)
           val _ =
             if List.length ixs > #maxOverlayNodes lim then
@@ -367,32 +389,30 @@ struct
             let
               val dx = #x b - #x a
               val dy = #y b - #y a
-              fun projT (p : Geom2d.point) = (#x p - #x a) * dx + (#y p - #y a) * dy
+              val sc = Real.max (Real.abs dx, Real.abs dy)
+              val ux = if sc > 0.0 then dx / sc else 0.0
+              val uy = if sc > 0.0 then dy / sc else 0.0
+              fun projT (p : Geom2d.point) = (#x p - #x a) * ux + (#y p - #y a) * uy
               val sorted = ListSort.sort (fn (u, v) => Real.compare (projT u, projT v))
                              (a :: b :: Array.sub (perSeg, sid))
               fun emit [] = ()
                 | emit [_] = ()
                 | emit (u :: (rest as (v :: _))) =
                     (if not (samePt (u, v)) then
-                       let val (lo, hi) = if cmpPtLex (u, v) = LESS then (u, v) else (v, u)
-                       in rawSubs := (lo, hi) :: !rawSubs end
+                       rawSubs := canonSeg (u, v) :: !rawSubs
                      else ();
                      emit rest)
             in
               emit sorted
             end) segVec
-          val sortedSubs = ListSort.sort (fn ((a1, b1), (a2, b2)) =>
-            case cmpPtLex (a1, a2) of EQUAL => cmpPtLex (b1, b2) | ord => ord) (!rawSubs)
+          val sortedSubs = ListSort.sort cmpSegCanon (!rawSubs)
           fun dedup ([], acc) = List.rev acc
             | dedup ((u, v) :: rest, acc) =
                 case acc of
-                  [] => dedup (rest, [(shiftPt (minX, minY) u, shiftPt (minX, minY) v)])
+                  [] => dedup (rest, [(u, v)])
                 | (pu, pv) :: _ =>
-                    let val su = shiftPt (minX, minY) u val sv = shiftPt (minX, minY) v
-                    in
-                      if samePt (pu, su) andalso samePt (pv, sv) then dedup (rest, acc)
-                      else dedup (rest, (su, sv) :: acc)
-                    end
+                    if samePt (pu, u) andalso samePt (pv, v) then dedup (rest, acc)
+                    else dedup (rest, (u, v) :: acc)
         in
           dedup (sortedSubs, [])
         end
@@ -621,9 +641,10 @@ struct
                         fun findBest (ei, bestOpt) =
                           if ei >= nExt then bestOpt
                           else
-                            let val (eVec, eArea, _) = Vector.sub (extVec, ei)
+                            let val (eVec, eArea, eBox) = Vector.sub (extVec, ei)
                             in
-                              if eArea <= hArea then findBest (ei + 1, bestOpt)
+                              if eArea <= hArea orelse not (Geom2d.containsPoint (eBox, testPt)) then
+                                findBest (ei + 1, bestOpt)
                               else
                                 case M.pointInPolygonWithHoles ({exterior = eVec, holes = Vector.fromList []}, testPt) of
                                   M.Outside => findBest (ei + 1, bestOpt)
@@ -695,15 +716,11 @@ struct
           fun go i = i < n - 1 andalso (pointOnSegExact (p, Vector.sub (v, i), Vector.sub (v, i + 1)) orelse go (i + 1))
       in go 0 end) lines
 
-  fun splitLinesAgainstSegs (lim : L.limits, targetLines : Geom2d.point vector list, otherSegs : (Geom2d.point * Geom2d.point) list)
+  fun splitSegsAgainstSegs (lim : L.limits, targetSegs : (Geom2d.point * Geom2d.point) list,
+                            otherSegs : (Geom2d.point * Geom2d.point) list)
       : (Geom2d.point * Geom2d.point) list =
     let
-      val tSegs =
-        List.foldr (fn (v, acc) =>
-          let val n = Vector.length v
-              fun go (i, a) = if i >= n - 1 then a else go (i + 1, (Vector.sub (v, i), Vector.sub (v, i + 1)) :: a)
-          in go (0, acc) end) [] targetLines
-      val tNonZero = List.filter (fn (a, b) => not (samePt (a, b))) tSegs
+      val tNonZero = List.filter (fn (a, b) => not (samePt (a, b))) targetSegs
     in
       case tNonZero of
         [] => []
@@ -731,22 +748,23 @@ struct
               let
                 val dx = #x b - #x a
                 val dy = #y b - #y a
-                fun projT (p : Geom2d.point) = (#x p - #x a) * dx + (#y p - #y a) * dy
+                val sc = Real.max (Real.abs dx, Real.abs dy)
+                val ux = if sc > 0.0 then dx / sc else 0.0
+                val uy = if sc > 0.0 then dy / sc else 0.0
+                fun projT (p : Geom2d.point) = (#x p - #x a) * ux + (#y p - #y a) * uy
                 val sorted = ListSort.sort (fn (u, v) => Real.compare (projT u, projT v))
                                (a :: b :: Array.sub (perSeg, sid))
                 fun emit [] = ()
                   | emit [_] = ()
                   | emit (u :: (rest as (v :: _))) =
                       (if not (samePt (u, v)) then
-                         let val (lo, hi) = if cmpPtLex (u, v) = LESS then (u, v) else (v, u)
-                         in subs := (lo, hi) :: !subs end
+                         subs := canonSeg (u, v) :: !subs
                        else ();
                        emit rest)
               in
                 emit sorted
               end) tVec
-            val sorted = ListSort.sort (fn ((a1, b1), (a2, b2)) =>
-              case cmpPtLex (a1, a2) of EQUAL => cmpPtLex (b1, b2) | ord => ord) (!subs)
+            val sorted = ListSort.sort cmpSegCanon (!subs)
             fun dedup ([], acc) = List.rev acc
               | dedup ((u, v) :: rest, acc) =
                   case acc of
@@ -816,30 +834,13 @@ struct
         end
     end
 
-  fun shiftOrigin (a : G.t, b : G.t) : real * real =
-    case (G.envelope a, G.envelope b) of
-      (SOME ea, SOME eb) =>
-        let val u = G.bboxUnion (ea, eb) in (#minX u, #minY u) end
-    | (SOME ea, NONE) => (#minX ea, #minY ea)
-    | (NONE, SOME eb) => (#minX eb, #minY eb)
-    | (NONE, NONE) => (0.0, 0.0)
-
-  fun shiftDecomp (dx : real, dy : real) (d : decomp) : decomp =
-    {polys = List.map (shiftPoly (dx, dy)) (#polys d),
-     lines = List.map (Vector.map (shiftPt (dx, dy))) (#lines d),
-     pts = List.map (shiftPt (dx, dy)) (#pts d),
-     kind = #kind d}
-
   fun unionWith (lim : L.limits) (a : G.t, b : G.t) : G.t =
     let
       val srid = checkSrid (a, b)
       val () = (checkLimits (lim, a); checkLimits (lim, b))
-      val da0 = decompose a
-      val db0 = decompose b
-      val emptyKind = if #kind da0 = #kind db0 then #kind da0 else 3
-      val (ox, oy) = shiftOrigin (a, b)
-      val da = shiftDecomp (~ox, ~oy) da0
-      val db = shiftDecomp (~ox, ~oy) db0
+      val da = decompose a
+      val db = decompose b
+      val emptyKind = if #kind da = #kind db then #kind da else 3
       val pOut =
         case (#polys da, #polys db) of
           ([], []) => []
@@ -850,8 +851,14 @@ struct
         if List.null allLines then []
         else
           let
-            val subs = splitLinesAgainstSegs (lim, allLines, pSegs)
-            val kept = List.filter (fn (u, v) =>
+            val lAllSegs = segsOfLines allLines
+            val subs = splitSegsAgainstSegs (lim, lAllSegs, pSegs)
+            val pOutSubsVec =
+              if List.null pSegs then Vector.fromList []
+              else Vector.fromList (splitSegsAgainstSegs (lim, pSegs, lAllSegs))
+            val kept = List.filter (fn s as (u, v) =>
+              not (segInSortedVec (pOutSubsVec, s))
+              andalso
               let val mid = Geom2d.pt (0.5 * (#x u + #x v), 0.5 * (#y u + #y v))
               in case pointInPolys (pOut, mid) of M.Outside => true | _ => false end) subs
           in
@@ -861,11 +868,8 @@ struct
         List.filter (fn p =>
           (case pointInPolys (pOut, p) of M.Outside => true | _ => false)
           andalso not (pointOnLines (lOut, p))) (dedupPts (#pts da @ #pts db))
-      val pFinal = List.map (shiftPoly (ox, oy)) pOut
-      val lFinal = List.map (Vector.map (shiftPt (ox, oy))) lOut
-      val ptFinal = List.map (shiftPt (ox, oy)) ptOut
     in
-      assembleOverlay (srid, emptyKind, pFinal, lFinal, ptFinal)
+      assembleOverlay (srid, emptyKind, pOut, lOut, ptOut)
     end
 
   fun union (a, b) = unionWith L.defaults (a, b)
@@ -874,64 +878,64 @@ struct
     let
       val srid = checkSrid (a, b)
       val () = (checkLimits (lim, a); checkLimits (lim, b))
-      val da0 = decompose a
-      val db0 = decompose b
-      val emptyKind = Int.min (#kind da0, #kind db0)
+      val da = decompose a
+      val db = decompose b
+      val emptyKind = Int.min (#kind da, #kind db)
     in
       case (G.envelope a, G.envelope b) of
         (SOME ea, SOME eb) =>
           if not (G.bboxIntersects (ea, eb)) then emptyForKind (srid, emptyKind)
           else
             let
-              val (ox, oy) = shiftOrigin (a, b)
-              val da = shiftDecomp (~ox, ~oy) da0
-              val db = shiftDecomp (~ox, ~oy) db0
               val pOut =
                 case (#polys da, #polys db) of
                   ([], _) => []
                 | (_, []) => []
                 | (pa, pb) => M.polygonIntersect (pa, pb)
               val pOutSegs = segsOfPolys pOut
-              val segsA = segsOfLines (#lines da) @ segsOfPolys (#polys da)
-              val segsB = segsOfLines (#lines db) @ segsOfPolys (#polys db)
+              val lSegsA = segsOfLines (#lines da)
+              val lSegsB = segsOfLines (#lines db)
+              val pSegsA = segsOfPolys (#polys da)
+              val pSegsB = segsOfPolys (#polys db)
+              val segsA = lSegsA @ pSegsA
+              val segsB = lSegsB @ pSegsB
               val lineSegs =
                 let
-                  val lSubsA = splitLinesAgainstSegs (lim, #lines da, segsB)
-                  val lSubsB = splitLinesAgainstSegs (lim, #lines db, segsA)
-                  val pSubsAB =
-                    if List.null (#polys da) orelse List.null (#polys db) then []
-                    else
-                      let
-                        val ringsA = List.foldl (fn ({exterior, holes}, acc) =>
-                          exterior :: Vector.foldr (op ::) acc holes) [] (#polys da)
-                      in
-                        splitLinesAgainstSegs (lim, ringsA, segsOfPolys (#polys db))
-                      end
-                  val keptLA = List.filter (fn (u, v) =>
+                  val lSubsA = splitSegsAgainstSegs (lim, lSegsA, segsB)
+                  val lSubsB = splitSegsAgainstSegs (lim, lSegsB, segsA)
+                  val pSubsA =
+                    if List.null pSegsA orelse List.null segsB then []
+                    else splitSegsAgainstSegs (lim, pSegsA, segsB)
+                  val pSubsB =
+                    if List.null pSegsB orelse List.null segsA then []
+                    else splitSegsAgainstSegs (lim, pSegsB, segsA)
+                  val lSubsAVec = Vector.fromList lSubsA
+                  val lSubsBVec = Vector.fromList lSubsB
+                  val pSubsAVec = Vector.fromList pSubsA
+                  val pSubsBVec = Vector.fromList pSubsB
+                  val pOutSubsVec =
+                    if List.null pOutSegs then Vector.fromList []
+                    else Vector.fromList (splitSegsAgainstSegs (lim, pOutSegs, segsA @ segsB))
+                  val keptLA = List.filter (fn s as (u, v) =>
+                    segInSortedVec (lSubsBVec, s)
+                    orelse segInSortedVec (pSubsBVec, s)
+                    orelse
                     let val m = Geom2d.pt (0.5 * (#x u + #x v), 0.5 * (#y u + #y v))
-                    in
-                      (case pointInPolys (#polys db, m) of M.Outside => false | _ => true)
-                      orelse pointOnLines (#lines db, m)
-                    end) lSubsA
-                  val keptLB = List.filter (fn (u, v) =>
+                    in case pointInPolys (#polys db, m) of M.Outside => false | _ => true end) lSubsA
+                  val keptLB = List.filter (fn s as (u, v) =>
+                    segInSortedVec (lSubsAVec, s)
+                    orelse segInSortedVec (pSubsAVec, s)
+                    orelse
                     let val m = Geom2d.pt (0.5 * (#x u + #x v), 0.5 * (#y u + #y v))
-                    in
-                      (case pointInPolys (#polys da, m) of M.Outside => false | _ => true)
-                      orelse pointOnLines (#lines da, m)
-                    end) lSubsB
-                  val keptPB = List.filter (fn (u, v) =>
-                    let val m = Geom2d.pt (0.5 * (#x u + #x v), 0.5 * (#y u + #y v))
-                    in
-                      (case pointInPolys (#polys db, m) of M.Boundary => true | _ => false)
-                      andalso not (pointOnLines (List.map (fn (x, y) => Vector.fromList [x, y]) pOutSegs, m))
-                    end) pSubsAB
+                    in case pointInPolys (#polys da, m) of M.Outside => false | _ => true end) lSubsB
+                  val keptPB = List.filter (fn s =>
+                    segInSortedVec (pSubsBVec, s)
+                    andalso not (segInSortedVec (pOutSubsVec, s))) pSubsA
                   val raw = keptLA @ keptLB @ keptPB
                   val dedupRaw =
                     let
-                      val canon = List.map (fn (u, v) =>
-                        if cmpPtLex (u, v) = LESS then (u, v) else (v, u)) raw
-                      val sorted = ListSort.sort (fn ((a1, b1), (a2, b2)) =>
-                        case cmpPtLex (a1, a2) of EQUAL => cmpPtLex (b1, b2) | ord => ord) canon
+                      val canon = List.map canonSeg raw
+                      val sorted = ListSort.sort cmpSegCanon canon
                       fun go ([], acc) = List.rev acc
                         | go ((u, v) :: rest, acc) =
                             case acc of
@@ -942,7 +946,9 @@ struct
                     in
                       go (sorted, [])
                     end
-                  val filtered = List.filter (fn (u, v) =>
+                  val filtered = List.filter (fn s as (u, v) =>
+                    not (segInSortedVec (pOutSubsVec, s))
+                    andalso
                     let val m = Geom2d.pt (0.5 * (#x u + #x v), 0.5 * (#y u + #y v))
                     in
                       case pointInPolys (pOut, m) of M.Outside => true | _ => false
@@ -970,12 +976,8 @@ struct
                 List.filter (fn p =>
                   (case pointInPolys (pOut, p) of M.Outside => true | _ => false)
                   andalso not (pointOnLines (lineSegs, p))) (dedupPts (!candPts))
-
-              val pFinal = List.map (shiftPoly (ox, oy)) pOut
-              val lFinal = List.map (Vector.map (shiftPt (ox, oy))) lineSegs
-              val ptFinal = List.map (shiftPt (ox, oy)) ptOut
             in
-              assembleOverlay (srid, emptyKind, pFinal, lFinal, ptFinal)
+              assembleOverlay (srid, emptyKind, pOut, lineSegs, ptOut)
             end
       | _ => emptyForKind (srid, emptyKind)
     end
@@ -986,28 +988,32 @@ struct
     let
       val srid = checkSrid (a, b)
       val () = (checkLimits (lim, a); checkLimits (lim, b))
-      val da0 = decompose a
-      val db0 = decompose b
-      val emptyKind = #kind da0
-      val (ox, oy) = shiftOrigin (a, b)
-      val da = shiftDecomp (~ox, ~oy) da0
-      val db = shiftDecomp (~ox, ~oy) db0
+      val da = decompose a
+      val db = decompose b
+      val emptyKind = #kind da
       val pOut =
         case (#polys da, #polys db) of
           ([], _) => []
         | (pa, []) => pa
         | (pa, pb) => M.polygonDiff (pa, pb)
-      val segsB = segsOfLines (#lines db) @ segsOfPolys (#polys db)
+      val lSegsA = segsOfLines (#lines da)
+      val lSegsB = segsOfLines (#lines db)
+      val pSegsB = segsOfPolys (#polys db)
+      val segsB = lSegsB @ pSegsB
       val lOut =
-        if List.null (#lines da) then []
+        if List.null lSegsA then []
         else
           let
-            val subs = splitLinesAgainstSegs (lim, #lines da, segsB)
-            val kept = List.filter (fn (u, v) =>
+            val subs = splitSegsAgainstSegs (lim, lSegsA, segsB)
+            val bSubsVec =
+              if List.null segsB then Vector.fromList []
+              else Vector.fromList (splitSegsAgainstSegs (lim, segsB, lSegsA))
+            val kept = List.filter (fn s as (u, v) =>
+              not (segInSortedVec (bSubsVec, s))
+              andalso
               let val m = Geom2d.pt (0.5 * (#x u + #x v), 0.5 * (#y u + #y v))
               in
-                (case pointInPolys (#polys db, m) of M.Outside => true | _ => false)
-                andalso not (pointOnLines (#lines db, m))
+                case pointInPolys (#polys db, m) of M.Outside => true | _ => false
               end) subs
           in
             segsToPolylines kept
@@ -1017,11 +1023,8 @@ struct
           (case pointInPolys (#polys db, p) of M.Outside => true | _ => false)
           andalso not (pointOnLines (#lines db, p))
           andalso not (List.exists (fn q => samePt (p, q)) (#pts db))) (dedupPts (#pts da))
-      val pFinal = List.map (shiftPoly (ox, oy)) pOut
-      val lFinal = List.map (Vector.map (shiftPt (ox, oy))) lOut
-      val ptFinal = List.map (shiftPt (ox, oy)) ptOut
     in
-      assembleOverlay (srid, emptyKind, pFinal, lFinal, ptFinal)
+      assembleOverlay (srid, emptyKind, pOut, lOut, ptOut)
     end
 
   fun difference (a, b) = differenceWith L.defaults (a, b)
@@ -1030,39 +1033,46 @@ struct
     let
       val srid = checkSrid (a, b)
       val () = (checkLimits (lim, a); checkLimits (lim, b))
-      val da0 = decompose a
-      val db0 = decompose b
-      val emptyKind = if #kind da0 = #kind db0 then #kind da0 else 3
-      val (ox, oy) = shiftOrigin (a, b)
-      val da = shiftDecomp (~ox, ~oy) da0
-      val db = shiftDecomp (~ox, ~oy) db0
+      val da = decompose a
+      val db = decompose b
+      val emptyKind = if #kind da = #kind db then #kind da else 3
       val pOut =
         case (#polys da, #polys db) of
           ([], []) => []
         | (pa, []) => pa
         | ([], pb) => pb
         | (pa, pb) => M.polygonXor (pa, pb)
-      val segsA = segsOfLines (#lines da) @ segsOfPolys (#polys da)
-      val segsB = segsOfLines (#lines db) @ segsOfPolys (#polys db)
+      val lSegsA = segsOfLines (#lines da)
+      val lSegsB = segsOfLines (#lines db)
+      val pSegsA = segsOfPolys (#polys da)
+      val pSegsB = segsOfPolys (#polys db)
+      val segsA = lSegsA @ pSegsA
+      val segsB = lSegsB @ pSegsB
       val lOut =
-        let
-          val subsA =
-            if List.null (#lines da) then []
-            else List.filter (fn (u, v) =>
+        if List.null lSegsA andalso List.null lSegsB then []
+        else
+          let
+            val lSubsA = splitSegsAgainstSegs (lim, lSegsA, segsB)
+            val lSubsB = splitSegsAgainstSegs (lim, lSegsB, segsA)
+            val aAllSubsVec =
+              if List.null segsA orelse List.null lSegsB then Vector.fromList []
+              else Vector.fromList (splitSegsAgainstSegs (lim, segsA, lSegsB))
+            val bAllSubsVec =
+              if List.null segsB orelse List.null lSegsA then Vector.fromList []
+              else Vector.fromList (splitSegsAgainstSegs (lim, segsB, lSegsA))
+            val subsA = List.filter (fn s as (u, v) =>
+              not (segInSortedVec (bAllSubsVec, s))
+              andalso
               let val m = Geom2d.pt (0.5 * (#x u + #x v), 0.5 * (#y u + #y v))
-              in (case pointInPolys (#polys db, m) of M.Outside => true | _ => false)
-                 andalso not (pointOnLines (#lines db, m)) end)
-              (splitLinesAgainstSegs (lim, #lines da, segsB))
-          val subsB =
-            if List.null (#lines db) then []
-            else List.filter (fn (u, v) =>
+              in case pointInPolys (#polys db, m) of M.Outside => true | _ => false end) lSubsA
+            val subsB = List.filter (fn s as (u, v) =>
+              not (segInSortedVec (aAllSubsVec, s))
+              andalso
               let val m = Geom2d.pt (0.5 * (#x u + #x v), 0.5 * (#y u + #y v))
-              in (case pointInPolys (#polys da, m) of M.Outside => true | _ => false)
-                 andalso not (pointOnLines (#lines da, m)) end)
-              (splitLinesAgainstSegs (lim, #lines db, segsA))
-        in
-          segsToPolylines (subsA @ subsB)
-        end
+              in case pointInPolys (#polys da, m) of M.Outside => true | _ => false end) lSubsB
+          in
+            segsToPolylines (subsA @ subsB)
+          end
       val ptOut =
         let
           val inA = List.filter (fn p =>
@@ -1078,31 +1088,18 @@ struct
             (case pointInPolys (pOut, p) of M.Outside => true | _ => false)
             andalso not (pointOnLines (lOut, p))) (dedupPts (inA @ inB))
         end
-      val pFinal = List.map (shiftPoly (ox, oy)) pOut
-      val lFinal = List.map (Vector.map (shiftPt (ox, oy))) lOut
-      val ptFinal = List.map (shiftPt (ox, oy)) ptOut
     in
-      assembleOverlay (srid, emptyKind, pFinal, lFinal, ptFinal)
+      assembleOverlay (srid, emptyKind, pOut, lOut, ptOut)
     end
 
   fun symDifference (a, b) = symDifferenceWith L.defaults (a, b)
 
-  fun unaryUnionWith (lim : L.limits) (gs : G.t vector) : G.t =
-    let
-      val srid = checkSridVec gs
-      val nonEmpty = ref ([] : G.t list)
-      val () = Vector.app (fn g =>
-        (checkLimits (lim, g);
-         if not (G.isEmpty g) then nonEmpty := g :: !nonEmpty else ())) gs
-      val items = List.rev (!nonEmpty)
-    in
-      case items of
-        [] => G.make srid G.XY (G.Polygon NONE)
-      | [single] => single
-      | first :: rest => List.foldl (fn (g, acc) => unionWith lim (acc, g)) first rest
-    end
-
-  fun unaryUnion gs = unaryUnionWith L.defaults gs
+  fun dissolveSingle (lim : L.limits) (g : G.t) : G.t =
+    case #geom g of
+      G.MultiPolygon _ => unionWith lim (g, G.make (#srid g) G.XY (G.Polygon NONE))
+    | G.MultiLineString _ => unionWith lim (g, G.make (#srid g) G.XY (G.LineString (Vector.fromList [])))
+    | G.GeometryCollection _ => unionWith lim (g, G.make (#srid g) G.XY (G.GeometryCollection (Vector.fromList [])))
+    | _ => g
 
   fun cascadedUnionWith (lim : L.limits) (gs : G.t vector) : G.t =
     let
@@ -1125,10 +1122,16 @@ struct
           in unionWith lim (mergeRange (lo, mid), mergeRange (mid, hi)) end
     in
       if n = 0 then G.make srid G.XY (G.Polygon NONE)
+      else if n = 1 then dissolveSingle lim (Vector.sub (sorted, 0))
       else mergeRange (0, n)
     end
 
   fun cascadedUnion gs = cascadedUnionWith L.defaults gs
+
+  fun unaryUnionWith (lim : L.limits) (gs : G.t vector) : G.t =
+    cascadedUnionWith lim gs
+
+  fun unaryUnion gs = unaryUnionWith L.defaults gs
 
   (* ---- Clip by rectangle ---- *)
 
@@ -1224,27 +1227,43 @@ struct
       if Real.== (tol, 0.0) orelse G.isEmpty target then g
       else
         let
-          val targetPts = Vector.map G.toGeom2dPoint (G.toPoints target)
+          val targetPts = Vector.fromList (List.map G.toGeom2dPoint
+            (List.filter G.isFiniteCoord (Vector.foldr (op ::) [] (G.toPoints target))))
+          val nTarget = Vector.length targetPts
           val tolSq = tol * tol
+          val rtreeOpt =
+            if nTarget > 64 then
+              SOME (S.bulkLoadRtree (Vector.tabulate (nTarget, fn i =>
+                let val tp = Vector.sub (targetPts, i)
+                in (i, {minX = #x tp, minY = #y tp, maxX = #x tp, maxY = #y tp}) end)))
+            else NONE
 
           fun snapCoord (c : G.coord) : G.coord =
-            let
-              val p = G.toGeom2dPoint c
-              val best = ref (NONE : (Geom2d.point * real) option)
-              val () = Vector.app (fn tp =>
-                let val d2 = (#x tp - #x p) * (#x tp - #x p) + (#y tp - #y p) * (#y tp - #y p)
-                in
-                  if d2 <= tolSq then
-                    case !best of
-                      NONE => best := SOME (tp, d2)
-                    | SOME (_, bd) => if d2 < bd then best := SOME (tp, d2) else ()
-                  else ()
-                end) targetPts
-            in
-              case !best of
-                NONE => c
-              | SOME (tp, _) => {x = #x tp, y = #y tp, z = #z c, m = #m c}
-            end
+            if not (G.isFiniteCoord c) then c
+            else
+              let
+                val p = G.toGeom2dPoint c
+                val best = ref (NONE : (Geom2d.point * real) option)
+                fun tryTp (tp : Geom2d.point) =
+                  let val d2 = (#x tp - #x p) * (#x tp - #x p) + (#y tp - #y p) * (#y tp - #y p)
+                  in
+                    if d2 <= tolSq then
+                      case !best of
+                        NONE => best := SOME (tp, d2)
+                      | SOME (_, bd) => if d2 < bd then best := SOME (tp, d2) else ()
+                    else ()
+                  end
+                val () =
+                  case rtreeOpt of
+                    SOME rt =>
+                      List.app (fn idx => tryTp (Vector.sub (targetPts, idx)))
+                        (S.queryRtreePoint (rt, p, tol))
+                  | NONE => Vector.app tryTp targetPts
+              in
+                case !best of
+                  NONE => c
+                | SOME (tp, _) => {x = #x tp, y = #y tp, z = #z c, m = #m c}
+              end
 
           fun snapSeq (isRing : bool) (cs : G.coord vector) : G.coord vector =
             let
@@ -1270,19 +1289,35 @@ struct
                         val pb = G.toGeom2dPoint b
                         val dx = #x pb - #x pa
                         val dy = #y pb - #y pa
-                        val l2 = dx * dx + dy * dy
+                        val sc = Real.max (Real.abs dx, Real.abs dy)
                         val mids = ref ([] : (real * G.coord) list)
+                        fun tryMidTp (tp : Geom2d.point) =
+                          let
+                            val sdx = dx / sc
+                            val sdy = dy / sc
+                            val sl2 = sdx * sdx + sdy * sdy
+                            val d2 = Geom2d.pointToSegDistSq (tp, pa, pb)
+                            val t = (((#x tp - #x pa) / sc) * sdx + ((#y tp - #y pa) / sc) * sdy) / sl2
+                          in
+                            if d2 <= tolSq andalso t > 1.0e~9 andalso t < 1.0 - 1.0e~9 then
+                              mids := (t, G.fromGeom2dPoint tp) :: !mids
+                            else ()
+                          end
                         val () =
-                          if l2 > 1.0e~30 then
-                            Vector.app (fn tp =>
-                              let
-                                val d2 = Geom2d.pointToSegDistSq (tp, pa, pb)
-                                val t = ((#x tp - #x pa) * dx + (#y tp - #y pa) * dy) / l2
-                              in
-                                if d2 <= tolSq andalso t > 1.0e~9 andalso t < 1.0 - 1.0e~9 then
-                                  mids := (t, G.fromGeom2dPoint tp) :: !mids
-                                else ()
-                              end) targetPts
+                          if G.isFiniteCoord a andalso G.isFiniteCoord b
+                             andalso Real.isFinite sc andalso sc > 1.0e~30 then
+                            case rtreeOpt of
+                              SOME rt =>
+                                let
+                                  val sb = Geom2d.padBox tol {
+                                    minX = Real.min (#x pa, #x pb), minY = Real.min (#y pa, #y pb),
+                                    maxX = Real.max (#x pa, #x pb), maxY = Real.max (#y pa, #y pb)
+                                  }
+                                in
+                                  List.app (fn idx => tryMidTp (Vector.sub (targetPts, idx)))
+                                    (S.queryRtreeBox (rt, sb))
+                                end
+                            | NONE => Vector.app tryMidTp targetPts
                           else ()
                         val sortedMids = ListSort.sort (fn ((t1, _), (t2, _)) => Real.compare (t1, t2)) (!mids)
                       in
@@ -1377,9 +1412,18 @@ struct
                           val ixs = M.segmentIntersections (Vector.fromList [(a, b)], oVec)
                           val dx = #x b - #x a
                           val dy = #y b - #y a
-                          fun projT p = (#x p - #x a) * dx + (#y p - #y a) * dy
-                          val splitPts = ListSort.sort (fn (u, w) => Real.compare (projT u, projT w))
-                                           (List.map #point ixs)
+                          val sc = Real.max (Real.abs dx, Real.abs dy)
+                          val ux = if sc > 0.0 then dx / sc else 0.0
+                          val uy = if sc > 0.0 then dy / sc else 0.0
+                          fun projT p = (#x p - #x a) * ux + (#y p - #y a) * uy
+                          val rawSplitPts = ListSort.sort (fn (u, w) => Real.compare (projT u, projT w))
+                                              (List.map #point ixs)
+                          fun dedupSplits ([], acc) = List.rev acc
+                            | dedupSplits (p :: ps, acc) =
+                                case acc of
+                                  [] => dedupSplits (ps, [p])
+                                | prev :: _ => if samePt (prev, p) then dedupSplits (ps, acc) else dedupSplits (ps, p :: acc)
+                          val splitPts = dedupSplits (rawSplitPts, [])
                           fun processSplits [] = cur := b :: !cur
                             | processSplits (sp :: rest) =
                                 if samePt (sp, a) then processSplits rest
@@ -1414,11 +1458,16 @@ struct
   (* ---- RFC 7946 Antimeridian cutting and wrapping ---- *)
 
   fun wrapLon (x : real) : real =
-    let
-      val r = x - 360.0 * Real.fromInt (Real.floor ((x + 180.0) / 360.0))
-    in
-      if r > 180.0 then r - 360.0 else if r < ~180.0 then r + 360.0 else r
-    end
+    if not (Real.isFinite x) then x
+    else if x >= ~180.0 andalso x <= 180.0 then x
+    else
+      let
+        val m = Real.rem (x + 180.0, 360.0)
+        val r = if m < 0.0 then m + 360.0 else m
+        val v = r - 180.0
+      in
+        if Real.== (v, ~180.0) andalso x > 0.0 then 180.0 else v
+      end
 
   fun cutLineAntimeridian (cs : G.coord vector) : G.coord vector list =
     let
@@ -1429,7 +1478,10 @@ struct
         let
           val parts = ref ([] : G.coord list list)
           val cur = ref [Vector.sub (cs, 0)]
-          fun pushC c = cur := c :: !cur
+          fun pushC c =
+            case !cur of
+              prev :: _ => if G.coordEqual (prev, c) then () else cur := c :: !cur
+            | [] => cur := [c]
           fun flush () =
             let val ps = List.rev (!cur)
             in if List.length ps >= 2 then parts := ps :: !parts else () end
@@ -1459,10 +1511,11 @@ struct
                     val mCut = interpOpt (#m a, #m b, t)
                     val cExit = {x = exitX, y = yCut, z = zCut, m = mCut}
                     val cEnter = {x = enterX, y = yCut, z = zCut, m = mCut}
+                    val cNext = {x = x2, y = #y b, z = #z b, m = #m b}
                   in
                     pushC cExit;
                     flush ();
-                    cur := [{x = x2, y = #y b, z = #z b, m = #m b}, cEnter]
+                    cur := (if G.coordEqual (cEnter, cNext) then [cEnter] else [cNext, cEnter])
                   end
                 else pushC b;
                 step (i + 1)
@@ -1494,6 +1547,10 @@ struct
                 val rawX = wrapLon (#x p)
                 val k = Real.round ((#x prev - rawX) / 360.0)
                 val ux = rawX + 360.0 * Real.fromInt k
+                val _ =
+                  if not (Real.isFinite ux) orelse Real.abs (ux - x0) > 64.0 * 360.0 then
+                    E.fail (E.LimitExceeded, "antimeridian unwrapped ring span exceeds limit")
+                  else ()
               in
                 Array.update (arr, i, Geom2d.pt (ux, #y p));
                 go (i + 1)
@@ -1520,7 +1577,12 @@ struct
             in
               if Real.abs dx > 180.0 then
                 let
-                  val k = Real.ceil (Real.abs dx / 180.0)
+                  val ratio = Real.abs dx / 180.0
+                  val _ =
+                    if not (Real.isFinite ratio) orelse ratio > 1024.0 then
+                      E.fail (E.LimitExceeded, "antimeridian longitude span exceeds limit")
+                    else ()
+                  val k = Int.max (2, Real.ceil ratio)
                   fun addSub (j, a0) =
                     if j >= k then a0
                     else
@@ -1564,6 +1626,13 @@ struct
       if minX >= ~180.0 andalso maxX <= 180.0 then [subdivideLongPolyEdges uPoly]
       else
         let
+          val spanK = (maxX - minX) / 360.0
+          val _ =
+            if not (Real.isFinite minX) orelse not (Real.isFinite maxX)
+               orelse not (Real.isFinite spanK) orelse spanK > 64.0
+               orelse Real.abs minX > 1.0e8 orelse Real.abs maxX > 1.0e8 then
+              E.fail (E.LimitExceeded, "antimeridian unwrapped polygon span exceeds limit")
+            else ()
           val kMin = Real.floor ((minX + 180.0) / 360.0)
           val kMax = Real.floor ((maxX + 180.0) / 360.0)
           val pieces = ref ([] : M.polygon_with_holes list)

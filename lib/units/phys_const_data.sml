@@ -1,6 +1,7 @@
-(* Demand-loaded NIST CODATA 2022 & IAU 2012/2015 fundamental physical
-   constants data table (Basis-only types so demand-loading costs zero
-   when PhysConst is not referenced).
+(* Demand-loaded NIST CODATA 2022 & IAU 2012/2015 physical constants table.
+
+   Uses Basis-only types so demand-loading costs zero when `PhysConst` is not
+   referenced.
 
    Provenance:
      - NIST CODATA 2022 Recommended Values (Mohr et al. 2024,

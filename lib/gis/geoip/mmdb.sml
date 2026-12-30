@@ -256,9 +256,10 @@ struct
   fun decodeValueAt (limits : GisLimits.limits, bytes : Word8Vector.vector,
                      sectionStart : int, sectionEnd : int, startPos : int) : value * int =
     let
-      val maxItems = Int.min (#maxCoords limits, #maxParts limits)
-      val maxItemsCap = if maxItems < 256 then 256 else maxItems
+      val maxItemsCap = Int.min (#maxCoords limits, Int.max (64, #maxParts limits))
+      val maxBytesCap = clampToInt (#maxInputBytes limits)
       val itemsSeen = ref 0
+      val bytesDecoded = ref 0
 
       fun bumpItems () =
         let val n = !itemsSeen + 1
@@ -269,6 +270,17 @@ struct
           else
             itemsSeen := n
         end
+
+      fun chargeBytes (n : int, what : string) =
+        if n < 0 then
+          GisError.failDetail (GisError.FormatError, what ^ " has negative size", Int.toString n)
+        else if n > maxBytesCap - !bytesDecoded then
+          GisError.failDetail (GisError.LimitExceeded,
+            "MMDB decoded payload bytes exceeded limit",
+            IntInf.toString (IntInf.+ (IntInf.fromInt (!bytesDecoded), IntInf.fromInt n))
+            ^ " > " ^ Int.toString maxBytesCap)
+        else
+          bytesDecoded := !bytesDecoded + n
 
       fun dec (ptrDepth : int, nestDepth : int, pos : int) : value * int =
         let
@@ -319,7 +331,9 @@ struct
               in
                 case typ of
                   2 => (* Utf8String *)
-                    let val (s, pEnd) = readStringAt (bytes, pPayload, payloadSize, sectionEnd, clampToInt (#maxInputBytes limits))
+                    let
+                      val _ = chargeBytes (payloadSize, "Utf8String")
+                      val (s, pEnd) = readStringAt (bytes, pPayload, payloadSize, sectionEnd, maxBytesCap)
                     in (Utf8String s, pEnd) end
                 | 3 => (* Double *)
                     if payloadSize <> 8 then
@@ -330,8 +344,10 @@ struct
                     else
                       (Double (BinaryFloat.getF64BE (bytes, pPayload)), pPayload + 8)
                 | 4 => (* Bytes *)
-                    let val (v, pEnd) = readSliceVec (bytes, pPayload, payloadSize, sectionEnd,
-                                                      clampToInt (#maxInputBytes limits), "Bytes")
+                    let
+                      val _ = chargeBytes (payloadSize, "Bytes")
+                      val (v, pEnd) = readSliceVec (bytes, pPayload, payloadSize, sectionEnd,
+                                                    maxBytesCap, "Bytes")
                     in (Bytes v, pEnd) end
                 | 5 => (* Uint16 *)
                     if payloadSize > 2 then
@@ -479,7 +495,7 @@ struct
     | Uint32 w => Word64.fromLarge (Word32.toLarge w)
     | Uint64 w => w
     | Uint128 n =>
-        if IntInf.< (n, IntInf.fromInt 0) orelse IntInf.> (n, Word64.toLargeInt (Word64.fromInt ~1)) then
+        if IntInf.< (n, IntInf.fromInt 0) orelse IntInf.> (n, Word64.toLargeInt (0wxFFFFFFFFFFFFFFFF : Word64.word)) then
           GisError.fail (GisError.FormatError, what ^ " exceeds 64-bit unsigned range")
         else Word64.fromLargeInt n
     | _ => GisError.fail (GisError.FormatError, "expected unsigned integer for " ^ what)
@@ -540,6 +556,12 @@ struct
           GisError.failDetail (GisError.FormatError, "unsupported MMDB record_size", Int.toString recordSize)
         else ()
       val _ =
+        if IntInf.>= (IntInf.fromInt nodeCount, IntInf.pow (IntInf.fromInt 2, recordSize)) then
+          GisError.failDetail (GisError.FormatError,
+            "MMDB node_count exceeds record_size capacity",
+            Int.toString nodeCount ^ " >= 2^" ^ Int.toString recordSize)
+        else ()
+      val _ =
         if ipVersion <> 4 andalso ipVersion <> 6 then
           GisError.failDetail (GisError.FormatError, "unsupported MMDB ip_version", Int.toString ipVersion)
         else ()
@@ -576,6 +598,15 @@ struct
             "MMDB search tree + separator exceeds file bounds",
             "needed=" ^ IntInf.toString dataStartInf ^ ", marker=" ^ Int.toString markerPos)
         else ()
+      val treeSize = IntInf.toInt treeSizeInf
+      fun checkSep i =
+        if i >= separatorBytes then ()
+        else if Word8Vector.sub (bytes, treeSize + i) <> 0wx00 then
+          GisError.failDetail (GisError.FormatError,
+            "non-zero byte in 16-byte MMDB data section separator",
+            "offset " ^ Int.toString (treeSize + i))
+        else checkSep (i + 1)
+      val _ = checkSep 0
       val dataStart = IntInf.toInt dataStartInf
     in
       Db {bytes = bytes, meta = meta, dataStart = dataStart, dataEnd = markerPos, limits = limits}
@@ -748,7 +779,9 @@ struct
                  | NONE => SOME (mkPfx4 depth1, resolveRecord (db, recW1)))
           | NONE =>
               (case traverseBits (db, fn i => bitAt6 (mappedWs, i), 128) of
-                 SOME (depth2, recW2) => SOME (mkPfx4 depth2, resolveRecord (db, recW2))
+                 SOME (depth2, recW2) =>
+                   if depth2 >= 96 then SOME (mkPfx4 depth2, resolveRecord (db, recW2))
+                   else NONE
                | NONE => NONE)
         end
     | (6, IpAddr.V6) =>
@@ -756,7 +789,7 @@ struct
           val ws as (w0, w1, w2, w3) = IpAddr.toWords addr
           val isMapped = (w0 = 0w0 andalso w1 = 0w0 andalso w2 = 0wxFFFF)
           fun mkMappedFallbackPfx depth =
-            if depth <= 96 then valOf (IpPrefix.make (addr, 0))
+            if depth < 96 then valOf (IpPrefix.make (addr, 0))
             else
               let val v4Net = IpPrefix.network (valOf (IpPrefix.make (IpAddr.fromWord32 w3, depth - 96)))
               in valOf (IpPrefix.make (IpAddr.toMapped v4Net, depth)) end
@@ -775,7 +808,9 @@ struct
           | NONE =>
               if isMapped then
                 (case traverseBits (db, fn i => bitAt6 ((0w0, 0w0, 0w0, w3), i), 128) of
-                   SOME (depth2, recW2) => SOME (mkMappedFallbackPfx depth2, resolveRecord (db, recW2))
+                   SOME (depth2, recW2) =>
+                     if depth2 >= 96 then SOME (mkMappedFallbackPfx depth2, resolveRecord (db, recW2))
+                     else NONE
                  | NONE => NONE)
               else NONE
         end
@@ -808,7 +843,10 @@ struct
       val recSize = #recordSize meta
       val ipVer = #ipVersion meta
       val maxDepth = if ipVer = 4 then 32 else 128
-      val maxSteps = Int.max (65536, Int.min (#maxCoords limits, 4 * nodeCount + 1024))
+      val maxStepsInf =
+        IntInf.min (IntInf.fromInt (#maxCoords limits),
+          IntInf.+ (IntInf.* (IntInf.fromInt 4, IntInf.fromInt nodeCount), IntInf.fromInt 1024))
+      val maxSteps = Int.max (1, clampToInt maxStepsInf)
       val steps = ref 0
 
       fun checkStep () =
@@ -882,8 +920,13 @@ struct
     else if offset < 134744064 then 4
     else 5
 
+  val maxU32Inf : IntInf.int = IntInf.<< (IntInf.fromInt 1, 0w32)
+
   fun pushPointer (buf : ByteBuf.t, offset : int) =
-    if offset < 2048 then
+    if offset < 0 orelse IntInf.>= (IntInf.fromInt offset, maxU32Inf) then
+      GisError.failDetail (GisError.LimitExceeded, "MMDB pointer offset out of 32-bit range",
+        Int.toString offset)
+    else if offset < 2048 then
       let
         val v = offset div 256
         val b0 = offset mod 256
@@ -921,6 +964,11 @@ struct
 
   fun pushTypeAndSize (buf : ByteBuf.t, typ : int, size : int) =
     let
+      val _ =
+        if size < 0 orelse size >= 16843037 then
+          GisError.failDetail (GisError.LimitExceeded, "MMDB field size out of 24-bit range",
+            Int.toString size)
+        else ()
       val (ctrlType, extOpt) =
         if typ <= 7 then (typ, NONE)
         else (0, SOME (typ - 7))
@@ -1264,7 +1312,11 @@ struct
           NONE =>
             if IntInf.< (maxRecInf, IntInf.pow (IntInf.fromInt 2, 24)) then 24
             else if IntInf.< (maxRecInf, IntInf.pow (IntInf.fromInt 2, 28)) then 28
-            else 32
+            else if IntInf.< (maxRecInf, IntInf.pow (IntInf.fromInt 2, 32)) then 32
+            else
+              GisError.failDetail (GisError.LimitExceeded,
+                "MMDB records overflow 32-bit maximum recordSize",
+                "maxRecord=" ^ IntInf.toString maxRecInf)
         | SOME r =>
             let val cap = IntInf.pow (IntInf.fromInt 2, r)
             in
@@ -1299,6 +1351,12 @@ struct
       val metaBuf = ByteBuf.new 128
       val _ = encodeValueDedup (metaBuf, NONE, metaMap)
       val metaBytes = ByteBuf.toVector metaBuf
+      val _ =
+        if Word8Vector.length metaBytes + markerLen > maxMetadataScanBytes then
+          GisError.failDetail (GisError.LimitExceeded,
+            "MMDB metadata section exceeds 128 KiB spec limit",
+            Int.toString (Word8Vector.length metaBytes + markerLen))
+        else ()
 
       val nodeByteSize = (recSize * 2) div 8
       val totalCap = nodeCount * nodeByteSize + separatorBytes + dataLen + markerLen + Word8Vector.length metaBytes

@@ -225,20 +225,63 @@ struct
   fun parseSamReal (s : string, field : string, lineOpt : int option) : real =
     let
       val n = String.size s
+      fun badFloat () =
+        failBio (BioError.Format, "INVALID_FLOAT",
+                 "invalid float for " ^ field ^ ": '" ^ s ^ "'", lineOpt, NONE)
       val () =
         if n = 0 then
           failBio (BioError.Format, "EMPTY_FLOAT", "empty float for " ^ field, lineOpt, NONE)
         else ()
-      fun hasTilde i =
-        if i >= n then false
-        else if String.sub (s, i) = #"~" then true
-        else hasTilde (i + 1)
+      val (neg, i1) =
+        case String.sub (s, 0) of
+          #"-" => (true, 1)
+        | #"+" => (false, 1)
+        | _ => (false, 0)
+      fun scanDigits i =
+        if i < n andalso Ascii.isDigit (String.sub (s, i)) then scanDigits (i + 1)
+        else i
+      val i2 = scanDigits i1
+      val hasInt = i2 > i1
+      val hasDot = i2 < n andalso String.sub (s, i2) = #"."
+      val i3 = if hasDot then scanDigits (i2 + 1) else i2
+      val hasFrac = hasDot andalso i3 > i2 + 1
+      val () = if not (hasInt orelse hasFrac) then badFloat () else ()
+      val hasExp =
+        i3 < n andalso (String.sub (s, i3) = #"e" orelse String.sub (s, i3) = #"E")
+      val (expNeg, expDigStart, i4) =
+        if hasExp then
+          let
+            val e1 = i3 + 1
+            val (en, e2) =
+              if e1 < n andalso String.sub (s, e1) = #"-" then (true, e1 + 1)
+              else if e1 < n andalso String.sub (s, e1) = #"+" then (false, e1 + 1)
+              else (false, e1)
+            val e3 = scanDigits e2
+            val () = if e3 = e2 then badFloat () else ()
+          in
+            (en, e2, e3)
+          end
+        else
+          (false, i3, i3)
+      val () = if i4 <> n then badFloat () else ()
+      val cb = CharBuf.new (n + 3)
+      val () = if neg then CharBuf.pushChar (cb, #"~") else ()
       val () =
-        if hasTilde 0 then
-          failBio (BioError.Format, "INVALID_FLOAT",
-                   "invalid float for " ^ field ^ ": '" ^ s ^ "'", lineOpt, NONE)
+        if hasInt then CharBuf.pushString (cb, String.substring (s, i1, i2 - i1))
+        else CharBuf.pushChar (cb, #"0")
+      val () =
+        if hasDot then
+          (CharBuf.pushChar (cb, #".");
+           if hasFrac then CharBuf.pushString (cb, String.substring (s, i2 + 1, i3 - (i2 + 1)))
+           else CharBuf.pushChar (cb, #"0"))
         else ()
-      val norm = String.translate (fn #"-" => "~" | c => String.str c) s
+      val () =
+        if hasExp then
+          (CharBuf.pushChar (cb, #"e");
+           if expNeg then CharBuf.pushChar (cb, #"~") else ();
+           CharBuf.pushString (cb, String.substring (s, expDigStart, n - expDigStart)))
+        else ()
+      val norm = CharBuf.toString cb
     in
       case Real.fromString norm of
         SOME r =>
@@ -246,9 +289,7 @@ struct
           else
             failBio (BioError.Format, "NON_FINITE_FLOAT",
                      "non-finite float for " ^ field ^ ": '" ^ s ^ "'", lineOpt, NONE)
-      | NONE =>
-          failBio (BioError.Format, "INVALID_FLOAT",
-                   "invalid float for " ^ field ^ ": '" ^ s ^ "'", lineOpt, NONE)
+      | NONE => badFloat ()
     end
 
   (* ---- String Splitting Helpers ---- *)
@@ -602,6 +643,11 @@ struct
                         if !sawHdRef andalso mode = BioError.Strict then
                           failBio (BioError.Format, "DUPLICATE_SAM_HD",
                                    "duplicate @HD line in SAM header", SOME lineNo, NONE)
+                        else if mode = BioError.Strict andalso
+                                (not (null (!refSeqsRev)) orelse not (null (!readGroupsRev))
+                                 orelse not (null (!programsRev)) orelse not (null (!commentsRev))) then
+                          failBio (BioError.Format, "MISPLACED_SAM_HD",
+                                   "@HD header line must appear first in SAM header", SOME lineNo, NONE)
                         else sawHdRef := true
                       val tags = parseTags (tagStrs, lineNo)
                       val sawVn = ref false
@@ -920,7 +966,24 @@ struct
                                        "SAM i: tag overflows Int64", SOME lineNo, NONE))
                 end
             | #"f" => AuxFloat (parseSamReal (valStr, tag ^ ":f", SOME lineNo))
-            | #"Z" => AuxString valStr
+            | #"Z" =>
+                (if mode = BioError.Strict then
+                   let
+                     val vn = String.size valStr
+                     fun checkPrintable i =
+                       if i >= vn then ()
+                       else
+                         let val c = Char.ord (String.sub (valStr, i)) in
+                           if c < 32 orelse c > 126 then
+                             failBio (BioError.Format, "INVALID_AUX_STRING",
+                                      "SAM Z: tag contains non-printable character", SOME lineNo, NONE)
+                           else checkPrintable (i + 1)
+                         end
+                   in
+                     checkPrintable 0
+                   end
+                 else ();
+                 AuxString valStr)
             | #"H" =>
                 (case Hex.decode valStr of
                    SOME bv => AuxHex bv
@@ -1093,6 +1156,26 @@ struct
             val () =
               if qname = "" then
                 failBio (BioError.Format, "EMPTY_QNAME", "SAM QNAME must not be empty", SOME lineNo, NONE)
+              else if mode = BioError.Strict then
+                let
+                  val qn = String.size qname
+                  val () =
+                    if qn > 254 then
+                      failBio (BioError.Format, "QNAME_TOO_LONG",
+                               "SAM QNAME exceeds 254 bytes", SOME lineNo, NONE)
+                    else ()
+                  fun checkQnameChar i =
+                    if i >= qn then ()
+                    else
+                      let val code = Char.ord (String.sub (qname, i)) in
+                        if code < 33 orelse code > 126 orelse code = 64 then
+                          failBio (BioError.Format, "INVALID_QNAME_CHAR",
+                                   "SAM QNAME contains invalid character", SOME lineNo, NONE)
+                        else checkQnameChar (i + 1)
+                      end
+                in
+                  checkQnameChar 0
+                end
               else ()
             val flagInt = parseIntRange (flagStr, 0, 65535, "FLAG", SOME lineNo)
             val flag = Word16.fromInt flagInt
@@ -1117,7 +1200,12 @@ struct
             val cigar = parseCigar cigarStr
             val mateRefId =
               if rnext = "*" then NONE
-              else if rnext = "=" then refId
+              else if rnext = "=" then
+                (case (mode, refId) of
+                   (BioError.Strict, NONE) =>
+                     failBio (BioError.Format, "INVALID_RNEXT",
+                              "SAM RNEXT '=' is invalid when RNAME is '*'", SOME lineNo, NONE)
+                 | _ => refId)
               else
                 case StringMap.find (#refMap r, rnext) of
                   SOME rid => SOME rid
@@ -1154,6 +1242,11 @@ struct
                              ") <> QUAL length (" ^ fmtInt (BioSeq.qualLength q) ^ ")",
                              SOME lineNo, NONE)
                   else ()
+              | (NONE, SOME _) =>
+                  if mode = BioError.Strict then
+                    failBio (BioError.Format, "SAM_QUAL_WITHOUT_SEQ",
+                             "SAM QUAL must be '*' when SEQ is '*'", SOME lineNo, NONE)
+                  else ()
               | _ => ()
             val () =
               case (mode, cigar, seq) of
@@ -1167,8 +1260,8 @@ struct
                     else ()
                   end
               | _ => ()
-            fun parseAuxList ([], _, acc) = List.rev acc
-              | parseAuxList (f :: fs, cnt, acc) =
+            fun parseAuxList ([], _, _, acc) = List.rev acc
+              | parseAuxList (f :: fs, cnt, seenTags, acc) =
                   let
                     val nextCnt = cnt + 1
                     val () =
@@ -1180,10 +1273,17 @@ struct
                                      "SAM auxiliary tag count exceeds maxAuxTags (" ^ fmtInt cap ^ ")",
                                      SOME lineNo, NONE)
                           else ()
+                    val parsed as (tagName, _) = parseAuxField (f, mode, lineNo)
+                    val () =
+                      if mode = BioError.Strict andalso StringSet.member (seenTags, tagName) then
+                        failBio (BioError.Format, "DUPLICATE_SAM_AUX_TAG",
+                                 "duplicate SAM auxiliary tag '" ^ tagName ^ "'",
+                                 SOME lineNo, NONE)
+                      else ()
                   in
-                    parseAuxList (fs, nextCnt, parseAuxField (f, mode, lineNo) :: acc)
+                    parseAuxList (fs, nextCnt, StringSet.add (seenTags, tagName), parsed :: acc)
                   end
-            val aux = parseAuxList (auxFields, 0, [])
+            val aux = parseAuxList (auxFields, 0, StringSet.empty, [])
           in
             {qname = qname,
              flag = flag,
@@ -1272,6 +1372,23 @@ struct
     else
       let
         val hdr = #hdr w
+        val () =
+          let
+            val qn = #qname item
+            val qlen = String.size qn
+            fun hasBad i =
+              if i >= qlen then false
+              else
+                let val c = String.sub (qn, i) in
+                  c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"\000"
+                  orelse hasBad (i + 1)
+                end
+          in
+            if qlen = 0 orelse hasBad 0 then
+              failBio (BioError.Format, "INVALID_QNAME",
+                       "invalid SAM QNAME for writeRecord", NONE, NONE)
+            else ()
+          end
         val cb = CharBuf.new 128
         val rname =
           case #refId item of
@@ -1284,7 +1401,11 @@ struct
         val mapqStr =
           case #mapq item of
             NONE => "255"
-          | SOME q => fmtInt q
+          | SOME q =>
+              if q < 0 orelse q > 254 then
+                failBio (BioError.Format, "INVALID_MAPQ",
+                         "SAM MAPQ must be in 0..254, got " ^ fmtInt q, NONE, NONE)
+              else fmtInt q
         val rnext =
           case (#refId item, #mateRefId item) of
             (_, NONE) => "*"

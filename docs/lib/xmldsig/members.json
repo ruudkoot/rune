@@ -96,6 +96,13 @@
      "page": "sig/XML_DSIG.md#type-transform_hook"
     },
     {
+     "kind": "datatype",
+     "name": "trust_policy",
+     "spec": "datatype trust_policy =\n    EmbeddedKeyInfo\n  | ExplicitKey of public_key\n  | TrustAnchors of {\n      trustStore : PkiTrustStore.store,\n      verifyTime : DateTime.instant\n    }",
+     "doc": "Verification trust policy controlling how the signing key is authenticated.\n\n",
+     "page": "sig/XML_DSIG.md#type-trust_policy"
+    },
+    {
      "kind": "type",
      "name": "verify_result",
      "spec": "type verify_result = {\n  signatureId : string option,\n  algorithm : sig_alg,\n  signingTime : DateTime.instant option,\n  xades : xades_info option,\n  signedUris : string list,\n  certificates : cert_info list,\n  status : verify_status\n}",
@@ -227,6 +234,13 @@
      "spec": "val verifySignatureElement : {\n  sigElem : Xml.element,\n  inheritedNs : (string option * string) list,\n  resolveUri : string -> Word8Vector.vector option,\n  customTransforms : transform_hook list\n} -> verify_result",
      "doc": "`verifySignatureElement spec` verifies a `<ds:Signature>` element against `resolveUri` and `customTransforms`.\n\n",
      "page": "sig/XML_DSIG.md#val-verifysignatureelement"
+    },
+    {
+     "kind": "val",
+     "name": "verifySignatureElementWith",
+     "spec": "val verifySignatureElementWith : {\n  sigElem : Xml.element,\n  inheritedNs : (string option * string) list,\n  resolveUri : string -> Word8Vector.vector option,\n  customTransforms : transform_hook list,\n  trustPolicy : trust_policy\n} -> verify_result",
+     "doc": "`verifySignatureElementWith spec` verifies a `<ds:Signature>` element under an explicit `trustPolicy`.\n\nUse `ExplicitKey` or `TrustAnchors` so embedded `<ds:KeyInfo>` certificates cannot override caller-supplied keys or trust anchors.\n\n",
+     "page": "sig/XML_DSIG.md#val-verifysignatureelementwith"
     },
     {
      "kind": "val",

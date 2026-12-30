@@ -60,6 +60,7 @@ struct
     defaultElementNs : string option,
     defaultFunctionNs : string,
     stepCounter : int ref option,
+    callDepthRef : int ref option,
     callDepth : int
   }
 
@@ -202,6 +203,7 @@ struct
     defaultElementNs = NONE,
     defaultFunctionNs = XPathAst.fnNs,
     stepCounter = NONE,
+    callDepthRef = NONE,
     callDepth = 0
   }
 
@@ -228,6 +230,7 @@ struct
       defaultElementNs = #defaultElementNs d,
       defaultFunctionNs = #defaultFunctionNs d,
       stepCounter = #stepCounter d,
+      callDepthRef = #callDepthRef d,
       callDepth = #callDepth d
     }
 
@@ -252,6 +255,7 @@ struct
       defaultElementNs = #defaultElementNs d,
       defaultFunctionNs = #defaultFunctionNs d,
       stepCounter = #stepCounter d,
+      callDepthRef = #callDepthRef d,
       callDepth = #callDepth d
     }
 
@@ -276,6 +280,7 @@ struct
       defaultElementNs = #defaultElementNs d,
       defaultFunctionNs = #defaultFunctionNs d,
       stepCounter = #stepCounter d,
+      callDepthRef = #callDepthRef d,
       callDepth = #callDepth d
     }
 
@@ -300,6 +305,7 @@ struct
       defaultElementNs = #defaultElementNs d,
       defaultFunctionNs = #defaultFunctionNs d,
       stepCounter = #stepCounter d,
+      callDepthRef = #callDepthRef d,
       callDepth = #callDepth d
     }
 
@@ -324,6 +330,7 @@ struct
       defaultElementNs = #defaultElementNs d,
       defaultFunctionNs = #defaultFunctionNs d,
       stepCounter = #stepCounter d,
+      callDepthRef = #callDepthRef d,
       callDepth = #callDepth d
     }
 
@@ -348,6 +355,7 @@ struct
       defaultElementNs = #defaultElementNs d,
       defaultFunctionNs = #defaultFunctionNs d,
       stepCounter = #stepCounter d,
+      callDepthRef = #callDepthRef d,
       callDepth = #callDepth d
     }
 
@@ -372,6 +380,7 @@ struct
       defaultElementNs = #defaultElementNs d,
       defaultFunctionNs = #defaultFunctionNs d,
       stepCounter = #stepCounter d,
+      callDepthRef = #callDepthRef d,
       callDepth = #callDepth d
     }
 
@@ -396,6 +405,7 @@ struct
       defaultElementNs = #defaultElementNs d,
       defaultFunctionNs = #defaultFunctionNs d,
       stepCounter = #stepCounter d,
+      callDepthRef = #callDepthRef d,
       callDepth = #callDepth d
     }
 
@@ -420,6 +430,7 @@ struct
       defaultElementNs = #defaultElementNs d,
       defaultFunctionNs = #defaultFunctionNs d,
       stepCounter = #stepCounter d,
+      callDepthRef = #callDepthRef d,
       callDepth = #callDepth d
     }
 
@@ -444,6 +455,7 @@ struct
       defaultElementNs = #defaultElementNs d,
       defaultFunctionNs = #defaultFunctionNs d,
       stepCounter = #stepCounter d,
+      callDepthRef = #callDepthRef d,
       callDepth = #callDepth d
     }
 
@@ -468,6 +480,7 @@ struct
       defaultElementNs = #defaultElementNs d,
       defaultFunctionNs = #defaultFunctionNs d,
       stepCounter = #stepCounter d,
+      callDepthRef = #callDepthRef d,
       callDepth = #callDepth d
     }
 
@@ -492,6 +505,7 @@ struct
       defaultElementNs = #defaultElementNs d,
       defaultFunctionNs = #defaultFunctionNs d,
       stepCounter = #stepCounter d,
+      callDepthRef = #callDepthRef d,
       callDepth = #callDepth d
     }
 
@@ -516,6 +530,7 @@ struct
       defaultElementNs = #defaultElementNs d,
       defaultFunctionNs = #defaultFunctionNs d,
       stepCounter = #stepCounter d,
+      callDepthRef = #callDepthRef d,
       callDepth = #callDepth d
     }
 
@@ -540,6 +555,7 @@ struct
       defaultElementNs = #defaultElementNs d,
       defaultFunctionNs = #defaultFunctionNs d,
       stepCounter = #stepCounter d,
+      callDepthRef = #callDepthRef d,
       callDepth = depth
     }
 
@@ -587,6 +603,10 @@ struct
         case #stepCounter d of
           SOME r => SOME r
         | NONE => SOME (ref 0)
+      val depthRef =
+        case #callDepthRef d of
+          SOME r => SOME r
+        | NONE => SOME (ref (#callDepth d))
     in
       Dyn {
         contextItem = #contextItem d,
@@ -608,6 +628,7 @@ struct
         defaultElementNs = #defaultElementNs c,
         defaultFunctionNs = #defaultFunctionNs c,
         stepCounter = counter,
+        callDepthRef = depthRef,
         callDepth = #callDepth d
       }
     end
@@ -615,25 +636,79 @@ struct
   fun tickStep (Dyn d, spanOpt) : unit =
     case (#maxSteps (#limits d), #stepCounter d) of
       (SOME maxS, SOME r) =>
-        let val n = !r + 1
+        let val cur = !r
         in
-          r := n;
-          if n > maxS then
+          if cur >= maxS then
             XPathAst.fail ("FOER0000", "XPath evaluation exceeded maxSteps limit (" ^ Int.toString maxS ^ ")", spanOpt)
-          else ()
+          else r := cur + 1
         end
     | _ => ()
 
+  fun tickWork (Dyn d, units : int, spanOpt) : unit =
+    if units <= 0 then ()
+    else
+      case (#maxSteps (#limits d), #stepCounter d) of
+        (SOME maxS, SOME r) =>
+          let val cur = !r
+          in
+            if maxS <= 0 orelse cur >= maxS orelse units > maxS - cur then
+              (r := maxS;
+               XPathAst.fail ("FOER0000", "XPath evaluation exceeded maxSteps limit (" ^ Int.toString maxS ^ ")", spanOpt))
+            else
+              r := cur + units
+          end
+      | _ => ()
+
+  fun tickWorkInf (Dyn d, units : IntInf.int, spanOpt) : unit =
+    if IntInf.<= (units, IntInf.fromInt 0) then ()
+    else
+      case (#maxSteps (#limits d), #stepCounter d) of
+        (SOME maxS, SOME r) =>
+          let val cur = !r
+          in
+            if maxS <= 0 orelse cur >= maxS orelse IntInf.> (units, IntInf.fromInt (maxS - cur)) then
+              (r := maxS;
+               XPathAst.fail ("FOER0000", "XPath evaluation exceeded maxSteps limit (" ^ Int.toString maxS ^ ")", spanOpt))
+            else
+              r := cur + IntInf.toInt units
+          end
+      | _ => ()
+
   fun enterCall (Dyn d, spanOpt) : dyn =
-    let val nextDepth = #callDepth d + 1
+    let val curD = #callDepth d
     in
       case #maxCallDepth (#limits d) of
         SOME maxD =>
-          if nextDepth > maxD then
+          if curD >= maxD then
             XPathAst.fail ("FOER0000", "XPath evaluation exceeded maxCallDepth limit (" ^ Int.toString maxD ^ ")", spanOpt)
-          else withCallDepth nextDepth (Dyn d)
-      | NONE => withCallDepth nextDepth (Dyn d)
+          else withCallDepth (curD + 1) (Dyn d)
+      | NONE => withCallDepth (curD + 1) (Dyn d)
     end
+
+  fun withCallDepthGuard (ctx as Dyn d, spanOpt, f : dyn -> 'a) : 'a =
+    case #callDepthRef d of
+      SOME r =>
+        let
+          val curD = !r
+          val () =
+            case #maxCallDepth (#limits d) of
+              SOME maxD =>
+                if curD >= maxD then
+                  XPathAst.fail ("FOER0000", "XPath evaluation exceeded maxCallDepth limit (" ^ Int.toString maxD ^ ")", spanOpt)
+                else ()
+            | NONE => ()
+          val nextDepth = curD + 1
+          val () = r := nextDepth
+          val res =
+            (f (withCallDepth nextDepth ctx))
+            handle ex => (r := curD; raise ex)
+          val () = r := curD
+        in
+          res
+        end
+    | NONE =>
+        let val c' = enterCall (ctx, spanOpt)
+        in f c' end
 
   fun staticBaseUriOf (Dyn d) = #staticBaseUri d
   fun contextItemOf (Dyn d) = #contextItem d

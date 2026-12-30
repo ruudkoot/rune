@@ -21,13 +21,14 @@ structure Dap :> DAP
 | --- | --- | --- |
 | [`Dap`](../str/Dap.md) | Dap: the Debug Adapter Protocol's messages over Json. | [lib/dap/dap.sml](../../../../lib/dap/dap.sml) |
 
-The Debug Adapter Protocol's messages: requests, responses and events
-as values, read from JSON and written to it, framed as the protocol
-frames them (`Content-Length`, [`Framing`](../../jsonrpc/str/Framing.md)), and the events an adapter
-sends most.
+Debug Adapter Protocol messages and wire framing (`Content-Length`).
 
-Every message has a sequence number, which the side that sends it
-counts from 1; a response names the request it answers by its number.
+Requests, responses, and events are values read from and written to JSON,
+framed via [`Framing`](../../jsonrpc/str/Framing.md), together with constructors for the common adapter
+events.
+
+Every message has a non-negative sequence number, which the side that sends
+it counts from 1; a response names the request it answers by its number.
 
 ## Interface
 

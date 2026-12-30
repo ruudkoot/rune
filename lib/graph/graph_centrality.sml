@@ -433,8 +433,8 @@ struct
                     val () = scan 0
                     val s = !sumRef
                   in
-                    if s <= 0.0 then
-                      GraphError.fail (GraphError.InvalidArgument, "pageRank: teleport vector sums to zero")
+                    if not (Real.isFinite s) orelse s <= 0.0 then
+                      GraphError.fail (GraphError.InvalidArgument, "pageRank: teleport vector has invalid sum")
                     else
                       let fun norm i = if i >= nAct then () else
                             let val u = Array.sub (actArr, i)
@@ -461,6 +461,9 @@ struct
                     cnt := !cnt + 1;
                     wSum := !wSum + w
                   end) () (vw, u);
+                if not (Real.isFinite (!wSum)) then
+                  GraphError.fail (GraphError.InvalidArgument, "pageRank: outgoing edge weight sum overflow")
+                else ();
                 Array.update (outW, u, !wSum);
                 Array.update (outPtr, u, !cnt);
                 totalOut := !totalOut + !cnt;
@@ -658,30 +661,48 @@ struct
     end
 
   fun l2NormVec (v : real vector) : real =
-    Math.sqrt (Vector.foldl (fn (x, acc) => acc + x * x) 0.0 v)
+    let
+      val mx = Vector.foldl (fn (x, m) => Real.max (m, Real.abs x)) 0.0 v
+    in
+      if not (Real.isFinite mx) then mx
+      else if mx <= 0.0 then 0.0
+      else
+        mx * Math.sqrt (Vector.foldl (fn (x, acc) =>
+          let val r = x / mx in acc + r * r end) 0.0 v)
+    end
 
   fun normalizeL2 (v : real vector) : real vector =
     let val nm = l2NormVec v
     in
-      if nm <= 1.0e~300 then v
+      if not (Real.isFinite nm) orelse nm <= 0.0 then v
       else Vector.map (fn x => x / nm) v
     end
 
   fun l2NormArr (a : real array, actArr : int array, nAct : int) : real =
     let
-      fun lp (i, acc) =
-        if i >= nAct then Math.sqrt acc
-        else
-          let val x = Array.sub (a, Array.sub (actArr, i))
-          in lp (i + 1, acc + x * x) end
+      fun findMax (i, mx) =
+        if i >= nAct then mx
+        else findMax (i + 1, Real.max (mx, Real.abs (Array.sub (a, Array.sub (actArr, i)))))
+      val mx = findMax (0, 0.0)
     in
-      lp (0, 0.0)
+      if not (Real.isFinite mx) then mx
+      else if mx <= 0.0 then 0.0
+      else
+        let
+          fun lp (i, acc) =
+            if i >= nAct then mx * Math.sqrt acc
+            else
+              let val r = Array.sub (a, Array.sub (actArr, i)) / mx
+              in lp (i + 1, acc + r * r) end
+        in
+          lp (0, 0.0)
+        end
     end
 
   fun normalizeL2ArrInPlace (a : real array, actArr : int array, nAct : int) : unit =
     let val nm = l2NormArr (a, actArr, nAct)
     in
-      if nm <= 1.0e~300 then ()
+      if not (Real.isFinite nm) orelse nm <= 0.0 then ()
       else
         let
           fun lp i =
@@ -696,17 +717,29 @@ struct
 
   fun l2DiffArr (a : real array, b : real array, actArr : int array, nAct : int) : real =
     let
-      fun lp (i, acc) =
-        if i >= nAct then Math.sqrt acc
+      fun findMax (i, mx) =
+        if i >= nAct then mx
         else
-          let
-            val u = Array.sub (actArr, i)
-            val d = Array.sub (a, u) - Array.sub (b, u)
-          in
-            lp (i + 1, acc + d * d)
-          end
+          let val u = Array.sub (actArr, i)
+          in findMax (i + 1, Real.max (mx, Real.abs (Array.sub (a, u) - Array.sub (b, u)))) end
+      val mx = findMax (0, 0.0)
     in
-      lp (0, 0.0)
+      if not (Real.isFinite mx) then mx
+      else if mx <= 0.0 then 0.0
+      else
+        let
+          fun lp (i, acc) =
+            if i >= nAct then mx * Math.sqrt acc
+            else
+              let
+                val u = Array.sub (actArr, i)
+                val r = (Array.sub (a, u) - Array.sub (b, u)) / mx
+              in
+                lp (i + 1, acc + r * r)
+              end
+        in
+          lp (0, 0.0)
+        end
     end
 
   fun dotArr (a : real array, b : real array, actArr : int array, nAct : int) : real =
@@ -786,7 +819,7 @@ struct
       val hasEdge = validateWeightedEdgesAndCheck (vw, true)
       val maxRow = maxInRowSum (vw, actArr, nAct, true)
     in
-      if nAct = 0 orelse not hasEdge then
+      if nAct = 0 orelse not hasEdge orelse maxRow <= 0.0 then
         {scores = Vector.tabulate (n, fn _ => 0.0), iterations = 0, residual = 0.0, converged = true}
       else
         let
@@ -890,7 +923,7 @@ struct
         (* Symmetric strictly diagonally dominant -> SPD: solve (I - alpha * A) x = beta via Jacobi-PCG over CSR *)
         let
           val bNorm = l2NormVec betaVec
-          val stopTol = tol * bNorm
+          val stopTol = Real.min (tol, tol * bNorm)
           val x = Array.array (n, 0.0)
         in
           if bNorm <= 0.0 then
@@ -1134,6 +1167,7 @@ struct
           val distReal = Array.array (n, Real.posInf)
           val qArr = Array.array (n, 0)
           val hp = newHeap4 n
+          val settledArr = Array.array (n, false)
 
           fun runSourceUnweighted s =
             let
@@ -1220,20 +1254,21 @@ struct
                 case heap4PopMin hp of
                   NONE => ()
                 | SOME (v, dv) =>
-                    if dv > Array.sub (distReal, v) then dijk ()
+                    if Array.sub (settledArr, v) orelse dv > Array.sub (distReal, v) then dijk ()
                     else
                       let
+                        val () = Array.update (settledArr, v, true)
                         val () = (Array.update (stackArr, !top, v); top := !top + 1)
                         val sv = Array.sub (sigma, v)
                       in
                         GraphCsr.viewFoldOut (fn (w, e, ()) =>
-                          if w = v then ()
+                          if w = v orelse Array.sub (settledArr, w) then ()
                           else
                             let
                               val ew = GraphCsr.viewEdgeWeight (vw, e)
                               val nd = dv + ew
                               val dw = Array.sub (distReal, w)
-                              val tolEq = 1.0e~12 * Real.max (1.0, nd)
+                              val tolEq = if Real.isFinite dw then 1.0e~12 * Real.min (nd, dw) else 0.0
                             in
                               if not (Real.isFinite dw) orelse nd < dw - tolEq then
                                 (Array.update (distReal, w, nd);
@@ -1273,6 +1308,7 @@ struct
                 else
                   let val w = Array.sub (stackArr, k)
                   in
+                    Array.update (settledArr, w, false);
                     Array.update (distReal, w, Real.posInf);
                     Array.update (sigma, w, 0.0);
                     Array.update (delta, w, 0.0);
@@ -1413,12 +1449,20 @@ struct
             else nAct
           fun floorLog2 x =
             if x <= 1 then 0 else 1 + floorLog2 (x div 2)
-          val rkBound =
-            Real.ceil ((0.5 / (eps * eps)) * (Real.fromInt (floorLog2 (Int.max (2, vd - 1))) + 1.0 + Math.ln (2.0 / delta)))
+          val epsEff = eps * (Real.fromInt (nAct - 2) / Real.fromInt nAct)
+          val rkReal =
+            (0.5 / (epsEff * epsEff)) *
+            (Real.fromInt (floorLog2 (Int.max (2, vd - 1))) + 1.0 + Math.ln (2.0 / delta))
+          val maxSafeSamples = 1000000000
           val omega =
             case maxSampOpt of
-              SOME ms => Int.min (ms, Int.max (1, rkBound))
-            | NONE => Int.max (1, rkBound)
+              SOME ms =>
+                if ms = 0 then 0
+                else if not (Real.isFinite rkReal) orelse rkReal >= Real.fromInt ms then ms
+                else Int.min (ms, Int.max (1, Real.ceil rkReal))
+            | NONE =>
+                if not (Real.isFinite rkReal) orelse rkReal >= Real.fromInt maxSafeSamples then maxSafeSamples
+                else Int.max (1, Real.ceil rkReal)
           val minSamples = Int.min (omega, 64)
           val logDeltaW = Math.ln (2.0 * Real.fromInt nAct / delta)
 
@@ -1575,13 +1619,18 @@ struct
                 end
 
               fun search (curF, nxtF, curB, nxtB) =
-                if DynArray.length curF = 0 orelse DynArray.length curB = 0 then ()
-                else if !bestDist >= 0 andalso 2 * !dF >= !bestDist andalso 2 * !dB > !bestDist then ()
-                else if !bestDist >= 0 then
-                  if 2 * !dF < !bestDist then
-                    (expandLevelF (curF, nxtF); search (nxtF, curF, curB, nxtB))
-                  else
-                    (expandLevelB (curB, nxtB); search (curF, nxtF, nxtB, curB))
+                if !bestDist >= 0 then
+                  let
+                    val needF = 2 * !dF < !bestDist andalso DynArray.length curF > 0
+                    val needB = 2 * !dB <= !bestDist andalso DynArray.length curB > 0
+                  in
+                    if not needF andalso not needB then ()
+                    else if needF then
+                      (expandLevelF (curF, nxtF); search (nxtF, curF, curB, nxtB))
+                    else
+                      (expandLevelB (curB, nxtB); search (curF, nxtF, nxtB, curB))
+                  end
+                else if DynArray.length curF = 0 orelse DynArray.length curB = 0 then ()
                 else if DynArray.length curF <= DynArray.length curB then
                   (expandLevelF (curF, nxtF); search (nxtF, curF, curB, nxtB))
                 else
@@ -1710,7 +1759,7 @@ struct
                 case heap4PopMin hpF of
                   NONE => ()
                 | SOME (x, dx) =>
-                    if dx > Array.sub (distF, x) then stepF ()
+                    if Array.sub (settledF, x) = stamp orelse dx > Array.sub (distF, x) then stepF ()
                     else
                       let val sx = Array.sub (sigmaF, x)
                       in
@@ -1722,18 +1771,25 @@ struct
                             let
                               val ew = GraphCsr.viewEdgeWeight (vw, e)
                               val nd = dx + ew
-                              val tolEq = 1.0e~12 * Real.max (1.0, nd)
                               val () =
-                                if Array.sub (seenF, y) <> stamp orelse nd < Array.sub (distF, y) - tolEq then
-                                  (Array.update (seenF, y, stamp);
-                                   Array.update (distF, y, nd);
-                                   Array.update (sigmaF, y, sx);
-                                   Array.update (predsF, y, [x]);
-                                   heap4PushOrDecrease (hpF, y, nd))
-                                else if Real.abs (nd - Array.sub (distF, y)) <= tolEq then
-                                  (Array.update (sigmaF, y, Array.sub (sigmaF, y) + sx);
-                                   Array.update (predsF, y, x :: Array.sub (predsF, y)))
-                                else ()
+                                if Array.sub (settledF, y) = stamp then ()
+                                else
+                                  let
+                                    val ySeen = Array.sub (seenF, y) = stamp
+                                    val dyPrev = Array.sub (distF, y)
+                                    val tolEq = if ySeen then 1.0e~12 * Real.min (nd, dyPrev) else 0.0
+                                  in
+                                    if not ySeen orelse nd < dyPrev - tolEq then
+                                      (Array.update (seenF, y, stamp);
+                                       Array.update (distF, y, nd);
+                                       Array.update (sigmaF, y, sx);
+                                       Array.update (predsF, y, [x]);
+                                       heap4PushOrDecrease (hpF, y, nd))
+                                    else if Real.abs (nd - dyPrev) <= tolEq then
+                                      (Array.update (sigmaF, y, Array.sub (sigmaF, y) + sx);
+                                       Array.update (predsF, y, x :: Array.sub (predsF, y)))
+                                    else ()
+                                  end
                             in
                               if Array.sub (settledB, y) = stamp then
                                 let val cand = dx + ew + Array.sub (distB, y)
@@ -1746,7 +1802,7 @@ struct
                 case heap4PopMin hpB of
                   NONE => ()
                 | SOME (y, dy) =>
-                    if dy > Array.sub (distB, y) then stepB ()
+                    if Array.sub (settledB, y) = stamp orelse dy > Array.sub (distB, y) then stepB ()
                     else
                       let val sy = Array.sub (sigmaB, y)
                       in
@@ -1758,18 +1814,25 @@ struct
                             let
                               val ew = GraphCsr.viewEdgeWeight (vw, e)
                               val nd = dy + ew
-                              val tolEq = 1.0e~12 * Real.max (1.0, nd)
                               val () =
-                                if Array.sub (seenB, x) <> stamp orelse nd < Array.sub (distB, x) - tolEq then
-                                  (Array.update (seenB, x, stamp);
-                                   Array.update (distB, x, nd);
-                                   Array.update (sigmaB, x, sy);
-                                   Array.update (predsB, x, [y]);
-                                   heap4PushOrDecrease (hpB, x, nd))
-                                else if Real.abs (nd - Array.sub (distB, x)) <= tolEq then
-                                  (Array.update (sigmaB, x, Array.sub (sigmaB, x) + sy);
-                                   Array.update (predsB, x, y :: Array.sub (predsB, x)))
-                                else ()
+                                if Array.sub (settledB, x) = stamp then ()
+                                else
+                                  let
+                                    val xSeen = Array.sub (seenB, x) = stamp
+                                    val dxPrev = Array.sub (distB, x)
+                                    val tolEq = if xSeen then 1.0e~12 * Real.min (nd, dxPrev) else 0.0
+                                  in
+                                    if not xSeen orelse nd < dxPrev - tolEq then
+                                      (Array.update (seenB, x, stamp);
+                                       Array.update (distB, x, nd);
+                                       Array.update (sigmaB, x, sy);
+                                       Array.update (predsB, x, [y]);
+                                       heap4PushOrDecrease (hpB, x, nd))
+                                    else if Real.abs (nd - dxPrev) <= tolEq then
+                                      (Array.update (sigmaB, x, Array.sub (sigmaB, x) + sy);
+                                       Array.update (predsB, x, y :: Array.sub (predsB, x)))
+                                    else ()
+                                  end
                             in
                               if Array.sub (settledF, x) = stamp then
                                 let val cand = Array.sub (distF, x) + ew + dy
@@ -1779,19 +1842,24 @@ struct
                       end
 
               fun search () =
-                case (heap4PeekMin hpF, heap4PeekMin hpB) of
-                  (NONE, _) => ()
-                | (_, NONE) => ()
-                | (SOME (_, kf), SOME (_, kb)) =>
-                    let
-                      val bd = !bestDist
-                      val half = bd * 0.5
-                      val tolStop = 1.0e~11 * Real.max (1.0, bd)
-                    in
-                      if Real.isFinite bd andalso kf >= half - tolStop andalso kb > half + tolStop then ()
+                let
+                  val bd = !bestDist
+                  val half = bd * 0.5
+                  val tolStop = if Real.isFinite bd then 1.0e~10 * bd else 0.0
+                in
+                  case (heap4PeekMin hpF, heap4PeekMin hpB) of
+                    (NONE, NONE) => ()
+                  | (NONE, SOME (_, kb)) =>
+                      if Real.isFinite bd andalso kb <= half + 2.0 * tolStop then (stepB (); search ())
+                      else ()
+                  | (SOME (_, kf), NONE) =>
+                      if Real.isFinite bd andalso kf < half - 0.5 * tolStop then (stepF (); search ())
+                      else ()
+                  | (SOME (_, kf), SOME (_, kb)) =>
+                      if Real.isFinite bd andalso kf >= half - 0.5 * tolStop andalso kb > half + 2.0 * tolStop then ()
                       else if kf <= kb then (stepF (); search ())
                       else (stepB (); search ())
-                    end
+                end
 
               val () = search ()
               val bd = !bestDist
@@ -1800,7 +1868,7 @@ struct
               else
                 let
                   val half = bd * 0.5
-                  val tolBd = 1.0e~10 * Real.max (1.0, bd)
+                  val tolBd = 1.0e~10 * bd
                   val sigmaTotal = ref 0.0
                   val nOrdF = DynArray.length orderF
                   fun collectCut i =
@@ -1820,7 +1888,7 @@ struct
                                   val dy = Array.sub (distB, y)
                                 in
                                   if dx + ew >= half - tolBd * 0.5
-                                     andalso dy <= half + tolBd * 0.5
+                                     andalso dy <= half + 2.0 * tolBd
                                      andalso Real.abs (dx + ew + dy - bd) <= tolBd
                                   then
                                     let val sy = Array.sub (sigmaB, y)
@@ -1919,7 +1987,7 @@ struct
                       val empVar = Real.max (0.0, (s2 - s1 * mean) / rt1)
                       val rad = Math.sqrt ((2.0 * empVar * logDeltaW) / rt) + linearTerm
                     in
-                      if rad > eps then false else chk (i + 1)
+                      if rad > epsEff then false else chk (i + 1)
                     end
               in
                 chk 0
@@ -1959,10 +2027,11 @@ struct
           val isUndir = (dir = GraphCsr.Undirected)
           val scale =
             if totalSamples = 0 then 0.0
-            else if normalized then 1.0 / Real.fromInt totalSamples
+            else if normalized then
+              (Real.fromInt nAct / Real.fromInt (nAct - 2)) / Real.fromInt totalSamples
             else
               let
-                val pairs = Real.fromInt (nAct - 1) * Real.fromInt (nAct - 2)
+                val pairs = Real.fromInt nAct * Real.fromInt (nAct - 1)
                 val factor = if isUndir then 0.5 * pairs else pairs
               in
                 factor / Real.fromInt totalSamples
@@ -2186,7 +2255,37 @@ struct
                 val r = Array.sub (reachP, u)
                 val sd = Array.sub (sumD, u)
                 val score =
-                  if r = 0 orelse sd <= 0.0 orelse kEff <= 0 then 0.0
+                  if kEff <= 0 then
+                    (* pivots = 1 and u is the sole pivot: compute u's exact closeness directly *)
+                    let
+                      val () = ssspReuse (vw, weighted, u, dist, qArr, hp)
+                      val reachU = ref 0
+                      val sumDU = ref 0.0
+                      fun scanU j =
+                        if j >= nAct then ()
+                        else
+                          let val v = Array.sub (actArr, j)
+                          in
+                            if v <> u then
+                              let val d = Array.sub (dist, v)
+                              in
+                                if Real.isFinite d then
+                                  (reachU := !reachU + 1; sumDU := !sumDU + d)
+                                else ()
+                              end
+                            else ();
+                            scanU (j + 1)
+                          end
+                      val () = scanU 0
+                      val ru = !reachU
+                    in
+                      if ru = 0 orelse !sumDU <= 0.0 then 0.0
+                      else if normalized then
+                        let val rru = Real.fromInt ru
+                        in (rru * rru) / (Real.fromInt (nAct - 1) * !sumDU) end
+                      else 1.0 / !sumDU
+                    end
+                  else if r = 0 orelse sd <= 0.0 then 0.0
                   else
                     let
                       val estSum = sd * (Real.fromInt (nAct - 1) / Real.fromInt kEff)

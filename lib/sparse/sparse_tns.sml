@@ -238,49 +238,11 @@ struct
           end
       end
 
-  fun isNonFiniteToken (raw : string) : bool =
-    let
-      val lower = String.map Char.toLower raw
-    in
-      lower = "nan" orelse lower = "+nan" orelse lower = "-nan"
-      orelse lower = "inf" orelse lower = "+inf" orelse lower = "-inf"
-      orelse lower = "infinity" orelse lower = "+infinity" orelse lower = "-infinity"
-    end
-
   fun parseRealStr (tok : string) : real =
-    let
-      val n = String.size tok
-      val () = if n = 0 then E.fail (E.InvalidFormat, "empty TNS value token") else ()
-      val sNorm =
-        if String.sub (tok, 0) = #"+" then String.extract (tok, 1, NONE)
-        else tok
-    in
-      if isNonFiniteToken tok then
-        E.fail (E.NonFiniteInput, ("non-finite value in TNS input: '" ^ tok ^ "'"))
-      else
-        case Real.fromString sNorm of
-          SOME r =>
-            if Real.isFinite r then r
-            else E.fail (E.NonFiniteInput, ("non-finite value in TNS input: '" ^ tok ^ "'"))
-        | NONE =>
-            E.fail (E.InvalidFormat, ("invalid real token in TNS input: '" ^ tok ^ "'"))
-    end
+    S.parseStrictReal "TNS" false false tok
 
   fun parseIntInfStr (tok : string) : IntInf.int =
-    let
-      val n = String.size tok
-      val () = if n = 0 then E.fail (E.InvalidFormat, "empty TNS integer token") else ()
-      val s0 =
-        if String.sub (tok, 0) = #"+" then String.extract (tok, 1, NONE)
-        else tok
-      val sNorm = String.map (fn #"-" => #"~" | c => c) s0
-    in
-      case IntInf.scan StringCvt.DEC Substring.getc (Substring.full sNorm) of
-        SOME (v, rem) =>
-          if Substring.isEmpty rem then v
-          else E.fail (E.InvalidFormat, ("invalid integer token in TNS input: '" ^ tok ^ "'"))
-      | NONE => E.fail (E.InvalidFormat, ("invalid integer token in TNS input: '" ^ tok ^ "'"))
-    end
+    S.parseStrictSignedIntInf "TNS" tok
 
   fun parseComplexStr (tok : string) : D.complex128 =
     let
@@ -437,6 +399,7 @@ struct
           (fn tok =>
             let
               val z = parseIntInfStr tok
+              val () = S.checkIntRangeForDtype dt tok z
               val tInf = T.scalar D.intInf z
               val casted =
                 T.cast dt tInf
@@ -452,6 +415,7 @@ struct
 
   fun inspectSource (lim : L.t) (src : ByteSource.source) : header =
     let
+      val () = L.validate lim
       val rankRef = ref (~1 : int)
       val maxDimsRef = ref (Array.array (0, 0))
       val nnzRef = ref 0
@@ -517,9 +481,13 @@ struct
 
   (* ---- Public `readSource` & `readFile` ---- *)
 
+  fun nextGrowCap (curCap : int, maxCap : int) : int =
+    if curCap >= maxCap div 2 then maxCap
+    else Int.min (maxCap, Int.max (64, curCap * 2))
+
   fun growIntArray (arr : int array, curLen : int, maxCap : int) : int array =
     let
-      val nextCap = Int.min (maxCap, Int.max (64, Array.length arr * 2))
+      val nextCap = nextGrowCap (Array.length arr, maxCap)
       val () =
         if nextCap <= curLen then
           E.fail (E.LimitExceeded, ("TNS entry count exceeds maxNnz " ^ Int.toString maxCap))
@@ -533,7 +501,7 @@ struct
 
   fun growRealArray (arr : RealArray.array, curLen : int, maxCap : int) : RealArray.array =
     let
-      val nextCap = Int.min (maxCap, Int.max (64, RealArray.length arr * 2))
+      val nextCap = nextGrowCap (RealArray.length arr, maxCap)
       val next = RealArray.array (nextCap, 0.0)
       fun cp i = if i >= curLen then () else (RealArray.update (next, i, RealArray.sub (arr, i)); cp (i + 1))
       val () = cp 0
@@ -543,7 +511,7 @@ struct
 
   fun growGenArray (arr : 'a array, curLen : int, maxCap : int, zero : 'a) : 'a array =
     let
-      val nextCap = Int.min (maxCap, Int.max (64, Array.length arr * 2))
+      val nextCap = nextGrowCap (Array.length arr, maxCap)
       val next = Array.array (nextCap, zero)
       fun cp i = if i >= curLen then () else (Array.update (next, i, Array.sub (arr, i)); cp (i + 1))
       val () = cp 0
@@ -556,6 +524,7 @@ struct
                  {shape = shapeOpt : int list option}
                  (src : ByteSource.source) : 'a ST.t =
     let
+      val () = L.validate lim
       val () =
         case shapeOpt of
           NONE => ()
@@ -616,7 +585,7 @@ struct
               growIntArray (Vector.sub (!coordArrsRef, ax), cur, maxNnzLim))
             val newCap =
               if r > 0 then Array.length (Vector.sub (newCoordArrs, 0))
-              else Int.min (maxNnzLim, Int.max (64, !capRef * 2))
+              else nextGrowCap (!capRef, maxNnzLim)
           in
             coordArrsRef := newCoordArrs;
             capRef := newCap;
@@ -702,9 +671,15 @@ struct
       val n = !nnzRef
     in
       if n = 0 then
-        (case shapeOpt of
-           SOME sh => ST.empty dt sh
-         | NONE => ST.empty dt [])
+        let
+          val sh = case shapeOpt of SOME s => s | NONE => []
+        in
+          ST.fromCoordsWithLimits lim dt {
+            shape = sh,
+            coords = List.tabulate (List.length sh, fn _ => Vector.fromList []),
+            values = Vector.fromList []
+          }
+        end
       else
         let
           val r = !rankRef

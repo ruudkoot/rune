@@ -71,7 +71,7 @@ struct
       in
         if n = 0 then 0
         else if dropLast then n div batchSize
-        else (n + batchSize - 1) div batchSize
+        else (n - 1) div batchSize + 1
       end
 
     fun foldBatches (f : 'b * 'acc -> 'acc) (init : 'acc) (rng : Random.gen)

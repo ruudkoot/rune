@@ -22,12 +22,11 @@ structure TomlPos :> TOML_POS
 | [`TomlPos`](../str/TomlPos.md) |  | [lib/toml/toml\_pos.sml](../../../../lib/toml/toml_pos.sml) |
 
 Source positions, spans, and structured diagnostics for TOML lexing,
-parsing, table provenance checks, date-time validation, path lookup,
-lossless editing, and emission.
+parsing, provenance checks, date-time validation, editing, and emission.
 
-Byte offsets use Rune's 63-bit `int` so streaming multi-gigabyte TOML
-inputs works without overflow or heap allocation. Line and column numbers
-are 1-based, with columns counted in Unicode scalar values.
+Byte offsets use [`IntInf.int`](../../basis/sig/INTEGER.md#type-int) so streaming multi-gigabyte TOML inputs works
+without overflow. Line and column numbers are 1-based, with columns counted
+in Unicode scalar values.
 
 ## Interface
 

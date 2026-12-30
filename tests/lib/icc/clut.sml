@@ -333,11 +333,28 @@ struct
              andalso near 0.01 (Vector.sub (cmykOut, 3), 0.0))
     end
 
+  (* 15-channel grid=1 CLUT must evaluate instantaneously (no 2^15 blowup when delta=0). *)
+  fun testGrid1AndHighDimClut () =
+    let
+      val clut15Bytes = Word8Vector.fromList [0w128, 0w64, 0w192]
+      val p15 = buildV4 ("prtr", "FCLR", "XYZ ",
+                         [("A2B0", encMft1 (15, 3, 1, idMat3, clut15Bytes))])
+      val inp15 = Vector.tabulate (15, fn i => Real.fromInt i / 15.0)
+      val xyz15 = Icc.toPcsXyz (p15, Icc.Perceptual) inp15
+      val xyzMax = 65535.0 / 32768.0
+    in
+      check ("15-channel grid=1 mft1 evaluates without 2^15 blowup",
+             near 1e~3 (#x xyz15, (128.0 / 255.0) * xyzMax)
+             andalso near 1e~3 (#y xyz15, (64.0 / 255.0) * xyzMax)
+             andalso near 1e~3 (#z xyz15, (192.0 / 255.0) * xyzMax))
+    end
+
   val tests =
     Test.describe "icc/clut"
       [Test.it "sakamoto-6-simplices" testSakamoto6Simplices,
        Test.it "v2-vs-v4-pcslab-scaling" testV2VsV4PcsLabScaling,
-       Test.it "4d-cmyk-and-mab-mba-pipelines" test4DCmykAndMabMbaPipelines]
+       Test.it "4d-cmyk-and-mab-mba-pipelines" test4DCmykAndMabMbaPipelines,
+       Test.it "grid1-and-highdim-clut" testGrid1AndHighDimClut]
 end
 
 structure IccClutTestsMain =

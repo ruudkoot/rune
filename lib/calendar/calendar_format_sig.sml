@@ -168,6 +168,8 @@ sig
 
   (* `toHttpDate inst` formats UTC instant `inst` as an RFC 9110 section 5.6.7 `IMF-fixdate` (e.g. `"Sun, 06 Nov 1994 08:49:37 GMT"`).
 
+     Raises: `CivilDate.CalendarError` if the UTC year of `inst` is outside `0000..9999`.
+
      Example: `toHttpDate (DateTime.instantFromEpochSeconds (IntInf.fromInt 784111777, 0)) = "Sun, 06 Nov 1994 08:49:37 GMT"` *)
   val toHttpDate : DateTime.instant -> string
 

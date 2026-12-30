@@ -783,6 +783,106 @@ struct
         } (Contract.Scale (Contract.Const 1.0, Contract.One Money.usd))))
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. Legal.resolveNettingSets with masterAgreementId = NONE and explicit csaId on dual-MA counterparty *)
+      val asOf = ymd (2026, 6, 15)
+      val eff = ymd (2020, 1, 1)
+      val b0 = Legal.withParty (Legal.emptyBook, mkParty ("OUR", "Our Bank", "OUR-CR", 10.0, 5.0, SOME "AA"))
+      val b1 = Legal.withParty (b0, mkParty ("CP", "Counterparty", "CP-CR", 50.0, 20.0, SOME "A"))
+      val b2 = Legal.withMasterAgreement (b1, mkMa {
+        id = "MA-1", version = Legal.Isda2002, partyA = "OUR", partyB = "CP",
+        eff = eff, term = NONE, enf = true, elig = NONE
+      })
+      val b3 = Legal.withMasterAgreement (b2, mkMa {
+        id = "MA-2", version = Legal.Isda2002, partyA = "OUR", partyB = "CP",
+        eff = eff, term = NONE, enf = true, elig = NONE
+      })
+      val b4 = Legal.withCsa (b3, mkCsa {
+        id = "CSA-2", maId = "MA-2", eff = eff, term = NONE, ccy = Money.usd,
+        curve = "USD-SOFR", dir = Legal.TwoWay, thC = 0.0, thO = 0.0,
+        mtaC = 0.0, mtaO = 0.0, ia = 0.0, mpor = 10, elig = NONE
+      })
+      val resolved = Legal.resolveNettingSets {
+        asOf = asOf,
+        ourParty = "OUR",
+        legalBook = b4,
+        trades = [{
+          tradeId = "T-CSA2",
+          ourParty = "OUR",
+          counterparty = "CP",
+          productClass = Legal.RatesProduct,
+          masterAgreementId = NONE,
+          csaId = SOME "CSA-2"
+        }]
+      }
+      val resolvedOk =
+        case resolved of
+          [ns] =>
+            #isNetted ns
+            andalso (case #masterAgreement ns of SOME ma => #id ma = "MA-2" | NONE => false)
+            andalso (case #pools ns of [pl] => #poolId pl = "CSA:CSA-2" | _ => false)
+        | _ => false
+
+      (* 2. Contract.advance multi-date Until preserves pre-KO cashflows and knocks out later/nested events *)
+      val d0 = ymd (2026, 1, 1)
+      val d1 = ymd (2026, 3, 1)
+      val d2 = ymd (2026, 6, 1)
+      val d3 = ymd (2026, 9, 1)
+      val d4 = ymd (2026, 12, 1)
+      fun spotAt d =
+        if d = d1 then 110.0
+        else if d = d2 then 125.0
+        else 90.0
+      fun evalObs (d, ob) =
+        case ob of
+          Contract.Const x => x
+        | Contract.EquitySpotObs _ => spotAt d
+        | _ => 0.0
+      fun evalCond (d, p) =
+        case p of
+          Contract.GtObs (a, b) => evalObs (d, a) > evalObs (d, b)
+        | _ => false
+      fun step (fromD, toD, c) =
+        Contract.advance {
+          fromDate = fromD, toDate = toD,
+          evalObsAt = evalObs, evalCondAt = evalCond, chooseOr = fn _ => true
+        } c
+      val koCond = Contract.GtObs (Contract.EquitySpotObs "AAPL", Contract.Const 120.0)
+      val koCoupons =
+        Contract.Until (koCond, Contract.allOf [
+          Contract.cashflow (d1, Money.usd, 25.0),
+          Contract.cashflow (d2, Money.usd, 25.0),
+          Contract.cashflow (d3, Money.usd, 25.0)
+        ])
+      val (bSpan, rSpan) = step (d0, d3, koCoupons)
+
+      val nestedKo =
+        Contract.When (Contract.AtDate d1,
+          Contract.Until (koCond,
+            Contract.When (Contract.AtDate d2, Contract.Scale (Contract.Const 50.0, Contract.One Money.usd))))
+      val (bNested, rNested) = step (d0, d2, nestedKo)
+
+      val koWithFuture =
+        Contract.Until (koCond, Contract.allOf [
+          Contract.cashflow (d1, Money.usd, 25.0),
+          Contract.cashflow (d4, Money.usd, 25.0)
+        ])
+      val (bFut, rFut) = step (d0, d2, koWithFuture)
+    in
+      check ("Legal.resolveNettingSets derives parent MA from explicit csaId when maId=NONE on dual-MA counterparty",
+        resolvedOk);
+      check ("Contract.advance multi-date Until pays pre-KO d1 coupon and knocks out d2 and d3",
+        approx (Money.amountIn (bSpan, Money.usd), 25.0, 1.0e~12)
+        andalso (case rSpan of Contract.Zero => true | _ => false));
+      check ("Contract.advance knocks out nested When(d1, Until(p, When(d2, ...))) when p triggers at d2",
+        List.null (Money.toAmounts bNested)
+        andalso (case rNested of Contract.Zero => true | _ => false));
+      check ("Contract.advance multi-date Until kills future residual when KO triggers at toDate",
+        approx (Money.amountIn (bFut, Money.usd), 25.0, 1.0e~12)
+        andalso (case rFut of Contract.Zero => true | _ => false))
+    end
+
   val tests =
     Test.describe "finance/legal_contracts"
       [Test.it "legal-book-validation-and-dates" legalBookValidation,
@@ -790,7 +890,8 @@ struct
        Test.it "contract-validation-and-bombs" contractValidationAndBombs,
        Test.it "contract-static-analysis" contractStaticAnalysis,
        Test.it "contract-simplification" contractSimplification,
-       Test.it "contract-advance-semantics" contractAdvanceSemantics]
+       Test.it "contract-advance-semantics" contractAdvanceSemantics,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure FinanceLegalContractsTestsMain =

@@ -234,48 +234,58 @@ struct
 
   (* Normalize EOLs (XML section 2.11) and verify every Unicode scalar value
      satisfies [2] Char and is not a [2a] RestrictedChar (in XML 1.1).
-     Returns (normalizedUtf8, nextPendingCR). *)
+     Returns (normalizedUtf8, nextPendingCR, nextPos). *)
   fun normalizeAndValidateChunk (ver : XmlName.version, pendingCR : bool, s : string,
                                  source : string option, pos : XmlPos.pos, stack : string list)
-      : string * bool =
+      : string * bool * XmlPos.pos =
     let
       val n = size s
 
       (* Ultra-fast scan: check if chunk is pure valid ASCII with no \r and
          no pendingCR, in which case we return s directly with zero allocation. *)
-      fun isFastClean i =
-        if i >= n then true
+      fun fastScan (i, line, col) =
+        if i >= n then SOME (line, col)
         else
           let val b = Char.ord (String.sub (s, i))
           in
-            if (b >= 0x20 andalso b <= 0x7E) orelse b = 0x09 orelse b = 0x0A then
-              isFastClean (i + 1)
-            else false
+            if (b >= 0x20 andalso b <= 0x7E) orelse b = 0x09 then
+              fastScan (i + 1, line, col + 1)
+            else if b = 0x0A then
+              fastScan (i + 1, line + 1, 1)
+            else NONE
           end
     in
-      if not pendingCR andalso isFastClean 0 then (s, false)
-      else
+      case (pendingCR, fastScan (0, #line pos, #column pos)) of
+        (false, SOME (endLine, endCol)) =>
+          (s, false, {byteOffset = IntInf.+ (#byteOffset pos, IntInf.fromInt n),
+                      bitOffset = 0, line = endLine, column = endCol})
+      | _ =>
         let
           val chunksRev = ref ([] : string list)
           fun emitSlice (a, b) =
             if b > a then chunksRev := String.substring (s, a, b - a) :: !chunksRev else ()
           fun emitStr t = chunksRev := t :: !chunksRev
 
-          fun checkCp (cp, curLine, curCol) =
+          fun checkCp (cp, curOff, curLine, curCol) =
             if not (XmlName.isChar (ver, cp)) then
               raise mkError (XmlPos.WellFormedness, "WFC-CHAR",
                 "illegal XML character U+" ^ Int.fmt StringCvt.HEX cp,
-                source, {byteOffset = #byteOffset pos, bitOffset = 0, line = curLine, column = curCol}, stack)
+                source, {byteOffset = IntInf.+ (#byteOffset pos, IntInf.fromInt curOff),
+                         bitOffset = 0, line = curLine, column = curCol}, stack)
             else if XmlName.isRestrictedChar (ver, cp) then
               raise mkError (XmlPos.WellFormedness, "WFC-RESTRICTED-CHAR",
                 "XML 1.1 RestrictedChar U+" ^ Int.fmt StringCvt.HEX cp ^
                 " may appear only as a character reference",
-                source, {byteOffset = #byteOffset pos, bitOffset = 0, line = curLine, column = curCol}, stack)
+                source, {byteOffset = IntInf.+ (#byteOffset pos, IntInf.fromInt curOff),
+                         bitOffset = 0, line = curLine, column = curCol}, stack)
             else ()
 
           fun loop (i, segStart, pendCR, line, col) =
             if i >= n then
-              (emitSlice (segStart, n); (String.concat (List.rev (!chunksRev)), pendCR))
+              (emitSlice (segStart, n);
+               (String.concat (List.rev (!chunksRev)), pendCR,
+                {byteOffset = IntInf.+ (#byteOffset pos, IntInf.fromInt n),
+                 bitOffset = 0, line = line, column = col}))
             else
               let val b = Char.ord (String.sub (s, i))
               in
@@ -300,21 +310,22 @@ struct
                   else if (b >= 0x20 andalso b <= 0x7E) orelse b = 0x09 then
                     loop (i + 1, segStart, false, line, col + 1)
                   else
-                    (checkCp (b, line, col);
+                    (checkCp (b, i, line, col);
                      loop (i + 1, segStart, false, line, col + 1))
                 else
                   case Utf8.decode (s, i) of
                     NONE =>
                       raise mkError (XmlPos.Encoding, "ENC-UTF8",
                         "invalid UTF-8 byte sequence in XML input",
-                        source, {byteOffset = #byteOffset pos, bitOffset = 0, line = line, column = col}, stack)
+                        source, {byteOffset = IntInf.+ (#byteOffset pos, IntInf.fromInt i),
+                                 bitOffset = 0, line = line, column = col}, stack)
                   | SOME (cp, len) =>
                       if ver = XmlName.V1_1 andalso (cp = 0x85 orelse cp = 0x2028) then
                         (emitSlice (segStart, i);
                          emitStr "\n";
                          loop (i + len, i + len, false, line + 1, 1))
                       else
-                        (checkCp (cp, line, col);
+                        (checkCp (cp, i, line, col);
                          loop (i + len, segStart, false, line, col + 1))
               end
         in
@@ -331,7 +342,8 @@ struct
         dec : Encoding.decoder,
         decl : decl_info,
         pendingCR : bool,
-        version : XmlName.version
+        version : XmlName.version,
+        pos : XmlPos.pos
       }
 
   type stream = {
@@ -561,7 +573,23 @@ struct
                   inputBytes = #inputBytes st, stage = Sniffing buf}
       else
         let
-          val bomInfo = Encoding.sniffBom (Word8VectorSlice.full buf)
+          val shouldSniffBom =
+            case transportEnc of
+              NONE => true
+            | SOME Encoding.Utf8 => true
+            | SOME Encoding.Utf16 => true
+            | SOME Encoding.Utf16BE => true
+            | SOME Encoding.Utf16LE => true
+            | SOME Encoding.Utf32 => true
+            | SOME Encoding.Utf32BE => true
+            | SOME Encoding.Utf32LE => true
+            | SOME Encoding.Ascii => kind = DocDecl
+            | SOME Encoding.Iso8859_1 => kind = DocDecl
+            | SOME _ => false
+
+          val bomInfo =
+            if shouldSniffBom then Encoding.sniffBom (Word8VectorSlice.full buf)
+            else NONE
           val (bomOpt, bomLen) =
             case bomInfo of
               SOME (b, n) => (SOME b, n)
@@ -575,13 +603,25 @@ struct
                 raise mkError (XmlPos.Encoding, "ENC-BOM",
                   "non-UTF-8 BOM conflicts with UTF-8 transport encoding",
                   source, XmlPos.start, stack)
-            | (SOME Encoding.Utf16BE, SOME Encoding.BomUtf16LE) =>
+            | (SOME Encoding.Utf16BE, SOME Encoding.BomUtf16BE) => ()
+            | (SOME Encoding.Utf16BE, SOME _) =>
                 raise mkError (XmlPos.Encoding, "ENC-BOM",
-                  "UTF-16LE BOM conflicts with UTF-16BE transport encoding",
+                  "BOM conflicts with UTF-16BE transport encoding",
                   source, XmlPos.start, stack)
-            | (SOME Encoding.Utf16LE, SOME Encoding.BomUtf16BE) =>
+            | (SOME Encoding.Utf16LE, SOME Encoding.BomUtf16LE) => ()
+            | (SOME Encoding.Utf16LE, SOME _) =>
                 raise mkError (XmlPos.Encoding, "ENC-BOM",
-                  "UTF-16BE BOM conflicts with UTF-16LE transport encoding",
+                  "BOM conflicts with UTF-16LE transport encoding",
+                  source, XmlPos.start, stack)
+            | (SOME Encoding.Utf32BE, SOME Encoding.BomUtf32BE) => ()
+            | (SOME Encoding.Utf32BE, SOME _) =>
+                raise mkError (XmlPos.Encoding, "ENC-BOM",
+                  "BOM conflicts with UTF-32BE transport encoding",
+                  source, XmlPos.start, stack)
+            | (SOME Encoding.Utf32LE, SOME Encoding.BomUtf32LE) => ()
+            | (SOME Encoding.Utf32LE, SOME _) =>
+                raise mkError (XmlPos.Encoding, "ENC-BOM",
+                  "BOM conflicts with UTF-32LE transport encoding",
                   source, XmlPos.start, stack)
             | (SOME Encoding.Ascii, SOME _) =>
                 raise mkError (XmlPos.Encoding, "ENC-BOM",
@@ -643,13 +683,13 @@ struct
                     val (rawText2, dec2) =
                       if isEof then (rawText ^ finishDecodeSafe (dec1, source, stack), dec1)
                       else (rawText, dec1)
-                    val (normText, pendCR) =
-                      normalizeAndValidateChunk (ver, false, rawText2, source, XmlPos.start, stack)
                     val bodyPos = {byteOffset = IntInf.fromInt bomLen, bitOffset = 0, line = 1, column = 1}
+                    val (normText, pendCR, nextPos) =
+                      normalizeAndValidateChunk (ver, false, rawText2, source, bodyPos, stack)
                     val st' = {kind = kind, vmode = vmode, extDocVer = extDocVer, transportEnc = transportEnc,
                                source = source, stack = stack, maxInputBytes = #maxInputBytes st,
                                inputBytes = #inputBytes st,
-                               stage = Ready {dec = dec2, decl = decl, pendingCR = pendCR, version = ver}}
+                               stage = Ready {dec = dec2, decl = decl, pendingCR = pendCR, version = ver, pos = nextPos}}
                   in
                     HeaderAndText {decl = decl, bodyStartPos = bodyPos, text = normText, stream = st'}
                   end
@@ -679,20 +719,20 @@ struct
                   val rawText2 =
                     if isEof then rawText ^ finishDecodeSafe (dec1, source, stack)
                     else rawText
-                  val (normText, pendCR) =
-                    normalizeAndValidateChunk (ver, false, rawText2, source, XmlPos.start, stack)
                   val bodyPos = {byteOffset = IntInf.fromInt bomLen, bitOffset = 0, line = 1, column = 1}
+                  val (normText, pendCR, nextPos) =
+                    normalizeAndValidateChunk (ver, false, rawText2, source, bodyPos, stack)
                   val st' = {kind = kind, vmode = vmode, extDocVer = extDocVer, transportEnc = transportEnc,
                              source = source, stack = stack, maxInputBytes = #maxInputBytes st,
                              inputBytes = #inputBytes st,
-                             stage = Ready {dec = dec1, decl = decl, pendingCR = pendCR, version = ver}}
+                             stage = Ready {dec = dec1, decl = decl, pendingCR = pendCR, version = ver, pos = nextPos}}
                 in
                   HeaderAndText {decl = decl, bodyStartPos = bodyPos, text = normText, stream = st'}
                 end
               else
-                (* Scan ASCII code units from bomLen until "?>" (capped at 1024 units) *)
+                (* Scan ASCII code units from bomLen until "?>" (capped at 16384 units) *)
                 let
-                  val maxUnits = 1024
+                  val maxUnits = 16384
                   fun findEnd (uIdx, acc) =
                     if uIdx >= maxUnits then
                       raise mkError (XmlPos.WellFormedness, "WFC-XMLDECL",
@@ -751,12 +791,12 @@ struct
                         val bodyPos =
                           advancePosDecl ({byteOffset = IntInf.fromInt bomLen, bitOffset = 0, line = 1, column = 1},
                                           declStr, declByteLen)
-                        val (normText, pendCR) =
+                        val (normText, pendCR, nextPos) =
                           normalizeAndValidateChunk (ver, false, rawText2, source, bodyPos, stack)
                         val st' = {kind = kind, vmode = vmode, extDocVer = extDocVer, transportEnc = transportEnc,
                                    source = source, stack = stack, maxInputBytes = #maxInputBytes st,
                                    inputBytes = #inputBytes st,
-                                   stage = Ready {dec = dec1, decl = declInfo, pendingCR = pendCR, version = ver}}
+                                   stage = Ready {dec = dec1, decl = declInfo, pendingCR = pendCR, version = ver, pos = nextPos}}
                       in
                         HeaderAndText {decl = declInfo, bodyStartPos = bodyPos, text = normText, stream = st'}
                       end
@@ -785,15 +825,15 @@ struct
     in
       case #stage st of
         Sniffing buf => trySniff (st, concatBytes (buf, slice), false)
-      | Ready {dec, decl, pendingCR, version} =>
+      | Ready {dec, decl, pendingCR, version, pos} =>
           let
             val (rawText, dec1) = decodeSliceSafe (dec, slice, #source st, #stack st)
-            val (normText, pendCR1) =
-              normalizeAndValidateChunk (version, pendingCR, rawText, #source st, XmlPos.start, #stack st)
+            val (normText, pendCR1, nextPos) =
+              normalizeAndValidateChunk (version, pendingCR, rawText, #source st, pos, #stack st)
             val st' = {kind = #kind st, vmode = #vmode st, extDocVer = #extDocVer st, transportEnc = #transportEnc st,
                        source = #source st, stack = #stack st, maxInputBytes = #maxInputBytes st,
                        inputBytes = nextTotal,
-                       stage = Ready {dec = dec1, decl = decl, pendingCR = pendCR1, version = version}}
+                       stage = Ready {dec = dec1, decl = decl, pendingCR = pendCR1, version = version, pos = nextPos}}
           in
             MoreText {text = normText, stream = st'}
           end
@@ -802,15 +842,15 @@ struct
   fun finish (st : stream) : feed_out =
     case #stage st of
       Sniffing buf => trySniff (st, buf, true)
-    | Ready {dec, decl, pendingCR, version} =>
+    | Ready {dec, decl, pendingCR, version, pos} =>
         let
           val tailRaw = finishDecodeSafe (dec, #source st, #stack st)
-          val (normText, _) =
-            normalizeAndValidateChunk (version, pendingCR, tailRaw, #source st, XmlPos.start, #stack st)
+          val (normText, _, nextPos) =
+            normalizeAndValidateChunk (version, pendingCR, tailRaw, #source st, pos, #stack st)
           val st' = {kind = #kind st, vmode = #vmode st, extDocVer = #extDocVer st, transportEnc = #transportEnc st,
                      source = #source st, stack = #stack st, maxInputBytes = #maxInputBytes st,
                      inputBytes = #inputBytes st,
-                     stage = Ready {dec = dec, decl = decl, pendingCR = false, version = version}}
+                     stage = Ready {dec = dec, decl = decl, pendingCR = false, version = version, pos = nextPos}}
         in
           MoreText {text = normText, stream = st'}
         end
@@ -820,12 +860,29 @@ struct
      multi-char EOL sequences like CR+NEL are normalized once, not twice. *)
   fun decodeExternalBytes {bytes : Word8Vector.vector, transportEnc : Encoding.scheme option,
                            vmode : XmlConfig.version_mode, docVer : XmlName.version,
+                           maxInputBytes : IntInf.int option,
                            source : string option, stack : string list} : decl_info * string =
     let
+      val nBytes = IntInf.fromInt (Word8Vector.length bytes)
+      val () =
+        case maxInputBytes of
+          SOME lim =>
+            if IntInf.> (nBytes, lim) then
+              raise mkError (XmlPos.Limit, "LIMIT-INPUT-BYTES",
+                "XML external entity exceeded maxInputBytes limit",
+                source, {byteOffset = nBytes, bitOffset = 0, line = 0, column = 0}, stack)
+            else ()
+        | NONE => ()
+      (* XML 1.1 section 4.3.4 permits XML 1.0 external entities inside an XML 1.1
+         document even when Force1_1 is selected for the document entity. *)
+      val effVmode =
+        case (docVer, vmode) of
+          (XmlName.V1_1, XmlConfig.Force1_1) => XmlConfig.Auto
+        | _ => vmode
       val st0 : stream = {
-        kind = ExtDecl, vmode = vmode, extDocVer = SOME docVer,
+        kind = ExtDecl, vmode = effVmode, extDocVer = SOME docVer,
         transportEnc = transportEnc, source = source, stack = stack,
-        maxInputBytes = NONE, inputBytes = IntInf.fromInt (Word8Vector.length bytes),
+        maxInputBytes = maxInputBytes, inputBytes = nBytes,
         stage = Sniffing (Word8Vector.fromList [])
       }
     in

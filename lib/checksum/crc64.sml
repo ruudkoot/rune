@@ -1,5 +1,5 @@
 (* ECMA-182 CRC-64-XZ (reflected polynomial 0xC96C5795D7870F42, init/xorout
-   0xFFFFFFFFFFFFFFFF) with a 256-entry lookup table. *)
+   0xFFFFFFFFFFFFFFFF) with slicing-by-4 lookup tables. *)
 
 (* Implements: CHECKSUM where type value = Word64.word *)
 structure Crc64Xz :> CHECKSUM where type value = Word64.word =
@@ -21,28 +21,59 @@ struct
       step (8, Word64.fromInt i)
     end
 
-  val table : Word64.word vector = Vector.tabulate (256, entryFor)
+  val table0 : Word64.word vector = Vector.tabulate (256, entryFor)
+
+  fun nextTable (prev : Word64.word vector) : Word64.word vector =
+    Vector.tabulate (256, fn i =>
+      let
+        val c = Vector.sub (prev, i)
+        val idx = Word8.toInt (Word8.fromLarge (Word64.toLarge c))
+      in
+        Word64.xorb (Word64.>> (c, 0w8), Vector.sub (table0, idx))
+      end)
+
+  val table1 : Word64.word vector = nextTable table0
+  val table2 : Word64.word vector = nextTable table1
+  val table3 : Word64.word vector = nextTable table2
 
   fun updateByte (crc : value, b : Word8.word) : value =
     let
-      val bw = Word64.fromInt (Word8.toInt b)
-      val idx = Word64.toInt (Word64.andb (Word64.xorb (crc, bw), 0wxFF))
+      val lo = Word8.fromLarge (Word64.toLarge crc)
+      val idx = Word8.toInt (Word8.xorb (lo, b))
     in
-      Word64.xorb (Word64.>> (crc, 0w8), Vector.sub (table, idx))
+      Word64.xorb (Word64.>> (crc, 0w8), Vector.sub (table0, idx))
     end
 
   fun updateRange (crc : value, v : Word8Vector.vector, start : int, stop : int) : value =
     let
-      fun go (i, c) =
+      fun tail (i, c) =
         if i >= stop then c
         else
           let
-            val bw = Word64.fromInt (Word8.toInt (Word8Vector.sub (v, i)))
-            val idx = Word64.toInt (Word64.andb (Word64.xorb (c, bw), 0wxFF))
-            val c' = Word64.xorb (Word64.>> (c, 0w8), Vector.sub (table, idx))
+            val lo = Word8.fromLarge (Word64.toLarge c)
+            val idx = Word8.toInt (Word8.xorb (lo, Word8Vector.sub (v, i)))
           in
-            go (i + 1, c')
+            tail (i + 1, Word64.xorb (Word64.>> (c, 0w8), Vector.sub (table0, idx)))
           end
+      fun go (i, c) =
+        if stop - i >= 4 then
+          let
+            val lo = Word32.fromLarge (Word64.toLarge c)
+            val b0 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i)))
+            val b1 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i + 1)))
+            val b2 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i + 2)))
+            val b3 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i + 3)))
+            val i0 = Word32.toInt (Word32.xorb (Word32.andb (lo, 0wxFF), b0))
+            val i1 = Word32.toInt (Word32.xorb (Word32.andb (Word32.>> (lo, 0w8), 0wxFF), b1))
+            val i2 = Word32.toInt (Word32.xorb (Word32.andb (Word32.>> (lo, 0w16), 0wxFF), b2))
+            val i3 = Word32.toInt (Word32.xorb (Word32.>> (lo, 0w24), b3))
+            val t =
+              Word64.xorb (Word64.xorb (Vector.sub (table3, i0), Vector.sub (table2, i1)),
+                           Word64.xorb (Vector.sub (table1, i2), Vector.sub (table0, i3)))
+          in
+            go (i + 4, Word64.xorb (Word64.>> (c, 0w32), t))
+          end
+        else tail (i, c)
     in
       go (start, crc)
     end
@@ -61,16 +92,34 @@ struct
     let
       val (arr, start, len) = Word8ArraySlice.base sl
       val stop = start + len
-      fun go (i, c) =
+      fun tail (i, c) =
         if i >= stop then c
         else
           let
-            val bw = Word64.fromInt (Word8.toInt (Word8Array.sub (arr, i)))
-            val idx = Word64.toInt (Word64.andb (Word64.xorb (c, bw), 0wxFF))
-            val c' = Word64.xorb (Word64.>> (c, 0w8), Vector.sub (table, idx))
+            val lo = Word8.fromLarge (Word64.toLarge c)
+            val idx = Word8.toInt (Word8.xorb (lo, Word8Array.sub (arr, i)))
           in
-            go (i + 1, c')
+            tail (i + 1, Word64.xorb (Word64.>> (c, 0w8), Vector.sub (table0, idx)))
           end
+      fun go (i, c) =
+        if stop - i >= 4 then
+          let
+            val lo = Word32.fromLarge (Word64.toLarge c)
+            val b0 = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i)))
+            val b1 = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i + 1)))
+            val b2 = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i + 2)))
+            val b3 = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i + 3)))
+            val i0 = Word32.toInt (Word32.xorb (Word32.andb (lo, 0wxFF), b0))
+            val i1 = Word32.toInt (Word32.xorb (Word32.andb (Word32.>> (lo, 0w8), 0wxFF), b1))
+            val i2 = Word32.toInt (Word32.xorb (Word32.andb (Word32.>> (lo, 0w16), 0wxFF), b2))
+            val i3 = Word32.toInt (Word32.xorb (Word32.>> (lo, 0w24), b3))
+            val t =
+              Word64.xorb (Word64.xorb (Vector.sub (table3, i0), Vector.sub (table2, i1)),
+                           Word64.xorb (Vector.sub (table1, i2), Vector.sub (table0, i3)))
+          in
+            go (i + 4, Word64.xorb (Word64.>> (c, 0w32), t))
+          end
+        else tail (i, c)
     in
       go (start, crc)
     end

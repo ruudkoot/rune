@@ -148,6 +148,16 @@ struct
 
   datatype ring_check = RingOk of Geom2d.point vector | RingBad of validity
 
+  fun dropTrailingSame (f : Geom2d.point, pts : Geom2d.point list) : Geom2d.point list =
+    let
+      fun trimRev [] = []
+        | trimRev (x :: xs) = if samePt (x, f) then trimRev xs else List.rev (x :: xs)
+    in
+      case pts of
+        [] => []
+      | h :: t => h :: trimRev (List.rev t)
+    end
+
   fun checkRing (ring : G.coord vector) : ring_check =
     let val n = Vector.length ring
     in
@@ -163,7 +173,7 @@ struct
           else
             let
               val openRaw = List.tabulate (n - 1, fn i => G.toGeom2dPoint (Vector.sub (ring, i)))
-              val clean = dedupConsecutive2D openRaw
+              val clean = dropTrailingSame (G.toGeom2dPoint first, dedupConsecutive2D openRaw)
               val cleanVec = Vector.fromList clean
               val m = Vector.length cleanVec
             in
@@ -192,7 +202,7 @@ struct
                       RingBad (invalid (RingSelfIntersection, "Ring self-intersection",
                         SOME (G.fromGeom2dPoint point)))
                   | NONE =>
-                      if Real.abs (ringSignedArea cleanVec) <= 1.0e~18 then
+                      if Real.== (ringSignedArea cleanVec, 0.0) then
                         RingBad (invalid (RepeatedPoint, "Polygon ring has zero area", SOME first))
                       else RingOk cleanVec
                 end
@@ -294,10 +304,22 @@ struct
               val holeVec = Vector.fromList (List.rev (!holeList))
               val extPoly = {exterior = extVec, holes = Vector.fromList []}
               val nRings = 1 + nh
-              val adj = Array.array (nRings, [] : int list)
-              fun addEdge (u, v) =
-                (Array.update (adj, u, v :: Array.sub (adj, u));
-                 Array.update (adj, v, u :: Array.sub (adj, v)))
+              val touchPtCount = ref 0
+              val touchPtMap = ref ([] : (int * Geom2d.point) list)
+              val touchIncidence = ref ([] : (int * int) list)
+              fun getTouchPtId (pt : Geom2d.point) : int =
+                case List.find (fn (_, q) => samePt (q, pt)) (!touchPtMap) of
+                  SOME (id, _) => id
+                | NONE =>
+                    let val id = !touchPtCount
+                    in
+                      touchPtCount := id + 1;
+                      touchPtMap := (id, pt) :: !touchPtMap;
+                      id
+                    end
+              fun addTouch (r1 : int, r2 : int, pt : Geom2d.point) : unit =
+                let val pid = getTouchPtId pt
+                in touchIncidence := (r1, pid) :: (r2, pid) :: !touchIncidence end
 
               (* Check each hole against exterior. *)
               fun checkHoleExt i =
@@ -319,7 +341,9 @@ struct
                           in
                             case M.pointInPolygonWithHoles (extPoly, testPt) of
                               M.Inside =>
-                                (if List.length touchPts = 1 then addEdge (0, i + 1) else ();
+                                (case touchPts of
+                                   [tp] => addTouch (0, i + 1, tp)
+                                 | _ => ();
                                  checkHoleExt (i + 1))
                             | _ =>
                                 invalid (HoleOutsideShell, "Hole lies outside exterior shell",
@@ -361,7 +385,9 @@ struct
                                     invalid (NestedHoles, "Hole nested inside another hole",
                                       SOME (G.fromGeom2dPoint (Vector.sub (hj, 0))))
                                   else
-                                    (if List.length touchPts = 1 then addEdge (i + 1, j + 1) else ();
+                                    (case touchPts of
+                                       [tp] => addTouch (i + 1, j + 1, tp)
+                                     | _ => ();
                                      inner (j + 1))
                             end
                       in
@@ -373,8 +399,18 @@ struct
                     ({exterior = Vector.fromList [], holes = Vector.fromList []}, hhRes)
                   else
                     let
-                      (* Cycle detection in ring touch graph => disconnected interior. *)
-                      val state = Array.array (nRings, 0) (* 0=unvisited, 1=active, 2=done *)
+                      (* Cycle detection in bipartite (ring <-> touch-point) incidence graph.
+                         Multiple rings meeting at a single shared point form a star (no cycle);
+                         only closed chains through >= 2 distinct touch points disconnect the interior. *)
+                      val nNodes = nRings + !touchPtCount
+                      val adj = Array.array (nNodes, [] : int list)
+                      fun addBipEdge (rNode, pNode) =
+                        if List.exists (fn x => x = pNode) (Array.sub (adj, rNode)) then ()
+                        else
+                          (Array.update (adj, rNode, pNode :: Array.sub (adj, rNode));
+                           Array.update (adj, pNode, rNode :: Array.sub (adj, pNode)))
+                      val () = List.app (fn (r, pid) => addBipEdge (r, nRings + pid)) (!touchIncidence)
+                      val state = Array.array (nNodes, 0) (* 0=unvisited, 1=active, 2=done *)
                       fun dfs (u, parent) =
                         (Array.update (state, u, 1);
                          let
@@ -388,7 +424,7 @@ struct
                            walk (Array.sub (adj, u))
                          end)
                       fun hasCycle i =
-                        if i >= nRings then false
+                        if i >= nNodes then false
                         else if Array.sub (state, i) = 0 andalso dfs (i, ~1) then true
                         else hasCycle (i + 1)
                     in
@@ -450,15 +486,84 @@ struct
                   Vector.app addR (#holes p);
                   Vector.fromList (!acc)
                 end
+              fun polyBox (p : M.polygon_with_holes) : Geom2d.box =
+                let
+                  val ext = #exterior p
+                  val p0 = Vector.sub (ext, 0)
+                  fun go (k, mnX, mnY, mxX, mxY) =
+                    if k >= Vector.length ext then
+                      {minX = mnX, minY = mnY, maxX = mxX, maxY = mxY}
+                    else
+                      let val q = Vector.sub (ext, k)
+                      in
+                        go (k + 1, Real.min (mnX, #x q), Real.min (mnY, #y q),
+                            Real.max (mxX, #x q), Real.max (mxY, #y q))
+                      end
+                in
+                  go (1, #x p0, #y p0, #x p0, #y p0)
+                end
+              fun projParam (a : Geom2d.point, b : Geom2d.point, p : Geom2d.point) : real =
+                let
+                  val dx = #x b - #x a
+                  val dy = #y b - #y a
+                  val scale = Real.max (Real.abs dx, Real.abs dy)
+                in
+                  if scale <= 0.0 then 0.0
+                  else
+                    let
+                      val ux = dx / scale
+                      val uy = dy / scale
+                      val denom = ux * ux + uy * uy
+                    in
+                      if denom <= 0.0 then 0.0
+                      else (((#x p - #x a) / scale) * ux + ((#y p - #y a) / scale) * uy) / denom
+                    end
+                end
+              fun findSegMidInside (segs : (Geom2d.point * Geom2d.point) vector,
+                                    ixPtsBySeg : Geom2d.point list array,
+                                    poly : M.polygon_with_holes) : Geom2d.point option =
+                let
+                  val ns = Vector.length segs
+                  fun scanSeg k =
+                    if k >= ns then NONE
+                    else
+                      let
+                        val (a, b) = Vector.sub (segs, k)
+                        val extras = Array.sub (ixPtsBySeg, k)
+                        val allPts = a :: b :: extras
+                        val sorted =
+                          ListSort.sort (fn (p, q) =>
+                            Real.compare (projParam (a, b, p), projParam (a, b, q))) allPts
+                        fun checkPairs [] = scanSeg (k + 1)
+                          | checkPairs [_] = scanSeg (k + 1)
+                          | checkPairs (u :: (rest as (v :: _))) =
+                              if samePt (u, v) then checkPairs rest
+                              else
+                                let val mid = Geom2d.pt (0.5 * (#x u + #x v), 0.5 * (#y u + #y v))
+                                in
+                                  case M.pointInPolygonWithHoles (poly, mid) of
+                                    M.Inside => SOME mid
+                                  | _ => checkPairs rest
+                                end
+                      in
+                        checkPairs sorted
+                      end
+                in
+                  scanSeg 0
+                end
+              val boxes = Vector.tabulate (np, fn i => polyBox (Array.sub (parsed, i)))
               fun checkPairs i =
                 if i >= np then validResult
                 else
                   let
                     val pi = Array.sub (parsed, i)
+                    val boxI = Vector.sub (boxes, i)
                     val si = allSegsOf pi
                     val posI = testPolyInteriorPoint pi
                     fun inner j =
                       if j >= np then checkPairs (i + 1)
+                      else if not (Option.isSome (Geom2d.intersectBox (boxI, Vector.sub (boxes, j)))) then
+                        inner (j + 1)
                       else
                         let
                           val pj = Array.sub (parsed, j)
@@ -492,6 +597,11 @@ struct
                                 | NONE =>
                                     let
                                       val posJ = testPolyInteriorPoint pj
+                                      val ixA = Array.array (Vector.length si, [] : Geom2d.point list)
+                                      val ixB = Array.array (Vector.length sj, [] : Geom2d.point list)
+                                      val () = List.app (fn {point, segA, segB, ...} =>
+                                        (Array.update (ixA, segA, point :: Array.sub (ixA, segA));
+                                         Array.update (ixB, segB, point :: Array.sub (ixB, segB)))) ixs
                                     in
                                       case M.pointInPolygonWithHoles (pi, posJ) of
                                         M.Inside =>
@@ -502,7 +612,17 @@ struct
                                              M.Inside =>
                                                invalid (NestedShells, "MultiPolygon shell nested inside another polygon",
                                                  SOME (G.fromGeom2dPoint posI))
-                                           | _ => inner (j + 1))
+                                           | _ =>
+                                               (case findSegMidInside (sj, ixB, pi) of
+                                                  SOME pt =>
+                                                    invalid (SelfIntersection, "MultiPolygon shells overlap",
+                                                      SOME (G.fromGeom2dPoint pt))
+                                                | NONE =>
+                                                    (case findSegMidInside (si, ixA, pj) of
+                                                       SOME pt =>
+                                                         invalid (SelfIntersection, "MultiPolygon shells overlap",
+                                                           SOME (G.fromGeom2dPoint pt))
+                                                     | NONE => inner (j + 1))))
                                     end
                               end
                         end
@@ -570,7 +690,7 @@ struct
             (proper orelse not (isAdj (segA, segB)) orelse not (samePt (point, sharedVertex (segA, segB))))) ixs
         in
           if not hasSelf then
-            if Real.abs (ringSignedArea arr) <= 1.0e~18 then []
+            if Real.== (ringSignedArea arr, 0.0) then []
             else [G.polygon {exterior = closeRing2D arr, holes = Vector.fromList []}]
           else
             (* Even-odd repair via polygonize + symmetric difference over planar cells. *)
@@ -742,7 +862,7 @@ struct
         let
           val openPts = Vector.tabulate (Vector.length res - 1, fn i => G.toGeom2dPoint (Vector.sub (res, i)))
         in
-          if Real.abs (ringSignedArea openPts) <= 1.0e~18 then NONE
+          if Real.== (ringSignedArea openPts, 0.0) then NONE
           else SOME res
         end
     end
@@ -803,7 +923,11 @@ struct
       orelse (o1 <= 0.0 andalso o2 <= 0.0 andalso o3 <= 0.0)
     end
 
-  fun segsCross (a : Geom2d.point, b : Geom2d.point, c : Geom2d.point, d : Geom2d.point) : bool =
+  fun ptOnSegBox (p : Geom2d.point, a : Geom2d.point, b : Geom2d.point) : bool =
+    #x p >= Real.min (#x a, #x b) andalso #x p <= Real.max (#x a, #x b)
+    andalso #y p >= Real.min (#y a, #y b) andalso #y p <= Real.max (#y a, #y b)
+
+  fun segsConflict (a : Geom2d.point, b : Geom2d.point, c : Geom2d.point, d : Geom2d.point) : bool =
     let
       val o1 = M.orient2d (a, b, c)
       val o2 = M.orient2d (a, b, d)
@@ -811,8 +935,21 @@ struct
       val o4 = M.orient2d (c, d, b)
       val opp12 = (o1 > 0.0 andalso o2 < 0.0) orelse (o1 < 0.0 andalso o2 > 0.0)
       val opp34 = (o3 > 0.0 andalso o4 < 0.0) orelse (o3 < 0.0 andalso o4 > 0.0)
+      fun touchesBeyond (shared, other1, other2) =
+        Real.== (M.orient2d (shared, other1, other2), 0.0)
+        andalso ((#x other1 - #x shared) * (#x other2 - #x shared)
+                 + (#y other1 - #y shared) * (#y other2 - #y shared) > 0.0)
     in
-      opp12 andalso opp34
+      if opp12 andalso opp34 then true
+      else if samePt (a, c) then touchesBeyond (a, b, d)
+      else if samePt (a, d) then touchesBeyond (a, b, c)
+      else if samePt (b, c) then touchesBeyond (b, a, d)
+      else if samePt (b, d) then touchesBeyond (b, a, c)
+      else if Real.== (o1, 0.0) andalso ptOnSegBox (c, a, b) then true
+      else if Real.== (o2, 0.0) andalso ptOnSegBox (d, a, b) then true
+      else if Real.== (o3, 0.0) andalso ptOnSegBox (a, c, d) then true
+      else if Real.== (o4, 0.0) andalso ptOnSegBox (b, c, d) then true
+      else false
     end
 
   fun simplifyPreserveTopology (tol : real, g : G.t) : G.t =
@@ -1038,7 +1175,7 @@ struct
                               in
                                 if w < 0 orelse not (Array.sub (alive, u)) then false
                                 else if u = p orelse u = vi orelse w = n orelse w = p orelse w = vi orelse u = n then false
-                                else segsCross (pa, pc, ptOf u, ptOf w)
+                                else segsConflict (pa, pc, ptOf u, ptOf w)
                               end) candSegs
                         in
                           not segConflict
@@ -1149,13 +1286,14 @@ struct
               let
                 val a = Vector.sub (cs, i)
                 val b = Vector.sub (cs, i + 1)
-                val dx = #x b - #x a
-                val dy = #y b - #y a
-                val l = Math.sqrt (dx * dx + dy * dy)
+                val l = Geom2d.dist (G.toGeom2dPoint a, G.toGeom2dPoint b)
               in
-                if l > maxLen then
+                if Real.isFinite l andalso l > maxLen then
                   let
-                    val k = Int.min (65536, Real.ceil (l / maxLen))
+                    val ratio = l / maxLen
+                    val k =
+                      if not (Real.isFinite ratio) orelse ratio >= 65536.0 then 65536
+                      else Int.max (1, Real.ceil ratio)
                     fun add j =
                       if j > k then ()
                       else

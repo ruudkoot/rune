@@ -1355,9 +1355,27 @@ struct
       build vs
     end
 
+  fun isGroundTotal (sig0 : Signature.t, ord : TermOrder.order_spec) : bool =
+    let
+      val allSyms = Signature.symbols sig0
+      fun allInPrec (prec : TermOrder.precedence) : bool =
+        let
+          val ranks = buildPrecedenceMap prec
+        in
+          List.all (fn sym => SymMap.member (ranks, sym)) allSyms
+        end
+    in
+      case ord of
+        TermOrder.Lpo prec => allInPrec prec
+      | TermOrder.Kbo {precedence, ...} => allInPrec precedence
+      | TermOrder.Mpo prec =>
+          allInPrec prec andalso List.all (fn sym => Signature.arity (sig0, sym) <= 1) allSyms
+    end
+
   (* Sound ground-joinability test (Bachmair-Dershowitz-Plaisted / Martin-Nipkow):
-     returns true ONLY if (s, t) joins under EVERY sort-compatible weak total order
-     on its variables without assuming any variable vs signature-symbol ordering. *)
+     returns true ONLY if `ord` is total on ground terms and (s, t) joins under
+     EVERY sort-compatible weak total order on its variables without assuming any
+     variable vs signature-symbol ordering. *)
   fun isGroundJoinable
         (sig0 : Signature.t,
          ord : TermOrder.order_spec,
@@ -1368,7 +1386,7 @@ struct
          s : Term.t,
          t : Term.t) : bool =
     if Term.equal (s, t) then true
-    else if List.null unorientable then false
+    else if List.null unorientable orelse not (isGroundTotal (sig0, ord)) then false
     else
       let
         val allVars = VarSet.toList (VarSet.fromList (Term.vars s @ Term.vars t))
@@ -2327,6 +2345,7 @@ struct
   fun parseULabel (lbl : string) : int option =
     let
       val n = String.size lbl
+      val maxCap = 100000000
     in
       if n < 2 orelse String.sub (lbl, 0) <> #"U" then NONE
       else
@@ -2339,7 +2358,12 @@ struct
                 val c = String.sub (lbl, i)
               in
                 if Ascii.isDigit c then
-                  go (i + 1, acc * 10 + (Char.ord c - Char.ord #"0"))
+                  let
+                    val d = Char.ord c - Char.ord #"0"
+                    val next = if acc > maxCap then maxCap + 1 else acc * 10 + d
+                  in
+                    go (i + 1, next)
+                  end
                 else
                   NONE
               end
