@@ -12,6 +12,95 @@ instruction set, the primitives and the command line;
 [architecture.md](architecture.md) is which file of `runtime/` does what.
 [building.md](building.md) covers building the VM, including for Windows.
 
+## Values and objects
+
+A `Value` is one 64-bit word, on every machine. Its low bit says what it
+is: set, the word is an *immediate*; clear, it is a pointer to an object in
+the heap. That is so whatever the machine's pointer width, which is why
+`Int`, `Word`, `Real` and the positions of files are the same on a 32-bit
+VM as on a 64-bit one.
+
+These are immediates, and cost nothing to make:
+
+* `unit`, an `int`, a `word`, a `char` and a constructor with no argument
+  (`nil`, `true`, `NONE`, and every other nullary one, which is its tag as
+  a number): the number *n* as the word 2*n* + 1. That leaves 63 bits, which
+  is the width of `int` and `word` ([Numbers](#numbers)).
+* a `real` whose exponent is in the middle half of a double's, a number
+  from 2^-511 up to 2^513: its bits with 2^61 added, rotated left by two,
+  which sets the low bit for exactly those.
+
+Which of them an immediate is, the word does not say and the program's
+types do: an `int` and a `char` of the same number are the same word.
+
+What does not fit a word is a *box*, an object of 16 bytes that holds 8
+raw bytes: a real outside that range -- zero, the subnormals, the
+infinities and NaN among them -- and an `Int64.int` or a `Word64.word`
+that needs its 64th bit. The VM keeps one box each of `+0.0`, `-0.0`, the
+two infinities and the quiet NaN from its start, so the ones a program
+meets everywhere are never allocated.
+
+Everything else is an object in the heap: an 8-byte header -- kind, a
+constructor tag and a length -- and a payload of 8-byte fields, or of
+bytes rounded up to a multiple of 8, at least 8. The kind is the low four
+bits of the header's first byte; the other four are the collector's and
+are zero under today's (*The garbage collector*). The smallest object is
+therefore 16 bytes, and a tuple of *n* fields is 8 + 8*n* bytes. The kinds
+are a tuple (also a record and a vector), a constructor with an argument,
+a closure, a string, a `ref`, an array, an exception, an exception
+constructor, the two boxes, and two arrays whose elements are not values:
+an array of bytes (`Word8Array`, `CharArray`: a byte an element, where an
+array of values takes eight) and an array of reals (`RealArray`,
+`RealVector`: the doubles themselves, read and written without the word a
+real has elsewhere). Both are laid out as C has them, and the collector
+copies them without looking inside.
+
+A constructor whose argument is a tuple is one object of the tuple's
+fields, its tag in the header (`CONN`; `lib/compiler/backend/rep.sml`); one of any
+other argument is an object of one field around it, 16 bytes. So a list
+cell, `::` of head and tail, is one object of 24 bytes. `runevm --stats`
+and `--count` report what a program really allocates; `--count` leaves
+the boxes out, so that its bytes and objects are the program's own and
+the same on every engine, and `--stats` gives them a line of their own.
+
+Two switches of the build, for measurements and not for use
+([plans/heap-layout.md](plans/heap-layout.md), D2 and D3): `-DRUNE_INT64`
+makes a VM whose `int` and `word` keep 64 bits, with a box past 63, for
+bytecode compiled with `rune --int-bits=64`; `-DRUNE_REAL_BOXED` one that
+boxes every real.
+
+An exception constructor is an object, and its identity is its address: that
+is what makes two exceptions declared by the same code in two calls different
+values, and it survives a collection and a `fork` (below).
+
+## Numbers
+
+`Int` and `Word` are 63 bits on every VM, whatever the pointer width -- a
+word of the VM less the bit that tells a number from a pointer -- and `Int`
+arithmetic raises `Overflow` where `Word` wraps. `Int64` (which is also
+`FixedInt`) and `Word64` (which is also `LargeWord`) are 64 bits on every
+VM: a number of theirs is an immediate where it fits 63 bits and a box
+where it does not, and tier 2 of the JIT keeps the 64 bits in a register.
+`Real` is an IEEE double.
+
+`IEEEReal.setRoundingMode` sets the hardware's rounding mode, and a child
+made by `fork` inherits it, emulated `fork` included. Reading a numeral
+rounds in that mode on every C library, because the VM does that rounding
+itself: not every `strtod` obeys the mode.
+
+Where a result may differ between two VMs of the same program, it is the
+last bit of a transcendental function or of a conversion, and only on the
+32-bit Windows VM:
+
+* it is built with `-msse2 -mfpmath=sse`, so the arithmetic is SSE2 as on
+  x86-64, but a `double` still comes back from a function in an x87 register,
+  which can turn a signalling NaN into a quiet one;
+* the 32-bit maths library is not the 64-bit one, and the two can differ in
+  the last bit of `ln`, `exp` and their like.
+
+The Basis Library suite records such a difference as a `WIDTH` line of
+`tests/basis/deviations.txt` with its reason, rather than chasing it.
+
 ## IntInf arithmetic
 
 `--intinf=auto|gmp|sml` selects arithmetic in the current VM. The default
@@ -86,67 +175,6 @@ inherited environment default. A saved world's backend selection comes from
 the restoring VM. Availability and native arithmetic objects are not
 serialized. GMP counters restart when an image is read. Native programs accept
 the same policy options through `RUNEVM_OPTIONS` (an explicit `gmp` request fails there).
-
-## Values and objects
-
-A `Value` is one 64-bit word, on every machine. Its low bit says what it
-is: set, the word is an *immediate*; clear, it is a pointer to an object in
-the heap. That is so whatever the machine's pointer width, which is why
-`Int`, `Word`, `Real` and the positions of files are the same on a 32-bit
-VM as on a 64-bit one.
-
-These are immediates, and cost nothing to make:
-
-* `unit`, an `int`, a `word`, a `char` and a constructor with no argument
-  (`nil`, `true`, `NONE`, and every other nullary one, which is its tag as
-  a number): the number *n* as the word 2*n* + 1. That leaves 63 bits, which
-  is the width of `int` and `word` ([Numbers](#numbers)).
-* a `real` whose exponent is in the middle half of a double's, a number
-  from 2^-511 up to 2^513: its bits with 2^61 added, rotated left by two,
-  which sets the low bit for exactly those.
-
-Which of them an immediate is, the word does not say and the program's
-types do: an `int` and a `char` of the same number are the same word.
-
-What does not fit a word is a *box*, an object of 16 bytes that holds 8
-raw bytes: a real outside that range -- zero, the subnormals, the
-infinities and NaN among them -- and an `Int64.int` or a `Word64.word`
-that needs its 64th bit. The VM keeps one box each of `+0.0`, `-0.0`, the
-two infinities and the quiet NaN from its start, so the ones a program
-meets everywhere are never allocated.
-
-Everything else is an object in the heap: an 8-byte header -- kind, a
-constructor tag and a length -- and a payload of 8-byte fields, or of
-bytes rounded up to a multiple of 8, at least 8. The kind is the low four
-bits of the header's first byte; the other four are the collector's and
-are zero under today's (*The garbage collector*). The smallest object is
-therefore 16 bytes, and a tuple of *n* fields is 8 + 8*n* bytes. The kinds
-are a tuple (also a record and a vector), a constructor with an argument,
-a closure, a string, a `ref`, an array, an exception, an exception
-constructor, the two boxes, and two arrays whose elements are not values:
-an array of bytes (`Word8Array`, `CharArray`: a byte an element, where an
-array of values takes eight) and an array of reals (`RealArray`,
-`RealVector`: the doubles themselves, read and written without the word a
-real has elsewhere). Both are laid out as C has them, and the collector
-copies them without looking inside.
-
-A constructor whose argument is a tuple is one object of the tuple's
-fields, its tag in the header (`CONN`; `lib/compiler/backend/rep.sml`); one of any
-other argument is an object of one field around it, 16 bytes. So a list
-cell, `::` of head and tail, is one object of 24 bytes. `runevm --stats`
-and `--count` report what a program really allocates; `--count` leaves
-the boxes out, so that its bytes and objects are the program's own and
-the same on every engine, and `--stats` gives them a line of their own.
-
-Two switches of the build, for measurements and not for use
-([plans/heap-layout.md](plans/heap-layout.md), D2 and D3): `-DRUNE_INT64`
-makes a VM whose `int` and `word` keep 64 bits, with a box past 63, for
-bytecode compiled with `rune --int-bits=64`; `-DRUNE_REAL_BOXED` one that
-boxes every real.
-
-An exception constructor is an object, and its identity is its address: that
-is what makes two exceptions declared by the same code in two calls different
-values, and it survives a collection and a `fork` (below).
 
 ## The heap
 
@@ -965,6 +993,128 @@ underflow, a bad opcode, an argument of the wrong kind -- prints
 what the source called the function, qualified by the structures it is in.
 It means the bytecode or the VM is wrong, never the program's input, nor a
 limit: those print what they are, without `fatal error`.
+
+## What a program may have
+
+| Limit | Value | Where |
+|---|---|---|
+| A string, an array of bytes | 70,368,744,177,656 bytes (2^46 less the header); on a 32-bit VM 2,147,418,104 | `String.maxSize`, `Word8Array.maxLen`, `CharArray.maxLen`; longer raises `Size`. The heap's longest (`runtime/gc/gc.h`, `LONGEST`), which the primitives check and the Basis reads when it is loaded (the primitive `rt_max_length`), so that the two agree |
+| An object | 2^46 bytes with its header; on a 32-bit VM 0x7fff0000 | a huge chunk of its own holds it, as the address space and `--heap-limit` allow (`runtime/gc/chunk.c`, `chunk_size_for`); a larger request raises `Size`. A length of 2^32 - 1 or more takes the escape: the header's 32 bits hold 0xFFFFFFFF and the length is in the huge chunk's header (`runtime/value.h`, `LEN_ESCAPE`, `obj_length`). An image holds no such object: `Runtime.save` (and a fork) raises `OS.SysErr` (`EOVERFLOW`) before anything is written |
+| An array, a vector, an array of reals | 8,796,093,022,207 elements; on a 32-bit VM 268,427,263 | `Array.maxLen`, `Vector.maxLen`, `RealArray.maxLen` and the other monomorphic ones, from the same primitive |
+| A file position | 64 bits | on every platform, including 32-bit Windows |
+| Live data, 64-bit VM | the machine's memory | a collection holds the heap's chunks and its own at once |
+| Live data, 32-bit VM | about 3 GiB; 1 to 1.25 GiB under a 2 GiB limit | `bin/runevm32.exe` is linked large-address-aware, which gives it 4 GiB of address space; without that it would be about half. Measured by `bin/rune-measure gc-probe32` on Linux: under either collector the most live data a full collection completed with was 3079 MiB of small objects with the whole address space, and 1023 MiB of small objects and 1278 MiB of arrays of 1 MiB under a 2 GiB limit |
+
+The two collectors hold the old space once and need no block larger than
+2 MiB, so a 32-bit VM's live data reaches most of its address space; the
+copier (`--nursery 0`) holds the heap's chunks and the chunks it copies
+into at once, and stops at about 512 MiB, as the semispaces did
+([plans/garbage-collector-v2.md](plans/garbage-collector-v2.md), M5).
+Running out is a clean `runevm: out of memory`, not a hang.
+
+A primitive that makes an object of the size its arguments ask for -- an
+array, a vector, a string, a byte or real array, the result of
+concatenation -- refuses it before it does anything else and raises
+`Size`, the Basis's exception for "an aggregate whose size is too large",
+where the heap cannot hold it: past the largest object, past
+`--heap-limit` once a collection has made what room it could, or where the
+system refuses the mapping. The raise allocates nothing (the built-in
+exceptions are made once as a program begins) and comes from the
+primitive's `PRIM`, where every engine can raise, so a handler sees what
+the program had made before the request. Everything else -- a tuple, a
+closure, a list's cells -- has no such point to raise at, and the heap's
+limit passed by it ends the run (*Stacks, calls and exceptions*, the exit
+statuses).
+
+A read is not such a request. Its count -- of `inputN`, a reader's
+`readVec`, `Posix.IO.readVec`, a socket's `recvVec` -- is the most the
+caller will take, and a short file gives what it has whatever the count,
+under `--heap-limit` or not. A read raises `Size` before it reads only
+for a count past `String.maxSize`, or where a file tells how many bytes it
+has left and those (no more than the count) cannot be held. Otherwise it
+reads into a buffer outside the heap, grown as the bytes come where it
+can read again, and raises `Size` only where what came cannot be held: a
+line or a file's rest longer than a string may be, past `--heap-limit`
+after a collection, or a mapping the system refuses. That is after the
+read. A file, or a descriptor, that can seek is put back where it was
+before the read, so nothing of it is consumed; what came from a pipe, a
+terminal or a socket cannot be given back and is lost with the raise. A
+buffer the system will not give ends the read short, as any read may be.
+
+There is no default `--heap-limit` (the lifting-limits roadmap's D8). Without
+one, on Linux, the heap's chunks are mapped without reserving the memory
+(`MAP_NORESERVE`), so a request larger than the machine is not refused: the
+kernel's out-of-memory killer ends the process while it fills the memory --
+and, on a machine shared with other work, may end another process instead.
+`Size` for a request the machine cannot hold needs `--heap-limit`, or an
+address-space limit (`ulimit -v`) under which the system refuses the
+mapping.
+
+## Limits a program catches
+
+A program may ask that two of the run's limits raise an exception of its
+own rather than end it (the lifting-limits roadmap's D6 C and M7). It asks
+by its own call, never by an option or the environment, so that a program
+that does not ask -- every program rhc makes among them, which keeps
+ruling 58 (`tests/hs/readings.md`) -- is as before:
+
+* `Runtime.catchStackLimit e`: the next time the stack passes its limit
+  (`--stack-size`, *Stacks, calls and exceptions*), `e` is raised;
+* `Runtime.catchHeapLimit (n, e)`: the next time a full collection leaves
+  more than `n` bytes live, `e` is raised. `n` is the program's own number
+  -- there is no default heap limit (D8) -- and must be below
+  `--heap-limit` where one is given; the call is false, and nothing armed,
+  where it is not, or where `n` is not positive.
+
+Each is true where the limit is caught, and:
+
+* **once**: the call arms the limit and passing it disarms it; a program
+  that wants the next calls again, in its handler, say;
+* **at a call**: the exception is raised at the next call, once the room
+  for the callee's frame is claimed and before the callee runs, as a
+  `raise` at the call would raise it -- the handlers, the frames and
+  `Runtime.trace` are that `raise`'s -- and never at a jump back. The
+  interpreters raise one that waits at a call's poll, and one that the
+  call's own claim of room passed right after the claim (`ROOM`,
+  `LIMIT_AT_CALL`); the code the JIT makes raises both at its call's room
+  check, whose slow path claims the room and then polls
+  (`jit_h_call_interrupt`), and claims a frame's own need there, as the
+  interpreter does (`ms_room_compared`), so that the stack grows, and
+  passes its limit, at the same call compiled and interpreted. A run counts
+  the same instructions under every engine (the JIT's oracle);
+* **with room for the handler**: a stack that passes its limit while it
+  is caught may take a reserve past it, an eighth of the limit and at least
+  256 KiB, in which what passed the limit finishes and the handler runs;
+  the reserve is given back -- the stack's three arrays shrunk to what is
+  in use -- where the raise lands below the limit, and at the call that
+  arms the limit again. A stack that passes the reserve too, or passes the
+  limit while it is not caught, ends the run with `stack overflow` and
+  status 2. While the soft heap limit is armed and what lives fits under
+  it, the heap's size is the soft limit -- grown to it and no further, or
+  brought back to it from a size it took past it before -- so that a full
+  collection comes as the live data reaches it; where what lives fits and
+  what is being made does not, the heap takes that and an eighth of the
+  limit more, no further, so that the next full collection comes soon after
+  the live data passes the limit (the copier of `--nursery 0` would double
+  its heap there, and the live data could reach `--heap-limit` before a
+  full collection saw it); once it is passed the heap grows as it would, to
+  `--heap-limit`, which is the handler's room where it is given;
+* **masked** as the user's interrupt is: under `Runtime.maskInterrupt
+  true` the exception waits, and `maskInterrupt false` raises it, before
+  an interrupt that waits too;
+* **kept by an image**: which limits are armed and which pending, the
+  stack's reserve, the soft limit and the two exceptions are in the image
+  (since format 17), and the world started from it catches what its program
+  caught.
+
+Without the call nothing changes: a stack past its limit
+ends the run with `stack overflow`, a heap past `--heap-limit` with
+`heap limit exceeded`, status 2 both. `tests/lang`'s `rt.limit_stack`
+catches the stack's limit ten times, the last through a handler of `Div`
+at every level; `rt.limit_stack-once` ends with status 2 at a second
+overflow it did not arm the limit for; `rt.limit_heap` catches a soft heap
+limit seven times, once under the mask, and goes past it where it is not
+armed.
 
 ## Fibers
 
@@ -2230,325 +2380,6 @@ outside, whose calls fail for reasons of their own; and it is put back where
 nobody is ready and the fiber goes on. At a wait there is nothing to keep, as a primitive that
 waited says itself how it ended.
 
-## Limits a program catches
-
-A program may ask that two of the run's limits raise an exception of its
-own rather than end it (the lifting-limits roadmap's D6 C and M7). It asks
-by its own call, never by an option or the environment, so that a program
-that does not ask -- every program rhc makes among them, which keeps
-ruling 58 (`tests/hs/readings.md`) -- is as before:
-
-* `Runtime.catchStackLimit e`: the next time the stack passes its limit
-  (`--stack-size`, *Stacks, calls and exceptions*), `e` is raised;
-* `Runtime.catchHeapLimit (n, e)`: the next time a full collection leaves
-  more than `n` bytes live, `e` is raised. `n` is the program's own number
-  -- there is no default heap limit (D8) -- and must be below
-  `--heap-limit` where one is given; the call is false, and nothing armed,
-  where it is not, or where `n` is not positive.
-
-Each is true where the limit is caught, and:
-
-* **once**: the call arms the limit and passing it disarms it; a program
-  that wants the next calls again, in its handler, say;
-* **at a call**: the exception is raised at the next call, once the room
-  for the callee's frame is claimed and before the callee runs, as a
-  `raise` at the call would raise it -- the handlers, the frames and
-  `Runtime.trace` are that `raise`'s -- and never at a jump back. The
-  interpreters raise one that waits at a call's poll, and one that the
-  call's own claim of room passed right after the claim (`ROOM`,
-  `LIMIT_AT_CALL`); the code the JIT makes raises both at its call's room
-  check, whose slow path claims the room and then polls
-  (`jit_h_call_interrupt`), and claims a frame's own need there, as the
-  interpreter does (`ms_room_compared`), so that the stack grows, and
-  passes its limit, at the same call compiled and interpreted. A run counts
-  the same instructions under every engine (the JIT's oracle);
-* **with room for the handler**: a stack that passes its limit while it
-  is caught may take a reserve past it, an eighth of the limit and at least
-  256 KiB, in which what passed the limit finishes and the handler runs;
-  the reserve is given back -- the stack's three arrays shrunk to what is
-  in use -- where the raise lands below the limit, and at the call that
-  arms the limit again. A stack that passes the reserve too, or passes the
-  limit while it is not caught, ends the run with `stack overflow` and
-  status 2. While the soft heap limit is armed and what lives fits under
-  it, the heap's size is the soft limit -- grown to it and no further, or
-  brought back to it from a size it took past it before -- so that a full
-  collection comes as the live data reaches it; where what lives fits and
-  what is being made does not, the heap takes that and an eighth of the
-  limit more, no further, so that the next full collection comes soon after
-  the live data passes the limit (the copier of `--nursery 0` would double
-  its heap there, and the live data could reach `--heap-limit` before a
-  full collection saw it); once it is passed the heap grows as it would, to
-  `--heap-limit`, which is the handler's room where it is given;
-* **masked** as the user's interrupt is: under `Runtime.maskInterrupt
-  true` the exception waits, and `maskInterrupt false` raises it, before
-  an interrupt that waits too;
-* **kept by an image**: which limits are armed and which pending, the
-  stack's reserve, the soft limit and the two exceptions are in the image
-  (since format 17), and the world started from it catches what its program
-  caught.
-
-Without the call nothing changes: a stack past its limit
-ends the run with `stack overflow`, a heap past `--heap-limit` with
-`heap limit exceeded`, status 2 both. `tests/lang`'s `rt.limit_stack`
-catches the stack's limit ten times, the last through a handler of `Div`
-at every level; `rt.limit_stack-once` ends with status 2 at a second
-overflow it did not arm the limit for; `rt.limit_heap` catches a soft heap
-limit seven times, once under the mask, and goes past it where it is not
-armed.
-
-## The debugger
-
-The REPL's debugger stops the program at a breakpoint, a step, a pause or
-a raise, and asks the user what to do on the frames it stopped in, in the
-same process and on the same stack ([repl.md](repl.md), *The debugger*;
-docs/plans/repl.md, D22 and M12; `runtime/debug.c`). Nothing of it costs a
-program that is not being debugged: the polls are the interrupt's, and the
-debug loop is a loop of its own.
-
-* **The hook.** The REPL gives the VM an SML function, the hook
-  (`rt_debug_hook`), and the VM makes a function of its own, `<debug>`:
-  it calls the hook with the event, then `rt_debug_return`. A stop pushes a
-  frame of `<debug>` above the frame that stopped -- its return the
-  instruction it stopped at -- and goes on in it, in the same loop: the VM
-  does not call SML from C, it makes a call as `CALL` would. The hook runs
-  the REPL's own loop on top of the stopped frames, and returns when the
-  user says how to go on; `rt_debug_return` then takes the frame off and
-  goes on at the instruction, or raises the exception the stop was for.
-  Nothing stops while the hook runs.
-* **Debug mode.** While anything can stop the program, the driver runs the
-  debug loop: a third copy of the register loop, interpreted throughout --
-  it enters no compiled code, and a frame that compiled code was waiting in
-  returns into the interpreter, as a frame of an image does -- which looks
-  at each instruction first: the key of its line, `(file + 1) << 20 |
-  line`, from a table made per function the first time it runs there, set
-  against the key last seen in the same frame. Turning debug mode on sets
-  the debugger's bit of the interrupt's flag, so compiled code leaves at
-  its next poll; the interpreter's other loops leave at theirs, the
-  instruction begun again in the debug loop. In debug mode every register
-  of every frame is a root of the collector, so that a variable that is
-  dead where its frame waits keeps its value for the debugger.
-* **Stops.** A breakpoint is a key: the debug loop stops where a frame comes
-  to its line from another. A step stops at the next new line of the user's
-  files (`rt_debug_user`: those after the files the program had when the
-  REPL started), of any frame, of the frame or one below it, or once the
-  frame is left, as `rt_debug_step` says; a step that returns into the
-  library's code goes on as if it had begun there. The user's interrupt
-  pauses rather than raises where the mode says so (8): a poll, in any
-  loop or in compiled code, leaves for the debug loop, which stops at the
-  instruction. Where one waited for the code the REPL runs -- masked while
-  it compiled it -- the REPL takes it and asks for a pause (16), which
-  stops at the first instruction of a line of the user's files that runs
-  from there, and withdraws it at the end of the entry where none did. A
-  raise stops in `vm_raise`, before anything unwinds,
-  where the mode says so -- every raise (2), or one the REPL's handler takes
-  (4) -- in the debug loop only. A stop is only ever in the user's code: a
-  frame above the one the REPL's handler is in (`rt_raise_mark`).
-* **What the hook reads.** `rt_debug_frames` is the stop's frames, as
-  `rt_trace` gives them; `rt_debug_where` a frame's function and where it
-  is in it, which the REPL finds the variables of; `rt_debug_live` what a
-  register holds -- nothing where it is dead, an immediate, a pointer -- and
-  `rt_debug_local` and `rt_debug_env` a register of the frame and a slot of
-  its closure, at any type, which the REPL reads at the type the compiler
-  gave the variable. `rt_debug_exn` is the exception of a stop at a raise.
-* **Not with native code.** A run with native code made ahead of time
-  (`runevm --native`, a native executable) has no
-  debugger: debug mode has every frame return into the interpreter, which
-  cannot take up that code's.
-* **Not in an image.** The debugger is a process's: an image keeps none of
-  it, and `runevm-stack`, which has no debug loop, refuses the hook.
-* **Fibers.** While the hook runs the others are stopped: it neither waits
-  nor loses its turn (`Fiber.slice`). A step is of the fiber it was asked
-  in (`Debugger.step_of`): the others go on where that one gives the worker
-  away, and a step does not stop in them. A breakpoint, a pause and a raise
-  stop whichever fiber comes there.
-
-`tests/repl/debug.in` stops a program at every mode of the JIT and wants the
-same frames and values; `tests/terminal/repl-debug.script` pauses a loop
-running in compiled code.
-
-## The terminal
-
-A program that edits what is typed at it -- the REPL's line editor,
-`lib/terminal` -- needs more of the terminal than `Posix.TTY` gives, and
-some of it only the runtime can do (`Terminal`; docs/plans/repl.md, D4
-and D5). Five calls of the system layer (`runtime/sys/sys.h`), behind the
-primitives `term_size`, `term_resizes`, `term_enter`, `term_leave` and
-`term_read`:
-
-* **Raw mode.** `term_enter` saves what the terminal was, once, and makes
-  it raw: on POSIX the settings of `cfmakeraw` with `OPOST` kept, so that
-  a newline written is still a carriage return and a newline; on Windows
-  the console's input with VT input on, the window's size records, and no
-  line, echo or processed input, so that Ctrl-C is the byte 3 there as it
-  is on a terminal of Unix. A console that refuses VT input (before
-  Windows 10 1511, the legacy console) is refused, `ENOTSUP`, and the
-  editor keeps to its basic mode.
-* **Quiet mode.** `term_enter`'s last argument asks for quiet mode in
-  place of raw: on POSIX the saved settings without `ECHO`, `ECHONL`,
-  `ICANON` and the translations of carriage returns and newlines on
-  input, `ISIG` kept, so that keys wait as they were typed for the raw
-  mode that reads them next; on Windows raw mode with processed input on.
-  Nothing typed is echoed or edited, keys typed ahead wait for the next
-  read, and Ctrl-C is still the user's interrupt. The REPL holds the
-  terminal quiet while the code it compiled runs (`Terminal.quiet`;
-  docs/plans/repl.md, D18), and quiet mode is put back in every way raw
-  mode is.
-* **Put back whatever happens.** The program gives `term_enter` the bytes
-  that undo what it turned on with escapes (bracketed paste, a hidden
-  cursor). The terminal is put back and those bytes written by
-  `term_leave`, at exit (`atexit`: an uncaught exception, a fatal error
-  and a stack overflow all end in `exit`), by `Posix.Process.exit`, and
-  on POSIX in the handlers of `SIGTERM`, `SIGHUP` and `SIGQUIT`, which then
-  end the process by the signal's own action. They are installed only
-  where the signal's action was the default, and use `tcsetattr` and
-  `write` alone, which a signal handler may. `SIGTSTP` puts the terminal
-  back and stops; `SIGCONT` makes it raw again and counts a resize, since
-  the screen may have changed meanwhile.
-* **Its output comes first.** To enter and to leave, and `tcsetattr` with
-  `TCSADRAIN` or `TCSAFLUSH`, wait until what was written to the terminal is
-  out, and for another process that is in the middle of a write to it: as
-  long as it is stopped, or as nobody reads its other side. A fiber has a
-  helper wait for that (`sys_tcop`), and then sets the terminal, for
-  `TCSAFLUSH` with the input discarded first, in the order that Linux has.
-  These are two steps: what another fiber writes between them comes before the
-  change and may be shown after it, and that is the program's race. An
-  interrupt ends the wait, and nothing was set; but one of `term_leave` puts
-  the terminal back at once, and writes the program's bytes if there is room
-  for them. A program without fibers waits in the one call of the system's.
-* **The window's size and its changes.** `term_size` is `TIOCGWINSZ`, and
-  on Windows the window (`srWindow`, not the buffer) of
-  `GetConsoleScreenBufferInfo`. `term_resizes` counts `SIGWINCH`, from its
-  first call; the handler is installed with `SA_RESTART`, so that no other
-  call is cut short. It also writes to a nonblocking pipe, polled beside
-  the terminal, so a resize delivered while the editor draws still wakes
-  its next read. The pipe is private to each process, including after a
-  fork, and closed on exec. On Windows a
-  size record that `term_read` reads is counted when the window's size has
-  changed (the console sends them for its buffer too).
-* **Reading.** `term_read` waits at most the time given -- in `poll`, or as
-  a fiber, for the terminal and for that pipe -- then reads what is there;
-  nothing in the time, a resize and the user's interrupt end it with nothing
-  (the interrupt is then raised, as in a read of `TextIO`). On Windows it
-  reads the console's records (`ReadConsoleInputW`): the character of a
-  key-down, repeated as the record says (32 times at most), the character of
-  an Alt key-up, which is how a character typed on the numeric keypad or
-  pasted from outside the keyboard's layout comes, and a surrogate pair as one
-  code point, given out as UTF-8.
-
-At the start of every program on Windows the VM turns on VT processing
-for each of the standard output and error that is a console, and the
-UTF-8 output code page, and puts both back at exit, so that escapes and
-UTF-8 display as on a terminal of Unix without the program asking. Where
-the console refuses, the VM sets `TERM=dumb` for itself if `TERM` was
-not set, which turns colour off ([diagnostics.md](diagnostics.md)). The
-console wait of `OS.IO.poll` wakes on a key that gives a character in
-UTF-16, which in VT input mode is every key, arrows included.
-
-`sys_none.c` fails them with `ENOSYS`. `tests/terminal`'s `term-keys`,
-`term-resize` and `term-restore` drive the probe `tests/terminal/keys.sml`
-on a terminal, the first two on Linux and on Windows alike.
-
-## Numbers
-
-`Int` and `Word` are 63 bits on every VM, whatever the pointer width -- a
-word of the VM less the bit that tells a number from a pointer -- and `Int`
-arithmetic raises `Overflow` where `Word` wraps. `Int64` (which is also
-`FixedInt`) and `Word64` (which is also `LargeWord`) are 64 bits on every
-VM: a number of theirs is an immediate where it fits 63 bits and a box
-where it does not, and tier 2 of the JIT keeps the 64 bits in a register.
-`Real` is an IEEE double.
-
-`IEEEReal.setRoundingMode` sets the hardware's rounding mode, and a child
-made by `fork` inherits it, emulated `fork` included. Reading a numeral
-rounds in that mode on every C library, because the VM does that rounding
-itself: not every `strtod` obeys the mode.
-
-Where a result may differ between two VMs of the same program, it is the
-last bit of a transcendental function or of a conversion, and only on the
-32-bit Windows VM:
-
-* it is built with `-msse2 -mfpmath=sse`, so the arithmetic is SSE2 as on
-  x86-64, but a `double` still comes back from a function in an x87 register,
-  which can turn a signalling NaN into a quiet one;
-* the 32-bit maths library is not the 64-bit one, and the two can differ in
-  the last bit of `ln`, `exp` and their like.
-
-The Basis Library suite records such a difference as a `WIDTH` line of
-`tests/basis/deviations.txt` with its reason, rather than chasing it.
-
-## What a program may have
-
-| Limit | Value | Where |
-|---|---|---|
-| A string, an array of bytes | 70,368,744,177,656 bytes (2^46 less the header); on a 32-bit VM 2,147,418,104 | `String.maxSize`, `Word8Array.maxLen`, `CharArray.maxLen`; longer raises `Size`. The heap's longest (`runtime/gc/gc.h`, `LONGEST`), which the primitives check and the Basis reads when it is loaded (the primitive `rt_max_length`), so that the two agree |
-| An object | 2^46 bytes with its header; on a 32-bit VM 0x7fff0000 | a huge chunk of its own holds it, as the address space and `--heap-limit` allow (`runtime/gc/chunk.c`, `chunk_size_for`); a larger request raises `Size`. A length of 2^32 - 1 or more takes the escape: the header's 32 bits hold 0xFFFFFFFF and the length is in the huge chunk's header (`runtime/value.h`, `LEN_ESCAPE`, `obj_length`). An image holds no such object: `Runtime.save` (and a fork) raises `OS.SysErr` (`EOVERFLOW`) before anything is written |
-| An array, a vector, an array of reals | 8,796,093,022,207 elements; on a 32-bit VM 268,427,263 | `Array.maxLen`, `Vector.maxLen`, `RealArray.maxLen` and the other monomorphic ones, from the same primitive |
-| A file position | 64 bits | on every platform, including 32-bit Windows |
-| Live data, 64-bit VM | the machine's memory | a collection holds the heap's chunks and its own at once |
-| Live data, 32-bit VM | about 3 GiB; 1 to 1.25 GiB under a 2 GiB limit | `bin/runevm32.exe` is linked large-address-aware, which gives it 4 GiB of address space; without that it would be about half. Measured by `bin/rune-measure gc-probe32` on Linux: under either collector the most live data a full collection completed with was 3079 MiB of small objects with the whole address space, and 1023 MiB of small objects and 1278 MiB of arrays of 1 MiB under a 2 GiB limit |
-
-The two collectors hold the old space once and need no block larger than
-2 MiB, so a 32-bit VM's live data reaches most of its address space; the
-copier (`--nursery 0`) holds the heap's chunks and the chunks it copies
-into at once, and stops at about 512 MiB, as the semispaces did
-([plans/garbage-collector-v2.md](plans/garbage-collector-v2.md), M5).
-Running out is a clean `runevm: out of memory`, not a hang.
-
-A primitive that makes an object of the size its arguments ask for -- an
-array, a vector, a string, a byte or real array, the result of
-concatenation -- refuses it before it does anything else and raises
-`Size`, the Basis's exception for "an aggregate whose size is too large",
-where the heap cannot hold it: past the largest object, past
-`--heap-limit` once a collection has made what room it could, or where the
-system refuses the mapping. The raise allocates nothing (the built-in
-exceptions are made once as a program begins) and comes from the
-primitive's `PRIM`, where every engine can raise, so a handler sees what
-the program had made before the request. Everything else -- a tuple, a
-closure, a list's cells -- has no such point to raise at, and the heap's
-limit passed by it ends the run (*Stacks, calls and exceptions*, the exit
-statuses).
-
-A read is not such a request. Its count -- of `inputN`, a reader's
-`readVec`, `Posix.IO.readVec`, a socket's `recvVec` -- is the most the
-caller will take, and a short file gives what it has whatever the count,
-under `--heap-limit` or not. A read raises `Size` before it reads only
-for a count past `String.maxSize`, or where a file tells how many bytes it
-has left and those (no more than the count) cannot be held. Otherwise it
-reads into a buffer outside the heap, grown as the bytes come where it
-can read again, and raises `Size` only where what came cannot be held: a
-line or a file's rest longer than a string may be, past `--heap-limit`
-after a collection, or a mapping the system refuses. That is after the
-read. A file, or a descriptor, that can seek is put back where it was
-before the read, so nothing of it is consumed; what came from a pipe, a
-terminal or a socket cannot be given back and is lost with the raise. A
-buffer the system will not give ends the read short, as any read may be.
-
-There is no default `--heap-limit` (the lifting-limits roadmap's D8). Without
-one, on Linux, the heap's chunks are mapped without reserving the memory
-(`MAP_NORESERVE`), so a request larger than the machine is not refused: the
-kernel's out-of-memory killer ends the process while it fills the memory --
-and, on a machine shared with other work, may end another process instead.
-`Size` for a request the machine cannot hold needs `--heap-limit`, or an
-address-space limit (`ulimit -v`) under which the system refuses the
-mapping.
-
-## The same run twice
-
-`runevm --count` prints, at exit, the instructions executed and the bytes and
-objects allocated. Those numbers depend on the program and its input alone:
-not on the machine, the pointer width, the heap size or the collector's
-schedule. They are therefore performance budgets (`make perf-check`), and
-they are how the Windows runner checks that a value and an object have the
-same layout on all three VMs -- the counts of `bin/runevm`, `runevm.exe` and
-`runevm32.exe` must agree to the byte.
-
-What is *not* reproducible: the addresses of objects, the number of
-collections (it follows the heap size), and anything the system answers --
-the clock, the environment, the file system -- and, by default, where a program
-with several fibers switches, which a clock decides. It is
-as reproducible as one with one fiber under `runevm --slice=N`
-([Turns](#turns)), its schedule being a matter of the count then.
-
 ## The system layer
 
 Everything the VM needs from the operating system is behind `runtime/sys/sys.h`: time,
@@ -2848,6 +2679,116 @@ A lock stays its fiber's when a collection drops that fiber, which nothing could
 have woken: who waits for the lock waits, and is told of the deadlock once nothing
 else can run, as they would be had no collection come.
 
+## The terminal
+
+A program that edits what is typed at it -- the REPL's line editor,
+`lib/terminal` -- needs more of the terminal than `Posix.TTY` gives, and
+some of it only the runtime can do (`Terminal`; docs/plans/repl.md, D4
+and D5). Five calls of the system layer (`runtime/sys/sys.h`), behind the
+primitives `term_size`, `term_resizes`, `term_enter`, `term_leave` and
+`term_read`:
+
+* **Raw mode.** `term_enter` saves what the terminal was, once, and makes
+  it raw: on POSIX the settings of `cfmakeraw` with `OPOST` kept, so that
+  a newline written is still a carriage return and a newline; on Windows
+  the console's input with VT input on, the window's size records, and no
+  line, echo or processed input, so that Ctrl-C is the byte 3 there as it
+  is on a terminal of Unix. A console that refuses VT input (before
+  Windows 10 1511, the legacy console) is refused, `ENOTSUP`, and the
+  editor keeps to its basic mode.
+* **Quiet mode.** `term_enter`'s last argument asks for quiet mode in
+  place of raw: on POSIX the saved settings without `ECHO`, `ECHONL`,
+  `ICANON` and the translations of carriage returns and newlines on
+  input, `ISIG` kept, so that keys wait as they were typed for the raw
+  mode that reads them next; on Windows raw mode with processed input on.
+  Nothing typed is echoed or edited, keys typed ahead wait for the next
+  read, and Ctrl-C is still the user's interrupt. The REPL holds the
+  terminal quiet while the code it compiled runs (`Terminal.quiet`;
+  docs/plans/repl.md, D18), and quiet mode is put back in every way raw
+  mode is.
+* **Put back whatever happens.** The program gives `term_enter` the bytes
+  that undo what it turned on with escapes (bracketed paste, a hidden
+  cursor). The terminal is put back and those bytes written by
+  `term_leave`, at exit (`atexit`: an uncaught exception, a fatal error
+  and a stack overflow all end in `exit`), by `Posix.Process.exit`, and
+  on POSIX in the handlers of `SIGTERM`, `SIGHUP` and `SIGQUIT`, which then
+  end the process by the signal's own action. They are installed only
+  where the signal's action was the default, and use `tcsetattr` and
+  `write` alone, which a signal handler may. `SIGTSTP` puts the terminal
+  back and stops; `SIGCONT` makes it raw again and counts a resize, since
+  the screen may have changed meanwhile.
+* **Its output comes first.** To enter and to leave, and `tcsetattr` with
+  `TCSADRAIN` or `TCSAFLUSH`, wait until what was written to the terminal is
+  out, and for another process that is in the middle of a write to it: as
+  long as it is stopped, or as nobody reads its other side. A fiber has a
+  helper wait for that (`sys_tcop`), and then sets the terminal, for
+  `TCSAFLUSH` with the input discarded first, in the order that Linux has.
+  These are two steps: what another fiber writes between them comes before the
+  change and may be shown after it, and that is the program's race. An
+  interrupt ends the wait, and nothing was set; but one of `term_leave` puts
+  the terminal back at once, and writes the program's bytes if there is room
+  for them. A program without fibers waits in the one call of the system's.
+* **The window's size and its changes.** `term_size` is `TIOCGWINSZ`, and
+  on Windows the window (`srWindow`, not the buffer) of
+  `GetConsoleScreenBufferInfo`. `term_resizes` counts `SIGWINCH`, from its
+  first call; the handler is installed with `SA_RESTART`, so that no other
+  call is cut short. It also writes to a nonblocking pipe, polled beside
+  the terminal, so a resize delivered while the editor draws still wakes
+  its next read. The pipe is private to each process, including after a
+  fork, and closed on exec. On Windows a
+  size record that `term_read` reads is counted when the window's size has
+  changed (the console sends them for its buffer too).
+* **Reading.** `term_read` waits at most the time given -- in `poll`, or as
+  a fiber, for the terminal and for that pipe -- then reads what is there;
+  nothing in the time, a resize and the user's interrupt end it with nothing
+  (the interrupt is then raised, as in a read of `TextIO`). On Windows it
+  reads the console's records (`ReadConsoleInputW`): the character of a
+  key-down, repeated as the record says (32 times at most), the character of
+  an Alt key-up, which is how a character typed on the numeric keypad or
+  pasted from outside the keyboard's layout comes, and a surrogate pair as one
+  code point, given out as UTF-8.
+
+At the start of every program on Windows the VM turns on VT processing
+for each of the standard output and error that is a console, and the
+UTF-8 output code page, and puts both back at exit, so that escapes and
+UTF-8 display as on a terminal of Unix without the program asking. Where
+the console refuses, the VM sets `TERM=dumb` for itself if `TERM` was
+not set, which turns colour off ([diagnostics.md](diagnostics.md)). The
+console wait of `OS.IO.poll` wakes on a key that gives a character in
+UTF-16, which in VT input mode is every key, arrows included.
+
+`sys_none.c` fails them with `ENOSYS`. `tests/terminal`'s `term-keys`,
+`term-resize` and `term-restore` drive the probe `tests/terminal/keys.sml`
+on a terminal, the first two on Linux and on Windows alike.
+
+## Owned pseudo-terminals
+
+Pty (signature PTY, lib/basis/pty_sig.sml) starts a child on a fresh terminal
+with an initial size, explicit arguments, environment and working directory.
+Its abstract session owns borrowed numeric input/output descriptors; convert
+these with Posix.FileSys.wordToFD o SysWord.fromInt for ordinary I/O and polling.
+The child remains a Subprocess.pid and its caller waits or polls for it.
+Resize changes the terminal dimensions and notifies its foreground program.
+Close is idempotent, disconnects the terminal and discards unread output; the
+caller still reaps the child. Closed descriptors cannot be borrowed again.
+Dimensions outside 1..32767 raise Domain. Sessions are external resources:
+close them explicitly and do not carry them across saved-image restoration.
+
+POSIX uses a master/slave terminal and gives the child a controlling session.
+Windows resolves ConPTY dynamically, so older Windows and sys_none report
+ENOSYS rather than making the VM itself unavailable. Its binary communication
+pipes integrate with ordinary descriptor I/O. The terminal controller uses
+nonblocking input/output and finite deadlines; a full nonblocking Windows pipe
+reports EAGAIN, including the zero-byte-success form of PIPE_NOWAIT.
+
+The Windows backend sets STARTF_USESTDHANDLES with null standard handles for
+ConPTY children. Without this, a redirected parent can pass its streams into
+the child despite attaching it to a new console. The native probe and regression
+follow the [Windows console maintainers' explanation](https://github.com/microsoft/terminal/discussions/15814).
+The backend closes its output reader before pseudoconsole teardown, which
+permits discarding final updates without a synchronous close deadlock; see
+[Microsoft's ConPTY lifecycle documentation](https://learn.microsoft.com/en-us/windows/console/creating-a-pseudoconsole-session).
+
 ## The machine
 
 `Runtime.processors` answers how many processors the program may use at
@@ -2941,6 +2882,202 @@ of `tests/topology` are such recordings, most of them made from hwloc's
 tests and its collection of machines, each with what hwloc makes of the same
 files; `bin/rune-test run topology` holds the reader to them, and
 `tests/topology/differences.txt` lists where the two differ and why.
+
+## The same run twice
+
+`runevm --count` prints, at exit, the instructions executed and the bytes and
+objects allocated. Those numbers depend on the program and its input alone:
+not on the machine, the pointer width, the heap size or the collector's
+schedule. They are therefore performance budgets (`make perf-check`), and
+they are how the Windows runner checks that a value and an object have the
+same layout on all three VMs -- the counts of `bin/runevm`, `runevm.exe` and
+`runevm32.exe` must agree to the byte.
+
+What is *not* reproducible: the addresses of objects, the number of
+collections (it follows the heap size), and anything the system answers --
+the clock, the environment, the file system -- and, by default, where a program
+with several fibers switches, which a clock decides. It is
+as reproducible as one with one fiber under `runevm --slice=N`
+([Turns](#turns)), its schedule being a matter of the count then.
+
+## Asking from inside
+
+Most of this page is visible to a program through `Runtime`, which is Rune's
+own and not in the specification: `Runtime.stats` gives the counters of *The
+same run twice* and of *The garbage collector*, `Runtime.profile` the difference of two of
+them across a call, `Runtime.collect` a collection on demand, `Runtime.share`
+the sharing of *Sharing*, `Runtime.trace`
+the frames of *Stacks, calls and exceptions* as data, `Runtime.save` the image
+this page describes under *The system layer*, `Runtime.same` the identity
+the collector maintains, and `Runtime.catchInterrupt` and
+`Runtime.maskInterrupt` the interrupt of *Interrupts*. The page of the signature is
+[lib/basis/sig/RUNTIME.md](lib/basis/sig/RUNTIME.md), and
+[../examples/runtime](../examples/runtime) has a program for each part of it.
+
+## The debugger
+
+The REPL's debugger stops the program at a breakpoint, a step, a pause or
+a raise, and asks the user what to do on the frames it stopped in, in the
+same process and on the same stack ([repl.md](repl.md), *The debugger*;
+docs/plans/repl.md, D22 and M12; `runtime/debug.c`). Nothing of it costs a
+program that is not being debugged: the polls are the interrupt's, and the
+debug loop is a loop of its own.
+
+* **The hook.** The REPL gives the VM an SML function, the hook
+  (`rt_debug_hook`), and the VM makes a function of its own, `<debug>`:
+  it calls the hook with the event, then `rt_debug_return`. A stop pushes a
+  frame of `<debug>` above the frame that stopped -- its return the
+  instruction it stopped at -- and goes on in it, in the same loop: the VM
+  does not call SML from C, it makes a call as `CALL` would. The hook runs
+  the REPL's own loop on top of the stopped frames, and returns when the
+  user says how to go on; `rt_debug_return` then takes the frame off and
+  goes on at the instruction, or raises the exception the stop was for.
+  Nothing stops while the hook runs.
+* **Debug mode.** While anything can stop the program, the driver runs the
+  debug loop: a third copy of the register loop, interpreted throughout --
+  it enters no compiled code, and a frame that compiled code was waiting in
+  returns into the interpreter, as a frame of an image does -- which looks
+  at each instruction first: the key of its line, `(file + 1) << 20 |
+  line`, from a table made per function the first time it runs there, set
+  against the key last seen in the same frame. Turning debug mode on sets
+  the debugger's bit of the interrupt's flag, so compiled code leaves at
+  its next poll; the interpreter's other loops leave at theirs, the
+  instruction begun again in the debug loop. In debug mode every register
+  of every frame is a root of the collector, so that a variable that is
+  dead where its frame waits keeps its value for the debugger.
+* **Stops.** A breakpoint is a key: the debug loop stops where a frame comes
+  to its line from another. A step stops at the next new line of the user's
+  files (`rt_debug_user`: those after the files the program had when the
+  REPL started), of any frame, of the frame or one below it, or once the
+  frame is left, as `rt_debug_step` says; a step that returns into the
+  library's code goes on as if it had begun there. The user's interrupt
+  pauses rather than raises where the mode says so (8): a poll, in any
+  loop or in compiled code, leaves for the debug loop, which stops at the
+  instruction. Where one waited for the code the REPL runs -- masked while
+  it compiled it -- the REPL takes it and asks for a pause (16), which
+  stops at the first instruction of a line of the user's files that runs
+  from there, and withdraws it at the end of the entry where none did. A
+  raise stops in `vm_raise`, before anything unwinds,
+  where the mode says so -- every raise (2), or one the REPL's handler takes
+  (4) -- in the debug loop only. A stop is only ever in the user's code: a
+  frame above the one the REPL's handler is in (`rt_raise_mark`).
+* **What the hook reads.** `rt_debug_frames` is the stop's frames, as
+  `rt_trace` gives them; `rt_debug_where` a frame's function and where it
+  is in it, which the REPL finds the variables of; `rt_debug_live` what a
+  register holds -- nothing where it is dead, an immediate, a pointer -- and
+  `rt_debug_local` and `rt_debug_env` a register of the frame and a slot of
+  its closure, at any type, which the REPL reads at the type the compiler
+  gave the variable. `rt_debug_exn` is the exception of a stop at a raise.
+* **Not with native code.** A run with native code made ahead of time
+  (`runevm --native`, a native executable) has no
+  debugger: debug mode has every frame return into the interpreter, which
+  cannot take up that code's.
+* **Not in an image.** The debugger is a process's: an image keeps none of
+  it, and `runevm-stack`, which has no debug loop, refuses the hook.
+* **Fibers.** While the hook runs the others are stopped: it neither waits
+  nor loses its turn (`Fiber.slice`). A step is of the fiber it was asked
+  in (`Debugger.step_of`): the others go on where that one gives the worker
+  away, and a step does not stop in them. A breakpoint, a pause and a raise
+  stop whichever fiber comes there.
+
+`tests/repl/debug.in` stops a program at every mode of the JIT and wants the
+same frames and values; `tests/terminal/repl-debug.script` pauses a loop
+running in compiled code.
+
+## Loading a program
+
+`runevm` treats a `.rbc` file as untrusted input (a native executable the
+bytecode in itself not: [native.md](native.md), *Executables*): every offset, length and
+index is checked before anything runs, and a file that does not pass is
+refused with a message and status 2; `tests/runtime`, part of `make test`, is a
+suite of crafted files and command lines that must all be refused so. A file
+of another bytecode version is refused as well.
+
+A running program may grow: `Runtime.link` (the primitive `rt_link`)
+appends a *unit* -- the file of one file of a program compiled a file at a
+time, `.rbu` ([bytecode.md](bytecode.md), *Units*; [units.md](units.md)) --
+and `Runtime.load` the unit a file holds. The unit is untrusted input as a
+`.rbc` is (`load_unit_mem`, `runtime/loader.c`):
+
+* it is read whole first, and what it names of other units -- a function or
+  a global, by the compile it came from and the stamp it had there -- is
+  found among what the units loaded before it exported, or the load fails
+  with the program unchanged;
+* its functions, constants, globals, code, files, positions and
+  representations go after the program's, and every operand of its code
+  that names one of them is renumbered by the kind its instruction set
+  gives it (`relocate_code`, in `runtime/stack/isa_stack.c` and
+  `runtime/register/isa_regs.c`); its constants are made last, once the
+  table the collector reads them from has room for them;
+* its code is checked as a file's is, from its first function on
+  (`validate_program_from`); code that fails takes the unit out again;
+* what it exports joins the table later units are found in, and a unit
+  loaded twice is two units, whose second is the one found;
+* its top level, which in a program linked whole goes on to the next unit's,
+  goes to a function that returns, made once.
+
+`Runtime.link` gives the closure of the unit's top level, which the program
+calls: the loop runs it as any other call, so no engine calls another. The
+program has grown under the JIT, whose tables are indexed by function, so
+the primitive says so (`PRIM_NEW_WORLD`, which `PRIMPUSH` and compiled code
+already answer for `Runtime.restore`) and the driver asks the JIT for its
+view of the program again. The program being the same one grown (its
+`prog_epoch`), the JIT grows its tables and keeps everything it compiled
+(`jit_grow`): compiled code reads where the tables of functions, code
+objects and fills are, and how many functions there are, when it runs,
+and hands a primitive's helper where its operands are in the code rather
+than their address, so the tables and the code may move. A program that
+became another (`Runtime.restore`) has its view made again, every function
+compiled for the one before invalidated first. An image carries the units loaded -- they are part of
+the program -- and the table of their exports, so that a session saved after
+loading goes on loading. A native executable loads units as `runevm` does, and runs them without native code.
+
+The whole command line -- `--disasm`, `--trace`, `--stats`, `--count`,
+`--gc-stress`, `--gc-stress-cycles`, `--gc-stress-full`, `--gc-verify`, `--checked`, `--check-bytecode`, `--heap-size`, `--heap-limit`,
+`--heap-fill`, `--heap-stack`, `--nursery`, `--gc`, `--old-space`, `--caf-tables`, `--stack-size`, `--equality-work`, `--gc-log`,
+`--emulate-fork`, `--restore`, `--name`, `--processors`, `--workers`, `--bind`, `--gc-workers`, `--gc-share`, `--watch`, `--slice`, `--quantum`, `--version` -- is described in
+[bytecode.md](bytecode.md).
+
+## Native code made ahead of time
+
+`rune --native` writes beside a whole program's `.rbc` machine code of its
+functions, x86-64's or AArch64's (`P.nat`, `lib/native`; [native.md](native.md)), and `runevm --native` runs it: an engine
+beside the interpreter and the JIT's two tiers, at tier 3, on the same
+runtime -- the heap, the collector, the value stack, the frames and their
+header, the handlers, the primitives -- so that everything on this page
+holds of it as it holds of tier 2, which it calls and is called by as tier
+2 calls itself. A function the image lacks stays with the JIT. What
+differs: native code keeps no count of instructions (`--count` and
+`Runtime.stats` count the interpreted ones alone; D31 B), so its counts are
+not the other engines'; an image of the run (`Runtime.save`, the emulated
+fork) is refused with `EBUSY`, since its frames are not the bytecode's; and
+the image belongs to one build of the VM and one program, and is refused
+for another (`runtime/register/README.md`, *Native code made ahead of
+time*, which says how it calls, returns, polls and is checked).
+
+`rune --native -o PROG`, where `PROG` is not a `P.rbc`, makes of the two an
+executable instead, the register VM linked into it with
+the program and its native code (`runtime/register/README.md`, *Native
+executables*): for the machine and the system the compiler runs on, or for
+`--native=TARGET`, one of `x86_64-linux`, `x86_64-windows` and
+`aarch64-linux`. It runs as `runevm --native PROG.rbc` would, but for its
+command line: every argument is the program's, the VM's options come from
+the environment variable `RUNEVM_OPTIONS` and `CommandLine.name ()` from
+`RUNEVM_NAME` (else the command's name), and both are taken out of the environment the program sees.
+
+Such an executable carries its symbols, its line table as DWARF and call
+frame information (`runtime/register/README.md`, *What a debugger, a
+profiler and an unwinder read*): gdb and lldb stop at a line of an SML
+source (`break queens.sml:5`) or at a function by its name and its number
+(`break List.go#13`, which gdb completes), and their backtraces show every
+SML function that waits, by name and line, with the runtime's C above and
+below ([native.md](native.md), *Debug information*); `perf`, `addr2line` and
+`nm` name SML functions so too, `perf` the innermost alone, whose callers are
+in the VM's value stack.
+An executable for Windows has the same symbols and DWARF, which gdb and lldb
+read there too, and the unwind entries by which Windows itself, and a
+debugger of its own, walks from the runtime's C through SML code to `main`;
+it has no CodeView, so that Visual Studio names nothing in it.
 
 ## The process's state
 
@@ -3635,140 +3772,3 @@ each counterexample of those models on the C, runs thousands of tasks on 2 to
 16 threads and counts each once; and GenMC tries every execution that the
 memory model of C allows in a few steps of the file as it stands
 ([testing.md](testing.md), *The scheduler's queues*).
-
-## Asking from inside
-
-Most of this page is visible to a program through `Runtime`, which is Rune's
-own and not in the specification: `Runtime.stats` gives the counters of *The
-same run twice* and of *The garbage collector*, `Runtime.profile` the difference of two of
-them across a call, `Runtime.collect` a collection on demand, `Runtime.share`
-the sharing of *Sharing*, `Runtime.trace`
-the frames of *Stacks, calls and exceptions* as data, `Runtime.save` the image
-this page describes under *The system layer*, `Runtime.same` the identity
-the collector maintains, and `Runtime.catchInterrupt` and
-`Runtime.maskInterrupt` the interrupt of *Interrupts*. The page of the signature is
-[lib/basis/sig/RUNTIME.md](lib/basis/sig/RUNTIME.md), and
-[../examples/runtime](../examples/runtime) has a program for each part of it.
-
-## Loading a program
-
-`runevm` treats a `.rbc` file as untrusted input (a native executable the
-bytecode in itself not: [native.md](native.md), *Executables*): every offset, length and
-index is checked before anything runs, and a file that does not pass is
-refused with a message and status 2; `tests/runtime`, part of `make test`, is a
-suite of crafted files and command lines that must all be refused so. A file
-of another bytecode version is refused as well.
-
-A running program may grow: `Runtime.link` (the primitive `rt_link`)
-appends a *unit* -- the file of one file of a program compiled a file at a
-time, `.rbu` ([bytecode.md](bytecode.md), *Units*; [units.md](units.md)) --
-and `Runtime.load` the unit a file holds. The unit is untrusted input as a
-`.rbc` is (`load_unit_mem`, `runtime/loader.c`):
-
-* it is read whole first, and what it names of other units -- a function or
-  a global, by the compile it came from and the stamp it had there -- is
-  found among what the units loaded before it exported, or the load fails
-  with the program unchanged;
-* its functions, constants, globals, code, files, positions and
-  representations go after the program's, and every operand of its code
-  that names one of them is renumbered by the kind its instruction set
-  gives it (`relocate_code`, in `runtime/stack/isa_stack.c` and
-  `runtime/register/isa_regs.c`); its constants are made last, once the
-  table the collector reads them from has room for them;
-* its code is checked as a file's is, from its first function on
-  (`validate_program_from`); code that fails takes the unit out again;
-* what it exports joins the table later units are found in, and a unit
-  loaded twice is two units, whose second is the one found;
-* its top level, which in a program linked whole goes on to the next unit's,
-  goes to a function that returns, made once.
-
-`Runtime.link` gives the closure of the unit's top level, which the program
-calls: the loop runs it as any other call, so no engine calls another. The
-program has grown under the JIT, whose tables are indexed by function, so
-the primitive says so (`PRIM_NEW_WORLD`, which `PRIMPUSH` and compiled code
-already answer for `Runtime.restore`) and the driver asks the JIT for its
-view of the program again. The program being the same one grown (its
-`prog_epoch`), the JIT grows its tables and keeps everything it compiled
-(`jit_grow`): compiled code reads where the tables of functions, code
-objects and fills are, and how many functions there are, when it runs,
-and hands a primitive's helper where its operands are in the code rather
-than their address, so the tables and the code may move. A program that
-became another (`Runtime.restore`) has its view made again, every function
-compiled for the one before invalidated first. An image carries the units loaded -- they are part of
-the program -- and the table of their exports, so that a session saved after
-loading goes on loading. A native executable loads units as `runevm` does, and runs them without native code.
-
-The whole command line -- `--disasm`, `--trace`, `--stats`, `--count`,
-`--gc-stress`, `--gc-stress-cycles`, `--gc-stress-full`, `--gc-verify`, `--checked`, `--check-bytecode`, `--heap-size`, `--heap-limit`,
-`--heap-fill`, `--heap-stack`, `--nursery`, `--gc`, `--old-space`, `--caf-tables`, `--stack-size`, `--equality-work`, `--gc-log`,
-`--emulate-fork`, `--restore`, `--name`, `--processors`, `--workers`, `--bind`, `--gc-workers`, `--gc-share`, `--watch`, `--slice`, `--quantum`, `--version` -- is described in
-[bytecode.md](bytecode.md).
-
-## Native code made ahead of time
-
-`rune --native` writes beside a whole program's `.rbc` machine code of its
-functions, x86-64's or AArch64's (`P.nat`, `lib/native`; [native.md](native.md)), and `runevm --native` runs it: an engine
-beside the interpreter and the JIT's two tiers, at tier 3, on the same
-runtime -- the heap, the collector, the value stack, the frames and their
-header, the handlers, the primitives -- so that everything on this page
-holds of it as it holds of tier 2, which it calls and is called by as tier
-2 calls itself. A function the image lacks stays with the JIT. What
-differs: native code keeps no count of instructions (`--count` and
-`Runtime.stats` count the interpreted ones alone; D31 B), so its counts are
-not the other engines'; an image of the run (`Runtime.save`, the emulated
-fork) is refused with `EBUSY`, since its frames are not the bytecode's; and
-the image belongs to one build of the VM and one program, and is refused
-for another (`runtime/register/README.md`, *Native code made ahead of
-time*, which says how it calls, returns, polls and is checked).
-
-`rune --native -o PROG`, where `PROG` is not a `P.rbc`, makes of the two an
-executable instead, the register VM linked into it with
-the program and its native code (`runtime/register/README.md`, *Native
-executables*): for the machine and the system the compiler runs on, or for
-`--native=TARGET`, one of `x86_64-linux`, `x86_64-windows` and
-`aarch64-linux`. It runs as `runevm --native PROG.rbc` would, but for its
-command line: every argument is the program's, the VM's options come from
-the environment variable `RUNEVM_OPTIONS` and `CommandLine.name ()` from
-`RUNEVM_NAME` (else the command's name), and both are taken out of the environment the program sees.
-
-Such an executable carries its symbols, its line table as DWARF and call
-frame information (`runtime/register/README.md`, *What a debugger, a
-profiler and an unwinder read*): gdb and lldb stop at a line of an SML
-source (`break queens.sml:5`) or at a function by its name and its number
-(`break List.go#13`, which gdb completes), and their backtraces show every
-SML function that waits, by name and line, with the runtime's C above and
-below ([native.md](native.md), *Debug information*); `perf`, `addr2line` and
-`nm` name SML functions so too, `perf` the innermost alone, whose callers are
-in the VM's value stack.
-An executable for Windows has the same symbols and DWARF, which gdb and lldb
-read there too, and the unwind entries by which Windows itself, and a
-debugger of its own, walks from the runtime's C through SML code to `main`;
-it has no CodeView, so that Visual Studio names nothing in it.
-
-## Owned pseudo-terminals
-
-Pty (signature PTY, lib/basis/pty_sig.sml) starts a child on a fresh terminal
-with an initial size, explicit arguments, environment and working directory.
-Its abstract session owns borrowed numeric input/output descriptors; convert
-these with Posix.FileSys.wordToFD o SysWord.fromInt for ordinary I/O and polling.
-The child remains a Subprocess.pid and its caller waits or polls for it.
-Resize changes the terminal dimensions and notifies its foreground program.
-Close is idempotent, disconnects the terminal and discards unread output; the
-caller still reaps the child. Closed descriptors cannot be borrowed again.
-Dimensions outside 1..32767 raise Domain. Sessions are external resources:
-close them explicitly and do not carry them across saved-image restoration.
-
-POSIX uses a master/slave terminal and gives the child a controlling session.
-Windows resolves ConPTY dynamically, so older Windows and sys_none report
-ENOSYS rather than making the VM itself unavailable. Its binary communication
-pipes integrate with ordinary descriptor I/O. The terminal controller uses
-nonblocking input/output and finite deadlines; a full nonblocking Windows pipe
-reports EAGAIN, including the zero-byte-success form of PIPE_NOWAIT.
-
-The Windows backend sets STARTF_USESTDHANDLES with null standard handles for
-ConPTY children. Without this, a redirected parent can pass its streams into
-the child despite attaching it to a new console. The native probe and regression
-follow the [Windows console maintainers' explanation](https://github.com/microsoft/terminal/discussions/15814).
-The backend closes its output reader before pseudoconsole teardown, which
-permits discarding final updates without a synchronous close deadlock; see
-[Microsoft's ConPTY lifecycle documentation](https://learn.microsoft.com/en-us/windows/console/creating-a-pseudoconsole-session).
