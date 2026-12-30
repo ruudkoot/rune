@@ -60,6 +60,9 @@ struct Marker {
     size_t marked, boxes;      /* since it took from the pool: GcState's cycle_marked and cycle_boxes */
     size_t stacks;             /* and the bytes of the stacks that it walked, which are its work as well */
     uint64_t objects;
+    size_t did;                /* the bytes it marked in the last part */
+    size_t owes;               /* and those that its worker is to mark still for what it has allocated, */
+    uint64_t of;               /* in the cycle before which so many have ended */
     Tally tallies[TALLIES];    /* bytes marked in a chunk that Chunk.marked has not yet */
 #ifdef RUNE_PLACES
     const Obj *at;
@@ -328,7 +331,9 @@ size_t cycle_beside(VM *vm, size_t want, size_t most) {
     world_heap_take(vm);
     int room = gives(vm, m->gray + m->oldest, m->n - m->oldest, &m->part) && gives_fibers(vm, fibers);
     __atomic_store_n(&g->nbeside, g->nbeside - 1, __ATOMIC_RELAXED);
-    g->cycle_marked += m->marked;
+    __atomic_store_n(&g->cycle_marked, g->cycle_marked + m->marked, __ATOMIC_RELAXED);
+    __atomic_store_n(&g->cycle_walked, g->cycle_walked + m->stacks, __ATOMIC_RELAXED);
+    m->did = m->marked + m->stacks;
     g->cycle_boxes += m->boxes;
     if (!in_stop) { g->beside += m->marked; g->parts++; }
     world_heap_give(vm);
@@ -338,6 +343,17 @@ size_t cycle_beside(VM *vm, size_t want, size_t most) {
     m->marked = m->boxes = m->stacks = 0;
     m->objects = 0;
     return work;
+}
+/* A worker's part for what it has allocated: so many bytes more, and those that
+   it has not got to before, since a stop was asked for, others had all there
+   was or the work of one part came to its end. */
+void cycle_owes(VM *vm, size_t bytes, size_t most) {
+    struct Marker *m = marker(vm);
+    if (m->of != vm->gc.cycles) { m->of = vm->gc.cycles; m->owes = 0; }
+    m->owes = m->owes + bytes > CYCLE_OWED ? CYCLE_OWED : m->owes + bytes;
+    m->did = 0;
+    (void)cycle_beside(vm, m->owes, most);
+    m->owes -= m->did < m->owes ? m->did : m->owes;
 }
 /* In the stop, at the end of what a minor collection does: as many of those
    who sleep for want of work are woken as there is work for in the pool. They
@@ -385,6 +401,7 @@ void cycle_rest(VM *vm) {
 int cycle_gray(const VM *vm) { return vm->gc.ngray || vm->gc.ngray_parts || vm->gc.ngray_fibers; }
 void cycle_fibers(VM *vm) { (void)vm; }
 size_t cycle_beside(VM *vm, size_t want, size_t most) { (void)vm; (void)want; (void)most; return 0; }
+void cycle_owes(VM *vm, size_t bytes, size_t most) { (void)vm; (void)bytes; (void)most; }
 void cycle_wakes(VM *vm) { (void)vm; }
 void cycle_rest(VM *vm) { (void)vm; }
 #endif

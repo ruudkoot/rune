@@ -182,7 +182,10 @@ size_t gc_fibers_scan(VM *vm, void (*visit)(VM *, Value *), int nothing_young, i
    one who marks, for whom what it holds is reached, or the worker that is about
    to run the fiber or to write to its stack, which puts all of it into its log,
    as if it had written over every slot (together.h, stack_claims, with
-   Fiber.epoch).
+   Fiber.epoch). Who walks it has it alone, and writes there what any walk may:
+   unit in a slot that no frame has or a register that is not live
+   (gc_stack_roots). The fiber's own fields stay as they are, but for the
+   summary of its stack, which is made in its place (Fiber.seen).
    A walk goes on where a stop is asked for, so in a stop nobody is at one.
    What another gives a fiber meanwhile (Fiber.value) is no part of what it had.
    With the CAF tables the functions of the frames are told too, whose tables

@@ -572,6 +572,9 @@ void cycle_rest(VM *vm);
    (cycle.c); and in a stop, whoever sleeps woken for it */
 size_t cycle_beside(VM *vm, size_t want, size_t most);
 void cycle_pays(VM *vm, size_t bytes);
+void cycle_for_fibers(VM *vm);   /* the fibers hold so much that those which nothing names are to be let go: by a cycle's end or a full collection */
+#define CYCLE_OWED ((size_t)16 << 20)   /* the most that a worker may owe */
+void cycle_owes(VM *vm, size_t bytes, size_t most);
 void cycle_wakes(VM *vm);
 #ifdef RUNE_PLACES
 const Obj *cycle_at(const VM *vm);   /* what one that marks is at, at AT_MARKS, for a test */

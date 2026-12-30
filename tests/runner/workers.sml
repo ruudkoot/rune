@@ -18,7 +18,7 @@ struct
     ["cells", "cycle", "dead", "deep", "parked", "results", "stacks", "slips", "lent", "waits", "errnos", "handed",
      "alone", "asks", "lookups", "behind", "child", "cutfiles", "early", "endcut", "endings", "exitcut", "inside", "interrupts", "lines", "looks",
      "naps", "pipes", "shared", "shows", "sleeps", "sockets", "receives", "longer", "sendfiles", "wholereads", "diskreads", "syncs",
-     "namedpipes", "filelocks", "cutcalls", "leftlocks", "terminals", "helpers", "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "polled", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "childalarm", "leftover", "globals", "paths", "newlocks", "comers", "forkers", "heirs", "swaps", "together", "arities"]
+     "namedpipes", "filelocks", "cutcalls", "leftlocks", "terminals", "helpers", "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "polled", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "childalarm", "leftover", "globals", "paths", "newlocks", "comers", "forkers", "heirs", "swaps", "together", "arities", "replaced"]
   (* The order of one worker is what these are about, or count on: which of two
      fibers that are both ready prints first (basic, rounding, behind_end),
      reads first what comes to both (ready, polls, streams) or has a stream's
@@ -84,7 +84,8 @@ struct
     | ways "heap" = [("minor", ["--gc-verify", "--gc-stress", "5"], 2),
                      ("full", ["--gc-verify", "--gc-stress", "7", "--gc-stress-full"] @ small, 2),
                      ("low", ["--gc", "low-pause", "--gc-verify", "--gc-stress", "7", "--gc-stress-full"] @ small, 1),
-                     ("cycles", ["--gc", "low-pause", "--gc-verify", "--gc-stress", "5", "--gc-stress-cycles"], 1)]
+                     ("cycles", ["--gc", "low-pause", "--gc-verify", "--gc-stress", "5", "--gc-stress-cycles"], 1),
+                     ("paced", ["--gc", "low-pause", "--gc-verify"] @ small, 1)]
     | ways "windows" = [("plain", [], 1), ("small", "--jit=off" :: several, 1)]
     (* compiled when the counters say so, all of it from the start, both tiers;
        code taken away all the while, and a region whose pages are never
@@ -143,6 +144,10 @@ struct
     (* and half as many, each check of the heap longer *)
     | waysOf' ("swaps", "heap") = [("minor", ["--gc-verify", "--gc-stress", "499"], 2), ("full", ["--gc-verify", "--gc-stress", "97", "--gc-stress-full"] @ small, 2)]
     | waysOf' ("forkers", "heap") = waysOf' ("swaps", "heap")
+    (* most of what replaced.sml makes lives, to be checked each time *)
+    | waysOf' ("replaced", "heap") = [("minor", ["--gc-verify", "--gc-stress", "997"], 2), ("full", ["--gc-verify", "--gc-stress", "97", "--gc-stress-full"] @ small, 2),
+                                      ("cycles", ["--gc", "low-pause", "--gc-verify", "--gc-stress", "499", "--gc-stress-cycles"] @ small, 1),
+                                      ("paced", ["--gc", "low-pause", "--gc-verify"] @ small, 1)]
     (* what is lost between a call's arguments and the call shows by itself, and seldom at any one of them: many collections *)
     | waysOf' ("arities", "heap") = [("minor", ["--gc-stress", "7"], 2), ("checked", ["--gc-verify", "--gc-stress", "499"], 1),
                                      ("full", ["--gc-verify", "--gc-stress", "997", "--gc-stress-full"] @ small, 1)]
@@ -493,6 +498,41 @@ struct
       | NONE => ()
     end
 
+  (* replaced.sml, of whose data most lives and the rest dies old, under
+     --gc low-pause: cycles come where nothing but the heap asks for them, they
+     end, some of each is marked beside the fibers, and no full collection is
+     made but the program's first *)
+  fun paced (tier, n) =
+    let
+      val k = "replaced"
+      val dir = run ^ "/workers/" ^ tier ^ "-" ^ Int.toString n ^ "-paced"
+      val () = scratch dir
+      fun judge (what, status, out, err) =
+        let
+          val () = judged (k, fromRoot ("tests/fibers/" ^ k ^ ".expected")) (what, status, out, err)
+          val kinds = List.mapPartial (fn l => case String.tokens Char.isSpace l of
+                                                 "#" :: _ => NONE | _ :: kind :: _ => SOME kind | _ => NONE)
+                                      (lines (read (OS.Path.dir err ^ "/collections")))
+          fun times l = length (List.filter (fn k => List.exists (fn x => x = k) l) kinds)
+          val begun = times ["mark-begin"] and ended = times ["mark-end", "mark-all"] and full = times ["full"]
+          val beside = List.mapPartial (fn l => if String.isSubstring " bytes marked beside the fibers" l then LargeInt.fromString (String.extract (l, size "runevm: ", NONE)) else NONE)
+                                       (lines (read err))
+          fun need (c, s) = if c then () else fail (k, what ^ ": " ^ s ^ ": " ^ Int.toString begun ^ " cycles began, " ^ Int.toString ended ^ " ended, "
+                                                             ^ String.concatWith " and " (List.map LargeInt.toString beside) ^ " bytes were marked beside the fibers, and "
+                                                             ^ Int.toString full ^ " full collections were made")
+        in
+          need (begun > 0, "no cycle");
+          need (ended = begun orelse ended = begun - 1, "one does not end");
+          need (length beside = 1 andalso List.all (fn b => b > 0) beside, "nobody marks beside the fibers");
+          need (full <= 1, "full collections")
+        end
+      val low = ["--gc", "low-pause", "--stats", "--gc-log", "collections"] @ small
+    in
+      case compiled (tier, k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
+        SOME rbc => runsOf (tier, n, dir, rbc, ["8", "64", "10", "300", "2000"], "", [("paced", low, 2), ("checked", "--gc-verify" :: low, 1)], judge)
+      | NONE => ()
+    end
+
   (* Half of its fibers allocate four times more slowly than the others, and
      yet no more collections come than the nursery asks for: a stop for each
      time that all of it is used, and at most a tenth more *)
@@ -660,6 +700,7 @@ struct
     in
       [Test.describe "fibers" (List.map (each "one") programs @ (if windows then [] else [each "events" "events"])
                                @ (if windows orelse String.isPrefix "native" tier then [] else [each "grows" "grows"])
+                               @ (if windows then [] else [each "paced" "paced"])
                                @ [each "skewed" "skew", each "together" "together-counts", each "limited" "room", each "stuck" "alone_waits", each "uncaught" "ends"]
                                @ (if tier = "jit" then [each "compiles" "compiles"] else [])),
        Test.describe "lib" (List.map (each "library") suites),
@@ -708,6 +749,7 @@ struct
          | ("workers-events", SOME n) => SOME (fn () => events (tier, n))
          | ("workers-skewed", SOME n) => SOME (fn () => skewed (tier, n))
          | ("workers-together", SOME n) => SOME (fn () => together (tier, n))
+         | ("workers-paced", SOME n) => SOME (fn () => paced (tier, n))
          | ("workers-compiles", SOME n) => SOME (fn () => compiles (tier, n))
          | ("workers-limited", SOME n) => SOME (fn () => limited (tier, n))
          | ("workers-stuck", SOME n) => SOME (fn () => stuck (tier, n))

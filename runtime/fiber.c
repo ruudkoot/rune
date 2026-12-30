@@ -1456,14 +1456,14 @@ static uint64_t serial_new(VM *vm) {
    memory is C's, so the heap does not fill as they are made: where they
    hold twice what they held after the last full collection (and
    FIBER_BYTES_LEAST), one is made, which frees those that nothing can
-   wake (D13). The arguments of fiber_spawn are on the stack. */
+   wake (D13), or a cycle, which does as well (cycle_for_fibers). The arguments of fiber_spawn are on the stack. */
 static Fiber *fiber_new(VM *vm, size_t need) {
     Fibers *s = &vm->shared->sched;
     Worker *own = vm->own;
     Fiber **idle_ = own ? &own->idle : &s->idle, *f;
     if (own && !*idle_) idle_drawn(vm);
     if (!*idle_ && fibers_held(s) >= s->bytes_due) {
-        vm_collect(vm);
+        cycle_for_fibers(vm);
         if (own) idle_drawn(vm);
     }
     if ((f = *idle_)) {
