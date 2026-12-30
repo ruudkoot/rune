@@ -1,0 +1,42 @@
+(* Typed Magma V2.30 Arithmetic Geometry, Quaternion Orders, Modular Forms,
+   and Motivic L-Functions compatibility facade (`lib/compat/magma/arith`)
+   covering all 24 Pillar 7 chapters (`H95`, `H130`-`H152`), strictly isolated
+   from `lib/compat/pari*` (docs/plans/math/magma/arithmetic-modular.md,
+   P7.M7). *)
+requires rational math/algebra math/nt math/poly math/padic math/linalg math/realinf math/group math/nf math/funfield math/csa math/curve math/modform math/lfun end
+exports (signature MAGMA_ALG_QUAT, structure MagmaAlgQuat,
+         signature MAGMA_CRV_CON, structure MagmaCrvCon,
+         signature MAGMA_CRV_ELL, structure MagmaCrvEll,
+         signature MAGMA_CRV_ELL_FF, structure MagmaCrvEllFF,
+         signature MAGMA_CRV_ELL_QNF, structure MagmaCrvEllQNF,
+         signature MAGMA_CRV_ELL_FUN, structure MagmaCrvEllFun,
+         signature MAGMA_CRV_G1, structure MagmaCrvG1,
+         signature MAGMA_CRV_G3, structure MagmaCrvG3,
+         signature MAGMA_CRV_HYP, structure MagmaCrvHyp,
+         signature MAGMA_CRV_MOD, structure MagmaCrvMod,
+         signature MAGMA_SMALL_MOD_CRV, structure MagmaSmallModCrv,
+         signature MAGMA_GRP_PSL2, structure MagmaGrpPSL2,
+         signature MAGMA_GRP_PSL2_SHIM, structure MagmaGrpPSL2Shim,
+         signature MAGMA_MOD_FRM, structure MagmaModFrm,
+         signature MAGMA_MOD_SYM, structure MagmaModSym,
+         signature MAGMA_MOD_BRDT, structure MagmaModBrdt,
+         signature MAGMA_MOD_SS, structure MagmaModSS,
+         signature MAGMA_MOD_AB_VAR, structure MagmaModAbVar,
+         signature MAGMA_MOD_FRM_HIL, structure MagmaModFrmHil,
+         signature MAGMA_MOD_FRM_BIANCHI, structure MagmaModFrmBianchi,
+         signature MAGMA_MOD_FRM_ALG, structure MagmaModFrmAlg,
+         signature MAGMA_REP_LOC, structure MagmaRepLoc,
+         signature MAGMA_HGM, structure MagmaHgm,
+         signature MAGMA_LSERIES, structure MagmaLseries)
+annotate "demand" in
+  magma_quat_conic_sig.sml
+  magma_quat_conic.sml
+  magma_crv_ell_sig.sml
+  magma_crv_ell.sml
+  magma_crv_hyp_mod_sig.sml
+  magma_crv_hyp_mod.sml
+  magma_modform_sig.sml
+  magma_modform.sml
+  magma_higher_lfun_sig.sml
+  magma_higher_lfun.sml
+end
