@@ -46,7 +46,7 @@ from typing import Any
 SCHEMA_VERSION = 1
 RECORDER_VERSION = 1
 
-DEFAULT_ENDPOINT = "https://magma-maths.org/calc/"
+DEFAULT_ENDPOINT = "https://calculator.magma-maths.org/execute"
 DEFAULT_DELAY_SECONDS = 3.5
 MIN_DELAY_SECONDS = 3.0
 DEFAULT_BATCH_SIZE = 20
@@ -426,18 +426,25 @@ def extract_calculator_output(body: bytes, content_type: str = "") -> str:
     ct = content_type.lower()
     stripped = text.lstrip()
 
-    # 1. JSON response
+    # 1. JSON response (official calculator.magma-maths.org/execute API)
     if "application/json" in ct or stripped.startswith("{"):
         try:
             obj = json.loads(text)
             if isinstance(obj, dict):
+                prefix = ""
+                magma_meta = obj.get("magma")
+                if isinstance(magma_meta, dict) and isinstance(magma_meta.get("version"), str):
+                    ver = magma_meta["version"].strip()
+                    if ver:
+                        prefix = f"Magma V{ver}\n"
+                suffix = "\n[output truncated]\n" if obj.get("truncated") is True else ""
                 for key in ("result", "output", "stdout", "text"):
                     val = obj.get(key)
                     if isinstance(val, str):
-                        return val
+                        return prefix + val + suffix
                 lines = obj.get("lines")
                 if isinstance(lines, list) and all(isinstance(x, str) for x in lines):
-                    return "\n".join(lines) + "\n"
+                    return prefix + "\n".join(lines) + "\n" + suffix
         except json.JSONDecodeError:
             pass
 
@@ -689,15 +696,23 @@ class MagmaCalculatorClient:
                 f"(exceeds hard cap {self.max_input_bytes} bytes)."
             )
 
-        payload = urllib.parse.urlencode({"input": script}).encode("utf-8")
-        headers = {
-            "Content-Type": "application/x-www-form-urlencoded; charset=utf-8",
-            "User-Agent": USER_AGENT,
-            "Accept": (
-                "text/html, application/xhtml+xml, application/xml, "
-                "application/json;q=0.9, */*;q=0.1"
-            ),
-        }
+        if self.endpoint.rstrip("/").endswith("/execute"):
+            payload = json.dumps({"code": "SetColumns(0);\n" + script}).encode("utf-8")
+            headers = {
+                "Content-Type": "application/json; charset=utf-8",
+                "User-Agent": USER_AGENT,
+                "Accept": "application/json, text/plain;q=0.5, */*;q=0.1",
+            }
+        else:
+            payload = urllib.parse.urlencode({"input": script}).encode("utf-8")
+            headers = {
+                "Content-Type": "application/x-www-form-urlencoded; charset=utf-8",
+                "User-Agent": USER_AGENT,
+                "Accept": (
+                    "text/html, application/xhtml+xml, application/xml, "
+                    "application/json;q=0.9, */*;q=0.1"
+                ),
+            }
 
         while True:
             self.lock.wait_for_slot(self.delay_seconds)
